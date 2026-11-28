@@ -30,6 +30,13 @@ export function ScientificCapabilityCoverage({ rows, selectedModule, moduleLabel
       {SCIENTIFIC_WORKSPACE_GROUPS.map(group => <div key={group} data-testid={`coverage-category-${group}`}>
         <span>{group}</span><strong>{selected.byCategory[group]}</strong></div>)}
     </div>
+    <h4>Registered object kinds</h4>
+    <div className="scientific-coverage-categories">
+      {Object.entries(selected.registeredKinds).map(([kind, count]) => <div key={kind}
+        data-testid={`coverage-kind-${kind}`}>
+        <span>{kind[0].toUpperCase() + kind.slice(1)}</span><strong>{count}</strong></div>)}
+    </div>
+    <p>Workspace categories describe where a feature appears. Registry kinds describe what it does.</p>
     <h3>All modules</h3>
     <p>Executable, workflow-ready and validated count operations at C2, C3 and C4 or higher.
       API-ready requires a complete server contract and a matching server binding.</p>

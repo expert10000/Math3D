@@ -99,6 +99,14 @@ export function createScientificCapabilityCoverage(args: {
       byCategory,
       scientificCapabilities: SCIENTIFIC_CAPABILITY_REGISTRY.forModule(module).length,
       registeredOperations: descriptors.length,
+      registeredKinds: {
+        constructors: MATH3D_PLATFORM_DISCOVERY.registeredFunctions(module, "constructors").length,
+        operations: descriptors.filter(descriptor => descriptor.status === "registered").length,
+        commands: MATH3D_PLATFORM_DISCOVERY.registeredFunctions(module, "commands").length,
+        visualizations: MATH3D_PLATFORM_DISCOVERY.registeredFunctions(module, "visualizations").length,
+        validators: MATH3D_PLATFORM_DISCOVERY.registeredFunctions(module, "validators").length,
+        exporters: MATH3D_PLATFORM_DISCOVERY.registeredFunctions(module, "exporters").length,
+      },
       availableHere: descriptors.filter(descriptor =>
         resolveScientificOperationAvailability(descriptor.id, args.host).available).length,
       executable: levels.filter(item => item.rank >= maturityRank("C2")).length,

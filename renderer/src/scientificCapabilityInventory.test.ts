@@ -28,6 +28,12 @@ describe("scientific capability inventory", () => {
     expect(surface.workflowReady).toBe(1);
     expect(surface.validated).toBe(0);
     expect(surface.apiReady).toBeGreaterThan(0);
+    expect(surface.registeredKinds).toMatchObject({ constructors: 1, commands: 1,
+      visualizations: 1, validators: 1, exporters: 1 });
+    for (const kind of ["constructors", "commands", "visualizations", "exporters"] as const)
+      for (const role of MATH3D_PLATFORM_DISCOVERY.registeredFunctions("surface", kind))
+        expect(MODULE_WORKSPACE_FEATURES.surface.some(feature =>
+          feature.id === role.workspaceFeatureId)).toBe(true);
     expect(surface.executable).toBeGreaterThanOrEqual(surface.workflowReady);
     expect(rows.find(row => row.module === "graph3d")?.workspaceFeatures).toBe(0);
     const withoutEvidence = createScientificCapabilityCoverage({ workspaceFeatures,

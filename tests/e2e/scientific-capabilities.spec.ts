@@ -18,6 +18,7 @@ test("module capability discovery follows navigation and opens the verified Surf
     await expect(ctx.page.getByTestId("scientific-capability-coverage")).toBeVisible();
     await expect(ctx.page.getByTestId("coverage-selected-workspace")).toContainText("20");
     await expect(ctx.page.getByTestId("coverage-category-Analyze")).toContainText("11");
+    await expect(ctx.page.getByTestId("coverage-kind-constructors")).toContainText("1");
     await expect(ctx.page.getByTestId("coverage-module-graph3d")).toBeVisible();
     await ctx.page.getByTestId("coverage-module-mesh").getByRole("button").click();
     await expect(module).toHaveValue("mesh");
@@ -48,6 +49,9 @@ test("module capability discovery follows navigation and opens the verified Surf
     await expect(ctx.page.getByTestId("workspace-feature-surface.surface-features")).toBeVisible();
     await panel.getByRole("button", { name: /^Create \(/ }).click();
     await expect(ctx.page.getByTestId("workspace-feature-surface.create.explicit")).toBeVisible();
+    await ctx.page.getByTestId("workspace-feature-surface.create.parametric").click();
+    await expect(ctx.page.getByTestId("workspace-role-surface.create.parametric"))
+      .toContainText("Registry kind: constructor");
     await expect(ctx.page.getByTestId("workspace-feature-surface.surface-features")).toHaveCount(0);
     await panel.getByRole("button", { name: /^Analyze \(/ }).click();
     await expect(ctx.page.getByTestId("workspace-feature-surface.surface-features")).toBeVisible();

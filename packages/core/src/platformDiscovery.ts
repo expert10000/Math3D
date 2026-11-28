@@ -1,10 +1,10 @@
-import { SCIENTIFIC_CAPABILITY_REGISTRY, type ScientificEnvironment,
+import { SCIENTIFIC_CAPABILITY_REGISTRY, type ScientificEnvironment, type ScientificModule,
   scientificModuleForWorkerOperation, type ScientificOperation } from "./scientificCapabilityRegistry";
 import { MATH3D_WORKER_OPERATION_REGISTRY } from "./workerOperationRegistry";
 import { MODULE_SCIENTIFIC_OPERATIONS, moduleScientificOperationParameterSchema } from "./moduleScientificOperations";
 
 export const PLATFORM_REGISTRY_KINDS = [
-  "scientific-operations", "mathematical-objects", "computational-methods",
+  "constructors", "scientific-operations", "mathematical-objects", "computational-methods",
   "scientific-features", "visualizations", "ui-routes", "commands", "metrics",
   "validators", "workflows", "journeys", "runtime-providers", "exporters",
 ] as const;
@@ -59,7 +59,48 @@ export type ScientificOperationDescriptor = PlatformDescriptor & ScientificOpera
   schemaCompleteness: "partial" | "complete";
 }>;
 
-export type DiscoveryEntry = PlatformDescriptor | ScientificOperationDescriptor;
+/** These contracts describe different responsibilities; they do not inherit operation execution. */
+export type ConstructorDescriptor = PlatformDescriptor & Readonly<{
+  kind: "constructors"; module: ScientificModule; inputType: string;
+  outputObjectType: string; workspaceFeatureId: string;
+}>;
+export type CommandDescriptor = PlatformDescriptor & Readonly<{
+  kind: "commands"; module: ScientificModule; contextType: string;
+  effect: string; workspaceFeatureId: string;
+}>;
+export type VisualizationDescriptor = PlatformDescriptor & Readonly<{
+  kind: "visualizations"; module: ScientificModule; subjectTypes: readonly string[];
+  workspaceFeatureId: string;
+}>;
+export type ValidatorDescriptor = PlatformDescriptor & Readonly<{
+  kind: "validators"; module: ScientificModule; subjectTypes: readonly string[];
+  reportType: string; implementationId: string;
+}>;
+export type ExporterDescriptor = PlatformDescriptor & Readonly<{
+  kind: "exporters"; module: ScientificModule; artifactTypes: readonly string[];
+  formatIds: readonly string[]; workspaceFeatureId: string;
+}>;
+export type PlatformFunctionalDescriptor = ConstructorDescriptor | CommandDescriptor |
+  VisualizationDescriptor | ValidatorDescriptor | ExporterDescriptor;
+
+export type DiscoveryEntry = PlatformDescriptor | ScientificOperationDescriptor | PlatformFunctionalDescriptor;
+
+const functionalKinds = ["constructors", "commands", "visualizations", "validators", "exporters"] as const;
+export type PlatformFunctionalKind = typeof functionalKinds[number];
+
+function registeredFunctionalContractValid(entry: PlatformDescriptor): boolean {
+  if (!functionalKinds.includes(entry.kind as PlatformFunctionalKind) || entry.status !== "registered") return true;
+  const role = entry as PlatformFunctionalDescriptor;
+  if (!role.module) return false;
+  switch (role.kind) {
+    case "constructors": return Boolean(role.inputType && role.outputObjectType && role.workspaceFeatureId);
+    case "commands": return Boolean(role.contextType && role.effect && role.workspaceFeatureId);
+    case "visualizations": return Boolean(role.subjectTypes?.length && role.workspaceFeatureId);
+    case "validators": return Boolean(role.subjectTypes?.length && role.reportType && role.implementationId);
+    case "exporters": return Boolean(role.artifactTypes?.length && role.formatIds?.length && role.workspaceFeatureId);
+    default: return false;
+  }
+}
 
 export type ScientificOperationHost = Readonly<{
   environment: ScientificEnvironment;
@@ -74,7 +115,8 @@ export function createPlatformDiscovery(entries: readonly DiscoveryEntry[],
   const globalIds = new Set<string>();
   for (const entry of entries) {
     const registry = registries.get(entry.kind);
-    if (!registry || globalIds.has(entry.id) || !/^\d+\.\d+\.\d+$/.test(entry.version))
+    if (!registry || globalIds.has(entry.id) || !/^\d+\.\d+\.\d+$/.test(entry.version) ||
+        !registeredFunctionalContractValid(entry))
       throw new TypeError(`Invalid or duplicate platform descriptor: ${entry.id}`);
     globalIds.add(entry.id);
     registry.set(entry.id, Object.freeze(entry));
@@ -118,6 +160,11 @@ export function createPlatformDiscovery(entries: readonly DiscoveryEntry[],
         (entry as ScientificOperationDescriptor).schemaCompleteness === "complete" &&
         (entry as ScientificOperationDescriptor).environments.includes(environment) &&
         implementationAvailable((entry as ScientificOperationDescriptor).implementationId))),
+    registeredFunctions: <K extends PlatformFunctionalKind>(module: ScientificModule, kind: K):
+      readonly Extract<PlatformFunctionalDescriptor, { kind: K }>[] => Object.freeze(
+      [...registries.get(kind)!.values()].filter(item =>
+        item.status === "registered" && (item as PlatformFunctionalDescriptor).module === module) as
+        Array<Extract<PlatformFunctionalDescriptor, { kind: K }>>),
   });
 }
 
@@ -399,6 +446,37 @@ export const MATH3D_PLATFORM_DISCOVERY = createPlatformDiscovery([
       } satisfies ScientificOperationDescriptor;
     }),
   ...canonicalWorkerDescriptors,
+  { kind: "constructors", id: "surface.create.parametric", version: "1.0.0",
+    title: "Create parametric Surface", description: "Create a Surface from parametric expressions and a domain.",
+    status: "registered", module: "surface", inputType: "ParametricSurfaceDefinition",
+    outputObjectType: "SurfaceDocument", workspaceFeatureId: "surface.create.parametric",
+    references: { "scientific-operations": ["surface.curvature.parametric"] },
+  } satisfies ConstructorDescriptor,
+  { kind: "commands", id: "surface.edit", version: "1.0.0",
+    title: "Edit saved Surface", description: "Open a saved Surface for definition editing.",
+    status: "registered", module: "surface", contextType: "SavedSurfaceDocument",
+    effect: "open-definition-editor", workspaceFeatureId: "surface.edit",
+    references: { constructors: ["surface.create.parametric"] },
+  } satisfies CommandDescriptor,
+  { kind: "visualizations", id: "surface.view", version: "1.0.0",
+    title: "Surface viewport and layers", description: "Display a Surface and supported analysis layers.",
+    status: "registered", module: "surface", subjectTypes: ["SurfaceDocument", "SurfaceCurvatureField"],
+    workspaceFeatureId: "surface.view",
+    references: { "scientific-operations": ["surface.curvature.compute"] },
+  } satisfies VisualizationDescriptor,
+  { kind: "validators", id: "validation.curvature.reference", version: "1.0.0",
+    title: "Curvature reference comparison",
+    description: "Compare a candidate curvature field with a matching analytic reference and tolerance.",
+    status: "registered", module: "surface", subjectTypes: ["SurfaceCurvatureField", "AnalyticReference"],
+    reportType: "CurvatureReferenceComparison", implementationId: "math3d.surface.curvature.reference-compare",
+    references: { "scientific-operations": ["surface.curvature.analytic-reference"] },
+  } satisfies ValidatorDescriptor,
+  { kind: "exporters", id: "surface.export", version: "1.0.0",
+    title: "Export Surface evidence", description: "Export supported Surface evidence as JSON or CSV.",
+    status: "registered", module: "surface", artifactTypes: ["SurfaceCurvatureEvidence"],
+    formatIds: ["json", "csv"], workspaceFeatureId: "surface.export",
+    references: { "scientific-operations": ["surface.curvature.compute"], visualizations: ["surface.view"] },
+  } satisfies ExporterDescriptor,
   entry("mathematical-objects", "surface.catenoid", "Catenoid"),
   entry("mathematical-objects", "curve.helix", "Helix"),
   entry("computational-methods", "surface.curvature.sampled-numerical", "Sampled numerical curvature"),

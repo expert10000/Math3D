@@ -114,6 +114,10 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   const selectedOperation = [...visibleAvailable, ...visibleUnavailable]
     .find(item => item.id === selectedOperationId) ?? visibleAvailable[0] ?? visibleUnavailable[0] ?? null;
   const selectedFeature = visibleWorkspace.find(item => item.id === selectedFeatureId) ?? visibleWorkspace[0] ?? null;
+  const selectedFeatureRoles = selectedFeature ?
+    (["constructors", "commands", "visualizations", "validators", "exporters"] as const)
+      .flatMap(kind => MATH3D_PLATFORM_DISCOVERY.registeredFunctions(module, kind)
+        .filter(role => "workspaceFeatureId" in role && role.workspaceFeatureId === selectedFeature.id)) : [];
   const selectedCapability = visibleCapabilities.find(item => item.id === selectedCapabilityId) ??
     visibleCapabilities[0] ?? null;
   const selectedCapabilityContract = selectedCapability &&
@@ -267,6 +271,8 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
         </> : <p>Select a capability.</p> : section === "workspace" ? selectedFeature ? <>
           <header><small>Workspace feature · {selectedFeature.group}</small><h2>{selectedFeature.title}</h2></header>
           <p>{selectedFeature.detail}</p>
+          {selectedFeatureRoles.map(role => <p key={role.id} data-testid={`workspace-role-${role.id}`}>
+            <strong>Registry kind:</strong> {role.kind.replace(/s$/, "")} · {role.description}</p>)}
           <p className="scientific-capability-muted">This workspace entry may need a compatible source or runtime.</p>
           {module !== "graph3d" && <button type="button"
             onClick={() => onOpenWorkspace(module, featureGroup)}>
