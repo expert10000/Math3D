@@ -52,21 +52,25 @@ describe("module scientific capabilities", () => {
     expect(html).toContain("scientific-capabilities-panel");
     expect(html).toContain("Compute Surface curvature field");
     expect(html).toContain("Open computation");
-    expect(html).toContain("Surface features");
-    expect(html).toContain("Open workspace");
-    expect(html).toContain("Create (");
-    expect(html).toContain("Analyze (");
+    expect(html).toContain("scientific-capabilities-browser");
+    expect(html).toContain("scientific-capabilities-inspector");
+    expect(html).toContain("In Math3D");
+    expect(html).toContain("List");
+    expect(html).toContain("Cards");
+    expect(html).toContain("Reference");
+    expect(html).toContain("Overview");
+    expect(html).toContain("Flow");
     expect((html.match(/<option/g) ?? []).length).toBeGreaterThanOrEqual(SCIENTIFIC_MODULES.length);
     expect(html).toContain("Graph 3D");
     expect(html).toContain("Quantum");
   });
 
-  it("shows the parametric operation editor only with its verified host binding", () => {
+  it("selects the parametric operation for a verified host binding", () => {
     const html = renderToStaticMarkup(<ScientificCapabilitiesPanel initialModule="surface"
       environment="browser" implementations={["math3d.surface.curvature-parametric"]}
       onOpenOperation={() => {}} onOpenWorkspace={() => {}} onClose={() => {}} />);
-    expect(html).toContain("parametric-curvature-panel");
-    expect(html).toContain("x expression");
-    expect(html).toContain("Compute curvature");
+    expect(html).toContain("Available here · surface.curvature.parametric");
+    expect(html).toContain("Compute parametric Surface curvature");
+    expect(html).toContain("Operation details");
   });
 });

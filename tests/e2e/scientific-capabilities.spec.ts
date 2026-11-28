@@ -17,6 +17,7 @@ test("module capability discovery follows navigation and opens the verified Surf
     await expect(ctx.page.getByTestId("available-operation-surface.curvature.compute")).toBeVisible();
     await expect(ctx.page.getByTestId("unavailable-operation-surface.curvature.analytic-reference"))
       .toBeVisible();
+    await panel.getByRole("button", { name: "In Math3D" }).click();
     await expect(ctx.page.getByTestId("workspace-feature-surface.surface-features")).toBeVisible();
     await panel.getByRole("button", { name: /^Create \(/ }).click();
     await expect(ctx.page.getByTestId("workspace-feature-surface.create.explicit")).toBeVisible();
@@ -28,16 +29,20 @@ test("module capability discovery follows navigation and opens the verified Surf
     await expect(ctx.page.getByTestId("surfaces-left-tab-analysis")).toHaveAttribute("aria-pressed", "true");
     await ctx.page.getByTestId("scientific-capabilities-toggle").click();
     await module.selectOption("graph3d");
+    await panel.getByRole("button", { name: "Operations" }).click();
     await expect(ctx.page.getByTestId("available-operation-graph3d.critical.diagonal-quadratic"))
       .toBeVisible();
+    await panel.getByRole("button", { name: "In Math3D" }).click();
     await expect(panel).toContainText("No dedicated workspace feature");
+    await panel.getByRole("button", { name: "Operations" }).click();
     await expect(ctx.page.getByTestId("available-operation-graph3d.gradient.quadratic")).toBeVisible();
     await ctx.page.getByTestId("workspace-nav-mesh").click();
     await expect(module).toHaveValue("mesh");
     await expect(ctx.page.getByTestId("available-operation-mesh.normals.compute")).toBeVisible();
     await ctx.page.getByTestId("workspace-nav-surfaces").click();
     await expect(module).toHaveValue("surface");
-    await panel.getByRole("button", { name: "Open computation" }).click();
+    await ctx.page.getByTestId("available-operation-surface.curvature.compute")
+      .getByRole("button", { name: "Open computation" }).click();
     await expect(panel).toHaveCount(0);
     await expect(ctx.page.getByTestId("surface-module-actions")).toBeVisible();
   } finally {
@@ -53,6 +58,7 @@ test("Quantum capability discovery opens the verified examples entry", async () 
     await ctx.page.getByTestId("scientific-capabilities-toggle").click();
     const panel = ctx.page.getByTestId("scientific-capabilities-panel");
     await ctx.page.getByTestId("scientific-capabilities-module").selectOption("quantum");
+    await panel.getByRole("button", { name: "In Math3D" }).click();
     await expect(panel.getByTestId("workspace-feature-quantum.create")).toBeVisible();
     await panel.getByRole("button", { name: "Open verified examples" }).click();
     await expect(ctx.page.getByRole("dialog", { name: "Verified quantum examples" })).toBeVisible();
@@ -86,6 +92,10 @@ test("parametric Surface operation computes in the capabilities panel", async ()
     await resetSurfaceAppState(ctx.page);
     await ctx.page.getByTestId("workspace-nav-surfaces").click();
     await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    await ctx.page.getByTestId("available-operation-surface.curvature.parametric")
+      .getByRole("button", { name: /Compute parametric Surface curvature/ }).click();
+    await ctx.page.getByRole("navigation", { name: "Operation details" })
+      .getByRole("button", { name: "Compute" }).click();
     const editor = ctx.page.getByTestId("parametric-curvature-panel");
     await expect(editor).toBeVisible();
     await editor.getByRole("spinbutton", { name: "U samples" }).fill("5");
@@ -105,6 +115,8 @@ test("generic workflow editor runs a verified Mesh node", async () => {
     ctx = await launchSurfaceApp();
     await resetSurfaceAppState(ctx.page);
     await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    await ctx.page.getByRole("navigation", { name: "Operation details" })
+      .getByRole("button", { name: "Flow" }).click();
     const editor = ctx.page.getByTestId("scientific-workflow-editor");
     await editor.locator("summary").first().click();
     await editor.getByRole("combobox", { name: "Workflow operation" })
@@ -160,6 +172,53 @@ test("a newly catalogued Graph 2D capability executes from the panel", async () 
       "step1 · graph2d.extrema.quadratic · completed", { timeout: 30_000 });
     await editor.getByText("step1 · graph2d.extrema.quadratic · completed").click();
     await expect(editor).toContainText('"kind": "minimum"');
+  } finally {
+    await closeSurfaceApp(ctx);
+  }
+});
+
+test("capability browsing stays in a right dock and supports search and display modes", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1600, 900));
+    await resetSurfaceAppState(ctx.page);
+    await ctx.page.getByTestId("workspace-nav-surfaces").click();
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    const panel = ctx.page.getByTestId("scientific-capabilities-panel");
+    const bounds = await panel.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return { x: box.x, width: box.width, height: box.height,
+        position: getComputedStyle(element).position };
+    });
+    expect(bounds.position).toBe("fixed");
+    expect(bounds.x).toBeGreaterThan(600);
+    expect(bounds.width).toBeLessThan(700);
+    expect(bounds.height).toBeLessThan(900);
+    await expect(panel.getByRole("button", { name: "Close capabilities" })).toBeVisible();
+    await panel.getByRole("button", { name: "Expand capabilities" }).click();
+    await expect.poll(() => panel.evaluate(element => element.getBoundingClientRect().width))
+      .toBeGreaterThan(bounds.width);
+    await panel.getByRole("button", { name: "Narrow capabilities" }).click();
+    await panel.getByRole("textbox", { name: "Search capabilities" }).fill("spherical cap area");
+    await expect(ctx.page.getByTestId("available-operation-surface.area.spherical-cap"))
+      .toBeVisible();
+    await expect(ctx.page.getByTestId("available-operation-surface.curvature.compute"))
+      .toHaveCount(0);
+    await expect(panel.getByRole("complementary", { name: "Capability inspector" }))
+      .toContainText("Spherical cap area");
+    await panel.getByRole("navigation", { name: "Operation details" })
+      .getByRole("button", { name: "API" }).click();
+    await expect(panel.getByRole("complementary", { name: "Capability inspector" }))
+      .toContainText("surface.area.spherical-cap");
+    await panel.getByRole("button", { name: "Cards" }).click();
+    await expect(panel.locator(".scientific-capabilities-list")).toHaveClass(/mode-cards/);
+    await panel.getByRole("button", { name: "Reference" }).click();
+    await expect(panel.locator(".scientific-capabilities-list")).toHaveClass(/mode-reference/);
+    await ctx.page.getByTestId("available-operation-surface.area.spherical-cap")
+      .getByRole("button", { name: /Spherical cap area/ }).click();
+    await expect(panel.getByRole("complementary", { name: "Capability inspector" }))
+      .toContainText("Spherical cap area");
   } finally {
     await closeSurfaceApp(ctx);
   }
