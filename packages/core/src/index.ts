@@ -265,6 +265,7 @@ export * from "./viewerTypes";
 export * from "./workerContracts";
 export * from "./workerOperationRegistry";
 export * from "./scientificCapabilityRegistry";
+export * from "./scientificCapabilityInventory";
 export * from "./platformDiscovery";
 export * from "./scientificOperationProducts";
 export * from "./scientificWorkflow";

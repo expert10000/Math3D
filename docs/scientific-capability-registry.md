@@ -28,6 +28,23 @@ The next complete descriptor is `surface.curvature.parametric`. It accepts a JSO
 
 The desktop and web module navigation has a **Capabilities** button. Its right-side dock follows the selected module and offers a selector for all 13 scientific modules, including Graph 3D, Field Explorer, and Quantum. The narrow default keeps the current mathematical object visible; Expand gives forms more room. Browsing and inspection scroll separately, so opening a computation form does not stretch every operation card or push the mathematical viewer down. Search filters the selected module, and List, Cards, and Reference modes change the browsing density. The selected operation has Overview, Compute, API, and Flow tabs; the Compute tab holds the parametric Surface editor or a verified workflow execution path, and the API tab displays the descriptor-generated contract. Workspace features have their own browser tab and route to the corresponding module. The panel separates operations verified in the current host from those without a verified local binding. The available sampled Surface curvature operation opens the existing analysis controls. The Surface computation panel and command palette also use the same descriptor. The panel does not imply that all listed mathematics can be computed.
 
+## Scientific inventory and maturity
+
+`packages/core/src/scientificCapabilityInventory.ts` derives five views from the same capability and operation registries: module discovery, current-object applicability, retained scientific results, API contracts, and compatible workflow nodes. The Capabilities dock exposes them through its Capabilities and Operations browsers and Overview, Current object, Results, API, and Flow tabs. Existing workspace features are listed at C0. Only the Surface adapter currently supplies an exact source reference and shared retained result to this inventory. Other module results remain in their workspaces until they gain an explicit adapter; the inventory does not infer source compatibility from the selected module alone.
+
+Maturity is progressive and independent of host availability, object compatibility, and result validation state:
+
+| Level | Meaning | Evidence gate |
+| --- | --- | --- |
+| C0 | Discovered workspace tool or partial operation | Stable discovery entry |
+| C1 | Described operation | Complete versioned input and output contract |
+| C2 | Executable | Tested common operation binding |
+| C3 | Workflow-ready | Typed workflow execution and a retained result adapter |
+| C4 | Scientifically validated | Recorded reference test, tolerance report, and benchmark report |
+| C5 | Reproducible | Recorded versioned execution, headless parity, and portable evidence |
+
+Maturity is calculated from descriptor completeness and the evidence records in `SCIENTIFIC_INVENTORY_EVIDENCE`, not from a manually assigned level. The bounded module operations currently reach C2; the sampled Surface curvature operation reaches C3. No operation is marked C4 or C5. The Surface current-object view displays `unverified` where no explicit operation input adapter exists, even when the operation is available on the host. Results are shown only when the retained result passes shared inspection and its source reference exactly matches the current object.
+
 The panel also shows a source-backed inventory of existing workspace features for each module, grouped as Create, Edit, View, Analyze, Export, and Study. Analysis entries for Curve, Surface, Mesh, and Geometry are drawn from their respective result-kind registries; exact CAS and Number Theory entries come from the algebra operation registry; Graph tools and Field derived operations likewise come from their module definitions. Other workspace entries describe existing authoring, visualization, and export controls. A workspace entry is a navigation aid, not a claim that an operation can execute on every source or host. Graph 3D currently has no dedicated workspace; its capability entries remain registered or planned according to their actual status.
 
 Host discovery requires an explicit implementation binding. Desktop and web bind sampled and parametric Surface curvature, Mesh normals, and the 73 bounded module operations. The loopback scientific API binds those plus the analytic Surface reference; the generic API adapter advertises none without a server binding report. Mobile advertises none by default. Python discovery reads descriptors plus the server's verified binding report and returns none without it. An operation's environment declaration alone is insufficient.

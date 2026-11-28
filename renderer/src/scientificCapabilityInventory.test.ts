@@ -1,0 +1,93 @@
+import { existsSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { createScientificCapabilityInventory, MATH3D_PLATFORM_DISCOVERY,
+  SCIENTIFIC_INVENTORY_EVIDENCE, SCIENTIFIC_MODULES, scientificOperationMaturity,
+  scientificWorkflowNode, runScientificWorkflow,
+  type ScientificInventoryEvidence, type ScientificOperationDescriptor,
+  type ScientificResult } from "@math3d/core";
+import { MODULE_WORKSPACE_FEATURES } from "./components/moduleWorkspaceFeatures";
+import { SCIENTIFIC_OPERATION_BINDINGS } from "./scientificOperationBindings";
+
+const descriptor = (id: string) => MATH3D_PLATFORM_DISCOVERY.get(
+  "scientific-operations", id) as ScientificOperationDescriptor;
+const host = { environment: "browser" as const,
+  implementations: ["math3d.surface.area.spherical-cap", "math3d.surface.curvature-field"] };
+
+describe("scientific capability inventory", () => {
+  it("covers every module, preserving workspace discoveries as C0", () => {
+    for (const module of SCIENTIFIC_MODULES) {
+      const view = createScientificCapabilityInventory({ module, host, workspaceFeatures:
+        MODULE_WORKSPACE_FEATURES[module].map(feature => ({
+          id: feature.id, title: feature.title, description: feature.detail, group: feature.group,
+        })) });
+      expect(view.capabilities.length).toBeGreaterThan(0);
+      expect(view.workspace).toHaveLength(MODULE_WORKSPACE_FEATURES[module].length);
+      expect(view.workspace.every(item => item.maturity === "C0")).toBe(true);
+      expect(view.currentObject).toBeNull();
+      expect(view.contextual.every(item => item.applicability === "no-object")).toBe(true);
+    }
+  });
+
+  it("derives maturity from real contracts and recorded evidence", () => {
+    expect(scientificOperationMaturity(descriptor("surface.forms.sphere"))).toBe("C2");
+    expect(scientificOperationMaturity(descriptor("surface.curvature.compute"))).toBe("C3");
+    expect(scientificOperationMaturity(descriptor("surface.implicit.mesh"))).toBe("C0");
+    expect(SCIENTIFIC_INVENTORY_EVIDENCE.every(record => existsSync(record.reference))).toBe(true);
+    const surface = descriptor("surface.curvature.compute");
+    const base = SCIENTIFIC_INVENTORY_EVIDENCE.filter(record => record.operationId === surface.id);
+    const evidence = (kind: ScientificInventoryEvidence["kind"]): ScientificInventoryEvidence => ({
+      id: `test:${kind}`, operationId: surface.id, kind,
+      reference: "renderer/src/scientificCapabilityInventory.test.ts", status: "passed",
+    });
+    expect(scientificOperationMaturity(surface, [...base, evidence("reference-test"),
+      evidence("benchmark-report")])).toBe("C3");
+    const validated = [...base, evidence("reference-test"), evidence("tolerance-report"),
+      evidence("benchmark-report")];
+    expect(scientificOperationMaturity(surface, validated)).toBe("C4");
+    expect(scientificOperationMaturity(surface, [...validated, evidence("versioned-execution"),
+      evidence("headless-parity"), evidence("portable-evidence")])).toBe("C5");
+  });
+
+  it("executes the retained Surface operation through a typed workflow node", async () => {
+    const operation = descriptor("surface.curvature.compute");
+    const workflowHost = { environment: "browser" as const,
+      implementations: [operation.implementationId] };
+    const node = scientificWorkflowNode(operation, workflowHost);
+    expect(node).toMatchObject({ operationId: operation.id,
+      inputSchema: operation.inputSchema, outputSchema: operation.outputSchema });
+    const run = await runScientificWorkflow({ host: workflowHost,
+      bindings: SCIENTIFIC_OPERATION_BINDINGS,
+      steps: [{ id: "curvature", operationId: operation.id,
+        input: { surfaceSamples: { sampleCount: 1, K: [-1], H: [0], k1: [1], k2: [-1] } },
+        parameters: { histogramBins: 2 } }] });
+    expect((run.steps[0].output as { gaussianCurvature: number[] }).gaussianCurvature).toEqual([-1]);
+  });
+
+  it("keeps current-object applicability, host availability and retained results separate", () => {
+    const sourceReference = "surface:sphere@1:exact-source";
+    const result: ScientificResult = { executionId: "run:1", sourceReference,
+      operationId: "surface.curvature.compute",
+      capabilityIds: [...descriptor("surface.curvature.compute").capabilityIds],
+      metrics: [{ id: "metric.sampleCount", value: 64, units: null }],
+      artifacts: [{ id: "artifact.surface.curvature-field", type: "SurfaceCurvatureField",
+        reference: "artifact:1", retained: true }],
+    };
+    const view = createScientificCapabilityInventory({ module: "surface", host,
+      workspaceFeatures: [], currentObject: { module: "surface", label: "Sphere",
+        sourceReference, operationInputs: {
+          "surface.area.spherical-cap": descriptor("surface.area.spherical-cap").inputSchema.example,
+          "surface.forms.sphere": {},
+        } }, results: [result, { ...result, executionId: "old", sourceReference: "surface:old@0" }] });
+    expect(view.contextual.find(item => item.operationId === "surface.area.spherical-cap"))
+      .toMatchObject({ applicability: "verified-input", availableHere: true });
+    expect(view.contextual.find(item => item.operationId === "surface.forms.sphere"))
+      .toMatchObject({ applicability: "incompatible-input", availableHere: false });
+    expect(view.contextual.find(item => item.operationId === "surface.geodesic.sphere")?.applicability)
+      .toBe("unverified");
+    expect(view.results).toEqual([result]);
+    expect(view.resultValidation).toEqual([{ executionId: "run:1", contract: "checked",
+      scientificReference: "not-recorded" }]);
+    expect(view.workflow.map(node => node.operationId)).toContain("surface.area.spherical-cap");
+    expect(view.api.map(item => item.id)).toContain("surface.forms.sphere");
+  });
+});

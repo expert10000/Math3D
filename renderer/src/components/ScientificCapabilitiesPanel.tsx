@@ -1,8 +1,10 @@
 import React, { useState } from "react";
-import { MATH3D_PLATFORM_DISCOVERY, SCIENTIFIC_CAPABILITY_REGISTRY, SCIENTIFIC_MODULES,
+import { createScientificCapabilityInventory, MATH3D_PLATFORM_DISCOVERY,
+  SCIENTIFIC_CAPABILITY_REGISTRY, SCIENTIFIC_INVENTORY_EVIDENCE, SCIENTIFIC_MODULES,
   resolveScientificOperationAvailability, scientificOperationMarkdown,
-  scientificParameterFields, scientificWorkflowNode,
-  type ScientificCapability, type ScientificEnvironment, type ScientificModule,
+  scientificWorkflowNode,
+  type ScientificCapability, type ScientificEnvironment, type ScientificInventoryCurrentObject,
+  type ScientificModule, type ScientificResult,
   type ScientificOperationDescriptor } from "@math3d/core";
 import { MODULE_WORKSPACE_ENTRY, MODULE_WORKSPACE_FEATURES,
   type ModuleWorkspaceFeature } from "./moduleWorkspaceFeatures";
@@ -17,9 +19,9 @@ const MODULE_LABELS: Record<ScientificModule, string> = {
   field: "Field Explorer", quantum: "Quantum",
 };
 
-type BrowserSection = "operations" | "workspace";
+type BrowserSection = "capabilities" | "operations" | "workspace";
 type ViewMode = "compact" | "cards" | "reference";
-type InspectorTab = "overview" | "compute" | "api" | "flow";
+type InspectorTab = "overview" | "current" | "results" | "compute" | "api" | "flow";
 const GROUP_ORDER: readonly ModuleWorkspaceFeature["group"][] =
   ["Create", "Edit", "View", "Analyze", "Export", "Study"];
 
@@ -61,11 +63,14 @@ function CapabilityRow({ capability, mode }: { capability: ScientificCapability;
   </div>;
 }
 
-export function ScientificCapabilitiesPanel({ initialModule, environment, implementations, onOpenOperation,
+export function ScientificCapabilitiesPanel({ initialModule, environment, implementations,
+  currentObject = null, scientificResults = [], onOpenOperation,
   onOpenWorkspace, onClose }: {
   initialModule: ScientificModule;
   environment: ScientificEnvironment;
   implementations: readonly string[];
+  currentObject?: ScientificInventoryCurrentObject | null;
+  scientificResults?: readonly ScientificResult[];
   onOpenOperation: (id: string) => void;
   onOpenWorkspace: (module: ScientificModule, group: ModuleWorkspaceFeature["group"] | "All") => void;
   onClose: () => void;
@@ -76,11 +81,17 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   const [wide, setWide] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("overview");
   const [selectedOperationId, setSelectedOperationId] = useState<string | null>(null);
+  const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | null>(null);
   const [selectedFeatureId, setSelectedFeatureId] = useState<string | null>(null);
   const [workflowRequest, setWorkflowRequest] = useState<{ operationId: string; serial: number } | null>(null);
   const [query, setQuery] = useState("");
   const [featureGroup, setFeatureGroup] = useState<ModuleWorkspaceFeature["group"] | "All">("All");
   const groups = scientificCapabilityGroups(module, environment, implementations);
+  const inventory = createScientificCapabilityInventory({ module,
+    host: { environment, implementations },
+    workspaceFeatures: groups.workspaceFeatures.map(feature => ({
+      id: feature.id, title: feature.title, description: feature.detail, group: feature.group,
+    })), currentObject, results: scientificResults });
   const textQuery = query.trim().toLowerCase();
   const matches = (item: { id: string; title: string; detail?: string; description?: string; group?: string }) =>
     `${item.id} ${item.title} ${item.detail ?? item.description ?? ""} ${item.group ?? ""}`
@@ -89,11 +100,16 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   const visibleUnavailable = groups.unavailableOperations.filter(matches);
   const visibleRegistered = groups.registered.filter(matches);
   const visiblePlanned = groups.planned.filter(matches);
+  const visibleCapabilities = inventory.capabilities.filter(matches);
   const matchingWorkspace = groups.workspaceFeatures.filter(matches);
   const visibleWorkspace = matchingWorkspace.filter(item => featureGroup === "All" || item.group === featureGroup);
   const selectedOperation = [...visibleAvailable, ...visibleUnavailable]
     .find(item => item.id === selectedOperationId) ?? visibleAvailable[0] ?? visibleUnavailable[0] ?? null;
   const selectedFeature = visibleWorkspace.find(item => item.id === selectedFeatureId) ?? visibleWorkspace[0] ?? null;
+  const selectedCapability = visibleCapabilities.find(item => item.id === selectedCapabilityId) ??
+    visibleCapabilities[0] ?? null;
+  const selectedCapabilityContract = selectedCapability &&
+    SCIENTIFIC_CAPABILITY_REGISTRY.getCapability(selectedCapability.id);
   const availableSelected = selectedOperation && groups.available.some(item => item.id === selectedOperation.id);
   const node = availableSelected && selectedOperation
     ? scientificWorkflowNode(selectedOperation, { environment, implementations }) : null;
@@ -107,6 +123,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   const changeModule = (value: ScientificModule) => {
     setModule(value);
     setSelectedOperationId(null);
+    setSelectedCapabilityId(null);
     setSelectedFeatureId(null);
     setFeatureGroup("All");
     setInspectorTab("overview");
@@ -121,8 +138,9 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
         <strong>{operation.title}</strong>
         {viewMode !== "compact" && <small>{operation.id}</small>}
         {viewMode === "reference" && <span>{operation.description}</span>}
-        <small>{available ? `${operation.method[0].toUpperCase()}${operation.method.slice(1)} method` :
-          "Unavailable in this host"}</small>
+        <small>{inventory.operationMaturity[operation.id]} · {available
+          ? `${operation.method[0].toUpperCase()}${operation.method.slice(1)} method` :
+            "Unavailable in this host"}</small>
       </button>
       {available && operation.category === "reference-operation" &&
         <button type="button" className="scientific-capability-quick-action"
@@ -159,12 +177,27 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     <div className="scientific-capabilities-body">
       <div className="scientific-capabilities-browser">
         <div className="scientific-capabilities-section-tabs" role="group" aria-label="Browse capabilities">
+          <button type="button" aria-pressed={section === "capabilities"}
+            onClick={() => setSection("capabilities")}>Capabilities</button>
           <button type="button" aria-pressed={section === "operations"}
             onClick={() => setSection("operations")}>Operations</button>
           <button type="button" aria-pressed={section === "workspace"}
             onClick={() => setSection("workspace")}>In Math3D</button>
         </div>
-        {section === "operations" ? <div className={`scientific-capabilities-list mode-${viewMode}`}>
+        {section === "capabilities" ? <div className={`scientific-capabilities-list mode-${viewMode}`}>
+          <h3>Scientific capabilities ({visibleCapabilities.length})</h3>
+          {visibleCapabilities.map(capability => <button type="button" key={capability.id}
+            data-testid={`inventory-capability-${capability.id}`}
+            className={`scientific-capability-row scientific-capability-row-select ${
+              selectedCapability?.id === capability.id ? "is-selected" : ""}`}
+            onClick={() => setSelectedCapabilityId(capability.id)}>
+            <strong>{capability.title}</strong>
+            <small>{capability.maturity} · {capability.operationIds.length} registered operation{
+              capability.operationIds.length === 1 ? "" : "s"}</small>
+            {viewMode !== "compact" && <small>{capability.id}</small>}
+          </button>)}
+          {visibleCapabilities.length === 0 && <p>No capability matches the search.</p>}
+        </div> : section === "operations" ? <div className={`scientific-capabilities-list mode-${viewMode}`}>
           <h3>Available here ({visibleAvailable.length})</h3>
           {visibleAvailable.length === 0 && <p>No verified operation in this app for {MODULE_LABELS[module]}.</p>}
           {visibleAvailable.map(operation => operationRow(operation, true))}
@@ -198,13 +231,27 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
             className={`scientific-capability-row scientific-capability-row-select ${
               selectedFeature?.id === feature.id ? "is-selected" : ""}`}
             onClick={() => setSelectedFeatureId(feature.id)}>
-            <strong>{feature.title}</strong><small>{feature.group}</small>
+            <strong>{feature.title}</strong><small>C0 · {feature.group}</small>
             {viewMode === "reference" && <span>{feature.detail}</span>}
           </button>)}
         </div>}
       </div>
       <aside className="scientific-capabilities-inspector" aria-label="Capability inspector">
-        {section === "workspace" ? selectedFeature ? <>
+        {section === "capabilities" ? selectedCapability && selectedCapabilityContract ? <>
+          <header><small>{selectedCapability.id} · {selectedCapabilityContract.category}</small>
+            <h2>{selectedCapability.title}</h2></header>
+          <div className="scientific-capability-detail">
+            <dl><dt>Maturity</dt><dd>{selectedCapability.maturity}</dd>
+              <dt>Inputs</dt><dd>{selectedCapabilityContract.inputs.map(port => port.name).join(", ") || "Not described"}</dd>
+              <dt>Outputs</dt><dd>{selectedCapabilityContract.outputs.map(port => port.name).join(", ") || "Not described"}</dd>
+              <dt>Methods</dt><dd>{selectedCapabilityContract.methods.join(", ") || "Not described"}</dd></dl>
+            <h3>Registered operations</h3>
+            {selectedCapability.operationIds.length === 0 && <p>No operation contract is registered.</p>}
+            {selectedCapability.operationIds.map(id => <button key={id} type="button"
+              onClick={() => { setSection("operations"); setSelectedOperationId(id); setInspectorTab("overview"); }}>
+              {MATH3D_PLATFORM_DISCOVERY.get("scientific-operations", id)?.title ?? id}</button>)}
+          </div>
+        </> : <p>Select a capability.</p> : section === "workspace" ? selectedFeature ? <>
           <header><small>Workspace feature · {selectedFeature.group}</small><h2>{selectedFeature.title}</h2></header>
           <p>{selectedFeature.detail}</p>
           <p className="scientific-capability-muted">This workspace entry may need a compatible source or runtime.</p>
@@ -216,18 +263,29 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           <header><small>{availableSelected ? "Available here" : "Unavailable here"} · {selectedOperation.id}</small>
             <h2>{selectedOperation.title}</h2></header>
           <nav className="scientific-capabilities-inspector-tabs" aria-label="Operation details">
-            {(["overview", "compute", "api", "flow"] as const).map(tab =>
+            {(["overview", "current", "results", "compute", "api", "flow"] as const).map(tab =>
               <button key={tab} type="button" aria-pressed={inspectorTab === tab}
-                onClick={() => setInspectorTab(tab)}>{tab === "api" ? "API" :
+                onClick={() => setInspectorTab(tab)}>{tab === "api" ? "API" : tab === "current" ?
+                  "Current object" :
                   tab[0].toUpperCase() + tab.slice(1)}</button>)}
           </nav>
           {inspectorTab === "overview" && <div className="scientific-capability-detail">
             <p>{selectedOperation.description}</p>
-            <dl><dt>Input</dt><dd>{schemaSummary(selectedOperation.inputSchema)}</dd>
+            <dl><dt>Maturity</dt><dd>{inventory.operationMaturity[selectedOperation.id]}</dd>
+              <dt>Input</dt><dd>{schemaSummary(selectedOperation.inputSchema)}</dd>
               <dt>Output</dt><dd>{schemaSummary(selectedOperation.outputSchema)}</dd>
               <dt>Method</dt><dd>{selectedOperation.method}</dd>
               <dt>Validation</dt><dd>{selectedOperation.validatorIds.join(", ") || "None registered"}</dd>
               <dt>Contract</dt><dd>{selectedOperation.schemaCompleteness}</dd></dl>
+            <details><summary>What maturity means</summary>
+              <p>C0 discovered · C1 described · C2 executable · C3 workflow-ready ·
+                C4 scientifically validated · C5 reproducible.</p>
+              <p>Host availability, current-object compatibility and result validation are separate.</p>
+            </details>
+            <details><summary>Recorded evidence</summary><ul>
+              {SCIENTIFIC_INVENTORY_EVIDENCE.filter(record => record.operationId === selectedOperation.id)
+                .map(record => <li key={record.id}>{record.kind}: {record.reference}</li>)}
+            </ul></details>
             {!availableSelected && <p role="status">{resolveScientificOperationAvailability(
               selectedOperation.id, { environment, implementations }).reason}</p>}
             {availableSelected && selectedOperation.id !== "surface.curvature.parametric" &&
@@ -235,6 +293,32 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
               <button type="button" onClick={() => onOpenOperation(selectedOperation.id)}>Open computation</button>}
             {availableSelected && selectedOperation.category === "reference-operation" &&
               <button type="button" onClick={() => requestWorkflow(selectedOperation.id)}>Add to workflow</button>}
+          </div>}
+          {inspectorTab === "current" && <div className="scientific-capability-detail"
+            data-testid="scientific-inventory-current-object">
+            {inventory.currentObject ? <><p><strong>{inventory.currentObject.label}</strong></p>
+              <small>{inventory.currentObject.sourceReference}</small>
+              <p>Execution requires a verified input adapter for this exact source.</p></> :
+              <p>No current {MODULE_LABELS[module]} object is connected to this inventory view.</p>}
+            <ul>{inventory.contextual.map(item => <li key={item.operationId}>
+              <button type="button" onClick={() => setSelectedOperationId(item.operationId)}>
+                {item.title}</button> · {item.applicability.replaceAll("-", " ")}
+              {item.availableHere ? " · available in this host" : " · unavailable in this host"}
+            </li>)}</ul>
+          </div>}
+          {inspectorTab === "results" && <div className="scientific-capability-detail"
+            data-testid="scientific-inventory-results">
+            <p>{inventory.results.length} contract-checked shared result{inventory.results.length === 1 ? "" : "s"}
+              {inventory.currentObject ? " for this source" : " for the current object"}.</p>
+            {inventory.results.length === 0 && <p>Module results without a shared result adapter remain in their workspace.</p>}
+            {inventory.results.map(result => <article key={result.executionId}>
+              <strong>{result.operationId}</strong><small>{result.sourceReference}</small>
+              <p>Scientific reference validation: not recorded</p>
+              <ul>{result.metrics.map(metric => <li key={metric.id}>
+                {metric.id}: {metric.value}{metric.units ? ` ${metric.units}` : ""}</li>)}</ul>
+              <p>Retained artifacts: {result.artifacts.filter(artifact => artifact.retained)
+                .map(artifact => artifact.id).join(", ") || "none"}</p>
+            </article>)}
           </div>}
           {inspectorTab === "compute" && <div className="scientific-capability-detail">
             {!availableSelected ? <p>Execution is unavailable in this host.</p> :
@@ -251,6 +335,9 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           </div>}
           {inspectorTab === "flow" && <div className="scientific-capability-detail">
             <p>{node ? `Workflow node: ${node.id}` : "No workflow node is available in this host."}</p>
+            {node && (["C0", "C1", "C2"] as const).some(level =>
+              inventory.operationMaturity[selectedOperation.id] === level) &&
+              <p>Workflow output is not yet connected to a retained scientific result.</p>}
             {node && <button type="button" onClick={() => requestWorkflow(selectedOperation.id, "flow")}>
               Add to workflow</button>}
           </div>}

@@ -82631,6 +82631,14 @@ case "mobius":
               {scientificCapabilitiesOpen && <ScientificCapabilitiesPanel key={activeCapabilityModule}
                 initialModule={activeCapabilityModule}
                 environment={window.appRuntime ? "desktop" : "browser"}
+                currentObject={activeCapabilityModule === "surface" ? {
+                  module: "surface", label: activeCanonicalSurfaceDefinition.source.familyId,
+                  sourceReference: `surface:${activeCanonicalSurfaceDefinition.identity.surfaceId}@${
+                    activeCanonicalSurfaceDefinition.identity.surfaceRevision}:${
+                    activeCanonicalSurfaceDefinition.fingerprint}`,
+                } : null}
+                scientificResults={activeCapabilityModule === "surface" && activeSurfaceScientificResult
+                  ? [activeSurfaceScientificResult] : []}
                 implementations={[surfaceCurvatureOperation.definition.implementationId,
                   parametricSurfaceCurvatureOperation.definition.implementationId,
                   "worker:mesh.normals.compute",

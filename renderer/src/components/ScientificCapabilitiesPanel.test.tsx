@@ -55,10 +55,14 @@ describe("module scientific capabilities", () => {
     expect(html).toContain("scientific-capabilities-browser");
     expect(html).toContain("scientific-capabilities-inspector");
     expect(html).toContain("In Math3D");
+    expect(html).toContain("Capabilities");
     expect(html).toContain("List");
     expect(html).toContain("Cards");
     expect(html).toContain("Reference");
     expect(html).toContain("Overview");
+    expect(html).toContain("Current object");
+    expect(html).toContain("Results");
+    expect(html).toContain("C3 · Numerical method");
     expect(html).toContain("Flow");
     expect((html.match(/<option/g) ?? []).length).toBeGreaterThanOrEqual(SCIENTIFIC_MODULES.length);
     expect(html).toContain("Graph 3D");

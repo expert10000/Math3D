@@ -15,6 +15,23 @@ test("module capability discovery follows navigation and opens the verified Surf
     await expect(panel).toBeVisible();
     await expect(module).toHaveValue("surface");
     await expect(ctx.page.getByTestId("available-operation-surface.curvature.compute")).toBeVisible();
+    await expect(ctx.page.getByTestId("available-operation-surface.curvature.compute"))
+      .toContainText("C3");
+    await panel.getByRole("navigation", { name: "Operation details" })
+      .getByRole("button", { name: "Current object" }).click();
+    await expect(ctx.page.getByTestId("scientific-inventory-current-object"))
+      .toContainText("Execution requires a verified input adapter");
+    await expect(ctx.page.getByTestId("scientific-inventory-current-object"))
+      .toContainText("unverified");
+    await panel.getByRole("navigation", { name: "Operation details" })
+      .getByRole("button", { name: "Results" }).click();
+    await expect(ctx.page.getByTestId("scientific-inventory-results"))
+      .toContainText("0 contract-checked shared results");
+    await panel.getByRole("button", { name: "Capabilities", exact: true }).click();
+    await expect(ctx.page.getByTestId("inventory-capability-surface.curvature.gaussian"))
+      .toContainText("C3");
+    await expect(panel.getByRole("heading", { name: "Registered operations" })).toBeVisible();
+    await panel.getByRole("button", { name: "Operations", exact: true }).click();
     await expect(ctx.page.getByTestId("unavailable-operation-surface.curvature.analytic-reference"))
       .toBeVisible();
     await panel.getByRole("button", { name: "In Math3D" }).click();
