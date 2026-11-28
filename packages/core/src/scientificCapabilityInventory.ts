@@ -1,5 +1,6 @@
 import { MODULE_SCIENTIFIC_OPERATIONS } from "./moduleScientificOperations";
-import { SCIENTIFIC_CAPABILITY_REGISTRY, type ScientificModule, type ScientificResult } from
+import { SCIENTIFIC_CAPABILITY_REGISTRY, SCIENTIFIC_MODULES,
+  type ScientificModule, type ScientificResult } from
   "./scientificCapabilityRegistry";
 import { MATH3D_PLATFORM_DISCOVERY, resolveScientificOperationAvailability,
   validateDiscoveryJsonValue, type ScientificOperationDescriptor,
@@ -70,6 +71,47 @@ export function scientificOperationMaturity(descriptor: ScientificOperationDescr
 }
 
 const maturityRank = (level: ScientificMaturityLevel) => SCIENTIFIC_MATURITY_LEVELS.indexOf(level);
+
+export const SCIENTIFIC_WORKSPACE_GROUPS = ["Create", "Edit", "View", "Analyze", "Export", "Study"] as const;
+export type ScientificWorkspaceGroup = typeof SCIENTIFIC_WORKSPACE_GROUPS[number];
+
+/** Counts workspace entries and operations separately; neither is assumed to map one-to-one to the other. */
+export function createScientificCapabilityCoverage(args: {
+  workspaceFeatures: Readonly<Record<ScientificModule, readonly { group: string }[]>>;
+  host: ScientificOperationHost;
+  apiBindings: Readonly<Record<string, { implementationId: string }>>;
+  evidence?: readonly ScientificInventoryEvidence[];
+}) {
+  const evidence = args.evidence ?? SCIENTIFIC_INVENTORY_EVIDENCE;
+  const allDescriptors = MATH3D_PLATFORM_DISCOVERY.list("scientific-operations")
+    .filter((entry): entry is ScientificOperationDescriptor => entry.kind === "scientific-operations");
+  return SCIENTIFIC_MODULES.map(module => {
+    const features = args.workspaceFeatures[module];
+    const descriptors = allDescriptors.filter(descriptor => descriptor.module === module);
+    const levels = descriptors.map(descriptor => ({ descriptor,
+      rank: maturityRank(scientificOperationMaturity(descriptor, evidence)) }));
+    const byCategory = Object.fromEntries(SCIENTIFIC_WORKSPACE_GROUPS.map(group =>
+      [group, features.filter(feature => feature.group === group).length])) as
+      Record<ScientificWorkspaceGroup, number>;
+    return {
+      module,
+      workspaceFeatures: features.length,
+      byCategory,
+      scientificCapabilities: SCIENTIFIC_CAPABILITY_REGISTRY.forModule(module).length,
+      registeredOperations: descriptors.length,
+      availableHere: descriptors.filter(descriptor =>
+        resolveScientificOperationAvailability(descriptor.id, args.host).available).length,
+      executable: levels.filter(item => item.rank >= maturityRank("C2")).length,
+      workflowReady: levels.filter(item => item.rank >= maturityRank("C3")).length,
+      validated: levels.filter(item => item.rank >= maturityRank("C4")).length,
+      reproducible: levels.filter(item => item.rank >= maturityRank("C5")).length,
+      apiReady: descriptors.filter(descriptor =>
+        descriptor.schemaCompleteness === "complete" && descriptor.headlessSupported &&
+        descriptor.environments.includes("server") &&
+        args.apiBindings[descriptor.id]?.implementationId === descriptor.implementationId).length,
+    };
+  });
+}
 
 export function createScientificCapabilityInventory(args: {
   module: ScientificModule;

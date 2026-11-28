@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createScientificCapabilityInventory, MATH3D_PLATFORM_DISCOVERY,
+import { createScientificCapabilityCoverage, createScientificCapabilityInventory,
+  MATH3D_PLATFORM_DISCOVERY,
   SCIENTIFIC_INVENTORY_EVIDENCE, SCIENTIFIC_MODULES, scientificOperationMaturity,
   scientificWorkflowNode, runScientificWorkflow,
   type ScientificInventoryEvidence, type ScientificOperationDescriptor,
@@ -14,6 +15,29 @@ const host = { environment: "browser" as const,
   implementations: ["math3d.surface.area.spherical-cap", "math3d.surface.curvature-field"] };
 
 describe("scientific capability inventory", () => {
+  it("derives module coverage and Surface categories without assuming a one-to-one mapping", () => {
+    const workspaceFeatures = MODULE_WORKSPACE_FEATURES;
+    const rows = createScientificCapabilityCoverage({ workspaceFeatures, host,
+      apiBindings: SCIENTIFIC_OPERATION_BINDINGS });
+    expect(rows).toHaveLength(SCIENTIFIC_MODULES.length);
+    const surface = rows.find(row => row.module === "surface")!;
+    expect(surface.workspaceFeatures).toBe(20);
+    expect(surface.byCategory).toMatchObject({ Create: 6, Edit: 1, View: 1, Analyze: 11, Export: 1 });
+    expect(surface.registeredOperations).toBeGreaterThan(0);
+    expect(surface.availableHere).toBe(2);
+    expect(surface.workflowReady).toBe(1);
+    expect(surface.validated).toBe(0);
+    expect(surface.apiReady).toBeGreaterThan(0);
+    expect(surface.executable).toBeGreaterThanOrEqual(surface.workflowReady);
+    expect(rows.find(row => row.module === "graph3d")?.workspaceFeatures).toBe(0);
+    const withoutEvidence = createScientificCapabilityCoverage({ workspaceFeatures,
+      host: { environment: "browser", implementations: [] }, apiBindings: {}, evidence: [] })
+      .find(row => row.module === "surface")!;
+    expect(withoutEvidence.workspaceFeatures).toBe(surface.workspaceFeatures);
+    expect(withoutEvidence.availableHere).toBe(0);
+    expect(withoutEvidence.executable).toBe(0);
+    expect(withoutEvidence.apiReady).toBe(0);
+  });
   it("covers every module, preserving workspace discoveries as C0", () => {
     for (const module of SCIENTIFIC_MODULES) {
       const view = createScientificCapabilityInventory({ module, host, workspaceFeatures:

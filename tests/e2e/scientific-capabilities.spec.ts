@@ -14,6 +14,16 @@ test("module capability discovery follows navigation and opens the verified Surf
     const module = ctx.page.getByTestId("scientific-capabilities-module");
     await expect(panel).toBeVisible();
     await expect(module).toHaveValue("surface");
+    await panel.getByRole("button", { name: "Coverage" }).click();
+    await expect(ctx.page.getByTestId("scientific-capability-coverage")).toBeVisible();
+    await expect(ctx.page.getByTestId("coverage-selected-workspace")).toContainText("20");
+    await expect(ctx.page.getByTestId("coverage-category-Analyze")).toContainText("11");
+    await expect(ctx.page.getByTestId("coverage-module-graph3d")).toBeVisible();
+    await ctx.page.getByTestId("coverage-module-mesh").getByRole("button").click();
+    await expect(module).toHaveValue("mesh");
+    await ctx.page.getByTestId("coverage-module-surface").getByRole("button").click();
+    await expect(module).toHaveValue("surface");
+    await panel.getByRole("button", { name: "View operations" }).click();
     await expect(ctx.page.getByTestId("available-operation-surface.curvature.compute")).toBeVisible();
     await expect(ctx.page.getByTestId("available-operation-surface.curvature.compute"))
       .toContainText("C3");

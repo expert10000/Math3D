@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { createScientificCapabilityInventory, MATH3D_PLATFORM_DISCOVERY,
+import { createScientificCapabilityCoverage, createScientificCapabilityInventory,
+  MATH3D_PLATFORM_DISCOVERY,
   SCIENTIFIC_CAPABILITY_REGISTRY, SCIENTIFIC_INVENTORY_EVIDENCE, SCIENTIFIC_MODULES,
   resolveScientificOperationAvailability, scientificOperationMarkdown,
   scientificWorkflowNode,
@@ -9,7 +10,9 @@ import { createScientificCapabilityInventory, MATH3D_PLATFORM_DISCOVERY,
 import { MODULE_WORKSPACE_ENTRY, MODULE_WORKSPACE_FEATURES,
   type ModuleWorkspaceFeature } from "./moduleWorkspaceFeatures";
 import { ParametricCurvaturePanel } from "./ParametricCurvaturePanel";
+import { ScientificCapabilityCoverage } from "./ScientificCapabilityCoverage";
 import { ScientificWorkflowEditor } from "./ScientificWorkflowEditor";
+import { SCIENTIFIC_OPERATION_BINDINGS } from "../scientificOperationBindings";
 import "./ScientificCapabilitiesPanel.css";
 
 const MODULE_LABELS: Record<ScientificModule, string> = {
@@ -79,6 +82,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   const [section, setSection] = useState<BrowserSection>("operations");
   const [viewMode, setViewMode] = useState<ViewMode>("compact");
   const [wide, setWide] = useState(false);
+  const [coverageOpen, setCoverageOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("overview");
   const [selectedOperationId, setSelectedOperationId] = useState<string | null>(null);
   const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | null>(null);
@@ -92,6 +96,10 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     workspaceFeatures: groups.workspaceFeatures.map(feature => ({
       id: feature.id, title: feature.title, description: feature.detail, group: feature.group,
     })), currentObject, results: scientificResults });
+  const coverageRows = createScientificCapabilityCoverage({
+    workspaceFeatures: MODULE_WORKSPACE_FEATURES,
+    host: { environment, implementations }, apiBindings: SCIENTIFIC_OPERATION_BINDINGS,
+  });
   const textQuery = query.trim().toLowerCase();
   const matches = (item: { id: string; title: string; detail?: string; description?: string; group?: string }) =>
     `${item.id} ${item.title} ${item.detail ?? item.description ?? ""} ${item.group ?? ""}`
@@ -152,28 +160,33 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     </div>;
 
   return <section data-testid="scientific-capabilities-panel" aria-label="Scientific capabilities"
-    className={`scientific-capabilities-dock${wide ? " is-wide" : ""}`}>
+    className={`scientific-capabilities-dock${wide || coverageOpen ? " is-wide" : ""}`}>
     <header className="scientific-capabilities-header">
       <div><strong>Scientific capabilities</strong><small>{MODULE_LABELS[module]}</small></div>
       <label>Module <select data-testid="scientific-capabilities-module" value={module}
         onChange={event => changeModule(event.target.value as ScientificModule)}>
         {SCIENTIFIC_MODULES.map(id => <option key={id} value={id}>{MODULE_LABELS[id]}</option>)}
       </select></label>
-      <button type="button" onClick={() => setWide(value => !value)}
+      {!coverageOpen && <button type="button" onClick={() => setWide(value => !value)}
         aria-label={wide ? "Narrow capabilities" : "Expand capabilities"}>
-        {wide ? "Narrow" : "Expand"}</button>
+        {wide ? "Narrow" : "Expand"}</button>}
       <button type="button" onClick={onClose} aria-label="Close capabilities">Close</button>
     </header>
     <div className="scientific-capabilities-toolbar">
-      <input aria-label="Search capabilities" placeholder="Search capabilities" value={query}
+      <button type="button" aria-pressed={coverageOpen}
+        onClick={() => setCoverageOpen(value => !value)}>Coverage</button>
+      {!coverageOpen && <><input aria-label="Search capabilities" placeholder="Search capabilities" value={query}
         onChange={event => setQuery(event.target.value)} />
       <div role="group" aria-label="Capability display mode">
         {(["compact", "cards", "reference"] as const).map(mode =>
           <button key={mode} type="button" aria-pressed={viewMode === mode}
             onClick={() => setViewMode(mode)}>{mode === "compact" ? "List" :
               mode === "cards" ? "Cards" : "Reference"}</button>)}
-      </div>
+      </div></>}
     </div>
+    {coverageOpen ? <ScientificCapabilityCoverage rows={coverageRows} selectedModule={module}
+      moduleLabel={id => MODULE_LABELS[id]} onSelectModule={changeModule}
+      onViewOperations={() => { setSection("operations"); setCoverageOpen(false); }} /> :
     <div className="scientific-capabilities-body">
       <div className="scientific-capabilities-browser">
         <div className="scientific-capabilities-section-tabs" role="group" aria-label="Browse capabilities">
@@ -347,6 +360,6 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           </div>
         </> : <p>Select an operation to inspect its contract.</p>}
       </aside>
-    </div>
+    </div>}
   </section>;
 }

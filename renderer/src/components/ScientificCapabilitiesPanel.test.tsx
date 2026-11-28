@@ -56,6 +56,7 @@ describe("module scientific capabilities", () => {
     expect(html).toContain("scientific-capabilities-inspector");
     expect(html).toContain("In Math3D");
     expect(html).toContain("Capabilities");
+    expect(html).toContain("Coverage");
     expect(html).toContain("List");
     expect(html).toContain("Cards");
     expect(html).toContain("Reference");
