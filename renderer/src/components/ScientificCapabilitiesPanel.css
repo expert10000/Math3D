@@ -141,8 +141,30 @@
 
 .scientific-capabilities-inspector > header h2 { margin: 3px 0 12px; font: 700 20px/1.25 system-ui, sans-serif; }
 .scientific-capabilities-inspector > header small { color: #617991; overflow-wrap: anywhere; }
-.scientific-capabilities-inspector-tabs { padding-bottom: 12px; border-bottom: 1px solid #d8e4f3; }
+.scientific-capabilities-inspector-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #d8e4f3;
+}
+.scientific-capabilities-inspector-tabs button { flex: none; white-space: nowrap; }
 .scientific-capability-detail { padding-top: 12px; }
+.scientific-capability-detail h3 { margin: 14px 0 7px; font-size: 14px; }
+.scientific-capability-detail h3:first-child { margin-top: 0; }
+.scientific-capability-detail ul { padding-left: 20px; }
+.scientific-capability-detail li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.scientific-capability-detail code { font-size: 12px; overflow-wrap: anywhere; }
+.scientific-operation-schema-list { list-style: none; padding-left: 0 !important; margin: 7px 0 18px; }
+.scientific-operation-schema-list li { margin: 0 0 5px; }
+.scientific-operation-schema-list li > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; }
+.scientific-operation-schema-list li > div > span,
+.scientific-operation-schema-list li > div > strong {
+  color: #426180; font-size: 11px; font-weight: 500; background: #eef5ff;
+  border-radius: 4px; padding: 1px 4px;
+}
+.scientific-operation-schema-list small { color: #617991; }
+.scientific-operation-formula { overflow-x: auto; padding: 10px 0; }
 .scientific-capability-detail p { margin: 0 0 14px; }
 .scientific-capability-detail dl { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 12px; margin: 0 0 16px; }
 .scientific-capability-detail dt { color: #617991; }

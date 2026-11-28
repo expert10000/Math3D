@@ -12,6 +12,7 @@ import { MODULE_WORKSPACE_ENTRY, MODULE_WORKSPACE_FEATURES,
 import { ParametricCurvaturePanel } from "./ParametricCurvaturePanel";
 import { ScientificCapabilityCoverage } from "./ScientificCapabilityCoverage";
 import { ScientificWorkflowEditor } from "./ScientificWorkflowEditor";
+import { ScientificOperationReference } from "./ScientificOperationReference";
 import { SCIENTIFIC_OPERATION_BINDINGS } from "../scientificOperationBindings";
 import "./ScientificCapabilitiesPanel.css";
 
@@ -24,7 +25,8 @@ const MODULE_LABELS: Record<ScientificModule, string> = {
 
 type BrowserSection = "capabilities" | "operations" | "workspace";
 type ViewMode = "compact" | "cards" | "reference";
-type InspectorTab = "overview" | "current" | "results" | "compute" | "api" | "flow";
+type InspectorTab = "overview" | "inputs" | "outputs" | "methods" | "theory" |
+  "api" | "workflow" | "tests" | "history" | "current" | "results" | "compute";
 const GROUP_ORDER: readonly ModuleWorkspaceFeature["group"][] =
   ["Create", "Edit", "View", "Analyze", "Export", "Study"];
 
@@ -282,12 +284,17 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           <header><small>{availableSelected ? "Available here" : "Unavailable here"} · {selectedOperation.id}</small>
             <h2>{selectedOperation.title}</h2></header>
           <nav className="scientific-capabilities-inspector-tabs" aria-label="Operation details">
-            {(["overview", "current", "results", "compute", "api", "flow"] as const).map(tab =>
+            {(["overview", "inputs", "outputs", "methods", "theory", "api", "workflow", "tests", "history",
+              "current", "results", "compute"] as const).map(tab =>
               <button key={tab} type="button" aria-pressed={inspectorTab === tab}
                 onClick={() => setInspectorTab(tab)}>{tab === "api" ? "API" : tab === "current" ?
                   "Current object" :
                   tab[0].toUpperCase() + tab.slice(1)}</button>)}
           </nav>
+          {(["inputs", "outputs", "methods", "theory", "tests", "history"] as const)
+            .includes(inspectorTab as "inputs" | "outputs" | "methods" | "theory" | "tests" | "history") &&
+            <ScientificOperationReference descriptor={selectedOperation}
+              tab={inspectorTab as "inputs" | "outputs" | "methods" | "theory" | "tests" | "history"} />}
           {inspectorTab === "overview" && <div className="scientific-capability-detail">
             <p>{selectedOperation.description}</p>
             <dl><dt>Maturity</dt><dd>{inventory.operationMaturity[selectedOperation.id]}</dd>
@@ -352,15 +359,15 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
             <p>Version {selectedOperation.version} · {selectedOperation.environments.join(", ")}</p>
             <pre>{scientificOperationMarkdown(selectedOperation)}</pre>
           </div>}
-          {inspectorTab === "flow" && <div className="scientific-capability-detail">
+          {inspectorTab === "workflow" && <div className="scientific-capability-detail">
             <p>{node ? `Workflow node: ${node.id}` : "No workflow node is available in this host."}</p>
             {node && (["C0", "C1", "C2"] as const).some(level =>
               inventory.operationMaturity[selectedOperation.id] === level) &&
               <p>Workflow output is not yet connected to a retained scientific result.</p>}
-            {node && <button type="button" onClick={() => requestWorkflow(selectedOperation.id, "flow")}>
+            {node && <button type="button" onClick={() => requestWorkflow(selectedOperation.id, "workflow")}>
               Add to workflow</button>}
           </div>}
-          <div className="scientific-capabilities-workflow" hidden={inspectorTab !== "compute" && inspectorTab !== "flow"}>
+          <div className="scientific-capabilities-workflow" hidden={inspectorTab !== "compute" && inspectorTab !== "workflow"}>
             <ScientificWorkflowEditor environment={environment} implementations={implementations}
               request={workflowRequest} />
           </div>

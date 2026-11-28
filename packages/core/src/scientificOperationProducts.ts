@@ -66,6 +66,13 @@ export function scientificOperationMarkdown(descriptor: ScientificOperationDescr
     lines.push("", `Validators: ${descriptor.validatorIds.join(", ") || "none registered"}.`,
       `Visualizations: ${descriptor.visualizationIds.join(", ") || "none registered"}.`);
   } else lines.push("", "Operation-specific input, parameter and output schemas are pending verification.");
+  if (descriptor.scientificReference) {
+    const reference = descriptor.scientificReference;
+    lines.push("", "## Scientific reference", "", `Domain: ${reference.domain}.`);
+    if (reference.formulaLatex) lines.push("", `\\[${reference.formulaLatex}\\]`);
+    lines.push("", reference.theory, "", "### Method", "", reference.method,
+      "", "### Limitations", "", ...reference.limitations.map(item => `- ${item}`));
+  }
   return `${lines.join("\n")}\n`;
 }
 

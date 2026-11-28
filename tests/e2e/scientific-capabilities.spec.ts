@@ -140,6 +140,31 @@ test("parametric Surface operation computes in the capabilities panel", async ()
   }
 });
 
+test("operation inspector exposes scientific contract and validation history", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resetSurfaceAppState(ctx.page);
+    await ctx.page.getByTestId("workspace-nav-surfaces").click();
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    await ctx.page.getByTestId("available-operation-surface.curvature.parametric")
+      .getByRole("button", { name: /Compute parametric Surface curvature/ }).click();
+    const tabs = ctx.page.getByRole("navigation", { name: "Operation details" });
+    await tabs.getByRole("button", { name: "Inputs" }).click();
+    await expect(ctx.page.getByTestId("operation-inputs")).toContainText("surface.expressions.x");
+    await tabs.getByRole("button", { name: "Theory" }).click();
+    await expect(ctx.page.getByTestId("operation-theory")).toContainText("matching exact preset");
+    await tabs.getByRole("button", { name: "Tests" }).click();
+    await expect(ctx.page.getByTestId("operation-tests"))
+      .toContainText("parametricCurvatureOperation.test.ts");
+    await tabs.getByRole("button", { name: "History" }).click();
+    await expect(ctx.page.getByTestId("operation-history"))
+      .toContainText("Versioned execution history is not recorded");
+  } finally {
+    await closeSurfaceApp(ctx);
+  }
+});
+
 test("generic workflow editor runs a verified Mesh node", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
@@ -147,7 +172,7 @@ test("generic workflow editor runs a verified Mesh node", async () => {
     await resetSurfaceAppState(ctx.page);
     await ctx.page.getByTestId("scientific-capabilities-toggle").click();
     await ctx.page.getByRole("navigation", { name: "Operation details" })
-      .getByRole("button", { name: "Flow" }).click();
+      .getByRole("button", { name: "Workflow" }).click();
     const editor = ctx.page.getByTestId("scientific-workflow-editor");
     await editor.locator("summary").first().click();
     await editor.getByRole("combobox", { name: "Workflow operation" })

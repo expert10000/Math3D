@@ -57,6 +57,14 @@ export type ScientificOperationDescriptor = PlatformDescriptor & ScientificOpera
   deterministic: boolean;
   /** Partial schemas cannot yet drive generated parameter editors or SDK bindings. */
   schemaCompleteness: "partial" | "complete";
+  /** Reviewed scientific notes; absent notes must never be inferred from a title or category. */
+  scientificReference?: Readonly<{
+    domain: string;
+    formulaLatex?: string;
+    theory: string;
+    method: string;
+    limitations: readonly string[];
+  }>;
 }>;
 
 /** These contracts describe different responsibilities; they do not inherit operation execution. */
@@ -286,6 +294,17 @@ const parametricCurvatureDescriptor: ScientificOperationDescriptor = {
   title: "Compute parametric Surface curvature",
   description: "Sample a serializable parametric Surface using adaptive numerical derivatives; compare against a matching exact preset when one is supplied.",
   module: "surface", category: "differential-geometry", schemaCompleteness: "complete",
+  scientificReference: {
+    domain: "Differential geometry",
+    formulaLatex: "\\mathbf{X}(u,v)=(x(u,v),y(u,v),z(u,v))",
+    theory: "The parameterization defines tangent directions and a surface normal. Numerical derivatives of the first and second fundamental forms yield Gaussian, mean, and principal curvatures at sampled domain points.",
+    method: "Adaptive numerical derivatives are evaluated over the requested u/v grid. Finite values and domain coverage are reported with the field.",
+    limitations: [
+      "The input must be a serializable parametric definition with finite, ordered parameter bounds.",
+      "A reference comparison runs only for a matching exact preset, including formula, domain, units, and orientation; otherwise reference status is unavailable.",
+      "The reported checks do not establish scientific validation over arbitrary expressions or domains.",
+    ],
+  },
   inputSchema: { type: "object", additionalProperties: false,
     properties: { surface: { type: "object", additionalProperties: false, properties: {
       kind: { type: "string", enum: ["parametric"] },
