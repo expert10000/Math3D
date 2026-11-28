@@ -76,6 +76,12 @@
   min-height: 0;
   flex: 1;
 }
+.scientific-capabilities-dock.is-inspecting .scientific-capabilities-toolbar,
+.scientific-capabilities-dock.is-inspecting .scientific-capabilities-browser { display: none; }
+.scientific-capabilities-dock.is-inspecting .scientific-capabilities-body {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
 .scientific-capabilities-browser,
 .scientific-capabilities-inspector { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .scientific-capabilities-browser { border-right: 1px solid #d8e4f3; padding: 12px; }
@@ -141,14 +147,20 @@
 
 .scientific-capabilities-inspector > header h2 { margin: 3px 0 12px; font: 700 20px/1.25 system-ui, sans-serif; }
 .scientific-capabilities-inspector > header small { color: #617991; overflow-wrap: anywhere; }
+.scientific-capabilities-inspector > header .scientific-capability-back {
+  display: block; margin-bottom: 12px; border: 0; background: none; color: #1459a8;
+  padding: 0; font-size: 13px; font-weight: 600;
+}
 .scientific-capabilities-inspector-tabs {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
+  display: grid;
+  gap: 7px;
   padding-bottom: 12px;
   border-bottom: 1px solid #d8e4f3;
 }
-.scientific-capabilities-inspector-tabs button { flex: none; white-space: nowrap; }
+.scientific-capability-tab-group { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: 8px; }
+.scientific-capability-tab-group > span { color: #617991; font-size: 11px; font-weight: 700; padding-top: 8px; text-transform: uppercase; }
+.scientific-capability-tab-group > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.scientific-capabilities-inspector-tabs button { white-space: nowrap; }
 .scientific-capability-detail { padding-top: 12px; }
 .scientific-capability-detail h3 { margin: 14px 0 7px; font-size: 14px; }
 .scientific-capability-detail h3:first-child { margin-top: 0; }

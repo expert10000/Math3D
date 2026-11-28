@@ -85,6 +85,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   const [viewMode, setViewMode] = useState<ViewMode>("compact");
   const [wide, setWide] = useState(false);
   const [coverageOpen, setCoverageOpen] = useState(false);
+  const [inspectorFocused, setInspectorFocused] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("overview");
   const [selectedOperationId, setSelectedOperationId] = useState<string | null>(null);
   const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | null>(null);
@@ -132,10 +133,12 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     setSection("operations");
     setSelectedOperationId(id);
     setInspectorTab(tab);
+    setInspectorFocused(true);
     setWorkflowRequest(current => ({ operationId: id, serial: (current?.serial ?? 0) + 1 }));
   };
   const changeModule = (value: ScientificModule) => {
     setModule(value);
+    setInspectorFocused(false);
     setSelectedOperationId(null);
     setSelectedCapabilityId(null);
     setSelectedFeatureId(null);
@@ -148,7 +151,8 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
       className={`scientific-capability-row ${selectedOperation?.id === operation.id ? "is-selected" : ""}`}>
       <button type="button" className="scientific-capability-row-select"
         aria-current={selectedOperation?.id === operation.id ? "true" : undefined}
-        onClick={() => { setSelectedOperationId(operation.id); setInspectorTab("overview"); }}>
+        onClick={() => { setSelectedOperationId(operation.id); setInspectorTab("overview");
+          setInspectorFocused(true); }}>
         <strong>{operation.title}</strong>
         {viewMode !== "compact" && <small>{operation.id}</small>}
         {viewMode === "reference" && <span>{operation.description}</span>}
@@ -166,7 +170,8 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     </div>;
 
   return <section data-testid="scientific-capabilities-panel" aria-label="Scientific capabilities"
-    className={`scientific-capabilities-dock${wide || coverageOpen ? " is-wide" : ""}`}>
+    className={`scientific-capabilities-dock${wide || coverageOpen ? " is-wide" : ""}${inspectorFocused &&
+      section === "operations" && !coverageOpen ? " is-inspecting" : ""}`}>
     <header className="scientific-capabilities-header">
       <div><strong>Scientific capabilities</strong><small>{MODULE_LABELS[module]}</small></div>
       <label>Module <select data-testid="scientific-capabilities-module" value={module}
@@ -180,7 +185,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     </header>
     <div className="scientific-capabilities-toolbar">
       <button type="button" aria-pressed={coverageOpen}
-        onClick={() => setCoverageOpen(value => !value)}>Coverage</button>
+        onClick={() => { setInspectorFocused(false); setCoverageOpen(value => !value); }}>Coverage</button>
       {!coverageOpen && <><input aria-label="Search capabilities" placeholder="Search capabilities" value={query}
         onChange={event => setQuery(event.target.value)} />
       <div role="group" aria-label="Capability display mode">
@@ -197,11 +202,11 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
       <div className="scientific-capabilities-browser">
         <div className="scientific-capabilities-section-tabs" role="group" aria-label="Browse capabilities">
           <button type="button" aria-pressed={section === "capabilities"}
-            onClick={() => setSection("capabilities")}>Capabilities</button>
+            onClick={() => { setSection("capabilities"); setInspectorFocused(false); }}>Capabilities</button>
           <button type="button" aria-pressed={section === "operations"}
-            onClick={() => setSection("operations")}>Operations</button>
+            onClick={() => { setSection("operations"); setInspectorFocused(false); }}>Operations</button>
           <button type="button" aria-pressed={section === "workspace"}
-            onClick={() => setSection("workspace")}>In Math3D</button>
+            onClick={() => { setSection("workspace"); setInspectorFocused(false); }}>In Math3D</button>
         </div>
         {section === "capabilities" ? <div className={`scientific-capabilities-list mode-${viewMode}`}>
           <h3>Scientific capabilities ({visibleCapabilities.length})</h3>
@@ -267,7 +272,8 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
             <h3>Registered operations</h3>
             {selectedCapability.operationIds.length === 0 && <p>No operation contract is registered.</p>}
             {selectedCapability.operationIds.map(id => <button key={id} type="button"
-              onClick={() => { setSection("operations"); setSelectedOperationId(id); setInspectorTab("overview"); }}>
+              onClick={() => { setSection("operations"); setSelectedOperationId(id); setInspectorTab("overview");
+                setInspectorFocused(true); }}>
               {MATH3D_PLATFORM_DISCOVERY.get("scientific-operations", id)?.title ?? id}</button>)}
           </div>
         </> : <p>Select a capability.</p> : section === "workspace" ? selectedFeature ? <>
@@ -281,15 +287,22 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
             {module === "field" ? "Open Graphs" : module === "quantum" ?
               "Open verified examples" : "Open workspace"}</button>}
         </> : <p>Select a workspace feature.</p> : selectedOperation ? <>
-          <header><small>{availableSelected ? "Available here" : "Unavailable here"} · {selectedOperation.id}</small>
+          <header>{inspectorFocused && <button type="button" className="scientific-capability-back"
+            onClick={() => setInspectorFocused(false)}>← Back to operations</button>}
+            <small>{availableSelected ? "Available here" : "Unavailable here"} · {selectedOperation.id}</small>
             <h2>{selectedOperation.title}</h2></header>
           <nav className="scientific-capabilities-inspector-tabs" aria-label="Operation details">
-            {(["overview", "inputs", "outputs", "methods", "theory", "api", "workflow", "tests", "history",
-              "current", "results", "compute"] as const).map(tab =>
-              <button key={tab} type="button" aria-pressed={inspectorTab === tab}
-                onClick={() => setInspectorTab(tab)}>{tab === "api" ? "API" : tab === "current" ?
-                  "Current object" :
-                  tab[0].toUpperCase() + tab.slice(1)}</button>)}
+            {([
+              ["Reference", ["overview", "inputs", "outputs", "methods", "theory"]],
+              ["Use", ["current", "results", "compute", "api", "workflow"]],
+              ["Evidence", ["tests", "history"]],
+            ] as const).map(([label, tabs]) => <div className="scientific-capability-tab-group"
+              role="group" aria-label={`${label} tabs`} key={label}>
+              <span>{label}</span><div>{tabs.map(tab =>
+                <button key={tab} type="button" aria-pressed={inspectorTab === tab}
+                  onClick={() => setInspectorTab(tab)}>{tab === "api" ? "API" : tab === "current" ?
+                    "Current object" : tab[0].toUpperCase() + tab.slice(1)}</button>)}</div>
+            </div>)}
           </nav>
           {(["inputs", "outputs", "methods", "theory", "tests", "history"] as const)
             .includes(inspectorTab as "inputs" | "outputs" | "methods" | "theory" | "tests" | "history") &&

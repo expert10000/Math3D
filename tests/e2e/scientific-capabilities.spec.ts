@@ -149,6 +149,18 @@ test("operation inspector exposes scientific contract and validation history", a
     await ctx.page.getByTestId("scientific-capabilities-toggle").click();
     await ctx.page.getByTestId("available-operation-surface.curvature.parametric")
       .getByRole("button", { name: /Compute parametric Surface curvature/ }).click();
+    const panel = ctx.page.getByTestId("scientific-capabilities-panel");
+    await expect(panel).toHaveClass(/is-inspecting/);
+    await expect(panel.locator(".scientific-capabilities-browser")).toBeHidden();
+    const inspectorWidth = await panel.locator(".scientific-capabilities-inspector")
+      .evaluate(element => element.getBoundingClientRect().width);
+    expect(inspectorWidth).toBeGreaterThan(550);
+    await expect.poll(() => panel.getByRole("navigation", { name: "Operation details" })
+      .evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await panel.getByRole("button", { name: "Back to operations" }).click();
+    await expect(panel.locator(".scientific-capabilities-browser")).toBeVisible();
+    await ctx.page.getByTestId("available-operation-surface.curvature.parametric")
+      .getByRole("button", { name: /Compute parametric Surface curvature/ }).click();
     const tabs = ctx.page.getByRole("navigation", { name: "Operation details" });
     await tabs.getByRole("button", { name: "Inputs" }).click();
     await expect(ctx.page.getByTestId("operation-inputs")).toContainText("surface.expressions.x");
