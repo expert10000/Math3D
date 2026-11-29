@@ -9,6 +9,8 @@ export type ScientificWorkflowStep = Readonly<{
   parameters: unknown;
   /** Optional exact workspace identity captured by an explicit input adapter. */
   sourceReference?: string;
+  /** Named presentation group; execution still follows the dependency graph. */
+  groupId?: string;
 }>;
 
 export type ScientificWorkflowBinding = Readonly<{
@@ -18,7 +20,18 @@ export type ScientificWorkflowBinding = Readonly<{
 
 export type ScientificWorkflowRun = Readonly<{
   steps: readonly Readonly<{ id: string; operationId: string; resolvedInput: unknown;
-    resolvedParameters: unknown; output: unknown }>[];
+    resolvedParameters: unknown; output: unknown; operationVersion?: string;
+    implementationId?: string; sourceReference?: string; reused?: boolean }>[];
+  selection?: readonly string[];
+}>;
+
+export type ScientificWorkflowExecutionMode = "all" | "selected" | "downstream" | "missing";
+export type ScientificWorkflowExecutionOptions = Readonly<{
+  mode?: ScientificWorkflowExecutionMode;
+  selectedId?: string;
+  previousRun?: ScientificWorkflowRun | null;
+  skipUnchanged?: boolean;
+  onStep?: (run: ScientificWorkflowRun) => void;
 }>;
 
 export type ScientificWorkflowGraph = Readonly<{
@@ -107,17 +120,92 @@ export function planScientificWorkflowGraph(steps: readonly ScientificWorkflowSt
   return { steps: ordered, levels, edges };
 }
 
+/** Select the requested node set and all prerequisites needed to resolve its ports. */
+export function selectScientificWorkflowSteps(graph: ScientificWorkflowGraph,
+  mode: ScientificWorkflowExecutionMode = "all", selectedId?: string): readonly ScientificWorkflowStep[] {
+  const byId = new Map(graph.steps.map(step => [step.id, step]));
+  if ((mode === "selected" || mode === "downstream") && (!selectedId || !byId.has(selectedId)))
+    throw new TypeError(`Unknown workflow node: ${selectedId ?? ""}`);
+  if (mode === "all" || mode === "missing") return graph.steps;
+  const included = new Set<string>([selectedId!]);
+  if (mode === "downstream") {
+    let changed = true;
+    while (changed) {
+      const before = included.size;
+      for (const edge of graph.edges) if (included.has(edge.from)) included.add(edge.to);
+      changed = included.size !== before;
+    }
+  }
+  let changed = true;
+  while (changed) {
+    const before = included.size;
+    for (const edge of graph.edges) if (included.has(edge.to)) included.add(edge.from);
+    changed = included.size !== before;
+  }
+  return graph.steps.filter(step => included.has(step.id));
+}
+
+export type ScientificWorkflowPreflight = Readonly<{
+  selectedIds: readonly string[];
+  checks: readonly Readonly<{ id: string; status: "ready" | "needs-upstream-output";
+    operationId: string }>[];
+}>;
+
+/** Dry run checks graph, verified bindings, and literal inputs without performing calculations. */
+export function preflightScientificWorkflow(args: {
+  steps: readonly ScientificWorkflowStep[];
+  host: ScientificOperationHost;
+  bindings: Readonly<Record<string, ScientificWorkflowBinding>>;
+  mode?: ScientificWorkflowExecutionMode;
+  selectedId?: string;
+}): ScientificWorkflowPreflight {
+  const graph = planScientificWorkflowGraph(args.steps);
+  const selected = selectScientificWorkflowSteps(graph, args.mode, args.selectedId);
+  const dependencies = new Set(graph.edges.map(edge => edge.to));
+  return { selectedIds: selected.map(step => step.id), checks: selected.map(step => {
+    const availability = resolveScientificOperationAvailability(step.operationId, args.host);
+    const descriptor = availability.descriptor;
+    const binding = args.bindings[step.operationId];
+    if (!availability.available || !descriptor || !binding ||
+        binding.implementationId !== descriptor.implementationId)
+      throw new TypeError(`No verified workflow binding for ${step.operationId}.`);
+    if (!dependencies.has(step.id) &&
+        (!validateDiscoveryJsonValue(descriptor.inputSchema, step.input) ||
+          !validateDiscoveryJsonValue(descriptor.parameterSchema, step.parameters)))
+      throw new TypeError(`Workflow step ${step.id} does not match ${step.operationId} input contract.`);
+    return { id: step.id, operationId: step.operationId,
+      status: dependencies.has(step.id) ? "needs-upstream-output" as const : "ready" as const };
+  }) };
+}
+
 /** Graph executor: each node runs after its dependencies and validates resolved ports. */
 export async function runScientificWorkflow(args: {
   steps: readonly ScientificWorkflowStep[];
   host: ScientificOperationHost;
   bindings: Readonly<Record<string, ScientificWorkflowBinding>>;
+  options?: ScientificWorkflowExecutionOptions;
 }): Promise<ScientificWorkflowRun> {
   const graph = planScientificWorkflowGraph(args.steps);
+  const selected = selectScientificWorkflowSteps(graph, args.options?.mode, args.options?.selectedId);
+  const forced = new Set<string>();
+  if (args.options?.mode === "selected" || args.options?.mode === "downstream") {
+    forced.add(args.options.selectedId!);
+    if (args.options.mode === "downstream") {
+      let changed = true;
+      while (changed) {
+        const before = forced.size;
+        for (const edge of graph.edges) if (forced.has(edge.from)) forced.add(edge.to);
+        changed = forced.size !== before;
+      }
+    }
+  }
   const outputs = new Map<string, unknown>();
   const completed: { id: string; operationId: string; resolvedInput: unknown;
-    resolvedParameters: unknown; output: unknown }[] = [];
-  for (const step of graph.steps) {
+    resolvedParameters: unknown; output: unknown; operationVersion: string;
+    implementationId: string; sourceReference?: string; reused: boolean }[] = [];
+  const previous = new Map(args.options?.previousRun?.steps.map(step => [step.id, step]) ?? []);
+  const selection = selected.map(step => step.id);
+  for (const step of selected) {
     const availability = resolveScientificOperationAvailability(step.operationId, args.host);
     const descriptor = availability.descriptor;
     const binding = args.bindings[step.operationId];
@@ -129,12 +217,25 @@ export async function runScientificWorkflow(args: {
     if (!validateDiscoveryJsonValue(descriptor.inputSchema, input) ||
         !validateDiscoveryJsonValue(descriptor.parameterSchema, parameters))
       throw new TypeError(`Workflow step ${step.id} does not match ${step.operationId} input contract.`);
-    const output = toJson(await binding.execute(input, parameters));
+    const prior = previous.get(step.id);
+    const mayReuse = (args.options?.mode === "missing" || args.options?.skipUnchanged ||
+      (forced.size > 0 && !forced.has(step.id))) &&
+      descriptor.cacheable && descriptor.deterministic && prior?.operationId === step.operationId &&
+      prior.operationVersion === descriptor.version &&
+      prior.implementationId === descriptor.implementationId &&
+      prior.sourceReference === step.sourceReference &&
+      JSON.stringify(prior.resolvedInput) === JSON.stringify(toJson(input)) &&
+      JSON.stringify(prior.resolvedParameters) === JSON.stringify(toJson(parameters)) &&
+      validateDiscoveryJsonValue(descriptor.outputSchema, prior.output);
+    const output = mayReuse ? prior!.output : toJson(await binding.execute(input, parameters));
     if (!validateDiscoveryJsonValue(descriptor.outputSchema, output))
       throw new TypeError(`Workflow step ${step.id} violates ${step.operationId} output contract.`);
     outputs.set(step.id, output);
     completed.push({ id: step.id, operationId: step.operationId,
-      resolvedInput: toJson(input), resolvedParameters: toJson(parameters), output });
+      resolvedInput: toJson(input), resolvedParameters: toJson(parameters), output,
+      operationVersion: descriptor.version, implementationId: descriptor.implementationId,
+      sourceReference: step.sourceReference, reused: Boolean(mayReuse) });
+    args.options?.onStep?.({ steps: [...completed], selection });
   }
-  return { steps: completed };
+  return { steps: completed, selection };
 }

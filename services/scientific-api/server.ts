@@ -1,8 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { MATH3D_PLATFORM_DISCOVERY, listAvailableScientificOperations,
   scientificOperationMarkdown, validateDiscoveryJsonValue, runScientificWorkflow,
-  generatableScientificWorkflowNodes,
-  type ScientificWorkflowStep, type ScientificOperationDescriptor } from "@math3d/core";
+  generatableScientificWorkflowNodes, preflightScientificWorkflow,
+  type ScientificWorkflowStep, type ScientificOperationDescriptor,
+  type ScientificWorkflowExecutionMode } from "@math3d/core";
 import { SCIENTIFIC_OPERATION_BINDINGS } from "../../renderer/src/scientificOperationBindings";
 
 type JsonRecord = Record<string, unknown>;
@@ -58,13 +59,21 @@ export function createScientificApiServer() {
         return;
       }
       if (request.method === "POST" && path === "/v1/workflows/execute") {
-        const body = await readJson(request) as { steps?: ScientificWorkflowStep[] };
+        const body = await readJson(request) as { steps?: ScientificWorkflowStep[];
+          mode?: ScientificWorkflowExecutionMode; selectedId?: string; dryRun?: boolean };
         if (!body || !Array.isArray(body.steps)) {
           json(response, 400, { error: "Workflow steps are required." }); return;
         }
-        const result = await runScientificWorkflow({ steps: body.steps,
-          host: { environment: "server", implementations: verifiedImplementationIds },
-          bindings: handlers });
+        if (body.mode !== undefined && !["all", "selected", "downstream", "missing"].includes(body.mode) ||
+            body.selectedId !== undefined && typeof body.selectedId !== "string" ||
+            body.dryRun !== undefined && typeof body.dryRun !== "boolean") {
+          json(response, 400, { error: "Invalid workflow execution options." }); return;
+        }
+        const host = { environment: "server" as const, implementations: verifiedImplementationIds };
+        const result = body.dryRun ? preflightScientificWorkflow({ steps: body.steps, host,
+          bindings: handlers, mode: body.mode, selectedId: body.selectedId }) :
+          await runScientificWorkflow({ steps: body.steps, host, bindings: handlers,
+            options: { mode: body.mode, selectedId: body.selectedId } });
         json(response, 200, result);
         return;
       }

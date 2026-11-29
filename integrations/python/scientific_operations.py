@@ -85,16 +85,23 @@ class ScientificOperationClient:
             raise ValueError("Workflow contains an unverified operation")
         result = self._workflow_transport(steps)
         completed = result.get("steps")
-        if not isinstance(completed, list) or len(completed) != len(steps) or any(
-            not isinstance(item, Mapping)
-            or item.get("id") != requested.get("id")
-            or item.get("operationId") != requested.get("operationId")
-            or not _valid_schema(
-                self._available[requested["operationId"]].get("outputSchema", {}),
-                item.get("output"),
-            )
-            for requested, item in zip(steps, completed)
-        ):
+        by_id = {}
+        if isinstance(completed, list):
+            for item in completed:
+                if not isinstance(item, Mapping) or not isinstance(item.get("id"), str) or \
+                        item["id"] in by_id:
+                    raise ValueError("Math3D scientific API returned an invalid workflow result")
+                by_id[item["id"]] = item
+        if not isinstance(completed, list) or len(completed) != len(steps) or \
+                len(by_id) != len(steps) or any(
+                    requested.get("id") not in by_id
+                    or by_id[requested["id"]].get("operationId") != requested.get("operationId")
+                    or not _valid_schema(
+                        self._available[requested["operationId"]].get("outputSchema", {}),
+                        by_id[requested["id"]].get("output"),
+                    )
+                    for requested in steps
+                ):
             raise ValueError("Math3D scientific API returned an invalid workflow result")
         return result
 

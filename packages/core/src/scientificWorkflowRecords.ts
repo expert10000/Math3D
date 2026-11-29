@@ -26,6 +26,8 @@ export type ScientificWorkflowStoredRun = Readonly<{
     resolvedInput: unknown;
     resolvedParameters: unknown;
     sourceReference?: string;
+    operationVersion?: string;
+    implementationId?: string;
     output: unknown;
     result: ScientificResult;
   }>[];
@@ -55,6 +57,9 @@ export function createScientificWorkflowDocument(args: {
         (typeof step.sourceReference !== "string" || !step.sourceReference ||
           step.sourceReference.length > 300))
       throw new TypeError(`Invalid source reference for ${step.id}.`);
+    if (step.groupId !== undefined && (typeof step.groupId !== "string" ||
+        !step.groupId.trim() || step.groupId.length > 64 || /[\u0000-\u001f]/.test(step.groupId)))
+      throw new TypeError(`Invalid subflow group for ${step.id}.`);
     operationFor(step.operationId);
     if (JSON.stringify({ input: step.input, parameters: step.parameters }).length > 500_000)
       throw new RangeError("Workflow step is too large to save.");
@@ -107,6 +112,7 @@ export function createScientificWorkflowStoredRun(args: {
     return { id: step.id, operationId: step.operationId, input: step.input,
       parameters: step.parameters, resolvedInput: completed.resolvedInput,
       resolvedParameters: completed.resolvedParameters, sourceReference: step.sourceReference,
+      operationVersion: completed.operationVersion, implementationId: completed.implementationId,
       output: completed.output, result };
   });
   const stored = { schemaVersion: 2 as const, id: args.id, title: document.title,

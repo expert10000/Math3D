@@ -97,6 +97,15 @@ class ScientificOperationDiscoveryTest(unittest.TestCase):
             self.assertEqual(client.run_workflow([{"id": "step1",
                 "operationId": "number-theory.gcd", "input": {"a": 18, "b": 12},
                 "parameters": {}}])["steps"][0]["output"], {"gcd": 6})
+            client._workflow_transport = lambda _steps: {"steps": [
+                {"id": "source", "operationId": "number-theory.gcd", "output": {"gcd": 6}},
+                {"id": "dependent", "operationId": "number-theory.gcd", "output": {"gcd": 3}},
+            ]}
+            reordered = client.run_workflow([
+                {"id": "dependent", "operationId": "number-theory.gcd"},
+                {"id": "source", "operationId": "number-theory.gcd"},
+            ])
+            self.assertEqual(reordered["steps"][1]["output"], {"gcd": 3})
             client._workflow_transport = lambda _steps: {"steps": [{
                 "id": "step1", "operationId": "number-theory.gcd", "output": {"gcd": "wrong"}}]}
             with self.assertRaisesRegex(ValueError, "invalid workflow result"):

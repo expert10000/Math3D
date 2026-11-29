@@ -1,7 +1,8 @@
 import { listAvailableScientificOperations, MATH3D_PLATFORM_DISCOVERY,
   scientificOperationMarkdown, generatableScientificWorkflowNodes,
-  validateDiscoveryJsonValue, type ScientificOperationDescriptor,
-  type ScientificWorkflowStep } from "@math3d/core";
+  validateDiscoveryJsonValue, planScientificWorkflowGraph, selectScientificWorkflowSteps,
+  type ScientificOperationDescriptor, type ScientificWorkflowStep,
+  type ScientificWorkflowExecutionMode, type ScientificWorkflowPreflight } from "@math3d/core";
 
 /** Registry descriptors for API documentation; registration alone never implies server execution. */
 export const listApiScientificOperationDescriptors = (): readonly ScientificOperationDescriptor[] =>
@@ -59,21 +60,44 @@ export async function connectApiScientificOperations(baseUrl: string,
         throw new TypeError(`Scientific API returned an invalid result for ${id}`);
       return envelope.output;
     },
-    runWorkflow: async (steps: readonly ScientificWorkflowStep[]): Promise<unknown> => {
+    runWorkflow: async (steps: readonly ScientificWorkflowStep[], options?: {
+      mode?: ScientificWorkflowExecutionMode; selectedId?: string }): Promise<unknown> => {
       if (steps.some(step => !byId.has(step.operationId)))
         throw new TypeError("Workflow contains an unverified server operation.");
+      const selected = selectScientificWorkflowSteps(planScientificWorkflowGraph(steps),
+        options?.mode, options?.selectedId);
       const response = await fetcher(`${endpoint}/v1/workflows/execute`, { method: "POST",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ steps }) });
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ steps, ...options }) });
       if (!response.ok) throw new Error(`Scientific API workflow failed: ${response.status}`);
       const result = await response.json() as { steps?: {
         id?: string; operationId?: string; output?: unknown }[] };
-      if (!Array.isArray(result.steps) || result.steps.length !== steps.length ||
-          result.steps.some((completed, index) => completed.id !== steps[index].id ||
-            completed.operationId !== steps[index].operationId ||
-            !validateDiscoveryJsonValue(byId.get(steps[index].operationId)!.outputSchema,
-              completed.output)))
+      const completed = new Map(result.steps?.map(step => [step.id, step]) ?? []);
+      if (!Array.isArray(result.steps) || result.steps.length !== selected.length ||
+          completed.size !== selected.length || selected.some(step => {
+            const output = completed.get(step.id);
+            return output?.operationId !== step.operationId ||
+              !validateDiscoveryJsonValue(byId.get(step.operationId)!.outputSchema, output?.output);
+          }))
         throw new TypeError("Scientific API returned an invalid workflow result.");
       return result;
+    },
+    preflightWorkflow: async (steps: readonly ScientificWorkflowStep[], options?: {
+      mode?: ScientificWorkflowExecutionMode; selectedId?: string }): Promise<ScientificWorkflowPreflight> => {
+      if (steps.some(step => !byId.has(step.operationId)))
+        throw new TypeError("Workflow contains an unverified server operation.");
+      const selected = selectScientificWorkflowSteps(planScientificWorkflowGraph(steps),
+        options?.mode, options?.selectedId);
+      const response = await fetcher(`${endpoint}/v1/workflows/execute`, { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ steps, ...options, dryRun: true }) });
+      if (!response.ok) throw new Error(`Scientific API preflight failed: ${response.status}`);
+      const report = await response.json() as ScientificWorkflowPreflight;
+      if (!Array.isArray(report.selectedIds) || !Array.isArray(report.checks) ||
+          report.selectedIds.length !== selected.length ||
+          report.selectedIds.some((id, at) => id !== selected[at].id) ||
+          report.checks.length !== selected.length)
+        throw new TypeError("Scientific API returned an invalid workflow preflight.");
+      return report;
     },
   });
 }

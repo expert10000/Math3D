@@ -2,16 +2,17 @@ import React, { useEffect, useRef, useState } from "react";
 import { createScientificWorkflowDocument, createScientificWorkflowStoredRun,
   generatableScientificWorkflowNodes, MATH3D_PLATFORM_DISCOVERY, scientificParameterFields,
   planScientificWorkflowGraph, validateDiscoveryJsonValue,
+  type ScientificWorkflowExecutionMode, type ScientificWorkflowPreflight,
   type ScientificEnvironment, type ScientificInventoryCurrentObject,
   type ScientificWorkflowStoredRun,
   type ScientificWorkflowRun, type ScientificWorkflowStep,
   type DiscoveryJsonSchema, type ScientificOperationDescriptor } from "@math3d/core";
-import { deleteScientificWorkflowDocument, loadScientificWorkflowDocuments,
+import { deleteScientificWorkflowDocument, loadScientificWorkflowDocuments, loadScientificWorkflowRuns,
   saveScientificWorkflowDocument, saveScientificWorkflowRun } from "../scientificWorkflowStorage";
 import "./ScientificWorkflowEditor.css";
 
 type Draft = { id: string; operationId: string; input: string; parameters: string;
-  sourceReference?: string };
+  sourceReference?: string; groupId?: string };
 
 function scaffold(schema: DiscoveryJsonSchema): unknown {
   if (schema.example !== undefined) return schema.example;
@@ -33,6 +34,22 @@ function parsedObject(source: string): Record<string, unknown> {
   } catch { return {}; }
 }
 
+function reusableSavedRun(documentSteps: readonly ScientificWorkflowStep[],
+  runs: readonly ScientificWorkflowStoredRun[]): ScientificWorkflowRun | null {
+  const saved = runs.find(run => run.steps.length === documentSteps.length &&
+    documentSteps.every(step => {
+      const prior = run.steps.find(item => item.id === step.id);
+      return prior?.operationId === step.operationId &&
+        prior.sourceReference === step.sourceReference &&
+        JSON.stringify(prior.input) === JSON.stringify(step.input) &&
+        JSON.stringify(prior.parameters) === JSON.stringify(step.parameters);
+    }));
+  return saved ? { steps: saved.steps.map(step => ({ id: step.id, operationId: step.operationId,
+    resolvedInput: step.resolvedInput, resolvedParameters: step.resolvedParameters,
+    output: step.output, operationVersion: step.operationVersion,
+    implementationId: step.implementationId, sourceReference: step.sourceReference })) } : null;
+}
+
 export function ScientificWorkflowEditor({ environment, implementations, request, onSavedRun,
   currentObject }: {
   environment: ScientificEnvironment; implementations: readonly string[];
@@ -51,6 +68,14 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   const [savedDocumentId, setSavedDocumentId] = useState<string | null>(null);
   const [documents, setDocuments] = useState(loadScientificWorkflowDocuments);
   const [savedRunMessage, setSavedRunMessage] = useState<string | null>(null);
+  const [presentation, setPresentation] = useState<"guided" | "graph">("graph");
+  const [selectedNodeId, setSelectedNodeId] = useState("");
+  const [skipUnchanged, setSkipUnchanged] = useState(false);
+  const [checkpoint, setCheckpoint] = useState<ScientificWorkflowRun | null>(null);
+  const [dryReport, setDryReport] = useState<ScientificWorkflowPreflight | null>(null);
+  const [savedRuns, setSavedRuns] = useState(loadScientificWorkflowRuns);
+  const [leftRunId, setLeftRunId] = useState("");
+  const [rightRunId, setRightRunId] = useState("");
   const workerRef = useRef<Worker | null>(null);
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
   useEffect(() => () => workerRef.current?.terminate(), []);
@@ -87,14 +112,14 @@ export function ScientificWorkflowEditor({ environment, implementations, request
     if (!node) return;
     const suffix = drafts.length ? Math.max(...drafts.map(item => Number(item.id.replace(/^step/, "")) || 0)) + 1 : 1;
     setDrafts(current => [...current, draftFor(node.operationId, `step${suffix}`)]);
-    setResult(null);
+    setResult(null); setCheckpoint(null); setDryReport(null);
   };
   const update = (index: number, key: "id" | "input" | "parameters", value: string) =>
     setDrafts(current => current.map((item, at) => at === index ? { ...item, [key]: value } : item));
   const parseSteps = (): ScientificWorkflowStep[] => drafts.map(item => ({
     id: item.id, operationId: item.operationId,
     input: JSON.parse(item.input), parameters: JSON.parse(item.parameters),
-    sourceReference: item.sourceReference,
+    sourceReference: item.sourceReference, groupId: item.groupId,
   }));
   const saveDocument = () => {
     try {
@@ -113,8 +138,9 @@ export function ScientificWorkflowEditor({ environment, implementations, request
     setSavedDocumentId(document.id); setTitle(document.title);
     setDrafts(document.steps.map(step => ({ id: step.id, operationId: step.operationId,
       input: JSON.stringify(step.input, null, 2), parameters: JSON.stringify(step.parameters, null, 2),
-      sourceReference: step.sourceReference })));
-    setResult(null); setError(null);
+      sourceReference: step.sourceReference, groupId: step.groupId })));
+    setResult(null); setCheckpoint(reusableSavedRun(document.steps, savedRuns));
+    setDryReport(null); setError(null);
   };
   const saveRun = () => {
     if (!result) return;
@@ -123,7 +149,7 @@ export function ScientificWorkflowEditor({ environment, implementations, request
         id: `run_${crypto.randomUUID().replaceAll("-", "")}`,
         title, savedAt: new Date().toISOString(), steps: lastRunSteps, run: result,
       });
-      saveScientificWorkflowRun(record);
+      setSavedRuns(saveScientificWorkflowRun(record));
       onSavedRun?.(record);
       setSavedRunMessage(`Saved ${record.steps.length} result${record.steps.length === 1 ? "" : "s"}.`);
       setError(null);
@@ -153,20 +179,31 @@ export function ScientificWorkflowEditor({ environment, implementations, request
       setError(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
-  const run = () => {
+  const run = (mode: ScientificWorkflowExecutionMode = "all", dryRun = false) => {
     try {
       const steps = parseSteps();
+      const selectedId = mode === "selected" || mode === "downstream" ?
+        selectedNodeId || drafts[0]?.id : undefined;
+      const options = { mode, selectedId, skipUnchanged,
+        previousRun: checkpoint ?? result };
       workerRef.current?.terminate();
       const worker = new Worker(new URL("../workflows/scientificWorkflowWorker.ts",
         import.meta.url), { type: "module" });
       workerRef.current = worker;
-      setError(null); setResult(null); setSavedRunMessage(null); setRunning(true);
+      setError(null); setResult(null); setDryReport(null); setSavedRunMessage(null); setRunning(true);
       setLastRunSteps(steps);
-      worker.onmessage = (event: MessageEvent<{ ok: true; result: ScientificWorkflowRun } |
+      worker.onmessage = (event: MessageEvent<{ ok: true; result?: ScientificWorkflowRun;
+        progress?: ScientificWorkflowRun; report?: ScientificWorkflowPreflight } |
         { ok: false; error: string }>) => {
+        if (event.data.ok && event.data.progress) {
+          setCheckpoint(event.data.progress);
+          return;
+        }
         setRunning(false);
-        if (event.data.ok) setResult(event.data.result);
-        else setError(event.data.error);
+        if (event.data.ok && event.data.result) {
+          setResult(event.data.result); setCheckpoint(event.data.result);
+        } else if (event.data.ok && event.data.report) setDryReport(event.data.report);
+        else if (!event.data.ok) setError(event.data.error);
         worker.terminate();
         if (workerRef.current === worker) workerRef.current = null;
       };
@@ -175,7 +212,7 @@ export function ScientificWorkflowEditor({ environment, implementations, request
         worker.terminate();
         if (workerRef.current === worker) workerRef.current = null;
       };
-      worker.postMessage({ steps });
+      worker.postMessage({ steps, options, dryRun });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -197,6 +234,15 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   }
   const graphWidth = Math.max(240, ...[...positions.values()].map(point => point.x + 224));
   const graphHeight = Math.max(190, ...[...positions.values()].map(point => point.y + 174));
+  const guidedGroups = new Map<string, Draft[]>();
+  for (const id of graphOrder) {
+    const draft = drafts.find(item => item.id === id);
+    if (!draft) continue;
+    const group = draft.groupId || "Steps";
+    guidedGroups.set(group, [...(guidedGroups.get(group) ?? []), draft]);
+  }
+  const comparisonLeft = savedRuns.find(item => item.id === leftRunId);
+  const comparisonRight = savedRuns.find(item => item.id === rightRunId);
   return <details ref={detailsRef} data-testid="scientific-workflow-editor" style={{ border: "1px solid #aac9f5",
     borderRadius: 10, padding: 10, background: "white" }}>
     <summary>Workflow editor</summary>
@@ -208,8 +254,16 @@ export function ScientificWorkflowEditor({ environment, implementations, request
         <label>Workflow name <input aria-label="Workflow name" value={title}
           onChange={event => setTitle(event.target.value)} maxLength={100} /></label>
         <button type="button" disabled={!drafts.length} onClick={saveDocument}>Save workflow</button>
+        <button type="button" disabled={!drafts.length} onClick={() => {
+          try {
+            const fork = createScientificWorkflowDocument({ id: `workflow_${crypto.randomUUID().replaceAll("-", "")}`,
+              title: `${title.slice(0, 93)} fork`, savedAt: new Date().toISOString(), steps: parseSteps() });
+            setDocuments(saveScientificWorkflowDocument(fork)); setSavedDocumentId(fork.id);
+            setTitle(fork.title); setError(null);
+          } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+        }}>Fork workflow</button>
         <button type="button" onClick={() => { setDrafts([]); setSavedDocumentId(null);
-          setTitle("Untitled workflow"); setResult(null); }}>New workflow</button>
+          setTitle("Untitled workflow"); setResult(null); setCheckpoint(null); setDryReport(null); }}>New workflow</button>
         {documents.length > 0 && <><select aria-label="Saved workflows" value={savedDocumentId ?? ""}
           onChange={event => loadDocument(event.target.value)}>
           <option value="">Load saved workflow…</option>
@@ -224,7 +278,28 @@ export function ScientificWorkflowEditor({ environment, implementations, request
         {nodes.map(node => <option key={node.operationId} value={node.operationId}>
           {node.title}</option>)}
       </select> <button type="button" onClick={addStep}>Add step</button></div>
-      {drafts.length > 0 && <div className="scientific-workflow-graph" aria-label="Workflow graph">
+      {drafts.length > 0 && <div className="scientific-workflow-view-switch">
+        <button type="button" aria-pressed={presentation === "guided"}
+          onClick={() => setPresentation("guided")}>Guided view</button>
+        <button type="button" aria-pressed={presentation === "graph"}
+          onClick={() => setPresentation("graph")}>Dependency graph</button>
+        <small>Both views use this workflow's saved nodes and connections.</small>
+      </div>}
+      {drafts.length > 0 && presentation === "guided" && <div className="scientific-workflow-guided"
+        aria-label="Guided workflow">
+        {graphError && <small role="alert">Graph: {graphError}</small>}
+        {[...guidedGroups].map(([group, members]) => <details key={group} open={group === "Steps" ? true : undefined}>
+          <summary>{group === "Steps" ? "Guided steps" : `Subflow: ${group}`} ({members.length})</summary>
+          <ol>{members.map(draft => <li key={draft.id}>
+            <button type="button" aria-pressed={selectedNodeId === draft.id}
+              onClick={() => setSelectedNodeId(draft.id)}>{draft.id} · {nodes.find(node =>
+                node.operationId === draft.operationId)?.title ?? draft.operationId}</button>
+            <small>{graphPlan?.edges.filter(edge => edge.to === draft.id).map(edge => edge.from)
+              .join(", ") || "Starts independently"}</small>
+          </li>)}</ol>
+        </details>)}
+      </div>}
+      {drafts.length > 0 && presentation === "graph" && <div className="scientific-workflow-graph" aria-label="Workflow graph">
         {graphError && <small role="alert">Graph: {graphError}</small>}
         <div className="scientific-workflow-canvas-scroll">
         <div className="scientific-workflow-canvas" style={{ width: graphWidth, height: graphHeight }}
@@ -246,7 +321,9 @@ export function ScientificWorkflowEditor({ environment, implementations, request
           const point = positions.get(draft.id) ?? { x: 12, y: 12 + index * 190 };
           return <React.Fragment key={`graph-${draft.id}-${index}`}>
             <section className="scientific-workflow-node" style={{ left: point.x, top: point.y }}>
-              <small>NODE {index + 1}</small><strong>{draft.id} · {node?.title ?? draft.operationId}</strong>
+              <small>NODE {index + 1}{draft.groupId ? ` · ${draft.groupId}` : ""}</small>
+              <button type="button" aria-pressed={selectedNodeId === draft.id}
+                onClick={() => setSelectedNodeId(draft.id)}>{draft.id} · {node?.title ?? draft.operationId}</button>
               <small>{draft.operationId}</small>
               {node?.inputSchema.properties && drafts.length > 1 && <div className="scientific-workflow-ports">
                 {Object.entries(node.inputSchema.properties).map(([name, target]) => {
@@ -285,6 +362,10 @@ export function ScientificWorkflowEditor({ environment, implementations, request
         {draft.sourceReference && <small>Captured source: {draft.sourceReference}</small>}
         <label>Step ID <input aria-label={`Step ${index + 1} ID`} value={draft.id}
           onChange={event => update(index, "id", event.target.value)} /></label>
+        <label>Subflow group <input aria-label={`Step ${index + 1} subflow group`}
+          placeholder="Optional group name" value={draft.groupId ?? ""}
+          onChange={event => setDrafts(current => current.map((item, at) => at === index ?
+            { ...item, groupId: event.target.value || undefined } : item))} /></label>
         <label>Input JSON <textarea aria-label={`Step ${index + 1} input`} rows={6}
           value={draft.input} onChange={event => update(index, "input", event.target.value)} /></label>
         <label>Parameters JSON <textarea aria-label={`Step ${index + 1} parameters`} rows={3}
@@ -313,18 +394,77 @@ export function ScientificWorkflowEditor({ environment, implementations, request
         <button type="button" onClick={() => setDrafts(current =>
           current.filter((_, at) => at !== index))}>Remove step</button>
       </fieldset>)}
-      <div><button type="button" disabled={!drafts.length || running} onClick={run}>
-        Run workflow</button>{running && <span role="status"> Running…</span>}</div>
+      {drafts.length > 0 && <div className="scientific-workflow-execution">
+        <label>Selected node <select aria-label="Selected workflow node"
+          value={selectedNodeId || drafts[0].id} onChange={event => setSelectedNodeId(event.target.value)}>
+          {drafts.map(draft => <option key={draft.id} value={draft.id}>{draft.id}</option>)}
+        </select></label>
+        <label><input type="checkbox" checked={skipUnchanged}
+          onChange={event => setSkipUnchanged(event.target.checked)} /> Skip unchanged</label>
+        <button type="button" disabled={running || Boolean(graphError)} onClick={() => run("all")}>Run workflow</button>
+        <button type="button" disabled={running || Boolean(graphError)} onClick={() => run("selected")}>Run selected node</button>
+        <button type="button" disabled={running || Boolean(graphError)} onClick={() => run("downstream")}>Run downstream</button>
+        <button type="button" disabled={running || Boolean(graphError)} onClick={() => run("missing")}>Run missing</button>
+        <button type="button" disabled={running || Boolean(graphError)} onClick={() => run("all", true)}>Dry run</button>
+        <button type="button" disabled={running || !checkpoint || Boolean(graphError)}
+          onClick={() => run("missing")}>Resume execution</button>
+        {running && <span role="status"> Running…</span>}
+      </div>}
+      {dryReport && <div role="status">Preflight: {dryReport.checks.length} nodes checked;
+        {" "}{dryReport.checks.filter(check => check.status === "needs-upstream-output").length}
+        {" "}input contracts require upstream output before they can be checked.</div>}
       {error && <div role="alert">{error}</div>}
       {result && <div role="status" style={{ display: "grid", gap: 6 }}>
         {result.steps.map(step => <details key={step.id}><summary>
-          {step.id} · {step.operationId} · completed</summary>
+          {step.id} · {step.operationId} · completed{step.reused ? " (reused)" : ""}</summary>
           <pre style={{ overflow: "auto", maxHeight: 220 }}>
             {JSON.stringify(step.output, null, 2).slice(0, 12000)}</pre>
         </details>)}
-        <button type="button" onClick={saveRun}>Save run and results</button>
+        <button type="button" disabled={result.steps.length !== lastRunSteps.length}
+          onClick={saveRun}>Save run and results</button>
+        {result.steps.length !== lastRunSteps.length && <small>Run the full workflow to save a comparable run.</small>}
         {savedRunMessage && <small>{savedRunMessage}</small>}
       </div>}
+      {savedRuns.length > 1 && <details className="scientific-workflow-comparison">
+        <summary>Compare saved runs</summary>
+        <div><select aria-label="First workflow run" value={leftRunId}
+          onChange={event => setLeftRunId(event.target.value)}>
+          <option value="">First run…</option>
+          {savedRuns.map(run => <option key={run.id} value={run.id}>{run.title} · {run.savedAt}</option>)}
+        </select><select aria-label="Second workflow run" value={rightRunId}
+          onChange={event => setRightRunId(event.target.value)}>
+          <option value="">Second run…</option>
+          {savedRuns.map(run => <option key={run.id} value={run.id}>{run.title} · {run.savedAt}</option>)}
+        </select></div>
+        {comparisonLeft && comparisonRight && comparisonLeft.id !== comparisonRight.id &&
+          <ul>{[...new Set([...comparisonLeft.steps.map(step => step.id),
+            ...comparisonRight.steps.map(step => step.id)])].map(id => {
+              const left = comparisonLeft.steps.find(step => step.id === id);
+              const right = comparisonRight.steps.find(step => step.id === id);
+              const status = !left || !right ? "present in one run" :
+                left.operationId !== right.operationId ? "operation changed" :
+                JSON.stringify(left.resolvedInput) !== JSON.stringify(right.resolvedInput) ||
+                JSON.stringify(left.resolvedParameters) !== JSON.stringify(right.resolvedParameters) ?
+                  "input or parameters changed" :
+                JSON.stringify(left.output) === JSON.stringify(right.output) ? "same output" : "output changed";
+              return <li key={id}><details><summary>{id}: {status}</summary>
+                <div className="scientific-workflow-run-pair">
+                  {[comparisonLeft, comparisonRight].map((run, at) => {
+                    const step = at === 0 ? left : right;
+                    return <section key={run.id}><strong>{run.title} · {run.savedAt}</strong>
+                      <small>Operation: {step?.operationId ?? "absent"}</small>
+                      {step && <><small>Input and parameters</small>
+                        <pre>{JSON.stringify({ input: step.resolvedInput,
+                          parameters: step.resolvedParameters }, null, 2).slice(0, 4000)}</pre>
+                        <small>Result metrics and output</small>
+                        <pre>{JSON.stringify({ metrics: step.result.metrics,
+                          output: step.output }, null, 2).slice(0, 4000)}</pre></>}
+                    </section>;
+                  })}
+                </div>
+              </details></li>;
+            })}</ul>}
+      </details>}
     </div>
   </details>;
 }

@@ -83,6 +83,34 @@ describe("Scientific API verified server execution", () => {
       [0, 0, 1, 0, 0, 1, 0, 0, 1]);
   });
 
+  it("preflights and executes a selected node from an out-of-order graph", async () => {
+    const steps = [
+      { id: "dependent", operationId: "graph2d.roots.quadratic",
+        input: { a: { $from: "source", path: "distance" }, b: 0, c: -1 }, parameters: {} },
+      { id: "source", operationId: "geometry.distance.euclidean",
+        input: { first: [0, 0, 0], second: [3, 4, 0] }, parameters: {} },
+      { id: "unrelated", operationId: "geometry.distance.euclidean",
+        input: { first: [0, 0, 0], second: [0, 1, 0] }, parameters: {} },
+    ];
+    const client = await connectApiScientificOperations(origin);
+    const preflight = await client.preflightWorkflow(steps,
+      { mode: "selected", selectedId: "dependent" });
+    expect(preflight.selectedIds).toEqual(["source", "dependent"]);
+    expect(preflight.checks.map(check => check.status)).toEqual([
+      "ready", "needs-upstream-output",
+    ]);
+    const result = await client.runWorkflow(steps,
+      { mode: "selected", selectedId: "dependent" }) as {
+      steps: { id: string; output: unknown }[] };
+    expect(result.steps.map(step => step.id)).toEqual(["source", "dependent"]);
+    const full = await client.runWorkflow(steps) as { steps: { id: string }[] };
+    expect(full.steps.map(step => step.id)).toEqual(["source", "unrelated", "dependent"]);
+    const invalid = await fetch(`${origin}/v1/workflows/execute`, { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ steps, mode: "untrusted" }) });
+    expect(invalid.status).toBe(400);
+  });
+
   it("executes through the descriptor checked TypeScript API client", async () => {
     const client = await connectApiScientificOperations(origin);
     expect(client.operations.map(item => item.id)).toContain("mesh.normals.compute");

@@ -36,6 +36,18 @@ describe("saved scientific workflow results", () => {
     })).toThrow(/Output does not match/);
   });
 
+  it("retains a named guided subflow without changing the computation", () => {
+    const step = { id: "step1", operationId: "geometry.distance.euclidean",
+      input: { first: [0, 0, 0], second: [0, 3, 4] }, parameters: {},
+      groupId: "Reference method" };
+    const document = createScientificWorkflowDocument({ id: "workflow1", title: "Distance",
+      savedAt: "2026-11-29T00:00:00.000Z", steps: [step] });
+    expect(document.steps[0].groupId).toBe("Reference method");
+    expect(() => createScientificWorkflowDocument({ id: "workflow2", title: "Distance",
+      savedAt: "2026-11-29T00:00:00.000Z",
+      steps: [{ ...step, groupId: "bad\nlabel" }] })).toThrow(/subflow group/);
+  });
+
   it("rejects a saved resolved input that differs from the executed graph", async () => {
     const step = { id: "distance", operationId: "geometry.distance.euclidean",
       input: { first: [0, 0, 0], second: [0, 3, 4] }, parameters: {} };

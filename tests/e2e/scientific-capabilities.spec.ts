@@ -286,6 +286,64 @@ test("workflow graph branches and joins nodes entered out of execution order", a
   }
 });
 
+test("guided and graph views share targeted execution, reuse, fork and run comparison", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resetSurfaceAppState(ctx.page);
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    const panel = ctx.page.getByTestId("scientific-capabilities-panel");
+    await panel.getByRole("navigation", { name: "Operation details" })
+      .getByRole("button", { name: "Workflow" }).click();
+    const editor = panel.getByTestId("scientific-workflow-editor");
+    await editor.locator("summary").first().click();
+    await editor.getByRole("textbox", { name: "Workflow name" }).fill("Two methods");
+    await editor.getByRole("combobox", { name: "Workflow operation" })
+      .selectOption("geometry.distance.euclidean");
+    await editor.getByRole("button", { name: "Add step" }).click();
+    await editor.getByRole("button", { name: "Add step" }).click();
+    await editor.getByRole("textbox", { name: "Step 1 subflow group" }).fill("methodA");
+    await editor.getByRole("button", { name: "Guided view" }).click();
+    await expect(editor.getByLabel("Guided workflow")).toContainText("Subflow: methodA");
+    await editor.getByLabel("Guided workflow").getByText("Subflow: methodA").click();
+    await editor.getByRole("button", { name: "Dry run" }).click();
+    await expect(editor.getByRole("status")).toContainText("Preflight: 2 nodes checked");
+    await editor.getByRole("combobox", { name: "Selected workflow node" }).selectOption("step1");
+    await editor.getByRole("button", { name: "Run selected node" }).click();
+    await expect(editor.getByRole("status")).toContainText("step1 · geometry.distance.euclidean · completed",
+      { timeout: 30_000 });
+    await expect(editor.getByRole("button", { name: "Save run and results" })).toBeDisabled();
+    await editor.getByRole("button", { name: "Run missing" }).click();
+    await expect(editor.getByRole("status")).toContainText("step1 · geometry.distance.euclidean · completed (reused)",
+      { timeout: 30_000 });
+    await editor.getByRole("button", { name: "Save run and results" }).click();
+    await editor.getByRole("button", { name: "Fork workflow" }).click();
+    await expect(editor.getByRole("textbox", { name: "Workflow name" })).toHaveValue("Two methods fork");
+    await editor.getByRole("button", { name: "Dependency graph" }).click();
+    await expect(editor.getByLabel("Workflow graph", { exact: true })).toContainText("step2");
+    await editor.getByRole("checkbox", { name: "Skip unchanged" }).check();
+    await editor.getByRole("button", { name: "Run workflow" }).click();
+    await expect(editor.getByRole("status")).toContainText("step2 · geometry.distance.euclidean · completed (reused)",
+      { timeout: 30_000 });
+    await editor.getByRole("button", { name: "Save run and results" }).click();
+    await editor.getByText("Compare saved runs").click();
+    await editor.getByRole("combobox", { name: "First workflow run" }).selectOption({ index: 1 });
+    await editor.getByRole("combobox", { name: "Second workflow run" }).selectOption({ index: 2 });
+    await expect(editor.getByText("step1: same output")).toBeVisible();
+    await editor.getByText("step1: same output").click();
+    await expect(editor.getByText("step1: same output").locator("..")
+      .locator(".scientific-workflow-run-pair section")).toHaveCount(2);
+    await editor.getByRole("button", { name: "New workflow" }).click();
+    await editor.getByRole("combobox", { name: "Saved workflows" })
+      .selectOption({ label: "Two methods fork" });
+    await editor.getByRole("button", { name: "Run missing" }).click();
+    await expect(editor.getByRole("status")).toContainText("step2 · geometry.distance.euclidean · completed (reused)",
+      { timeout: 30_000 });
+  } finally {
+    await closeSurfaceApp(ctx);
+  }
+});
+
 test("a module operation opens the workflow editor and computes", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {

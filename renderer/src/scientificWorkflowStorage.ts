@@ -53,6 +53,9 @@ export function loadScientificWorkflowRuns(): ScientificWorkflowStoredRun[] {
             resolveScientificWorkflowValue(step.input, outputs),
           resolvedParameters: data.schemaVersion === 2 ? step.resolvedParameters :
             resolveScientificWorkflowValue(step.parameters, outputs),
+          operationVersion: data.schemaVersion === 2 ? step.operationVersion : undefined,
+          implementationId: data.schemaVersion === 2 ? step.implementationId : undefined,
+          sourceReference: data.schemaVersion === 2 ? step.sourceReference : undefined,
           output: step.output })) },
       })];
     } catch { return []; }
