@@ -10,6 +10,7 @@ apps/mobile/.expo/
 # Builds
 /dist/
 /release/
+/release-dev/
 /build/
 /artifacts/mobile/
 *.jks

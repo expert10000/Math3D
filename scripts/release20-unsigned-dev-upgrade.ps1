@@ -13,6 +13,7 @@ param(
   [string]$ExpectedDevWorkerSha256 = '',
   [switch]$TemporarilyUnregisterForDisposableTest,
   [switch]$RetainOldRegistrationForDev,
+  [ValidateSet('None', 'DevFirst', 'PublishedFirst')][string]$UninstallOrder = 'None',
   [ValidateRange(30, 900)][int]$InstallerTimeoutSeconds = 180
 )
 
@@ -44,6 +45,9 @@ if ($TemporarilyUnregisterForDisposableTest -and (-not $PreserveLocalRegistratio
 }
 if ($RetainOldRegistrationForDev -and -not $TemporarilyUnregisterForDisposableTest) {
   throw 'Retaining the old registration requires a disposable registration-isolated baseline.'
+}
+if ($UninstallOrder -ne 'None' -and -not $RetainOldRegistrationForDev) {
+  throw 'Uninstall-order audit requires the guarded, registered 1.7-to-Dev transition.'
 }
 
 $registryRoot = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
@@ -92,6 +96,8 @@ $evidence = [ordered]@{
   devPayloadMode = if ($DevInstalledDirectory) { 'previously-installed-payload-copy' } else { 'installer' }
   registrationIsolated = [bool]$TemporarilyUnregisterForDisposableTest
   oldRegistrationRetainedForDev = [bool]$RetainOldRegistrationForDev
+  uninstallOrder = $UninstallOrder
+  uninstallAudit = $null
   installerTimeoutSeconds = $InstallerTimeoutSeconds
   installerPhases = [ordered]@{}
   oldVersion = '1.7.0'; devVersion = '2.0.0'; oldInstallerSha256 = $null
@@ -127,6 +133,25 @@ function Invoke-Installer([string]$file, [string]$phase, [string]$expectedExe) {
   if ($timedOut) { Stop-Process -Id $process.Id -Force; throw "$phase installer exceeded $InstallerTimeoutSeconds seconds." }
   if ($process.ExitCode -ne 0) { throw "$phase installer exited with code $($process.ExitCode)." }
   if (-not (Test-Path -LiteralPath (Join-Path $install $expectedExe) -PathType Leaf)) { throw "$phase installed executable missing." }
+}
+function Get-DisposableRegistration([string]$displayName, [string]$uninstallerName) {
+  $expected = Join-Path $install $uninstallerName
+  $matches = @(Get-ChildItem $registryRoot | ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath } |
+    Where-Object { $_.DisplayName -eq $displayName })
+  if ($matches.Count -ne 1 -or $matches[0].UninstallString -notlike "`"$expected`"*") {
+    throw "$displayName registration does not point to the disposable uninstaller."
+  }
+  return $matches[0]
+}
+function Get-UninstallSnapshot {
+  $names = @('Math3D.exe', 'Math3D Dev.exe', 'Uninstall Math3D.exe', 'Uninstall Math3D Dev.exe', 'resources\app.asar')
+  $files = [ordered]@{}
+  foreach ($name in $names) { $files[$name] = Test-Path -LiteralPath (Join-Path $install $name) -PathType Leaf }
+  $registrations = @(Get-ChildItem $registryRoot | ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath } |
+    Where-Object { $_.DisplayName -in @('Math3D', 'Math3D Dev') } |
+    ForEach-Object { [ordered]@{ name = $_.DisplayName; version = $_.DisplayVersion;
+      uninstallString = $_.UninstallString } })
+  return [ordered]@{ files = $files; registrations = $registrations }
 }
 function Invoke-Phase([string]$phase, [string]$exe, [string]$profileRoot, [string]$result) {
   $env:MATH3D_PACKAGED_APP_EXE = $exe
@@ -278,6 +303,64 @@ try {
     throw 'Restored 1.7 profile did not reopen exact Graph Project bytes.'
   }
   $evidence.checks.rollbackOpen = 'passed'
+  if ($UninstallOrder -ne 'None') {
+    # Only exact uninstallers inside the disposable install may be launched.
+    Get-DisposableRegistration 'Math3D' 'Uninstall Math3D.exe' | Out-Null
+    Get-DisposableRegistration 'Math3D Dev' 'Uninstall Math3D Dev.exe' | Out-Null
+    $evidence.uninstallAudit = [ordered]@{ before = Get-UninstallSnapshot; steps = @() }
+    # NSIS may return from its launcher while the removal process is still
+    # running. Observe one product per disposable install and wait for its
+    # uninstall registration to disappear before restoring user state.
+    $sequence = if ($UninstallOrder -eq 'DevFirst') { @('Math3D Dev') } else { @('Math3D') }
+    foreach ($name in $sequence) {
+      $file = Join-Path $install "Uninstall $name.exe"
+      if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        $evidence.uninstallAudit.steps += [ordered]@{ product = $name; outcome = 'uninstaller-missing'; after = Get-UninstallSnapshot }
+        break
+      }
+      $started = Get-Date
+      $process = Start-Process -FilePath $file -ArgumentList @('/S', '/CURRENTUSER') -WindowStyle Hidden -PassThru
+      $timedOut = -not $process.WaitForExit($InstallerTimeoutSeconds * 1000)
+      if ($timedOut) { Stop-Process -Id $process.Id -Force }
+      $settled = $false
+      if (-not $timedOut -and $process.ExitCode -eq 0) {
+        $deadline = (Get-Date).AddSeconds($InstallerTimeoutSeconds)
+        do {
+          $stillRegistered = @(Get-ChildItem $registryRoot | ForEach-Object {
+            Get-ItemProperty -LiteralPath $_.PSPath
+          } | Where-Object { $_.DisplayName -eq $name -and $_.UninstallString -like "*$install*" }).Count -gt 0
+          $removers = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+            $_.ProcessName -like 'Uninstall Math3D*'
+          })
+          $settled = -not $stillRegistered -and $removers.Count -eq 0
+          if (-not $settled) { Start-Sleep -Milliseconds 500 }
+        } while (-not $settled -and (Get-Date) -lt $deadline)
+      }
+      $after = Get-UninstallSnapshot
+      $evidence.uninstallAudit.steps += [ordered]@{
+        product = $name; outcome = if ($timedOut) { 'timeout' } else { "exit-$($process.ExitCode)" }
+        elapsedSeconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+        settled = $settled
+        after = $after
+      }
+      if (-not $settled) { throw "$name uninstaller did not settle before registration restore." }
+      $otherName = if ($name -eq 'Math3D Dev') { 'Math3D' } else { 'Math3D Dev' }
+      $otherExecutable = "$otherName.exe"
+      $otherUninstaller = "Uninstall $otherName.exe"
+      $otherRegistered = @($after.registrations | Where-Object { $_.name -eq $otherName }).Count -eq 1
+      $otherFilesPresent = $after.files[$otherExecutable] -and $after.files[$otherUninstaller] -and
+        $after.files['resources\app.asar']
+      $evidence.uninstallAudit.result = if ($otherRegistered -and $otherFilesPresent) {
+        'remaining-product-present'
+      } else { 'unsafe-remaining-product' }
+    }
+    $profileAfterUninstall = & node $inventoryScript $backup | ConvertFrom-Json
+    $evidence.uninstallAudit.preUpgradeBackupUnchanged = $LASTEXITCODE -eq 0 -and
+      $profileAfterUninstall.digest -eq $original.digest
+    if ($evidence.uninstallAudit.result -ne 'remaining-product-present') {
+      throw 'The first uninstaller damaged or orphaned the other registered product in the shared directory.'
+    }
+  }
   $evidence.status = 'passed'
 } catch {
   $evidence.status = 'failed'; $evidence.failure = $_.Exception.Message
@@ -324,6 +407,7 @@ try {
         if ($item.FullName -notin $oldShortcutNames) { Remove-Item -LiteralPath $item.FullName -Force }
       }
       foreach ($item in $shortcutsBefore) {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $item.FullName) -Force | Out-Null
         Copy-Item -LiteralPath $item.Saved -Destination $item.FullName -Force
         if ((Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -ne $item.Sha256) {
           throw "Could not restore shortcut $($item.FullName)"

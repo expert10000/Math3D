@@ -134,10 +134,10 @@ const config = {
   },
   nsis: {
     oneClick: false,
-    allowToChangeInstallationDirectory: true,
+    allowToChangeInstallationDirectory: !isDevChannel,
     perMachine: false,
     uninstallDisplayName: productName,
-    include: "packaging/nsis-v16-upgrade.nsh",
+    include: isDevChannel ? "packaging/nsis-dev-install-isolation.nsh" : "packaging/nsis-v16-upgrade.nsh",
   },
 };
 

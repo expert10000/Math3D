@@ -1,0 +1,67 @@
+{
+  "schema": "math3d/ute2-shared-directory-uninstall-summary/v1",
+  "date": "2026-11-29",
+  "status": "failed-exact-dev-shared-directory-lifecycle",
+  "hostCount": 1,
+  "oldInstallerSha256": "eacffc903e988a15636f556b36d12621b9918f4cec69e5c8b19e7daa512222db",
+  "devInstallerSha256": "fd73984e0f209615c276e26d25923c0b1e40c81aaa0c115b629338e53d5af13d",
+  "setup": "A published 1.7 installer was seeded in a disposable directory with its registration retained during the exact unsigned Dev 2.0 overlay. The host's unrelated registered products and shortcuts were backed up and temporarily isolated.",
+  "preRemovalChecks": {
+    "publishedProjectAndSettingRetainedInDev": "passed",
+    "publishedExecutableReopenedExactPreUpgradeBackup": "passed",
+    "bothProductsRegisteredAtSharedDirectory": true,
+    "bothExecutablesAndUninstallersPresent": true
+  },
+  "firstRemovalTrials": [
+    {
+      "firstProduct": "Math3D Dev",
+      "localReceiptSha256": "4648b925e5e763c7758b26df49d12c3d7241cf17c7f9e540496b3880318a12f3",
+      "uninstallerExitCode": 0,
+      "settledAfterSeconds": 2.0,
+      "remainingRegistration": "Math3D 1.7.0",
+      "remainingExecutablePresent": false,
+      "remainingUninstallerPresent": false,
+      "sharedAppArchivePresent": false,
+      "preUpgradeBackupUnchanged": true,
+      "originalHostStateRestored": true,
+      "gate": "failed"
+    },
+    {
+      "firstProduct": "Math3D",
+      "localReceiptSha256": "32d19b8d430ec043bf0abba7f55b4ed1c61d9a386385c0727375fe4ef965eb68",
+      "uninstallerExitCode": 0,
+      "settledAfterSeconds": 1.9,
+      "remainingRegistration": "Math3D Dev 2.0.0",
+      "remainingExecutablePresent": false,
+      "remainingUninstallerPresent": false,
+      "sharedAppArchivePresent": false,
+      "preUpgradeBackupUnchanged": true,
+      "originalHostStateRestored": true,
+      "gate": "failed"
+    }
+  ],
+  "sourceGuard": {
+    "scope": "future Dev channel builds only",
+    "assistedDirectoryPicker": false,
+    "silentSharedDirectoryProbeExitCode": 2,
+    "silentSeparateDirectoryProbeExitCode": 0,
+    "compiledNsisProbe": "passed",
+    "localPackagedInstallerSha256": "9d853035528bdb4d98d37bd4c3a07c3fcdeda7da97c96a8b28862102146aec34",
+    "localPackagedSourceCommit": "b368812b7c8e40603bfc43bd0e834791db66ef8c",
+    "localPackagedBuildIncludesWorkingChanges": true,
+    "localPackagedInstalledExecutableSha256": "d9e639ee1fc935274b61807b8acb47d2b1ee703ebe22b18e107d284142abc14e",
+    "installedSharedDirectoryRefusalExitCode": 2,
+    "installedSeparateDirectoryExitCode": 0,
+    "installedSeparateDevUninstallExitCode": 0,
+    "originalHostStateRestored": true,
+    "originalStableExecutableSha256AfterTest": "595af98ce64630cc24374b3d884286acd853dd167441e5014edf4343d11a58e7",
+    "originalDevExecutableSha256AfterTest": "6dbd021e2e52b76082854982509ffffbcefd1ec9e395afadf7dc17329573e89a",
+    "localInstalledAcceptanceReceiptSha256": "976ff71a576993cc973647c8e7812c4251267da099bef6110c12cc247ce81a5f",
+    "newPackagedInstallerInstalledTest": "passed-local-unsigned-working-build"
+  },
+  "limits": [
+    "This does not alter the historical exact Dev installer bytes or repair existing shared-directory overlays.",
+    "The guarded Dev installer was built locally from working changes, unsigned, and tested on one host. Its bytes differ from the earlier exact UTe2 Dev installer and are not a signed release candidate.",
+    "A stable-identity 2.0 upgrade, publisher signing, cross-machine reliability, installed retained memory, and UTe2 material claims remain outside this result."
+  ]
+}
