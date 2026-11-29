@@ -7,6 +7,7 @@ import { createScientificCapabilityCoverage, createScientificCapabilityInventory
   type ScientificCapability, type ScientificEnvironment, type ScientificInventoryCurrentObject,
   type ScientificModule, type ScientificResult,
   type ScientificOperationDescriptor } from "@math3d/core";
+import { loadScientificWorkflowRuns } from "../scientificWorkflowStorage";
 import { MODULE_WORKSPACE_ENTRY, MODULE_WORKSPACE_FEATURES,
   type ModuleWorkspaceFeature } from "./moduleWorkspaceFeatures";
 import { ParametricCurvaturePanel } from "./ParametricCurvaturePanel";
@@ -87,6 +88,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   const [coverageOpen, setCoverageOpen] = useState(false);
   const [inspectorFocused, setInspectorFocused] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("overview");
+  const [savedRuns, setSavedRuns] = useState(loadScientificWorkflowRuns);
   const [selectedOperationId, setSelectedOperationId] = useState<string | null>(null);
   const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | null>(null);
   const [selectedFeatureId, setSelectedFeatureId] = useState<string | null>(null);
@@ -307,6 +309,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           {(["inputs", "outputs", "methods", "theory", "tests", "history"] as const)
             .includes(inspectorTab as "inputs" | "outputs" | "methods" | "theory" | "tests" | "history") &&
             <ScientificOperationReference descriptor={selectedOperation}
+              runs={savedRuns}
               tab={inspectorTab as "inputs" | "outputs" | "methods" | "theory" | "tests" | "history"} />}
           {inspectorTab === "overview" && <div className="scientific-capability-detail">
             <p>{selectedOperation.description}</p>
@@ -358,6 +361,19 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
               <p>Retained artifacts: {result.artifacts.filter(artifact => artifact.retained)
                 .map(artifact => artifact.id).join(", ") || "none"}</p>
             </article>)}
+            <h3>Saved workflow results</h3>
+            {savedRuns.flatMap(run => run.steps.filter(step => step.operationId === selectedOperation.id)
+              .map(step => ({ run, step }))).map(({ run, step }) =>
+                <details key={step.result.executionId}><summary>{run.title} · {run.savedAt}</summary>
+                  <p>Source: {step.result.sourceReference} (workflow input)</p>
+                  <p>Metrics: {step.result.metrics.map(metric =>
+                    `${metric.id} = ${metric.value}${metric.units ? ` ${metric.units}` : ""}`)
+                    .join(", ") || "none registered for this output"}</p>
+                  <p>Retained output: {step.result.artifacts[0]?.reference}</p>
+                  <pre>{JSON.stringify(step.output, null, 2).slice(0, 12000)}</pre>
+                </details>)}
+            {savedRuns.every(run => run.steps.every(step => step.operationId !== selectedOperation.id)) &&
+              <p>No saved workflow run for this operation.</p>}
           </div>}
           {inspectorTab === "compute" && <div className="scientific-capability-detail">
             {!availableSelected ? <p>Execution is unavailable in this host.</p> :
@@ -382,7 +398,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           </div>}
           <div className="scientific-capabilities-workflow" hidden={inspectorTab !== "compute" && inspectorTab !== "workflow"}>
             <ScientificWorkflowEditor environment={environment} implementations={implementations}
-              request={workflowRequest} />
+              request={workflowRequest} onSavedRun={() => setSavedRuns(loadScientificWorkflowRuns())} />
           </div>
         </> : <p>Select an operation to inspect its contract.</p>}
       </aside>

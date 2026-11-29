@@ -25,8 +25,8 @@ describe("scientific capability inventory", () => {
     expect(surface.byCategory).toMatchObject({ Create: 6, Edit: 1, View: 1, Analyze: 11, Export: 1 });
     expect(surface.registeredOperations).toBeGreaterThan(0);
     expect(surface.availableHere).toBe(2);
-    expect(surface.workflowReady).toBe(1);
-    expect(surface.validated).toBe(0);
+    expect(surface.workflowReady).toBe(5);
+    expect(surface.validated).toBe(1);
     expect(surface.apiReady).toBeGreaterThan(0);
     expect(surface.registeredKinds).toMatchObject({ constructors: 1, commands: 1,
       visualizations: 1, validators: 1, exporters: 1 });
@@ -59,7 +59,8 @@ describe("scientific capability inventory", () => {
   });
 
   it("derives maturity from real contracts and recorded evidence", () => {
-    expect(scientificOperationMaturity(descriptor("surface.forms.sphere"))).toBe("C2");
+    expect(scientificOperationMaturity(descriptor("surface.forms.sphere"))).toBe("C3");
+    expect(scientificOperationMaturity(descriptor("surface.curvature.parametric"))).toBe("C4");
     expect(scientificOperationMaturity(descriptor("surface.curvature.compute"))).toBe("C3");
     expect(scientificOperationMaturity(descriptor("surface.implicit.mesh"))).toBe("C0");
     expect(SCIENTIFIC_INVENTORY_EVIDENCE.every(record => existsSync(record.reference))).toBe(true);

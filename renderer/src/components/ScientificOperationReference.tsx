@@ -1,7 +1,8 @@
 import React from "react";
 import katex from "katex";
 import { MATH3D_PLATFORM_DISCOVERY, SCIENTIFIC_INVENTORY_EVIDENCE,
-  type DiscoveryJsonSchema, type ScientificOperationDescriptor } from "@math3d/core";
+  type DiscoveryJsonSchema, type ScientificOperationDescriptor,
+  type ScientificWorkflowStoredRun } from "@math3d/core";
 import "katex/dist/katex.min.css";
 
 type ReferenceTab = "inputs" | "outputs" | "methods" | "theory" | "tests" | "history";
@@ -27,8 +28,9 @@ function schemaFields(schema: DiscoveryJsonSchema, prefix = "", depth = 0): Reac
   </ul>;
 }
 
-export function ScientificOperationReference({ descriptor, tab }: {
+export function ScientificOperationReference({ descriptor, tab, runs = [] }: {
   descriptor: ScientificOperationDescriptor; tab: ReferenceTab;
+  runs?: readonly ScientificWorkflowStoredRun[];
 }) {
   const notes = descriptor.scientificReference;
   const evidence = SCIENTIFIC_INVENTORY_EVIDENCE.filter(record => record.operationId === descriptor.id);
@@ -61,6 +63,8 @@ export function ScientificOperationReference({ descriptor, tab }: {
   </div>;
   if (tab === "theory") return <div className="scientific-capability-detail" data-testid="operation-theory">
     <h3>{notes?.domain ?? descriptor.category}</h3>
+    {notes?.reviewStatus === "bounded-summary" && <p className="scientific-capability-muted">
+      Bounded implementation summary. A reviewed derivation and general-domain validation are pending.</p>}
     {notes?.formulaLatex && <div className="scientific-operation-formula"
       dangerouslySetInnerHTML={{ __html: katex.renderToString(notes.formulaLatex,
         { displayMode: true, throwOnError: false, trust: false }) }} />}
@@ -85,6 +89,12 @@ export function ScientificOperationReference({ descriptor, tab }: {
       <dt>Evidence</dt><dd>{evidence.length} recorded item{evidence.length === 1 ? "" : "s"}</dd></dl>
     <p>Versioned execution history is {evidence.some(item => item.kind === "versioned-execution") ?
       "recorded in the evidence registry." : "not recorded for this operation."}</p>
-    <p className="scientific-capability-muted">This tab describes the registered contract. Individual runs and retained outputs appear in Results.</p>
+    <h3>Saved executions</h3>
+    {runs.flatMap(run => run.steps.filter(step => step.operationId === descriptor.id)
+      .map(step => ({ run, step }))).map(({ run, step }) =>
+        <p key={step.result.executionId}>{run.savedAt} · {run.title} · {step.id}</p>)}
+    {runs.every(run => run.steps.every(step => step.operationId !== descriptor.id)) &&
+      <p>No saved executions for this operation.</p>}
+    <p className="scientific-capability-muted">Individual retained outputs appear in Results. Workflow runs are not automatically linked to a workspace object.</p>
   </div>;
 }

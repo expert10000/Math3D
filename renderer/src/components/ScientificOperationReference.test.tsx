@@ -31,4 +31,16 @@ describe("scientific operation reference", () => {
     expect(history).toContain("not recorded for this operation");
     expect(scientificOperationMarkdown(descriptor)).toContain("## Scientific reference");
   });
+
+  it("distinguishes reviewed notes from bounded summaries across the catalogue", () => {
+    const reviewed = MATH3D_PLATFORM_DISCOVERY.get("scientific-operations",
+      "topology.euler.triangle-mesh") as ScientificOperationDescriptor;
+    const bounded = MATH3D_PLATFORM_DISCOVERY.get("scientific-operations",
+      "topology.persistence.graph-h0") as ScientificOperationDescriptor;
+    expect(reviewed.scientificReference?.reviewStatus).toBe("reviewed");
+    expect(reviewed.scientificReference?.formulaLatex).toContain("V-E+F");
+    expect(bounded.scientificReference?.reviewStatus).toBe("bounded-summary");
+    expect(renderToStaticMarkup(<ScientificOperationReference descriptor={bounded} tab="theory" />))
+      .toContain("A reviewed derivation and general-domain validation are pending");
+  });
 });

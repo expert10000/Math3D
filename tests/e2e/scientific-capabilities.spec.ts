@@ -40,7 +40,7 @@ test("module capability discovery follows navigation and opens the verified Surf
       .toContainText("0 contract-checked shared results");
     await panel.getByRole("button", { name: "Capabilities", exact: true }).click();
     await expect(ctx.page.getByTestId("inventory-capability-surface.curvature.gaussian"))
-      .toContainText("C3");
+      .toContainText("C4");
     await expect(panel.getByRole("heading", { name: "Registered operations" })).toBeVisible();
     await panel.getByRole("button", { name: "Operations", exact: true }).click();
     await expect(ctx.page.getByTestId("unavailable-operation-surface.curvature.analytic-reference"))
@@ -196,6 +196,51 @@ test("generic workflow editor runs a verified Mesh node", async () => {
     await editor.getByRole("button", { name: "Run workflow" }).click();
     await expect(editor.getByRole("status")).toContainText("step1 · mesh.normals.compute · completed",
       { timeout: 30_000 });
+  } finally {
+    await closeSurfaceApp(ctx);
+  }
+});
+
+test("workflow graph connects ports and saves a reusable workflow with retained results", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resetSurfaceAppState(ctx.page);
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    const panel = ctx.page.getByTestId("scientific-capabilities-panel");
+    await panel.getByRole("button", { name: "Workflow", exact: true }).click();
+    const editor = panel.getByTestId("scientific-workflow-editor");
+    await editor.locator("summary").first().click();
+    await editor.getByRole("textbox", { name: "Workflow name" }).fill("Derivative to roots");
+    await editor.getByRole("combobox", { name: "Workflow operation" })
+      .selectOption("graph2d.derivative.polynomial");
+    await editor.getByRole("button", { name: "Add step" }).click();
+    await editor.getByRole("combobox", { name: "Workflow operation" })
+      .selectOption("graph2d.roots.quadratic");
+    await editor.getByRole("button", { name: "Add step" }).click();
+    await expect(editor.getByLabel("Workflow graph")).toContainText("step2");
+    await editor.getByRole("combobox", { name: "Connect step2 a" })
+      .selectOption("step1|derivative");
+    await editor.getByRole("button", { name: "Save workflow" }).click();
+    await editor.getByRole("button", { name: "New workflow" }).click();
+    await editor.getByRole("combobox", { name: "Saved workflows" })
+      .selectOption({ label: "Derivative to roots" });
+    await expect(editor.getByRole("combobox", { name: "Connect step2 a" }))
+      .toHaveValue("step1|derivative");
+    await editor.getByRole("button", { name: "Run workflow" }).click();
+    await expect(editor.getByRole("status")).toContainText("step2 · graph2d.roots.quadratic · completed");
+    await editor.getByRole("button", { name: "Save run and results" }).click();
+    await expect(editor.getByRole("status")).toContainText("Saved 2 results");
+    await panel.getByRole("button", { name: "Operations", exact: true }).click();
+    await panel.getByTestId("scientific-capabilities-module").selectOption("graph2d");
+    await panel.getByTestId("available-operation-graph2d.roots.quadratic")
+      .getByRole("button", { name: /Real roots of a quadratic/ }).click();
+    await panel.getByRole("navigation", { name: "Operation details" })
+      .getByRole("button", { name: "Results" }).click();
+    await expect(panel.getByTestId("scientific-inventory-results"))
+      .toContainText("Derivative to roots");
+    await expect(panel.getByTestId("scientific-inventory-results"))
+      .toContainText("metric.graph2d.roots.quadratic.discriminant");
   } finally {
     await closeSurfaceApp(ctx);
   }

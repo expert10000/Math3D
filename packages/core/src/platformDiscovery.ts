@@ -2,6 +2,14 @@ import { SCIENTIFIC_CAPABILITY_REGISTRY, type ScientificEnvironment, type Scient
   scientificModuleForWorkerOperation, type ScientificOperation } from "./scientificCapabilityRegistry";
 import { MATH3D_WORKER_OPERATION_REGISTRY } from "./workerOperationRegistry";
 import { MODULE_SCIENTIFIC_OPERATIONS, moduleScientificOperationParameterSchema } from "./moduleScientificOperations";
+import { REVIEWED_SCIENTIFIC_REFERENCE_NOTES } from "./scientificReferenceNotes";
+
+/** Numeric top-level outputs can be retained as measured values without guessing units. */
+export const moduleOperationMetricIds = (operation: {
+  id: string; outputSchema: DiscoveryJsonSchema;
+}): readonly string[] => Object.entries(operation.outputSchema.properties ?? {})
+  .filter(([, schema]) => schema.type === "number" || schema.type === "integer")
+  .map(([field]) => `metric.${operation.id}.${field}`);
 
 export const PLATFORM_REGISTRY_KINDS = [
   "constructors", "scientific-operations", "mathematical-objects", "computational-methods",
@@ -60,6 +68,7 @@ export type ScientificOperationDescriptor = PlatformDescriptor & ScientificOpera
   /** Reviewed scientific notes; absent notes must never be inferred from a title or category. */
   scientificReference?: Readonly<{
     domain: string;
+    reviewStatus?: "reviewed" | "bounded-summary";
     formulaLatex?: string;
     theory: string;
     method: string;
@@ -265,6 +274,13 @@ const surfaceCurvatureDescriptor: ScientificOperationDescriptor = {
   ...curvatureOperation, kind: "scientific-operations", status: "registered",
   title: "Compute Surface curvature field", description: "Compute sampled curvature and statistics for a Surface.",
   module: "surface", category: "differential-geometry", schemaCompleteness: "complete",
+  scientificReference: { domain: "Differential geometry", reviewStatus: "reviewed",
+    formulaLatex: "K=k_1k_2,\\qquad H=\\tfrac12(k_1+k_2)",
+    theory: "Gaussian and mean curvature summarize the principal curvatures of each supplied Surface sample.",
+    method: "The operation aggregates supplied differential samples into scalar fields, masks, classifications, and descriptive statistics.",
+    limitations: ["The operation consumes already sampled curvature values; it does not derive them from an arbitrary Surface definition.",
+      "Invalid or degenerate samples are represented by masks and require inspection before interpretation."],
+  },
   inputSchema: curvatureInputSchema, parameterSchema: curvatureParameterSchema,
   outputSchema: curvatureOutputSchema,
   supportedMethods: ["surface.curvature.sampled-numerical"],
@@ -296,6 +312,7 @@ const parametricCurvatureDescriptor: ScientificOperationDescriptor = {
   module: "surface", category: "differential-geometry", schemaCompleteness: "complete",
   scientificReference: {
     domain: "Differential geometry",
+    reviewStatus: "reviewed",
     formulaLatex: "\\mathbf{X}(u,v)=(x(u,v),y(u,v),z(u,v))",
     theory: "The parameterization defines tangent directions and a surface normal. Numerical derivatives of the first and second fundamental forms yield Gaussian, mean, and principal curvatures at sampled domain points.",
     method: "Adaptive numerical derivatives are evaluated over the requested u/v grid. Finite values and domain coverage are reported with the field.",
@@ -357,6 +374,13 @@ const analyticCurvatureDescriptor: ScientificOperationDescriptor = {
   title: "Sample analytic Surface curvature reference",
   description: "Sample an exact derivative Surface preset to produce a curvature reference field.",
   module: "surface", category: "differential-geometry", schemaCompleteness: "complete",
+  scientificReference: { domain: "Differential geometry", reviewStatus: "reviewed",
+    formulaLatex: "K=\\frac{LN-M^2}{EG-F^2}",
+    theory: "An exact preset provides analytic first and second derivatives for curvature reference sampling.",
+    method: "The registered exact Surface preset is sampled on a bounded parameter grid using its analytic derivatives.",
+    limitations: ["Only registered exact presets are accepted; arbitrary expression input is outside this operation.",
+      "A reference field can validate a matching numerical source but does not itself establish that source identity."],
+  },
   inputSchema: { type: "object", additionalProperties: false,
     properties: { presetId: { type: "string" } }, required: ["presetId"] },
   parameterSchema: { type: "object", additionalProperties: false,
@@ -389,6 +413,13 @@ const meshNormalsDescriptor: ScientificOperationDescriptor = {
   title: "Compute Mesh vertex normals",
   description: "Compute area-weighted vertex normals from triangle positions and indices.",
   module: "mesh", category: "mesh-analysis", schemaCompleteness: "complete",
+  scientificReference: { domain: "Discrete geometry", reviewStatus: "reviewed",
+    formulaLatex: "\\mathbf n_i=\\operatorname{normalize}\\!\\left(\\sum_{f\\ni i}\\mathbf A_f\\right)",
+    theory: "A vertex normal summarizes incident triangle orientations, weighted by their oriented area vectors.",
+    method: "The operation accumulates triangle cross products at indexed vertices and normalizes the sums.",
+    limitations: ["Degenerate triangles and inconsistent winding can make a vertex normal unreliable.",
+      "The result is a discrete rendering normal, not an analytic Surface normal."],
+  },
   inputSchema: { type: "object", properties: { mesh: meshSchema }, required: ["mesh"],
     additionalProperties: false },
   parameterSchema: { type: "object", additionalProperties: false },
@@ -452,15 +483,33 @@ export const MATH3D_PLATFORM_DISCOVERY = createPlatformDiscovery([
   surfaceCurvatureDescriptor, parametricCurvatureDescriptor, analyticCurvatureDescriptor, meshNormalsDescriptor,
     ...MODULE_SCIENTIFIC_OPERATIONS.map(spec => {
       const operation = SCIENTIFIC_CAPABILITY_REGISTRY.getOperation(spec.id)!;
+      const domains: Record<ScientificModule, string> = {
+        graph2d: "Analysis and 2D graphing", graph3d: "Multivariable analysis",
+        curve: "Differential geometry of curves", surface: "Differential geometry of surfaces",
+        mesh: "Discrete geometry", geometry: "Euclidean geometry", volume: "Volume analysis",
+        topology: "Algebraic and combinatorial topology", cas: "Computer algebra",
+        "number-theory": "Number theory", complex: "Complex analysis",
+        field: "Vector calculus", quantum: "Finite-dimensional quantum mechanics",
+      };
       return { ...operation, kind: "scientific-operations" as const, status: "registered" as const,
         title: spec.title, description: spec.description, module: spec.module,
         category: "reference-operation", schemaCompleteness: "complete" as const,
         inputSchema: spec.inputSchema, parameterSchema: moduleScientificOperationParameterSchema,
         outputSchema: spec.outputSchema, supportedMethods: [],
+        scientificReference: REVIEWED_SCIENTIFIC_REFERENCE_NOTES[spec.id] ?? {
+          domain: domains[spec.module], reviewStatus: "bounded-summary" as const,
+          theory: spec.description,
+          method: `The registered ${spec.method} implementation evaluates the stated bounded case using the input contract shown here.`,
+          limitations: [
+            `This contract covers the stated ${spec.title.toLowerCase()} case; it does not establish a general ${spec.capability.replaceAll("-", " ")} solver.`,
+            "Only inputs satisfying the registered schema and implementation checks are accepted.",
+            "A known-result execution test is recorded; independent domain-wide reference, tolerance, and benchmark evidence is pending.",
+          ] },
         requiredCapabilities: operation.capabilityIds, visualizationIds: [],
         validatorIds: ["validation.finite-values"], headlessSupported: true,
         cancellable: false, cacheable: true, deterministic: true,
         references: { validators: ["validation.finite-values"],
+          metrics: moduleOperationMetricIds(spec),
           "runtime-providers": ["runtime.math3d-js"] },
       } satisfies ScientificOperationDescriptor;
     }),
@@ -515,6 +564,8 @@ export const MATH3D_PLATFORM_DISCOVERY = createPlatformDiscovery([
   entry("metrics", "metric.peakMemory", "Peak memory"),
   ...curvatureMetricIds.map(id => registeredEntry("metrics", id,
     id.replace(/^metric\./, "").replaceAll(".", " "))),
+  ...MODULE_SCIENTIFIC_OPERATIONS.flatMap(spec => moduleOperationMetricIds(spec).map(id =>
+    registeredEntry("metrics", id, `${spec.title}: ${id.slice(`metric.${spec.id}.`.length)}`))),
   entry("validators", "validation.finite-values", "Finite values"),
   entry("validators", "validation.domain-coverage", "Domain coverage"),
   entry("validators", "validation.mesh-index-bounds", "Mesh index bounds"),
