@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EXTENDED_SCIENTIFIC_OPERATIONS_A } from "@math3d/core/src/moduleScientificOperationsExtendedA";
-import { EXTENDED_SCIENTIFIC_OPERATIONS_B } from "@math3d/core/src/moduleScientificOperationsExtendedB";
+import { EXTENDED_SCIENTIFIC_OPERATIONS_A } from "../../packages/core/src/moduleScientificOperationsExtendedA";
+import { EXTENDED_SCIENTIFIC_OPERATIONS_B } from "../../packages/core/src/moduleScientificOperationsExtendedB";
 import { MATH3D_PLATFORM_DISCOVERY, runScientificWorkflow, validateDiscoveryJsonValue } from "@math3d/core";
 import { SCIENTIFIC_OPERATION_BINDINGS } from "./scientificOperationBindings";
 

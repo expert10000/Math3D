@@ -1,4 +1,6 @@
 import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createScientificCapabilityCoverage, createScientificCapabilityInventory,
   MATH3D_PLATFORM_DISCOVERY,
@@ -63,7 +65,8 @@ describe("scientific capability inventory", () => {
     expect(scientificOperationMaturity(descriptor("surface.curvature.parametric"))).toBe("C4");
     expect(scientificOperationMaturity(descriptor("surface.curvature.compute"))).toBe("C4");
     expect(scientificOperationMaturity(descriptor("surface.implicit.mesh"))).toBe("C0");
-    expect(SCIENTIFIC_INVENTORY_EVIDENCE.every(record => existsSync(record.reference))).toBe(true);
+    const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+    expect(SCIENTIFIC_INVENTORY_EVIDENCE.every(record => existsSync(resolve(repoRoot, record.reference)))).toBe(true);
     const surface = descriptor("surface.curvature.compute");
     const base = SCIENTIFIC_INVENTORY_EVIDENCE.filter(record => record.operationId === surface.id &&
       !["reference-test", "tolerance-report", "benchmark-report"].includes(record.kind));
