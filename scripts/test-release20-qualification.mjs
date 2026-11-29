@@ -21,7 +21,9 @@ try {
   const upgrade = { schema: 'math3d/release20-upgrade/v1', status: 'passed', candidateCommit: commit,
     candidateInstallerSha256: installer, signerThumbprint: signer,
     oldInstallerSha256: 'eacffc903e988a15636f556b36d12621b9918f4cec69e5c8b19e7daa512222db',
-    checks: Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`check${index}`, 'passed'])) };
+    oldRegistrationKey: 'stable-product', candidateRegistrationKey: 'stable-product',
+    checks: { ...Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`check${index}`, 'passed'])),
+      registrationIdentity: 'passed' } };
   const save = () => [asset, fresh, upgrade].forEach((value, index) => writeFileSync(files[index], JSON.stringify(value)));
   const run = () => spawnSync(process.execPath, ['scripts/check-release20-qualification.mjs',
     ...files.slice(0, 3), commit, installer, files[3]], { encoding: 'utf8' });
@@ -33,5 +35,7 @@ try {
   fresh.journeys.installerSha256 = installer;
   upgrade.checks.check8 = 'pending'; save(); assert.equal(run().status, 1);
   upgrade.checks.check8 = 'passed'; asset.installerSha256 = 'd'.repeat(64); save(); assert.equal(run().status, 1);
+  asset.installerSha256 = installer;
+  upgrade.candidateRegistrationKey = 'different-product'; save(); assert.equal(run().status, 1);
   console.log('Exact candidate qualification requires matching installed, upgrade and asset receipts.');
 } finally { rmSync(root, { recursive: true, force: true }); }

@@ -26,6 +26,9 @@ try {
   check('1.7 upgrade and rollback', upgrade.schema === 'math3d/release20-upgrade/v1' && upgrade.status === 'passed' &&
     upgrade.candidateCommit === commit && upgrade.candidateInstallerSha256 === installerHash &&
     upgrade.oldInstallerSha256 === 'eacffc903e988a15636f556b36d12621b9918f4cec69e5c8b19e7daa512222db' &&
+    upgrade.checks?.registrationIdentity === 'passed' &&
+    typeof upgrade.oldRegistrationKey === 'string' && upgrade.oldRegistrationKey.length > 0 &&
+    upgrade.candidateRegistrationKey === upgrade.oldRegistrationKey &&
     Object.values(upgrade.checks ?? {}).every(value => value === 'passed') && Object.keys(upgrade.checks ?? {}).length >= 9,
   upgrade.status);
   check('one signer', !!assets.signerThumbprint &&

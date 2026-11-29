@@ -18,10 +18,11 @@ if (-not $root.StartsWith($temp, [StringComparison]::OrdinalIgnoreCase) -or $roo
   throw 'WorkRoot must be a fresh child of the temporary directory.'
 }
 if (Test-Path -LiteralPath $root) { throw "WorkRoot already exists; use a clean Windows VM: $root" }
-$registered = @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+$registryRoot = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+$registered = @(Get-ChildItem $registryRoot -ErrorAction SilentlyContinue |
   ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue } |
-  Where-Object { $_.DisplayName -eq 'Math3D' })
-if ($registered.Count) { throw 'A stable Math3D installation is registered; use a clean Windows VM.' }
+  Where-Object { $_.DisplayName -in @('Math3D', 'Math3D Dev') })
+if ($registered.Count) { throw 'A Math3D installation is registered; use a clean Windows VM.' }
 
 $old = (Resolve-Path -LiteralPath $OldInstaller).Path
 $candidateFile = (Resolve-Path -LiteralPath $CandidateInstaller).Path
@@ -56,7 +57,7 @@ $evidence = [ordered]@{
   candidateCommit = $identity.commit; candidateInstallerSha256 = $candidateHash
   signerThumbprint = $signature.SignerCertificate.Thumbprint
   checks = [ordered]@{ exactBytes = 'passed'; signature = 'passed'; pinnedNsis = 'passed'; oldInstall = 'pending'; seed = 'pending'
-    profileBackup = 'pending'; inPlaceUpgrade = 'pending'; retainedBytesAndSetting = 'pending'; rollback = 'pending' }
+    profileBackup = 'pending'; registrationIdentity = 'pending'; inPlaceUpgrade = 'pending'; retainedBytesAndSetting = 'pending'; rollback = 'pending' }
   failure = $null
 }
 function Invoke-Installer([string]$file, [string]$phase) {
@@ -64,6 +65,18 @@ function Invoke-Installer([string]$file, [string]$phase) {
   if (-not $process.WaitForExit(180000)) { Stop-Process -Id $process.Id -Force; throw "$phase installer exceeded 180 seconds." }
   if ($process.ExitCode -ne 0) { throw "$phase installer exited with code $($process.ExitCode)." }
   if (-not (Test-Path -LiteralPath (Join-Path $install 'Math3D.exe') -PathType Leaf)) { throw "$phase installed executable missing." }
+}
+function Get-StableRegistration([string]$version) {
+  $entries = @(Get-ChildItem $registryRoot | ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath } |
+    Where-Object { $_.DisplayName -in @('Math3D', 'Math3D Dev') })
+  $expectedUninstaller = Join-Path $install 'Uninstall Math3D.exe'
+  if ($entries.Count -ne 1 -or $entries[0].DisplayName -ne 'Math3D' -or
+      $entries[0].DisplayVersion -ne $version -or
+      $entries[0].UninstallString -notlike "`"$expectedUninstaller`"*" -or
+      -not (Test-Path -LiteralPath $expectedUninstaller -PathType Leaf)) {
+    throw "Stable Math3D $version registration does not point to the same disposable product."
+  }
+  return $entries[0]
 }
 function Invoke-Phase([string]$phase, [string]$result) {
   $env:MATH3D_PACKAGED_APP_EXE = Join-Path $install 'Math3D.exe'
@@ -93,6 +106,8 @@ function Invoke-Phase([string]$phase, [string]$result) {
 try {
   New-Item -ItemType Directory -Path $root | Out-Null
   Invoke-Installer $old 'Published 1.7.0'
+  $oldRegistration = Get-StableRegistration '1.7.0'
+  $evidence.oldRegistrationKey = $oldRegistration.PSChildName
   $evidence.checks.oldInstall = 'passed'
   Invoke-Phase 'seed' $seedFile
   $evidence.checkpointSha256 = (Get-Content -LiteralPath $seedFile -Raw | ConvertFrom-Json).checkpointSha256
@@ -115,6 +130,12 @@ try {
   $evidence.profileFileCount = $originalInventory.fileCount
   $evidence.checks.profileBackup = 'passed'
   Invoke-Installer $candidateFile 'Candidate 2.0.0'
+  $newRegistration = Get-StableRegistration '2.0.0'
+  $evidence.candidateRegistrationKey = $newRegistration.PSChildName
+  if ($newRegistration.PSChildName -ne $oldRegistration.PSChildName) {
+    throw '2.0 installer changed the stable product registration identity.'
+  }
+  $evidence.checks.registrationIdentity = 'passed'
   foreach ($signed in @(@{ path = (Join-Path $install 'Math3D.exe'); digest = $identity.executableSha256 },
       @{ path = (Join-Path $install 'resources/python-worker/worker.exe'); digest = $identity.workerSha256 })) {
     if ((Get-FileHash -LiteralPath $signed.path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $signed.digest) {
@@ -143,6 +164,10 @@ try {
   }
   $profile = $rollbackProfile
   Invoke-Installer $old 'Rollback 1.7.0'
+  $rollbackRegistration = Get-StableRegistration '1.7.0'
+  if ($rollbackRegistration.PSChildName -ne $oldRegistration.PSChildName) {
+    throw 'Rollback changed the stable product registration identity.'
+  }
   $rollbackFile = Join-Path $root 'rollback.json'
   Invoke-Phase 'rollback' $rollbackFile
   $rollback = Get-Content -LiteralPath $rollbackFile -Raw | ConvertFrom-Json

@@ -21,7 +21,8 @@ const inputs = {
   upgrade: { schema: 'math3d/release20-upgrade/v1', status: 'passed', oldVersion: '1.7.0', candidateVersion: '2.0.0',
     oldInstallerSha256: 'eacffc903e988a15636f556b36d12621b9918f4cec69e5c8b19e7daa512222db',
     candidateCommit: commit, candidateInstallerSha256: installerSha256, signerThumbprint: 'd'.repeat(40),
-    checkpointSha256: 'e'.repeat(64), checks: passed(['exactBytes', 'signature', 'oldInstall', 'seed', 'profileBackup', 'inPlaceUpgrade', 'retainedBytesAndSetting']) },
+    oldRegistrationKey: 'stable-product', candidateRegistrationKey: 'stable-product',
+    checkpointSha256: 'e'.repeat(64), checks: passed(['exactBytes', 'signature', 'oldInstall', 'seed', 'profileBackup', 'registrationIdentity', 'inPlaceUpgrade', 'retainedBytesAndSetting']) },
   recovery: { schema: 'math3d/release20-source-recovery/v1', status: 'passed', sourceCommit: commit,
     freezeManifestSha256, memoryQualification: 'deferred-to-2.5-or-later',
     build: { version: '2.0.0', commit, dirty: false, rendererHash: 'e'.repeat(64) },
@@ -38,6 +39,8 @@ const inputs = {
 assert.equal(assertRelease20RehearsalIdentities(inputs).installerSha256, installerSha256);
 assert.throws(() => assertRelease20RehearsalIdentities({ ...inputs,
   upgrade: { ...inputs.upgrade, candidateInstallerSha256: 'f'.repeat(64) } }), /Upgrade evidence/);
+assert.throws(() => assertRelease20RehearsalIdentities({ ...inputs,
+  upgrade: { ...inputs.upgrade, candidateRegistrationKey: 'different-product' } }), /Upgrade evidence/);
 assert.throws(() => assertRelease20RehearsalIdentities({ ...inputs,
   recovery: { ...inputs.recovery, checks: inputs.recovery.checks.slice(0, -1) } }), /Source recovery evidence/);
 assert.throws(() => assertRelease20RehearsalIdentities({ ...inputs,

@@ -11,7 +11,7 @@ import { verifyRelease20Gallery } from './verify-release20-gallery.mjs';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const insist = (condition, message) => { if (!condition) throw new Error(message); };
 const requiredFresh = ['exactBytes', 'signature', 'cleanInstall', 'installedResources', 'workerWithoutPython', 'firstUseStudy', 'fourJourneys'];
-const requiredUpgrade = ['exactBytes', 'signature', 'oldInstall', 'seed', 'profileBackup', 'inPlaceUpgrade', 'retainedBytesAndSetting'];
+const requiredUpgrade = ['exactBytes', 'signature', 'oldInstall', 'seed', 'profileBackup', 'registrationIdentity', 'inPlaceUpgrade', 'retainedBytesAndSetting'];
 const requiredRecovery = ['project-contracts', 'scientific-results', 'quantum-baseline',
   'build-core', 'first-use-study', 'hard-exit-project'];
 const releaseUrl = 'https://github.com/expert10000/Math3D/releases/download/v2.0.0/Math3D-Setup-2.0.0.exe';
@@ -42,6 +42,8 @@ export function assertRelease20RehearsalIdentities({ candidate, freeze, freezeMa
     upgrade.oldInstallerSha256 === 'eacffc903e988a15636f556b36d12621b9918f4cec69e5c8b19e7daa512222db' &&
     upgrade.candidateCommit === sourceCommit && upgrade.candidateInstallerSha256 === app.installerSha256 &&
     upgrade.signerThumbprint?.toLowerCase() === fresh.signerThumbprint.toLowerCase() &&
+    typeof upgrade.oldRegistrationKey === 'string' && upgrade.oldRegistrationKey.length > 0 &&
+    upgrade.candidateRegistrationKey === upgrade.oldRegistrationKey &&
     requiredUpgrade.every(key => upgrade.checks?.[key] === 'passed') &&
     upgrade.checkpointSha256 === upgrade.checkpointSha256?.toLowerCase() &&
     /^[0-9a-f]{64}$/.test(upgrade.checkpointSha256 ?? ''),
