@@ -30,7 +30,7 @@ if ($thumbprint -notmatch '^[0-9A-F]{40}$') { throw 'Expected thumbprint must be
 $published = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($PublicCertificatePath)
 if ($published.Thumbprint.ToUpperInvariant() -ne $thumbprint) { throw 'Public certificate thumbprint differs.' }
 
-$protectedPassword = Get-Content -Raw -LiteralPath $PasswordDpapiPath
+$protectedPassword = (Get-Content -Raw -LiteralPath $PasswordDpapiPath).Trim()
 $securePassword = ConvertTo-SecureString $protectedPassword
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
 try { $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
