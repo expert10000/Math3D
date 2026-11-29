@@ -44,6 +44,8 @@ const compareWithAnalytic = (azimuthSegments: number, axialSegments: number) => 
 
   let squaredError = 0;
   let maximumAbsoluteError = 0;
+  let squaredMeanError = 0;
+  let maximumAbsoluteMeanError = 0;
   let compared = 0;
   // Boundary vertices use a pi angle target. Compare only interior rings at
   // the same physical vertices; there is no interpolation or index shift.
@@ -56,16 +58,21 @@ const compareWithAnalytic = (azimuthSegments: number, axialSegments: number) => 
       const analyticGaussian = -1 / Math.cosh(z) ** 4;
       const error = result.K[index] - analyticGaussian;
       expect(Number.isFinite(error)).toBe(true);
+      const meanError = result.H[index]; // A catenoid has analytic H = 0.
+      expect(Number.isFinite(meanError)).toBe(true);
       squaredError += error * error;
       maximumAbsoluteError = Math.max(maximumAbsoluteError, Math.abs(error));
+      squaredMeanError += meanError * meanError;
+      maximumAbsoluteMeanError = Math.max(maximumAbsoluteMeanError, Math.abs(meanError));
       compared += 1;
     }
   }
   return { rmse: Math.sqrt(squaredError / compared), maximumAbsoluteError,
+    meanRmse: Math.sqrt(squaredMeanError / compared), maximumAbsoluteMeanError,
     compared, result };
 };
 
-describe("Catenoid Gaussian curvature reference", () => {
+describe("Catenoid curvature reference", () => {
   it("compares the discrete field with K=-sech(z)^4 at matching interior vertices", () => {
     const coarse = compareWithAnalytic(16, 8);
     expect(coarse.compared).toBe(16 * 7);
@@ -82,5 +89,16 @@ describe("Catenoid Gaussian curvature reference", () => {
     expect(fine.maximumAbsoluteError).toBeLessThanOrEqual(0.008);
     expect(fine.rmse).toBeLessThan(coarse.rmse * 0.5);
     expect(fine.maximumAbsoluteError).toBeLessThan(coarse.maximumAbsoluteError * 0.5);
+  });
+
+  it("converges toward zero mean curvature at the same interior vertices", () => {
+    const coarse = compareWithAnalytic(16, 8);
+    const fine = compareWithAnalytic(32, 16);
+    expect(coarse.meanRmse).toBeLessThanOrEqual(0.02);
+    expect(coarse.maximumAbsoluteMeanError).toBeLessThanOrEqual(0.025);
+    expect(fine.meanRmse).toBeLessThanOrEqual(0.005);
+    expect(fine.maximumAbsoluteMeanError).toBeLessThanOrEqual(0.007);
+    expect(fine.meanRmse).toBeLessThan(coarse.meanRmse * 0.5);
+    expect(fine.maximumAbsoluteMeanError).toBeLessThan(coarse.maximumAbsoluteMeanError * 0.5);
   });
 });
