@@ -53,7 +53,20 @@ try {
 } finally { foreach ($certificate in $certificates) { $certificate.Dispose() } }
 
 Push-Location $repo
+$previousWorkerPython = $env:MATH3D_PYTHON
+$previousRequireCgal = $env:MATH3D_REQUIRE_CGAL
+$previousRequirePygalmesh = $env:MATH3D_REQUIRE_PYGALMESH
 try {
+  $workerPython = Join-Path $repo '.venv-worker\Scripts\python.exe'
+  if (-not (Test-Path -LiteralPath $workerPython -PathType Leaf)) {
+    throw 'Pinned worker Python virtual environment is missing.'
+  }
+  if (-not $env:MATH3D_NATIVE_DLL_DIRS) {
+    throw 'Pinned native DLL directory is required for the full Windows worker build.'
+  }
+  $env:MATH3D_PYTHON = $workerPython
+  $env:MATH3D_REQUIRE_CGAL = '1'
+  $env:MATH3D_REQUIRE_PYGALMESH = '1'
   node scripts/verify-release20-freeze.mjs $FreezeManifest
   if ($LASTEXITCODE -ne 0) { throw 'Source differs from the reviewed freeze manifest.' }
   if ($PreflightOnly) {
@@ -135,6 +148,12 @@ try {
   Write-Host "Self-signed 2.0 prerelease and receipts: $output"
 } finally {
   Pop-Location
+  if ($null -eq $previousWorkerPython) { Remove-Item Env:MATH3D_PYTHON -ErrorAction SilentlyContinue }
+  else { $env:MATH3D_PYTHON = $previousWorkerPython }
+  if ($null -eq $previousRequireCgal) { Remove-Item Env:MATH3D_REQUIRE_CGAL -ErrorAction SilentlyContinue }
+  else { $env:MATH3D_REQUIRE_CGAL = $previousRequireCgal }
+  if ($null -eq $previousRequirePygalmesh) { Remove-Item Env:MATH3D_REQUIRE_PYGALMESH -ErrorAction SilentlyContinue }
+  else { $env:MATH3D_REQUIRE_PYGALMESH = $previousRequirePygalmesh }
   $password = $null
   [Array]::Clear($pfxBytes, 0, $pfxBytes.Length)
 }
