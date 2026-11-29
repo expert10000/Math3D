@@ -17,7 +17,8 @@ test("M3D20-13c published 1.7 Project and setting survive the exact 2.0 upgrade"
   const executable = resolve(process.env.MATH3D_PACKAGED_APP_EXE!);
   const profile = resolve(process.env.MATH3D_RELEASE20_UPGRADE_PROFILE!);
   const userData = join(profile, "user-data");
-  const expectedVersion = phase === "verify" ? "2.0.0" : "1.7.0";
+  const expectedVersion = phase === "verify" ?
+    (process.env.MATH3D_RELEASE20_UPGRADE_EXPECTED_VERSION ?? "2.0.0") : "1.7.0";
   const app = await electron.launch({ executablePath: executable, cwd: dirname(executable),
     args: [`--user-data-dir=${userData}`],
     env: definedEnvironment({ ...process.env, MATH3D_E2E: "1", MATH3D_E2E_PROFILE_ROOT: profile,

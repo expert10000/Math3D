@@ -36,20 +36,21 @@ const file = async (directory, name) => {
 };
 
 const manifest = await json(await file(root, 'prerelease-manifest.json'));
+const version = manifest.version;
 insist(manifest.schema === 'math3d/release20-selfsigned-prerelease/v1' &&
-  manifest.version === '2.0.0' && /^[0-9a-f]{40}$/.test(manifest.sourceCommit) &&
+  /^2\.0\.\d+$/.test(version ?? '') && /^[0-9a-f]{40}$/.test(manifest.sourceCommit) &&
   manifest.trust === 'self-signed-untrusted-by-default' &&
   manifest.publiclyTrustedPublisher === false && manifest.installedJourneysQualified === false &&
   /^[0-9A-F]{40}$/.test(manifest.signerThumbprint) &&
   /^[0-9a-f]{64}$/.test(manifest.installerSha256), 'Invalid self-signed prerelease manifest.');
 
-const installerName = 'Math3D-Setup-2.0.0-selfsigned-prerelease.exe';
+const installerName = `Math3D-Setup-${version}-selfsigned-prerelease.exe`;
 const installer = await file(root, installerName);
 insist(await sha256(installer) === manifest.installerSha256, 'Installer bytes differ from prerelease manifest.');
 const freezePath = await file(root, 'freeze-manifest.json');
 const freeze = await json(freezePath);
 insist(await sha256(freezePath) === manifest.freezeSha256 &&
-  freeze.sourceCommit === manifest.sourceCommit && freeze.version === '2.0.0' &&
+  freeze.sourceCommit === manifest.sourceCommit && freeze.version === version &&
   freeze.status === 'frozen', 'Source freeze differs from prerelease manifest.');
 
 const publicCert = new X509Certificate(await readFile(await file(root, 'signer-public.cer')));
@@ -75,8 +76,8 @@ insist(nsis.schema === 'math3d/release20-nsis/v1' &&
 const sourceDir = join(root, 'source');
 const sourceManifest = await json(await file(sourceDir, 'SOURCE_MANIFEST-windows.json'));
 insist(sourceManifest.target === 'windows' && sourceManifest.math3d?.commit === manifest.sourceCommit &&
-  sourceManifest.math3d.version === '2.0.0' &&
-  sourceManifest.math3d.sourceArchive === 'Math3D-2.0.0-source.zip',
+  sourceManifest.math3d.version === version &&
+  sourceManifest.math3d.sourceArchive === `Math3D-${version}-source.zip`,
   'Corresponding-source manifest differs from prerelease source.');
 const reviewedSources = selectPublicSources(await json(join(checkout, 'compliance/public-source-manifest.json')), 'windows');
 insist(JSON.stringify(sourceManifest.sources) === JSON.stringify(reviewedSources) &&
@@ -87,7 +88,7 @@ insist(JSON.stringify(sourceManifest.sources) === JSON.stringify(reviewedSources
 const sourceZip = await file(sourceDir, sourceManifest.math3d.sourceArchive);
 insist(await sha256(sourceZip) === sourceManifest.math3d.sourceArchiveSha256,
   'Corresponding-source archive differs from source manifest.');
-const sourceNames = new Set(['SOURCE_MANIFEST-windows.json', 'Math3D-2.0.0-source.zip',
+const sourceNames = new Set(['SOURCE_MANIFEST-windows.json', `Math3D-${version}-source.zip`,
   'LICENSE', 'THIRD_PARTY_NOTICES.md', 'SOURCE_OFFER.md', 'Apache-2.0.txt']);
 for (const source of sourceManifest.sources ?? []) {
   insist(source.targets?.some(target => ['windows', 'native-cgal'].includes(target)) && safeName(source.filename) &&
@@ -103,11 +104,11 @@ insist(actualSourceNames.length === sourceNames.size &&
 for (const name of sourceNames) await file(sourceDir, name);
 
 const sbomDir = join(root, 'sbom');
-const sbomNames = ['Math3D-2.0.0-windows.cdx.json', 'Math3D-2.0.0-windows-licenses.md'];
+const sbomNames = [`Math3D-${version}-windows.cdx.json`, `Math3D-${version}-windows-licenses.md`];
 insist((await readdir(sbomDir)).sort().join('|') === sbomNames.sort().join('|'),
   'SBOM directory differs from its expected inventory.');
-const sbom = await json(await file(sbomDir, 'Math3D-2.0.0-windows.cdx.json'));
-insist(sbom.bomFormat === 'CycloneDX' && sbom.metadata?.component?.version === '2.0.0' &&
+const sbom = await json(await file(sbomDir, `Math3D-${version}-windows.cdx.json`));
+insist(sbom.bomFormat === 'CycloneDX' && sbom.metadata?.component?.version === version &&
   sbom.components?.some(component => component.name === 'Math3D' &&
     component.properties?.some(property => property.name === 'math3d:sourceCommit' &&
       property.value === manifest.sourceCommit)), 'SBOM source identity differs from prerelease.');
@@ -129,7 +130,7 @@ for (const [name, path] of [...inputs].sort(([a], [b]) => a.localeCompare(b))) {
   assets.push({ name, bytes: stat.size, sha256: await sha256(path) });
 }
 const map = { schema: 'math3d/release20-selfsigned-prerelease-stage/v1',
-  status: 'evidence-staging-only', version: '2.0.0', sourceCommit: manifest.sourceCommit,
+  status: 'evidence-staging-only', version, sourceCommit: manifest.sourceCommit,
   installerSha256: manifest.installerSha256, signerThumbprint: manifest.signerThumbprint,
   publiclyTrustedPublisher: false, installedJourneysQualified: false, assets };
 if (plan) {

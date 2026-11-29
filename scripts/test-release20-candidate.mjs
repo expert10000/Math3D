@@ -41,7 +41,7 @@ try {
   await assert.rejects(inspectRelease20CandidateInputs(root, commit, true, false), /signer/);
   await assert.rejects(inspectRelease20CandidateInputs(root, commit, false, true), /clean/);
   await put('renderer/package.json', JSON.stringify({ version: '1.7.0' }));
-  await assert.rejects(inspectRelease20CandidateInputs(root, commit, true, true), /2.0.0/);
+  await assert.rejects(inspectRelease20CandidateInputs(root, commit, true, true), /stable 2.0 root/);
   await put('renderer/package.json', JSON.stringify({ version: '2.0.0' }));
   await put('dist/build-identity.json', JSON.stringify({ version: '2.0.0', commit, dirty: false }));
   const installer = await put('candidate/Math3D-Setup-2.0.0.exe', 'signed installer');
@@ -64,5 +64,15 @@ try {
   await assert.rejects(recordRelease20Candidate(options), /EEXIST/);
   await put('release/win-unpacked/resources/python-worker/worker.exe', 'tampered worker');
   await assert.rejects(recordRelease20Candidate({ ...options, outputPath: join(root, 'candidate/second.json') }), /Signature receipt/);
+  for (const name of ['package.json', 'apps/desktop/package.json', 'renderer/package.json',
+    'package-lock.json', 'renderer/package-lock.json']) {
+    const data = JSON.parse(await readFile(join(root, name), 'utf8'));
+    data.version = '2.0.1';
+    if (data.packages?.['']) data.packages[''].version = '2.0.1';
+    if (data.packages?.['apps/desktop']) data.packages['apps/desktop'].version = '2.0.1';
+    await put(name, JSON.stringify(data));
+  }
+  assert.equal((await inspectRelease20CandidateInputs(root, commit, true, true)).version, '2.0.1');
+  assert.equal((await prepareRelease20Freeze(root, commit)).version, '2.0.1');
   console.log('Pinned 2.0 candidate inputs and exact artifact receipts reject 1.x, absent signing, drift and worker tampering.');
 } finally { await rm(root, { recursive: true, force: true }); }

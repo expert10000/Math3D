@@ -6,6 +6,7 @@ param(
   [Parameter(Mandatory = $true)][string]$ExpectedProbeSha256,
   [Parameter(Mandatory = $true)][string]$WorkRoot,
   [Parameter(Mandatory = $true)][string]$EvidencePath,
+  [ValidatePattern('^2\.0\.\d+$')][string]$ExpectedVersion = '2.0.0',
   [ValidateRange(30, 900)][int]$InstallerTimeoutSeconds = 300
 )
 
@@ -32,7 +33,7 @@ if ([IO.Path]::GetFileName($old) -ne 'Math3D-Setup-1.7.0.exe' -or
     $manifest.math3d.installerSha256 -ne $oldHash -or $manifest.math3d.version -ne '1.7.0') {
   throw 'Published 1.7 installer does not match pinned release metadata.'
 }
-if ([IO.Path]::GetFileName($probe) -ne 'Math3D-Stable-Identity-UNSIGNED-PROBE-2.0.0.exe' -or
+if ([IO.Path]::GetFileName($probe) -ne "Math3D-Stable-Identity-UNSIGNED-PROBE-$ExpectedVersion.exe" -or
     $ExpectedProbeSha256 -notmatch '^[0-9a-fA-F]{64}$' -or
     $probeHash -ne $ExpectedProbeSha256.ToLowerInvariant() -or
     (Get-AuthenticodeSignature -LiteralPath $probe).Status -ne 'NotSigned') {
@@ -51,6 +52,7 @@ $evidence = [ordered]@{
   schema = 'math3d/release20-stable-identity-probe/v1'; status = 'started'
   checkedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
   sourceCommit = (& git -C $repo rev-parse HEAD).Trim()
+  expectedVersion = $ExpectedVersion
   candidateKind = 'local-unsigned-probe'; releaseQualified = $false
   oldInstallerSha256 = $oldHash; probeInstallerSha256 = $probeHash
   oldExecutableSha256 = $null; probeExecutableSha256 = $null
@@ -80,6 +82,7 @@ function Invoke-Installer([string]$file, [string]$phase) {
 function Invoke-Phase([string]$phase, [string]$exe, [string]$profileRoot, [string]$resultFile) {
   $env:MATH3D_PACKAGED_APP_EXE = $exe
   $env:MATH3D_RELEASE20_UPGRADE_PHASE = $phase
+  $env:MATH3D_RELEASE20_UPGRADE_EXPECTED_VERSION = $ExpectedVersion
   $env:MATH3D_RELEASE20_UPGRADE_PROFILE = $profileRoot
   $env:MATH3D_RELEASE20_UPGRADE_SEED = $seedFile
   $env:MATH3D_RELEASE20_UPGRADE_RESULT = $resultFile
@@ -91,7 +94,7 @@ function Invoke-Phase([string]$phase, [string]$exe, [string]$profileRoot, [strin
       throw "$phase UI check failed."
     }
     $record = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json
-    $version = if ($phase -eq 'verify') { '2.0.0' } else { '1.7.0' }
+    $version = if ($phase -eq 'verify') { $ExpectedVersion } else { '1.7.0' }
     if ($record.schema -ne 'math3d/release20-upgrade-phase/v1' -or $record.phase -ne $phase -or
         $record.version -ne $version -or -not $record.settingOff -or
         $record.projectTitle -ne 'Upgrade Graph from v1.7.0') { throw "$phase UI evidence is incomplete." }
@@ -99,7 +102,8 @@ function Invoke-Phase([string]$phase, [string]$exe, [string]$profileRoot, [strin
   } finally {
     Pop-Location
     foreach ($name in @('MATH3D_PACKAGED_APP_EXE', 'MATH3D_RELEASE20_UPGRADE_PHASE',
-        'MATH3D_RELEASE20_UPGRADE_PROFILE', 'MATH3D_RELEASE20_UPGRADE_SEED', 'MATH3D_RELEASE20_UPGRADE_RESULT')) {
+        'MATH3D_RELEASE20_UPGRADE_PROFILE', 'MATH3D_RELEASE20_UPGRADE_SEED', 'MATH3D_RELEASE20_UPGRADE_RESULT',
+        'MATH3D_RELEASE20_UPGRADE_EXPECTED_VERSION')) {
       Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
   }
@@ -154,7 +158,7 @@ try {
   Invoke-Installer $probe 'Stable 2.0 probe'
   $entries = @(Get-ProductRegistrations)
   $stable = @($entries | Where-Object { $_.DisplayName -eq 'Math3D' })
-  if ($entries.Count -ne 1 -or $stable.Count -ne 1 -or $stable[0].DisplayVersion -ne '2.0.0' -or
+  if ($entries.Count -ne 1 -or $stable.Count -ne 1 -or $stable[0].DisplayVersion -ne $ExpectedVersion -or
       $stable[0].PSChildName -ne $evidence.registryKeyBefore -or
       $stable[0].UninstallString -notlike "*${install}*" -or
       -not (Test-Path -LiteralPath (Join-Path $install 'Uninstall Math3D.exe') -PathType Leaf)) {

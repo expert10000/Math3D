@@ -34,6 +34,7 @@ if ([IO.Path]::GetFileName($old) -ne 'Math3D-Setup-1.7.0.exe' -or
 $candidateCheck = & node (Join-Path $repo 'scripts/verify-release20-candidate.mjs') $CandidateManifest $candidateFile
 if ($LASTEXITCODE -ne 0) { throw 'Exact 2.0 candidate verification failed.' }
 $identity = $candidateCheck | ConvertFrom-Json
+$version = $identity.version
 $candidateHash = $identity.installerSha256
 $signature = Get-AuthenticodeSignature -LiteralPath $candidateFile
 if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate -or
@@ -53,7 +54,7 @@ $seedFile = Join-Path $root 'seed.json'
 $verifyFile = Join-Path $root 'verify.json'
 $evidence = [ordered]@{
   schema = 'math3d/release20-upgrade/v1'; status = 'started'; checkedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
-  oldVersion = '1.7.0'; oldInstallerSha256 = $oldHash; candidateVersion = '2.0.0'
+  oldVersion = '1.7.0'; oldInstallerSha256 = $oldHash; candidateVersion = $version
   candidateCommit = $identity.commit; candidateInstallerSha256 = $candidateHash
   signerThumbprint = $signature.SignerCertificate.Thumbprint
   checks = [ordered]@{ exactBytes = 'passed'; signature = 'passed'; pinnedNsis = 'passed'; oldInstall = 'pending'; seed = 'pending'
@@ -81,6 +82,7 @@ function Get-StableRegistration([string]$version) {
 function Invoke-Phase([string]$phase, [string]$result) {
   $env:MATH3D_PACKAGED_APP_EXE = Join-Path $install 'Math3D.exe'
   $env:MATH3D_RELEASE20_UPGRADE_PHASE = $phase
+  $env:MATH3D_RELEASE20_UPGRADE_EXPECTED_VERSION = $version
   $env:MATH3D_RELEASE20_UPGRADE_PROFILE = $profile
   $env:MATH3D_RELEASE20_UPGRADE_SEED = $seedFile
   $env:MATH3D_RELEASE20_UPGRADE_RESULT = $result
@@ -90,7 +92,7 @@ function Invoke-Phase([string]$phase, [string]$result) {
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $result -PathType Leaf)) { throw "$phase UI verification failed or wrote no evidence." }
     $record = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
     if ($record.schema -ne 'math3d/release20-upgrade-phase/v1' -or $record.phase -ne $phase -or
-      $record.version -ne $(if ($phase -eq 'verify') { '2.0.0' } else { '1.7.0' }) -or
+      $record.version -ne $(if ($phase -eq 'verify') { $version } else { '1.7.0' }) -or
       -not $record.settingOff -or $record.projectTitle -ne 'Upgrade Graph from v1.7.0' -or
       $record.checkpointSha256 -notmatch '^[0-9a-f]{64}$') {
       throw "$phase UI evidence is incomplete."
@@ -98,7 +100,8 @@ function Invoke-Phase([string]$phase, [string]$result) {
   } finally {
     Pop-Location
     foreach ($name in @('MATH3D_PACKAGED_APP_EXE', 'MATH3D_RELEASE20_UPGRADE_PHASE', 'MATH3D_RELEASE20_UPGRADE_PROFILE',
-      'MATH3D_RELEASE20_UPGRADE_SEED', 'MATH3D_RELEASE20_UPGRADE_RESULT')) {
+      'MATH3D_RELEASE20_UPGRADE_SEED', 'MATH3D_RELEASE20_UPGRADE_RESULT',
+      'MATH3D_RELEASE20_UPGRADE_EXPECTED_VERSION')) {
       Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
   }
@@ -129,8 +132,8 @@ try {
   $evidence.profileInventorySha256 = $originalInventory.digest
   $evidence.profileFileCount = $originalInventory.fileCount
   $evidence.checks.profileBackup = 'passed'
-  Invoke-Installer $candidateFile 'Candidate 2.0.0'
-  $newRegistration = Get-StableRegistration '2.0.0'
+  Invoke-Installer $candidateFile "Candidate $version"
+  $newRegistration = Get-StableRegistration $version
   $evidence.candidateRegistrationKey = $newRegistration.PSChildName
   if ($newRegistration.PSChildName -ne $oldRegistration.PSChildName) {
     throw '2.0 installer changed the stable product registration identity.'

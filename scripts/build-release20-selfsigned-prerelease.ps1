@@ -11,6 +11,8 @@ param(
 $ErrorActionPreference = 'Stop'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Windows is required.' }
 $repo = Split-Path -Parent $PSScriptRoot
+$version = (Get-Content -LiteralPath (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
+if ($version -notmatch '^2\.0\.\d+$') { throw 'Expected a stable Math3D 2.0 patch version.' }
 $commit = (& git -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify the source commit.' }
 if (& git -C $repo status --porcelain) { throw 'Prerelease packaging requires a clean source checkout.' }
@@ -94,7 +96,7 @@ try {
 
   $app = Join-Path $repo 'release/win-unpacked/Math3D.exe'
   $worker = Join-Path $repo 'release/win-unpacked/resources/python-worker/worker.exe'
-  $installer = Join-Path $repo 'release/Math3D Setup 2.0.0.exe'
+  $installer = Join-Path $repo "release/Math3D Setup $version.exe"
   foreach ($file in @($app, $worker, $installer)) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Packaged executable is missing: $file" }
   }
@@ -102,7 +104,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Frozen worker protocol smoke failed.' }
 
   New-Item -ItemType Directory -Path $output | Out-Null
-  $staged = Join-Path $output 'Math3D-Setup-2.0.0-selfsigned-prerelease.exe'
+  $staged = Join-Path $output "Math3D-Setup-$version-selfsigned-prerelease.exe"
   Copy-Item -LiteralPath $installer -Destination $staged
   Copy-Item -LiteralPath $FreezeManifest -Destination (Join-Path $output 'freeze-manifest.json')
   Copy-Item -LiteralPath $PublicCertificatePath -Destination (Join-Path $output 'signer-public.cer')
@@ -111,15 +113,15 @@ try {
   ./scripts/verify-release20-nsis.ps1 -InstallerPath $staged |
     Set-Content -LiteralPath (Join-Path $output 'nsis.json') -Encoding UTF8
   node scripts/generate-release-sbom.mjs --target windows `
-    --app-dir (Join-Path $repo 'release/win-unpacked') --out (Join-Path $output 'sbom') --version 2.0.0
+    --app-dir (Join-Path $repo 'release/win-unpacked') --out (Join-Path $output 'sbom') --version $version
   if ($LASTEXITCODE -ne 0) { throw 'Prerelease SBOM generation failed.' }
   node scripts/prepare-public-source-bundle.mjs --target windows `
-    --out (Join-Path $output 'source') --version 2.0.0
+    --out (Join-Path $output 'source') --version $version
   if ($LASTEXITCODE -ne 0) { throw 'Prerelease corresponding-source bundle failed.' }
 
   [ordered]@{
     schema = 'math3d/release20-selfsigned-prerelease/v1'
-    version = '2.0.0'
+    version = $version
     sourceCommit = $commit
     trust = 'self-signed-untrusted-by-default'
     publiclyTrustedPublisher = $false

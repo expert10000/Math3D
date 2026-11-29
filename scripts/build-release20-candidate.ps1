@@ -12,6 +12,8 @@ if (-not $output.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -o
 }
 Push-Location $repo
 try {
+  $version = (Get-Content -LiteralPath (Join-Path $repo 'package.json') -Raw | ConvertFrom-Json).version
+  if ($version -notmatch '^2\.0\.\d+$') { throw 'Expected a stable Math3D 2.0 patch version.' }
   node scripts/release20-candidate.mjs --preflight
   if ($LASTEXITCODE -ne 0) { throw '2.0 candidate preflight refused this checkout or signer.' }
   node scripts/verify-release20-freeze.mjs $FreezeManifest
@@ -24,15 +26,15 @@ try {
   if ($LASTEXITCODE -ne 0) { throw '2.0 candidate packaging failed.' }
   node scripts/smoke-python-worker.mjs --exe (Join-Path $repo 'release/win-unpacked/resources/python-worker/worker.exe')
   if ($LASTEXITCODE -ne 0) { throw 'Frozen candidate worker protocol smoke failed.' }
-  $installer = Join-Path $repo 'release/Math3D Setup 2.0.0.exe'
+  $installer = Join-Path $repo "release/Math3D Setup $version.exe"
   if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'Exact 2.0 installer was not produced.' }
   New-Item -ItemType Directory -Path $output | Out-Null
-  $staged = Join-Path $output 'Math3D-Setup-2.0.0.exe'
+  $staged = Join-Path $output "Math3D-Setup-$version.exe"
   Copy-Item -LiteralPath $installer -Destination $staged
   Copy-Item -LiteralPath $FreezeManifest -Destination (Join-Path $output 'freeze-manifest.json')
   $signatureReport = Join-Path $output 'signatures.json'
   & scripts/verify-release20-signatures.ps1 -AssetsRoot $output -UnpackedRoot (Join-Path $repo 'release/win-unpacked') `
-    -ExpectedThumbprint $env:MATH3D_WINDOWS_SIGNER_THUMBPRINT | Set-Content -LiteralPath $signatureReport -Encoding UTF8
+    -Version $version -ExpectedThumbprint $env:MATH3D_WINDOWS_SIGNER_THUMBPRINT | Set-Content -LiteralPath $signatureReport -Encoding UTF8
   $nsisReport = Join-Path $output 'nsis.json'
   & scripts/verify-release20-nsis.ps1 -InstallerPath $staged | Set-Content -LiteralPath $nsisReport -Encoding UTF8
   node scripts/release20-candidate.mjs --record $staged (Join-Path $repo 'release/win-unpacked') `
@@ -40,10 +42,10 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Candidate manifest generation failed.' }
   $sbom = Join-Path $output 'sbom'
   node scripts/generate-release-sbom.mjs --target windows --app-dir (Join-Path $repo 'release/win-unpacked') `
-    --out $sbom --version 2.0.0
+    --out $sbom --version $version
   if ($LASTEXITCODE -ne 0) { throw 'Candidate SBOM generation failed.' }
   $source = Join-Path $output 'source'
-  node scripts/prepare-public-source-bundle.mjs --target windows --out $source --version 2.0.0
+  node scripts/prepare-public-source-bundle.mjs --target windows --out $source --version $version
   if ($LASTEXITCODE -ne 0) { throw 'Candidate corresponding-source bundle failed.' }
   node scripts/stage-release20-candidate-assets.mjs $repo $output $sbom $source (Join-Path $output 'assets')
   if ($LASTEXITCODE -ne 0) { throw 'Candidate asset integrity verification failed.' }

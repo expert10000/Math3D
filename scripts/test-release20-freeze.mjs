@@ -58,6 +58,6 @@ try {
   await assert.rejects(verifyRelease20Freeze(args), /Frozen bytes changed/);
   await write('python/worker/requirements.freeze.txt', 'python/worker/requirements.freeze.txt pinned\n');
   await write('renderer/package.json', JSON.stringify({ version: '1.7.0' }));
-  await assert.rejects(verifyRelease20Freeze(args), /all identify 2.0.0/);
+  await assert.rejects(verifyRelease20Freeze(args), /identify the same version/);
   console.log('RC1 freeze fixture accepts current native sources and rejects old status, lockfile drift and 1.7 identity.');
 } finally { await rm(root, { recursive: true, force: true }); }

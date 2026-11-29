@@ -34,9 +34,11 @@ $registered = @(foreach ($root in $uninstallRoots) {
     Where-Object { $_.DisplayName -eq 'Math3D' }
 })
 if ($registered.Count) { throw 'Math3D is registered in an HKCU or HKLM uninstall hive; use a clean VM or runner.' }
-$installer = Join-Path $artifactRoot 'Math3D-Setup-2.0.0-selfsigned-prerelease.exe'
 $manifestPath = Join-Path $artifactRoot 'prerelease-manifest.json'
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+$version = $manifest.version
+if ($version -notmatch '^2\.0\.\d+$') { throw 'Expected a stable Math3D 2.0 patch version.' }
+$installer = Join-Path $artifactRoot "Math3D-Setup-$version-selfsigned-prerelease.exe"
 $stagePath = Join-Path $artifactRoot 'stage-receipt.json'
 if (Test-Path -LiteralPath $stagePath) {
   $stage = Get-Content -LiteralPath $stagePath -Raw | ConvertFrom-Json
@@ -115,7 +117,7 @@ function Uninstall-Signed20ForRollback([string]$destination) {
   $uninstaller = Join-Path $destination 'Uninstall Math3D.exe'
   $expectedCommand = '"' + $uninstaller + '" /currentuser'
   if ($installEntry.InstallLocation -cne $destination -or
-      $uninstallEntry.DisplayVersion -cne '2.0.0' -or
+      $uninstallEntry.DisplayVersion -cne $version -or
       $uninstallEntry.UninstallString -cne $expectedCommand -or
       -not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) {
     throw 'Signed 2.0 registration does not match the exact rollback destination and uninstaller.'
@@ -149,10 +151,10 @@ function Uninstall-Signed20ForRollback([string]$destination) {
   do {
     $remaining = Get-ItemProperty -LiteralPath $uninstallKey -ErrorAction SilentlyContinue
     $appRemains = Test-Path -LiteralPath (Join-Path $destination 'Math3D.exe')
-    if ($remaining.DisplayVersion -ne '2.0.0' -and -not $appRemains) { break }
+    if ($remaining.DisplayVersion -ne $version -and -not $appRemains) { break }
     Start-Sleep -Seconds 1
   } while ((Get-Date) -lt $deadline)
-  if ($remaining.DisplayVersion -eq '2.0.0' -or $appRemains) {
+  if ($remaining.DisplayVersion -eq $version -or $appRemains) {
     throw 'Signed 2.0 rollback uninstall left registered or executable application bytes.'
   }
 }
@@ -170,18 +172,20 @@ function Playwright([string[]]$arguments) {
 function Upgrade-Phase([string]$phase, [string]$exe, [string]$profile, [string]$seed, [string]$output) {
   $env:MATH3D_PACKAGED_APP_EXE = $exe
   $env:MATH3D_RELEASE20_UPGRADE_PHASE = $phase
+  $env:MATH3D_RELEASE20_UPGRADE_EXPECTED_VERSION = $version
   $env:MATH3D_RELEASE20_UPGRADE_PROFILE = $profile
   $env:MATH3D_RELEASE20_UPGRADE_SEED = $seed
   $env:MATH3D_RELEASE20_UPGRADE_RESULT = $output
   try { Playwright -arguments @('test', 'tests/e2e/release20-upgrade-project-settings.spec.ts') }
   finally {
     foreach ($name in @('MATH3D_PACKAGED_APP_EXE', 'MATH3D_RELEASE20_UPGRADE_PHASE', 'MATH3D_RELEASE20_UPGRADE_PROFILE',
-        'MATH3D_RELEASE20_UPGRADE_SEED', 'MATH3D_RELEASE20_UPGRADE_RESULT')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+        'MATH3D_RELEASE20_UPGRADE_SEED', 'MATH3D_RELEASE20_UPGRADE_RESULT',
+        'MATH3D_RELEASE20_UPGRADE_EXPECTED_VERSION')) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
   }
   if (-not (Test-Path -LiteralPath $output -PathType Leaf)) { throw "Upgrade phase $phase wrote no evidence." }
   $result = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
   if ($result.schema -ne 'math3d/release20-upgrade-phase/v1' -or $result.phase -ne $phase -or
-      $result.version -ne $(if ($phase -eq 'verify') { '2.0.0' } else { '1.7.0' }) -or
+      $result.version -ne $(if ($phase -eq 'verify') { $version } else { '1.7.0' }) -or
       -not $result.settingOff -or $result.checkpointSha256 -notmatch '^[0-9a-f]{64}$') {
     throw "Upgrade phase $phase receipt is incomplete."
   }
@@ -209,7 +213,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Frozen installed worker failed without Python on PATH.' }
     $receipt.checks.workerWithoutPython = 'passed'; Save-Receipt
     $env:MATH3D_PACKAGED_APP_EXE = $installed.app
-    $env:MATH3D_RELEASE20_EXPECTED_VERSION = '2.0.0'
+    $env:MATH3D_RELEASE20_EXPECTED_VERSION = $version
     try {
       Playwright -arguments @('test', 'tests/e2e/release20-first-use-study.spec.ts')
       $receipt.checks.firstUseAndProjectColdReopen = 'passed'; Save-Receipt
@@ -228,7 +232,7 @@ try {
     $fixture = Join-Path $repo 'tests/windows-qualification/fixture/recovery.json'
     $args = @($driver, '--package', $installer, '--app', $installed.app, '--worker', $installed.worker,
       '--source-sha', $sourceCommit, '--harness-sha', $harnessCommit, '--fixture', $fixture,
-      '--expected-version', '2.0.0')
+      '--expected-version', $version)
     foreach ($phase in @('fresh-profile', 'journey')) {
       $profile = Join-Path $run "profile-$phase"
       $phaseReceipt = Join-Path $evidenceRoot "$phase.json"
@@ -252,7 +256,7 @@ try {
         $env:MATH3D_RELEASE20_SAGE_EXPECTED_SOURCE_COMMIT = $sourceCommit
         $env:MATH3D_RELEASE20_JOURNEY_REPORT = $report
         $env:MATH3D_PACKAGED_APP_EXE = $installed.app
-        $env:MATH3D_RELEASE20_EXPECTED_VERSION = '2.0.0'
+        $env:MATH3D_RELEASE20_EXPECTED_VERSION = $version
         & node (Join-Path $repo 'scripts/release20-sage-oracle.mjs') $oracle
         if ($LASTEXITCODE -ne 0) { throw 'Live SageMath 10.10 oracle failed.' }
         Playwright -arguments @('test', '--config', 'playwright.release20-journeys.config.ts')

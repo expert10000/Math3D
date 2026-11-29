@@ -27,6 +27,7 @@ $candidateCheck = & node (Join-Path $repo 'scripts/verify-release20-candidate.mj
 if ($LASTEXITCODE -ne 0) { throw 'Exact 2.0 candidate verification failed.' }
 $candidate = Get-Content -LiteralPath $CandidateManifest -Raw | ConvertFrom-Json
 $identity = $candidateCheck | ConvertFrom-Json
+$version = $identity.version
 $hash = $identity.installerSha256
 $signature = Get-AuthenticodeSignature -LiteralPath $installer
 if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate -or
@@ -39,7 +40,7 @@ if ($nsisCheck.installerSha256 -ne $hash -or $nsisCheck.systemDllSha256 -ne $ide
 }
 $evidence = [ordered]@{
   schema = 'math3d/release20-fresh-install/v1'; status = 'started'; checkedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
-  sourceCommit = $candidate.math3d.commit; version = '2.0.0'; installerSha256 = $hash
+  sourceCommit = $candidate.math3d.commit; version = $version; installerSha256 = $hash
   signerThumbprint = $signature.SignerCertificate.Thumbprint; checks = [ordered]@{
     exactBytes = 'passed'; signature = 'passed'; pinnedNsis = 'passed'; cleanInstall = 'pending'; installedResources = 'pending'
     workerWithoutPython = 'pending'; firstUseStudy = 'pending'; fourJourneys = 'pending'
@@ -75,7 +76,7 @@ try {
   } finally { $env:PATH = $pathBefore }
   $evidence.checks.workerWithoutPython = 'passed'
   $env:MATH3D_PACKAGED_APP_EXE = $app
-  $env:MATH3D_RELEASE20_EXPECTED_VERSION = '2.0.0'
+  $env:MATH3D_RELEASE20_EXPECTED_VERSION = $version
   Push-Location $repo
   try {
     & (Join-Path $repo 'node_modules/.bin/playwright.cmd') test tests/e2e/release20-first-use-study.spec.ts --reporter=list
@@ -95,7 +96,7 @@ try {
   $journeyReport = Join-Path $temporaryBase 'release20-journeys-playwright.json'
   $journeyReceipt = Join-Path $temporaryBase 'release20-four-journeys.json'
   $env:MATH3D_PACKAGED_APP_EXE = $app
-  $env:MATH3D_RELEASE20_EXPECTED_VERSION = '2.0.0'
+  $env:MATH3D_RELEASE20_EXPECTED_VERSION = $version
   $env:MATH3D_RELEASE20_JOURNEY_REPORT = $journeyReport
   Push-Location $repo
   try {

@@ -17,7 +17,7 @@ function locateSignTool() {
 }
 
 module.exports = async function signRelease20Worker(context) {
-  if (process.platform !== "win32" || require("../package.json").version !== "2.0.0") return;
+  if (process.platform !== "win32" || !/^2\.0\.\d+$/.test(require("../package.json").version)) return;
   const encoded = process.env.CSC_LINK || "";
   const password = process.env.CSC_KEY_PASSWORD || "";
   const timestamp = process.env.MATH3D_WINDOWS_TIMESTAMP_URL || "";

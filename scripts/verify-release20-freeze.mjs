@@ -20,19 +20,21 @@ const exactKeys = (value, keys) => value && typeof value === 'object' && !Array.
 
 export async function verifyRelease20Freeze({ root, manifestPath, expectedCommit }) {
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  requireValue(manifest.schema === 'math3d/release20-rc1-freeze/v1' && manifest.status === 'frozen' &&
-    manifest.version === '2.0.0' && /^[0-9a-f]{40}$/.test(manifest.sourceCommit ?? '') &&
-    manifest.sourceCommit === expectedCommit, 'RC1 freeze must identify the exact 2.0.0 source commit.');
   const app = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  const version = app.version;
+  requireValue(manifest.schema === 'math3d/release20-rc1-freeze/v1' && manifest.status === 'frozen' &&
+    /^2\.0\.\d+$/.test(version) && manifest.version === version &&
+    /^[0-9a-f]{40}$/.test(manifest.sourceCommit ?? '') &&
+    manifest.sourceCommit === expectedCommit, 'Freeze must identify the exact stable 2.0 source commit.');
   const renderer = JSON.parse(await readFile(join(root, 'renderer/package.json'), 'utf8'));
   const lock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'));
   const desktop = JSON.parse(await readFile(join(root, 'apps/desktop/package.json'), 'utf8'));
   const rendererLock = JSON.parse(await readFile(join(root, 'renderer/package-lock.json'), 'utf8'));
-  requireValue(app.version === '2.0.0' && desktop.version === '2.0.0' && renderer.version === '2.0.0' &&
-    lock.version === '2.0.0' && lock.packages?.['']?.version === '2.0.0' &&
-    lock.packages?.['apps/desktop']?.version === '2.0.0' && rendererLock.version === '2.0.0' &&
-    rendererLock.packages?.['']?.version === '2.0.0',
-    'Root, desktop, renderer and both npm lockfiles must all identify 2.0.0.');
+  requireValue(desktop.version === version && renderer.version === version &&
+    lock.version === version && lock.packages?.['']?.version === version &&
+    lock.packages?.['apps/desktop']?.version === version && rendererLock.version === version &&
+    rendererLock.packages?.['']?.version === version,
+    'Root, desktop, renderer and both npm lockfiles must identify the same version.');
   requireValue(exactKeys(manifest.lockfiles, freezeLockfiles), 'Freeze lockfile inventory differs from the required set.');
   for (const path of freezeLockfiles) {
     requireValue(manifest.lockfiles[path] === sha(await readFile(join(root, path))), `Frozen bytes changed: ${path}`);
@@ -88,7 +90,7 @@ export async function verifyRelease20Freeze({ root, manifestPath, expectedCommit
     manifest.nativeSources.windowsCgalVersion === cgal.version &&
     manifest.nativeSources.windowsCgalSourceSha256 === cgal.sha256,
     'Native source inventory differs from the frozen 2.0 baseline.');
-  return { sourceCommit: expectedCommit, version: '2.0.0', lockfiles: freezeLockfiles.length,
+  return { sourceCommit: expectedCommit, version, lockfiles: freezeLockfiles.length,
     contracts: Object.keys(freezeContracts).length, dependencies: dependencyNames.length, nativeSources: 1 };
 }
 

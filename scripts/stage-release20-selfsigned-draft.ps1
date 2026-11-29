@@ -13,10 +13,12 @@ if (Test-Path -LiteralPath $ArtifactRoot) { throw 'ArtifactRoot must be new.' }
 $repo = Split-Path -Parent $PSScriptRoot
 $release = & gh api "repos/expert10000/Math3D/releases/$ReleaseId" | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not $release) { throw 'Draft release lookup failed.' }
+$version = $release.tag_name -replace '^v', ''
+if ($version -notmatch '^2\.0\.\d+$') { throw 'Draft release tag must identify a stable Math3D 2.0 patch version.' }
 if ($release.draft -ne $true -or $release.published_at -or $release.target_commitish -ne $SourceCommit) {
   throw 'Release must remain draft and target the approved source commit.'
 }
-$names = @('Math3D-Setup-2.0.0-selfsigned-prerelease.exe', 'prerelease-manifest.json', 'freeze-manifest.json')
+$names = @("Math3D-Setup-$version-selfsigned-prerelease.exe", 'prerelease-manifest.json', 'freeze-manifest.json')
 foreach ($name in $names) {
   $assets = @($release.assets | Where-Object { $_.name -eq $name -and $_.state -eq 'uploaded' })
   if ($assets.Count -ne 1) { throw "Draft release must contain exactly one uploaded $name asset." }
@@ -33,6 +35,7 @@ $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 $actualInstallerSha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
 $actualFreezeSha256 = (Get-FileHash -LiteralPath $freezePath -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($manifest.schema -ne 'math3d/release20-selfsigned-prerelease/v1' -or
+    $manifest.version -ne $version -or
     $manifest.sourceCommit -ne $SourceCommit -or
     $manifest.installerSha256 -ne $InstallerSha256 -or
     $manifest.freezeSha256 -ne $FreezeSha256 -or

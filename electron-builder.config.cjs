@@ -141,7 +141,7 @@ const config = {
   },
 };
 
-if (!isDevChannel && require("./package.json").version === "2.0.0") {
+if (!isDevChannel && /^2\.0\.\d+$/.test(require("./package.json").version)) {
   config.afterPack = require("./scripts/release20-sign-worker.cjs");
 }
 

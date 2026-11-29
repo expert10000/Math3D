@@ -12,9 +12,9 @@ const nsisHash = '1556ee1bf1cb477124e1269b534ed81653ba71994dab7903ee3782b75acc28
 export async function verifyRelease20Candidate(manifestPath, installerPath) {
   const candidate = JSON.parse(await readFile(manifestPath, 'utf8'));
   const m = candidate.math3d ?? {};
-  assert(candidate.schema === 'math3d/release20-candidate/v1' && m.version === '2.0.0' &&
+  assert(candidate.schema === 'math3d/release20-candidate/v1' && /^2\.0\.\d+$/.test(m.version ?? '') &&
     m.channel === 'stable' && /^[0-9a-f]{40}$/.test(m.commit ?? ''), 'Exact stable 2.0 candidate identity is missing.');
-  assert(m.installerName === 'Math3D-Setup-2.0.0.exe' && basename(installerPath) === m.installerName,
+  assert(m.installerName === `Math3D-Setup-${m.version}.exe` && basename(installerPath) === m.installerName,
     'Installer filename differs from the 2.0 candidate.');
   for (const key of ['installerSha256', 'executableSha256', 'workerSha256', 'buildIdentitySha256', 'freezeManifestSha256']) {
     assert(hex64(m[key]), `Candidate ${key} is absent or invalid.`);
@@ -25,7 +25,7 @@ export async function verifyRelease20Candidate(manifestPath, installerPath) {
     Object.values(candidate.inputs).every(hex64), 'Candidate input digests are incomplete.');
   const installerSha256 = sha(await readFile(installerPath));
   assert(installerSha256 === m.installerSha256, 'Installer bytes differ from candidate manifest.');
-  return { commit: m.commit, installerSha256, signerThumbprint: m.signerThumbprint,
+  return { commit: m.commit, version: m.version, installerSha256, signerThumbprint: m.signerThumbprint,
     executableSha256: m.executableSha256, workerSha256: m.workerSha256,
     buildIdentitySha256: m.buildIdentitySha256, freezeManifestSha256: m.freezeManifestSha256,
     nsisSystemDllSha256: nsisHash };

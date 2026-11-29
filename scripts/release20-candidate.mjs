@@ -19,10 +19,11 @@ export async function inspectRelease20CandidateInputs(root, sourceCommit, clean,
   requireValue(/^[0-9a-f]{40}$/.test(sourceCommit) && clean, 'Candidate source must be a clean, exact Git commit.');
   const [app, renderer, lock, rendererLock] = await Promise.all(['package.json', 'renderer/package.json', 'package-lock.json', 'renderer/package-lock.json']
     .map(name => readJson(join(root, name))));
-  requireValue(app.version === '2.0.0' && renderer.version === '2.0.0' && lock.version === '2.0.0' &&
-    lock.packages?.['']?.version === '2.0.0' && rendererLock.version === '2.0.0' &&
-    rendererLock.packages?.['']?.version === '2.0.0',
-    'Candidate requires a reviewed 2.0.0 root, renderer and both npm lockfiles.');
+  const version = app.version;
+  requireValue(/^2\.0\.\d+$/.test(version) && renderer.version === version && lock.version === version &&
+    lock.packages?.['']?.version === version && rendererLock.version === version &&
+    rendererLock.packages?.['']?.version === version,
+    'Candidate requires a reviewed stable 2.0 root, renderer and both npm lockfiles.');
   for (const name of pins) {
     const declared = app.dependencies?.[name] ?? app.devDependencies?.[name];
     requireValue(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(declared ?? '') &&
@@ -35,7 +36,7 @@ export async function inspectRelease20CandidateInputs(root, sourceCommit, clean,
       `${name} must contain exact Python pins.`);
   }
   requireValue(signingPresent, 'Windows signer, certificate password, timestamp URL and thumbprint are required.');
-  return { sourceCommit, version: '2.0.0', dependencies: Object.fromEntries(pins.map(name =>
+  return { sourceCommit, version, dependencies: Object.fromEntries(pins.map(name =>
     [name, app.dependencies?.[name] ?? app.devDependencies?.[name]])),
     inputSha256: Object.fromEntries(await Promise.all(inputs.map(async name => [name, sha(await readFile(join(root, name)))]))) };
 }
@@ -46,13 +47,13 @@ export async function recordRelease20Candidate({ root, sourceCommit, installerPa
   await verifyRelease20Freeze({ root, manifestPath: freezePath, expectedCommit: sourceCommit });
   const [signatures, nsis, identity] = await Promise.all([readJson(signaturesPath), readJson(nsisPath),
     readJson(join(root, 'dist/build-identity.json'))]);
-  requireValue(identity.version === '2.0.0' && identity.commit === sourceCommit && identity.dirty === false,
+  requireValue(identity.version === preflight.version && identity.commit === sourceCommit && identity.dirty === false,
     'Packaged build identity must match the clean 2.0 source commit.');
-  requireValue(signatures.schema === 'math3d/release20-signatures/v1' && signatures.version === '2.0.0' &&
+  requireValue(signatures.schema === 'math3d/release20-signatures/v1' && signatures.version === preflight.version &&
     /^[0-9a-f]{40}$/i.test(signatures.thumbprint) && Array.isArray(signatures.files),
     'Expected exact 2.0 Authenticode verification receipt.');
   const installerName = basename(installerPath);
-  requireValue(installerName === 'Math3D-Setup-2.0.0.exe', 'Candidate installer has an unexpected filename.');
+  requireValue(installerName === `Math3D-Setup-${preflight.version}.exe`, 'Candidate installer has an unexpected filename.');
   const paths = [installerPath, join(unpackedRoot, 'Math3D.exe'), join(unpackedRoot, 'resources/python-worker/worker.exe')];
   const actual = await Promise.all(paths.map(async path => sha(await readFile(path))));
   for (let index = 0; index < paths.length; index++) {
@@ -63,7 +64,7 @@ export async function recordRelease20Candidate({ root, sourceCommit, installerPa
     nsis.systemDllSha256 === expectedSystemDll && nsis.systemDllBytes === 30208,
   'Installer does not contain the pinned NSIS 3.13 System.dll.');
   const manifest = { schema: 'math3d/release20-candidate/v1', math3d: {
-    version: '2.0.0', channel: 'stable', commit: sourceCommit, installerName, installerSha256: actual[0],
+    version: preflight.version, channel: 'stable', commit: sourceCommit, installerName, installerSha256: actual[0],
     executableSha256: actual[1], workerSha256: actual[2], signerThumbprint: signatures.thumbprint.toLowerCase(),
     nsisSystemDllSha256: nsis.systemDllSha256, buildIdentitySha256: sha(await readFile(join(root, 'dist/build-identity.json'))),
     freezeManifestSha256: sha(await readFile(freezePath)),

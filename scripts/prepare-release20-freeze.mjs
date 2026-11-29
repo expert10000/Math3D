@@ -10,6 +10,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 export async function prepareRelease20Freeze(root, sourceCommit) {
   const read = name => readFile(join(root, name));
   const app = JSON.parse((await read('package.json')).toString('utf8'));
+  if (!/^2\.0\.\d+$/.test(app.version)) throw new Error('Expected a stable Math3D 2.0 patch version.');
   const lock = JSON.parse((await read('package-lock.json')).toString('utf8'));
   const nativeBytes = await read('native/cgal-worker/dependency-manifest.json');
   const sourceBytes = await read('compliance/public-source-manifest.json');
@@ -18,7 +19,7 @@ export async function prepareRelease20Freeze(root, sourceCommit) {
   const cgal = sources.sources.find(item => item.name === 'CGAL' &&
     item.version === native.windowsReferenceBuild.cgal && item.targets.includes('windows'));
   if (!cgal) throw new Error('Windows native CGAL corresponding source is missing.');
-  const manifest = { schema: 'math3d/release20-rc1-freeze/v1', status: 'frozen', version: '2.0.0', sourceCommit,
+  const manifest = { schema: 'math3d/release20-rc1-freeze/v1', status: 'frozen', version: app.version, sourceCommit,
     lockfiles: Object.fromEntries(await Promise.all(freezeLockfiles.map(async path => [path, sha(await read(path))]))),
     dependencies: Object.fromEntries(['electron', 'electron-builder', 'better-sqlite3'].map(name =>
       [name, lock.packages?.[`node_modules/${name}`]?.version ?? app.dependencies?.[name] ?? app.devDependencies?.[name]])),
