@@ -38,6 +38,7 @@ apps/mobile/.expo/
 # TS build
 *.tsbuildinfo
 /output/graph2d-mobile-bundle/
+/output/stable-identity-probe/
 
 # Python
 .venv/

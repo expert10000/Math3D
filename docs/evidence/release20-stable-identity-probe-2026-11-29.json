@@ -1,0 +1,36 @@
+{
+  "schema": "math3d/release20-stable-identity-probe-summary/v1",
+  "date": "2026-11-29",
+  "status": "passed-bounded-local-probe",
+  "sourceCommit": "1eec9ccd32d779980b079a832e925a725b05daae",
+  "published17InstallerSha256": "eacffc903e988a15636f556b36d12621b9918f4cec69e5c8b19e7daa512222db",
+  "unsignedStable20ProbeInstallerSha256": "980c07d10bf2719ea2a0b9ad10c4dd5a20c22c8aa3132c310345ca6725f60ab0",
+  "unsignedStable20InstalledExeSha256": "3e0af4b8a3afda0833124f972c0110f18b83e96e31ade589376d4aea8f8241b0",
+  "packagedAppAsarSha256": "c5e6e5f3787de8d7f1c4fb1e5dd2c5e0d567cc90fed86a973cce8e0bd0944756",
+  "packagedWorkerSha256": "b46138c17019660492a9dbeaf9d8cddd916787da5849346c667aa78200f6686e",
+  "published17InstalledExeSha256": "ff9ec3b9ea65f2d97ab79aeb8a8e52d4ed78d73319d4b69690a6f6c5c144afea",
+  "candidateSignature": "NotSigned",
+  "installedExeSignature": "NotSigned",
+  "oldAndNewRegistryKey": "04569709-f841-5d53-81a9-9e9132fd0377",
+  "graphCheckpointSha256": "ed90f73b8d994f6e104334c76bcf5be76a4eb730e1fb39c49926235e1dd3d1b1",
+  "preUpgradeProfileInventorySha256": "fe67e1f9c7f96ea681fdaaefe4b9cc0354104977cd15f638412030c6f2d90b8d",
+  "installerElapsedSeconds": {
+    "published17": 96.4,
+    "stable20Probe": 97.4
+  },
+  "checks": {
+    "pinnedPublished17Installer": "passed",
+    "registered17RemainedDuring20Install": "passed",
+    "sameProductKeyReplacedBy20": "passed",
+    "retainedGraphProjectAndSetting": "passed",
+    "stable20Uninstall": "passed",
+    "published17BackupRollbackOpen": "passed",
+    "originalHostRegistrationsAndShortcutsRestored": "passed"
+  },
+  "limits": [
+    "The 2.0 probe was built locally with the production stable app ID and NSIS upgrade include but without the production signing hook. It is not a release candidate.",
+    "The packaged Python worker was an existing local binary. Rebuilding it failed because the local Python environment had NumPy 1.26.4 while the pinned worker build requires 2.4.6; worker freshness and the exact current-source installed UTe2 pair were not qualified by this probe.",
+    "Only one same-host disposable upgrade was run. Publisher signing, cross-machine installer reliability, exact signed-candidate upgrade, and installed retained-memory qualification remain open.",
+    "No UTe2 material or topological phase claim follows from this upgrade check."
+  ]
+}
