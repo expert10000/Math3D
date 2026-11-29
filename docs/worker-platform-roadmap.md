@@ -1,5 +1,12 @@
 # Math3D worker platform roadmap
 
+The [scientific platform roadmap](scientific-platform-roadmap-2.0-2.3.md)
+coordinates operation discovery, Journey/Flow research records, headless parity,
+and scientific acceptance. This document owns execution routing, worker
+admission, resource lifetime, and backend conformance. A verified operation
+binding can select this platform without creating a second executor or worker
+protocol.
+
 ## Purpose
 
 Math3D needs one backend-neutral computational execution platform. It must run

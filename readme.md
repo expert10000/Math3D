@@ -309,6 +309,10 @@ Release confidence checks and clean-profile installer launch verification are do
 
 ## Docs
 
+[Scientific platform roadmap, 2.0 foundation to 2.3+](docs/scientific-platform-roadmap-2.0-2.3.md)
+reconciles the platform proposal with current capability, workflow, Project,
+API, worker, and release evidence.
+
 [Graph2D architecture, schemas, algorithms and platform parity](docs/graph2d-architecture-schema-algorithms-parity.md)
 includes current handoff, mathematical limits and release evidence. Sequencing is maintained in the
 [Graph2D roadmap](docs/math3d-graph2d-desktop-mobile-roadmap.md).
