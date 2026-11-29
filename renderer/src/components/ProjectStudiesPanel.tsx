@@ -1,8 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { createPortal } from "react-dom";
 import { migrateLegacyStudyPaneResearchReference, inspectResearchReference, inspectProjectNoteAnchor,
   inspectProjectStudyMembers, qualifyProjectQwzPair, qualifyProjectQwzQuadStudy, structuralHash,
   type KernelWorkspaceModule, type Math3DProject, type ProjectQuantumSceneReference,
   type StudyRecordV1 } from "@math3d/core";
+import { catenoidScientificJourney, MATH3D_PLATFORM_DISCOVERY,
+  type ScientificOperationDescriptor } from "@math3d/core";
+import { loadScientificJourneys, loadScientificWorkflowDocuments,
+  loadScientificWorkflowRuns } from "../scientificWorkflowStorage";
 import type { VerifiedProjectResources } from "../projects/projectResources";
 import type { WorkbookStageId } from "@math3d/workbook";
 import { projectStudyWorkbookReferences } from "../projects/projectStudyReferences";
@@ -31,6 +36,7 @@ const CatenoidJourneySourceComparison = lazy(() => import("./CatenoidJourneySour
 
 type DocumentChoice = Readonly<{ id: string; title: string; module: KernelWorkspaceModule }>;
 type Props = Readonly<{ project: Math3DProject; documents: readonly DocumentChoice[]; editable: boolean;
+  journeyHeader?: boolean;
   resources?: VerifiedProjectResources;
   focusStudy?: Readonly<{ id: string; token: number; selectionId?: string;
     quantumSelectionHash?: string }> | null;
@@ -69,6 +75,7 @@ type Props = Readonly<{ project: Math3DProject; documents: readonly DocumentChoi
 
 /** A Study is a saved layout of references; opening a pane delegates to its owning document. */
 export function ProjectStudiesPanel({ project, documents, editable, resources, focusStudy,
+  journeyHeader = false,
   catenoidStep, onCatenoidStepChange, onCreate, onRename, onFork, onConfigure,
   onLink, onLinkCurveSurface, onLinkSurfaceMesh, onCreateQwz, onPinQwz, onUnpinQwz, onDeriveQwzProfile,
   onPinQuantumSample, onPublishQuantumWorkbook,
@@ -94,6 +101,22 @@ export function ProjectStudiesPanel({ project, documents, editable, resources, f
   const studies = project.workspace.studies ?? [];
   const catenoidStudy = project.metadata.tags?.includes("curated-study-v1") &&
     project.metadata.tags.includes("catenoid-evidence") ? studies[0] : null;
+  const savedResearchJourneys = loadScientificJourneys().filter(item => item.projectId === project.identity.id);
+  const researchJourneys = catenoidStudy && !savedResearchJourneys.some(item =>
+    item.id === catenoidScientificJourney(project.identity.id).id) ?
+    [catenoidScientificJourney(project.identity.id), ...savedResearchJourneys] : savedResearchJourneys;
+  const researchWorkflows = loadScientificWorkflowDocuments();
+  const researchRuns = loadScientificWorkflowRuns();
+  const openResearchWorkflow = (workflowId: string) => {
+    const workflow = researchWorkflows.find(item => item.id === workflowId &&
+      item.projectId === project.identity.id);
+    const operation = workflow && MATH3D_PLATFORM_DISCOVERY.get("scientific-operations",
+      workflow.steps[0]?.operationId) as ScientificOperationDescriptor | undefined;
+    if (!workflow || !operation) return;
+    window.dispatchEvent(new CustomEvent("math3d:open-scientific-workflow", {
+      detail: { workflowId, module: operation.module },
+    }));
+  };
   const catenoidSurface = catenoidStudy && project.workspace.entries.find(entry => entry.module === "surface" &&
     catenoidStudy.members.some(member => member.documentId === entry.expected.id));
   const catenoidSurfaceStatus = catenoidStudy && catenoidSurface && inspectProjectStudyMembers(project, catenoidStudy)
@@ -107,8 +130,6 @@ export function ProjectStudiesPanel({ project, documents, editable, resources, f
     onCatenoidSubstepsChange(previous => ({ ...previous, [catenoidStep]: substep }));
     if (catenoidStep === "curvature" && canOpenCatenoidSurface && catenoidSurface)
       onOpenJourneySurface(catenoidSurface.expected.id, substep as CatenoidSurfaceStep);
-    if (catenoidStep === "study" && catenoidStudy)
-      onOpenSavedStudy(catenoidStudy.id, substep === "sources");
   };
   const ridgeResult = project.workspace.results.find(result =>
     result.provenance.operation.type === SURFACE_RIDGE_COMPARISON_OPERATION);
@@ -164,27 +185,52 @@ export function ProjectStudiesPanel({ project, documents, editable, resources, f
       .find(element => element.dataset.testid === testId);
     section?.scrollIntoView({ block: "start" }); section?.focus({ preventScroll: true });
   };
+  const journeyNavigationHost = journeyHeader ? document.getElementById("project-journey-navigation-host") : null;
+  const journeyNavigation = catenoidStudy && <>
+    <CatenoidJourneyWorkflow activeStep={catenoidStep} onSelect={selectCatenoidStep} />
+    <CatenoidJourneySubflowTabs mainStep={catenoidStep} activeSubstep={catenoidSubstep}
+      onSelect={selectCatenoidSubstep} />
+  </>;
   return <section className="project-dashboard-card" data-testid="project-studies-panel" aria-label="Project Studies">
+    {journeyNavigationHost && createPortal(<div className="catenoid-project-header-workflow"
+      data-testid="catenoid-project-header-workflow">{journeyNavigation}</div>, journeyNavigationHost)}
     <div className="project-dashboard-card-heading"><h4>Studies</h4><span>{studies.length}</span></div>
     {catenoidStudy && <section className="catenoid-journey-flow" data-testid="catenoid-journey-flow"
       aria-label="Catenoid evidence journey">
       <div className="catenoid-journey-heading"><strong>Catenoid evidence journey</strong>
         <span>{ridgeResult ? "Comparison recorded" : "Continue the saved Study"}</span></div>
-      <CatenoidJourneyWorkflow activeStep={catenoidStep} onSelect={selectCatenoidStep} />
-      <CatenoidJourneySubflowTabs mainStep={catenoidStep} activeSubstep={catenoidSubstep}
-        onSelect={selectCatenoidSubstep} />
+      {!journeyNavigationHost && journeyNavigation}
       <div role="tabpanel" id="catenoid-flow-panel" aria-labelledby={`catenoid-flow-tab-${catenoidStep}`}
         data-testid={`catenoid-flow-panel-${catenoidStep}`}>
-        {catenoidStep === "study" && catenoidSubstep === "open" && <><h5>Open the saved Study</h5>
-          <p>Review the exact Surface and retained Mesh before running a new curvature computation.</p>
-          <button type="button" data-testid="catenoid-flow-open-study"
-            onClick={() => onOpenSavedStudy(catenoidStudy.id)}>Open saved Study</button>{" "}
-          <button type="button" onClick={() => selectCatenoidSubstep("sources")}>Next: Source panes</button></>}
-        {catenoidStep === "study" && catenoidSubstep === "sources" && <><h5>Inspect source panes</h5>
-          <p>Check the Study's saved source references and their current status.</p>
-          <button type="button" data-testid="catenoid-flow-open-sources"
-            onClick={() => onOpenSavedStudy(catenoidStudy.id, true)}>Show source panes</button>{" "}
-          <button type="button" onClick={() => selectCatenoidStep("curvature")}>Next: Curvature</button></>}
+        {catenoidStep === "study" && <>
+          <h5>{catenoidSubstep === "sources" ? "Inspect source panes" : "Saved Study"}</h5>
+          <p>{catenoidSubstep === "sources" ?
+            "Inspect the exact saved Surface and retained Mesh before computing curvature." :
+            "The saved Study's linked Surface and Mesh are shown below."}</p>
+          <Suspense fallback={<p role="status">Loading saved Study sources…</p>}>
+            <CatenoidJourneySourceComparison project={project} resources={resources} context="study" />
+          </Suspense>
+          {catenoidSubstep === "sources" && <div className="catenoid-study-source-list"
+            data-testid="catenoid-study-source-list" aria-label="Saved Study source references">
+            {catenoidStudy.members.map(member => {
+              const entry = project.workspace.entries.find(item => item.expected.id === member.documentId);
+              const status = inspectProjectStudyMembers(project, catenoidStudy)
+                .find(item => item.memberId === member.memberId)?.status ?? "missing-document";
+              return <article key={member.memberId}>
+                <strong>{choiceById.get(member.documentId)?.title ?? entry?.module ?? member.role}</strong>
+                <span>{entry?.module ?? "Missing document"} · saved revision {member.expected.revision} · {statusLabel[status]}</span>
+                <code title={member.documentId}>{member.documentId}</code>
+              </article>;
+            })}
+          </div>}
+          <div className="catenoid-journey-actions">
+            <button type="button" data-testid="catenoid-flow-open-study"
+              onClick={() => onOpenSavedStudy(catenoidStudy.id)}>Open full Study</button>
+            {catenoidSubstep === "sources" ?
+              <button type="button" onClick={() => selectCatenoidStep("curvature")}>Next: Curvature</button> :
+              <button type="button" onClick={() => selectCatenoidSubstep("sources")}>Next: Source panes</button>}
+          </div>
+        </>}
         {catenoidStep === "curvature" && <><h5>Compute Surface curvature</h5>
           <p>Choose a substep above to open that part of the saved Surface. Compute waits for its source samples, then displays the field.</p>
           <button type="button" data-testid="catenoid-flow-open-surface"
@@ -194,16 +240,21 @@ export function ProjectStudiesPanel({ project, documents, editable, resources, f
           <button type="button" onClick={() => setCatenoidStep("comparison")}>Next: Comparison</button>
           {catenoidSurfaceStatus !== "current-reference" && <p role="status">Saved Surface source changed or is missing; reopen a current source before computing.</p>}
           {catenoidSurfaceStatus === "current-reference" && !catenoidSurfaceCanOpen && <p role="status">The saved Surface cannot open in this workspace. Reopen the saved Project before continuing.</p>}</>}
-        {catenoidStep === "comparison" && catenoidSubstep === "inspect" && <><h5>Inspect the source pair</h5>
-          <p>View the exact saved Surface and retained Mesh before publishing a ridge comparison.</p>
-          <Suspense fallback={<p role="status">Loading saved Surface and Mesh…</p>}>
-            <CatenoidJourneySourceComparison project={project} resources={resources} />
-          </Suspense>{" "}
+        {catenoidStep === "comparison" && <Suspense fallback={<p role="status">Loading saved Surface and Mesh…</p>}>
+          <CatenoidJourneySourceComparison project={project} resources={resources} />
+        </Suspense>}
+        {catenoidStep === "comparison" && catenoidSubstep === "inspect" && <>
+          <p>Check both saved source generations before publishing a ridge comparison.</p>
           <button type="button" onClick={() => selectCatenoidSubstep("publish")}>Next: Publish ridge</button></>}
         {catenoidStep === "comparison" && catenoidSubstep === "publish" && <><h5>Publish the comparison</h5>
           <p>Choose a sampled ridge and its retained Mesh. The action checks exact sources, records local curvature error, and stages a Curve and Workbook.</p>
           <SurfaceRidgePublicationPanel project={project} resources={resources} editable={editable}
             onPublish={onPublishSurfaceRidge} />
+          {ridgeResult && <button type="button" onClick={() => selectCatenoidSubstep("evidence")}>Next: Review evidence</button>}</>}
+        {catenoidStep === "comparison" && catenoidSubstep === "evidence" && <><h5>Review comparison evidence</h5>
+          {ridgeResult ? <SurfaceRidgePublicationPanel project={project} resources={resources} editable={false} /> :
+            <p role="status">No ridge comparison has been recorded. Publish a current Surface and Mesh pair first.</p>}
+          <button type="button" onClick={() => selectCatenoidSubstep("publish")}>Back to Publish ridge</button>{" "}
           {ridgeResult && <button type="button" onClick={() => setCatenoidStep("workbook")}>Next: Workbook</button>}</>}
         {catenoidStep === "workbook" && catenoidSubstep === "review" && <><h5>Review the Workbook</h5>
           <p>{ridgeWorkbook ? "The comparison Workbook is recorded. Save the Project, then inspect its source-qualified citation." :
@@ -222,6 +273,21 @@ export function ProjectStudiesPanel({ project, documents, editable, resources, f
           <button type="button" onClick={() => selectCatenoidSubstep("review")}>Back to Workbook</button></>}
       </div>
     </section>}
+    {researchJourneys.length > 0 && <details data-testid="project-research-journeys">
+      <summary>Research journeys ({researchJourneys.length})</summary>
+      {researchJourneys.map(journey => <section key={journey.id}>
+        <strong>{journey.title}</strong><p>{journey.objective}</p>
+        <ol>{journey.stages.map(stage => <li key={stage.id}>
+          {stage.title} · {stage.kind === "workflow" ? "executable workflow" :
+            stage.kind === "approval" ? "user approval" : "interactive research"}
+          {stage.workflowId && <>
+            {` · ${researchRuns.filter(run => run.workflowId === stage.workflowId).length} saved runs `}
+            <button type="button" onClick={() => openResearchWorkflow(stage.workflowId!)}>
+              Open workflow</button>
+          </>}
+        </li>)}</ol>
+      </section>)}
+    </details>}
     <p>Save a question and pane layout using existing Project documents.</p>
     {editable && <div data-testid="project-study-create">
       <label>Study title <input aria-label="Study title" value={title} maxLength={160}

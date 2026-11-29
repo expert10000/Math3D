@@ -231,6 +231,7 @@ test("workflow graph connects ports and saves a reusable workflow with retained 
     await expect(editor.getByRole("status")).toContainText("step2 · graph2d.roots.quadratic · completed");
     await editor.getByRole("button", { name: "Save run and results" }).click();
     await expect(editor.getByRole("status")).toContainText("Saved 2 results");
+    await expect(editor).toContainText("Experiment, run, and evidence retained");
     await panel.getByRole("button", { name: "Operations", exact: true }).click();
     await panel.getByTestId("scientific-capabilities-module").selectOption("graph2d");
     await panel.getByTestId("available-operation-graph2d.roots.quadratic")

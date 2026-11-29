@@ -269,6 +269,7 @@ export * from "./scientificCapabilityInventory";
 export * from "./platformDiscovery";
 export * from "./scientificOperationProducts";
 export * from "./scientificWorkflowRecords";
+export * from "./scientificResearch";
 export * from "./scientificWorkflow";
 export * from "./moduleScientificOperations";
 export * from "./m3dBinaryResources";

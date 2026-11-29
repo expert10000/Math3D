@@ -1827,15 +1827,19 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     onOpenChange(true);
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
       if (catenoidJourney) {
-        const flow = document.querySelector<HTMLElement>('#project-explorer-panel [data-testid="catenoid-journey-flow"]');
-        const firstStep = document.querySelector<HTMLElement>('#project-explorer-panel [data-testid="catenoid-flow-tab-study"]');
-        flow?.scrollIntoView({ block: "start" });
-        firstStep?.focus({ preventScroll: true });
+        focusJourneyNavigation("study");
       } else {
         const heading = document.querySelector<HTMLElement>('#project-explorer-panel h2');
         if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
       }
     }));
+  };
+  const focusJourneyNavigation = (step: CatenoidJourneyStep) => {
+    workspacePanel.current?.scrollTo({ top: 0 });
+    let ancestor = document.getElementById("project-journey-navigation-host")?.parentElement;
+    while (ancestor) { ancestor.scrollTop = 0; ancestor = ancestor.parentElement; }
+    document.scrollingElement?.scrollTo({ top: 0 });
+    document.getElementById(`catenoid-flow-tab-${step}`)?.focus({ preventScroll: true });
   };
   useEffect(() => {
     const navigate = (event: Event) => {
@@ -1851,14 +1855,24 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       setQuick(false); setViewerCompanion(false); setDetailView(true);
       setDetailPage("journey"); onOpenChange(true);
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-        document.getElementById(`catenoid-flow-tab-${step}`)?.focus({ preventScroll: true });
-        document.querySelector<HTMLElement>('[data-testid="catenoid-journey-flow"]')
-          ?.scrollIntoView({ block: "start" });
+        focusJourneyNavigation(step);
       }));
     };
     window.addEventListener("math3d:catenoid-journey-navigate", navigate);
     return () => window.removeEventListener("math3d:catenoid-journey-navigate", navigate);
   }, [onOpenChange]);
+  useEffect(() => {
+    const syncSurfaceStep = (event: Event) => {
+      const { projectId, step } = (event as CustomEvent<{
+        projectId: string; step: CatenoidSurfaceStep;
+      }>).detail ?? {};
+      if (projectStateRef.current?.identity.id !== projectId ||
+        !(["surface", "analysis", "curvature", "compute"] as string[]).includes(step)) return;
+      setCatenoidSubsteps(previous => ({ ...previous, curvature: step }));
+    };
+    window.addEventListener("math3d:catenoid-surface-step", syncSurfaceStep);
+    return () => window.removeEventListener("math3d:catenoid-surface-step", syncSurfaceStep);
+  }, []);
   useEffect(() => {
     if (hasOpenProject && project && !preview && !managed && activeProjectDocumentId)
       rememberProjectDocument(localStorage, project, activeProjectDocumentId);
@@ -2648,6 +2662,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
             </aside>
             <ProjectCursorInspector project={project} />
             <ProjectStudiesPanel project={project} documents={dashboardDocuments} resources={resourceSession.current}
+              journeyHeader={fullDetails && detailPage === "journey"}
               catenoidStep={catenoidStep} onCatenoidStepChange={setCatenoidStep}
               catenoidSubsteps={catenoidSubsteps} onCatenoidSubstepsChange={setCatenoidSubsteps}
               focusStudy={studyFocus}

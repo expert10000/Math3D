@@ -10,6 +10,9 @@ export type ScientificWorkflowDocument = Readonly<{
   id: string;
   title: string;
   savedAt: string;
+  /** Optional owner; legacy standalone workflows remain valid. */
+  projectId?: string;
+  journeyId?: string;
   steps: readonly ScientificWorkflowStep[];
 }>;
 
@@ -18,6 +21,10 @@ export type ScientificWorkflowStoredRun = Readonly<{
   id: string;
   title: string;
   savedAt: string;
+  workflowId?: string;
+  experimentId?: string;
+  projectId?: string;
+  journeyId?: string;
   steps: readonly Readonly<{
     id: string;
     operationId: string;
@@ -45,9 +52,13 @@ const safeId = (id: string) => /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(id);
 
 export function createScientificWorkflowDocument(args: {
   id: string; title: string; savedAt: string; steps: readonly ScientificWorkflowStep[];
+  projectId?: string; journeyId?: string;
 }): ScientificWorkflowDocument {
   const title = args.title.trim();
   if (!safeId(args.id) || !title || title.length > 100 || !Number.isFinite(Date.parse(args.savedAt)) ||
+      (args.projectId !== undefined && !args.projectId.startsWith("math3d:project:")) ||
+      (args.journeyId !== undefined && !safeId(args.journeyId)) ||
+      (args.journeyId !== undefined && args.projectId === undefined) ||
       args.steps.length < 1 || args.steps.length > 32 ||
       new Set(args.steps.map(step => step.id)).size !== args.steps.length)
     throw new TypeError("Workflow document needs a title and 1 to 32 unique steps.");
@@ -66,6 +77,8 @@ export function createScientificWorkflowDocument(args: {
   }
   planScientificWorkflowGraph(args.steps);
   return { schemaVersion: 1, id: args.id, title, savedAt: args.savedAt,
+    ...(args.projectId ? { projectId: args.projectId } : {}),
+    ...(args.journeyId ? { journeyId: args.journeyId } : {}),
     steps: JSON.parse(JSON.stringify(args.steps)) as ScientificWorkflowStep[] };
 }
 
@@ -73,8 +86,13 @@ export function createScientificWorkflowDocument(args: {
 export function createScientificWorkflowStoredRun(args: {
   id: string; title: string; savedAt: string;
   steps: readonly ScientificWorkflowStep[]; run: ScientificWorkflowRun;
+  workflowId?: string; experimentId?: string; projectId?: string; journeyId?: string;
 }): ScientificWorkflowStoredRun {
-  const document = createScientificWorkflowDocument(args);
+  const document = createScientificWorkflowDocument({ ...args, id: args.workflowId ?? args.id });
+  if (args.experimentId !== undefined && !safeId(args.experimentId))
+    throw new TypeError("Invalid experiment ID.");
+  if (args.experimentId && !args.workflowId)
+    throw new TypeError("An Experiment run requires its Workflow ID.");
   if (args.run.steps.length !== document.steps.length) throw new TypeError("Incomplete workflow run.");
   const completedById = new Map(args.run.steps.map(step => [step.id, step]));
   if (completedById.size !== document.steps.length) throw new TypeError("Duplicate workflow result.");
@@ -116,7 +134,11 @@ export function createScientificWorkflowStoredRun(args: {
       output: completed.output, result };
   });
   const stored = { schemaVersion: 2 as const, id: args.id, title: document.title,
-    savedAt: args.savedAt, steps };
+    savedAt: args.savedAt,
+    ...(args.workflowId ? { workflowId: args.workflowId } : {}),
+    ...(args.experimentId ? { experimentId: args.experimentId } : {}),
+    ...(args.projectId ? { projectId: args.projectId } : {}),
+    ...(args.journeyId ? { journeyId: args.journeyId } : {}), steps };
   if (JSON.stringify(stored).length > 1_000_000)
     throw new RangeError("Workflow result is too large to save; reduce the output size.");
   return stored;

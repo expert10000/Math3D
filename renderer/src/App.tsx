@@ -139,7 +139,8 @@ import type { QuantumStudySelectionTarget } from "./projects/quantumStudyWorkboo
 import { GeometryPickReadout } from "./components/GeometryPickReadout";
 import { GeometryAnalysisInspectorPanel } from "./components/GeometryAnalysisInspectorPanel";
 import { KernelWorkspacePanel } from "./components/KernelWorkspacePanel";
-import { CatenoidJourneyWorkflow, CatenoidSurfaceSubflow, type CatenoidSurfaceStep } from "./components/CatenoidJourneyWorkflow";
+import { CatenoidJourneyWorkflow, CatenoidMeshReviewFlow, CatenoidSurfaceSubflow,
+  type CatenoidMeshReviewStep, type CatenoidSurfaceStep } from "./components/CatenoidJourneyWorkflow";
 import { ProjectWorkbookMiddleView } from "./components/ProjectWorkbookMiddleView";
 import { ProjectDetailMiddleView } from "./components/ProjectDetailMiddleView";
 import { PROJECT_STORAGE_KEY, projectPayloadKey, saveLibraryProject } from "./projects/projectLibrary";
@@ -11631,6 +11632,20 @@ const App: React.FC = () => {
     return isAppMode(saved) ? saved : "surfaces";
   });
   const [scientificCapabilitiesOpen, setScientificCapabilitiesOpen] = useState(false);
+  const [scientificWorkflowOpenRequest, setScientificWorkflowOpenRequest] = useState<{
+    workflowId: string; module: ScientificModule; serial: number } | null>(null);
+  useEffect(() => {
+    const open = (event: Event) => {
+      const detail = (event as CustomEvent<{ workflowId?: string; module?: ScientificModule }>).detail;
+      if (!detail || typeof detail.workflowId !== "string" || typeof detail.module !== "string") return;
+      setScientificWorkflowOpenRequest(previous => ({ workflowId: detail.workflowId!,
+        module: detail.module!, serial: (previous?.serial ?? 0) + 1 }));
+      setProjectsOpen(false);
+      setScientificCapabilitiesOpen(true);
+    };
+    window.addEventListener("math3d:open-scientific-workflow", open);
+    return () => window.removeEventListener("math3d:open-scientific-workflow", open);
+  }, []);
   const [topologyMeshSnapshotHandoff, setTopologyMeshSnapshotHandoff] = useState<TopologyMeshSnapshotHandoff | null>(null);
   const [curvePresetCategoryFilter, setCurvePresetCategoryFilter] = useState<CurvePresetCategory | "all">("all");
   const [restoredCurveAdapter, setRestoredCurveAdapter] = useState<CurveDocumentAdapter | null>(null);
@@ -78283,6 +78298,9 @@ case "mobius":
     meshNewPresetId;
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [catenoidSurfaceSelectedStep, setCatenoidSurfaceSelectedStep] = useState<CatenoidSurfaceStep>("curvature");
+  const [catenoidMeshReviewStep, setCatenoidMeshReviewStep] = useState<CatenoidMeshReviewStep>("inspect");
+  const catenoidSurfaceReturnRef = useRef<{ surfaceId: string; step: CatenoidSurfaceStep;
+    scalar: SurfaceCurvatureScalar; fieldVisible: boolean } | null>(null);
   const [pendingCatenoidComputeDocumentId, setPendingCatenoidComputeDocumentId] = useState<string | null>(null);
   const [clearedCatenoidJourneyId, setClearedCatenoidJourneyId] = useState<string | null>(null);
   useEffect(() => {
@@ -80431,6 +80449,14 @@ case "mobius":
     setFunctionExplorerScene("other_complex"); setMode("mobius");
   };
   const navigateRestoredDocument = (id: string, module: KernelWorkspaceModule): boolean => {
+    const currentProject = activeNotebookProjectRef.current;
+    if (module === "mesh" && activeProjectDocumentId && currentProject?.metadata.tags?.includes("catenoid-evidence") &&
+      currentProject.workspace.studies?.[0]?.members.some(member => member.documentId === activeProjectDocumentId) &&
+      currentProject.workspace.entries.some(entry => entry.module === "surface" && entry.expected.id === activeProjectDocumentId)) {
+      catenoidSurfaceReturnRef.current = { surfaceId: activeProjectDocumentId,
+        step: catenoidSurfaceSelectedStep, scalar: surfaceCurvatureScalar, fieldVisible: surfaceCurvatureVisible };
+      setCatenoidMeshReviewStep("inspect");
+    }
     setProjectMiddleContent(null);
     const navigationSequence = ++quantumSceneNavigationSequence.current;
     const restored = restoredProjectRef.current;
@@ -80948,6 +80974,23 @@ case "mobius":
       throw new TypeError("The source Surface is unavailable in this project.");
     if (activeNotebookProjectRef.current?.metadata.documents?.[source.document.identity.id]?.archived) throw new TypeError("The source Surface is archived. Restore it in Projects before opening it.");
     navigateRestoredDocument(source.document.identity.id, "surface");
+    restoreCatenoidSurfaceContext(source.document.identity.id);
+  };
+  const restoreCatenoidSurfaceContext = (surfaceId: string) => {
+    const previous = catenoidSurfaceReturnRef.current;
+    if (!previous || previous.surfaceId !== surfaceId) return;
+    setCatenoidSurfaceSelectedStep(previous.step);
+    setSurfacesPanelState("work"); setSurfacesWorkGalleryOpen(false); setSurfaceDrawerPanel("left");
+    setSurfacesLeftTab(previous.step === "surface" ? "object" : "analysis");
+    if (previous.step !== "surface") handleSelectSurfaceComputation(
+      previous.step === "analysis" ? "differential-geometry" : "curvature-field");
+    setSurfaceCurvatureScalar(previous.scalar);
+    setSurfaceCurvatureVisible(previous.fieldVisible);
+    setPendingCatenoidComputeDocumentId(null);
+    const projectId = activeNotebookProjectRef.current?.identity.id;
+    if (projectId) window.dispatchEvent(new CustomEvent("math3d:catenoid-surface-step", {
+      detail: { projectId, step: previous.step },
+    }));
   };
   const runSavedSurfaceSweep = async (id: SurfaceStudyPresetId, values: readonly number[], resolution: SurfaceStudyResolution) => {
     const restored = restoredProjectRef.current;
@@ -81023,6 +81066,11 @@ case "mobius":
       entry.module === "surface" && entry.expected.id === activeProjectDocumentId &&
       catenoidJourneyProject.workspace.studies?.[0]?.members.some(member =>
         member.documentId === activeProjectDocumentId)));
+  const catenoidJourneyMeshActive = Boolean(savedMeshActive && activeProjectDocumentId && catenoidJourneyProject &&
+    clearedCatenoidJourneyId !== catenoidJourneyProject.identity.id &&
+    catenoidJourneyProject.metadata.tags?.includes("curated-study-v1") &&
+    catenoidJourneyProject.metadata.tags.includes("catenoid-evidence") &&
+    catenoidJourneyProject.workspace.studies?.[0]?.members.some(member => member.documentId === activeProjectDocumentId));
   const catenoidSurfaceComputeState = !surfaceCurvatureSource
     ? activeSavedSurfaceBinding && (!surfaceSampleSet ||
       lastSurfaceSampleSetRef.current?.sourceKey !== activeCanonicalSurfaceDefinition.identity.key)
@@ -81047,8 +81095,14 @@ case "mobius":
   }, [pendingCatenoidComputeDocumentId, activeProjectDocumentId, catenoidJourneySurfaceActive,
     catenoidSurfaceComputeState, handleComputeSurfaceCurvature]);
   const catenoidSavedMesh = savedSurfaceMeshChoices.find(choice => choice.current) ?? savedSurfaceMeshChoices[0];
-  const workspaceHeaderContext = activeProjectDocumentId ? "Project document" : headerContextLabel;
-  const navigateProjectBack = () => { const location = projectNavigationRef.current.back(); if (location) navigateRestoredDocument(location.id, location.module); };
+  const workspaceHeaderContext = projectsOpen ? "Projects" :
+    catenoidJourneySurfaceActive ? "Catenoid evidence journey" :
+    activeProjectDocumentId ? "Project document" : headerContextLabel;
+  const navigateProjectBack = () => { const location = projectNavigationRef.current.back(); if (location) {
+    const fromMesh = savedMeshActive;
+    if (navigateRestoredDocument(location.id, location.module) && fromMesh && location.module === "surface")
+      restoreCatenoidSurfaceContext(location.id);
+  } };
   const navigateProjectForward = () => { const location = projectNavigationRef.current.forward(); if (location) navigateRestoredDocument(location.id, location.module); };
 
   const renderNativeSurfaceDisplay = () => activeSurfaceCurvatureField ? (<SurfaceCurvatureDisplayControls
@@ -82231,7 +82285,8 @@ case "mobius":
                   </div>
                   <div style={topNavSegmentStyle}>
                     {sectionNavEntries.map((entry) => {
-                      const active = entry.id === "cas" ? casWorkspaceOpen : entry.id === "number_theory"
+                      const active = projectsOpen ? entry.id === "projects" :
+                        entry.id === "cas" ? casWorkspaceOpen : entry.id === "number_theory"
                         ? numberTheoryWorkspaceOpen : !casWorkspaceOpen && !numberTheoryWorkspaceOpen && entry.active;
                       const disabled = !!entry.disabled;
                       return (
@@ -82285,7 +82340,8 @@ case "mobius":
                     })}
                     <button type="button" data-testid="scientific-capabilities-toggle"
                       aria-expanded={scientificCapabilitiesOpen}
-                      onClick={() => setScientificCapabilitiesOpen(open => !open)}
+                      onClick={() => { if (scientificCapabilitiesOpen) setScientificWorkflowOpenRequest(null);
+                        setScientificCapabilitiesOpen(open => !open); }}
                       style={topNavButtonStyle(scientificCapabilitiesOpen)}>
                       Capabilities
                     </button>
@@ -82572,7 +82628,7 @@ case "mobius":
                       Settings
                     </button>
                   </div>
-                  {mode === "surfaces" && !activeGraph2DTarget && (
+                  {!projectsOpen && mode === "surfaces" && !activeGraph2DTarget && (
                     <div style={topNavSegmentStyle}>
                       <button
                         type="button"
@@ -82636,9 +82692,14 @@ case "mobius":
                   )}
                 </div>
               </div>
-              {scientificCapabilitiesOpen && <ScientificCapabilitiesPanel key={activeCapabilityModule}
-                initialModule={activeCapabilityModule}
+              {scientificCapabilitiesOpen && <ScientificCapabilitiesPanel
+                key={scientificWorkflowOpenRequest?.module ?? activeCapabilityModule}
+                initialModule={scientificWorkflowOpenRequest?.module ?? activeCapabilityModule}
                 environment={window.appRuntime ? "desktop" : "browser"}
+                workflowDocumentRequest={scientificWorkflowOpenRequest}
+                projectId={activeNotebookProjectRef.current?.identity.id}
+                catenoidJourney={Boolean(catenoidJourneyProject &&
+                  catenoidJourneyProject.identity.id === activeNotebookProjectRef.current?.identity.id)}
                 currentObject={activeCapabilityObject}
                 scientificResults={activeCapabilityModule === "surface" && activeSurfaceScientificResult
                   ? [activeSurfaceScientificResult] : []}
@@ -82646,7 +82707,7 @@ case "mobius":
                   parametricSurfaceCurvatureOperation.definition.implementationId,
                   "worker:mesh.normals.compute",
                   ...Object.values(moduleScientificOperationBindings).map(binding => binding.implementationId)]}
-                onClose={() => setScientificCapabilitiesOpen(false)}
+                onClose={() => { setScientificCapabilitiesOpen(false); setScientificWorkflowOpenRequest(null); }}
                 onOpenWorkspace={(module, group) => {
                   if (module === "quantum") {
                     setShowQuantumSceneExamples(true);
@@ -82701,13 +82762,17 @@ case "mobius":
                   setSurfaceCurvatureVisible(true);
                   setScientificCapabilitiesOpen(false);
                 }} />}
-              {catenoidJourneySurfaceActive && !projectsOpen && <div className="catenoid-document-workflow">
+              {(catenoidJourneySurfaceActive || catenoidJourneyMeshActive) && !projectsOpen && <div className="catenoid-document-workflow">
                 <CatenoidJourneyWorkflow activeStep="curvature" documentView
                   onClear={() => window.dispatchEvent(new CustomEvent("math3d:catenoid-journey-clear", {
                     detail: { projectId: catenoidJourneyProject!.identity.id },
                   }))}
                   onSelect={step => {
                   if (step === "curvature") {
+                    if (catenoidJourneyMeshActive && meshDocumentAdapterRef.current) {
+                      openSavedStudySurface(meshDocumentAdapterRef.current.document().identity.id);
+                      return;
+                    }
                     setProjectsOpen(false);
                     setSurfacesPanelState("work");
                     setSurfacesLeftTab("analysis");
@@ -82722,7 +82787,7 @@ case "mobius":
                     detail: { projectId: catenoidJourneyProject!.identity.id, step },
                   }));
                 }} />
-                <CatenoidSurfaceSubflow activeStep={catenoidSurfaceSelectedStep}
+                {catenoidJourneySurfaceActive ? <CatenoidSurfaceSubflow activeStep={catenoidSurfaceSelectedStep}
                   computeState={catenoidSurfaceComputeState}
                   onRetrySamples={() => setSavedSurfaceSampleRefreshToken(token => token + 1)}
                   savedMesh={catenoidSavedMesh ? { title: catenoidSavedMesh.title,
@@ -82730,6 +82795,9 @@ case "mobius":
                     onOpen: () => navigateRestoredDocument(catenoidSavedMesh.id, "mesh") } : undefined}
                   onSelect={step => {
                     setCatenoidSurfaceSelectedStep(step);
+                    window.dispatchEvent(new CustomEvent("math3d:catenoid-surface-step", {
+                      detail: { projectId: catenoidJourneyProject!.identity.id, step },
+                    }));
                     setProjectsOpen(false);
                     setSurfacesPanelState("work");
                     setSurfacesWorkGalleryOpen(false);
@@ -82743,11 +82811,32 @@ case "mobius":
                     if (step === "compute" && (catenoidSurfaceComputeState === "ready" ||
                       catenoidSurfaceComputeState === "computed" || catenoidSurfaceComputeState === "failed"))
                       void handleComputeSurfaceCurvature();
-                  }} />
+                  }} /> : <CatenoidMeshReviewFlow activeStep={catenoidMeshReviewStep}
+                    returnLabel={catenoidSurfaceReturnRef.current?.step === "compute" ? "computed curvature field" :
+                      catenoidSurfaceReturnRef.current?.step === "analysis" ? "Surface analysis" :
+                      catenoidSurfaceReturnRef.current?.step === "surface" ? "Surface" : "curvature field"}
+                    onSelect={step => {
+                      setCatenoidMeshReviewStep(step);
+                      setProjectsOpen(false); setSurfacesPanelState("work"); setSurfacesWorkGalleryOpen(false);
+                      if (step === "inspect") {
+                        setSurfacesLeftTab("object"); setMeshWorkspaceLeftTab("operations");
+                      } else {
+                        setSurfacesLeftTab("analysis"); setMeshWorkspaceLeftTab("analyze");
+                        setRightPanelTab("inspector");
+                      }
+                    }}
+                    onReturn={() => {
+                      if (meshDocumentAdapterRef.current)
+                        openSavedStudySurface(meshDocumentAdapterRef.current.document().identity.id);
+                    }}
+                    onCompare={() => window.dispatchEvent(new CustomEvent("math3d:catenoid-journey-navigate", {
+                      detail: { projectId: catenoidJourneyProject!.identity.id, step: "comparison" },
+                    }))} />}
               </div>}
               <div
                 data-testid="surface-context-actions-row"
-                style={mode === "surfaces" && surfaceViewerKind === "mesh" && !isPhoneViewerPriorityLayout
+                style={projectsOpen ? { display: "none" } :
+                  mode === "surfaces" && surfaceViewerKind === "mesh" && !isPhoneViewerPriorityLayout
                   ? { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }
                   : { display: "contents" }}
               >
@@ -83313,7 +83402,7 @@ case "mobius":
           )}
         </div>
 
-        {!hasSavedDocumentViewport && !activeSavedSurfaceBinding && !activeGraph2DTarget && !isSurfacePreviewMode && !isPhoneViewerPriorityLayout && <div data-testid="global-module-controls" style={styles.controls}>
+        {!projectsOpen && !hasSavedDocumentViewport && !activeSavedSurfaceBinding && !activeGraph2DTarget && !isSurfacePreviewMode && !isPhoneViewerPriorityLayout && <div data-testid="global-module-controls" style={styles.controls}>
           {(mode === "mobius" || (mode === "surfaces" && isSurfaceDatasetKind(datasetKind) && surfaceViewerKind === "complex")) && (
             <div
               style={{
@@ -84175,6 +84264,7 @@ case "mobius":
           )}
         </div>}
       </header>
+      <div id="project-journey-navigation-host" data-testid="project-journey-navigation-host" />
       <div id="project-gallery-host" data-testid="project-gallery-host" />
       {additionalActiveId && !savedSurfaceModuleActive && restoredProjectRef.current?.additional.get(additionalActiveId) && <SavedDocumentWorkbench customView={savedSurfaceCustomView} onSelectView={view => setSavedSurfaceCustomView(view === "custom")}
         onVerifyScientificPathline={async curve => {
@@ -84233,7 +84323,7 @@ case "mobius":
 
 
 
-      {!hasSavedDocumentViewport && !activeSavedSurfaceBinding && showSurfaceWorkflowStrip && (
+      {!hasSavedDocumentViewport && !activeSavedSurfaceBinding && showSurfaceWorkflowStrip && !catenoidJourneyMeshActive && (
         <div style={{ padding: isSurfacePreviewMode ? "0 0 6px" : "0 0 10px" }}>
           {isMeshAnalysisWorkflowContext ? (
             <div
@@ -89832,7 +89922,7 @@ case "mobius":
                               Probe
                             </button>
                           </div>
-                        ) : meshBooleanReview ? null : (
+                        ) : meshBooleanReview || catenoidJourneyMeshActive ? null : (
                         <ContextualActionStrip
                           testId="mesh-context-toolbar"
                           placement="inline"

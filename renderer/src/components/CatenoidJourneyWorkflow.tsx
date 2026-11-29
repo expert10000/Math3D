@@ -8,26 +8,27 @@ export const CATENOID_JOURNEY_STEPS = [
 export type CatenoidJourneyStep = typeof CATENOID_JOURNEY_STEPS[number][0];
 
 export type CatenoidJourneySubstep = "open" | "sources" | "surface" | "analysis" | "curvature" | "compute" |
-  "inspect" | "publish" | "review" | "save";
+  "inspect" | "publish" | "evidence" | "review" | "save";
 
 const JOURNEY_SUBFLOWS: Record<CatenoidJourneyStep, Readonly<{
   title: string; steps: readonly Readonly<{ id: CatenoidJourneySubstep; label: string; detail: string }>[];
 }>> = {
-  study: { title: "Study subflow", steps: [
+  study: { title: "Study steps", steps: [
     { id: "open", label: "Open Study", detail: "Open the saved Study layout and its linked documents." },
     { id: "sources", label: "Source panes", detail: "Inspect the exact Surface and Mesh references in the Study." },
   ] },
-  curvature: { title: "Curvature subflow", steps: [
+  curvature: { title: "Curvature steps", steps: [
     { id: "surface", label: "Surface", detail: "Open the saved catenoid source and 3D viewer." },
     { id: "analysis", label: "Analysis", detail: "Open differential geometry tools on the saved Surface." },
     { id: "curvature", label: "Curvature field", detail: "Choose the field and show its compute controls." },
     { id: "compute", label: "Compute", detail: "Calculate and display curvature when Surface samples are ready." },
   ] },
-  comparison: { title: "Comparison subflow", steps: [
+  comparison: { title: "Comparison steps", steps: [
     { id: "inspect", label: "Inspect pair", detail: "View the saved Surface and Mesh together before publication." },
     { id: "publish", label: "Publish ridge", detail: "Choose a ridge and Mesh to record checked comparison evidence." },
+    { id: "evidence", label: "Review evidence", detail: "Inspect the recorded curvature error and its exact saved sources." },
   ] },
-  workbook: { title: "Workbook subflow", steps: [
+  workbook: { title: "Workbook steps", steps: [
     { id: "review", label: "Review", detail: "Open the Workbook created by the checked comparison." },
     { id: "save", label: "Save Project", detail: "Keep the staged Curve, result and Workbook in the Project." },
   ] },
@@ -76,9 +77,9 @@ export function CatenoidJourneyWorkflow({ activeStep, onSelect, documentView = f
   };
   const Tag = documentView ? "nav" : "div";
   return <Tag className="catenoid-journey-tabs" role={documentView ? undefined : "tablist"}
-    aria-label={documentView ? "Catenoid evidence journey workflow" : "Catenoid journey workflow"}
+    aria-label="Catenoid guided research journey"
     data-testid={documentView ? "catenoid-document-workflow" : undefined}>
-    <strong className="catenoid-journey-workflow-label" aria-hidden="true">Workflow</strong>
+    <strong className="catenoid-journey-workflow-label" aria-hidden="true">Journey</strong>
     {CATENOID_JOURNEY_STEPS.map(([id, label], index) =>
       <span className="catenoid-journey-step" key={id}>
         {index > 0 && <span className="catenoid-journey-arrow" aria-hidden="true">→</span>}
@@ -99,6 +100,36 @@ export function CatenoidJourneyWorkflow({ activeStep, onSelect, documentView = f
 }
 
 export type CatenoidSurfaceStep = "surface" | "analysis" | "curvature" | "compute";
+export type CatenoidMeshReviewStep = "inspect" | "validate";
+
+export function CatenoidMeshReviewFlow({ activeStep, returnLabel, onSelect, onReturn, onCompare }: {
+  activeStep: CatenoidMeshReviewStep;
+  returnLabel: string;
+  onSelect: (step: CatenoidMeshReviewStep) => void;
+  onReturn: () => void;
+  onCompare: () => void;
+}) {
+  return <section className="catenoid-context-subflow" data-testid="catenoid-mesh-review-flow">
+    <nav className="catenoid-context-subflow-steps" aria-label="Retained Mesh review">
+      <strong>Retained Mesh</strong>
+      <button type="button" data-testid="catenoid-mesh-step-inspect"
+        aria-current={activeStep === "inspect" ? "step" : undefined}
+        onClick={() => onSelect("inspect")}>1 Inspect Mesh</button>
+      <span className="catenoid-journey-arrow" aria-hidden="true">→</span>
+      <button type="button" data-testid="catenoid-mesh-step-validate"
+        aria-current={activeStep === "validate" ? "step" : undefined}
+        onClick={() => onSelect("validate")}>2 Validate source</button>
+      <span className="catenoid-journey-arrow" aria-hidden="true">→</span>
+      <button type="button" data-testid="catenoid-mesh-step-compare" onClick={onCompare}>
+        3 Compare with Surface</button>
+    </nav>
+    <p role="status">{activeStep === "inspect" ?
+      "Inspect the retained Mesh and its exact Surface source. This view does not change either document." :
+      "Review boundary, manifold and quality checks in the Mesh Inspector before comparison."}</p>
+    <div className="catenoid-mesh-return"><button type="button" data-testid="catenoid-mesh-return-surface"
+      onClick={onReturn}>Return to {returnLabel}</button></div>
+  </section>;
+}
 
 type SurfaceSubflowProps = Readonly<{
   activeStep: CatenoidSurfaceStep;

@@ -70,28 +70,61 @@ test("Projects Journeys lists the Catenoid flow and opens its step tabs", async 
     await expect(panel.getByTestId("project-journey-source"))
       .toContainText("Catenoid Evidence Notebook");
     await expect(panel.getByTestId("project-detail-tab-journey")).toHaveAttribute("aria-current", "page");
-    await expect(panel.getByTestId("catenoid-flow-tab-study")).toBeInViewport();
-    await expect(panel.getByTestId("catenoid-flow-tab-study")).toBeFocused();
-    const workflow = panel.getByRole("tablist", { name: "Catenoid journey workflow" });
-    const subflow = panel.getByTestId("catenoid-context-subflow");
+    const journeyHeader = page.getByTestId("catenoid-project-header-workflow");
+    await expect(journeyHeader).toBeVisible();
+    const headerBounds = await journeyHeader.boundingBox();
+    const pageTitleBounds = await panel.getByTestId("project-explorer-header").locator("h2").boundingBox();
+    expect(headerBounds && pageTitleBounds && headerBounds.y + headerBounds.height < pageTitleBounds.y)
+      .toBeTruthy();
+    await expect(journeyHeader).toBeInViewport({ ratio: 1 });
+    const appScroll = await page.evaluate(() => {
+      const app = document.querySelector<HTMLElement>(".math3d-app");
+      if (app) app.scrollTop = 100;
+      return app?.scrollTop ?? 0;
+    });
+    expect(appScroll).toBeGreaterThan(0);
+    await expect(journeyHeader).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => {
+      const app = document.querySelector<HTMLElement>(".math3d-app");
+      if (app) app.scrollTop = 0;
+    });
+    await expect(panel.getByTestId("catenoid-study-inline")).toBeVisible();
+    await expect(panel.getByTestId("catenoid-study-inline").locator("canvas").first()).toBeVisible();
+    await expect(page.getByTestId("catenoid-flow-tab-study")).toBeInViewport();
+    await expect(page.getByTestId("catenoid-flow-tab-study")).toBeFocused();
+    const workflow = page.getByRole("tablist", { name: "Catenoid guided research journey" });
+    const subflow = page.getByTestId("catenoid-context-subflow");
     await expect(subflow).toHaveAttribute("data-main-step", "study");
     await expect(subflow).toContainText("Source panes");
-    await expect(workflow).toContainText("Workflow");
+    await expect(workflow).toContainText("Journey");
     await expect(workflow.locator(".catenoid-journey-arrow")).toHaveCount(3);
     await expect(workflow.getByRole("tab")).toHaveText(["1 Study", "2 Curvature", "3 Comparison", "4 Workbook"]);
+    await expect(page.getByTestId("surface-context-actions-row")).toBeHidden();
+    await expect(page.getByTestId("global-module-controls")).toHaveCount(0);
     await workflow.getByRole("tab", { name: "3 Comparison" }).click();
     await expect(subflow).toHaveAttribute("data-main-step", "comparison");
     await expect(subflow).toContainText("Publish ridge");
+    await expect(subflow).toContainText("Review evidence");
+    await expect(panel.getByTestId("catenoid-comparison-sources")).toBeVisible();
     await subflow.getByTestId("catenoid-project-substep-publish").click();
     await expect(subflow.getByTestId("catenoid-project-substep-publish")).toHaveAttribute("aria-current", "step");
+    await expect(panel.getByTestId("catenoid-comparison-sources")).toBeVisible();
+    await expect(panel.getByTestId("catenoid-comparison-sources").locator("canvas").first()).toBeVisible();
     await expect(panel.getByTestId("project-surface-ridge-publication")).toBeVisible();
+    await subflow.getByTestId("catenoid-project-substep-evidence").click();
+    await expect(panel.getByTestId("catenoid-flow-panel-comparison"))
+      .toContainText("No ridge comparison has been recorded");
+    await expect(panel.getByTestId("catenoid-comparison-sources")).toBeVisible();
     await workflow.getByRole("tab", { name: "4 Workbook" }).click();
     await expect(subflow).toHaveAttribute("data-main-step", "workbook");
     await expect(subflow).toContainText("Save Project");
     await workflow.getByRole("tab", { name: "1 Study" }).click();
     await expect(subflow).toHaveAttribute("data-main-step", "study");
     await subflow.getByTestId("catenoid-project-substep-sources").click();
-    await expect(panel.getByTestId("project-study-panes")).toBeVisible();
+    await expect(panel.getByTestId("catenoid-study-inline")).toBeVisible();
+    await expect(panel.getByTestId("catenoid-study-source-list").locator("article")).toHaveCount(2);
+    await expect(panel.getByTestId("catenoid-study-source-list")).toContainText("saved revision 1");
+    await expect(panel.getByTestId("project-detail-tab-journey")).toHaveAttribute("aria-current", "page");
     await subflow.getByTestId("catenoid-project-substep-open").click();
     await workflow.getByRole("tab", { name: "1 Study" }).press("ArrowRight");
     await expect(panel).toBeVisible();
@@ -110,14 +143,49 @@ test("Projects Journeys lists the Catenoid flow and opens its step tabs", async 
     await panel.getByTestId("project-detail-tab-overview").click();
     await expect(panel.locator(".project-dashboard-documents")).toBeVisible();
     await panel.getByTestId("project-detail-tab-journey").click();
-    await expect(panel.getByTestId("catenoid-flow-tab-curvature")).toBeVisible();
+    await expect(page.getByTestId("catenoid-flow-tab-curvature")).toBeVisible();
     await panel.getByTestId("project-research-nav-journeys").click();
     await expect(panel.getByTestId("curated-study-open-catenoid-evidence"))
       .toHaveText("Continue journey");
     await panel.getByTestId("curated-study-open-catenoid-evidence").click();
     await expect(panel.getByTestId("project-detail-tab-journey")).toHaveAttribute("aria-current", "page");
-    await expect(panel.getByTestId("catenoid-flow-tab-study")).toBeInViewport();
+    await expect(page.getByTestId("catenoid-flow-tab-study")).toBeInViewport();
   } finally { await closeSurfaceApp(ctx); }
+});
+
+test("a Project Journey opens its linked scientific workflow", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(); await resetSurfaceAppState(ctx.page);
+    const page = ctx.page, explorer = page.getByTestId("project-explorer-panel");
+    await page.getByTestId("projects-toggle").click();
+    await explorer.getByRole("button", { name: "Journeys", exact: true }).click();
+    await explorer.getByTestId("curated-study-open-catenoid-evidence").click();
+    await expect(explorer.getByTestId("project-detail-tab-journey")).toBeVisible();
+    await explorer.getByRole("button", { name: "Close project explorer" }).click();
+    await page.getByTestId("scientific-capabilities-toggle").click();
+    const capabilities = page.getByTestId("scientific-capabilities-panel");
+    await capabilities.getByRole("button", { name: "Workflow", exact: true }).click();
+    const editor = capabilities.getByTestId("scientific-workflow-editor");
+    await editor.locator("summary").first().click();
+    await expect(editor.getByRole("combobox", { name: "Workflow Journey" }))
+      .toHaveValue(/journey_catenoid_/);
+    await editor.getByRole("textbox", { name: "Workflow name" }).fill("Catenoid research measurement");
+    await editor.getByRole("combobox", { name: "Workflow operation" })
+      .selectOption("geometry.distance.euclidean");
+    await editor.getByRole("button", { name: "Add step" }).click();
+    await editor.getByRole("button", { name: "Save workflow" }).click();
+    await page.getByTestId("scientific-capabilities-toggle").click();
+    await page.getByTestId("projects-toggle").click();
+    await explorer.getByRole("button", { name: "View current project" }).click();
+    await explorer.getByTestId("project-detail-tab-journey").click();
+    const research = explorer.getByTestId("project-research-journeys");
+    await research.locator("summary").first().click();
+    await expect(research).toContainText("Catenoid research measurement · executable workflow");
+    await research.getByRole("button", { name: "Open workflow" }).click();
+    await expect(capabilities.getByRole("textbox", { name: "Workflow name" }))
+      .toHaveValue("Catenoid research measurement");
+  } finally { if (ctx) await closeSurfaceApp(ctx); }
 });
 
 test("Catenoid workflow stays visible on its Surface and returns to the selected journey step", async () => {
@@ -128,8 +196,8 @@ test("Catenoid workflow stays visible on its Surface and returns to the selected
     await page.getByTestId("projects-toggle").click();
     await panel.getByRole("button", { name: "Journeys", exact: true }).click();
     await panel.getByTestId("curated-study-open-catenoid-evidence").click();
-    await panel.getByTestId("catenoid-flow-tab-curvature").click();
-    await panel.getByTestId("catenoid-project-substep-curvature").click();
+    await page.getByTestId("catenoid-flow-tab-curvature").click();
+    await page.getByTestId("catenoid-project-substep-curvature").click();
     await expect(panel).toBeHidden();
     const inherited = page.getByTestId("catenoid-document-workflow");
     await expect(inherited).toBeVisible();
@@ -177,20 +245,34 @@ test("Catenoid workflow stays visible on its Surface and returns to the selected
     await expect(page.getByTestId("project-source-editor")).toHaveAttribute("data-document-module", "mesh");
     await expect(page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed", "true");
     await expect(surfaceFlow).toHaveCount(0);
+    const meshReview = page.getByTestId("catenoid-mesh-review-flow");
+    await expect(meshReview).toBeVisible();
+    await expect(page.getByTestId("mesh-workflow-strip")).toHaveCount(0);
+    await expect(page.getByTestId("mesh-context-toolbar")).toHaveCount(0);
+    await meshReview.getByTestId("catenoid-mesh-step-validate").click();
+    await expect(meshReview.getByTestId("catenoid-mesh-step-validate"))
+      .toHaveAttribute("aria-current", "step");
+    await expect(page.getByTestId("surfaces-left-tab-analysis")).toHaveAttribute("aria-pressed", "true");
+    await meshReview.getByTestId("catenoid-mesh-step-inspect").click();
+    await expect(page.getByTestId("surfaces-left-tab-object")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: "Back to catenoid" })).toBeVisible();
     await page.getByRole("button", { name: "Back to catenoid" }).click();
     await expect(surfaceFlow).toBeVisible();
+    await expect(surfaceFlow.getByTestId("catenoid-surface-step-compute"))
+      .toHaveAttribute("aria-current", "step");
+    await expect(page.locator('[data-curvature-display-scalar="H"]')).toBeVisible();
     await expect(inherited.getByRole("button")).toHaveText([
       "1 Study", "2 Curvature", "3 Comparison", "4 Workbook", "Clear journey",
     ]);
     const comparisonStart = Date.now();
-    await inherited.getByTestId("catenoid-document-step-comparison").click();
+    await surfaceFlow.getByTestId("catenoid-surface-open-mesh").click();
+    await meshReview.getByTestId("catenoid-mesh-step-compare").click();
     await expect(inherited).toHaveCount(0);
     await expect(panel.getByTestId("project-detail-tab-journey"))
       .toHaveAttribute("aria-current", "page");
-    await expect(panel.getByTestId("catenoid-context-subflow"))
+    await expect(page.getByTestId("catenoid-context-subflow"))
       .toHaveAttribute("data-main-step", "comparison");
-    await expect(panel.getByTestId("catenoid-flow-tab-comparison"))
+    await expect(page.getByTestId("catenoid-flow-tab-comparison"))
       .toHaveAttribute("aria-selected", "true");
     await expect(panel.getByTestId("catenoid-flow-panel-comparison")).toBeVisible();
     await expect(panel.getByTestId("project-composition-entry")).toHaveCount(0);
@@ -200,6 +282,9 @@ test("Catenoid workflow stays visible on its Surface and returns to the selected
     await expect(comparisonSources.locator("section[aria-label^='Mesh ·']")).toBeVisible();
     await expect(comparisonSources.locator("section[aria-label^='Surface ·'] canvas").first()).toBeVisible();
     await expect(comparisonSources.locator("section[aria-label^='Mesh ·'] canvas").first()).toBeVisible();
+    await page.getByTestId("catenoid-flow-tab-curvature").click();
+    await expect(page.getByTestId("catenoid-project-substep-compute"))
+      .toHaveAttribute("aria-current", "step");
     console.log(`Comparison pair ${Date.now() - comparisonStart}ms`);
   } finally { await closeSurfaceApp(ctx); }
 });
@@ -212,8 +297,8 @@ test("Curvature Compute child opens the saved Surface and displays its field", a
     await page.getByTestId("projects-toggle").click();
     await panel.getByRole("button", { name: "Journeys", exact: true }).click();
     await panel.getByTestId("curated-study-open-catenoid-evidence").click();
-    await panel.getByTestId("catenoid-flow-tab-curvature").click();
-    await panel.getByTestId("catenoid-project-substep-compute").click();
+    await page.getByTestId("catenoid-flow-tab-curvature").click();
+    await page.getByTestId("catenoid-project-substep-compute").click();
     await expect(panel).toBeHidden();
     const surfaceFlow = page.getByTestId("catenoid-surface-subflow");
     await expect(surfaceFlow.getByTestId("catenoid-surface-step-compute"))
@@ -224,7 +309,7 @@ test("Curvature Compute child opens the saved Surface and displays its field", a
     await page.getByTestId("projects-toggle").click();
     await panel.getByRole("button", { name: "View current project" }).click();
     await panel.getByTestId("project-detail-tab-journey").click();
-    await expect(panel.getByTestId("catenoid-project-substep-compute"))
+    await expect(page.getByTestId("catenoid-project-substep-compute"))
       .toHaveAttribute("aria-current", "step");
   } finally { await closeSurfaceApp(ctx); }
 });
@@ -237,8 +322,8 @@ test("Catenoid Surface reopens promptly from the journey after viewing its Mesh"
     await page.getByTestId("projects-toggle").click();
     await panel.getByRole("button", { name: "Journeys", exact: true }).click();
     await panel.getByTestId("curated-study-open-catenoid-evidence").click();
-    await panel.getByTestId("catenoid-flow-tab-curvature").click();
-    await panel.getByTestId("catenoid-project-substep-curvature").click();
+    await page.getByTestId("catenoid-flow-tab-curvature").click();
+    await page.getByTestId("catenoid-project-substep-curvature").click();
     await expect(panel).toBeHidden();
     await expect(page.getByTestId("catenoid-surface-subflow")).toBeVisible();
     await page.getByTestId("catenoid-surface-open-mesh").click();
@@ -247,8 +332,8 @@ test("Catenoid Surface reopens promptly from the journey after viewing its Mesh"
     await expect(panel).toBeVisible();
     await panel.getByRole("button", { name: "View current project" }).click();
     const start = Date.now();
-    await panel.getByTestId("catenoid-flow-tab-curvature").click();
-    await panel.getByTestId("catenoid-project-substep-curvature").click();
+    await page.getByTestId("catenoid-flow-tab-curvature").click();
+    await page.getByTestId("catenoid-project-substep-curvature").click();
     await expect(panel).toBeHidden({ timeout: 10_000 });
     await expect(page.getByTestId("catenoid-surface-subflow")).toBeVisible();
     await expect(page.getByTestId("project-source-editor")).toHaveAttribute("data-document-module", "surface");
@@ -259,8 +344,8 @@ test("Catenoid Surface reopens promptly from the journey after viewing its Mesh"
     await page.getByTestId("projects-toggle").click();
     await panel.getByRole("button", { name: "View current project" }).click();
     await panel.getByTestId("project-detail-tab-journey").click();
-    await panel.getByTestId("catenoid-flow-tab-curvature").click();
-    await panel.getByTestId("catenoid-project-substep-curvature").click();
+    await page.getByTestId("catenoid-flow-tab-curvature").click();
+    await page.getByTestId("catenoid-project-substep-curvature").click();
     await expect(page.getByTestId("catenoid-surface-subflow")).toBeVisible();
     await page.getByTestId("projects-toggle").click();
     await panel.getByRole("button", { name: "View current project" }).click();
@@ -270,8 +355,8 @@ test("Catenoid Surface reopens promptly from the journey after viewing its Mesh"
     await page.getByTestId("projects-toggle").click();
     await panel.getByRole("button", { name: "View current project" }).click();
     await panel.getByTestId("project-detail-tab-journey").click();
-    await panel.getByTestId("catenoid-flow-tab-curvature").click();
-    await panel.getByTestId("catenoid-project-substep-curvature").click();
+    await page.getByTestId("catenoid-flow-tab-curvature").click();
+    await page.getByTestId("catenoid-project-substep-curvature").click();
     await expect(panel).toBeHidden();
     await expect(page.getByTestId("catenoid-surface-subflow")).toBeVisible();
   } finally { await closeSurfaceApp(ctx); }
@@ -326,7 +411,7 @@ test("Catenoid Notebook links directly to its distinct guided journey", async ()
     await panel.getByTestId("curated-study-open-catenoid-evidence").click();
     await expect(panel.getByTestId("catenoid-journey-flow")).toBeVisible({ timeout: 60_000 });
     await expect(panel.getByTestId("project-detail-tab-journey")).toHaveAttribute("aria-current", "page");
-    await expect(panel.getByTestId("catenoid-flow-tab-curvature")).toBeVisible();
+    await expect(page.getByTestId("catenoid-flow-tab-curvature")).toBeVisible();
     await panel.getByTestId("project-research-nav-gallery").click();
     await panel.getByTestId("project-template-open-catenoid-evidence").click();
     await expect(panel.getByTestId("project-explorer-header").locator("h2"))
@@ -336,7 +421,7 @@ test("Catenoid Notebook links directly to its distinct guided journey", async ()
       .toHaveText("Continue journey");
     await panel.getByTestId("curated-study-open-catenoid-evidence").click();
     await expect(panel.getByTestId("project-detail-tab-journey")).toHaveAttribute("aria-current", "page");
-    await expect(panel.getByTestId("catenoid-flow-tab-study")).toBeInViewport();
+    await expect(page.getByTestId("catenoid-flow-tab-study")).toBeInViewport();
   } finally { await closeSurfaceApp(ctx); }
 });
 

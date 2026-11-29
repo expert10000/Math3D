@@ -1,13 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createScientificWorkflowDocument, createScientificWorkflowStoredRun,
+  createScientificExperiment, createScientificRunEvidence, createScientificJourneyDocument,
+  catenoidScientificJourney, instantiateScientificSubflow,
   generatableScientificWorkflowNodes, MATH3D_PLATFORM_DISCOVERY, scientificParameterFields,
   planScientificWorkflowGraph, validateDiscoveryJsonValue,
   type ScientificWorkflowExecutionMode, type ScientificWorkflowPreflight,
   type ScientificEnvironment, type ScientificInventoryCurrentObject,
   type ScientificWorkflowStoredRun,
+  type ScientificWorkflowDocument,
   type ScientificWorkflowRun, type ScientificWorkflowStep,
   type DiscoveryJsonSchema, type ScientificOperationDescriptor } from "@math3d/core";
 import { deleteScientificWorkflowDocument, loadScientificWorkflowDocuments, loadScientificWorkflowRuns,
+  loadScientificExperiments, loadScientificJourneys, loadScientificSubflows, saveScientificExperiment,
+  saveScientificJourney, saveScientificRunEvidence, saveScientificSubflow,
   saveScientificWorkflowDocument, saveScientificWorkflowRun } from "../scientificWorkflowStorage";
 import "./ScientificWorkflowEditor.css";
 
@@ -51,11 +56,14 @@ function reusableSavedRun(documentSteps: readonly ScientificWorkflowStep[],
 }
 
 export function ScientificWorkflowEditor({ environment, implementations, request, onSavedRun,
-  currentObject }: {
+  currentObject, projectId, catenoidJourney = false, documentRequest }: {
   environment: ScientificEnvironment; implementations: readonly string[];
   request?: { operationId: string; serial: number } | null;
   onSavedRun?: (run: ScientificWorkflowStoredRun) => void;
   currentObject?: ScientificInventoryCurrentObject | null;
+  projectId?: string;
+  catenoidJourney?: boolean;
+  documentRequest?: { workflowId: string; serial: number } | null;
 }) {
   const nodes = generatableScientificWorkflowNodes({ environment, implementations });
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -76,9 +84,32 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   const [savedRuns, setSavedRuns] = useState(loadScientificWorkflowRuns);
   const [leftRunId, setLeftRunId] = useState("");
   const [rightRunId, setRightRunId] = useState("");
+  const [journeys, setJourneys] = useState(loadScientificJourneys);
+  const [selectedJourneyId, setSelectedJourneyId] = useState(catenoidJourney && projectId ?
+    catenoidScientificJourney(projectId).id : "");
+  const [journeyTitle, setJourneyTitle] = useState("");
+  const [journeyObjective, setJourneyObjective] = useState("");
+  const [stageTitle, setStageTitle] = useState("");
+  const [stageInstructions, setStageInstructions] = useState("");
+  const [stageKind, setStageKind] = useState<"manual" | "approval">("manual");
+  const [experimentTitle, setExperimentTitle] = useState("Baseline experiment");
+  const [experiments, setExperiments] = useState(loadScientificExperiments);
+  const [selectedExperimentId, setSelectedExperimentId] = useState("");
+  const [conclusion, setConclusion] = useState("");
+  const [subflows, setSubflows] = useState(loadScientificSubflows);
+  const [selectedSubflowId, setSelectedSubflowId] = useState("");
+  const [subflowGroup, setSubflowGroup] = useState("");
   const workerRef = useRef<Worker | null>(null);
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
   useEffect(() => () => workerRef.current?.terminate(), []);
+  useEffect(() => {
+    if (!projectId || !catenoidJourney) return;
+    const defaultJourney = catenoidScientificJourney(projectId);
+    if (!loadScientificJourneys().some(item => item.id === defaultJourney.id &&
+      item.projectId === projectId))
+      setJourneys(saveScientificJourney(defaultJourney));
+    setSelectedJourneyId(defaultJourney.id);
+  }, [projectId, catenoidJourney]);
   const objectInputFor = (operationId: string): unknown | null => {
     const descriptor = MATH3D_PLATFORM_DISCOVERY.get("scientific-operations", operationId) as
       ScientificOperationDescriptor | null;
@@ -105,7 +136,6 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   // The serial changes only for an explicit click. The parent keeps the same node list otherwise.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.serial]);
-  if (!nodes.length) return null;
 
   const addStep = () => {
     const node = nodes.find(item => item.operationId === selected);
@@ -121,14 +151,54 @@ export function ScientificWorkflowEditor({ environment, implementations, request
     input: JSON.parse(item.input), parameters: JSON.parse(item.parameters),
     sourceReference: item.sourceReference, groupId: item.groupId,
   }));
+  const linkJourney = (workflow: ScientificWorkflowDocument) => {
+    if (!workflow.journeyId || !workflow.projectId) return;
+    const journey = loadScientificJourneys().find(item => item.id === workflow.journeyId &&
+      item.projectId === workflow.projectId);
+    if (!journey) throw new TypeError("Select a saved Journey in this Project.");
+    if (!journey.stages.some(stage => stage.workflowId === workflow.id)) {
+      const linked = createScientificJourneyDocument({ ...journey,
+        stages: [...journey.stages, { id: `flow_${workflow.id}`.slice(0, 64),
+          title: workflow.title, kind: "workflow", workflowId: workflow.id,
+          instructions: "Run this saved scientific workflow and inspect its retained result." }] },
+      loadScientificWorkflowDocuments());
+      setJourneys(saveScientificJourney(linked));
+    }
+  };
+  const createJourney = () => {
+    try {
+      if (!projectId) throw new TypeError("Open a Project before creating a Journey.");
+      const journey = createScientificJourneyDocument({ schemaVersion: 1,
+        id: `journey_${crypto.randomUUID().replaceAll("-", "")}`, projectId,
+        title: journeyTitle, objective: journeyObjective,
+        stages: [{ id: "investigate", title: "Investigate", kind: "manual",
+          instructions: journeyObjective }] });
+      setJourneys(saveScientificJourney(journey)); setSelectedJourneyId(journey.id);
+      setJourneyTitle(""); setJourneyObjective(""); setError(null);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+  };
+  const addJourneyStage = () => {
+    try {
+      const journey = loadScientificJourneys().find(item => item.id === selectedJourneyId &&
+        item.projectId === projectId);
+      if (!journey) throw new TypeError("Select a saved Journey.");
+      const next = createScientificJourneyDocument({ ...journey,
+        stages: [...journey.stages, { id: `stage_${crypto.randomUUID().replaceAll("-", "").slice(0, 24)}`,
+          title: stageTitle, kind: stageKind, instructions: stageInstructions }] },
+      loadScientificWorkflowDocuments());
+      setJourneys(saveScientificJourney(next)); setStageTitle(""); setStageInstructions(""); setError(null);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+  };
   const saveDocument = () => {
     try {
       const document = createScientificWorkflowDocument({
         id: savedDocumentId ?? `workflow_${crypto.randomUUID().replaceAll("-", "")}`,
         title, savedAt: new Date().toISOString(), steps: parseSteps(),
+        projectId, journeyId: selectedJourneyId || undefined,
       });
       setDocuments(saveScientificWorkflowDocument(document));
       setSavedDocumentId(document.id);
+      linkJourney(document);
       setError(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
@@ -136,22 +206,59 @@ export function ScientificWorkflowEditor({ environment, implementations, request
     const document = documents.find(item => item.id === id);
     if (!document) return;
     setSavedDocumentId(document.id); setTitle(document.title);
+    setSelectedJourneyId(document.journeyId ?? "");
     setDrafts(document.steps.map(step => ({ id: step.id, operationId: step.operationId,
       input: JSON.stringify(step.input, null, 2), parameters: JSON.stringify(step.parameters, null, 2),
       sourceReference: step.sourceReference, groupId: step.groupId })));
+    setSelectedExperimentId("");
     setResult(null); setCheckpoint(reusableSavedRun(document.steps, savedRuns));
     setDryReport(null); setError(null);
   };
+  useEffect(() => {
+    if (!documentRequest) return;
+    loadDocument(documentRequest.workflowId);
+    detailsRef.current?.setAttribute("open", "");
+  // An explicit request serial starts navigation. The saved list is read when the editor mounts.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documentRequest?.serial]);
   const saveRun = () => {
     if (!result) return;
     try {
+      const matching = documents.find(item => item.id === savedDocumentId &&
+        item.projectId === projectId && item.journeyId === (selectedJourneyId || undefined) &&
+        JSON.stringify(item.steps) === JSON.stringify(lastRunSteps));
+      const document = matching ?? createScientificWorkflowDocument({
+        id: `workflow_${crypto.randomUUID().replaceAll("-", "")}`,
+        title, savedAt: new Date().toISOString(), steps: lastRunSteps,
+        projectId, journeyId: selectedJourneyId || undefined });
+      setDocuments(saveScientificWorkflowDocument(document)); setSavedDocumentId(document.id);
+      linkJourney(document);
+      const previousExperiment = experiments.find(item => item.id === selectedExperimentId);
+      if (previousExperiment && (previousExperiment.workflowId !== document.id ||
+          JSON.stringify(previousExperiment.steps) !== JSON.stringify(lastRunSteps)))
+        throw new TypeError("The selected experiment has a different workflow or configuration.");
+      const experiment = previousExperiment ?? createScientificExperiment({ schemaVersion: 1,
+        id: `experiment_${crypto.randomUUID().replaceAll("-", "")}`,
+        workflowId: document.id, projectId: document.projectId,
+        journeyId: document.journeyId, title: experimentTitle,
+        savedAt: new Date().toISOString(), steps: lastRunSteps }, document);
+      if (!previousExperiment) {
+        setExperiments(saveScientificExperiment(experiment)); setSelectedExperimentId(experiment.id);
+      }
       const record = createScientificWorkflowStoredRun({
         id: `run_${crypto.randomUUID().replaceAll("-", "")}`,
         title, savedAt: new Date().toISOString(), steps: lastRunSteps, run: result,
+        workflowId: document.id, experimentId: experiment.id,
+        projectId: document.projectId, journeyId: document.journeyId,
       });
       setSavedRuns(saveScientificWorkflowRun(record));
+      saveScientificRunEvidence(createScientificRunEvidence(record, experiment, {
+        validation: [{ id: "registered_contract", status: "passed",
+          detail: "Resolved inputs and outputs match registered schemas; independent mathematical validation is not implied." }],
+        conclusions: conclusion.trim() ? [conclusion.trim()] : [],
+      }));
       onSavedRun?.(record);
-      setSavedRunMessage(`Saved ${record.steps.length} result${record.steps.length === 1 ? "" : "s"}.`);
+      setSavedRunMessage(`Saved ${record.steps.length} result${record.steps.length === 1 ? "" : "s"}. Experiment, run, and evidence retained.`);
       setError(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
@@ -182,6 +289,9 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   const run = (mode: ScientificWorkflowExecutionMode = "all", dryRun = false) => {
     try {
       const steps = parseSteps();
+      if (selectedExperimentId && !experiments.some(item => item.id === selectedExperimentId &&
+        item.workflowId === savedDocumentId && JSON.stringify(item.steps) === JSON.stringify(steps)))
+        setSelectedExperimentId("");
       const selectedId = mode === "selected" || mode === "downstream" ?
         selectedNodeId || drafts[0]?.id : undefined;
       const options = { mode, selectedId, skipUnchanged,
@@ -243,10 +353,47 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   }
   const comparisonLeft = savedRuns.find(item => item.id === leftRunId);
   const comparisonRight = savedRuns.find(item => item.id === rightRunId);
+  const activeJourney = journeys.find(item => item.id === selectedJourneyId && item.projectId === projectId);
+  if (!nodes.length) return null;
   return <details ref={detailsRef} data-testid="scientific-workflow-editor" style={{ border: "1px solid #aac9f5",
     borderRadius: 10, padding: 10, background: "white" }}>
     <summary>Workflow editor</summary>
     <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+      <div className="scientific-workflow-document">
+        <strong>Research context</strong>
+        <small>{projectId ? `Project ${projectId}` : "Standalone workflow"}</small>
+        {projectId && <><label>Journey <select aria-label="Workflow Journey"
+          value={selectedJourneyId} onChange={event => setSelectedJourneyId(event.target.value)}>
+          <option value="">No Journey</option>
+          {journeys.filter(item => item.projectId === projectId).map(item =>
+            <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select></label>
+        {activeJourney && <details><summary>{activeJourney.title} · research stages</summary>
+          <p>{activeJourney.objective}</p>
+          <ol>{activeJourney.stages.map(stage => <li key={stage.id}>
+            <strong>{stage.title}</strong> · {stage.kind === "workflow" ? "executable workflow" :
+              stage.kind === "approval" ? "user approval" : "interactive research"}
+            {stage.workflowId && <small> · {stage.workflowId}</small>}
+          </li>)}</ol>
+          <label>Stage type <select aria-label="Journey stage type" value={stageKind}
+            onChange={event => setStageKind(event.target.value as "manual" | "approval")}>
+            <option value="manual">Interactive research</option><option value="approval">User approval</option>
+          </select></label>
+          <label>Stage title <input aria-label="Journey stage title" value={stageTitle}
+            onChange={event => setStageTitle(event.target.value)} /></label>
+          <label>Instructions <input aria-label="Journey stage instructions" value={stageInstructions}
+            onChange={event => setStageInstructions(event.target.value)} /></label>
+          <button type="button" onClick={addJourneyStage}>Add guided stage</button>
+        </details>}
+        <details><summary>Create guided Journey</summary>
+          <label>Journey title <input aria-label="Journey title" value={journeyTitle}
+            onChange={event => setJourneyTitle(event.target.value)} /></label>
+          <label>Research objective <input aria-label="Research objective" value={journeyObjective}
+            onChange={event => setJourneyObjective(event.target.value)} /></label>
+          <button type="button" onClick={createJourney}>Create Journey</button>
+        </details></>}
+        <small>A Journey may include manual research and approvals. This editor runs only its explicit operation graph.</small>
+      </div>
       <small>Add verified operations and connect output ports to other nodes. Reference a result with
         {" "}<code>{'{"$from":"step1","path":"field"}'}</code> in an input port.
         Branches and joins run in dependency order; cycles and contracts are checked.</small>
@@ -257,20 +404,25 @@ export function ScientificWorkflowEditor({ environment, implementations, request
         <button type="button" disabled={!drafts.length} onClick={() => {
           try {
             const fork = createScientificWorkflowDocument({ id: `workflow_${crypto.randomUUID().replaceAll("-", "")}`,
-              title: `${title.slice(0, 93)} fork`, savedAt: new Date().toISOString(), steps: parseSteps() });
+              title: `${title.slice(0, 93)} fork`, savedAt: new Date().toISOString(), steps: parseSteps(),
+              projectId, journeyId: selectedJourneyId || undefined });
             setDocuments(saveScientificWorkflowDocument(fork)); setSavedDocumentId(fork.id);
-            setTitle(fork.title); setError(null);
+            setSelectedExperimentId(""); linkJourney(fork); setTitle(fork.title); setError(null);
           } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
         }}>Fork workflow</button>
         <button type="button" onClick={() => { setDrafts([]); setSavedDocumentId(null);
-          setTitle("Untitled workflow"); setResult(null); setCheckpoint(null); setDryReport(null); }}>New workflow</button>
+          setSelectedExperimentId(""); setTitle("Untitled workflow"); setResult(null);
+          setCheckpoint(null); setDryReport(null); }}>New workflow</button>
         {documents.length > 0 && <><select aria-label="Saved workflows" value={savedDocumentId ?? ""}
           onChange={event => loadDocument(event.target.value)}>
           <option value="">Load saved workflow…</option>
           {documents.map(document => <option key={document.id} value={document.id}>{document.title}</option>)}
         </select><button type="button" disabled={!savedDocumentId} onClick={() => {
           if (!savedDocumentId) return;
-          setDocuments(deleteScientificWorkflowDocument(savedDocumentId)); setSavedDocumentId(null);
+          try {
+            setDocuments(deleteScientificWorkflowDocument(savedDocumentId)); setSavedDocumentId(null);
+            setError(null);
+          } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
         }}>Delete saved workflow</button></>}
       </div>
       <div><select aria-label="Workflow operation" value={selected}
@@ -278,6 +430,42 @@ export function ScientificWorkflowEditor({ environment, implementations, request
         {nodes.map(node => <option key={node.operationId} value={node.operationId}>
           {node.title}</option>)}
       </select> <button type="button" onClick={addStep}>Add step</button></div>
+      <div className="scientific-workflow-document">
+        <strong>Reusable subflows</strong>
+        <label>Group <select aria-label="Subflow group to save" value={subflowGroup}
+          onChange={event => setSubflowGroup(event.target.value)}>
+          <option value="">Choose a group…</option>
+          {[...guidedGroups.keys()].filter(group => group !== "Steps").map(group =>
+            <option key={group} value={group}>{group}</option>)}
+        </select></label>
+        <button type="button" disabled={!subflowGroup} onClick={() => {
+          try {
+            const steps = parseSteps().filter(step => step.groupId === subflowGroup);
+            const saved = saveScientificSubflow({ schemaVersion: 1,
+              id: `subflow_${crypto.randomUUID().replaceAll("-", "")}`,
+              title: subflowGroup, steps });
+            setSubflows(saved); setSelectedSubflowId(saved[0].id); setError(null);
+          } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+        }}>Save group as subflow</button>
+        <label>Saved subflow <select aria-label="Saved subflow" value={selectedSubflowId}
+          onChange={event => setSelectedSubflowId(event.target.value)}>
+          <option value="">Choose a subflow…</option>
+          {subflows.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select></label>
+        <button type="button" disabled={!selectedSubflowId} onClick={() => {
+          try {
+            const subflow = subflows.find(item => item.id === selectedSubflowId);
+            if (!subflow) return;
+            const prefix = `instance${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`;
+            const inserted = instantiateScientificSubflow(subflow, prefix, drafts.map(item => item.id));
+            setDrafts(current => [...current, ...inserted.map(step => ({
+              id: step.id, operationId: step.operationId,
+              input: JSON.stringify(step.input, null, 2), parameters: JSON.stringify(step.parameters, null, 2),
+              sourceReference: step.sourceReference, groupId: step.groupId }))]);
+            setResult(null); setCheckpoint(null); setDryReport(null); setError(null);
+          } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+        }}>Insert subflow</button>
+      </div>
       {drafts.length > 0 && <div className="scientific-workflow-view-switch">
         <button type="button" aria-pressed={presentation === "guided"}
           onClick={() => setPresentation("guided")}>Guided view</button>
@@ -359,7 +547,10 @@ export function ScientificWorkflowEditor({ environment, implementations, request
             ...item, input: JSON.stringify(objectInputFor(item.operationId), null, 2),
             sourceReference: currentObject?.sourceReference,
           } : item))}>Use current object</button>}
-        {draft.sourceReference && <small>Captured source: {draft.sourceReference}</small>}
+        {draft.sourceReference && <><small>Captured source: {draft.sourceReference}</small>
+          <button type="button" onClick={() => setDrafts(current => current.map((item, at) =>
+            at === index ? { ...item, sourceReference: undefined } : item))}>
+            Clear captured source</button></>}
         <label>Step ID <input aria-label={`Step ${index + 1} ID`} value={draft.id}
           onChange={event => update(index, "id", event.target.value)} /></label>
         <label>Subflow group <input aria-label={`Step ${index + 1} subflow group`}
@@ -420,6 +611,19 @@ export function ScientificWorkflowEditor({ environment, implementations, request
           <pre style={{ overflow: "auto", maxHeight: 220 }}>
             {JSON.stringify(step.output, null, 2).slice(0, 12000)}</pre>
         </details>)}
+        <label>Experiment <select aria-label="Workflow experiment" value={selectedExperimentId}
+          onChange={event => setSelectedExperimentId(event.target.value)}>
+          <option value="">New experiment</option>
+          {experiments.filter(item => item.workflowId === savedDocumentId &&
+            JSON.stringify(item.steps) === JSON.stringify(lastRunSteps)).map(item =>
+            <option key={item.id} value={item.id}>{item.title} · {item.savedAt}</option>)}
+        </select></label>
+        <label>Experiment name <input aria-label="Experiment name" value={experimentTitle}
+          onChange={event => setExperimentTitle(event.target.value)} maxLength={160}
+          disabled={Boolean(selectedExperimentId)} /></label>
+        <label>Scientific conclusion <textarea aria-label="Scientific conclusion" value={conclusion}
+          onChange={event => setConclusion(event.target.value)} rows={2}
+          placeholder="Optional interpretation; independent validation is recorded separately." /></label>
         <button type="button" disabled={result.steps.length !== lastRunSteps.length}
           onClick={saveRun}>Save run and results</button>
         {result.steps.length !== lastRunSteps.length && <small>Run the full workflow to save a comparable run.</small>}

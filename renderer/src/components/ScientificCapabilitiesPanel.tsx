@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createScientificCapabilityCoverage, createScientificCapabilityInventory,
   MATH3D_PLATFORM_DISCOVERY,
   SCIENTIFIC_CAPABILITY_REGISTRY, SCIENTIFIC_INVENTORY_EVIDENCE, SCIENTIFIC_MODULES,
@@ -7,7 +7,7 @@ import { createScientificCapabilityCoverage, createScientificCapabilityInventory
   type ScientificCapability, type ScientificEnvironment, type ScientificInventoryCurrentObject,
   type ScientificModule, type ScientificResult,
   type ScientificOperationDescriptor } from "@math3d/core";
-import { loadScientificWorkflowRuns } from "../scientificWorkflowStorage";
+import { loadScientificRunEvidence, loadScientificWorkflowRuns } from "../scientificWorkflowStorage";
 import { MODULE_WORKSPACE_ENTRY, MODULE_WORKSPACE_FEATURES,
   type ModuleWorkspaceFeature } from "./moduleWorkspaceFeatures";
 import { ParametricCurvaturePanel } from "./ParametricCurvaturePanel";
@@ -71,12 +71,15 @@ function CapabilityRow({ capability, mode }: { capability: ScientificCapability;
 
 export function ScientificCapabilitiesPanel({ initialModule, environment, implementations,
   currentObject = null, scientificResults = [], onOpenOperation,
-  onOpenWorkspace, onClose }: {
+  onOpenWorkspace, onClose, projectId, catenoidJourney = false, workflowDocumentRequest }: {
   initialModule: ScientificModule;
   environment: ScientificEnvironment;
   implementations: readonly string[];
   currentObject?: ScientificInventoryCurrentObject | null;
   scientificResults?: readonly ScientificResult[];
+  projectId?: string;
+  catenoidJourney?: boolean;
+  workflowDocumentRequest?: { workflowId: string; module: ScientificModule; serial: number } | null;
   onOpenOperation: (id: string) => void;
   onOpenWorkspace: (module: ScientificModule, group: ModuleWorkspaceFeature["group"] | "All") => void;
   onClose: () => void;
@@ -89,10 +92,16 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   const [inspectorFocused, setInspectorFocused] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("overview");
   const [savedRuns, setSavedRuns] = useState(loadScientificWorkflowRuns);
+  const savedEvidence = loadScientificRunEvidence();
   const [selectedOperationId, setSelectedOperationId] = useState<string | null>(null);
   const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | null>(null);
   const [selectedFeatureId, setSelectedFeatureId] = useState<string | null>(null);
   const [workflowRequest, setWorkflowRequest] = useState<{ operationId: string; serial: number } | null>(null);
+  useEffect(() => {
+    if (!workflowDocumentRequest) return;
+    setModule(workflowDocumentRequest.module);
+    setSection("operations"); setInspectorTab("workflow"); setInspectorFocused(true);
+  }, [workflowDocumentRequest?.serial]);
   const [query, setQuery] = useState("");
   const [featureGroup, setFeatureGroup] = useState<ModuleWorkspaceFeature["group"] | "All">("All");
   const groups = scientificCapabilityGroups(module, environment, implementations);
@@ -365,6 +374,8 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
             {savedRuns.flatMap(run => run.steps.filter(step => step.operationId === selectedOperation.id)
               .map(step => ({ run, step }))).map(({ run, step }) =>
                 <details key={step.result.executionId}><summary>{run.title} · {run.savedAt}</summary>
+                  <p>Workflow: {run.workflowId ?? "legacy standalone"} · Experiment: {run.experimentId ?? "not recorded"}</p>
+                  {run.projectId && <p>Project: {run.projectId}{run.journeyId ? ` · Journey: ${run.journeyId}` : ""}</p>}
                   <p>Source: {step.result.sourceReference} (workflow input)</p>
                   {inventory.results.some(result => result.executionId === step.result.executionId) &&
                     <p>Linked to current object: {inventory.currentObject?.sourceReference}</p>}
@@ -372,6 +383,14 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
                     `${metric.id} = ${metric.value}${metric.units ? ` ${metric.units}` : ""}`)
                     .join(", ") || "none registered for this output"}</p>
                   <p>Retained output: {step.result.artifacts[0]?.reference}</p>
+                  {(() => {
+                    const evidence = savedEvidence.find(item => item.runId === run.id);
+                    return evidence ? <><p>Checks: {evidence.validation.map(check =>
+                      `${check.id} ${check.status}`).join(", ") || "none recorded"}</p>
+                      {evidence.conclusions.map((text, index) =>
+                        <p key={index}>Conclusion: {text}</p>)}</> :
+                      <p>Run evidence: no separate record.</p>;
+                  })()}
                   <pre>{JSON.stringify(step.output, null, 2).slice(0, 12000)}</pre>
                 </details>)}
             {savedRuns.every(run => run.steps.every(step => step.operationId !== selectedOperation.id)) &&
@@ -401,6 +420,8 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           <div className="scientific-capabilities-workflow" hidden={inspectorTab !== "compute" && inspectorTab !== "workflow"}>
             <ScientificWorkflowEditor environment={environment} implementations={implementations}
               currentObject={currentObject}
+              projectId={projectId} catenoidJourney={catenoidJourney}
+              documentRequest={workflowDocumentRequest}
               request={workflowRequest} onSavedRun={() => setSavedRuns(loadScientificWorkflowRuns())} />
           </div>
         </> : <p>Select an operation to inspect its contract.</p>}

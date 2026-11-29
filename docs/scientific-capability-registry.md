@@ -1,5 +1,34 @@
 # Scientific capability and platform discovery
 
+## Research hierarchy
+
+The common research records in `packages/core/src/scientificResearch.ts` distinguish a persistent
+Project identity, a guided Journey, an executable Workflow, reusable Subflow templates, an
+Experiment configuration, a recorded Run, retained result Artifacts, and Run Evidence. A Journey
+stage is explicitly `manual`, `approval`, or `workflow`. Only a workflow stage names an executable
+workflow document; opening a guided Catenoid tab never implies that a computation ran. The
+Catenoid Journey starts with four interactive stages. Users may attach a saved scientific workflow
+to a Journey and add manual or approval stages from the Capabilities workflow editor.
+
+Saved workflow documents carry optional Project and Journey IDs. An Experiment captures the exact
+workflow nodes and configuration, and multiple Runs may refer to that Experiment. A completed Run
+retains its resolved inputs, outputs, source references, metrics, and artifact references. Its
+separate Evidence record holds provenance, explicit validation checks, execution errors, and
+user conclusions. The editor currently records a passing *registered schema contract* check;
+that check does not assert independent mathematical correctness. Reusable Subflow templates
+insert namespaced operation nodes, retaining explicit dependencies in the resulting graph.
+They reject captured workspace source identities so reuse cannot silently claim an older object.
+
+The desktop Capabilities editor saves these linked records in local application storage. Older
+standalone workflow documents and runs still load. Project association is currently a checked
+Project ID reference; these scientific workflow records are not yet embedded in the portable
+`.math3d` Project document. Guided Catenoid navigation and scientific workflow execution remain
+distinct views, and there is no automatic conversion of the existing Journey actions into graph
+nodes. Project Studies lists the saved Journey stages and opens linked executable workflows in
+Capabilities; the guided Catenoid tabs are explicitly labeled Journey. Partial run checkpoints
+remain in the open editor only. Local storage has bounded record counts; a save fails rather than
+silently evicting a Journey, workflow, experiment, run, or evidence record with research links.
+
 Math3D now separates five scientific concepts:
 
 | Concept | Contract | Meaning |
