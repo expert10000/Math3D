@@ -223,6 +223,7 @@ foreach ($requiredPath in @($vcpkgInclude, $eigenInclude, $vcpkgLib, $vcpkgBin))
     throw "Required vcpkg path missing: $requiredPath"
   }
 }
+$env:MATH3D_NATIVE_DLL_DIRS = $vcpkgBin
 
 Write-Step "building CGAL triangulated-surface shortest-path helper"
 $toolchain = Join-Path $VcpkgRoot "scripts\buildsystems\vcpkg.cmake"

@@ -140,6 +140,17 @@ def main() -> int:
             "--collect-data",
             "pygalmesh",
         ])
+        if sys.platform.startswith("win"):
+            native_dirs = [path for path in os.environ.get("MATH3D_NATIVE_DLL_DIRS", "").split(os.pathsep) if path]
+            for dll_name in ("gmp-10.dll", "mpfr-6.dll"):
+                dll_path = next((os.path.join(path, dll_name) for path in native_dirs
+                                 if os.path.isfile(os.path.join(path, dll_name))), None)
+                if dll_path is None:
+                    if truthy_env("MATH3D_REQUIRE_PYGALMESH"):
+                        print(f"[freeze] required pygalmesh runtime DLL missing: {dll_name}", file=sys.stderr)
+                        return 6
+                    continue
+                cmd.extend(["--add-binary", f"{dll_path}{os.pathsep}."])
     else:
         message = "[freeze] pygalmesh not installed; mesh.generate will be unavailable in this build."
         if truthy_env("MATH3D_REQUIRE_PYGALMESH"):
