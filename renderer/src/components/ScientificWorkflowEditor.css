@@ -4,11 +4,14 @@
 .scientific-workflow-document select { max-width: 100%; }
 .scientific-workflow-graph { display: grid; gap: 5px; padding: 10px; border: 1px solid #c4d5ea;
   border-radius: 9px; background: #f3f8ff; }
-.scientific-workflow-node { display: grid; gap: 3px; border: 1px solid #91b7e6;
+.scientific-workflow-canvas-scroll { max-width: 100%; overflow: auto; }
+.scientific-workflow-canvas { position: relative; min-width: 240px; }
+.scientific-workflow-edges { position: absolute; inset: 0; pointer-events: none; }
+.scientific-workflow-node { position: absolute; box-sizing: border-box;
+  width: 210px; height: 164px; overflow: auto;
+  display: grid; align-content: start; gap: 3px; border: 1px solid #91b7e6;
   border-left: 4px solid #3273c5; border-radius: 8px; padding: 9px; background: white; }
 .scientific-workflow-node small { color: #617991; overflow-wrap: anywhere; }
-.scientific-workflow-arrow { width: 2px; height: 18px; margin: 0 auto; color: #3273c5;
-  font-size: 23px; font-weight: 700; line-height: 16px; }
 .scientific-workflow-ports { display: grid; gap: 5px; margin-top: 5px; }
 .scientific-workflow-ports label { display: grid; gap: 2px; font-size: 12px; }
 .scientific-workflow-ports select { max-width: 100%; }

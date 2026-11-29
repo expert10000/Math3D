@@ -2,7 +2,8 @@ import { MATH3D_PLATFORM_DISCOVERY, validateDiscoveryJsonValue,
   type ScientificOperationDescriptor } from "./platformDiscovery";
 import { inspectScientificResult } from "./scientificOperationProducts";
 import type { ScientificResult } from "./scientificCapabilityRegistry";
-import type { ScientificWorkflowRun, ScientificWorkflowStep } from "./scientificWorkflow";
+import { planScientificWorkflowGraph, resolveScientificWorkflowValue,
+  type ScientificWorkflowRun, type ScientificWorkflowStep } from "./scientificWorkflow";
 
 export type ScientificWorkflowDocument = Readonly<{
   schemaVersion: 1;
@@ -13,7 +14,7 @@ export type ScientificWorkflowDocument = Readonly<{
 }>;
 
 export type ScientificWorkflowStoredRun = Readonly<{
-  schemaVersion: 1;
+  schemaVersion: 2;
   id: string;
   title: string;
   savedAt: string;
@@ -22,6 +23,9 @@ export type ScientificWorkflowStoredRun = Readonly<{
     operationId: string;
     input: unknown;
     parameters: unknown;
+    resolvedInput: unknown;
+    resolvedParameters: unknown;
+    sourceReference?: string;
     output: unknown;
     result: ScientificResult;
   }>[];
@@ -47,10 +51,15 @@ export function createScientificWorkflowDocument(args: {
     throw new TypeError("Workflow document needs a title and 1 to 32 unique steps.");
   for (const step of args.steps) {
     if (!safeId(step.id)) throw new TypeError(`Invalid workflow step ID: ${step.id}`);
+    if (step.sourceReference !== undefined &&
+        (typeof step.sourceReference !== "string" || !step.sourceReference ||
+          step.sourceReference.length > 300))
+      throw new TypeError(`Invalid source reference for ${step.id}.`);
     operationFor(step.operationId);
     if (JSON.stringify({ input: step.input, parameters: step.parameters }).length > 500_000)
       throw new RangeError("Workflow step is too large to save.");
   }
+  planScientificWorkflowGraph(args.steps);
   return { schemaVersion: 1, id: args.id, title, savedAt: args.savedAt,
     steps: JSON.parse(JSON.stringify(args.steps)) as ScientificWorkflowStep[] };
 }
@@ -62,10 +71,19 @@ export function createScientificWorkflowStoredRun(args: {
 }): ScientificWorkflowStoredRun {
   const document = createScientificWorkflowDocument(args);
   if (args.run.steps.length !== document.steps.length) throw new TypeError("Incomplete workflow run.");
-  const steps = document.steps.map((step, at) => {
-    const completed = args.run.steps[at];
+  const completedById = new Map(args.run.steps.map(step => [step.id, step]));
+  if (completedById.size !== document.steps.length) throw new TypeError("Duplicate workflow result.");
+  const outputs = new Map(args.run.steps.map(step => [step.id, step.output]));
+  const steps = document.steps.map(step => {
+    const completed = completedById.get(step.id);
     const descriptor = operationFor(step.operationId);
-    if (completed.id !== step.id || completed.operationId !== step.operationId ||
+    const expectedInput = resolveScientificWorkflowValue(step.input, outputs);
+    const expectedParameters = resolveScientificWorkflowValue(step.parameters, outputs);
+    if (!completed || completed.operationId !== step.operationId ||
+        JSON.stringify(completed.resolvedInput) !== JSON.stringify(expectedInput) ||
+        JSON.stringify(completed.resolvedParameters) !== JSON.stringify(expectedParameters) ||
+        !validateDiscoveryJsonValue(descriptor.inputSchema, completed.resolvedInput) ||
+        !validateDiscoveryJsonValue(descriptor.parameterSchema, completed.resolvedParameters) ||
         !validateDiscoveryJsonValue(descriptor.outputSchema, completed.output))
       throw new TypeError(`Output does not match ${step.operationId}.`);
     const output = completed.output as Record<string, unknown>;
@@ -87,9 +105,11 @@ export function createScientificWorkflowStoredRun(args: {
     };
     if (!inspectScientificResult(result)) throw new TypeError(`Invalid scientific result: ${step.id}`);
     return { id: step.id, operationId: step.operationId, input: step.input,
-      parameters: step.parameters, output: completed.output, result };
+      parameters: step.parameters, resolvedInput: completed.resolvedInput,
+      resolvedParameters: completed.resolvedParameters, sourceReference: step.sourceReference,
+      output: completed.output, result };
   });
-  const stored = { schemaVersion: 1 as const, id: args.id, title: document.title,
+  const stored = { schemaVersion: 2 as const, id: args.id, title: document.title,
     savedAt: args.savedAt, steps };
   if (JSON.stringify(stored).length > 1_000_000)
     throw new RangeError("Workflow result is too large to save; reduce the output size.");

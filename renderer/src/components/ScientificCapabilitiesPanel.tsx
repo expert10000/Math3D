@@ -100,7 +100,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     host: { environment, implementations },
     workspaceFeatures: groups.workspaceFeatures.map(feature => ({
       id: feature.id, title: feature.title, description: feature.detail, group: feature.group,
-    })), currentObject, results: scientificResults });
+    })), currentObject, results: scientificResults, workflowRuns: savedRuns });
   const coverageRows = createScientificCapabilityCoverage({
     workspaceFeatures: MODULE_WORKSPACE_FEATURES,
     host: { environment, implementations }, apiBindings: SCIENTIFIC_OPERATION_BINDINGS,
@@ -366,6 +366,8 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
               .map(step => ({ run, step }))).map(({ run, step }) =>
                 <details key={step.result.executionId}><summary>{run.title} · {run.savedAt}</summary>
                   <p>Source: {step.result.sourceReference} (workflow input)</p>
+                  {inventory.results.some(result => result.executionId === step.result.executionId) &&
+                    <p>Linked to current object: {inventory.currentObject?.sourceReference}</p>}
                   <p>Metrics: {step.result.metrics.map(metric =>
                     `${metric.id} = ${metric.value}${metric.units ? ` ${metric.units}` : ""}`)
                     .join(", ") || "none registered for this output"}</p>
@@ -398,6 +400,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           </div>}
           <div className="scientific-capabilities-workflow" hidden={inspectorTab !== "compute" && inspectorTab !== "workflow"}>
             <ScientificWorkflowEditor environment={environment} implementations={implementations}
+              currentObject={currentObject}
               request={workflowRequest} onSavedRun={() => setSavedRuns(loadScientificWorkflowRuns())} />
           </div>
         </> : <p>Select an operation to inspect its contract.</p>}

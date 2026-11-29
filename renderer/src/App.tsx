@@ -427,6 +427,8 @@ import { parametricSurfaceCurvatureOperation } from "./surfaceAnalysis/parametri
 import { resolveScientificOperationAvailability } from "@math3d/core";
 import type { ScientificModule } from "@math3d/core";
 import { ScientificCapabilitiesPanel } from "./components/ScientificCapabilitiesPanel";
+import { currentMeshWorkflowObject, currentSurfaceWorkflowObject } from
+  "./scientificWorkspaceObjectAdapters";
 import { moduleScientificOperationBindings } from "@math3d/core";
 import { adaptSurfaceCurvatureScientificResult } from "./surfaceAnalysis/surfaceScientificResult";
 import {
@@ -78433,6 +78435,12 @@ case "mobius":
     mode === "surfaces" ? datasetKind === "volume" ? "volume" :
       surfaceViewerKind === "mesh" ? "mesh" : surfaceViewerKind === "complex" ? "complex" : "surface" :
     "surface";
+  const activeCapabilityObject = useMemo(() => activeCapabilityModule === "surface"
+    ? currentSurfaceWorkflowObject(activeCanonicalSurfaceDefinition)
+    : activeCapabilityModule === "mesh" && surfaceMeshData
+      ? currentMeshWorkflowObject(surfaceMeshData, activeMeshAnalysisIdentity, surfaceMeshLabel)
+      : null, [activeCapabilityModule, activeCanonicalSurfaceDefinition,
+        surfaceMeshData, activeMeshAnalysisIdentity, surfaceMeshLabel]);
   const activeDisplayLabel = displayModeEntries.find((entry) => entry.id === displayMode)?.label ?? "Workspace";
   const headerSurfacesFamilyLabel =
     datasetKind === "volume"
@@ -82631,12 +82639,7 @@ case "mobius":
               {scientificCapabilitiesOpen && <ScientificCapabilitiesPanel key={activeCapabilityModule}
                 initialModule={activeCapabilityModule}
                 environment={window.appRuntime ? "desktop" : "browser"}
-                currentObject={activeCapabilityModule === "surface" ? {
-                  module: "surface", label: activeCanonicalSurfaceDefinition.source.familyId,
-                  sourceReference: `surface:${activeCanonicalSurfaceDefinition.identity.surfaceId}@${
-                    activeCanonicalSurfaceDefinition.identity.surfaceRevision}:${
-                    activeCanonicalSurfaceDefinition.fingerprint}`,
-                } : null}
+                currentObject={activeCapabilityObject}
                 scientificResults={activeCapabilityModule === "surface" && activeSurfaceScientificResult
                   ? [activeSurfaceScientificResult] : []}
                 implementations={[surfaceCurvatureOperation.definition.implementationId,

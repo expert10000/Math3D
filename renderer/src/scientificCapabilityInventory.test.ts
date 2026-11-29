@@ -25,8 +25,8 @@ describe("scientific capability inventory", () => {
     expect(surface.byCategory).toMatchObject({ Create: 6, Edit: 1, View: 1, Analyze: 11, Export: 1 });
     expect(surface.registeredOperations).toBeGreaterThan(0);
     expect(surface.availableHere).toBe(2);
-    expect(surface.workflowReady).toBe(5);
-    expect(surface.validated).toBe(1);
+    expect(surface.workflowReady).toBe(6);
+    expect(surface.validated).toBe(6);
     expect(surface.apiReady).toBeGreaterThan(0);
     expect(surface.registeredKinds).toMatchObject({ constructors: 1, commands: 1,
       visualizations: 1, validators: 1, exporters: 1 });
@@ -59,13 +59,14 @@ describe("scientific capability inventory", () => {
   });
 
   it("derives maturity from real contracts and recorded evidence", () => {
-    expect(scientificOperationMaturity(descriptor("surface.forms.sphere"))).toBe("C3");
+    expect(scientificOperationMaturity(descriptor("surface.forms.sphere"))).toBe("C4");
     expect(scientificOperationMaturity(descriptor("surface.curvature.parametric"))).toBe("C4");
-    expect(scientificOperationMaturity(descriptor("surface.curvature.compute"))).toBe("C3");
+    expect(scientificOperationMaturity(descriptor("surface.curvature.compute"))).toBe("C4");
     expect(scientificOperationMaturity(descriptor("surface.implicit.mesh"))).toBe("C0");
     expect(SCIENTIFIC_INVENTORY_EVIDENCE.every(record => existsSync(record.reference))).toBe(true);
     const surface = descriptor("surface.curvature.compute");
-    const base = SCIENTIFIC_INVENTORY_EVIDENCE.filter(record => record.operationId === surface.id);
+    const base = SCIENTIFIC_INVENTORY_EVIDENCE.filter(record => record.operationId === surface.id &&
+      !["reference-test", "tolerance-report", "benchmark-report"].includes(record.kind));
     const evidence = (kind: ScientificInventoryEvidence["kind"]): ScientificInventoryEvidence => ({
       id: `test:${kind}`, operationId: surface.id, kind,
       reference: "renderer/src/scientificCapabilityInventory.test.ts", status: "passed",
@@ -77,6 +78,15 @@ describe("scientific capability inventory", () => {
     expect(scientificOperationMaturity(surface, validated)).toBe("C4");
     expect(scientificOperationMaturity(surface, [...validated, evidence("versioned-execution"),
       evidence("headless-parity"), evidence("portable-evidence")])).toBe("C5");
+  });
+
+  it("records bounded C4 evidence for every complete operation and no C5 claim", () => {
+    const complete = MATH3D_PLATFORM_DISCOVERY.list("scientific-operations")
+      .filter((item): item is ScientificOperationDescriptor => item.kind === "scientific-operations" &&
+        item.schemaCompleteness === "complete");
+    expect(complete).toHaveLength(77);
+    expect(complete.every(item => scientificOperationMaturity(item) === "C4")).toBe(true);
+    expect(complete.every(item => scientificOperationMaturity(item) !== "C5")).toBe(true);
   });
 
   it("executes the retained Surface operation through a typed workflow node", async () => {

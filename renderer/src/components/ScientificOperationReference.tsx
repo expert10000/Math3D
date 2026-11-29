@@ -79,6 +79,8 @@ export function ScientificOperationReference({ descriptor, tab, runs = [] }: {
       <strong>{record.kind.replaceAll("-", " ")}</strong> · {record.status}<br />
       <code>{record.reference}</code></li>)}</ul> : <p>No execution or validation evidence is recorded.</p>}
     <p>Configured validators: {descriptor.validatorIds.join(", ") || "none"}.</p>
+    <p>Validation scope: the stated bounded input contract and recorded fixtures.
+      General mathematical domains require separate reference evidence.</p>
     <p className="scientific-capability-muted">A configured validator or passing execution test alone does not prove scientific validation. Reference, tolerance, and benchmark evidence are tracked separately.</p>
   </div>;
   return <div className="scientific-capability-detail" data-testid="operation-history">
@@ -95,6 +97,8 @@ export function ScientificOperationReference({ descriptor, tab, runs = [] }: {
         <p key={step.result.executionId}>{run.savedAt} · {run.title} · {step.id}</p>)}
     {runs.every(run => run.steps.every(step => step.operationId !== descriptor.id)) &&
       <p>No saved executions for this operation.</p>}
-    <p className="scientific-capability-muted">Individual retained outputs appear in Results. Workflow runs are not automatically linked to a workspace object.</p>
+    <p className="scientific-capability-muted">Individual retained outputs appear in Results.
+      A workflow run links to the current workspace object only when its captured source identity
+      and resolved operation input match an explicit current-object adapter.</p>
   </div>;
 }

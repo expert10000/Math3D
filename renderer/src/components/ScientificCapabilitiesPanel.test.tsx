@@ -63,7 +63,7 @@ describe("module scientific capabilities", () => {
     expect(html).toContain("Overview");
     expect(html).toContain("Current object");
     expect(html).toContain("Results");
-    expect(html).toContain("C3 · Numerical method");
+    expect(html).toContain("C4 · Numerical method");
     for (const tab of ["Inputs", "Outputs", "Methods", "Theory", "API", "Workflow", "Tests", "History"])
       expect(html).toContain(`>${tab}</button>`);
     expect((html.match(/<option/g) ?? []).length).toBeGreaterThanOrEqual(SCIENTIFIC_MODULES.length);

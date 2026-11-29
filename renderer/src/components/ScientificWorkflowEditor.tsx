@@ -1,14 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createScientificWorkflowDocument, createScientificWorkflowStoredRun,
   generatableScientificWorkflowNodes, MATH3D_PLATFORM_DISCOVERY, scientificParameterFields,
-  type ScientificEnvironment, type ScientificWorkflowStoredRun,
+  planScientificWorkflowGraph, validateDiscoveryJsonValue,
+  type ScientificEnvironment, type ScientificInventoryCurrentObject,
+  type ScientificWorkflowStoredRun,
   type ScientificWorkflowRun, type ScientificWorkflowStep,
   type DiscoveryJsonSchema, type ScientificOperationDescriptor } from "@math3d/core";
 import { deleteScientificWorkflowDocument, loadScientificWorkflowDocuments,
   saveScientificWorkflowDocument, saveScientificWorkflowRun } from "../scientificWorkflowStorage";
 import "./ScientificWorkflowEditor.css";
 
-type Draft = { id: string; operationId: string; input: string; parameters: string };
+type Draft = { id: string; operationId: string; input: string; parameters: string;
+  sourceReference?: string };
 
 function scaffold(schema: DiscoveryJsonSchema): unknown {
   if (schema.example !== undefined) return schema.example;
@@ -30,10 +33,12 @@ function parsedObject(source: string): Record<string, unknown> {
   } catch { return {}; }
 }
 
-export function ScientificWorkflowEditor({ environment, implementations, request, onSavedRun }: {
+export function ScientificWorkflowEditor({ environment, implementations, request, onSavedRun,
+  currentObject }: {
   environment: ScientificEnvironment; implementations: readonly string[];
   request?: { operationId: string; serial: number } | null;
   onSavedRun?: (run: ScientificWorkflowStoredRun) => void;
+  currentObject?: ScientificInventoryCurrentObject | null;
 }) {
   const nodes = generatableScientificWorkflowNodes({ environment, implementations });
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -49,15 +54,28 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   const workerRef = useRef<Worker | null>(null);
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
   useEffect(() => () => workerRef.current?.terminate(), []);
+  const objectInputFor = (operationId: string): unknown | null => {
+    const descriptor = MATH3D_PLATFORM_DISCOVERY.get("scientific-operations", operationId) as
+      ScientificOperationDescriptor | null;
+    const input = currentObject?.operationInputs?.[operationId];
+    return descriptor?.kind === "scientific-operations" &&
+      descriptor.module === currentObject?.module && input !== undefined &&
+      validateDiscoveryJsonValue(descriptor.inputSchema, input) ? input : null;
+  };
+  const draftFor = (operationId: string, id: string): Draft => {
+    const node = nodes.find(item => item.operationId === operationId)!;
+    const objectInput = objectInputFor(operationId);
+    return { id, operationId, input: JSON.stringify(objectInput ?? scaffold(node.inputSchema), null, 2),
+      parameters: JSON.stringify(scaffold(node.parameterSchema), null, 2),
+      sourceReference: objectInput === null ? undefined : currentObject?.sourceReference };
+  };
   useEffect(() => {
     if (!request) return;
     const node = nodes.find(item => item.operationId === request.operationId);
     if (!node) return;
     setSelected(node.operationId);
-    setDrafts(current => [...current, { id: `step${Math.max(0, ...current.map(item =>
-      Number(item.id.replace(/^step/, "")) || 0)) + 1}`, operationId: node.operationId,
-      input: JSON.stringify(scaffold(node.inputSchema), null, 2),
-      parameters: JSON.stringify(scaffold(node.parameterSchema), null, 2) }]);
+    setDrafts(current => [...current, draftFor(node.operationId,
+      `step${Math.max(0, ...current.map(item => Number(item.id.replace(/^step/, "")) || 0)) + 1}`)]);
     detailsRef.current?.setAttribute("open", "");
   // The serial changes only for an explicit click. The parent keeps the same node list otherwise.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -68,9 +86,7 @@ export function ScientificWorkflowEditor({ environment, implementations, request
     const node = nodes.find(item => item.operationId === selected);
     if (!node) return;
     const suffix = drafts.length ? Math.max(...drafts.map(item => Number(item.id.replace(/^step/, "")) || 0)) + 1 : 1;
-    setDrafts(current => [...current, { id: `step${suffix}`, operationId: node.operationId,
-      input: JSON.stringify(scaffold(node.inputSchema), null, 2),
-      parameters: JSON.stringify(scaffold(node.parameterSchema), null, 2) }]);
+    setDrafts(current => [...current, draftFor(node.operationId, `step${suffix}`)]);
     setResult(null);
   };
   const update = (index: number, key: "id" | "input" | "parameters", value: string) =>
@@ -78,6 +94,7 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   const parseSteps = (): ScientificWorkflowStep[] => drafts.map(item => ({
     id: item.id, operationId: item.operationId,
     input: JSON.parse(item.input), parameters: JSON.parse(item.parameters),
+    sourceReference: item.sourceReference,
   }));
   const saveDocument = () => {
     try {
@@ -95,7 +112,8 @@ export function ScientificWorkflowEditor({ environment, implementations, request
     if (!document) return;
     setSavedDocumentId(document.id); setTitle(document.title);
     setDrafts(document.steps.map(step => ({ id: step.id, operationId: step.operationId,
-      input: JSON.stringify(step.input, null, 2), parameters: JSON.stringify(step.parameters, null, 2) })));
+      input: JSON.stringify(step.input, null, 2), parameters: JSON.stringify(step.parameters, null, 2),
+      sourceReference: step.sourceReference })));
     setResult(null); setError(null);
   };
   const saveRun = () => {
@@ -162,13 +180,30 @@ export function ScientificWorkflowEditor({ environment, implementations, request
       setError(cause instanceof Error ? cause.message : String(cause));
     }
   };
+  let graphPlan: ReturnType<typeof planScientificWorkflowGraph> | null = null;
+  let graphError: string | null = null;
+  if (drafts.length) {
+    try { graphPlan = planScientificWorkflowGraph(parseSteps()); }
+    catch (cause) { graphError = cause instanceof Error ? cause.message : String(cause); }
+  }
+  const graphOrder = graphPlan?.steps.map(step => step.id) ?? drafts.map(draft => draft.id);
+  const rowByLevel = new Map<number, number>();
+  const positions = new Map<string, { x: number; y: number }>();
+  for (const id of graphOrder) {
+    const level = graphPlan?.levels[id] ?? 0;
+    const row = rowByLevel.get(level) ?? 0;
+    positions.set(id, { x: 12 + level * 248, y: 12 + row * 190 });
+    rowByLevel.set(level, row + 1);
+  }
+  const graphWidth = Math.max(240, ...[...positions.values()].map(point => point.x + 224));
+  const graphHeight = Math.max(190, ...[...positions.values()].map(point => point.y + 174));
   return <details ref={detailsRef} data-testid="scientific-workflow-editor" style={{ border: "1px solid #aac9f5",
     borderRadius: 10, padding: 10, background: "white" }}>
     <summary>Workflow editor</summary>
     <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-      <small>Add verified operations in execution order. Reference an earlier result with
+      <small>Add verified operations and connect output ports to other nodes. Reference a result with
         {" "}<code>{'{"$from":"step1","path":"field"}'}</code> in an input port.
-        Connections are checked against each operation contract.</small>
+        Branches and joins run in dependency order; cycles and contracts are checked.</small>
       <div className="scientific-workflow-document">
         <label>Workflow name <input aria-label="Workflow name" value={title}
           onChange={event => setTitle(event.target.value)} maxLength={100} /></label>
@@ -190,17 +225,32 @@ export function ScientificWorkflowEditor({ environment, implementations, request
           {node.title}</option>)}
       </select> <button type="button" onClick={addStep}>Add step</button></div>
       {drafts.length > 0 && <div className="scientific-workflow-graph" aria-label="Workflow graph">
+        {graphError && <small role="alert">Graph: {graphError}</small>}
+        <div className="scientific-workflow-canvas-scroll">
+        <div className="scientific-workflow-canvas" style={{ width: graphWidth, height: graphHeight }}
+          aria-label="Branching workflow graph">
+        <svg className="scientific-workflow-edges" width={graphWidth} height={graphHeight}
+          aria-hidden="true">
+          {graphPlan?.edges.map((edge, at) => {
+            const from = positions.get(edge.from), to = positions.get(edge.to);
+            if (!from || !to) return null;
+            const x1 = from.x + 210, y1 = from.y + 70, x2 = to.x, y2 = to.y + 70;
+            return <path key={`${edge.from}-${edge.to}-${at}`}
+              d={`M ${x1} ${y1} C ${x1 + 20} ${y1}, ${x2 - 20} ${y2}, ${x2} ${y2}`}
+              fill="none" stroke="#3273c5" strokeWidth="2" />;
+          })}
+        </svg>
         {drafts.map((draft, index) => {
           const node = nodes.find(item => item.operationId === draft.operationId);
           const input = parsedObject(draft.input);
+          const point = positions.get(draft.id) ?? { x: 12, y: 12 + index * 190 };
           return <React.Fragment key={`graph-${draft.id}-${index}`}>
-            {index > 0 && <div className="scientific-workflow-arrow" aria-hidden="true">↓</div>}
-            <section className="scientific-workflow-node">
-              <small>STEP {index + 1}</small><strong>{draft.id} · {node?.title ?? draft.operationId}</strong>
+            <section className="scientific-workflow-node" style={{ left: point.x, top: point.y }}>
+              <small>NODE {index + 1}</small><strong>{draft.id} · {node?.title ?? draft.operationId}</strong>
               <small>{draft.operationId}</small>
-              {node?.inputSchema.properties && index > 0 && <div className="scientific-workflow-ports">
+              {node?.inputSchema.properties && drafts.length > 1 && <div className="scientific-workflow-ports">
                 {Object.entries(node.inputSchema.properties).map(([name, target]) => {
-                  const options = drafts.slice(0, index).flatMap(previous => {
+                  const options = drafts.filter((_, at) => at !== index).flatMap(previous => {
                     const source = nodes.find(item => item.operationId === previous.operationId);
                     return Object.entries(source?.outputSchema.properties ?? {})
                       .filter(([, output]) => output.type === target.type && Boolean(output.type))
@@ -221,11 +271,18 @@ export function ScientificWorkflowEditor({ environment, implementations, request
             </section>
           </React.Fragment>;
         })}
+        </div></div>
         <small>Ports suggest matching JSON types; execution checks the complete input contract.</small>
       </div>}
       {drafts.map((draft, index) => <fieldset key={`${index}-${draft.operationId}`}
         style={{ border: "1px solid #c9d9ee", display: "grid", gap: 5 }}>
         <legend>{index + 1}. {draft.operationId}</legend>
+        {objectInputFor(draft.operationId) !== null && <button type="button"
+          onClick={() => setDrafts(current => current.map((item, at) => at === index ? {
+            ...item, input: JSON.stringify(objectInputFor(item.operationId), null, 2),
+            sourceReference: currentObject?.sourceReference,
+          } : item))}>Use current object</button>}
+        {draft.sourceReference && <small>Captured source: {draft.sourceReference}</small>}
         <label>Step ID <input aria-label={`Step ${index + 1} ID`} value={draft.id}
           onChange={event => update(index, "id", event.target.value)} /></label>
         <label>Input JSON <textarea aria-label={`Step ${index + 1} input`} rows={6}
