@@ -12,6 +12,8 @@ type EditableSubstep = { id: string; label: string; detail: string; route: Journ
 type EditableStep = Omit<EditableSubstep, "detail"> & { subflow?: { title: string; steps: EditableSubstep[] } };
 type EditableJourney = { schemaVersion: 1; id: string; title: string; ariaLabel: string;
   flows: EditableFlow[]; steps: EditableStep[] };
+type Selection = { kind: "step"; index: number } | { kind: "substep"; stepIndex: number; subIndex: number } |
+  { kind: "flow"; index: number };
 const MAX_DEFINITION_BYTES = 1024 * 1024;
 
 const starter = (): EditableJourney => ({ schemaVersion: 1, id: "new-journey",
@@ -82,31 +84,19 @@ function StepFields({ step, flows, substep = false, onChange }: { step: Editable
 /** Edits the versioned presentation definition. Project storage is owned by the Project portability work. */
 export function JourneyDefinitionDesigner() {
   const [draft, setDraft] = useState<EditableJourney>(starter);
-  const [json, setJson] = useState(() => JSON.stringify(starter(), null, 2));
-  const [mode, setMode] = useState<"form" | "json">("form");
   const [message, setMessage] = useState("");
-  const [activeStep, setActiveStep] = useState("");
-  const [activeSubstep, setActiveSubstep] = useState("");
-  const validation = useMemo(() => validateJourneyDraft(mode === "json" ? json : draft),
-    [mode, json, draft]);
+  const [selection, setSelection] = useState<Selection>({ kind: "step", index: 0 });
+  const validation = useMemo(() => validateJourneyDraft(draft), [draft]);
   const definition = validation.definition;
-  const selectedStep = definition?.steps.find(step => step.id === activeStep) ?? definition?.steps[0];
-  const selectedSubstep = selectedStep?.subflow?.steps.find(step => step.id === activeSubstep) ??
-    selectedStep?.subflow?.steps[0];
+  const stepIndex = selection.kind === "step" ? selection.index :
+    selection.kind === "substep" ? selection.stepIndex : 0;
+  const selectedStep = definition?.steps[stepIndex] ?? definition?.steps[0];
+  const selectedSubstep = selection.kind === "substep" ?
+    selectedStep?.subflow?.steps[selection.subIndex] : selectedStep?.subflow?.steps[0];
 
   const edit = (change: (next: EditableJourney) => void) => {
     setDraft(current => { const next = structuredClone(current); change(next); return next; });
     setMessage("");
-  };
-  const setModeSafely = (nextMode: "form" | "json") => {
-    if (nextMode === mode) return;
-    if (nextMode === "json") setJson(JSON.stringify(draft, null, 2));
-    else {
-      const parsed = validateJourneyDraft(json);
-      if (!parsed.definition) { setMessage("Fix JSON validation before returning to the form."); return; }
-      setDraft(structuredClone(parsed.definition) as EditableJourney);
-    }
-    setMode(nextMode); setMessage("");
   };
   const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -116,8 +106,7 @@ export function JourneyDefinitionDesigner() {
       const source = await file.text();
       const imported = loadJourneyDefinition(source);
       setDraft(structuredClone(imported) as EditableJourney);
-      setJson(JSON.stringify(imported, null, 2));
-      setMode("form"); setActiveStep(""); setActiveSubstep("");
+      setSelection({ kind: "step", index: 0 });
       setMessage(`Imported ${file.name}.`);
     } catch (cause) { setMessage(`Import failed: ${cause instanceof Error ? cause.message : String(cause)}`); }
     event.target.value = "";
@@ -133,116 +122,158 @@ export function JourneyDefinitionDesigner() {
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
+  const activeDraftStep = draft.steps[stepIndex];
+  const selectedFlowIndex = selection.kind === "flow" ? selection.index : null;
+  const selectedSubIndex = selection.kind === "substep" ? selection.subIndex : null;
+  const move = (items: EditableStep[] | EditableSubstep[], from: number, to: number) => {
+    const [item] = items.splice(from, 1);
+    items.splice(to, 0, item);
+  };
   return <details className="journey-designer" data-testid="journey-definition-designer">
-    <summary>Journey definition designer</summary>
-    <p>Design guided navigation, decisions, and Flow references. Export a validated definition; attaching it to a Project is not available yet.</p>
+    <summary>Journey designer</summary>
+    <p>Build the path by selecting a step, substep, or Flow and editing its settings. Export a validated definition; attaching it to a Project is not available yet.</p>
     <div className="journey-designer-actions">
-      <button type="button" aria-pressed={mode === "form"} onClick={() => setModeSafely("form")}>Form</button>
-      <button type="button" aria-pressed={mode === "json"} onClick={() => setModeSafely("json")}>JSON</button>
+      <button type="button" onClick={() => { const example = loadJourneyDefinition(catenoidExample);
+        setDraft(structuredClone(example) as EditableJourney);
+        setSelection({ kind: "step", index: 0 }); setMessage("Loaded Catenoid example.");
+      }}>Load example</button>
+      <button type="button" onClick={() => { setDraft(starter());
+        setSelection({ kind: "step", index: 0 }); setMessage(""); }}>New Journey</button>
       <label>Import definition <input type="file" accept=".json,application/json" onChange={importFile} /></label>
       <button type="button" onClick={exportFile} disabled={!definition}>Export definition</button>
-      <button type="button" onClick={() => { const example = loadJourneyDefinition(catenoidExample);
-        setDraft(structuredClone(example) as EditableJourney); setJson(JSON.stringify(example, null, 2));
-        setMode("form"); setActiveStep(""); setActiveSubstep(""); setMessage("Loaded Catenoid example.");
-      }}>Load example</button>
-      <button type="button" onClick={() => { const empty = starter(); setDraft(empty);
-        setJson(JSON.stringify(empty, null, 2)); setMode("form"); setActiveStep("");
-        setActiveSubstep(""); setMessage(""); }}>New definition</button>
     </div>
-    {mode === "json" ? <label className="journey-designer-json">Definition JSON
-      <textarea aria-label="Journey definition JSON" spellCheck={false} value={json}
-        onChange={event => { setJson(event.target.value); setMessage(""); }} /></label> :
-      <div className="journey-designer-form">
-        <div className="journey-designer-fields">
-          <label>Journey ID <input aria-label="Journey ID" value={draft.id}
-            onChange={event => edit(next => { next.id = event.target.value; })} /></label>
-          <label>Title <input aria-label="Journey title" value={draft.title}
-            onChange={event => edit(next => { next.title = event.target.value; })} /></label>
-          <label>Navigation label <input aria-label="Journey navigation label" value={draft.ariaLabel}
-            onChange={event => edit(next => { next.ariaLabel = event.target.value; })} /></label>
+    <div className="journey-designer-identity">
+      <label>Journey title <input aria-label="Journey title" value={draft.title}
+        onChange={event => edit(next => { next.title = event.target.value; })} /></label>
+      <label>Journey ID <input aria-label="Journey ID" value={draft.id}
+        onChange={event => edit(next => { next.id = event.target.value; })} /></label>
+      <label>Navigation label <input aria-label="Journey navigation label" value={draft.ariaLabel}
+        onChange={event => edit(next => { next.ariaLabel = event.target.value; })} /></label>
+    </div>
+    <div className="journey-designer-layout">
+      <section className="journey-designer-map" aria-label="Journey path">
+        <div className="journey-designer-card-heading"><h4>Journey path</h4>
+          <button type="button" disabled={draft.steps.length >= 32} onClick={() => {
+            const index = draft.steps.length;
+            edit(next => { next.steps.push({ id: nextId(next.steps, "step"), label: "New step",
+              route: JOURNEY_ROUTES[0], requiredCapabilities: [], decision: { kind: "automatic" } }); });
+            setSelection({ kind: "step", index });
+          }}>Add step</button></div>
+        <ol className="journey-designer-path">
+          {draft.steps.map((step, index) => <li key={index}>
+            <button type="button" className="journey-designer-path-step"
+              aria-pressed={selection.kind !== "flow" && stepIndex === index}
+              data-testid={`journey-designer-step-${index}`}
+              onClick={() => setSelection({ kind: "step", index })}>
+              <span className="journey-designer-number">{index + 1}</span>
+              <span><strong>{step.label || "Untitled step"}</strong><small>{step.route}</small></span>
+              <span className="journey-designer-badge">{step.decision.kind}</span>
+              {step.subflow && <small>{step.subflow.steps.length} substeps</small>}
+            </button>
+            {index < draft.steps.length - 1 && <span className="journey-designer-connector" aria-hidden="true">↓</span>}
+          </li>)}
+        </ol>
+        <div className="journey-designer-card-heading"><h4>Flows</h4>
+          <button type="button" onClick={() => { const index = draft.flows.length;
+            edit(next => { next.flows.push({ id: nextId(next.flows, "flow"),
+              route: JOURNEY_ROUTES[0], requiredCapabilities: [] }); });
+            setSelection({ kind: "flow", index });
+          }}>Add Flow</button></div>
+        <div className="journey-designer-flow-list">
+          {draft.flows.length === 0 && <small>No Flows declared.</small>}
+          {draft.flows.map((flow, index) => <button type="button" key={index}
+            aria-pressed={selectedFlowIndex === index} onClick={() => setSelection({ kind: "flow", index })}>
+            <strong>{flow.id || "Untitled Flow"}</strong><small>{flow.route}</small>
+          </button>)}
         </div>
-        <section><h4>Flows</h4>
-          {draft.flows.map((flow, index) => <div className="journey-designer-card" key={index}>
-            <div className="journey-designer-card-heading"><strong>Flow {index + 1}</strong>
-              <button type="button" onClick={() => edit(next => { next.flows.splice(index, 1); })}>Remove Flow</button></div>
-            <div className="journey-designer-fields">
-              <label>ID <input aria-label="Flow ID" value={flow.id}
-                onChange={event => edit(next => { next.flows[index].id = event.target.value; })} /></label>
-              <label>Route <select aria-label="Flow route" value={flow.route}
-                onChange={event => edit(next => { next.flows[index].route = event.target.value as JourneyRoute; })}>
-                {JOURNEY_ROUTES.map(route => <option key={route}>{route}</option>)}
-              </select></label>
-              <CapabilityPicker value={flow.requiredCapabilities} onChange={value =>
-                edit(next => { next.flows[index].requiredCapabilities = value; })} />
+      </section>
+      <section className="journey-designer-inspector" aria-label="Selected item settings">
+        {selectedFlowIndex !== null ? <>
+          <div className="journey-designer-card-heading"><h4>Flow {selectedFlowIndex + 1}</h4>
+            <button type="button" onClick={() => { edit(next => { next.flows.splice(selectedFlowIndex, 1); });
+              setSelection({ kind: "step", index: 0 }); }}>Remove Flow</button></div>
+          <div className="journey-designer-fields">
+            <label>ID <input aria-label="Flow ID" value={draft.flows[selectedFlowIndex].id}
+              onChange={event => edit(next => { next.flows[selectedFlowIndex].id = event.target.value; })} /></label>
+            <label>Route <select aria-label="Flow route" value={draft.flows[selectedFlowIndex].route}
+              onChange={event => edit(next => { next.flows[selectedFlowIndex].route = event.target.value as JourneyRoute; })}>
+              {JOURNEY_ROUTES.map(route => <option key={route}>{route}</option>)}
+            </select></label>
+            <CapabilityPicker value={draft.flows[selectedFlowIndex].requiredCapabilities} onChange={value =>
+              edit(next => { next.flows[selectedFlowIndex].requiredCapabilities = value; })} />
+          </div>
+        </> : activeDraftStep && <>
+          <div className="journey-designer-card-heading"><h4>Step {stepIndex + 1}</h4><div>
+            <button type="button" disabled={stepIndex === 0} onClick={() => {
+              edit(next => move(next.steps, stepIndex, stepIndex - 1));
+              setSelection({ kind: "step", index: stepIndex - 1 }); }}>Move up</button>
+            <button type="button" disabled={stepIndex === draft.steps.length - 1} onClick={() => {
+              edit(next => move(next.steps, stepIndex, stepIndex + 1));
+              setSelection({ kind: "step", index: stepIndex + 1 }); }}>Move down</button>
+            <button type="button" disabled={draft.steps.length === 1} onClick={() => {
+              edit(next => { next.steps.splice(stepIndex, 1); });
+              setSelection({ kind: "step", index: Math.max(0, stepIndex - 1) }); }}>Remove step</button>
+          </div></div>
+          {selection.kind === "step" && <StepFields step={activeDraftStep} flows={draft.flows}
+            onChange={value => edit(next => { next.steps[stepIndex] = value as EditableStep; })} />}
+          {activeDraftStep.subflow ? <div className="journey-designer-subflow">
+            <div className="journey-designer-card-heading"><h4>Substeps</h4><button type="button" onClick={() => {
+              edit(next => { delete next.steps[stepIndex].subflow; });
+              setSelection({ kind: "step", index: stepIndex }); }}>Remove subflow</button></div>
+            <label>Subflow title <input aria-label="Subflow title" value={activeDraftStep.subflow.title}
+              onChange={event => edit(next => { next.steps[stepIndex].subflow!.title = event.target.value; })} /></label>
+            <div className="journey-designer-substep-list">
+              {activeDraftStep.subflow.steps.map((substep, index) => <button type="button" key={index}
+                aria-pressed={selectedSubIndex === index}
+                onClick={() => setSelection({ kind: "substep", stepIndex, subIndex: index })}>
+                {index + 1} {substep.label || "Untitled substep"}</button>)}
+              <button type="button" disabled={activeDraftStep.subflow.steps.length >= 32} onClick={() => {
+                const subIndex = activeDraftStep.subflow!.steps.length;
+                edit(next => { const items = next.steps[stepIndex].subflow!.steps;
+                  items.push({ id: nextId(items, "substep"), label: "New substep",
+                    detail: "Describe this action.", route: activeDraftStep.route,
+                    requiredCapabilities: [], decision: { kind: "automatic" } }); });
+                setSelection({ kind: "substep", stepIndex, subIndex });
+              }}>Add substep</button>
             </div>
-          </div>)}
-          <button type="button" onClick={() => edit(next => { next.flows.push({
-            id: nextId(next.flows, "flow"), route: JOURNEY_ROUTES[0], requiredCapabilities: [] }); })}>Add Flow</button>
-        </section>
-        <section><h4>Steps</h4>
-          {draft.steps.map((step, index) => <div className="journey-designer-card" key={index}>
-            <div className="journey-designer-card-heading"><strong>Step {index + 1}</strong><div>
-              <button type="button" disabled={index === 0} onClick={() => edit(next => {
-                [next.steps[index - 1], next.steps[index]] = [next.steps[index], next.steps[index - 1]];
-              })}>Move up</button>
-              <button type="button" disabled={index === draft.steps.length - 1} onClick={() => edit(next => {
-                [next.steps[index + 1], next.steps[index]] = [next.steps[index], next.steps[index + 1]];
-              })}>Move down</button>
-              <button type="button" disabled={draft.steps.length === 1} onClick={() => edit(next => {
-                next.steps.splice(index, 1);
-              })}>Remove step</button></div></div>
-            <StepFields step={step} flows={draft.flows} onChange={value => edit(next => {
-              next.steps[index] = value as EditableStep;
-            })} />
-            {step.subflow ? <div className="journey-designer-subflow">
-              <div className="journey-designer-card-heading"><strong>Subflow</strong>
-                <button type="button" onClick={() => edit(next => { delete next.steps[index].subflow; })}>Remove subflow</button></div>
-              <label>Subflow title <input aria-label="Subflow title" value={step.subflow.title}
-                onChange={event => edit(next => { next.steps[index].subflow!.title = event.target.value; })} /></label>
-              {step.subflow.steps.map((substep, subIndex) => <div className="journey-designer-card" key={subIndex}>
-                <div className="journey-designer-card-heading"><strong>Substep {subIndex + 1}</strong><div>
-                  <button type="button" disabled={subIndex === 0} onClick={() => edit(next => {
-                    const items = next.steps[index].subflow!.steps;
-                    [items[subIndex - 1], items[subIndex]] = [items[subIndex], items[subIndex - 1]];
-                  })}>Move up</button>
-                  <button type="button" disabled={subIndex === step.subflow!.steps.length - 1}
-                    onClick={() => edit(next => { const items = next.steps[index].subflow!.steps;
-                      [items[subIndex + 1], items[subIndex]] = [items[subIndex], items[subIndex + 1]];
-                    })}>Move down</button>
-                  <button type="button" disabled={step.subflow!.steps.length === 1} onClick={() => edit(next => {
-                    next.steps[index].subflow!.steps.splice(subIndex, 1);
-                  })}>Remove substep</button></div></div>
-                <StepFields step={substep} substep flows={draft.flows} onChange={value => edit(next => {
-                  next.steps[index].subflow!.steps[subIndex] = value as EditableSubstep;
-                })} />
-              </div>)}
-              <button type="button" disabled={step.subflow.steps.length >= 32} onClick={() => edit(next => {
-                const items = next.steps[index].subflow!.steps;
-                items.push({ id: nextId(items, "substep"), label: "New substep", detail: "Describe this action.",
-                  route: step.route, requiredCapabilities: [], decision: { kind: "automatic" } });
-              })}>Add substep</button>
-            </div> : <button type="button" onClick={() => edit(next => { next.steps[index].subflow = {
-              title: `${step.label} steps`, steps: [{ id: "substep-1", label: "New substep",
-                detail: "Describe this action.", route: step.route, requiredCapabilities: [],
-                decision: { kind: "automatic" } }] }; })}>Add subflow</button>}
-          </div>)}
-          <button type="button" disabled={draft.steps.length >= 32} onClick={() => edit(next => { next.steps.push({
-            id: nextId(next.steps, "step"), label: "New step", route: JOURNEY_ROUTES[0],
-            requiredCapabilities: [], decision: { kind: "automatic" } }); })}>Add step</button>
-        </section>
-      </div>}
+            {selectedSubIndex !== null && <div className="journey-designer-substep-editor">
+              <div className="journey-designer-card-heading"><h4>Substep {selectedSubIndex + 1}</h4><div>
+                <button type="button" disabled={selectedSubIndex === 0} onClick={() => {
+                  edit(next => move(next.steps[stepIndex].subflow!.steps, selectedSubIndex, selectedSubIndex - 1));
+                  setSelection({ kind: "substep", stepIndex, subIndex: selectedSubIndex - 1 }); }}>Move up</button>
+                <button type="button" disabled={selectedSubIndex === activeDraftStep.subflow!.steps.length - 1}
+                  onClick={() => { edit(next => move(next.steps[stepIndex].subflow!.steps,
+                    selectedSubIndex, selectedSubIndex + 1));
+                    setSelection({ kind: "substep", stepIndex, subIndex: selectedSubIndex + 1 }); }}>Move down</button>
+                <button type="button" disabled={activeDraftStep.subflow!.steps.length === 1} onClick={() => {
+                  edit(next => { next.steps[stepIndex].subflow!.steps.splice(selectedSubIndex, 1); });
+                  setSelection({ kind: "step", index: stepIndex }); }}>Remove substep</button>
+              </div></div>
+              <StepFields step={activeDraftStep.subflow.steps[selectedSubIndex]} substep flows={draft.flows}
+                onChange={value => edit(next => { next.steps[stepIndex].subflow!.steps[selectedSubIndex] =
+                  value as EditableSubstep; })} />
+            </div>}
+          </div> : <button type="button" onClick={() => edit(next => { next.steps[stepIndex].subflow = {
+            title: `${activeDraftStep.label} steps`, steps: [{ id: "substep-1", label: "New substep",
+              detail: "Describe this action.", route: activeDraftStep.route,
+              requiredCapabilities: [], decision: { kind: "automatic" } }] }; })}>Add subflow</button>}
+        </>}
+      </section>
+    </div>
     <p role="status" className={validation.error ? "journey-designer-error" : "journey-designer-valid"}>
       {validation.error ?? "Definition valid · schema version 1"}</p>
     {message && <p role="status">{message}</p>}
     {definition && selectedStep && <section className="journey-designer-preview" aria-label="Journey preview">
       <h4>Preview</h4>
       <CatenoidJourneyWorkflow definition={definition} documentView activeStep={selectedStep.id}
-        onSelect={id => { setActiveStep(id); setActiveSubstep(""); }} />
+        onSelect={id => setSelection({ kind: "step", index: definition.steps.findIndex(step => step.id === id) })} />
       <p>{selectedStep.decision.kind === "automatic" ? "Automatic step" :
         `${selectedStep.decision.kind === "approval" ? "Approval" : "Manual"}: ${selectedStep.decision.prompt}`}
         {selectedStep.flowRef && ` · Flow ${selectedStep.flowRef}`}</p>
       {selectedSubstep && <><CatenoidJourneySubflowTabs definition={definition}
-        mainStep={selectedStep.id} activeSubstep={selectedSubstep.id} onSelect={setActiveSubstep} />
+        mainStep={selectedStep.id} activeSubstep={selectedSubstep.id} onSelect={id => setSelection({
+          kind: "substep", stepIndex: definition.steps.findIndex(step => step.id === selectedStep.id),
+          subIndex: selectedStep.subflow!.steps.findIndex(step => step.id === id) })} />
         <p>{selectedSubstep.decision.kind === "automatic" ? "Automatic substep" :
           `${selectedSubstep.decision.kind === "approval" ? "Approval" : "Manual"}: ${selectedSubstep.decision.prompt}`}
           {selectedSubstep.flowRef && ` · Flow ${selectedSubstep.flowRef}`}</p></>}

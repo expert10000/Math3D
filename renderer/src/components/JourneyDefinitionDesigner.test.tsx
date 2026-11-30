@@ -4,10 +4,13 @@ import catenoid from "../journeys/definitions/catenoid.v1.json";
 import { JourneyDefinitionDesigner, validateJourneyDraft } from "./JourneyDefinitionDesigner";
 
 describe("Journey definition designer", () => {
-  it("exposes form, JSON, import, export, and the existing renderer preview", () => {
+  it("shows a visual path, focused settings, import, export, and renderer preview", () => {
     const markup = renderToStaticMarkup(<JourneyDefinitionDesigner />);
     expect(markup).toContain('data-testid="journey-definition-designer"');
-    expect(markup).toContain('aria-pressed="false">JSON</button>');
+    expect(markup).toContain('aria-label="Journey path"');
+    expect(markup).toContain('aria-label="Selected item settings"');
+    expect(markup).toContain('data-testid="journey-designer-step-0"');
+    expect(markup).not.toContain("Definition JSON");
     expect(markup).toContain("Import definition");
     expect(markup).toContain("Export definition");
     expect(markup).toContain('aria-label="Journey preview"');

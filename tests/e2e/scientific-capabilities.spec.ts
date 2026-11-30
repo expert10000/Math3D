@@ -202,7 +202,7 @@ test("generic workflow editor runs a verified Mesh node", async () => {
   }
 });
 
-test("Journey designer edits, validates, imports, previews, and exports a definition", async () => {
+test("Journey designer edits a visual path, validates, imports, previews, and exports", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
     ctx = await launchSurfaceApp();
@@ -214,24 +214,34 @@ test("Journey designer edits, validates, imports, previews, and exports a defini
     await editor.locator("summary").first().click();
     const designer = editor.getByTestId("journey-definition-designer");
     await designer.locator("summary").first().click();
+    await expect(designer.getByLabel("Journey path")).toBeVisible();
+    await expect(designer.getByRole("button", { name: "JSON", exact: true })).toHaveCount(0);
     await designer.getByRole("textbox", { name: "Journey title" }).fill("My review");
     await designer.getByRole("button", { name: "Add step" }).click();
+    await designer.getByRole("textbox", { name: "Step label" }).fill("Inspect Mesh");
+    await designer.getByRole("combobox", { name: "Step route" }).selectOption("mesh.review");
     await expect(designer.getByRole("navigation", { name: "New Journey steps" }))
-      .toContainText("2 New step");
-    await designer.getByRole("button", { name: "JSON", exact: true }).click();
-    const json = designer.getByRole("textbox", { name: "Journey definition JSON" });
-    const valid = await json.inputValue();
-    expect(JSON.parse(valid).title).toBe("My review");
-    await json.fill("{");
+      .toContainText("2 Inspect Mesh");
+    await designer.getByRole("button", { name: "Add Flow" }).click();
+    await designer.getByRole("textbox", { name: "Flow ID" }).fill("mesh-check");
+    await designer.getByRole("combobox", { name: "Flow route" }).selectOption("mesh.review");
+    await designer.getByTestId("journey-designer-step-1").click();
+    await designer.getByRole("combobox", { name: "Step Flow reference" }).selectOption("mesh-check");
+    await designer.getByRole("button", { name: "Add subflow" }).click();
+    await designer.getByRole("button", { name: "Add substep" }).click();
+    await designer.getByRole("textbox", { name: "Substep label" }).fill("Check quality");
+    await designer.getByRole("textbox", { name: "Substep detail" }).fill("Inspect retained Mesh quality.");
+    await designer.getByRole("combobox", { name: "Substep decision" }).selectOption("approval");
     await expect(designer.getByRole("button", { name: "Export definition" })).toBeDisabled();
-    await expect(designer.getByRole("status").first()).toContainText(/JSON|property name/i);
-    await json.fill(valid);
-    await designer.getByRole("button", { name: "Form", exact: true }).click();
-    await expect(designer.getByRole("textbox", { name: "Journey title" })).toHaveValue("My review");
+    await designer.getByRole("textbox", { name: "Decision prompt" }).fill("Approve Mesh quality.");
+    await expect(designer.getByRole("button", { name: "Export definition" })).toBeEnabled();
+    await expect(designer.getByLabel("Journey preview")).toContainText("Check quality");
+    const imported = { schemaVersion: 1, id: "imported-journey", title: "Imported journey",
+      ariaLabel: "Imported review steps", flows: [], steps: [{ id: "review", label: "Review",
+        route: "mesh.review", requiredCapabilities: ["mesh.review"],
+        decision: { kind: "manual", prompt: "Inspect the Mesh." } }] };
     await designer.locator('input[type="file"]').setInputFiles({ name: "catenoid.json",
-      mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
-        ...JSON.parse(valid), id: "imported-journey", title: "Imported journey",
-      })) });
+      mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)) });
     await expect(designer.getByRole("textbox", { name: "Journey title" }))
       .toHaveValue("Imported journey");
     await designer.locator('input[type="file"]').setInputFiles({ name: "oversized.json",

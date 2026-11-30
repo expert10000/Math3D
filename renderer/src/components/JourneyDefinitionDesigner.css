@@ -1,30 +1,51 @@
-.journey-designer { border: 1px solid #b5cde9; border-radius: 8px; padding: 9px; background: #f8fbff; }
-.journey-designer > summary { cursor: pointer; font-weight: 650; }
-.journey-designer p { margin: 7px 0; }
+.journey-designer { border: 1px solid #b5cde9; border-radius: 10px; padding: 12px; background: #f8fbff; }
+.journey-designer > summary { cursor: pointer; font-weight: 700; }
+.journey-designer p { margin: 8px 0; }
+.journey-designer h4 { margin: 0; }
 .journey-designer-actions, .journey-designer-card-heading, .journey-designer-card-heading > div {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.journey-designer-actions { margin: 10px 0; }
-.journey-designer-actions button[aria-pressed="true"] { background: #dceaff; border-color: #3273c5; }
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.journey-designer-actions { margin: 12px 0; }
 .journey-designer-actions input[type="file"] { max-width: 230px; }
-.journey-designer-form, .journey-designer-form section, .journey-designer-subflow { display: grid; gap: 9px; }
-.journey-designer-form section { border-top: 1px solid #d1dff0; padding-top: 8px; }
-.journey-designer-form h4, .journey-designer-preview h4 { margin: 2px 0; }
-.journey-designer-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
-.journey-designer-fields label, .journey-designer-subflow > label, .journey-designer-json {
-  display: grid; gap: 3px; min-width: 0; }
-.journey-designer-fields input:not([type="checkbox"]), .journey-designer-fields select,
-.journey-designer-fields textarea, .journey-designer-subflow input, .journey-designer-json textarea {
-  width: 100%; min-width: 0; box-sizing: border-box; }
-.journey-designer-fields textarea { min-height: 54px; }
-.journey-designer-card { border: 1px solid #c4d5ea; border-radius: 7px; padding: 9px; background: white; display: grid; gap: 9px; }
+.journey-designer-identity { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px;
+  margin-bottom: 12px; padding: 10px; border: 1px solid #c4d5ea; border-radius: 8px; background: white; }
+.journey-designer-identity label, .journey-designer-fields label, .journey-designer-subflow > label {
+  display: grid; gap: 4px; min-width: 0; }
+.journey-designer :is(input:not([type="checkbox"]):not([type="file"]), select, textarea) {
+  box-sizing: border-box; width: 100%; min-width: 0; }
+.journey-designer-layout { display: grid; grid-template-columns: minmax(210px, 0.85fr) minmax(280px, 1.4fr);
+  gap: 12px; align-items: start; }
+.journey-designer-map, .journey-designer-inspector { display: grid; gap: 10px; min-width: 0;
+  padding: 12px; border: 1px solid #c4d5ea; border-radius: 9px; background: white; }
 .journey-designer-card-heading { justify-content: space-between; }
-.journey-designer-subflow { padding: 8px; border: 1px dashed #a8bfdd; border-radius: 7px; }
-.journey-designer-capabilities { display: flex; flex-wrap: wrap; gap: 5px 12px; border: 1px solid #d1dff0; border-radius: 5px; }
+.journey-designer-path { margin: 0; padding: 0; list-style: none; display: grid; }
+.journey-designer-path li { display: grid; justify-items: stretch; }
+.journey-designer-path-step { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; text-align: left;
+  width: 100%; padding: 10px; border: 1px solid #b9cde4; border-radius: 8px; background: #f8fbff; }
+.journey-designer-path-step > span:nth-child(2) { display: grid; gap: 2px; flex: 1; min-width: 110px; }
+.journey-designer-path-step small, .journey-designer-flow-list small { color: #617991; overflow-wrap: anywhere; }
+.journey-designer-number { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: #e4edfa; color: #214b83; font-weight: 700; }
+.journey-designer-badge { padding: 2px 6px; border-radius: 999px; background: #eaf0f8;
+  color: #40546e; font-size: 11px; text-transform: capitalize; }
+.journey-designer-connector { justify-self: start; padding-left: 21px; color: #5279a9; line-height: 20px; }
+.journey-designer :is(.journey-designer-path-step, .journey-designer-flow-list button,
+  .journey-designer-substep-list button)[aria-pressed="true"] {
+  border-color: #3273c5; background: #dceaff; box-shadow: inset 3px 0 #3273c5; }
+.journey-designer-flow-list, .journey-designer-substep-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.journey-designer-flow-list button { display: grid; gap: 3px; text-align: left; padding: 7px;
+  border: 1px solid #c4d5ea; border-radius: 6px; background: #f8fbff; }
+.journey-designer-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 9px; }
+.journey-designer-fields textarea { min-height: 54px; }
+.journey-designer-capabilities { display: flex; flex-wrap: wrap; gap: 5px 12px;
+  border: 1px solid #d1dff0; border-radius: 6px; }
 .journey-designer-capabilities label { display: flex; align-items: center; gap: 3px; font-size: 12px; }
-.journey-designer-json textarea { min-height: 350px; font: 12px/1.4 ui-monospace, monospace; }
+.journey-designer-subflow { display: grid; gap: 9px; padding: 10px; border: 1px dashed #a8bfdd; border-radius: 7px; }
+.journey-designer-substep-list button { border: 1px solid #c4d5ea; border-radius: 999px;
+  background: #f8fbff; padding: 5px 9px; }
+.journey-designer-substep-editor { display: grid; gap: 9px; border-top: 1px solid #d1dff0; padding-top: 9px; }
 .journey-designer-error { color: #a32d2d; }
 .journey-designer-valid { color: #166534; }
-.journey-designer-preview { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid #c4d5ea; }
+.journey-designer-preview { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid #c4d5ea; }
 .journey-designer-preview > p { color: #465970; }
 .journey-designer-preview .catenoid-journey-tabs,
 .journey-designer-preview .catenoid-context-subflow-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -32,3 +53,4 @@
 .journey-designer-preview :is(.catenoid-journey-tabs, .catenoid-context-subflow) {
   border: 1px solid #c4d5ea; border-radius: 7px; padding: 8px; background: white; }
 .journey-designer-preview button[aria-current="step"] { border-color: #3273c5; background: #dceaff; }
+@media (max-width: 780px) { .journey-designer-layout { grid-template-columns: 1fr; } }
