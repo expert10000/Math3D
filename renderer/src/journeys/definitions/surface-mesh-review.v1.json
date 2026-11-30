@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "surface-mesh-review",
+  "title": "Surface and Mesh review",
+  "ariaLabel": "Surface and Mesh review journey",
+  "flows": [
+    { "id": "mesh-review", "route": "mesh.review", "requiredCapabilities": ["mesh.review"] }
+  ],
+  "steps": [
+    { "id": "surface", "label": "Surface", "route": "surface.analysis", "requiredCapabilities": [], "decision": { "kind": "automatic" },
+      "subflow": { "title": "Surface steps", "steps": [
+        { "id": "inspect", "label": "Inspect Surface", "detail": "Inspect the selected Surface source.", "route": "surface.analysis", "requiredCapabilities": [], "decision": { "kind": "manual", "prompt": "Inspect the Surface source." } }
+      ] } },
+    { "id": "mesh", "label": "Mesh", "route": "mesh.review", "requiredCapabilities": ["mesh.review"], "decision": { "kind": "automatic" }, "flowRef": "mesh-review",
+      "subflow": { "title": "Mesh steps", "steps": [
+        { "id": "validate", "label": "Validate Mesh", "detail": "Review Mesh quality and its retained source.", "route": "mesh.review", "requiredCapabilities": ["mesh.review"], "decision": { "kind": "manual", "prompt": "Validate the Mesh source." }, "flowRef": "mesh-review" }
+      ] } }
+  ]
+}

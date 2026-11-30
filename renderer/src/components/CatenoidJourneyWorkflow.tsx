@@ -1,70 +1,54 @@
 import type { KeyboardEvent } from "react";
+import catenoidJson from "../journeys/definitions/catenoid.v1.json";
+import { loadJourneyDefinition, type JourneyDefinition } from "../journeys/journeyDefinition";
 
-export const CATENOID_JOURNEY_STEPS = [
-  ["study", "Study"], ["curvature", "Curvature"],
-  ["comparison", "Comparison"], ["workbook", "Workbook"],
-] as const;
-
-export type CatenoidJourneyStep = typeof CATENOID_JOURNEY_STEPS[number][0];
+export type CatenoidJourneyStep = "study" | "curvature" | "comparison" | "workbook";
 
 export type CatenoidJourneySubstep = "open" | "sources" | "surface" | "analysis" | "curvature" | "compute" |
   "inspect" | "publish" | "evidence" | "review" | "save";
 
-const JOURNEY_SUBFLOWS: Record<CatenoidJourneyStep, Readonly<{
-  title: string; steps: readonly Readonly<{ id: CatenoidJourneySubstep; label: string; detail: string }>[];
-}>> = {
-  study: { title: "Study steps", steps: [
-    { id: "open", label: "Open Study", detail: "Open the saved Study layout and its linked documents." },
-    { id: "sources", label: "Source panes", detail: "Inspect the exact Surface and Mesh references in the Study." },
-  ] },
-  curvature: { title: "Curvature steps", steps: [
-    { id: "surface", label: "Surface", detail: "Open the saved catenoid source and 3D viewer." },
-    { id: "analysis", label: "Analysis", detail: "Open differential geometry tools on the saved Surface." },
-    { id: "curvature", label: "Curvature field", detail: "Choose the field and show its compute controls." },
-    { id: "compute", label: "Compute", detail: "Calculate and display curvature when Surface samples are ready." },
-  ] },
-  comparison: { title: "Comparison steps", steps: [
-    { id: "inspect", label: "Inspect pair", detail: "View the saved Surface and Mesh together before publication." },
-    { id: "publish", label: "Publish ridge", detail: "Choose a ridge and Mesh to record checked comparison evidence." },
-    { id: "evidence", label: "Review evidence", detail: "Inspect the recorded curvature error and its exact saved sources." },
-  ] },
-  workbook: { title: "Workbook steps", steps: [
-    { id: "review", label: "Review", detail: "Open the Workbook created by the checked comparison." },
-    { id: "save", label: "Save Project", detail: "Keep the staged Curve, result and Workbook in the Project." },
-  ] },
-};
+export const CATENOID_JOURNEY_DEFINITION = loadJourneyDefinition(catenoidJson);
+export const CATENOID_JOURNEY_STEPS: readonly (readonly [CatenoidJourneyStep, string])[] =
+  CATENOID_JOURNEY_DEFINITION.steps.map(step => [step.id as CatenoidJourneyStep, step.label]);
 
-export function CatenoidJourneySubflowTabs({ mainStep, activeSubstep, onSelect }: {
-  mainStep: CatenoidJourneyStep; activeSubstep: CatenoidJourneySubstep;
-  onSelect: (substep: CatenoidJourneySubstep) => void;
+export function CatenoidJourneySubflowTabs<StepId extends string = CatenoidJourneyStep,
+  SubstepId extends string = CatenoidJourneySubstep>({ mainStep, activeSubstep, onSelect,
+    definition = CATENOID_JOURNEY_DEFINITION }: {
+  mainStep: StepId; activeSubstep: SubstepId;
+  onSelect: (substep: SubstepId) => void; definition?: JourneyDefinition;
 }) {
-  const subflow = JOURNEY_SUBFLOWS[mainStep];
+  const subflow = definition.steps.find(step => step.id === mainStep)?.subflow;
+  if (!subflow) throw new TypeError(`Journey step ${mainStep} has no subflow.`);
   const selected = subflow.steps.find(step => step.id === activeSubstep) ?? subflow.steps[0]!;
-  return <section className="catenoid-context-subflow" data-testid="catenoid-context-subflow" data-main-step={mainStep}>
+  const prefix = definition.id === "catenoid" ? "catenoid" : definition.id;
+  return <section className="catenoid-context-subflow" data-testid={`${prefix}-context-subflow`} data-main-step={mainStep}>
     <nav className="catenoid-context-subflow-steps" aria-label={subflow.title}>
       <strong>{subflow.title}</strong>
       {subflow.steps.map((step, index) => <span className="catenoid-journey-step" key={step.id}>
         {index > 0 && <span className="catenoid-journey-arrow" aria-hidden="true">→</span>}
-        <button type="button" data-testid={`catenoid-project-substep-${step.id}`}
+        <button type="button" data-testid={`${prefix}-project-substep-${step.id}`}
           aria-current={selected.id === step.id ? "step" : undefined}
-          onClick={() => onSelect(step.id)}>{index + 1} {step.label}</button>
+          onClick={() => onSelect(step.id as SubstepId)}>{index + 1} {step.label}</button>
       </span>)}
     </nav>
     <p role="status">{selected.detail}</p>
   </section>;
 }
 
-type Props = Readonly<{
-  activeStep: CatenoidJourneyStep;
-  onSelect: (step: CatenoidJourneyStep) => void;
+type Props<StepId extends string> = Readonly<{
+  activeStep: StepId;
+  onSelect: (step: StepId) => void;
   documentView?: boolean;
   onClear?: () => void;
+  definition?: JourneyDefinition;
 }>;
 
-export function CatenoidJourneyWorkflow({ activeStep, onSelect, documentView = false, onClear }: Props) {
-  const onStepKeyDown = (event: KeyboardEvent<HTMLButtonElement>, step: CatenoidJourneyStep) => {
+export function CatenoidJourneyWorkflow<StepId extends string = CatenoidJourneyStep>({ activeStep, onSelect,
+  documentView = false, onClear, definition = CATENOID_JOURNEY_DEFINITION }: Props<StepId>) {
+  const prefix = definition.id === "catenoid" ? "catenoid" : definition.id;
+  const order = definition.steps.map(step => step.id as StepId);
+  const onStepKeyDown = (event: KeyboardEvent<HTMLButtonElement>, step: StepId) => {
     if (documentView) return;
-    const order = CATENOID_JOURNEY_STEPS.map(([id]) => id);
     const index = order.indexOf(step);
     const next = event.key === "ArrowRight" ? order[(index + 1) % order.length] :
       event.key === "ArrowLeft" ? order[(index + order.length - 1) % order.length] :
@@ -72,29 +56,29 @@ export function CatenoidJourneyWorkflow({ activeStep, onSelect, documentView = f
     if (next) {
       event.preventDefault();
       onSelect(next);
-      window.document.getElementById(`catenoid-flow-tab-${next}`)?.focus();
+      window.document.getElementById(`${prefix}-flow-tab-${next}`)?.focus();
     }
   };
   const Tag = documentView ? "nav" : "div";
   return <Tag className="catenoid-journey-tabs" role={documentView ? undefined : "tablist"}
-    aria-label="Catenoid guided research journey"
-    data-testid={documentView ? "catenoid-document-workflow" : undefined}>
+    aria-label={definition.ariaLabel}
+    data-testid={documentView ? `${prefix}-document-workflow` : undefined}>
     <strong className="catenoid-journey-workflow-label" aria-hidden="true">Journey</strong>
-    {CATENOID_JOURNEY_STEPS.map(([id, label], index) =>
+    {definition.steps.map(({ id, label }, index) =>
       <span className="catenoid-journey-step" key={id}>
         {index > 0 && <span className="catenoid-journey-arrow" aria-hidden="true">→</span>}
         <button type="button" role={documentView ? undefined : "tab"}
-          id={documentView ? undefined : `catenoid-flow-tab-${id}`}
-          data-testid={`${documentView ? "catenoid-document-step" : "catenoid-flow-tab"}-${id}`}
+          id={documentView ? undefined : `${prefix}-flow-tab-${id}`}
+          data-testid={`${prefix}-${documentView ? "document-step" : "flow-tab"}-${id}`}
           aria-current={documentView && activeStep === id ? "step" : undefined}
           aria-selected={documentView ? undefined : activeStep === id}
-          aria-controls={documentView ? undefined : "catenoid-flow-panel"}
+          aria-controls={documentView ? undefined : `${prefix}-flow-panel`}
           tabIndex={documentView || activeStep === id ? 0 : -1}
-          onClick={() => onSelect(id)} onKeyDown={event => onStepKeyDown(event, id)}>
+          onClick={() => onSelect(id as StepId)} onKeyDown={event => onStepKeyDown(event, id as StepId)}>
           {index + 1} {label}
         </button>
       </span>)}
-    {onClear && <button type="button" className="catenoid-journey-clear" data-testid="catenoid-document-clear-journey"
+    {onClear && <button type="button" className="catenoid-journey-clear" data-testid={`${prefix}-document-clear-journey`}
       title="Close this guide; saved Project evidence is kept." onClick={onClear}>Clear journey</button>}
   </Tag>;
 }
@@ -139,10 +123,9 @@ type SurfaceSubflowProps = Readonly<{
   savedMesh?: Readonly<{ title: string; count: number; onOpen: () => void }>;
 }>;
 
-const SURFACE_STEPS: ReadonlyArray<readonly [CatenoidSurfaceStep, string]> = [
-  ["surface", "Surface"], ["analysis", "Analysis"],
-  ["curvature", "Curvature field"], ["compute", "Compute"],
-];
+const SURFACE_STEPS: ReadonlyArray<readonly [CatenoidSurfaceStep, string]> =
+  CATENOID_JOURNEY_DEFINITION.steps.find(step => step.id === "curvature")!.subflow!.steps
+    .map(step => [step.id as CatenoidSurfaceStep, step.label]);
 
 export function CatenoidSurfaceSubflow({ activeStep, computeState, onSelect, onRetrySamples, savedMesh }: SurfaceSubflowProps) {
   const computeLabel = computeState === "running" ? "Computing…" :

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "catenoid",
+  "title": "Catenoid evidence journey",
+  "ariaLabel": "Catenoid guided research journey",
+  "flows": [
+    { "id": "curvature", "route": "surface.analysis", "requiredCapabilities": ["surface.curvature.compute"] },
+    { "id": "comparison", "route": "project.comparison", "requiredCapabilities": ["mesh.compare"] }
+  ],
+  "steps": [
+    { "id": "study", "label": "Study", "route": "project.study", "requiredCapabilities": ["project.study.read"], "decision": { "kind": "automatic" },
+      "subflow": { "title": "Study steps", "steps": [
+        { "id": "open", "label": "Open Study", "detail": "Open the saved Study layout and its linked documents.", "route": "project.study", "requiredCapabilities": ["project.study.read"], "decision": { "kind": "automatic" } },
+        { "id": "sources", "label": "Source panes", "detail": "Inspect the exact Surface and Mesh references in the Study.", "route": "project.study", "requiredCapabilities": ["project.study.read"], "decision": { "kind": "manual", "prompt": "Inspect the saved source references." } }
+      ] } },
+    { "id": "curvature", "label": "Curvature", "route": "surface.analysis", "requiredCapabilities": ["surface.curvature.compute"], "decision": { "kind": "automatic" }, "flowRef": "curvature",
+      "subflow": { "title": "Curvature steps", "steps": [
+        { "id": "surface", "label": "Surface", "detail": "Open the saved catenoid source and 3D viewer.", "route": "surface.analysis", "requiredCapabilities": ["surface.curvature.compute"], "decision": { "kind": "automatic" } },
+        { "id": "analysis", "label": "Analysis", "detail": "Open differential geometry tools on the saved Surface.", "route": "surface.analysis", "requiredCapabilities": ["surface.curvature.compute"], "decision": { "kind": "automatic" } },
+        { "id": "curvature", "label": "Curvature field", "detail": "Choose the field and show its compute controls.", "route": "surface.analysis", "requiredCapabilities": ["surface.curvature.compute"], "decision": { "kind": "manual", "prompt": "Choose the curvature field." } },
+        { "id": "compute", "label": "Compute", "detail": "Calculate and display curvature when Surface samples are ready.", "route": "surface.analysis", "requiredCapabilities": ["surface.curvature.compute"], "decision": { "kind": "automatic" }, "flowRef": "curvature" }
+      ] } },
+    { "id": "comparison", "label": "Comparison", "route": "project.comparison", "requiredCapabilities": ["mesh.compare"], "decision": { "kind": "manual", "prompt": "Choose a ridge and Mesh for comparison." }, "flowRef": "comparison",
+      "subflow": { "title": "Comparison steps", "steps": [
+        { "id": "inspect", "label": "Inspect pair", "detail": "View the saved Surface and Mesh together before publication.", "route": "project.comparison", "requiredCapabilities": ["mesh.compare"], "decision": { "kind": "manual", "prompt": "Inspect the saved pair." } },
+        { "id": "publish", "label": "Publish ridge", "detail": "Choose a ridge and Mesh to record checked comparison evidence.", "route": "project.comparison", "requiredCapabilities": ["mesh.compare"], "decision": { "kind": "approval", "prompt": "Approve publication of checked comparison evidence." }, "flowRef": "comparison" },
+        { "id": "evidence", "label": "Review evidence", "detail": "Inspect the recorded curvature error and its exact saved sources.", "route": "project.comparison", "requiredCapabilities": ["mesh.compare"], "decision": { "kind": "manual", "prompt": "Review the recorded evidence." } }
+      ] } },
+    { "id": "workbook", "label": "Workbook", "route": "project.workbook", "requiredCapabilities": ["project.workbook.read"], "decision": { "kind": "automatic" },
+      "subflow": { "title": "Workbook steps", "steps": [
+        { "id": "review", "label": "Review", "detail": "Open the Workbook created by the checked comparison.", "route": "project.workbook", "requiredCapabilities": ["project.workbook.read"], "decision": { "kind": "manual", "prompt": "Review the Workbook." } },
+        { "id": "save", "label": "Save Project", "detail": "Keep the staged Curve, result and Workbook in the Project.", "route": "project.workbook", "requiredCapabilities": ["project.workbook.read"], "decision": { "kind": "approval", "prompt": "Approve saving the Project." } }
+      ] } }
+  ]
+}
