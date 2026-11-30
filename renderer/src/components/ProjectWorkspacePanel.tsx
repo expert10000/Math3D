@@ -1841,10 +1841,6 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     }));
   };
   const focusJourneyNavigation = (step: CatenoidJourneyStep) => {
-    workspacePanel.current?.scrollTo({ top: 0 });
-    let ancestor = document.getElementById("project-journey-navigation-host")?.parentElement;
-    while (ancestor) { ancestor.scrollTop = 0; ancestor = ancestor.parentElement; }
-    document.scrollingElement?.scrollTo({ top: 0 });
     document.getElementById(`catenoid-flow-tab-${step}`)?.focus({ preventScroll: true });
   };
   useEffect(() => {
