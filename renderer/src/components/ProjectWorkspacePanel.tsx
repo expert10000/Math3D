@@ -52,6 +52,7 @@ import { ProjectRelationshipMap } from "./ProjectRelationshipMap";
 import { ProjectCursorInspector } from "./ProjectCursorInspector";
 import { ProjectStudiesPanel } from "./ProjectStudiesPanel";
 import type { CatenoidJourneyStep, CatenoidJourneySubstep, CatenoidSurfaceStep } from "./CatenoidJourneyWorkflow";
+import type { SurfaceMeshReviewStep } from "./SurfaceMeshReviewJourney";
 import { buildResearchCommands, type ResearchCommand } from "../projects/researchCommands";
 import { addQualifiedStudyGraphCurveLink } from "../projects/studyGraphCurveLink";
 import { addQualifiedStudyCurveSurfaceLink } from "../projects/studyCurveSurfaceLink";
@@ -216,6 +217,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
   const [starterView, setStarterView] = useState<"starters" | "studies">("starters");
   const [detailPage, setDetailPage] = useState<"journey" | "overview" | "documents" | "relations" | "results" | "history" | "settings" | "transfer">("overview");
   const [catenoidStep, setCatenoidStep] = useState<CatenoidJourneyStep>("study");
+  const [surfaceMeshReviewStep, setSurfaceMeshReviewStep] = useState<SurfaceMeshReviewStep>("surface");
   const [catenoidSubsteps, setCatenoidSubsteps] = useState<Record<CatenoidJourneyStep, CatenoidJourneySubstep>>({
     study: "open", curvature: "surface", comparison: "inspect", workbook: "review",
   });
@@ -399,7 +401,8 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     ? resourceSession.current?.bytes({ kind: "workbook-payload", id }) ?? null : null, [project?.identity.id]);
   useEffect(() => {
     setDetailPage(project?.metadata.tags?.includes("curated-study-v1") &&
-      project.metadata.tags.includes("catenoid-evidence") ? "journey" : "overview");
+      (project.metadata.tags.includes("catenoid-evidence") || project.metadata.tags.includes("surface-mesh-probe")) ?
+      "journey" : "overview");
   }, [project?.identity.id]);
   const projectStateRef = useRef(project); projectStateRef.current = project;
   const [notesOpen, setNotesOpen] = useState(false);
@@ -1817,17 +1820,20 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     const study = next.workspace.studies?.[0];
     if (!study) return;
     const catenoidJourney = next.metadata.tags?.includes("catenoid-evidence") ?? false;
-    if (catenoidJourney) {
+    const surfaceMeshReview = next.metadata.tags?.includes("surface-mesh-probe") ?? false;
+    if (catenoidJourney || surfaceMeshReview) {
       setStudyFocus(null); setViewingDocumentId(null);
-      window.dispatchEvent(new CustomEvent("math3d:catenoid-journey-resume", { detail: { projectId: next.identity.id } }));
+      if (catenoidJourney) window.dispatchEvent(new CustomEvent("math3d:catenoid-journey-resume", { detail: { projectId: next.identity.id } }));
     }
     else setStudyFocus(previous => ({ id: study.id, token: (previous?.token ?? 0) + 1 }));
     setQuick(false); setViewerCompanion(false); setDetailView(true);
-    setDetailPage(catenoidJourney ? "journey" : "overview");
+    setDetailPage(catenoidJourney || surfaceMeshReview ? "journey" : "overview");
     onOpenChange(true);
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
       if (catenoidJourney) {
         focusJourneyNavigation("study");
+      } else if (surfaceMeshReview) {
+        document.getElementById(`surface-mesh-review-flow-tab-${surfaceMeshReviewStep}`)?.focus({ preventScroll: true });
       } else {
         const heading = document.querySelector<HTMLElement>('#project-explorer-panel h2');
         if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
@@ -1954,7 +1960,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
         if (copy) {
           const savedCopy = loadLibraryProject(localStorage, copy.id);
           if (hasOpenProject && copy.id === activeId && !preview && !managed && project?.identity.id === copy.id) {
-            if (curated && id === "catenoid-evidence") focusGuidedStudy(project);
+            if (curated && (id === "catenoid-evidence" || id === "surface-mesh-probe")) focusGuidedStudy(project);
             else {
               const first = (["geometry", "surface", "mesh", "volume", "curve", "graph2d"] as const)
                 .map(module => project.workspace.entries.find(entry => entry.module === module)).find(Boolean) ?? project.workspace.entries[0];
@@ -2304,7 +2310,8 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
     if (section === "notes") { openProjectNotes(); return; }
     openDetailPage(section === "results" ? "results" : section === "workbooks" ? "documents" :
       section === "studies" && project?.metadata.tags?.includes("curated-study-v1") &&
-      project.metadata.tags.includes("catenoid-evidence") ? "journey" : "overview",
+      (project.metadata.tags.includes("catenoid-evidence") || project.metadata.tags.includes("surface-mesh-probe")) ?
+      "journey" : "overview",
       section === "workbooks" ? contentsSection : undefined);
   };
   const browseGuidedCatenoid = () => {
@@ -2364,6 +2371,9 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
   const fullDetails = !quick && detailView;
   const catenoidJourney = !!project?.metadata.tags?.includes("catenoid-evidence") &&
     project.metadata.tags.includes("curated-study-v1");
+  const surfaceMeshReview = !!project?.metadata.tags?.includes("surface-mesh-probe") &&
+    project.metadata.tags.includes("curated-study-v1");
+  const guidedJourney = catenoidJourney || surfaceMeshReview;
   const ordinaryCatenoid = !!project?.metadata.tags?.includes("catenoid-evidence") &&
     !project.metadata.tags.includes("curated-study-v1");
   useEffect(() => {
@@ -2393,7 +2403,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       }} className="project-context-toggle">{hasOpenProject ? "Project" : "Quick projects"}</button>, document.body)}
     {open && <ProjectGalleryFrame quick={quick} viewerCompanion={viewerCompanion} placement={projectPlacement} onClose={closeExplorer}>
       <header data-testid="project-explorer-header" className={`project-gallery-header${viewerCompanion && quick ? " project-companion-header" : ""}`}>
-        <div className="project-gallery-heading"><div><p>{viewerCompanion && quick ? "PROJECT" : "MATH3D · PROJECTS"}</p><h2>{quick && !viewerCompanion ? "Quick Projects" : detailView ? catenoidJourney && detailPage === "journey" ? "Catenoid evidence journey" : project?.metadata.title ?? "Project" : collection === "Journeys" ? "Journeys" : "Projects Gallery"}</h2>{fullDetails && catenoidJourney && detailPage === "journey" && <p data-testid="project-journey-source">Saved in Project: {project?.metadata.title}</p>}</div><div className="project-gallery-heading-actions" style={{ display:"flex",gap:8 }}>
+        <div className="project-gallery-heading"><div><p>{viewerCompanion && quick ? "PROJECT" : "MATH3D · PROJECTS"}</p><h2>{quick && !viewerCompanion ? "Quick Projects" : detailView ? catenoidJourney && detailPage === "journey" ? "Catenoid evidence journey" : surfaceMeshReview && detailPage === "journey" ? "Surface and Mesh review journey" : project?.metadata.title ?? "Project" : collection === "Journeys" ? "Journeys" : "Projects Gallery"}</h2>{fullDetails && guidedJourney && detailPage === "journey" && <p data-testid="project-journey-source">Saved in Project: {project?.metadata.title}</p>}</div><div className="project-gallery-heading-actions" style={{ display:"flex",gap:8 }}>
           {fullDetails ? <>
             {!preview && viewingDocumentId && <button type="button" data-testid="project-viewer-return" onClick={() => { setViewerCompanion(true); setQuick(true); }}>Open current document</button>}
             {catenoidJourney && detailPage === "journey" && <button type="button" data-testid="catenoid-clear-journey"
@@ -2410,6 +2420,9 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
             </div></details>
           </> : <>
             {quick && ordinaryCatenoid && <button type="button" data-testid="project-open-guided-catenoid" onClick={browseGuidedCatenoid}>Find guided Catenoid journey</button>}
+            {quick && surfaceMeshReview && <button type="button" data-testid="surface-mesh-review-resume" onClick={() => {
+              setQuick(false); setViewerCompanion(false); setDetailView(true); setDetailPage("journey");
+            }}>Resume Surface and Mesh review</button>}
             {!quick && <button type="button" data-testid="project-detail-toggle" aria-pressed={detailView} onClick={() => { setNotesOpen(false); workspacePanel.current?.scrollTo({ top: 0 }); setDetailView(value => !value); }}>{detailView ? "Browse projects" : "View current project"}</button>}
             <button data-testid="project-gallery-layout-toggle" aria-label={viewerCompanion && quick ? "Project details" : undefined} title={viewerCompanion && quick ? "Project details" : undefined} onClick={() => { if (!viewerCompanion) setNotesOpen(false); if (viewerCompanion) setDetailPage("overview"); setQuick(value => !value); setViewerCompanion(false); }}>{quick ? viewerCompanion ? "⋯" : "Full gallery" : "Quick panel"}</button>
           </>}
@@ -2573,7 +2586,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
           } catch (error) { setMessage(`Coordinate review export failed: ${(error as Error).message}`); } }} />}
         </section>}
         {fullDetails && <nav className="project-detail-tabs" aria-label="Project details sections">
-          {([...(catenoidJourney ? ["journey"] as const : []), "overview", "documents", "relations", "results", "history"] as const).map(page => <button key={page} type="button" data-testid={`project-detail-tab-${page}`}
+          {([...(guidedJourney ? ["journey"] as const : []), "overview", "documents", "relations", "results", "history"] as const).map(page => <button key={page} type="button" data-testid={`project-detail-tab-${page}`}
             aria-current={detailPage === page ? "page" : undefined} onClick={() => {
               if (page === "journey" && project) window.dispatchEvent(new CustomEvent("math3d:catenoid-journey-resume", { detail: { projectId: project.identity.id } }));
               openDetailPage(page);
@@ -2663,6 +2676,8 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
             <ProjectCursorInspector project={project} />
             <ProjectStudiesPanel project={project} documents={dashboardDocuments} resources={resourceSession.current}
               journeyHeader={fullDetails && detailPage === "journey"}
+              surfaceMeshReviewStep={surfaceMeshReviewStep} onSurfaceMeshReviewStepChange={setSurfaceMeshReviewStep}
+              canOpenReviewSource={(id, module) => !preview && !!canNavigateDocument?.(id, module)}
               catenoidStep={catenoidStep} onCatenoidStepChange={setCatenoidStep}
               catenoidSubsteps={catenoidSubsteps} onCatenoidSubstepsChange={setCatenoidSubsteps}
               focusStudy={studyFocus}

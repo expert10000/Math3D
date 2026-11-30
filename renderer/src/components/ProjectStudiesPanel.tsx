@@ -30,6 +30,7 @@ import { hydrogenGridIndex, pinQuantumStudySample, quantumStudyRecord,
 import { StudyQuantumSelectionPanel } from "./StudyQuantumSelectionPanel";
 import { CatenoidJourneySubflowTabs, CatenoidJourneyWorkflow, type CatenoidJourneyStep,
   type CatenoidJourneySubstep, type CatenoidSurfaceStep } from "./CatenoidJourneyWorkflow";
+import { SurfaceMeshReviewJourney, type SurfaceMeshReviewStep } from "./SurfaceMeshReviewJourney";
 
 const StudyPanePreview = lazy(() => import("./StudyPanePreview").then(module => ({ default: module.StudyPanePreview })));
 const CatenoidJourneySourceComparison = lazy(() => import("./CatenoidJourneySourceComparison").then(module => ({ default: module.CatenoidJourneySourceComparison })));
@@ -37,6 +38,9 @@ const CatenoidJourneySourceComparison = lazy(() => import("./CatenoidJourneySour
 type DocumentChoice = Readonly<{ id: string; title: string; module: KernelWorkspaceModule }>;
 type Props = Readonly<{ project: Math3DProject; documents: readonly DocumentChoice[]; editable: boolean;
   journeyHeader?: boolean;
+  surfaceMeshReviewStep: SurfaceMeshReviewStep;
+  onSurfaceMeshReviewStepChange: (step: SurfaceMeshReviewStep) => void;
+  canOpenReviewSource: (id: string, module: SurfaceMeshReviewStep) => boolean;
   resources?: VerifiedProjectResources;
   focusStudy?: Readonly<{ id: string; token: number; selectionId?: string;
     quantumSelectionHash?: string }> | null;
@@ -76,6 +80,7 @@ type Props = Readonly<{ project: Math3DProject; documents: readonly DocumentChoi
 /** A Study is a saved layout of references; opening a pane delegates to its owning document. */
 export function ProjectStudiesPanel({ project, documents, editable, resources, focusStudy,
   journeyHeader = false,
+  surfaceMeshReviewStep, onSurfaceMeshReviewStepChange, canOpenReviewSource,
   catenoidStep, onCatenoidStepChange, onCreate, onRename, onFork, onConfigure,
   onLink, onLinkCurveSurface, onLinkSurfaceMesh, onCreateQwz, onPinQwz, onUnpinQwz, onDeriveQwzProfile,
   onPinQuantumSample, onPublishQuantumWorkbook,
@@ -101,6 +106,8 @@ export function ProjectStudiesPanel({ project, documents, editable, resources, f
   const studies = project.workspace.studies ?? [];
   const catenoidStudy = project.metadata.tags?.includes("curated-study-v1") &&
     project.metadata.tags.includes("catenoid-evidence") ? studies[0] : null;
+  const surfaceMeshReview = project.metadata.tags?.includes("curated-study-v1") &&
+    project.metadata.tags.includes("surface-mesh-probe");
   const savedResearchJourneys = loadScientificJourneys().filter(item => item.projectId === project.identity.id);
   const researchJourneys = catenoidStudy && !savedResearchJourneys.some(item =>
     item.id === catenoidScientificJourney(project.identity.id).id) ?
@@ -192,9 +199,13 @@ export function ProjectStudiesPanel({ project, documents, editable, resources, f
       onSelect={selectCatenoidSubstep} />
   </>;
   return <section className="project-dashboard-card" data-testid="project-studies-panel" aria-label="Project Studies">
-    {journeyNavigationHost && createPortal(<div className="catenoid-project-header-workflow"
+    {journeyNavigationHost && catenoidStudy && createPortal(<div className="catenoid-project-header-workflow"
       data-testid="catenoid-project-header-workflow">{journeyNavigation}</div>, journeyNavigationHost)}
     <div className="project-dashboard-card-heading"><h4>Studies</h4><span>{studies.length}</span></div>
+    {surfaceMeshReview && <SurfaceMeshReviewJourney project={project} resources={resources}
+      activeStep={surfaceMeshReviewStep} onStepChange={onSurfaceMeshReviewStepChange}
+      canOpen={canOpenReviewSource} onOpen={onOpenDocument}
+      headerHost={journeyNavigationHost} />}
     {catenoidStudy && <section className="catenoid-journey-flow" data-testid="catenoid-journey-flow"
       aria-label="Catenoid evidence journey">
       <div className="catenoid-journey-heading"><strong>Catenoid evidence journey</strong>

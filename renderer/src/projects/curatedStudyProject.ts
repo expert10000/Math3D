@@ -14,6 +14,7 @@ const layouts: Partial<Record<CuratedStarterId, Readonly<{
   "catenary-study": { title: "Catenary, catenoid and derivative", modules: ["graph2d", "surface"], resultOnModule: "graph2d" },
   "derivative-study": { title: "Parabola, Curve and derivative", modules: ["graph2d", "curve"], resultOnModule: "graph2d" },
   "catenoid-evidence": { title: "Catenoid and recorded Mesh curvature", modules: ["surface", "mesh"], resultOnModule: "mesh" },
+  "surface-mesh-probe": { title: "Surface and Mesh review sources", modules: ["surface", "mesh"] },
   "scene-topology-study": { title: "Geometry constructions and incidence", modules: ["geometry", "topology"] },
   "geometry-note-pins": { title: "Geometry and anchored observations", modules: ["geometry"] },
   "graph-derivative-notebook": { title: "Graph and Curve with recorded evidence", modules: ["graph2d", "curve"], resultOnModule: "graph2d" },
