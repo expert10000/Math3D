@@ -8,6 +8,7 @@ import { createScientificApiServer } from "../../services/scientific-api/server"
 import { MATH3D_PLATFORM_DISCOVERY, type ScientificOperationDescriptor } from "@math3d/core";
 import { runScientificCli } from "./cli";
 import { createScientificCliReceipt } from "./receipt";
+import { SCIENTIFIC_OPERATION_BINDINGS } from "../../renderer/src/scientificOperationBindings";
 
 const server = createScientificApiServer();
 let origin = "";
@@ -67,6 +68,42 @@ describe("scientific CLI discovery", () => {
 });
 
 describe("scientific CLI operation execution", () => {
+  it("matches the registered spherical-cap implementation and analytic area", async () => {
+    const fixture = path.resolve("tools/scientific-cli/fixtures/spherical-cap.json");
+    const request = JSON.parse(await readFile(fixture, "utf8"));
+    const executed = await run("execute", "surface.area.spherical-cap", "--request", fixture);
+    expect(executed.code).toBe(0);
+    const envelope = JSON.parse(executed.out);
+    const descriptor = MATH3D_PLATFORM_DISCOVERY.get("scientific-operations",
+      "surface.area.spherical-cap") as ScientificOperationDescriptor;
+    expect(envelope).toMatchObject({ operationId: descriptor.id,
+      operationVersion: descriptor.version });
+    const direct = await SCIENTIFIC_OPERATION_BINDINGS[descriptor.id].execute(
+      request.input, request.parameters) as { area: number };
+    expect(Math.abs(envelope.output.area - direct.area)).toBeLessThanOrEqual(1e-12);
+    expect(Math.abs(envelope.output.area - 8 * Math.PI)).toBeLessThanOrEqual(1e-12);
+  });
+
+  it("reports machine-readable cap failures without creating output", async () => {
+    const folder = await temporaryFolder("math3d-cli-cap-failure-");
+    const request = path.join(folder, "invalid.json");
+    const output = path.join(folder, "result.json");
+    await writeFile(request, JSON.stringify({ input: { radius: 2, colatitude: 4 },
+      parameters: {} }));
+    const invalid = await run("execute", "surface.area.spherical-cap", "--request", request,
+      "--output", output, "--errors-json");
+    expect(invalid.code).toBe(1);
+    expect(invalid.out).toBe("");
+    expect(JSON.parse(invalid.error)).toMatchObject({ ok: false,
+      error: { code: "INVALID_REQUEST" } });
+    await expect(readFile(output)).rejects.toMatchObject({ code: "ENOENT" });
+    const missing = await runScientificCli(["execute", "surface.area.spherical-cap",
+      "--request", request, "--url", "http://127.0.0.1:1", "--errors-json"],
+    { out: () => {}, error: text => { expect(JSON.parse(text).error.code)
+      .toBe("HOST_UNAVAILABLE"); } });
+    expect(missing).toBe(1);
+  });
+
   it("executes a verified operation from a JSON request and emits its versioned result", async () => {
     const folder = await temporaryFolder("math3d-cli-execute-");
     const request = path.join(folder, "request.json");
@@ -177,6 +214,7 @@ describe("scientific CLI workflows", () => {
     expect(result.error).toMatch(/cycl/i);
     expect(result.out).toBe("");
   });
+
 });
 
 describe("scientific CLI run receipts", () => {

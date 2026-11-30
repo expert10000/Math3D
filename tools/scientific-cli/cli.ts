@@ -6,6 +6,34 @@ import { createScientificCliReceipt, verifyScientificCliReceipt } from "./receip
 
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
 const MAX_RECEIPT_BYTES = 32 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
+
+type CliFailureCode = "INVALID_ARGUMENT" | "INVALID_REQUEST" | "REQUEST_TOO_LARGE" |
+  "OUTPUT_TOO_LARGE" | "OUTPUT_EXISTS" | "OPERATION_UNAVAILABLE" |
+  "HOST_UNAVAILABLE" | "API_FAILURE" | "INTERRUPTED";
+class CliFailure extends Error {
+  constructor(readonly code: CliFailureCode, message: string) { super(message); }
+}
+
+const classifyFailure = (error: unknown): { code: CliFailureCode; message: string } => {
+  if (error instanceof CliFailure) return { code: error.code, message: error.message };
+  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
+    return { code: "INTERRUPTED", message: "Scientific CLI request interrupted." };
+  if (error instanceof Error && "code" in error && error.code === "EEXIST")
+    return { code: "OUTPUT_EXISTS", message };
+  if (/No verified server operation|unverified server operation/.test(message))
+    return { code: "OPERATION_UNAVAILABLE", message };
+  if (/fetch failed|Scientific API discovery failed/.test(message))
+    return { code: "HOST_UNAVAILABLE", message };
+  if (/Scientific API (execution|workflow|preflight) failed: 400/.test(message))
+    return { code: "INVALID_REQUEST", message };
+  if (/Scientific API (execution|workflow|preflight) failed/.test(message))
+    return { code: "API_FAILURE", message };
+  if (error instanceof SyntaxError || /Invalid input or parameters|input contract|Request must|Workflow request/.test(message))
+    return { code: "INVALID_REQUEST", message };
+  return { code: "INVALID_ARGUMENT", message };
+};
 
 export type CliIo = {
   out: (text: string) => void;
@@ -23,6 +51,9 @@ Usage:
       [--preflight] [--output FILE|--receipt FILE] [--url ORIGIN]
   math3d-science verify RECEIPT_FILE
 
+Add --errors-json to any command for a JSON error on stderr.
+Successful output is limited to 32 MiB; requests to 8 MiB.
+
 The default API origin is http://127.0.0.1:8772. Start it with
 "npm run start:scientific-api" after building the scientific API.
 `;
@@ -38,6 +69,7 @@ const parse = (argv: readonly string[]) => {
   let selectedId: string | undefined;
   let preflight = false;
   let receipt: string | undefined;
+  let errorsJson = false;
   for (let at = 0; at < argv.length; at += 1) {
     const token = argv[at];
     if (["--url", "--request", "--output", "--receipt", "--mode", "--selected"].includes(token)) {
@@ -57,6 +89,8 @@ const parse = (argv: readonly string[]) => {
       json = true;
     } else if (token === "--preflight") {
       preflight = true;
+    } else if (token === "--errors-json") {
+      errorsJson = true;
     } else if (token.startsWith("--")) {
       throw new TypeError(`Unknown option: ${token}`);
     } else {
@@ -64,7 +98,7 @@ const parse = (argv: readonly string[]) => {
     }
   }
   return { positionals, url, urlSpecified, json, request, output, receipt, mode,
-    selectedId, preflight };
+    selectedId, preflight, errorsJson };
 };
 
 const readBoundedJson = async (source: string, limit = MAX_REQUEST_BYTES): Promise<unknown> => {
@@ -75,25 +109,25 @@ const readBoundedJson = async (source: string, limit = MAX_REQUEST_BYTES): Promi
     for await (const chunk of process.stdin) {
       const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       size += part.byteLength;
-      if (size > limit) throw new RangeError(`JSON input exceeds ${limit / 1024 / 1024} MiB.`);
+      if (size > limit) throw new CliFailure("REQUEST_TOO_LARGE", `JSON input exceeds ${limit / 1024 / 1024} MiB.`);
       chunks.push(part);
     }
     bytes = Buffer.concat(chunks);
   } else {
     const info = await stat(source);
     if (!info.isFile() || info.size > limit)
-      throw new RangeError(`JSON input must be a file of at most ${limit / 1024 / 1024} MiB.`);
+      throw new CliFailure("REQUEST_TOO_LARGE", `JSON input must be a file of at most ${limit / 1024 / 1024} MiB.`);
     bytes = await readFile(source);
-    if (bytes.byteLength > limit) throw new RangeError(`JSON input exceeds ${limit / 1024 / 1024} MiB.`);
+    if (bytes.byteLength > limit) throw new CliFailure("REQUEST_TOO_LARGE", `JSON input exceeds ${limit / 1024 / 1024} MiB.`);
   }
   return JSON.parse(bytes.toString("utf8"));
 };
 
 const writeResult = async (value: unknown, output: string | undefined, io: CliIo,
-  limit?: number) => {
+  limit = MAX_OUTPUT_BYTES) => {
   const serialized = `${JSON.stringify(value, null, 2)}\n`;
-  if (limit && Buffer.byteLength(serialized) > limit)
-    throw new RangeError(`JSON output exceeds ${limit / 1024 / 1024} MiB.`);
+  if (Buffer.byteLength(serialized) > limit)
+    throw new CliFailure("OUTPUT_TOO_LARGE", `JSON output exceeds ${limit / 1024 / 1024} MiB.`);
   if (output) await writeFile(output, serialized, { flag: "wx" });
   else io.out(serialized);
 };
@@ -106,11 +140,13 @@ const isWorkflowStep = (step: unknown): step is ScientificWorkflowStep => {
 };
 
 /** Commands share the descriptor-checked TypeScript API client. */
-export async function runScientificCli(argv: readonly string[], io: CliIo): Promise<number> {
+export async function runScientificCli(argv: readonly string[], io: CliIo,
+  signal?: AbortSignal): Promise<number> {
   if (!argv.length || argv.includes("--help") || argv.includes("-h")) {
     io.out(usage);
     return argv.length ? 0 : 2;
   }
+  const errorsJson = argv.includes("--errors-json");
   try {
     const { positionals, url, urlSpecified, json, request, output, receipt,
       mode, selectedId, preflight } = parse(argv);
@@ -130,7 +166,8 @@ export async function runScientificCli(argv: readonly string[], io: CliIo): Prom
       await writeResult(report, undefined, io);
       return 0;
     }
-    const client = await connectApiScientificOperations(url);
+    const fetcher: typeof fetch = (input, init) => fetch(input, { ...init, signal });
+    const client = await connectApiScientificOperations(url, fetcher);
     if (command === "operations") {
       const operations = [...client.operations].sort((a, b) => a.id.localeCompare(b.id));
       io.out(json ? `${JSON.stringify(operations, null, 2)}\n` :
@@ -180,7 +217,9 @@ export async function runScientificCli(argv: readonly string[], io: CliIo): Prom
     io.out(markdown.endsWith("\n") ? markdown : `${markdown}\n`);
     return 0;
   } catch (error) {
-    io.error(`${error instanceof Error ? error.message : String(error)}\n`);
-    return 1;
+    const failure = classifyFailure(error);
+    io.error(errorsJson ? `${JSON.stringify({ ok: false, error: failure })}\n` :
+      `${failure.message}\n`);
+    return failure.code === "INTERRUPTED" ? 130 : 1;
   }
 }
