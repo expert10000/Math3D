@@ -13,6 +13,8 @@ import { MODULE_WORKSPACE_ENTRY, MODULE_WORKSPACE_FEATURES,
 import { ParametricCurvaturePanel } from "./ParametricCurvaturePanel";
 import { ScientificCapabilityCoverage } from "./ScientificCapabilityCoverage";
 import { ScientificWorkflowEditor } from "./ScientificWorkflowEditor";
+import { JourneyDefinitionDesigner } from "./JourneyDefinitionDesigner";
+import type { JourneyRoute } from "../journeys/journeyDefinition";
 import { ScientificOperationReference } from "./ScientificOperationReference";
 import { SCIENTIFIC_OPERATION_BINDINGS } from "../scientificOperationBindings";
 import "./ScientificCapabilitiesPanel.css";
@@ -71,7 +73,8 @@ function CapabilityRow({ capability, mode }: { capability: ScientificCapability;
 
 export function ScientificCapabilitiesPanel({ initialModule, environment, implementations,
   currentObject = null, scientificResults = [], onOpenOperation,
-  onOpenWorkspace, onClose, projectId, catenoidJourney = false, workflowDocumentRequest }: {
+  onOpenWorkspace, onOpenJourneyRoute, onDesignerOpenChange, onClose,
+  projectId, catenoidJourney = false, workflowDocumentRequest }: {
   initialModule: ScientificModule;
   environment: ScientificEnvironment;
   implementations: readonly string[];
@@ -82,12 +85,15 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   workflowDocumentRequest?: { workflowId: string; module: ScientificModule; serial: number } | null;
   onOpenOperation: (id: string) => void;
   onOpenWorkspace: (module: ScientificModule, group: ModuleWorkspaceFeature["group"] | "All") => void;
+  onOpenJourneyRoute?: (route: JourneyRoute) => void;
+  onDesignerOpenChange?: (open: boolean) => void;
   onClose: () => void;
 }) {
   const [module, setModule] = useState(initialModule);
   const [section, setSection] = useState<BrowserSection>("operations");
   const [viewMode, setViewMode] = useState<ViewMode>("compact");
   const [wide, setWide] = useState(false);
+  const [designerOpen, setDesignerOpen] = useState(false);
   const [coverageOpen, setCoverageOpen] = useState(false);
   const [inspectorFocused, setInspectorFocused] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("overview");
@@ -181,19 +187,29 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     </div>;
 
   return <section data-testid="scientific-capabilities-panel" aria-label="Scientific capabilities"
-    className={`scientific-capabilities-dock${wide || coverageOpen ? " is-wide" : ""}${inspectorFocused &&
+    className={`scientific-capabilities-dock${wide || coverageOpen ? " is-wide" : ""}${designerOpen ? " is-designer" : ""}${inspectorFocused &&
       section === "operations" && !coverageOpen ? " is-inspecting" : ""}`}>
     <header className="scientific-capabilities-header">
-      <div><strong>Scientific capabilities</strong><small>{MODULE_LABELS[module]}</small></div>
-      <label>Module <select data-testid="scientific-capabilities-module" value={module}
+      <div><strong>{designerOpen ? "Journey designer" : "Scientific capabilities"}</strong>
+        <small>{designerOpen ? "Build paths and preview their destinations" : MODULE_LABELS[module]}</small></div>
+      {!designerOpen && <label>Module <select data-testid="scientific-capabilities-module" value={module}
         onChange={event => changeModule(event.target.value as ScientificModule)}>
         {SCIENTIFIC_MODULES.map(id => <option key={id} value={id}>{MODULE_LABELS[id]}</option>)}
-      </select></label>
-      {!coverageOpen && <button type="button" onClick={() => setWide(value => !value)}
+      </select></label>}
+      <button type="button" data-testid="open-journey-designer" aria-pressed={designerOpen}
+        onClick={() => { onDesignerOpenChange?.(!designerOpen); setDesignerOpen(!designerOpen);
+          setCoverageOpen(false); }}>
+        {designerOpen ? "Back to capabilities" : "Journey designer"}</button>
+      {!coverageOpen && !designerOpen && <button type="button" onClick={() => setWide(value => !value)}
         aria-label={wide ? "Narrow capabilities" : "Expand capabilities"}>
         {wide ? "Narrow" : "Expand"}</button>}
-      <button type="button" onClick={onClose} aria-label="Close capabilities">Close</button>
+      <button type="button" onClick={() => { onDesignerOpenChange?.(false); onClose(); }}
+        aria-label="Close capabilities">Close</button>
     </header>
+    {designerOpen && <div className="scientific-capabilities-designer">
+      <JourneyDefinitionDesigner onOpenRoute={onOpenJourneyRoute} />
+    </div>}
+    <div className="scientific-capabilities-regular" hidden={designerOpen}>
     <div className="scientific-capabilities-toolbar">
       <button type="button" aria-pressed={coverageOpen}
         onClick={() => { setInspectorFocused(false); setCoverageOpen(value => !value); }}>Coverage</button>
@@ -422,10 +438,11 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
               currentObject={currentObject}
               projectId={projectId} catenoidJourney={catenoidJourney}
               documentRequest={workflowDocumentRequest}
-              request={workflowRequest} onSavedRun={() => setSavedRuns(loadScientificWorkflowRuns())} />
+              request={workflowRequest} onSavedRun={() => setSavedRuns(loadScientificWorkflowRuns())}
+              onOpenJourneyDesigner={() => { onDesignerOpenChange?.(true); setDesignerOpen(true); }} />
           </div>
         </> : <p>Select an operation to inspect its contract.</p>}
       </aside>
-    </div>}
+    </div>}</div>
   </section>;
 }

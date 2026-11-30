@@ -18,6 +18,13 @@
 
 .scientific-capabilities-dock * { box-sizing: border-box; }
 .scientific-capabilities-dock.is-wide { width: min(900px, calc(100vw - 24px)); }
+.scientific-capabilities-dock.is-designer { left: 12px; right: auto;
+  width: min(1300px, max(780px, 72vw), calc(100vw - 24px)); }
+.scientific-capabilities-designer { flex: 1; min-height: 0; overflow: auto;
+  overscroll-behavior: contain; padding: 16px; }
+.scientific-capabilities-designer .journey-designer { min-height: 100%; }
+.scientific-capabilities-regular { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.scientific-capabilities-regular[hidden] { display: none; }
 .scientific-capabilities-dock button,
 .scientific-capabilities-dock input,
 .scientific-capabilities-dock select { font: inherit; }
@@ -232,6 +239,7 @@
 
 @media (max-width: 680px) {
   .scientific-capabilities-dock { top: 60px; right: 6px; bottom: 6px; width: calc(100vw - 12px); }
+  .scientific-capabilities-dock.is-designer { left: 6px; right: 6px; width: calc(100vw - 12px); }
   .scientific-capabilities-header,
   .scientific-capabilities-toolbar { flex-wrap: wrap; padding: 8px; }
   .scientific-capabilities-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(150px, 37%) minmax(0, 1fr); }

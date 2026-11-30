@@ -5,7 +5,7 @@ import { JourneyDefinitionDesigner, validateJourneyDraft } from "./JourneyDefini
 
 describe("Journey definition designer", () => {
   it("shows a visual path, focused settings, import, export, and renderer preview", () => {
-    const markup = renderToStaticMarkup(<JourneyDefinitionDesigner />);
+    const markup = renderToStaticMarkup(<JourneyDefinitionDesigner onOpenRoute={() => {}} />);
     expect(markup).toContain('data-testid="journey-definition-designer"');
     expect(markup).toContain('aria-label="Journey path"');
     expect(markup).toContain('aria-label="Selected item settings"');
@@ -14,6 +14,8 @@ describe("Journey definition designer", () => {
     expect(markup).toContain("Import definition");
     expect(markup).toContain("Export definition");
     expect(markup).toContain('aria-label="Journey preview"');
+    expect(markup).toContain('aria-label="Main viewer link"');
+    expect(markup).toContain("Open in main workspace");
     expect(markup).toContain('data-testid="new-journey-document-step-first-step"');
   });
 

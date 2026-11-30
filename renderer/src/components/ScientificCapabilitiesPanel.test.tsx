@@ -50,6 +50,7 @@ describe("module scientific capabilities", () => {
       environment="browser" implementations={["math3d.surface.curvature-field"]}
       onOpenOperation={() => {}} onOpenWorkspace={() => {}} onClose={() => {}} />);
     expect(html).toContain("scientific-capabilities-panel");
+    expect(html).toContain('data-testid="open-journey-designer"');
     expect(html).toContain("Compute Surface curvature field");
     expect(html).toContain("Open computation");
     expect(html).toContain("scientific-capabilities-browser");

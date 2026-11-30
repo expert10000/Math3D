@@ -15,7 +15,6 @@ import { deleteScientificWorkflowDocument, loadScientificWorkflowDocuments, load
   saveScientificJourney, saveScientificRunEvidence, saveScientificSubflow,
   saveScientificWorkflowDocument, saveScientificWorkflowRun } from "../scientificWorkflowStorage";
 import "./ScientificWorkflowEditor.css";
-import { JourneyDefinitionDesigner } from "./JourneyDefinitionDesigner";
 
 type Draft = { id: string; operationId: string; input: string; parameters: string;
   sourceReference?: string; groupId?: string };
@@ -57,7 +56,7 @@ function reusableSavedRun(documentSteps: readonly ScientificWorkflowStep[],
 }
 
 export function ScientificWorkflowEditor({ environment, implementations, request, onSavedRun,
-  currentObject, projectId, catenoidJourney = false, documentRequest }: {
+  currentObject, projectId, catenoidJourney = false, documentRequest, onOpenJourneyDesigner }: {
   environment: ScientificEnvironment; implementations: readonly string[];
   request?: { operationId: string; serial: number } | null;
   onSavedRun?: (run: ScientificWorkflowStoredRun) => void;
@@ -65,6 +64,7 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   projectId?: string;
   catenoidJourney?: boolean;
   documentRequest?: { workflowId: string; serial: number } | null;
+  onOpenJourneyDesigner?: () => void;
 }) {
   const nodes = generatableScientificWorkflowNodes({ environment, implementations });
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -355,7 +355,8 @@ export function ScientificWorkflowEditor({ environment, implementations, request
   const comparisonLeft = savedRuns.find(item => item.id === leftRunId);
   const comparisonRight = savedRuns.find(item => item.id === rightRunId);
   const activeJourney = journeys.find(item => item.id === selectedJourneyId && item.projectId === projectId);
-  if (!nodes.length) return <JourneyDefinitionDesigner />;
+  if (!nodes.length) return onOpenJourneyDesigner ?
+    <button type="button" onClick={onOpenJourneyDesigner}>Open Journey designer</button> : null;
   return <details ref={detailsRef} data-testid="scientific-workflow-editor" style={{ border: "1px solid #aac9f5",
     borderRadius: 10, padding: 10, background: "white" }}>
     <summary>Workflow editor</summary>
@@ -395,7 +396,8 @@ export function ScientificWorkflowEditor({ environment, implementations, request
         </details></>}
         <small>A Journey may include manual research and approvals. This editor runs only its explicit operation graph.</small>
       </div>
-      <JourneyDefinitionDesigner />
+      {onOpenJourneyDesigner && <button type="button" onClick={onOpenJourneyDesigner}>
+        Open Journey designer</button>}
       <small>Add verified operations and connect output ports to other nodes. Reference a result with
         {" "}<code>{'{"$from":"step1","path":"field"}'}</code> in an input port.
         Branches and joins run in dependency order; cycles and contracts are checked.</small>

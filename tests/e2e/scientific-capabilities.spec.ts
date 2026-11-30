@@ -206,15 +206,29 @@ test("Journey designer edits a visual path, validates, imports, previews, and ex
   let ctx: LaunchedSurfaceApp | null = null;
   try {
     ctx = await launchSurfaceApp();
+    await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1500, 1000));
     await resetSurfaceAppState(ctx.page);
     await ctx.page.getByTestId("scientific-capabilities-toggle").click();
-    await ctx.page.getByTestId("scientific-capabilities-panel")
-      .getByRole("button", { name: "Workflow", exact: true }).click();
-    const editor = ctx.page.getByTestId("scientific-workflow-editor");
-    await editor.locator("summary").first().click();
-    const designer = editor.getByTestId("journey-definition-designer");
-    await designer.locator("summary").first().click();
+    const panel = ctx.page.getByTestId("scientific-capabilities-panel");
+    await panel.getByRole("button", { name: "Workflow", exact: true }).click();
+    const workflowEditor = panel.getByTestId("scientific-workflow-editor");
+    await workflowEditor.locator("summary").first().click();
+    await workflowEditor.getByRole("button", { name: "Add step" }).click();
+    await workflowEditor.getByRole("button", { name: "Open Journey designer" }).click();
+    await expect(panel.getByTestId("journey-definition-designer")).toBeVisible();
+    await panel.getByTestId("open-journey-designer").click();
+    await expect(workflowEditor.getByLabel("Workflow graph", { exact: true })).toContainText("step1");
+    await panel.getByTestId("open-journey-designer").click();
+    const designer = panel.getByTestId("journey-definition-designer");
     await expect(designer.getByLabel("Journey path")).toBeVisible();
+    await expect(ctx.page.getByTestId("workspace-dock-maximize-viewer"))
+      .toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => panel.evaluate(element => element.getBoundingClientRect().width))
+      .toBeGreaterThan(900);
+    await panel.getByTestId("open-journey-designer").click();
+    await expect(ctx.page.getByTestId("workspace-dock-maximize-viewer"))
+      .toHaveAttribute("aria-pressed", "false");
+    await panel.getByTestId("open-journey-designer").click();
     await expect(designer.getByRole("button", { name: "JSON", exact: true })).toHaveCount(0);
     await designer.getByRole("textbox", { name: "Journey title" }).fill("My review");
     await designer.getByRole("button", { name: "Add step" }).click();
@@ -236,6 +250,8 @@ test("Journey designer edits a visual path, validates, imports, previews, and ex
     await designer.getByRole("textbox", { name: "Decision prompt" }).fill("Approve Mesh quality.");
     await expect(designer.getByRole("button", { name: "Export definition" })).toBeEnabled();
     await expect(designer.getByLabel("Journey preview")).toContainText("Check quality");
+    await panel.locator(".scientific-capabilities-designer").evaluate(element => { element.scrollTop = 0; });
+    await ctx.page.screenshot({ path: test.info().outputPath("journey-designer-workspace.png") });
     const imported = { schemaVersion: 1, id: "imported-journey", title: "Imported journey",
       ariaLabel: "Imported review steps", flows: [], steps: [{ id: "review", label: "Review",
         route: "mesh.review", requiredCapabilities: ["mesh.review"],
@@ -253,6 +269,12 @@ test("Journey designer edits a visual path, validates, imports, previews, and ex
     await designer.getByRole("button", { name: "Export definition" }).click();
     await expect.poll(() => { try { return JSON.parse(readFileSync(file, "utf8")).id; }
       catch { return null; } }).toBe("imported-journey");
+    await expect(designer.getByLabel("Main viewer link")).toContainText("Mesh review viewer");
+    await designer.getByRole("button", { name: "Open in main workspace" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(ctx.page.getByTestId("workspace-dock-maximize-viewer"))
+      .toHaveAttribute("aria-pressed", "false");
+    await expect(ctx.page.locator('[data-testid="main-viewer"]:visible').first()).toBeVisible();
   } finally { await closeSurfaceApp(ctx); }
 });
 

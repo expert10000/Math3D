@@ -15,6 +15,13 @@ type EditableJourney = { schemaVersion: 1; id: string; title: string; ariaLabel:
 type Selection = { kind: "step"; index: number } | { kind: "substep"; stepIndex: number; subIndex: number } |
   { kind: "flow"; index: number };
 const MAX_DEFINITION_BYTES = 1024 * 1024;
+const ROUTE_DESTINATIONS: Record<JourneyRoute, { title: string; detail: string }> = {
+  "project.study": { title: "Project Studies", detail: "Open Projects and choose a saved Study." },
+  "surface.analysis": { title: "Surface analysis viewer", detail: "Open Surfaces with analysis tools in the main workspace." },
+  "mesh.review": { title: "Mesh review viewer", detail: "Open Mesh analysis in the main workspace." },
+  "project.comparison": { title: "Project comparisons", detail: "Open Projects and choose saved comparison evidence." },
+  "project.workbook": { title: "Project Workbooks", detail: "Open Projects and choose a saved Workbook." },
+};
 
 const starter = (): EditableJourney => ({ schemaVersion: 1, id: "new-journey",
   title: "New Journey", ariaLabel: "New Journey steps", flows: [],
@@ -82,7 +89,7 @@ function StepFields({ step, flows, substep = false, onChange }: { step: Editable
 }
 
 /** Edits the versioned presentation definition. Project storage is owned by the Project portability work. */
-export function JourneyDefinitionDesigner() {
+export function JourneyDefinitionDesigner({ onOpenRoute }: { onOpenRoute?: (route: JourneyRoute) => void }) {
   const [draft, setDraft] = useState<EditableJourney>(starter);
   const [message, setMessage] = useState("");
   const [selection, setSelection] = useState<Selection>({ kind: "step", index: 0 });
@@ -125,13 +132,32 @@ export function JourneyDefinitionDesigner() {
   const activeDraftStep = draft.steps[stepIndex];
   const selectedFlowIndex = selection.kind === "flow" ? selection.index : null;
   const selectedSubIndex = selection.kind === "substep" ? selection.subIndex : null;
+  const activeRoute = selectedFlowIndex !== null ? draft.flows[selectedFlowIndex]?.route :
+    selectedSubIndex !== null ? activeDraftStep?.subflow?.steps[selectedSubIndex]?.route : activeDraftStep?.route;
+  const substepCount = draft.steps.reduce((count, step) => count + (step.subflow?.steps.length ?? 0), 0);
   const move = (items: EditableStep[] | EditableSubstep[], from: number, to: number) => {
     const [item] = items.splice(from, 1);
     items.splice(to, 0, item);
   };
-  return <details className="journey-designer" data-testid="journey-definition-designer">
-    <summary>Journey designer</summary>
-    <p>Build the path by selecting a step, substep, or Flow and editing its settings. Export a validated definition; attaching it to a Project is not available yet.</p>
+  return <section className="journey-designer" data-testid="journey-definition-designer">
+    <header className="journey-designer-hero">
+      <div><span className="journey-designer-eyebrow">JOURNEY STUDIO · VERSION 1</span>
+        <h2>Shape the research path</h2>
+        <p>Select a stage, set its destination and decision, then inspect the live preview.</p></div>
+      <div className="journey-designer-hero-side">
+        <div className="journey-designer-stats" aria-label="Journey structure">
+          <span><strong>{draft.steps.length}</strong><small>Stages</small></span>
+          <span><strong>{substepCount}</strong><small>Substeps</small></span>
+          <span><strong>{draft.flows.length}</strong><small>Flows</small></span>
+        </div>
+        {activeRoute && <section className="journey-designer-viewer-link" aria-label="Main viewer link">
+          <div><small>SELECTED DESTINATION</small><strong>{ROUTE_DESTINATIONS[activeRoute].title}</strong>
+            <small>{ROUTE_DESTINATIONS[activeRoute].detail}</small></div>
+          <button type="button" disabled={!onOpenRoute} onClick={() => onOpenRoute?.(activeRoute)}>
+            Open in main workspace</button>
+        </section>}
+      </div>
+    </header>
     <div className="journey-designer-actions">
       <button type="button" onClick={() => { const example = loadJourneyDefinition(catenoidExample);
         setDraft(structuredClone(example) as EditableJourney);
@@ -139,7 +165,8 @@ export function JourneyDefinitionDesigner() {
       }}>Load example</button>
       <button type="button" onClick={() => { setDraft(starter());
         setSelection({ kind: "step", index: 0 }); setMessage(""); }}>New Journey</button>
-      <label>Import definition <input type="file" accept=".json,application/json" onChange={importFile} /></label>
+      <label className="journey-designer-import">Import definition
+        <input type="file" accept=".json,application/json" onChange={importFile} /></label>
       <button type="button" onClick={exportFile} disabled={!definition}>Export definition</button>
     </div>
     <div className="journey-designer-identity">
@@ -278,5 +305,5 @@ export function JourneyDefinitionDesigner() {
           `${selectedSubstep.decision.kind === "approval" ? "Approval" : "Manual"}: ${selectedSubstep.decision.prompt}`}
           {selectedSubstep.flowRef && ` · Flow ${selectedSubstep.flowRef}`}</p></>}
     </section>}
-  </details>;
+  </section>;
 }

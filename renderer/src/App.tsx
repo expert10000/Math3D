@@ -45261,6 +45261,18 @@ const App: React.FC = () => {
       [activeDockWorkspace]: update(layouts[activeDockWorkspace] ?? recommendedWorkspaceDockLayout(activeDockWorkspace)),
     }));
   }, [activeDockWorkspace]);
+  const journeyDesignerDockSnapshotRef = useRef<{ workspace: WorkspaceDockId; layout: WorkspaceDockLayout } | null>(null);
+  const focusViewerForJourneyDesigner = (open: boolean) => {
+    if (open) {
+      if (!journeyDesignerDockSnapshotRef.current)
+        journeyDesignerDockSnapshotRef.current = { workspace: activeDockWorkspace, layout: activeDockLayout };
+      updateActiveDockLayout(layout => ({ ...layout, viewerMaximized: true }));
+      return;
+    }
+    const snapshot = journeyDesignerDockSnapshotRef.current;
+    journeyDesignerDockSnapshotRef.current = null;
+    if (snapshot) setWorkspaceDockLayouts(layouts => ({ ...layouts, [snapshot.workspace]: snapshot.layout }));
+  };
   useEffect(() => {
     if (IS_REPLAY_MODE) return;
     try {
@@ -82340,7 +82352,9 @@ case "mobius":
                     })}
                     <button type="button" data-testid="scientific-capabilities-toggle"
                       aria-expanded={scientificCapabilitiesOpen}
-                      onClick={() => { if (scientificCapabilitiesOpen) setScientificWorkflowOpenRequest(null);
+                      onClick={() => { if (scientificCapabilitiesOpen) {
+                        setScientificWorkflowOpenRequest(null); focusViewerForJourneyDesigner(false);
+                      }
                         setScientificCapabilitiesOpen(open => !open); }}
                       style={topNavButtonStyle(scientificCapabilitiesOpen)}>
                       Capabilities
@@ -82707,7 +82721,9 @@ case "mobius":
                   parametricSurfaceCurvatureOperation.definition.implementationId,
                   "worker:mesh.normals.compute",
                   ...Object.values(moduleScientificOperationBindings).map(binding => binding.implementationId)]}
-                onClose={() => { setScientificCapabilitiesOpen(false); setScientificWorkflowOpenRequest(null); }}
+                onClose={() => { focusViewerForJourneyDesigner(false);
+                  setScientificCapabilitiesOpen(false); setScientificWorkflowOpenRequest(null); }}
+                onDesignerOpenChange={focusViewerForJourneyDesigner}
                 onOpenWorkspace={(module, group) => {
                   if (module === "quantum") {
                     setShowQuantumSceneExamples(true);
@@ -82733,6 +82749,23 @@ case "mobius":
                   else if ((group === "All" || group === "Analyze") && module === "geometry") {
                     setGeometryMode("procedural");
                     setGeometryProceduralPanelTab("analysis");
+                  }
+                  setScientificCapabilitiesOpen(false);
+                }}
+                onOpenJourneyRoute={route => {
+                  focusViewerForJourneyDesigner(false);
+                  setCasWorkspaceOpen(false);
+                  setNumberTheoryWorkspaceOpen(false);
+                  if (route.startsWith("project.")) {
+                    setProjectsOpen(true);
+                  } else {
+                    setProjectsOpen(false);
+                    sectionNavEntries.find(entry => entry.id ===
+                      (route === "surface.analysis" ? "surfaces" : "mesh"))?.onSelect();
+                    setSurfacesPanelState("work");
+                    setSurfacesWorkGalleryOpen(false);
+                    setSurfacesLeftTab("analysis");
+                    if (route === "mesh.review") setMeshWorkspaceLeftTab("analyze");
                   }
                   setScientificCapabilitiesOpen(false);
                 }}
