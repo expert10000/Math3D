@@ -24,8 +24,10 @@ const classifyFailure = (error: unknown): { code: CliFailureCode; message: strin
     return { code: "OUTPUT_EXISTS", message };
   if (/No verified server operation|unverified server operation/.test(message))
     return { code: "OPERATION_UNAVAILABLE", message };
-  if (/fetch failed|Scientific API discovery failed/.test(message))
+  if (/fetch failed/.test(message))
     return { code: "HOST_UNAVAILABLE", message };
+  if (/Scientific API discovery failed/.test(message))
+    return { code: "API_FAILURE", message };
   if (/Scientific API (execution|workflow|preflight) failed: 400/.test(message))
     return { code: "INVALID_REQUEST", message };
   if (/Scientific API (execution|workflow|preflight) failed/.test(message))

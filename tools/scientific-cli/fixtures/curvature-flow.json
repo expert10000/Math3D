@@ -1,0 +1,32 @@
+{
+  "steps": [
+    {
+      "id": "numerical",
+      "operationId": "surface.curvature.parametric",
+      "input": {
+        "surface": {
+          "kind": "parametric",
+          "expressions": { "x": "cos(u)", "y": "sin(u)", "z": "v" },
+          "domain": {
+            "u": { "min": 0, "max": 6.283185307179586, "periodic": true },
+            "v": { "min": -2, "max": 2 }
+          },
+          "lengthUnit": "scene-unit",
+          "referencePresetId": "cylinder"
+        }
+      },
+      "parameters": {
+        "resolutionU": 9,
+        "resolutionV": 7,
+        "absoluteTolerance": 0.001,
+        "relativeTolerance": 0.01
+      }
+    },
+    {
+      "id": "analytic",
+      "operationId": "surface.curvature.analytic-reference",
+      "input": { "presetId": "cylinder" },
+      "parameters": { "resolutionU": 9, "resolutionV": 7 }
+    }
+  ]
+}
