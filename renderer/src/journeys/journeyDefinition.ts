@@ -1,5 +1,5 @@
 /** Presentation routes and capabilities supported by the first declarative Journey format. */
-export const JOURNEY_ROUTES = ["project.study", "surface.analysis", "mesh.review",
+export const JOURNEY_ROUTES = ["project.study", "surface.analysis", "mesh.review", "geometry.review",
   "project.comparison", "project.workbook"] as const;
 export const JOURNEY_CAPABILITIES = ["project.study.read", "surface.curvature.compute",
   "mesh.review", "mesh.compare", "project.workbook.read"] as const;

@@ -27,9 +27,10 @@ describe("definition-driven Journey presentation", () => {
     const definition = loadJourneyDefinition(secondJson);
     const tabs = renderToStaticMarkup(<CatenoidJourneyWorkflow definition={definition}
       activeStep="mesh" onSelect={() => {}} />);
-    expect(tabs).toContain('aria-label="Surface and Mesh review journey"');
+    expect(tabs).toContain('aria-label="Surface, Mesh and Geometry review journey"');
     expect(tabs).toContain('data-testid="surface-mesh-review-flow-tab-surface"');
     expect(tabs).toContain('data-testid="surface-mesh-review-flow-tab-mesh"');
+    expect(tabs).toContain('data-testid="surface-mesh-review-flow-tab-geometry"');
     expect(tabs).toContain('aria-selected="true"');
     const subflow = renderToStaticMarkup(<CatenoidJourneySubflowTabs definition={definition}
       mainStep="mesh" activeSubstep="validate" onSelect={() => {}} />);

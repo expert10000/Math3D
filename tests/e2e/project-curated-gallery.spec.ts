@@ -52,7 +52,7 @@ test("guided Study Gallery explains real Project and external-scene routes witho
   } finally { await closeSurfaceApp(ctx); }
 });
 
-test("Surface and Mesh review journey opens both saved source views and resumes its selected step", async () => {
+test("Surface, Mesh and Geometry review journey opens saved sources in the main viewer and resumes", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
     ctx = await launchSurfaceApp(); await resetSurfaceAppState(ctx.page);
@@ -60,20 +60,34 @@ test("Surface and Mesh review journey opens both saved source views and resumes 
     await page.getByTestId("projects-toggle").click();
     await panel.getByRole("button", { name: "Journeys", exact: true }).click();
     await expect(panel.getByTestId("curated-study-card-surface-mesh-probe"))
-      .toContainText("Surface and Mesh review journey");
+      .toContainText("Surface, Mesh and Geometry review journey");
+    await panel.getByTestId("project-library-module").selectOption("Geometry");
+    await expect(panel.getByTestId("curated-study-card-surface-mesh-probe")).toBeVisible();
     await panel.getByTestId("curated-study-open-surface-mesh-probe").click();
     await expect(panel.getByTestId("surface-mesh-review-journey")).toBeVisible({ timeout: 60_000 });
     await expect(panel.getByTestId("project-detail-tab-journey")).toHaveAttribute("aria-current", "page");
+    await expect(panel.getByTestId("surface-mesh-review-surface-preview")).toBeVisible();
+    await expect(panel.getByTestId("surface-mesh-review-surface-preview").locator("canvas").first()).toBeVisible();
     await expect(panel.getByTestId("surface-mesh-review-open-surface")).toBeEnabled();
     await panel.getByTestId("surface-mesh-review-open-surface").click();
     await expect(panel.locator(".project-breadcrumb-module")).toContainText("surface");
     await panel.getByTestId("surface-mesh-review-resume").click();
     await page.getByTestId("surface-mesh-review-flow-tab-mesh").click();
+    await expect(panel.getByTestId("surface-mesh-review-mesh-preview")).toBeVisible();
+    await expect(panel.getByTestId("surface-mesh-review-mesh-preview").locator("canvas").first()).toBeVisible();
     await expect(panel.getByTestId("surface-mesh-review-open-mesh")).toBeEnabled();
     await panel.getByTestId("surface-mesh-review-open-mesh").click();
     await expect(panel.locator(".project-breadcrumb-module")).toContainText("mesh");
     await panel.getByTestId("surface-mesh-review-resume").click();
     await expect(page.getByTestId("surface-mesh-review-flow-tab-mesh"))
+      .toHaveAttribute("aria-selected", "true");
+    await page.getByTestId("surface-mesh-review-flow-tab-geometry").click();
+    await expect(panel.getByTestId("surface-mesh-review-geometry-preview")).toBeVisible();
+    await expect(panel.getByTestId("surface-mesh-review-geometry-preview").locator("canvas").first()).toBeVisible();
+    await panel.getByTestId("surface-mesh-review-open-geometry").click();
+    await expect(panel.locator(".project-breadcrumb-module")).toContainText("geometry");
+    await panel.getByTestId("surface-mesh-review-resume").click();
+    await expect(page.getByTestId("surface-mesh-review-flow-tab-geometry"))
       .toHaveAttribute("aria-selected", "true");
   } finally { await closeSurfaceApp(ctx); }
 });

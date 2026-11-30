@@ -15,7 +15,7 @@ describe("versioned Journey definitions", () => {
     expect(first.steps.map(step => step.id)).toEqual(["study", "curvature", "comparison", "workbook"]);
     expect(first.steps[1]?.subflow?.steps.map(step => step.id))
       .toEqual(["surface", "analysis", "curvature", "compute"]);
-    expect(loadJourneyDefinition(second).steps.map(step => step.id)).toEqual(["surface", "mesh"]);
+    expect(loadJourneyDefinition(second).steps.map(step => step.id)).toEqual(["surface", "mesh", "geometry"]);
   });
 
   it.each([

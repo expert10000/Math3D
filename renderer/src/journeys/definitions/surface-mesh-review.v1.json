@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "id": "surface-mesh-review",
-  "title": "Surface and Mesh review",
-  "ariaLabel": "Surface and Mesh review journey",
+  "title": "Surface, Mesh and Geometry review",
+  "ariaLabel": "Surface, Mesh and Geometry review journey",
   "flows": [
     { "id": "mesh-review", "route": "mesh.review", "requiredCapabilities": ["mesh.review"] }
   ],
@@ -14,6 +14,10 @@
     { "id": "mesh", "label": "Mesh", "route": "mesh.review", "requiredCapabilities": ["mesh.review"], "decision": { "kind": "automatic" }, "flowRef": "mesh-review",
       "subflow": { "title": "Mesh steps", "steps": [
         { "id": "validate", "label": "Validate Mesh", "detail": "Review Mesh quality and its retained source.", "route": "mesh.review", "requiredCapabilities": ["mesh.review"], "decision": { "kind": "manual", "prompt": "Validate the Mesh source." }, "flowRef": "mesh-review" }
+      ] } },
+    { "id": "geometry", "label": "Geometry", "route": "geometry.review", "requiredCapabilities": [], "decision": { "kind": "automatic" },
+      "subflow": { "title": "Geometry steps", "steps": [
+        { "id": "inspect", "label": "Inspect Geometry", "detail": "Inspect the saved Geometry source and its declared coordinate frame.", "route": "geometry.review", "requiredCapabilities": [], "decision": { "kind": "manual", "prompt": "Inspect the Geometry source." } }
       ] } }
   ]
 }

@@ -1,6 +1,6 @@
-import { createProjectNote, createProjectStudyFromDocuments, matchesScientificSourceGeneration,
+import { createGeometryDocument, createMixedWorkspaceDocument, createProjectNote, createProjectStudyFromDocuments, matchesScientificSourceGeneration,
   pinProjectNoteAnchor, upsertMath3DProjectNote, upsertMath3DProjectWorkbook, upsertProjectStudy,
-  updateMath3DProjectMetadata, viewerSourceFromDocument, structuralHash, type Math3DProject } from "@math3d/core";
+  replaceMath3DProjectWorkspace, updateMath3DProjectMetadata, viewerSourceFromDocument, structuralHash, type Math3DProject } from "@math3d/core";
 import { createDefaultWorkbook, createNotebookReference } from "@math3d/workbook";
 import type { CuratedStarterId } from "./curatedStudyCatalog";
 import { curatedStudy } from "./curatedStudyCatalog";
@@ -14,7 +14,7 @@ const layouts: Partial<Record<CuratedStarterId, Readonly<{
   "catenary-study": { title: "Catenary, catenoid and derivative", modules: ["graph2d", "surface"], resultOnModule: "graph2d" },
   "derivative-study": { title: "Parabola, Curve and derivative", modules: ["graph2d", "curve"], resultOnModule: "graph2d" },
   "catenoid-evidence": { title: "Catenoid and recorded Mesh curvature", modules: ["surface", "mesh"], resultOnModule: "mesh" },
-  "surface-mesh-probe": { title: "Surface and Mesh review sources", modules: ["surface", "mesh"] },
+  "surface-mesh-probe": { title: "Surface, Mesh and Geometry review sources", modules: ["surface", "mesh", "geometry"] },
   "scene-topology-study": { title: "Geometry constructions and incidence", modules: ["geometry", "topology"] },
   "geometry-note-pins": { title: "Geometry and anchored observations", modules: ["geometry"] },
   "graph-derivative-notebook": { title: "Graph and Curve with recorded evidence", modules: ["graph2d", "curve"], resultOnModule: "graph2d" },
@@ -68,7 +68,30 @@ export function prepareCuratedStudyProject(project: Math3DProject, id: CuratedSt
 /** Guided copies gain a connected Study, Note, and Workbook while ordinary starters stay unchanged. */
 export function prepareCuratedStudyBundle(bundle: { project: Math3DProject; resources?: VerifiedProjectResources },
   id: CuratedStarterId, instanceKey: string) {
-  let project = prepareCuratedStudyProject(bundle.project, id, instanceKey);
+  let sourceProject = bundle.project;
+  if (id === "surface-mesh-probe") {
+    const frame = { format: "math3d.coordinate-frame/v1", frame: "local", unit: "m",
+      axes: ["x", "y", "z"], handedness: "right" };
+    const geometry = createGeometryDocument({ stableKey: [id, instanceKey, "review-geometry"],
+      metadata: { title: "Declared metre sphere" },
+      source: { geometry: null, objects: [{ id: "review-sphere", type: "sphere", params: { radius: 0.55 },
+        transform: { position: { x: 0.5, y: 0.5, z: 0.2 }, rotation: { x: 0, y: 0, z: 0 },
+          scale: { x: 1, y: 1, z: 1 } } }], surfaces: [], constructions: [], relationships: [],
+        parameters: {}, extensions: { math3dCoordinateFrame: frame } },
+      display: { objects: { "review-sphere": { name: "Declared metre sphere", visible: true,
+        material: { color: 0x2fa895, opacity: 1 } } } } });
+    sourceProject = replaceMath3DProjectWorkspace(sourceProject, createMixedWorkspaceDocument({
+      ...sourceProject.workspace, entries: [...sourceProject.workspace.entries,
+        { module: "geometry", checkpoint: geometry, expected: geometry.identity, replay: null }],
+      activeDocumentIds: [...sourceProject.workspace.activeDocumentIds, geometry.identity.id],
+    }));
+    sourceProject = updateMath3DProjectMetadata(sourceProject, { ...sourceProject.metadata,
+      title: "Surface, Mesh and Geometry Review",
+      documents: { ...sourceProject.metadata.documents,
+        [geometry.identity.id]: { title: geometry.metadata.title } },
+    });
+  }
+  let project = prepareCuratedStudyProject(sourceProject, id, instanceKey);
   if (!layouts[id]) return { project, resources: bundle.resources };
   const study = project.workspace.studies?.[0], card = curatedStudy(id);
   if (!study || !card) throw new TypeError("Guided research Study is unavailable.");

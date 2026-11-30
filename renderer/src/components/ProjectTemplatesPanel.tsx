@@ -100,10 +100,11 @@ export const ProjectTemplatesPanel: React.FC<{ onPreview: (id: ProjectStarterId)
     const starterId = curatedStarterId(item);
     const haystack = [item.question, item.objects, item.operations, item.insight, item.field,
       item.id === "catenoid-evidence" ? "Catenoid evidence journey" :
-        item.id === "surface-mesh-probe" ? "Surface and Mesh review journey" : "",
+        item.id === "surface-mesh-probe" ? "Surface Mesh Geometry review journey" : "",
       starterId ? starters.find(starter => starter.id === starterId)?.title : item.route.kind === "verified-quantum-import" ? item.route.model : "CAS algebra examples"].join(" ").toLowerCase();
     return (moduleFilter === "All modules" || item.field === moduleFilter || moduleFilter === "Quantum scene" && item.field === "Quantum" ||
-      starterId !== null && PROJECT_STARTER_MODULES[starterId].includes(moduleFilter)) &&
+      starterId !== null && (PROJECT_STARTER_MODULES[starterId].includes(moduleFilter) ||
+        item.id === "surface-mesh-probe" && moduleFilter === "Geometry")) &&
       haystack.includes(query.trim().toLowerCase());
   });
   const selected = matches.find(item => item.id === id) ?? matches[0];
@@ -167,7 +168,7 @@ export const CuratedStudyCard: React.FC<{ item: CuratedStudy; starterTitle?: str
     const catenoidJourney = item.id === "catenoid-evidence";
     const stepJourney = STEP_JOURNEY_IDS.has(item.id);
     const title = catenoidJourney ? "Catenoid evidence journey" :
-      item.id === "surface-mesh-probe" ? "Surface and Mesh review journey" :
+      item.id === "surface-mesh-probe" ? "Surface, Mesh and Geometry review journey" :
       starterTitle ?? (quantum ? item.route.model.toUpperCase() : item.route.kind === "cas-gallery" ? "Algebra structures" : item.question);
     return <article className="curated-study-card" data-testid={`curated-study-card-${item.id}`}
       aria-labelledby={`curated-study-title-${item.id}`}>
@@ -175,7 +176,8 @@ export const CuratedStudyCard: React.FC<{ item: CuratedStudy; starterTitle?: str
         <div className="curated-study-quantum-art" aria-hidden="true">{quantum ? "ψ" : "𝔄"}</div>}</div>
       <div className="curated-study-content">
         <div className="curated-study-badges"><span>{item.field}</span><span>{qualification ? `${qualification.mode} on this host` : item.platforms.join(" · ")}</span>
-          <span>{catenoidJourney ? "4-step guided journey" : item.id === "surface-mesh-probe" ? "2-step guided journey" : starter ? curatedStudyHasLayout(starter) ? "Saved Study layout" : "Built-in Project" : quantum ? "External verified scene" : "Built-in algebra examples"}</span></div>
+          <span>{catenoidJourney ? "4-step guided journey" : item.id === "surface-mesh-probe" ? "3-step guided journey" : starter ? curatedStudyHasLayout(starter) ? "Saved Study layout" : "Built-in Project" : quantum ? "External verified scene" : "Built-in algebra examples"}</span>
+          {item.id === "surface-mesh-probe" && <span>Surface · Mesh · Geometry</span>}</div>
         {qualification?.reason && <p role="status" data-testid={`curated-study-limit-${item.id}`}>{qualification.reason}</p>}
         <h4 id={`curated-study-title-${item.id}`}>{title}</h4>
         <p className="curated-study-question">{item.question}</p>

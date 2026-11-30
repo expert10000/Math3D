@@ -19,6 +19,15 @@ describe("curated Gallery platform actions", () => {
     expect(saved).toContain("Continue journey");
   });
 
+  it("shows all three review sources on the guided Journey card", () => {
+    const item = curatedStudy("surface-mesh-probe")!;
+    const html = renderToStaticMarkup(<CuratedStudyCard {...common} item={item}
+      starterTitle="Surface and Mesh Coordinate Probe" quantumImportAvailable />);
+    expect(html).toContain("Surface, Mesh and Geometry review journey");
+    expect(html).toContain("Surface · Mesh · Geometry");
+    expect(html).toContain("3-step guided journey");
+  });
+
   it("withholds quantum scene import when the desktop verified chooser is absent", () => {
     const item = curatedStudy("quantum-qwz")!;
     const unavailable = renderToStaticMarkup(<CuratedStudyCard {...common} item={item}
