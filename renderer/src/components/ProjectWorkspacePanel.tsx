@@ -51,8 +51,11 @@ import { ProjectDependenciesPanel } from "./ProjectDependenciesPanel";
 import { ProjectRelationshipMap } from "./ProjectRelationshipMap";
 import { ProjectCursorInspector } from "./ProjectCursorInspector";
 import { ProjectStudiesPanel } from "./ProjectStudiesPanel";
-import type { CatenoidJourneyStep, CatenoidJourneySubstep, CatenoidSurfaceStep } from "./CatenoidJourneyWorkflow";
-import type { SurfaceMeshReviewStep } from "./SurfaceMeshReviewJourney";
+import { CatenoidJourneyWorkflow, type CatenoidJourneyStep, type CatenoidJourneySubstep,
+  type CatenoidSurfaceStep } from "./CatenoidJourneyWorkflow";
+import { SurfaceMeshReviewJourney, SURFACE_MESH_REVIEW_DEFINITION, surfaceMeshReviewSources,
+  type SurfaceMeshReviewStep } from "./SurfaceMeshReviewJourney";
+import { ProjectMiddlePortal } from "./ProjectMiddlePortal";
 import { buildResearchCommands, type ResearchCommand } from "../projects/researchCommands";
 import { addQualifiedStudyGraphCurveLink } from "../projects/studyGraphCurveLink";
 import { addQualifiedStudyCurveSurfaceLink } from "../projects/studyCurveSurfaceLink";
@@ -2370,6 +2373,15 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
   const surfaceMeshReview = !!project?.metadata.tags?.includes("surface-mesh-probe") &&
     project.metadata.tags.includes("curated-study-v1");
   const guidedJourney = catenoidJourney || surfaceMeshReview;
+  const reviewViewerCompanion = quick && viewerCompanion && surfaceMeshReview && detailPage === "journey" &&
+    !!project && !preview && !managed;
+  const selectReviewSourceInMainViewer = (step: SurfaceMeshReviewStep) => {
+    setSurfaceMeshReviewStep(step);
+    if (!project) return;
+    const source = surfaceMeshReviewSources(project, resourceSession.current,
+      (id, module) => !!canNavigateDocument?.(id, module))[step];
+    if (source.entry && !source.reason) viewBesideProject(source.entry.expected.id, step);
+  };
   const ordinaryCatenoid = !!project?.metadata.tags?.includes("catenoid-evidence") &&
     !project.metadata.tags.includes("curated-study-v1");
   useEffect(() => {
@@ -2528,7 +2540,20 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
       </section>
 
       <aside ref={workspacePanel} className="project-gallery-workspace" aria-label="Project workspace" data-notes-view={projectNotesView ? "true" : undefined}>
-        {viewerCompanion && quick && <div className="project-viewer-switcher"><label>Viewer document
+        {reviewViewerCompanion && project && <ProjectMiddlePortal layout="toolbar"
+          testId="surface-mesh-review-main-viewer-controls" label="Journey source controls in main viewer"
+          className="catenoid-project-header-workflow">
+          <span style={{ color: "#173c69", fontWeight: 700 }}>Main viewer · {surfaceMeshReviewStep[0].toUpperCase() + surfaceMeshReviewStep.slice(1)}</span>
+          <CatenoidJourneyWorkflow definition={SURFACE_MESH_REVIEW_DEFINITION} documentView
+            activeStep={surfaceMeshReviewStep} onSelect={selectReviewSourceInMainViewer} />
+        </ProjectMiddlePortal>}
+        {reviewViewerCompanion && project && <div data-testid="surface-mesh-review-main-viewer-companion">
+          <SurfaceMeshReviewJourney project={project} resources={resourceSession.current}
+            activeStep={surfaceMeshReviewStep} onStepChange={setSurfaceMeshReviewStep}
+            canOpen={(id, module) => !!canNavigateDocument?.(id, module)}
+            onOpen={viewBesideProject} navigateOnSelect compact />
+        </div>}
+        {viewerCompanion && quick && !reviewViewerCompanion && <div className="project-viewer-switcher"><label>Viewer document
           <select data-testid="project-viewer-document" value={viewingDocumentId ?? ""} onChange={event => {
             const selected = viewerDocuments.find(document => document.id === event.target.value);
             if (!selected) return;
@@ -2536,7 +2561,7 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
             setViewingDocumentId(selected.id);
           }}><option value="">Choose document</option>{viewerDocuments.map(document => <option key={document.id} value={document.id}>{document.title}</option>)}</select>
         </label></div>}
-        {viewerCompanion && quick && <nav className="project-document-tree" data-testid="project-document-tree" aria-label="Project documents">
+        {viewerCompanion && quick && !reviewViewerCompanion && <nav className="project-document-tree" data-testid="project-document-tree" aria-label="Project documents">
           <h3>Documents</h3>
           {explorer?.groups.filter(group => group.documents.some(document => !document.archived)).map(group => <section key={group.module}>
             <strong>{group.title}</strong>

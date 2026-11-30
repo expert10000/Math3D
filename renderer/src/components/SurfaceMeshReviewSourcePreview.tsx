@@ -5,9 +5,9 @@ import { ComparisonPane, resolveProjectCompositionMember } from "./ProjectCompos
 import type { SurfaceMeshReviewStep } from "./SurfaceMeshReviewJourney";
 
 /** Read-only render of the same saved generation opened by the main-viewer action. */
-export function SurfaceMeshReviewSourcePreview({ project, entry, resources, module }: {
+export function SurfaceMeshReviewSourcePreview({ project, entry, resources, module, compact = false }: {
   project: Math3DProject; entry: Math3DProject["workspace"]["entries"][number];
-  resources?: VerifiedProjectResources; module: SurfaceMeshReviewStep;
+  resources?: VerifiedProjectResources; module: SurfaceMeshReviewStep; compact?: boolean;
 }) {
   const preview = useMemo(() => {
     const member: ProjectCompositionMember = { documentId: entry.expected.id, expected: entry.expected,
@@ -21,7 +21,7 @@ export function SurfaceMeshReviewSourcePreview({ project, entry, resources, modu
     {preview.error}</p>;
   return <section data-testid={`surface-mesh-review-${module}-preview`} aria-label={`Saved ${module} source preview`}>
     <ComparisonPane members={[preview.source]} label={`${module[0]!.toUpperCase()}${module.slice(1)} · ${preview.source.title}`}
-      onPick={() => {}} height={340} surfaceResolution={32} />
+      onPick={() => {}} height={compact ? 210 : 340} surfaceResolution={compact ? 20 : 32} />
     <p>Read-only saved source. Open it in the main viewer for its tools and analysis.</p>
   </section>;
 }

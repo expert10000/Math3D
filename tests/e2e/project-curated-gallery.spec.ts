@@ -70,22 +70,24 @@ test("Surface, Mesh and Geometry review journey opens saved sources in the main 
     await expect(panel.getByTestId("surface-mesh-review-surface-preview").locator("canvas").first()).toBeVisible();
     await expect(panel.getByTestId("surface-mesh-review-open-surface")).toBeEnabled();
     await panel.getByTestId("surface-mesh-review-open-surface").click();
+    await expect(panel.getByTestId("surface-mesh-review-main-viewer-companion")).toBeVisible();
+    const mainJourney = page.getByTestId("surface-mesh-review-main-viewer-controls");
+    await expect(page.locator('[data-testid="main-viewer"] > [data-testid="surface-mesh-review-main-viewer-controls"]')).toBeVisible();
+    await expect(mainJourney).toContainText("Surface");
     await expect(panel.locator(".project-breadcrumb-module")).toContainText("surface");
-    await panel.getByTestId("surface-mesh-review-resume").click();
-    await page.getByTestId("surface-mesh-review-flow-tab-mesh").click();
+    await expect(page.locator('[data-testid="main-viewer"]:visible canvas').first()).toBeVisible();
+    await mainJourney.getByTestId("surface-mesh-review-document-step-mesh").click();
     await expect(panel.getByTestId("surface-mesh-review-mesh-preview")).toBeVisible();
     await expect(panel.getByTestId("surface-mesh-review-mesh-preview").locator("canvas").first()).toBeVisible();
-    await expect(panel.getByTestId("surface-mesh-review-open-mesh")).toBeEnabled();
-    await panel.getByTestId("surface-mesh-review-open-mesh").click();
     await expect(panel.locator(".project-breadcrumb-module")).toContainText("mesh");
-    await panel.getByTestId("surface-mesh-review-resume").click();
-    await expect(page.getByTestId("surface-mesh-review-flow-tab-mesh"))
+    await expect(page.locator('[data-testid="main-viewer"]:visible canvas').first()).toBeVisible();
+    await expect(panel.getByTestId("surface-mesh-review-flow-tab-mesh"))
       .toHaveAttribute("aria-selected", "true");
-    await page.getByTestId("surface-mesh-review-flow-tab-geometry").click();
+    await mainJourney.getByTestId("surface-mesh-review-document-step-geometry").click();
     await expect(panel.getByTestId("surface-mesh-review-geometry-preview")).toBeVisible();
     await expect(panel.getByTestId("surface-mesh-review-geometry-preview").locator("canvas").first()).toBeVisible();
-    await panel.getByTestId("surface-mesh-review-open-geometry").click();
     await expect(panel.locator(".project-breadcrumb-module")).toContainText("geometry");
+    await expect(page.locator('[data-testid="main-viewer"]:visible canvas').first()).toBeVisible();
     await panel.getByTestId("surface-mesh-review-resume").click();
     await expect(page.getByTestId("surface-mesh-review-flow-tab-geometry"))
       .toHaveAttribute("aria-selected", "true");
