@@ -1,43 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { computeMeshDifferentialGeometry, MESH_CURVATURE_WARNING } from "./meshDifferentialGeometry";
-import type { SurfaceMeshData } from "./surfaceMesh";
-
-/** A unit-neck catenoid with periodic azimuth and open axial ends. */
-const catenoid = (azimuthSegments: number, axialSegments: number): SurfaceMeshData => {
-  const positions = new Float32Array((axialSegments + 1) * azimuthSegments * 3);
-  const indices = new Uint32Array(axialSegments * azimuthSegments * 6);
-  const vertex = (ring: number, azimuth: number): number =>
-    ring * azimuthSegments + azimuth % azimuthSegments;
-
-  for (let ring = 0; ring <= axialSegments; ring += 1) {
-    const z = -1 + 2 * ring / axialSegments;
-    const radius = Math.cosh(z);
-    for (let azimuth = 0; azimuth < azimuthSegments; azimuth += 1) {
-      const theta = 2 * Math.PI * azimuth / azimuthSegments;
-      const base = 3 * vertex(ring, azimuth);
-      positions[base] = radius * Math.cos(theta);
-      positions[base + 1] = radius * Math.sin(theta);
-      positions[base + 2] = z;
-    }
-  }
-
-  let offset = 0;
-  for (let ring = 0; ring < axialSegments; ring += 1) {
-    for (let azimuth = 0; azimuth < azimuthSegments; azimuth += 1) {
-      const a = vertex(ring, azimuth);
-      const b = vertex(ring, azimuth + 1);
-      const c = vertex(ring + 1, azimuth);
-      const d = vertex(ring + 1, azimuth + 1);
-      indices.set([a, b, d, a, d, c], offset);
-      offset += 6;
-    }
-  }
-  return { label: "Unit catenoid reference", positions, indices,
-    normals: null, source: { kind: "proceduralObjects" } };
-};
+import { catenoidReference } from "./meshCurvatureNumericalReference";
 
 const compareWithAnalytic = (azimuthSegments: number, axialSegments: number) => {
-  const mesh = catenoid(azimuthSegments, axialSegments);
+  const mesh = catenoidReference(azimuthSegments, axialSegments).mesh;
   const result = computeMeshDifferentialGeometry(mesh);
   expect(result).not.toBeNull();
   if (!result) throw new Error("Catenoid curvature was unavailable.");
