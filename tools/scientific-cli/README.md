@@ -36,6 +36,23 @@ Use `--request -` to read JSON from standard input. Requests are limited to
 and contract version. Output files are created only after a successful run and
 are never overwritten by default.
 
+Run a typed workflow with the same saved node shape used by the application:
+
+```json
+{"steps":[{"id":"distance","operationId":"geometry.distance.euclidean","input":{"first":[0,0,0],"second":[3,4,0]},"parameters":{}}]}
+```
+
+```text
+npm run science -- workflow --request distance-workflow.json --preflight
+npm run science -- workflow --request distance-workflow.json
+```
+
+The `--mode` values are `all`, `selected`, `downstream`, and `missing`.
+`selected` and `downstream` require `--selected STEP_ID`. Preflight validates
+the graph and host bindings without executing the operations. The CLI uses
+the existing workflow planner and verified API client; it does not add an
+independent scheduler.
+
 The default API origin is `http://127.0.0.1:8772`. `--url ORIGIN` or
 `MATH3D_SCIENTIFIC_API_URL` selects a different explicitly trusted server.
 The service has no public authentication layer; keep the default service on

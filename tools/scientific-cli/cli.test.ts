@@ -114,3 +114,64 @@ describe("scientific CLI operation execution", () => {
     expect(oversized.error).toMatch(/8 MiB/);
   });
 });
+
+describe("scientific CLI workflows", () => {
+  const steps = [
+    { id: "roots", operationId: "graph2d.roots.quadratic",
+      input: { a: { $from: "distance", path: "distance" }, b: 0, c: -1 }, parameters: {} },
+    { id: "distance", operationId: "geometry.distance.euclidean",
+      input: { first: [0, 0, 0], second: [3, 4, 0] }, parameters: {} },
+    { id: "other", operationId: "geometry.distance.euclidean",
+      input: { first: [0, 0, 0], second: [0, 1, 0] }, parameters: {} },
+  ];
+
+  it("preflights and executes a selected dependency graph through verified bindings", async () => {
+    const folder = await temporaryFolder("math3d-cli-workflow-");
+    const request = path.join(folder, "workflow.json");
+    await writeFile(request, JSON.stringify({ steps }));
+    const selected = ["workflow", "--request", request, "--mode", "selected",
+      "--selected", "roots"];
+    const preflight = await run(...selected, "--preflight");
+    expect(preflight.code).toBe(0);
+    expect(JSON.parse(preflight.out)).toMatchObject({ kind: "workflow-preflight",
+      result: { selectedIds: ["distance", "roots"] } });
+    const executed = await run(...selected);
+    expect(executed.code).toBe(0);
+    const result = JSON.parse(executed.out);
+    expect(result.kind).toBe("workflow-run");
+    expect(result.result.steps.map((step: { id: string }) => step.id))
+      .toEqual(["distance", "roots"]);
+    expect(result.result.steps[1].output.roots).toBeDefined();
+  });
+
+  it("rejects invalid graph options and unverified nodes", async () => {
+    const folder = await temporaryFolder("math3d-cli-workflow-invalid-");
+    const request = path.join(folder, "workflow.json");
+    await writeFile(request, JSON.stringify({ steps: [{ id: "bad", operationId: "curve.analyze",
+      input: {} }] }));
+    const unverified = await run("workflow", "--request", request);
+    expect(unverified.code).toBe(1);
+    expect(unverified.error).toMatch(/unverified server operation/);
+    const missingSelection = await run("workflow", "--request", request, "--mode", "selected");
+    expect(missingSelection.code).toBe(1);
+    expect(missingSelection.error).toMatch(/Invalid command/);
+    const invalidMode = await run("workflow", "--request", request, "--mode", "random");
+    expect(invalidMode.code).toBe(1);
+    expect(invalidMode.error).toMatch(/Invalid workflow mode/);
+  });
+
+  it("rejects a cycle before any operation runs", async () => {
+    const folder = await temporaryFolder("math3d-cli-workflow-cycle-");
+    const request = path.join(folder, "workflow.json");
+    await writeFile(request, JSON.stringify({ steps: [
+      { id: "a", operationId: "geometry.distance.euclidean",
+        input: { first: { $from: "b", path: "first" }, second: [0, 0, 0] }, parameters: {} },
+      { id: "b", operationId: "geometry.distance.euclidean",
+        input: { first: { $from: "a", path: "first" }, second: [1, 0, 0] }, parameters: {} },
+    ] }));
+    const result = await run("workflow", "--request", request, "--preflight");
+    expect(result.code).toBe(1);
+    expect(result.error).toMatch(/cycl/i);
+    expect(result.out).toBe("");
+  });
+});
