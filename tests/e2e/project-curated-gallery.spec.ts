@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState,
+  resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -73,6 +74,12 @@ test("Projects Journeys lists the Catenoid flow and opens its step tabs", async 
     const journeyHeader = page.getByTestId("catenoid-project-header-workflow");
     await expect(journeyHeader).toBeVisible();
     const headerBounds = await journeyHeader.boundingBox();
+    const assertStableHeader = async () => {
+      const bounds = await journeyHeader.boundingBox();
+      expect(bounds && headerBounds).toBeTruthy();
+      expect(Math.abs(bounds!.y - headerBounds!.y)).toBeLessThan(2);
+      expect(Math.abs(bounds!.height - headerBounds!.height)).toBeLessThan(2);
+    };
     const pageTitleBounds = await panel.getByTestId("project-explorer-header").locator("h2").boundingBox();
     expect(headerBounds && pageTitleBounds && headerBounds.y + headerBounds.height < pageTitleBounds.y)
       .toBeTruthy();
@@ -102,6 +109,7 @@ test("Projects Journeys lists the Catenoid flow and opens its step tabs", async 
     await expect(page.getByTestId("surface-context-actions-row")).toBeHidden();
     await expect(page.getByTestId("global-module-controls")).toHaveCount(0);
     await workflow.getByRole("tab", { name: "3 Comparison" }).click();
+    await assertStableHeader();
     await expect(subflow).toHaveAttribute("data-main-step", "comparison");
     await expect(subflow).toContainText("Publish ridge");
     await expect(subflow).toContainText("Review evidence");
@@ -116,9 +124,11 @@ test("Projects Journeys lists the Catenoid flow and opens its step tabs", async 
       .toContainText("No ridge comparison has been recorded");
     await expect(panel.getByTestId("catenoid-comparison-sources")).toBeVisible();
     await workflow.getByRole("tab", { name: "4 Workbook" }).click();
+    await assertStableHeader();
     await expect(subflow).toHaveAttribute("data-main-step", "workbook");
     await expect(subflow).toContainText("Save Project");
     await workflow.getByRole("tab", { name: "1 Study" }).click();
+    await assertStableHeader();
     await expect(subflow).toHaveAttribute("data-main-step", "study");
     await subflow.getByTestId("catenoid-project-substep-sources").click();
     await expect(panel.getByTestId("catenoid-study-inline")).toBeVisible();
@@ -150,6 +160,13 @@ test("Projects Journeys lists the Catenoid flow and opens its step tabs", async 
     await panel.getByTestId("curated-study-open-catenoid-evidence").click();
     await expect(panel.getByTestId("project-detail-tab-journey")).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("catenoid-flow-tab-study")).toBeInViewport();
+    await resizeSurfaceAppWindow(ctx, 480, 800);
+    const narrowHeader = await journeyHeader.boundingBox();
+    await workflow.getByRole("tab", { name: "2 Curvature" }).click();
+    const narrowAfter = await journeyHeader.boundingBox();
+    expect(narrowHeader && narrowAfter).toBeTruthy();
+    expect(Math.abs(narrowAfter!.y - narrowHeader!.y)).toBeLessThan(2);
+    expect(Math.abs(narrowAfter!.height - narrowHeader!.height)).toBeLessThan(2);
   } finally { await closeSurfaceApp(ctx); }
 });
 

@@ -31,7 +31,7 @@ export function CatenoidJourneySubflowTabs<StepId extends string = CatenoidJourn
           onClick={() => onSelect(step.id as SubstepId)}>{index + 1} {step.label}</button>
       </span>)}
     </nav>
-    <p role="status">{selected.detail}</p>
+    <p role="status" title={selected.detail}>{selected.detail}</p>
   </section>;
 }
 
@@ -56,7 +56,16 @@ export function CatenoidJourneyWorkflow<StepId extends string = CatenoidJourneyS
     if (next) {
       event.preventDefault();
       onSelect(next);
-      window.document.getElementById(`${prefix}-flow-tab-${next}`)?.focus();
+      const target = window.document.getElementById(`${prefix}-flow-tab-${next}`);
+      target?.focus({ preventScroll: true });
+      const strip = target?.closest<HTMLElement>(".catenoid-journey-tabs");
+      if (target && strip) {
+        const buttonBounds = target.getBoundingClientRect();
+        const stripBounds = strip.getBoundingClientRect();
+        if (buttonBounds.left < stripBounds.left) strip.scrollLeft -= stripBounds.left - buttonBounds.left;
+        else if (buttonBounds.right > stripBounds.right)
+          strip.scrollLeft += buttonBounds.right - stripBounds.right;
+      }
     }
   };
   const Tag = documentView ? "nav" : "div";
