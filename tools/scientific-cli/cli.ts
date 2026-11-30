@@ -2,8 +2,10 @@ import { apiScientificOperationDocumentation, connectApiScientificOperations } f
   "../../packages/api-client/src/scientificOperations";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import type { ScientificWorkflowExecutionMode, ScientificWorkflowStep } from "@math3d/core";
+import { createScientificCliReceipt, verifyScientificCliReceipt } from "./receipt";
 
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
+const MAX_RECEIPT_BYTES = 32 * 1024 * 1024;
 
 export type CliIo = {
   out: (text: string) => void;
@@ -15,9 +17,11 @@ const usage = `Math3D scientific CLI
 Usage:
   math3d-science operations [--json] [--url ORIGIN]
   math3d-science describe OPERATION_ID [--url ORIGIN]
-  math3d-science execute OPERATION_ID --request FILE|- [--output FILE] [--url ORIGIN]
+  math3d-science execute OPERATION_ID --request FILE|-
+      [--output FILE|--receipt FILE] [--url ORIGIN]
   math3d-science workflow --request FILE|- [--mode MODE --selected STEP_ID]
-      [--preflight] [--output FILE] [--url ORIGIN]
+      [--preflight] [--output FILE|--receipt FILE] [--url ORIGIN]
+  math3d-science verify RECEIPT_FILE
 
 The default API origin is http://127.0.0.1:8772. Start it with
 "npm run start:scientific-api" after building the scientific API.
@@ -26,20 +30,23 @@ The default API origin is http://127.0.0.1:8772. Start it with
 const parse = (argv: readonly string[]) => {
   const positionals: string[] = [];
   let url = process.env.MATH3D_SCIENTIFIC_API_URL ?? "http://127.0.0.1:8772";
+  let urlSpecified = false;
   let json = false;
   let request: string | undefined;
   let output: string | undefined;
   let mode: ScientificWorkflowExecutionMode | undefined;
   let selectedId: string | undefined;
   let preflight = false;
+  let receipt: string | undefined;
   for (let at = 0; at < argv.length; at += 1) {
     const token = argv[at];
-    if (["--url", "--request", "--output", "--mode", "--selected"].includes(token)) {
+    if (["--url", "--request", "--output", "--receipt", "--mode", "--selected"].includes(token)) {
       const value = argv[++at];
       if (!value || value.startsWith("--")) throw new TypeError(`${token} requires a value.`);
-      if (token === "--url") url = value;
+      if (token === "--url") { url = value; urlSpecified = true; }
       if (token === "--request") request = value;
       if (token === "--output") output = value;
+      if (token === "--receipt") receipt = value;
       if (token === "--mode") {
         if (!["all", "selected", "downstream", "missing"].includes(value))
           throw new TypeError(`Invalid workflow mode: ${value}`);
@@ -56,10 +63,11 @@ const parse = (argv: readonly string[]) => {
       positionals.push(token);
     }
   }
-  return { positionals, url, json, request, output, mode, selectedId, preflight };
+  return { positionals, url, urlSpecified, json, request, output, receipt, mode,
+    selectedId, preflight };
 };
 
-const readBoundedJson = async (source: string): Promise<unknown> => {
+const readBoundedJson = async (source: string, limit = MAX_REQUEST_BYTES): Promise<unknown> => {
   let bytes: Buffer;
   if (source === "-") {
     const chunks: Buffer[] = [];
@@ -67,22 +75,25 @@ const readBoundedJson = async (source: string): Promise<unknown> => {
     for await (const chunk of process.stdin) {
       const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       size += part.byteLength;
-      if (size > MAX_REQUEST_BYTES) throw new RangeError("Request exceeds 8 MiB.");
+      if (size > limit) throw new RangeError(`JSON input exceeds ${limit / 1024 / 1024} MiB.`);
       chunks.push(part);
     }
     bytes = Buffer.concat(chunks);
   } else {
     const info = await stat(source);
-    if (!info.isFile() || info.size > MAX_REQUEST_BYTES)
-      throw new RangeError("Request must be a file of at most 8 MiB.");
+    if (!info.isFile() || info.size > limit)
+      throw new RangeError(`JSON input must be a file of at most ${limit / 1024 / 1024} MiB.`);
     bytes = await readFile(source);
-    if (bytes.byteLength > MAX_REQUEST_BYTES) throw new RangeError("Request exceeds 8 MiB.");
+    if (bytes.byteLength > limit) throw new RangeError(`JSON input exceeds ${limit / 1024 / 1024} MiB.`);
   }
   return JSON.parse(bytes.toString("utf8"));
 };
 
-const writeResult = async (value: unknown, output: string | undefined, io: CliIo) => {
+const writeResult = async (value: unknown, output: string | undefined, io: CliIo,
+  limit?: number) => {
   const serialized = `${JSON.stringify(value, null, 2)}\n`;
+  if (limit && Buffer.byteLength(serialized) > limit)
+    throw new RangeError(`JSON output exceeds ${limit / 1024 / 1024} MiB.`);
   if (output) await writeFile(output, serialized, { flag: "wx" });
   else io.out(serialized);
 };
@@ -101,16 +112,24 @@ export async function runScientificCli(argv: readonly string[], io: CliIo): Prom
     return argv.length ? 0 : 2;
   }
   try {
-    const { positionals, url, json, request, output, mode, selectedId, preflight } = parse(argv);
+    const { positionals, url, urlSpecified, json, request, output, receipt,
+      mode, selectedId, preflight } = parse(argv);
     const [command, id, extra] = positionals;
     const workflowOptions = mode !== undefined || selectedId !== undefined || preflight;
-    if (extra || !["operations", "describe", "execute", "workflow"].includes(command ?? "") ||
-        command === "operations" && (id || request || output || workflowOptions) ||
-        command === "describe" && (!id || json || request || output || workflowOptions) ||
+    if (extra || !["operations", "describe", "execute", "workflow", "verify"].includes(command ?? "") ||
+        output && receipt ||
+        command === "operations" && (id || request || output || receipt || workflowOptions) ||
+        command === "describe" && (!id || json || request || output || receipt || workflowOptions) ||
         command === "execute" && (!id || !request || json || workflowOptions) ||
-        command === "workflow" && (id || !request || json ||
-          (["selected", "downstream"].includes(mode ?? "all") !== Boolean(selectedId))))
+        command === "workflow" && (id || !request || json || preflight && receipt ||
+          (["selected", "downstream"].includes(mode ?? "all") !== Boolean(selectedId))) ||
+        command === "verify" && (!id || json || request || output || receipt || workflowOptions || urlSpecified))
       throw new TypeError("Invalid command or arguments. Use --help for usage.");
+    if (command === "verify") {
+      const report = verifyScientificCliReceipt(await readBoundedJson(id!, MAX_RECEIPT_BYTES));
+      await writeResult(report, undefined, io);
+      return 0;
+    }
     const client = await connectApiScientificOperations(url);
     if (command === "operations") {
       const operations = [...client.operations].sort((a, b) => a.id.localeCompare(b.id));
@@ -130,8 +149,13 @@ export async function runScientificCli(argv: readonly string[], io: CliIo): Prom
       const options = { mode: mode ?? "all", selectedId };
       const result = preflight ? await client.preflightWorkflow(steps, options) :
         await client.runWorkflow(steps, options);
-      await writeResult({ kind: preflight ? "workflow-preflight" : "workflow-run",
-        mode: options.mode, ...(selectedId ? { selectedId } : {}), result }, output, io);
+      const envelope = { kind: preflight ? "workflow-preflight" : "workflow-run",
+        mode: options.mode, ...(selectedId ? { selectedId } : {}), result };
+      const value = receipt ? createScientificCliReceipt({ kind: "workflow", serverOrigin: url,
+        request: { steps, mode: options.mode, ...(selectedId ? { selectedId } : {}) },
+        result: envelope, descriptors: client.operations.filter(item =>
+          steps.some(step => step.operationId === item.id)) }) : envelope;
+      await writeResult(value, receipt ?? output, io, receipt ? MAX_RECEIPT_BYTES : undefined);
       return 0;
     }
     const descriptor = client.operations.find(item => item.id === id);
@@ -144,7 +168,11 @@ export async function runScientificCli(argv: readonly string[], io: CliIo): Prom
         throw new TypeError("Request must contain input and optional parameters only.");
       const { input, parameters = {} } = body as { input: unknown; parameters?: unknown };
       const result = await client.execute(id!, input, parameters);
-      await writeResult({ operationId: id, operationVersion: descriptor.version, output: result }, output, io);
+      const envelope = { operationId: id, operationVersion: descriptor.version, output: result };
+      const value = receipt ? createScientificCliReceipt({ kind: "operation", serverOrigin: url,
+        request: { operationId: id, input, parameters }, result: envelope,
+        descriptors: [descriptor] }) : envelope;
+      await writeResult(value, receipt ?? output, io, receipt ? MAX_RECEIPT_BYTES : undefined);
       return 0;
     }
     const markdown = apiScientificOperationDocumentation(id);

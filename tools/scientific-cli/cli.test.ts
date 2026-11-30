@@ -3,8 +3,11 @@ import type { AddressInfo } from "node:net";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { createScientificApiServer } from "../../services/scientific-api/server";
+import { MATH3D_PLATFORM_DISCOVERY, type ScientificOperationDescriptor } from "@math3d/core";
 import { runScientificCli } from "./cli";
+import { createScientificCliReceipt } from "./receipt";
 
 const server = createScientificApiServer();
 let origin = "";
@@ -30,7 +33,7 @@ afterAll(async () => {
 const run = async (...args: string[]) => {
   let out = "";
   let error = "";
-  const code = await runScientificCli([...args, "--url", origin], {
+  const code = await runScientificCli(args[0] === "verify" ? args : [...args, "--url", origin], {
     out: text => { out += text; }, error: text => { error += text; },
   });
   return { code, out, error };
@@ -173,5 +176,104 @@ describe("scientific CLI workflows", () => {
     expect(result.code).toBe(1);
     expect(result.error).toMatch(/cycl/i);
     expect(result.out).toBe("");
+  });
+});
+
+describe("scientific CLI run receipts", () => {
+  it("records and verifies an operation without contacting the server again", async () => {
+    const folder = await temporaryFolder("math3d-cli-receipt-");
+    const request = path.join(folder, "request.json");
+    const receipt = path.join(folder, "receipt.json");
+    await writeFile(request, JSON.stringify({ input: { value: 3, modulus: 11 }, parameters: {} }));
+    const recorded = await run("execute", "number-theory.modular-inverse.compute",
+      "--request", request, "--receipt", receipt);
+    expect(recorded.code).toBe(0);
+    expect(recorded.out).toBe("");
+    const saved = JSON.parse(await readFile(receipt, "utf8"));
+    expect(saved.result.output.inverse).toBe(4);
+    expect(saved.integrity.digest).toMatch(/^[a-f0-9]{64}$/);
+    let out = "";
+    const code = await runScientificCli(["verify", receipt], {
+      out: text => { out += text; }, error: () => { throw new Error("Unexpected verification error"); },
+    });
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toMatchObject({ valid: true, kind: "operation",
+      operationIds: ["number-theory.modular-inverse.compute"] });
+    saved.result.output.inverse = 5;
+    await writeFile(receipt, JSON.stringify(saved));
+    const changed = await run("verify", receipt);
+    expect(changed.code).toBe(1);
+    expect(changed.error).toMatch(/integrity mismatch/);
+  });
+
+  it("retains and checks a selected workflow run, refusing a forged contract", async () => {
+    const folder = await temporaryFolder("math3d-cli-workflow-receipt-");
+    const request = path.join(folder, "workflow.json");
+    const receipt = path.join(folder, "receipt.json");
+    await writeFile(request, JSON.stringify({ steps: [{ id: "distance",
+      operationId: "geometry.distance.euclidean",
+      input: { first: [0, 0, 0], second: [3, 4, 0] }, parameters: {} }] }));
+    const recorded = await run("workflow", "--request", request, "--receipt", receipt);
+    expect(recorded.code).toBe(0);
+    expect(JSON.parse((await run("verify", receipt)).out)).toMatchObject({
+      valid: true, kind: "workflow", operationIds: ["geometry.distance.euclidean"] });
+    const body = JSON.parse(await readFile(receipt, "utf8"));
+    body.contracts[0].version = "999.0.0";
+    const descriptor = MATH3D_PLATFORM_DISCOVERY.get("scientific-operations",
+      body.contracts[0].operationId) as ScientificOperationDescriptor;
+    const forged = createScientificCliReceipt({ kind: "workflow",
+      serverOrigin: body.serverOrigin, request: body.request, result: body.result,
+      descriptors: [{ ...descriptor, version: "999.0.0" }] });
+    await writeFile(receipt, JSON.stringify(forged));
+    const changed = await run("verify", receipt);
+    expect(changed.code).toBe(1);
+    expect(changed.error).toMatch(/contract is unavailable or changed/);
+
+    const forgedStep = createScientificCliReceipt({ kind: "workflow",
+      serverOrigin: body.serverOrigin, request: body.request,
+      result: { ...body.result, result: { ...body.result.result,
+        steps: body.result.result.steps.map((step: Record<string, unknown>) => ({
+          ...step, resolvedInput: { first: "invalid", second: [3, 4, 0] },
+        })) } },
+      descriptors: [descriptor] });
+    await writeFile(receipt, JSON.stringify(forgedStep));
+    const invalidInput = await run("verify", receipt);
+    expect(invalidInput.code).toBe(1);
+    expect(invalidInput.error).toMatch(/violates its contracts/);
+  });
+});
+
+describe("built scientific CLI", () => {
+  const runProcess = async (args: string[], stdin?: string) => {
+    const child = spawn(process.execPath, [path.resolve("output/scientific-cli/math3d-science.mjs"),
+      ...args, "--url", origin], { stdio: "pipe" });
+    let out = "";
+    let error = "";
+    child.stdout.setEncoding("utf8").on("data", chunk => { out += chunk; });
+    child.stderr.setEncoding("utf8").on("data", chunk => { error += chunk; });
+    child.stdin.end(stdin);
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+    return { code, out, error };
+  };
+
+  it("reads stdin and executes through the bundled command against the real API", async () => {
+    const request = JSON.stringify({ input: { value: 3, modulus: 11 }, parameters: {} });
+    const result = await runProcess(["execute", "number-theory.modular-inverse.compute",
+      "--request", "-"], request);
+    expect(result.code).toBe(0);
+    expect(result.error).toBe("");
+    expect(JSON.parse(result.out)).toMatchObject({ operationId:
+      "number-theory.modular-inverse.compute", output: { inverse: 4 } });
+  });
+
+  it("returns a nonzero exit status for invalid bundled input", async () => {
+    const result = await runProcess(["execute", "number-theory.modular-inverse.compute",
+      "--request", "-"], JSON.stringify({ input: { value: "bad", modulus: 11 } }));
+    expect(result.code).toBe(1);
+    expect(result.out).toBe("");
+    expect(result.error).toMatch(/Invalid input or parameters/);
   });
 });

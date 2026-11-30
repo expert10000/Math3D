@@ -53,6 +53,22 @@ the graph and host bindings without executing the operations. The CLI uses
 the existing workflow planner and verified API client; it does not add an
 independent scheduler.
 
+For a successful operation or workflow run, use `--receipt FILE` instead of
+`--output FILE` to retain the exact JSON request, returned result, server
+origin, operation contract versions and implementation IDs in one receipt.
+Verify it later without a running API:
+
+```text
+npm run science -- execute number-theory.modular-inverse.compute --request inverse.json --receipt inverse-receipt.json
+npm run science -- verify inverse-receipt.json
+```
+
+Verification checks the receipt's SHA-256 integrity, current local operation
+contracts, and output schemas. It does **not** authenticate the server, prove
+mathematical correctness, reproduce a Project, or replay the computation.
+Receipts are limited to 32 MiB and are never overwritten. Preflight reports
+are not execution receipts.
+
 The default API origin is `http://127.0.0.1:8772`. `--url ORIGIN` or
 `MATH3D_SCIENTIFIC_API_URL` selects a different explicitly trusted server.
 The service has no public authentication layer; keep the default service on
