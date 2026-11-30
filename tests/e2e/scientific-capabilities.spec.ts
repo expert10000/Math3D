@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState,
   type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
@@ -199,6 +200,50 @@ test("generic workflow editor runs a verified Mesh node", async () => {
   } finally {
     await closeSurfaceApp(ctx);
   }
+});
+
+test("Journey designer edits, validates, imports, previews, and exports a definition", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resetSurfaceAppState(ctx.page);
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    await ctx.page.getByTestId("scientific-capabilities-panel")
+      .getByRole("button", { name: "Workflow", exact: true }).click();
+    const editor = ctx.page.getByTestId("scientific-workflow-editor");
+    await editor.locator("summary").first().click();
+    const designer = editor.getByTestId("journey-definition-designer");
+    await designer.locator("summary").first().click();
+    await designer.getByRole("textbox", { name: "Journey title" }).fill("My review");
+    await designer.getByRole("button", { name: "Add step" }).click();
+    await expect(designer.getByRole("navigation", { name: "New Journey steps" }))
+      .toContainText("2 New step");
+    await designer.getByRole("button", { name: "JSON", exact: true }).click();
+    const json = designer.getByRole("textbox", { name: "Journey definition JSON" });
+    const valid = await json.inputValue();
+    expect(JSON.parse(valid).title).toBe("My review");
+    await json.fill("{");
+    await expect(designer.getByRole("button", { name: "Export definition" })).toBeDisabled();
+    await expect(designer.getByRole("status").first()).toContainText(/JSON|property name/i);
+    await json.fill(valid);
+    await designer.getByRole("button", { name: "Form", exact: true }).click();
+    await expect(designer.getByRole("textbox", { name: "Journey title" })).toHaveValue("My review");
+    await designer.locator('input[type="file"]').setInputFiles({ name: "catenoid.json",
+      mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
+        ...JSON.parse(valid), id: "imported-journey", title: "Imported journey",
+      })) });
+    await expect(designer.getByRole("textbox", { name: "Journey title" }))
+      .toHaveValue("Imported journey");
+    await designer.locator('input[type="file"]').setInputFiles({ name: "oversized.json",
+      mimeType: "application/json", buffer: Buffer.alloc(1024 * 1024 + 1) });
+    await expect(designer.getByText("Import failed: Definition exceeds 1 MiB.")).toBeVisible();
+    const file = test.info().outputPath("imported-journey.journey.v1.json");
+    await ctx.app.evaluate(({ session }, target) => session.defaultSession.once("will-download",
+      (_event, item) => item.setSavePath(target)), file);
+    await designer.getByRole("button", { name: "Export definition" }).click();
+    await expect.poll(() => { try { return JSON.parse(readFileSync(file, "utf8")).id; }
+      catch { return null; } }).toBe("imported-journey");
+  } finally { await closeSurfaceApp(ctx); }
 });
 
 test("workflow graph connects ports and saves a reusable workflow with retained results", async () => {
