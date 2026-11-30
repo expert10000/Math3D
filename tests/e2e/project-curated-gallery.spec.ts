@@ -13,7 +13,7 @@ test("guided Study Gallery explains real Project and external-scene routes witho
     await panel.getByRole("button", { name: "Starter projects", exact: true }).click();
     await expect(panel.getByTestId("project-template-card-catenary-study")).toBeVisible();
     await panel.getByTestId("project-gallery-guided").click();
-    await expect(panel.locator(".curated-study-card")).toHaveCount(17);
+    await expect(panel.locator(".curated-study-card")).toHaveCount(18);
     await expect(panel.getByTestId("curated-study-card-field-line-profile-study"))
       .toContainText("exact Field source");
     const catenary = panel.getByTestId("curated-study-card-catenary-study");
@@ -52,6 +52,32 @@ test("guided Study Gallery explains real Project and external-scene routes witho
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Surface and Mesh review journey opens both saved source views and resumes its selected step", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(); await resetSurfaceAppState(ctx.page);
+    const page = ctx.page, panel = page.getByTestId("project-explorer-panel");
+    await page.getByTestId("projects-toggle").click();
+    await panel.getByRole("button", { name: "Journeys", exact: true }).click();
+    await expect(panel.getByTestId("curated-study-card-surface-mesh-probe"))
+      .toContainText("Surface and Mesh review journey");
+    await panel.getByTestId("curated-study-open-surface-mesh-probe").click();
+    await expect(panel.getByTestId("surface-mesh-review-journey")).toBeVisible({ timeout: 60_000 });
+    await expect(panel.getByTestId("project-detail-tab-journey")).toHaveAttribute("aria-current", "page");
+    await expect(panel.getByTestId("surface-mesh-review-open-surface")).toBeEnabled();
+    await panel.getByTestId("surface-mesh-review-open-surface").click();
+    await expect(panel.locator(".project-breadcrumb-module")).toContainText("surface");
+    await panel.getByTestId("surface-mesh-review-resume").click();
+    await page.getByTestId("surface-mesh-review-flow-tab-mesh").click();
+    await expect(panel.getByTestId("surface-mesh-review-open-mesh")).toBeEnabled();
+    await panel.getByTestId("surface-mesh-review-open-mesh").click();
+    await expect(panel.locator(".project-breadcrumb-module")).toContainText("mesh");
+    await panel.getByTestId("surface-mesh-review-resume").click();
+    await expect(page.getByTestId("surface-mesh-review-flow-tab-mesh"))
+      .toHaveAttribute("aria-selected", "true");
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Projects Journeys lists the Catenoid flow and opens its step tabs", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
@@ -60,8 +86,8 @@ test("Projects Journeys lists the Catenoid flow and opens its step tabs", async 
     await page.getByTestId("projects-toggle").click();
     await panel.getByRole("button", { name: "Journeys", exact: true }).click();
     await expect(panel.getByTestId("project-explorer-header").locator("h2")).toHaveText("Journeys");
-    await expect(panel.getByRole("heading", { name: "Journeys (1)" })).toBeVisible();
-    await expect(panel.locator(".curated-study-card")).toHaveCount(1);
+    await expect(panel.getByRole("heading", { name: "Journeys (2)" })).toBeVisible();
+    await expect(panel.locator(".curated-study-card")).toHaveCount(2);
     await expect(panel.locator(".curated-study-card").first())
       .toHaveAttribute("data-testid", "curated-study-card-catenoid-evidence");
     await expect(panel.locator(".project-gallery-workspace")).toBeHidden();

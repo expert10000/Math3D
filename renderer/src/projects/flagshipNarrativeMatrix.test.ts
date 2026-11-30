@@ -54,7 +54,7 @@ const editStudySource = (project: Math3DProject, documentId: string): Math3DProj
 
 describe("M3D20-07 built-in flagship narrative matrix", () => {
   it("covers every advertised built-in route and keeps external routes conditional", () => {
-    expect(builtInJourneys).toHaveLength(13);
+    expect(builtInJourneys).toHaveLength(14);
     expect(CURATED_STUDIES.filter(card => card.route.kind === "verified-quantum-import")
       .map(card => card.id)).toEqual(["quantum-qwz", "quantum-ssh", "quantum-hydrogen"]);
     expect(CURATED_STUDIES.filter(card => card.route.kind === "cas-gallery").map(card => card.id))
