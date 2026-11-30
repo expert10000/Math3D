@@ -1,0 +1,34 @@
+.journey-designer { border: 1px solid #b5cde9; border-radius: 8px; padding: 9px; background: #f8fbff; }
+.journey-designer > summary { cursor: pointer; font-weight: 650; }
+.journey-designer p { margin: 7px 0; }
+.journey-designer-actions, .journey-designer-card-heading, .journey-designer-card-heading > div {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.journey-designer-actions { margin: 10px 0; }
+.journey-designer-actions button[aria-pressed="true"] { background: #dceaff; border-color: #3273c5; }
+.journey-designer-actions input[type="file"] { max-width: 230px; }
+.journey-designer-form, .journey-designer-form section, .journey-designer-subflow { display: grid; gap: 9px; }
+.journey-designer-form section { border-top: 1px solid #d1dff0; padding-top: 8px; }
+.journey-designer-form h4, .journey-designer-preview h4 { margin: 2px 0; }
+.journey-designer-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.journey-designer-fields label, .journey-designer-subflow > label, .journey-designer-json {
+  display: grid; gap: 3px; min-width: 0; }
+.journey-designer-fields input:not([type="checkbox"]), .journey-designer-fields select,
+.journey-designer-fields textarea, .journey-designer-subflow input, .journey-designer-json textarea {
+  width: 100%; min-width: 0; box-sizing: border-box; }
+.journey-designer-fields textarea { min-height: 54px; }
+.journey-designer-card { border: 1px solid #c4d5ea; border-radius: 7px; padding: 9px; background: white; display: grid; gap: 9px; }
+.journey-designer-card-heading { justify-content: space-between; }
+.journey-designer-subflow { padding: 8px; border: 1px dashed #a8bfdd; border-radius: 7px; }
+.journey-designer-capabilities { display: flex; flex-wrap: wrap; gap: 5px 12px; border: 1px solid #d1dff0; border-radius: 5px; }
+.journey-designer-capabilities label { display: flex; align-items: center; gap: 3px; font-size: 12px; }
+.journey-designer-json textarea { min-height: 350px; font: 12px/1.4 ui-monospace, monospace; }
+.journey-designer-error { color: #a32d2d; }
+.journey-designer-valid { color: #166534; }
+.journey-designer-preview { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid #c4d5ea; }
+.journey-designer-preview > p { color: #465970; }
+.journey-designer-preview .catenoid-journey-tabs,
+.journey-designer-preview .catenoid-context-subflow-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.journey-designer-preview .catenoid-journey-step { display: inline-flex; align-items: center; gap: 6px; }
+.journey-designer-preview :is(.catenoid-journey-tabs, .catenoid-context-subflow) {
+  border: 1px solid #c4d5ea; border-radius: 7px; padding: 8px; background: white; }
+.journey-designer-preview button[aria-current="step"] { border-color: #3273c5; background: #dceaff; }
