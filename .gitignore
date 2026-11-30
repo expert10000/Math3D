@@ -23,6 +23,7 @@ apps/mobile/.expo/
 /output/release-checks/
 /output/projects-integration/
 /output/scientific-publisher-package-probe/
+/output/scientific-cli/
 /output/quantum-handoff-installed-probe/
 /site/
 /apps/web/dist/
