@@ -8,6 +8,7 @@ import { createScientificApiServer } from "../../services/scientific-api/server"
 import { MATH3D_PLATFORM_DISCOVERY, type ScientificOperationDescriptor } from "@math3d/core";
 import { runScientificCli } from "./cli";
 import { createScientificCliReceipt } from "./receipt";
+import { SCIENTIFIC_OPERATION_BINDINGS } from "../../renderer/src/scientificOperationBindings";
 
 const server = createScientificApiServer();
 let origin = "";
@@ -67,6 +68,42 @@ describe("scientific CLI discovery", () => {
 });
 
 describe("scientific CLI operation execution", () => {
+  it("matches the registered spherical-cap implementation and analytic area", async () => {
+    const fixture = path.resolve("tools/scientific-cli/fixtures/spherical-cap.json");
+    const request = JSON.parse(await readFile(fixture, "utf8"));
+    const executed = await run("execute", "surface.area.spherical-cap", "--request", fixture);
+    expect(executed.code).toBe(0);
+    const envelope = JSON.parse(executed.out);
+    const descriptor = MATH3D_PLATFORM_DISCOVERY.get("scientific-operations",
+      "surface.area.spherical-cap") as ScientificOperationDescriptor;
+    expect(envelope).toMatchObject({ operationId: descriptor.id,
+      operationVersion: descriptor.version });
+    const direct = await SCIENTIFIC_OPERATION_BINDINGS[descriptor.id].execute(
+      request.input, request.parameters) as { area: number };
+    expect(Math.abs(envelope.output.area - direct.area)).toBeLessThanOrEqual(1e-12);
+    expect(Math.abs(envelope.output.area - 8 * Math.PI)).toBeLessThanOrEqual(1e-12);
+  });
+
+  it("reports machine-readable cap failures without creating output", async () => {
+    const folder = await temporaryFolder("math3d-cli-cap-failure-");
+    const request = path.join(folder, "invalid.json");
+    const output = path.join(folder, "result.json");
+    await writeFile(request, JSON.stringify({ input: { radius: 2, colatitude: 4 },
+      parameters: {} }));
+    const invalid = await run("execute", "surface.area.spherical-cap", "--request", request,
+      "--output", output, "--errors-json");
+    expect(invalid.code).toBe(1);
+    expect(invalid.out).toBe("");
+    expect(JSON.parse(invalid.error)).toMatchObject({ ok: false,
+      error: { code: "INVALID_REQUEST" } });
+    await expect(readFile(output)).rejects.toMatchObject({ code: "ENOENT" });
+    const missing = await runScientificCli(["execute", "surface.area.spherical-cap",
+      "--request", request, "--url", "http://127.0.0.1:1", "--errors-json"],
+    { out: () => {}, error: text => { expect(JSON.parse(text).error.code)
+      .toBe("HOST_UNAVAILABLE"); } });
+    expect(missing).toBe(1);
+  });
+
   it("executes a verified operation from a JSON request and emits its versioned result", async () => {
     const folder = await temporaryFolder("math3d-cli-execute-");
     const request = path.join(folder, "request.json");
@@ -112,9 +149,11 @@ describe("scientific CLI operation execution", () => {
     expect(malformed.code).toBe(1);
     expect(malformed.error).toMatch(/JSON|property name/i);
     await writeFile(request, " ".repeat(8 * 1024 * 1024 + 1));
-    const oversized = await run("execute", "mesh.normals.compute", "--request", request);
+    const oversized = await run("execute", "mesh.normals.compute", "--request", request,
+      "--errors-json");
     expect(oversized.code).toBe(1);
-    expect(oversized.error).toMatch(/8 MiB/);
+    expect(JSON.parse(oversized.error)).toMatchObject({ ok: false,
+      error: { code: "REQUEST_TOO_LARGE" } });
   });
 });
 
@@ -176,6 +215,62 @@ describe("scientific CLI workflows", () => {
     expect(result.code).toBe(1);
     expect(result.error).toMatch(/cycl/i);
     expect(result.out).toBe("");
+  });
+
+  it("runs the parametric curvature Flow with matching analytic evidence", async () => {
+    const fixture = path.resolve("tools/scientific-cli/fixtures/curvature-flow.json");
+    const folder = await temporaryFolder("math3d-cli-curvature-");
+    const receipt = path.join(folder, "curvature-receipt.json");
+    const preflight = await run("workflow", "--request", fixture, "--preflight");
+    expect(preflight.code).toBe(0);
+    expect(JSON.parse(preflight.out).result.selectedIds).toEqual(["numerical", "analytic"]);
+    const executed = await run("workflow", "--request", fixture, "--receipt", receipt);
+    expect(executed.code).toBe(0);
+    const saved = JSON.parse(await readFile(receipt, "utf8"));
+    const steps = saved.result.result.steps;
+    expect(steps.map((step: { operationId: string }) => step.operationId)).toEqual([
+      "surface.curvature.parametric", "surface.curvature.analytic-reference",
+    ]);
+    for (const step of steps) {
+      const descriptor = MATH3D_PLATFORM_DISCOVERY.get("scientific-operations",
+        step.operationId) as ScientificOperationDescriptor;
+      expect(step.operationVersion).toBe(descriptor.version);
+      expect(step.implementationId).toBe(descriptor.implementationId);
+    }
+    const candidate = steps[0].output.field;
+    const reference = steps[1].output;
+    expect(candidate.sampleCount).toBe(63);
+    expect(steps[0].output.validation).toMatchObject({ referenceStatus: "passed",
+      referenceComparedCount: 63, finiteValues: true, domainCoverage: 1 });
+    for (const [name, valuesPerSample] of [["gaussianCurvature", 1],
+      ["meanCurvature", 1], ["principalCurvatures", 2]] as const) {
+      for (let index = 0; index < candidate.sampleCount * valuesPerSample; index += 1) {
+        const expected = reference[name][index];
+        const actual = candidate[name][index];
+        expect(Number.isFinite(actual)).toBe(true);
+        expect(Math.abs(actual - expected)).toBeLessThanOrEqual(
+          0.001 + 0.01 * Math.abs(expected));
+      }
+    }
+    const verified = await run("verify", receipt);
+    expect(verified.code).toBe(0);
+    expect(JSON.parse(verified.out)).toMatchObject({ valid: true, kind: "workflow" });
+  });
+
+  it("reports missing host and interrupted Flow transport as machine-readable failures", async () => {
+    const fixture = path.resolve("tools/scientific-cli/fixtures/curvature-flow.json");
+    const messages: string[] = [];
+    const io = { out: () => {}, error: (message: string) => { messages.push(message); } };
+    const missing = await runScientificCli(["workflow", "--request", fixture,
+      "--preflight", "--url", "http://127.0.0.1:1", "--errors-json"], io);
+    expect(missing).toBe(1);
+    expect(JSON.parse(messages.pop()!).error.code).toBe("HOST_UNAVAILABLE");
+    const controller = new AbortController();
+    controller.abort();
+    const interrupted = await runScientificCli(["workflow", "--request", fixture,
+      "--url", origin, "--errors-json"], io, controller.signal);
+    expect(interrupted).toBe(130);
+    expect(JSON.parse(messages.pop()!).error.code).toBe("INTERRUPTED");
   });
 });
 

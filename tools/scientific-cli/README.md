@@ -75,3 +75,37 @@ The service has no public authentication layer; keep the default service on
 loopback or provide an authenticated proxy for another deployment.
 
 Run the focused integration checks with `npm run test:scientific-cli`.
+
+## SCI-21-04 parity cases
+
+The checked-in `fixtures/spherical-cap.json` runs the registered
+`surface.area.spherical-cap` operation. With radius 2 and colatitude π/2, its
+area must equal 8π within an absolute tolerance of 1e-12. The focused test
+compares the built CLI's API result with the same registered implementation
+binding used by the editor.
+
+`fixtures/curvature-flow.json` runs the registered
+`surface.curvature.parametric` and `surface.curvature.analytic-reference`
+operations on a 9 × 7 cylinder grid. The parametric operation checks the
+matching exact preset with an absolute tolerance of 0.001 and relative
+tolerance of 0.01. The test also compares each finite K, H, k1 and k2 sample
+against the analytic field with the same declared thresholds, and verifies a
+workflow receipt. Run the cases with:
+
+```text
+npm run science -- execute surface.area.spherical-cap --request tools/scientific-cli/fixtures/spherical-cap.json
+npm run science -- workflow --request tools/scientific-cli/fixtures/curvature-flow.json --preflight
+npm run science -- workflow --request tools/scientific-cli/fixtures/curvature-flow.json --receipt curvature-receipt.json
+```
+
+Successful JSON output is limited to 32 MiB, including receipts. With
+`--errors-json`, stderr contains one JSON object with `ok: false` and an
+`error` containing a stable `code` and `message`. The codes are
+`INVALID_ARGUMENT`, `INVALID_REQUEST`, `REQUEST_TOO_LARGE`,
+`OUTPUT_TOO_LARGE`, `OUTPUT_EXISTS`, `OPERATION_UNAVAILABLE`,
+`HOST_UNAVAILABLE`, `API_FAILURE`, and `INTERRUPTED`. Normal failures exit 1;
+an aborted transport exits 130. SIGINT or SIGTERM aborts an outstanding CLI
+HTTP request, but the server may finish a computation already in progress;
+the curvature operation is not advertised as cancellable. This slice does not
+create a Project package or claim cold-reopen parity. That gate depends on
+the separate Project portability work.
