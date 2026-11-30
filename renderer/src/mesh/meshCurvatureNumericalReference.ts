@@ -24,6 +24,47 @@ const meshData = (label: string, positions: Float32Array, indices: Uint32Array):
   label, positions, indices, normals: null, source: { kind: "proceduralObjects" },
 });
 
+/** Unit-neck catenoid; matches the original focused reference mesh exactly. */
+export const catenoidReference = (azimuthSegments: number, axialSegments: number): CurvatureReference => {
+  const positions = new Float32Array((axialSegments + 1) * azimuthSegments * 3);
+  const indices = new Uint32Array(axialSegments * azimuthSegments * 6);
+  const vertex = (ring: number, azimuth: number): number =>
+    ring * azimuthSegments + azimuth % azimuthSegments;
+
+  for (let ring = 0; ring <= axialSegments; ring += 1) {
+    const z = -1 + 2 * ring / axialSegments;
+    const radius = Math.cosh(z);
+    for (let azimuth = 0; azimuth < azimuthSegments; azimuth += 1) {
+      const theta = 2 * Math.PI * azimuth / azimuthSegments;
+      const base = 3 * vertex(ring, azimuth);
+      positions[base] = radius * Math.cos(theta);
+      positions[base + 1] = radius * Math.sin(theta);
+      positions[base + 2] = z;
+    }
+  }
+
+  let offset = 0;
+  for (let ring = 0; ring < axialSegments; ring += 1) {
+    for (let azimuth = 0; azimuth < azimuthSegments; azimuth += 1) {
+      const a = vertex(ring, azimuth);
+      const b = vertex(ring, azimuth + 1);
+      const c = vertex(ring + 1, azimuth);
+      const d = vertex(ring + 1, azimuth + 1);
+      indices.set([a, b, d, a, d, c], offset);
+      offset += 6;
+    }
+  }
+  const mesh = meshData("Unit catenoid reference", positions, indices);
+  return {
+    name: "catenoid", mesh,
+    sampleIndices: Array.from({ length: (axialSegments - 1) * azimuthSegments }, (_, index) =>
+      azimuthSegments + index),
+    boundaryVertexCount: 2 * azimuthSegments,
+    // Use stored z, preserving the established Float32 quantization policy.
+    oracle: (index) => ({ K: -1 / Math.cosh(mesh.positions[3 * index + 2]) ** 4, H: 0 }),
+  };
+};
+
 /** Open, outward-wound cylinder. Axial end rings are excluded from the oracle. */
 export const cylinderReference = (azimuthSegments: number, axialSegments: number): CurvatureReference => {
   const radius = 2;
