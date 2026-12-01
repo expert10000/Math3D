@@ -30,6 +30,7 @@ type GeometryLineageInspectorPanelProps = {
   inputs: readonly GeometryLineageInspectorEdge[];
   outputs: readonly GeometryLineageInspectorEdge[];
   actions: readonly GeometryLineageInspectorAction[];
+  onShowInAtlas: () => void;
 };
 
 const metadataRows = (metadata: GeometryCanonicalMetadata): Array<[string, string]> => [
@@ -76,6 +77,7 @@ export const GeometryLineageInspectorPanel: React.FC<GeometryLineageInspectorPan
   inputs,
   outputs,
   actions,
+  onShowInAtlas,
 }) => (
   <section
     data-testid="geometry-lineage-inspector"
@@ -88,6 +90,8 @@ export const GeometryLineageInspectorPanel: React.FC<GeometryLineageInspectorPan
       </div>
       <span data-testid="geometry-lineage-status" style={{ fontSize: 8.5, fontWeight: 900, textTransform: "uppercase" }}>{status}</span>
     </div>
+    <button type="button" onClick={onShowInAtlas} data-testid="geometry-lineage-show-in-atlas"
+      style={{ justifySelf: "start", fontSize: 10, padding: "4px 7px" }}>Show in Construction &amp; Lineage Atlas</button>
     <div data-testid="geometry-lineage-actions" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
       {actions.map((action) => (
         <button

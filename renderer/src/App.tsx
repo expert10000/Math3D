@@ -160,6 +160,8 @@ import { meshConnectivityKey, replayLinkedMeshModifiers, reorderLinkedMeshModifi
 import { extractMeshFaceRegion, meshEdgeLoopVertices, meshFaceVertices, meshVertex, normalizeMeshFaceRegionLink, refreshMeshFaceRegionLink, type MeshDerivedGeometryKind, type MeshFaceRegionLink } from "./mesh/meshDerivedGeometry";
 import { SharedInspectorShell, type SharedInspectorCategory } from "./components/SharedInspectorShell";
 import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNavigatorPanel";
+import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
+import { buildGeometryConstructionLineageAtlas, type GeometryAtlasNode } from "./geometry/constructionLineageAtlas";
 import { GeometryConstructCatalogPanel } from "./components/GeometryConstructCatalogPanel";
 import { GeometryModifyPanel } from "./components/GeometryModifyPanel";
 import {
@@ -12958,6 +12960,9 @@ const App: React.FC = () => {
   } | null>(null);
   const [geometryDependencyOverlayUpdateCount, setGeometryDependencyOverlayUpdateCount] = useState(0);
   const [geometryFocusedDependencyNodeId, setGeometryFocusedDependencyNodeId] = useState<string | null>(null);
+  const [geometryAtlasOpen, setGeometryAtlasOpen] = useState(false);
+  const [geometryAtlasSelectedNodeId, setGeometryAtlasSelectedNodeId] = useState<string | null>(null);
+  const [geometryAtlasHeight, setGeometryAtlasHeight] = useState(420);
   const [geometryRelationTargetDerivedId, setGeometryRelationTargetDerivedId] = useState<string | null>(null);
   const [geometryLinePairSourceAId, setGeometryLinePairSourceAId] = useState<string | null>(null);
   const [geometryLinePairSourceBId, setGeometryLinePairSourceBId] = useState<string | null>(null);
@@ -73227,6 +73232,95 @@ case "mobius":
     setMeshPromotionStatus(`Opened first-class ${relation.role} relation with ${relation.sourceKind} source r${relation.sourceRevision}.`);
   }, [geometryDatasetMeshObjects, resolveGeometrySceneMeshById, setMeshDataset]);
 
+  const geometryAtlasModel = useMemo(() => buildGeometryConstructionLineageAtlas({
+    nodes: geometryDependencyGraph.nodes.map((node) => {
+      const derived = node.derivedId
+        ? geometryDerivedConstructions.find((entry) => entry.id === node.derivedId)
+        : null;
+      const sourceId = derived?.sourceObjectId;
+      const currentRevision = sourceId ? geometryObjectRevisionById[sourceId] ?? 0 : undefined;
+      const sourceRevision = derived?.sourceRevision;
+      const latestHistory = sourceId ? geometryObjectHistoryById[sourceId]?.[0] : null;
+      const reason = node.status === "frozen"
+        ? `Frozen at source r${sourceRevision ?? "unknown"}; source is now r${currentRevision ?? "unknown"}. Unfreeze before recomputing.`
+        : (node.status === "stale" || node.status === "updating") && sourceRevision != null && currentRevision != null
+          ? formatGeometryStaleReason({
+              cause: latestHistory?.revisionCause ?? "dependency", sourceRevision, currentRevision,
+              detail: latestHistory?.changeSummary,
+            })
+          : undefined;
+      return { ...node, sourceRevision, currentRevision, reason };
+    }),
+    edges: geometryDependencyGraph.edges,
+    revisions: geometryObjectRevisionById,
+    history: geometryObjectHistoryById,
+    products: unifiedManualDerived
+      .filter((entry) => !!entry.linkedObjectIds?.length)
+      .map((entry) => ({
+        id: entry.id, name: entry.name, sourceId: entry.linkedObjectIds![0],
+        resultObjectId: entry.resultObjectId, sourceRevision: entry.sourceVersion,
+        operation: entry.operation, status: entry.derivedStatus ?? "current", error: entry.errorMessage,
+      })),
+    analyses: geometrySavedAnalysisResults.map((entry) => ({
+      id: entry.id, name: entry.name, sourceId: entry.sourceObjectId,
+      sourceRevision: entry.sourceRevision, lifecycle: entry.lifecycle, method: entry.method,
+    })),
+    meshRelations: Object.values(getGlobalGeometryMeshRelationStore().relations).map((relation) => ({
+      id: relation.id, sourceId: relation.sourceGeometryId, meshId: relation.meshId,
+      role: relation.role, sourceRevision: relation.sourceRevision, status: relation.status,
+      ephemeral: relation.ephemeral, preset: relation.tessellationPreset.label,
+    })),
+  }), [
+    geometryDependencyGraph, geometryObjectRevisionById, geometryObjectHistoryById,
+    unifiedManualDerived, geometrySavedAnalysisResults, geometryDatasetMeshObjects,
+    geometryDerivedConstructions,
+  ]);
+  const openGeometryAtlas = (nodeId?: string | null) => {
+    setGeometryAtlasSelectedNodeId(nodeId ?? geometryInspectorSelectedDependencyNodeId);
+    setGeometryAtlasOpen(true);
+    setShowGeometryDependencyOverlay(false);
+  };
+  const selectGeometryAtlasNode = (node: GeometryAtlasNode) => {
+    setGeometryAtlasSelectedNodeId(node.id);
+    if (node.resultId) {
+      if (node.sourceId) { setGeometrySelectedObjectId(node.sourceId); accentGeometryMeshInfo(node.sourceId); }
+      setGeometrySelectedSavedAnalysisResultId(node.resultId);
+      setGeometryRightPanelTab("analysis");
+    } else if (node.relationId) {
+      if (node.sourceId) { setGeometrySelectedObjectId(node.sourceId); accentGeometryMeshInfo(node.sourceId); }
+      setGeometryRightPanelTab("provenance");
+      setGeometryInspectorPanelTab("dependencies");
+    } else if (node.productId) {
+      if (node.objectId) { setGeometrySelectedObjectId(node.objectId); accentGeometryMeshInfo(node.objectId); }
+      else if (node.sourceId) setGeometrySelectedObjectId(node.sourceId);
+      setGeometryRightPanelTab("provenance");
+    } else {
+      handleSelectGeometryDependencyNode(node.id);
+      if (node.objectId) accentGeometryMeshInfo(node.objectId);
+    }
+  };
+  const openGeometryAtlasNode = (node: GeometryAtlasNode) => {
+    selectGeometryAtlasNode(node);
+    if (node.relationId) {
+      const relation = getGlobalGeometryMeshRelationStore().relations[node.relationId];
+      if (relation) handleOpenGeometryMeshRelation(relation);
+    } else if (node.objectId) {
+      focusGeometryObjectMeshInfo(node.objectId);
+    }
+  };
+  const regenerateGeometryAtlasNode = (node: GeometryAtlasNode) => {
+    if (node.relationId) {
+      const relation = getGlobalGeometryMeshRelationStore().relations[node.relationId];
+      if (relation && !relation.ephemeral) handleRegenerateGeometryMeshRelation(relation);
+      return;
+    }
+    if (node.productId) {
+      const product = unifiedManualDerived.find((entry) => entry.id === node.productId);
+      const operation = product?.operation ?? (product ? geometryDerivedOperationFromType(product.type) : null);
+      if (operation && node.sourceId) generateGeometryDerivedProduct(operation, node.sourceId);
+    }
+  };
+
   const sceneEntities = useMemo(() => buildSceneEntities({
     geometry: [
       ...geometryObjects.map((object) => ({ id: object.id, name: object.name, revision: geometryObjectRevisionById[object.id] ?? 0, parametric: true })),
@@ -96432,6 +96526,7 @@ case "mobius":
                       onToggleFilter={handleToggleGeometrySemanticFilter}
                       onCommand={handleGeometrySemanticNavigation}
                       onSelector={handleGeometrySemanticSelector}
+                      onOpenAtlas={() => openGeometryAtlas()}
                     />
                     <UnifiedObjectTreePanel
                       title="Scene contents"
@@ -100687,6 +100782,7 @@ case "mobius":
                             onDelete={handleDeleteGeometryDerivedProduct}
                             onRegenerateStale={() => handleRegenerateDerivedProducts("selected")}
                             onDeleteStale={() => handleDeleteStaleGeometryDerivedProducts("selected")}
+                            onShowInAtlas={(entryId) => openGeometryAtlas(`product:${entryId}`)}
                           />
                           {geometrySelectedObject.type === "torus" && (
                             <div
@@ -102144,6 +102240,7 @@ case "mobius":
                             onDelete={handleDeleteGeometryDerivedProduct}
                             onRegenerateStale={() => handleRegenerateDerivedProducts("selected")}
                             onDeleteStale={() => handleDeleteStaleGeometryDerivedProducts("selected")}
+                            onShowInAtlas={(entryId) => openGeometryAtlas(`product:${entryId}`)}
                           />
                         </div>
 
@@ -107628,7 +107725,8 @@ case "mobius":
                   onContextMenu={handleOpenGeometryLineQuickMenu}
                   style={{
                     flex: 1,
-                    minHeight: 0,
+                    minHeight: geometryAtlasOpen && geometryMode === "procedural" && !isGeometryStackedLayout
+                      ? geometryAtlasHeight + 260 : 0,
                     minWidth: 0,
                     gridColumn: isGeometryStackedLayout ? undefined : "1",
                     gridRow: isGeometryStackedLayout ? undefined : "3",
@@ -108568,6 +108666,11 @@ case "mobius":
                         )}
                       </div>
                     )}
+                  <div style={{
+                    position: "relative", width: "100%",
+                    height: geometryAtlasOpen && geometryMode === "procedural" && !isGeometryStackedLayout
+                      ? `calc(100% - ${geometryAtlasHeight}px)` : "100%",
+                  }}>
                   <GeometryViewer
                   scene={geometryScene}
                   lineRadiusScale={geometryMode === "demo" ? geometryDemoLineRadiusScale : 1}
@@ -108731,6 +108834,21 @@ case "mobius":
                   }
                   inspectSelectionMeshKey={geometryMode === "procedural" ? geometrySelectedObjectId : null}
                 />
+                  </div>
+                {geometryMode === "procedural" && geometryAtlasOpen && (
+                  <GeometryConstructionLineageAtlas
+                    model={geometryAtlasModel}
+                    selectedId={geometryAtlasSelectedNodeId ?? geometryInspectorSelectedDependencyNodeId}
+                    compact={isGeometryStackedLayout}
+                    height={geometryAtlasHeight}
+                    onHeightChange={setGeometryAtlasHeight}
+                    onSelect={selectGeometryAtlasNode}
+                    onOpen={openGeometryAtlasNode}
+                    onFrame={() => handleGeometrySemanticNavigation("frame")}
+                    onRegenerate={regenerateGeometryAtlasNode}
+                    onClose={() => setGeometryAtlasOpen(false)}
+                  />
+                )}
                 {geometryMode === "procedural" && geometryStats.objectCount === 0 && !cleanScreenshotActive && (
                   <div
                     data-testid="geometry-empty-scene"
@@ -110784,6 +110902,7 @@ case "mobius":
                                 inputs={geometryLineageInspectorData.inputs}
                                 outputs={geometryLineageInspectorData.outputs}
                                 actions={geometryLineageInspectorActions}
+                                onShowInAtlas={() => openGeometryAtlas(geometryLineageInspectorData.node.id)}
                               />
                             )}
                             <ConstructionDependencyTreePanel

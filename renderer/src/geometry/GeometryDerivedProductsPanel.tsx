@@ -50,6 +50,7 @@ type GeometryDerivedProductsPanelProps = {
   onDelete: (entryId: string) => void;
   onRegenerateStale: () => void;
   onDeleteStale: () => void;
+  onShowInAtlas: (entryId: string) => void;
 };
 
 export const GeometryDerivedProductsPanel: React.FC<GeometryDerivedProductsPanelProps> = ({
@@ -60,6 +61,7 @@ export const GeometryDerivedProductsPanel: React.FC<GeometryDerivedProductsPanel
   onDelete,
   onRegenerateStale,
   onDeleteStale,
+  onShowInAtlas,
 }) => {
   const staleCount = products.filter((product) => product.status === "stale").length;
   return (
@@ -145,6 +147,11 @@ export const GeometryDerivedProductsPanel: React.FC<GeometryDerivedProductsPanel
                 {product.entry?.resultObjectId && product.status !== "planned" && (
                   <button type="button" onClick={() => onOpenResult(product.entry!.resultObjectId!)} style={{ fontSize: 10 }}>
                     Open result
+                  </button>
+                )}
+                {product.entry && (
+                  <button type="button" onClick={() => onShowInAtlas(product.entry!.id)} style={{ fontSize: 10 }}>
+                    Show in Atlas
                   </button>
                 )}
                 {product.entry && (

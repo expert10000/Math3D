@@ -61,6 +61,7 @@ type Props = {
   onToggleFilter: (key: GeometrySemanticFilterKey) => void;
   onCommand: (command: GeometrySemanticNavigationCommand) => void;
   onSelector: (selector: GeometrySemanticSelector) => void;
+  onOpenAtlas: () => void;
 };
 
 export const GeometrySemanticNavigatorPanel = ({
@@ -71,6 +72,7 @@ export const GeometrySemanticNavigatorPanel = ({
   onToggleFilter,
   onCommand,
   onSelector,
+  onOpenAtlas,
 }: Props) => (
   <details
     open
@@ -79,6 +81,11 @@ export const GeometrySemanticNavigatorPanel = ({
   >
     <summary style={{ fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Semantic selection and Navigate</summary>
     <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+      <button type="button" data-testid="geometry-open-atlas" onClick={onOpenAtlas}
+        style={{ border: "1px solid #0f766e", borderRadius: 7, background: "#ecfeff",
+          color: "#115e59", padding: "7px 9px", textAlign: "left", fontSize: 11, fontWeight: 800 }}>
+        ◈ Construction &amp; Lineage Atlas <span style={{ fontWeight: 500 }}>· Map this scene</span>
+      </button>
       <div data-testid="geometry-semantic-selection-readout" style={{ fontSize: 10.5, display: "grid", gap: 2 }}>
         <strong>{semantic?.label ?? "No semantic entity selected"}</strong>
         {semantic && (
