@@ -746,7 +746,12 @@ test("Graphs renders a signed-radius polar curve and switches grid modes", async
     await expect(inspector.getByTestId("graph2d-intersections")).toHaveCount(0);
     await expect(inspector.getByTestId("graph2d-probe-parameter")).toBeVisible();
     await expect(inspector.getByTestId("graph2d-probe-radius")).toContainText("-2.0000000");
-    await expect(inspector.getByTestId("graph2d-probe-coordinates")).toContainText("-2.00000");
+    const theta = Number(await inspector.getByTestId("graph2d-probe-parameter").textContent());
+    const coordinates = (await inspector.getByTestId("graph2d-probe-coordinates").textContent())!
+      .match(/\((-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)\)/);
+    expect(coordinates).not.toBeNull();
+    expect(Number(coordinates![1])).toBeCloseTo(-2 * Math.cos(theta), 4);
+    expect(Number(coordinates![2])).toBeCloseTo(-2 * Math.sin(theta), 4);
     await editGraph(app.page, "r");
     await graphEditor(app.page).getByLabel("Polar radius expression").fill("1+cos(theta)");
     await saveGraphEditor(app.page);

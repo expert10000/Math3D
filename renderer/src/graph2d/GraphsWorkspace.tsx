@@ -21,6 +21,7 @@ import {
   GRAPH2D_DEFAULT_VIEWPORT, GRAPH2D_WORKSPACE_CONTRACT,
   GRAPH2D_MAX_OBJECTS,
   graph2DWorldToScreen, graph2DScreenToWorld, panGraph2DViewport, pickGraph2DProbe,
+  evaluateGraph2DParametric, evaluateGraph2DPolar,
   graph2DPhaseSeedAtScreen, graph2DPhaseSeedAction, graph2DPhaseSeedRemovalAction, previewGraph2DPhaseSeed,
   isGraph2DIntegralCurrent, isGraph2DIntervalAnalysisCurrent, isGraph2DCriticalAnalysisCurrent,
   isGraph2DIntersectionCurrent,
@@ -85,7 +86,7 @@ import {
   matchesScientificSourceGeneration, viewerSourceFromDocument,
 } from "@math3d/core";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { resolveWorkbookSageFreshness } from "@math3d/workbook";
 import type { WorkspaceDockLayout } from "../workspaceDocks";
 import { ScientificServicesPanel } from "../features/scientificServices/ScientificServicesPanel";
@@ -158,7 +159,7 @@ import { useGraph2DPhaseAnalysis } from "./useGraph2DPhaseAnalysis";
 import { useGraph2DVectorFieldAnalysis } from "./useGraph2DVectorFieldAnalysis";
 import { GraphGalleryDialog } from "./GraphGalleryDialog";
 import { loadGraph2DPresetCatalog } from "./loadGraph2DPresetCatalog";
-import { graph2DNearbyPhaseOrbits, graph2DPhaseHoverPaths, graph2DUnifiedHoverValues } from "./graph2dUnifiedHover";
+import { graph2DNearbySpatialValues, graph2DSpatialHoverIndex, graph2DUnifiedHoverValues } from "./graph2dUnifiedHover";
 import { Graph2DExportDialog } from "./Graph2DExportDialog";
 import { Graph2DParametersPanel } from "./Graph2DParametersPanel";
 import { Graph2DScalePanel } from "./Graph2DScalePanel";
@@ -1579,6 +1580,8 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   const wheelHandlerRef = useRef<(event: globalThis.WheelEvent) => void>(() => {});
   const [hoverSelection, setHoverSelection] = useState<Graph2DSelection | null>(null);
   const [hoverPoint, setHoverPoint] = useState<{ x: number; y: number } | null>(null);
+  const [touchInspectionPoint, setTouchInspectionPoint] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => setTouchInspectionPoint(null), [document.identity.id, document.identity.structuralHash]);
   const [areaDraft, setAreaDraft] = useState({ min: "-1", max: "1", mode: "signed" as Graph2DIntegralMode });
   const [areaSaveError, setAreaSaveError] = useState("");
   const [areaRequest, setAreaRequest] = useState<{ objectId: string; min: number; max: number;
@@ -1829,15 +1832,27 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
       !document.display.objects.find(item => item.objectId === phaseSeedPlacement)?.visible)) setPhaseSeedPlacement(null);
   }, [document.identity.id, document.identity.structuralHash, document.selection.objectId, document.display.objects, phaseSeedPlacement]);
   const series = sampling.series;
-  const hoverX = hoverPoint ? graph2DScreenToWorld(viewport, size, hoverPoint).x : null;
+  const inspectionPoint = hoverPoint ?? touchInspectionPoint;
+  const hoverX = inspectionPoint ? graph2DScreenToWorld(viewport, size, inspectionPoint).x : null;
   const hoverValues = hoverX !== null && sampling.ready && !sampling.retained && !parameterPreviewActive ?
     graph2DUnifiedHoverValues(document, series, hoverX) : [];
-  const phaseHoverPaths = useMemo(() => sampling.ready && !sampling.retained && !parameterPreviewActive ?
-    graph2DPhaseHoverPaths(document, series, viewport, size) : [],
+  const spatialHoverIndex = useMemo(() => graph2DSpatialHoverIndex(document,
+    sampling.ready && !sampling.retained && !parameterPreviewActive ? series : [], viewport, size),
   [document, series, viewport, size, sampling.ready, sampling.retained, parameterPreviewActive]);
-  const phaseHoverValues = hoverPoint ? graph2DNearbyPhaseOrbits(phaseHoverPaths, hoverPoint) : [];
+  const spatialKinds = useMemo(() => new Set(spatialHoverIndex.edges.map(edge => edge.kind)), [spatialHoverIndex]);
+  const spatialHoverValues = inspectionPoint ? graph2DNearbySpatialValues(spatialHoverIndex, inspectionPoint) : [];
+  const phaseHoverValues = spatialHoverValues.filter(value => value.kind === "phase-portrait");
+  const otherSpatialValues = spatialHoverValues.filter(value => value.kind !== "phase-portrait");
   const pick = (x: number, y: number, previous?: Graph2DSelection) => sampling.ready && !parameterPreviewActive ? pickGraph2DProbe({ document, series,
     viewport, size, screen: { x, y }, previous }).selection : document.selection;
+  const pinSelection = (selection: Graph2DSelection) => {
+    if (!onProbesCommit || !selection.probe || !sampling.ready || parameterPreviewActive) return;
+    try {
+      onProbesCommit(editGraph2DProbes({ ...document, selection }, { type: "pin",
+        label: `Probe ${(document.display.pinnedProbes?.length ?? 0) + 1}` }));
+      setToolHint("Point pinned. Compare saved probes in the Inspector.");
+    } catch (error) { setToolHint((error as Error).message); }
+  };
   const localPoint = (event: { clientX: number; clientY: number }) => {
     const plot = viewerRef.current?.querySelector<SVGSVGElement>('[data-testid="graph2d-plot"]');
     return plot ? graph2DLocalPointer(event, size, plot.getBoundingClientRect()) : null;
@@ -1852,6 +1867,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (!localPoint(event)) return;
     if (event.button !== 0 || (event.target as HTMLElement).closest("button,summary,details,input,select,textarea,label,form")) return;
+    if (event.pointerType === "touch") { setTouchInspectionPoint(null); setHoverPoint(null); }
     const phaseTarget = (event.target as Element).closest("[data-graph2d-phase-seed]")?.getAttribute("data-graph2d-phase-seed");
     if (phaseTarget && onAuthoringCommit && sampling.ready && !parameterPreviewActive && !graph2DHasLogScale(viewport)) {
       const split = phaseTarget.lastIndexOf("-");
@@ -1987,6 +2003,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
         else setToolHint("Tap inside the selected phase portrait domain to place an initial point.");
       } else {
         const selection = pick(point.x, point.y, document.selection);
+        if (event.pointerType === "touch") setTouchInspectionPoint(point);
         const pickedRegion = document.source.objects.find(item => item.id === selection.objectId);
         if (pickedRegion?.kind === "point-series" && pickedRegion.linkedOrigin &&
             (isCombinedRegionKind(pickedRegion.linkedOrigin.kind) ||
@@ -1996,9 +2013,15 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
           setLinkedRegionColumn(null);
         }
         onSelectionCommit?.(keepIntersectionForSelection(selection));
+        if (event.shiftKey && selection.probe) pinSelection(selection);
       }
     }
     setPreview(null);
+  };
+  const onPlotDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest("button,summary,details,input,select,textarea,label,form")) return;
+    const point = localPoint(event);
+    if (point) pinSelection(pick(point.x, point.y, document.selection));
   };
   wheelHandlerRef.current = (event: globalThis.WheelEvent) => {
     if (galleryOpen || exportOpen || (event.target as Element).closest(".graph2d-toolbar,.graph2d-compact-panels,.graph2d-viewer-message")) return;
@@ -2039,6 +2062,29 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
         const next = current < 0 ? 0 : (current + (key === "]" ? 1 : visible.length - 1)) % visible.length;
         onSelectionCommit?.(keepIntersectionForSelection(selectionForGraph2DObject(
           document, series, visible[next]!.id, document.selection.probe?.x)));
+      }
+      return;
+    }
+    if (key === "p") { event.preventDefault(); pinSelection(document.selection); return; }
+    if (key === "," || key === ".") {
+      event.preventDefault();
+      const object = document.source.objects.find(item => item.id === document.selection.objectId);
+      if (!sampling.ready || parameterPreviewActive || !object ||
+          (object.kind !== "parametric" && object.kind !== "polar")) return;
+      const points = series.find(item => item.objectId === object.id)?.artifact.segments
+        .flatMap(segment => segment.points).filter(point => point.parameter !== undefined) ?? [];
+      if (!points.length) return;
+      const current = document.selection.probe?.parameter;
+      const next = key === "." ? points.find(point => current === undefined || point.parameter! > current + 1e-10) ?? points[0]! :
+        points.slice().reverse().find(point => current === undefined || point.parameter! < current - 1e-10) ?? points.at(-1)!;
+      const variables = Object.fromEntries(document.source.variables.map(variable => [variable.name, variable.value]));
+      const exact = object.kind === "parametric" ? evaluateGraph2DParametric(object, variables, next.parameter!) :
+        evaluateGraph2DPolar(object, variables, next.parameter!);
+      if (exact) {
+        onSelectionCommit?.({ objectId: object.id, probe: { objectId: object.id,
+          x: exact.x, y: exact.y, parameter: next.parameter! } });
+        setHoverPoint(null);
+        setTouchInspectionPoint(graph2DWorldToScreen(viewport, size, exact));
       }
       return;
     }
@@ -3393,7 +3439,8 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   }} onLocate={id => {
     const p = document.display.pinnedProbes?.find(p => p.id === id);
     if (!p || ["stale", "invalid"].includes(graph2DPinnedProbeState(document, p))) return;
-    onSelectionCommit?.({ objectId: p.objectId, probe: { objectId: p.objectId, x: p.x, y: p.y } });
+    onSelectionCommit?.({ objectId: p.objectId, probe: { objectId: p.objectId, x: p.x, y: p.y,
+      ...(p.parameter === undefined ? {} : { parameter: p.parameter }) } });
     const screen = graph2DWorldToScreen(viewport, size, p);
     onViewportCommit?.(panGraph2DViewport(viewport, size, { x: size.width / 2 - screen.x, y: size.height / 2 - screen.y }));
   }} />;
@@ -4507,10 +4554,11 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             </div></details>
           </div>
         </div>
-      <div data-testid="main-viewer" className="graph2d-viewer" aria-label="Graph scene" ref={viewerRef}
+      <div data-testid="main-viewer" className="graph2d-viewer" aria-label="Graph scene. Hover or tap to inspect. Double-click, Shift-click, or press P to pin an inspected curve point. Use comma and period to step along a selected parametric or polar curve." aria-keyshortcuts="P" ref={viewerRef}
         data-point-dragging={!!pointDragPreview} data-phase-seed-dragging={!!phaseSeedPreview}
         tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-        onPointerCancel={() => { cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; setPreview(null); setHoverSelection(null); }}
+        onDoubleClick={onPlotDoubleClick}
+        onPointerCancel={() => { cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; setPreview(null); setHoverSelection(null); setTouchInspectionPoint(null); }}
         onLostPointerCapture={event => { if (pointDragRef.current?.pointerId === event.pointerId) cancelPointDrag();
           if (phaseSeedDrag.current?.pointerId === event.pointerId) cancelPhaseSeedDrag(); }}
         onPointerLeave={() => { setHoverSelection(null); setHoverPoint(null); }} onKeyDown={onKeyDown}>
@@ -5037,9 +5085,9 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             ...(plotLayers.intersections && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections.unresolvedIntervals : []),
           ]}
           intersections={plotLayers.intersections && !parameterPreviewActive && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections : null} />}
-        {hoverPoint && !dragRef.current && status === "ready" &&
+        {inspectionPoint && !dragRef.current && status === "ready" &&
           <div className="graph2d-hover-crosshair" aria-hidden="true" style={{
-            "--crosshair-x": `${hoverPoint.x}px`, "--crosshair-y": `${hoverPoint.y}px`,
+            "--crosshair-x": `${inspectionPoint.x}px`, "--crosshair-y": `${inspectionPoint.y}px`,
           } as CSSProperties}><span /><span /><span /></div>}
         {hoverX !== null && !dragRef.current && status === "ready" && hoverValues.slice(0, 8).map(value => {
           const screen = graph2DWorldToScreen(viewport, size, { x: hoverX, y: value.y });
@@ -5049,11 +5097,12 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
               data-object-id={value.objectId} data-complete={value.complete} aria-hidden="true"
               style={{ left: screen.x, top: screen.y, borderColor: value.color }} />;
         })}
-        {phaseHoverValues[0] && !dragRef.current && status === "ready" &&
-          <span className="graph2d-phase-hover-marker" data-testid="graph2d-phase-hover-marker" aria-hidden="true"
-            style={{ left: phaseHoverValues[0].screenX, top: phaseHoverValues[0].screenY,
-              borderColor: phaseHoverValues[0].color }} />}
-        {hoverX !== null && (hoverValues.length > 0 || phaseHoverPaths.length > 0) && !dragRef.current && status === "ready" &&
+        {spatialHoverValues[0] && !dragRef.current && status === "ready" &&
+          <span className="graph2d-spatial-hover-marker" data-testid={spatialHoverValues[0].kind === "phase-portrait" ?
+            "graph2d-phase-hover-marker" : "graph2d-spatial-hover-marker"} aria-hidden="true"
+            style={{ left: spatialHoverValues[0].screenX, top: spatialHoverValues[0].screenY,
+              borderColor: spatialHoverValues[0].color }} />}
+        {hoverX !== null && (hoverValues.length > 0 || spatialHoverIndex.edges.length > 0) && !dragRef.current && status === "ready" &&
           <aside className="graph2d-hover-values" aria-label="Values at cursor" data-testid="graph2d-hover-values">
             <strong>x ≈ {hoverX.toPrecision(5)}</strong>
             {hoverValues.length > 0 && <ul>{hoverValues.slice(0, 8).map(value => <li key={value.objectId}>
@@ -5062,7 +5111,21 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             </li>)}</ul>}
             {hoverValues.length > 8 && <small>First 8 of {hoverValues.length} visible x-valued curves</small>}
             {hoverValues.length > 0 && <small>Approximate interpolation of plotted samples; gaps omitted.</small>}
-            {phaseHoverPaths.length > 0 && <div className="graph2d-phase-hover" data-testid="graph2d-phase-hover">
+            {[...spatialKinds].some(kind => kind !== "phase-portrait") && <div className="graph2d-phase-hover" data-testid="graph2d-spatial-hover">
+              {otherSpatialValues.length > 0 ? <>
+                <strong>Nearest plotted geometry</strong>
+                {otherSpatialValues.slice(0, 3).map(value => <div className="graph2d-phase-hover-row" key={value.objectId}>
+                  <span className="graph2d-hover-swatch" style={{ backgroundColor: value.color }} aria-hidden="true" />
+                  <span>{value.label}</span><b>≈ ({value.x.toPrecision(5)}, {value.y.toPrecision(5)})</b>
+                  {value.parameter !== undefined && <small>{value.kind === "polar" ? "θ" : "t"} ≈ {value.parameter.toPrecision(5)}</small>}
+                  {value.rowId && <small>Row {value.rowId}</small>}
+                  <small>{value.kind === "slope-field" ? "Nearest sampled direction arrow" :
+                    value.kind === "inequality" ? "Nearest sampled region boundary" :
+                      "Nearest sampled plotted point"}{!value.complete ? " · incomplete sampling" : ""}</small>
+                </div>)}
+              </> : <small>Move near a plotted curve, boundary, point, or direction arrow to inspect it.</small>}
+            </div>}
+            {spatialKinds.has("phase-portrait") && <div className="graph2d-phase-hover" data-testid="graph2d-phase-hover">
               {phaseHoverValues.length > 0 ? <>
                 <strong>Nearest plotted orbit</strong>
                 {phaseHoverValues.slice(0, 3).map(value => <div className="graph2d-phase-hover-row" key={value.objectId}>
@@ -5106,11 +5169,11 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
       {!presentation && <footer className="graph2d-chart-footer">
         <span><strong>{displayAxes.axisLabels?.x || "x"}</strong>
           {displayAxes.axisLabels?.xUnit ? ` · ${displayAxes.axisLabels.xUnit}` : " · unit unspecified"}</span>
-        <span className="graph2d-chart-cursor" aria-live="off">{hoverPoint ? (() => {
-          const point = graph2DScreenToWorld(viewport, size, hoverPoint);
+        <span className="graph2d-chart-cursor" aria-live="off">{inspectionPoint ? (() => {
+          const point = graph2DScreenToWorld(viewport, size, inspectionPoint);
           return Number.isFinite(point.x) && Number.isFinite(point.y) ?
-            `x ${point.x.toPrecision(5)} · y ${point.y.toPrecision(5)}` : "Move over the plot to inspect";
-        })() : "Move over the plot to inspect"}</span>
+            `x ${point.x.toPrecision(5)} · y ${point.y.toPrecision(5)}` : "Hover or tap the plot to inspect";
+        })() : "Hover or tap to inspect · double-click, Shift-click, or P to pin"}</span>
         <span><strong>{displayAxes.axisLabels?.y || "y"}</strong>
           {displayAxes.axisLabels?.yUnit ? ` · ${displayAxes.axisLabels.yUnit}` : " · unit unspecified"}</span>
       </footer>}

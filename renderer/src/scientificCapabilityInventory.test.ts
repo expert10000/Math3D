@@ -17,6 +17,16 @@ const host = { environment: "browser" as const,
   implementations: ["math3d.surface.area.spherical-cap", "math3d.surface.curvature-field"] };
 
 describe("scientific capability inventory", () => {
+  it("publishes the shipped Graph authoring, inspection, probe, analysis, and export controls", () => {
+    const graph = MODULE_WORKSPACE_FEATURES.graph2d;
+    expect(new Set(graph.map(feature => feature.id)).size).toBe(graph.length);
+    for (const id of ["graph2d.create.explicit", "graph2d.create.parametric", "graph2d.create.polar",
+      "graph2d.view.crosshair", "graph2d.view.spatial-inspection", "graph2d.view.parameter-inspection",
+      "graph2d.view.accessible-inspection", "graph2d.study.probes", "graph2d.tool.roots",
+      "graph2d.tool.tangent", "graph2d.area", "graph2d.polar-area", "graph2d.export"])
+      expect(graph.some(feature => feature.id === id), id).toBe(true);
+    expect(graph.find(feature => feature.id === "graph2d.study.probes")?.detail).toContain("source-evaluated");
+  });
   it("derives module coverage and Surface categories without assuming a one-to-one mapping", () => {
     const workspaceFeatures = MODULE_WORKSPACE_FEATURES;
     const rows = createScientificCapabilityCoverage({ workspaceFeatures, host,

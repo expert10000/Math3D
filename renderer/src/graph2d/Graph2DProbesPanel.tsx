@@ -6,14 +6,18 @@ export function Graph2DProbesPanel({ document, onAction, onLocate }: {
   const [label, setLabel] = useState("Probe"), [labels, setLabels] = useState<Record<string, string>>({}), [error, setError] = useState("");
   const act = (action: Graph2DProbeAction) => { try { onAction(action); setError(""); } catch (e) { setError((e as Error).message); } };
   const probes = document.display.pinnedProbes ?? [];
-  const canPin = document.source.objects.find(o => o.id === document.selection.probe?.objectId)?.kind === "explicit-cartesian";
+  const selectedKind = document.source.objects.find(o => o.id === document.selection.probe?.objectId)?.kind;
+  const canPin = selectedKind === "explicit-cartesian" ||
+    (selectedKind === "parametric" || selectedKind === "polar") && document.selection.probe?.parameter !== undefined;
   return <section className="graph2d-probes-panel" aria-label="Saved probes" data-testid="graph2d-probes">
     <h3>Saved probes ({probes.length}/{GRAPH2D_MAX_PINNED_PROBES})</h3>
     <label>New probe label<input maxLength={80} value={label} onChange={e => setLabel(e.target.value)} /></label>
     <button disabled={!canPin || probes.length >= GRAPH2D_MAX_PINNED_PROBES} onClick={() => act({ type: "pin", label })}>Pin current probe</button>
     <p>{compareGraph2DProbes(document)}</p>{error && <p role="alert">{error}</p>}
     {probes.map(p => { const state = graph2DPinnedProbeState(document, p); return <div key={p.id} className="graph2d-probe-card" data-state={state}>
-      <p>{p.label}: ({p.x.toPrecision(6)}, {p.y.toPrecision(6)}) · {state}{state === "invalid" ? " — outside domain, undefined or non-positive on log axes" : ""}</p>
+      <p>{p.label}: ({p.x.toPrecision(6)}, {p.y.toPrecision(6)})
+        {p.parameter !== undefined ? ` · ${document.source.objects.find(o => o.id === p.objectId)?.kind === "polar" ? "θ" : "t"}=${p.parameter.toPrecision(6)}` : ""}
+        {` · ${state}`}{state === "invalid" ? " — outside domain, undefined or non-positive on log axes" : ""}</p>
       <label>Label for {p.label}<input maxLength={80} value={labels[p.id] ?? p.label} onChange={e => setLabels({ ...labels, [p.id]: e.target.value })} /></label>
       <button onClick={() => act({ type: "rename", id: p.id, label: labels[p.id] ?? p.label })}>Rename {p.label}</button>
       <button disabled={state === "stale" || state === "invalid"} onClick={() => onLocate(p.id)}>Locate {p.label}</button>
