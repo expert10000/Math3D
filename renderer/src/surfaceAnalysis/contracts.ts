@@ -17,7 +17,8 @@ export type SurfaceAnalysisMethod =
   | "surface-sampling"
   | "mesh-approximation"
   | "vtk"
-  | "cgal";
+  | "cgal"
+  | "composite";
 
 export type SurfaceResultKind =
   | "surface-definition"
@@ -386,6 +387,14 @@ export type SurfaceCurvatureFieldPayload = {
   display: AnalysisPaletteRangeMetadata;
 };
 
+export type SurfaceReportPayload = {
+  kind: "report";
+  schema: "math3d.surface-report/v1";
+  sections: ReadonlyArray<{ kind: SurfaceResultKind; status: "current" | "historical" | "unavailable"; method: string | null; sourceRevision: number | null }>;
+  recordedSections: number;
+  omittedSections: number;
+};
+
 export type SurfaceAnalysisPayload = {
   version: 1;
   surfaceId: string;
@@ -407,6 +416,7 @@ export type SurfaceAnalysisPayload = {
     | SurfaceDerivedMeshPayload
     | SurfaceDifferentialFieldPayload
     | SurfaceCurvatureFieldPayload
+    | SurfaceReportPayload
     | { kind: "summary"; values: Readonly<Record<string, number | string | boolean | null>> };
 };
 

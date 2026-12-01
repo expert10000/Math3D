@@ -412,6 +412,7 @@ import {
   createSurfaceAnalysisRequest,
   createSurfaceAnalysisResultStore,
   getSurfaceAnalysisResult,
+  invalidateSurfaceAnalysisResult,
   publishSurfaceAnalysisResult,
   resolveSurfaceRevision,
   surfaceAdapterFingerprint,
@@ -462,6 +463,10 @@ import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceCh
   surfaceChartEvidenceCsv } from "./surfaceAnalysis/surfaceChartEvidence";
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
 import { getSurfaceAnalysisPreset } from "./surfaceAnalysis/presets";
+import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson } from "./surfaceAnalysis/surfaceReport";
+import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceAnalysis/surfaceReportDifferential";
+import { createSurfaceDifferentialPayload } from "./surfaceAnalysis/differentialGeometry";
+import { SurfaceAnalysisReportPanel, SurfaceReportViewerBar } from "./components/SurfaceAnalysisReport";
 import {
   compactDerivedSurfaceMesh,
   createDerivedSurfaceMeshAnalysisPayload,
@@ -41236,6 +41241,10 @@ const App: React.FC = () => {
   const [probeCurv, setProbeCurv] = useState<CurvatureData | null>(null);
   const [probeStamp, setProbeStamp] = useState(0);
   const [paramProbeCurv, setParamProbeCurv] = useState<PrincipalCurvatureScalars | null>(null);
+  const [surfaceReportOpen, setSurfaceReportOpen] = useState(false);
+  const [surfaceReportCaptureToken, setSurfaceReportCaptureToken] = useState(0);
+  const [surfaceReportViewerImage, setSurfaceReportViewerImage] = useState<string | null>(null);
+  const surfaceReportCaptureHandledRef = useRef(false);
 
   const complexMapDistortionProbe = useMemo(() => {
     if (!complexMapProbe) return null;
@@ -42736,7 +42745,7 @@ const App: React.FC = () => {
     if (paramResolution > 40) setParamResolution(40);
     if (showContours) setShowContours(false);
     if (showPrincipalProjections) setShowPrincipalProjections(false);
-    if (probeEnabled && !guardedPreset?.probe) setProbeEnabled(false);
+    if (probeEnabled && !guardedPreset?.probe && !surfaceReportOpen) setProbeEnabled(false);
     if (showPrincipalDirections && !guardedPreset?.curvature?.directions) setShowPrincipalDirections(false);
     if (showPrincipalLines && !guardedPreset?.curves?.principal) setShowPrincipalLines(false);
     if (showCurvatureLines && !guardedPreset?.curves?.principal) setShowCurvatureLines(false);
@@ -42759,6 +42768,7 @@ const App: React.FC = () => {
     showContours,
     showPrincipalProjections,
     probeEnabled,
+    surfaceReportOpen,
     showPrincipalDirections,
     showPrincipalLines,
     showCurvatureLines,
@@ -51157,27 +51167,51 @@ case "mobius":
 
   const handleProbeCurrentSurfaceSample = useCallback(async () => {
     const source = surfaceCurvatureSource;
-    if (!source?.positions || !source.sampleCount) return;
-    const sampleIndex = Math.floor(source.sampleCount / 2);
+    const viewerSamples = surfaceSampleSet?.samples;
+    if ((!source?.positions || !source.sampleCount) && !viewerSamples?.length) {
+      const fallback = defaultSurfaceReportProbe(activeCanonicalSurfaceDefinition, activeSavedSurfaceBinding?.point);
+      if (!fallback) return;
+      const evaluated = evaluateSurfaceReportDifferential({ definition: activeCanonicalSurfaceDefinition,
+        parameter: fallback.parameter, position: fallback.position, evaluateSaved: activeSavedSurfaceBinding?.point });
+      if (!evaluated?.masks.valid || !evaluated.normal) return;
+      const [x, y, z] = fallback.position;
+      setProbeEnabled(true);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      handleProbe({ point: { x, y, z }, normal: { x: evaluated.normal[0], y: evaluated.normal[1], z: evaluated.normal[2] },
+        uv: { u: fallback.parameter[0], v: fallback.parameter[1] } });
+      setSurfaceProbeEvidenceVisible(true);
+      setRightPanelTab("inspector");
+      return;
+    }
+    const aligned = !!source?.positions && !!viewerSamples && viewerSamples.length === source.sampleCount;
+    const sampleIndex = Math.floor((source?.positions ? source.sampleCount : viewerSamples?.length ?? 0) / 2);
     const offset = sampleIndex * 3;
-    const point = { x: Number(source.positions[offset]), y: Number(source.positions[offset + 1]), z: Number(source.positions[offset + 2]) };
-    const sampledNormal = surfaceSampleSet?.samples.length === source.sampleCount ? surfaceSampleSet.samples[sampleIndex]?.normal : null;
+    const sample = viewerSamples?.[sampleIndex];
+    const point = source?.positions ? { x: Number(source.positions[offset]), y: Number(source.positions[offset + 1]), z: Number(source.positions[offset + 2]) }
+      : { x: sample!.position.x, y: sample!.position.y, z: sample!.position.z };
+    const sampledNormal = aligned || !source?.positions ? sample?.normal : null;
     const meshNormals = surfaceMeshCurvatures?.normals;
-    const normal = sampledNormal ?? (meshNormals?.length === source.sampleCount * 3 ? { x: Number(meshNormals[offset]), y: Number(meshNormals[offset + 1]), z: Number(meshNormals[offset + 2]) } : { x: 0, y: 1, z: 0 });
+    const normal = sampledNormal ?? (meshNormals?.length === (source?.sampleCount ?? 0) * 3 ? { x: Number(meshNormals[offset]), y: Number(meshNormals[offset + 1]), z: Number(meshNormals[offset + 2]) } : { x: 0, y: 1, z: 0 });
     setProbeEnabled(true);
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    handleProbe({ point, normal: { x: normal.x, y: normal.y, z: normal.z }, vertexIndex: sampleIndex, meshKey: surfaceViewerKind === "mesh" ? surfaceSampleSet?.samples[sampleIndex]?.meshKey : undefined });
+    handleProbe({ point, normal: { x: normal.x, y: normal.y, z: normal.z },
+      vertexIndex: aligned || surfaceViewerKind === "mesh" ? sampleIndex : undefined,
+      uv: sample?.uv, meshKey: surfaceViewerKind === "mesh" ? sample?.meshKey : undefined });
     setInspectIdx(sampleIndex);
     setSurfaceProbeEvidenceVisible(true);
     setRightPanelTab("inspector");
-  }, [handleProbe, surfaceCurvatureSource, surfaceMeshCurvatures?.normals, surfaceSampleSet?.samples, surfaceViewerKind]);
+  }, [activeCanonicalSurfaceDefinition, activeSavedSurfaceBinding, handleProbe, surfaceCurvatureSource, surfaceMeshCurvatures?.normals, surfaceSampleSet?.samples, surfaceViewerKind]);
 
   const canonicalSurfaceProbe = useMemo<SurfaceLocalProbePayload | null>(() => {
     if (!probeEnabled || !probeInfo) return null;
     const source = surfaceCurvatureSource;
     let sampleIndex = -1;
     if (source) {
-      if (probeInfo.vertexIndex != null && probeInfo.vertexIndex >= 0 && probeInfo.vertexIndex < source.sampleCount) {
+      if (probeInfo.vertexIndex != null && probeInfo.vertexIndex >= 0 && probeInfo.vertexIndex < source.sampleCount &&
+          source.positions?.length === source.sampleCount * 3 &&
+          Math.hypot(Number(source.positions[probeInfo.vertexIndex * 3]) - probeInfo.point.x,
+            Number(source.positions[probeInfo.vertexIndex * 3 + 1]) - probeInfo.point.y,
+            Number(source.positions[probeInfo.vertexIndex * 3 + 2]) - probeInfo.point.z) < 1e-4) {
         sampleIndex = probeInfo.vertexIndex;
       } else if (source.positions?.length === source.sampleCount * 3) {
         let bestDistance = Infinity;
@@ -51236,6 +51270,45 @@ case "mobius":
   const surfaceProbeMethod: SurfaceAnalysisMethod = activeCanonicalSurfaceDefinition.representation === "mesh-backed"
     ? "mesh-approximation"
     : probeCurv ? "numerical-derivatives" : "surface-sampling";
+  const surfaceReportDifferentialPoint = useMemo(() => {
+    if (!surfaceReportOpen || !canonicalSurfaceProbe) return null;
+    const coordinate = canonicalSurfaceProbe.domainCoordinate;
+    const sampleIndex = canonicalSurfaceProbe.mapping.sampleIndex;
+    const sample = sampleIndex == null ? null : surfaceSampleSet?.samples[sampleIndex];
+    const sampledUV = sample?.uv;
+    let parameter: readonly [number, number] | null = coordinate.kind === "uv" ? [coordinate.u, coordinate.v]
+      : coordinate.kind === "xy" ? [coordinate.x, coordinate.y]
+        : sampledUV ? [sampledUV.u, sampledUV.v] : null;
+    if (parameter && coordinate.kind !== "xy" && activeCanonicalSurfaceDefinition.domain.kind === "graph" &&
+        parameter[0] >= -1e-7 && parameter[0] <= 1 + 1e-7 && parameter[1] >= -1e-7 && parameter[1] <= 1 + 1e-7) {
+      const { x, y } = activeCanonicalSurfaceDefinition.domain;
+      parameter = [x.min + parameter[0] * (x.max - x.min), y.min + parameter[1] * (y.max - y.min)];
+    }
+    if (!parameter) return null;
+    const position = sample && coordinate.kind !== "uv" && coordinate.kind !== "xy"
+      ? [sample.position.x, sample.position.y, sample.position.z] as const : canonicalSurfaceProbe.position;
+    return evaluateSurfaceReportDifferential({ definition: activeCanonicalSurfaceDefinition, parameter, position,
+      evaluateSaved: activeSavedSurfaceBinding?.point });
+  }, [activeCanonicalSurfaceDefinition, activeSavedSurfaceBinding, canonicalSurfaceProbe, surfaceReportOpen, surfaceSampleSet?.samples]);
+  useEffect(() => {
+    if (!surfaceReportOpen) return;
+    const definition = activeCanonicalSurfaceDefinition;
+    if (!surfaceReportDifferentialPoint) {
+      setSurfaceAnalysisResultStore((store) => {
+        const previous = getSurfaceAnalysisResult(store, definition.identity, "differential-geometry");
+        return previous?.state === "ready" ? invalidateSurfaceAnalysisResult(store, definition.identity, "differential-geometry") : store;
+      });
+      return;
+    }
+    const request = createSurfaceAnalysisRequest({ requestId: `surface-report-differential:${definition.identity.key}:${canonicalSurfaceProbe?.probeId ?? "point"}`,
+      kind: "differential-geometry", definition, domain: "point", method: surfaceReportDifferentialPoint.method,
+      parameters: { probeId: canonicalSurfaceProbe?.probeId ?? "point", sampleIndex: canonicalSurfaceProbe?.mapping.sampleIndex ?? null },
+      requestedOutputs: ["Su", "Sv", "Suu", "Suv", "Svv", "I", "II", "K", "H", "k1", "k2", "masks"] });
+    const payload = createSurfaceDifferentialPayload({ definition, method: surfaceReportDifferentialPoint.method,
+      samples: [surfaceReportDifferentialPoint] });
+    setSurfaceAnalysisResultStore((store) => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
+      request, payload, backend: surfaceReportDifferentialPoint.method === "analytic" ? "Exact Surface evaluator" : "Local Surface differential evaluator" }));
+  }, [activeCanonicalSurfaceDefinition, canonicalSurfaceProbe?.mapping.sampleIndex, canonicalSurfaceProbe?.probeId, surfaceReportDifferentialPoint, surfaceReportOpen]);
   useEffect(() => {
     if (!canonicalSurfaceProbe) return;
     const definition = activeCanonicalSurfaceDefinition;
@@ -77758,13 +77831,14 @@ case "mobius":
   const geometryDrawerOpen = geometryPanelsAsDrawers ? geometryDrawerPanel : null;
   const showSurfacesRightPanel =
     !surfacePreviewFocusMode &&
-    (mode === "surfaces" ? (isPresentDisplayMode ? true : showRightPanel) : showRightPanel) &&
+    (mode === "surfaces" ? (surfaceReportOpen || isPresentDisplayMode || showRightPanel) : showRightPanel) &&
     !cleanScreenshotSurfaceActive &&
-    !activeDockLayout.rightCollapsed &&
-    !activeDockLayout.viewerMaximized;
+    (surfaceReportOpen || !activeDockLayout.rightCollapsed) &&
+    (surfaceReportOpen || !activeDockLayout.viewerMaximized);
   const showSurfaceLeftPanel =
     !cleanScreenshotSurfaceActive &&
     !surfacePreviewFocusMode &&
+    !surfaceReportOpen &&
     !activeDockLayout.leftCollapsed &&
     !activeDockLayout.viewerMaximized;
   const showGeometryRightPanel =
@@ -77777,7 +77851,8 @@ case "mobius":
     !activeDockLayout.viewerMaximized;
   const showGeometryLeftPanel = !activeDockLayout.leftCollapsed && !activeDockLayout.viewerMaximized;
   const surfaceLeftPanelWidth = mode === "surfaces" && isPresentDisplayMode ? Math.min(leftWidth, 280) : leftWidth;
-  const surfaceRightPanelWidth = mode === "surfaces" && isPresentDisplayMode ? Math.min(rightWidth, 280) : rightWidth;
+  const surfaceRightPanelWidth = mode === "surfaces" && surfaceReportOpen ? Math.min(440, Math.max(370, Math.round(viewportSize.width * .31)))
+    : mode === "surfaces" && isPresentDisplayMode ? Math.min(rightWidth, 280) : rightWidth;
   const geometryRightPanelWidth = Math.min(rightWidth, geometryRightSidePanelWidth);
   const geometryViewerControlsAvailableWidth =
     viewportSize.width -
@@ -81211,6 +81286,74 @@ case "mobius":
   } };
   const navigateProjectForward = () => { const location = projectNavigationRef.current.forward(); if (location) navigateRestoredDocument(location.id, location.module); };
 
+  const surfaceReport = useMemo(() => buildSurfaceReport(activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore),
+    [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore]);
+  useEffect(() => {
+    if (surfaceReportOpen && !surfaceReport.curvature) setCalculusHeatmapEnabled(false);
+  }, [surfaceReportOpen, surfaceReport.curvature]);
+  const handleSaveSurfaceReport = useCallback(() => {
+    if (surfaceReport.sourceStatus !== "current") return;
+    const definition = activeCanonicalSurfaceDefinition;
+    const evidence = createSurfaceReportEvidence(surfaceReport);
+    const request = createSurfaceAnalysisRequest({ requestId: `surface-report:${definition.identity.key}:${Date.now()}`,
+      kind: "surface-report", definition, domain: "mixed", method: "composite",
+      parameters: { schema: evidence.format, recordedSections: surfaceReport.sections.filter((section) => section.status === "current").length },
+      requestedOutputs: ["qualified sections", "omissions", "provenance"] });
+    const payload: SurfaceAnalysisPayload = { version: 1, surfaceId: definition.identity.surfaceId,
+      surfaceRevision: definition.identity.surfaceRevision, representation: definition.representation,
+      method: "composite", units: definition.units, orientation: definition.orientation, warnings: [...definition.warnings],
+      data: { kind: "report", schema: "math3d.surface-report/v1",
+        sections: surfaceReport.sections.map(({ kind, status, method, sourceRevision }) => ({ kind, status, method, sourceRevision })),
+        recordedSections: surfaceReport.sections.filter((section) => section.status === "current").length,
+        omittedSections: evidence.omissions.length } };
+    setSurfaceAnalysisResultStore((store) => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
+      request, payload, backend: "Surface report assembly" }));
+    const identity = definition.identity;
+    setSurfaceAnalysisWorkspaceDocument((document) => ({ ...document, savedResults: [
+      ...document.savedResults.filter((entry) => entry.id !== `saved:${identity.key}:surface-report`),
+      { id: `saved:${identity.key}:surface-report`, resultKey: `${identity.key}:surface-report:default`,
+        kind: "surface-report", variant: "default", identity, label: `Surface report · ${identity.label} · revision ${identity.surfaceRevision}`, visible: true },
+    ] }));
+  }, [activeCanonicalSurfaceDefinition, surfaceReport]);
+  const handleExportSurfaceReport = useCallback((format: "json" | "csv") => {
+    const evidence = createSurfaceReportEvidence(surfaceReport);
+    const content = format === "json" ? surfaceReportEvidenceJson(evidence) : surfaceReportEvidenceCsv(evidence);
+    const url = URL.createObjectURL(new Blob([content], { type: format === "json" ? "application/json" : "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a"); anchor.href = url;
+    anchor.download = `surface-report-${surfaceReport.definition.identity.surfaceId.replace(/[^a-z0-9_-]+/gi, "-")}-r${surfaceReport.definition.identity.surfaceRevision}.${format}`;
+    anchor.click(); URL.revokeObjectURL(url);
+  }, [surfaceReport]);
+  const handleSurfaceReportCapture = useCallback((dataUrl: string | null) => {
+    if (surfaceReportCaptureHandledRef.current) return;
+    surfaceReportCaptureHandledRef.current = true;
+    setSurfaceReportViewerImage(dataUrl);
+    setSurfaceReportCaptureToken(0);
+    window.setTimeout(() => window.print(), 150);
+  }, []);
+  const handlePrintSurfaceReport = useCallback(() => {
+    surfaceReportCaptureHandledRef.current = false;
+    setSurfaceReportViewerImage(null);
+    setSurfaceReportCaptureToken((token) => token + 1);
+  }, []);
+  const handleReportToggleLayer = useCallback((layerId: string, kind: "surface-curves" | "surface-features") => {
+    const layer = (kind === "surface-curves" ? surfaceReport.curveLayers : surfaceReport.featureLayers).find((entry) => entry.layerId === layerId);
+    if (!layer) return;
+    const visible = !layer.visible;
+    if (layer.layerKind === "ridge") setShowRidges(visible);
+    if (layer.layerKind === "valley") setShowValleys(visible);
+    if (layer.layerKind === "principal-k1" || layer.layerKind === "principal-k2") setShowPrincipalLines(visible);
+    if (["umbilic", "parabolic", "critical-point", "representation-singularity"].includes(layer.layerKind)) setSurfaceFeatureOverlayVisible(visible);
+    setSurfaceAnalysisResultStore((store) => editSurfaceLayerDisplay(store, activeCanonicalSurfaceDefinition.identity, kind, layerId, "toggle"));
+  }, [activeCanonicalSurfaceDefinition.identity, surfaceReport.curveLayers, surfaceReport.featureLayers]);
+  const renderSurfaceReport = () => <SurfaceAnalysisReportPanel report={surfaceReport} selectedField={surfaceCurvatureScalar}
+    selectedSampleIndex={inspectIdx ?? null} viewerImage={surfaceReportViewerImage}
+    chartLinked={!!surfaceReport.chart && surfaceReport.chart.sampleCount === surfaceSampleSet?.samples.length}
+    onSelectField={handleSelectSurfaceCurvatureScalar} onSelectRegion={handleSelectSurfaceCurvatureRegion}
+    onSelectChartRegion={handleSelectSurfaceChartRegion} onToggleLayer={handleReportToggleLayer}
+    onProbe={() => void handleProbeCurrentSurfaceSample()} onComputeCurvature={() => void handleComputeSurfaceCurvature()}
+    onComputeChart={() => publishSurfaceChart()} onCollectFeatures={handleCollectSurfaceFeatureLayers}
+    onSave={handleSaveSurfaceReport} onExport={handleExportSurfaceReport} onPrint={handlePrintSurfaceReport} />;
+
   const renderNativeSurfaceDisplay = () => activeSurfaceCurvatureField ? (<SurfaceCurvatureDisplayControls
                         field={activeSurfaceCurvatureField}
                         scalar={surfaceCurvatureScalar}
@@ -81246,6 +81389,7 @@ case "mobius":
                     activePresetId={activeSurfaceAnalysisPresetId}
                     presetStatus={surfaceAnalysisPresetStatus}
                     onApplyPreset={handleApplySurfaceAnalysisPreset}
+                    onOpenReport={() => { setSurfaceReportOpen(true); setSurfacesLeftTab("analysis"); setRightPanelTab("inspector"); setSurfaceDrawerPanel("right"); }}
                     derivedMesh={{
                       available: !!surfaceDerivedMeshCandidateRef.current,
                       label: activeSurfaceDerivedMeshRecord?.label ?? `${activeCanonicalSurfaceDefinition.identity.label} live tessellation`,
@@ -81401,8 +81545,9 @@ case "mobius":
                             cameraOverrideToken={cameraOverrideToken}
                             cameraTourCommand={isSurfaceDatasetKind(datasetKind) ? surfacesCameraTourCommand : null}
                             onCameraTourEvent={isSurfaceDatasetKind(datasetKind) ? handleSurfacesCameraTourEvent : undefined}
-                            captureToken={workbookCaptureToken}
-                            onCaptureThumbnail={handleWorkbookThumbnail}
+                            captureToken={surfaceReportCaptureToken || workbookCaptureToken}
+                            captureSize={surfaceReportCaptureToken ? "report" : "thumbnail"}
+                            onCaptureThumbnail={surfaceReportCaptureToken ? handleSurfaceReportCapture : handleWorkbookThumbnail}
                           gaussMapEnabled={cleanScreenshotSurfaceActive ? false : showGaussMap}
                           onToggleGaussMap={isMeshAnalysisWorkflowContext ? undefined : () => setShowGaussMap((v) => !v)}
                           onGaussPoints={handleGaussPoints}
@@ -84423,7 +84568,7 @@ case "mobius":
           if (status.status !== "current") throw new TypeError(`Curve values withheld: ${status.reason}.`);
           verifiedCurveTemporalTransfersRef.current = transfers;
         }}
-        moduleView={activeSavedSurfaceBinding ? { viewport: <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>{activeSurfaceCurvatureField && activeSurfaceComputation === "curvature-field" && renderNativeSurfaceDisplay()}<div style={{ flex: 1, minHeight: 0 }}>{renderNativeParamSurfaceViewer()}</div></div>, inspector: renderNativeSurfaceInspector(), tools: <>{renderNativeSurfaceComputation()}<details><summary>Advanced Surface tools</summary>{renderSurfacesInspectorPanel("analysis")}</details></> } : undefined}
+        moduleView={activeSavedSurfaceBinding ? { viewport: <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>{surfaceReportOpen && <SurfaceReportViewerBar report={surfaceReport} selectedField={surfaceCurvatureScalar} onSelectField={handleSelectSurfaceCurvatureScalar} onClose={() => setSurfaceReportOpen(false)} />}{(surfaceReportOpen ? surfaceReport.curvature : activeSurfaceCurvatureField) && (surfaceReportOpen || activeSurfaceComputation === "curvature-field") && renderNativeSurfaceDisplay()}<div style={{ flex: 1, minHeight: 0 }}>{renderNativeParamSurfaceViewer()}</div></div>, inspector: surfaceReportOpen ? renderSurfaceReport() : renderNativeSurfaceInspector(), tools: <>{renderNativeSurfaceComputation()}<details><summary>Advanced Surface tools</summary>{renderSurfacesInspectorPanel("analysis")}</details></> } : undefined}
         workspaceVersion={additionalVersion} key={additionalActiveId} related={relatedDocuments(restoredProjectRef.current?.workspace, additionalActiveId, restoredProjectRef.current?.context().documents)} onOpenRelated={navigateRestoredDocument} projectId={activeNotebookProjectRef.current?.identity.id} projectTitle={activeNotebookProjectRef.current?.metadata.title} onOpenProject={() => setProjectsOpen(true)} documentTitle={activeNotebookProjectRef.current?.metadata.documents?.[additionalActiveId]?.title} session={restoredProjectRef.current.additional.get(additionalActiveId)!} onChange={() => setAdditionalVersion((v) => v + 1)} onClose={() => {
         if (additionalSurface?.format === "math3d.surface-document") openNormalSurfacesWorkspace();
         else leaveProjectDocumentView();
@@ -89732,7 +89877,10 @@ case "mobius":
                         </ViewerControlGroup>
                       </ViewerControlsStrip>
                     )}
-                    {surfacesLeftTab === "analysis" && activeSurfaceComputation === "curvature-field" && activeSurfaceCurvatureField && !cleanScreenshotSurfaceActive && (
+                    {surfaceReportOpen && !cleanScreenshotSurfaceActive && <SurfaceReportViewerBar report={surfaceReport}
+                      selectedField={surfaceCurvatureScalar} onSelectField={handleSelectSurfaceCurvatureScalar}
+                      onClose={() => setSurfaceReportOpen(false)} />}
+                    {surfacesLeftTab === "analysis" && (activeSurfaceComputation === "curvature-field" || surfaceReportOpen) && (surfaceReportOpen ? surfaceReport.curvature : activeSurfaceCurvatureField) && !cleanScreenshotSurfaceActive && (
                       renderNativeSurfaceDisplay()
                     )}
                     {surfaceViewerKind === "mesh" && surfaceMeshStats && !cleanScreenshotSurfaceActive && (
@@ -90849,8 +90997,9 @@ case "mobius":
                             cameraOverrideToken={cameraOverrideToken}
                             cameraTourCommand={isSurfaceDatasetKind(datasetKind) ? surfacesCameraTourCommand : null}
                             onCameraTourEvent={isSurfaceDatasetKind(datasetKind) ? handleSurfacesCameraTourEvent : undefined}
-                            captureToken={workbookCaptureToken}
-                            onCaptureThumbnail={handleWorkbookThumbnail}
+                            captureToken={surfaceReportCaptureToken || workbookCaptureToken}
+                            captureSize={surfaceReportCaptureToken ? "report" : "thumbnail"}
+                            onCaptureThumbnail={surfaceReportCaptureToken ? handleSurfaceReportCapture : handleWorkbookThumbnail}
                           gaussMapEnabled={cleanScreenshotSurfaceActive ? false : showGaussMap}
                           onToggleGaussMap={isMeshAnalysisWorkflowContext ? undefined : () => setShowGaussMap((v) => !v)}
                         onGaussPoints={handleGaussPoints}
@@ -92798,7 +92947,7 @@ case "mobius":
                       />
                     ) : (
                     <div data-testid={savedSurfaceModuleActive ? "document-module-inspector" : undefined} data-document-id={activeSavedSurfaceDocument?.identity.id} data-source-hash={activeSavedSurfaceDocument?.identity.structuralHash}>
-                      {renderNativeSurfaceInspector()}
+                      {surfaceReportOpen ? renderSurfaceReport() : renderNativeSurfaceInspector()}
                       {savedSurfaceModuleActive && additionalSurface?.format === "math3d.surface-document" && <SavedMeshAnalysisPanel resolutionSupported={supportsSavedSurfaceResolution(additionalSurface)} readMesh={readSavedStudyMesh} onNameStudy={renameSavedStudy} onOpenSource={openSavedStudySurface} meshes={savedSurfaceMeshChoices} onResolutionCompare={runSavedResolutionStudy} onCreate={createMeshFromSavedSurface} onOpen={id => navigateRestoredDocument(id, "mesh")} onAnalyze={saveLinkedMeshAnalysis} />}
                     </div>
                     )

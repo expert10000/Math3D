@@ -1,0 +1,100 @@
+.surface-report-viewer-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 14px;background:linear-gradient(110deg,#0b1830,#153054 65%,#0a3f51);color:#eaf4ff;border-bottom:1px solid #47718c}
+.surface-report-viewer-heading{display:grid;gap:1px;min-width:170px}
+.surface-report-viewer-heading strong{font-size:15px;letter-spacing:-.02em}
+.surface-report-viewer-heading>span:last-child{font-size:10px;color:#b9d1e6}
+.surface-report-kicker{display:block;color:#2e748a;font-size:9px;font-weight:800;letter-spacing:.13em}
+.surface-report-viewer-bar .surface-report-kicker{color:#7ed9de}
+.surface-report-field-switch{display:flex;gap:4px;flex-wrap:wrap}
+.surface-report-field-switch button{display:grid;min-width:62px;padding:5px 9px;border-radius:8px;border:1px solid #67859d;background:#213e5c;color:#e8f4ff;font-size:12px;font-weight:800;text-align:left;cursor:pointer}
+.surface-report-field-switch button small{font-size:9px;font-weight:500;color:#bbcfdf}
+.surface-report-field-switch button[aria-pressed=true]{background:#e5f8f6;border-color:#86e6d9;color:#06434c}
+.surface-report-field-switch button[aria-pressed=true] small{color:#27676e}
+.surface-report-field-switch button:disabled{opacity:.42;cursor:not-allowed}
+.surface-report-close{margin-left:auto;border:1px solid #7794aa;background:transparent;color:#fff;border-radius:8px;padding:7px 10px;cursor:pointer}
+.surface-report{--ink:#172b3b;--muted:#607586;display:grid;gap:12px;padding:15px;background:#eef3f6;color:var(--ink);font-size:11px;min-width:0}
+.surface-report-screen-head{display:flex;justify-content:space-between;align-items:start;gap:8px}
+.surface-report-screen-head h2{margin:3px 0 1px;font-size:22px;letter-spacing:-.04em}
+.surface-report-screen-head p{margin:0;color:var(--muted)}
+.surface-report-actions{display:flex;justify-content:flex-end;gap:4px;flex-wrap:wrap}
+.surface-report-actions button,.surface-report-empty button,.surface-report-layer button{border:1px solid #b8cbd3;background:#fff;color:#245166;border-radius:7px;padding:5px 7px;font-size:10px;font-weight:700;cursor:pointer}
+.surface-report-actions .surface-report-primary{background:#0d6671;color:#fff;border-color:#0d6671}
+.surface-report-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.surface-report-metrics>div{background:#fff;border:1px solid #d5e0e5;border-radius:10px;padding:9px;display:grid;gap:5px;min-width:0}
+.surface-report-metrics span{font-size:9px;text-transform:uppercase;letter-spacing:.07em;color:#637c89}
+.surface-report-metrics strong{font-size:14px;font-variant-numeric:tabular-nums}
+.surface-report-card{background:#fff;border:1px solid #d3e1e6;border-radius:12px;box-shadow:0 6px 20px rgba(27,65,84,.05);padding:12px;min-width:0}
+.surface-report-card-title{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.surface-report-card h3{margin:3px 0 9px;font-size:15px;letter-spacing:-.025em}
+.surface-report-card h3 em{font-style:normal;color:#0d7582}
+.surface-report-method{border-radius:100px;background:#e8f2f4;color:#336470;padding:4px 7px;font-size:9px;font-weight:700;white-space:nowrap}
+.surface-report-inline-switch{margin:1px 0 10px}
+.surface-report-inline-switch button{display:block;min-width:0;padding:4px 9px;background:#eef3f6;border-color:#d6e2e7;color:#466577;text-align:center}
+.surface-report-inline-switch button[aria-pressed=true]{background:#0d6671;color:#fff;border-color:#0d6671}
+.surface-report-range{display:flex;align-items:baseline;gap:6px;color:#61808c;font-variant-numeric:tabular-nums}
+.surface-report-range strong{font-size:18px;color:#183748}
+.surface-report-range small{margin-left:auto}
+.surface-report-histogram{display:flex;align-items:end;gap:2px;height:53px;margin:12px 0 6px;padding:0 1px;border-bottom:1px solid #adc5cf}
+.surface-report-histogram span{flex:1;background:linear-gradient(#2aa4ad,#0e596e);border-radius:3px 3px 0 0}
+.surface-report-statline,.surface-report-footnote{font-size:9.5px;line-height:1.45;color:#617887;margin:7px 0 0}
+.surface-report-regions{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
+.surface-report-regions button{display:flex;align-items:center;gap:5px;border:1px solid #d1e0e5;background:#f7fafb;border-radius:7px;padding:5px 7px;color:#2b5361;text-transform:capitalize;cursor:pointer}
+.surface-report-regions button:disabled{opacity:.48;cursor:default}
+.surface-report-regions strong{background:#e6f0f3;border-radius:5px;padding:1px 4px;font-size:9px}
+.surface-report-region-dot{width:7px;height:7px;border-radius:50%;background:#738e9b}
+.surface-report-region-dot.elliptic{background:#257ca0}
+.surface-report-region-dot.hyperbolic{background:#e58c56}
+.surface-report-region-dot.parabolic{background:#a675ba}
+.surface-report-region-dot.umbilic{background:#0da99e}
+.surface-report-empty{padding:9px;border:1px dashed #bbd0d7;border-radius:8px;color:#58717f;line-height:1.5}
+.surface-report-probe-location{padding:6px 8px;background:#f1f7f8;border-radius:7px;font-variant-numeric:tabular-nums}
+.surface-report-local-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#e4edf0;border:1px solid #e4edf0;border-radius:8px;overflow:hidden;margin-top:8px}
+.surface-report-local-grid>div{background:#fff;padding:6px 8px;display:flex;justify-content:space-between;gap:5px;min-width:0}
+.surface-report-local-grid span{font-style:italic;color:#4e7481}
+.surface-report-local-grid strong{font-size:9.5px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:right}
+.surface-report-layer{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #e4ecef}
+.surface-report-layer>div{display:grid;gap:2px}
+.surface-report-layer small{color:#738894}
+.surface-report-chart-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.surface-report-chart-stats>div{background:#f2f7f8;border-radius:7px;padding:7px;display:grid;gap:4px}
+.surface-report-chart-stats span{color:#5d7784}
+.surface-report-chart-stats strong{font-variant-numeric:tabular-nums}
+.surface-report-evidence dl{margin:0 0 9px;display:grid;gap:4px}
+.surface-report-evidence dl>div{display:grid;grid-template-columns:82px 1fr;gap:7px}
+.surface-report-evidence dt{color:#6c8390}
+.surface-report-evidence dd{margin:0;overflow-wrap:anywhere}
+.surface-report-status-list{display:grid;gap:5px}
+.surface-report-status-list>div{display:grid;grid-template-columns:1fr auto;gap:1px 7px;padding:7px;border:1px solid #dae7e8;border-radius:7px;background:#f8fbfb}
+.surface-report-status-list>div[data-status=historical]{background:#fff8f1;border-color:#f0d7b6}
+.surface-report-status-list>div[data-status=unavailable]{background:#f5f7f8}
+.surface-report-status-list strong{text-transform:capitalize;color:#126a53}
+.surface-report-status-list>div[data-status=historical] strong{color:#a25422}
+.surface-report-status-list>div[data-status=unavailable] strong{color:#697e87}
+.surface-report-status-list small,.surface-report-status-list p{grid-column:1/-1;color:#6b808c;margin:0}
+.surface-report-print-head{display:none}
+@media(max-width:550px){.surface-report{padding:9px}
+.surface-report-screen-head{display:grid}
+.surface-report-actions{justify-content:flex-start}
+.surface-report-metrics strong{font-size:12px}
+.surface-report-viewer-bar{gap:7px;padding:7px}
+.surface-report-close{margin-left:0}
+}
+@media print{body *{visibility:hidden!important}
+.surface-report-print-head,.surface-report-print-head *,.surface-report,.surface-report *{visibility:visible!important}
+.surface-report{position:absolute;inset:0 auto auto 0;width:100%;display:block;background:#fff;padding:0;color:#101e2b}
+.surface-report-print-head{display:block;page-break-after:avoid}
+.surface-report-print-head>span{font-size:11px;letter-spacing:.14em;color:#0d6671}
+.surface-report-print-head h1{font-size:25px;margin:5px 0}
+.surface-report-print-head p{font-size:10px}
+.surface-report-print-head img{display:block;max-height:92mm;width:100%;object-fit:contain;background:#eef3f6}
+.surface-report-screen-head,.surface-report-actions,.surface-report-inline-switch,.surface-report-empty button,.surface-report-layer button{display:none!important}
+.surface-report-metrics{margin:8px 0}
+.surface-report-card{box-shadow:none;break-inside:avoid;margin:7px 0;padding:9px}
+.surface-report-card h3{margin-bottom:5px}
+.surface-report-histogram{height:35px}
+.surface-report-regions button{padding:2px 4px}
+.surface-report-evidence{break-inside:auto}
+}
+
+@media print{body *{overflow:visible!important}
+}
+

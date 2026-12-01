@@ -18,6 +18,8 @@ const claims: Partial<Record<SurfaceResultKind, string>> = {
   "surface-curves": "Curves were collected from represented Surface geometry.",
   "surface-features": "Features were collected from represented Surface geometry.",
   "derived-surface-mesh": "A discrete mesh was derived from the represented Surface.",
+  "differential-geometry": "Local derivatives and forms were evaluated at a represented Surface point.",
+  "surface-report": "Qualified Surface analysis results were assembled into a report receipt.",
 };
 
 const unchecked = "The recorded source dependency is checked for freshness; mathematical correctness is not independently verified in this Inspector.";

@@ -100,3 +100,9 @@ Changes that only improve implementation details may land when all maintained ga
 4. review of Surface↔Mesh round-trip behavior and unavailable-backend behavior.
 
 New capabilities should extend the canonical result and provenance graph. They must not create a parallel result history, duplicate detailed Mesh processing controls in Surfaces, or silently substitute one scientific method for another.
+
+## Surface report extension (2026-12-01)
+
+`math3d.surface-report/v1` is a composite receipt of individually qualified Surface results. Its only required registry dependency is the current Surface definition; Curvature, local Differential geometry, Probe, Curves, Features, and Charts are optional sections with explicit `current`, `historical`, or `unavailable` status. This allows partial reports for implicit, mesh-backed, degenerate, and other limited sources without inventing mathematical values. Each section retains its own method label. A local analytic differential point may be exact at that point while the field distribution remains sampled.
+
+The report uses the shared result store and saved-result reference schema. Existing v1 workspace documents parse unchanged; a saved `surface-report` reference reopens against the current qualified Surface generation. Historical numerical values are withheld from the report, JSON, CSV, and print view. A print image is a display capture only; numerical evidence continues to come from qualified results. The extension adds focused report tests and remains subject to the existing Surface acceptance gate.
