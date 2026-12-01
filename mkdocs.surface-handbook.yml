@@ -1,0 +1,39 @@
+site_name: Math3D Mathematical Reference
+site_description: Mathematical theory, formula records and verification for surface geometry.
+site_url: https://expert10000.github.io/Math3D/surface-handbook/
+docs_dir: docs/surface-handbook
+site_dir: site/surface-handbook
+theme:
+  name: material
+  font: false
+  palette:
+    primary: teal
+    accent: teal
+markdown_extensions:
+  - pymdownx.arithmatex:
+      generic: true
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js
+validation:
+  links:
+    anchors: warn
+    not_found: warn
+nav:
+  - Home: index.md
+  - Surface geometry:
+      - Overview: surfaces/index.md
+      - Representations: surfaces/foundations/representations.md
+      - Regularity: surfaces/foundations/regularity.md
+      - Tangent geometry: surfaces/foundations/tangent-geometry.md
+      - First fundamental form: surfaces/foundations/first-fundamental-form.md
+      - Second fundamental form: surfaces/foundations/second-fundamental-form.md
+      - Curvature: surfaces/curvature/index.md
+      - Gaussian curvature: surfaces/curvature/gaussian/index.md
+      - Implicit curvature: surfaces/curvature/implicit/index.md
+      - Height graph curvature: surfaces/curvature/graphs/index.md
+      - Surface measurements: surfaces/measurements/index.md
+      - Curvature of revolution: surfaces/curvature/revolution/index.md
+      - Surface catalogue: surfaces/catalogue/index.md
+      - Worked surface formulas: surfaces/catalogue/worked/index.md
+  - Bibliography: bibliography/index.md

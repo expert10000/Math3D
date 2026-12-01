@@ -169,7 +169,7 @@
     "phase5:mobile:release-metadata": "node scripts/mobile-phase5-gate.mjs --artifact docs/mobile-phase5-stability-checklist.md --artifact output/logs --report output/mobile-phase5-release-metadata.md",
     "phase5:mobile:device-runbook": "node scripts/mobile-phase5-device-runbook.mjs --artifact output/logs",
     "docs:api": "npx -y typedoc --options typedoc.json",
-    "docs:site": "python -m mkdocs build --clean",
+    "docs:site": "python -m mkdocs build --clean && python -m mkdocs build --strict --config-file mkdocs.surface-handbook.yml",
     "docs:build": "npm run docs:api && npm run docs:site",
     "benchmark:mesh:prepare": "python scripts/math3d_mesh_benchmark.py",
     "benchmark:graph2d": "npm --prefix renderer test -- src/graph2d/graph2dPerformance.test.ts",
