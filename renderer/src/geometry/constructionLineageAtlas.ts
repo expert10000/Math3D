@@ -93,6 +93,10 @@ export const buildGeometryConstructionLineageAtlas = (input: GeometryAtlasInput)
         : product.error ?? (status === "frozen" ? "Frozen at source revision " + recorded + "; source is now r" + currentRevision + "." : undefined),
     });
     addEdge({ sourceId: sourceNodeId, targetId: id, relation: product.operation ?? "derived-from" });
+    if (product.resultObjectId && product.resultObjectId !== product.sourceId
+      && byId.has("object:" + product.resultObjectId)) {
+      addEdge({ sourceId: id, targetId: "object:" + product.resultObjectId, relation: "produces" });
+    }
   }
   for (const analysis of input.analyses) {
     const sourceNodeId = "object:" + analysis.sourceId;
@@ -211,4 +215,86 @@ export const geometryAtlasRevisionComparison = (model: GeometryAtlasModel, nodeI
     currentRevision: source.currentRevision ?? node.currentRevision ?? null,
     latestEdit: source.history?.[0] ?? null,
   };
+};
+
+export type GeometryAtlasTriageCategory = "stale" | "frozen" | "broken";
+export type GeometryAtlasTriageEntry = {
+  node: GeometryAtlasNode;
+  category: GeometryAtlasTriageCategory;
+  action: "regenerate" | "preserve" | "inspect";
+  order: number | null;
+  reason: string;
+  outcome: string;
+};
+export type GeometryAtlasTriagePlan = {
+  source: GeometryAtlasNode;
+  entries: GeometryAtlasTriageEntry[];
+  counts: Record<GeometryAtlasTriageCategory, number>;
+  next: GeometryAtlasTriageEntry | null;
+};
+
+const REGENERABLE_PRODUCT_KINDS = new Set([
+  "wireframe", "bounding-box", "normals", "point-cloud", "convex-hull", "section",
+]);
+
+/** Preview only. Running one step must rebuild the plan from the updated scene before the next step. */
+export const geometryAtlasTriagePlan = (
+  model: GeometryAtlasModel, sourceId: string
+): GeometryAtlasTriagePlan | null => {
+  const source = model.byId.get(sourceId);
+  if (!source || source.lane !== "source") return null;
+  const affected = geometryAtlasDownstream(model, sourceId);
+  const relevant = new Set([sourceId, ...affected]);
+  const outgoing = new Map<string, string[]>();
+  const indegree = new Map<string, number>([...relevant].map((id) => [id, 0]));
+  for (const edge of model.edges) {
+    if (!relevant.has(edge.sourceId) || !relevant.has(edge.targetId) || edge.targetId === sourceId) continue;
+    const targets = outgoing.get(edge.sourceId) ?? [];
+    targets.push(edge.targetId);
+    outgoing.set(edge.sourceId, targets);
+    indegree.set(edge.targetId, (indegree.get(edge.targetId) ?? 0) + 1);
+  }
+  const modelOrder = new Map(model.nodes.map((node, index) => [node.id, index]));
+  const queue = [...relevant].filter((id) => indegree.get(id) === 0)
+    .sort((left, right) => (modelOrder.get(left) ?? 0) - (modelOrder.get(right) ?? 0));
+  const ordered: string[] = [];
+  for (let index = 0; index < queue.length; index += 1) {
+    const id = queue[index];
+    ordered.push(id);
+    for (const target of outgoing.get(id) ?? []) {
+      const remaining = (indegree.get(target) ?? 0) - 1;
+      indegree.set(target, remaining);
+      if (remaining === 0) queue.push(target);
+    }
+  }
+  const rank = new Map(ordered.map((id, index) => [id, index]));
+  const candidates = model.nodes.filter((node) => affected.has(node.id)
+    && (node.status === "stale" || node.status === "frozen" || node.status === "broken" || node.status === "failed"));
+  candidates.sort((left, right) => (rank.get(left.id) ?? Infinity) - (rank.get(right.id) ?? Infinity)
+    || (modelOrder.get(left.id) ?? 0) - (modelOrder.get(right.id) ?? 0));
+  const counts: Record<GeometryAtlasTriageCategory, number> = { stale: 0, frozen: 0, broken: 0 };
+  let nextOrder = 0;
+  const entries = candidates.map((node): GeometryAtlasTriageEntry => {
+    const category: GeometryAtlasTriageCategory = node.status === "stale" ? "stale"
+      : node.status === "frozen" ? "frozen" : "broken";
+    counts[category] += 1;
+    const inCycle = !rank.has(node.id);
+    const supported = category === "stale" && !!node.sourceId
+      && (!!node.relationId || (!!node.productId && REGENERABLE_PRODUCT_KINDS.has(node.kind)));
+    const action = category === "frozen" ? "preserve" : supported && !inCycle ? "regenerate" : "inspect";
+    const order = action === "regenerate" ? ++nextOrder : null;
+    const reason = inCycle ? "Dependency cycle prevents a safe regeneration order."
+      : node.reason ?? (category === "frozen" ? "This result is intentionally frozen."
+        : category === "broken" ? "The source or saved link needs inspection."
+          : "A source or dependency changed after this result was recorded.");
+    const revision = node.currentRevision == null ? "current source" : `source r${node.currentRevision}`;
+    const outcome = action === "regenerate" ? node.relationId
+      ? `Rebuild the linked Mesh from ${revision}; retain its saved relation and comparison targets.`
+      : `Recompute this derived product from ${revision}.`
+      : action === "preserve" ? "Keep this frozen result and its recorded source revision unchanged."
+        : category === "stale" ? "Inspect this result; Atlas has no direct regeneration action for it."
+          : "Inspect and repair the source or link before any regeneration.";
+    return { node, category, action, order, reason, outcome };
+  });
+  return { source, entries, counts, next: entries.find((entry) => entry.action === "regenerate") ?? null };
 };

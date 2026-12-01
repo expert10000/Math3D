@@ -120,6 +120,46 @@
 .geometry-atlas-compare-change span { color: #cfdfec; }
 .geometry-atlas-compare-change em, .geometry-atlas-compare-reason { color: #ffd1a5; font-style: normal; }
 .geometry-atlas-compare-reason { max-width: 900px; }
+.geometry-atlas-triage { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px;
+  background: radial-gradient(circle at 88% 0, #174353 0, transparent 38%), #0b1729; }
+.geometry-atlas-triage-head { display: flex; justify-content: space-between; align-items: flex-start;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.geometry-atlas-triage-head small { color: #70e7db; font-size: 9px; font-weight: 800; letter-spacing: .1em; }
+.geometry-atlas-triage-head h3 { margin: 3px 0 4px; font-size: 17px; color: #f0f9ff; }
+.geometry-atlas-triage-head p { margin: 0; color: #adc6d5; max-width: 670px; }
+.geometry-atlas-triage-next { display: grid; gap: 5px; justify-items: end; color: #bed6df; }
+.geometry-atlas-triage-next button, .geometry-atlas-triage-filters button,
+.geometry-atlas-triage-card-actions button, .geometry-atlas-triage-more { border: 1px solid #54718e;
+  background: #29415e; color: #e9f4ff; border-radius: 6px; padding: 5px 9px; }
+.geometry-atlas-triage-next button { background: #096a73; border-color: #53d9da; font-weight: 800; }
+.geometry-atlas-triage-next button:hover:not(:disabled), .geometry-atlas-triage-card-actions button:hover,
+.geometry-atlas-triage-more:hover { background: #345b76; }
+.geometry-atlas-triage-next button:disabled { opacity: .6; cursor: not-allowed; }
+.geometry-atlas-triage-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.geometry-atlas-triage-filters button { display: flex; align-items: center; gap: 8px; }
+.geometry-atlas-triage-filters button[aria-pressed="true"] { background: #0c6774; border-color: #68e9df; }
+.geometry-atlas-triage-filters span { border-radius: 999px; padding: 1px 5px; background: #ffffff20; font-size: 9px; }
+.geometry-atlas-triage-notice { margin-bottom: 10px; border-left: 3px solid #7be8dd;
+  padding: 5px 9px; color: #d3f6f1; background: #163d49; }
+.geometry-atlas-triage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 10px; }
+.geometry-atlas-triage-card { min-width: 0; border: 1px solid #49667e; border-left: 4px solid #f59e5b;
+  border-radius: 9px; padding: 10px 12px; background: #1d3148; box-shadow: 0 6px 16px #0004; }
+.geometry-atlas-triage-card[data-status="frozen"] { border-left-color: #aaa6fa; }
+.geometry-atlas-triage-card[data-status="broken"] { border-left-color: #ff7b82; }
+.geometry-atlas-triage-card-heading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.geometry-atlas-triage-card-heading strong { color: #f2f8ff; font-size: 12px; }
+.geometry-atlas-triage-card-heading > span:last-child { margin-left: auto; color: #9fb9ca; text-transform: uppercase; font-size: 9px; }
+.geometry-atlas-triage-badge { border: 1px solid #dd9b67; border-radius: 4px; padding: 2px 5px;
+  color: #ffcfab; background: #f59e5b18; font-size: 9px; font-weight: 800; text-transform: uppercase; }
+.geometry-atlas-triage-card[data-status="frozen"] .geometry-atlas-triage-badge { border-color: #aaa6fa; color: #cec9ff; }
+.geometry-atlas-triage-card[data-status="broken"] .geometry-atlas-triage-badge { border-color: #ff7b82; color: #ffb6b9; }
+.geometry-atlas-triage-revision { color: #91dfe0; font: 10px ui-monospace, monospace; margin-top: 6px; }
+.geometry-atlas-triage-card p { margin: 7px 0 0; color: #c3d6e5; overflow-wrap: anywhere; }
+.geometry-atlas-triage-card p b { color: #eef7ff; }
+.geometry-atlas-triage-card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.geometry-atlas-triage-card-actions span { color: #9eb9c8; font-size: 9px; }
+.geometry-atlas-triage-empty { color: #bdd2df; }
+.geometry-atlas-triage-more { margin-top: 12px; }
 @media (max-width: 760px) {
   .geometry-atlas.geometry-atlas-compact { inset: 0 0 72px; height: auto; }
   .geometry-atlas-header, .geometry-atlas-toolbar, .geometry-atlas-detail { padding: 8px 10px; }
@@ -130,4 +170,6 @@
   .geometry-atlas-compare { padding: 10px; }
   .geometry-atlas-compare-pair { grid-template-columns: 1fr; gap: 4px; }
   .geometry-atlas-compare-arrow { justify-self: center; transform: rotate(90deg); }
+  .geometry-atlas-triage { padding: 10px; }
+  .geometry-atlas-triage-next { justify-items: start; }
 }

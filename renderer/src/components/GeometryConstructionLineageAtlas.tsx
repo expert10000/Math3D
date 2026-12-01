@@ -1,7 +1,8 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   GEOMETRY_ATLAS_LANES, geometryAtlasDownstream, geometryAtlasImpactView,
-  geometryAtlasNeighborhood, geometryAtlasRevisionComparison,
+  geometryAtlasNeighborhood, geometryAtlasRevisionComparison, geometryAtlasTriagePlan,
+  type GeometryAtlasTriageCategory,
   type GeometryAtlasModel, type GeometryAtlasNode,
 } from "../geometry/constructionLineageAtlas";
 import "./geometryConstructionLineageAtlas.css";
@@ -35,10 +36,14 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
   const [query, setQuery] = useState("");
   const [depth, setDepth] = useState(2);
   const [limit, setLimit] = useState(60);
-  const [view, setView] = useState<"map" | "list" | "compare">("map");
+  const [view, setView] = useState<"map" | "list" | "compare" | "triage">("map");
   const [zoom, setZoom] = useState(1);
   const [zoomMode, setZoomMode] = useState<"fit" | "manual">("manual");
   const [impactSourceId, setImpactSourceId] = useState<string | null>(null);
+  const [triageFilter, setTriageFilter] = useState<"all" | GeometryAtlasTriageCategory>("all");
+  const [triageLimit, setTriageLimit] = useState(100);
+  const [runningNodeId, setRunningNodeId] = useState<string | null>(null);
+  const [triageNotice, setTriageNotice] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const cardRefs = useRef(new Map<string, HTMLButtonElement>());
   const mapScrollRef = useRef<HTMLDivElement>(null);
@@ -47,6 +52,14 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
     : geometryAtlasNeighborhood(model, selectedId, depth, limit, query),
   [model, selectedId, depth, limit, query, impactSourceId]);
   const impactSource = impactSourceId ? model.byId.get(impactSourceId) ?? null : null;
+  const triagePlan = useMemo(() => impactSourceId ? geometryAtlasTriagePlan(model, impactSourceId) : null,
+    [model, impactSourceId]);
+  const triageMatches = useMemo(() => {
+    const search = query.trim().toLocaleLowerCase();
+    return (triagePlan?.entries ?? []).filter((entry) => (triageFilter === "all" || entry.category === triageFilter)
+      && (!search || `${entry.node.label} ${entry.node.kind} ${entry.reason} ${entry.outcome}`
+        .toLocaleLowerCase().includes(search)));
+  }, [triagePlan, triageFilter, query]);
   const downstream = useMemo(() => impactSourceId ? geometryAtlasDownstream(model, impactSourceId) : null,
     [model, impactSourceId]);
   const impactStatuses = useMemo(() => {
@@ -74,6 +87,30 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
   const comparison = selectedId ? geometryAtlasRevisionComparison(model, selectedId) : null;
   const impactCandidate = selected?.lane === "source" ? selected.id
     : selected?.sourceId ? "object:" + selected.sourceId : selected?.objectId ? "object:" + selected.objectId : null;
+  useEffect(() => {
+    if (!runningNodeId) return;
+    const current = model.byId.get(runningNodeId);
+    if (!current || current.status !== "stale") {
+      setTriageNotice(current ? `${current.label} is now ${current.status}.` : "Result changed; the plan has been updated.");
+      setRunningNodeId(null);
+    }
+  }, [model, runningNodeId]);
+  useEffect(() => {
+    if (!runningNodeId) return;
+    const timeout = window.setTimeout(() => {
+      setTriageNotice("This result is still stale. Inspect its source and retry when ready.");
+      setRunningNodeId(null);
+    }, 4000);
+    return () => window.clearTimeout(timeout);
+  }, [runningNodeId]);
+  const runNextTriageStep = () => {
+    const next = triagePlan?.next;
+    if (!next || runningNodeId || triageFilter === "frozen" || triageFilter === "broken"
+      || next.action !== "regenerate" || next.node.status !== "stale") return;
+    setRunningNodeId(next.node.id);
+    setTriageNotice(`Regenerating ${next.node.label}…`);
+    onRegenerate(next.node);
+  };
   const changeZoom = (value: number) => {
     const scroll = mapScrollRef.current;
     const next = clampZoom(value);
@@ -206,9 +243,17 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
             placeholder="Object, operation, status…" aria-label="Search Atlas nodes" />
         </label>
         <div className="geometry-atlas-segment" aria-label="Atlas view">
-          {(["map", "list", "compare"] as const).map((option) => (
-            <button type="button" key={option} aria-pressed={view === option} onClick={() => setView(option)}>
-              {option === "map" ? "Map" : option === "list" ? "List" : "Compare"}
+          {(["map", "list", "compare", "triage"] as const).map((option) => (
+            <button type="button" key={option} aria-pressed={view === option}
+              disabled={option === "triage" && !impactSource && (!impactCandidate || !model.byId.has(impactCandidate))}
+              onClick={() => {
+                if (option === "triage" && !impactSource && impactCandidate) {
+                  setImpactSourceId(impactCandidate);
+                  setQuery("");
+                }
+                setView(option);
+              }}>
+              {option === "map" ? "Map" : option === "list" ? "List" : option === "compare" ? "Compare" : "Triage"}
             </button>
           ))}
           {compact && <button type="button" onClick={onClose}>Viewer</button>}
@@ -224,14 +269,14 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
           aria-pressed={depth === 4}>{depth === 2 ? "Expand chain" : "Two hops"}</button>}
         <button type="button" disabled={!impactSource && (!impactCandidate || !model.byId.has(impactCandidate))}
           aria-pressed={!!impactSource} onClick={() => {
-            if (impactSource) setImpactSourceId(null);
+            if (impactSource) { setImpactSourceId(null); if (view === "triage") setView("map"); }
             else if (impactCandidate) { setImpactSourceId(impactCandidate); setView("map"); setQuery(""); }
           }}>{impactSource ? "Clear impact" : "Show downstream"}</button>
         <span className="geometry-atlas-visible-count">{visible.nodes.length} shown
           {visible.hiddenCount > 0 ? ` · ${visible.hiddenCount} more` : ""}</span>
         {visible.hiddenCount > 0 && limit < 500 && <button type="button" onClick={() => setLimit((value) => Math.min(500, value + 100))}>Show more</button>}
       </div>
-      {impactSource && <div className="geometry-atlas-impact-summary" data-testid="geometry-atlas-impact-summary" role="status">
+      {impactSource && view !== "triage" && <div className="geometry-atlas-impact-summary" data-testid="geometry-atlas-impact-summary" role="status">
         <strong>Downstream from {impactSource.label}</strong>
         <span>{downstream?.size ?? 0} affected · {impactStatuses.stale} stale · {impactStatuses.frozen} frozen · {impactStatuses.current} current{impactStatuses.other ? ` · ${impactStatuses.other} other` : ""}</span>
       </div>}
@@ -273,7 +318,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
           {lanes.map(({ lane, nodes }) => <div key={lane}><h3>{laneLabels[lane]} <span>{nodes.length}</span></h3>
             <div className="geometry-atlas-list-cards">{nodes.map((node) => card(node, false))}</div></div>)}
         </div>
-      ) : (
+      ) : view === "compare" ? (
         <div className="geometry-atlas-compare" data-testid="geometry-atlas-compare">
           {comparison ? <>
             <div className="geometry-atlas-compare-heading">
@@ -298,8 +343,60 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
             {comparison.node.reason && <p className="geometry-atlas-compare-reason">{comparison.node.reason}</p>}
           </> : <p>Select a source or saved result to compare its recorded and current Geometry revisions.</p>}
         </div>
+      ) : (
+        <div className="geometry-atlas-triage" data-testid="geometry-atlas-triage">
+          {triagePlan ? <>
+            <div className="geometry-atlas-triage-head">
+              <div><small>IMPACT TRIAGE · {triagePlan.source.label}</small>
+                <h3>Review downstream results</h3>
+                <p>Regenerate one result at a time. The order and statuses update after each step; frozen results stay untouched.</p></div>
+              <div className="geometry-atlas-triage-next">
+                <span>{triagePlan.entries.filter((entry) => entry.action === "regenerate").length} regeneration steps</span>
+                <button type="button" data-testid="geometry-atlas-regenerate-next"
+                  disabled={!triagePlan.next || !!runningNodeId || triageFilter === "frozen" || triageFilter === "broken"}
+                  onClick={runNextTriageStep}>
+                  {runningNodeId ? "Updating…" : triagePlan.next ? `Regenerate next: ${triagePlan.next.node.label}` : "No regeneration steps"}
+                </button>
+              </div>
+            </div>
+            <div className="geometry-atlas-triage-filters" aria-label="Triage status filters">
+              {(["all", "stale", "frozen", "broken"] as const).map((filter) => (
+                <button type="button" key={filter} aria-pressed={triageFilter === filter}
+                  onClick={() => { setTriageFilter(filter); setTriageLimit(100); }}>
+                  {filter === "all" ? "All" : filter[0].toUpperCase() + filter.slice(1)}
+                  <span>{filter === "all" ? triagePlan.entries.length : triagePlan.counts[filter]}</span>
+                </button>
+              ))}
+            </div>
+            {triageNotice && <div className="geometry-atlas-triage-notice" role="status">{triageNotice}</div>}
+            {triageMatches.length ? <div className="geometry-atlas-triage-grid">
+              {triageMatches.slice(0, triageLimit).map((entry) => <article key={entry.node.id}
+                className="geometry-atlas-triage-card" data-testid={`geometry-atlas-triage-${entry.node.id}`}
+                data-status={entry.category}>
+                <div className="geometry-atlas-triage-card-heading">
+                  <span className="geometry-atlas-triage-badge">{entry.order == null ? entry.category : `Step ${entry.order}`}</span>
+                  <strong>{entry.node.label}</strong>
+                  <span>{entry.node.lane}</span>
+                </div>
+                <div className="geometry-atlas-triage-revision">
+                  {entry.node.sourceRevision == null ? "Source revision not recorded"
+                    : `Source r${entry.node.sourceRevision} → r${entry.node.currentRevision ?? "?"}`}
+                </div>
+                <p><b>Why:</b> {entry.reason}</p>
+                <p><b>{entry.action === "regenerate" ? "Will update:" : entry.action === "preserve" ? "Preserve:" : "Next action:"}</b> {entry.outcome}</p>
+                <div className="geometry-atlas-triage-card-actions">
+                  <button type="button" onClick={() => select(entry.node)}>Select node</button>
+                  <button type="button" onClick={() => onOpen(entry.node)}>Inspect</button>
+                  {entry.action === "regenerate" && <span>Run in order with Regenerate next</span>}
+                </div>
+              </article>)}
+            </div> : <p className="geometry-atlas-triage-empty">No {triageFilter === "all" ? "stale, frozen, or broken" : triageFilter} downstream results match this view.</p>}
+            {triageMatches.length > triageLimit && <button type="button" className="geometry-atlas-triage-more"
+              onClick={() => setTriageLimit((value) => value + 100)}>Show {Math.min(100, triageMatches.length - triageLimit)} more</button>}
+          </> : <p>Select a Geometry source, then open Triage to review its downstream results.</p>}
+        </div>
       )}
-      <footer className="geometry-atlas-detail" data-testid="geometry-atlas-detail">
+      {view !== "triage" && <footer className="geometry-atlas-detail" data-testid="geometry-atlas-detail">
         {selected ? <><div className="geometry-atlas-detail-copy">
           <strong>{selected.label}</strong><span>{selected.lane} · {selected.status}
             {selected.sourceRevision != null ? ` · source r${selected.sourceRevision} → r${selected.currentRevision}` : ""}
@@ -324,7 +421,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
           {!!selected.history?.length && <button type="button" aria-expanded={showHistory}
             onClick={() => setShowHistory((value) => !value)}>History</button>}
         </div></> : <span>Select a node to inspect its provenance and available actions.</span>}
-      </footer>
+      </footer>}
     </section>
   );
 };

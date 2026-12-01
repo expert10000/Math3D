@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGeometryConstructionLineageAtlas, geometryAtlasDownstream, geometryAtlasImpactView,
-  geometryAtlasNeighborhood, geometryAtlasRevisionComparison, type GeometryAtlasInput } from "./constructionLineageAtlas";
+  geometryAtlasNeighborhood, geometryAtlasRevisionComparison, geometryAtlasTriagePlan, type GeometryAtlasInput } from "./constructionLineageAtlas";
 
 const scene: GeometryAtlasInput = {
   nodes: [
@@ -124,5 +124,57 @@ describe("Construction and Lineage Atlas projection", () => {
       latestEdit: { cause: "parameter", beforeSummary: "major radius 2", afterSummary: "major radius 3" },
     });
     expect(geometryAtlasRevisionComparison(model, "object:torus")?.recordedRevision).toBeNull();
+  });
+
+  it("previews only supported stale regenerations and preserves frozen results", () => {
+    const model = buildGeometryConstructionLineageAtlas(scene);
+    const plan = geometryAtlasTriagePlan(model, "object:torus")!;
+    expect(plan.counts).toEqual({ stale: 3, frozen: 1, broken: 0 });
+    expect(plan.entries.filter((entry) => entry.action === "regenerate").map((entry) => entry.node.id))
+      .toEqual(["product:wire", "mesh-relation:mesh-link"]);
+    expect(plan.next?.node.id).toBe("product:wire");
+    expect(plan.entries.find((entry) => entry.node.id === "derived:section")).toMatchObject({
+      category: "frozen", action: "preserve", order: null,
+    });
+    expect(plan.entries.find((entry) => entry.node.id === "saved-analysis:area")).toMatchObject({
+      category: "stale", action: "inspect", order: null,
+    });
+    const updated = buildGeometryConstructionLineageAtlas({
+      ...scene, products: [{ ...scene.products[0], sourceRevision: 4, status: "ready" }],
+    });
+    expect(geometryAtlasTriagePlan(updated, "object:torus")?.next?.node.id).toBe("mesh-relation:mesh-link");
+  });
+
+  it("orders a derived result before a Mesh handoff from that result", () => {
+    const model = buildGeometryConstructionLineageAtlas({
+      ...scene,
+      nodes: [...scene.nodes, { id: "object:hull", label: "Hull", kind: "geometry-object", status: "valid", objectId: "hull" }],
+      revisions: { torus: 4, hull: 4 },
+      products: [{ id: "hull-product", name: "Convex hull", sourceId: "torus", resultObjectId: "hull",
+        sourceRevision: 3, status: "stale", operation: "convex-hull" }],
+      meshRelations: [{ ...scene.meshRelations[0], sourceId: "hull", id: "hull-mesh" }],
+      analyses: [],
+    });
+    expect(model.edges).toContainEqual({ sourceId: "product:hull-product", targetId: "object:hull", relation: "produces" });
+    expect(geometryAtlasTriagePlan(model, "object:torus")?.entries.filter((entry) => entry.action === "regenerate")
+      .map((entry) => entry.node.id)).toEqual(["product:hull-product", "mesh-relation:hull-mesh"]);
+  });
+
+  it("puts broken links outside the queue and blocks cyclic dependencies", () => {
+    const broken = buildGeometryConstructionLineageAtlas({
+      ...scene, meshRelations: [{ ...scene.meshRelations[0], sourceRevision: 4, status: "broken" }],
+    });
+    expect(geometryAtlasTriagePlan(broken, "object:torus")?.entries.find((entry) =>
+      entry.node.id === "mesh-relation:mesh-link")).toMatchObject({ category: "broken", action: "inspect" });
+    const base = buildGeometryConstructionLineageAtlas({
+      ...scene,
+      edges: [...scene.edges,
+        { sourceId: "derived:section", targetId: "operation:torus:offset", relation: "cycle" }],
+    });
+    const cyclic = { ...base, edges: [...base.edges,
+      { sourceId: "derived:section", targetId: "product:wire", relation: "depends-on" }] };
+    expect(geometryAtlasTriagePlan(cyclic, "object:torus")?.entries.find((entry) =>
+      entry.node.id === "product:wire")).toMatchObject({ action: "inspect", order: null,
+        reason: "Dependency cycle prevents a safe regeneration order." });
   });
 });

@@ -165,8 +165,34 @@ test("Geometry Atlas explains and regenerates a stale derived Mesh", async ({}, 
     await expect(compare).toContainText("CURRENT SOURCE");
     await expect(compare).toContainText("Latest captured edit");
     await page.screenshot({ path: testInfo.outputPath("geometry-atlas-revisions.png"), fullPage: true });
-    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-stale-mesh.png"), fullPage: true });
-    await atlas.getByRole("button", { name: "Regenerate", exact: true }).click();
+    await atlas.getByRole("button", { name: "Triage", exact: true }).click();
+    const triage = atlas.getByTestId("geometry-atlas-triage");
+    await expect(triage).toContainText("Regenerate one result at a time");
+    await expect(triage.getByRole("button", { name: "Stale 2" })).toBeVisible();
+    await triage.getByRole("button", { name: "Frozen 0" }).click();
+    await expect(triage.getByTestId("geometry-atlas-regenerate-next")).toBeDisabled();
+    await expect(triage).toContainText("No frozen downstream results");
+    await triage.getByRole("button", { name: "Broken 0" }).click();
+    await expect(triage.getByTestId("geometry-atlas-regenerate-next")).toBeDisabled();
+    await triage.getByRole("button", { name: "Stale 2" }).click();
+    await expect(triage).toContainText("Will update:");
+    await expect(triage).toContainText("Why:");
+    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-triage.png"), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(triage.getByTestId("geometry-atlas-regenerate-next")).toBeVisible();
+    await expect(atlas.getByTestId("geometry-atlas-detail")).toHaveCount(0);
+    const phoneQueueBounds = await triage.evaluate((panel) => ({
+      panelBottom: panel.getBoundingClientRect().bottom,
+      actionBottom: panel.querySelector('[data-testid="geometry-atlas-regenerate-next"]')!.getBoundingClientRect().bottom,
+    }));
+    expect(phoneQueueBounds.actionBottom).toBeLessThan(phoneQueueBounds.panelBottom);
+    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-triage-phone.png"), fullPage: true });
+    await page.setViewportSize({ width: 1680, height: 1400 });
+    await expect(triage.getByTestId("geometry-atlas-regenerate-next")).toContainText(/convex hull/i);
+    await triage.getByTestId("geometry-atlas-regenerate-next").click();
+    await expect(triage.getByTestId("geometry-atlas-regenerate-next")).toHaveText("No regeneration steps");
+    await expect(triage.getByTestId("geometry-atlas-regenerate-next")).toBeDisabled();
+    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-triage-resolved.png"), fullPage: true });
     await atlas.getByRole("button", { name: "Map", exact: true }).click();
     await expect(mesh).toHaveAttribute("data-status", "current");
   } finally {
