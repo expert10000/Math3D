@@ -70,6 +70,15 @@
 .surface-report-status-list>div[data-status=historical] strong{color:#a25422}
 .surface-report-status-list>div[data-status=unavailable] strong{color:#697e87}
 .surface-report-status-list small,.surface-report-status-list p{grid-column:1/-1;color:#6b808c;margin:0}
+.surface-report-formula{margin-top:9px;padding-top:8px;border-top:1px solid #d5e0e5;line-height:1.55}
+.surface-report-formula summary{cursor:pointer;color:#245166;font-weight:700}
+.surface-report-formula-math{overflow-x:auto;padding-block:4px;font-size:13px}
+.surface-report-formula p,.surface-report-formula ul{margin:5px 0}
+.surface-report-formula ul{padding-inline-start:18px}
+.surface-report-handbook-settings{margin-top:5px}
+.surface-report-handbook-settings form{display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin-top:5px}
+.surface-report-handbook-settings label{display:grid;gap:2px;flex:1;min-width:0}
+.surface-report-handbook-settings input{width:100%;min-width:0}
 .surface-report-print-head{display:none}
 @media(max-width:550px){.surface-report{padding:9px}
 .surface-report-screen-head{display:grid}
@@ -86,7 +95,7 @@
 .surface-report-print-head h1{font-size:25px;margin:5px 0}
 .surface-report-print-head p{font-size:10px}
 .surface-report-print-head img{display:block;max-height:92mm;width:100%;object-fit:contain;background:#eef3f6}
-.surface-report-screen-head,.surface-report-actions,.surface-report-inline-switch,.surface-report-empty button,.surface-report-layer button{display:none!important}
+.surface-report-screen-head,.surface-report-actions,.surface-report-inline-switch,.surface-report-empty button,.surface-report-layer button,.surface-report-handbook-settings{display:none!important}
 .surface-report-metrics{margin:8px 0}
 .surface-report-card{box-shadow:none;break-inside:avoid;margin:7px 0;padding:9px}
 .surface-report-card h3{margin-bottom:5px}

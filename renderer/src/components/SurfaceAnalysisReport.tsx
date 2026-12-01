@@ -1,6 +1,7 @@
 import type { SurfaceChartPayload, SurfaceCurvatureClass, SurfaceCurveResultLayer } from "../surfaceAnalysis/contracts";
 import { surfaceReportLocalValues, surfaceReportPrincipalDirections, type SurfaceReportModel } from "../surfaceAnalysis/surfaceReport";
 import type { SurfaceCurvatureScalar } from "./SurfaceAnalysisWorkspacePanels";
+import { SurfaceFormulaReference } from "./SurfaceFormulaReference";
 import "./surfaceAnalysisReport.css";
 
 const FIELDS: readonly { key: SurfaceCurvatureScalar; name: string }[] = [
@@ -158,6 +159,7 @@ export function SurfaceAnalysisReportPanel(props: Props) {
           <button key={region.classification} type="button" disabled={!region.indices.length} onClick={() => props.onSelectRegion(region.classification)}>
             <span className={`surface-report-region-dot ${region.classification}`} />{region.classification}<strong>{region.indices.length}</strong></button>)}
       </div><p className="surface-report-footnote">Regions and extrema cover evaluated samples. Selection links to the viewer when the sample mapping is available.</p>
+      <SurfaceFormulaReference field={selectedField} representation={definition.representation} />
     </div>
 
     <div className="surface-report-card" data-testid="surface-report-local-card">

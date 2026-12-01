@@ -1,0 +1,85 @@
+{
+  "version": "0.1.1",
+  "formulas": {
+    "F-GEO-006-01": {
+      "name": "Gaussian curvature",
+      "latex": "K=\\frac{eg-f^2}{EG-F^2}",
+      "theoryPath": "surfaces/curvature/gaussian/",
+      "conditions": [
+        "Regular C2 chart",
+        "EG − F² > 0"
+      ],
+      "orientation": "Independent of the choice of normal",
+      "sources": [
+        {
+          "title": "Handbook of Mathematics",
+          "locator": "§3.6.3.4, pp. 247–249"
+        },
+        {
+          "title": "Differential Geometry, D Course",
+          "locator": "§§2.4–2.5"
+        },
+        {
+          "title": "M462, Handout 8",
+          "locator": "§0.1"
+        }
+      ]
+    },
+    "F-GEO-006-02": {
+      "name": "Mean curvature",
+      "latex": "H=\\frac{Eg-2Ff+Ge}{2(EG-F^2)}",
+      "theoryPath": "surfaces/curvature/",
+      "conditions": [
+        "Regular C2 chart",
+        "EG − F² > 0"
+      ],
+      "orientation": "S = −dn",
+      "sources": [
+        {
+          "title": "Handbook of Mathematics",
+          "locator": "§3.6.3.4, pp. 247–249"
+        },
+        {
+          "title": "Differential Geometry, D Course",
+          "locator": "§§2.4–2.5"
+        }
+      ]
+    },
+    "F-GEO-006-03": {
+      "name": "Principal curvatures",
+      "latex": "\\kappa_{1,2}=H\\pm\\sqrt{H^2-K}",
+      "theoryPath": "surfaces/curvature/",
+      "conditions": [
+        "Regular C2 chart",
+        "EG − F² > 0"
+      ],
+      "orientation": "S = −dn",
+      "sources": [
+        {
+          "title": "Handbook of Mathematics",
+          "locator": "§3.6.3.4, pp. 247–249"
+        },
+        {
+          "title": "Differential Geometry, D Course",
+          "locator": "§§2.4–2.5"
+        }
+      ]
+    },
+    "F-GEO-006-04": {
+      "name": "Implicit Gaussian and mean curvature",
+      "latex": "K=\\frac{g^\\mathsf{T}\\operatorname{adj}(B)g}{\\|g\\|^4},\\quad H=\\frac{g^\\mathsf{T}Bg-\\|g\\|^2\\operatorname{tr}B}{2\\|g\\|^3}",
+      "theoryPath": "surfaces/curvature/implicit/",
+      "conditions": [
+        "The defining function is C2",
+        "The gradient is nonzero at the point on the level set"
+      ],
+      "orientation": "S = −dn; n points along the gradient",
+      "sources": [
+        {
+          "title": "Differential Geometry, D Course",
+          "locator": "Chs. 1–2, gradient normals and the shape operator"
+        }
+      ]
+    }
+  }
+}
