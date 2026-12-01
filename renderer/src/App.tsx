@@ -60948,7 +60948,7 @@ case "mobius":
     return groups;
   }, [canonicalSurfaceProbe, surfaceProbeEvidenceVisible, surfaceSampleSet?.bbox]);
   const surfaceChartOverlayPolylineGroups = useMemo<OverlayPolylineGroup[] | null>(() => {
-    if (!activeSurfaceChart || activeSurfaceComputation !== "chart-diagnostics") return null;
+    if (!activeSurfaceChart || (activeSurfaceComputation !== "chart-diagnostics" && !surfaceReportOpen)) return null;
     const colors = { boundary: 0x2563eb, seam: 0x7c3aed, "orientation-flip": 0xf59e0b, degenerate: 0xdc2626 } as const;
     const groups: OverlayPolylineGroup[] = [];
     activeSurfaceChart.overlays.forEach((overlay) => {
@@ -60956,9 +60956,9 @@ case "mobius":
       groups.push({ lines: overlay.surfacePolylines.map((line) => line.map(([x, y, z]) => ({ x, y, z }))), color: colors[overlay.kind], opacity: 0.96, radiusScale: overlay.kind === "seam" ? 1.6 : 1.25 });
     });
     return groups.length ? groups : null;
-  }, [activeSurfaceChart, activeSurfaceComputation]);
+  }, [activeSurfaceChart, activeSurfaceComputation, surfaceReportOpen]);
   const surfaceChartOverlayPointSets = useMemo<OverlayPointSet[] | null>(() => {
-    if (!activeSurfaceChart || activeSurfaceComputation !== "chart-diagnostics") return null;
+    if (!activeSurfaceChart || (activeSurfaceComputation !== "chart-diagnostics" && !surfaceReportOpen)) return null;
     const sets: OverlayPointSet[] = [];
     activeSurfaceChart.overlays.forEach((overlay) => {
       if (!overlay.visible || (overlay.kind !== "orientation-flip" && overlay.kind !== "degenerate") || !overlay.sampleIndices.length) return;
@@ -60970,7 +60970,7 @@ case "mobius":
       });
     });
     return sets.length ? sets : null;
-  }, [activeSurfaceChart, activeSurfaceComputation]);
+  }, [activeSurfaceChart, activeSurfaceComputation, surfaceReportOpen]);
   const meshViewerOverlayPointSets = useMemo<OverlayPointSet[] | null>(() => {
     const sets: OverlayPointSet[] = [];
     if (combinedOverlayPointSets?.length) sets.push(...combinedOverlayPointSets);
@@ -81286,8 +81286,9 @@ case "mobius":
   } };
   const navigateProjectForward = () => { const location = projectNavigationRef.current.forward(); if (location) navigateRestoredDocument(location.id, location.module); };
 
-  const surfaceReport = useMemo(() => buildSurfaceReport(activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore),
-    [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore]);
+  const surfaceReport = useMemo(() => buildSurfaceReport(activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore,
+    surfaceAnalysisWorkspaceDocument.derivedMeshes),
+    [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, surfaceAnalysisWorkspaceDocument.derivedMeshes]);
   useEffect(() => {
     if (surfaceReportOpen && !surfaceReport.curvature) setCalculusHeatmapEnabled(false);
   }, [surfaceReportOpen, surfaceReport.curvature]);
@@ -81341,17 +81342,50 @@ case "mobius":
     const visible = !layer.visible;
     if (layer.layerKind === "ridge") setShowRidges(visible);
     if (layer.layerKind === "valley") setShowValleys(visible);
+    if (layer.layerKind === "geodesic") {
+      const geometry = layer.polylines.map((line) => line.map(([x, y, z]) => ({ x, y, z })));
+      if (geometry.length) {
+        setGeodesicHeatPolylines(visible ? geometry : null);
+        setGeodesicHeatEnabled(visible);
+      }
+    }
     if (layer.layerKind === "principal-k1" || layer.layerKind === "principal-k2") setShowPrincipalLines(visible);
+    if (layer.layerKind === "level") setShowContours(visible);
     if (["umbilic", "parabolic", "critical-point", "representation-singularity"].includes(layer.layerKind)) setSurfaceFeatureOverlayVisible(visible);
     setSurfaceAnalysisResultStore((store) => editSurfaceLayerDisplay(store, activeCanonicalSurfaceDefinition.identity, kind, layerId, "toggle"));
   }, [activeCanonicalSurfaceDefinition.identity, surfaceReport.curveLayers, surfaceReport.featureLayers]);
+  const handleReportSelectLayer = useCallback((layerId: string, kind: "surface-curves" | "surface-features") => {
+    const layer = (kind === "surface-curves" ? surfaceReport.curveLayers : surfaceReport.featureLayers).find((entry) => entry.layerId === layerId);
+    if (!layer) return;
+    setSurfaceAnalysisResultStore((store) => editSurfaceLayerDisplay(store, activeCanonicalSurfaceDefinition.identity, kind, layerId, "select"));
+    const first = "points" in layer ? layer.points[0] ?? layer.polylines[0]?.[0] : layer.polylines[0]?.[0];
+    const samples = surfaceSampleSet?.samples;
+    if (!first || !samples?.length) return;
+    let nearest = 0; let best = Infinity;
+    samples.forEach((sample, index) => {
+      const distance = (sample.position.x - first[0]) ** 2 + (sample.position.y - first[1]) ** 2 + (sample.position.z - first[2]) ** 2;
+      if (distance < best) { best = distance; nearest = index; }
+    });
+    const selected = new Uint8Array(samples.length); selected[nearest] = 1;
+    setInspectIdx(nearest); setSelectionMaskOverride({ selected, count: 1 }); setSelectionMask({ selected, count: 1 });
+    setSelectRegionEnabled(true); setSelectionOverlayVisible(true); setCameraResetToken((token) => token + 1);
+  }, [activeCanonicalSurfaceDefinition.identity, surfaceReport.curveLayers, surfaceReport.featureLayers, surfaceSampleSet?.samples]);
   const renderSurfaceReport = () => <SurfaceAnalysisReportPanel report={surfaceReport} selectedField={surfaceCurvatureScalar}
     selectedSampleIndex={inspectIdx ?? null} viewerImage={surfaceReportViewerImage}
     chartLinked={!!surfaceReport.chart && surfaceReport.chart.sampleCount === surfaceSampleSet?.samples.length}
     onSelectField={handleSelectSurfaceCurvatureScalar} onSelectRegion={handleSelectSurfaceCurvatureRegion}
-    onSelectChartRegion={handleSelectSurfaceChartRegion} onToggleLayer={handleReportToggleLayer}
+    onSelectChartRegion={handleSelectSurfaceChartRegion} onToggleChartOverlay={handleToggleSurfaceChartOverlay}
+    onToggleLayer={handleReportToggleLayer} onSelectLayer={handleReportSelectLayer}
+    directionsVisible={showPrincipalDirections} onToggleDirections={() => setShowPrincipalDirections((shown) => !shown)}
     onProbe={() => void handleProbeCurrentSurfaceSample()} onComputeCurvature={() => void handleComputeSurfaceCurvature()}
-    onComputeChart={() => publishSurfaceChart()} onCollectFeatures={handleCollectSurfaceFeatureLayers}
+    onComputeChart={() => publishSurfaceChart()} onCollectCurves={() => handleCollectSurfaceCurveLayers()}
+    onCollectFeatures={handleCollectSurfaceFeatureLayers}
+    derivedMeshActions={{ selectedId: activeSurfaceDerivedMeshRecord?.identity.meshId ?? null,
+      geometryAvailable: !!activeSurfaceDerivedMeshRecord && surfaceDerivedMeshPayloadCacheRef.current.has(activeSurfaceDerivedMeshRecord.identity.meshId) &&
+        surfaceDerivedMeshGeometryCacheRef.current.has(activeSurfaceDerivedMeshRecord.identity.meshId),
+      status: surfaceDerivedMeshStatus, onSelect: setSurfaceDerivedMeshSelectedId,
+      onRegenerate: handleRegenerateDerivedSurfaceMesh, onShowLive: handleShowLiveSurfaceMesh,
+      onBake: handleBakeSurfaceMeshSnapshot, onOpenAnalysis: handleOpenSelectedDerivedMeshAnalysis }}
     onSave={handleSaveSurfaceReport} onExport={handleExportSurfaceReport} onPrint={handlePrintSurfaceReport} />;
 
   const renderNativeSurfaceDisplay = () => activeSurfaceCurvatureField ? (<SurfaceCurvatureDisplayControls

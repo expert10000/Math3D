@@ -6,8 +6,10 @@ import { adaptSurfaceDefinition, createSurfaceAnalysisRegistry, createSurfaceAna
 import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
 import { createSurfaceDifferentialPayload } from "./differentialGeometry";
 import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceReportDifferential";
-import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson, surfaceReportLocalValues } from "./surfaceReport";
+import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson, surfaceReportLocalValues, surfaceReportPrincipalDirections } from "./surfaceReport";
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace } from "./persistence";
+import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
+import { createSurfaceCurveLayer, createSurfaceLayersPayload } from "./surfaceResultLayers";
 
 const domain = { kind: "parameter" as const, u: { min: -Math.PI, max: Math.PI, periodic: true }, v: { min: -2, max: 2 } };
 const source = (familyId: string, revision = 1) => adaptSurfaceDefinition({ id: "report-source", revision, label: familyId,
@@ -70,6 +72,27 @@ describe("Surface report evidence", () => {
     expect(evaluateSurfaceReportDifferential({ definition: implicit, parameter: [0, 0], position: [1, 0, 0] })).toBeNull();
   });
 
+  it("shows non-umbilic axes and exports qualified field arrays in JSON and CSV", () => {
+    const definition = source("saddle");
+    const point = evaluateSurfaceReportDifferential({ definition, parameter: [0, 0], position: [0, 0, 0] });
+    expect(point?.masks.valid).toBe(true);
+    expect(point?.principalDirections).not.toBeNull();
+    const field = createSurfaceCurvatureField({ sampleCount: 1, parameters: [0, 0], positions: [0, 0, 0],
+      K: [-4], H: [0], k1: [2], k2: [-2], d1: [1, 0, 0], d2: [0, 1, 0] });
+    const { registry, store: first } = publish(definition, field);
+    const store = publishSurfaceAnalysisResult({ store: first, registry,
+      request: createSurfaceAnalysisRequest({ requestId: "saddle-differential", kind: "differential-geometry", definition, domain: "point", method: "analytic" }),
+      payload: createSurfaceDifferentialPayload({ definition, method: "analytic", samples: [point!] }), now: 3 });
+    const report = buildSurfaceReport(definition, store);
+    expect(surfaceReportPrincipalDirections(report)?.d1).toHaveLength(3);
+    expect(surfaceReportLocalValues(report).curvedness).toBeGreaterThan(0);
+    const evidence = createSurfaceReportEvidence(report);
+    expect(evidence.data?.curvature?.gaussianCurvature[0]).toBe(-4);
+    expect(JSON.parse(surfaceReportEvidenceJson(evidence)).data.curvature.principalDirections).toHaveLength(6);
+    expect(surfaceReportEvidenceCsv(evidence)).toContain("data.curvature.gaussianCurvature[0]");
+    expect(surfaceReportEvidenceCsv(evidence)).toContain("data.curvature.shapeIndex[0]");
+  });
+
   it("finds an interior torus point without positioned viewer samples", () => {
     const definition = adaptSurfaceDefinition({ id: "param:torus", revision: 2, label: "Torus", representation: "parametric",
       familyId: "torus", expressions: { x: "preset:torus:x", y: "preset:torus:y", z: "preset:torus:z" },
@@ -77,6 +100,49 @@ describe("Surface report evidence", () => {
     const probe = defaultSurfaceReportProbe(definition);
     expect(probe).not.toBeNull();
     expect(evaluateSurfaceReportDifferential({ definition, parameter: probe!.parameter, position: probe!.position })?.masks.valid).toBe(true);
+  });
+
+  it("keeps stale derived Mesh geometry out of the report and export", () => {
+    const definition = source("sphere");
+    const field = createSurfaceCurvatureField({ sampleCount: 1, K: [1], H: [-1], k1: [-1], k2: [-1] });
+    const { store } = publish(definition, field);
+    const record: DerivedSurfaceMeshRecord = { version: 1, label: "Old mesh", vertexCount: 999, faceCount: 700,
+      identity: { version: 1, meshId: "old-mesh", meshRevision: 1, source: { ...definition.identity, surfaceRevision: 0 },
+        sourceRepresentation: definition.representation, tessellation: { method: "sampled", settings: {} },
+        backend: { id: "native" }, createdAt: 1, state: "stale", staleReason: "Source changed" },
+      correspondence: { correspondenceId: "old", kind: "parameter", state: "partial", mappedVertexCount: 2,
+        vertexCount: 999, meanConfidence: .5, explanation: "Old mapping" }, warnings: [], history: [] };
+    const report = buildSurfaceReport(definition, store, [record]);
+    expect(report.derivedMeshes).toHaveLength(1);
+    expect(createSurfaceReportEvidence(report).data?.derivedMeshes).toHaveLength(0);
+    const html = renderToStaticMarkup(<SurfaceAnalysisReportPanel report={report} selectedField="K" selectedSampleIndex={null}
+      viewerImage={null} chartLinked={false} onSelectField={() => {}} onSelectRegion={() => {}}
+      onSelectChartRegion={() => {}} onToggleLayer={() => {}} onProbe={() => {}}
+      onComputeCurvature={() => {}} onComputeChart={() => {}} onCollectFeatures={() => {}}
+      onSave={() => {}} onExport={() => {}} onPrint={() => {}} />);
+    expect(html).toContain("Historical Mesh record");
+    expect(html).not.toContain("999 V");
+  });
+
+  it("shows computed geodesic route detail and exports its path coordinates", () => {
+    const definition = source("saddle");
+    const field = createSurfaceCurvatureField({ sampleCount: 1, K: [-1], H: [0], k1: [1], k2: [-1] });
+    const { registry, store: first } = publish(definition, field);
+    const layer = createSurfaceCurveLayer({ definition, layerKind: "geodesic", label: "Measured geodesic",
+      polylines: [[[0, 0, 0], [1, 0.5, 0]]], selectionSource: { kind: "picked-point", references: ["sample:0"] } });
+    const store = publishSurfaceAnalysisResult({ store: first, registry,
+      request: createSurfaceAnalysisRequest({ requestId: "geodesic", kind: "surface-curves", definition, domain: "curve", method: "surface-sampling" }),
+      payload: createSurfaceLayersPayload({ definition, method: "surface-sampling", data: { kind: "curve-layers", layers: [layer] } }), now: 3 });
+    const report = buildSurfaceReport(definition, store);
+    expect(report.curveLayers[0].statistics.curveCount).toBe(1);
+    const html = renderToStaticMarkup(<SurfaceAnalysisReportPanel report={report} selectedField="K" selectedSampleIndex={null}
+      viewerImage={null} chartLinked={false} onSelectField={() => {}} onSelectRegion={() => {}}
+      onSelectChartRegion={() => {}} onToggleLayer={() => {}} onProbe={() => {}}
+      onComputeCurvature={() => {}} onComputeChart={() => {}} onCollectFeatures={() => {}}
+      onSave={() => {}} onExport={() => {}} onPrint={() => {}} />);
+    expect(html).toContain("Measured geodesic");
+    expect(html).toContain("projected route");
+    expect(JSON.parse(surfaceReportEvidenceJson(createSurfaceReportEvidence(report))).data.curveLayers[0].polylines[0][1]).toEqual([1, 0.5, 0]);
   });
 
   it("withholds old curvature values after a source invalidation in JSON and CSV", () => {
@@ -94,6 +160,8 @@ describe("Surface report evidence", () => {
     expect(evidence.omissions.some((entry) => entry.kind === "curvature-field")).toBe(true);
     expect(evidence.publication.assessment.status).toBe("withheld");
     expect(evidence.source.fingerprint).toBeNull();
+    expect(evidence.data).toBeNull();
+    expect(surfaceReportEvidenceCsv(evidence)).not.toContain("data.curvature.gaussianCurvature[0]");
   });
 
   it("keeps report dependency optional and reopens v1 saved report references", () => {
