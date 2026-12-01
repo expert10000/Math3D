@@ -37,6 +37,31 @@ test("Geometry Atlas links scene selection, Inspector, keyboard map and responsi
     await source.press("ArrowRight");
     await page.getByRole("button", { name: "Left", exact: true }).click();
     await atlas.getByRole("button", { name: "Map", exact: true }).click();
+    await atlas.getByRole("button", { name: "Fit map" }).click();
+    await expect(atlas.getByRole("button", { name: "Fit map" })).toHaveAttribute("aria-pressed", "true");
+    const fitBounds = await atlas.getByTestId("geometry-atlas-map").evaluate((map) => {
+      const viewport = map.getBoundingClientRect();
+      return [...map.querySelectorAll(".geometry-atlas-card")].every((card) => {
+        const box = card.getBoundingClientRect();
+        return box.left >= viewport.left - 1 && box.right <= viewport.right + 1
+          && box.top >= viewport.top - 1 && box.bottom <= viewport.bottom + 1;
+      });
+    });
+    expect(fitBounds).toBe(true);
+    const fitCenterOffset = await atlas.getByTestId("geometry-atlas-map").evaluate((map) => {
+      const viewport = map.getBoundingClientRect();
+      const stage = map.querySelector(".geometry-atlas-map-stage")!.getBoundingClientRect();
+      return Math.abs((stage.left + stage.right) / 2 - (viewport.left + viewport.right) / 2);
+    });
+    expect(fitCenterOffset).toBeLessThan(2);
+    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-fit-map.png"), fullPage: true });
+    const fitZoom = await atlas.locator('output[aria-label="Map zoom"]').textContent();
+    await atlas.getByRole("button", { name: "Zoom in" }).click();
+    await expect(atlas.getByRole("button", { name: "Fit map" })).toHaveAttribute("aria-pressed", "false");
+    expect(await atlas.locator('output[aria-label="Map zoom"]').textContent()).not.toBe(fitZoom);
+    await atlas.getByRole("button", { name: "Zoom out" }).click();
+    await atlas.getByRole("button", { name: "100%" }).click();
+    await expect(atlas.locator('output[aria-label="Map zoom"]')).toHaveText("100%");
     await page.screenshot({ path: testInfo.outputPath("geometry-atlas-desktop.png"), fullPage: true });
     await page.setViewportSize({ width: 3830, height: 2068 });
     await atlas.getByRole("button", { name: /Live section curve/ }).first().click();
@@ -74,6 +99,20 @@ test("Geometry Atlas links scene selection, Inspector, keyboard map and responsi
     await expect(atlas).toBeVisible();
     await expect(atlas.getByRole("button", { name: "Viewer", exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("geometry-atlas-phone.png"), fullPage: true });
+    await atlas.getByRole("button", { name: "Map", exact: true }).click();
+    await atlas.getByRole("button", { name: "Fit map" }).click();
+    await expect(atlas.getByTestId("geometry-atlas-map")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-phone-fit.png"), fullPage: true });
+    await atlas.getByRole("button", { name: "Compare", exact: true }).click();
+    await expect(atlas.getByTestId("geometry-atlas-compare")).toBeVisible();
+    const phoneBounds = await page.evaluate(() => ({
+      detailBottom: document.querySelector('[data-testid="geometry-atlas-detail"]')!.getBoundingClientRect().bottom,
+      dockTop: Math.max(...[...document.querySelectorAll("button")]
+        .filter((button) => button.textContent?.trim() === "Viewer")
+        .map((button) => button.getBoundingClientRect().top)),
+    }));
+    expect(phoneBounds.detailBottom).toBeLessThan(phoneBounds.dockTop);
+    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-phone-compare.png"), fullPage: true });
     await atlas.getByRole("button", { name: "Viewer", exact: true }).click();
     await expect(atlas).toHaveCount(0);
     await expect(page.getByTestId("main-viewer")).toBeVisible();
@@ -115,8 +154,20 @@ test("Geometry Atlas explains and regenerates a stale derived Mesh", async ({}, 
     await expect(mesh).toHaveAttribute("data-status", "stale");
     await expect(atlas.getByTestId("geometry-atlas-detail")).toContainText("source revision");
     await expect(atlas.getByRole("button", { name: "Regenerate", exact: true })).toBeVisible();
+    await atlas.getByRole("button", { name: "Show downstream" }).click();
+    await expect(atlas.getByTestId("geometry-atlas-impact-summary")).toContainText("stale");
+    await expect(mesh).toHaveAttribute("data-impact", "downstream");
+    await atlas.getByRole("button", { name: "Fit map" }).click();
+    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-impact.png"), fullPage: true });
+    await atlas.getByRole("button", { name: "Compare", exact: true }).click();
+    const compare = atlas.getByTestId("geometry-atlas-compare");
+    await expect(compare).toContainText("RECORDED INPUT");
+    await expect(compare).toContainText("CURRENT SOURCE");
+    await expect(compare).toContainText("Latest captured edit");
+    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-revisions.png"), fullPage: true });
     await page.screenshot({ path: testInfo.outputPath("geometry-atlas-stale-mesh.png"), fullPage: true });
     await atlas.getByRole("button", { name: "Regenerate", exact: true }).click();
+    await atlas.getByRole("button", { name: "Map", exact: true }).click();
     await expect(mesh).toHaveAttribute("data-status", "current");
   } finally {
     if (app) await app.close();

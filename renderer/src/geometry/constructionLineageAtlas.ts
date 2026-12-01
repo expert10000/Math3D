@@ -7,7 +7,8 @@ export type GeometryAtlasNode = {
   id: string; label: string; lane: GeometryAtlasLane; kind: string; status: GeometryAtlasStatus;
   objectId?: string; relationId?: string; resultId?: string; productId?: string; sourceId?: string;
   sourceRevision?: number; currentRevision?: number; reason?: string;
-  history?: readonly { label: string; cause: string; detail: string }[];
+  history?: readonly { label: string; cause: string; detail: string;
+    beforeSummary?: string | null; afterSummary?: string; at?: number }[];
 };
 export type GeometryAtlasEdge = { sourceId: string; targetId: string; relation: string };
 export type GeometryAtlasModel = { nodes: GeometryAtlasNode[]; edges: GeometryAtlasEdge[]; byId: Map<string, GeometryAtlasNode> };
@@ -16,7 +17,8 @@ export type GeometryAtlasInput = {
     reason?: string; sourceRevision?: number; currentRevision?: number }[];
   edges: readonly GeometryAtlasEdge[];
   revisions: Readonly<Record<string, number>>;
-  history: Readonly<Record<string, readonly { label: string; revisionCause?: GeometryRevisionCause; changeSummary: string }[]>>;
+  history: Readonly<Record<string, readonly { label: string; revisionCause?: GeometryRevisionCause; changeSummary: string;
+    beforeSummary?: string | null; afterSummary?: string; at?: number }[]>>;
   products: readonly { id: string; name: string; sourceId: string; resultObjectId?: string; sourceRevision?: number; operation?: string; status: string; error?: string }[];
   analyses: readonly { id: string; name: string; sourceId: string; sourceRevision: number; lifecycle: string; method: string }[];
   meshRelations: readonly { id: string; sourceId: string; meshId: string; role: string; sourceRevision: number; status: string; ephemeral: boolean; preset: string }[];
@@ -68,6 +70,7 @@ export const buildGeometryConstructionLineageAtlas = (input: GeometryAtlasInput)
       reason: node.reason,
       history: objectId == null ? undefined : (input.history[objectId] ?? []).slice(0, 5).map((step) => ({
         label: step.label, cause: step.revisionCause ?? "metadata", detail: step.changeSummary,
+        beforeSummary: step.beforeSummary, afterSummary: step.afterSummary, at: step.at,
       })),
     });
   }
@@ -158,4 +161,54 @@ export const geometryAtlasNeighborhood = (
   const visible = new Set(nodes.map((node) => node.id));
   return { nodes, edges: model.edges.filter((edge) => visible.has(edge.sourceId) && visible.has(edge.targetId)),
     hiddenCount: ordered.length - nodes.length };
+};
+
+/** Directed reachability from one source; an affected path is not automatically stale. */
+export const geometryAtlasDownstream = (model: GeometryAtlasModel, sourceId: string): Set<string> => {
+  const outgoing = new Map<string, string[]>();
+  for (const edge of model.edges) {
+    const targets = outgoing.get(edge.sourceId) ?? [];
+    targets.push(edge.targetId);
+    outgoing.set(edge.sourceId, targets);
+  }
+  const visited = new Set([sourceId]);
+  const descendants = new Set<string>();
+  const queue = [sourceId];
+  for (let index = 0; index < queue.length; index += 1) {
+    for (const target of outgoing.get(queue[index]) ?? []) {
+      if (visited.has(target)) continue;
+      visited.add(target);
+      descendants.add(target);
+      queue.push(target);
+    }
+  }
+  return descendants;
+};
+
+export const geometryAtlasImpactView = (
+  model: GeometryAtlasModel, sourceId: string, limit: number, query = ""
+): { nodes: GeometryAtlasNode[]; edges: GeometryAtlasEdge[]; hiddenCount: number; downstream: Set<string> } => {
+  const downstream = geometryAtlasDownstream(model, sourceId);
+  const search = query.trim().toLocaleLowerCase();
+  const ordered = model.nodes.filter((node) => (node.id === sourceId || downstream.has(node.id))
+    && (!search || (node.label + " " + node.kind + " " + node.status).toLocaleLowerCase().includes(search)));
+  const nodes = ordered.slice(0, limit);
+  const shown = new Set(nodes.map((node) => node.id));
+  return { nodes, edges: model.edges.filter((edge) => shown.has(edge.sourceId) && shown.has(edge.targetId)),
+    hiddenCount: ordered.length - nodes.length, downstream };
+};
+
+/** Compares a result's recorded source revision with the live source; recent edit detail may be partial. */
+export const geometryAtlasRevisionComparison = (model: GeometryAtlasModel, nodeId: string) => {
+  const node = model.byId.get(nodeId);
+  if (!node) return null;
+  const sourceObjectId = node.lane === "source" ? node.objectId : node.sourceId ?? node.objectId;
+  const source = sourceObjectId ? model.byId.get("object:" + sourceObjectId) : undefined;
+  if (!source) return null;
+  return {
+    node, source,
+    recordedRevision: node.lane === "source" ? null : node.sourceRevision ?? null,
+    currentRevision: source.currentRevision ?? node.currentRevision ?? null,
+    latestEdit: source.history?.[0] ?? null,
+  };
 };

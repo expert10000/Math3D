@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildGeometryConstructionLineageAtlas, geometryAtlasNeighborhood, type GeometryAtlasInput } from "./constructionLineageAtlas";
+import { buildGeometryConstructionLineageAtlas, geometryAtlasDownstream, geometryAtlasImpactView,
+  geometryAtlasNeighborhood, geometryAtlasRevisionComparison, type GeometryAtlasInput } from "./constructionLineageAtlas";
 
 const scene: GeometryAtlasInput = {
   nodes: [
@@ -13,7 +14,8 @@ const scene: GeometryAtlasInput = {
     { sourceId: "scene", targetId: "object:torus", relation: "contains" },
   ],
   revisions: { torus: 4 },
-  history: { torus: [{ label: "Change major radius", revisionCause: "parameter", changeSummary: "radius 2 → 3" }] },
+  history: { torus: [{ label: "Change major radius", revisionCause: "parameter", changeSummary: "radius 2 → 3",
+    beforeSummary: "major radius 2", afterSummary: "major radius 3" }] },
   products: [{ id: "wire", name: "Wireframe", sourceId: "torus", sourceRevision: 3, status: "stale", operation: "wireframe" }],
   analyses: [{ id: "area", name: "Saved area", sourceId: "torus", sourceRevision: 3, lifecycle: "saved", method: "analytic area" }],
   meshRelations: [{
@@ -82,5 +84,45 @@ describe("Construction and Lineage Atlas projection", () => {
     expect(geometryAtlasNeighborhood(model, null, 0, 60, "Object 999").nodes.map((node) => node.id))
       .toEqual(["object:999"]);
     expect(geometryAtlasNeighborhood(model, "object:999", 2, 1).nodes[0]?.id).toBe("object:999");
+  });
+
+  it("traces downstream results through multiple operations without treating current results as stale", () => {
+    const model = buildGeometryConstructionLineageAtlas(scene);
+    const affected = geometryAtlasDownstream(model, "object:torus");
+    expect(affected).toEqual(new Set([
+      "operation:torus:offset", "derived:section", "product:wire", "saved-analysis:area", "mesh-relation:mesh-link",
+    ]));
+    expect(affected.has("object:torus")).toBe(false);
+    const view = geometryAtlasImpactView(model, "object:torus", 3);
+    expect(view.nodes).toHaveLength(3);
+    expect(view.hiddenCount).toBe(3);
+    expect(model.byId.get("operation:torus:offset")?.status).toBe("current");
+    expect(geometryAtlasImpactView(model, "object:torus", 60, "mesh").nodes.map((node) => node.id))
+      .toEqual(["mesh-relation:mesh-link"]);
+  });
+
+  it("reaches a long directed chain and stops safely at a cycle", () => {
+    const operations = Array.from({ length: 12 }, (_, index) => ({
+      id: `operation:torus:${index}`, label: `Step ${index}`, kind: "operation", status: "valid", objectId: "torus",
+    }));
+    const edges = operations.map((node, index) => ({
+      sourceId: index ? operations[index - 1].id : "object:torus", targetId: node.id, relation: "next",
+    }));
+    const model = buildGeometryConstructionLineageAtlas({
+      ...scene, nodes: [scene.nodes[0], ...operations],
+      edges: [...edges, { sourceId: operations[11].id, targetId: operations[0].id, relation: "cycle" }],
+      products: [], analyses: [], meshRelations: [],
+    });
+    expect(geometryAtlasDownstream(model, "object:torus").size).toBe(12);
+    expect(geometryAtlasImpactView(model, "object:torus", 60).nodes).toHaveLength(13);
+  });
+
+  it("compares a saved result's recorded revision with the source and retained edit evidence", () => {
+    const model = buildGeometryConstructionLineageAtlas(scene);
+    expect(geometryAtlasRevisionComparison(model, "mesh-relation:mesh-link")).toMatchObject({
+      recordedRevision: 3, currentRevision: 4,
+      latestEdit: { cause: "parameter", beforeSummary: "major radius 2", afterSummary: "major radius 3" },
+    });
+    expect(geometryAtlasRevisionComparison(model, "object:torus")?.recordedRevision).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  GEOMETRY_ATLAS_LANES, geometryAtlasNeighborhood,
+  GEOMETRY_ATLAS_LANES, geometryAtlasDownstream, geometryAtlasImpactView,
+  geometryAtlasNeighborhood, geometryAtlasRevisionComparison,
   type GeometryAtlasModel, type GeometryAtlasNode,
 } from "../geometry/constructionLineageAtlas";
 import "./geometryConstructionLineageAtlas.css";
@@ -25,6 +26,8 @@ const laneLabels: Record<GeometryAtlasNode["lane"], string> = {
 const laneGlyphs: Record<GeometryAtlasNode["lane"], string> = {
   source: "◈", operation: "◇", derived: "◫", analysis: "∑", mesh: "▦",
 };
+const MAP_WIDTH = 1120;
+const clampZoom = (value: number) => Math.max(0.2, Math.min(2, Math.round(value * 100) / 100));
 
 export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
   model, selectedId, compact, height, onHeightChange, onSelect, onOpen, onFrame, onRegenerate, onClose,
@@ -32,12 +35,29 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
   const [query, setQuery] = useState("");
   const [depth, setDepth] = useState(2);
   const [limit, setLimit] = useState(60);
-  const [view, setView] = useState<"map" | "list">("map");
+  const [view, setView] = useState<"map" | "list" | "compare">("map");
+  const [zoom, setZoom] = useState(1);
+  const [zoomMode, setZoomMode] = useState<"fit" | "manual">("manual");
+  const [impactSourceId, setImpactSourceId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const cardRefs = useRef(new Map<string, HTMLButtonElement>());
   const mapScrollRef = useRef<HTMLDivElement>(null);
-  const visible = useMemo(() => geometryAtlasNeighborhood(model, selectedId, depth, limit, query),
-    [model, selectedId, depth, limit, query]);
+  const visible = useMemo(() => impactSourceId && model.byId.has(impactSourceId)
+    ? geometryAtlasImpactView(model, impactSourceId, limit, query)
+    : geometryAtlasNeighborhood(model, selectedId, depth, limit, query),
+  [model, selectedId, depth, limit, query, impactSourceId]);
+  const impactSource = impactSourceId ? model.byId.get(impactSourceId) ?? null : null;
+  const downstream = useMemo(() => impactSourceId ? geometryAtlasDownstream(model, impactSourceId) : null,
+    [model, impactSourceId]);
+  const impactStatuses = useMemo(() => {
+    const counts = { stale: 0, frozen: 0, current: 0, other: 0 };
+    for (const id of downstream ?? []) {
+      const status = model.byId.get(id)?.status;
+      if (status === "stale" || status === "frozen" || status === "current") counts[status] += 1;
+      else counts.other += 1;
+    }
+    return counts;
+  }, [downstream, model]);
   const lanes = useMemo(() => GEOMETRY_ATLAS_LANES.map((lane) => ({
     lane, nodes: visible.nodes.filter((node) => node.lane === lane),
   })), [visible.nodes]);
@@ -49,20 +69,58 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
     return result;
   }, [lanes]);
   const mapHeight = Math.max(220, ...lanes.map((lane) => 70 + lane.nodes.length * 104));
+  const zoomLabel = zoom < 0.1 ? `${(zoom * 100).toFixed(1)}%` : `${Math.round(zoom * 100)}%`;
   const selected = selectedId ? model.byId.get(selectedId) ?? null : null;
+  const comparison = selectedId ? geometryAtlasRevisionComparison(model, selectedId) : null;
+  const impactCandidate = selected?.lane === "source" ? selected.id
+    : selected?.sourceId ? "object:" + selected.sourceId : selected?.objectId ? "object:" + selected.objectId : null;
+  const changeZoom = (value: number) => {
+    const scroll = mapScrollRef.current;
+    const next = clampZoom(value);
+    const centerX = scroll ? (scroll.scrollLeft + scroll.clientWidth / 2) / zoom : 0;
+    const centerY = scroll ? (scroll.scrollTop + scroll.clientHeight / 2) / zoom : 0;
+    setZoomMode("manual");
+    setZoom(next);
+    if (scroll) requestAnimationFrame(() => {
+      scroll.scrollLeft = centerX * next - scroll.clientWidth / 2;
+      scroll.scrollTop = centerY * next - scroll.clientHeight / 2;
+    });
+  };
+  useLayoutEffect(() => {
+    if (view !== "map" || zoomMode !== "fit") return;
+    const scroll = mapScrollRef.current;
+    if (!scroll) return;
+    const fit = () => {
+      const next = Math.max(0.001, Math.min(2,
+        (scroll.clientWidth - 24) / MAP_WIDTH, (scroll.clientHeight - 24) / mapHeight));
+      setZoom(Math.round(next * 10000) / 10000);
+      scroll.scrollLeft = 0;
+      scroll.scrollTop = 0;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(scroll);
+    return () => observer.disconnect();
+  }, [view, zoomMode, mapHeight]);
   useLayoutEffect(() => {
     if (view !== "map" || !selectedId) return;
     const scroll = mapScrollRef.current;
     const card = cardRefs.current.get(selectedId);
     if (!scroll || !card) return;
     const margin = 12;
-    const outsideHorizontally = card.offsetLeft < scroll.scrollLeft + margin
-      || card.offsetLeft + card.offsetWidth > scroll.scrollLeft + scroll.clientWidth - margin;
-    const outsideVertically = card.offsetTop < scroll.scrollTop + margin
-      || card.offsetTop + card.offsetHeight > scroll.scrollTop + scroll.clientHeight - margin;
-    if (outsideHorizontally) scroll.scrollLeft = card.offsetLeft + card.offsetWidth / 2 - scroll.clientWidth / 2;
-    if (outsideVertically) scroll.scrollTop = card.offsetTop + card.offsetHeight / 2 - scroll.clientHeight / 2;
-  }, [selectedId, view, visible.nodes]);
+    const scrollRect = scroll.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    const left = cardRect.left - scrollRect.left + scroll.scrollLeft;
+    const top = cardRect.top - scrollRect.top + scroll.scrollTop;
+    const width = cardRect.width;
+    const cardHeight = cardRect.height;
+    const outsideHorizontally = left < scroll.scrollLeft + margin
+      || left + width > scroll.scrollLeft + scroll.clientWidth - margin;
+    const outsideVertically = top < scroll.scrollTop + margin
+      || top + cardHeight > scroll.scrollTop + scroll.clientHeight - margin;
+    if (outsideHorizontally) scroll.scrollLeft = left + width / 2 - scroll.clientWidth / 2;
+    if (outsideVertically) scroll.scrollTop = top + cardHeight / 2 - scroll.clientHeight / 2;
+  }, [selectedId, view, visible.nodes, zoom]);
   const selectedLinks = selected ? model.edges.filter((edge) => edge.sourceId === selected.id || edge.targetId === selected.id).slice(0, 8) : [];
   const select = (node: GeometryAtlasNode) => { setShowHistory(false); onSelect(node); };
   const moveFocus = (node: GeometryAtlasNode, key: string) => {
@@ -87,6 +145,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
       className="geometry-atlas-card"
       data-testid={`geometry-atlas-node-${node.id}`}
       data-status={node.status}
+      data-impact={impactSourceId ? node.id === impactSourceId ? "source" : downstream?.has(node.id) ? "downstream" : undefined : undefined}
       aria-pressed={selectedId === node.id}
       aria-label={`${node.label}, ${node.lane}, ${node.status}`}
       onClick={() => select(node)}
@@ -147,26 +206,49 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
             placeholder="Object, operation, status…" aria-label="Search Atlas nodes" />
         </label>
         <div className="geometry-atlas-segment" aria-label="Atlas view">
-          {(["map", "list"] as const).map((option) => (
+          {(["map", "list", "compare"] as const).map((option) => (
             <button type="button" key={option} aria-pressed={view === option} onClick={() => setView(option)}>
-              {option === "map" ? "Map" : "List"}
+              {option === "map" ? "Map" : option === "list" ? "List" : "Compare"}
             </button>
           ))}
           {compact && <button type="button" onClick={onClose}>Viewer</button>}
         </div>
-        <button type="button" onClick={() => setDepth((value) => value === 2 ? 4 : 2)}
-          aria-pressed={depth === 4}>{depth === 2 ? "Expand chain" : "Two hops"}</button>
+        {view === "map" && <div className="geometry-atlas-zoom-controls" aria-label="Map zoom controls">
+          <button type="button" aria-label="Zoom out" title="Zoom out (−)" onClick={() => changeZoom(zoom / 1.25)}>−</button>
+          <output aria-label="Map zoom">{zoomLabel}</output>
+          <button type="button" aria-label="Zoom in" title="Zoom in (+)" onClick={() => changeZoom(zoom * 1.25)}>+</button>
+          <button type="button" aria-pressed={zoomMode === "fit"} onClick={() => setZoomMode("fit")}>Fit map</button>
+          <button type="button" onClick={() => changeZoom(1)}>100%</button>
+        </div>}
+        {!impactSource && <button type="button" onClick={() => setDepth((value) => value === 2 ? 4 : 2)}
+          aria-pressed={depth === 4}>{depth === 2 ? "Expand chain" : "Two hops"}</button>}
+        <button type="button" disabled={!impactSource && (!impactCandidate || !model.byId.has(impactCandidate))}
+          aria-pressed={!!impactSource} onClick={() => {
+            if (impactSource) setImpactSourceId(null);
+            else if (impactCandidate) { setImpactSourceId(impactCandidate); setView("map"); setQuery(""); }
+          }}>{impactSource ? "Clear impact" : "Show downstream"}</button>
         <span className="geometry-atlas-visible-count">{visible.nodes.length} shown
           {visible.hiddenCount > 0 ? ` · ${visible.hiddenCount} more` : ""}</span>
-        {visible.hiddenCount > 0 && limit < 180 && <button type="button" onClick={() => setLimit((value) => Math.min(180, value + 60))}>Show more</button>}
+        {visible.hiddenCount > 0 && limit < 500 && <button type="button" onClick={() => setLimit((value) => Math.min(500, value + 100))}>Show more</button>}
       </div>
+      {impactSource && <div className="geometry-atlas-impact-summary" data-testid="geometry-atlas-impact-summary" role="status">
+        <strong>Downstream from {impactSource.label}</strong>
+        <span>{downstream?.size ?? 0} affected · {impactStatuses.stale} stale · {impactStatuses.frozen} frozen · {impactStatuses.current} current{impactStatuses.other ? ` · ${impactStatuses.other} other` : ""}</span>
+      </div>}
       {view === "map" ? (
-        <div className="geometry-atlas-map-scroll" data-testid="geometry-atlas-map" ref={mapScrollRef} tabIndex={0} aria-label="Scrollable lineage map">
-          <div className="geometry-atlas-map" style={{ height: mapHeight }}>
+        <div className="geometry-atlas-map-scroll" data-testid="geometry-atlas-map" ref={mapScrollRef} tabIndex={0}
+          aria-label="Scrollable lineage map" onKeyDown={(event) => {
+            if (event.target !== event.currentTarget) return;
+            if (event.key === "+" || event.key === "=") { event.preventDefault(); changeZoom(zoom * 1.25); }
+            if (event.key === "-") { event.preventDefault(); changeZoom(zoom / 1.25); }
+            if (event.key === "0") { event.preventDefault(); setZoomMode("fit"); }
+          }}>
+          <div className="geometry-atlas-map-stage" style={{ width: MAP_WIDTH * zoom, height: mapHeight * zoom }}>
+          <div className="geometry-atlas-map" style={{ height: mapHeight, transform: `scale(${zoom})` }}>
             {lanes.map(({ lane }, index) => <div key={lane} className="geometry-atlas-lane-heading" style={{ left: 16 + index * 224 }}>
               <span aria-hidden="true">{laneGlyphs[lane]}</span> {laneLabels[lane]}
             </div>)}
-            <svg className="geometry-atlas-links" aria-hidden="true" width="1120" height={mapHeight}>
+            <svg className="geometry-atlas-links" aria-hidden="true" width={MAP_WIDTH} height={mapHeight}>
               <defs><marker id="geometry-atlas-arrow" viewBox="0 0 8 8" refX="7" refY="4"
                 markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="#6ba6b7" /></marker></defs>
               {visible.edges.map((edge) => {
@@ -176,18 +258,45 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
                 const bend = Math.max(32, Math.abs(x2 - x1) / 2);
                 return <path key={`${edge.sourceId}|${edge.targetId}|${edge.relation}`}
                   d={`M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`}
-                  className={selectedId === edge.sourceId || selectedId === edge.targetId ? "geometry-atlas-link-active" : ""}
+                  className={impactSourceId ? "geometry-atlas-link-impact"
+                    : selectedId === edge.sourceId || selectedId === edge.targetId ? "geometry-atlas-link-active" : ""}
                   markerEnd="url(#geometry-atlas-arrow)"
                   strokeDasharray={model.byId.get(edge.targetId)?.status === "stale" ? "5 4" : undefined}><title>{edge.relation}</title></path>;
               })}
             </svg>
             {visible.nodes.map((node) => card(node, true))}
           </div>
+          </div>
         </div>
-      ) : (
+      ) : view === "list" ? (
         <div className="geometry-atlas-list" data-testid="geometry-atlas-list">
           {lanes.map(({ lane, nodes }) => <div key={lane}><h3>{laneLabels[lane]} <span>{nodes.length}</span></h3>
             <div className="geometry-atlas-list-cards">{nodes.map((node) => card(node, false))}</div></div>)}
+        </div>
+      ) : (
+        <div className="geometry-atlas-compare" data-testid="geometry-atlas-compare">
+          {comparison ? <>
+            <div className="geometry-atlas-compare-heading">
+              <div><small>REVISION COMPARISON</small><h3>{comparison.source.label}</h3></div>
+              <span className={`geometry-atlas-compare-status geometry-atlas-compare-status-${comparison.node.status}`}>{comparison.node.status}</span>
+            </div>
+            <div className="geometry-atlas-compare-pair">
+              <section><small>{comparison.recordedRevision == null ? "BEFORE LATEST EDIT" : "RECORDED INPUT"}</small>
+                <strong>{comparison.recordedRevision == null ? "Previous state" : `Revision ${comparison.recordedRevision}`}</strong>
+                <p>{comparison.latestEdit?.beforeSummary ?? "No earlier snapshot summary is available."}</p></section>
+              <span className="geometry-atlas-compare-arrow" aria-hidden="true">→</span>
+              <section><small>CURRENT SOURCE</small><strong>{comparison.currentRevision == null ? "Current state" : `Revision ${comparison.currentRevision}`}</strong>
+                <p>{comparison.latestEdit?.afterSummary ?? "Current source state is available in the Geometry viewer."}</p></section>
+            </div>
+            {comparison.latestEdit && <div className="geometry-atlas-compare-change">
+              <b>Latest captured edit · {comparison.latestEdit.cause}</b>
+              <span>{comparison.latestEdit.label}: {comparison.latestEdit.detail}</span>
+              {comparison.recordedRevision != null && comparison.currentRevision != null
+                && comparison.currentRevision - comparison.recordedRevision > 1 &&
+                <em>Earlier edit details may not be retained; the revision gap is authoritative.</em>}
+            </div>}
+            {comparison.node.reason && <p className="geometry-atlas-compare-reason">{comparison.node.reason}</p>}
+          </> : <p>Select a source or saved result to compare its recorded and current Geometry revisions.</p>}
         </div>
       )}
       <footer className="geometry-atlas-detail" data-testid="geometry-atlas-detail">
