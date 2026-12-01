@@ -84,6 +84,7 @@ export function SurfaceAnalysisComputationPanel({
   activePresetId,
   presetStatus,
   onApplyPreset,
+  onOpenReport,
 }: {
   definition: CanonicalSurfaceDefinition;
   selected: SurfaceComputationId;
@@ -137,6 +138,7 @@ export function SurfaceAnalysisComputationPanel({
   activePresetId?: string | null;
   presetStatus?: string;
   onApplyPreset?: (id: string) => void | Promise<void>;
+  onOpenReport?: () => void;
 }) {
   const domain = definition.domain;
   const domainSummary = domain.kind === "parameter"
@@ -193,6 +195,10 @@ export function SurfaceAnalysisComputationPanel({
         </div>
         {presetStatus && <div data-testid="surface-analysis-preset-status" role="status" style={{ color: "#475467", fontSize: 9.5 }}>{presetStatus}</div>}
       </section>
+      <button type="button" data-testid="surface-analysis-open-report" onClick={onOpenReport}
+        style={{ border: "1px solid #69b5bc", borderRadius: 8, padding: "9px 11px", background: "linear-gradient(110deg, #123650, #0d6871)", color: "#fff", fontSize: 11, fontWeight: 800, textAlign: "left", cursor: "pointer" }}>
+        Open Surface Report <span style={{ display: "block", opacity: .8, fontWeight: 500, fontSize: 9.5, marginTop: 2 }}>Linked viewer · curvature · derivatives · features · charts · evidence</span>
+      </button>
       {surfaceSourceHandoff && (
         <section data-testid="surface-mesh-source-handoff" style={{ border: "1px solid #86b7fe", borderRadius: 8, background: "#eff6ff", padding: 8, display: "grid", gap: 5 }}>
           <strong style={{ fontSize: 10.5 }}>Surface source</strong>

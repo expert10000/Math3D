@@ -421,6 +421,7 @@ export const analyzeExactSurfaceDifferentialPoint = (args: {
   v: number;
   representation?: "explicit" | "parametric" | "spline" | "constructed" | "weierstrass";
   units?: SurfaceUnits;
+  orientation?: SurfaceOrientation;
   tolerance?: number;
 }): SurfaceDifferentialPoint => {
   const evaluated = evaluateExactSurfacePoint({ definition: args.definition, u: args.u, v: args.v, tolerance: args.tolerance });
@@ -438,7 +439,7 @@ export const analyzeExactSurfaceDifferentialPoint = (args: {
     representation: args.representation ?? "parametric",
     method: args.definition.capabilities.first === "exact" && args.definition.capabilities.second === "exact" ? "analytic" : "surface-sampling",
     parameter: [evaluated.u, evaluated.v],
-    orientation: { convention: "parameter-cross", sign: args.definition.orientation.sign, description: args.definition.orientation.description },
+    orientation: args.orientation ?? { convention: "parameter-cross", sign: args.definition.orientation.sign, description: args.definition.orientation.description },
     units: args.units ?? { length: args.definition.units.position, angle: "rad", parameter: args.definition.units.parameters.join(",") },
     tolerance: args.tolerance,
     boundary,

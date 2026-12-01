@@ -695,6 +695,8 @@ For focused iteration, the component commands are `test:surface-analysis:v1:unit
 
 ## Main implementation references
 
+The Surface report extension assembles existing revision-qualified results in a viewer-linked workspace. Its versioned receipt records optional sections, methods, masks, units, omissions, and source provenance. Local derivative jets are published only when a source evaluator matches the represented probe point; unavailable evaluators remain explicit. This work does not change Graph, Geometry, or Mesh analysis ownership.
+
 - `renderer/src/App.tsx`: current Surfaces workspace, state, UI wiring, analysis controls, derived meshes, handoffs, persistence, workers, and Inspector.
 - `renderer/src/components/SurfaceViewer.tsx`: explicit/implicit surface rendering, sampling, picking, overlays, local differential fields, and performance diagnostics.
 - `renderer/src/components/ParamSurfaceViewer.tsx`: parametric/spline/constructed rendering, parameter-domain sampling, curvature, directions, and overlays.

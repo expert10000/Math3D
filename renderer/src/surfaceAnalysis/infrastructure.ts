@@ -53,7 +53,7 @@ export const DEFAULT_SURFACE_ANALYSIS_DEFINITIONS: readonly SurfaceAnalysisDefin
   { kind: "chart-diagnostics", label: "Chart diagnostics", family: "surface-charts", domain: "chart", dependencies: [{ kind: "surface-definition" }] },
   { kind: "derived-surface-mesh", label: "Derived SurfaceMesh", family: "surface-derived-mesh", domain: "derived-mesh", dependencies: [{ kind: "surface-definition" }] },
   { kind: "surface-comparison", label: "Surface comparison", family: "surface-comparison", domain: "mixed", dependencies: [{ kind: "differential-geometry" }, { kind: "derived-surface-mesh" }] },
-  { kind: "surface-report", label: "Surface report", family: "surface-report", domain: "mixed", dependencies: [{ kind: "differential-geometry" }] },
+  { kind: "surface-report", label: "Surface report", family: "surface-report", domain: "mixed", dependencies: [{ kind: "surface-definition" }] },
 ];
 
 const finiteRevision = (revision: number): number => {
