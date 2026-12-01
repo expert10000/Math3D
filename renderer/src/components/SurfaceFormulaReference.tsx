@@ -4,12 +4,12 @@ import snapshot from "../surfaceAnalysis/surfaceReference.snapshot.json";
 import type { SurfaceCurvatureScalar } from "./SurfaceAnalysisWorkspacePanels";
 import "katex/dist/katex.min.css";
 
-const formulaByField = {
+const formulaByField: Partial<Record<SurfaceCurvatureScalar, keyof typeof snapshot.formulas>> = {
   K: "F-GEO-006-01",
   H: "F-GEO-006-02",
   k1: "F-GEO-006-03",
   k2: "F-GEO-006-03",
-} as const;
+};
 
 export function SurfaceFormulaReference({ field, representation }: {
   field: SurfaceCurvatureScalar;
@@ -19,6 +19,7 @@ export function SurfaceFormulaReference({ field, representation }: {
 
   const formulaId = representation === "implicit" && (field === "K" || field === "H")
     ? "F-GEO-006-04" : formulaByField[field];
+  if (!formulaId) return null;
   const formula = snapshot.formulas[formulaId];
   const base = import.meta.env.VITE_SURFACE_HANDBOOK_URL?.trim();
   const url = base?.startsWith("https://") && URL.canParse(base)

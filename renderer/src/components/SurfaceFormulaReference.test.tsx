@@ -23,6 +23,10 @@ describe("Surface report formula reference", () => {
     expect(html).toContain('href="https://expert10000.github.io/math3d-reference/surfaces/curvature/implicit/"');
   });
 
+  it("omits reference formulas for other scalar fields", () => {
+    expect(renderToStaticMarkup(<SurfaceFormulaReference field="shapeIndex" representation="parametric" />)).toBe("");
+  });
+
   it("does not present a smooth formula for mesh-backed data", () => {
     expect(renderToStaticMarkup(<SurfaceFormulaReference field="K" representation="mesh-backed" />)).toBe("");
   });
