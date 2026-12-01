@@ -32,6 +32,8 @@ test("Graph starters, docked tools, layers, unified hover and publication chrome
     await expect(hover).toContainText("Sine");
     await expect(hover).toContainText("Cosine");
     await expect(hover).toContainText("Approximate interpolation");
+    await expect(viewer.getByTestId("graph2d-curve-hover-marker")).toHaveCount(2);
+    await expect(viewer.locator(".graph2d-hover-crosshair span")).toHaveCount(3);
     await page.screenshot({ path: info.outputPath("graph-unified-hover.png") });
 
     await page.locator(".graph2d-legend-select", { hasText: "Sine" }).first().click();

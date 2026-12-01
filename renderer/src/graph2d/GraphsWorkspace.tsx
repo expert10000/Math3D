@@ -5040,7 +5040,15 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
         {hoverPoint && !dragRef.current && status === "ready" &&
           <div className="graph2d-hover-crosshair" aria-hidden="true" style={{
             "--crosshair-x": `${hoverPoint.x}px`, "--crosshair-y": `${hoverPoint.y}px`,
-          } as CSSProperties}><span /><span /></div>}
+          } as CSSProperties}><span /><span /><span /></div>}
+        {hoverX !== null && !dragRef.current && status === "ready" && hoverValues.slice(0, 8).map(value => {
+          const screen = graph2DWorldToScreen(viewport, size, { x: hoverX, y: value.y });
+          return Number.isFinite(screen.x) && Number.isFinite(screen.y) && screen.x >= 0 && screen.x <= size.width &&
+            screen.y >= 0 && screen.y <= size.height &&
+            <span key={value.objectId} className="graph2d-curve-hover-marker" data-testid="graph2d-curve-hover-marker"
+              data-object-id={value.objectId} data-complete={value.complete} aria-hidden="true"
+              style={{ left: screen.x, top: screen.y, borderColor: value.color }} />;
+        })}
         {phaseHoverValues[0] && !dragRef.current && status === "ready" &&
           <span className="graph2d-phase-hover-marker" data-testid="graph2d-phase-hover-marker" aria-hidden="true"
             style={{ left: phaseHoverValues[0].screenX, top: phaseHoverValues[0].screenY,

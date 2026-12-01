@@ -785,12 +785,15 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
 .graph2d-grid-major { stroke-width: 1; opacity: var(--grid-major-opacity, .85); }
 .graph2d-axis { stroke-width: 1.8; }
 .graph2d-tick-labels { font: 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.graph2d-hover-crosshair { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.graph2d-hover-crosshair { position: absolute; z-index: 1; inset: 0; pointer-events: none; overflow: hidden; }
 .graph2d-hover-crosshair span { position: absolute; display: block; opacity: .65; }
 .graph2d-hover-crosshair span:first-child { left: var(--crosshair-x); top: 0; bottom: 0;
   border-left: 1px dashed #475569; }
-.graph2d-hover-crosshair span:last-child { top: var(--crosshair-y); left: 0; right: 0;
+.graph2d-hover-crosshair span:nth-child(2) { top: var(--crosshair-y); left: 0; right: 0;
   border-top: 1px dashed #475569; }
+.graph2d-hover-crosshair span:nth-child(3) { left: var(--crosshair-x); top: var(--crosshair-y);
+  width: 7px; height: 7px; box-sizing: border-box; border: 1.5px solid #334155; border-radius: 50%;
+  background: var(--panel-strong); transform: translate(-50%, -50%); opacity: 1; }
 .graph2d-hover-values { position: absolute; z-index: 2; top: 10px; right: 10px; box-sizing: border-box;
   width: min(230px, calc(100% - 20px)); max-height: 46%; overflow: hidden; padding: 9px 10px;
   border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--panel-strong) 94%, transparent);
@@ -811,6 +814,10 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
 .graph2d-phase-hover-marker { position: absolute; z-index: 1; width: 12px; height: 12px; box-sizing: border-box;
   border: 3px solid; border-radius: 50%; background: var(--panel-strong); box-shadow: 0 0 0 2px var(--panel-strong);
   transform: translate(-50%, -50%); pointer-events: none; }
+.graph2d-curve-hover-marker { position: absolute; z-index: 1; width: 13px; height: 13px; box-sizing: border-box;
+  border: 3px solid; border-radius: 50%; background: var(--panel-strong); box-shadow: 0 0 0 2px var(--panel-strong);
+  transform: translate(-50%, -50%); pointer-events: none; }
+.graph2d-curve-hover-marker[data-complete="false"] { border-style: dashed; }
 .graph2d-critical-markers > g { fill: var(--panel-strong); stroke: #9a3412; stroke-width: 2; }
 .graph2d-critical-markers > g[data-kind="minimum"] { stroke: #0f766e; }
 .graph2d-critical-markers > g[data-kind="maximum"] { stroke: #7c3aed; }
