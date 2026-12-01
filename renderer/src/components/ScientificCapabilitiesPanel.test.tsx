@@ -1,8 +1,12 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SCIENTIFIC_MODULES } from "@math3d/core";
+import { MATH3D_PLATFORM_DISCOVERY, SCIENTIFIC_MODULES } from "@math3d/core";
 import { ScientificCapabilitiesPanel, scientificCapabilityGroups } from "./ScientificCapabilitiesPanel";
+import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "./moduleWorkspaceFeatures";
+import { GEOMETRY_CONSTRUCT_FAMILIES, GEOMETRY_EXISTING_REFERENCE_TOOL_IDS } from "../geometry/constructCatalog";
+import { GEOMETRY_DERIVED_PRODUCT_SPECS } from "../geometry/GeometryDerivedProductsPanel";
+import { GEOMETRY_MODIFY_COMMAND_IDS } from "../geometry/modifyOperations";
 import { DEFAULT_CURVE_ANALYSIS_DEFINITIONS } from "../curveAnalysis/infrastructure";
 import { DEFAULT_GEOMETRY_ANALYSIS_DEFINITIONS } from "../geometry/analysisInfrastructure";
 import { DEFAULT_MESH_ANALYSIS_DEFINITIONS } from "../mesh/analysisRegistry";
@@ -79,5 +83,38 @@ describe("module scientific capabilities", () => {
     expect(html).toContain("Available here · surface.curvature.parametric");
     expect(html).toContain("Compute parametric Surface curvature");
     expect(html).toContain("Operation details");
+  });
+
+  it("discovers every Geometry construction, modify, derived product and analysis registry entry", () => {
+    const features = MODULE_WORKSPACE_FEATURES.geometry;
+    const ids = features.map(feature => feature.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const tool of GEOMETRY_CONSTRUCT_FAMILIES.flatMap(family => family.tools))
+      expect(ids).toContain(`geometry.construct.${tool.id}`);
+    for (const referenceId of Object.values(GEOMETRY_EXISTING_REFERENCE_TOOL_IDS).flat())
+      expect(ids).toContain(`geometry.reference.${referenceId}`);
+    for (const id of GEOMETRY_MODIFY_COMMAND_IDS) expect(ids).toContain(`geometry.modify.${id}`);
+    for (const product of GEOMETRY_DERIVED_PRODUCT_SPECS)
+      expect(ids).toContain(`geometry.derived.${product.operation}`);
+    for (const result of DEFAULT_GEOMETRY_ANALYSIS_DEFINITIONS)
+      expect(ids).toContain(`geometry.${result.kind}`);
+    for (const id of ["geometry.lineage-atlas", "geometry.impact-triage", "geometry.mesh-handoff",
+      "geometry.scene-script", "geometry.scratch", "geometry.workbook", "geometry.semantic-navigation"])
+      expect(ids).toContain(id);
+    expect(features.find(feature => feature.id === "geometry.modify.surface-trim")?.availability)
+      .toBe("registered-only");
+    expect(geometryWorkspaceDestinationForFeature("geometry.construct.curve-bezier"))
+      .toMatchObject({ panel: "construct", constructToolId: "curve-bezier" });
+    expect(geometryWorkspaceDestinationForFeature("geometry.reference.face-centroid"))
+      .toMatchObject({ panel: "construct", referenceTarget: "points" });
+    expect(geometryWorkspaceDestinationForFeature("geometry.impact-triage"))
+      .toMatchObject({ panel: "scene", atlasView: "triage" });
+    const roles = (["constructors", "commands", "visualizations", "exporters"] as const)
+      .flatMap(kind => MATH3D_PLATFORM_DISCOVERY.registeredFunctions("geometry", kind));
+    for (const role of roles) expect(ids).toContain(role.workspaceFeatureId);
+    const roleIds = new Set(roles.map(role => role.workspaceFeatureId));
+    for (const feature of features.filter(item => item.family === "Workspaces" ||
+      item.family === "Inspect and navigate" || item.family === "Lineage and results" ||
+      item.family === "Output")) expect(roleIds).toContain(feature.id);
   });
 });

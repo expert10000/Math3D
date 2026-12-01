@@ -84,13 +84,14 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   catenoidJourney?: boolean;
   workflowDocumentRequest?: { workflowId: string; module: ScientificModule; serial: number } | null;
   onOpenOperation: (id: string) => void;
-  onOpenWorkspace: (module: ScientificModule, group: ModuleWorkspaceFeature["group"] | "All") => void;
+  onOpenWorkspace: (module: ScientificModule, group: ModuleWorkspaceFeature["group"] | "All",
+    featureId?: string) => void;
   onOpenJourneyRoute?: (route: JourneyRoute) => void;
   onDesignerOpenChange?: (open: boolean) => void;
   onClose: () => void;
 }) {
   const [module, setModule] = useState(initialModule);
-  const [section, setSection] = useState<BrowserSection>("operations");
+  const [section, setSection] = useState<BrowserSection>(initialModule === "geometry" ? "workspace" : "operations");
   const [viewMode, setViewMode] = useState<ViewMode>("compact");
   const [wide, setWide] = useState(false);
   const [designerOpen, setDesignerOpen] = useState(false);
@@ -121,8 +122,9 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     host: { environment, implementations }, apiBindings: SCIENTIFIC_OPERATION_BINDINGS,
   });
   const textQuery = query.trim().toLowerCase();
-  const matches = (item: { id: string; title: string; detail?: string; description?: string; group?: string }) =>
-    `${item.id} ${item.title} ${item.detail ?? item.description ?? ""} ${item.group ?? ""}`
+  const matches = (item: { id: string; title: string; detail?: string; description?: string; group?: string;
+    family?: string }) =>
+    `${item.id} ${item.title} ${item.detail ?? item.description ?? ""} ${item.group ?? ""} ${item.family ?? ""}`
       .toLowerCase().includes(textQuery);
   const visibleAvailable = groups.available.filter(matches);
   const visibleUnavailable = groups.unavailableOperations.filter(matches);
@@ -159,6 +161,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     setSelectedOperationId(null);
     setSelectedCapabilityId(null);
     setSelectedFeatureId(null);
+    setSection(value === "geometry" ? "workspace" : "operations");
     setFeatureGroup("All");
     setInspectorTab("overview");
     setQuery("");
@@ -277,14 +280,18 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           {visibleWorkspace.length === 0 && <p>{matchingWorkspace.length === 0
             ? "No dedicated workspace feature is recorded for this module in this build."
             : "No feature in this group matches the search."}</p>}
-          {visibleWorkspace.map(feature => <button type="button" key={feature.id}
+          {visibleWorkspace.map((feature, index) => <React.Fragment key={feature.id}>
+            {feature.family && (index === 0 || feature.family !== visibleWorkspace[index - 1].family) &&
+              <h4 className="scientific-workspace-family">{feature.family}</h4>}
+            <button type="button"
             data-testid={`workspace-feature-${feature.id}`}
             className={`scientific-capability-row scientific-capability-row-select ${
               selectedFeature?.id === feature.id ? "is-selected" : ""}`}
             onClick={() => setSelectedFeatureId(feature.id)}>
-            <strong>{feature.title}</strong><small>C0 · {feature.group}</small>
+            <strong>{feature.title}</strong><small>C0 · {feature.group}{feature.availability === "registered-only"
+              ? " · registered only" : feature.availability === "limited" ? " · limited" : ""}</small>
             {viewMode === "reference" && <span>{feature.detail}</span>}
-          </button>)}
+          </button></React.Fragment>)}
         </div>}
       </div>
       <aside className="scientific-capabilities-inspector" aria-label="Capability inspector">
@@ -304,13 +311,16 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
               {MATH3D_PLATFORM_DISCOVERY.get("scientific-operations", id)?.title ?? id}</button>)}
           </div>
         </> : <p>Select a capability.</p> : section === "workspace" ? selectedFeature ? <>
-          <header><small>Workspace feature · {selectedFeature.group}</small><h2>{selectedFeature.title}</h2></header>
+          <header><small>Workspace feature · {selectedFeature.group}{selectedFeature.family
+            ? ` · ${selectedFeature.family}` : ""}</small><h2>{selectedFeature.title}</h2></header>
           <p>{selectedFeature.detail}</p>
           {selectedFeatureRoles.map(role => <p key={role.id} data-testid={`workspace-role-${role.id}`}>
             <strong>Registry kind:</strong> {role.kind.replace(/s$/, "")} · {role.description}</p>)}
-          <p className="scientific-capability-muted">This workspace entry may need a compatible source or runtime.</p>
+          <p className="scientific-capability-muted">{selectedFeature.availability === "registered-only"
+            ? "This command has no execution adapter in this build. Open Geometry to inspect its availability."
+            : "This workspace entry may need a compatible source or runtime."}</p>
           {module !== "graph3d" && <button type="button"
-            onClick={() => onOpenWorkspace(module, featureGroup)}>
+            onClick={() => onOpenWorkspace(module, featureGroup, selectedFeature.id)}>
             {module === "field" ? "Open Graphs" : module === "quantum" ?
               "Open verified examples" : "Open workspace"}</button>}
         </> : <p>Select a workspace feature.</p> : selectedOperation ? <>

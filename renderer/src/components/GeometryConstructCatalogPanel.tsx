@@ -13,6 +13,7 @@ import {
 type GeometryConstructReference = { id: string; label: string };
 
 type GeometryConstructCatalogPanelProps = {
+  toolRequest?: { id: string; serial: number } | null;
   references: readonly GeometryConstructReference[];
   selectedReferenceIds: readonly string[];
   onPreviewRecipeChange: (recipe: GeometryGalleryRecipe | null) => void;
@@ -59,6 +60,7 @@ const normalizeSourceIds = (
 ) => Array.from({ length: tool.referenceCount }, (_, index) => selected[index] ?? references[index]?.id ?? "");
 
 export const GeometryConstructCatalogPanel: React.FC<GeometryConstructCatalogPanelProps> = ({
+  toolRequest,
   references,
   selectedReferenceIds,
   onPreviewRecipeChange,
@@ -96,6 +98,14 @@ export const GeometryConstructCatalogPanel: React.FC<GeometryConstructCatalogPan
       onOpenLegacy(tool.legacyTarget);
     }
   };
+
+  useEffect(() => {
+    const tool = toolRequest ? GEOMETRY_CONSTRUCT_TOOL_BY_ID.get(toolRequest.id) : null;
+    if (!tool) return;
+    setSearch("");
+    setOpenFamilyIds(current => new Set([...current, tool.family]));
+    chooseTool(tool);
+  }, [toolRequest?.serial]);
 
   const commit = () => {
     if (!selectedTool || !previewRecipe) return;

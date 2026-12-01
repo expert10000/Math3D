@@ -313,3 +313,17 @@ export const GEOMETRY_MODIFY_COMMAND_IDS: readonly GeometryModifyCommandId[] = [
   ...REFERENCE_COMMANDS,
   ...Object.values(DISCRETE_BY_KIND).flatMap((definitions) => definitions ?? []),
 ].map((entry) => entry.id).filter((id, index, ids) => ids.indexOf(id) === index);
+
+/** Context-free discovery data. Availability is evaluated against the current selection by buildGeometryModifyGroups. */
+export const GEOMETRY_MODIFY_COMMAND_CATALOG: readonly (CommandDefinition & {
+  group: GeometryModifyGroupId;
+})[] = [
+  ...TRANSFORM_COMMANDS.map((entry) => ({ ...entry, group: "transform" as const })),
+  ...CURVE_COMMANDS.map((entry) => ({ ...entry, group: "curve" as const })),
+  ...SURFACE_COMMANDS.map((entry) => ({ ...entry, group: "surface" as const })),
+  ...BODY_COMMANDS.map((entry) => ({ ...entry, group: "body" as const })),
+  ...REFERENCE_COMMANDS.map((entry) => ({ ...entry, group: "reference" as const })),
+  ...Object.values(DISCRETE_BY_KIND).flatMap((definitions) => definitions ?? [])
+    .filter((entry, index, entries) => entries.findIndex((candidate) => candidate.id === entry.id) === index)
+    .map((entry) => ({ ...entry, group: "discrete" as const })),
+];

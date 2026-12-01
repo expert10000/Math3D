@@ -10,6 +10,7 @@ import "./geometryConstructionLineageAtlas.css";
 type Props = {
   model: GeometryAtlasModel;
   selectedId: string | null;
+  initialView?: "map" | "triage";
   compact: boolean;
   height: number;
   onHeightChange: (height: number) => void;
@@ -31,22 +32,32 @@ const MAP_WIDTH = 1120;
 const clampZoom = (value: number) => Math.max(0.2, Math.min(2, Math.round(value * 100) / 100));
 
 export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
-  model, selectedId, compact, height, onHeightChange, onSelect, onOpen, onFrame, onRegenerate, onClose,
+  model, selectedId, initialView = "map", compact, height, onHeightChange, onSelect, onOpen, onFrame, onRegenerate, onClose,
 }) => {
   const [query, setQuery] = useState("");
   const [depth, setDepth] = useState(2);
   const [limit, setLimit] = useState(60);
-  const [view, setView] = useState<"map" | "list" | "compare" | "triage">("map");
+  const [view, setView] = useState<"map" | "list" | "compare" | "triage">(initialView);
   const [zoom, setZoom] = useState(1);
   const [zoomMode, setZoomMode] = useState<"fit" | "manual">("manual");
-  const [impactSourceId, setImpactSourceId] = useState<string | null>(null);
+  const [impactSourceId, setImpactSourceId] = useState<string | null>(() => {
+    if (initialView !== "triage") return null;
+    const selected = model.byId.get(selectedId ?? "");
+    const candidate = selected?.lane === "source" ? selected.id
+      : selected?.sourceId ? `object:${selected.sourceId}` : selected?.objectId ? `object:${selected.objectId}` : null;
+    return candidate && model.byId.has(candidate) ? candidate : null;
+  });
   const [triageFilter, setTriageFilter] = useState<"all" | GeometryAtlasTriageCategory>("all");
   const [triageLimit, setTriageLimit] = useState(100);
   const [runningNodeId, setRunningNodeId] = useState<string | null>(null);
   const [triageNotice, setTriageNotice] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const cardRefs = useRef(new Map<string, HTMLButtonElement>());
+  const sectionRef = useRef<HTMLElement>(null);
   const mapScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    sectionRef.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const visible = useMemo(() => impactSourceId && model.byId.has(impactSourceId)
     ? geometryAtlasImpactView(model, impactSourceId, limit, query)
     : geometryAtlasNeighborhood(model, selectedId, depth, limit, query),
@@ -218,7 +229,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
     event.preventDefault();
   };
   return (
-    <section className={`geometry-atlas ${compact ? "geometry-atlas-compact" : ""}`} data-testid="geometry-construction-lineage-atlas"
+    <section ref={sectionRef} className={`geometry-atlas ${compact ? "geometry-atlas-compact" : ""}`} data-testid="geometry-construction-lineage-atlas"
       aria-label="Construction and Lineage Atlas" style={compact ? undefined : { height }}>
       {!compact && <div className="geometry-atlas-resize-handle" role="separator" aria-label="Resize Atlas"
         aria-orientation="horizontal" aria-valuenow={height} aria-valuemin={260}

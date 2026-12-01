@@ -3,6 +3,67 @@ import { readFileSync } from "node:fs";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState,
   type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
+test("Geometry capability catalog routes the Atlas, triage and an individual construction tool", async ({}, testInfo) => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1700, 1000));
+    await resetSurfaceAppState(ctx.page);
+    await ctx.page.getByTestId("workspace-nav-geometry").click();
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    const panel = ctx.page.getByTestId("scientific-capabilities-panel");
+    await expect(ctx.page.getByTestId("scientific-capabilities-module")).toHaveValue("geometry");
+    await expect(panel.getByRole("button", { name: "In Math3D" })).toHaveAttribute("aria-pressed", "true");
+    await panel.getByRole("button", { name: "Coverage" }).click();
+    const coverage = ctx.page.getByTestId("scientific-capability-coverage");
+    await expect(coverage).toBeVisible();
+    expect(Number((await ctx.page.getByTestId("coverage-selected-workspace").locator("strong").textContent()) ?? "0"))
+      .toBeGreaterThan(100);
+    await expect(ctx.page.getByTestId("coverage-kind-constructors")).toContainText("5");
+    await ctx.page.screenshot({ path: testInfo.outputPath("geometry-capabilities-coverage.png"), fullPage: true });
+    await panel.getByRole("button", { name: "Coverage" }).click();
+    await expect(panel.getByTestId("workspace-feature-geometry.lineage-atlas")).toBeVisible();
+    await panel.getByTestId("workspace-feature-geometry.lineage-atlas").click();
+    await expect(panel.getByTestId("workspace-role-geometry.lineage-atlas"))
+      .toContainText("Registry kind: visualization");
+    await ctx.page.screenshot({ path: testInfo.outputPath("geometry-capabilities-catalog.png"), fullPage: true });
+    await panel.getByRole("button", { name: "Open workspace" }).click();
+    const atlas = ctx.page.getByTestId("geometry-construction-lineage-atlas");
+    await expect(atlas).toBeVisible();
+    await expect.poll(() => atlas.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.top >= 0 && bounds.top < window.innerHeight - 120 && bounds.bottom <= window.innerHeight + 1;
+    })).toBe(true);
+    await expect(atlas.getByTestId("geometry-atlas-map")).toBeVisible();
+    await atlas.getByRole("button", { name: "Close" }).click();
+
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    await panel.getByRole("button", { name: "Analyze (" }).click();
+    await panel.getByTestId("workspace-feature-geometry.impact-triage").click();
+    await expect(panel.getByTestId("workspace-role-geometry.impact-triage"))
+      .toContainText("Registry kind: command");
+    await panel.getByRole("button", { name: "Open workspace" }).click();
+    await expect(atlas.getByTestId("geometry-atlas-triage")).toBeVisible();
+    await expect.poll(() => atlas.evaluate(element => element.getBoundingClientRect().bottom <= window.innerHeight + 1))
+      .toBe(true);
+    await ctx.page.screenshot({ path: testInfo.outputPath("geometry-capabilities-triage-route.png"), fullPage: true });
+    await atlas.getByRole("button", { name: "Close" }).click();
+
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    await panel.getByRole("button", { name: "Create (" }).click();
+    await panel.getByTestId("workspace-feature-geometry.construct.curve-bezier").click();
+    await panel.getByRole("button", { name: "Open workspace" }).click();
+    await expect(ctx.page.getByTestId("geometry-construct-tool-curve-bezier"))
+      .toHaveAttribute("aria-pressed", "true");
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    await panel.getByTestId("workspace-feature-geometry.reference.face-centroid").click();
+    await panel.getByRole("button", { name: "Open workspace" }).click();
+    await expect(ctx.page.getByTestId("geometry-construct-category-points")).toHaveAttribute("open", "");
+  } finally {
+    await closeSurfaceApp(ctx);
+  }
+});
+
 test("module capability discovery follows navigation and opens the verified Surface operation", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {

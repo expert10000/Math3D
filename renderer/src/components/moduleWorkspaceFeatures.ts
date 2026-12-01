@@ -1,15 +1,22 @@
 import { ALGEBRA_OPERATION_REGISTRY, GRAPH2D_TOOLS, type ScientificModule } from "@math3d/core";
 import { DEFAULT_CURVE_ANALYSIS_DEFINITIONS } from "../curveAnalysis/infrastructure";
 import { DEFAULT_GEOMETRY_ANALYSIS_DEFINITIONS } from "../geometry/analysisInfrastructure";
+import { GEOMETRY_CONSTRUCT_FAMILIES, GEOMETRY_EXISTING_REFERENCE_TOOL_IDS,
+  type GeometryConstructTool } from "../geometry/constructCatalog";
+import { GEOMETRY_DERIVED_PRODUCT_SPECS } from "../geometry/GeometryDerivedProductsPanel";
+import { GEOMETRY_MODIFY_COMMAND_CATALOG } from "../geometry/modifyOperations";
 import { DEFAULT_MESH_ANALYSIS_DEFINITIONS } from "../mesh/analysisRegistry";
 import { DEFAULT_SURFACE_ANALYSIS_DEFINITIONS } from "../surfaceAnalysis/infrastructure";
 import { VECTOR_FIELD_DERIVED_OPERATIONS } from "../vectorfield3d/VectorField3DDerivedOperationsPanel";
+import type { GeometryMode, GeometryProceduralPanelTab } from "../geometry/geometryModeConfig";
 
 export type ModuleWorkspaceFeature = Readonly<{
   id: string;
   title: string;
   detail: string;
   group: "Create" | "Edit" | "View" | "Analyze" | "Export" | "Study";
+  family?: string;
+  availability?: "supported" | "limited" | "registered-only";
 }>;
 
 const named = (id: string, title: string, detail: string,
@@ -27,6 +34,72 @@ const numberTheoryAlgebra = (id: string, category: string) =>
 const sourceChoices = (module: ScientificModule, choices: readonly string[], detail: string) =>
   choices.map(choice => named(`${module}.create.${choice.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}`,
     choice, detail, "Create"));
+
+const geometryFeature = (id: string, title: string, detail: string,
+  group: ModuleWorkspaceFeature["group"], family: string,
+  availability: ModuleWorkspaceFeature["availability"] = "supported"): ModuleWorkspaceFeature =>
+  ({ id: `geometry.${id}`, title, detail, group, family, availability });
+
+const geometryCoreFeatures: readonly ModuleWorkspaceFeature[] = [
+  geometryFeature("create", "Geometry construction", "Create procedural objects and constructions.", "Create", "Workspaces"),
+  geometryFeature("gallery.objects", "Object Gallery", "Search, filter, preview and add editable object presets.", "Create", "Workspaces"),
+  geometryFeature("gallery.scenes", "Scene Gallery", "Open canonical and replayable construction scenes.", "Create", "Workspaces"),
+  geometryFeature("demos", "Demo preview", "Inspect and replay prepared Geometry demonstrations.", "Study", "Workspaces"),
+  geometryFeature("scratch", "Scratch editor", "Author a construction and publish it to the scene.", "Create", "Workspaces"),
+  geometryFeature("workbook", "Workbook scene", "Author and inspect a construction workbook scene.", "Create", "Workspaces"),
+  geometryFeature("construction-lab", "Construction Lab", "Build, inspect, claim and script a dependency-based construction.", "Create", "Workspaces"),
+  geometryFeature("scene-script", "Scene Script", "Preview and apply scene scripts; serialize a scene back to editable source.", "Edit", "Workspaces"),
+  geometryFeature("edit", "Transform and constrain", "Edit constructed objects, transforms and constraints.", "Edit", "Workspaces"),
+  geometryFeature("view", "Geometry viewer", "Inspect objects, coordinate overlays and selection in the viewport.", "View", "Inspect and navigate"),
+  geometryFeature("scene-tree", "Scene tree", "Browse grouped or flat scene contents, visibility and object actions.", "View", "Inspect and navigate"),
+  geometryFeature("semantic-navigation", "Semantic selection and Navigate", "Filter semantic entities and follow parent, child, connected, source and derivative relationships.", "View", "Inspect and navigate"),
+  geometryFeature("picking", "Object, face, edge and vertex picking", "Choose a pick level and inspect stable selection identities and topology references.", "View", "Inspect and navigate"),
+  geometryFeature("dependencies", "Dependency overlay", "Show construction dependencies in the viewer.", "View", "Inspect and navigate"),
+  geometryFeature("lineage-atlas", "Construction & Lineage Atlas", "Map sources, operations, results, revisions and Mesh handoffs; fit, zoom and compare revisions.", "View", "Inspect and navigate"),
+  geometryFeature("impact-triage", "Impact Triage", "Filter stale, frozen and broken descendants; preview a safe regeneration order.", "Analyze", "Lineage and results"),
+  geometryFeature("metadata-lineage", "Metadata and lineage", "Inspect provenance, source revisions, dependencies and result lifecycle actions.", "Study", "Lineage and results"),
+  geometryFeature("derived-products", "Derived products", "Generate and manage versioned Geometry products with stale-state inspection.", "Create", "Lineage and results"),
+  geometryFeature("mesh-handoff", "Geometry ↔ Mesh handoff", "Promote a Geometry source to Mesh and navigate the saved relation and selection correspondence.", "Create", "Lineage and results"),
+  geometryFeature("history", "Operation and revision history", "Review scene edits, selected-object revisions and saved result history.", "Study", "Lineage and results"),
+  geometryFeature("claims", "Claims and scripts", "Use recorded construction claims and scripts as evidence.", "Study", "Lineage and results"),
+  geometryFeature("export", "Geometry scene export", "Export supported scene meshes as GLB.", "Export", "Output"),
+];
+
+const geometryConstructFeatures: readonly ModuleWorkspaceFeature[] = GEOMETRY_CONSTRUCT_FAMILIES.flatMap(family =>
+  family.tools.map(tool => geometryFeature(`construct.${tool.id}`, `${family.label}: ${tool.label}`,
+    `${tool.description}${tool.referenceCount ? ` Requires ${tool.referenceCount} source reference${tool.referenceCount === 1 ? "" : "s"}.` : ""}`,
+    "Create", `Construct · ${family.label}`)));
+
+const referenceCategoryLabels: Record<keyof typeof GEOMETRY_EXISTING_REFERENCE_TOOL_IDS, string> = {
+  points: "Points", lines: "Lines", planes: "Planes", circles: "Circles",
+  axes: "Axes", bounding: "Bounding",
+};
+const geometryReferenceFeatures: readonly ModuleWorkspaceFeature[] =
+  (Object.entries(GEOMETRY_EXISTING_REFERENCE_TOOL_IDS) as
+    [keyof typeof GEOMETRY_EXISTING_REFERENCE_TOOL_IDS, readonly string[]][]).flatMap(([category, ids]) =>
+    ids.map(id => geometryFeature(`reference.${id}`,
+      id.replaceAll("-", " ").replace(/\b\w/g, letter => letter.toUpperCase()),
+      `Existing ${referenceCategoryLabels[category]} construction command. Open the category and choose compatible references.`,
+      "Create", `Construct · Reference · ${referenceCategoryLabels[category]}`)));
+
+const modifyFamily: Record<(typeof GEOMETRY_MODIFY_COMMAND_CATALOG)[number]["group"], string> = {
+  transform: "Transform", curve: "Curve", surface: "Surface", body: "Body",
+  reference: "Reference", discrete: "Discrete topology",
+};
+const geometryModifyFeatures: readonly ModuleWorkspaceFeature[] = GEOMETRY_MODIFY_COMMAND_CATALOG.map(command =>
+  geometryFeature(`modify.${command.id}`, `${modifyFamily[command.group]}: ${command.label}`,
+    command.support === "exact-future" ? "Registered for this entity; exact execution is unavailable in this build."
+      : command.support === "registered" ? "Registered for this entity; no execution adapter is available in this build."
+        : `Selection-dependent ${command.backend.replaceAll("-", " ")} command${command.support === "sampled" ? "; uses a sampled compatibility path" : ""}.`,
+    "Edit", `Modify · ${modifyFamily[command.group]}`,
+    command.support === "exact-future" || command.support === "registered" ? "registered-only"
+      : command.support === "sampled" ? "limited" : "supported"));
+
+const geometryDerivedFeatures: readonly ModuleWorkspaceFeature[] = GEOMETRY_DERIVED_PRODUCT_SPECS.map(spec =>
+  geometryFeature(`derived.${spec.operation}`, `Derived product: ${spec.label}`,
+    spec.defaultStatus === "planned" ? "Shown in the derived-product panel; generation depends on a supported section source."
+      : "Generate from a selected source; inspect revision and stale status in Derived products.",
+    "Create", "Derived products", spec.defaultStatus === "planned" ? "limited" : "supported"));
 
 /** Existing workspace entries. A listed control may still need a suitable source or runtime. */
 export const MODULE_WORKSPACE_FEATURES: Readonly<Record<ScientificModule,
@@ -84,12 +157,13 @@ export const MODULE_WORKSPACE_FEATURES: Readonly<Record<ScientificModule,
     named("mesh.export", "Mesh export", "Export supported Mesh data as GLB, OBJ or PLY.", "Export"),
   ],
   geometry: [
-    named("geometry.create", "Geometry construction", "Create objects and constructions in the Build workspace.", "Create"),
-    named("geometry.edit", "Transform and constrain", "Edit constructed objects, transforms and constraints.", "Edit"),
-    named("geometry.view", "Inspect and scene workspaces", "Inspect objects and their relationships in the viewport and Scene tab.", "View"),
-    named("geometry.claims", "Claims and scripts", "Use the Claims and Script tabs for recorded construction evidence.", "Study"),
-    ...fromAnalysisRegistry("geometry", DEFAULT_GEOMETRY_ANALYSIS_DEFINITIONS),
-    named("geometry.export", "Geometry scene export", "Export visible scene meshes as GLB.", "Export"),
+    ...geometryCoreFeatures,
+    ...geometryConstructFeatures,
+    ...geometryReferenceFeatures,
+    ...geometryModifyFeatures,
+    ...geometryDerivedFeatures,
+    ...fromAnalysisRegistry("geometry", DEFAULT_GEOMETRY_ANALYSIS_DEFINITIONS)
+      .map(feature => ({ ...feature, family: "Analysis and evidence", availability: "supported" as const })),
   ],
   volume: [
     named("volume.create", "Volume sources", "Create or open sampled scalar Volume data in a Project.", "Create"),
@@ -162,4 +236,52 @@ export const MODULE_WORKSPACE_ENTRY: Readonly<Record<ScientificModule, string>> 
   cas: "CAS / Algebra → Operations", "number-theory": "Number Theory → Operations",
   complex: "Complex Analysis → Function Explorer", field: "Graphs → Field Explorer",
   quantum: "File → Verified quantum examples / Project Studies",
+};
+
+export type GeometryWorkspaceDestination = Readonly<{
+  mode: GeometryMode;
+  panel?: GeometryProceduralPanelTab;
+  atlasView?: "map" | "triage";
+  constructToolId?: string;
+  referenceTarget?: NonNullable<GeometryConstructTool["legacyTarget"]>;
+  inspector?: "provenance";
+  workspaceTab?: "build" | "claims";
+  showDependencies?: boolean;
+}>;
+
+/** Routes discovery entries to existing workspaces. Context-dependent tools still check the live selection. */
+export const geometryWorkspaceDestinationForFeature = (featureId: string): GeometryWorkspaceDestination => {
+  if (featureId === "geometry.scratch") return { mode: "scratch" };
+  if (featureId === "geometry.workbook") return { mode: "workbook" };
+  if (featureId === "geometry.demos") return { mode: "demo" };
+  if (featureId === "geometry.construction-lab") return { mode: "scratch", workspaceTab: "build" };
+  if (featureId === "geometry.claims") return { mode: "scratch", workspaceTab: "claims" };
+  if (featureId === "geometry.lineage-atlas" || featureId === "geometry.impact-triage")
+    return { mode: "procedural", panel: "scene", atlasView: featureId === "geometry.impact-triage" ? "triage" : "map" };
+  if (featureId.startsWith("geometry.construct."))
+    return { mode: "procedural", panel: "construct", constructToolId: featureId.slice("geometry.construct.".length) };
+  if (featureId.startsWith("geometry.reference.")) {
+    const id = featureId.slice("geometry.reference.".length);
+    const category = (Object.entries(GEOMETRY_EXISTING_REFERENCE_TOOL_IDS) as
+      [NonNullable<GeometryConstructTool["legacyTarget"]>, readonly string[]][])
+      .find(([, ids]) => ids.includes(id))?.[0];
+    if (category) return { mode: "procedural", panel: "construct", referenceTarget: category };
+  }
+  if (featureId.startsWith("geometry.modify.") || featureId === "geometry.edit")
+    return { mode: "procedural", panel: "transform" };
+  if (featureId.startsWith("geometry.derived.") || featureId === "geometry.derived-products" ||
+    featureId === "geometry.mesh-handoff") return { mode: "procedural", panel: "object" };
+  if (DEFAULT_GEOMETRY_ANALYSIS_DEFINITIONS.some(definition => featureId === `geometry.${definition.kind}`))
+    return { mode: "procedural", panel: "analysis" };
+  if (featureId === "geometry.metadata-lineage")
+    return { mode: "procedural", panel: "object", inspector: "provenance" };
+  if (featureId === "geometry.dependencies")
+    return { mode: "procedural", panel: "scene", showDependencies: true };
+  const panels: Record<string, GeometryProceduralPanelTab> = {
+    "geometry.create": "create", "geometry.gallery.objects": "create", "geometry.gallery.scenes": "scene",
+    "geometry.scene-script": "script",
+    "geometry.view": "view", "geometry.scene-tree": "scene", "geometry.semantic-navigation": "scene",
+    "geometry.picking": "scene", "geometry.history": "history", "geometry.export": "object",
+  };
+  return { mode: "procedural", panel: panels[featureId] ?? "scene" };
 };

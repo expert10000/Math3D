@@ -161,6 +161,7 @@ import { extractMeshFaceRegion, meshEdgeLoopVertices, meshFaceVertices, meshVert
 import { SharedInspectorShell, type SharedInspectorCategory } from "./components/SharedInspectorShell";
 import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNavigatorPanel";
 import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
+import { geometryWorkspaceDestinationForFeature } from "./components/moduleWorkspaceFeatures";
 import { buildGeometryConstructionLineageAtlas, type GeometryAtlasNode } from "./geometry/constructionLineageAtlas";
 import { GeometryConstructCatalogPanel } from "./components/GeometryConstructCatalogPanel";
 import { GeometryModifyPanel } from "./components/GeometryModifyPanel";
@@ -12966,6 +12967,8 @@ const App: React.FC = () => {
   const [geometryDependencyOverlayUpdateCount, setGeometryDependencyOverlayUpdateCount] = useState(0);
   const [geometryFocusedDependencyNodeId, setGeometryFocusedDependencyNodeId] = useState<string | null>(null);
   const [geometryAtlasOpen, setGeometryAtlasOpen] = useState(false);
+  const [geometryAtlasLaunchView, setGeometryAtlasLaunchView] = useState<"map" | "triage">("map");
+  const [geometryAtlasLaunchSerial, setGeometryAtlasLaunchSerial] = useState(0);
   const [geometryAtlasSelectedNodeId, setGeometryAtlasSelectedNodeId] = useState<string | null>(null);
   const [geometryAtlasHeight, setGeometryAtlasHeight] = useState(420);
   const [geometryRelationTargetDerivedId, setGeometryRelationTargetDerivedId] = useState<string | null>(null);
@@ -12996,6 +12999,8 @@ const App: React.FC = () => {
   const [geometryConstructCreateFamily, setGeometryConstructCreateFamily] =
     useState<GeometryConstructCreateFamily>(() => readGeometryConstructPanelPreferences().activeCreateFamily);
   const [geometryConstructToolSearch, setGeometryConstructToolSearch] = useState("");
+  const [geometryConstructCatalogRequest, setGeometryConstructCatalogRequest] =
+    useState<{ id: string; serial: number } | null>(null);
   const [geometryConstructCategoryOpen, setGeometryConstructCategoryOpen] = useState<Record<GeometryConstructCategory, boolean>>(
     () => readGeometryConstructPanelPreferences().openCategories
   );
@@ -73349,6 +73354,8 @@ case "mobius":
     geometryDerivedConstructions,
   ]);
   const openGeometryAtlas = (nodeId?: string | null) => {
+    setGeometryAtlasLaunchView("map");
+    setGeometryAtlasLaunchSerial(serial => serial + 1);
     setGeometryAtlasSelectedNodeId(nodeId ?? geometryInspectorSelectedDependencyNodeId);
     setGeometryAtlasOpen(true);
     setShowGeometryDependencyOverlay(false);
@@ -82997,7 +83004,7 @@ case "mobius":
                 onClose={() => { focusViewerForJourneyDesigner(false);
                   setScientificCapabilitiesOpen(false); setScientificWorkflowOpenRequest(null); }}
                 onDesignerOpenChange={focusViewerForJourneyDesigner}
-                onOpenWorkspace={(module, group) => {
+                onOpenWorkspace={(module, group, featureId) => {
                   if (module === "quantum") {
                     setShowQuantumSceneExamples(true);
                     setScientificCapabilitiesOpen(false);
@@ -83012,6 +83019,37 @@ case "mobius":
                   setCasWorkspaceOpen(false);
                   setNumberTheoryWorkspaceOpen(false);
                   sectionNavEntries.find(entry => entry.id === navigationId)?.onSelect();
+                  if (module === "geometry" && featureId) {
+                    const destination = geometryWorkspaceDestinationForFeature(featureId);
+                    if (destination.mode === "workbook") {
+                      openGeometryWorkbookMode(geometryScratchSceneSeed);
+                      setGeometryWorkbookUiMode("full");
+                    } else setGeometryMode(destination.mode);
+                    if (destination.workspaceTab) setGeometryWorkspaceTab(destination.workspaceTab);
+                    if (destination.panel) setGeometryProceduralPanelTab(destination.panel);
+                    if (destination.constructToolId) {
+                      setGeometryConstructPanelTab("create");
+                      setGeometryConstructCatalogRequest(current => ({ id: destination.constructToolId!,
+                        serial: (current?.serial ?? 0) + 1 }));
+                    }
+                    if (destination.referenceTarget) {
+                      setGeometryConstructPanelTab("create");
+                      setGeometryConstructToolSearch("");
+                      handleOpenGeometryLegacyConstructCategory(destination.referenceTarget);
+                    }
+                    if (destination.atlasView) {
+                      setGeometryAtlasLaunchView(destination.atlasView);
+                      setGeometryAtlasLaunchSerial(serial => serial + 1);
+                      setGeometryAtlasSelectedNodeId(geometrySelectedObjectId
+                        ? `object:${geometrySelectedObjectId}` : null);
+                      setGeometryAtlasOpen(true);
+                      setShowGeometryDependencyOverlay(false);
+                    }
+                    if (destination.inspector === "provenance") setGeometryRightPanelTab("provenance");
+                    if (destination.showDependencies) setShowGeometryDependencyOverlay(true);
+                    setScientificCapabilitiesOpen(false);
+                    return;
+                  }
                   if ((group === "All" || group === "Analyze") &&
                     (module === "surface" || module === "mesh" || module === "volume")) {
                     setSurfacesPanelState("work");
@@ -97093,6 +97131,7 @@ case "mobius":
                         {geometryConstructPanelTab === "create" && (
                           <>
                         <GeometryConstructCatalogPanel
+                          toolRequest={geometryConstructCatalogRequest}
                           references={geometryConstructCatalogReferences}
                           selectedReferenceIds={geometrySelectedObjectId ? [geometrySelectedObjectId] : []}
                           onPreviewRecipeChange={setGeometryConstructDraftRecipe}
@@ -109020,6 +109059,8 @@ case "mobius":
                   </div>
                 {geometryMode === "procedural" && geometryAtlasOpen && (
                   <GeometryConstructionLineageAtlas
+                    key={`${geometryAtlasLaunchView}:${geometryAtlasLaunchSerial}`}
+                    initialView={geometryAtlasLaunchView}
                     model={geometryAtlasModel}
                     selectedId={geometryAtlasSelectedNodeId ?? geometryInspectorSelectedDependencyNodeId}
                     compact={isGeometryStackedLayout}
