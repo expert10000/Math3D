@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createScientificCapabilityCoverage, createScientificCapabilityInventory,
-  MATH3D_PLATFORM_DISCOVERY,
+  GRAPH2D_PUBLICATION_FORMATS, MATH3D_PLATFORM_DISCOVERY,
   SCIENTIFIC_INVENTORY_EVIDENCE, SCIENTIFIC_MODULES, scientificOperationMaturity,
   scientificWorkflowNode, runScientificWorkflow,
   type ScientificInventoryEvidence, type ScientificOperationDescriptor,
@@ -20,6 +20,19 @@ describe("scientific capability inventory", () => {
   it("publishes the shipped Graph authoring, inspection, probe, analysis, and export controls", () => {
     const graph = MODULE_WORKSPACE_FEATURES.graph2d;
     expect(new Set(graph.map(feature => feature.id)).size).toBe(graph.length);
+    const roles = (["constructors", "commands", "visualizations", "exporters"] as const)
+      .flatMap(kind => MATH3D_PLATFORM_DISCOVERY.registeredFunctions("graph2d", kind));
+    expect(roles).toHaveLength(graph.length);
+    expect(roles.map(role => role.workspaceFeatureId).sort()).toEqual(graph.map(feature => feature.id).sort());
+    expect(roles.find(role => role.workspaceFeatureId === "graph2d.view.parameter-inspection")?.kind)
+      .toBe("visualizations");
+    expect(roles.find(role => role.workspaceFeatureId === "graph2d.study.probes")?.kind)
+      .toBe("commands");
+    expect(MATH3D_PLATFORM_DISCOVERY.registeredFunctions("graph2d", "constructors")
+      .find(role => role.workspaceFeatureId === "graph2d.create.explicit")?.inputType)
+      .toBe("Graph2DFunctionDraft");
+    const exporter = MATH3D_PLATFORM_DISCOVERY.registeredFunctions("graph2d", "exporters")[0];
+    expect(exporter?.formatIds).toEqual(GRAPH2D_PUBLICATION_FORMATS);
     for (const id of ["graph2d.create.explicit", "graph2d.create.parametric", "graph2d.create.polar",
       "graph2d.view.crosshair", "graph2d.view.spatial-inspection", "graph2d.view.parameter-inspection",
       "graph2d.view.accessible-inspection", "graph2d.study.probes", "graph2d.tool.roots",

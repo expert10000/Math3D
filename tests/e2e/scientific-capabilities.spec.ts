@@ -143,6 +143,32 @@ test("module capability discovery follows navigation and opens the verified Surf
   }
 });
 
+test("Graph controls are registered and linked to their workspace entries", async ({}, info) => {
+  const ctx = await launchSurfaceApp();
+  try {
+    await resetSurfaceAppState(ctx.page);
+    await ctx.page.setViewportSize({ width: 1440, height: 900 });
+    await ctx.page.getByTestId("workspace-nav-graphs").click();
+    await ctx.page.getByTestId("scientific-capabilities-toggle").click();
+    const panel = ctx.page.getByTestId("scientific-capabilities-panel");
+    await expect(ctx.page.getByTestId("scientific-capabilities-module")).toHaveValue("graph2d");
+    await expect(panel.getByRole("heading", { name: /Registered workspace functions/ })).toBeVisible();
+    const search = panel.getByRole("textbox", { name: "Search capabilities" });
+    await search.fill("parameter-inspection");
+    await panel.getByTestId("registered-function-graph2d.visualization.view.parameter-inspection").click();
+    await expect(panel.getByTestId("workspace-feature-graph2d.view.parameter-inspection")).toBeVisible();
+    await expect(panel.getByTestId("workspace-role-graph2d.visualization.view.parameter-inspection"))
+      .toContainText("Registry kind: visualization");
+    await panel.getByRole("button", { name: "Operations", exact: true }).click();
+    await expect(panel).toContainText("No available scientific operation matches the search.");
+    await expect(panel.getByTestId("registered-function-graph2d.visualization.view.parameter-inspection"))
+      .toBeVisible();
+    await ctx.page.screenshot({ path: info.outputPath("graph-registered-functions.png") });
+    await search.fill("");
+    await expect(panel.getByTestId("registered-function-graph2d.command.study.probes")).toBeVisible();
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Quantum capability discovery opens the verified examples entry", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {

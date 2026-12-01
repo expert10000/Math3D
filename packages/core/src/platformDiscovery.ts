@@ -1,6 +1,7 @@
 import { SCIENTIFIC_CAPABILITY_REGISTRY, type ScientificEnvironment, type ScientificModule,
   scientificModuleForWorkerOperation, type ScientificOperation } from "./scientificCapabilityRegistry";
 import { MATH3D_WORKER_OPERATION_REGISTRY } from "./workerOperationRegistry";
+import { GRAPH2D_PLATFORM_FUNCTIONS } from "./graph2dPlatformFunctions";
 import { MODULE_SCIENTIFIC_OPERATIONS, moduleScientificOperationParameterSchema } from "./moduleScientificOperations";
 import { REVIEWED_SCIENTIFIC_REFERENCE_NOTES } from "./scientificReferenceNotes";
 
@@ -481,6 +482,7 @@ const canonicalWorkerDescriptors: ScientificOperationDescriptor[] = MATH3D_WORKE
 
 export const MATH3D_PLATFORM_DISCOVERY = createPlatformDiscovery([
   surfaceCurvatureDescriptor, parametricCurvatureDescriptor, analyticCurvatureDescriptor, meshNormalsDescriptor,
+  ...GRAPH2D_PLATFORM_FUNCTIONS,
     ...MODULE_SCIENTIFIC_OPERATIONS.map(spec => {
       const operation = SCIENTIFIC_CAPABILITY_REGISTRY.getOperation(spec.id)!;
       const domains: Record<ScientificModule, string> = {

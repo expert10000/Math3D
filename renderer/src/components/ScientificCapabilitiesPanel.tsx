@@ -42,8 +42,11 @@ export function scientificCapabilityGroups(module: ScientificModule, environment
   const available = operations.filter(operation =>
     resolveScientificOperationAvailability(operation.id, { environment, implementations }).available);
   const availableIds = new Set(available.flatMap(operation => operation.capabilityIds));
+  const registeredFunctions = (["constructors", "commands", "visualizations", "exporters"] as const)
+    .flatMap(kind => MATH3D_PLATFORM_DISCOVERY.registeredFunctions(module, kind));
   return {
     workspaceFeatures: MODULE_WORKSPACE_FEATURES[module],
+    registeredFunctions,
     available,
     unavailableOperations: operations.filter(operation => !available.some(item => item.id === operation.id)),
     registered: capabilities.filter(capability => capability.status === "operation-registered" &&
@@ -129,6 +132,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
   const visibleAvailable = groups.available.filter(matches);
   const visibleUnavailable = groups.unavailableOperations.filter(matches);
   const visibleRegistered = groups.registered.filter(matches);
+  const visibleFunctions = groups.registeredFunctions.filter(matches);
   const visiblePlanned = groups.planned.filter(matches);
   const visibleCapabilities = inventory.capabilities.filter(matches);
   const matchingWorkspace = groups.workspaceFeatures.filter(matches);
@@ -253,17 +257,28 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
           {visibleCapabilities.length === 0 && <p>No capability matches the search.</p>}
         </div> : section === "operations" ? <div className={`scientific-capabilities-list mode-${viewMode}`}>
           <h3>Available here ({visibleAvailable.length})</h3>
-          {visibleAvailable.length === 0 && <p>No verified operation in this app for {MODULE_LABELS[module]}.</p>}
+          {visibleAvailable.length === 0 && <p>{textQuery ? "No available scientific operation matches the search." :
+            `No verified operation in this app for ${MODULE_LABELS[module]}.`}</p>}
           {visibleAvailable.map(operation => operationRow(operation, true))}
           {visibleUnavailable.length > 0 && <><h3>Registered operations, unavailable here ({visibleUnavailable.length})</h3>
             {visibleUnavailable.map(operation => operationRow(operation, false))}</>}
           {visibleRegistered.length > 0 && <><h3>Registered, not available here ({visibleRegistered.length})</h3>
             {visibleRegistered.map(capability => <CapabilityRow key={capability.id}
               capability={capability} mode={viewMode} />)}</>}
+          {visibleFunctions.length > 0 && <><h3>Registered workspace functions ({visibleFunctions.length})</h3>
+            {visibleFunctions.map(role => <button type="button" key={role.id}
+              data-testid={`registered-function-${role.id}`}
+              className="scientific-capability-row scientific-capability-row-select"
+              onClick={() => { setSection("workspace"); setFeatureGroup("All");
+                setSelectedFeatureId(role.workspaceFeatureId);
+                setInspectorFocused(true); }}>
+              <strong>{role.title}</strong><small>{role.kind.replace(/s$/, "")} · workspace control</small>
+              {viewMode !== "compact" && <small>{role.id}</small>}
+            </button>)}</>}
           {visiblePlanned.length > 0 && <><h3>Planned ({visiblePlanned.length})</h3>
             {visiblePlanned.map(capability => <CapabilityRow key={capability.id}
               capability={capability} mode={viewMode} />)}</>}
-          {visibleAvailable.length + visibleUnavailable.length + visibleRegistered.length +
+          {visibleAvailable.length + visibleUnavailable.length + visibleRegistered.length + visibleFunctions.length +
             visiblePlanned.length === 0 && <p>No operation matches the search.</p>}
         </div> : <div className={`scientific-capabilities-list mode-${viewMode}`}>
           <h3>In Math3D ({visibleWorkspace.length})</h3>

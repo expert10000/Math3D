@@ -1,0 +1,77 @@
+import { GRAPH2D_TOOLS } from "./graph2dTools";
+import type { CommandDescriptor, ConstructorDescriptor, ExporterDescriptor,
+  PlatformFunctionalDescriptor, VisualizationDescriptor } from "./platformDiscovery";
+
+const graphSources = [
+  ["explicit", "Explicit function", "Graph2DFunctionDraft"],
+  ["parametric", "Parametric curve", "Graph2DParametricDraft"],
+  ["polar", "Polar curve", "Graph2DPolarDraft"],
+  ["implicit", "Implicit contour", "Graph2DImplicitDraft"],
+  ["inequality", "Inequality region", "Graph2DInequalityDraft"],
+  ["point-series", "Point series", "Graph2DPointSeriesDraft"],
+  ["piecewise", "Piecewise function", "Graph2DPiecewiseDraft"],
+  ["slope-field", "Slope field", "Graph2DSlopeFieldDraft"],
+  ["trajectory", "Trajectory", "Graph2DTrajectoryDraft"],
+  ["phase-portrait", "Phase portrait", "Graph2DPhasePortraitDraft"],
+  ["time-ode", "Time ODE", "Graph2DTimeOdeDraft"],
+] as const;
+
+const graphViews = [
+  ["view", "Graph viewport and gallery", "Graph2DDocument"],
+  ["view.crosshair", "Shared Cartesian curve readout", "Graph2DSampledSeries"],
+  ["view.spatial-inspection", "Direct plotted geometry inspection", "Graph2DSampledSeries"],
+  ["view.parameter-inspection", "Parametric and polar parameters", "Graph2DSampledSeries"],
+  ["view.axes", "Graph axes, grids and scales", "Graph2DDocument"],
+] as const;
+
+const graphCommands = [
+  ["edit", "Edit Graph objects", "open-graph-source-editor"],
+  ["view.layers", "Graph layers and series visibility", "configure-plot-layers"],
+  ["view.fit", "Fit and navigate the Graph viewport", "fit-pan-zoom-viewport"],
+  ["view.accessible-inspection", "Keyboard and touch inspection", "inspect-with-keyboard-or-touch"],
+  ["study.probes", "Saved Graph probes and comparison", "pin-and-compare-source-evaluated-probes"],
+  ["edit.parameters", "Shared parameters and playback", "edit-graph-parameters"],
+  ["area", "Area on an interval", "open-explicit-interval-area"],
+  ["arc-length", "Arc length", "open-explicit-arc-length"],
+  ["polar-area", "Polar swept area", "open-polar-area"],
+  ["polar-arc-length", "Polar arc length", "open-polar-arc-length"],
+  ["phase", "Phase equilibria", "open-phase-equilibria"],
+  ["vector-field", "Vector field diagnostics", "open-vector-field-diagnostics"],
+] as const;
+
+const constructors: ConstructorDescriptor[] = graphSources.map(([id, title, inputType]) => ({
+  kind: "constructors", id: `graph2d.constructor.${id}`, version: "1.0.0", title: `Create ${title}`,
+  description: `Author a ${title.toLowerCase()} source in the Graphs workspace.`, status: "registered",
+  module: "graph2d", inputType, outputObjectType: "Graph2DDocument",
+  workspaceFeatureId: `graph2d.create.${id}`, references: {},
+}));
+
+const visualizations: VisualizationDescriptor[] = graphViews.map(([id, title, subjectType]) => ({
+  kind: "visualizations", id: `graph2d.visualization.${id}`, version: "1.0.0", title,
+  description: `Display ${title.toLowerCase()} in the Graphs workspace.`, status: "registered",
+  module: "graph2d", subjectTypes: [subjectType], workspaceFeatureId: `graph2d.${id}`,
+  references: {},
+}));
+
+const commands: CommandDescriptor[] = [...graphCommands,
+  ...GRAPH2D_TOOLS.slice(3).map(tool => [`tool.${tool.id}`, tool.label, `open-${tool.id}-tool`] as const)]
+  .map(([id, title, effect]) => ({
+    kind: "commands", id: `graph2d.command.${id}`, version: "1.0.0", title,
+    description: `Route the ${title.toLowerCase()} control in the Graphs workspace; a compatible source is required.`,
+    status: "registered", module: "graph2d", contextType: "Graph2DDocument", effect,
+    workspaceFeatureId: `graph2d.${id}`, references: {},
+  }));
+
+const exporter: ExporterDescriptor = {
+  kind: "exporters", id: "graph2d.export", version: "1.0.0",
+  title: "Graph publication and data export",
+  description: "Export a checked Graph publication as SVG, PNG, CSV or HTML.",
+  status: "registered", module: "graph2d", artifactTypes: ["Graph2DPublication"],
+  formatIds: ["svg", "png", "csv", "html"], workspaceFeatureId: "graph2d.export",
+  references: {},
+};
+
+/** Graph workspace roles are discoverable; they do not imply a headless scientific operation. */
+export const GRAPH2D_PLATFORM_FUNCTIONS: readonly PlatformFunctionalDescriptor[] = [
+  ...constructors, ...visualizations, ...commands, exporter,
+];

@@ -45,6 +45,9 @@ describe("module scientific capabilities", () => {
     }
     expect(scientificCapabilityGroups("graph2d", "browser", []).workspaceFeatures)
       .toEqual(expect.arrayContaining([expect.objectContaining({ title: "Roots" })]));
+    expect(scientificCapabilityGroups("graph2d", "browser", []).registeredFunctions)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ id: "graph2d.visualization.view.parameter-inspection" }),
+        expect.objectContaining({ id: "graph2d.command.study.probes" })]));
     expect(scientificCapabilityGroups("number-theory", "browser", []).workspaceFeatures.length)
       .toBeGreaterThan(5);
   });
@@ -116,5 +119,15 @@ describe("module scientific capabilities", () => {
     for (const feature of features.filter(item => item.family === "Workspaces" ||
       item.family === "Inspect and navigate" || item.family === "Lineage and results" ||
       item.family === "Output")) expect(roleIds).toContain(feature.id);
+  });
+
+  it("shows registered Graph workspace functions separately from executable operations", () => {
+    const html = renderToStaticMarkup(<ScientificCapabilitiesPanel initialModule="graph2d"
+      environment="browser" implementations={[]}
+      onOpenOperation={() => {}} onOpenWorkspace={() => {}} onClose={() => {}} />);
+    expect(html).toContain("Registered workspace functions");
+    expect(html).toContain('data-testid="registered-function-graph2d.visualization.view.parameter-inspection"');
+    expect(html).toContain('data-testid="registered-function-graph2d.command.study.probes"');
+    expect(html).toContain("No verified operation in this app for Graph 2D");
   });
 });
