@@ -158,7 +158,7 @@ import { useGraph2DPhaseAnalysis } from "./useGraph2DPhaseAnalysis";
 import { useGraph2DVectorFieldAnalysis } from "./useGraph2DVectorFieldAnalysis";
 import { GraphGalleryDialog } from "./GraphGalleryDialog";
 import { loadGraph2DPresetCatalog } from "./loadGraph2DPresetCatalog";
-import { graph2DUnifiedHoverValues } from "./graph2dUnifiedHover";
+import { graph2DNearbyPhaseOrbits, graph2DPhaseHoverPaths, graph2DUnifiedHoverValues } from "./graph2dUnifiedHover";
 import { Graph2DExportDialog } from "./Graph2DExportDialog";
 import { Graph2DParametersPanel } from "./Graph2DParametersPanel";
 import { Graph2DScalePanel } from "./Graph2DScalePanel";
@@ -1832,6 +1832,10 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   const hoverX = hoverPoint ? graph2DScreenToWorld(viewport, size, hoverPoint).x : null;
   const hoverValues = hoverX !== null && sampling.ready && !sampling.retained && !parameterPreviewActive ?
     graph2DUnifiedHoverValues(document, series, hoverX) : [];
+  const phaseHoverPaths = useMemo(() => sampling.ready && !sampling.retained && !parameterPreviewActive ?
+    graph2DPhaseHoverPaths(document, series, viewport, size) : [],
+  [document, series, viewport, size, sampling.ready, sampling.retained, parameterPreviewActive]);
+  const phaseHoverValues = hoverPoint ? graph2DNearbyPhaseOrbits(phaseHoverPaths, hoverPoint) : [];
   const pick = (x: number, y: number, previous?: Graph2DSelection) => sampling.ready && !parameterPreviewActive ? pickGraph2DProbe({ document, series,
     viewport, size, screen: { x, y }, previous }).selection : document.selection;
   const localPoint = (event: { clientX: number; clientY: number }) => {
@@ -5037,15 +5041,30 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
           <div className="graph2d-hover-crosshair" aria-hidden="true" style={{
             "--crosshair-x": `${hoverPoint.x}px`, "--crosshair-y": `${hoverPoint.y}px`,
           } as CSSProperties}><span /><span /></div>}
-        {hoverX !== null && hoverValues.length > 0 && !dragRef.current && status === "ready" &&
+        {phaseHoverValues[0] && !dragRef.current && status === "ready" &&
+          <span className="graph2d-phase-hover-marker" data-testid="graph2d-phase-hover-marker" aria-hidden="true"
+            style={{ left: phaseHoverValues[0].screenX, top: phaseHoverValues[0].screenY,
+              borderColor: phaseHoverValues[0].color }} />}
+        {hoverX !== null && (hoverValues.length > 0 || phaseHoverPaths.length > 0) && !dragRef.current && status === "ready" &&
           <aside className="graph2d-hover-values" aria-label="Values at cursor" data-testid="graph2d-hover-values">
             <strong>x ≈ {hoverX.toPrecision(5)}</strong>
-            <ul>{hoverValues.slice(0, 8).map(value => <li key={value.objectId}>
+            {hoverValues.length > 0 && <ul>{hoverValues.slice(0, 8).map(value => <li key={value.objectId}>
               <span className="graph2d-hover-swatch" style={{ backgroundColor: value.color }} aria-hidden="true" />
               <span>{value.label}</span><b>≈ {value.y.toPrecision(5)}</b>{!value.complete && <small>incomplete</small>}
-            </li>)}</ul>
+            </li>)}</ul>}
             {hoverValues.length > 8 && <small>First 8 of {hoverValues.length} visible x-valued curves</small>}
-            <small>Approximate interpolation of plotted samples; gaps omitted.</small>
+            {hoverValues.length > 0 && <small>Approximate interpolation of plotted samples; gaps omitted.</small>}
+            {phaseHoverPaths.length > 0 && <div className="graph2d-phase-hover" data-testid="graph2d-phase-hover">
+              {phaseHoverValues.length > 0 ? <>
+                <strong>Nearest plotted orbit</strong>
+                {phaseHoverValues.slice(0, 3).map(value => <div className="graph2d-phase-hover-row" key={value.objectId}>
+                  <span className="graph2d-hover-swatch" style={{ backgroundColor: value.color }} aria-hidden="true" />
+                  <span>{value.label}</span><b>≈ ({value.x.toPrecision(5)}, {value.y.toPrecision(5)})</b>
+                  {!value.complete && <small>incomplete</small>}
+                </div>)}
+                <small>Nearest position on a sampled orbit, within 14 px of the pointer.</small>
+              </> : <small>Move near a phase orbit to inspect its plotted position.</small>}
+            </div>}
           </aside>}
         {sampling.error && <div role="alert" className="graph2d-viewer-message"><p>{sampling.error}</p>
           <button type="button" onClick={sampling.retry}>Retry sampling</button></div>}
