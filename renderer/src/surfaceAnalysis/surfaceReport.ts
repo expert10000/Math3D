@@ -3,8 +3,9 @@ import type { CanonicalSurfaceDefinition, SurfaceAnalysisPayload, SurfaceChartPa
 import { getSurfaceAnalysisResult, type SurfaceAnalysisResult, type SurfaceAnalysisResultStore } from "./infrastructure";
 import { presentSurfaceAnalysisResult } from "./surfaceResultPresentation";
 import { qualifySurfaceLayerResult } from "./surfaceLayerQualification";
+import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
 
-export type SurfaceReportSectionKind = "curvature-field" | "differential-geometry" | "surface-probe" | "surface-curves" | "surface-features" | "chart-diagnostics";
+export type SurfaceReportSectionKind = "curvature-field" | "differential-geometry" | "surface-probe" | "surface-curves" | "surface-features" | "chart-diagnostics" | "derived-surface-mesh";
 export type SurfaceReportSection = Readonly<{
   kind: SurfaceReportSectionKind;
   status: "current" | "historical" | "unavailable";
@@ -25,13 +26,14 @@ export type SurfaceReportModel = Readonly<{
   chart: SurfaceChartPayload | null;
   curveLayers: readonly SurfaceCurveResultLayer[];
   featureLayers: readonly SurfaceFeatureResultLayer[];
+  derivedMeshes: readonly DerivedSurfaceMeshRecord[];
   validCount: number;
   uncertainCount: number;
   directionCount: number;
 }>;
 
 const KINDS: readonly SurfaceReportSectionKind[] = [
-  "curvature-field", "differential-geometry", "surface-probe", "surface-curves", "surface-features", "chart-diagnostics",
+  "curvature-field", "differential-geometry", "surface-probe", "surface-curves", "surface-features", "chart-diagnostics", "derived-surface-mesh",
 ];
 
 const matchingResult = (store: SurfaceAnalysisResultStore, definition: CanonicalSurfaceDefinition, kind: SurfaceResultKind): SurfaceAnalysisResult<SurfaceAnalysisPayload> | null => {
@@ -43,7 +45,8 @@ const matchingResult = (store: SurfaceAnalysisResultStore, definition: Canonical
   return previous as SurfaceAnalysisResult<SurfaceAnalysisPayload> | undefined ?? null;
 };
 
-export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store: SurfaceAnalysisResultStore): SurfaceReportModel {
+export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store: SurfaceAnalysisResultStore,
+  derivedMeshes: readonly DerivedSurfaceMeshRecord[] = []): SurfaceReportModel {
   const sourceAssessment = presentSurfaceAnalysisResult(definition, matchingResult(store, definition, "surface-definition"), store);
   const payloads = new Map<SurfaceReportSectionKind, SurfaceAnalysisPayload>();
   const sections = KINDS.map((kind): SurfaceReportSection => {
@@ -72,10 +75,40 @@ export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store
     chart: chart?.kind === "chart" ? chart : null,
     curveLayers: curves?.kind === "curve-layers" ? curves.layers : [],
     featureLayers: features?.kind === "feature-layers" ? features.layers : [],
+    derivedMeshes: derivedMeshes.filter((record) => record.identity.source.surfaceId === definition.identity.surfaceId),
     validCount: field?.validDomainCount ?? 0,
     uncertainCount: field ? field.uncertaintyMask.reduce((total, flag) => total + Number(flag !== 0), 0) : 0,
     directionCount: field ? field.directionValidityMask.reduce((total, flag) => total + Number(flag !== 0), 0) : 0,
   };
+}
+
+/** Local principal axes are meaningful only with a valid, non-umbilic direction mask. */
+export function surfaceReportPrincipalDirections(report: SurfaceReportModel): Readonly<{
+  d1: readonly [number, number, number]; d2: readonly [number, number, number]; method: string;
+}> | null {
+  const differential = report.differential;
+  if (differential?.sampleCount === 1 && differential.validityMask[0] && !differential.umbilicMask[0]) {
+    const d1 = triplet(differential.principalDirections, 0);
+    const d2 = triplet(differential.principalDirections, 3);
+    if (d1 && d2) return { d1, d2, method: report.sections.find((section) => section.kind === "differential-geometry")?.method ?? "local differential" };
+  }
+  const probe = report.probe;
+  if (probe?.valid && probe.classification !== "umbilic" && probe.principalDirections &&
+      probe.principalDirections.flat().every(Number.isFinite)) {
+    return { d1: probe.principalDirections[0], d2: probe.principalDirections[1],
+      method: report.sections.find((section) => section.kind === "surface-probe")?.method ?? "local probe" };
+  }
+  const index = probe?.mapping.sampleIndex;
+  const field = report.curvature;
+  if (probe && index != null && field && index >= 0 && index < field.sampleCount && field.directionValidityMask[index] &&
+      field.positions.length === field.sampleCount * 3 &&
+      Math.hypot(field.positions[index * 3] - probe.position[0], field.positions[index * 3 + 1] - probe.position[1],
+        field.positions[index * 3 + 2] - probe.position[2]) < 1e-4) {
+    const d1 = triplet(field.principalDirections, index * 6);
+    const d2 = triplet(field.principalDirections, index * 6 + 3);
+    if (d1 && d2) return { d1, d2, method: "sampled curvature field" };
+  }
+  return null;
 }
 
 const finite = (value: number | undefined): number | null => value !== undefined && Number.isFinite(value) ? value : null;
@@ -88,6 +121,11 @@ export function surfaceReportLocalValues(report: SurfaceReportModel): Readonly<R
   const differential = report.differential;
   const valid = differential?.sampleCount === 1 && differential.validityMask[0] === 1;
   const probe = differential ? null : report.probe?.valid ? report.probe : null;
+  const k1 = valid ? finite(differential.principalCurvatures[0]) : probe ? finite(probe.principalCurvatures?.[0]) : null;
+  const k2 = valid ? finite(differential.principalCurvatures[1]) : probe ? finite(probe.principalCurvatures?.[1]) : null;
+  const curvedness = k1 !== null && k2 !== null ? Math.sqrt(0.5 * (k1 * k1 + k2 * k2)) : null;
+  const shapeIndex = k1 !== null && k2 !== null && curvedness !== null && curvedness > 1e-12
+    ? Math.abs(k1 - k2) <= 1e-12 ? Math.sign(k1 + k2) : (2 / Math.PI) * Math.atan((k1 + k2) / (k1 - k2)) : null;
   return {
     Su: valid ? triplet(differential.firstDerivatives, 0) : null,
     Sv: valid ? triplet(differential.firstDerivatives, 3) : null,
@@ -102,8 +140,7 @@ export function surfaceReportLocalValues(report: SurfaceReportModel): Readonly<R
     N: valid ? finite(differential.secondFundamentalForms[2]) : probe ? finite(probe.secondFundamentalForm?.[2]) : null,
     K: valid ? finite(differential.gaussianCurvature[0]) : probe ? finite(probe.gaussianCurvature ?? undefined) : null,
     H: valid ? finite(differential.meanCurvature[0]) : probe ? finite(probe.meanCurvature ?? undefined) : null,
-    k1: valid ? finite(differential.principalCurvatures[0]) : probe ? finite(probe.principalCurvatures?.[0]) : null,
-    k2: valid ? finite(differential.principalCurvatures[1]) : probe ? finite(probe.principalCurvatures?.[1]) : null,
+    k1, k2, shapeIndex, curvedness,
   };
 }
 
@@ -121,6 +158,12 @@ export function createSurfaceReportEvidence(report: SurfaceReportModel) {
   };
   const omissions = report.sections.filter((section) => section.status !== "current").map((section) => ({ kind: section.kind, status: section.status, reason: section.reason }));
   const sourceCurrent = report.sourceStatus === "current";
+  const data = sourceCurrent ? {
+    curvature: report.curvature, differential: report.differential, probe: report.probe, chart: report.chart,
+    curveLayers: report.curveLayers, featureLayers: report.featureLayers,
+    derivedMeshes: report.derivedMeshes.filter((record) => record.identity.source.surfaceRevision === definition.identity.surfaceRevision &&
+      record.identity.state !== "stale"),
+  } : null;
   const publication = createResultPublication({ module: "surface",
     resultId: `${definition.identity.key}:surface-report:v1`,
     source: { id: definition.identity.key, revision: definition.identity.surfaceRevision, generation: null, hash: sourceCurrent ? definition.fingerprint : null },
@@ -133,13 +176,47 @@ export function createSurfaceReportEvidence(report: SurfaceReportModel) {
   return { format: "math3d.surface-report/v1" as const, source: { identity: definition.identity, fingerprint: sourceCurrent ? definition.fingerprint : null,
     representation: definition.representation, domain: definition.domain, sampling: definition.sampling,
     units: definition.units, orientation: definition.orientation, definition: definition.source },
-    sections: report.sections, omissions, publication };
+    sections: report.sections, omissions, publication, data };
 }
 
-export const surfaceReportEvidenceJson = (evidence: ReturnType<typeof createSurfaceReportEvidence>): string => JSON.stringify(evidence, null, 2) + "\n";
-export const surfaceReportEvidenceCsv = (evidence: ReturnType<typeof createSurfaceReportEvidence>): string => resultEvidenceRowsCsv([
-  ["format", evidence.format], ["surfaceId", evidence.source.identity.surfaceId], ["sourceRevision", evidence.source.identity.surfaceRevision],
-  ["sourceFingerprint", evidence.source.fingerprint], ["representation", evidence.source.representation],
-  ["units", evidence.source.units], ["orientation", evidence.source.orientation], ["sections", evidence.sections],
-  ["omissions", evidence.omissions], ["summary", evidence.publication.summary], ["independentCheck", evidence.publication.assessment.independentCheck],
-]);
+const plain = (value: unknown) => ArrayBuffer.isView(value) ? Array.from(value as unknown as ArrayLike<number>) : value;
+export const surfaceReportEvidenceJson = (evidence: ReturnType<typeof createSurfaceReportEvidence>): string =>
+  JSON.stringify(evidence, (_key, value) => plain(value), 2) + "\n";
+
+/** Path/value rows retain every qualified numeric sample and geometry coordinate. */
+export function surfaceReportEvidenceCsv(evidence: ReturnType<typeof createSurfaceReportEvidence>): string {
+  let rows: Array<readonly [string, unknown]> = [
+    ["format", evidence.format], ["surfaceId", evidence.source.identity.surfaceId],
+    ["sourceRevision", evidence.source.identity.surfaceRevision], ["sourceFingerprint", evidence.source.fingerprint],
+    ["representation", evidence.source.representation], ["units", evidence.source.units],
+    ["orientation", evidence.source.orientation], ["sections", evidence.sections],
+    ["omissions", evidence.omissions], ["summary", evidence.publication.summary],
+    ["independentCheck", evidence.publication.assessment.independentCheck],
+  ];
+  const chunks: string[] = [];
+  const flush = () => {
+    const csv = resultEvidenceRowsCsv(rows);
+    chunks.push(chunks.length ? csv.slice("field,value\r\n".length) : csv);
+    rows = [];
+  };
+  const push = (path: string, value: unknown) => {
+    rows.push([path, value]);
+    if (rows.length >= 4096) flush();
+  };
+  const add = (path: string, value: unknown): void => {
+    if (value == null) { push(path, null); return; }
+    if (ArrayBuffer.isView(value) || Array.isArray(value)) {
+      const entries = ArrayBuffer.isView(value) ? Array.from(value as unknown as ArrayLike<number>) : value;
+      entries.forEach((entry, index) => add(`${path}[${index}]`, entry));
+      return;
+    }
+    if (typeof value === "object") {
+      Object.entries(value).forEach(([key, entry]) => add(`${path}.${key}`, entry));
+      return;
+    }
+    push(path, value);
+  };
+  if (evidence.data) add("data", evidence.data);
+  if (rows.length) flush();
+  return chunks.join("");
+}
