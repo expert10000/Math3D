@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   GEOMETRY_ATLAS_LANES, geometryAtlasNeighborhood,
   type GeometryAtlasModel, type GeometryAtlasNode,
@@ -35,6 +35,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
   const [view, setView] = useState<"map" | "list">("map");
   const [showHistory, setShowHistory] = useState(false);
   const cardRefs = useRef(new Map<string, HTMLButtonElement>());
+  const mapScrollRef = useRef<HTMLDivElement>(null);
   const visible = useMemo(() => geometryAtlasNeighborhood(model, selectedId, depth, limit, query),
     [model, selectedId, depth, limit, query]);
   const lanes = useMemo(() => GEOMETRY_ATLAS_LANES.map((lane) => ({
@@ -49,6 +50,19 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
   }, [lanes]);
   const mapHeight = Math.max(220, ...lanes.map((lane) => 70 + lane.nodes.length * 104));
   const selected = selectedId ? model.byId.get(selectedId) ?? null : null;
+  useLayoutEffect(() => {
+    if (view !== "map" || !selectedId) return;
+    const scroll = mapScrollRef.current;
+    const card = cardRefs.current.get(selectedId);
+    if (!scroll || !card) return;
+    const margin = 12;
+    const outsideHorizontally = card.offsetLeft < scroll.scrollLeft + margin
+      || card.offsetLeft + card.offsetWidth > scroll.scrollLeft + scroll.clientWidth - margin;
+    const outsideVertically = card.offsetTop < scroll.scrollTop + margin
+      || card.offsetTop + card.offsetHeight > scroll.scrollTop + scroll.clientHeight - margin;
+    if (outsideHorizontally) scroll.scrollLeft = card.offsetLeft + card.offsetWidth / 2 - scroll.clientWidth / 2;
+    if (outsideVertically) scroll.scrollTop = card.offsetTop + card.offsetHeight / 2 - scroll.clientHeight / 2;
+  }, [selectedId, view, visible.nodes]);
   const selectedLinks = selected ? model.edges.filter((edge) => edge.sourceId === selected.id || edge.targetId === selected.id).slice(0, 8) : [];
   const select = (node: GeometryAtlasNode) => { setShowHistory(false); onSelect(node); };
   const moveFocus = (node: GeometryAtlasNode, key: string) => {
@@ -147,7 +161,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
         {visible.hiddenCount > 0 && limit < 180 && <button type="button" onClick={() => setLimit((value) => Math.min(180, value + 60))}>Show more</button>}
       </div>
       {view === "map" ? (
-        <div className="geometry-atlas-map-scroll" data-testid="geometry-atlas-map" tabIndex={0} aria-label="Scrollable lineage map">
+        <div className="geometry-atlas-map-scroll" data-testid="geometry-atlas-map" ref={mapScrollRef} tabIndex={0} aria-label="Scrollable lineage map">
           <div className="geometry-atlas-map" style={{ height: mapHeight }}>
             {lanes.map(({ lane }, index) => <div key={lane} className="geometry-atlas-lane-heading" style={{ left: 16 + index * 224 }}>
               <span aria-hidden="true">{laneGlyphs[lane]}</span> {laneLabels[lane]}

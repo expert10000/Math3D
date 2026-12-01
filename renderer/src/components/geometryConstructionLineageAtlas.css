@@ -57,8 +57,8 @@
   position: absolute; width: 192px; height: 78px; box-sizing: border-box; padding: 8px 10px;
   border-radius: 9px; border: 1px solid #56718c; color: #eef7ff; background: #233750;
   box-shadow: 0 4px 12px #0005; overflow: hidden; }
-.geometry-atlas-card:hover { border-color: #8fd7e5; transform: translateY(-1px); }
-.geometry-atlas-card[aria-pressed="true"] { border-color: #6cf2e7; box-shadow: 0 0 0 2px #40cabb55, 0 8px 18px #0007; background: #2a4960; }
+.geometry-atlas .geometry-atlas-card:hover { border-color: #8fd7e5; background: #2d4863; transform: translateY(-1px); }
+.geometry-atlas .geometry-atlas-card[aria-pressed="true"] { border-color: #6cf2e7; box-shadow: 0 0 0 2px #40cabb55, 0 8px 18px #0007; background: #2a4960; }
 .geometry-atlas-card[data-status="stale"] { border-left: 4px solid #f59e5b; }
 .geometry-atlas-card[data-status="frozen"] { border-left: 4px solid #9fa4ff; }
 .geometry-atlas-card[data-status="broken"], .geometry-atlas-card[data-status="failed"] { border-left: 4px solid #ff7b82; }

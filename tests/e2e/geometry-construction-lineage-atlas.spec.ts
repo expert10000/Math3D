@@ -38,6 +38,35 @@ test("Geometry Atlas links scene selection, Inspector, keyboard map and responsi
     await page.getByRole("button", { name: "Left", exact: true }).click();
     await atlas.getByRole("button", { name: "Map", exact: true }).click();
     await page.screenshot({ path: testInfo.outputPath("geometry-atlas-desktop.png"), fullPage: true });
+    await page.setViewportSize({ width: 3830, height: 2068 });
+    await atlas.getByRole("button", { name: /Live section curve/ }).first().click();
+    const bounds = await page.evaluate(() => {
+      const card = document.querySelector('.geometry-atlas-map-scroll .geometry-atlas-card[aria-pressed="true"]')?.getBoundingClientRect();
+      const map = document.querySelector('[data-testid="geometry-atlas-map"]')?.getBoundingClientRect();
+      const detail = document.querySelector('[data-testid="geometry-atlas-detail"]')?.getBoundingClientRect();
+      const status = document.querySelector('[data-testid="app-status-bar"]')?.getBoundingClientRect();
+      return { card: card && { top: card.top, bottom: card.bottom },
+        map: map && { top: map.top, bottom: map.bottom },
+        detailBottom: detail?.bottom, statusTop: status?.top };
+    });
+    expect(bounds.card).not.toBeNull();
+    expect(bounds.map).not.toBeNull();
+    expect(bounds.card!.top).toBeGreaterThanOrEqual(bounds.map!.top);
+    expect(bounds.card!.bottom).toBeLessThanOrEqual(bounds.map!.bottom);
+    expect(bounds.detailBottom).toBeLessThan(bounds.statusTop!);
+    await page.screenshot({ path: testInfo.outputPath("geometry-atlas-large.png"), fullPage: true });
+    await atlas.getByTestId("geometry-atlas-map").evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    await source.evaluate((element) => (element as HTMLButtonElement).click());
+    await expect(source).toHaveAttribute("aria-pressed", "true");
+    const sourceInView = await page.evaluate(() => {
+      const sourceCard = document.querySelector('.geometry-atlas-map-scroll .geometry-atlas-card[aria-pressed="true"]')?.getBoundingClientRect();
+      const map = document.querySelector('[data-testid="geometry-atlas-map"]')?.getBoundingClientRect();
+      return !!sourceCard && !!map && sourceCard.top >= map.top && sourceCard.bottom <= map.bottom;
+    });
+    expect(sourceInView).toBe(true);
+    const unselectedCard = atlas.locator('.geometry-atlas-card[aria-pressed="false"]').first();
+    await unselectedCard.hover();
+    await expect(unselectedCard).toHaveCSS("background-color", "rgb(45, 72, 99)");
     await atlas.getByRole("button", { name: "List", exact: true }).click();
     await expect(atlas.getByTestId("geometry-atlas-list")).toBeVisible();
 
