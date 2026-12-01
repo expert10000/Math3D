@@ -70,6 +70,11 @@
 .surface-report-status-list>div[data-status=historical] strong{color:#a25422}
 .surface-report-status-list>div[data-status=unavailable] strong{color:#697e87}
 .surface-report-status-list small,.surface-report-status-list p{grid-column:1/-1;color:#6b808c;margin:0}
+.surface-report-formula{margin-top:9px;padding-top:8px;border-top:1px solid #d5e0e5;line-height:1.55}
+.surface-report-formula summary{cursor:pointer;color:#245166;font-weight:700}
+.surface-report-formula-math{overflow-x:auto;padding-block:4px;font-size:13px}
+.surface-report-formula p,.surface-report-formula ul{margin:5px 0}
+.surface-report-formula ul{padding-inline-start:18px}
 .surface-report-print-head{display:none}
 @media(max-width:550px){.surface-report{padding:9px}
 .surface-report-screen-head{display:grid}

@@ -53,6 +53,7 @@ describe("Surface report evidence", () => {
     expect(html).toContain('data-testid="surface-report-map-K"');
     expect(html).toContain("Probe &amp; derivatives");
     expect(html).toContain("sampled distribution");
+    expect(html).toContain("F-GEO-006-01");
   });
 
   it("labels a catenoid numerical and withholds rank-deficient or unavailable sources", () => {
