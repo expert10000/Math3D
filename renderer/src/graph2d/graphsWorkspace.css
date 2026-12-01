@@ -622,7 +622,7 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
   .graph2d-viewer:focus-visible { outline-color: Highlight; }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1320px) {
   .graph2d-workspace[data-left="true"][data-right] { grid-template-columns: var(--graph2d-left-width) minmax(0, 1fr); }
   .graph2d-workspace[data-left="false"][data-right] { grid-template-columns: minmax(0, 1fr); }
   .graph2d-right { display: none; }
@@ -636,7 +636,7 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
   .graph2d-compact-panels details[open] > :not(summary) { margin-top: 10px; }
 }
 
-@media (min-width: 701px) and (max-width: 1100px) {
+@media (min-width: 801px) and (max-width: 1320px) {
   .graph2d-toolbar { max-height: calc(100% - 72px); }
   .graph2d-compact-panels:has(> details[open]) {
     top: var(--graph2d-toolbar-bottom, 80px);
@@ -646,7 +646,7 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
   .graph2d-compact-panels > details[open] { box-sizing: border-box; max-height: min(45vh, 100%); }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 800px) {
   /* The host navigation leaves little plot height here; sticky controls must not cover the editable body. */
   .graph2d-parameters-panel header, .graph2d-parameter-preview-actions { position: static; }
   .graph2d-workspace[data-left][data-right] { grid-template-columns: minmax(0, 1fr); }
@@ -711,3 +711,118 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
 .graph2d-parameter-cards > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 @media (max-width: 1100px) { .graph2d-parameter-cards { right: 20px; width: min(324px, calc(100% - var(--graph2d-left-width, 0px) - 48px)); } }
 @media (max-width: 700px) { .graph2d-parameter-cards { width: min(324px, calc(100% - 40px)); } }
+
+/* Graph reading surface. The SVG stays inside the measured viewer so picking and zooming share its coordinates. */
+.graph2d-workspace { gap: 12px; --graph2d-chart-bg: #f9fbfe; --graph2d-grid-minor: #dce7f1;
+  --graph2d-grid-major: #bdcfe0; --graph2d-axis-color: #334155; }
+.graph2d-view-stack { position: relative; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 0;
+  min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--border);
+  border-radius: 16px; background: var(--panel-strong); box-shadow: 0 8px 26px #152b4614; }
+.graph2d-view-stack:not(:has(.graph2d-series-legend)) { grid-template-rows: auto minmax(0, 1fr) auto; }
+.graph2d-workspace[data-presentation="true"] .graph2d-view-stack { grid-template-rows: minmax(0, 1fr); }
+.graph2d-view-stack > .graph2d-toolbar { top: 114px; left: 8px; }
+.graph2d-view-stack:not(:has(.graph2d-series-legend)) > .graph2d-toolbar { top: 66px; }
+.graph2d-chart-header { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-width: 0; min-height: 58px; box-sizing: border-box; padding: 10px 18px 8px; }
+.graph2d-chart-header > div { min-width: 0; }
+.graph2d-chart-eyebrow { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
+.graph2d-chart-header h2 { overflow: hidden; margin: 1px 0 0; color: var(--text);
+  font: 650 20px/1.2 system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.graph2d-chart-state { flex: none; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px;
+  color: var(--text); background: var(--panel); font-size: 12px; font-weight: 700; }
+.graph2d-series-legend { display: flex; align-items: stretch; gap: 7px; min-height: 42px; max-height: 92px;
+  box-sizing: border-box; overflow: auto; padding: 4px 16px 10px; scrollbar-width: thin; }
+.graph2d-legend-item { display: flex; align-items: center; flex: none; gap: 7px; min-width: 120px;
+  max-width: 240px; padding: 3px 6px 3px 9px; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--panel-strong); }
+.graph2d-legend-item[data-selected="true"] { border-color: var(--workspace-control-active-border);
+  background: var(--workspace-control-active-bg); box-shadow: inset 0 0 0 1px var(--workspace-control-active-border); }
+.graph2d-legend-item[data-visible="false"] .graph2d-legend-line,
+.graph2d-legend-item[data-visible="false"] .graph2d-legend-select { opacity: .5; }
+.graph2d-legend-line { width: 23px; flex: none; border-top: 3px solid var(--graph2d-series-color); }
+.graph2d-legend-line[data-line-style="dashed"] { border-top-style: dashed; }
+.graph2d-legend-line[data-line-style="dotted"] { border-top-style: dotted; }
+.graph2d-legend-select { display: grid; min-width: 0; padding: 3px 0; border: 0; background: transparent;
+  color: var(--text); cursor: pointer; text-align: left; }
+.graph2d-legend-select strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.graph2d-legend-select small { color: var(--muted); font-size: 10px; text-transform: capitalize; }
+.graph2d-legend-visibility { min-height: 34px; margin-left: auto; padding: 3px 6px;
+  border: 1px solid var(--border); border-radius: 7px; color: var(--text); background: var(--panel); cursor: pointer; }
+.graph2d-view-stack > .graph2d-viewer { min-height: 0; border: 0; border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border); border-radius: 0; }
+.graph2d-chart-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  min-height: 34px; box-sizing: border-box; padding: 5px 15px; color: var(--muted); font-size: 12px; }
+.graph2d-chart-footer strong { color: var(--text); }
+.graph2d-chart-footer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph2d-chart-cursor { font-variant-numeric: tabular-nums; color: var(--text); }
+.graph2d-grid-minor { stroke-width: .7; opacity: var(--grid-minor-opacity, .5); }
+.graph2d-grid-major { stroke-width: 1; opacity: var(--grid-major-opacity, .85); }
+.graph2d-axis { stroke-width: 1.8; }
+.graph2d-tick-labels { font: 12px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.graph2d-hover-crosshair { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.graph2d-hover-crosshair span { position: absolute; display: block; opacity: .65; }
+.graph2d-hover-crosshair span:first-child { left: var(--crosshair-x); top: 0; bottom: 0;
+  border-left: 1px dashed #475569; }
+.graph2d-hover-crosshair span:last-child { top: var(--crosshair-y); left: 0; right: 0;
+  border-top: 1px dashed #475569; }
+.graph2d-critical-markers > g { fill: var(--panel-strong); stroke: #9a3412; stroke-width: 2; }
+.graph2d-critical-markers > g[data-kind="minimum"] { stroke: #0f766e; }
+.graph2d-critical-markers > g[data-kind="maximum"] { stroke: #7c3aed; }
+.graph2d-critical-markers > g[data-kind="inflection"] { stroke: #1d4ed8; }
+.graph2d-critical-markers > g[data-quality="approximate"] { stroke-dasharray: 2 2; }
+.graph2d-derivative-curve-path { stroke: #7c3aed; stroke-width: 2.5; }
+.graph2d-axis-label-fields { min-width: 0; margin: 12px 0; border: 1px solid var(--border); border-radius: 9px; }
+.graph2d-axis-label-fields legend { padding: 0 5px; font-weight: 700; }
+.graph2d-axis-label-fields p { margin: 3px 0 8px; color: var(--muted); font-size: 12px; }
+.graph2d-axis-label-fields > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.graph2d-axis-label-fields label { min-width: 0; }
+.graph2d-right :is(.graph2d-critical-points,.graph2d-derivatives,.graph2d-intervals,.graph2d-area,.graph2d-local-differential,.graph2d-probes-panel) {
+  margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel); }
+.graph2d-right .graph2d-inspector-current { padding: 13px; border-radius: 11px; }
+.graph2d-right :is(.graph2d-critical-points,.graph2d-derivatives,.graph2d-intervals,.graph2d-area,.graph2d-local-differential,.graph2d-probes-panel) h3 {
+  margin: 0 0 10px; font: 650 15px/1.3 system-ui, sans-serif; }
+.graph2d-result-evidence { margin: 9px 0; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--panel-strong); }
+.graph2d-result-evidence > p { margin: 0 0 6px; }
+.graph2d-result-evidence[data-qualification="historical"] { border-color: #b45309; }
+.graph2d-result-evidence[data-qualification="preview"] { border-style: dashed; }
+.graph2d-probe-card { margin: 8px 0; padding: 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--panel-strong); }
+.graph2d-probe-card[data-state="invalid"], .graph2d-probe-card[data-state="stale"] { border-color: #b45309; }
+.graph2d-critical-summary { gap: 8px; }
+.graph2d-critical-summary > div { padding: 9px; background: var(--panel-strong); }
+.graph2d-critical-summary dd { font-variant-numeric: tabular-nums; }
+html[data-theme="dark"] .graph2d-workspace { --graph2d-chart-bg: #172433; --graph2d-grid-minor: #34495c;
+  --graph2d-grid-major: #50677d; --graph2d-axis-color: #d4dfeb; }
+html[data-theme="dark"] .graph2d-hover-crosshair span { border-color: #cbd5e1; }
+html[data-theme="dark"] .graph2d-legend-item { background: #1f2835; }
+html[data-theme="dark"] .graph2d-legend-item[data-selected="true"] { background: #173c60; }
+html[data-theme="dark"] .graph2d-workspace :is(.graph2d-legend-visibility, .graph2d-toolbar button, .graph2d-toolbar summary) {
+  color: #e8eef7; background-color: #172433; border-color: #647b94; }
+html[data-theme="dark"] .graph2d-plot [data-graph2d-path],
+html[data-theme="dark"] .graph2d-legend-line { filter: brightness(1.35); }
+@media (max-width: 800px) {
+  .graph2d-workspace:not([data-presentation="true"]) { display: block; overflow-x: hidden; overflow-y: auto; }
+  .graph2d-view-stack { min-height: 320px; }
+  .graph2d-view-stack:has(.graph2d-series-legend) { grid-template-rows: auto auto auto minmax(324px, 1fr) auto; }
+  .graph2d-view-stack:not(:has(.graph2d-series-legend)) { grid-template-rows: auto auto minmax(324px, 1fr) auto; }
+  .graph2d-view-stack > .graph2d-toolbar, .graph2d-view-stack:not(:has(.graph2d-series-legend)) > .graph2d-toolbar {
+    position: relative; top: auto; right: auto; bottom: auto; left: auto; z-index: 3;
+    box-sizing: border-box; max-width: 100%; padding: 3px 8px 7px; background: var(--panel-strong); }
+  .graph2d-toolbar-primary, .graph2d-toolbar-secondary { box-shadow: none; }
+  .graph2d-chart-header { min-height: 48px; padding: 7px 12px; }
+  .graph2d-chart-header h2 { font-size: 17px; }
+  .graph2d-series-legend { min-height: 37px; padding: 2px 9px 6px; }
+  .graph2d-chart-footer { flex-wrap: wrap; min-height: 34px; padding: 5px 9px; font-size: 11px; }
+  .graph2d-chart-cursor { order: 3; flex-basis: 100%; }
+  .graph2d-axis-label-fields > div { grid-template-columns: 1fr; }
+  .graph2d-saved-probes rect, .graph2d-saved-probes svg { display: none; }
+  .graph2d-interval-trend, .graph2d-interval-concavity { display: none; }
+}
+@media (forced-colors: active) {
+  .graph2d-legend-line { border-color: Highlight; }
+  .graph2d-hover-crosshair span { border-color: Highlight; }
+  .graph2d-critical-markers > g { stroke: Highlight; }
+  .graph2d-critical-markers > g { fill: Canvas; }
+  .graph2d-legend-item[data-selected="true"] { outline: 2px solid Highlight; }
+}

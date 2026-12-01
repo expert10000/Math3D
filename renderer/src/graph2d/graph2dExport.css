@@ -1,11 +1,44 @@
-.graph2d-export-dialog { width: min(840px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); box-sizing: border-box; overflow: auto; color: #172033; background: #fff; border: 1px solid #64748b; border-radius: 12px; padding: 24px; font-family: "Segoe UI", system-ui, Arial, sans-serif; }
-.graph2d-export-dialog::backdrop { background: #0008; }
-.graph2d-export-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.graph2d-export-dialog button, .graph2d-export-dialog input, .graph2d-export-dialog select { min-height: 44px; padding: 8px; font: inherit; color: #172033; background: #fff; border: 1px solid #94a3b8; border-radius: 6px; box-sizing: border-box; }
+.graph2d-export-dialog { width: min(840px, calc(100vw - 32px)); max-width: none;
+  max-height: calc(100dvh - 32px); box-sizing: border-box; overflow: auto; padding: 28px;
+  border: 1px solid #cbd5e1; border-radius: 16px; color: #172033; background: #fff;
+  box-shadow: 0 24px 70px #0f172a40; font: 14px/1.5 system-ui, sans-serif; }
+.graph2d-export-dialog::backdrop { background: #101e32a6; }
+.graph2d-export-dialog header { display: flex; align-items: start; justify-content: space-between;
+  gap: 16px; padding-bottom: 14px; border-bottom: 1px solid #d8e2ec; }
+.graph2d-export-dialog h2 { margin: 0; font: 650 22px/1.25 system-ui, sans-serif; }
+.graph2d-export-dialog p { max-width: 68ch; color: #475569; }
+.graph2d-export-dialog [role="status"] { padding: 10px 12px; border: 1px solid #bfdbfe;
+  border-radius: 9px; color: #1e3a8a; background: #eff6ff; font-weight: 650; }
+.graph2d-export-dialog [role="alert"] { padding: 10px 12px; border: 1px solid #fdba74;
+  border-radius: 9px; color: #9a3412; background: #fff7ed; }
+.graph2d-export-dialog button, .graph2d-export-dialog input, .graph2d-export-dialog select {
+  min-height: 44px; box-sizing: border-box; padding: 8px 10px; border: 1px solid #94a3b8;
+  border-radius: 8px; color: #172033; background: #fff; font: inherit; }
+.graph2d-export-dialog button { cursor: pointer; font-weight: 650; }
+.graph2d-export-dialog button:hover:not(:disabled) { border-color: #2563eb; background: #eff6ff; }
+.graph2d-export-dialog button:disabled { color: #64748b; background: #f1f5f9; cursor: default; }
+.graph2d-export-dialog button:focus-visible, .graph2d-export-dialog input:focus-visible,
+.graph2d-export-dialog select:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
 .graph2d-export-dialog input, .graph2d-export-dialog select { min-width: 0; width: 100%; }
-.graph2d-export-dialog button:disabled { color: #64748b; background: #f1f5f9; }
-.graph2d-export-dialog button:focus-visible, .graph2d-export-dialog input:focus-visible, .graph2d-export-dialog select:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
-.graph2d-export-settings, .graph2d-export-actions { display: flex; flex-wrap: wrap; gap: 16px; }
-.graph2d-export-settings label { display: flex; flex-direction: column; flex: 1; min-width: 150px; gap: 6px; }
+.graph2d-export-settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
+  margin: 18px 0; padding: 16px; border: 1px solid #d8e2ec; border-radius: 11px; background: #f7fafc; }
+.graph2d-export-settings label, .graph2d-export-dialog > label { display: grid; gap: 6px; font-weight: 650; }
+.graph2d-export-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.graph2d-export-actions > div { display: grid; }
+.graph2d-export-actions button { width: 100%; border-color: #1d4ed8; color: #1d4ed8; }
 .graph2d-export-dialog pre, .graph2d-export-dialog code { overflow-wrap: anywhere; white-space: pre-wrap; }
 .graph2d-export-dialog li { margin-bottom: 8px; }
+.graph2d-export-dialog details { margin-top: 16px; padding: 10px 12px; border: 1px solid #d8e2ec; border-radius: 9px; }
+.graph2d-export-dialog summary { cursor: pointer; font-weight: 650; }
+html[data-theme="dark"] .graph2d-export-dialog { color: #e8eef7; background: #1f2835; border-color: #50677d; }
+html[data-theme="dark"] .graph2d-export-dialog :is(header,details,.graph2d-export-settings) { border-color: #50677d; }
+html[data-theme="dark"] .graph2d-export-dialog :is(p,li) { color: #cbd5e1; }
+html[data-theme="dark"] .graph2d-export-dialog .graph2d-export-settings { background: #172433; }
+html[data-theme="dark"] .graph2d-export-dialog :is(button,input,select) { color: #e8eef7; background: #172433; border-color: #647b94; }
+html[data-theme="dark"] .graph2d-export-dialog [role="status"] { color: #bfdbfe; background: #172f51; border-color: #3b82f6; }
+html[data-theme="dark"] .graph2d-export-dialog [role="alert"] { color: #fed7aa; background: #431e14; border-color: #ea580c; }
+@media (max-width: 600px) { .graph2d-export-dialog { padding: 16px; }
+  .graph2d-export-settings, .graph2d-export-actions { grid-template-columns: 1fr; } }
+@media (forced-colors: active) { .graph2d-export-dialog,
+  .graph2d-export-dialog [role="status"], .graph2d-export-dialog [role="alert"] {
+    color: CanvasText; background: Canvas; border-color: CanvasText; } }

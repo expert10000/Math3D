@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createGraph2DDocument, createEmptyGraph2DDocument, applyGraph2DAuthoring, Graph2DPointTableStore,
+import { createGraph2DDocument, createEmptyGraph2DDocument, applyGraph2DAuthoring, analyzeGraph2DCriticalPoints, Graph2DPointTableStore,
   graph2DPointDomain, analyzeGraph2DRegression, parseGraph2DExpression, sampleGraph2DExplicit } from "@math3d/core";
 import { formatGraph2DTick, projectGraph2DGrid } from "./gridProjection";
 import { Graph2DPlot } from "./Graph2DPlot";
+import { Graph2DSeriesLegend } from "./Graph2DSeriesLegend";
 
 describe("Graph2D render projection", () => {
   it("shows a linked Field row independently of the local selected probe", () => {
@@ -99,5 +100,42 @@ describe("Graph2D render projection", () => {
     expect(svg).toContain('data-testid="graph2d-unresolved-bands"');
     expect(svg).toContain('data-unresolved-reason="undefined"');
     expect(svg.indexOf('data-testid="graph2d-unresolved-bands"')).toBeLessThan(svg.indexOf('class="graph2d-axis"'));
+  });
+  it("draws only recorded numerical critical candidates with distinct shapes", () => {
+    const parsed = parseGraph2DExpression("x^3-3*x");
+    if (!parsed.ok) throw new Error("Invalid fixture expression");
+    const document = createGraph2DDocument({ stableKey: "critical-visuals", source: { objects: [{
+      id: "cubic", kind: "explicit-cartesian", label: "Cubic", expression: {
+        source: "x^3-3*x", variable: "x", ast: parsed.ast }, domain: {
+          min: -3, max: 3, includeMin: true, includeMax: true },
+    }], variables: [], assumptions: [] } });
+    const analysis = analyzeGraph2DCriticalPoints({ document, objectId: "cubic",
+      interval: { min: -3, max: 3 }, maxEvaluations: 12000 });
+    const svg = renderToStaticMarkup(<Graph2DPlot display={document.display} size={{ width: 800, height: 600 }}
+      series={[]} criticalPoints={analysis} />);
+    expect(analysis.candidates.length).toBeGreaterThan(0);
+    expect(svg.match(/data-kind=/g)?.length).toBe(analysis.candidates.length);
+    expect(svg).toContain('data-testid="graph2d-critical-markers"');
+    expect(svg).toContain("approximate numerical candidate");
+    expect(svg).not.toContain("certified candidate");
+    expect(svg).toContain("<circle");
+    expect(svg).toContain("<path");
+  });
+  it("labels authored and saved derivative series without changing authored styles", () => {
+    const parsed = parseGraph2DExpression("x^2");
+    if (!parsed.ok) throw new Error("Invalid fixture expression");
+    const base = createGraph2DDocument({ stableKey: "legend-visuals", source: { objects: [{
+      id: "curve", kind: "explicit-cartesian", label: "Parabola", expression: {
+        source: "x^2", variable: "x", ast: parsed.ast }, domain: {
+          min: -3, max: 3, includeMin: true, includeMax: true },
+    }], variables: [], assumptions: [] } });
+    const document = applyGraph2DAuthoring(base, { type: "create-saved-derivative",
+      sourceObjectId: "curve", order: 2, fallback: "none", tolerance: 1e-5 });
+    const html = renderToStaticMarkup(<Graph2DSeriesLegend document={document}
+      selectedId={document.selection.objectId} onSelect={() => {}} />);
+    expect(html).toContain("Parabola");
+    expect(html).toContain("Second derivative");
+    expect(html).toContain("#0f766e");
+    expect(html).toContain('data-line-style="dotted"');
   });
 });

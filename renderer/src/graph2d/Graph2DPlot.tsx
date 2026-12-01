@@ -8,6 +8,7 @@ import {
   type Graph2DDerivativeCurve,
   type Graph2DUnresolvedInterval,
   type Graph2DIntersectionAnalysis,
+  type Graph2DCriticalPointAnalysis,
   type Graph2DRegionArtifact,
   type Graph2DContourArtifact,
   type Graph2DPointSeriesArtifact,
@@ -46,9 +47,11 @@ type Props = { display: Graph2DDisplay; size: Graph2DScreenSize; series: readonl
   focusedIntervalId?: string | null;
   area?: Graph2DIntegralAnalysis | null; intersections?: Graph2DIntersectionAnalysis | null;
   derivativeCurve?: Graph2DDerivativeCurve | null;
+  criticalPoints?: Graph2DCriticalPointAnalysis | null;
+  selectedObjectId?: string | null;
   unresolvedIntervals?: readonly Graph2DUnresolvedInterval[] };
 
-export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, regression, constructions, selectedProbe, hoverProbe, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, unresolvedIntervals = [], probeMarkers = [] }: Props) {
+export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, regression, constructions, selectedProbe, hoverProbe, selectedObjectId, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, criticalPoints, unresolvedIntervals = [], probeMarkers = [] }: Props) {
   if (graph2DHasLogScale(display.viewport)) { overlays = []; area = null; intervals = null; }
   const clipId = useId();
   const grid = projectGraph2DGrid(display.viewport, size, display.axes.gridOptions);
@@ -146,8 +149,10 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
       {display.axes.x && grid.xAxis !== null && <line className="graph2d-axis" x1="0" x2={size.width} y1={grid.xAxis} y2={grid.xAxis} />}
       {display.axes.y && grid.yAxis !== null && <line className="graph2d-axis" x1={grid.yAxis} x2={grid.yAxis} y1="0" y2={size.height} />}
       {display.axes.labels && <g className="graph2d-tick-labels" aria-hidden="true">
-        {grid.verticalMajor.filter((tick) => tick.value !== 0).map((tick) => <text key={`xl-${tick.value}`} x={tick.pixel + 3} y={Math.min(size.height - 5, Math.max(14, grid.xAxis ?? size.height - 12))}>{tick.label}</text>)}
-        {grid.horizontalMajor.filter((tick) => tick.value !== 0).map((tick) => <text key={`yl-${tick.value}`} x={Math.min(size.width - 32, Math.max(5, (grid.yAxis ?? 0) + 5))} y={tick.pixel - 3}>{tick.label}</text>)}
+        {grid.verticalMajor.filter((tick) => tick.pixel >= 20 && tick.pixel <= size.width - 20).map((tick) =>
+          <text key={`xl-${tick.value}`} textAnchor="middle" x={tick.pixel} y={size.height - 10}>{tick.label}</text>)}
+        {grid.horizontalMajor.filter((tick) => tick.pixel >= 18 && tick.pixel <= size.height - 18).map((tick) =>
+          <text key={`yl-${tick.value}`} x={8} y={tick.pixel - 5}>{tick.label}</text>)}
       </g>}
       <g clipPath={`url(#${clipId})`}>
         {series.filter(item => item.style.visible && "kind" in item.artifact && item.artifact.kind === "implicit-contour")
@@ -210,18 +215,18 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
             <path key={`${item.objectId}-${index}`} data-graph2d-path={item.objectId}
               data-graph2d-time-direction={index === 0 && (item.artifact as Graph2DTimeOdeArtifact).backward?.acceptedSteps ? "backward" : "forward"}
               d={pathFor({ ...item.artifact, segments: [segment] })} fill="none" stroke={item.style.color}
-              strokeWidth={item.style.lineWidth} strokeDasharray={index === 0 && (item.artifact as Graph2DTimeOdeArtifact).backward?.acceptedSteps ? "8 5" : undefined}
+              strokeWidth={item.style.lineWidth + (item.objectId === selectedObjectId ? .6 : 0)} strokeDasharray={index === 0 && (item.artifact as Graph2DTimeOdeArtifact).backward?.acceptedSteps ? "8 5" : undefined}
               strokeLinejoin="round" strokeLinecap="round" />) : isRegion(item.artifact) ?
           item.artifact.boundaries.map((boundary, index) => <path key={`${item.objectId}-${index}`}
             data-graph2d-path={item.objectId} data-boundary-strict={boundary.strict}
             d={pathFor({ ...item.artifact, segments: boundary.segments })} fill="none"
-            stroke={item.style.color} strokeWidth={item.style.lineWidth}
+            stroke={item.style.color} strokeWidth={item.style.lineWidth + (item.objectId === selectedObjectId ? .6 : 0)}
             strokeDasharray={boundary.strict ? "6 5" : item.style.lineStyle === "dashed" ? "8 5" :
               item.style.lineStyle === "dotted" ? "2 4" : undefined}
             strokeLinejoin="round" strokeLinecap="round" />) :
           [<path key={item.objectId} data-graph2d-path={item.objectId}
             d={isPointSeries(item.artifact) && item.artifact.mode === "points" ? "" : pathFor(item.artifact)}
-            fill="none" stroke={item.style.color} strokeWidth={item.style.lineWidth}
+            fill="none" stroke={item.style.color} strokeWidth={item.style.lineWidth + (item.objectId === selectedObjectId ? .6 : 0)}
             strokeDasharray={item.style.lineStyle === "dashed" ? "8 5" : item.style.lineStyle === "dotted" ? "2 4" : undefined}
             strokeLinejoin="round" strokeLinecap="round" />])}
         {series.filter((item) => item.style.visible && isPiecewise(item.artifact))
@@ -388,6 +393,21 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
           if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
           return <circle key={candidate.candidateId} data-intersection-id={candidate.candidateId}
             cx={point.x} cy={point.y} r={5} />;
+        })}
+      </g>}
+      {criticalPoints && criticalPoints.status !== "unavailable" && <g
+        data-testid="graph2d-critical-markers" data-result-id={criticalPoints.publication.resultId}
+        className="graph2d-critical-markers" clipPath={`url(#${clipId})`} aria-hidden="true" pointerEvents="none">
+        {criticalPoints.candidates.map(candidate => {
+          const point = graph2DWorldToScreen(display.viewport, size, candidate);
+          if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+          return <g key={candidate.candidateId} data-kind={candidate.kind} data-quality={candidate.quality}
+            transform={`translate(${point.x} ${point.y})`}>
+            <title>{`${candidate.kind} · approximate numerical candidate · ${candidate.quality} · x ${candidate.x.toPrecision(6)}, y ${candidate.y.toPrecision(6)}`}</title>
+            {candidate.kind === "zero" ? <circle r="6" /> : candidate.kind === "inflection" ?
+              <rect x="-5.5" y="-5.5" width="11" height="11" /> :
+              <path d="M0,-7 L7,0 L0,7 L-7,0 Z" />}
+          </g>;
         })}
       </g>}
       {linkedRegionHighlight && !graph2DHasLogScale(display.viewport) &&

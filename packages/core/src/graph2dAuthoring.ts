@@ -428,8 +428,8 @@ export const applyGraph2DAuthoring = (document: Graph2DDocument, action: Graph2D
       sourceObjectId: source.id, sourceExpressionHash: structuralHash(source.expression.ast),
       order: action.order, method: differentiated.ok ? "symbolic-rules" : "finite-difference",
       fallback: action.fallback, tolerance: action.tolerance, domain: source.domain });
-    displays.push({ objectId: id, visible: true, color: "#a855f7", lineWidth: 2,
-      lineStyle: "dashed" });
+    displays.push({ objectId: id, visible: true, color: action.order === 2 ? "#0f766e" : "#7c3aed", lineWidth: 2.5,
+      lineStyle: action.order === 2 ? "dotted" : "dashed" });
     selection = { objectId: id, probe: null };
   } else if (action.type === "create-derivative-curve") {
     const source = objects.find(item => item.id === action.sourceObjectId);
@@ -449,7 +449,7 @@ export const applyGraph2DAuthoring = (document: Graph2DDocument, action: Graph2D
       expression: { source: formula, variable: "x", ast: parsed.ast },
       domain: source.domain, derivativeOrigin: { sourceObjectId: source.id,
         sourceExpressionHash: structuralHash(source.expression.ast), order: 1 } });
-    displays.push({ objectId: id, visible: true, color: "#a855f7", lineWidth: 2,
+    displays.push({ objectId: id, visible: true, color: "#7c3aed", lineWidth: 2.5,
       lineStyle: "dashed" });
     selection = { objectId: id, probe: null };
   } else if (action.type === "create" || action.type === "edit") {

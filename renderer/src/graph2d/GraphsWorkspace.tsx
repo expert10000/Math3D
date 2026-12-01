@@ -20,9 +20,9 @@ import {
   analyzeGraph2DPolarMeasurement, isGraph2DPolarMeasurementCurrent,
   GRAPH2D_DEFAULT_VIEWPORT, GRAPH2D_WORKSPACE_CONTRACT,
   GRAPH2D_MAX_OBJECTS,
-  graph2DWorldToScreen, panGraph2DViewport, pickGraph2DProbe,
+  graph2DWorldToScreen, graph2DScreenToWorld, panGraph2DViewport, pickGraph2DProbe,
   graph2DPhaseSeedAtScreen, graph2DPhaseSeedAction, graph2DPhaseSeedRemovalAction, previewGraph2DPhaseSeed,
-  isGraph2DIntegralCurrent, isGraph2DIntervalAnalysisCurrent,
+  isGraph2DIntegralCurrent, isGraph2DIntervalAnalysisCurrent, isGraph2DCriticalAnalysisCurrent,
   isGraph2DIntersectionCurrent,
   isGraph2DLocalDifferentialCurrent, queryGraph2DInspector,
   resolveGraph2DViewport, selectionForGraph2DObject, zoomGraph2DViewport,
@@ -93,6 +93,7 @@ import { SageSymbolicAnalysisCard } from "../features/sageLab/SageSymbolicAnalys
 import type { SymbolicResultRecord } from "../features/sageLab/SageSymbolicPanel";
 import { graphSageSource } from "../features/sageLab/graphSageSource";
 import { Graph2DPlot } from "./Graph2DPlot";
+import { Graph2DSeriesLegend } from "./Graph2DSeriesLegend";
 import { scientificCursorBus, type ProjectScientificCursor } from "../components/scientificCursor";
 import { NativeProjectCursorInspector } from "../components/NativeProjectCursorInspector";
 import { graphAnalyticRowCursorDraft, projectFieldCursorToAnalyticLine } from "./fieldGraphCursor";
@@ -1528,7 +1529,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   const openInspector = () => {
     const workspace = viewerRef.current?.closest(".graph2d-workspace");
     const compact = workspace?.querySelector<HTMLDetailsElement>(".graph2d-compact-panels > details:last-child");
-    if (compact && window.matchMedia("(max-width: 1100px)").matches) {
+    if (compact && window.matchMedia("(max-width: 1320px)").matches) {
       compact.open = true;
       requestAnimationFrame(() => (compact.querySelector<HTMLElement>(".graph2d-inspector-current") ??
         compact.querySelector<HTMLElement>("summary"))?.focus());
@@ -1562,6 +1563,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   const hoverFrameRef = useRef<number | null>(null);
   const wheelHandlerRef = useRef<(event: globalThis.WheelEvent) => void>(() => {});
   const [hoverSelection, setHoverSelection] = useState<Graph2DSelection | null>(null);
+  const [hoverPoint, setHoverPoint] = useState<{ x: number; y: number } | null>(null);
   const [areaDraft, setAreaDraft] = useState({ min: "-1", max: "1", mode: "signed" as Graph2DIntegralMode });
   const [areaSaveError, setAreaSaveError] = useState("");
   const [areaRequest, setAreaRequest] = useState<{ objectId: string; min: number; max: number;
@@ -1610,7 +1612,8 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   useEffect(() => {
     const viewer = viewerRef.current, toolbar = toolbarRef.current;
     if (!viewer || !toolbar) return;
-    const update = () => viewer.style.setProperty("--graph2d-toolbar-bottom", `${toolbar.offsetTop + toolbar.offsetHeight + 8}px`);
+    const update = () => viewer.style.setProperty("--graph2d-toolbar-bottom", `${Math.max(8,
+      toolbar.getBoundingClientRect().bottom - viewer.getBoundingClientRect().top + 8)}px`);
     update();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     observer?.observe(toolbar);
@@ -1869,6 +1872,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
       if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
       hoverFrameRef.current = null;
       setHoverSelection(null);
+      setHoverPoint(null);
       return;
     }
     const seedDrag = phaseSeedDrag.current;
@@ -1895,11 +1899,13 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
     if (!drag) {
       const point = pointer;
       if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
-      hoverFrameRef.current = requestAnimationFrame(() => { hoverFrameRef.current = null; setHoverSelection(pick(point.x, point.y)); });
+      hoverFrameRef.current = requestAnimationFrame(() => { hoverFrameRef.current = null;
+        setHoverPoint(point); setHoverSelection(pick(point.x, point.y)); });
       return;
     }
     if (drag.pointerId !== event.pointerId) return;
     setHoverSelection(null);
+    setHoverPoint(null);
     let dx = event.clientX - drag.x;
     let dy = event.clientY - drag.y;
     if (event.shiftKey) { if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0; }
@@ -4371,19 +4377,20 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             onOpenRuntimes={onOpenSageRuntimes} /></div>}
       </aside>}
       {!showLeft && functionList("modal-only")}
-      <div data-testid="main-viewer" className="graph2d-viewer" aria-label="Graph scene" ref={viewerRef}
-        data-point-dragging={!!pointDragPreview} data-phase-seed-dragging={!!phaseSeedPreview}
-        tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-        onPointerCancel={() => { cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; setPreview(null); setHoverSelection(null); }}
-        onLostPointerCapture={event => { if (pointDragRef.current?.pointerId === event.pointerId) cancelPointDrag();
-          if (phaseSeedDrag.current?.pointerId === event.pointerId) cancelPhaseSeedDrag(); }}
-        onPointerLeave={() => setHoverSelection(null)} onKeyDown={onKeyDown}>
-        {presentation && <div className="graph2d-presentation-controls" onPointerDown={event => event.stopPropagation()}>
-          <span>Presentation · {document.metadata.title}</span>
-          <button type="button" onClick={() => { finishWheel(); fitVisible(); }}>Fit</button>
-          <button type="button" onClick={event => { exportOpener.current = event.currentTarget; finishWheel(); setExportOpen(true); }}>Export</button>
-          <button type="button" data-testid="graph2d-presentation-exit" onClick={exitPresentation}>Exit presentation</button>
-        </div>}
+      <div className="graph2d-view-stack" data-testid="graph2d-view-stack">
+        {!presentation && <><header className="graph2d-chart-header">
+          <div><span className="graph2d-chart-eyebrow">GRAPH WORKSPACE</span>
+            <h2>{document.metadata.title}</h2></div>
+          <span className="graph2d-chart-state" role="status">{parameterPreviewActive ? "Parameter preview" :
+            !sampling.ready ? sampling.error ? "Sampling error" : "Updating" :
+              sampling.retained ? "Retained samples" : "Ready"}</span>
+        </header>
+        <Graph2DSeriesLegend document={document} selectedId={document.selection.objectId}
+          onSelect={objectId => onSelectionCommit?.(keepIntersectionForSelection(
+            parameterPreviewActive || !sampling.ready ? { objectId, probe: null } :
+              selectionForGraph2DObject(document, series, objectId, document.selection.probe?.x)))}
+          onToggle={onAuthoringCommit ? objectId => onAuthoringCommit({ type: "visibility", objectId }) : undefined} />
+        </>}
         <div className="graph2d-toolbar" ref={toolbarRef} onPointerDown={(event) => event.stopPropagation()}>
           <div className="graph2d-toolbar-primary" role="group" aria-label="Graph view essentials">
             <button type="button" disabled={!sampling.ready || !selectedSeries?.artifact.segments.length || parameterPreviewActive}
@@ -4470,6 +4477,19 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             </div></details>
           </div>
         </div>
+      <div data-testid="main-viewer" className="graph2d-viewer" aria-label="Graph scene" ref={viewerRef}
+        data-point-dragging={!!pointDragPreview} data-phase-seed-dragging={!!phaseSeedPreview}
+        tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+        onPointerCancel={() => { cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; setPreview(null); setHoverSelection(null); }}
+        onLostPointerCapture={event => { if (pointDragRef.current?.pointerId === event.pointerId) cancelPointDrag();
+          if (phaseSeedDrag.current?.pointerId === event.pointerId) cancelPhaseSeedDrag(); }}
+        onPointerLeave={() => { setHoverSelection(null); setHoverPoint(null); }} onKeyDown={onKeyDown}>
+        {presentation && <div className="graph2d-presentation-controls" onPointerDown={event => event.stopPropagation()}>
+          <span>Presentation · {document.metadata.title}</span>
+          <button type="button" onClick={() => { finishWheel(); fitVisible(); }}>Fit</button>
+          <button type="button" onClick={event => { exportOpener.current = event.currentTarget; finishWheel(); setExportOpen(true); }}>Export</button>
+          <button type="button" data-testid="graph2d-presentation-exit" onClick={exitPresentation}>Exit presentation</button>
+        </div>}
         {scientificImportBusy && <p className="graph2d-tool-hint" role="status">Verifying scientific dataset…</p>}
         {scientificImportError && !scientificImport && <p className="graph2d-tool-hint" role="alert">{scientificImportError}</p>}
         {vectorField3DOpen && <VectorField3DPanel key={`${vectorField3DDocument?.identity.id ?? "new"}:${
@@ -4964,6 +4984,9 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             {profileCards}{studyPanel}{savedFields}</details>}
         </div>
         {status === "ready" && <Graph2DPlot display={renderedDisplay} size={size} series={phaseSeries}
+          selectedObjectId={document.selection.objectId}
+          criticalPoints={!parameterPreviewActive && criticalPoints &&
+            isGraph2DCriticalAnalysisCurrent(criticalPoints, document) ? criticalPoints : null}
           selectedPhaseSeed={selectedPhaseSeed}
           linkedRegionHighlight={sharedRegionHighlight}
           constructions={parameterPreviewActive ? null : shownConstructions}
@@ -4984,6 +5007,10 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             ...(intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections.unresolvedIntervals : []),
           ]}
           intersections={!parameterPreviewActive && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections : null} />}
+        {hoverPoint && !dragRef.current && status === "ready" &&
+          <div className="graph2d-hover-crosshair" aria-hidden="true" style={{
+            "--crosshair-x": `${hoverPoint.x}px`, "--crosshair-y": `${hoverPoint.y}px`,
+          } as CSSProperties}><span /><span /></div>}
         {sampling.error && <div role="alert" className="graph2d-viewer-message"><p>{sampling.error}</p>
           <button type="button" onClick={sampling.retry}>Retry sampling</button></div>}
         {(gridWarnings.length > 0 || viewport.continuation || graph2DHasLogScale(viewport) || parameterPreviewActive || pointDragPreview || phaseSeedPreview || phaseSeedPlacement || !sampling.ready && !sampling.error && document.source.objects.length > 0) && <div role="status" className="graph2d-update-status" data-testid="graph2d-update-status">
@@ -5006,6 +5033,18 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             <button type="button" onClick={event => { galleryOpener.current = event.currentTarget; setGalleryStartCategory("All"); setGalleryError(null); setGalleryOpen(true); }}>Explore Graph Gallery</button>
             <small>{document.source.objects.length} graph objects · {GRAPH2D_WORKSPACE_CONTRACT.initialObjectKind} starter source</small>
           </div> : null}
+      </div>
+      {!presentation && <footer className="graph2d-chart-footer">
+        <span><strong>{displayAxes.axisLabels?.x || "x"}</strong>
+          {displayAxes.axisLabels?.xUnit ? ` · ${displayAxes.axisLabels.xUnit}` : " · unit unspecified"}</span>
+        <span className="graph2d-chart-cursor" aria-live="off">{hoverPoint ? (() => {
+          const point = graph2DScreenToWorld(viewport, size, hoverPoint);
+          return Number.isFinite(point.x) && Number.isFinite(point.y) ?
+            `x ${point.x.toPrecision(5)} · y ${point.y.toPrecision(5)}` : "Move over the plot to inspect";
+        })() : "Move over the plot to inspect"}</span>
+        <span><strong>{displayAxes.axisLabels?.y || "y"}</strong>
+          {displayAxes.axisLabels?.yUnit ? ` · ${displayAxes.axisLabels.yUnit}` : " · unit unspecified"}</span>
+      </footer>}
       </div>
       {showRight && <aside className="graph2d-panel graph2d-right" aria-label="Graph inspector">
         <h2>Inspector</h2>

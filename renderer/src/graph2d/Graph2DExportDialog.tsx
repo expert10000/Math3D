@@ -12,7 +12,9 @@ export function Graph2DExportDialog({ document, analyses, analysisNotes, onClose
   document: Graph2DDocument; analyses: readonly Graph2DPublicationTable[]; analysisNotes: readonly string[]; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null), closeRef = useRef<HTMLButtonElement>(null), titleId = useId();
-  const [resolution, setResolution] = useState("1024x768"), [units, setUnits] = useState({ x: "", y: "" });
+  const [resolution, setResolution] = useState("1024x768"), [units, setUnits] = useState(() => ({
+    x: document.display.axes.axisLabels?.xUnit ?? "", y: document.display.axes.axisLabels?.yUnit ?? "",
+  }));
   const [attribution, setAttribution] = useState("Math3D Graph publication");
   const [retry, setRetry] = useState(0), [state, setState] = useState<{ key: string; result?: ExportResult; error?: string }>({ key: "" });
   const inputKey = structuralHash({ document, analyses, analysisNotes, resolution, units, retry }), latestKey = useRef(inputKey);
@@ -70,7 +72,7 @@ export function Graph2DExportDialog({ document, analyses, analysisNotes, onClose
       <option value="640x480">640 × 480</option><option value="1024x768">1024 × 768</option><option value="1600x750">1600 × 750</option>
     </select></label>{(["x", "y"] as const).map(axis => <label key={axis}>{axis.toUpperCase()} unit label<input maxLength={64} value={units[axis]}
       placeholder="Unspecified" onChange={event => setUnits(previous => ({ ...previous, [axis]: event.target.value }))} /></label>)}</div>
-    <p>Unit labels do not infer units or convert data. The requested image aspect may expand an equal-aspect viewport.</p>
+    <p>Unit labels are user declarations and do not infer units or convert data. The requested image aspect may expand an equal-aspect viewport.</p>
     <label>Capture attribution <input maxLength={256} value={attribution} onChange={event => setAttribution(event.target.value)} /></label>
     {current?.error ? <p role="alert">{current.error} <button onClick={() => setRetry(value => value + 1)}>Retry export</button></p> :
       <p role="status">{result ? `Ready · ${result.metadata.objects.length} visible objects · ${result.metadata.analyses.length} current analysis tables` : "Preparing bounded export…"}</p>}

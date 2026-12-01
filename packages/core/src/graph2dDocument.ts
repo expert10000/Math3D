@@ -383,7 +383,9 @@ export type Graph2DDisplay = Readonly<{
   viewport: Readonly<{ xMin: number; xMax: number; yMin: number; yMax: number; aspect: "free" | "equal";
     xScale?: "linear" | "log10"; yScale?: "linear" | "log10"; continuation?: boolean }>;
   axes: Readonly<{ x: boolean; y: boolean; grid: boolean; labels: boolean;
-    gridMode?: "cartesian" | "polar"; gridOptions?: Graph2DGridOptions }>;
+    gridMode?: "cartesian" | "polar"; gridOptions?: Graph2DGridOptions;
+    /** User-declared display captions only; no dimensional inference or conversion. */
+    axisLabels?: Readonly<{ x: string; y: string; xUnit: string; yUnit: string }> }>;
   objects: readonly Graph2DObjectDisplay[];
   sampling: Readonly<{ maxSamples: number; maxDepth: number; tolerancePx: number }>;
 }>;
@@ -430,6 +432,8 @@ const exact = (value: Record<string, unknown>, keys: readonly string[], optional
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const bounded = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && value.trim() === value;
+const declaredUnit = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= 64 && value.trim() === value;
 const objectId = (value: unknown): value is string => typeof value === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(value);
 const integerWithin = (value: unknown, min: number, max: number): value is number =>
   Number.isSafeInteger(value) && Number(value) >= min && Number(value) <= max;
@@ -1014,13 +1018,17 @@ const validSource = (value: unknown): value is Graph2DSource => {
 const validDisplay = (value: unknown, source: Graph2DSource): value is Graph2DDisplay => {
   if (!record(value) || !exact(value, ["viewport", "axes", "objects", "sampling", ...(value.pinnedProbes !== undefined ? ["pinnedProbes"] : [])]) ||
       !isGraph2DViewport(value.viewport) ||
-      !record(value.axes) || ![4, 5, 6].includes(Object.keys(value.axes).length) ||
+      !record(value.axes) || ![4, 5, 6, 7].includes(Object.keys(value.axes).length) ||
       !["x", "y", "grid", "labels"].every((key) => Object.prototype.hasOwnProperty.call(value.axes, key)) ||
-      Object.keys(value.axes).some((key) => !["x", "y", "grid", "labels", "gridMode", "gridOptions"].includes(key)) ||
+      Object.keys(value.axes).some((key) => !["x", "y", "grid", "labels", "gridMode", "gridOptions", "axisLabels"].includes(key)) ||
       [value.axes.x, value.axes.y, value.axes.grid, value.axes.labels].some((item) => typeof item !== "boolean") ||
       (value.axes.gridMode !== undefined && !["cartesian", "polar"].includes(String(value.axes.gridMode))) ||
       (value.axes.gridMode === "polar" && (value.viewport.xScale === "log10" || value.viewport.yScale === "log10")) ||
       (value.axes.gridOptions !== undefined && !isGraph2DGridOptions(value.axes.gridOptions, value.viewport, String(value.axes.gridMode))) ||
+      (value.axes.axisLabels !== undefined && (!record(value.axes.axisLabels) ||
+        !exact(value.axes.axisLabels, ["x", "y", "xUnit", "yUnit"]) ||
+        !bounded(value.axes.axisLabels.x, 32) || !bounded(value.axes.axisLabels.y, 32) ||
+        !declaredUnit(value.axes.axisLabels.xUnit) || !declaredUnit(value.axes.axisLabels.yUnit))) ||
       !Array.isArray(value.objects) || value.objects.length !== source.objects.length ||
       !value.objects.every((item: unknown, index: number) => record(item) && exact(item, ["objectId", "visible", "color", "lineWidth", "lineStyle"]) &&
         item.objectId === source.objects[index]?.id && typeof item.visible === "boolean" &&

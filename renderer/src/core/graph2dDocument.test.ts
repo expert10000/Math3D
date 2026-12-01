@@ -54,4 +54,16 @@ describe("Graph2D canonical document v1", () => {
     invalid({ ...valid, identity: goldenEmpty.identity });
     expect(() => parseGraph2DDocument(" ".repeat(256 * 1024 + 1))).toThrow("size limit");
   });
+  it("round-trips declared axis captions without changing mathematical identity", () => {
+    const original = withFunction();
+    const axisLabels = { x: "Time", y: "Position", xUnit: "s", yUnit: "m" };
+    const labelled = { ...original, display: { ...original.display,
+      axes: { ...original.display.axes, axisLabels } } };
+    expect(parseGraph2DDocument(serializeGraph2DDocument(labelled)).display.axes.axisLabels).toEqual(axisLabels);
+    expect(labelled.identity).toEqual(original.identity);
+    invalid({ ...labelled, display: { ...labelled.display, axes: { ...labelled.display.axes,
+      axisLabels: { ...axisLabels, xUnit: " m" } } } });
+    invalid({ ...labelled, display: { ...labelled.display, axes: { ...labelled.display.axes,
+      axisLabels: { ...axisLabels, y: "" } } } });
+  });
 });
