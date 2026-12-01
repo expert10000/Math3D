@@ -74,6 +74,23 @@ describe("G2D36 portable publication recipe", () => {
       expect(first.fileName).toMatch(/^[a-zA-Z0-9_-]+\.(svg|png|csv|html)$/);
     }
   });
+  it("publishes saved legend styles and declared axis captions in SVG, HTML and PNG", () => {
+    const { document } = scene("sine-cosine");
+    const labelled = { ...document, display: { ...document.display, axes: { ...document.display.axes,
+      axisLabels: { x: "Angle", y: "Amplitude", xUnit: "rad", yUnit: "level" } } } };
+    const p = createGraph2DPublication({ document: labelled, size: { width: 640, height: 480 },
+      units: { x: "rad", y: "level" }, deterministic: true });
+    const svg = renderGraph2DPublicationSVG(p), html = renderGraph2DPublicationReport(p);
+    expect(svg).toContain('data-graph2d-publication-chrome="true"');
+    expect(svg).toContain("Angle · rad");
+    expect(svg).toContain("Amplitude · level");
+    expect(svg).toContain("Sine");
+    expect(svg).toContain("Cosine");
+    expect(html).toContain('data-graph2d-publication-chrome="true"');
+    const png = readPNG(renderGraph2DPublicationPNG(p));
+    expect(png.raw.some((byte, index) => index > 10 && index < 640 * 4 * 25 && byte < 120)).toBe(true);
+    expect(p.geometry.primitives.some(primitive => primitive.kind === "text" && primitive.text === "Sine")).toBe(false);
+  });
   it("preserves piecewise endpoints, data gaps/row IDs, inequality fills and strict strokes", () => {
     const p = publication("piecewise-data-gaps"), svg = renderGraph2DPublicationSVG(p), csv = renderGraph2DPublicationCSV(p);
     expect(svg).toContain('fill="#ffffff" stroke='); expect(csv).toContain('"endpoint"'); expect(csv).toContain('"row_1"');

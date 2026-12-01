@@ -136,6 +136,27 @@ export const createGraph2DPublication = (request: Graph2DPublicationRequest) => 
 export type Graph2DPublication = ReturnType<typeof createGraph2DPublication>;
 const bounded = (text: string) => { if (utf8(text).length > GRAPH2D_PUBLICATION_LIMITS.maxBytes) throw new TypeError("Publication output exceeds 8 MiB."); return text; };
 const n = (value: number) => Number(value.toFixed(3));
+/** Shared, bounded furniture for the SVG and deterministic PNG exports. */
+export const graph2DPublicationChrome = (publication: Graph2DPublication) => {
+  const { width } = publication.metadata.size, compact = width < 400;
+  const shorten = (value: string, limit: number) => {
+    const characters = Array.from(value);
+    return characters.length > limit ? `${characters.slice(0, limit - 1).join("")}…` : value;
+  };
+  const entries = publication.metadata.objects.slice(0, compact ? 2 : 8);
+  const legendWidth = Math.min(compact ? 164 : 240, width - 20);
+  const footerLimit = compact ? Math.max(4, Math.min(13, Math.floor((width - 24) / 16))) : 35;
+  return {
+    title: shorten(publication.metadata.title, compact ? Math.max(4, Math.floor((width - 20) / 8)) : 70),
+    xLabel: shorten(`${publication.metadata.axes.axisLabels?.x || "x"} · ${publication.metadata.units.x}`, footerLimit),
+    yLabel: shorten(`${publication.metadata.axes.axisLabels?.y || "y"} · ${publication.metadata.units.y}`, footerLimit),
+    legend: entries.map(item => ({ label: shorten(item.label, compact ? 11 : 25), fullLabel: item.label,
+      color: item.style.color, lineStyle: item.style.lineStyle })),
+    omitted: Math.max(0, publication.metadata.objects.length - entries.length),
+    legendX: width - legendWidth - 10, legendY: compact ? 35 : 42, legendWidth,
+    legendHeight: 12 + entries.length * 18 + (publication.metadata.objects.length > entries.length ? 18 : 0),
+  };
+};
 export const renderGraph2DPublicationSVG = (publication: Graph2DPublication, idPrefix = "graph-publication"): string => {
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(idPrefix)) throw new TypeError("Invalid publication SVG identifier prefix.");
   const { width, height } = publication.metadata.size, escape = escapeGraph2DPublicationText;
@@ -144,7 +165,12 @@ export const renderGraph2DPublicationSVG = (publication: Graph2DPublication, idP
     p.kind === "rect" ? `<rect x="${n(p.x)}" y="${n(p.y)}" width="${n(p.width)}" height="${n(p.height)}" fill="${p.color}" fill-opacity="${p.opacity}"/>` :
       p.kind === "circle" ? `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${p.radius}" fill="${p.open ? "#ffffff" : p.color}" stroke="${p.color}" stroke-width="1.5"/>` :
         `<text x="${n(p.x)}" y="${n(p.y)}" font-size="12" font-family="sans-serif" fill="#334155">${escape(p.text)}</text>`).join("");
-  return bounded(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${idPrefix}-title ${idPrefix}-desc"><title id="${idPrefix}-title">${escape(publication.metadata.title)}</title><desc id="${idPrefix}-desc">${escape(description)}</desc><metadata>${escape(JSON.stringify({ snapshotId: publication.snapshotId, ...publication.metadata }))}</metadata><defs><clipPath id="${idPrefix}-clip"><rect width="${width}" height="${height}"/></clipPath></defs><rect width="${width}" height="${height}" fill="#ffffff"/><g clip-path="url(#${idPrefix}-clip)">${shapes}</g></svg>`);
+  const chrome = graph2DPublicationChrome(publication);
+  const legend = chrome.legend.map((item, index) => {
+    const y = chrome.legendY + 18 + index * 18;
+    return `<g><title>${escape(item.fullLabel)}</title><line x1="${chrome.legendX + 10}" y1="${y - 4}" x2="${chrome.legendX + 34}" y2="${y - 4}" stroke="${item.color}" stroke-width="3"${item.lineStyle === "solid" ? "" : ` stroke-dasharray="${item.lineStyle === "dashed" ? "7 4" : "2 3"}"`}/><text x="${chrome.legendX + 42}" y="${y}" fill="#183a5c" font-size="11">${escape(item.label)}</text></g>`;
+  }).join("");
+  return bounded(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${idPrefix}-title ${idPrefix}-desc"><title id="${idPrefix}-title">${escape(publication.metadata.title)}</title><desc id="${idPrefix}-desc">${escape(description)}</desc><metadata>${escape(JSON.stringify({ snapshotId: publication.snapshotId, ...publication.metadata }))}</metadata><defs><clipPath id="${idPrefix}-clip"><rect width="${width}" height="${height}"/></clipPath></defs><rect width="${width}" height="${height}" fill="#ffffff"/><g clip-path="url(#${idPrefix}-clip)">${shapes}</g><g data-graph2d-publication-chrome="true" font-family="system-ui,sans-serif"><rect width="${width}" height="30" fill="#ffffff"/><text x="10" y="20" fill="#183a5c" font-size="14" font-weight="700">${escape(chrome.title)}</text>${chrome.legend.length ? `<rect x="${chrome.legendX}" y="${chrome.legendY}" width="${chrome.legendWidth}" height="${chrome.legendHeight}" rx="8" fill="#ffffff" stroke="#d6deea"/>${legend}${chrome.omitted ? `<text x="${chrome.legendX + 10}" y="${chrome.legendY + chrome.legendHeight - 6}" fill="#64748b" font-size="10">+${chrome.omitted} more in source metadata</text>` : ""}` : ""}<rect y="${height - 24}" width="${width}" height="24" fill="#ffffff"/><text x="10" y="${height - 8}" fill="#183a5c" font-size="11">${escape(chrome.xLabel)}</text><text x="${width - 10}" y="${height - 8}" text-anchor="end" fill="#183a5c" font-size="11">${escape(chrome.yLabel)}</text></g></svg>`);
 };
 /** Quotes every field; only untrusted strings receive spreadsheet formula protection, never numeric negatives. */
 export const graph2DPublicationCSVCell = (cell: Graph2DPublicationCell) => {

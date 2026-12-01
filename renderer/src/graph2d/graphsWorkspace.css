@@ -719,6 +719,14 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
   min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--border);
   border-radius: 16px; background: var(--panel-strong); box-shadow: 0 8px 26px #152b4614; }
 .graph2d-view-stack:not(:has(.graph2d-series-legend)) { grid-template-rows: auto minmax(0, 1fr) auto; }
+.graph2d-view-stack[data-tools-open="true"] { grid-template-columns: minmax(0, 1fr) min(290px, 30%); }
+.graph2d-view-stack[data-tools-open="true"] > :not(.graph2d-tools-panel, .graph2d-toolbar) { grid-column: 1; }
+.graph2d-view-stack[data-tools-open="true"] > .graph2d-tools-panel { grid-column: 2; grid-row: 1 / -1;
+  position: relative; top: auto; left: auto; z-index: 3; box-sizing: border-box; width: auto;
+  max-height: none; min-height: 0; padding: 14px; border: 0; border-left: 1px solid var(--border);
+  border-radius: 0; box-shadow: none; }
+.graph2d-view-stack[data-tools-open="true"] .graph2d-tools-grid { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.graph2d-view-stack[data-tools-open="true"] .graph2d-tools-grid small { margin: 2px 0 0 3px; font-size: 11px; }
 .graph2d-workspace[data-presentation="true"] .graph2d-view-stack { grid-template-rows: minmax(0, 1fr); }
 .graph2d-view-stack > .graph2d-toolbar { top: 114px; left: 8px; }
 .graph2d-view-stack:not(:has(.graph2d-series-legend)) > .graph2d-toolbar { top: 66px; }
@@ -730,6 +738,24 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
   font: 650 20px/1.2 system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
 .graph2d-chart-state { flex: none; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px;
   color: var(--text); background: var(--panel); font-size: 12px; font-weight: 700; }
+.graph2d-quick-examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 15px 0; text-align: left; }
+.graph2d-quick-examples button { display: grid; gap: 3px; align-content: center; min-height: 64px; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--panel); color: var(--text); cursor: pointer; }
+.graph2d-quick-examples button:hover { border-color: var(--workspace-control-active-border); background: var(--workspace-control-active-bg); }
+.graph2d-quick-examples button strong { font-size: 12px; line-height: 1.25; }
+.graph2d-quick-examples button small { font-size: 10px; color: var(--muted); }
+.graph2d-empty-actions { display: flex; justify-content: center; }
+.graph2d-viewer-message .graph2d-empty-hint { margin: 8px 0 0; color: var(--muted); font-size: 11px; }
+.graph2d-viewer-message:has(.graph2d-quick-examples) { box-sizing: border-box; width: min(570px, calc(100% - 24px)); max-width: none; }
+.graph2d-layer-menu { position: relative; }
+.graph2d-layer-menu > summary { cursor: pointer; }
+.graph2d-layer-options { position: absolute; z-index: 9; top: calc(100% + 6px); left: 0; display: grid; gap: 3px;
+  box-sizing: border-box; width: 230px; padding: 9px; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--panel-strong); box-shadow: 0 8px 24px #0f172a2b; }
+.graph2d-layer-options label { display: flex; align-items: center; gap: 8px; min-height: 32px;
+  padding: 2px 4px; color: var(--text); font-size: 12px; white-space: normal; cursor: pointer; }
+.graph2d-layer-options input { width: 18px; height: 18px; margin: 0; accent-color: #2563eb; }
+.graph2d-layer-options small { padding: 5px 4px; color: var(--muted); font-size: 11px; white-space: normal; }
 .graph2d-series-legend { display: flex; align-items: stretch; gap: 7px; min-height: 42px; max-height: 92px;
   box-sizing: border-box; overflow: auto; padding: 4px 16px 10px; scrollbar-width: thin; }
 .graph2d-legend-item { display: flex; align-items: center; flex: none; gap: 7px; min-width: 120px;
@@ -765,6 +791,17 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
   border-left: 1px dashed #475569; }
 .graph2d-hover-crosshair span:last-child { top: var(--crosshair-y); left: 0; right: 0;
   border-top: 1px dashed #475569; }
+.graph2d-hover-values { position: absolute; z-index: 2; top: 10px; right: 10px; box-sizing: border-box;
+  width: min(230px, calc(100% - 20px)); max-height: 46%; overflow: hidden; padding: 9px 10px;
+  border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--panel-strong) 94%, transparent);
+  color: var(--text); box-shadow: 0 4px 15px #0f172a24; pointer-events: none; font-size: 11px; }
+.graph2d-hover-values > strong { display: block; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+.graph2d-hover-values ul { display: grid; gap: 3px; margin: 0 0 5px; padding: 0; list-style: none; }
+.graph2d-hover-values li { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.graph2d-hover-values li > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph2d-hover-values li b { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.graph2d-hover-values small { display: block; color: var(--muted); line-height: 1.25; }
+.graph2d-hover-swatch { flex: none; width: 11px; height: 3px; border-radius: 2px; }
 .graph2d-critical-markers > g { fill: var(--panel-strong); stroke: #9a3412; stroke-width: 2; }
 .graph2d-critical-markers > g[data-kind="minimum"] { stroke: #0f766e; }
 .graph2d-critical-markers > g[data-kind="maximum"] { stroke: #7c3aed; }
@@ -809,15 +846,35 @@ html[data-theme="dark"] .graph2d-legend-line { filter: brightness(1.35); }
   .graph2d-view-stack > .graph2d-toolbar, .graph2d-view-stack:not(:has(.graph2d-series-legend)) > .graph2d-toolbar {
     position: relative; top: auto; right: auto; bottom: auto; left: auto; z-index: 3;
     box-sizing: border-box; max-width: 100%; padding: 3px 8px 7px; background: var(--panel-strong); }
+  .graph2d-view-stack .graph2d-toolbar :is(button, summary) { box-sizing: border-box; min-height: 32px; }
+  .graph2d-view-stack .graph2d-toolbar :is([aria-label="Zoom in"], [aria-label="Zoom out"]) { min-width: 32px; }
   .graph2d-toolbar-primary, .graph2d-toolbar-secondary { box-shadow: none; }
   .graph2d-chart-header { min-height: 48px; padding: 7px 12px; }
   .graph2d-chart-header h2 { font-size: 17px; }
   .graph2d-series-legend { min-height: 37px; padding: 2px 9px 6px; }
   .graph2d-chart-footer { flex-wrap: wrap; min-height: 34px; padding: 5px 9px; font-size: 11px; }
   .graph2d-chart-cursor { order: 3; flex-basis: 100%; }
+  .graph2d-quick-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 9px 0; }
+  .graph2d-quick-examples button:last-child { grid-column: 1 / -1; }
+  .graph2d-quick-examples button { min-height: 44px; }
+  .graph2d-viewer-message:has(.graph2d-quick-examples) { padding: 14px; }
+  .graph2d-hover-values { top: auto; right: 7px; bottom: 7px; width: min(190px, 58%); max-height: 35%; }
   .graph2d-axis-label-fields > div { grid-template-columns: 1fr; }
   .graph2d-saved-probes rect, .graph2d-saved-probes svg { display: none; }
   .graph2d-interval-trend, .graph2d-interval-concavity { display: none; }
+}
+@media (max-width: 1320px) {
+  .graph2d-view-stack[data-tools-open="true"] { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .graph2d-view-stack[data-tools-open="true"] > .graph2d-viewer { min-height: 324px; }
+  .graph2d-view-stack[data-tools-open="true"] > .graph2d-tools-panel { grid-column: 1; grid-row: auto;
+    max-height: 330px; border-top: 1px solid var(--border); border-left: 0; }
+  .graph2d-view-stack[data-tools-open="true"] .graph2d-tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 801px) and (max-width: 1320px) {
+  .graph2d-view-stack[data-tools-open="true"]:has(.graph2d-series-legend) {
+    grid-template-rows: auto auto minmax(324px, 1fr) auto auto; }
+  .graph2d-view-stack[data-tools-open="true"]:not(:has(.graph2d-series-legend)) {
+    grid-template-rows: auto minmax(324px, 1fr) auto auto; }
 }
 @media (forced-colors: active) {
   .graph2d-legend-line { border-color: Highlight; }
@@ -825,4 +882,6 @@ html[data-theme="dark"] .graph2d-legend-line { filter: brightness(1.35); }
   .graph2d-critical-markers > g { stroke: Highlight; }
   .graph2d-critical-markers > g { fill: Canvas; }
   .graph2d-legend-item[data-selected="true"] { outline: 2px solid Highlight; }
+  .graph2d-hover-values, .graph2d-layer-options { background: Canvas; border-color: CanvasText; color: CanvasText; }
+  .graph2d-hover-swatch { outline: 1px solid Highlight; }
 }

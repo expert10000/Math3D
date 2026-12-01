@@ -157,6 +157,8 @@ import { useGraph2DSampling } from "./useGraph2DSampling";
 import { useGraph2DPhaseAnalysis } from "./useGraph2DPhaseAnalysis";
 import { useGraph2DVectorFieldAnalysis } from "./useGraph2DVectorFieldAnalysis";
 import { GraphGalleryDialog } from "./GraphGalleryDialog";
+import { loadGraph2DPresetCatalog } from "./loadGraph2DPresetCatalog";
+import { graph2DUnifiedHoverValues } from "./graph2dUnifiedHover";
 import { Graph2DExportDialog } from "./Graph2DExportDialog";
 import { Graph2DParametersPanel } from "./Graph2DParametersPanel";
 import { Graph2DScalePanel } from "./Graph2DScalePanel";
@@ -683,6 +685,17 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   const [leftSection, setLeftSection] = useState<"objects" | "services">("objects");
   const [sageRecord, setSageRecord] = useState<SymbolicResultRecord | null>(null);
   const [galleryStartCategory, setGalleryStartCategory] = useState<"All" | "Differential equations">("All");
+  const [quickPresets, setQuickPresets] = useState<readonly Graph2DPreset[]>([]);
+  const canOpenPreset = Boolean(onOpenPreset);
+  useEffect(() => {
+    if (document.source.objects.length || !canOpenPreset) return;
+    let active = true;
+    void loadGraph2DPresetCatalog().then(catalog => {
+      if (active) setQuickPresets(["sine-cosine", "cubic-extrema", "piecewise-data-gaps"]
+        .flatMap(id => catalog.get(id) ? [catalog.get(id)!] : []));
+    }).catch(() => { if (active) setQuickPresets([]); });
+    return () => { active = false; };
+  }, [document.source.objects.length, canOpenPreset]);
   const [leftPalette, setLeftPalette] = useState<Graph2DLeftPalette>(readGraph2DLeftPalette);
   const changeLeftPalette = (palette: Graph2DLeftPalette) => {
     setLeftPalette(palette);
@@ -692,6 +705,8 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   const presentationOpener = useRef<HTMLButtonElement>(null);
   const exitPresentation = () => { setPresentation(false); requestAnimationFrame(() => presentationOpener.current?.focus()); };
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [plotLayers, setPlotLayers] = useState({ tangents: true, derivatives: true,
+    critical: true, intervals: true, intersections: true, area: true });
   useEffect(() => {
     if (analysisRequest?.documentId === document.identity.id) {
       setGalleryOpen(false); setGridOpen(false); setGridPreview(null); setScalesOpen(false); setParametersOpen(false); setToolsOpen(true);
@@ -1814,6 +1829,9 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
       !document.display.objects.find(item => item.objectId === phaseSeedPlacement)?.visible)) setPhaseSeedPlacement(null);
   }, [document.identity.id, document.identity.structuralHash, document.selection.objectId, document.display.objects, phaseSeedPlacement]);
   const series = sampling.series;
+  const hoverX = hoverPoint ? graph2DScreenToWorld(viewport, size, hoverPoint).x : null;
+  const hoverValues = hoverX !== null && sampling.ready && !sampling.retained && !parameterPreviewActive ?
+    graph2DUnifiedHoverValues(document, series, hoverX) : [];
   const pick = (x: number, y: number, previous?: Graph2DSelection) => sampling.ready && !parameterPreviewActive ? pickGraph2DProbe({ document, series,
     viewport, size, screen: { x, y }, previous }).selection : document.selection;
   const localPoint = (event: { clientX: number; clientY: number }) => {
@@ -4377,7 +4395,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             onOpenRuntimes={onOpenSageRuntimes} /></div>}
       </aside>}
       {!showLeft && functionList("modal-only")}
-      <div className="graph2d-view-stack" data-testid="graph2d-view-stack">
+      <div className="graph2d-view-stack" data-testid="graph2d-view-stack" data-tools-open={toolsOpen}>
         {!presentation && <><header className="graph2d-chart-header">
           <div><span className="graph2d-chart-eyebrow">GRAPH WORKSPACE</span>
             <h2>{document.metadata.title}</h2></div>
@@ -4414,6 +4432,14 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
             <div className="graph2d-toolbar-group" role="group" aria-label="Construction tools">
               <button type="button" ref={toolsOpener} aria-expanded={toolsOpen} onClick={() => { finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(!toolsOpen); }}>Tools</button>
             </div>
+            <details className="graph2d-layer-menu"><summary>Layers</summary><div className="graph2d-layer-options" aria-label="Plot overlays">
+              {([['tangents', 'Tangents and normals'], ['derivatives', 'Derivative analysis'],
+                ['critical', 'Critical points'], ['intervals', 'Intervals'], ['intersections', 'Intersections'],
+                ['area', 'Area']] as const).map(([key, label]) =>
+                <label key={key}><input type="checkbox" checked={plotLayers[key]}
+                  onChange={event => setPlotLayers(previous => ({ ...previous, [key]: event.target.checked }))} />{label}</label>)}
+              <small>Plot visibility only. Saved results and authored series remain available.</small>
+            </div></details>
             <div className="graph2d-toolbar-group" role="group" aria-label="Services">
               <button type="button" data-testid="graph2d-toolbar-services" aria-pressed={leftSection === "services"}
                 onClick={() => { finishWheel(); setLeftSection("services"); }}>Services</button>
@@ -4985,7 +5011,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
         </div>
         {status === "ready" && <Graph2DPlot display={renderedDisplay} size={size} series={phaseSeries}
           selectedObjectId={document.selection.objectId}
-          criticalPoints={!parameterPreviewActive && criticalPoints &&
+          criticalPoints={plotLayers.critical && !parameterPreviewActive && criticalPoints &&
             isGraph2DCriticalAnalysisCurrent(criticalPoints, document) ? criticalPoints : null}
           selectedPhaseSeed={selectedPhaseSeed}
           linkedRegionHighlight={sharedRegionHighlight}
@@ -4995,22 +5021,32 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
           selectedProbe={parameterPreviewActive ? null : focusedNumericalProbe ?? document.selection.probe}
           linkedCursorProbe={fieldCursorProjection?.status === "matched" ? fieldCursorProjection.value :
             curveCursorProjection?.status === "matched" ? curveCursorProjection.value : null}
-          hoverProbe={parameterPreviewActive ? null : hoverSelection?.probe} overlays={parameterPreviewActive ? [] : differentialOverlays}
-          intervals={!parameterPreviewActive && intervals && isGraph2DIntervalAnalysisCurrent(intervals, document) &&
+          hoverProbe={parameterPreviewActive ? null : hoverSelection?.probe} overlays={parameterPreviewActive || !plotLayers.tangents ? [] : differentialOverlays}
+          intervals={plotLayers.intervals && !parameterPreviewActive && intervals && isGraph2DIntervalAnalysisCurrent(intervals, document) &&
             document.display.objects.some(style => style.objectId === intervals.objectId && style.visible) ? intervals : null}
           focusedIntervalId={focusedInterval && focusedInterval.resultId === intervals?.resultId ?
             focusedInterval.intervalId : null}
-          area={!parameterPreviewActive && area && isGraph2DIntegralCurrent(area, document) ? area : null}
-          derivativeCurve={showDerivativeCurve && !parameterPreviewActive && derivativeCurve?.sourceHash === document.identity.structuralHash ? derivativeCurve : null}
+          area={plotLayers.area && !parameterPreviewActive && area && isGraph2DIntegralCurrent(area, document) ? area : null}
+          derivativeCurve={plotLayers.derivatives && showDerivativeCurve && !parameterPreviewActive && derivativeCurve?.sourceHash === document.identity.structuralHash ? derivativeCurve : null}
           unresolvedIntervals={parameterPreviewActive ? [] : [
-            ...(criticalPoints?.unresolvedIntervals ?? []),
-            ...(intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections.unresolvedIntervals : []),
+            ...(plotLayers.critical ? criticalPoints?.unresolvedIntervals ?? [] : []),
+            ...(plotLayers.intersections && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections.unresolvedIntervals : []),
           ]}
-          intersections={!parameterPreviewActive && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections : null} />}
+          intersections={plotLayers.intersections && !parameterPreviewActive && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections : null} />}
         {hoverPoint && !dragRef.current && status === "ready" &&
           <div className="graph2d-hover-crosshair" aria-hidden="true" style={{
             "--crosshair-x": `${hoverPoint.x}px`, "--crosshair-y": `${hoverPoint.y}px`,
           } as CSSProperties}><span /><span /></div>}
+        {hoverX !== null && hoverValues.length > 0 && !dragRef.current && status === "ready" &&
+          <aside className="graph2d-hover-values" aria-label="Values at cursor" data-testid="graph2d-hover-values">
+            <strong>x ≈ {hoverX.toPrecision(5)}</strong>
+            <ul>{hoverValues.slice(0, 8).map(value => <li key={value.objectId}>
+              <span className="graph2d-hover-swatch" style={{ backgroundColor: value.color }} aria-hidden="true" />
+              <span>{value.label}</span><b>≈ {value.y.toPrecision(5)}</b>{!value.complete && <small>incomplete</small>}
+            </li>)}</ul>
+            {hoverValues.length > 8 && <small>First 8 of {hoverValues.length} visible x-valued curves</small>}
+            <small>Approximate interpolation of plotted samples; gaps omitted.</small>
+          </aside>}
         {sampling.error && <div role="alert" className="graph2d-viewer-message"><p>{sampling.error}</p>
           <button type="button" onClick={sampling.retry}>Retry sampling</button></div>}
         {(gridWarnings.length > 0 || viewport.continuation || graph2DHasLogScale(viewport) || parameterPreviewActive || pointDragPreview || phaseSeedPreview || phaseSeedPlacement || !sampling.ready && !sampling.error && document.source.objects.length > 0) && <div role="status" className="graph2d-update-status" data-testid="graph2d-update-status">
@@ -5029,8 +5065,14 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
           status === "error" ? <div className="graph2d-viewer-message" role="alert">{errorMessage || "Graph could not be opened."}</div> :
           document.source.objects.length === 0 ? <div className="graph2d-viewer-message" aria-label="Empty graph scene">
             <h2>Graphs</h2>
-            <p>{graph2DSceneStatusLabel(document)} is ready.</p>
-            <button type="button" onClick={event => { galleryOpener.current = event.currentTarget; setGalleryStartCategory("All"); setGalleryError(null); setGalleryOpen(true); }}>Explore Graph Gallery</button>
+            <p>{graph2DSceneStatusLabel(document)} is ready. Start with an editable example or create your own graph.</p>
+            {quickPresets.length > 0 && <div className="graph2d-quick-examples" aria-label="Quick graph examples">
+              {quickPresets.map(preset => <button type="button" key={preset.id} onClick={() => {
+                try { onOpenPreset?.(preset); } catch (error) { setGalleryError((error as Error).message); setGalleryOpen(true); }
+              }}><strong>{preset.title}</strong><small>{preset.category}</small></button>)}
+            </div>}
+            <div className="graph2d-empty-actions"><button type="button" onClick={event => { galleryOpener.current = event.currentTarget; setGalleryStartCategory("All"); setGalleryError(null); setGalleryOpen(true); }}>Explore Graph Gallery</button></div>
+            <p className="graph2d-empty-hint">To create your own, choose Add Graph in the Objects panel.</p>
             <small>{document.source.objects.length} graph objects · {GRAPH2D_WORKSPACE_CONTRACT.initialObjectKind} starter source</small>
           </div> : null}
       </div>
@@ -5045,6 +5087,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
         <span><strong>{displayAxes.axisLabels?.y || "y"}</strong>
           {displayAxes.axisLabels?.yUnit ? ` · ${displayAxes.axisLabels.yUnit}` : " · unit unspecified"}</span>
       </footer>}
+      {toolsOpen && <Graph2DToolsPanel document={document} rowsAvailable={toolRowsAvailable} onTool={routeTool} onClose={closeTools} />}
       </div>
       {showRight && <aside className="graph2d-panel graph2d-right" aria-label="Graph inspector">
         <h2>Inspector</h2>
@@ -5081,7 +5124,6 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
         onPreview={values => { if (values) previewGraph2DParameterValues(document, values); setParameterPreview(values ? { key: parameterKey, values } : null); }}
         onCommit={action => { if (!onAuthoringCommit) throw new Error("Parameter authoring is unavailable."); onAuthoringCommit(action); setParameterPreview(null); }}
         onClose={() => { setParametersOpen(false); setParameterCards(false); cancelParameter(); parametersOpener.current?.focus(); }} />}
-      {toolsOpen && <Graph2DToolsPanel document={document} rowsAvailable={toolRowsAvailable} onTool={routeTool} onClose={closeTools} />}
     </section>
   );
 }

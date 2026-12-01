@@ -1,4 +1,4 @@
-import { GRAPH2D_PUBLICATION_LIMITS, type Graph2DPublication } from "./graph2dPublication";
+import { GRAPH2D_PUBLICATION_LIMITS, graph2DPublicationChrome, type Graph2DPublication } from "./graph2dPublication";
 import type { Graph2DPublicationPrimitive } from "./graph2dPublicationGeometry";
 
 // Original small encoder: W3C PNG, RFC1950 zlib and RFC1951 stored DEFLATE blocks.
@@ -26,6 +26,16 @@ const glyphs: Record<string, string> = {
   "4": "101/101/111/001/001", "5": "111/100/111/001/111", "6": "111/100/111/101/111", "7": "111/001/010/010/010",
   "8": "111/101/111/101/111", "9": "111/101/111/001/111", "-": "000/000/111/000/000", "+": "000/010/111/010/000",
   ".": "000/000/000/000/010", "e": "000/111/101/110/111",
+  "A": "010/101/111/101/101", "B": "110/101/110/101/110", "C": "011/100/100/100/011",
+  "D": "110/101/101/101/110", "E": "111/100/110/100/111", "F": "111/100/110/100/100",
+  "G": "011/100/101/101/011", "H": "101/101/111/101/101", "I": "111/010/010/010/111",
+  "J": "001/001/001/101/010", "K": "101/101/110/101/101", "L": "100/100/100/100/111",
+  "M": "101/111/111/101/101", "N": "101/111/111/111/101", "O": "010/101/101/101/010",
+  "P": "110/101/110/100/100", "Q": "010/101/101/111/011", "R": "110/101/110/101/101",
+  "S": "011/100/010/001/110", "T": "111/010/010/010/010", "U": "101/101/101/101/111",
+  "V": "101/101/101/101/010", "W": "101/101/111/111/101", "X": "101/101/010/101/101",
+  "Y": "101/101/010/010/010", "Z": "111/001/010/100/111", " ": "000/000/000/000/000",
+  ":": "000/010/000/010/000", "/": "001/001/010/100/100", "?": "110/001/010/000/010",
 };
 
 /** Deterministic bounded pixel raster. SVG remains the scalable/typographic publication format. */
@@ -55,6 +65,21 @@ export const renderGraph2DPublicationPNG = (publication: Graph2DPublication): Ui
       disc(p.x1 + dx * i / steps, p.y1 + dy * i / steps, Math.max(.75, p.width / 2), rgb);
     }
   };
+  const fillRect = (x: number, y: number, w: number, h: number, rgb: readonly number[], opacity = 1) => {
+    for (let py = Math.max(0, y); py < Math.min(height, y + h); py++)
+      for (let px = Math.max(0, x); px < Math.min(width, x + w); px++) pixel(px, py, rgb, opacity);
+  };
+  const drawText = (value: string, x: number, y: number, rgb: readonly number[]) => {
+    let left = Math.round(x);
+    for (const character of value) {
+      const printed = character === "·" || character === "…" ? "." : character.toUpperCase();
+      const rows = (glyphs[printed] ?? glyphs["?"]).split("/");
+      rows.forEach((row, ry) => [...row].forEach((on, rx) => {
+        if (on === "1") for (let sy = 0; sy < 2; sy++) for (let sx = 0; sx < 2; sx++) pixel(left + rx * 2 + sx, y + ry * 2 + sy, rgb);
+      }));
+      left += 8;
+    }
+  };
   for (const p of publication.geometry.primitives) {
     if (p.kind === "line") line(p);
     else if (p.kind === "rect") { const rgb = color(p.color);
@@ -70,6 +95,23 @@ export const renderGraph2DPublicationPNG = (publication: Graph2DPublication): Ui
       }
     }
   }
+  const chrome = graph2DPublicationChrome(publication), ink = [24, 58, 92], muted = [71, 85, 105];
+  fillRect(0, 0, width, 30, [255, 255, 255]);
+  drawText(chrome.title, 10, 9, ink);
+  if (chrome.legend.length) {
+    fillRect(chrome.legendX, chrome.legendY, chrome.legendWidth, chrome.legendHeight, [255, 255, 255]);
+    for (let index = 0; index < chrome.legend.length; index++) {
+      const item = chrome.legend[index]!, y = chrome.legendY + 18 + index * 18;
+      line({ kind: "line", x1: chrome.legendX + 10, x2: chrome.legendX + 34, y1: y - 4, y2: y - 4,
+        color: item.color, width: 3, dash: item.lineStyle, dashOffset: 0 });
+      drawText(item.label, chrome.legendX + 42, y - 10, ink);
+    }
+    if (chrome.omitted) drawText(`+${chrome.omitted} MORE`, chrome.legendX + 10,
+      chrome.legendY + chrome.legendHeight - 14, muted);
+  }
+  fillRect(0, height - 24, width, 24, [255, 255, 255]);
+  drawText(chrome.xLabel, 10, height - 17, ink);
+  drawText(chrome.yLabel, width - 10 - chrome.yLabel.length * 8, height - 17, ink);
   const scanlines = new Uint8Array(height * (width * 4 + 1));
   for (let y = 0; y < height; y++) scanlines.set(pixels.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
   const metadata = new TextEncoder().encode(`Graph publication\0\0\0\0\0${JSON.stringify({ snapshotId: publication.snapshotId, ...publication.metadata })}`);
