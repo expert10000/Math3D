@@ -6,6 +6,12 @@ exclude_docs: |
   from-A/**
 theme:
   name: mkdocs
+markdown_extensions:
+  - pymdownx.arithmatex:
+      generic: true
+extra_javascript:
+  - surface-handbook/javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js
 nav:
   - Home: index.md
   - Install and Run Modes: install-and-run-modes.md
@@ -34,6 +40,22 @@ nav:
       - Graph2D Parity Corpus: graph2d-g34-parity-corpus.md
       - Mobile Graph Device Acceptance: mobile-graphs-g11-g13-acceptance.md
       - Surface Formula Editor Debug: surface-formula-editor-debug.md
+  - Surface Geometry Handbook:
+      - Overview: surface-handbook/surfaces/index.md
+      - Surface Catalogue: surface-handbook/surfaces/catalogue/index.md
+      - Worked Surface Formulas: surface-handbook/surfaces/catalogue/worked/index.md
+      - Representations: surface-handbook/surfaces/foundations/representations.md
+      - Regularity: surface-handbook/surfaces/foundations/regularity.md
+      - Tangent Geometry: surface-handbook/surfaces/foundations/tangent-geometry.md
+      - First Fundamental Form: surface-handbook/surfaces/foundations/first-fundamental-form.md
+      - Second Fundamental Form: surface-handbook/surfaces/foundations/second-fundamental-form.md
+      - Curvature: surface-handbook/surfaces/curvature/index.md
+      - Gaussian Curvature: surface-handbook/surfaces/curvature/gaussian/index.md
+      - Implicit Curvature: surface-handbook/surfaces/curvature/implicit/index.md
+      - Height Graph Curvature: surface-handbook/surfaces/curvature/graphs/index.md
+      - Curvature of Revolution: surface-handbook/surfaces/curvature/revolution/index.md
+      - Measurements: surface-handbook/surfaces/measurements/index.md
+      - Bibliography: surface-handbook/bibliography/index.md
   - Python Worker:
       - Runtime: python-worker-runtime.md
       - Protocol: python-worker-protocol.md
