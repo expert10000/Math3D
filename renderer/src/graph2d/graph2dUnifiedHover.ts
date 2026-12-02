@@ -1,15 +1,17 @@
 import { graph2DWorldToScreen, type Graph2DDocument, type Graph2DSampledSeries,
-  type Graph2DViewport, type Graph2DScreenSize, type Graph2DScreenPoint, type Graph2DObjectKind } from "@math3d/core";
+  type Graph2DViewport, type Graph2DScreenSize, type Graph2DScreenPoint, type Graph2DObjectKind,
+  type Graph2DPhasePortraitArtifact } from "@math3d/core";
 
 export type Graph2DHoverValue = Readonly<{ objectId: string; label: string; color: string; y: number; complete: boolean }>;
 type ProjectedPoint = Readonly<{ x: number; y: number; screenX: number; screenY: number;
   parameter?: number; rowId?: string }>;
 type IndexedEdge = Readonly<{ objectId: string; kind: Graph2DObjectKind; label: string; color: string;
-  complete: boolean; a: ProjectedPoint; b: ProjectedPoint }>;
+  complete: boolean; segmentIndex: number; edgeIndex: number; parameterSpan: number;
+  a: ProjectedPoint; b: ProjectedPoint }>;
 export type Graph2DSpatialHoverIndex = Readonly<{ edges: readonly IndexedEdge[];
   cells: ReadonlyMap<string, readonly number[]>; longEdges: readonly number[]; cellSize: number }>;
 export type Graph2DSpatialHoverValue = Readonly<{ objectId: string; kind: Graph2DObjectKind; label: string;
-  color: string; x: number; y: number; parameter?: number; rowId?: string;
+  color: string; x: number; y: number; parameter?: number; rowId?: string; seedIndex?: number;
   screenX: number; screenY: number; distancePx: number; complete: boolean }>;
 
 /** Read only checked, x-valued sample segments. Gaps and open endpoints never become interpolated values. */
@@ -65,7 +67,9 @@ export function graph2DSpatialHoverIndex(document: Graph2DDocument, series: read
       ["explicit-cartesian", "derivative-curve", "piecewise"].includes(object.kind)) return;
     const item = sampled.get(object.id);
     if (!item?.style.visible) return;
-    for (const segment of item.artifact.segments) {
+    for (const [segmentIndex, segment] of item.artifact.segments.entries()) {
+      const orbit = object.kind === "phase-portrait" && "orbits" in item.artifact ?
+        (item.artifact as Graph2DPhasePortraitArtifact).orbits.filter(candidate => candidate.acceptedSteps > 0)[segmentIndex] : null;
       const points = segment.points.map(point => {
         const screen = graph2DWorldToScreen(viewport, size, point);
         return { x: point.x, y: point.y, screenX: screen.x, screenY: screen.y,
@@ -74,9 +78,11 @@ export function graph2DSpatialHoverIndex(document: Graph2DDocument, series: read
       });
       if (!points.every(point => Number.isFinite(point.screenX) && Number.isFinite(point.screenY))) continue;
       const metadata = { objectId: object.id, kind: object.kind, label: object.label,
-        color: item.style.color, complete: item.artifact.converged };
-      if (points.length === 1) add({ ...metadata, a: points[0]!, b: points[0]! });
-      for (let i = 1; i < points.length; i += 1) add({ ...metadata, a: points[i - 1]!, b: points[i]! });
+        color: item.style.color, complete: item.artifact.converged,
+        parameterSpan: Math.abs((points.at(-1)?.parameter ?? 0) - (points[0]?.parameter ?? 0)) };
+      const anchorIndex = orbit?.seedIndex ?? segmentIndex;
+      if (points.length === 1) add({ ...metadata, segmentIndex: anchorIndex, edgeIndex: 0, a: points[0]!, b: points[0]! });
+      for (let i = 1; i < points.length; i += 1) add({ ...metadata, segmentIndex: anchorIndex, edgeIndex: i - 1, a: points[i - 1]!, b: points[i]! });
     }
   });
   return { edges, cells, longEdges, cellSize };
@@ -86,7 +92,7 @@ export function graph2DSpatialHoverIndex(document: Graph2DDocument, series: read
 export function graph2DNearbySpatialValues(index: Graph2DSpatialHoverIndex,
   screen: Graph2DScreenPoint, radiusPx = 14): Graph2DSpatialHoverValue[] {
   if (!Number.isFinite(screen.x) || !Number.isFinite(screen.y)) return [];
-  const matches = new Map<string, Graph2DSpatialHoverValue>(), radius2 = radiusPx * radiusPx;
+  const matches = new Map<string, (Graph2DSpatialHoverValue & { edgeIndex: number; parameterSpan: number })[]>(), radius2 = radiusPx * radiusPx;
   const candidates = new Set(index.longEdges);
   for (let x = Math.floor((screen.x - radiusPx) / index.cellSize); x <= Math.floor((screen.x + radiusPx) / index.cellSize); x += 1)
     for (let y = Math.floor((screen.y - radiusPx) / index.cellSize); y <= Math.floor((screen.y + radiusPx) / index.cellSize); y += 1)
@@ -99,14 +105,33 @@ export function graph2DNearbySpatialValues(index: Graph2DSpatialHoverIndex,
     const fraction = length2 ? Math.max(0, Math.min(1,
       ((screen.x - a.screenX) * dx + (screen.y - a.screenY) * dy) / length2)) : 0;
     const screenX = a.screenX + fraction * dx, screenY = a.screenY + fraction * dy;
-    const distance2 = (screenX - screen.x) ** 2 + (screenY - screen.y) ** 2;
-    if (distance2 > radius2 || distance2 >= (matches.get(edge.objectId)?.distancePx ?? Infinity) ** 2) continue;
-    matches.set(edge.objectId, { objectId: edge.objectId, kind: edge.kind, label: edge.label, color: edge.color,
-      x: a.x + fraction * (b.x - a.x), y: a.y + fraction * (b.y - a.y),
+    const chosen = edge.kind === "point-series" ? (fraction < .5 ? a : b) : null;
+    const distance2 = ((chosen?.screenX ?? screenX) - screen.x) ** 2 +
+      ((chosen?.screenY ?? screenY) - screen.y) ** 2;
+    if (distance2 > radius2) continue;
+    const value = { objectId: edge.objectId, kind: edge.kind, label: edge.label, color: edge.color,
+      x: chosen?.x ?? a.x + fraction * (b.x - a.x), y: chosen?.y ?? a.y + fraction * (b.y - a.y),
       ...(a.parameter === undefined || b.parameter === undefined ? {} :
         { parameter: a.parameter + fraction * (b.parameter - a.parameter) }),
-      ...(a.rowId === b.rowId && a.rowId !== undefined ? { rowId: a.rowId } : {}),
-      screenX, screenY, distancePx: Math.sqrt(distance2), complete: edge.complete });
+      ...(chosen?.rowId ? { rowId: chosen.rowId } : {}),
+      ...(edge.kind === "phase-portrait" ? { seedIndex: edge.segmentIndex } : {}),
+      screenX: chosen?.screenX ?? screenX, screenY: chosen?.screenY ?? screenY,
+      distancePx: Math.sqrt(distance2), complete: edge.complete, edgeIndex: edge.edgeIndex,
+      parameterSpan: edge.parameterSpan };
+    const group = matches.get(edge.objectId) ?? [];
+    const duplicate = group.findIndex(other => other.seedIndex === value.seedIndex &&
+      (other.rowId && other.rowId === value.rowId ||
+        other.parameter !== undefined && value.parameter !== undefined &&
+        Math.abs(other.parameter - value.parameter) <= Math.max(1e-8, value.parameterSpan * .01) ||
+        other.parameter === undefined && value.parameter === undefined &&
+        Math.abs(other.edgeIndex - value.edgeIndex) <= 3) &&
+      Math.hypot(other.screenX - value.screenX, other.screenY - value.screenY) < 5);
+    if (duplicate >= 0) { if (value.distancePx < group[duplicate]!.distancePx) group[duplicate] = value; }
+    else if (group.length < 6) group.push(value);
+    else { const farthest = group.reduce((best, item, i) => item.distancePx > group[best]!.distancePx ? i : best, 0);
+      if (value.distancePx < group[farthest]!.distancePx) group[farthest] = value; }
+    matches.set(edge.objectId, group);
   }
-  return [...matches.values()].sort((a, b) => a.distancePx - b.distancePx);
+  return [...matches.values()].flat().sort((a, b) => a.distancePx - b.distancePx).slice(0, 12)
+    .map(({ edgeIndex: _edgeIndex, parameterSpan: _parameterSpan, ...value }) => value);
 }

@@ -4,6 +4,7 @@ import { applyGraph2DAuthoring, createEmptyGraph2DDocument, createGraph2DDocumen
   compareGraph2DProbes,
   projectGraph2DProbeMarkers, instantiateGraph2DPreset, getGraph2DPresetCatalog,
   parseGraph2DDocument, serializeGraph2DDocument, normalizeGraph2DDocument } from "@math3d/core";
+import { Graph2DPointTableStore, sampleGraph2DScene } from "@math3d/core";
 import { Graph2DCommandAdapter } from "@math3d/kernel";
 it("saved probe visibility is portable reversible display intent and coordinates are evaluated from source", () => {
   const original = instantiateGraph2DPreset(getGraph2DPresetCatalog().get("parabola-tangent")!, "pins").document;
@@ -62,4 +63,47 @@ it("pins source-evaluated parametric and polar points with a portable parameter"
       .toContain(kind === "polar" ? "Δθ=" : "Δt=");
     expect(adapter.undo()!.display.pinnedProbes).toBeUndefined();
   }
+});
+it("pins a checked data row and an orbit position only with backing evidence", () => {
+  const preset = instantiateGraph2DPreset(getGraph2DPresetCatalog().get("piecewise-data-gaps")!, "anchored-row");
+  const object = preset.document.source.objects.find(item => item.kind === "point-series")!;
+  const store = new Graph2DPointTableStore();
+  store.publish(preset.sidecars.find(item => item.id === object.table.id)!.rows);
+  const rows = store.resolve(object.table)!;
+  const row = rows.find(item => item.y !== null)!;
+  const context = { pointTables: { [object.table.id]: rows } };
+  const target = { objectId: object.id, x: row.x + 100, y: row.y! + 100, rowId: row.id };
+  const pins = editGraph2DProbes(preset.document, { type: "pin", label: "Measured", target }, context);
+  expect(pins[0]).toMatchObject({ x: row.x, y: row.y, rowId: row.id });
+  const adapter = new Graph2DCommandAdapter(preset.document);
+  const saved = adapter.commitScene({ source: preset.document.source, selection: preset.document.selection,
+    display: { ...preset.document.display, pinnedProbes: pins } }, "pinned-probes");
+  expect(saved.requiredCapabilities).toContain("graph2d.anchored-probes.v1");
+  expect(parseGraph2DDocument(serializeGraph2DDocument(saved))).toEqual(saved);
+  expect(graph2DPinnedProbeState(saved, pins[0]!, context)).toBe("current");
+  expect(graph2DPinnedProbeState(saved, pins[0]!)).toBe("unverified");
+  expect(() => editGraph2DProbes(preset.document, { type: "pin", label: "Unverified", target })).toThrow();
+  expect(graph2DPinnedProbeState(saved, { ...pins[0]!, y: row.y! + 1 }, context)).toBe("invalid");
+
+  const phaseScene = applyGraph2DAuthoring(createEmptyGraph2DDocument("anchored-orbit"), { type: "create-phase-portrait", draft: {
+    label: "Orbit", xDerivative: "y", yDerivative: "-x",
+    domain: { min: -3, max: 3, includeMin: true, includeMax: true },
+    yDomain: { min: -3, max: 3, includeMin: true, includeMax: true }, timeSpan: 5,
+    seeds: [{ x: 0, y: 0 }, { x: 1, y: 0 }], style: { color: "#7c3aed", lineWidth: 2, lineStyle: "solid", visible: true },
+  } });
+  const phase = createGraph2DDocument({ source: phaseScene.source, display: phaseScene.display,
+    selection: phaseScene.selection, stableKey: "anchored-orbit" });
+  const series = sampleGraph2DScene({ document: phase, viewport: phase.display.viewport, width: 800, height: 500,
+    interaction: false, pointTables: {} });
+  const points = series.find(item => item.objectId === phase.source.objects[0]!.id)!.artifact.segments[0]!.points;
+  const point = points[Math.floor(points.length / 2)]!;
+  const orbitTarget = { objectId: phase.source.objects[0]!.id, x: point.x, y: point.y,
+    parameter: point.parameter!, seedIndex: 1 };
+  const orbitPins = editGraph2DProbes(phase, { type: "pin", label: "Orbit A", target: orbitTarget }, { series });
+  const orbitSaved = new Graph2DCommandAdapter(phase).commitScene({ source: phase.source, selection: phase.selection,
+    display: { ...phase.display, pinnedProbes: orbitPins } }, "pinned-probes");
+  expect(graph2DPinnedProbeState(orbitSaved, orbitPins[0]!, { series })).toBe("current");
+  expect(orbitPins[0]?.seedIndex).toBe(1);
+  expect(graph2DPinnedProbeState(orbitSaved, orbitPins[0]!)).toBe("unverified");
+  expect(parseGraph2DDocument(serializeGraph2DDocument(orbitSaved))).toEqual(orbitSaved);
 });

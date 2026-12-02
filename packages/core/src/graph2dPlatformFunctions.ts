@@ -21,6 +21,7 @@ const graphViews = [
   ["view.crosshair", "Shared Cartesian curve readout", "Graph2DSampledSeries"],
   ["view.spatial-inspection", "Direct plotted geometry inspection", "Graph2DSampledSeries"],
   ["view.parameter-inspection", "Parametric and polar parameters", "Graph2DSampledSeries"],
+  ["view.branch-inspection", "Choose nearby Graph branches", "Graph2DSampledSeries"],
   ["view.axes", "Graph axes, grids and scales", "Graph2DDocument"],
 ] as const;
 
@@ -29,7 +30,9 @@ const graphCommands = [
   ["view.layers", "Graph layers and series visibility", "configure-plot-layers"],
   ["view.fit", "Fit and navigate the Graph viewport", "fit-pan-zoom-viewport"],
   ["view.accessible-inspection", "Keyboard and touch inspection", "inspect-with-keyboard-or-touch"],
-  ["study.probes", "Saved Graph probes and comparison", "pin-and-compare-source-evaluated-probes"],
+  ["study.probes", "Saved Graph probes and comparison", "pin-and-compare-source-checked-probes"],
+  ["study.anchored-probes", "Checked data row and orbit probes", "pin-source-linked-row-or-orbit"],
+  ["export.probes", "Include saved probes in publication", "export-verified-saved-probes"],
   ["edit.parameters", "Shared parameters and playback", "edit-graph-parameters"],
   ["area", "Area on an interval", "open-explicit-interval-area"],
   ["arc-length", "Arc length", "open-explicit-arc-length"],

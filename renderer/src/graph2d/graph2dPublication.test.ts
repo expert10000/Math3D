@@ -4,10 +4,33 @@ import { createGraph2DPublication, renderGraph2DPublicationSVG, renderGraph2DPub
   renderGraph2DPublicationReport, graph2DPublicationCSVCell, graph2DPublicationAnalysisTable, graph2DPublicationAnalysisTables, GRAPH2D_PUBLICATION_FORMATS,
   renderGraph2DPublicationArtifact, getGraph2DPresetCatalog, instantiateGraph2DPreset, sampleGraph2DScene,
   analyzeGraph2DIntegral, applyGraph2DAuthoring, createGraph2DDocument, clipGraph2DPublicationLine, createGraph2DCaptureRecipe } from "@math3d/core";
+import { editGraph2DProbes } from "@math3d/core";
 
 const scene = (id = "line-comparison") => instantiateGraph2DPreset(getGraph2DPresetCatalog().get(id)!, "publication-test");
 const publication = (id = "line-comparison") => { const { document, sidecars } = scene(id);
   return createGraph2DPublication({ document, size: { width: 320, height: 240 }, pointTables: Object.fromEntries(sidecars.map(s => [s.id, s.rows])) }); };
+
+it("exports verified saved probes only by explicit opt-in", () => {
+  const { document } = scene("parabola-tangent"), object = document.source.objects[0]!;
+  const selected = { ...document, selection: { objectId: object.id, probe: { objectId: object.id, x: 1, y: 999 } } };
+  const pins = editGraph2DProbes(selected, { type: "pin", label: "Vertex study" });
+  const pinned = createGraph2DDocument({ source: document.source, display: { ...document.display, pinnedProbes: pins },
+    selection: document.selection, stableKey: "publication-probe" });
+  const request = { document: pinned, size: { width: 320, height: 240 }, deterministic: true };
+  const ordinary = createGraph2DPublication(request);
+  const included = createGraph2DPublication({ ...request, includeSavedProbes: true });
+  expect(ordinary.metadata.savedProbes).toEqual([]);
+  expect(included.metadata.savedProbes).toHaveLength(1);
+  expect(renderGraph2DPublicationCSV(ordinary)).not.toContain("saved-probe");
+  expect(renderGraph2DPublicationCSV(included)).toContain("Vertex study");
+  expect(renderGraph2DPublicationReport(included)).toContain("Verified saved probes");
+  expect(renderGraph2DPublicationSVG(included)).toContain('r="5"');
+  const stale = createGraph2DPublication({ ...request, document: { ...pinned,
+    display: { ...pinned.display, pinnedProbes: [{ ...pins[0]!, sourceHash: "sha256:" + "0".repeat(64) }] } },
+    includeSavedProbes: true });
+  expect(stale.metadata.savedProbes).toEqual([]);
+  expect(stale.metadata.warnings.join(" ")).toContain("omitted");
+});
 
 // Independent PNG reader: validate every IEEE CRC and decompress through Node's zlib, not our encoder.
 const readPNG = (bytes: Uint8Array) => {

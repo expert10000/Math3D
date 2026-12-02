@@ -34,7 +34,7 @@ describe("unified Graph hover", () => {
       label: "Phase portrait", xDerivative: "y", yDerivative: "-x",
       domain: { min: -4, max: 4, includeMin: true, includeMax: true },
       yDomain: { min: -4, max: 4, includeMin: true, includeMax: true },
-      timeSpan: 2 * Math.PI, seeds: [{ x: 1, y: 0 }],
+      timeSpan: 2 * Math.PI, seeds: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
       style: { color: "#7c3aed", lineWidth: 2, lineStyle: "solid", visible: true },
     } });
     const size = { width: 800, height: 500 };
@@ -45,6 +45,7 @@ describe("unified Graph hover", () => {
     const seedScreen = graph2DWorldToScreen(document.display.viewport, size, { x: 1, y: 0 });
     const nearby = graph2DNearbySpatialValues(index, seedScreen);
     expect(nearby[0]?.label).toBe("Phase portrait");
+    expect(nearby[0]?.seedIndex).toBe(1);
     expect(nearby[0]?.x).toBeCloseTo(1, 2);
     expect(nearby[0]?.y).toBeCloseTo(0, 2);
     expect(graph2DNearbySpatialValues(index, { x: -100, y: -100 })).toEqual([]);
@@ -74,6 +75,22 @@ describe("unified Graph hover", () => {
     expect(rose.find(value => value.label === "Rose")?.parameter).toBeCloseTo(0, 1);
     expect(graph2DNearbySpatialValues(index, { x: Number.NaN, y: 0 })).toEqual([]);
   });
+  it("keeps distinct branches of one crossing curve available for direct choice", () => {
+    const authored = applyGraph2DAuthoring(createEmptyGraph2DDocument("crossing-hover"), { type: "create-parametric", draft: {
+      label: "Figure eight", xExpression: "sin(t)", yExpression: "sin(2*t)",
+      domain: { min: -Math.PI, max: Math.PI, includeMin: true, includeMax: true },
+      style: { color: "#2563eb", lineWidth: 2, lineStyle: "solid", visible: true },
+    } });
+    const document = authored, size = { width: 800, height: 500 };
+    const series = sampleGraph2DScene({ document, viewport: document.display.viewport,
+      width: size.width, height: size.height, interaction: false, pointTables: {} });
+    const index = graph2DSpatialHoverIndex(document, series, document.display.viewport, size);
+    const center = graph2DWorldToScreen(document.display.viewport, size, { x: 0, y: 0 });
+    const candidates = graph2DNearbySpatialValues(index, center).filter(value => value.objectId === document.source.objects[0]!.id);
+    expect(candidates.length).toBeGreaterThan(1);
+    expect(Math.max(...candidates.map(value => value.parameter ?? 0)) -
+      Math.min(...candidates.map(value => value.parameter ?? 0))).toBeGreaterThan(1);
+  });
   it("keeps dense-scene pointer lookup local and responsive", () => {
     let document = createEmptyGraph2DDocument("dense-hover");
     for (let i = 0; i < 24; i += 1) document = applyGraph2DAuthoring(document,
@@ -92,5 +109,22 @@ describe("unified Graph hover", () => {
     for (let i = 0; i < 500; i += 1) graph2DNearbySpatialValues(index,
       { x: 100 + i * 2, y: 400 + 60 * Math.sin(i / 30) });
     expect(performance.now() - start).toBeLessThan(1500);
+    const percentile = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length * .95)]!;
+    const panFrameMs: number[] = [], hoverFrameMs: number[] = [];
+    for (let i = 0; i < 16; i += 1) {
+      const shift = Math.sin(i / 3) * .3, panned = { ...viewport, xMin: viewport.xMin + shift, xMax: viewport.xMax + shift };
+      const frameStart = performance.now();
+      const pannedIndex = graph2DSpatialHoverIndex(document, series, panned, size);
+      panFrameMs.push(performance.now() - frameStart);
+      for (let j = 0; j < 20; j += 1) {
+        const hoverStart = performance.now();
+        graph2DNearbySpatialValues(pannedIndex, { x: 120 + j * 45, y: 420 + 70 * Math.sin(j / 4) });
+        hoverFrameMs.push(performance.now() - hoverStart);
+      }
+    }
+    const panP95 = percentile(panFrameMs.slice(2)), hoverP95 = percentile(hoverFrameMs);
+    console.info(`Graph dense interaction (24 paths): pan reindex p95 ${panP95.toFixed(2)} ms; local hover p95 ${hoverP95.toFixed(2)} ms`);
+    expect(panP95).toBeLessThan(100);
+    expect(hoverP95).toBeLessThan(16);
   });
 });

@@ -16,8 +16,9 @@ export function Graph2DExportDialog({ document, analyses, analysisNotes, onClose
     x: document.display.axes.axisLabels?.xUnit ?? "", y: document.display.axes.axisLabels?.yUnit ?? "",
   }));
   const [attribution, setAttribution] = useState("Math3D Graph publication");
+  const [includeSavedProbes, setIncludeSavedProbes] = useState(false);
   const [retry, setRetry] = useState(0), [state, setState] = useState<{ key: string; result?: ExportResult; error?: string }>({ key: "" });
-  const inputKey = structuralHash({ document, analyses, analysisNotes, resolution, units, retry }), latestKey = useRef(inputKey);
+  const inputKey = structuralHash({ document, analyses, analysisNotes, resolution, units, includeSavedProbes, retry }), latestKey = useRef(inputKey);
   latestKey.current = inputKey;
   useEffect(() => { const dialog = ref.current!; dialog.showModal(); closeRef.current?.focus(); return () => dialog.close(); }, []);
   useEffect(() => {
@@ -39,7 +40,7 @@ export function Graph2DExportDialog({ document, analyses, analysisNotes, onClose
         const pointTables = Object.fromEntries(document.source.objects.flatMap(object => object.kind === "point-series" &&
           document.display.objects.some(s => s.objectId === object.id && s.visible)
           ? [[object.table.id, pointTableStore.resolve(object.table)]] : []));
-        worker.postMessage({ request: { document, size: { width, height }, units, pointTables, analyses, analysisNotes } });
+        worker.postMessage({ request: { document, size: { width, height }, units, pointTables, analyses, analysisNotes, includeSavedProbes } });
       } catch (error) { worker?.terminate(); clearTimeout(deadline); if (!stopped && latestKey.current === inputKey) setState({ key: inputKey, error: (error as Error).message }); }
     }, 250);
     return () => { stopped = true; clearTimeout(timer); clearTimeout(deadline); worker?.terminate(); };
@@ -73,6 +74,9 @@ export function Graph2DExportDialog({ document, analyses, analysisNotes, onClose
     </select></label>{(["x", "y"] as const).map(axis => <label key={axis}>{axis.toUpperCase()} unit label<input maxLength={64} value={units[axis]}
       placeholder="Unspecified" onChange={event => setUnits(previous => ({ ...previous, [axis]: event.target.value }))} /></label>)}</div>
     <p>Unit labels are user declarations and do not infer units or convert data. The requested image aspect may expand an equal-aspect viewport.</p>
+    <label><input type="checkbox" checked={includeSavedProbes} onChange={event => setIncludeSavedProbes(event.target.checked)} />
+      Include verified saved probes in exported figures and tables</label>
+    <p>Only current, visible probes with source checked coordinates are included. Hover remains transient.</p>
     <label>Capture attribution <input maxLength={256} value={attribution} onChange={event => setAttribution(event.target.value)} /></label>
     {current?.error ? <p role="alert">{current.error} <button onClick={() => setRetry(value => value + 1)}>Retry export</button></p> :
       <p role="status">{result ? `Ready · ${result.metadata.objects.length} visible objects · ${result.metadata.analyses.length} current analysis tables` : "Preparing bounded export…"}</p>}

@@ -24,5 +24,19 @@ test("an added phase portrait shows its own nearby-orbit hover readout", async (
     await expect(hover.getByTestId("graph2d-phase-hover")).toContainText("Nearest plotted orbit");
     await expect(page.getByTestId("graph2d-phase-hover-marker")).toBeVisible();
     await page.screenshot({ path: info.outputPath("graph-added-phase-orbit-hover.png") });
+    await hover.getByRole("button", { name: "Pin branch 1" }).click();
+    await expect(page.getByTestId("graph2d-probes").first()).toContainText("Saved probes (1/8)");
+    await expect(page.getByTestId("graph2d-probes").first()).toContainText("orbit 1");
+    await page.screenshot({ path: info.outputPath("graph-phase-orbit-pinned.png") });
+    await page.locator(".graph2d-toolbar-menu > summary").click();
+    await page.locator(".graph2d-toolbar-menu").getByRole("button", { name: "Export", exact: true }).click();
+    const exportDialog = page.getByTestId("graph2d-export");
+    await exportDialog.getByLabel("Include verified saved probes in exported figures and tables").check();
+    await expect(exportDialog.getByRole("status")).toContainText("Ready");
+    await exportDialog.getByText("Source and diagnostics").click();
+    await expect(exportDialog).toContainText('"savedProbes"');
+    const metadata = JSON.parse((await exportDialog.locator("details pre").textContent())!);
+    expect(metadata.savedProbes).toHaveLength(1);
+    await page.screenshot({ path: info.outputPath("graph-opt-in-probe-export.png") });
   } finally { await closeSurfaceApp(app); }
 });

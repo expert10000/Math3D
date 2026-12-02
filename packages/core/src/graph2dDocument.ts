@@ -32,10 +32,11 @@ export const GRAPH2D_EXTENDED_DERIVATIVE_CAPABILITY = "graph2d.extended-derivati
 export const GRAPH2D_POINCARE_SERIES_CAPABILITY = "graph2d.poincare-series.v1" as const;
 export const GRAPH2D_PROBES_CAPABILITY = "graph2d.probes.v1" as const;
 export const GRAPH2D_PARAMETER_PROBES_CAPABILITY = "graph2d.parameter-probes.v1" as const;
+export const GRAPH2D_ANCHORED_PROBES_CAPABILITY = "graph2d.anchored-probes.v1" as const;
 export const GRAPH2D_PROBE_VISIBILITY_CAPABILITY = "graph2d.probe-visibility.v1" as const;
 export const GRAPH2D_MAX_PINNED_PROBES = 8;
 export type Graph2DPinnedProbe = Readonly<{ id: string; label: string; objectId: string;
-  x: number; y: number; sourceHash: string; parameter?: number; visible?: boolean }>;
+  x: number; y: number; sourceHash: string; parameter?: number; rowId?: string; seedIndex?: number; visible?: boolean }>;
 export const GRAPH2D_PARAMETRIC_CAPABILITY = "graph2d.parametric.v1" as const;
 export const GRAPH2D_POLAR_CAPABILITY = "graph2d.polar.v1" as const;
 export const GRAPH2D_IMPLICIT_CAPABILITY = "graph2d.implicit.v1" as const;
@@ -368,6 +369,7 @@ export const graph2DRequiredCapabilities = (source: Graph2DSource, display?: Pic
       [GRAPH2D_OSCULATING_CIRCLE_CONSTRUCTIONS_CAPABILITY] : []),
     ...(display?.pinnedProbes !== undefined ? [GRAPH2D_PROBES_CAPABILITY] : []),
     ...(display?.pinnedProbes?.some(p => p.parameter !== undefined) ? [GRAPH2D_PARAMETER_PROBES_CAPABILITY] : []),
+    ...(display?.pinnedProbes?.some(p => p.rowId !== undefined || p.seedIndex !== undefined) ? [GRAPH2D_ANCHORED_PROBES_CAPABILITY] : []),
     ...(display?.pinnedProbes?.some(p => p.visible !== undefined) ? [GRAPH2D_PROBE_VISIBILITY_CAPABILITY] : []),
     ...(source.variables.some(variable => variable.control !== undefined || variable.expression !== undefined) ? [GRAPH2D_PARAMETERS_CAPABILITY] : []),
     ...(source.variables.some(variable => variable.expression !== undefined) ? [GRAPH2D_PARAMETER_EXPRESSIONS_CAPABILITY] : []),
@@ -413,7 +415,7 @@ export type Graph2DDocument = Readonly<{
   requiredCapabilities: readonly (typeof GRAPH2D_EXPLICIT_CAPABILITY | typeof GRAPH2D_LINKED_DERIVATIVE_CAPABILITY | typeof GRAPH2D_EXTENDED_DERIVATIVE_CAPABILITY | typeof GRAPH2D_POINCARE_SERIES_CAPABILITY | typeof GRAPH2D_PARAMETRIC_CAPABILITY |
     typeof GRAPH2D_POLAR_CAPABILITY | typeof GRAPH2D_IMPLICIT_CAPABILITY |
     typeof GRAPH2D_INEQUALITY_CAPABILITY | typeof GRAPH2D_POINT_SERIES_CAPABILITY |
-    typeof GRAPH2D_PIECEWISE_CAPABILITY | typeof GRAPH2D_SLOPE_FIELD_CAPABILITY | typeof GRAPH2D_TRAJECTORY_CAPABILITY | typeof GRAPH2D_PHASE_PORTRAIT_CAPABILITY | typeof GRAPH2D_TIME_ODE_CAPABILITY | typeof GRAPH2D_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_CANDIDATE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_CURVATURE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_OSCULATING_CIRCLE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_INTEGRAL_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_PARAMETER_STUDY_CAPABILITY | typeof GRAPH2D_SCIENTIFIC_DATASET_CAPABILITY | typeof GRAPH2D_SCIENTIFIC_DATASET_SLICE_CAPABILITY | typeof GRAPH2D_FIELD_REFERENCE_CAPABILITY | typeof GRAPH2D_VECTOR_FIELD_REFERENCE_CAPABILITY | typeof GRAPH2D_PROBES_CAPABILITY | typeof GRAPH2D_PARAMETER_PROBES_CAPABILITY | typeof GRAPH2D_PROBE_VISIBILITY_CAPABILITY | typeof GRAPH2D_PARAMETERS_CAPABILITY | typeof GRAPH2D_PARAMETER_EXPRESSIONS_CAPABILITY | typeof GRAPH2D_SCALES_CAPABILITY | typeof GRAPH2D_GRID_CAPABILITY)[];
+    typeof GRAPH2D_PIECEWISE_CAPABILITY | typeof GRAPH2D_SLOPE_FIELD_CAPABILITY | typeof GRAPH2D_TRAJECTORY_CAPABILITY | typeof GRAPH2D_PHASE_PORTRAIT_CAPABILITY | typeof GRAPH2D_TIME_ODE_CAPABILITY | typeof GRAPH2D_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_CANDIDATE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_CURVATURE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_OSCULATING_CIRCLE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_INTEGRAL_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_PARAMETER_STUDY_CAPABILITY | typeof GRAPH2D_SCIENTIFIC_DATASET_CAPABILITY | typeof GRAPH2D_SCIENTIFIC_DATASET_SLICE_CAPABILITY | typeof GRAPH2D_FIELD_REFERENCE_CAPABILITY | typeof GRAPH2D_VECTOR_FIELD_REFERENCE_CAPABILITY | typeof GRAPH2D_PROBES_CAPABILITY | typeof GRAPH2D_PARAMETER_PROBES_CAPABILITY | typeof GRAPH2D_ANCHORED_PROBES_CAPABILITY | typeof GRAPH2D_PROBE_VISIBILITY_CAPABILITY | typeof GRAPH2D_PARAMETERS_CAPABILITY | typeof GRAPH2D_PARAMETER_EXPRESSIONS_CAPABILITY | typeof GRAPH2D_SCALES_CAPABILITY | typeof GRAPH2D_GRID_CAPABILITY)[];
   source: Graph2DSource;
   display: Graph2DDisplay;
   selection: Graph2DSelection;
@@ -1041,13 +1043,19 @@ const validDisplay = (value: unknown, source: Graph2DSource): value is Graph2DDi
       !integerWithin(value.sampling.maxSamples, 32, 200000) || !integerWithin(value.sampling.maxDepth, 1, 24) ||
       !finite(value.sampling.tolerancePx) || value.sampling.tolerancePx < 0.1 || value.sampling.tolerancePx > 16) return false;
   if (value.pinnedProbes !== undefined && (!Array.isArray(value.pinnedProbes) || value.pinnedProbes.length > GRAPH2D_MAX_PINNED_PROBES ||
-    !value.pinnedProbes.every((probe: unknown) => record(probe) && exact(probe, ["id", "label", "objectId", "x", "y", "sourceHash", ...(probe.parameter !== undefined ? ["parameter"] : []), ...(probe.visible !== undefined ? ["visible"] : [])]) &&
+    !value.pinnedProbes.every((probe: unknown) => record(probe) && exact(probe, ["id", "label", "objectId", "x", "y", "sourceHash", ...(probe.parameter !== undefined ? ["parameter"] : []), ...(probe.visible !== undefined ? ["visible"] : []), ...(probe.rowId !== undefined ? ["rowId"] : []), ...(probe.seedIndex !== undefined ? ["seedIndex"] : [])]) &&
       (probe.visible === undefined || typeof probe.visible === "boolean") &&
       (probe.parameter === undefined || finite(probe.parameter)) &&
+      (probe.rowId === undefined || typeof probe.rowId === "string" && /^row_[1-9][0-9]{0,4}$/.test(probe.rowId)) &&
+      (probe.seedIndex === undefined || integerWithin(probe.seedIndex, 0, 7)) &&
       objectId(probe.id) && bounded(probe.label, 80) && finite(probe.x) && finite(probe.y) &&
       typeof probe.sourceHash === "string" && /^sha256:[0-9a-f]{64}$/.test(probe.sourceHash) &&
-      source.objects.some((object) => object.id === probe.objectId && (object.kind === "explicit-cartesian" && probe.parameter === undefined ||
-        (object.kind === "parametric" || object.kind === "polar") && probe.parameter !== undefined))) ||
+      source.objects.some((object) => object.id === probe.objectId && (object.kind === "explicit-cartesian" && probe.parameter === undefined && probe.rowId === undefined && probe.seedIndex === undefined ||
+        (object.kind === "parametric" || object.kind === "polar") && probe.parameter !== undefined && probe.rowId === undefined && probe.seedIndex === undefined ||
+        object.kind === "point-series" && typeof probe.rowId === "string" && probe.parameter === undefined && probe.seedIndex === undefined &&
+          Number(probe.rowId.slice(4)) <= object.table.rowCount ||
+        object.kind === "phase-portrait" && typeof probe.seedIndex === "number" && probe.seedIndex < object.seeds.length &&
+          typeof probe.parameter === "number" && Math.abs(probe.parameter) <= object.timeSpan && probe.rowId === undefined))) ||
     new Set(value.pinnedProbes.map((probe: Graph2DPinnedProbe) => probe.id)).size !== value.pinnedProbes.length)) return false;
   return true;
 };
