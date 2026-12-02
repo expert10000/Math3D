@@ -9,15 +9,18 @@ type Props = {
   savedReports: readonly GeometryReportEvidence[];
   onClose: () => void;
   onSelectObject: (id: string) => void;
+  onFocusObject: (id: string) => void;
   onSelectResult: (id: string, sourceId: string) => void;
   onOpenAtlas: (id?: string) => void;
   onOpenFeature: (id: string) => void;
+  onComputeSection: (id: GeometryReportSectionId) => void;
   onSave: () => void;
   onExport: (format: "json" | "csv") => void;
   onExportSaved: (index: number) => void;
   onPrint: () => void;
   notice: string;
 };
+export type GeometryReportSectionId = "measurements" | "curves" | "surfaces" | "topology" | "intrinsic" | "comparison";
 
 const groups: Readonly<Record<string, string>> = {
   "basic-metrics": "Size & position", measurement: "Measurements", "section-analysis": "Sections",
@@ -29,17 +32,17 @@ const groups: Readonly<Record<string, string>> = {
 };
 const analysisSections = [
   { id: "measurements", title: "Measurements & sections", kinds: ["basic-metrics", "measurement", "section-analysis"],
-    featureId: "geometry.measurement", detail: "Area, volume, centroid, bounds, angles and section dimensions." },
+    detail: "Compute mesh area, volume, centroid and bounds. Canonical sections use the separate Measurement tools." },
   { id: "curves", title: "Curves & edges", kinds: ["curve-analysis"],
-    featureId: "geometry.curve-analysis", detail: "Arc length, curvature, torsion and the local curve frame." },
+    detail: "Analyze the selected analytic curve preset; a picked display edge is reported separately." },
   { id: "surfaces", title: "Surface curvature & principal frame", kinds: ["surface-analysis", "sampled-fields"],
-    featureId: "geometry.surface-analysis", detail: "k₁, k₂, H, K, principal directions, normal and fundamental forms." },
+    detail: "Analyze the selected analytic surface preset: k₁, k₂, H, K, directions and forms." },
   { id: "topology", title: "Topology & validity", kinds: ["topology-summary", "diagnostics"],
-    featureId: "geometry.topology-summary", detail: "Vertices, edges, faces, boundaries, manifold state and continuity." },
+    detail: "Compute mesh topology: vertices, edges, faces, boundaries and manifold state." },
   { id: "intrinsic", title: "Intrinsic paths & features", kinds: ["intrinsic-geometry", "feature-analysis"],
-    featureId: "geometry.intrinsic-geometry", detail: "Metric, geodesics, characteristic lines and intersections." },
+    detail: "Analyze metric and geodesics on the selected analytic surface preset." },
   { id: "comparison", title: "Comparison & Mesh handoff", kinds: ["comparison", "differential-geometry"],
-    featureId: "geometry.comparison", detail: "Analytic versus discrete error and recorded Mesh analysis handoff." },
+    detail: "Compare the selected analytic surface with its chosen discrete target." },
 ] as const;
 const value = (v: unknown): string => typeof v === "number" ? Number.isFinite(v) ? v.toPrecision(6) : "undefined"
   : Array.isArray(v) ? v.map(value).join(", ") : v == null ? "—" : String(v);
@@ -75,10 +78,10 @@ function ResultCard({ result, onSelectResult }: { result: GeometryReportResult; 
   </details>;
 }
 
-export function GeometryReportPanel({ model, viewerImage, savedReports, onClose, onSelectObject, onSelectResult, onOpenAtlas,
-  onOpenFeature, onSave, onExport, onExportSaved, onPrint, notice }: Props) {
+export function GeometryReportPanel({ model, viewerImage, savedReports, onClose, onSelectObject, onFocusObject, onSelectResult, onOpenAtlas,
+  onOpenFeature, onComputeSection, onSave, onExport, onExportSaved, onPrint, notice }: Props) {
   const [tab, setTab] = useState<"analysis" | "lineage" | "registry" | "saved">("analysis");
-  const [scope, setScope] = useState<"selected" | "scene">("selected");
+  const [scope, setScope] = useState<"selected" | "scene">("scene");
   const [query, setQuery] = useState("");
   const visibleResults = useMemo(() => model.results.filter(result =>
     (scope === "scene" || !model.selectedObjectId || result.sourceId === model.selectedObjectId)
@@ -130,9 +133,24 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         <div><span>Need attention</span><strong>{affected}</strong></div>
         <div><span>Registered features</span><strong>{model.features.length}</strong></div>
       </div>
+      <section className="geometry-report-sources" data-testid="geometry-report-sources">
+        <div className="geometry-report-section-head"><div><span>SCENE COVERAGE</span><h3>Objects in this scene</h3></div></div>
+        <p className="geometry-report-muted">All objects are listed, including those without analysis. Select an object to focus its results and compute new evidence.</p>
+        <div className="geometry-report-source-list">{model.sources.filter(source => !query ||
+          `${source.label} ${source.id}`.toLowerCase().includes(query.toLowerCase())).map(source =>
+          <button type="button" className="geometry-report-source" key={source.id}
+            data-testid={`geometry-report-source-${source.id}`} aria-pressed={scope === "selected" && model.selectedObjectId === source.id}
+            onClick={() => { onFocusObject(source.id); setScope("selected"); }}>
+            <span><strong>{source.label}</strong><small>r{source.revision ?? "—"} · {source.status}</small></span>
+            <span>{source.currentResults} current <small>{source.affectedResults} affected · Focus</small></span>
+          </button>)}
+        </div>
+        {!model.sources.length && <div className="geometry-report-empty">No Geometry objects in this scene.</div>}
+      </section>
       <div className="geometry-report-tab-content" data-active={tab === "analysis"}>
         <div className="geometry-report-section-head"><div><span>QUANTITATIVE EVIDENCE</span><h3>Measurements & analysis</h3></div>
-          <button type="button" onClick={() => onOpenFeature("geometry.measurement")}>Run measurements</button></div>
+          <button type="button" onClick={() => onComputeSection("measurements")}>Compute basic metrics</button></div>
+        <p className="geometry-report-muted">Compute targets the selected object ({model.selectedObjectName ?? "none"}). Results below include {scope === "scene" ? "the whole scene" : "that object"}.</p>
         {model.edge && <div className="geometry-report-edge" data-testid="geometry-report-selected-edge">
           <div><span>SELECTED EDGE · DISPLAY MESH</span><strong>Edge {model.edge.vertices.join("–")}</strong>
             <small>Source r{model.edge.sourceRevision} · measured between picked mesh vertices</small></div>
@@ -147,9 +165,10 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
           if (query && !sectionResults.length) return null;
           return <section className="geometry-report-analysis-section" key={section.id} data-testid={`geometry-report-section-${section.id}`}>
             <div className="geometry-report-analysis-heading"><div><h4>{section.title}</h4><p>{section.detail}</p></div>
-              <button type="button" onClick={() => onOpenFeature(section.featureId)}>{sectionResults.length ? "Open tools" : "Compute"}</button></div>
+              <button type="button" onClick={() => onComputeSection(section.id)}>{sectionResults.some(result =>
+                result.sourceId === model.selectedObjectId) ? "Recompute" : "Compute"}</button></div>
             {sectionResults.length ? sectionResults.map(result => <ResultCard key={result.id} result={result} onSelectResult={onSelectResult} />)
-              : <div className="geometry-report-empty">No recorded result for this scene and scope. Open the relevant Analysis tools to compute it.</div>}
+              : <div className="geometry-report-empty">No recorded result in this scope. Compute for the selected object.</div>}
           </section>;
         })}
       </div>

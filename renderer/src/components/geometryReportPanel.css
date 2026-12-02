@@ -36,6 +36,13 @@
   border-radius: 9px; background: white; box-shadow: 0 2px 7px #0f29400c; }
 .geometry-report-summary span, .geometry-report-highlights span { display: block; color: #587084; font-size: 10px; font-weight: 700; }
 .geometry-report-summary strong { display: block; margin-top: 3px; color: #124e62; font-size: 20px; }
+.geometry-report-source-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 7px; }
+.geometry-report-source { display: flex; justify-content: space-between; align-items: center; gap: 9px; min-width: 0;
+  border: 1px solid #c8dce4; border-radius: 8px; padding: 9px 10px; text-align: left; color: #224256; background: white; }
+.geometry-report-source:hover, .geometry-report-source[aria-pressed="true"] { border-color: #13969a; background: #e9f8f6; }
+.geometry-report-source strong, .geometry-report-source small { display: block; overflow-wrap: anywhere; }
+.geometry-report-source small { color: #647f8d; font-size: 10px; }
+.geometry-report-source > span:last-child { flex: none; text-align: right; color: #126a70; font-size: 10px; font-weight: 700; }
 .geometry-report-section-head { display: flex; justify-content: space-between; align-items: end; gap: 10px; margin: 21px 0 10px; }
 .geometry-report-section-head span { color: #167c81; }
 .geometry-report-section-head h3 { margin: 2px 0 0; font-size: 18px; }

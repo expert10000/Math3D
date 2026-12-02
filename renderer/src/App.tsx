@@ -161,7 +161,7 @@ import { extractMeshFaceRegion, meshEdgeLoopVertices, meshFaceVertices, meshVert
 import { SharedInspectorShell, type SharedInspectorCategory } from "./components/SharedInspectorShell";
 import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNavigatorPanel";
 import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
-import { GeometryReportPanel } from "./components/GeometryReportPanel";
+import { GeometryReportPanel, type GeometryReportSectionId } from "./components/GeometryReportPanel";
 import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "./components/moduleWorkspaceFeatures";
 import { buildGeometryConstructionLineageAtlas, type GeometryAtlasNode } from "./geometry/constructionLineageAtlas";
 import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson,
@@ -73393,6 +73393,27 @@ case "mobius":
     setGeometryReportOpen(true);
     setGeometryReportNotice("");
   };
+  const computeGeometryReportSection = (section: GeometryReportSectionId) => {
+    if (!geometrySelectedSceneObject) {
+      setGeometryReportNotice("Select a Geometry object in the scene before computing.");
+      return;
+    }
+    const resolved = resolveGeometrySceneMeshById(geometrySelectedSceneObject.id);
+    const eligibility = resolved ? evaluateGeometryAnalysisEligibility(resolved.mesh) : null;
+    if (!resolved || !eligibility?.eligible) {
+      setGeometryReportNotice(eligibility?.reason ?? "This object has no analyzable mesh data.");
+      return;
+    }
+    switch (section) {
+      case "measurements": handleRunGeometryQuickBasicMetrics(); break;
+      case "curves": handleRunGeometryExactCurveAnalysis(); break;
+      case "surfaces": handleRunGeometryExactSurfaceAnalysis(); break;
+      case "topology": handleRunGeometryQuickTopologySummary(); break;
+      case "intrinsic": handleRunGeometryIntrinsicAnalysis(); break;
+      case "comparison": handleRunGeometryAnalyticDiscreteComparison(); break;
+    }
+    setGeometryReportNotice(`Analysis requested for ${geometrySelectedSceneObject.name}. The report updates with the result.`);
+  };
   const geometryReportEvidence = () => createGeometryReportEvidence(geometryReportModel);
   const downloadGeometryReport = (format: "json" | "csv") => {
     const evidence = geometryReportEvidence();
@@ -109180,6 +109201,12 @@ case "mobius":
                       geometryReportCaptureHandledRef.current = false;
                       setGeometryReportViewerImage(null);
                       setGeometryReportCaptureToken(token => token + 1);
+                    }}
+                    onComputeSection={computeGeometryReportSection}
+                    onFocusObject={id => {
+                      setGeometrySelectedObjectId(id);
+                      setGeometryRightPanelTab("analysis");
+                      setGeometryReportNotice("");
                     }}
                     onSelectObject={id => {
                       setGeometrySelectedObjectId(id);

@@ -38,6 +38,15 @@ test("Geometry Report presents analysis, full registry and portable evidence", a
     await expect(report).toContainText("Volume");
     await expect(report.getByTestId("geometry-report-section-surfaces")).toContainText("Principal curvature k1");
     await expect(report.getByTestId("geometry-report-section-surfaces")).toContainText("Gaussian curvature K");
+    await report.getByTestId("geometry-report-section-topology").getByRole("button", { name: "Compute" }).click();
+    await expect(report).toBeVisible();
+    await expect(report.getByTestId("geometry-report-section-topology")).toContainText("Topology");
+    await expect(report.getByTestId("geometry-report-section-topology").getByRole("button", { name: "Recompute" })).toBeVisible();
+    for (const section of ["curves", "intrinsic", "comparison"] as const) {
+      const group = report.getByTestId(`geometry-report-section-${section}`);
+      await group.getByRole("button", { name: "Compute" }).click();
+      await expect(group.locator('.geometry-report-result[data-status="current"]')).toBeVisible();
+    }
     await expect(report.getByRole("tab", { name: /Registry/ })).toContainText(/Registry \(\d+\)/);
     await page.screenshot({ path: testInfo.outputPath("geometry-report-desktop.png"), fullPage: true });
 
@@ -76,6 +85,23 @@ test("Geometry Report presents analysis, full registry and portable evidence", a
     await report.getByRole("button", { name: "Close Geometry Report" }).click();
     await expect(report).toHaveCount(0);
     await expect(page.getByTestId("main-viewer")).toBeVisible();
+
+    await page.setViewportSize({ width: 1680, height: 1200 });
+    await page.getByRole("button", { name: "Gallery", exact: true }).first().click();
+    await page.getByTestId("geometry-open-prepared-scene-5").click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();
+    await page.getByTestId("geometry-open-report").click();
+    await expect(report.getByTestId("geometry-report-sources").locator(".geometry-report-source")).toHaveCount(5);
+    await expect(report.getByRole("combobox", { name: "Scope" })).toHaveValue("scene");
+    await expect(report.locator(".geometry-report-summary > div").filter({ hasText: "Need attention" }).locator("strong")).toHaveText("0");
+    await page.screenshot({ path: testInfo.outputPath("geometry-report-five-objects.png"), fullPage: true });
+    await report.locator(".geometry-report-source").first().click();
+    await expect(report.getByRole("combobox", { name: "Scope" })).toHaveValue("selected");
+    await report.getByTestId("geometry-report-section-measurements").getByRole("button", { name: "Compute" }).click();
+    await expect(report.getByTestId("geometry-report-section-measurements").getByRole("button", { name: "Recompute" })).toBeVisible();
+    await expect(report.locator(".geometry-report-summary > div").filter({ hasText: "Current analyses" }).locator("strong")).toHaveText("1");
+    await report.getByRole("combobox", { name: "Scope" }).selectOption("scene");
+    await expect(report.getByTestId("geometry-report-sources").locator(".geometry-report-source")).toHaveCount(5);
   } finally {
     if (app) await app.close();
     rmSync(profileDir, { recursive: true, force: true });

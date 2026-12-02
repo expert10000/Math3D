@@ -33,11 +33,20 @@ export type GeometryReportEdge = Readonly<{
   vertices: readonly [number, number];
   length: number;
 }>;
+export type GeometryReportSource = Readonly<{
+  id: string;
+  label: string;
+  revision: number | null;
+  status: GeometryAtlasNode["status"];
+  currentResults: number;
+  affectedResults: number;
+}>;
 export type GeometryReportModel = Readonly<{
   selectedObjectId: string | null;
   selectedObjectName: string | null;
   selectedRevision: number | null;
   sceneObjectCount: number;
+  sources: readonly GeometryReportSource[];
   features: readonly GeometryReportFeature[];
   results: readonly GeometryReportResult[];
   lineage: readonly GeometryAtlasNode[];
@@ -63,12 +72,15 @@ export function buildGeometryReport(input: {
   edge?: GeometryReportEdge | null;
 }): GeometryReportModel {
   const sourceNodes = input.atlas.nodes.filter(node => node.lane === "source" && node.objectId);
+  const sceneRevisionById = new Map(sourceNodes.map(node => [node.objectId!,
+    input.revisions[node.objectId!] ?? node.currentRevision ?? 0] as const));
   const results: GeometryReportResult[] = Object.entries(input.store.entries).flatMap(([id, entry]) => {
     const payload = entry.payload as GeometryAnalysisPayload | null;
     if (!payload) return [];
     const sourceId = entry.identity.sourceObjectId;
+    if (!sceneRevisionById.has(sourceId)) return [];
     const recorded = Number(payload.request.target.sourceRevision);
-    const current = input.revisions[sourceId] ?? null;
+    const current = sceneRevisionById.get(sourceId) ?? null;
     const status = reportStatus(entry.state, recorded, current);
     const basis = typeof payload.request.parameters.surfaceDefinitionId === "string"
       ? `Analytic preset: ${payload.request.parameters.surfaceDefinitionId} (separate from the scene mesh)`
@@ -105,12 +117,20 @@ export function buildGeometryReport(input: {
       currentCount: matching.filter(result => result.status === "current").length
         + linked.filter(node => node.status === "current").length };
   });
-  const selectedRevision = input.selectedObjectId ? input.revisions[input.selectedObjectId] ?? null : null;
+  const sources = sourceNodes.map(node => {
+    const objectId = node.objectId!;
+    const related = results.filter(result => result.sourceId === objectId);
+    return { id: objectId, label: node.label, revision: sceneRevisionById.get(objectId) ?? null,
+      status: node.status, currentResults: related.filter(result => result.status === "current").length,
+      affectedResults: related.filter(result => result.status === "stale" || result.status === "broken").length };
+  });
+  const selectedRevision = input.selectedObjectId ? sceneRevisionById.get(input.selectedObjectId) ?? null : null;
   return {
     selectedObjectId: input.selectedObjectId,
     selectedObjectName: input.selectedObjectName,
     selectedRevision,
-    sceneObjectCount: sourceNodes.length,
+    sceneObjectCount: sources.length,
+    sources,
     features,
     results,
     lineage: input.atlas.nodes.filter(node => node.lane !== "source"),
@@ -125,6 +145,7 @@ export function createGeometryReportEvidence(model: GeometryReportModel, created
     createdAt,
     scope: { selectedObjectId: model.selectedObjectId, selectedObjectName: model.selectedObjectName,
       selectedRevision: model.selectedRevision, sceneObjectCount: model.sceneObjectCount },
+    sources: model.sources,
     assessment: "Current Geometry source revisions are checked per analysis result. Mathematical correctness is not independently verified by this report.",
     features: model.features.map(({ id, title, detail, group, family, availability, resultCount, currentCount }) =>
       ({ id, title, detail, group, family: family ?? null, availability: availability ?? "supported",
@@ -152,6 +173,8 @@ const csvCell = (value: unknown): string => {
 
 export function geometryReportEvidenceCsv(evidence: ReturnType<typeof createGeometryReportEvidence>): string {
   const rows: unknown[][] = [["type", "feature", "source", "revision", "status", "quantity", "value", "unit", "method", "reason"]];
+  for (const source of evidence.sources ?? []) rows.push(["source", "", source.id, source.revision, source.status,
+    source.label, source.currentResults, "current results", "scene", `${source.affectedResults} affected results`]);
   for (const feature of evidence.features) rows.push(["feature", feature.id, "", "", feature.availability,
     feature.title, feature.currentCount, "current results", "registry", feature.detail]);
   for (const result of evidence.results) {

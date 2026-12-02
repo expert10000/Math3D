@@ -34,6 +34,7 @@ describe("Geometry Report", () => {
     expect(geometryWorkspaceDestinationForFeature("geometry.report").report).toBe(true);
     expect(geometryWorkspaceDestinationForFeature("geometry.report-export").report).toBe(true);
     const evidence = createGeometryReportEvidence(model, "2026-01-01T00:00:00Z");
+    expect(evidence.sources).toEqual([{ id: "box", label: "Box", revision: 2, status: "current", currentResults: 1, affectedResults: 1 }]);
     expect(evidence.features.map(feature => feature.id)).toEqual(MODULE_WORKSPACE_FEATURES.geometry.map(feature => feature.id));
     expect(evidence.results.find(entry => entry.kind === "basic-metrics")?.outputs[0]).toMatchObject({ label: "Area", value: 6 });
     expect(evidence.results.find(entry => entry.kind === "surface-analysis")).toMatchObject({ status: "stale", omittedValues: true, outputs: [] });
@@ -45,8 +46,8 @@ describe("Geometry Report", () => {
 
   it("renders analysis, lineage and registry with a selected-edge distinction", () => {
     const html = renderToStaticMarkup(<GeometryReportPanel model={model} viewerImage={null} savedReports={[]} notice="" onClose={() => {}}
-      onSelectObject={() => {}} onSelectResult={() => {}} onOpenAtlas={() => {}}
-      onOpenFeature={() => {}} onSave={() => {}} onExport={() => {}} onExportSaved={() => {}} onPrint={() => {}} />);
+      onSelectObject={() => {}} onFocusObject={() => {}} onSelectResult={() => {}} onOpenAtlas={() => {}}
+      onOpenFeature={() => {}} onComputeSection={() => {}} onSave={() => {}} onExport={() => {}} onExportSaved={() => {}} onPrint={() => {}} />);
     expect(html).toContain('data-testid="geometry-report"');
     expect(html).toContain('data-testid="geometry-report-selected-edge"');
     expect(html).toContain("Surface differential");
@@ -55,12 +56,38 @@ describe("Geometry Report", () => {
     expect(html).toContain("Feature coverage");
   });
 
-  it("withholds an edge pick from an older topology revision and retains broken analysis history", () => {
+  it("withholds an edge pick from an older topology revision", () => {
     const next = buildGeometryReport({ features: MODULE_WORKSPACE_FEATURES.geometry, store, atlas,
       revisions: {}, selectedObjectId: "box", selectedObjectName: "Box",
       edge: { sourceId: "box", sourceRevision: 1, vertices: [2, 4], length: 1.25 } });
     expect(next.edge).toBeNull();
-    expect(next.results.every(entry => entry.status === "broken" && entry.outputs.length === 0)).toBe(true);
+    expect(next.selectedRevision).toBe(2);
+    expect(next.results.find(entry => entry.kind === "surface-analysis")?.status).toBe("stale");
     expect(next.features.find(feature => feature.id === "geometry.mesh-handoff")?.resultCount).toBe(1);
+  });
+
+  it("lists every scene object even when only one has analysis", () => {
+    const second: GeometryAtlasNode = { id: "object:torus", label: "Torus", lane: "source", kind: "geometry-object",
+      status: "current", objectId: "torus", currentRevision: 3 };
+    const scene = buildGeometryReport({ features: MODULE_WORKSPACE_FEATURES.geometry, store,
+      atlas: { ...atlas, nodes: [...atlas.nodes, second] }, revisions: { box: 2, torus: 3 },
+      selectedObjectId: "box", selectedObjectName: "Box" });
+    expect(scene.sceneObjectCount).toBe(2);
+    expect(scene.sources).toMatchObject([
+      { id: "box", currentResults: 1, affectedResults: 1 },
+      { id: "torus", revision: 3, currentResults: 0, affectedResults: 0 },
+    ]);
+    expect(geometryReportEvidenceCsv(createGeometryReportEvidence(scene))).toContain('"source","","torus"');
+  });
+
+  it("does not count results left by a previous scene", () => {
+    const other: GeometryAtlasNode = { id: "object:new", label: "New object", lane: "source", kind: "geometry-object",
+      status: "current", objectId: "new" };
+    const next = buildGeometryReport({ features: MODULE_WORKSPACE_FEATURES.geometry, store,
+      atlas: { nodes: [other], edges: [], byId: new Map([[other.id, other]]) }, revisions: {},
+      selectedObjectId: "new", selectedObjectName: "New object" });
+    expect(next.sources).toMatchObject([{ id: "new", revision: 0, currentResults: 0, affectedResults: 0 }]);
+    expect(next.results).toHaveLength(0);
+    expect(createGeometryReportEvidence(next).results).toHaveLength(0);
   });
 });
