@@ -1,0 +1,107 @@
+.geometry-report { position: absolute; z-index: 34; inset: 0 0 0 auto; width: min(720px, 58%); min-width: min(420px, 100%);
+  display: flex; flex-direction: column; overflow: hidden; color: #20354c; background: #f4f8fb;
+  border-left: 2px solid #1aa9a8; box-shadow: -12px 0 36px #10294433; font: 12px/1.4 Inter, system-ui, sans-serif; }
+.geometry-report * { box-sizing: border-box; }
+.geometry-report button { cursor: pointer; font: inherit; }
+.geometry-report button:focus-visible, .geometry-report input:focus-visible, .geometry-report select:focus-visible,
+.geometry-report summary:focus-visible { outline: 2px solid #008a95; outline-offset: 2px; }
+.geometry-report-header { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 18px 20px 13px;
+  background: linear-gradient(120deg, #122941, #154d59); color: #f7fcff; }
+.geometry-report-kicker, .geometry-report-section-head span, .geometry-report-edge span { display: block; color: #69dfd7;
+  font-size: 10px; font-weight: 800; letter-spacing: .11em; }
+.geometry-report-header h2 { margin: 3px 0 2px; font-size: 24px; line-height: 1.1; }
+.geometry-report-header p { margin: 0; color: #c7dce5; }
+.geometry-report-header button, .geometry-report-actions button { border: 1px solid #8db6c2; border-radius: 7px; color: #f7fcff;
+  background: #ffffff22; padding: 5px 10px; }
+.geometry-report-header button:hover, .geometry-report-actions button:hover { background: #ffffff39; }
+.geometry-report-print-viewer { display: none; }
+.geometry-report-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 9px 20px;
+  background: #173448; border-top: 1px solid #ffffff20; }
+.geometry-report-actions .geometry-report-print { background: #0f8387; border-color: #60d4ca; }
+.geometry-report-actions [role="status"] { color: #c1eadf; font-size: 11px; }
+.geometry-report-controls { padding: 10px 20px 11px; background: #e9f1f5; border-bottom: 1px solid #ccdae1; }
+.geometry-report-controls [role="tablist"] { display: flex; flex-wrap: wrap; gap: 5px; }
+.geometry-report-controls [role="tab"] { padding: 6px 11px; border: 1px solid #afc4d1; border-radius: 7px;
+  background: white; color: #254258; font-weight: 700; }
+.geometry-report-controls [role="tab"][aria-selected="true"] { background: #0e6575; border-color: #0e6575; color: white; }
+.geometry-report-filters { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 9px; }
+.geometry-report-filters label { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.geometry-report-filters input, .geometry-report-filters select { min-width: 0; border: 1px solid #b8cbd8; border-radius: 6px;
+  padding: 5px 7px; background: white; color: #213b50; }
+.geometry-report-filters input { width: min(220px, 40vw); }
+.geometry-report-body { flex: 1; overflow: auto; padding: 16px 20px 24px; }
+.geometry-report-tab-content[data-active="false"] { display: none; }
+.geometry-report-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.geometry-report-summary > div, .geometry-report-highlights > div { min-width: 0; padding: 10px 11px; border: 1px solid #ccdae4;
+  border-radius: 9px; background: white; box-shadow: 0 2px 7px #0f29400c; }
+.geometry-report-summary span, .geometry-report-highlights span { display: block; color: #587084; font-size: 10px; font-weight: 700; }
+.geometry-report-summary strong { display: block; margin-top: 3px; color: #124e62; font-size: 20px; }
+.geometry-report-section-head { display: flex; justify-content: space-between; align-items: end; gap: 10px; margin: 21px 0 10px; }
+.geometry-report-section-head span { color: #167c81; }
+.geometry-report-section-head h3 { margin: 2px 0 0; font-size: 18px; }
+.geometry-report-section-head button, .geometry-report-result-body button { padding: 5px 8px; border: 1px solid #84b9c3;
+  border-radius: 6px; background: #e9faf8; color: #0d5963; font-weight: 700; }
+.geometry-report-edge { display: flex; align-items: center; justify-content: space-between; gap: 15px;
+  border: 1px solid #5bbdc0; border-radius: 9px; background: #e4f8f6; padding: 10px 13px; }
+.geometry-report-edge span { color: #168389; }
+.geometry-report-edge strong { display: block; font-size: 14px; }
+.geometry-report-edge small { display: block; color: #517085; }
+.geometry-report-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.geometry-report-highlights strong { display: block; margin: 3px 0; font-size: 18px; color: #124d65; overflow-wrap: anywhere; }
+.geometry-report-highlights small { display: block; color: #6a7f8e; font-size: 9px; }
+.geometry-report-result { margin: 8px 0; border: 1px solid #cbd9e2; border-left: 4px solid #23a7a4; border-radius: 8px; background: white; }
+.geometry-report-result[data-status="stale"] { border-left-color: #e9984d; }
+.geometry-report-result[data-status="broken"], .geometry-report-result[data-status="unavailable"] { border-left-color: #d77878; }
+.geometry-report-result summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px; cursor: pointer; }
+.geometry-report-result summary strong, .geometry-report-result summary small { display: block; }
+.geometry-report-result summary small { color: #667e8d; font-size: 10px; overflow-wrap: anywhere; }
+.geometry-report-result summary b, .geometry-report-lineage b { flex: none; color: #0b7479; text-transform: uppercase; font-size: 9px; }
+.geometry-report-result[data-status="stale"] summary b, .geometry-report-lineage[data-status="stale"] b { color: #a35a1d; }
+.geometry-report-result-body { padding: 0 11px 12px; }
+.geometry-report-result-body p { margin: 4px 0 8px; color: #536d7e; }
+.geometry-report-result-body .geometry-report-basis { color: #0c6b80; font-weight: 700; }
+.geometry-report-result-body .geometry-report-warning { color: #a45a26; }
+.geometry-report-output { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid #e9eef2; }
+.geometry-report-output span { color: #536d7e; }
+.geometry-report-output strong { text-align: right; overflow-wrap: anywhere; }
+.geometry-report-table-wrap { overflow-x: auto; margin: 7px 0; }
+.geometry-report-table-wrap table { border-collapse: collapse; width: 100%; min-width: 290px; }
+.geometry-report-table-wrap th, .geometry-report-table-wrap td { padding: 4px 6px; text-align: left; border: 1px solid #e2eaf0; }
+.geometry-report-table-wrap th { background: #edf5f7; }
+.geometry-report-table-wrap small, .geometry-report-muted { color: #697f8d; }
+.geometry-report-empty { padding: 18px; border: 1px dashed #b4cbd7; border-radius: 9px; background: #fff; color: #536d7e; }
+.geometry-report-analysis-section { margin: 18px 0 22px; }
+.geometry-report-analysis-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  margin-bottom: 7px; padding-bottom: 5px; border-bottom: 1px solid #cadbe3; }
+.geometry-report-analysis-heading h4 { margin: 0; font-size: 14px; color: #164b60; }
+.geometry-report-analysis-heading p { margin: 1px 0 0; font-size: 10px; color: #657d8a; }
+.geometry-report-analysis-heading button { flex: none; border: 1px solid #86b6c1; border-radius: 6px;
+  background: #ecf9f8; color: #0d5963; padding: 4px 8px; font-weight: 700; }
+.geometry-report-lineage, .geometry-report-feature { width: 100%; display: flex; justify-content: space-between; align-items: start;
+  gap: 10px; padding: 9px 10px; margin: 5px 0; text-align: left; border: 1px solid #d4e0e7; border-radius: 7px; background: white; color: #244258; }
+.geometry-report-lineage:hover, .geometry-report-feature:hover { border-color: #61babb; background: #f4fbfb; }
+.geometry-report-lineage strong, .geometry-report-lineage small, .geometry-report-feature strong, .geometry-report-feature small { display: block; }
+.geometry-report-lineage small, .geometry-report-feature small { color: #6a7e8d; font-size: 10px; overflow-wrap: anywhere; }
+.geometry-report-feature-group h4 { margin: 18px 0 7px; color: #165266; border-bottom: 1px solid #c5d7df; padding-bottom: 4px; }
+.geometry-report-feature-group h4 small { color: #7e929e; }
+.geometry-report-feature-status { flex: none; color: #0b7379; font-size: 10px; text-align: right; }
+.geometry-report-saved { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 7px 0;
+  padding: 10px 11px; border: 1px solid #d0dfe7; border-radius: 8px; background: white; }
+.geometry-report-saved strong, .geometry-report-saved small { display: block; }
+.geometry-report-saved small { color: #687f8d; }
+.geometry-report-saved button { flex: none; border: 1px solid #82bac3; border-radius: 6px; background: #eaf9f7;
+  color: #125d66; padding: 4px 9px; font-weight: 700; }
+.geometry-report-body footer { margin-top: 22px; padding-top: 10px; border-top: 1px solid #d1dfe6; color: #6b7e89; font-size: 10px; }
+@media (max-width: 900px) { .geometry-report { width: 100%; min-width: 0; }
+  .geometry-report-summary { grid-template-columns: repeat(2, 1fr); } }
+@media print { body * { visibility: hidden !important; } .geometry-report, .geometry-report * { visibility: visible !important; }
+  .geometry-report { position: fixed !important; inset: 0 !important; width: 100% !important; min-width: 0 !important;
+    height: auto !important; overflow: visible !important; box-shadow: none !important; border: 0 !important; }
+  .geometry-report-body { overflow: visible !important; } .geometry-report-tab-content[data-active="false"] { display: block !important; }
+  .geometry-report-print-viewer { display: block !important; padding: 12px 20px; background: white; }
+  .geometry-report-print-viewer img { max-width: 100%; max-height: 260px; object-fit: contain; }
+  .geometry-report-actions, .geometry-report-controls,
+  .geometry-report-header button, .geometry-report-result-body button, .geometry-report-section-head button,
+  .geometry-report-analysis-heading button,
+  .geometry-report-saved-tab { display: none !important; }
+  .geometry-report-result { break-inside: avoid; } }

@@ -161,8 +161,11 @@ import { extractMeshFaceRegion, meshEdgeLoopVertices, meshFaceVertices, meshVert
 import { SharedInspectorShell, type SharedInspectorCategory } from "./components/SharedInspectorShell";
 import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNavigatorPanel";
 import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
-import { geometryWorkspaceDestinationForFeature } from "./components/moduleWorkspaceFeatures";
+import { GeometryReportPanel } from "./components/GeometryReportPanel";
+import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "./components/moduleWorkspaceFeatures";
 import { buildGeometryConstructionLineageAtlas, type GeometryAtlasNode } from "./geometry/constructionLineageAtlas";
+import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson,
+  type GeometryReportEvidence } from "./geometry/geometryReport";
 import { GeometryConstructCatalogPanel } from "./components/GeometryConstructCatalogPanel";
 import { GeometryModifyPanel } from "./components/GeometryModifyPanel";
 import {
@@ -12967,6 +12970,19 @@ const App: React.FC = () => {
   const [geometryDependencyOverlayUpdateCount, setGeometryDependencyOverlayUpdateCount] = useState(0);
   const [geometryFocusedDependencyNodeId, setGeometryFocusedDependencyNodeId] = useState<string | null>(null);
   const [geometryAtlasOpen, setGeometryAtlasOpen] = useState(false);
+  const [geometryReportOpen, setGeometryReportOpen] = useState(false);
+  const [geometryReportNotice, setGeometryReportNotice] = useState("");
+  const [geometryReportCaptureToken, setGeometryReportCaptureToken] = useState(0);
+  const [geometryReportViewerImage, setGeometryReportViewerImage] = useState<string | null>(null);
+  const geometryReportCaptureHandledRef = useRef(false);
+  const [geometrySavedReportSnapshots, setGeometrySavedReportSnapshots] = useState<GeometryReportEvidence[]>(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("math3d.geometry.reports.v1") ?? "[]") as unknown;
+      return Array.isArray(saved) ? saved.filter((entry): entry is GeometryReportEvidence =>
+        !!entry && typeof entry === "object" && entry.schema === "math3d.geometry-report/v1"
+        && !!entry.scope && Array.isArray(entry.results) && Array.isArray(entry.features)).slice(0, 20) : [];
+    } catch { return []; }
+  });
   const [geometryAtlasLaunchView, setGeometryAtlasLaunchView] = useState<"map" | "triage">("map");
   const [geometryAtlasLaunchSerial, setGeometryAtlasLaunchSerial] = useState(0);
   const [geometryAtlasSelectedNodeId, setGeometryAtlasSelectedNodeId] = useState<string | null>(null);
@@ -19638,12 +19654,14 @@ const App: React.FC = () => {
   const geometryMeasuredEdgeCandidate = useMemo(() => {
     if (geometryProbeSelectionMode !== "edge") return null;
     if (!geometryProbeSelectionDetails?.meshKey) return null;
+    if (geometryProbeSelectionDetails.stale || geometryProbeSelectionDetails.topologyVersion == null) return null;
     if (!geometryProbeSelectionDetails.edgeVertexPair) return null;
     if (geometryProbeSelectionDetails.edgeLength == null || !Number.isFinite(geometryProbeSelectionDetails.edgeLength)) {
       return null;
     }
     return {
       meshKey: geometryProbeSelectionDetails.meshKey,
+      sourceRevision: geometryProbeSelectionDetails.topologyVersion,
       edgeVertexPair: geometryProbeSelectionDetails.edgeVertexPair,
       edgeLength: geometryProbeSelectionDetails.edgeLength,
       edgePoints: geometryProbeSelectionDetails.edgePoints,
@@ -73353,7 +73371,54 @@ case "mobius":
     unifiedManualDerived, geometrySavedAnalysisResults, geometryDatasetMeshObjects,
     geometryDerivedConstructions,
   ]);
+  const geometryReportModel = useMemo(() => buildGeometryReport({
+    features: MODULE_WORKSPACE_FEATURES.geometry,
+    store: geometryAnalysisResultStore,
+    atlas: geometryAtlasModel,
+    revisions: geometryObjectRevisionById,
+    selectedObjectId: geometrySelectedObjectId,
+    selectedObjectName: geometrySelectedSceneObject?.name ?? null,
+    edge: geometryMeasuredEdgeCandidate ? {
+      sourceId: geometryMeasuredEdgeCandidate.meshKey,
+      sourceRevision: geometryMeasuredEdgeCandidate.sourceRevision,
+      vertices: geometryMeasuredEdgeCandidate.edgeVertexPair,
+      length: geometryMeasuredEdgeCandidate.edgeLength,
+    } : null,
+  }), [geometryAnalysisResultStore, geometryAtlasModel, geometryObjectRevisionById,
+    geometrySelectedObjectId, geometrySelectedSceneObject?.name, geometryMeasuredEdgeCandidate]);
+  const openGeometryReport = () => {
+    setGeometryMode("procedural");
+    setGeometryProceduralPanelTab("analysis");
+    setGeometryAtlasOpen(false);
+    setGeometryReportOpen(true);
+    setGeometryReportNotice("");
+  };
+  const geometryReportEvidence = () => createGeometryReportEvidence(geometryReportModel);
+  const downloadGeometryReport = (format: "json" | "csv") => {
+    const evidence = geometryReportEvidence();
+    const content = format === "json" ? geometryReportEvidenceJson(evidence) : geometryReportEvidenceCsv(evidence);
+    const blob = new Blob([content], { type: format === "json" ? "application/json" : "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `geometry-report-${(geometryReportModel.selectedObjectName ?? "scene").replace(/[^a-z0-9_-]+/gi, "-")}-r${geometryReportModel.selectedRevision ?? 0}.${format}`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setGeometryReportNotice(`${format.toUpperCase()} exported.`);
+  };
+  const saveGeometryReport = () => {
+    try {
+      const key = "math3d.geometry.reports.v1";
+      const next = [geometryReportEvidence(), ...geometrySavedReportSnapshots].slice(0, 20);
+      window.localStorage.setItem(key, JSON.stringify(next));
+      setGeometrySavedReportSnapshots(next);
+      setGeometryReportNotice("Report snapshot saved locally.");
+    } catch {
+      setGeometryReportNotice("Could not save report in local storage. Use JSON export.");
+    }
+  };
   const openGeometryAtlas = (nodeId?: string | null) => {
+    setGeometryReportOpen(false);
     setGeometryAtlasLaunchView("map");
     setGeometryAtlasLaunchSerial(serial => serial + 1);
     setGeometryAtlasSelectedNodeId(nodeId ?? geometryInspectorSelectedDependencyNodeId);
@@ -83021,6 +83086,11 @@ case "mobius":
                   sectionNavEntries.find(entry => entry.id === navigationId)?.onSelect();
                   if (module === "geometry" && featureId) {
                     const destination = geometryWorkspaceDestinationForFeature(featureId);
+                    if (destination.report) {
+                      openGeometryReport();
+                      setScientificCapabilitiesOpen(false);
+                      return;
+                    }
                     if (destination.mode === "workbook") {
                       openGeometryWorkbookMode(geometryScratchSceneSeed);
                       setGeometryWorkbookUiMode("full");
@@ -103938,6 +104008,13 @@ case "mobius":
                     )}
                     {(geometryProceduralPanelTab === "analysis" || geometryProceduralPanelTab === "euler") && (
                       <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
+                        <button type="button" data-testid="geometry-open-report" onClick={openGeometryReport}
+                          style={{ padding: "10px 12px", textAlign: "left", border: "1px solid #0b8387", borderRadius: 9,
+                            background: "linear-gradient(110deg, #12344b, #0b767e)", color: "white", fontWeight: 800 }}>
+                          Open Geometry Report <span style={{ display: "block", fontSize: 10, fontWeight: 500, opacity: .85 }}>
+                            Linked viewer · measurements · curvature · topology · lineage · complete feature registry
+                          </span>
+                        </button>
                         <div
                           style={{
                             border: "1px solid #dbe2ea",
@@ -108895,6 +108972,15 @@ case "mobius":
                   }}>
                   <GeometryViewer
                   scene={geometryScene}
+                  captureToken={geometryReportCaptureToken}
+                  captureSize={geometryReportCaptureToken ? "report" : "thumbnail"}
+                  onCaptureThumbnail={image => {
+                    if (!geometryReportOpen || geometryReportCaptureHandledRef.current) return;
+                    geometryReportCaptureHandledRef.current = true;
+                    setGeometryReportViewerImage(image);
+                    setGeometryReportCaptureToken(0);
+                    window.setTimeout(() => window.print(), 150);
+                  }}
                   lineRadiusScale={geometryMode === "demo" ? geometryDemoLineRadiusScale : 1}
                   segmentRadiusScale={geometryMode === "demo" ? geometryDemoSegmentRadiusScale : 1}
                   edgeRadiusScale={geometryMode === "demo" ? geometryDemoEdgeRadiusScale : 1}
@@ -109071,6 +109157,76 @@ case "mobius":
                     onFrame={() => handleGeometrySemanticNavigation("frame")}
                     onRegenerate={regenerateGeometryAtlasNode}
                     onClose={() => setGeometryAtlasOpen(false)}
+                  />
+                )}
+                {geometryMode === "procedural" && geometryReportOpen && (
+                  <GeometryReportPanel model={geometryReportModel} notice={geometryReportNotice}
+                    viewerImage={geometryReportViewerImage}
+                    savedReports={geometrySavedReportSnapshots}
+                    onClose={() => setGeometryReportOpen(false)}
+                    onSave={saveGeometryReport} onExport={downloadGeometryReport}
+                    onExportSaved={index => {
+                      const snapshot = geometrySavedReportSnapshots[index];
+                      if (!snapshot) return;
+                      const url = URL.createObjectURL(new Blob([geometryReportEvidenceJson(snapshot)], { type: "application/json" }));
+                      const anchor = document.createElement("a");
+                      anchor.href = url;
+                      anchor.download = `geometry-report-saved-${index + 1}.json`;
+                      anchor.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                      setGeometryReportNotice("Saved snapshot exported.");
+                    }}
+                    onPrint={() => {
+                      geometryReportCaptureHandledRef.current = false;
+                      setGeometryReportViewerImage(null);
+                      setGeometryReportCaptureToken(token => token + 1);
+                    }}
+                    onSelectObject={id => {
+                      setGeometrySelectedObjectId(id);
+                      accentGeometryMeshInfo(id);
+                      setGeometryRightPanelTab("provenance");
+                      setGeometryReportOpen(false);
+                    }}
+                    onSelectResult={(id, sourceId) => {
+                      setGeometrySelectedObjectId(sourceId);
+                      setGeometryQuickAnalysisSelectedResultId(id);
+                      setGeometryRightPanelTab("analysis");
+                      setGeometryProceduralPanelTab("analysis");
+                      accentGeometryMeshInfo(sourceId);
+                      setGeometryReportOpen(false);
+                    }}
+                    onOpenAtlas={id => openGeometryAtlas(id)}
+                    onOpenFeature={id => {
+                      if (id === "geometry.report") return;
+                      const destination = geometryWorkspaceDestinationForFeature(id);
+                      setGeometryReportOpen(false);
+                      if (destination.mode === "workbook") {
+                        openGeometryWorkbookMode(geometryScratchSceneSeed);
+                        setGeometryWorkbookUiMode("full");
+                      } else setGeometryMode(destination.mode);
+                      if (destination.workspaceTab) setGeometryWorkspaceTab(destination.workspaceTab);
+                      if (destination.panel) setGeometryProceduralPanelTab(destination.panel);
+                      if (destination.panel === "analysis") setGeometryRightPanelTab("analysis");
+                      if (destination.constructToolId) {
+                        setGeometryConstructPanelTab("create");
+                        setGeometryConstructCatalogRequest(current => ({ id: destination.constructToolId!,
+                          serial: (current?.serial ?? 0) + 1 }));
+                      }
+                      if (destination.referenceTarget) {
+                        setGeometryConstructPanelTab("create");
+                        setGeometryConstructToolSearch("");
+                        handleOpenGeometryLegacyConstructCategory(destination.referenceTarget);
+                      }
+                      if (destination.atlasView) {
+                        setGeometryAtlasLaunchView(destination.atlasView);
+                        setGeometryAtlasLaunchSerial(serial => serial + 1);
+                        setGeometryAtlasSelectedNodeId(geometrySelectedObjectId ? `object:${geometrySelectedObjectId}` : null);
+                        setGeometryAtlasOpen(true);
+                        setShowGeometryDependencyOverlay(false);
+                      }
+                      if (destination.inspector === "provenance") setGeometryRightPanelTab("provenance");
+                      if (destination.showDependencies) setShowGeometryDependencyOverlay(true);
+                    }}
                   />
                 )}
                 {geometryMode === "procedural" && geometryStats.objectCount === 0 && !cleanScreenshotActive && (

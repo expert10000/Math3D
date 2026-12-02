@@ -1,0 +1,173 @@
+import type { ModuleWorkspaceFeature } from "../components/moduleWorkspaceFeatures";
+import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
+import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysisPipeline";
+import type { GeometryAtlasModel, GeometryAtlasNode } from "./constructionLineageAtlas";
+
+export type GeometryReportStatus = "current" | "stale" | "frozen" | "broken" | "running" | "unavailable";
+export type GeometryReportResult = Readonly<{
+  id: string;
+  featureId: string;
+  kind: string;
+  label: string;
+  sourceId: string;
+  sourceLabel: string;
+  sourceRevision: number;
+  currentRevision: number | null;
+  status: GeometryReportStatus;
+  reason: string;
+  method: string;
+  backend: string;
+  basis: string | null;
+  selection: string | null;
+  updatedAt: number;
+  outputs: readonly GeometryAnalysisOutput[];
+  warnings: readonly string[];
+}>;
+export type GeometryReportFeature = ModuleWorkspaceFeature & Readonly<{
+  resultCount: number;
+  currentCount: number;
+}>;
+export type GeometryReportEdge = Readonly<{
+  sourceId: string;
+  sourceRevision: number;
+  vertices: readonly [number, number];
+  length: number;
+}>;
+export type GeometryReportModel = Readonly<{
+  selectedObjectId: string | null;
+  selectedObjectName: string | null;
+  selectedRevision: number | null;
+  sceneObjectCount: number;
+  features: readonly GeometryReportFeature[];
+  results: readonly GeometryReportResult[];
+  lineage: readonly GeometryAtlasNode[];
+  edge: GeometryReportEdge | null;
+}>;
+
+const reportStatus = (state: string, recorded: number, current: number | null): GeometryReportStatus => {
+  if (current === null) return "broken";
+  if (recorded !== current || state === "stale") return "stale";
+  if (state === "ready") return "current";
+  if (state === "running" || state === "queued") return "running";
+  return "unavailable";
+};
+
+/** A read-only projection. No analysis or regeneration is triggered by opening the report. */
+export function buildGeometryReport(input: {
+  features: readonly ModuleWorkspaceFeature[];
+  store: GeometryAnalysisResultStore;
+  atlas: GeometryAtlasModel;
+  revisions: Readonly<Record<string, number>>;
+  selectedObjectId: string | null;
+  selectedObjectName: string | null;
+  edge?: GeometryReportEdge | null;
+}): GeometryReportModel {
+  const sourceNodes = input.atlas.nodes.filter(node => node.lane === "source" && node.objectId);
+  const results: GeometryReportResult[] = Object.entries(input.store.entries).flatMap(([id, entry]) => {
+    const payload = entry.payload as GeometryAnalysisPayload | null;
+    if (!payload) return [];
+    const sourceId = entry.identity.sourceObjectId;
+    const recorded = Number(payload.request.target.sourceRevision);
+    const current = input.revisions[sourceId] ?? null;
+    const status = reportStatus(entry.state, recorded, current);
+    const basis = typeof payload.request.parameters.surfaceDefinitionId === "string"
+      ? `Analytic preset: ${payload.request.parameters.surfaceDefinitionId} (separate from the scene mesh)`
+      : typeof payload.request.parameters.curveDefinitionId === "string"
+        ? `Analytic preset: ${payload.request.parameters.curveDefinitionId} (separate from the scene mesh)` : null;
+    return [{
+      id, featureId: `geometry.${entry.kind}`, kind: entry.kind,
+      label: entry.kind.replaceAll("-", " "), sourceId,
+      sourceLabel: payload.sourceSnapshot.sourceObjectName,
+      sourceRevision: recorded, currentRevision: current, status,
+      reason: status === "current" ? "Result matches the current source revision."
+        : status === "stale" ? `Recorded for source r${recorded}; current source is r${current}.`
+          : status === "broken" ? "Source object is absent from the scene."
+            : entry.error ?? `Result state: ${entry.state}.`,
+      method: payload.provenance.algorithm, backend: entry.backend, basis,
+      selection: payload.request.selection?.semanticEntityId ?? payload.request.selection?.entityId ?? null,
+      updatedAt: entry.updatedAt,
+      outputs: status === "current" ? payload.outputs : [],
+      warnings: payload.warnings,
+    }];
+  }).sort((a, b) => b.updatedAt - a.updatedAt);
+  const features = input.features.map(feature => {
+    const matching = results.filter(result => result.featureId === feature.id);
+    const linked = input.atlas.nodes.filter(node => {
+      if (feature.id === "geometry.derived-products") return node.lane === "derived";
+      if (feature.id === "geometry.mesh-handoff") return node.lane === "mesh";
+      if (feature.id === "geometry.lineage-atlas") return node.lane !== "source";
+      if (feature.id === "geometry.impact-triage") return ["stale", "frozen", "broken", "failed"].includes(node.status);
+      if (feature.id.startsWith("geometry.derived."))
+        return node.lane === "derived" && node.kind === feature.id.slice("geometry.derived.".length);
+      return false;
+    });
+    return { ...feature, resultCount: matching.length + linked.length,
+      currentCount: matching.filter(result => result.status === "current").length
+        + linked.filter(node => node.status === "current").length };
+  });
+  const selectedRevision = input.selectedObjectId ? input.revisions[input.selectedObjectId] ?? null : null;
+  return {
+    selectedObjectId: input.selectedObjectId,
+    selectedObjectName: input.selectedObjectName,
+    selectedRevision,
+    sceneObjectCount: sourceNodes.length,
+    features,
+    results,
+    lineage: input.atlas.nodes.filter(node => node.lane !== "source"),
+    edge: input.edge && input.edge.sourceId === input.selectedObjectId
+      && input.edge.sourceRevision === selectedRevision ? input.edge : null,
+  };
+}
+
+export function createGeometryReportEvidence(model: GeometryReportModel, createdAt = new Date().toISOString()) {
+  return {
+    schema: "math3d.geometry-report/v1" as const,
+    createdAt,
+    scope: { selectedObjectId: model.selectedObjectId, selectedObjectName: model.selectedObjectName,
+      selectedRevision: model.selectedRevision, sceneObjectCount: model.sceneObjectCount },
+    assessment: "Current Geometry source revisions are checked per analysis result. Mathematical correctness is not independently verified by this report.",
+    features: model.features.map(({ id, title, detail, group, family, availability, resultCount, currentCount }) =>
+      ({ id, title, detail, group, family: family ?? null, availability: availability ?? "supported",
+        resultCount, currentCount })),
+    results: model.results.map(result => ({
+      ...result,
+      outputs: result.status === "current" ? result.outputs : [],
+      omittedValues: result.status !== "current",
+    })),
+    lineage: model.lineage.map(({ id, label, lane, kind, status, sourceId, sourceRevision, currentRevision, reason }) =>
+      ({ id, label, lane, kind, status, sourceId, sourceRevision, currentRevision, reason })),
+    selectedEdge: model.edge ? { ...model.edge, method: "display mesh vertex distance", unit: "scene-unit" } : null,
+  };
+}
+export type GeometryReportEvidence = ReturnType<typeof createGeometryReportEvidence>;
+
+export const geometryReportEvidenceJson = (evidence: ReturnType<typeof createGeometryReportEvidence>) =>
+  JSON.stringify(evidence, null, 2) + "\n";
+
+const csvCell = (value: unknown): string => {
+  const raw = value == null ? "" : typeof value === "string" ? value : JSON.stringify(value);
+  const safe = /^[=+@\-\t\r]/.test(raw) && typeof value === "string" ? `'${raw}` : raw;
+  return `"${safe.replaceAll('"', '""')}"`;
+};
+
+export function geometryReportEvidenceCsv(evidence: ReturnType<typeof createGeometryReportEvidence>): string {
+  const rows: unknown[][] = [["type", "feature", "source", "revision", "status", "quantity", "value", "unit", "method", "reason"]];
+  for (const feature of evidence.features) rows.push(["feature", feature.id, "", "", feature.availability,
+    feature.title, feature.currentCount, "current results", "registry", feature.detail]);
+  for (const result of evidence.results) {
+    if (!result.outputs.length) rows.push(["analysis", result.featureId, result.sourceId, result.sourceRevision,
+      result.status, result.label, "", "", result.method, result.reason]);
+    for (const output of result.outputs) {
+      const value = output.kind === "curve" ? { points: output.points, closed: output.closed }
+        : output.kind === "table" ? { columns: output.columns, rows: output.rows } : output.value;
+      rows.push(["analysis", result.featureId, result.sourceId, result.sourceRevision, result.status,
+        output.label, value, output.unit ?? "", result.method, result.reason]);
+    }
+  }
+  for (const node of evidence.lineage) rows.push(["lineage", node.kind, node.sourceId ?? "", node.sourceRevision ?? "",
+    node.status, node.label, "", "", node.lane, node.reason ?? ""]);
+  if (evidence.selectedEdge) rows.push(["selection", "geometry.edge-length", evidence.selectedEdge.sourceId,
+    evidence.selectedEdge.sourceRevision, "current", `Edge ${evidence.selectedEdge.vertices.join("–")}`,
+    evidence.selectedEdge.length, evidence.selectedEdge.unit, evidence.selectedEdge.method, "Live selected edge"]);
+  return rows.map(row => row.map(csvCell).join(",")).join("\n") + "\n";
+}

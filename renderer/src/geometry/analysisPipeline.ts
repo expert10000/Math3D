@@ -452,7 +452,9 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
       ["K", "Gaussian curvature K", point.gaussianCurvature],
       ["normal-curvature", "Normal curvature", point.normalCurvature.value],
     ] as const) {
-      if (value != null) outputs.push({ id, label, kind: "scalar", value, unit: `1/${surfaceAnalysis.definition.units.position}` });
+      if (value != null) outputs.push({ id, label, kind: "scalar", value,
+        unit: id === "K" ? `1/${surfaceAnalysis.definition.units.position}²`
+          : `1/${surfaceAnalysis.definition.units.position}` });
     }
     outputs.push({ id: "classification", label: "Surface classification", kind: "summary", value: point.classification });
     surfaceAnalysis.warnings.forEach((warning, index) => outputs.push({ id: `warning-${index}`, label: "Surface diagnostic", kind: "warning", value: warning, severity: "warning" }));

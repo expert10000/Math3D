@@ -313,6 +313,7 @@ describe("Geometry AnalysisRequest pipeline", () => {
     });
     expect(execution.result.payload?.outputs.some((output) => output.kind === "table")).toBe(true);
     expect(execution.result.payload?.outputs.filter((output) => output.kind === "vector").length).toBeGreaterThanOrEqual(5);
+    expect(execution.result.payload?.outputs.find((output) => output.id === "K")?.unit).toBe(`1/${definition.units.position}²`);
   });
 
   it("publishes intrinsic metric and canonical geodesic results with provenance", () => {

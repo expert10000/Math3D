@@ -1,0 +1,83 @@
+import { expect, test } from "@playwright/test";
+import type { ElectronApplication } from "playwright";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { launchRepoElectron } from "./helpers/electronLauncher";
+
+const repoRoot = path.resolve(__dirname, "..", "..");
+
+test("Geometry Report presents analysis, full registry and portable evidence", async ({}, testInfo) => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-geometry-report-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const env: Record<string, string | undefined> = {
+      ...process.env, APPDATA: profileDir, LOCALAPPDATA: profileDir, ELECTRON_ENABLE_LOGGING: "1",
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    app = await launchRepoElectron({ args: ["."], cwd: repoRoot, env });
+    const page = await app.firstWindow();
+    await page.waitForLoadState("domcontentloaded");
+    await page.addInitScript(() => {
+      (window as Window & { reportPrints?: number }).reportPrints = 0;
+      window.print = () => { (window as Window & { reportPrints?: number }).reportPrints! += 1; };
+    });
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"); });
+    await page.reload();
+    await page.setViewportSize({ width: 1680, height: 1200 });
+    await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
+    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();
+    await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
+    await expect(page.getByTestId("geometry-analysis-active-result")).toContainText("Basic metrics");
+    await page.getByTestId("geometry-run-exact-surface-analysis").click();
+    await page.getByTestId("geometry-open-report").click();
+    const report = page.getByTestId("geometry-report");
+    await expect(report).toBeVisible();
+    await expect(report).toContainText("Area");
+    await expect(report).toContainText("Volume");
+    await expect(report.getByTestId("geometry-report-section-surfaces")).toContainText("Principal curvature k1");
+    await expect(report.getByTestId("geometry-report-section-surfaces")).toContainText("Gaussian curvature K");
+    await expect(report.getByRole("tab", { name: /Registry/ })).toContainText(/Registry \(\d+\)/);
+    await page.screenshot({ path: testInfo.outputPath("geometry-report-desktop.png"), fullPage: true });
+
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("math3d.geometry.reports.v1") ?? "[]").length)).toBe(1);
+    await report.getByRole("tab", { name: /Saved/ }).click();
+    await expect(report.getByText("Saved reports")).toBeVisible();
+    await report.getByRole("tab", { name: "Analysis" }).click();
+    await report.getByRole("button", { name: "JSON", exact: true }).click();
+    await expect(report.getByRole("status")).toHaveText("JSON exported.");
+    await report.getByRole("button", { name: "CSV", exact: true }).click();
+    await expect(report.getByRole("status")).toHaveText("CSV exported.");
+    await report.getByRole("button", { name: "Print", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as Window & { reportPrints?: number }).reportPrints ?? 0)).toBe(1);
+    await expect(report.locator(".geometry-report-print-viewer img")).toHaveAttribute("src", /^data:image\//);
+    await page.emulateMedia({ media: "print" });
+    await expect(report.getByTestId("geometry-report-section-surfaces")).toBeVisible();
+    await expect(report.getByText("Feature coverage")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("geometry-report-print.png") });
+    await page.emulateMedia({ media: "screen" });
+
+    await report.getByRole("tab", { name: /Registry/ }).click();
+    await expect(report.getByText("Geometry report", { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("geometry-report-registry.png"), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByRole("button", { name: "Close Geometry Report" })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("geometry-report-mobile.png"), fullPage: true });
+    const registryLast = report.locator(".geometry-report-feature").last();
+    await registryLast.scrollIntoViewIfNeeded();
+    const registryBounds = await report.evaluate(panel => ({
+      row: [...panel.querySelectorAll(".geometry-report-feature")].at(-1)?.getBoundingClientRect().bottom ?? 0,
+      body: panel.querySelector(".geometry-report-body")?.getBoundingClientRect().bottom ?? 0,
+    }));
+    expect(registryBounds.row).toBeLessThanOrEqual(registryBounds.body + 1);
+    await page.screenshot({ path: testInfo.outputPath("geometry-report-mobile-bottom.png"), fullPage: true });
+    await report.getByRole("button", { name: "Close Geometry Report" }).click();
+    await expect(report).toHaveCount(0);
+    await expect(page.getByTestId("main-viewer")).toBeVisible();
+  } finally {
+    if (app) await app.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});

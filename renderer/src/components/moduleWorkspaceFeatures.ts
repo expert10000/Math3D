@@ -62,6 +62,7 @@ const geometryCoreFeatures: readonly ModuleWorkspaceFeature[] = [
   geometryFeature("mesh-handoff", "Geometry ↔ Mesh handoff", "Promote a Geometry source to Mesh and navigate the saved relation and selection correspondence.", "Create", "Lineage and results"),
   geometryFeature("history", "Operation and revision history", "Review scene edits, selected-object revisions and saved result history.", "Study", "Lineage and results"),
   geometryFeature("claims", "Claims and scripts", "Use recorded construction claims and scripts as evidence.", "Study", "Lineage and results"),
+  geometryFeature("report-export", "Geometry report publication", "Save a versioned local report snapshot; export JSON or CSV, or print with a viewer capture.", "Export", "Output"),
   geometryFeature("export", "Geometry scene export", "Export supported scene meshes as GLB.", "Export", "Output"),
 ];
 
@@ -241,6 +242,7 @@ export const MODULE_WORKSPACE_ENTRY: Readonly<Record<ScientificModule, string>> 
 export type GeometryWorkspaceDestination = Readonly<{
   mode: GeometryMode;
   panel?: GeometryProceduralPanelTab;
+  report?: boolean;
   atlasView?: "map" | "triage";
   constructToolId?: string;
   referenceTarget?: NonNullable<GeometryConstructTool["legacyTarget"]>;
@@ -251,6 +253,8 @@ export type GeometryWorkspaceDestination = Readonly<{
 
 /** Routes discovery entries to existing workspaces. Context-dependent tools still check the live selection. */
 export const geometryWorkspaceDestinationForFeature = (featureId: string): GeometryWorkspaceDestination => {
+  if (featureId === "geometry.report" || featureId === "geometry.report-export")
+    return { mode: "procedural", panel: "analysis", report: true };
   if (featureId === "geometry.scratch") return { mode: "scratch" };
   if (featureId === "geometry.workbook") return { mode: "workbook" };
   if (featureId === "geometry.demos") return { mode: "demo" };
