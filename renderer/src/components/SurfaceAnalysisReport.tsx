@@ -1,5 +1,6 @@
 import type { SurfaceChartPayload, SurfaceCurvatureClass, SurfaceCurveResultLayer } from "../surfaceAnalysis/contracts";
 import { surfaceReportLocalValues, surfaceReportPrincipalDirections, type SurfaceReportModel } from "../surfaceAnalysis/surfaceReport";
+import { surfaceReportDomainSummary, surfaceReportSourceFormula } from "../surfaceAnalysis/surfaceReportSource";
 import type { SurfaceCurvatureScalar } from "./SurfaceAnalysisWorkspacePanels";
 import { SurfaceIntegralSummary } from "./SurfaceIntegralSummary";
 import "./surfaceAnalysisReport.css";
@@ -128,6 +129,9 @@ export function SurfaceAnalysisReportPanel(props: Props) {
   const meshCurrent = report.sourceStatus === "current" && !!selectedMesh &&
     selectedMesh.identity.source.surfaceRevision === definition.identity.surfaceRevision && selectedMesh.identity.state !== "stale";
   const derivativeUnit = definition.units.parameter ? `${definition.units.length} / ${definition.units.parameter}` : "source coordinate units";
+  const sourceFormula = surfaceReportSourceFormula(definition);
+  const curvatureSection = report.sections.find((section) => section.kind === "curvature-field");
+  const formulaProperty = (name: string, value: string) => <div><span>{name}</span><strong>{value}</strong></div>;
   return <section className="surface-report" data-testid="surface-analysis-report" aria-label="Surface Analysis Report">
     <div className="surface-report-screen-head"><div><span className="surface-report-kicker">EVIDENCE WORKSPACE</span>
       <h2>Surface report</h2><p>{definition.identity.label} · revision {definition.identity.surfaceRevision}</p></div>
@@ -143,6 +147,42 @@ export function SurfaceAnalysisReportPanel(props: Props) {
       <div><span>Valid samples</span><strong>{curvature ? `${report.validCount.toLocaleString()} / ${curvature.sampleCount.toLocaleString()}` : "Unavailable"}</strong></div>
       <div><span>Uncertain</span><strong>{curvature ? report.uncertainCount.toLocaleString() : "—"}</strong></div>
       <div><span>Directions</span><strong>{curvature ? report.directionCount.toLocaleString() : "—"}</strong></div>
+    </div>
+
+    <div className="surface-report-card" data-testid="surface-report-curvature-overview">
+      <div className="surface-report-card-title"><div><span className="surface-report-kicker">CURVATURE PROPERTIES</span><h3>All curvature fields</h3></div>
+        <span className="surface-report-method">{curvatureSection?.status ?? "unavailable"} · {curvatureSection?.method ?? "not computed"}</span></div>
+      <p className="surface-report-footnote">Sample mean and range across valid field samples. Choose a property to link its map to the viewer.</p>
+      <div className="surface-report-curvature-grid">{FIELDS.map(({ key, name }) => {
+        const stats = curvature?.statistics[key]; const fieldUnit = curvature?.units[key] ?? "";
+        return <button key={key} type="button" data-testid={`surface-report-overview-${key}`} disabled={!stats}
+          aria-pressed={selectedField === key} onClick={() => props.onSelectField(key)}>
+          <span><b>{fieldSymbol(key)}</b>{name}</span><strong>{format(stats?.mean)}</strong>
+          <small>{stats ? `${format(stats.min)} to ${format(stats.max)} · ${fieldUnit} · ${stats.count} samples` : curvatureSection?.status === "historical" ? "Historical values withheld" : "Not computed or unavailable"}</small>
+        </button>;
+      })}</div>
+      {!curvature && <div className="surface-report-empty">{curvatureSection?.status === "historical" ? "The curvature field is historical for this source." : "No current curvature field is available."} <button type="button" onClick={props.onComputeCurvature}>Compute curvature</button></div>}
+      <div className="surface-report-formula-key"><span>K = k₁k₂</span><span>H = (k₁ + k₂) / 2</span><span>C = √((k₁² + k₂²) / 2)</span><span>S = (2/π) atan((k₁ + k₂) / (k₁ − k₂)) where defined</span></div>
+      <p className="surface-report-footnote">These identities define the quantities; displayed numbers are sampled statistics, not exact whole-surface values. Shape index is undefined on flat samples. Principal directions are shown at valid non-umbilic probes below.</p>
+    </div>
+
+    <div className="surface-report-card" data-testid="surface-report-source-properties">
+      <div className="surface-report-card-title"><div><span className="surface-report-kicker">REPRESENTED SOURCE</span><h3>Formula & properties</h3></div>
+        <span className="surface-report-method">{sourceFormula.qualification}</span></div>
+      {sourceFormula.lines.length ? <div className="surface-report-source-formulas">{sourceFormula.lines.map((line) =>
+        <div key={line.label}><span>{line.label}</span><code>{line.expression}</code></div>)}</div>
+        : <div className="surface-report-empty">{sourceFormula.note}</div>}
+      {sourceFormula.lines.length > 0 && <p className="surface-report-footnote">{sourceFormula.note}</p>}
+      <div className="surface-report-source-properties">
+        {formulaProperty("Family", definition.source.familyId)}
+        {formulaProperty("Representation", definition.representation)}
+        {formulaProperty("Domain", surfaceReportDomainSummary(definition))}
+        {formulaProperty("Units", `${definition.units.length}; angle ${definition.units.angle}`)}
+        {formulaProperty("Orientation", `${definition.orientation.description} (${definition.orientation.sign > 0 ? "+" : "−"})`)}
+        {formulaProperty("Sampling", Object.entries(definition.sampling).map(([name, value]) => `${name} ${value}`).join(" · ") || "source mesh")}
+      </div>
+      <div className="surface-report-formula-key"><span>E = ⟨Sᵤ,Sᵤ⟩</span><span>F = ⟨Sᵤ,Sᵥ⟩</span><span>G = ⟨Sᵥ,Sᵥ⟩</span><span>dA = √(EG − F²) du dv</span></div>
+      <p className="surface-report-footnote">Metric and area formulas describe the smooth chart where derivatives exist. Computed metric values and integral coverage appear in the Chart and Integrals sections.</p>
     </div>
 
     <div className="surface-report-card" data-testid="surface-report-field-card">

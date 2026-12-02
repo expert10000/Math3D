@@ -4,6 +4,7 @@ import { getSurfaceAnalysisResult, type SurfaceAnalysisResult, type SurfaceAnaly
 import { presentSurfaceAnalysisResult } from "./surfaceResultPresentation";
 import { qualifySurfaceLayerResult } from "./surfaceLayerQualification";
 import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
+import { surfaceReportSourceFormula } from "./surfaceReportSource";
 
 export type SurfaceReportSectionKind = "curvature-field" | "differential-geometry" | "surface-probe" | "surface-curves" | "surface-features" | "chart-diagnostics" | "surface-integrals" | "derived-surface-mesh";
 export type SurfaceReportSection = Readonly<{
@@ -150,6 +151,7 @@ export function surfaceReportLocalValues(report: SurfaceReportModel): Readonly<R
 /** A bounded receipt: only current qualified values enter exports or print data. */
 export function createSurfaceReportEvidence(report: SurfaceReportModel) {
   const { definition, curvature, chart } = report;
+  const sourceFormula = surfaceReportSourceFormula(definition);
   const local = surfaceReportLocalValues(report);
   const summary = {
     curvature: curvature ? { sampleCount: curvature.sampleCount, validCount: report.validCount,
@@ -180,7 +182,7 @@ export function createSurfaceReportEvidence(report: SurfaceReportModel) {
   });
   return { format: "math3d.surface-report/v1" as const, source: { identity: definition.identity, fingerprint: sourceCurrent ? definition.fingerprint : null,
     representation: definition.representation, domain: definition.domain, sampling: definition.sampling,
-    units: definition.units, orientation: definition.orientation, definition: definition.source },
+    units: definition.units, orientation: definition.orientation, definition: definition.source, displayFormula: sourceFormula },
     sections: report.sections, omissions, publication, data };
 }
 

@@ -10,6 +10,7 @@ import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceC
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace } from "./persistence";
 import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
 import { createSurfaceCurveLayer, createSurfaceLayersPayload } from "./surfaceResultLayers";
+import { surfaceReportDomainSummary, surfaceReportSourceFormula } from "./surfaceReportSource";
 
 const domain = { kind: "parameter" as const, u: { min: -Math.PI, max: Math.PI, periodic: true }, v: { min: -2, max: 2 } };
 const source = (familyId: string, revision = 1) => adaptSurfaceDefinition({ id: "report-source", revision, label: familyId,
@@ -53,8 +54,25 @@ describe("Surface report evidence", () => {
         onProbe={() => {}} onComputeCurvature={() => {}} onComputeChart={() => {}} onCollectFeatures={() => {}}
         onSave={() => {}} onExport={() => {}} onPrint={() => {}} /></>);
     expect(html).toContain('data-testid="surface-report-map-K"');
+    expect(html).toContain('data-testid="surface-report-curvature-overview"');
+    expect(html).toContain('data-testid="surface-report-overview-k2"');
+    expect(html).toContain('data-testid="surface-report-source-properties"');
+    expect(html).toContain("sin(v) cos(u)");
     expect(html).toContain("Probe &amp; derivatives");
     expect(html).toContain("sampled distribution");
+  });
+
+  it("shows recorded source formulas and qualifies preset templates", () => {
+    const torus = source("torus");
+    expect(surfaceReportSourceFormula(torus).qualification).toBe("built-in evaluator");
+    expect(surfaceReportSourceFormula(torus).lines[0].expression).toContain("1.4 + 0.5");
+    const graph = adaptSurfaceDefinition({ id: "graph", revision: 1, label: "Graph", representation: "explicit",
+      formula: "x*x-y*y", domain: { kind: "graph", x: { min: -2, max: 2 }, y: { min: -3, max: 3 } } });
+    expect(surfaceReportSourceFormula(graph).lines).toEqual([{ label: "z(x,y)", expression: "x*x-y*y" }]);
+    expect(surfaceReportDomainSummary(graph)).toContain("x [-2, 2]");
+    const mesh = adaptSurfaceDefinition({ id: "mesh", revision: 1, label: "Mesh", representation: "mesh-backed",
+      meshId: "mesh-1", domain: { kind: "mesh", vertexCount: 4, faceCount: 2 } });
+    expect(surfaceReportSourceFormula(mesh).qualification).toBe("unavailable");
   });
 
   it("labels a catenoid numerical and withholds rank-deficient or unavailable sources", () => {

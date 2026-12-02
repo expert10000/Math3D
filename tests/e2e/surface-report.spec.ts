@@ -14,6 +14,13 @@ test("Surface report links the wide viewer, fields, local values, evidence, and 
   await page.getByTestId("surface-analysis-open-report").click();
   await expect(page.getByTestId("surface-report-viewer-bar")).toBeVisible();
   await expect(page.getByTestId("surface-analysis-report")).toBeVisible();
+  await expect(page.getByTestId("surface-report-curvature-overview")).toContainText("All curvature fields");
+  await expect(page.getByTestId("surface-report-overview-k2")).not.toContainText("Unavailable");
+  await expect(page.getByTestId("surface-report-source-properties")).toContainText("1.4 + 0.5 cos(v)");
+  await page.getByTestId("surface-report-overview-H").click();
+  await expect(page.getByTestId("surface-report-map-H")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("surface-report-curvature-overview").screenshot({ path: testInfo.outputPath("surface-report-all-curvatures.png") });
+  await page.getByTestId("surface-report-source-properties").screenshot({ path: testInfo.outputPath("surface-report-source-formula.png") });
   await expect(page.getByTestId("surface-report-field-card")).toContainText("Sampled distribution");
   const viewer = await page.getByTestId("surface-primary-viewer").boundingBox();
   expect(viewer?.width ?? 0).toBeGreaterThan(700);
@@ -46,6 +53,8 @@ test("Surface report links the wide viewer, fields, local values, evidence, and 
   expect(exported.format).toBe("math3d.surface-report/v1");
   expect(exported.data.curvature.gaussianCurvature).toHaveLength(841);
   expect(exported.data.curvature.shapeIndex).toHaveLength(841);
+  expect(exported.source.displayFormula.qualification).toBe("built-in evaluator");
+  expect(exported.source.displayFormula.lines[0].expression).toContain("1.4 + 0.5");
   expect(exported.data.chart.parameterCoordinates.length).toBeGreaterThan(0);
   const csvPromise = page.waitForEvent("download");
   await page.getByTestId("surface-analysis-report").getByRole("button", { name: "CSV", exact: true }).click();
