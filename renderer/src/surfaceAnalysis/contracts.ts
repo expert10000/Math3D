@@ -29,6 +29,7 @@ export type SurfaceResultKind =
   | "surface-curves"
   | "surface-features"
   | "chart-diagnostics"
+  | "surface-integrals"
   | "derived-surface-mesh"
   | "surface-comparison"
   | "surface-report"
@@ -387,6 +388,21 @@ export type SurfaceCurvatureFieldPayload = {
   display: AnalysisPaletteRangeMetadata;
 };
 
+export type SurfaceIntegralMeasure = { value: number | null; coveredArea: number; status: "sampled" | "partial" | "unavailable"; reason: string };
+export type SurfaceIntegralPayload = {
+  kind: "integrals";
+  sampleCount: number;
+  cellCount: number;
+  coveredCellCount: number;
+  areaWeights: Float64Array;
+  area: SurfaceIntegralMeasure;
+  gaussian: SurfaceIntegralMeasure;
+  mean: SurfaceIntegralMeasure;
+  selected: { sampleCount: number; area: SurfaceIntegralMeasure; gaussian: SurfaceIntegralMeasure; mean: SurfaceIntegralMeasure } | null;
+  gaussBonnet: { status: "sampled" | "unavailable"; eulerCharacteristic: number | null; expected: number | null; residual: number | null; reason: string };
+  qualification: string;
+};
+
 export type SurfaceReportPayload = {
   kind: "report";
   schema: "math3d.surface-report/v1";
@@ -416,6 +432,7 @@ export type SurfaceAnalysisPayload = {
     | SurfaceDerivedMeshPayload
     | SurfaceDifferentialFieldPayload
     | SurfaceCurvatureFieldPayload
+    | SurfaceIntegralPayload
     | SurfaceReportPayload
     | { kind: "summary"; values: Readonly<Record<string, number | string | boolean | null>> };
 };

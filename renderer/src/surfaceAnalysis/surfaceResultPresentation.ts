@@ -15,6 +15,7 @@ const claims: Partial<Record<SurfaceResultKind, string>> = {
   "curvature-field": "Curvature values were sampled or approximated on the represented Surface.",
   "surface-probe": "Local differential quantities were evaluated at a represented Surface point.",
   "chart-diagnostics": "Metric and distortion diagnostics were evaluated on the parameter domain.",
+  "surface-integrals": "Surface area and curvature integrals were approximated over covered chart cells.",
   "surface-curves": "Curves were collected from represented Surface geometry.",
   "surface-features": "Features were collected from represented Surface geometry.",
   "derived-surface-mesh": "A discrete mesh was derived from the represented Surface.",

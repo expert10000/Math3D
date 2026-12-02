@@ -68,3 +68,29 @@ test("Surface report links the wide viewer, fields, local values, evidence, and 
   await openMesh.click();
   await expect(page.getByTestId("surface-mesh-source-handoff")).toContainText("Torus");
 });
+
+test("Surface integrals publish once in Analysis and appear in Report export", async ({ page }, testInfo) => {
+  await page.goto("http://127.0.0.1:5179/");
+  await openParametricSurface(page);
+  await page.getByTestId("surfaces-left-tab-analysis").click();
+  await page.getByTestId("surface-computation-surface-integrals").click();
+  await page.getByTestId("surface-integrals-compute").getByTestId("surface-integrals-compute-button").click();
+  await expect(page.getByTestId("surface-integrals-compute")).toContainText("chart strips covered");
+  await expect(page.getByTestId("surface-integrals-compute")).toContainText("Gauss–Bonnet check · unavailable");
+  await page.getByTestId("surface-integrals-compute").screenshot({ path: testInfo.outputPath("surface-integrals-analysis.png") });
+  await page.getByTestId("surface-analysis-open-report").click();
+  await expect(page.getByTestId("surface-report-integrals")).toContainText("chart strips covered");
+  await page.getByTestId("surface-report-field-card").getByRole("button", { name: /elliptic/i }).click();
+  await page.getByTestId("surface-report-integrals").getByTestId("surface-integrals-compute-button").click();
+  await expect(page.getByTestId("surface-report-integrals")).toContainText("Selected region");
+  await page.getByTestId("surface-report-integrals").screenshot({ path: testInfo.outputPath("surface-integrals-report.png") });
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByTestId("surface-analysis-report").getByRole("button", { name: "JSON", exact: true }).click();
+  const download = await downloadPromise;
+  const exported = JSON.parse(await readFile(await download.path(), "utf8"));
+  expect(exported.data.integrals.area.value).toBeGreaterThan(0);
+  expect(exported.data.integrals.areaWeights.length).toBeGreaterThan(0);
+  expect(exported.data.integrals.selected.sampleCount).toBeGreaterThan(0);
+  expect(exported.data.integrals.gaussBonnet.status).toBe("unavailable");
+  await expect(page.getByTestId("error-banner")).toHaveCount(0);
+});

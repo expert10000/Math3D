@@ -21,6 +21,8 @@ import type { SurfaceLayerQualification } from "../surfaceAnalysis/surfaceLayerQ
 import type { ResultPublication } from "../results/resultPublication";
 import { ResultPublicationActions } from "../results/ResultPublicationActions";
 import { surfaceCurvatureOperationDescriptor } from "../surfaceAnalysis/surfaceCurvatureOperation";
+import type { SurfaceIntegralPayload } from "../surfaceAnalysis/contracts";
+import { SurfaceIntegralSummary } from "./SurfaceIntegralSummary";
 
 export type SurfaceComputationId =
   | "differential-geometry"
@@ -28,7 +30,8 @@ export type SurfaceComputationId =
   | "surface-probe"
   | "surface-curves"
   | "surface-features"
-  | "chart-diagnostics";
+  | "chart-diagnostics"
+  | "surface-integrals";
 
 export const SURFACE_COMPUTATION_CHOICES: ReadonlyArray<{
   id: SurfaceComputationId;
@@ -41,6 +44,7 @@ export const SURFACE_COMPUTATION_CHOICES: ReadonlyArray<{
   { id: "surface-curves", label: "Surface curves", description: "Geodesics and principal curvature lines" },
   { id: "surface-features", label: "Features", description: "Ridges, valleys, umbilics and singularities" },
   { id: "chart-diagnostics", label: "Charts", description: "Metric determinant, orientation and distortion" },
+  { id: "surface-integrals", label: "Integrals", description: "Area, ∫K dA, ∫H dA and Gauss–Bonnet evidence" },
 ];
 
 const SURFACE_PRESET_LAYER_LABELS: Readonly<Record<SurfaceAnalysisPresetLayer, string>> = {
@@ -81,6 +85,9 @@ export function SurfaceAnalysisComputationPanel({
   onCollectFeatureLayers,
   chartState,
   onComputeChart,
+  integralResult,
+  integralStatus,
+  onComputeIntegrals,
   activePresetId,
   presetStatus,
   onApplyPreset,
@@ -135,6 +142,9 @@ export function SurfaceAnalysisComputationPanel({
   onCollectFeatureLayers?: () => void;
   chartState?: "unavailable" | "ready" | "computed";
   onComputeChart?: () => void;
+  integralResult?: SurfaceIntegralPayload | null;
+  integralStatus?: string;
+  onComputeIntegrals?: () => void;
   activePresetId?: string | null;
   presetStatus?: string;
   onApplyPreset?: (id: string) => void | Promise<void>;
@@ -262,6 +272,10 @@ export function SurfaceAnalysisComputationPanel({
           </button>
         </section>
       )}
+      {selected === "surface-integrals" && <section data-testid="surface-integrals-compute" style={{ border: "1px solid #9bcdd1", borderRadius: 8, background: "#f0fafa", padding: 8 }}>
+        <strong style={{ fontSize: 11 }}>Surface integrals</strong>
+        <SurfaceIntegralSummary result={integralResult ?? null} status={integralStatus} lengthUnit={definition.units.length} onCompute={() => onComputeIntegrals?.()} />
+      </section>}
       <div role="group" aria-label="Surface analysis computations" style={{ display: "grid", gap: 4 }}>
         {SURFACE_COMPUTATION_CHOICES.map((choice) => {
           const active = selected === choice.id;

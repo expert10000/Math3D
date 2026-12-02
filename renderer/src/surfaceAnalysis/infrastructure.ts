@@ -51,6 +51,7 @@ export const DEFAULT_SURFACE_ANALYSIS_DEFINITIONS: readonly SurfaceAnalysisDefin
   { kind: "surface-curves", label: "Surface curves", family: "surface-curves", domain: "curve", dependencies: [{ kind: "surface-definition" }] },
   { kind: "surface-features", label: "Surface features", family: "surface-features", domain: "feature", dependencies: [{ kind: "surface-definition" }] },
   { kind: "chart-diagnostics", label: "Chart diagnostics", family: "surface-charts", domain: "chart", dependencies: [{ kind: "surface-definition" }] },
+  { kind: "surface-integrals", label: "Surface integrals", family: "surface-integrals", domain: "surface", dependencies: [{ kind: "surface-definition" }] },
   { kind: "derived-surface-mesh", label: "Derived SurfaceMesh", family: "surface-derived-mesh", domain: "derived-mesh", dependencies: [{ kind: "surface-definition" }] },
   { kind: "surface-comparison", label: "Surface comparison", family: "surface-comparison", domain: "mixed", dependencies: [{ kind: "differential-geometry" }, { kind: "derived-surface-mesh" }] },
   { kind: "surface-report", label: "Surface report", family: "surface-report", domain: "mixed", dependencies: [{ kind: "surface-definition" }] },

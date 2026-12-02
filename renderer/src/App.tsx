@@ -466,6 +466,7 @@ import { presentSurfaceAnalysisResult } from "./surfaceAnalysis/surfaceResultPre
 import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceChartEvidence,
   surfaceChartEvidenceCsv } from "./surfaceAnalysis/surfaceChartEvidence";
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
+import { computeSurfaceIntegrals } from "./surfaceAnalysis/surfaceIntegrals";
 import { getSurfaceAnalysisPreset } from "./surfaceAnalysis/presets";
 import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson } from "./surfaceAnalysis/surfaceReport";
 import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceAnalysis/surfaceReportDifferential";
@@ -43962,6 +43963,13 @@ const App: React.FC = () => {
     [activeCanonicalSurfaceDefinition.identity, surfaceAnalysisResultStore]
   );
   const activeSurfaceChartPresentation = presentSurfaceAnalysisResult(activeCanonicalSurfaceDefinition, activeSurfaceChartResult, surfaceAnalysisResultStore);
+  const activeSurfaceIntegralResult = useMemo(
+    () => getSurfaceAnalysisResult<SurfaceAnalysisPayload>(surfaceAnalysisResultStore, activeCanonicalSurfaceDefinition.identity, "surface-integrals"),
+    [activeCanonicalSurfaceDefinition.identity, surfaceAnalysisResultStore]
+  );
+  const activeSurfaceIntegralPresentation = presentSurfaceAnalysisResult(activeCanonicalSurfaceDefinition, activeSurfaceIntegralResult, surfaceAnalysisResultStore);
+  const activeSurfaceIntegrals = activeSurfaceIntegralPresentation.canUseCurrentValues && activeSurfaceIntegralResult?.payload?.data.kind === "integrals"
+    ? activeSurfaceIntegralResult.payload.data : null;
   const activeDerivedSurfaceMeshResult = useMemo(
     () => getSurfaceAnalysisResult<SurfaceAnalysisPayload>(surfaceAnalysisResultStore, activeCanonicalSurfaceDefinition.identity, "derived-surface-mesh"),
     [activeCanonicalSurfaceDefinition.identity, surfaceAnalysisResultStore]
@@ -51704,6 +51712,32 @@ case "mobius":
   const activeSurfaceChart = activeSurfaceChartPresentation.canUseCurrentValues && activeSurfaceChartResult?.payload?.data.kind === "chart"
     ? activeSurfaceChartResult.payload.data
     : null;
+  const handleComputeSurfaceIntegrals = useCallback(async () => {
+    const definition = activeCanonicalSurfaceDefinition;
+    const started = performance.now();
+    const chart = activeSurfaceChart ?? (surfaceChartSamples.length
+      ? createSurfaceChartDiagnostics({ definition, samples: surfaceChartSamples }) : null);
+    if (chart && !activeSurfaceChart) publishSurfaceChart();
+    const curvature = activeSurfaceCurvaturePresentation.canUseCurrentValues ? activeSurfaceCurvatureField
+      : surfaceCurvatureSource ? await handleComputeSurfaceCurvature() ?? null : null;
+    if (activeSurfaceCurvatureIdentityRef.current !== definition.identity.key) return;
+    const selection = chart && chart.sampleCount === surfaceSampleSet?.samples.length && selectionMask?.selected.length === chart.sampleCount
+      ? selectionMask.selected : null;
+    const integrals = computeSurfaceIntegrals({ definition, chart, curvature, selection });
+    const request = createSurfaceAnalysisRequest({ requestId: `surface-integrals:${definition.identity.key}:${Date.now()}`,
+      kind: "surface-integrals", definition, domain: "surface", method: "surface-sampling",
+      parameters: { sampleCount: integrals.sampleCount, cellCount: integrals.cellCount, selectedSamples: integrals.selected?.sampleCount ?? 0 },
+      requestedOutputs: ["area", "integral K dA", "integral H dA", "selected region", "Gauss-Bonnet qualification", "area weights"] });
+    const payload: SurfaceAnalysisPayload = { version: 1, surfaceId: definition.identity.surfaceId,
+      surfaceRevision: definition.identity.surfaceRevision, representation: definition.representation,
+      method: "surface-sampling", units: definition.units, orientation: definition.orientation,
+      warnings: [...definition.warnings, ...(integrals.area.status === "unavailable" ? [integrals.area.reason] : [])], data: integrals };
+    setSurfaceAnalysisResultStore((store) => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
+      request, payload, computeTimeMs: performance.now() - started, backend: "Surface chart metric quadrature" }));
+    setActiveSurfaceComputation("surface-integrals");
+    setRightPanelTab("inspector");
+  }, [activeCanonicalSurfaceDefinition, activeSurfaceChart, activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues,
+    handleComputeSurfaceCurvature, publishSurfaceChart, selectionMask?.selected, surfaceChartSamples, surfaceCurvatureSource, surfaceSampleSet?.samples.length]);
   const activeSurfaceChartEvidence = activeSurfaceChart && activeSurfaceChartResult
     ? createSurfaceChartEvidence({ definition: activeCanonicalSurfaceDefinition,
       result: activeSurfaceChartResult, qualification: activeSurfaceChartPresentation }) : null;
@@ -81472,6 +81506,7 @@ case "mobius":
     directionsVisible={showPrincipalDirections} onToggleDirections={() => setShowPrincipalDirections((shown) => !shown)}
     onProbe={() => void handleProbeCurrentSurfaceSample()} onComputeCurvature={() => void handleComputeSurfaceCurvature()}
     onComputeChart={() => publishSurfaceChart()} onCollectCurves={() => handleCollectSurfaceCurveLayers()}
+    onComputeIntegrals={() => void handleComputeSurfaceIntegrals()}
     onCollectFeatures={handleCollectSurfaceFeatureLayers}
     derivedMeshActions={{ selectedId: activeSurfaceDerivedMeshRecord?.identity.meshId ?? null,
       geometryAvailable: !!activeSurfaceDerivedMeshRecord && surfaceDerivedMeshPayloadCacheRef.current.has(activeSurfaceDerivedMeshRecord.identity.meshId) &&
@@ -81513,6 +81548,9 @@ case "mobius":
                     onCollectFeatureLayers={() => handleCollectSurfaceFeatureLayers()}
                     chartState={!surfaceChartSamples.length ? "unavailable" : activeSurfaceChart ? "computed" : "ready"}
                     onComputeChart={() => publishSurfaceChart()}
+                    integralResult={activeSurfaceIntegrals}
+                    integralStatus={activeSurfaceIntegralPresentation.status}
+                    onComputeIntegrals={() => void handleComputeSurfaceIntegrals()}
                     activePresetId={activeSurfaceAnalysisPresetId}
                     presetStatus={surfaceAnalysisPresetStatus}
                     onApplyPreset={handleApplySurfaceAnalysisPreset}
@@ -81935,6 +81973,8 @@ case "mobius":
                               ? activeSurfaceChartResult
                             : activeSurfaceComputation === "curvature-field"
                               ? activeSurfaceCurvatureResult
+                            : activeSurfaceComputation === "surface-integrals"
+                              ? activeSurfaceIntegralResult
                             : activeSurfaceAnalysisResult}
                       historyCount={surfaceAnalysisResultStore.history.length}
                       savedResultCount={surfaceAnalysisWorkspaceDocument.savedResults.length}

@@ -1,11 +1,11 @@
 import { createResultPublication, resultEvidenceRowsCsv } from "../results/resultPublication";
-import type { CanonicalSurfaceDefinition, SurfaceAnalysisPayload, SurfaceChartPayload, SurfaceCurvatureFieldPayload, SurfaceDifferentialFieldPayload, SurfaceLocalProbePayload, SurfaceResultKind, SurfaceCurveResultLayer, SurfaceFeatureResultLayer } from "./contracts";
+import type { CanonicalSurfaceDefinition, SurfaceAnalysisPayload, SurfaceChartPayload, SurfaceCurvatureFieldPayload, SurfaceDifferentialFieldPayload, SurfaceLocalProbePayload, SurfaceResultKind, SurfaceCurveResultLayer, SurfaceFeatureResultLayer, SurfaceIntegralPayload } from "./contracts";
 import { getSurfaceAnalysisResult, type SurfaceAnalysisResult, type SurfaceAnalysisResultStore } from "./infrastructure";
 import { presentSurfaceAnalysisResult } from "./surfaceResultPresentation";
 import { qualifySurfaceLayerResult } from "./surfaceLayerQualification";
 import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
 
-export type SurfaceReportSectionKind = "curvature-field" | "differential-geometry" | "surface-probe" | "surface-curves" | "surface-features" | "chart-diagnostics" | "derived-surface-mesh";
+export type SurfaceReportSectionKind = "curvature-field" | "differential-geometry" | "surface-probe" | "surface-curves" | "surface-features" | "chart-diagnostics" | "surface-integrals" | "derived-surface-mesh";
 export type SurfaceReportSection = Readonly<{
   kind: SurfaceReportSectionKind;
   status: "current" | "historical" | "unavailable";
@@ -24,6 +24,7 @@ export type SurfaceReportModel = Readonly<{
   differential: SurfaceDifferentialFieldPayload | null;
   probe: SurfaceLocalProbePayload | null;
   chart: SurfaceChartPayload | null;
+  integrals: SurfaceIntegralPayload | null;
   curveLayers: readonly SurfaceCurveResultLayer[];
   featureLayers: readonly SurfaceFeatureResultLayer[];
   derivedMeshes: readonly DerivedSurfaceMeshRecord[];
@@ -33,7 +34,7 @@ export type SurfaceReportModel = Readonly<{
 }>;
 
 const KINDS: readonly SurfaceReportSectionKind[] = [
-  "curvature-field", "differential-geometry", "surface-probe", "surface-curves", "surface-features", "chart-diagnostics", "derived-surface-mesh",
+  "curvature-field", "differential-geometry", "surface-probe", "surface-curves", "surface-features", "chart-diagnostics", "surface-integrals", "derived-surface-mesh",
 ];
 
 const matchingResult = (store: SurfaceAnalysisResultStore, definition: CanonicalSurfaceDefinition, kind: SurfaceResultKind): SurfaceAnalysisResult<SurfaceAnalysisPayload> | null => {
@@ -65,6 +66,7 @@ export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store
   const differential = data("differential-geometry");
   const probe = data("surface-probe");
   const chart = data("chart-diagnostics");
+  const integrals = data("surface-integrals");
   const curves = data("surface-curves");
   const features = data("surface-features");
   const field = curvature?.kind === "curvature" ? curvature : null;
@@ -73,6 +75,7 @@ export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store
     differential: differential?.kind === "differential" ? differential : null,
     probe: probe?.kind === "local-probe" ? probe : null,
     chart: chart?.kind === "chart" ? chart : null,
+    integrals: integrals?.kind === "integrals" ? integrals : null,
     curveLayers: curves?.kind === "curve-layers" ? curves.layers : [],
     featureLayers: features?.kind === "feature-layers" ? features.layers : [],
     derivedMeshes: derivedMeshes.filter((record) => record.identity.source.surfaceId === definition.identity.surfaceId),
@@ -153,13 +156,15 @@ export function createSurfaceReportEvidence(report: SurfaceReportModel) {
       uncertainCount: report.uncertainCount, directionCount: report.directionCount,
       statistics: curvature.statistics, classificationCounts: curvature.classificationCounts, units: curvature.units } : null,
     local, chart: chart ? { sampleCount: chart.sampleCount, statistics: chart.statistics } : null,
+    integrals: report.integrals ? { area: report.integrals.area, gaussian: report.integrals.gaussian,
+      mean: report.integrals.mean, selected: report.integrals.selected, gaussBonnet: report.integrals.gaussBonnet } : null,
     layers: [...report.curveLayers, ...report.featureLayers].map((layer) => ({ id: layer.layerId, kind: layer.layerKind,
       state: layer.state, method: layer.method, statistics: layer.statistics, warnings: layer.warnings })),
   };
   const omissions = report.sections.filter((section) => section.status !== "current").map((section) => ({ kind: section.kind, status: section.status, reason: section.reason }));
   const sourceCurrent = report.sourceStatus === "current";
   const data = sourceCurrent ? {
-    curvature: report.curvature, differential: report.differential, probe: report.probe, chart: report.chart,
+    curvature: report.curvature, differential: report.differential, probe: report.probe, chart: report.chart, integrals: report.integrals,
     curveLayers: report.curveLayers, featureLayers: report.featureLayers,
     derivedMeshes: report.derivedMeshes.filter((record) => record.identity.source.surfaceRevision === definition.identity.surfaceRevision &&
       record.identity.state !== "stale"),

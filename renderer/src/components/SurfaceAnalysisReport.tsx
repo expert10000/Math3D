@@ -1,6 +1,7 @@
 import type { SurfaceChartPayload, SurfaceCurvatureClass, SurfaceCurveResultLayer } from "../surfaceAnalysis/contracts";
 import { surfaceReportLocalValues, surfaceReportPrincipalDirections, type SurfaceReportModel } from "../surfaceAnalysis/surfaceReport";
 import type { SurfaceCurvatureScalar } from "./SurfaceAnalysisWorkspacePanels";
+import { SurfaceIntegralSummary } from "./SurfaceIntegralSummary";
 import "./surfaceAnalysisReport.css";
 
 const FIELDS: readonly { key: SurfaceCurvatureScalar; name: string }[] = [
@@ -16,6 +17,7 @@ const sectionName: Record<string, string> = {
   "curvature-field": "Curvature fields", "differential-geometry": "Local derivatives",
   "surface-probe": "Local probe", "surface-curves": "Surface curves",
   "surface-features": "Features", "chart-diagnostics": "Chart diagnostics",
+  "surface-integrals": "Surface integrals",
   "derived-surface-mesh": "Derived Mesh",
 };
 
@@ -99,6 +101,7 @@ type Props = {
   onProbe: () => void;
   onComputeCurvature: () => void;
   onComputeChart: () => void;
+  onComputeIntegrals?: () => void;
   onCollectCurves?: () => void;
   onCollectFeatures: () => void;
   onSave: () => void;
@@ -210,6 +213,11 @@ export function SurfaceAnalysisReportPanel(props: Props) {
           {` · atlas ${chart.atlas.charts.length} chart${chart.atlas.charts.length === 1 ? "" : "s"} · ${chart.atlas.overlaps.length} transitions`}</p>
         <p className="surface-report-footnote">{chart.sampleCount.toLocaleString()} parameter samples · seams {chart.domain.periodicSeams.join(", ") || "none"} · metric determinant is sampled. {props.chartLinked ? "Regions link to viewer samples." : "Region selection is unavailable because chart and viewer sample indices differ."}</p></>
         : <div className="surface-report-empty">Chart diagnostics unavailable for this source or not yet computed. <button type="button" onClick={props.onComputeChart}>Compute chart</button></div>}
+    </div>
+
+    <div className="surface-report-card" data-testid="surface-report-integrals"><div className="surface-report-card-title"><div><span className="surface-report-kicker">INTEGRAL EVIDENCE</span><h3>Surface integrals</h3></div><span className="surface-report-method">{report.sections.find((section) => section.kind === "surface-integrals")?.method ?? "unavailable"}</span></div>
+      <SurfaceIntegralSummary result={report.integrals} lengthUnit={definition.units.length} onCompute={() => props.onComputeIntegrals?.()}
+        status={report.sections.find((section) => section.kind === "surface-integrals")?.status} />
     </div>
 
     <div className="surface-report-card" data-testid="surface-report-derived-mesh"><div className="surface-report-card-title"><div><span className="surface-report-kicker">DERIVED REPRESENTATION</span><h3>Surface → Mesh</h3></div>

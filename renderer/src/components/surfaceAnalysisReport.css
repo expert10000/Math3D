@@ -109,5 +109,16 @@
 .surface-report-chart-stats small{font-size:9px;color:#718b95}.surface-report-chart-overlays{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .surface-report-chart-overlays button[aria-pressed=true]{background:#e2f4f2;border-color:#65bab9;color:#096370}.surface-report-chart-overlays button:disabled{opacity:.6}
 .surface-report-mesh-select{display:grid;gap:4px;margin:6px 0 10px;color:#607586}.surface-report-mesh-select select{min-width:0;width:100%;border:1px solid #c5d8df;background:#f9fcfd;border-radius:7px;padding:6px;color:#23475b}
+.surface-integral-summary{display:grid;gap:9px;margin-top:8px;color:#25475a;font-size:10px}
+.surface-integral-head{display:flex;align-items:center;justify-content:space-between;gap:9px;color:#607586;text-transform:capitalize}
+.surface-integral-head button{border:1px solid #3d9095;border-radius:7px;background:#e5f6f4;color:#075d68;font-weight:800;font-size:10px;padding:6px 9px;cursor:pointer}
+.surface-integral-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.surface-integral-metric{display:grid;gap:4px;align-content:start;border:1px solid #d5e6e7;border-radius:9px;padding:9px;background:linear-gradient(145deg,#f3fafa,#fff)}
+.surface-integral-metric>span{color:#5d7480;font-size:10px}.surface-integral-metric strong{font-size:16px;color:#11475a;overflow-wrap:anywhere}.surface-integral-metric small{font-size:9px;font-weight:500}
+.surface-integral-metric em{font-style:normal;text-transform:uppercase;letter-spacing:.06em;font-size:8px;color:#087d77;font-weight:800}
+.surface-integral-summary p{margin:0;color:#617986;line-height:1.45}.surface-integral-summary>small,.surface-integral-summary div>small{color:#6d818b;line-height:1.4}
+.surface-integral-summary [data-testid=surface-integral-selection],.surface-integral-summary [data-testid=surface-integral-gauss-bonnet]{display:grid;gap:3px;border-top:1px solid #e0eaec;padding-top:8px}
+@media(max-width:550px){.surface-integral-grid{grid-template-columns:1fr}.surface-integral-head{align-items:flex-start;flex-wrap:wrap}}
+@media print{.surface-integral-head button{display:none}.surface-integral-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media print{.surface-report-layer-actions,.surface-report-chart-overlays button,.surface-report-directions button{display:none!important}.surface-report-chart-map svg{height:90px}}
 
