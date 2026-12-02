@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { adaptSurfaceDefinition } from "./infrastructure";
-import { createSurfaceChartDiagnostics } from "./surfaceChartDiagnostics";
-import { createSurfaceCurvatureField } from "./surfaceCurvature";
+import { adaptSurfaceDefinition, createSurfaceAnalysisRegistry, createSurfaceAnalysisRequest, createSurfaceAnalysisResultStore,
+  getSurfaceAnalysisResult, publishSurfaceAnalysisResult, upsertSurfaceAnalysisResult } from "./infrastructure";
+import { createSurfaceChartDiagnostics, createSurfaceChartPayload } from "./surfaceChartDiagnostics";
+import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
 import { computeSurfaceIntegrals } from "./surfaceIntegrals";
+import { buildSurfaceReport, createSurfaceReportEvidence } from "./surfaceReport";
 
 const fixture = (familyId: string, nu: number, nv: number, uMax: number, vMax: number,
   position: (u: number, v: number) => readonly [number, number, number],
@@ -77,5 +79,36 @@ describe("Surface integral evidence", () => {
     const misaligned = computeSurfaceIntegrals(plane);
     expect(misaligned.area.status).toBe("sampled");
     expect(misaligned.gaussian.status).toBe("unavailable");
+  });
+
+  it("withholds a published integral when an input chart is recomputed", () => {
+    const input = fixture("plane", 4, 4, 2, 2, (u, v) => [u, v, 0], () => 0, () => 0);
+    const { definition, chart, curvature } = input;
+    const registry = createSurfaceAnalysisRegistry();
+    const request = (kind: "surface-definition" | "chart-diagnostics" | "curvature-field") =>
+      createSurfaceAnalysisRequest({ requestId: kind, kind, definition, domain: "surface", method: "surface-sampling" });
+    let store = createSurfaceAnalysisResultStore();
+    store = publishSurfaceAnalysisResult({ store, registry, request: request("surface-definition"), payload: {
+      version: 1, surfaceId: definition.identity.surfaceId, surfaceRevision: definition.identity.surfaceRevision,
+      representation: definition.representation, method: "surface-sampling", units: definition.units,
+      orientation: definition.orientation, warnings: [], data: { kind: "summary", values: { available: true } },
+    } });
+    const chartPayload = createSurfaceChartPayload({ definition, method: "numerical-derivatives", chart });
+    store = publishSurfaceAnalysisResult({ store, registry, request: request("chart-diagnostics"), payload: chartPayload });
+    store = publishSurfaceAnalysisResult({ store, registry, request: request("curvature-field"),
+      payload: createSurfaceCurvaturePayload({ definition, method: "surface-sampling", field: curvature }) });
+    const integrals = computeSurfaceIntegrals(input);
+    const dependencies = (["surface-definition", "chart-diagnostics", "curvature-field"] as const).map((kind) => {
+      const result = getSurfaceAnalysisResult(store, definition.identity, kind)!;
+      return { kind, state: result.state, resultVersion: result.resultVersion };
+    });
+    store = upsertSurfaceAnalysisResult(store, { identity: definition.identity, kind: "surface-integrals", state: "ready",
+      payload: { ...chartPayload, method: "surface-sampling", data: integrals }, dependencies });
+    expect(buildSurfaceReport(definition, store).integrals?.area.value).toBeCloseTo(4, 8);
+    store = publishSurfaceAnalysisResult({ store, registry, request: request("chart-diagnostics"), payload: chartPayload });
+    const stale = buildSurfaceReport(definition, store);
+    expect(stale.integrals).toBeNull();
+    expect(stale.sections.find((section) => section.kind === "surface-integrals")?.status).toBe("historical");
+    expect(createSurfaceReportEvidence(stale).data?.integrals).toBeNull();
   });
 });

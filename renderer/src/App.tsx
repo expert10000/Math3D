@@ -418,6 +418,7 @@ import {
   getSurfaceAnalysisResult,
   invalidateSurfaceAnalysisResult,
   publishSurfaceAnalysisResult,
+  upsertSurfaceAnalysisResult,
   resolveSurfaceRevision,
   surfaceAdapterFingerprint,
   type SurfaceRevisionTracker,
@@ -51732,8 +51733,16 @@ case "mobius":
       surfaceRevision: definition.identity.surfaceRevision, representation: definition.representation,
       method: "surface-sampling", units: definition.units, orientation: definition.orientation,
       warnings: [...definition.warnings, ...(integrals.area.status === "unavailable" ? [integrals.area.reason] : [])], data: integrals };
-    setSurfaceAnalysisResultStore((store) => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
-      request, payload, computeTimeMs: performance.now() - started, backend: "Surface chart metric quadrature" }));
+    setSurfaceAnalysisResultStore((store) => {
+      const inputKinds = ["surface-definition", ...(chart ? ["chart-diagnostics"] : []), ...(curvature ? ["curvature-field"] : [])] as const;
+      const dependencies = inputKinds.map((kind) => {
+        const input = getSurfaceAnalysisResult(store, definition.identity, kind);
+        return { kind, variant: "default", state: input?.state ?? "stale", resultVersion: input?.resultVersion };
+      });
+      return upsertSurfaceAnalysisResult(store, { identity: definition.identity, kind: "surface-integrals", state: "ready",
+        parameters: request.parameters, payload, dependencies, computeTimeMs: performance.now() - started,
+        backend: "Surface chart metric quadrature" });
+    });
     setActiveSurfaceComputation("surface-integrals");
     setRightPanelTab("inspector");
   }, [activeCanonicalSurfaceDefinition, activeSurfaceChart, activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues,
