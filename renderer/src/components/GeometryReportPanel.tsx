@@ -97,8 +97,10 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
   const scalarHighlights = visibleResults.filter(result => result.status === "current").flatMap(result =>
     result.outputs.filter(output => output.kind === "scalar").map(output => ({ ...output, source: result.sourceLabel,
       method: result.basis ?? result.method }))).slice(0, 12);
-  const lineage = model.lineage.filter(node => scope === "scene" || !model.selectedObjectId
-    || node.objectId === model.selectedObjectId || node.sourceId === model.selectedObjectId);
+  const lineageGroups = model.lineageGroups.filter(group =>
+    (scope === "scene" || !model.selectedObjectId || group.sourceId === model.selectedObjectId)
+    && (!query || `${group.sourceLabel} ${group.sourceId}`.toLowerCase().includes(query.toLowerCase())
+      || group.descendants.some(node => `${node.label} ${node.kind} ${node.status}`.toLowerCase().includes(query.toLowerCase()))));
   return <section className="geometry-report" aria-label="Geometry Report" data-testid="geometry-report">
     <header className="geometry-report-header">
       <div><span className="geometry-report-kicker">GEOMETRY / EVIDENCE WORKSPACE</span>
@@ -133,6 +135,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         <div><span>Need attention</span><strong>{affected}</strong></div>
         <div><span>Registered features</span><strong>{model.features.length}</strong></div>
       </div>
+      <div className="geometry-report-tab-content" data-active={tab === "analysis"}>
       <section className="geometry-report-sources" data-testid="geometry-report-sources">
         <div className="geometry-report-section-head"><div><span>SCENE COVERAGE</span><h3>Objects in this scene</h3></div></div>
         <p className="geometry-report-muted">All objects are listed, including those without analysis. Select an object to focus its results and compute new evidence.</p>
@@ -147,7 +150,6 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         </div>
         {!model.sources.length && <div className="geometry-report-empty">No Geometry objects in this scene.</div>}
       </section>
-      <div className="geometry-report-tab-content" data-active={tab === "analysis"}>
         <div className="geometry-report-section-head"><div><span>QUANTITATIVE EVIDENCE</span><h3>Measurements & analysis</h3></div>
           <button type="button" onClick={() => onComputeSection("measurements")}>Compute basic metrics</button></div>
         <p className="geometry-report-muted">Compute targets the selected object ({model.selectedObjectName ?? "none"}). Results below include {scope === "scene" ? "the whole scene" : "that object"}.</p>
@@ -175,11 +177,24 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
       <div className="geometry-report-tab-content" data-active={tab === "lineage"}>
         <div className="geometry-report-section-head"><div><span>CONSTRUCTION RECORD</span><h3>Lineage & derived results</h3></div>
           <button type="button" onClick={() => onOpenAtlas(model.selectedObjectId ? `object:${model.selectedObjectId}` : undefined)}>Open Atlas</button></div>
-        {lineage.map(node => <button className="geometry-report-lineage" type="button" key={node.id}
-          data-status={node.status} onClick={() => node.objectId ? onSelectObject(node.objectId) : node.sourceId ? onSelectObject(node.sourceId) : onOpenAtlas(node.id)}>
-          <span><strong>{node.label}</strong><small>{node.lane} · {node.kind} · {node.reason ?? "Recorded in scene lineage"}</small></span>
-          <b>{node.status}</b></button>)}
-        {!lineage.length && <div className="geometry-report-empty">No construction descendants or handoffs in this scope.</div>}
+        <p className="geometry-report-muted">Every scene object appears as a source. Expand one to inspect its downstream objects, operations, analyses, derived geometry and Mesh handoffs.</p>
+        {lineageGroups.map(group => <details className="geometry-report-lineage-group" key={group.sourceId}
+          open={!!query}>
+          <summary><span><strong>{group.sourceLabel}</strong><small>source r{group.sourceRevision ?? "—"}</small></span>
+            <b>{group.descendants.length} downstream</b></summary>
+          <div className="geometry-report-lineage-group-body">
+            <button type="button" className="geometry-report-lineage-focus" onClick={() => {
+              onFocusObject(group.sourceId); setScope("selected");
+            }}>Focus this object in report</button>
+            <button type="button" className="geometry-report-lineage-focus" onClick={() => onSelectObject(group.sourceId)}>Open source in viewer</button>
+            {group.descendants.map(node => <button className="geometry-report-lineage" type="button" key={node.id}
+              data-status={node.status} onClick={() => node.objectId ? onSelectObject(node.objectId) : node.sourceId ? onSelectObject(node.sourceId) : onOpenAtlas(node.id)}>
+              <span><strong>{node.label}</strong><small>{node.lane} · {node.kind} · {node.reason ?? "Recorded in scene lineage"}</small></span>
+              <b>{node.status}</b></button>)}
+            {!group.descendants.length && <div className="geometry-report-empty">No recorded downstream objects or results for this source.</div>}
+          </div>
+        </details>)}
+        {!lineageGroups.length && <div className="geometry-report-empty">No scene objects match this scope or search.</div>}
       </div>
       <div className="geometry-report-tab-content" data-active={tab === "registry"}>
         <div className="geometry-report-section-head"><div><span>COMPLETE GEOMETRY INVENTORY</span><h3>Feature coverage</h3></div></div>

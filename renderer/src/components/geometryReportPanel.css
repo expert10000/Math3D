@@ -86,6 +86,15 @@
   background: #ecf9f8; color: #0d5963; padding: 4px 8px; font-weight: 700; }
 .geometry-report-lineage, .geometry-report-feature { width: 100%; display: flex; justify-content: space-between; align-items: start;
   gap: 10px; padding: 9px 10px; margin: 5px 0; text-align: left; border: 1px solid #d4e0e7; border-radius: 7px; background: white; color: #244258; }
+.geometry-report-lineage-group { margin: 9px 0; border: 1px solid #c8dce4; border-radius: 9px; background: white; }
+.geometry-report-lineage-group > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 10px 12px; cursor: pointer; color: #164e61; }
+.geometry-report-lineage-group > summary strong, .geometry-report-lineage-group > summary small { display: block; }
+.geometry-report-lineage-group > summary small { color: #647f8d; font-size: 10px; }
+.geometry-report-lineage-group > summary b { color: #0b7379; font-size: 10px; }
+.geometry-report-lineage-group-body { border-top: 1px solid #dce9ed; padding: 8px 10px 10px; }
+.geometry-report-lineage-focus { margin: 0 6px 5px 0; padding: 4px 8px; border: 1px solid #9fcbd2; border-radius: 6px;
+  color: #145e69; background: #eef9f8; font-weight: 700; }
 .geometry-report-lineage:hover, .geometry-report-feature:hover { border-color: #61babb; background: #f4fbfb; }
 .geometry-report-lineage strong, .geometry-report-lineage small, .geometry-report-feature strong, .geometry-report-feature small { display: block; }
 .geometry-report-lineage small, .geometry-report-feature small { color: #6a7e8d; font-size: 10px; overflow-wrap: anywhere; }
@@ -111,4 +120,6 @@
   .geometry-report-header button, .geometry-report-result-body button, .geometry-report-section-head button,
   .geometry-report-analysis-heading button,
   .geometry-report-saved-tab { display: none !important; }
-  .geometry-report-result { break-inside: avoid; } }
+  .geometry-report-result, .geometry-report-lineage-group { break-inside: avoid; }
+  .geometry-report-lineage-group:not([open]) > .geometry-report-lineage-group-body { display: block !important; }
+  .geometry-report-lineage-focus { display: none !important; } }

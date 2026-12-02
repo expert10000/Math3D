@@ -42,6 +42,7 @@ describe("Geometry Report", () => {
     expect(geometryReportEvidenceCsv(evidence)).not.toContain("99");
     expect(evidence.selectedEdge).toMatchObject({ vertices: [2, 4], length: 1.25, method: "display mesh vertex distance" });
     expect(evidence.lineage[0]).toMatchObject({ status: "frozen", sourceRevision: 1 });
+    expect(evidence.lineageGroups).toEqual([{ sourceId: "box", descendantIds: [] }]);
   });
 
   it("renders analysis, lineage and registry with a selected-edge distinction", () => {
@@ -73,11 +74,30 @@ describe("Geometry Report", () => {
       atlas: { ...atlas, nodes: [...atlas.nodes, second] }, revisions: { box: 2, torus: 3 },
       selectedObjectId: "box", selectedObjectName: "Box" });
     expect(scene.sceneObjectCount).toBe(2);
+    expect(scene.lineageGroups.map(group => group.sourceId)).toEqual(["box", "torus"]);
     expect(scene.sources).toMatchObject([
       { id: "box", currentResults: 1, affectedResults: 1 },
       { id: "torus", revision: 3, currentResults: 0, affectedResults: 0 },
     ]);
     expect(geometryReportEvidenceCsv(createGeometryReportEvidence(scene))).toContain('"source","","torus"');
+  });
+
+  it("groups an operation, produced object and Mesh handoff beneath their source", () => {
+    const operation: GeometryAtlasNode = { id: "operation:box:cut", label: "Cut", lane: "operation",
+      kind: "operation", status: "current", objectId: "box" };
+    const produced: GeometryAtlasNode = { id: "object:cut", label: "Cut body", lane: "source",
+      kind: "geometry-object", status: "current", objectId: "cut" };
+    const mesh: GeometryAtlasNode = { id: "mesh-relation:cut", label: "Analysis Mesh", lane: "mesh",
+      kind: "Mesh handoff", status: "current", sourceId: "cut" };
+    const scene = buildGeometryReport({ features: MODULE_WORKSPACE_FEATURES.geometry, store,
+      atlas: { nodes: [source, operation, produced, mesh], byId: new Map(), edges: [
+        { sourceId: source.id, targetId: operation.id, relation: "operation-input" },
+        { sourceId: operation.id, targetId: produced.id, relation: "produces" },
+        { sourceId: produced.id, targetId: mesh.id, relation: "mesh handoff" },
+      ] }, revisions: { box: 2, cut: 0 }, selectedObjectId: "box", selectedObjectName: "Box" });
+    expect(scene.lineageGroups.map(group => [group.sourceId, group.descendants.map(node => node.id)])).toEqual([
+      ["box", [operation.id, produced.id, mesh.id]], ["cut", [mesh.id]],
+    ]);
   });
 
   it("does not count results left by a previous scene", () => {

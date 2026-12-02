@@ -95,6 +95,15 @@ test("Geometry Report presents analysis, full registry and portable evidence", a
     await expect(report.getByRole("combobox", { name: "Scope" })).toHaveValue("scene");
     await expect(report.locator(".geometry-report-summary > div").filter({ hasText: "Need attention" }).locator("strong")).toHaveText("0");
     await page.screenshot({ path: testInfo.outputPath("geometry-report-five-objects.png"), fullPage: true });
+    await report.getByRole("tab", { name: "Lineage" }).click();
+    await expect(report.locator(".geometry-report-lineage-group")).toHaveCount(5);
+    await expect(report.locator(".geometry-report-lineage-group").first()).toContainText("source r0");
+    await report.locator(".geometry-report-body").evaluate(element => { element.scrollTop = 120; });
+    await page.screenshot({ path: testInfo.outputPath("geometry-report-five-object-lineage.png"), fullPage: true });
+    await report.locator(".geometry-report-lineage-group").first().locator("summary").click();
+    await expect(report.locator(".geometry-report-lineage-group").first().locator(".geometry-report-lineage").first()).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("geometry-report-expanded-lineage.png"), fullPage: true });
+    await report.getByRole("tab", { name: "Analysis" }).click();
     await report.locator(".geometry-report-source").first().click();
     await expect(report.getByRole("combobox", { name: "Scope" })).toHaveValue("selected");
     await report.getByTestId("geometry-report-section-measurements").getByRole("button", { name: "Compute" }).click();

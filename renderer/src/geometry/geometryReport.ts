@@ -1,7 +1,7 @@
 import type { ModuleWorkspaceFeature } from "../components/moduleWorkspaceFeatures";
 import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysisPipeline";
-import type { GeometryAtlasModel, GeometryAtlasNode } from "./constructionLineageAtlas";
+import { geometryAtlasDownstream, type GeometryAtlasModel, type GeometryAtlasNode } from "./constructionLineageAtlas";
 
 export type GeometryReportStatus = "current" | "stale" | "frozen" | "broken" | "running" | "unavailable";
 export type GeometryReportResult = Readonly<{
@@ -41,6 +41,12 @@ export type GeometryReportSource = Readonly<{
   currentResults: number;
   affectedResults: number;
 }>;
+export type GeometryReportLineageGroup = Readonly<{
+  sourceId: string;
+  sourceLabel: string;
+  sourceRevision: number | null;
+  descendants: readonly GeometryAtlasNode[];
+}>;
 export type GeometryReportModel = Readonly<{
   selectedObjectId: string | null;
   selectedObjectName: string | null;
@@ -50,6 +56,7 @@ export type GeometryReportModel = Readonly<{
   features: readonly GeometryReportFeature[];
   results: readonly GeometryReportResult[];
   lineage: readonly GeometryAtlasNode[];
+  lineageGroups: readonly GeometryReportLineageGroup[];
   edge: GeometryReportEdge | null;
 }>;
 
@@ -125,6 +132,11 @@ export function buildGeometryReport(input: {
       affectedResults: related.filter(result => result.status === "stale" || result.status === "broken").length };
   });
   const selectedRevision = input.selectedObjectId ? sceneRevisionById.get(input.selectedObjectId) ?? null : null;
+  const lineageGroups = sources.map(source => {
+    const downstream = geometryAtlasDownstream(input.atlas, `object:${source.id}`);
+    return { sourceId: source.id, sourceLabel: source.label, sourceRevision: source.revision,
+      descendants: input.atlas.nodes.filter(node => downstream.has(node.id)) };
+  });
   return {
     selectedObjectId: input.selectedObjectId,
     selectedObjectName: input.selectedObjectName,
@@ -134,6 +146,7 @@ export function buildGeometryReport(input: {
     features,
     results,
     lineage: input.atlas.nodes.filter(node => node.lane !== "source"),
+    lineageGroups,
     edge: input.edge && input.edge.sourceId === input.selectedObjectId
       && input.edge.sourceRevision === selectedRevision ? input.edge : null,
   };
@@ -157,6 +170,8 @@ export function createGeometryReportEvidence(model: GeometryReportModel, created
     })),
     lineage: model.lineage.map(({ id, label, lane, kind, status, sourceId, sourceRevision, currentRevision, reason }) =>
       ({ id, label, lane, kind, status, sourceId, sourceRevision, currentRevision, reason })),
+    lineageGroups: model.lineageGroups.map(group => ({ sourceId: group.sourceId,
+      descendantIds: group.descendants.map(node => node.id) })),
     selectedEdge: model.edge ? { ...model.edge, method: "display mesh vertex distance", unit: "scene-unit" } : null,
   };
 }
@@ -189,6 +204,8 @@ export function geometryReportEvidenceCsv(evidence: ReturnType<typeof createGeom
   }
   for (const node of evidence.lineage) rows.push(["lineage", node.kind, node.sourceId ?? "", node.sourceRevision ?? "",
     node.status, node.label, "", "", node.lane, node.reason ?? ""]);
+  for (const group of evidence.lineageGroups ?? []) for (const descendantId of group.descendantIds)
+    rows.push(["lineage-path", "", group.sourceId, "", "", descendantId, "", "", "downstream", ""]);
   if (evidence.selectedEdge) rows.push(["selection", "geometry.edge-length", evidence.selectedEdge.sourceId,
     evidence.selectedEdge.sourceRevision, "current", `Edge ${evidence.selectedEdge.vertices.join("–")}`,
     evidence.selectedEdge.length, evidence.selectedEdge.unit, evidence.selectedEdge.method, "Live selected edge"]);
