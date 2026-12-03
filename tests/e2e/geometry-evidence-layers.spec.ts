@@ -55,8 +55,22 @@ test("Geometry evidence is viewer-linked, qualified, repairable and restored fro
     await report.getByRole("tab",{name:"Compare",exact:true}).click();await expect(report.getByLabel("Before",{exact:true})).toHaveValue("1");await expect(report.getByLabel("After",{exact:true})).toHaveValue("0");
     await page.screenshot({path:info.outputPath("geometry-restored-study.png"),fullPage:true});
     await report.getByRole("tab",{name:"Analysis",exact:true}).click();await report.locator(".geometry-report-source").filter({hasText:"Blue box"}).click();
+    for(const section of ["measurements","topology"]){
+      const group=report.getByTestId(`geometry-report-section-${section}`);await group.getByRole("button",{name:"Compute",exact:true}).click();
+      await expect(group.locator('.geometry-report-result[data-status="current"]')).toBeVisible({timeout:30000});
+      await expect(group).not.toContainText("object has open boundary");await expect(group).not.toContainText("self-intersection detected");
+    }
+    await expect(report.getByTestId("geometry-report-section-topology")).toContainText("Geometric Euler characteristic");
     await report.getByTestId("geometry-report-section-surfaces").getByRole("button",{name:"Compute",exact:true}).click();
+    await expect(report.getByTestId("geometry-report-section-surfaces").locator('.geometry-report-result[data-status="current"]')).toContainText("planar face interiors",{timeout:30000});
+    await report.getByRole("button",{name:/Gaussian curvature K · planar face interiors/}).click();
+    await expect(layers).toContainText("Box face interiors are planar");
+    await report.locator(".geometry-report-body").evaluate(el=>{el.scrollTop=0;});
+    await page.screenshot({path:info.outputPath("geometry-box-planar-analysis.png"),fullPage:true});
+    await report.getByLabel("Surface basis",{exact:true}).selectOption("mesh");
+    await report.getByTestId("geometry-report-section-surfaces").getByRole("button",{name:"Recompute",exact:true}).click();
     await expect(report.getByRole("region",{name:"Resolve failed analyses"})).toBeVisible({timeout:30000});
+    await expect(report.getByRole("region",{name:"Resolve failed analyses"})).toContainText("No smooth interior samples");
     await report.getByRole("button",{name:"Inspect invalid regions"}).click();await expect(page.getByTestId("geometry-evidence-legend")).toContainText("Analysis quality");
     await expect(layers.getByTestId("geometry-evidence-coverage")).toContainText("100.0%",{timeout:30000});
     await report.getByRole("button",{name:"Preview finer tessellation"}).click();const preview=report.getByTestId("geometry-resolution-preview");

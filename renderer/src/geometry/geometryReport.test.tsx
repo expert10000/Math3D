@@ -53,7 +53,7 @@ describe("Geometry Report", () => {
     expect(html).toContain('data-testid="geometry-report-selected-edge"');
     expect(html).toContain("Surface differential");
     expect(html).not.toContain("99.0000");
-    expect(html).toContain("Historical values withheld");
+    expect(html).toContain("Recorded values withheld");
     expect(html).toContain("Feature coverage");
   });
 

@@ -54,6 +54,7 @@ body:has([data-report-open="true"][data-report-expanded="true"]) [data-testid="a
   background:white; border:1px solid #b9cfd9; border-radius:8px; box-shadow:0 6px 20px #163c4929; }
 .geometry-report-export button,.geometry-report-queue-controls button,.geometry-report-comparison-select button { padding:5px 9px; border:1px solid #aac8d1; border-radius:6px; background:#edf8f7; color:#125766; }
 .geometry-report-notice { padding:6px 18px; background:#dcf4ed; color:#195e52; font-size:12px; }
+.geometry-report-notice[data-state="warning"] { background:#fff1dc; color:#8a491a; border-bottom:1px solid #e8c793; }
 .geometry-report button:disabled { opacity:.5; cursor:default; }
 .geometry-report input[type="checkbox"] { accent-color:#0b7a82; }
 .geometry-report small { display:block; }

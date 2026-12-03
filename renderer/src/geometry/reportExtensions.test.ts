@@ -43,12 +43,18 @@ describe("Geometry report source and comparison",()=>{
   });
   it("computes area for the actual mesh and labels discrete curvature fallback",()=>{
     const object=createGeometryObject("box","box");
+    object.params.width=object.params.height=object.params.depth=1;
     const input={id:"job",sourceId:"box",sourceName:"Box",sourceRevision:2,object,mesh:boxMesh(),options:DEFAULT_REPORT_OPTIONS};
     const result=computeGeometryReportJob({...input,section:"measurements"});
     expect(result.payload?.outputs.find(output=>output.id==="area")).toMatchObject({value:6});
     const curvature=computeGeometryReportJob({...input,section:"surfaces"});
-    expect(curvature.payload?.request.parameters.reportBasis).toBe("mesh");
-    expect(curvature.payload?.provenance.algorithm).toContain("mesh-angle-defect");
+    expect(curvature.payload?.request.parameters.reportBasis).toBe("object");
+    expect(curvature.payload?.provenance.algorithm).toBe("box-planar-face-interiors-v1");
+    expect(curvature.payload?.evidenceField?.coverage.valid).toBeGreaterThan(0);
+    expect(curvature.payload?.outputs.find(output=>output.id==="K")).toMatchObject({value:0});
+    const discrete=computeGeometryReportJob({...input,section:"surfaces",options:{...DEFAULT_REPORT_OPTIONS,basis:"mesh"}});
+    expect(discrete.payload?.provenance.algorithm).toContain("mesh-angle-defect");
+    expect(discrete.payload?.outputs.find(output=>output.id==="K")).toMatchObject({value:0});
     expect(()=>computeGeometryReportJob({...input,section:"intrinsic"})).toThrow("no supported analytic chart");
   });
   it("reports invalid meshes as failures without fabricated quantities",()=>{

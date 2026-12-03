@@ -318,12 +318,13 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
   }],
   ["topology-summary", ({ snapshot }) => {
     const topologySummary = computeGeometryAnalysisTopologySummary(snapshot.mesh);
+    const geometric=topologySummary.geometric??topologySummary;
     const warnings = [...snapshot.readiness.notes];
-    warnings.unshift("Counts follow raw mesh indices; coincident seam vertices remain separate.");
-    if (topologySummary.boundaryEdgeCount > 0) warnings.unshift(`Indexed mesh has ${topologySummary.boundaryEdgeCount} boundary edges; this is not a closed solid.`);
-    if (!topologySummary.manifold) warnings.unshift(`Non-manifold edges detected: ${topologySummary.nonManifoldEdgeCount}.`);
+    warnings.unshift("Display indices preserve normal/UV seams. Geometric counts identify exact coincident positions without welding or changing the mesh.");
+    if (geometric.boundaryEdgeCount > 0) warnings.unshift(`Geometric boundary edges: ${geometric.boundaryEdgeCount}. Open sheets can be intentional; a closed volume is not established.`);
+    if (!geometric.manifold) warnings.unshift(`Geometric non-manifold edges detected: ${geometric.nonManifoldEdgeCount}.`);
     return {
-      algorithm: "triangle-incidence-topology-v1",
+      algorithm: "position-aware-and-indexed-topology-v2",
       outputs: [{
         id: "topology",
         label: "Topology",
@@ -334,16 +335,19 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
           ["edges", topologySummary.edgeCount],
           ["faces", topologySummary.faceCount],
           ["Raw indexed Euler characteristic", topologySummary.eulerCharacteristic],
-          ["boundary components", topologySummary.boundaryCount],
-          ["boundary edges", topologySummary.boundaryEdgeCount],
-          ["non-manifold edges", topologySummary.nonManifoldEdgeCount],
+          ["Display index boundary edges (including seams)", topologySummary.boundaryEdgeCount],
+          ["Geometric vertices (coincident positions)", geometric.vertexCount],
+          ["Geometric Euler characteristic", geometric.eulerCharacteristic],
+          ["Geometric boundary components", geometric.boundaryCount],
+          ["Geometric boundary edges", geometric.boundaryEdgeCount],
+          ["Geometric non-manifold edges", geometric.nonManifoldEdgeCount],
         ],
       }],
       summary: {
         vertexCount: topologySummary.vertexCount,
         edgeCount: topologySummary.edgeCount,
         faceCount: topologySummary.faceCount,
-        manifold: topologySummary.manifold,
+        manifold: geometric.manifold,
       },
       warnings: warnings.slice(0, 4),
       topologySummary,

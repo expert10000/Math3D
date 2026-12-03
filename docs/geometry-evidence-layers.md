@@ -12,6 +12,10 @@ Click the object to inspect its nearest display vertex, or enter a probe vertex 
 
 Analysis quality colours have five exclusive classes: valid (green), uncertain (amber), boundary (blue), sharp edge (orange), unsupported (grey). Percentages refer to display vertices and sum to 100%. Boundary/sharp values are withheld. Uncertain values, including sampled construction derivatives, remain explicit estimates. Topology masks identify coincident seam positions without welding or changing the object. Large facet angles on a matched smooth source chart are treated as sampling uncertainty, rather than asserting a true source crease.
 
+Boxes use exact piecewise planar source regions: K, H, k1 and k2 are zero inside their six faces. There is no globally smooth Box chart. Values at edges/corners are withheld, and flat-face principal directions are not unique. The default coarse Box has only edge/corner display vertices; refining tessellation exposes face-interior layer samples. Explicit Mesh means exclude boundary, sharp and unsupported samples and retain their coverage qualification.
+
+Readiness and topology reports distinguish display indices from incidence at exact coincident positions. Hard-normal/UV seams are preserved; nearby gaps are never silently closed. Bounding-box and support-plane sampling only produces unverified intersection candidates, not a proof of self-intersection or its absence. Recompute existing reports to replace diagnostics recorded by an older implementation.
+
 ## Construction sources
 
 Constructed Bézier, interpolated, polyline, composite and helix curves use the same evaluator as their displayed centerline. Curvature and torsion use numerical derivatives, quadrature and recorded piecewise breakpoints. The default object basis refuses to silently substitute a curve preset.

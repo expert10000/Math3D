@@ -28,6 +28,20 @@ describe("Geometry Evidence Layers",()=>{
     expect(field.coverage.sharp).toBe(field.quality.length);expect(field.K.every(value=>value===null)).toBe(true);
     expect(geometryEvidenceProbe(field,0)?.reason).toContain("Sharp edge");
   });
+  it("reports exact planar box regions while withholding corner values and non-unique directions",()=>{
+    const object=createGeometryObject("box","planar-box");
+    const input={id:"box-source",sourceId:object.id,sourceName:object.name,sourceRevision:0,object,mesh:meshFor(object),section:"surfaces" as const,options:DEFAULT_REPORT_OPTIONS};
+    const result=computeGeometryReportJob(input);
+    expect(result.payload?.outputs.find(output=>output.id==="K")).toMatchObject({value:0,label:expect.stringContaining("planar face interiors")});
+    expect(result.payload?.evidenceField?.coverage.sharp).toBe(input.mesh.positions.length/3);
+    expect(result.payload?.evidenceField?.K.every(value=>value===null)).toBe(true);
+    expect(()=>computeGeometryReportJob({...input,options:{...DEFAULT_REPORT_OPTIONS,basis:"mesh"}})).toThrow("No smooth interior samples");
+    object.params.widthSegments=object.params.heightSegments=object.params.depthSegments=4;
+    const refined=computeGeometryEvidenceField({...input,mesh:meshFor(object),basis:"object"});
+    expect(refined.method).toBe("piecewise-planar-source");expect(refined.coverage.valid).toBeGreaterThan(0);
+    expect(refined.K.filter(value=>value!==null).every(value=>value===0)).toBe(true);
+    expect(refined.directionValid.every(value=>value===0)).toBe(true);
+  });
   it("follows actual constructed curve and patch evaluators and reports sampled fidelity",()=>{
     const object=createGeometryObject("constructed","curve");object.params.constructionKind="curve-bezier";
     const curve=geometryConstructionCurve(object)!;expect(curve.evaluate(.5).every(Number.isFinite)).toBe(true);

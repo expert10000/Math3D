@@ -5,6 +5,7 @@ import {computeMeshDifferentialGeometry,describeMeshCurvatureWarnings} from "../
 import {evaluateExactSurfacePoint} from "./exactSurfaceAnalysis";
 import {geometryReportObjectSurface} from "./reportSurfaceSource";
 import {geometryObjectWorldMatrix} from "./constructionAnalysisSource";
+import {geometryBoxPlanarSource} from "./boxPlanarSource";
 
 export type EvidenceQuantity="K"|"H"|"k1"|"k2"|"quality";
 export type EvidenceQuality="valid"|"uncertain"|"boundary"|"sharp"|"unsupported";
@@ -41,11 +42,12 @@ export function computeGeometryEvidenceField(input:{sourceId:string;sourceRevisi
   if(n>150000)throw new Error("Evidence layer exceeds 150,000 display vertices. Use a smaller tessellation or Mesh diagnostics.");
   if(!n)throw new Error("Evidence field needs a nonempty display mesh.");
   const definition=input.basis==="object"?geometryReportObjectSurface(object,input.sourceRevision):null;
-  const differential=definition?null:computeMeshDifferentialGeometry(mesh);
+  const boxSource=input.basis==="object"?geometryBoxPlanarSource(object):null;
+  const differential=definition||boxSource?null:computeMeshDifferentialGeometry(mesh);
   const indices=mesh.indices?Array.from(mesh.indices):Array.from({length:n},(_,i)=>i);
   const field:GeometryEvidenceField={sourceId:input.sourceId,sourceRevision:input.sourceRevision,fingerprint:geometryEvidenceFingerprint(mesh),
-    method:definition?(definition.capabilities.second==="exact"?"exact-source-chart":"source-chart-finite-differences"):"display-mesh-angle-defect-cotan",
-    basis:definition?`${object!.name} · ${definition.capabilities.second==="exact"?"exact source derivatives":"sampled source derivatives"}`:"Discrete display Mesh",
+    method:boxSource?"piecewise-planar-source":definition?(definition.capabilities.second==="exact"?"exact-source-chart":"source-chart-finite-differences"):"display-mesh-angle-defect-cotan",
+    basis:boxSource?`${object!.name} · exact planar face interiors`:definition?`${object!.name} · ${definition.capabilities.second==="exact"?"exact source derivatives":"sampled source derivatives"}`:"Discrete display Mesh",
     positions:Array.from(mesh.positions),indices,K:[],H:[],k1:[],k2:[],normals:[],d1:[],d2:[],directionValid:[],quality:[],warnings:[],
     coverage:{valid:0,uncertain:0,boundary:0,sharp:0,unsupported:0},notes:definition?["Values use the object's actual definition and world transform."]:["Discrete estimates depend on mesh resolution and topology."]};
   const min=new Vector3(Infinity,Infinity,Infinity),max=new Vector3(-Infinity,-Infinity,-Infinity);
@@ -76,6 +78,9 @@ export function computeGeometryEvidenceField(input:{sourceId:string;sourceRevisi
             normal=Array.from(result.normal??[0,0,1]);d1=Array.from(result.principalDirections.d1??[0,0,0]);d2=Array.from(result.principalDirections.d2??[0,0,0]);
             direction=result.classification!=="umbilic"&&!!result.principalDirections.d1;quality=numerical?"uncertain":"valid";}}
       }
+    }else if(boxSource){
+      const sample=boxSource(new Vector3().fromArray(mesh.positions,i*3));
+      if(sample){normal=sample.normal;if(sample.interior){K=H=k1=k2=0;quality="valid";}else quality="sharp";}
     }else if(differential?.validMask[i]){
       K=differential.K[i];H=differential.H[i];k1=differential.k1[i];k2=differential.k2[i];normal=Array.from(differential.normals.slice(i*3,i*3+3));d1=Array.from(differential.d1.slice(i*3,i*3+3));d2=Array.from(differential.d2.slice(i*3,i*3+3));direction=!!differential.directionValidMask[i];quality=differential.warningMask[i]?"uncertain":"valid";
     }
@@ -86,6 +91,7 @@ export function computeGeometryEvidenceField(input:{sourceId:string;sourceRevisi
     field.normals.push(...normal);field.d1.push(...d1);field.d2.push(...d2);field.directionValid.push(direction?1:0);field.quality.push(quality);field.warnings.push(differential?.warningMask[i]??0);field.coverage[quality]++;
   }
   if(definition?.capabilities.second!=="exact"&&definition)field.notes.push("Construction derivatives use finite differences of the display source; uncertain values are estimates.");
+  if(boxSource)field.notes.push("Box face interiors are planar: K = H = k1 = k2 = 0. Sharp edges and corners have no smooth pointwise curvature. Refine tessellation to expose face-interior display samples; principal directions on flat faces are not unique.");
   field.notes.push("Boundary and sharp-edge point values are withheld. Umbilic directions are undefined. Picking reports the nearest display vertex, not an interpolated point value.");
   return field;
 }

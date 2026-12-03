@@ -1,6 +1,7 @@
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { promoteGeometryToMesh } from "./meshPromotionContract";
 import { evaluateGeometryMeshReadiness, type GeometryMeshReadinessReport } from "./meshReadiness";
+import {geometryMeshPositionIdentities} from "./meshPositionIdentity";
 
 export type GeometryAnalysisSnapshot = {
   id: string;
@@ -18,7 +19,7 @@ export type GeometryAnalysisBasicMetrics = {
   bounds: { min: [number, number, number]; max: [number, number, number] } | null;
 };
 
-export type GeometryAnalysisTopologySummary = {
+type GeometryTopologyCounts = {
   vertexCount: number;
   edgeCount: number;
   faceCount: number;
@@ -28,6 +29,7 @@ export type GeometryAnalysisTopologySummary = {
   boundaryEdgeCount: number;
   nonManifoldEdgeCount: number;
 };
+export type GeometryAnalysisTopologySummary=GeometryTopologyCounts & {geometric?:GeometryTopologyCounts};
 
 export type GeometrySectionAnalysisSummary = {
   sectionLength: number;
@@ -216,9 +218,10 @@ export const computeGeometryAnalysisBasicMetrics = (mesh: SurfaceMeshData): Geom
   };
 };
 
-export const computeGeometryAnalysisTopologySummary = (mesh: SurfaceMeshData): GeometryAnalysisTopologySummary => {
-  const vertexCount = Math.floor((mesh.positions?.length ?? 0) / 3);
-  const triangles = enumerateTriangles(mesh);
+const topologyForIdentities = (mesh: SurfaceMeshData,ids:Int32Array|null=null): GeometryTopologyCounts => {
+  const vertexCount = ids?new Set(ids).size:Math.floor((mesh.positions?.length ?? 0) / 3);
+  const triangles = enumerateTriangles(mesh).map(tri=>ids?{a:ids[tri.a],b:ids[tri.b],c:ids[tri.c]}:tri)
+    .filter(tri=>tri.a!==tri.b&&tri.b!==tri.c&&tri.c!==tri.a);
   const edgeIncidence = new Map<string, number>();
   for (const tri of triangles) {
     const e0 = boundaryKey(tri.a, tri.b);
@@ -277,4 +280,8 @@ export const computeGeometryAnalysisTopologySummary = (mesh: SurfaceMeshData): G
     nonManifoldEdgeCount,
   };
 };
+
+export const computeGeometryAnalysisTopologySummary = (mesh:SurfaceMeshData):GeometryAnalysisTopologySummary=>({
+  ...topologyForIdentities(mesh),geometric:topologyForIdentities(mesh,geometryMeshPositionIdentities(mesh)),
+});
 

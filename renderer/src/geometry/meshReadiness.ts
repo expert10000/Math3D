@@ -1,4 +1,5 @@
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import {geometryMeshPositionIdentities} from "./meshPositionIdentity";
 
 export type GeometryValidityCheckId =
   | "vertices_valid"
@@ -78,6 +79,16 @@ const triangleSharesVertex = (a: ValidTriangle, b: ValidTriangle): boolean =>
   a.c === b.b ||
   a.c === b.c;
 
+/** Exclude support-plane contact between adjacent flat faces; retain coplanar candidates as unverified. */
+const straddlesOrCoplanar=(plane:ValidTriangle,other:ValidTriangle,positions:ArrayLike<number>,epsilon:number)=>{
+  const origin=[positions[plane.a*3],positions[plane.a*3+1],positions[plane.a*3+2]];
+  const ab=origin.map((value,axis)=>positions[plane.b*3+axis]-value),ac=origin.map((value,axis)=>positions[plane.c*3+axis]-value);
+  const normal=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]],length=Math.hypot(...normal);
+  if(!length)return false;
+  const distances=[other.a,other.b,other.c].map(index=>normal.reduce((sum,value,axis)=>sum+value*(positions[index*3+axis]-origin[axis]),0)/length);
+  return distances.every(value=>Math.abs(value)<=epsilon)||distances.some(value=>value>epsilon)&&distances.some(value=>value<-epsilon);
+};
+
 const clampPositive = (value: number, fallback: number): number =>
   Number.isFinite(value) && value > 0 ? value : fallback;
 
@@ -133,6 +144,7 @@ export const evaluateGeometryMeshReadiness = (mesh: SurfaceMeshData): GeometryMe
   let signedVolume = 0;
   const validTriangles: ValidTriangle[] = [];
   const edgeIncidence = new Map<string, number>();
+  const positionIds=geometryMeshPositionIdentities(mesh);
 
   for (let t = 0; t < triCount; t += 1) {
     const base = t * 3;
@@ -185,9 +197,9 @@ export const evaluateGeometryMeshReadiness = (mesh: SurfaceMeshData): GeometryMe
     if (Number.isFinite(tetra6)) signedVolume += tetra6 / 6;
 
     validTriangles.push({
-      a,
-      b,
-      c,
+      a:positionIds[a],
+      b:positionIds[b],
+      c:positionIds[c],
       minX: Math.min(ax, bx, cx),
       minY: Math.min(ay, by, cy),
       minZ: Math.min(az, bz, cz),
@@ -196,9 +208,9 @@ export const evaluateGeometryMeshReadiness = (mesh: SurfaceMeshData): GeometryMe
       maxZ: Math.max(az, bz, cz),
     });
 
-    const e0 = edgeKey(a, b);
-    const e1 = edgeKey(b, c);
-    const e2 = edgeKey(c, a);
+    const e0 = edgeKey(positionIds[a], positionIds[b]);
+    const e1 = edgeKey(positionIds[b], positionIds[c]);
+    const e2 = edgeKey(positionIds[c], positionIds[a]);
     edgeIncidence.set(e0, (edgeIncidence.get(e0) ?? 0) + 1);
     edgeIncidence.set(e1, (edgeIncidence.get(e1) ?? 0) + 1);
     edgeIncidence.set(e2, (edgeIncidence.get(e2) ?? 0) + 1);
@@ -282,7 +294,7 @@ export const evaluateGeometryMeshReadiness = (mesh: SurfaceMeshData): GeometryMe
       const a = sampledTriangles[i];
       const b = sampledTriangles[j];
       if (triangleSharesVertex(a, b)) continue;
-      if (overlapsAabb(a, b, overlapEpsilon)) {
+      if (overlapsAabb(a, b, overlapEpsilon)&&straddlesOrCoplanar(a,b,positions,overlapEpsilon)&&straddlesOrCoplanar(b,a,positions,overlapEpsilon)) {
         suspectedSelfIntersectionPairs += 1;
         if (suspectedSelfIntersectionPairs >= 3) {
           break;
@@ -341,10 +353,10 @@ export const evaluateGeometryMeshReadiness = (mesh: SurfaceMeshData): GeometryMe
     {
       id: "duplicate_vertices",
       label: "duplicate vertices",
-      status: duplicateVertexCount > 0 ? "warning" : "ok",
+      status: duplicateVertexCount > 0 ? "unknown" : "ok",
       detail:
         duplicateVertexCount > 0
-          ? `${formatCount(duplicateVertexCount)} duplicate/overlapping vertices (approx).`
+          ? `${formatCount(duplicateVertexCount)} coincident/nearby display vertices (approx). Normal and UV seams can be intentional; this alone does not establish a defect.`
           : "No duplicate vertices detected.",
     },
     {
@@ -362,8 +374,8 @@ export const evaluateGeometryMeshReadiness = (mesh: SurfaceMeshData): GeometryMe
       status: boundaryEdgeCount > 0 ? "warning" : "ok",
       detail:
         boundaryEdgeCount > 0
-          ? `Boundary edges: ${formatCount(boundaryEdgeCount)}.`
-          : "No open boundary edges detected.",
+          ? `Geometric boundary edges: ${formatCount(boundaryEdgeCount)}. Exact coincident display seams are accounted for; nearby gaps remain separate.`
+          : "No geometric boundary edges detected after identifying exact coincident display seams.",
     },
     {
       id: "inverted_normals",
@@ -378,13 +390,13 @@ export const evaluateGeometryMeshReadiness = (mesh: SurfaceMeshData): GeometryMe
     {
       id: "self_intersection_warning",
       label: "self-intersection warning",
-      status: selfIntersectionWarning ? "warning" : checkedPairs > 0 ? "ok" : "unknown",
+      status: "unknown",
       detail:
         checkedPairs <= 0
           ? "Insufficient triangles for self-intersection sampling."
           : selfIntersectionWarning
-            ? `Possible self-intersection pairs: ${formatCount(suspectedSelfIntersectionPairs)}${selfCheckTruncated ? " (sampled)" : ""}.`
-            : `No suspicious pairs in ${formatCount(checkedPairs)} sampled triangle pairs.`,
+            ? `Inconclusive: ${formatCount(suspectedSelfIntersectionPairs)} non-adjacent bounding-box candidates${selfCheckTruncated ? " (sampled)" : ""}. Triangle intersections have not been verified.`
+            : `No non-adjacent bounding-box candidates in ${formatCount(checkedPairs)} sampled pairs. This is not a certified intersection test.`,
     },
     {
       id: "scale_warning",
@@ -398,12 +410,11 @@ export const evaluateGeometryMeshReadiness = (mesh: SurfaceMeshData): GeometryMe
 
   const notes: string[] = [];
   if (boundaryEdgeCount > 0) {
-    notes.push("Warning: object has open boundary.");
-    notes.push("Quick fix: triangulate and weld close vertices for simple gaps.");
-    notes.push("Advanced repair: open Mesh Operations.");
+    notes.push(`Surface has ${formatCount(boundaryEdgeCount)} geometric boundary edges. Open sheets can be intentional; a closed volume is not established.`);
+    notes.push("Inspect boundary locations in Mesh Operations before deciding whether repair is needed.");
   }
   if (selfIntersectionWarning) {
-    notes.push("Warning: potential self-intersection detected from sampled triangle AABB overlaps.");
+    notes.push("Intersection check inconclusive: sampled bounding-box overlaps are candidates, not verified triangle intersections. Inspect in Mesh diagnostics if needed.");
   }
   if (!canSafelyBecomeMeshObject) {
     notes.push("Geometry preflight found blocking issues; run quick fixes or continue in Mesh for advanced repair.");

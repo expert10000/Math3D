@@ -59,9 +59,9 @@ const analysisSections = [
   { id: "measurements", title: "Measurements & sections", kinds: ["basic-metrics", "measurement", "section-analysis"],
     detail: "Compute mesh area, volume, centroid and bounds. Canonical sections use the separate Measurement tools." },
   { id: "curves", title: "Curves & edges", kinds: ["curve-analysis"],
-    detail: "Analyze the selected analytic curve preset; a picked display edge is reported separately." },
+    detail: "Analyze the selected scene curve, or an explicitly chosen preset; picked display edges are reported separately." },
   { id: "surfaces", title: "Surface curvature & principal frame", kinds: ["surface-analysis", "sampled-fields"],
-    detail: "Analyze the selected analytic surface preset: k₁, k₂, H, K, directions and forms." },
+    detail: "Analyze the object's supported source, planar face interiors, or qualified Mesh samples: k₁, k₂, H, K and directions." },
   { id: "topology", title: "Topology & validity", kinds: ["topology-summary", "diagnostics"],
     detail: "Compute mesh topology: vertices, edges, faces, boundaries and manifold state." },
   { id: "intrinsic", title: "Intrinsic paths & features", kinds: ["intrinsic-geometry", "feature-analysis"],
@@ -94,9 +94,9 @@ function ResultCard({ result, onSelectResult,onActivateEvidence }: { result: Geo
       <b>{result.status==="current"?"✓":result.status==="stale"?"↻":"!"} {result.status}</b></summary>
     <div className="geometry-report-result-body">
       <p>{result.reason}</p>
-      {result.basis && <p className="geometry-report-basis">{result.basis} · analytic definition scope</p>}
+      {result.basis && <p className="geometry-report-basis">{result.basis}</p>}
       {result.status === "current" ? result.outputs.map(output => <ResultOutput key={output.id} output={output} onActivate={result.field?quantity=>onActivateEvidence?.(result.sourceId,quantity):undefined}/>)
-        : <p className="geometry-report-muted">Historical values withheld from report and exports.</p>}
+        : <p className="geometry-report-muted">{result.status==="stale"?"Recorded values withheld from report and exports until recomputed.":"No qualified values are available for this result; see the reason above."}</p>}
       {result.warnings.map((warning, index) => <p className="geometry-report-warning" key={index}>{warning}</p>)}
       <button type="button" onClick={() => onSelectResult(result.id, result.sourceId)}>Locate result in viewer</button>
     </div>
@@ -187,7 +187,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         <button type="button" onClick={onSave}>Save</button><button type="button" onClick={()=>onExport("json")}>JSON</button>
         <button type="button" onClick={()=>onExport("csv")}>CSV</button><button type="button" onClick={onPrint}>Print</button></div></details>
     </div>
-    {notice&&<div className="geometry-report-notice" role="status">{notice}</div>}
+    {notice&&<div className="geometry-report-notice" data-state={!busy&&queue.some(item=>item.status==="failed")?"warning":"info"} role="status">{notice}</div>}
     <div className="geometry-report-body">
       <div className="geometry-report-summary">
         <div><span>Scene objects</span><strong>{model.sceneObjectCount}</strong></div>
