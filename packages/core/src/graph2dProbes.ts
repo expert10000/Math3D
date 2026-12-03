@@ -29,6 +29,20 @@ const phasePoint = (series: readonly Graph2DSampledSeries[] | undefined, objectI
   }
   return null;
 };
+const integratedPoint = (context: Graph2DProbeContext, objectId: string, x: number) => {
+  const artifact = context.series?.find(item => item.objectId === objectId)?.artifact;
+  if (!artifact || !("kind" in artifact) || !["trajectory", "time-ode"].includes(String(artifact.kind))) return null;
+  for (const segment of artifact.segments) {
+    const first = segment.points[0], last = segment.points.at(-1);
+    if (!first || !last || x < first.x || x > last.x || x === first.x && segment.openStart || x === last.x && segment.openEnd) continue;
+    for (let i = 1; i < segment.points.length; i++) {
+      const a = segment.points[i - 1]!, b = segment.points[i]!;
+      if (x < a.x || x > b.x || b.x <= a.x) continue;
+      return { x, y: a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x), parameter: x };
+    }
+  }
+  return null;
+};
 const checkedRow = (object: Extract<Graph2DDocument["source"]["objects"][number], { kind: "point-series" }>,
   rowId: string, context: Graph2DProbeContext) => {
   const rows = context.pointTables?.[object.table.id];
@@ -45,7 +59,7 @@ export function editGraph2DProbes(document: Graph2DDocument, action: Graph2DProb
   if (action.type === "pin") {
     const probe = (action.target ?? document.selection.probe) as Graph2DProbeTarget | null,
       object = document.source.objects.find(o => o.id === probe?.objectId);
-    if (!probe || !object || !["explicit-cartesian", "parametric", "polar", "point-series", "phase-portrait"].includes(object.kind))
+    if (!probe || !object || !["explicit-cartesian", "parametric", "polar", "point-series", "phase-portrait", "trajectory", "time-ode"].includes(object.kind))
       throw new TypeError("Select a source-linked plotted point before pinning.");
     const variables = Object.fromEntries(document.source.variables.map(p => [p.name, p.value]));
     let point: { x: number; y: number; parameter?: number } | null = null;
@@ -58,6 +72,9 @@ export function editGraph2DProbes(document: Graph2DDocument, action: Graph2DProb
     } else if (probe.parameter !== undefined && (object.kind === "parametric" || object.kind === "polar")) {
       point = object.kind === "parametric" ? evaluateGraph2DParametric(object, variables, probe.parameter) :
         evaluateGraph2DPolar(object, variables, probe.parameter);
+    } else if ((object.kind === "trajectory" || object.kind === "time-ode") && probe.parameter === probe.x) {
+      const sampled = integratedPoint(context, object.id, probe.x);
+      if (sampled && close(sampled.y, probe.y)) point = sampled;
     } else if (object.kind === "point-series" && probe.rowId) {
       point = checkedRow(object, probe.rowId, context);
     } else if (object.kind === "phase-portrait" && probe.seedIndex !== undefined && probe.parameter !== undefined &&
@@ -94,7 +111,7 @@ export function graph2DPinnedProbeState(document: Graph2DDocument, probe: Graph2
   context: Graph2DProbeContext = {}): "current" | "stale" | "hidden" | "invalid" | "unverified" {
   if (probe.sourceHash !== document.identity.structuralHash) return "stale";
   const object = document.source.objects.find(o => o.id === probe.objectId);
-  if (!object || !["explicit-cartesian", "parametric", "polar", "point-series", "phase-portrait"].includes(object.kind) ||
+  if (!object || !["explicit-cartesian", "parametric", "polar", "point-series", "phase-portrait", "trajectory", "time-ode"].includes(object.kind) ||
     !Number.isFinite(probe.x) || !Number.isFinite(probe.y) ||
     document.display.viewport.xScale === "log10" && probe.x <= 0 ||
     document.display.viewport.yScale === "log10" && probe.y <= 0) return "invalid";
@@ -109,7 +126,11 @@ export function graph2DPinnedProbeState(document: Graph2DDocument, probe: Graph2
   } else if ((object.kind === "parametric" || object.kind === "polar") && probe.parameter !== undefined)
     point = object.kind === "parametric" ? evaluateGraph2DParametric(object, variables, probe.parameter) :
       evaluateGraph2DPolar(object, variables, probe.parameter);
-  else if (object.kind === "point-series" && probe.rowId) {
+  else if ((object.kind === "trajectory" || object.kind === "time-ode") && probe.parameter === probe.x) {
+    if (!context.series) return "unverified";
+    point = integratedPoint(context, object.id, probe.x);
+    if (!point) return "unverified";
+  } else if (object.kind === "point-series" && probe.rowId) {
     if (!context.pointTables?.[object.table.id]) return "unverified";
     point = checkedRow(object, probe.rowId, context);
   } else if (object.kind === "phase-portrait" && probe.seedIndex !== undefined && probe.parameter !== undefined &&
@@ -118,7 +139,7 @@ export function graph2DPinnedProbeState(document: Graph2DDocument, probe: Graph2
     point = phasePoint(context.series, object.id, probe.seedIndex, probe.parameter);
     if (!point) return "unverified";
   }
-  if (!point || !(object.kind === "phase-portrait" ? close(point.x, probe.x) && close(point.y, probe.y) :
+  if (!point || !(["phase-portrait", "trajectory", "time-ode"].includes(object.kind) ? close(point.x, probe.x) && close(point.y, probe.y) :
     Math.abs(point.x - probe.x) <= 1e-10 * Math.max(1, Math.abs(point.x)) &&
     Math.abs(point.y - probe.y) <= 1e-10 * Math.max(1, Math.abs(point.y)))) return "invalid";
   return probe.visible === false || !document.display.objects.some(s => s.objectId === probe.objectId && s.visible) ? "hidden" : "current";
@@ -142,16 +163,18 @@ export function projectGraph2DProbeMarkers(document: Graph2DDocument, size: Grap
     return [{ probe, point, text, label }];
   });
 }
-export function compareGraph2DProbes(document: Graph2DDocument, context: Graph2DProbeContext = {}): string {
-  const [a, b] = document.display.pinnedProbes ?? [];
+export function compareGraph2DProbes(document: Graph2DDocument, context: Graph2DProbeContext = {}, pair?: readonly [string, string]): string {
+  const probes = document.display.pinnedProbes ?? [];
+  const [a, b] = pair ? pair.map(id => probes.find(p => p.id === id)) : probes;
   if (!a || !b) return "Pin two probes to compare the first two in the list.";
+  if (a.id === b.id) return "Choose two different saved probes.";
   if ([a, b].some(p => p.sourceHash !== document.identity.structuralHash)) return "Comparison unavailable: saved probes are stale. Delete and pin again.";
   if ([a, b].some(p => ["invalid", "unverified"].includes(graph2DPinnedProbeState(document, p, context))))
     return "Comparison unavailable: a saved coordinate is invalid or awaiting source verification.";
   const dx = b.x - a.x, dy = b.y - a.y;
-  const sameParameterizedObject = a.objectId === b.objectId && a.parameter !== undefined && b.parameter !== undefined;
+  const sameParameterizedObject = a.objectId === b.objectId && a.parameter !== undefined && b.parameter !== undefined && a.seedIndex === b.seedIndex;
   const parameterKind = document.source.objects.find(object => object.id === a.objectId)?.kind;
   const parameterDelta = sameParameterizedObject ?
-    `, Δ${parameterKind === "polar" ? "θ" : "t"}=${(b.parameter! - a.parameter!).toPrecision(6)}` : "";
+    `, Δ${parameterKind === "polar" ? "θ" : parameterKind === "trajectory" ? "x" : "t"}=${(b.parameter! - a.parameter!).toPrecision(6)}` : "";
   return `Δx=${dx.toPrecision(6)}, Δy=${dy.toPrecision(6)}, distance=${Math.hypot(dx, dy).toPrecision(6)}${parameterDelta}${dx === 0 ? ", slope undefined" : `, secant slope=${(dy / dx).toPrecision(6)}`}`;
 }

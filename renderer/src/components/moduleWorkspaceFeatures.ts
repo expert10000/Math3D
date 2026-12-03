@@ -106,6 +106,7 @@ const geometryDerivedFeatures: readonly ModuleWorkspaceFeature[] = GEOMETRY_DERI
 export const MODULE_WORKSPACE_FEATURES: Readonly<Record<ScientificModule,
   readonly ModuleWorkspaceFeature[]>> = {
   graph2d: [
+    named("graph2d.report", "Graph Report", "Inspect scene sources, current analysis, probe validity, lineage, registry and saved session snapshots.", "Study"),
     ...sourceChoices("graph2d", ["Explicit", "Parametric", "Polar", "Implicit", "Inequality",
       "Point series", "Piecewise", "Slope field", "Trajectory", "Phase portrait", "Time ODE"],
     "Author or edit this Graph source in the Graphs workspace."),
@@ -119,7 +120,7 @@ export const MODULE_WORKSPACE_FEATURES: Readonly<Record<ScientificModule,
     named("graph2d.view.branch-inspection", "Choose nearby Graph branches", "Inspect and pin a chosen branch when plotted curves meet or overlap.", "View"),
     named("graph2d.view.accessible-inspection", "Keyboard and touch inspection", "Select a visible object by keyboard, step along parameterized curves, or tap a plotted point.", "View"),
     named("graph2d.study.probes", "Saved Graph probes and comparison", "Pin source-checked plotted points and compare two saved coordinates and parameters.", "Study"),
-    named("graph2d.study.anchored-probes", "Checked data row and orbit probes", "Pin a verified data row or phase orbit position with its source anchor and validity state.", "Study"),
+    named("graph2d.study.anchored-probes", "Checked data row, orbit and ODE probes", "Pin a verified data row, phase orbit, trajectory or time ODE position with its source anchor and validity state.", "Study"),
     named("graph2d.edit.parameters", "Shared parameters and playback", "Edit shared source variables and preview requested parameter changes.", "Edit"),
     named("graph2d.view.axes", "Graph axes, grids and scales", "Configure Cartesian or polar grid, axis units and supported logarithmic scales.", "View"),
     ...GRAPH2D_TOOLS.slice(3).map(tool => named(`graph2d.tool.${tool.id}`, tool.label,

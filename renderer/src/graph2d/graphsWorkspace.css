@@ -74,7 +74,7 @@ html[data-theme="dark"] .graph2d-workspace {
 
 .graph2d-panel h2, .graph2d-panel h3, .graph2d-viewer-message h2,
 .graph2d-parameters-panel h2, .graph2d-tools-panel h2,
-.graph2d-scientific-import h3 { font-family: Georgia, serif; color: var(--text); }
+.graph2d-scientific-import h3 { font-family: system-ui, sans-serif; color: var(--text); }
 .graph2d-panel { box-shadow: 0 2px 8px #0f172a0a; }
 .graph2d-viewer { border-color: var(--workspace-control-border); }
 .graph2d-workspace :is(button, input, select, textarea) { font-family: system-ui, sans-serif; }
@@ -906,4 +906,28 @@ html[data-theme="dark"] .graph2d-legend-line { filter: brightness(1.35); }
   .graph2d-legend-item[data-selected="true"] { outline: 2px solid Highlight; }
   .graph2d-hover-values, .graph2d-layer-options { background: Canvas; border-color: CanvasText; color: CanvasText; }
   .graph2d-hover-swatch { outline: 1px solid Highlight; }
+}
+
+/* Graph workspace final hierarchy and compact navigation. */
+.graph2d-mobile-navigation { display:none; }
+.graph2d-inspection-heading { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+.graph2d-inspection-heading button { min-width:32px;min-height:32px;border:1px solid var(--border);border-radius:6px;background:var(--panel-strong);color:var(--text); }
+.graph2d-hover-actions .graph2d-primary-pin { order:-1;background:#2563eb;color:#fff;border-color:#1d4ed8;min-height:40px; }
+.graph2d-phase-hover-row { padding:8px 0;border-bottom:1px solid var(--border); }
+.graph2d-phase-hover-row > .graph2d-hover-actions { order:-1; }
+.graph2d-probe-comparison { padding:12px;border:1px solid var(--border);border-radius:8px;display:grid;grid-template-columns:1fr 1fr;gap:8px; }
+.graph2d-probe-comparison p { grid-column:1/-1;font-variant-numeric:tabular-nums; }
+.graph2d-critical-points,.graph2d-intervals,.graph2d-result-evidence { border:1px solid var(--border);border-radius:10px;padding:12px; }
+.graph2d-series-legend { max-height:80px;gap:6px; }
+.graph2d-legend-item { min-width:100px; }
+.graph2d-workspace :is(h2,h3,h4) { font-family:system-ui,sans-serif;letter-spacing:-.015em; }
+@media(max-width:767px) {
+ body:has(.graph2d-workspace) .math3d-main-header { padding:6px 10px!important;margin:6px 8px!important; }
+ body:has(.graph2d-workspace) .graph2d-mobile-navigation { display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;background:transparent;color:inherit;border:0;font:600 14px system-ui; }
+ body:has(.graph2d-workspace) .math3d-main-header:not(.graph-nav-expanded)>:not(.graph2d-mobile-navigation) { display:none!important; }
+ body:has(.graph2d-workspace) .math3d-main-header.graph-nav-expanded { max-height:65dvh;overflow:auto; }
+ .graph2d-toolbar-primary { flex-wrap:wrap; }
+ .graph2d-hover-values { width:min(290px,calc(100% - 14px));max-height:48%; }
+ .graph2d-hover-actions button,.graph2d-inspection-heading button { min-height:44px;min-width:44px; }
+ .graph2d-viewer { min-height:320px; }
 }

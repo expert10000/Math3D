@@ -107,3 +107,30 @@ it("pins a checked data row and an orbit position only with backing evidence", (
   expect(graph2DPinnedProbeState(orbitSaved, orbitPins[0]!)).toBe("unverified");
   expect(parseGraph2DDocument(serializeGraph2DDocument(orbitSaved))).toEqual(orbitSaved);
 });
+it("keeps trajectory and time ODE pins tied to current integration evidence", () => {
+  const bounds = { min: -2, max: 2, includeMin: true, includeMax: true };
+  const style = { color: "#2563eb", visible: true, lineWidth: 2, lineStyle: "solid" as const };
+  const empty = createEmptyGraph2DDocument("integrated-pins");
+  const field = createGraph2DDocument({ ...applyGraph2DAuthoring(empty, { type: "create-slope-field", draft: {
+    label: "Field", expression: "y", domain: bounds, yDomain: { ...bounds, min: -20, max: 20 }, style } }), stableKey: "pin-field" });
+  const trajectory = createGraph2DDocument({ ...applyGraph2DAuthoring(field, { type: "create-trajectory", draft: {
+    label: "Trajectory", sourceFieldId: "slope_field_1", seed: { x: 0, y: 1 }, style } }), stableKey: "pin-trajectory" });
+  const ode = createGraph2DDocument({ ...applyGraph2DAuthoring(empty, { type: "create-time-ode", draft: {
+    label: "Time ODE", expression: "x", domain: bounds, stateDomain: { ...bounds, min: -20, max: 20 }, seed: { t: 0, x: 1 }, style } }), stableKey: "pin-ode" });
+  for (const document of [trajectory, ode]) {
+    const object = document.source.objects.at(-1)!;
+    const series = sampleGraph2DScene({ document, viewport: document.display.viewport, width: 800, height: 500, interaction: false });
+    const point = series.find(s => s.objectId === object.id)!.artifact.segments.at(-1)!.points[2]!;
+    const pins = editGraph2DProbes(document, { type: "pin", label: "Integrated A", target: { objectId: object.id,
+      x: point.x, y: point.y, parameter: point.x } }, { series });
+    const saved = new Graph2DCommandAdapter(document).commitScene({ source: document.source, selection: document.selection,
+      display: { ...document.display, pinnedProbes: pins } }, "pinned-probes");
+    expect(saved.requiredCapabilities).toContain("graph2d.integrated-probes.v1");
+    expect(parseGraph2DDocument(serializeGraph2DDocument(saved))).toEqual(saved);
+    expect(graph2DPinnedProbeState(saved, pins[0]!, { series })).toBe("current");
+    expect(graph2DPinnedProbeState(saved, pins[0]!)).toBe("unverified");
+    expect(graph2DPinnedProbeState(saved, { ...pins[0]!, y: 999 }, { series })).toBe("invalid");
+    expect(graph2DPinnedProbeState(saved, { ...pins[0]!, sourceHash: "old" }, { series })).toBe("stale");
+    expect(() => editGraph2DProbes(document, { type: "pin", label: "Bad", target: { objectId: object.id, x: 999, y: 999, parameter: 999 } }, { series })).toThrow();
+  }
+});

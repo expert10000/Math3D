@@ -73,7 +73,7 @@ export function graph2DSpatialHoverIndex(document: Graph2DDocument, series: read
       const points = segment.points.map(point => {
         const screen = graph2DWorldToScreen(viewport, size, point);
         return { x: point.x, y: point.y, screenX: screen.x, screenY: screen.y,
-          ...(point.parameter === undefined ? {} : { parameter: point.parameter }),
+          ...(["trajectory", "time-ode"].includes(object.kind) ? { parameter: point.x } : point.parameter === undefined ? {} : { parameter: point.parameter }),
           ...(point.rowId === undefined ? {} : { rowId: point.rowId }) };
       });
       if (!points.every(point => Number.isFinite(point.screenX) && Number.isFinite(point.screenY))) continue;

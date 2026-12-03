@@ -26,12 +26,13 @@ const graphViews = [
 ] as const;
 
 const graphCommands = [
+  ["report", "Graph Report", "open-graph-evidence-report"],
   ["edit", "Edit Graph objects", "open-graph-source-editor"],
   ["view.layers", "Graph layers and series visibility", "configure-plot-layers"],
   ["view.fit", "Fit and navigate the Graph viewport", "fit-pan-zoom-viewport"],
   ["view.accessible-inspection", "Keyboard and touch inspection", "inspect-with-keyboard-or-touch"],
   ["study.probes", "Saved Graph probes and comparison", "pin-and-compare-source-checked-probes"],
-  ["study.anchored-probes", "Checked data row and orbit probes", "pin-source-linked-row-or-orbit"],
+  ["study.anchored-probes", "Checked data row, orbit and ODE probes", "pin-source-linked-row-or-orbit"],
   ["export.probes", "Include saved probes in publication", "export-verified-saved-probes"],
   ["edit.parameters", "Shared parameters and playback", "edit-graph-parameters"],
   ["area", "Area on an interval", "open-explicit-interval-area"],

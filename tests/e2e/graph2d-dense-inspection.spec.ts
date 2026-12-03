@@ -50,5 +50,19 @@ test("dense Graph scene measures hover and pan frame cadence", async ({}, info) 
     expect(pan.count).toBeGreaterThan(20);
     expect(hover.p95).toBeLessThan(100);
     expect(pan.p95).toBeLessThan(120);
+    const hoverCommit = await page.getByTestId("main-viewer").evaluate(async element => {
+      const box = element.getBoundingClientRect(), elapsed: number[] = [];
+      for (let i = 0; i < 20; i++) {
+        const start = performance.now();
+        element.dispatchEvent(new PointerEvent("pointermove", { bubbles: true,
+          clientX: box.x + box.width * (.3 + i / 80), clientY: box.y + box.height * .6, pointerType: "mouse" }));
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        elapsed.push(performance.now() - start);
+      }
+      return elapsed.sort((a, b) => a - b)[18]!;
+    });
+    expect(hoverCommit).toBeLessThan(150);
+    await info.attach("graph-performance.json", { body: JSON.stringify({ fixture: "12 parametric paths", viewport: "1440x900",
+      hoverRafP95Ms: hover.p95, panRafP95Ms: pan.p95, eventToTwoRafP95Ms: hoverCommit }), contentType: "application/json" });
   } finally { await closeSurfaceApp(app); }
 });

@@ -47,6 +47,13 @@ export function Graph2DExportDialog({ document, analyses, analysisNotes, onClose
   }, [inputKey]);
   // Source/view/settings replacements invalidate results synchronously, even before effect cleanup.
   const current = state.key === inputKey ? state : null, result = current?.result;
+  const [previewUrl, setPreviewUrl] = useState<{ url: string; snapshotId: string } | null>(null);
+  useEffect(() => {
+    const svg = result?.outputs.find(item => item.format === "svg")?.artifact;
+    if (!svg) { setPreviewUrl(null); return; }
+    const url = URL.createObjectURL(new Blob([svg.bytes.slice().buffer as ArrayBuffer], { type: "image/svg+xml" }));
+    setPreviewUrl({ url, snapshotId: result!.snapshotId }); return () => URL.revokeObjectURL(url);
+  }, [result]);
   const download = (artifact: Graph2DPublicationArtifact) => {
     const url = URL.createObjectURL(new Blob([artifact.bytes.slice().buffer as ArrayBuffer], { type: artifact.mimeType }));
     const anchor = globalThis.document.createElement("a"); anchor.href = url; anchor.download = artifact.fileName;
@@ -80,6 +87,10 @@ export function Graph2DExportDialog({ document, analyses, analysisNotes, onClose
     <label>Capture attribution <input maxLength={256} value={attribution} onChange={event => setAttribution(event.target.value)} /></label>
     {current?.error ? <p role="alert">{current.error} <button onClick={() => setRetry(value => value + 1)}>Retry export</button></p> :
       <p role="status">{result ? `Ready · ${result.metadata.objects.length} visible objects · ${result.metadata.analyses.length} current analysis tables` : "Preparing bounded export…"}</p>}
+    {result && previewUrl?.snapshotId === result.snapshotId && <figure className="graph2d-publication-preview" data-testid="graph2d-publication-preview">
+      <img src={previewUrl.url} alt="Exact SVG publication snapshot preview" />
+      <figcaption>{result.metadata.savedProbes.length} verified saved probes included · snapshot {result.snapshotId}</figcaption>
+    </figure>}
     <div className="graph2d-export-actions">{GRAPH2D_PUBLICATION_FORMATS.map(format => {
       const output = result?.outputs.find(item => item.format === format);
       return <div key={format}><button disabled={!output?.artifact} onClick={() => output?.artifact && download(output.artifact)}>

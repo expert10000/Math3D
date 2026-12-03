@@ -11612,6 +11612,7 @@ const tokenizeCommand = (input: string): string[] => {
 };
 
 const App: React.FC = () => {
+  const [compactGraphNavOpen, setCompactGraphNavOpen] = useState(false);
   const meshFaceActionDescriptors = getContextualActionDescriptors("mesh", "face");
   const meshEdgeActionDescriptors = getContextualActionDescriptors("mesh", "edge");
   const meshVertexActionDescriptors = getContextualActionDescriptors("mesh", "vertex");
@@ -82728,7 +82729,7 @@ case "mobius":
           </div>
         </div>
       )}
-      <header
+      <header className={`math3d-main-header ${compactGraphNavOpen ? "graph-nav-expanded" : ""}`}
         style={
           isSurfacePreviewMode
             ? { ...styles.header, padding: "4px 8px", margin: "4px 8px 0" }
@@ -82737,6 +82738,8 @@ case "mobius":
             : styles.header
         }
       >
+        <button type="button" className="graph2d-mobile-navigation" aria-expanded={compactGraphNavOpen}
+          onClick={() => setCompactGraphNavOpen(value => !value)}>MATH3D · Graphs <span>{compactGraphNavOpen ? "Close navigation" : "Navigation"}</span></button>
         <div
           style={{
             display: "grid",

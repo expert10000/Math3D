@@ -32,6 +32,7 @@ export const GRAPH2D_EXTENDED_DERIVATIVE_CAPABILITY = "graph2d.extended-derivati
 export const GRAPH2D_POINCARE_SERIES_CAPABILITY = "graph2d.poincare-series.v1" as const;
 export const GRAPH2D_PROBES_CAPABILITY = "graph2d.probes.v1" as const;
 export const GRAPH2D_PARAMETER_PROBES_CAPABILITY = "graph2d.parameter-probes.v1" as const;
+export const GRAPH2D_INTEGRATED_PROBES_CAPABILITY = "graph2d.integrated-probes.v1" as const;
 export const GRAPH2D_ANCHORED_PROBES_CAPABILITY = "graph2d.anchored-probes.v1" as const;
 export const GRAPH2D_PROBE_VISIBILITY_CAPABILITY = "graph2d.probe-visibility.v1" as const;
 export const GRAPH2D_MAX_PINNED_PROBES = 8;
@@ -370,6 +371,7 @@ export const graph2DRequiredCapabilities = (source: Graph2DSource, display?: Pic
     ...(display?.pinnedProbes !== undefined ? [GRAPH2D_PROBES_CAPABILITY] : []),
     ...(display?.pinnedProbes?.some(p => p.parameter !== undefined) ? [GRAPH2D_PARAMETER_PROBES_CAPABILITY] : []),
     ...(display?.pinnedProbes?.some(p => p.rowId !== undefined || p.seedIndex !== undefined) ? [GRAPH2D_ANCHORED_PROBES_CAPABILITY] : []),
+    ...(display?.pinnedProbes?.some(p => source.objects.some(o => o.id === p.objectId && (o.kind === "trajectory" || o.kind === "time-ode"))) ? [GRAPH2D_INTEGRATED_PROBES_CAPABILITY] : []),
     ...(display?.pinnedProbes?.some(p => p.visible !== undefined) ? [GRAPH2D_PROBE_VISIBILITY_CAPABILITY] : []),
     ...(source.variables.some(variable => variable.control !== undefined || variable.expression !== undefined) ? [GRAPH2D_PARAMETERS_CAPABILITY] : []),
     ...(source.variables.some(variable => variable.expression !== undefined) ? [GRAPH2D_PARAMETER_EXPRESSIONS_CAPABILITY] : []),
@@ -415,7 +417,7 @@ export type Graph2DDocument = Readonly<{
   requiredCapabilities: readonly (typeof GRAPH2D_EXPLICIT_CAPABILITY | typeof GRAPH2D_LINKED_DERIVATIVE_CAPABILITY | typeof GRAPH2D_EXTENDED_DERIVATIVE_CAPABILITY | typeof GRAPH2D_POINCARE_SERIES_CAPABILITY | typeof GRAPH2D_PARAMETRIC_CAPABILITY |
     typeof GRAPH2D_POLAR_CAPABILITY | typeof GRAPH2D_IMPLICIT_CAPABILITY |
     typeof GRAPH2D_INEQUALITY_CAPABILITY | typeof GRAPH2D_POINT_SERIES_CAPABILITY |
-    typeof GRAPH2D_PIECEWISE_CAPABILITY | typeof GRAPH2D_SLOPE_FIELD_CAPABILITY | typeof GRAPH2D_TRAJECTORY_CAPABILITY | typeof GRAPH2D_PHASE_PORTRAIT_CAPABILITY | typeof GRAPH2D_TIME_ODE_CAPABILITY | typeof GRAPH2D_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_CANDIDATE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_CURVATURE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_OSCULATING_CIRCLE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_INTEGRAL_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_PARAMETER_STUDY_CAPABILITY | typeof GRAPH2D_SCIENTIFIC_DATASET_CAPABILITY | typeof GRAPH2D_SCIENTIFIC_DATASET_SLICE_CAPABILITY | typeof GRAPH2D_FIELD_REFERENCE_CAPABILITY | typeof GRAPH2D_VECTOR_FIELD_REFERENCE_CAPABILITY | typeof GRAPH2D_PROBES_CAPABILITY | typeof GRAPH2D_PARAMETER_PROBES_CAPABILITY | typeof GRAPH2D_ANCHORED_PROBES_CAPABILITY | typeof GRAPH2D_PROBE_VISIBILITY_CAPABILITY | typeof GRAPH2D_PARAMETERS_CAPABILITY | typeof GRAPH2D_PARAMETER_EXPRESSIONS_CAPABILITY | typeof GRAPH2D_SCALES_CAPABILITY | typeof GRAPH2D_GRID_CAPABILITY)[];
+    typeof GRAPH2D_PIECEWISE_CAPABILITY | typeof GRAPH2D_SLOPE_FIELD_CAPABILITY | typeof GRAPH2D_TRAJECTORY_CAPABILITY | typeof GRAPH2D_PHASE_PORTRAIT_CAPABILITY | typeof GRAPH2D_TIME_ODE_CAPABILITY | typeof GRAPH2D_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_CANDIDATE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_CURVATURE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_OSCULATING_CIRCLE_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_INTEGRAL_CONSTRUCTIONS_CAPABILITY | typeof GRAPH2D_PARAMETER_STUDY_CAPABILITY | typeof GRAPH2D_SCIENTIFIC_DATASET_CAPABILITY | typeof GRAPH2D_SCIENTIFIC_DATASET_SLICE_CAPABILITY | typeof GRAPH2D_FIELD_REFERENCE_CAPABILITY | typeof GRAPH2D_VECTOR_FIELD_REFERENCE_CAPABILITY | typeof GRAPH2D_PROBES_CAPABILITY | typeof GRAPH2D_PARAMETER_PROBES_CAPABILITY | typeof GRAPH2D_ANCHORED_PROBES_CAPABILITY | typeof GRAPH2D_INTEGRATED_PROBES_CAPABILITY | typeof GRAPH2D_PROBE_VISIBILITY_CAPABILITY | typeof GRAPH2D_PARAMETERS_CAPABILITY | typeof GRAPH2D_PARAMETER_EXPRESSIONS_CAPABILITY | typeof GRAPH2D_SCALES_CAPABILITY | typeof GRAPH2D_GRID_CAPABILITY)[];
   source: Graph2DSource;
   display: Graph2DDisplay;
   selection: Graph2DSelection;
@@ -1052,6 +1054,7 @@ const validDisplay = (value: unknown, source: Graph2DSource): value is Graph2DDi
       typeof probe.sourceHash === "string" && /^sha256:[0-9a-f]{64}$/.test(probe.sourceHash) &&
       source.objects.some((object) => object.id === probe.objectId && (object.kind === "explicit-cartesian" && probe.parameter === undefined && probe.rowId === undefined && probe.seedIndex === undefined ||
         (object.kind === "parametric" || object.kind === "polar") && probe.parameter !== undefined && probe.rowId === undefined && probe.seedIndex === undefined ||
+        (object.kind === "trajectory" || object.kind === "time-ode") && typeof probe.parameter === "number" && probe.parameter === probe.x && probe.rowId === undefined && probe.seedIndex === undefined ||
         object.kind === "point-series" && typeof probe.rowId === "string" && probe.parameter === undefined && probe.seedIndex === undefined &&
           Number(probe.rowId.slice(4)) <= object.table.rowCount ||
         object.kind === "phase-portrait" && typeof probe.seedIndex === "number" && probe.seedIndex < object.seeds.length &&
