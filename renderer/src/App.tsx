@@ -51166,7 +51166,7 @@ case "mobius":
     }
     setCameraResetToken((token) => token + 1);
     setSurfaceMeshTopologyStatus(`${classification} region selected: ${indices.length.toLocaleString()} samples; focused sample #${indices[0]}.`);
-  }, [activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues, surfaceSampleSet?.samples.length]);
+  }, [activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues, surfaceSampleSet?.samples]);
   const handleSaveSurfaceCurvature = useCallback(() => {
     if (!activeSurfaceCurvatureResult || !activeSurfaceCurvaturePresentation.canUseCurrentValues) return;
     const identity = activeCanonicalSurfaceDefinition.identity;
@@ -51812,7 +51812,7 @@ case "mobius":
     setSelectionMask({ selected, count });
     setSelectRegionEnabled(true);
     setSelectionOverlayVisible(true);
-  }, [surfaceSampleSet?.samples.length]);
+  }, [surfaceSampleSet?.samples]);
   const handleSelectSurfaceChartRegion = useScopedCallback((region: "degenerate" | "nearDegenerate" | "orientationFlip") => {
     if (activeSurfaceChart) selectSurfaceChartIndices(activeSurfaceChart.regions[region]);
   }, [activeSurfaceChart, selectSurfaceChartIndices]);
@@ -81503,8 +81503,20 @@ case "mobius":
     surfaceAnalysisWorkspaceDocument.derivedMeshes,
     surfaceReportPreset?.sourceKey === activeCanonicalSurfaceDefinition.identity.key ? surfaceReportPreset.id : undefined),
     [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, surfaceAnalysisWorkspaceDocument.derivedMeshes, surfaceReportPreset]);
-  const surfaceReportFieldLinked = useMemo(() => !!surfaceReport.curvature && !!surfaceSampleSet?.samples.length &&
-    reportSamplesAlign(surfaceReport.curvature.positions, surfaceSampleSet.samples), [surfaceReport.curvature, surfaceSampleSet?.samples]);
+  const surfaceFieldLinked = useMemo(() => !!activeSurfaceCurvatureField && activeSurfaceCurvaturePresentation.canUseCurrentValues &&
+    !!surfaceSampleSet?.samples.length && reportSamplesAlign(activeSurfaceCurvatureField.positions, surfaceSampleSet.samples),
+  [activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues, surfaceSampleSet?.samples]);
+  const surfaceReportFieldLinked = !!surfaceReport.curvature && surfaceFieldLinked;
+  const sampledCurvatureOverlay = useMemo(() => {
+    if (!surfaceFieldLinked || !activeSurfaceCurvatureField || !surfaceCurvatureVisible ||
+      (!surfaceReportOpen && activeSurfaceComputation !== "curvature-field") ||
+      (surfaceViewerKind !== "implicit" && surfaceViewerKind !== "graph")) return null;
+    const range = reportCurvatureRange(activeSurfaceCurvatureField, surfaceCurvatureScalar, surfaceCurvatureRangeMode);
+    if (!range) return null;
+    return { field: surfaceCurvatureScalar, range, positions: activeSurfaceCurvatureField.positions,
+      values: surfaceCurvatureValues(activeSurfaceCurvatureField, surfaceCurvatureScalar) };
+  }, [surfaceFieldLinked, activeSurfaceCurvatureField, surfaceCurvatureVisible, surfaceReportOpen, activeSurfaceComputation,
+    surfaceViewerKind, surfaceCurvatureScalar, surfaceCurvatureRangeMode, surfaceCurvatureValues]);
   const surfaceReportChartLinked = useMemo(() => !!surfaceReport.chart && !!surfaceSampleSet?.samples.length &&
     reportSamplesAlign(surfaceReport.chart.positions, surfaceSampleSet.samples), [surfaceReport.chart, surfaceSampleSet?.samples]);
   const surfaceReportRange = surfaceReport.curvature && surfaceCurvatureVisible ? surfaceCurvatureOverlayRange : null;
@@ -81650,6 +81662,7 @@ case "mobius":
                         rangeMode={surfaceCurvatureRangeMode}
                         visible={surfaceCurvatureVisible}
                         directionsVisible={showPrincipalDirections}
+                        projected={!!sampledCurvatureOverlay}
                         onSelectScalar={handleSelectSurfaceCurvatureScalar}
                         onSelectPalette={(palette) => setColorPalette(palette as ColorPalette)}
                         onSelectRangeMode={setSurfaceCurvatureRangeMode}
@@ -81769,7 +81782,8 @@ case "mobius":
                             materialOpacity={materialOpacity}
                             paramResolution={activeParamLikeResolution}
                             colorMode={primaryOverlay.colorMode}
-                            colorPalette={surfaceReportOpen ? colorPalette : primaryOverlay.colorPalette}
+                            colorPalette={surfaceReportOpen || (activeSurfaceComputation === "curvature-field" && surfaceCurvatureVisible)
+                              ? colorPalette : primaryOverlay.colorPalette}
                             curvatureDisplayScalar={(surfaceReportOpen || activeSurfaceComputation === "curvature-field") &&
                               activeSurfaceCurvatureField && surfaceCurvatureVisible ? surfaceCurvatureScalar : null}
                             curvatureDisplayRange={surfaceReportOpen ? surfaceReportRange : surfaceCurvatureOverlayRange}
@@ -82118,6 +82132,10 @@ case "mobius":
                         selectedField: surfaceCurvatureScalar,
                         visible: surfaceCurvatureVisible,
                         compareLabel: surfaceCurvatureCompareLabel,
+                        selectedSamples: surfaceFieldLinked && selectionMask?.selected.length === activeSurfaceCurvatureField.sampleCount ? selectionMask.selected : null,
+                        selectedCount: surfaceFieldLinked && selectionMask?.selected.length === activeSurfaceCurvatureField.sampleCount ? selectionMask.count : 0,
+                        onSelectSamples: surfaceFieldLinked ? selectSurfaceChartIndices : undefined,
+                        onClearSelection: clearSurfaceReportSelection,
                         onSelectRegion: handleSelectSurfaceCurvatureRegion,
                         onSave: handleSaveSurfaceCurvature,
                         onCompare: handleCompareSurfaceCurvature,
@@ -91287,7 +91305,7 @@ case "mobius":
                             implicitResolution={implicitResolution}
                             implicitDomainSize={implicitDomainSizeFor(primarySurfaceId)}
                             colorMode={primaryOverlay.colorMode}
-                            colorPalette={primaryOverlay.colorPalette}
+                            colorPalette={sampledCurvatureOverlay ? colorPalette : primaryOverlay.colorPalette}
                             showChartGrid={cleanScreenshotSurfaceActive || meshAnalyzeDiagnosticFocusActive ? false : primaryOverlay.showChartGrid}
                             chartGridMode={meshChartGridMode === "meshFace" ? "mesh-face" : "local"}
                             showOverlayControls={cleanScreenshotSurfaceActive ? false : showInViewportOverlayControls}
@@ -91390,7 +91408,7 @@ case "mobius":
                         onInspectHoverMiss={surfaceViewerKind === "mesh" && meshWorkspaceLeftTab !== "scene" ? handleSurfaceMeshInspectHoverMiss : undefined}
                         inspectPoint={inspectPos}
                         selectionOverlayVisible={meshAnalyzeDiagnosticFocusActive ? false : selectionOverlayVisible}
-                        selectionOverlayOnTop={selectionOverlayOnTop}
+                        selectionOverlayOnTop={selectionOverlayOnTop || !!sampledCurvatureOverlay}
                         selectionSphere={selectionSphere}
                         geodesicPathEnabled={geodesicPathEnabled}
                         onGeodesicPathPick={handleGeodesicPathPick}
@@ -91423,6 +91441,7 @@ case "mobius":
                         overlayHeatmapValues={qualifiedMeshOverlayHeatmapValues}
                         overlayHeatmapEnabled={!!qualifiedMeshOverlayHeatmapValues?.length}
                         overlayHeatmapRange={surfaceCurvatureOverlayRange}
+                        sampledCurvatureOverlay={sampledCurvatureOverlay}
                         overlayPolylines={complexMapOverlayPolylines}
                         overlayPolylinesColor={0xffd400}
                         topologyGizmo={surfaceViewerKind === "mesh" && !meshAnalyzeDiagnosticFocusActive ? surfaceMeshTopologyGizmoTarget : null}

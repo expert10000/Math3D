@@ -188,6 +188,10 @@
 .surface-report-histogram>button:disabled{opacity:.42;cursor:default}
 .surface-report-histogram>button:hover,.surface-report-histogram>button:focus-visible{outline:2px solid #273c56;outline-offset:1px}
 .surface-report-histogram>button>span{position:absolute;inset:auto 0 0;background:#d67b23}
+.surface-analysis-histogram .surface-report-histogram{height:42px}
+.surface-analysis-histogram-caption,.surface-analysis-color-key{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#425c6e;font-size:10px}
+.surface-analysis-color-key i{display:block;width:70px;height:7px;border-radius:4px}
+.surface-analysis-histogram-caption span{color:#8f4012;font-weight:700}
 .surface-report-chart-map .surface-report-brushable{touch-action:none;cursor:crosshair;user-select:none}
 .surface-report-chart-bounds{margin:6px 0 9px}
 .surface-report-chart-bounds form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}

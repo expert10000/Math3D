@@ -43,6 +43,8 @@ import { configureOrbitControlsForTouch, installViewerTouchGestures } from "../u
 import { readFullMeshPreviewBuffer, type FullMeshPreviewBufferPayload } from "../mesh/fullMeshPreviewBufferStore";
 import { acquireViewerRenderer, releaseViewerRenderer, setViewerRendererPixelRatio, setViewerRendererSize } from "./viewerRendererPool";
 import { startViewerAnimationLoop } from "./viewerAnimationLoop";
+import { projectSurfaceSampleValues } from "../math/sampling/projectSurfaceSamples";
+import { reportSamplesAlign, type ReportCurvatureField } from "../surfaceAnalysis/surfaceReportInteraction";
 
 export type ColorMode = CoreColorMode;
 
@@ -985,7 +987,7 @@ function applyHeatmapColors(
 
   let min = Number.isFinite(requestedRange?.min) ? requestedRange!.min : Infinity;
   let max = Number.isFinite(requestedRange?.max) ? requestedRange!.max : -Infinity;
-  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) {
     min = Infinity;
     max = -Infinity;
     for (let i = 0; i < count; i++) {
@@ -994,12 +996,16 @@ function applyHeatmapColors(
       if (v > max) max = v;
     }
   }
-  let range = max - min;
-  if (!Number.isFinite(range) || range === 0) range = 1;
+  const range = max - min;
 
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    let t = (values[i] - min) / range;
+    const value = values[i];
+    if (!Number.isFinite(value)) {
+      colors.set([.35, .39, .43], i * 3);
+      continue;
+    }
+    let t = Number.isFinite(range) && range > 0 ? (value - min) / range : .5;
     if (t < 0) t = 0;
     else if (t > 1) t = 1;
     const { r, g, b } = scalarToColor01(t, palette);
@@ -1708,6 +1714,7 @@ type Props = {
   overlayHeatmapValues?: ArrayLike<number> | null;
   overlayHeatmapEnabled?: boolean;
   overlayHeatmapRange?: { min: number; max: number } | null;
+  sampledCurvatureOverlay?: { field: ReportCurvatureField; values: ArrayLike<number>; positions: ArrayLike<number>; range: { min: number; max: number } } | null;
   overlayPolylines?: PolylineSet | null;
   overlayPolylinesColor?: number;
   overlayPolylineGroups?: OverlayPolylineGroup[] | null;
@@ -1985,6 +1992,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     overlayHeatmapValues = null,
     overlayHeatmapEnabled = false,
     overlayHeatmapRange = null,
+    sampledCurvatureOverlay = null,
     overlayPolylines = null,
     overlayPolylinesColor = 0x2a7bff,
     overlayPolylineGroups = null,
@@ -3176,6 +3184,15 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   useEffect(() => {
     const root = surfaceObjRef.current;
     if (!root) return;
+    const mount = mountRef.current;
+    if (mount) {
+      delete mount.dataset.surfaceCurvatureProjected;
+      delete mount.dataset.surfaceCurvatureField;
+      delete mount.dataset.surfaceCurvaturePalette;
+    }
+    const samples = sampleSetRef.current?.samples;
+    const sampledOverlay = sampledCurvatureOverlay && samples?.length &&
+      reportSamplesAlign(sampledCurvatureOverlay.positions, samples) ? sampledCurvatureOverlay : null;
 
     const f = isGraphId(surfaceId) ? getGraphF() : null;
     const activeHeatmapValues =
@@ -3188,13 +3205,22 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
 
     root.traverse((o) => {
       const anyO = o as any;
+      const projected = sampledOverlay && samples && anyO.isMesh && anyO.geometry
+        ? projectSurfaceSampleValues(anyO, samples, sampledOverlay.values) : null;
+      const heatmapValues = projected ?? activeHeatmapValues;
+      const heatmapRange = projected ? sampledOverlay?.range : activeHeatmapRange;
+      if (projected && sampledOverlay && mount) {
+        mount.dataset.surfaceCurvatureProjected = String(projected.length);
+        mount.dataset.surfaceCurvatureField = sampledOverlay.field;
+        mount.dataset.surfaceCurvaturePalette = colorPalette;
+      }
       if (isImplicitMeshObj(anyO)) {
         const implicitMeta = (anyO as any).userData?.__implicit as
           | { f: (x: number, y: number, z: number) => number }
           | undefined;
-        const useHeatmap = !!activeHeatmapValues?.length;
+        const useHeatmap = !!heatmapValues?.length;
         const posAttr = anyO.geometry?.getAttribute("position") as THREE.BufferAttribute | null;
-        const heatmapOk = useHeatmap && !!posAttr && posAttr.count === activeHeatmapValues!.length;
+        const heatmapOk = useHeatmap && !!posAttr && posAttr.count === heatmapValues!.length;
         const useImplicitCurv =
           !heatmapOk && effectiveImplicitOverlay === "curvature" && typeof implicitMeta?.f === "function";
         const useScalarColors = !heatmapOk && !useImplicitCurv && colorMode !== "solid";
@@ -3219,7 +3245,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
         }
         if (anyO.geometry) {
           if (heatmapOk) {
-            applyHeatmapColors(anyO.geometry, activeHeatmapValues!, colorPalette, activeHeatmapRange);
+            applyHeatmapColors(anyO.geometry, heatmapValues!, colorPalette, heatmapRange);
           } else if (useImplicitCurv && implicitMeta?.f) {
             applyImplicitCurvatureColors(anyO.geometry, implicitMeta.f, colorPalette);
           } else if (useScalarColors) {
@@ -3247,12 +3273,12 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
         const meshOpacity = clamp01((style?.opacity ?? 1) * materialOpacity);
         const posAttr = geom.getAttribute("position") as THREE.BufferAttribute | null;
         const heatmapOk =
-          !!activeHeatmapValues?.length && !!posAttr && posAttr.count === activeHeatmapValues.length;
+          !!heatmapValues?.length && !!posAttr && posAttr.count === heatmapValues.length;
 
         debugMesh("[recolorTraverse] BEFORE", mesh, { surfaceId, colorMode, colorPalette });
 
         if (heatmapOk) {
-          applyHeatmapColors(geom, activeHeatmapValues!, colorPalette, activeHeatmapRange);
+          applyHeatmapColors(geom, heatmapValues!, colorPalette, heatmapRange);
         } else if (colorMode === "solid") {
           geom.deleteAttribute("color");
         } else if (colorMode === "curvature" && f) {
@@ -3309,6 +3335,8 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     overlayHeatmapValues,
     overlayHeatmapRange,
     implicitMeshToken,
+    sampledCurvatureOverlay,
+    sceneEpoch,
   ]);
 
   // --- rebuild contour lines (graph + implicit) ---
@@ -3806,6 +3834,8 @@ function firstMeshIn(obj: THREE.Object3D): THREE.Mesh | null {
 useEffect(() => {
   const obj = surfaceObjRef.current;
   if (!obj) return;
+  // The recolor traversal owns the verified sampled overlay.
+  if (mountRef.current?.dataset.surfaceCurvatureProjected) return;
   const activeHeatmapValues =
     overlayHeatmapEnabled && overlayHeatmapValues?.length
       ? overlayHeatmapValues
@@ -3914,6 +3944,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
   overlayHeatmapEnabled,
   overlayHeatmapValues,
   overlayHeatmapRange,
+  sampledCurvatureOverlay,
 ]);
 
   useEffect(() => {
@@ -7630,6 +7661,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     const scene = sceneRef.current;
     const surfaceObj = surfaceObjRef.current;
     const sampleSet = sampleSetRef.current;
+    const mount = mountRef.current;
+    if (mount) delete mount.dataset.surfaceSelectedSamples;
     if (!scene) return;
 
     if (selectionOverlayRef.current) {
@@ -7677,7 +7710,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     const baseSize = Math.max(0.02, (radiusRef.current || 3) * 0.01);
     const material = new THREE.PointsMaterial({
-      color: 0x800000,
+      color: sampledCurvatureOverlay ? 0xf68b32 : 0x800000,
       size: baseSize * (selectionOverlayOnTop ? 1.5 : 1),
       sizeAttenuation: true,
       depthTest: !selectionOverlayOnTop,
@@ -7687,6 +7720,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     overlay.renderOrder = selectionOverlayOnTop ? 200 : 30;
     parent.add(overlay);
     selectionOverlayRef.current = overlay;
+    if (mount) mount.dataset.surfaceSelectedSamples = String(ptr);
 
     return () => {
       if (selectionOverlayRef.current === overlay) {
@@ -7696,7 +7730,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         selectionOverlayRef.current = null;
       }
     };
-  }, [selectionMask, sceneEpoch, effectiveSelectionOverlayVisible, selectionOverlayOnTop]);
+  }, [selectionMask, sceneEpoch, effectiveSelectionOverlayVisible, selectionOverlayOnTop, !!sampledCurvatureOverlay]);
 
   useEffect(() => {
     const scene = sceneRef.current;

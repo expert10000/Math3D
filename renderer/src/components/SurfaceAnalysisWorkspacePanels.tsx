@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { SurfaceCurvatureHistogram } from "./SurfaceCurvatureHistogram";
+import { paletteCssGradient, type ColorPalette } from "./colorPalette";
+import { reportCurvatureRange } from "../surfaceAnalysis/surfaceReportInteraction";
 import type { ScientificResult } from "@math3d/core";
 import type {
   CanonicalSurfaceDefinition,
@@ -383,6 +386,7 @@ export function SurfaceCurvatureDisplayControls({
   rangeMode,
   visible,
   directionsVisible,
+  projected,
   onSelectScalar,
   onSelectPalette,
   onSelectRangeMode,
@@ -391,10 +395,11 @@ export function SurfaceCurvatureDisplayControls({
 }: {
   field: SurfaceCurvatureFieldPayload;
   scalar: SurfaceCurvatureScalar;
-  palette: string;
+  palette: ColorPalette;
   rangeMode: "automatic" | "percentile" | "symmetric";
   visible: boolean;
   directionsVisible: boolean;
+  projected?: boolean;
   onSelectScalar: (scalar: SurfaceCurvatureScalar) => void;
   onSelectPalette: (palette: string) => void;
   onSelectRangeMode: (mode: "automatic" | "percentile" | "symmetric") => void;
@@ -402,6 +407,7 @@ export function SurfaceCurvatureDisplayControls({
   onToggleDirections: () => void;
 }) {
   const stats = field.statistics[scalar];
+  const range = visible ? reportCurvatureRange(field, scalar, rangeMode) : null;
   return (
     <section data-testid="surface-curvature-display-controls" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, padding: "5px 8px", borderBottom: "1px solid #dbe4f0", background: "#f8fbff", fontSize: 10 }}>
       <strong>Curvature</strong>
@@ -416,7 +422,13 @@ export function SurfaceCurvatureDisplayControls({
       </select></label>
       <button type="button" aria-pressed={visible} onClick={onToggleVisible}>{visible ? "Hide field" : "Show field"}</button>
       <button type="button" aria-pressed={directionsVisible} onClick={onToggleDirections}>{directionsVisible ? "Hide directions" : "Show directions"}</button>
-      <span style={{ color: "#64748b" }}>{stats ? `${stats.min.toPrecision(3)} … ${stats.max.toPrecision(3)} · ${stats.count.toLocaleString()} valid` : "no valid values"}</span>
+      {range && <div className="surface-analysis-color-key" data-testid="surface-analysis-color-key">
+        <span>{range.min.toPrecision(3)}</span>
+        <i style={{ backgroundImage: paletteCssGradient(palette, range.min === range.max) }} />
+        <span>{range.max.toPrecision(3)} · {field.units[scalar]}</span>
+        {projected && <span>Sampled map</span>}
+      </div>}
+      <span style={{ color: "#64748b" }}>{stats ? `${stats.count.toLocaleString()} valid` : "no valid values"}</span>
     </section>
   );
 }
@@ -446,6 +458,10 @@ export function SurfaceAnalysisInspectorPanel({
     selectedField: SurfaceCurvatureScalar;
     visible: boolean;
     compareLabel: string;
+    selectedSamples?: Uint8Array | null;
+    selectedCount?: number;
+    onSelectSamples?: (indices: readonly number[]) => void;
+    onClearSelection?: () => void;
     onSelectRegion: (classification: SurfaceCurvatureClass) => void;
     onSave: () => void;
     onCompare: () => void;
@@ -526,11 +542,15 @@ export function SurfaceAnalysisInspectorPanel({
                   return <div data-testid="surface-curvature-statistics"><strong>{curvatureActions.selectedField}:</strong> min {stats.min.toPrecision(4)} · max {stats.max.toPrecision(4)} · mean {stats.mean.toPrecision(4)} · RMS {stats.rms.toPrecision(4)} · p05/p95 {stats.p05.toPrecision(4)} / {stats.p95.toPrecision(4)} · extrema #{stats.minIndex}/#{stats.maxIndex}</div>;
                 })()}
                 {curvatureActions && curvature.statistics[curvatureActions.selectedField] && (
-                  <div aria-label={`${curvatureActions.selectedField} histogram`} style={{ height: 28, display: "flex", alignItems: "end", gap: 1 }}>
-                    {curvature.statistics[curvatureActions.selectedField]!.histogram.map((bin, index, bins) => {
-                      const peak = Math.max(1, ...bins.map((entry) => entry.count));
-                      return <span key={`${bin.min}-${index}`} title={`${bin.min.toPrecision(3)}…${bin.max.toPrecision(3)}: ${bin.count}`} style={{ flex: 1, minWidth: 2, height: `${Math.max(2, 100 * bin.count / peak)}%`, background: "#60a5fa" }} />;
-                    })}
+                  <div className="surface-analysis-histogram">
+                    <SurfaceCurvatureHistogram field={curvature} scalar={curvatureActions.selectedField} idPrefix="surface-analysis"
+                      selection={curvatureActions.selectedSamples} onSelect={curvatureActions.onSelectSamples} />
+                    <div className="surface-analysis-histogram-caption">
+                      {curvatureActions.onSelectSamples ? "Select a bin to highlight its samples in 3D." : "These samples have no verified viewer mapping."}
+                      {!!curvatureActions.selectedCount && <span role="status" data-testid="surface-analysis-bin-selection">
+                        {curvatureActions.selectedCount.toLocaleString()} selected <button type="button" onClick={curvatureActions.onClearSelection}>Clear</button>
+                      </span>}
+                    </div>
                   </div>
                 )}
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>

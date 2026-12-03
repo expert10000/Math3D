@@ -1,6 +1,36 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { openParametricSurface } from "./helpers/surfaceAppHarness";
+import { openParametricSurface, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
+
+test("Hyperboloid bins select rendered samples and curvature colors use the chosen field", async ({ page }, testInfo) => {
+  await page.goto("http://127.0.0.1:5179/");
+  await resetSurfaceAppState(page);
+  await page.getByRole("button", { name: "Surfaces", exact: true }).first().click();
+  await page.getByTestId("surface-family-implicit").first().click();
+  await page.getByRole("button", { name: "Hyperboloid", exact: true }).first().click();
+  await page.getByTestId("surfaces-left-tab-analysis").click();
+  await page.getByTestId("surface-analysis-preset-curvature-atlas").click();
+  const viewer = page.getByTestId("surface-primary-viewer");
+  const map = viewer.locator("[data-surface-curvature-projected]");
+  await expect(map).toHaveAttribute("data-surface-curvature-field", "K");
+  const histogram = page.getByTestId("surface-curvature-result").getByRole("group", { name: "K sampled distribution" });
+  const bin = histogram.getByRole("button", { disabled: false }).last();
+  const count = (await bin.getAttribute("aria-label"))?.match(/(\d+) samples/)?.[1];
+  expect(Number(count)).toBeGreaterThan(0);
+  await bin.click();
+  await expect(map).toHaveAttribute("data-surface-selected-samples", count!);
+  await expect(page.getByTestId("surface-analysis-bin-selection")).toContainText("selected");
+  await page.getByLabel("Curvature scalar field").selectOption("H");
+  await page.getByLabel("Curvature palette").selectOption("redYellow");
+  await expect(map).toHaveAttribute("data-surface-curvature-field", "H");
+  await expect(map).toHaveAttribute("data-surface-curvature-palette", "redYellow");
+  await page.getByLabel("Curvature range", { exact: true }).selectOption("automatic");
+  await expect(page.getByTestId("surface-analysis-color-key")).toContainText("Sampled map");
+  await page.screenshot({ path: testInfo.outputPath("hyperboloid-linked-curvature.png") });
+  await page.getByRole("button", { name: "Open Surface Report" }).click();
+  await expect(map).toHaveAttribute("data-surface-curvature-field", "H");
+  await expect(page.getByTestId("surface-report-viewer-bar").getByTestId("surface-report-legend")).toContainText("Mean");
+});
 
 test("Surface report links the wide viewer, fields, local values, evidence, and print", async ({ page }, testInfo) => {
   await page.goto("http://127.0.0.1:5179/");

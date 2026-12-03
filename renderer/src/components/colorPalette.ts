@@ -89,6 +89,14 @@ export function colorFromPalette(t: number, palette: ColorPalette, out = new THR
   return out.setRGB(r, g, b);
 }
 
+export function paletteCssGradient(palette: ColorPalette, constant = false) {
+  const stops = Array.from({ length: 21 }, (_, index) => {
+    const { r, g, b } = scalarToColor01(constant ? .5 : index / 20, palette);
+    return `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)}) ${index * 5}%`;
+  });
+  return `linear-gradient(90deg, ${stops.join(", ")})`;
+}
+
 export function solidColorForPalette(palette: ColorPalette): number {
   if (palette === "redYellow") return 0xffcc00;
   if (palette === "grayscale") return 0x888888;

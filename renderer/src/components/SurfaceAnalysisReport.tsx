@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { SurfaceChartPayload, SurfaceCurvatureClass, SurfaceCurveResultLayer } from "../surfaceAnalysis/contracts";
 import { surfaceReportLocalValues, surfaceReportPrincipalDirections, type SurfaceReportModel } from "../surfaceAnalysis/surfaceReport";
 import { surfaceReportDomainSummary, surfaceReportSourceFormula } from "../surfaceAnalysis/surfaceReportSource";
 import type { SurfaceCurvatureScalar } from "./SurfaceAnalysisWorkspacePanels";
 import { SurfaceIntegralSummary } from "./SurfaceIntegralSummary";
 import { getSurfaceAnalysisPreset, SURFACE_ANALYSIS_PRESETS } from "../surfaceAnalysis/presets";
-import { reportChartRegionSamples, reportHistogramSamples, type ReportRangeMode } from "../surfaceAnalysis/surfaceReportInteraction";
-import { scalarToColor01, type ColorPalette } from "./colorPalette";
+import { reportChartRegionSamples, type ReportRangeMode } from "../surfaceAnalysis/surfaceReportInteraction";
+import { SurfaceCurvatureHistogram } from "./SurfaceCurvatureHistogram";
+import { paletteCssGradient, type ColorPalette } from "./colorPalette";
 import "./surfaceAnalysisReport.css";
 
 const FIELDS: readonly { key: SurfaceCurvatureScalar; name: string }[] = [
@@ -37,15 +38,10 @@ function SurfaceReportLegend({ field, range, units, palette }: {
   field: SurfaceCurvatureScalar; range: FieldScale; units: string; palette: ColorPalette;
 }) {
   const { min, max } = range;
-  const gradient = Array.from({ length: 21 }, (_, index) => {
-    const t = min === max ? .5 : index / 20;
-    const { r, g, b } = scalarToColor01(t, palette);
-    return `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)}) ${index * 5}%`;
-  }).join(", ");
   const zero = min < 0 && max > 0 ? 100 * -min / (max - min) : null;
   return <div className="surface-report-legend" data-testid="surface-report-legend">
     <span>{FIELDS.find(({ key }) => key === field)?.name} · {units === "1" ? "dimensionless" : units}</span>
-    <div className="surface-report-legend-scale" style={{ backgroundImage: `linear-gradient(90deg, ${gradient})` }}>
+    <div className="surface-report-legend-scale" style={{ backgroundImage: paletteCssGradient(palette, min === max) }}>
       {zero !== null && <i style={{ left: `${zero}%` }} />}
     </div>
     <div className="surface-report-legend-ticks"><span>{format(min)}</span>
@@ -213,8 +209,6 @@ export function SurfaceAnalysisReportPanel(props: Props) {
   const coordinate = report.probe?.domainCoordinate;
   const unit = curvature?.units[selectedField] ?? (selectedField === "shapeIndex" ? "dimensionless"
     : `${definition.units.length}${selectedField === "K" ? "^-2" : "^-1"}`);
-  const histogram = statistics?.histogram ?? [];
-  const peak = Math.max(1, ...histogram.map((bin) => bin.count));
   const localMethod = report.sections.find((section) => section.kind === "differential-geometry")?.method ??
     report.sections.find((section) => section.kind === "surface-probe")?.method ?? "unavailable";
   const selectedMesh = report.derivedMeshes.find((record) => record.identity.meshId === props.derivedMeshActions?.selectedId)
@@ -241,11 +235,6 @@ export function SurfaceAnalysisReportPanel(props: Props) {
     setSection(next);
     root.current?.querySelector<HTMLElement>(`[data-report-section="${next}"]`)?.scrollIntoView({ block: "start" });
   }, [report.preset]);
-  const binSamples = useMemo(() => curvature && props.fieldLinked ? reportHistogramSamples(curvature, selectedField) : [],
-    [curvature, props.fieldLinked, selectedField]);
-  const selectedPerBin = useMemo(() => curvature && props.fieldLinked && props.selectedSamples
-    ? reportHistogramSamples(curvature, selectedField, props.selectedSamples).map((indices) => indices.length) : [],
-  [curvature, props.fieldLinked, props.selectedSamples, selectedField]);
   const selectionCount = props.selectedSamples?.reduce((total, flag) => total + Number(flag !== 0), 0) ?? 0;
   const palette = props.palette ?? "blueRed";
   const printRange = props.range;
@@ -346,17 +335,10 @@ export function SurfaceAnalysisReportPanel(props: Props) {
     <div className="surface-report-card" data-testid="surface-report-field-card">
       <div className="surface-report-card-title"><div><span className="surface-report-kicker">FIELD MAP</span><h3>{FIELDS.find((field) => field.key === selectedField)?.name}{selectedField === "shapeIndex" || selectedField === "curvedness" ? "" : " curvature"} <em>{fieldSymbol(selectedField)}</em></h3></div>
         <span className="surface-report-method">{report.sections.find((section) => section.kind === "curvature-field")?.method ?? "unavailable"}</span></div>
-      {statistics ? <><div className="surface-report-range"><strong>{format(statistics.min)}</strong><span>to</span><strong>{format(statistics.max)}</strong><small>{unit}</small></div>
-        <div className="surface-report-histogram" role="group" aria-label={`${selectedField} sampled distribution`}>
-          {histogram.map((bin, index) => {
-            const label = `${format(bin.min)} to ${format(bin.max)} · ${bin.count} samples${selectionCount ? ` · ${selectedPerBin[index] ?? 0} selected` : ""}`;
-            return <button key={index} type="button" aria-label={label} title={label} data-testid={`surface-report-bin-${index}`}
-              disabled={!binSamples[index]?.length || !props.onSelectSamples} onClick={() => props.onSelectSamples?.(binSamples[index])}
-              style={{ height: `${Math.max(3, 100 * bin.count / peak)}%` }}>
-              {!!selectedPerBin[index] && <span style={{ height: `${100 * selectedPerBin[index] / bin.count}%` }} />}
-            </button>;
-          })}
-        </div><div className="surface-report-statline">Sampled distribution · mean {format(statistics.mean)} · p05 {format(statistics.p05)} · p95 {format(statistics.p95)}</div></>
+      {statistics && curvature ? <><div className="surface-report-range"><strong>{format(statistics.min)}</strong><span>to</span><strong>{format(statistics.max)}</strong><small>{unit}</small></div>
+        <SurfaceCurvatureHistogram field={curvature} scalar={selectedField} idPrefix="surface-report"
+          selection={props.fieldLinked ? props.selectedSamples : null} onSelect={props.fieldLinked ? props.onSelectSamples : undefined} />
+        <div className="surface-report-statline">Sampled distribution · mean {format(statistics.mean)} · p05 {format(statistics.p05)} · p95 {format(statistics.p95)}</div></>
         : <div className="surface-report-empty">No qualified samples for this field.</div>}
       <div className="surface-report-regions" aria-label="Curvature regions">
         {curvature?.regions.filter((region) => region.classification !== "invalid").map((region) =>
