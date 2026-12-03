@@ -81,7 +81,8 @@ export const geometrySourceFromEditor = (saved: GeometryDocument, live: Geometry
   }
   return { ...saved.source, objects: live.source.objects, extensions };
 };
-export const geometryDisplayFromEditor = (saved: GeometryDocument, live: GeometryDocument) => ({ ...saved.display, objects: live.display.objects, constructions: live.display.constructions });
+export const geometryDisplayFromEditor = (saved: GeometryDocument, live: GeometryDocument) => ({ ...saved.display, objects: live.display.objects, constructions: live.display.constructions,
+  ...(live.display.study!==undefined?{study:live.display.study}:{}) });
 export const independentQuantumPrimitiveCopy = (document: GeometryDocument) => {
   const provenance: unknown = document.source.extensions["quantum.promotion/v1"];
   return record(provenance) && provenance.conversion === "geometry" &&

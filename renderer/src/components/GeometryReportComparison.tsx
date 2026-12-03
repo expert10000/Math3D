@@ -2,8 +2,8 @@ import { useMemo, useState } from "react";
 import type { GeometryReportEvidence } from "../geometry/geometryReport";
 import { compareGeometryReports } from "../geometry/reportComparison";
 
-export function GeometryReportComparison({saved,current,onFocus}:{saved:readonly GeometryReportEvidence[];current:GeometryReportEvidence;onFocus:(id:string)=>void}){
-  const [before,setBefore]=useState(0),[after,setAfter]=useState(-1);
+export function GeometryReportComparison({saved,current,onFocus,before=0,after=-1,onPairChange}:{saved:readonly GeometryReportEvidence[];current:GeometryReportEvidence;onFocus:(id:string)=>void;before?:number;after?:number;onPairChange?:(before:number,after:number)=>void}){
+  const setBefore=(value:number)=>onPairChange?.(value,after),setAfter=(value:number)=>onPairChange?.(before,value);
   const [showUnchanged,setShowUnchanged]=useState(false);
   const left=saved[before],right=after<0?current:saved[after];
   const comparison=useMemo(()=>left&&right?compareGeometryReports(left,right):null,[left,right]);
@@ -11,9 +11,9 @@ export function GeometryReportComparison({saved,current,onFocus}:{saved:readonly
   const label=(snapshot:GeometryReportEvidence,index:number)=>`${index+1}. ${snapshot.scope.selectedObjectName??"Scene"} · ${new Date(snapshot.createdAt).toLocaleString()}`;
   return <section aria-label="Saved report comparison">
     <div className="geometry-report-section-head"><h3>Revision comparison</h3></div>
-    <div className="geometry-report-comparison-select"><label>Before<select value={before} onChange={event=>setBefore(Number(event.target.value))}>
+    <div className="geometry-report-comparison-select"><label>Before<select aria-label="Before" value={before} onChange={event=>setBefore(Number(event.target.value))}>
       {saved.map((snapshot,index)=><option value={index} key={index}>{label(snapshot,index)}</option>)}</select></label>
-      <label>After<select value={after} onChange={event=>setAfter(Number(event.target.value))}><option value={-1}>Live scene</option>
+      <label>After<select aria-label="After" value={after} onChange={event=>setAfter(Number(event.target.value))}><option value={-1}>Live scene</option>
         {saved.map((snapshot,index)=><option value={index} key={index}>{label(snapshot,index)}</option>)}</select></label></div>
     <p className="geometry-report-muted">Deltas require matching source, method, parameters, basis and units. Saved values remain evidence of their recorded revision.</p>
     {comparison&&<>

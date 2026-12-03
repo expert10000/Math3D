@@ -69,6 +69,7 @@ export type GeometryDocumentMetadata = Readonly<{
 }>;
 
 export type GeometryDocumentDisplay = Readonly<{
+  study?: CanonicalJsonValue;
   objects: Readonly<Record<string, GeometryObjectPresentation>>;
   constructions: Readonly<Record<string, GeometryConstructionPresentation>>;
   overlays: readonly OverlayDefinition[];
@@ -188,7 +189,7 @@ export const normalizeGeometryDocument = (value: unknown): ValidationResult<Geom
       !(value.display.activeCameraId === null || typeof value.display.activeCameraId === "string")) {
     errors.push("geometry.display is invalid.");
   }
-  if (isRecord(value.display)) exactFields(value.display, ["objects", "constructions", "overlays", "cameras", "activeCameraId"], "geometry.display", errors);
+  if (isRecord(value.display)) exactFields(value.display, ["objects", "constructions", "overlays", "cameras", "activeCameraId", ...("study" in value.display?["study"]:[])], "geometry.display", errors);
   if (!isRecord(value.provenance) || !["native", "legacy-scene-adapter"].includes(String(value.provenance.origin)) ||
       typeof value.provenance.sourceFormat !== "string" || !Number.isSafeInteger(value.provenance.sourceVersion) ||
       !(value.provenance.sourceSceneId === null || typeof value.provenance.sourceSceneId === "string") || !Array.isArray(value.provenance.diagnostics)) {
@@ -227,6 +228,7 @@ export const createGeometryDocument = (input: {
       relationshipCreatedAt: input.metadata?.relationshipCreatedAt ?? {},
     },
     display: {
+      ...(input.display?.study!==undefined?{study:input.display.study}:{}),
       objects: input.display?.objects ?? {}, constructions: input.display?.constructions ?? {},
       overlays: input.display?.overlays ?? [], cameras: input.display?.cameras ?? [],
       activeCameraId: input.display?.activeCameraId ?? null,

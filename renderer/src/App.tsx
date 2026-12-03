@@ -167,6 +167,11 @@ import { GeometryConstructionLineageAtlas } from "./components/GeometryConstruct
 import { GeometryReportPanel, type GeometryReportSectionId } from "./components/GeometryReportPanel";
 import { DEFAULT_REPORT_OPTIONS, type ReportComputeOptions } from "./geometry/reportComputation";
 import { useReportQueue } from "./geometry/useReportQueue";
+import {DEFAULT_EVIDENCE_LAYER,EVIDENCE_QUALITY_COLORS,geometryEvidenceFingerprint,geometryEvidenceProbe,type GeometryEvidenceField,type EvidenceLayerSettings,type EvidenceQuantity} from "./geometry/evidenceLayers";
+import {renderGeometryEvidence,EVIDENCE_GRADIENT} from "./geometry/evidenceLayerRendering";
+import {useEvidenceWorker} from "./geometry/useEvidenceWorker";
+import {GeometryEvidenceLayersPanel} from "./components/GeometryEvidenceLayersPanel";
+import {DEFAULT_GEOMETRY_STUDY_SETTINGS,serializeGeometryStudy,restoreGeometryStudy,type GeometryStudySettings} from "./geometry/geometryStudy";
 import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "./components/moduleWorkspaceFeatures";
 import { buildGeometryConstructionLineageAtlas, type GeometryAtlasNode } from "./geometry/constructionLineageAtlas";
 import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson,
@@ -12983,6 +12988,11 @@ const App: React.FC = () => {
   const [geometryReportOpen, setGeometryReportOpen] = useState(false);
   const [geometryReportNotice, setGeometryReportNotice] = useState("");
   const [geometryReportOptions, setGeometryReportOptions] = useState<ReportComputeOptions>(DEFAULT_REPORT_OPTIONS);
+  const [geometryStudySettings,setGeometryStudySettings]=useState<GeometryStudySettings>(DEFAULT_GEOMETRY_STUDY_SETTINGS);
+  const [geometryEvidenceSettings,setGeometryEvidenceSettings]=useState<EvidenceLayerSettings>(DEFAULT_EVIDENCE_LAYER);
+  const [geometryEvidenceField,setGeometryEvidenceField]=useState<GeometryEvidenceField|null>(null);
+  const [geometryEvidenceProbeIndex,setGeometryEvidenceProbeIndex]=useState<number|null>(null);
+  const [geometryResolutionPreview,setGeometryResolutionPreview]=useState<{sourceId:string;revision:number;params:string;changes:Record<string,number>;affected:number}|null>(null);
   const [geometryReportExpanded, setGeometryReportExpanded] = useState(false);
   const [geometryReportWidth, setGeometryReportWidth] = useState(52);
   const [geometryReportCaptureToken, setGeometryReportCaptureToken] = useState(0);
@@ -73533,6 +73543,66 @@ case "mobius":
     setGeometryReportNotice(`Computing ${section} for ${geometrySelectedSceneObject.name}…`);
     void geometryReportQueue.start([{id:geometrySelectedSceneObject.id,label:geometrySelectedSceneObject.name}],[section]);
   };
+  const geometryEvidenceMesh=useMemo(()=>geometryEvidenceField?resolveGeometrySceneMeshById(geometryEvidenceField.sourceId)?.mesh??null:null,
+    [geometryEvidenceField,resolveGeometrySceneMeshById]);
+  const geometryEvidenceStale=useMemo(()=>!!geometryEvidenceField&&(!geometryEvidenceMesh||(geometryObjectRevisionById[geometryEvidenceField.sourceId]??0)!==geometryEvidenceField.sourceRevision
+    ||geometryEvidenceFingerprint(geometryEvidenceMesh)!==geometryEvidenceField.fingerprint),[geometryEvidenceField,geometryEvidenceMesh,geometryObjectRevisionById]);
+  const geometryEvidenceRendering=useMemo(()=>geometryEvidenceField&&geometryEvidenceField.sourceId===geometryEvidenceSettings.sourceId&&!geometryEvidenceStale&&geometryEvidenceSettings.enabled?
+    renderGeometryEvidence(geometryEvidenceField,geometryEvidenceSettings):null,[geometryEvidenceField,geometryEvidenceStale,geometryEvidenceSettings]);
+  const geometryEvidenceOverlayLines=useMemo(()=>[...(geometryProceduralViewerOverlayPolylineGroups??[]),...(geometryEvidenceRendering?.lines??[])],[geometryProceduralViewerOverlayPolylineGroups,geometryEvidenceRendering]);
+  const geometryEvidenceOverlayMeshes=useMemo(()=>[...(geometryProceduralViewerOverlayMeshGroups??[]),...(geometryEvidenceRendering?[geometryEvidenceRendering.mesh,...geometryEvidenceRendering.glyphs]:[])],[geometryProceduralViewerOverlayMeshGroups,geometryEvidenceRendering]);
+  const geometryEvidenceWorker=useEvidenceWorker(field=>{
+    const current=resolveGeometrySceneMeshById(field.sourceId);
+    if(!current||(geometryObjectRevisionById[field.sourceId]??0)!==field.sourceRevision||geometryEvidenceFingerprint(current.mesh)!==field.fingerprint){setGeometryReportNotice("Source changed during field computation. Refresh the field.");return;}
+    setGeometryEvidenceField(field);setGeometryEvidenceProbeIndex(null);
+  });
+  const activateGeometryEvidence=(id:string,quantity:EvidenceQuantity)=>{
+    const source=resolveGeometrySceneMeshById(id);if(!source){setGeometryReportNotice("Select an available source object first.");return;}
+    setGeometrySelectedObjectId(id);setGeometryEvidenceSettings(settings=>({...settings,enabled:true,sourceId:id,quantity}));setGeometryEvidenceProbeIndex(null);
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];for(let i=0;i<source.mesh.positions.length;i++){min[i%3]=Math.min(min[i%3],source.mesh.positions[i]);max[i%3]=Math.max(max[i%3],source.mesh.positions[i]);}
+    setGeometryCameraFitCommand(previous=>({token:(previous?.token??0)+1,center:{x:(min[0]+max[0])/2,y:(min[1]+max[1])/2,z:(min[2]+max[2])/2},radius:Math.hypot(max[0]-min[0],max[1]-min[1],max[2]-min[2])/2,padding:1.5}));
+    const field=geometryReportModel.results.find(result=>result.sourceId===id&&result.status==="current"&&result.field&&result.field.fingerprint===geometryEvidenceFingerprint(source.mesh))?.field;
+    if(field){setGeometryEvidenceField(field);return;}
+    setGeometryEvidenceField(null);
+    geometryEvidenceWorker.start({id:makeId(),sourceId:id,sourceName:source.object.name,sourceRevision:geometryObjectRevisionById[id]??0,
+      object:geometryObjects.find(object=>object.id===id)??null,mesh:cloneSurfaceMeshData(source.mesh,source.object.name),section:"surfaces",options:{...geometryReportOptions,basis:geometryReportOptions.basis==="mesh"?"mesh":"object"}});
+  };
+  useEffect(()=>{
+    const pick=geometryProceduralPick,field=geometryEvidenceField;
+    if(!pick||!field||geometryEvidenceStale||pick.meshKey!==field.sourceId)return;
+    let nearest=pick.vertexIndex??-1;
+    if(nearest<0){let distance=Infinity;for(let i=0;i<field.quality.length;i++){const d=(field.positions[i*3]-pick.point.x)**2+(field.positions[i*3+1]-pick.point.y)**2+(field.positions[i*3+2]-pick.point.z)**2;if(d<distance){distance=d;nearest=i;}}}
+    if(nearest>=0)setGeometryEvidenceProbeIndex(nearest);
+  },[geometryProceduralPick,geometryEvidenceField,geometryEvidenceStale]);
+  const geometryEvidencePanel=<GeometryEvidenceLayersPanel field={geometryEvidenceField} settings={geometryEvidenceSettings}
+    onChange={setGeometryEvidenceSettings} busy={geometryEvidenceWorker.busy} error={geometryEvidenceWorker.error} stale={geometryEvidenceStale}
+    probeIndex={geometryEvidenceProbeIndex} onProbeIndex={setGeometryEvidenceProbeIndex}
+    onCompute={()=>{if(geometrySelectedObjectId)activateGeometryEvidence(geometrySelectedObjectId,geometryEvidenceSettings.quantity);}}/>;
+  const resolveGeometryReportFailure=(id:string,action:"quality"|"tessellation"|"chart"|"diagnostics")=>{
+    setGeometrySelectedObjectId(id);
+    if(action==="quality"){activateGeometryEvidence(id,"quality");return;}
+    if(action==="chart"){setGeometryReportOptions(options=>({...options,basis:"preset"}));setGeometryReportNotice("Explicit preset mode selected. Choose the surface or curve preset in Analysis target & basis before computing.");return;}
+    if(action==="diagnostics"){
+      const source=resolveGeometrySceneMeshById(id);if(!source)return;
+      const snapshot=createGeometryAnalysisSnapshot({mesh:source.mesh,sourceObjectId:id,sourceObjectName:source.object.name,snapshotSequence:geometryQuickAnalysisSnapshotSeqRef.current++,createdAt:Date.now()});
+      setGeometryReportOpen(false);openGeometryAnalysisSnapshotInSurfaces(snapshot,false);return;
+    }
+    const object=geometryObjects.find(object=>object.id===id);if(!object){setGeometryReportNotice("Imported Mesh tessellation is fixed. Open Mesh diagnostics to inspect or remesh it.");return;}
+    if(geometryLockedObjectIds.has(id)){setGeometryReportNotice("This source is locked. Unlock it before changing tessellation.");return;}
+    const keys=object.type==="box"?["widthSegments","heightSegments","depthSegments"]:object.type==="sphere"?["widthSegments","heightSegments"]:object.type==="torus"?["radialSegments","tubularSegments"]:object.type==="constructed"?["segments","radialSegments"]:["radialSegments","heightSegments"];
+    const changes=Object.fromEntries(keys.map(key=>[key,Math.min(128,Math.max(key==="heightSegments"?8:4,Number(object.params[key]??1)*2))]));
+    setGeometryResolutionPreview({sourceId:id,revision:geometryObjectRevisionById[id]??0,params:JSON.stringify(object.params),changes,
+      affected:geometryReportModel.results.filter(result=>result.sourceId===id).length+(geometryReportModel.lineageGroups.find(group=>group.sourceId===id)?.descendants.length??0)});
+  };
+  const geometryResolutionPreviewPanel=geometryResolutionPreview&&<section className="geometry-report-remediation" data-testid="geometry-resolution-preview">
+    <h4>Preview finer tessellation</h4><p>Source r{geometryResolutionPreview.revision} · {geometryResolutionPreview.affected} recorded analyses or downstream nodes may need refresh. Frozen results remain unchanged.</p>
+    {Object.entries(geometryResolutionPreview.changes).map(([key,value])=><p key={key}>{key}: {String(geometryObjects.find(object=>object.id===geometryResolutionPreview.sourceId)?.params[key]??1)} → {value}</p>)}
+    <button type="button" onClick={()=>{
+      const preview=geometryResolutionPreview,object=geometryObjects.find(object=>object.id===preview.sourceId);
+      if(!object||geometryLockedObjectIds.has(object.id)||(geometryObjectRevisionById[object.id]??0)!==preview.revision||JSON.stringify(object.params)!==preview.params){setGeometryResolutionPreview(null);setGeometryReportNotice("Source changed. Preview the refinement again before applying.");return;}
+      for(const [key,value]of Object.entries(preview.changes))handleUpdateGeometryParam(object.id,key,value);
+      setGeometryResolutionPreview(null);setGeometryReportNotice("Refinement applied. Recompute curvature to inspect the new tessellation.");
+    }}>Apply finer tessellation</button><button type="button" onClick={()=>setGeometryResolutionPreview(null)}>Cancel preview</button></section>;
   const geometryReportEvidence = () => createGeometryReportEvidence(geometryReportModel);
   const downloadGeometryReport = (format: "json" | "csv") => {
     const evidence = geometryReportEvidence();
@@ -79289,6 +79359,10 @@ case "mobius":
   const sageBridgeReady =
     !!sageServiceApi && (typeof sageServiceApi.getStatus === "function" || typeof sageServiceApi.health === "function");
   const sageServiceStatusText = sageBridgeReady ? "available" : "pending";
+  const geometryPersistentStudy=useMemo(()=>serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:geometrySavedReportSnapshots,
+    options:geometryReportOptions,settings:geometryStudySettings,layer:geometryEvidenceSettings,field:geometryEvidenceField,
+    results:geometryAnalysisResultStore,revisions:geometryObjectRevisionById}),[geometrySavedReportSnapshots,geometryReportOptions,geometryStudySettings,
+    geometryEvidenceSettings,geometryEvidenceField,geometryAnalysisResultStore,geometryObjectRevisionById]);
   const geometryKernelSceneSnapshot = useMemo(() => {
     const structuralConstructions = geometryDerivedConstructions.map((entry) =>
       Object.fromEntries(Object.entries(entry).filter(([key]) =>
@@ -79305,6 +79379,7 @@ case "mobius":
         { name: entry.name ?? entry.type, visible: entry.visible, createdAt: entry.createdAt }])) },
     });
   }, [geometryObjects, geometryDatasetMeshObjects, geometryDerivedConstructions]);
+  const geometryKernelStudySnapshot={...geometryKernelSceneSnapshot,display:{...geometryKernelSceneSnapshot.display,study:geometryPersistentStudy}};
   const geometryKernelAdapterRef = useRef<GeometryDocumentAdapter | null>(null);
   const [, setGeometryKernelRevision] = useState(1);
   if (!geometryKernelAdapterRef.current) geometryKernelAdapterRef.current = new GeometryDocumentAdapter(geometryKernelSceneSnapshot);
@@ -79376,7 +79451,7 @@ case "mobius":
       if (restored.geometries.has(activeGeometry.document().identity.id) &&
           !(SAGE_LOCUS_GEOMETRY_EXTENSION in activeGeometry.document().source.extensions)) {
         activeGeometry.commitSource(geometrySourceFromEditor(activeGeometry.document(), geometryKernelSceneSnapshot));
-        activeGeometry.commitDisplay(geometryDisplayFromEditor(activeGeometry.document(), geometryKernelSceneSnapshot));
+        activeGeometry.commitDisplay(geometryDisplayFromEditor(activeGeometry.document(), geometryKernelStudySnapshot));
       }
       const entries = restored.workspace.entries.map((entry) => {
         if (entry.module === "vector3d" && vectorField3DDocument?.identity.id === entry.expected.id)
@@ -79489,7 +79564,7 @@ case "mobius":
     const geometryAdapter = geometryKernelAdapterRef.current!;
     const restoredGeometry = restoredProjectRef.current?.geometries.has(geometryAdapter.document().identity.id);
     geometryAdapter.commitSource(restoredGeometry ? geometrySourceFromEditor(geometryAdapter.document(), geometryKernelSceneSnapshot) : geometryKernelSceneSnapshot.source);
-    geometryAdapter.commitDisplay(restoredGeometry ? geometryDisplayFromEditor(geometryAdapter.document(), geometryKernelSceneSnapshot) : geometryKernelSceneSnapshot.display);
+    geometryAdapter.commitDisplay(restoredGeometry ? geometryDisplayFromEditor(geometryAdapter.document(), geometryKernelStudySnapshot) : geometryKernelStudySnapshot.display);
     const geometryReplay = geometryAdapter.exportReplay();
     add("geometry", geometryAdapter.document(), geometryReplay.checkpoint.document, MIXED_REPLAY_FORMATS.geometry, geometryReplay as unknown as CanonicalJsonValue);
     const meshAdapter = meshDocumentAdapterRef.current;
@@ -81032,6 +81107,11 @@ case "mobius":
     }
     if (geometry) {
       const document = geometry.document(), seed = restoredGeometryEditorSeed(document);
+      const study=restoreGeometryStudy(document.display.study);
+      geometryReportQueue.cancel();geometryEvidenceWorker.cancel();
+      setGeometrySavedReportSnapshots(study?.reports??[]);setGeometryReportOptions(study?.options??DEFAULT_REPORT_OPTIONS);
+      setGeometryStudySettings(study?.settings??DEFAULT_GEOMETRY_STUDY_SETTINGS);setGeometryEvidenceSettings(study?.layer??DEFAULT_EVIDENCE_LAYER);
+      setGeometryEvidenceField(study?.field??null);setGeometryEvidenceProbeIndex(null);setGeometryAnalysisResultStore(study?.results??createGeometryAnalysisResultStore());
       suppressGeometryHistoryCapture(2500);
       const roomyProjectGeometry = projectsOpen && restored?.projectTags.includes("ripple-wave-study") && window.innerWidth >= 1500;
       if (roomyProjectGeometry) geometryProjectLayoutBeforeRef.current ??= { controlsOpen: geometryViewerControlsOpen,
@@ -81042,10 +81122,10 @@ case "mobius":
         deserializeGeometryDatasetMeshObject(entry as WorkbookGeometryDatasetMeshObject)));
       setGeometryLockedObjectIds(new Set());
       setGeometryDerivedConstructions(normalizeGeometryDerivedConstructionsForRestore(seed.constructions));
-      setGeometrySelectedObjectId(seed.objects[0]?.id ?? seed.datasetMeshObjects[0]?.id ?? null);
+      setGeometrySelectedObjectId(study?.layer.sourceId&&[...seed.objects,...seed.datasetMeshObjects].some(object=>object.id===study.layer.sourceId)?study.layer.sourceId:seed.objects[0]?.id ?? seed.datasetMeshObjects[0]?.id ?? null);
       setGeometrySelectedDerivedConstructionId(seed.constructions[0]?.id ?? null);
       setGeometryMultiSelectionSet(createUnifiedSelectionSet([])); setGeometryObjectHistoryById({}); setGeometryConstructionHistory([]);
-      setGeometryObjectRevisionById(seed.datasetRevisions); setGeometryObjectParamDrafts({}); setGeometryProceduralPick(null); setGeometryProceduralHoverPick(null);
+      setGeometryObjectRevisionById({...seed.datasetRevisions,...study?.revisions}); setGeometryObjectParamDrafts({}); setGeometryProceduralPick(null); setGeometryProceduralHoverPick(null);
       setGeometryScratchSceneSeed(normalizeConstructionLabSeed(restored?.workspace.constructions.find((entry) => entry.kind === "scratch")?.source));
       setGeometryWorkbookSceneSeeds(normalizeConstructionLabSeedRecord(restored?.workspace.constructions.find((entry) => entry.kind === "workbook")?.source));
       setActiveGraph2DTargetId(null); setGeometryMode("procedural"); setGeometryProceduralPanelTab("object"); setMode("geometry");
@@ -104284,6 +104364,7 @@ case "mobius":
                             Linked viewer · measurements · curvature · topology · lineage · complete feature registry
                           </span>
                         </button>
+                        {geometryEvidencePanel}
                         <div
                           style={{
                             border: "1px solid #dbe2ea",
@@ -109260,8 +109341,8 @@ case "mobius":
                   segmentRadiusScale={geometryMode === "demo" ? geometryDemoSegmentRadiusScale : 1}
                   edgeRadiusScale={geometryMode === "demo" ? geometryDemoEdgeRadiusScale : 1}
                   meshOverrides={geometryProceduralMeshOverridesForViewer}
-                  extraOverlayPolylineGroups={geometryProceduralViewerOverlayPolylineGroups}
-                  extraOverlayMeshGroups={geometryProceduralViewerOverlayMeshGroups}
+                  extraOverlayPolylineGroups={geometryEvidenceOverlayLines}
+                  extraOverlayMeshGroups={geometryEvidenceOverlayMeshes}
                   extraOverlayPointSets={geometryProceduralSelectionPointSets}
                   persistentOverlayPointSets={geometryNotePointSets}
                   wireframe={geometryWireframe}
@@ -109281,7 +109362,7 @@ case "mobius":
                   cameraFitCommand={geometryCameraFitCommand}
                   cameraTourCommand={geometryCameraTourCommand}
                   onCameraTourEvent={handleGeometryCameraTourEvent}
-                  meshInteractionQualityMode={geometryEffectiveInteractionQualityMode}
+                  meshInteractionQualityMode={geometryEvidenceRendering ? "full" : geometryEffectiveInteractionQualityMode}
                   meshInteractionRestoreDelayMs={geometryInteractionRestoreDelayMs}
                   meshInteractionPreviewTriangleTarget={geometryEffectiveInteractionPreviewTriangleTarget}
                   meshInteractionHideWireframe={geometryEffectiveHideWireframe}
@@ -109417,6 +109498,13 @@ case "mobius":
                   }
                   inspectSelectionMeshKey={geometryMode === "procedural" ? geometrySelectedObjectId : null}
                 />
+                  {geometryEvidenceRendering&&geometryEvidenceField&&<div className="geometry-evidence-legend" data-testid="geometry-evidence-legend">
+                    <strong>{geometryEvidenceSettings.quantity==="quality"?"Analysis quality":`${geometryEvidenceSettings.quantity} curvature`}</strong><small>{geometryEvidenceField.basis} · r{geometryEvidenceField.sourceRevision}</small>
+                    {geometryEvidenceSettings.quantity!=="quality"&&<><div className="geometry-evidence-gradient" style={{background:EVIDENCE_GRADIENT}}/><span>{geometryEvidenceRendering.range.min.toPrecision(4)} → {geometryEvidenceRendering.range.max.toPrecision(4)}</span></>}
+                    {geometryEvidenceSettings.quantity==="quality"&&<div className="geometry-evidence-coverage">{Object.entries(geometryEvidenceField.coverage).map(([quality,count])=><span key={quality}><i style={{background:EVIDENCE_QUALITY_COLORS[quality as keyof typeof EVIDENCE_QUALITY_COLORS]}}/>{quality} {(count/geometryEvidenceField.quality.length*100).toFixed(1)}%</span>)}</div>}
+                    <small>Click the object to inspect its nearest display vertex.</small>
+                    {geometryEvidenceProbeIndex!==null&&<small>Vertex {geometryEvidenceProbeIndex} · {geometryEvidenceProbe(geometryEvidenceField,geometryEvidenceProbeIndex)?.quality}</small>}
+                  </div>}
                   </div>
                 {geometryMode === "procedural" && geometryAtlasOpen && (
                   <GeometryConstructionLineageAtlas
@@ -109436,6 +109524,9 @@ case "mobius":
                 )}
                 {geometryMode === "procedural" && geometryReportOpen && (
                   <GeometryReportPanel model={geometryReportModel} notice={geometryReportNotice}
+                    evidencePanel={geometryEvidencePanel} onActivateEvidence={activateGeometryEvidence}
+                    onResolveFailure={resolveGeometryReportFailure} resolutionPreview={geometryResolutionPreviewPanel}
+                    studySettings={geometryStudySettings} onStudySettingsChange={setGeometryStudySettings}
                     options={geometryReportOptions} onOptionsChange={setGeometryReportOptions}
                     queue={geometryReportQueue.items} busy={geometryReportQueue.busy} onCancelQueue={geometryReportQueue.cancel}
                     onRunQueue={(ids,sections)=>{setGeometryReportNotice("");void geometryReportQueue.start(geometryReportModel.sources.filter(source=>ids.includes(source.id)),sections);}}

@@ -2,6 +2,7 @@ import type { ModuleWorkspaceFeature } from "../components/moduleWorkspaceFeatur
 import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysisPipeline";
 import { geometryAtlasDownstream, type GeometryAtlasModel, type GeometryAtlasNode } from "./constructionLineageAtlas";
+import type {GeometryEvidenceField} from "./evidenceLayers";
 
 export type GeometryReportStatus = "current" | "stale" | "frozen" | "broken" | "running" | "unavailable";
 export type GeometryReportResult = Readonly<{
@@ -23,6 +24,7 @@ export type GeometryReportResult = Readonly<{
   updatedAt: number;
   outputs: readonly GeometryAnalysisOutput[];
   warnings: readonly string[];
+  field?: GeometryEvidenceField;
 }>;
 export type GeometryReportFeature = ModuleWorkspaceFeature & Readonly<{
   resultCount: number;
@@ -95,7 +97,7 @@ export function buildGeometryReport(input: {
     const recorded = Number(payload.request.target.sourceRevision);
     const current = sceneRevisionById.get(sourceId) ?? null;
     const status = reportStatus(entry.state, recorded, current);
-    const basis = payload.request.parameters.reportBasis === "object" ? "Selected object · exact chart in world coordinates"
+    const basis = payload.request.parameters.reportBasis === "object" ? `Selected object · ${payload.request.parameters.reportFidelity==="sampled"?"sampled source derivatives":"exact chart"} in world coordinates`
       : payload.request.parameters.reportBasis === "mesh" ? "Selected object · discrete display Mesh estimate"
       : typeof payload.request.parameters.surfaceDefinitionId === "string"
       ? `Analytic preset: ${payload.request.parameters.surfaceDefinitionId} (separate from the scene mesh)`
@@ -115,6 +117,7 @@ export function buildGeometryReport(input: {
       updatedAt: entry.updatedAt,
       outputs: status === "current" ? payload.outputs : [],
       warnings: payload.warnings,
+      ...(payload.evidenceField?{field:payload.evidenceField}:{}),
     }];
   }).sort((a, b) => b.updatedAt - a.updatedAt);
   const features = input.features.map(feature => {
@@ -174,7 +177,7 @@ export function createGeometryReportEvidence(model: GeometryReportModel, created
     features: model.features.map(({ id, title, detail, group, family, availability, resultCount, currentCount }) =>
       ({ id, title, detail, group, family: family ?? null, availability: availability ?? "supported",
         resultCount, currentCount })),
-    results: model.results.map(result => ({
+    results: model.results.map(({field:_field,...result}) => ({
       ...result,
       outputs: result.status === "current" ? result.outputs : [],
       omittedValues: result.status !== "current",

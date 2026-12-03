@@ -23,6 +23,7 @@ import {
 import { analyzeGeometryValidity, type GeometryValidityResult } from "./geometryValidity";
 import { analyzeCanonicalMeasurements, type GeometryMeasurementNotation, type GeometryMeasurementReport } from "./canonicalMeasurements";
 import type { GeometrySampledFieldProgress } from "./sampledFieldAnalysis";
+import type {GeometryEvidenceField} from "./evidenceLayers";
 import { compareAnalyticGeometryToDiscrete, type GeometryAnalyticDiscreteComparisonResult, type GeometryDiscreteComparisonTarget } from "./analyticDiscreteComparison";
 import {
   computeGeometryAnalysisBasicMetrics,
@@ -115,6 +116,7 @@ export type GeometryAnalysisRequest = {
 };
 
 export type GeometryAnalysisPayload = {
+  evidenceField?: GeometryEvidenceField;
   request: GeometryAnalysisRequest;
   sourceSnapshot: GeometryAnalysisSnapshot;
   outputs: GeometryAnalysisOutput[];

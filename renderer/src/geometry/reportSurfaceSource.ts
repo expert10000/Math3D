@@ -1,9 +1,11 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 import type { GeometryObject } from "./proceduralObjects";
+import {geometryConstructionSurface} from "./constructionAnalysisSource";
 import { getGeometryExactSurfacePreset, type GeometryAnalyticSurfaceDefinition, type ExactSurfaceVec3 } from "./exactSurfaceAnalysis";
 
 /** Exact primitive chart in world coordinates, including nonuniform scale. Caps and sharp edges are excluded. */
 export function geometryReportObjectSurface(object: GeometryObject | null, revision = 0): GeometryAnalyticSurfaceDefinition | null {
+  if(object?.type==="constructed")return geometryConstructionSurface(object);
   if (!object || !["plane", "sphere", "cylinder", "torus"].includes(object.type)) return null;
   const p = object.params;
   const number = (key: string, fallback: number) => Number(p[key] ?? fallback);

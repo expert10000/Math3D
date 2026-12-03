@@ -8,6 +8,9 @@ import { GEOMETRY_EXACT_SURFACE_PRESETS } from "../geometry/exactSurfaceAnalysis
 import { GEOMETRY_EXACT_CURVE_PRESETS } from "../geometry/exactCurveAnalysis";
 import { DEFAULT_REPORT_OPTIONS, type ReportComputeOptions } from "../geometry/reportComputation";
 import type { ReportQueueItem } from "../geometry/useReportQueue";
+import type {GeometryStudySettings} from "../geometry/geometryStudy";
+import type {EvidenceQuantity} from "../geometry/evidenceLayers";
+import {evidenceQuantityForOutput} from "../geometry/evidenceLayerRendering";
 
 type Props = {
   model: GeometryReportModel;
@@ -35,6 +38,12 @@ type Props = {
   onExpandedChange?: (value:boolean)=>void;
   width?: number;
   onWidthChange?: (width:number)=>void;
+  studySettings?:GeometryStudySettings;
+  onStudySettingsChange?:(settings:GeometryStudySettings)=>void;
+  evidencePanel?:React.ReactNode;
+  onActivateEvidence?:(sourceId:string,quantity:EvidenceQuantity)=>void;
+  onResolveFailure?:(sourceId:string,action:"quality"|"tessellation"|"chart"|"diagnostics")=>void;
+  resolutionPreview?:React.ReactNode;
 };
 export type GeometryReportSectionId = "measurements" | "curves" | "surfaces" | "topology" | "intrinsic" | "comparison";
 
@@ -63,7 +72,7 @@ const analysisSections = [
 const value = (v: unknown): string => typeof v === "number" ? Number.isFinite(v) ? v.toPrecision(6) : "undefined"
   : Array.isArray(v) ? v.map(value).join(", ") : v == null ? "—" : String(v);
 
-function ResultOutput({ output }: { output: GeometryAnalysisOutput }) {
+function ResultOutput({ output,onActivate }: { output: GeometryAnalysisOutput;onActivate?:(quantity:EvidenceQuantity)=>void }) {
   if (output.kind === "table") return <div className="geometry-report-table-wrap"><table>
     <thead><tr>{output.columns.map((column, index) => <th key={`${column}-${index}`}>{column}</th>)}</tr></thead>
     <tbody>{output.rows.slice(0, 36).map((row, index) => <tr key={index}>
@@ -74,11 +83,11 @@ function ResultOutput({ output }: { output: GeometryAnalysisOutput }) {
     <span>{output.label}</span><strong>{output.points.length} points · {output.closed ? "closed" : "open"}</strong>
   </div>;
   return <div className="geometry-report-output">
-    <span>{output.label}</span><strong>{value(output.value)} {output.unit ?? ""}</strong>
+    <span>{evidenceQuantityForOutput(output.id)&&onActivate?<button type="button" className="geometry-report-quantity-button" onClick={()=>onActivate(evidenceQuantityForOutput(output.id)!)} title="Show this quantity on the source object">{output.label} ↗</button>:output.label}</span><strong>{value(output.value)} {output.unit ?? ""}</strong>
   </div>;
 }
 
-function ResultCard({ result, onSelectResult }: { result: GeometryReportResult; onSelectResult: Props["onSelectResult"] }) {
+function ResultCard({ result, onSelectResult,onActivateEvidence }: { result: GeometryReportResult; onSelectResult: Props["onSelectResult"];onActivateEvidence?:Props["onActivateEvidence"] }) {
   return <details className="geometry-report-result" data-status={result.status}
     open={["basic-metrics", "measurement", "surface-analysis", "curve-analysis", "topology-summary"].includes(result.kind)}>
     <summary><span><strong>{groups[result.kind] ?? result.label}</strong><small>{result.sourceLabel} · r{result.sourceRevision} · {result.method}</small></span>
@@ -86,7 +95,7 @@ function ResultCard({ result, onSelectResult }: { result: GeometryReportResult; 
     <div className="geometry-report-result-body">
       <p>{result.reason}</p>
       {result.basis && <p className="geometry-report-basis">{result.basis} · analytic definition scope</p>}
-      {result.status === "current" ? result.outputs.map(output => <ResultOutput key={output.id} output={output} />)
+      {result.status === "current" ? result.outputs.map(output => <ResultOutput key={output.id} output={output} onActivate={result.field?quantity=>onActivateEvidence?.(result.sourceId,quantity):undefined}/>)
         : <p className="geometry-report-muted">Historical values withheld from report and exports.</p>}
       {result.warnings.map((warning, index) => <p className="geometry-report-warning" key={index}>{warning}</p>)}
       <button type="button" onClick={() => onSelectResult(result.id, result.sourceId)}>Locate result in viewer</button>
@@ -97,12 +106,14 @@ function ResultCard({ result, onSelectResult }: { result: GeometryReportResult; 
 export function GeometryReportPanel({ model, viewerImage, savedReports, onClose, onSelectObject, onFocusObject, onSelectResult, onOpenAtlas,
   onOpenFeature, onComputeSection, onSave, onExport, onExportSaved, onPrint, notice,
   options=DEFAULT_REPORT_OPTIONS,onOptionsChange,queue=[],busy=false,onRunQueue,onCancelQueue,expanded=false,onExpandedChange,
-  width=52,onWidthChange }: Props) {
+  width=52,onWidthChange,studySettings,onStudySettingsChange,evidencePanel,onActivateEvidence,onResolveFailure,resolutionPreview }: Props) {
   const [tab, setTab] = useState<"analysis" | "lineage" | "registry" | "saved" | "compare">("analysis");
   const [scope, setScope] = useState<"selected" | "scene">("scene");
   const [query, setQuery] = useState("");
-  const [checked,setChecked]=useState<string[]>([]);
-  const [batch,setBatch]=useState<"measurements"|"topology"|"surfaces"|"all">("all");
+  const [localChecked,setLocalChecked]=useState<string[]>([]),[localBatch,setLocalBatch]=useState<"measurements"|"topology"|"surfaces"|"all">("all");
+  const checked=studySettings?.checked??localChecked,batch=studySettings?.workload??localBatch;
+  const setChecked=(next:React.SetStateAction<string[]>)=>{const values=typeof next==="function"?next(checked):next;setLocalChecked(values);if(studySettings)onStudySettingsChange?.({...studySettings,checked:values});};
+  const setBatch=(workload:typeof batch)=>{setLocalBatch(workload);if(studySettings)onStudySettingsChange?.({...studySettings,workload});};
   const panelRef=useRef<HTMLElement>(null);
   const closeRef=useRef(onClose);closeRef.current=onClose;
   useEffect(()=>{
@@ -185,6 +196,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         <div><span>Registered features</span><strong>{model.features.length}</strong></div>
       </div>
       <div className="geometry-report-tab-content" data-active={tab === "analysis"}>
+      {evidencePanel}
       <section className="geometry-report-sources" data-testid="geometry-report-sources">
         <div className="geometry-report-section-head"><div><span>SCENE COVERAGE</span><h3>Objects in this scene</h3></div></div>
         <p className="geometry-report-muted">All objects are listed, including those without analysis. Select an object to focus its results and compute new evidence.</p>
@@ -203,7 +215,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
           <td><span className="geometry-report-status">✓ {source.currentResults} current</span><small className={source.affectedResults?"geometry-report-attention":""}>{source.affectedResults?"! ":""}{source.affectedResults} affected</small></td></tr>)}
         </tbody></table></div>
         {!model.sources.length && <div className="geometry-report-empty">No Geometry objects in this scene.</div>}
-        <div className="geometry-report-queue-controls"><label>Scene queue <select value={batch} onChange={event=>setBatch(event.target.value as typeof batch)}>
+        <div className="geometry-report-queue-controls"><label>Scene queue <select aria-label="Scene queue" value={batch} onChange={event=>setBatch(event.target.value as typeof batch)}>
           <option value="all">Metrics + topology + curvature</option><option value="measurements">Metrics</option><option value="topology">Topology</option><option value="surfaces">Curvature</option></select></label>
           <button type="button" disabled={busy||!checked.some(id=>model.sources.some(s=>s.id===id))} onClick={()=>onRunQueue?.(checked.filter(id=>model.sources.some(s=>s.id===id)),batch==="all"?["measurements","topology","surfaces"]:[batch])}>Run selected objects</button>
           <button type="button" disabled={!busy} onClick={onCancelQueue}>Cancel queue</button></div>
@@ -211,6 +223,14 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
           <progress aria-label="Scene analysis progress" max={queue.length} value={queue.filter(item=>!["queued","running"].includes(item.status)).length}/>
           <ol>{queue.map(item=><li key={item.id} data-status={item.status}><strong>{item.label}</strong> · {item.section} · {item.status}{item.error&&<small>{item.error}</small>}</li>)}</ol></details>}
       </section>
+      {(model.results.some(result=>result.status==="unavailable")||queue.some(item=>item.status==="failed"))&&<section className="geometry-report-remediation" aria-label="Resolve failed analyses">
+        <h4>Resolve failed analyses</h4>{model.sources.filter(source=>model.results.some(result=>result.sourceId===source.id&&result.status==="unavailable")).map(source=><div key={source.id}>
+          <strong>{source.label}</strong><p>{model.results.find(result=>result.sourceId===source.id&&result.status==="unavailable")?.reason}</p>
+          <button type="button" onClick={()=>onResolveFailure?.(source.id,"quality")}>Inspect invalid regions</button>
+          <button type="button" onClick={()=>onResolveFailure?.(source.id,"tessellation")}>Preview finer tessellation</button>
+          <button type="button" onClick={()=>onResolveFailure?.(source.id,"chart")}>Choose analysis basis</button>
+          <button type="button" onClick={()=>onResolveFailure?.(source.id,"diagnostics")}>Open Mesh diagnostics</button></div>)}</section>}
+      {resolutionPreview}
       <details className="geometry-report-basis" open><summary>Analysis target &amp; basis · {model.selectedObjectName??"none"}</summary>
         <div className="geometry-report-basis-controls"><label>Surface basis<select aria-label="Surface basis" value={options.basis} onChange={event=>onOptionsChange?.({...options,basis:event.target.value as ReportComputeOptions["basis"]})}>
           <option value="object">Selected object (exact chart or Mesh fallback)</option><option value="mesh">Selected display Mesh (discrete)</option><option value="preset">Explicit analytic preset</option></select></label>
@@ -238,7 +258,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
             <div className="geometry-report-analysis-heading"><div><h4>{section.title}</h4><p>{section.detail}</p></div>
               <button type="button" disabled={busy} title={`Target: ${model.selectedObjectName??"none"}; basis: ${section.id==="curves"?options.curvePreset:options.basis}`} onClick={() => onComputeSection(section.id)}>{sectionResults.some(result =>
                 result.sourceId === model.selectedObjectId) ? "Recompute" : "Compute"}</button></div>
-            {sectionResults.length ? sectionResults.map(result => <ResultCard key={result.id} result={result} onSelectResult={onSelectResult} />)
+            {sectionResults.length ? sectionResults.map(result => <ResultCard key={result.id} result={result} onSelectResult={onSelectResult} onActivateEvidence={onActivateEvidence} />)
               : <div className="geometry-report-empty">No recorded result in this scope. Compute for the selected object.</div>}
           </section>;
         })}
@@ -292,7 +312,10 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         {!savedReports.length && <div className="geometry-report-empty">No saved report snapshots. Use Save to record the current report.</div>}
       </div>
       <div className="geometry-report-tab-content" data-active={tab==="compare"}><GeometryReportComparison saved={savedReports}
-        current={createGeometryReportEvidence(model)} onFocus={onFocusObject}/></div>
+        current={createGeometryReportEvidence(model)} onFocus={onFocusObject}
+        before={studySettings?.beforeId?Math.max(0,savedReports.findIndex(report=>report.createdAt===studySettings.beforeId)):studySettings?.before}
+        after={studySettings?.afterId?savedReports.findIndex(report=>report.createdAt===studySettings.afterId):studySettings?.after}
+        onPairChange={(before,after)=>{if(studySettings)onStudySettingsChange?.({...studySettings,before,after,beforeId:savedReports[before]?.createdAt,afterId:after>=0?savedReports[after]?.createdAt:undefined});}}/></div>
       <footer>Values are shown only for current recorded results. Analytic definitions, display meshes and saved Mesh handoffs retain separate methods and revisions.</footer>
     </div>
   </section>;

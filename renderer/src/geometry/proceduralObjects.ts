@@ -255,6 +255,43 @@ const buildScratchSceneGeometry = (payload: string, thickness: number): THREE.Bu
   return merged ?? new THREE.BoxGeometry(0.2, 0.2, 0.2);
 };
 
+export const geometryConstructedCurveSource = (params: Record<string, number | boolean | string>): THREE.Curve<THREE.Vector3> | null => {
+  const kind=String(params.constructionKind??"curve-polyline");
+  const size=Math.max(.05,finiteParam(params,"size",1.4)),secondary=Math.max(.02,finiteParam(params,"secondarySize",.75));
+  const height=Math.max(.05,finiteParam(params,"height",1.8)),segments=Math.max(8,Math.round(finiteParam(params,"segments",48)));
+  const points=[new THREE.Vector3(-size,-secondary*.55,0),new THREE.Vector3(-size*.35,secondary,secondary*.35),
+    new THREE.Vector3(size*.3,-secondary,-secondary*.25),new THREE.Vector3(size,secondary*.55,secondary*.2)];
+  if(kind==="curve-bezier")return new THREE.CubicBezierCurve3(...points as [THREE.Vector3,THREE.Vector3,THREE.Vector3,THREE.Vector3]);
+  if(kind==="curve-helix")return sampledCurve(Array.from({length:segments+1},(_,i)=>{const t=i/segments,angle=t*Math.PI*2*Math.max(.25,finiteParam(params,"turns",2.5));return new THREE.Vector3(Math.cos(angle)*secondary,Math.sin(angle)*secondary,(t-.5)*height);}),true);
+  if(kind==="curve-composite")return sampledCurve([...points,new THREE.Vector3(size*1.25,0,secondary),new THREE.Vector3(size*1.6,secondary*.2,0)],false);
+  if(["curve-polyline","curve-interpolation","curve-bspline","curve-nurbs","surface-sweep","solid-sweep"].includes(kind))return sampledCurve(points,kind!=="curve-polyline");
+  return null;
+};
+
+/** The same procedural patch evaluator used to build the display mesh. */
+export const geometryConstructedSurfaceSource = (params:Record<string,number|boolean|string>):((u:number,v:number)=>THREE.Vector3)|null=>{
+  const kind=String(params.constructionKind??"");
+  if(!["surface-revolve","surface-loft","surface-ruled","surface-extrude","surface-coons","surface-bezier","surface-bspline","surface-nurbs","surface-sweep","derived-offset"].includes(kind))return null;
+  const size=Math.max(.05,finiteParam(params,"size",1.4)),secondary=Math.max(.02,finiteParam(params,"secondarySize",.75)),height=Math.max(.05,finiteParam(params,"height",1.8));
+  if(kind==="surface-sweep"){
+    const path=geometryConstructedCurveSource(params)!;const count=Math.max(8,Math.round(finiteParam(params,"segments",48))),frames=path.computeFrenetFrames(count,false);
+    return(u,v)=>{const k=Math.max(0,Math.min(count,u*count)),i=Math.min(count-1,Math.floor(k)),t=k-i;
+      const normal=frames.normals[i].clone().lerp(frames.normals[i+1],t).normalize(),binormal=frames.binormals[i].clone().lerp(frames.binormals[i+1],t).normalize();
+      return path.getPointAt(Math.max(0,Math.min(1,u))).addScaledVector(normal,-Math.cos(v*Math.PI*2)*secondary*.18).addScaledVector(binormal,Math.sin(v*Math.PI*2)*secondary*.18);};
+  }
+  return(u,v)=>{
+    const x=(u-.5)*size*2,y=(v-.5)*secondary*2;
+    if(kind==="surface-revolve"){const angle=u*Math.PI*2,r=size*(.45+.18*Math.sin(Math.PI*v));return new THREE.Vector3(Math.cos(angle)*r,Math.sin(angle)*r,(v-.5)*height);}
+    if(kind==="surface-loft"){const angle=u*Math.PI*2,r=size*(.35+.18*v);return new THREE.Vector3(Math.cos(angle)*r,Math.sin(angle)*r*(.7+.2*v),(v-.5)*height);}
+    if(kind==="surface-ruled")return new THREE.Vector3(x,y,(1-v)*Math.sin(u*Math.PI*2)*secondary*.35+v*Math.cos(u*Math.PI*2)*secondary*.35);
+    if(kind==="surface-extrude")return new THREE.Vector3(x,y,Math.sin(u*Math.PI*2)*secondary*.35);
+    if(kind==="surface-coons")return new THREE.Vector3(x+(v-.5)*secondary*.35,y,Math.sin(Math.PI*u)*Math.sin(Math.PI*v)*secondary);
+    if(kind==="derived-offset")return new THREE.Vector3(x,y,Math.sin(Math.PI*u)*Math.cos(Math.PI*v)*secondary*.4+finiteParam(params,"offset",.2));
+    const amplitude=kind==="surface-nurbs"?.75:kind==="surface-bspline"?.55:.9;
+    return new THREE.Vector3(x,y,Math.sin(Math.PI*u)*Math.cos(Math.PI*v)*secondary*amplitude);
+  };
+};
+
 const buildConstructedGeometry = (params: Record<string, number | boolean | string>): THREE.BufferGeometry => {
   const kind = String(params.constructionKind ?? "curve-polyline");
   const size = Math.max(0.05, finiteParam(params, "size", 1.4));
@@ -275,6 +312,8 @@ const buildConstructedGeometry = (params: Record<string, number | boolean | stri
   if (kind === "scratch-scene") {
     return buildScratchSceneGeometry(String(params.sourcePayload ?? "{}"), thickness);
   }
+  const sharedCurve=geometryConstructedCurveSource(params);
+  if(kind.startsWith("curve-")&&sharedCurve)return buildCurveTube(sharedCurve,segments,thickness,radialSegments);
 
   if (kind === "curve-bezier") {
     return buildCurveTube(
@@ -372,6 +411,8 @@ const buildConstructedGeometry = (params: Record<string, number | boolean | stri
     return buildCurveTube(sampledCurve(points, true), segments, thickness, radialSegments);
   }
 
+  const sharedSurface=geometryConstructedSurfaceSource(params);
+  if(sharedSurface)return buildSampledSurfaceGeometry(sharedSurface,segments,Math.max(8,Math.round(segments/2)),kind==="surface-revolve"||kind==="surface-loft");
   return buildSampledSurfaceGeometry((u, v) => {
     const x = (u - 0.5) * size * 2;
     const y = (v - 0.5) * secondary * 2;

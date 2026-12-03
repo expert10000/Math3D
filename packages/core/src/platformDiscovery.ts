@@ -603,7 +603,7 @@ export const MATH3D_PLATFORM_DISCOVERY = createPlatformDiscovery([
     status: "registered", module: "geometry", contextType: "GeometrySceneObject",
     effect: "save-mesh-relation", workspaceFeatureId: "geometry.mesh-handoff", references: {},
   } satisfies CommandDescriptor,
-  ...["report-queue", "object-curvature", "report-comparison"].map(id => ({
+  ...["report-queue", "object-curvature", "report-comparison", "evidence-layers", "evidence-quality", "construction-analysis", "evidence-resolution", "geometry-studies"].map(id => ({
     kind: "commands" as const, id: `geometry.${id}`, version: "1.0.0", title: id.replaceAll("-", " "),
     description: "Geometry Report scene analysis and revision evidence workflow.", status: "registered" as const,
     module: "geometry" as const, contextType: "GeometryReport", effect: "compute-or-inspect-report-evidence",

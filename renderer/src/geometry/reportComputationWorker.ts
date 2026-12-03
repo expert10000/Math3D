@@ -1,5 +1,6 @@
 import { computeGeometryReportJob, type ReportComputeInput } from "./reportComputation";
+import {computeGeometryEvidenceField} from "./evidenceLayers";
 self.onmessage=(event:MessageEvent<ReportComputeInput>)=>{
-  try { self.postMessage({id:event.data.id,result:computeGeometryReportJob(event.data)}); }
+  try { self.postMessage(event.data.evidenceOnly?{id:event.data.id,field:computeGeometryEvidenceField({...event.data,basis:event.data.options.basis==="mesh"?"mesh":"object"})}:{id:event.data.id,result:computeGeometryReportJob(event.data)}); }
   catch(error) { self.postMessage({id:event.data.id,error:error instanceof Error?error.message:String(error)}); }
 };

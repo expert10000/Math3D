@@ -65,6 +65,11 @@ const geometryCoreFeatures: readonly ModuleWorkspaceFeature[] = [
   geometryFeature("report-export", "Geometry report publication", "Save a versioned local report snapshot; export JSON or CSV, or print with a viewer capture.", "Export", "Output"),
   geometryFeature("report-queue", "Scene analysis queue", "Compute metrics, topology and curvature across selected scene objects with progress and cancellation.", "Analyze", "Report workflows"),
   geometryFeature("object-curvature", "Object-aware curvature", "Evaluate exact primitive charts with world transforms, or explicitly use discrete display Mesh curvature.", "Analyze", "Report workflows"),
+  geometryFeature("evidence-layers", "Geometry Evidence Layers", "Inspect K, H, k1 and k2 heatmaps and principal directions on the current source object.", "Analyze", "Report workflows"),
+  geometryFeature("evidence-quality", "Analysis quality map", "Inspect valid, uncertain, boundary, sharp-edge and unsupported display vertices with coverage and local probe reasons.", "Analyze", "Report workflows"),
+  geometryFeature("construction-analysis", "Construction-aware analysis", "Analyze the actual curve and patch evaluators used by constructed scene objects, with explicit sampled derivative fidelity.", "Analyze", "Report workflows"),
+  geometryFeature("evidence-resolution", "Guided analysis resolution", "Inspect invalid regions or preview source tessellation changes and their impact before applying them.", "Analyze", "Report workflows"),
+  geometryFeature("geometry-studies", "Project Geometry studies", "Preserve report snapshots, analysis results, queue settings, comparison pairs and viewer layers in the Geometry Project document.", "Study", "Report workflows"),
   geometryFeature("report-comparison", "Saved Geometry report comparison", "Compare saved reports and the live scene with qualified numeric deltas and changed dependencies.", "Analyze", "Report workflows"),
   geometryFeature("export", "Geometry scene export", "Export supported scene meshes as GLB.", "Export", "Output"),
 ];
@@ -265,7 +270,7 @@ export type GeometryWorkspaceDestination = Readonly<{
 
 /** Routes discovery entries to existing workspaces. Context-dependent tools still check the live selection. */
 export const geometryWorkspaceDestinationForFeature = (featureId: string): GeometryWorkspaceDestination => {
-  if (["geometry.report", "geometry.report-export", "geometry.report-queue", "geometry.object-curvature", "geometry.report-comparison"].includes(featureId))
+  if (["geometry.report", "geometry.report-export", "geometry.report-queue", "geometry.object-curvature", "geometry.report-comparison", "geometry.evidence-layers", "geometry.evidence-quality", "geometry.construction-analysis", "geometry.evidence-resolution", "geometry.geometry-studies"].includes(featureId))
     return { mode: "procedural", panel: "analysis", report: true };
   if (featureId === "geometry.scratch") return { mode: "scratch" };
   if (featureId === "geometry.workbook") return { mode: "workbook" };
