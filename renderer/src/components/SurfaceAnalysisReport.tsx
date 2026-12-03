@@ -4,6 +4,7 @@ import { surfaceReportLocalValues, surfaceReportPrincipalDirections, type Surfac
 import { surfaceReportDomainSummary, surfaceReportSourceFormula } from "../surfaceAnalysis/surfaceReportSource";
 import type { SurfaceCurvatureScalar } from "./SurfaceAnalysisWorkspacePanels";
 import { SurfaceIntegralSummary } from "./SurfaceIntegralSummary";
+import { SurfaceConvergencePanel, type SurfaceConvergenceControls } from "./SurfaceConvergencePanel";
 import { getSurfaceAnalysisPreset, SURFACE_ANALYSIS_PRESETS } from "../surfaceAnalysis/presets";
 import { reportChartRegionSamples, type ReportRangeMode } from "../surfaceAnalysis/surfaceReportInteraction";
 import { SurfaceCurvatureHistogram } from "./SurfaceCurvatureHistogram";
@@ -24,11 +25,12 @@ const sectionName: Record<string, string> = {
   "surface-probe": "Local probe", "surface-curves": "Surface curves",
   "surface-features": "Features", "chart-diagnostics": "Chart diagnostics",
   "surface-integrals": "Surface integrals",
+  "surface-convergence": "Surface convergence",
   "derived-surface-mesh": "Derived Mesh",
 };
 const reportSections = [
   ["overview", "Overview"], ["probe", "Probe"], ["layers", "Layers"],
-  ["chart", "Chart"], ["integrals", "Integrals"], ["evidence", "Evidence"],
+  ["chart", "Chart"], ["integrals", "Integrals"], ["convergence", "Convergence"], ["evidence", "Evidence"],
 ] as const;
 type ReportSection = typeof reportSections[number][0];
 type FieldScale = { min: number; max: number };
@@ -192,6 +194,7 @@ type Props = {
   onComputeCurvature: () => void;
   onComputeChart: () => void;
   onComputeIntegrals?: () => void;
+  convergenceControls?: SurfaceConvergenceControls;
   onCollectCurves?: () => void;
   onCollectFeatures: () => void;
   onSave: () => void;
@@ -249,7 +252,7 @@ export function SurfaceAnalysisReportPanel(props: Props) {
           <button type="button" onClick={() => props.onExport("csv")}>CSV</button>
           <button type="button" className="surface-report-primary" onClick={props.onPrint}>Print</button>
         </div></div>
-      <nav className="surface-report-section-nav" aria-label="Report sections">{reportSections.map(([id, label]) =>
+      <nav className="surface-report-section-nav" aria-label="Report sections">{reportSections.filter(([id]) => id !== "convergence" || props.convergenceControls).map(([id, label]) =>
         <button key={id} type="button" aria-current={section === id ? "location" : undefined} onClick={() => goToSection(id)}>{label}</button>)}</nav>
       {props.onApplyPreset && <div className="surface-report-preset-bar">
         <label>Layer preset <select aria-label="Report layer preset" value={report.preset?.id ?? ""} onChange={(event) => {
@@ -422,6 +425,9 @@ export function SurfaceAnalysisReportPanel(props: Props) {
       <SurfaceIntegralSummary result={report.integrals} lengthUnit={definition.units.length} onCompute={() => props.onComputeIntegrals?.()}
         status={report.sections.find((section) => section.kind === "surface-integrals")?.status} />
     </div>
+    {props.convergenceControls && <div data-report-section="convergence" className={`surface-report-card surface-report-convergence-card${report.convergence ? "" : " surface-report-no-print"}`}>
+      <SurfaceConvergencePanel controls={props.convergenceControls} lengthUnit={definition.units.length} />
+    </div>}
 
     <div className="surface-report-card" data-testid="surface-report-derived-mesh"><div className="surface-report-card-title"><div><span className="surface-report-kicker">DERIVED REPRESENTATION</span><h3>Surface → Mesh</h3></div>
       <span className="surface-report-method">{selectedMesh?.identity.state ?? "unavailable"}</span></div>

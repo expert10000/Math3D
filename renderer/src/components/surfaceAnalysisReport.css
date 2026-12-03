@@ -192,6 +192,20 @@
 .surface-analysis-histogram-caption,.surface-analysis-color-key{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#425c6e;font-size:10px}
 .surface-analysis-color-key i{display:block;width:70px;height:7px;border-radius:4px}
 .surface-analysis-histogram-caption span{color:#8f4012;font-weight:700}
+.surface-convergence{margin-top:12px;padding-top:10px;border-top:1px solid #c8dce2;color:#234859;font-size:11px}
+.surface-convergence h3{margin:0 0 7px!important;font-size:14px}
+.surface-convergence p{margin:6px 0;color:#415f70;line-height:1.45}
+.surface-convergence-actions{display:flex;flex-wrap:wrap;gap:6px}
+.surface-convergence-actions button{background:#e2f1f0;color:#075e69;border:1px solid #a6cecf;border-radius:6px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer}
+.surface-convergence-actions button:disabled{opacity:.5;cursor:default}
+.surface-convergence-table{overflow-x:auto;border:1px solid #c8dce2;border-radius:7px}
+.surface-convergence-table table{min-width:290px;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.surface-convergence-table :is(th,td){text-align:right;padding:5px;border-bottom:1px solid #e1ecef;font-size:10px}
+.surface-convergence-table th:first-child{text-align:left}
+.surface-convergence-table thead,.surface-convergence-table tbody tr:nth-child(even){background:#eff6f7}
+.surface-convergence-table small{display:block;color:#567181}
+.surface-report-convergence-card .surface-convergence{margin:0;padding:0;border:0}
+@media print{.surface-convergence-actions,.surface-report-no-print{display:none!important}.surface-convergence-table{break-inside:avoid}}
 .surface-report-chart-map .surface-report-brushable{touch-action:none;cursor:crosshair;user-select:none}
 .surface-report-chart-bounds{margin:6px 0 9px}
 .surface-report-chart-bounds form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}

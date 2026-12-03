@@ -5,9 +5,10 @@ import { presentSurfaceAnalysisResult } from "./surfaceResultPresentation";
 import { qualifySurfaceLayerResult } from "./surfaceLayerQualification";
 import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
 import { surfaceReportSourceFormula } from "./surfaceReportSource";
+import type { SurfaceConvergencePayload } from "./contracts";
 import { getSurfaceAnalysisPreset, type SurfaceAnalysisPresetLayer } from "./presets";
 
-export type SurfaceReportSectionKind = "curvature-field" | "differential-geometry" | "surface-probe" | "surface-curves" | "surface-features" | "chart-diagnostics" | "surface-integrals" | "derived-surface-mesh";
+export type SurfaceReportSectionKind = "curvature-field" | "differential-geometry" | "surface-probe" | "surface-curves" | "surface-features" | "chart-diagnostics" | "surface-integrals" | "surface-convergence" | "derived-surface-mesh";
 export type SurfaceReportSection = Readonly<{
   kind: SurfaceReportSectionKind;
   status: "current" | "historical" | "unavailable";
@@ -27,6 +28,7 @@ export type SurfaceReportModel = Readonly<{
   probe: SurfaceLocalProbePayload | null;
   chart: SurfaceChartPayload | null;
   integrals: SurfaceIntegralPayload | null;
+  convergence: SurfaceConvergencePayload | null;
   curveLayers: readonly SurfaceCurveResultLayer[];
   featureLayers: readonly SurfaceFeatureResultLayer[];
   derivedMeshes: readonly DerivedSurfaceMeshRecord[];
@@ -37,7 +39,7 @@ export type SurfaceReportModel = Readonly<{
 }>;
 
 const KINDS: readonly SurfaceReportSectionKind[] = [
-  "curvature-field", "differential-geometry", "surface-probe", "surface-curves", "surface-features", "chart-diagnostics", "surface-integrals", "derived-surface-mesh",
+  "curvature-field", "differential-geometry", "surface-probe", "surface-curves", "surface-features", "chart-diagnostics", "surface-integrals", "surface-convergence", "derived-surface-mesh",
 ];
 
 const matchingResult = (store: SurfaceAnalysisResultStore, definition: CanonicalSurfaceDefinition, kind: SurfaceResultKind): SurfaceAnalysisResult<SurfaceAnalysisPayload> | null => {
@@ -70,6 +72,7 @@ export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store
   const probe = data("surface-probe");
   const chart = data("chart-diagnostics");
   const integrals = data("surface-integrals");
+  const convergence = data("surface-convergence");
   const curves = data("surface-curves");
   const features = data("surface-features");
   const field = curvature?.kind === "curvature" ? curvature : null;
@@ -79,6 +82,7 @@ export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store
     probe: probe?.kind === "local-probe" ? probe : null,
     chart: chart?.kind === "chart" ? chart : null,
     integrals: integrals?.kind === "integrals" ? integrals : null,
+    convergence: convergence?.kind === "convergence" ? convergence : null,
     curveLayers: curves?.kind === "curve-layers" ? curves.layers : [],
     featureLayers: features?.kind === "feature-layers" ? features.layers : [],
     derivedMeshes: derivedMeshes.filter((record) => record.identity.source.surfaceId === definition.identity.surfaceId),
@@ -183,6 +187,8 @@ export function createSurfaceReportEvidence(report: SurfaceReportModel) {
     local, chart: chart ? { sampleCount: chart.sampleCount, statistics: chart.statistics } : null,
     integrals: report.integrals ? { area: report.integrals.area, gaussian: report.integrals.gaussian,
       mean: report.integrals.mean, selected: report.integrals.selected, gaussBonnet: report.integrals.gaussBonnet } : null,
+    convergence: report.convergence ? { scope: report.convergence.scope, method: report.convergence.method,
+      rows: report.convergence.rows, reference: report.convergence.reference } : null,
     layers: [...report.curveLayers, ...report.featureLayers].map((layer) => ({ id: layer.layerId, kind: layer.layerKind,
       state: layer.state, method: layer.method, statistics: layer.statistics, warnings: layer.warnings })),
   };
@@ -190,6 +196,7 @@ export function createSurfaceReportEvidence(report: SurfaceReportModel) {
   const sourceCurrent = report.sourceStatus === "current";
   const data = sourceCurrent ? {
     curvature: report.curvature, differential: report.differential, probe: report.probe, chart: report.chart, integrals: report.integrals,
+    convergence: report.convergence,
     curveLayers: report.curveLayers, featureLayers: report.featureLayers,
     derivedMeshes: report.derivedMeshes.filter((record) => record.identity.source.surfaceRevision === definition.identity.surfaceRevision &&
       record.identity.state !== "stale"),

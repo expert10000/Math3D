@@ -11,12 +11,12 @@ type Input = Readonly<{
 }>;
 
 const exactFamilies = new Set(["plane", "sphere", "cylinder", "saddle", "hyperbolicParaboloid"]);
-const presetMarkerMatches = (definition: CanonicalSurfaceDefinition, family: string) =>
+export const presetMarkerMatches = (definition: CanonicalSurfaceDefinition, family: string) =>
   definition.representation === "parametric" && definition.source.familyId === family &&
   definition.source.expressions?.x === `preset:${family}:x` &&
   definition.source.expressions?.y === `preset:${family}:y` &&
   definition.source.expressions?.z === `preset:${family}:z`;
-const representedNumericPreset = (definition: CanonicalSurfaceDefinition): ((u: number, v: number) => SurfaceDifferentialVec3) | null => {
+export const representedNumericPreset = (definition: CanonicalSurfaceDefinition): ((u: number, v: number) => SurfaceDifferentialVec3) | null => {
   if (presetMarkerMatches(definition, "torus")) return (u, v) => {
     const radius = 1.4 + .5 * Math.cos(v);
     return [radius * Math.cos(u), radius * Math.sin(u), .5 * Math.sin(v)];

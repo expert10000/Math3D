@@ -30,6 +30,7 @@ export type SurfaceResultKind =
   | "surface-features"
   | "chart-diagnostics"
   | "surface-integrals"
+  | "surface-convergence"
   | "derived-surface-mesh"
   | "surface-comparison"
   | "surface-report"
@@ -403,6 +404,26 @@ export type SurfaceIntegralPayload = {
   qualification: string;
 };
 
+export type SurfaceConvergenceQuantity = "area" | "gaussian" | "mean" | "meshArea";
+export type SurfaceConvergenceRow = {
+  resolution: number;
+  measured: Record<SurfaceConvergenceQuantity, number | null>;
+  change: Record<SurfaceConvergenceQuantity, number | null>;
+  coverage: { requested: number; chart: number | null; curvature: number | null; mesh: number | null };
+  meshTriangles: number;
+  chartMeshDifference: number | null;
+};
+export type SurfaceConvergencePayload = {
+  kind: "convergence";
+  scope: "whole" | "selection";
+  domain: CanonicalSurfaceDefinition["domain"];
+  footprint: { parameterCoordinates: Float64Array; selected: Uint8Array } | null;
+  method: "chart-midpoint" | "implicit-isosurface";
+  rows: SurfaceConvergenceRow[];
+  reference: { area: number; gaussian: number; label: string } | null;
+  notes: string[];
+};
+
 export type SurfaceReportPayload = {
   kind: "report";
   schema: "math3d.surface-report/v1";
@@ -433,6 +454,7 @@ export type SurfaceAnalysisPayload = {
     | SurfaceDifferentialFieldPayload
     | SurfaceCurvatureFieldPayload
     | SurfaceIntegralPayload
+    | SurfaceConvergencePayload
     | SurfaceReportPayload
     | { kind: "summary"; values: Readonly<Record<string, number | string | boolean | null>> };
 };

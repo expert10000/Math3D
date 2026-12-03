@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { openParametricSurface, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
 
 test("Hyperboloid bins select rendered samples and curvature colors use the chosen field", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
   await page.goto("http://127.0.0.1:5179/");
   await resetSurfaceAppState(page);
   await page.getByRole("button", { name: "Surfaces", exact: true }).first().click();
@@ -30,6 +31,13 @@ test("Hyperboloid bins select rendered samples and curvature colors use the chos
   await page.getByRole("button", { name: "Open Surface Report" }).click();
   await expect(map).toHaveAttribute("data-surface-curvature-field", "H");
   await expect(page.getByTestId("surface-report-viewer-bar").getByTestId("surface-report-legend")).toContainText("Mean");
+  const convergence = page.getByTestId("surface-analysis-report").getByTestId("surface-convergence");
+  await expect(convergence.getByRole("button", { name: "Compare selected region" })).toBeDisabled();
+  await convergence.getByRole("button", { name: "Compare resolutions" }).click();
+  await expect(convergence.getByRole("columnheader", { name: "64", exact: true })).toBeVisible();
+  await expect(convergence.getByTestId("surface-convergence-meshArea")).toContainText("Δ");
+  await expect(convergence.getByTestId("surface-convergence-gaussian")).not.toContainText("Δ");
+  await convergence.screenshot({ path: testInfo.outputPath("hyperboloid-convergence.png") });
 });
 
 test("Surface report links the wide viewer, fields, local values, evidence, and print", async ({ page }, testInfo) => {
@@ -122,6 +130,7 @@ test("Surface report links the wide viewer, fields, local values, evidence, and 
 });
 
 test("Surface integrals publish once in Analysis and appear in Report export", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
   await page.goto("http://127.0.0.1:5179/");
   await openParametricSurface(page);
   await page.getByTestId("surfaces-left-tab-analysis").click();
@@ -129,9 +138,14 @@ test("Surface integrals publish once in Analysis and appear in Report export", a
   await page.getByTestId("surface-integrals-compute").getByTestId("surface-integrals-compute-button").click();
   await expect(page.getByTestId("surface-integrals-compute")).toContainText("chart strips covered");
   await expect(page.getByTestId("surface-integrals-compute")).toContainText("Gauss–Bonnet check · unavailable");
+  const analysisConvergence = page.getByTestId("surface-integrals-compute").getByTestId("surface-convergence");
+  await analysisConvergence.getByRole("button", { name: "Compare resolutions" }).click();
+  await expect(analysisConvergence.getByRole("columnheader", { name: "64", exact: true })).toBeVisible();
   await page.getByTestId("surface-integrals-compute").screenshot({ path: testInfo.outputPath("surface-integrals-analysis.png") });
   await page.getByTestId("surface-analysis-open-report").click();
   await expect(page.getByTestId("surface-report-integrals")).toContainText("chart strips covered");
+  const convergence = page.getByTestId("surface-analysis-report").getByTestId("surface-convergence");
+  await expect(convergence.getByTestId("surface-convergence-scope")).toContainText("Whole recorded domain");
   const histogram = page.getByRole("group", { name: "K sampled distribution" });
   await histogram.getByRole("button", { disabled: false }).last().click();
   await expect(page.getByTestId("surface-report-integral-selection-ready")).toContainText(/\d+ samples selected/);
@@ -147,6 +161,12 @@ test("Surface integrals publish once in Analysis and appear in Report export", a
   await page.getByTestId("surface-report-integrals").getByTestId("surface-integrals-compute-button").click();
   await expect(page.getByTestId("surface-report-integral-selection-ready")).toBeVisible();
   await expect(page.getByTestId("surface-report-integrals").getByTestId("surface-integral-selection")).toBeVisible();
+  await convergence.getByRole("button", { name: "Compare selected region" }).click();
+  await expect(convergence.getByTestId("surface-convergence-scope")).toContainText("Selected region snapshot");
+  const convergenceLink = page.getByRole("navigation", { name: "Report sections" }).getByRole("button", { name: "Convergence" });
+  await convergenceLink.click();
+  await expect(convergenceLink).toHaveAttribute("aria-current", "location");
+  await convergence.screenshot({ path: testInfo.outputPath("torus-region-convergence.png") });
   await page.getByTestId("surface-report-integrals").screenshot({ path: testInfo.outputPath("surface-integrals-report.png") });
   const downloadPromise = page.waitForEvent("download");
   await page.getByTestId("surface-analysis-report").getByRole("button", { name: "JSON", exact: true }).click();
@@ -156,5 +176,13 @@ test("Surface integrals publish once in Analysis and appear in Report export", a
   expect(exported.data.integrals.areaWeights.length).toBeGreaterThan(0);
   expect(exported.data.integrals.selected.sampleCount).toBeGreaterThan(0);
   expect(exported.data.integrals.gaussBonnet.status).toBe("unavailable");
+  expect(exported.data.convergence.scope).toBe("selection");
+  expect(exported.data.convergence.rows.map((row: { resolution: number }) => row.resolution)).toEqual([16, 32, 64]);
+  expect(exported.data.convergence.rows[2].measured.meshArea).toBeGreaterThan(0);
+  expect(exported.data.convergence.rows[2].chartMeshDifference).not.toBeNull();
+  const csvPromise = page.waitForEvent("download");
+  await page.getByTestId("surface-analysis-report").getByRole("button", { name: "CSV", exact: true }).click();
+  const csv = await csvPromise;
+  expect(await readFile(await csv.path(), "utf8")).toContain("data.convergence.rows[2].measured.meshArea");
   await expect(page.getByTestId("error-banner")).toHaveCount(0);
 });

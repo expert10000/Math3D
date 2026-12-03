@@ -26,6 +26,7 @@ import { ResultPublicationActions } from "../results/ResultPublicationActions";
 import { surfaceCurvatureOperationDescriptor } from "../surfaceAnalysis/surfaceCurvatureOperation";
 import type { SurfaceIntegralPayload } from "../surfaceAnalysis/contracts";
 import { SurfaceIntegralSummary } from "./SurfaceIntegralSummary";
+import { SurfaceConvergencePanel, type SurfaceConvergenceControls } from "./SurfaceConvergencePanel";
 
 export type SurfaceComputationId =
   | "differential-geometry"
@@ -91,6 +92,7 @@ export function SurfaceAnalysisComputationPanel({
   integralResult,
   integralStatus,
   onComputeIntegrals,
+  convergenceControls,
   activePresetId,
   presetStatus,
   onApplyPreset,
@@ -148,6 +150,7 @@ export function SurfaceAnalysisComputationPanel({
   integralResult?: SurfaceIntegralPayload | null;
   integralStatus?: string;
   onComputeIntegrals?: () => void;
+  convergenceControls?: SurfaceConvergenceControls;
   activePresetId?: string | null;
   presetStatus?: string;
   onApplyPreset?: (id: string) => void | Promise<void>;
@@ -278,6 +281,7 @@ export function SurfaceAnalysisComputationPanel({
       {selected === "surface-integrals" && <section data-testid="surface-integrals-compute" style={{ border: "1px solid #9bcdd1", borderRadius: 8, background: "#f0fafa", padding: 8 }}>
         <strong style={{ fontSize: 11 }}>Surface integrals</strong>
         <SurfaceIntegralSummary result={integralResult ?? null} status={integralStatus} lengthUnit={definition.units.length} onCompute={() => onComputeIntegrals?.()} />
+        {convergenceControls && <SurfaceConvergencePanel controls={convergenceControls} lengthUnit={definition.units.length} />}
       </section>}
       <div role="group" aria-label="Surface analysis computations" style={{ display: "grid", gap: 4 }}>
         {SURFACE_COMPUTATION_CHOICES.map((choice) => {
