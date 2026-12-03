@@ -81629,8 +81629,10 @@ case "mobius":
     surfaceConvergenceJob.current = job;
     setSurfaceConvergenceProgress(0);
     setSurfaceConvergenceError(null);
+    let usingRendererFallback = false;
+    const isCurrent = () => surfaceConvergenceJob.current === job && activeSurfaceCurvatureIdentityRef.current === definition.identity.key;
     const receive = (message: SurfaceConvergenceWorkerMessage) => {
-      if (surfaceConvergenceJob.current !== job || activeSurfaceCurvatureIdentityRef.current !== definition.identity.key) return;
+      if (!isCurrent()) return;
       if (message.type === "progress") { setSurfaceConvergenceProgress(message.complete); return; }
       cancelSurfaceConvergence();
       if (message.type === "error") { setSurfaceConvergenceError(message.message); return; }
@@ -81644,23 +81646,33 @@ case "mobius":
         surfaceRevision: definition.identity.surfaceRevision, representation: definition.representation,
         method, units: definition.units, orientation: definition.orientation, warnings: [...definition.warnings], data: result };
       setSurfaceAnalysisResultStore((store) => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
-        request, payload, computeTimeMs: performance.now() - started, backend: "Surface resolution study" }));
+        request, payload, computeTimeMs: performance.now() - started,
+        backend: usingRendererFallback ? "Surface resolution study (renderer fallback)" : "Surface resolution study" }));
     };
+    const runInRenderer = () => {
+      if (!isCurrent() || usingRendererFallback) return;
+      usingRendererFallback = true;
+      job.worker?.terminate();
+      job.worker = null;
+      setSurfaceConvergenceProgress(0);
+      window.setTimeout(() => {
+        if (!isCurrent()) return;
+        try { receive({ type: "result", result: computeSurfaceConvergence(input) }); }
+        catch (error) { receive({ type: "error", message: error instanceof Error ? error.message : String(error) }); }
+      }, 0);
+    };
+    if (typeof Worker === "undefined") { runInRenderer(); return; }
     try {
-      if (typeof Worker === "undefined") {
-        window.setTimeout(() => {
-          if (surfaceConvergenceJob.current !== job) return;
-          try { receive({ type: "result", result: computeSurfaceConvergence(input) }); }
-          catch (error) { receive({ type: "error", message: error instanceof Error ? error.message : String(error) }); }
-        }, 0);
-        return;
-      }
-      job.worker = new Worker(new URL("./workers/surfaceConvergenceWorker.ts", import.meta.url), { type: "module" });
-      job.worker.onmessage = (event: MessageEvent<SurfaceConvergenceWorkerMessage>) => receive(event.data);
-      job.worker.onerror = (event) => receive({ type: "error", message: event.message || "The Surface study worker failed." });
-      job.worker.postMessage(input);
-    } catch (error) {
-      receive({ type: "error", message: error instanceof Error ? error.message : String(error) });
+      const worker = new Worker(new URL("./workers/surfaceConvergenceWorker.ts", import.meta.url), { type: "module" });
+      job.worker = worker;
+      worker.onmessage = (event: MessageEvent<SurfaceConvergenceWorkerMessage>) => {
+        if (job.worker === worker) receive(event.data);
+      };
+      worker.onerror = (event) => { event.preventDefault(); runInRenderer(); };
+      worker.onmessageerror = runInRenderer;
+      worker.postMessage(input);
+    } catch {
+      runInRenderer();
     }
   };
   const surfaceConvergenceControls: SurfaceConvergenceControls = {

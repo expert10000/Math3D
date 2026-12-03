@@ -1,13 +1,38 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { openParametricSurface, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
+import { openParametricSurface, resetSurfaceAppState, selectSurfaceFamily } from "./helpers/surfaceAppHarness";
+
+test("Roman surface keeps its Mesh comparison when the convergence worker fails to load", async ({ page }) => {
+  const workerAsset = /\/surfaceConvergenceWorker(?:-[^/]+)?\.(?:js|ts)(?:\?|$)/;
+  await page.route(workerAsset, (route) => route.abort("failed"));
+  await page.goto("http://127.0.0.1:5179/");
+  await resetSurfaceAppState(page);
+  await selectSurfaceFamily(page, "implicit");
+  await page.getByRole("button", { name: "Roman (Steiner) surface", exact: true }).first().click();
+  await page.getByTestId("surfaces-left-tab-analysis").click();
+  await page.getByRole("button", { name: "Open Surface Report" }).click();
+  const report = page.getByTestId("surface-analysis-report");
+  await report.getByRole("button", { name: "Convergence", exact: true }).click();
+  const convergence = report.getByTestId("surface-convergence");
+  const failedRequest = page.waitForEvent("requestfailed", (request) => workerAsset.test(request.url()));
+  await convergence.getByRole("button", { name: "Compare resolutions" }).click();
+  await failedRequest;
+  await expect(convergence.getByRole("columnheader", { name: "64", exact: true })).toBeVisible();
+  await expect(convergence.getByTestId("surface-convergence-meshArea")).toContainText("Δ");
+  await expect(convergence.getByRole("alert")).toHaveCount(0);
+
+  const download = page.waitForEvent("download");
+  await report.getByRole("button", { name: "JSON", exact: true }).click();
+  const exported = JSON.parse(await readFile(await (await download).path(), "utf8"));
+  expect(exported.data.convergence.rows[2].measured.meshArea).toBeGreaterThan(0);
+  expect(exported.data.convergence.rows[2].measured.gaussian).toBeNull();
+});
 
 test("Hyperboloid bins select rendered samples and curvature colors use the chosen field", async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   await page.goto("http://127.0.0.1:5179/");
   await resetSurfaceAppState(page);
-  await page.getByRole("button", { name: "Surfaces", exact: true }).first().click();
-  await page.getByTestId("surface-family-implicit").first().click();
+  await selectSurfaceFamily(page, "implicit");
   await page.getByRole("button", { name: "Hyperboloid", exact: true }).first().click();
   await page.getByTestId("surfaces-left-tab-analysis").click();
   await page.getByTestId("surface-analysis-preset-curvature-atlas").click();

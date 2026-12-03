@@ -174,10 +174,15 @@ async function resolveSurfaceInput(page: Page, timeoutMs = 20_000): Promise<Loca
   throw new Error("Implicit surface input not visible.");
 }
 
+export async function selectSurfaceFamily(page: Page, family: "implicit" | "parametric"): Promise<void> {
+  const submenu = page.getByTestId("surface-type-submenu");
+  if (!(await submenu.isVisible())) await page.getByTestId("workspace-nav-surfaces").click();
+  await submenu.getByTestId(`surface-family-${family}`).click();
+}
+
 export async function openSurfaceGenerator(page: Page): Promise<void> {
   await resetSurfaceAppState(page);
-  await clickFirstVisibleButton(page, "Surfaces");
-  await clickFirstVisibleByTestId(page, "surface-family-implicit");
+  await selectSurfaceFamily(page, "implicit");
   await clickFirstVisibleButtonByNamePattern(page, /^Edit custom f\(x,y,z\)$/i);
   const showTabs = page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
   if ((await showTabs.count()) > 0 && (await showTabs.isVisible())) await showTabs.click();
@@ -188,8 +193,7 @@ export async function openSurfaceGenerator(page: Page): Promise<void> {
 
 export async function openParametricSurface(page: Page): Promise<void> {
   await resetSurfaceAppState(page);
-  await clickFirstVisibleButton(page, "Surfaces");
-  await clickFirstVisibleByTestId(page, "surface-family-parametric");
+  await selectSurfaceFamily(page, "parametric");
   await clickFirstVisibleButton(page, "Torus");
   const showTabs = page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
   if ((await showTabs.count()) > 0 && (await showTabs.isVisible())) await showTabs.click();
