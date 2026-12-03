@@ -48,12 +48,12 @@ describe("Surface report evidence", () => {
     expect(report.sections.find((section) => section.kind === "differential-geometry")?.method).toBe("analytic");
     expect(surfaceReportLocalValues(report).Su).toBeTruthy();
     expect(createSurfaceReportEvidence(report).publication.summary?.curvature?.statistics.K?.count).toBe(2);
-    const html = renderToStaticMarkup(<><SurfaceReportViewerBar report={report} selectedField="K" onSelectField={() => {}} onClose={() => {}} />
+    const html = renderToStaticMarkup(<><SurfaceReportViewerBar report={report} selectedField="K" range={{ min: 0, max: 1 }} onClose={() => {}} />
       <SurfaceAnalysisReportPanel report={report} selectedField="K" selectedSampleIndex={0} viewerImage={null} chartLinked={false}
         onSelectField={() => {}} onSelectRegion={() => {}} onSelectChartRegion={() => {}} onToggleLayer={() => {}}
         onProbe={() => {}} onComputeCurvature={() => {}} onComputeChart={() => {}} onCollectFeatures={() => {}}
         onSave={() => {}} onExport={() => {}} onPrint={() => {}} /></>);
-    expect(html).toContain('data-testid="surface-report-map-K"');
+    expect(html).toContain('data-testid="surface-report-legend"');
     expect(html).toContain('data-testid="surface-report-curvature-overview"');
     expect(html).toContain('data-testid="surface-report-overview-k2"');
     expect(html).toContain('data-testid="surface-report-source-properties"');

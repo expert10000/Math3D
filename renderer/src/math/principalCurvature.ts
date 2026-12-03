@@ -88,9 +88,10 @@ export function computePrincipalCurvatureAtUV(opts: {
   if (nLen2 < 1e-12 || Math.abs(denom) < 1e-12) return null;
   n.multiplyScalar(1 / Math.sqrt(nLen2));
 
-  const e = ruu.dot(n);
-  const f = ruv.dot(n);
-  const g = rvv.dot(n);
+  // Match the Surface differential contract: II = -⟨Sᵢⱼ, n⟩.
+  const e = -ruu.dot(n);
+  const f = -ruv.dot(n);
+  const g = -rvv.dot(n);
 
   const H = (e * G - 2 * f * F + g * E) / (2 * denom);
   const K = (e * g - f * f) / denom;

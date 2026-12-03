@@ -1,8 +1,12 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { SurfaceChartPayload, SurfaceCurvatureClass, SurfaceCurveResultLayer } from "../surfaceAnalysis/contracts";
 import { surfaceReportLocalValues, surfaceReportPrincipalDirections, type SurfaceReportModel } from "../surfaceAnalysis/surfaceReport";
 import { surfaceReportDomainSummary, surfaceReportSourceFormula } from "../surfaceAnalysis/surfaceReportSource";
 import type { SurfaceCurvatureScalar } from "./SurfaceAnalysisWorkspacePanels";
 import { SurfaceIntegralSummary } from "./SurfaceIntegralSummary";
+import { getSurfaceAnalysisPreset, SURFACE_ANALYSIS_PRESETS } from "../surfaceAnalysis/presets";
+import { reportChartRegionSamples, reportHistogramSamples, type ReportRangeMode } from "../surfaceAnalysis/surfaceReportInteraction";
+import { scalarToColor01, type ColorPalette } from "./colorPalette";
 import "./surfaceAnalysisReport.css";
 
 const FIELDS: readonly { key: SurfaceCurvatureScalar; name: string }[] = [
@@ -21,29 +25,106 @@ const sectionName: Record<string, string> = {
   "surface-integrals": "Surface integrals",
   "derived-surface-mesh": "Derived Mesh",
 };
+const reportSections = [
+  ["overview", "Overview"], ["probe", "Probe"], ["layers", "Layers"],
+  ["chart", "Chart"], ["integrals", "Integrals"], ["evidence", "Evidence"],
+] as const;
+type ReportSection = typeof reportSections[number][0];
+type FieldScale = { min: number; max: number };
+type ChartPoint = readonly [number, number];
+
+function SurfaceReportLegend({ field, range, units, palette }: {
+  field: SurfaceCurvatureScalar; range: FieldScale; units: string; palette: ColorPalette;
+}) {
+  const { min, max } = range;
+  const gradient = Array.from({ length: 21 }, (_, index) => {
+    const t = min === max ? .5 : index / 20;
+    const { r, g, b } = scalarToColor01(t, palette);
+    return `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)}) ${index * 5}%`;
+  }).join(", ");
+  const zero = min < 0 && max > 0 ? 100 * -min / (max - min) : null;
+  return <div className="surface-report-legend" data-testid="surface-report-legend">
+    <span>{FIELDS.find(({ key }) => key === field)?.name} · {units === "1" ? "dimensionless" : units}</span>
+    <div className="surface-report-legend-scale" style={{ backgroundImage: `linear-gradient(90deg, ${gradient})` }}>
+      {zero !== null && <i style={{ left: `${zero}%` }} />}
+    </div>
+    <div className="surface-report-legend-ticks"><span>{format(min)}</span>
+      {zero !== null && <span className="surface-report-zero" style={{ left: `${zero}%` }}>0</span>}
+      <span>{min === max ? "" : format(max)}</span></div>
+  </div>;
+}
 
 const chartPoint = (chart: SurfaceChartPayload, u: number, v: number): readonly [number, number] => [
   12 + 216 * (u - chart.domain.u.min) / Math.max(1e-12, chart.domain.u.max - chart.domain.u.min),
   118 - 106 * (v - chart.domain.v.min) / Math.max(1e-12, chart.domain.v.max - chart.domain.v.min),
 ];
 
-function SurfaceReportChartMap({ chart, selectedSampleIndex }: { chart: SurfaceChartPayload; selectedSampleIndex: number | null }) {
+function SurfaceReportChartMap({ chart, selectedSampleIndex, selection, onSelect }: {
+  chart: SurfaceChartPayload; selectedSampleIndex: number | null; selection?: Uint8Array | null;
+  onSelect?: (indices: readonly number[]) => void;
+}) {
+  const [brush, setBrush] = useState<{ start: ChartPoint; end: ChartPoint } | null>(null);
+  const brushStart = useRef<ChartPoint | null>(null);
+  const svgCoordinates = (event: PointerEvent<SVGSVGElement>): ChartPoint | null => {
+    const transform = event.currentTarget.getScreenCTM();
+    if (!transform) return null;
+    const pt = new DOMPoint(event.clientX, event.clientY).matrixTransform(transform.inverse());
+    return [Math.max(12, Math.min(228, pt.x)), Math.max(12, Math.min(118, pt.y))];
+  };
+  const clearBrush = () => { brushStart.current = null; setBrush(null); };
+  const applyBrush = (start: ChartPoint, end: ChartPoint) => {
+    const toU = (x: number) => chart.domain.u.min + (x - 12) / 216 * (chart.domain.u.max - chart.domain.u.min);
+    const toV = (y: number) => chart.domain.v.min + (118 - y) / 106 * (chart.domain.v.max - chart.domain.v.min);
+    const click = Math.hypot(start[0] - end[0], start[1] - end[1]) < 3;
+    const padding = click ? 4 : 0;
+    onSelect?.(reportChartRegionSamples(chart, {
+      uMin: toU(Math.min(start[0], end[0]) - padding), uMax: toU(Math.max(start[0], end[0]) + padding),
+      vMin: toV(Math.max(start[1], end[1]) + padding), vMax: toV(Math.min(start[1], end[1]) - padding),
+    }));
+  };
   const stride = Math.max(1, Math.ceil(chart.sampleCount / 240));
-  const samples = Array.from({ length: Math.ceil(chart.sampleCount / stride) }, (_, index) => index * stride)
+  const highlighted = selection ? Array.from(selection.keys()).filter((index) => selection[index]) : [];
+  const highlightStride = Math.max(1, Math.ceil(highlighted.length / 360));
+  const samples = [...new Set([...Array.from({ length: Math.ceil(chart.sampleCount / stride) }, (_, index) => index * stride),
+    ...highlighted.filter((_, index) => index % highlightStride === 0)])]
     .filter((index) => index < chart.sampleCount && Number.isFinite(chart.parameterCoordinates[index * 2]) && Number.isFinite(chart.parameterCoordinates[index * 2 + 1]));
   const overlays = chart.overlays.filter((overlay) => overlay.visible).flatMap((overlay) =>
     overlay.parameterPolylines.slice(0, 24).map((line, index) => ({ key: `${overlay.kind}-${index}`, kind: overlay.kind,
       points: line.map(([u, v]) => chartPoint(chart, u, v).join(",")).join(" ") })));
   const selected = selectedSampleIndex != null && selectedSampleIndex < chart.sampleCount && selectedSampleIndex >= 0
     ? chartPoint(chart, chart.parameterCoordinates[selectedSampleIndex * 2], chart.parameterCoordinates[selectedSampleIndex * 2 + 1]) : null;
-  return <div className="surface-report-chart-map"><svg viewBox="0 0 240 130" role="img" aria-label="Parameter chart sample map">
+  return <div className="surface-report-chart-map">
+    <svg viewBox="0 0 240 130" role="img" aria-label="Parameter chart sample map"
+      className={onSelect ? "surface-report-brushable" : undefined}
+      onPointerDown={(event) => {
+        if (!onSelect || event.button !== 0) return;
+        const point = svgCoordinates(event);
+        if (!point) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        brushStart.current = point;
+        setBrush({ start: point, end: point });
+      }}
+      onPointerMove={(event) => {
+        const point = brushStart.current && svgCoordinates(event);
+        if (point && brushStart.current) setBrush({ start: brushStart.current, end: point });
+      }}
+      onPointerUp={(event) => {
+        const start = brushStart.current;
+        const end = start && svgCoordinates(event);
+        if (start && end) applyBrush(start, end);
+        clearBrush();
+      }} onPointerCancel={clearBrush} onLostPointerCapture={clearBrush}>
     <rect x="12" y="12" width="216" height="106" rx="5" fill="#f4f9fa" stroke="#bfd2d9" />
     {samples.map((index) => { const [x, y] = chartPoint(chart, chart.parameterCoordinates[index * 2], chart.parameterCoordinates[index * 2 + 1]);
-      return <circle key={index} cx={x} cy={y} r={chart.degeneracyMask[index] ? 2 : 1.15}
-        fill={chart.degeneracyMask[index] ? "#d86745" : chart.orientationFlipMask[index] ? "#b67a23" : chart.validityMask[index] ? "#25899a" : "#a7b6bd"} opacity=".8" />; })}
+      return <circle key={index} cx={x} cy={y} r={selection?.[index] ? 2.2 : chart.degeneracyMask[index] ? 2 : 1.15}
+        fill={selection?.[index] ? "#cf6a16" : chart.degeneracyMask[index] ? "#d86745" : chart.orientationFlipMask[index] ? "#b67a23" : chart.validityMask[index] ? "#25899a" : "#a7b6bd"}
+        opacity={selection && !selection[index] ? .32 : .9} />; })}
     {overlays.map((overlay) => <polyline key={overlay.key} points={overlay.points} fill="none"
       stroke={overlay.kind === "seam" ? "#825bbb" : overlay.kind === "degenerate" ? "#c65346" : "#256f9a"} strokeWidth="1.6" />)}
     {selected && <circle cx={selected[0]} cy={selected[1]} r="4" fill="#f4a54b" stroke="#fff" strokeWidth="1.5" />}
+    {brush && <rect x={Math.min(brush.start[0], brush.end[0])} y={Math.min(brush.start[1], brush.end[1])}
+      width={Math.abs(brush.start[0] - brush.end[0])} height={Math.abs(brush.start[1] - brush.end[1])}
+      fill="#f4a54b" fillOpacity=".25" stroke="#9e4b10" strokeDasharray="3 2" />}
   </svg><div className="surface-report-chart-axis"><span>u {format(chart.domain.u.min)} → {format(chart.domain.u.max)}</span><span>v {format(chart.domain.v.min)} → {format(chart.domain.v.max)}</span></div></div>;
 }
 
@@ -62,20 +143,18 @@ function SurfaceReportRoute({ layer }: { layer: SurfaceCurveResultLayer }) {
   </svg>;
 }
 
-export function SurfaceReportViewerBar({ report, selectedField, onSelectField, onClose }: {
+export function SurfaceReportViewerBar({ report, selectedField, range, palette = "blueRed", onClose }: {
   report: SurfaceReportModel;
   selectedField: SurfaceCurvatureScalar;
-  onSelectField: (field: SurfaceCurvatureScalar) => void;
+  range?: FieldScale | null;
+  palette?: ColorPalette;
   onClose: () => void;
 }) {
   return <div className="surface-report-viewer-bar" data-testid="surface-report-viewer-bar">
     <div className="surface-report-viewer-heading"><span className="surface-report-kicker">SURFACE ANALYSIS / REPORT</span>
       <strong>{report.definition.identity.label}</strong><span>Revision {report.definition.identity.surfaceRevision} · {report.definition.representation}</span></div>
-    <div className="surface-report-field-switch" role="group" aria-label="Report field map">
-      {FIELDS.map(({ key, name }) => <button key={key} type="button" data-testid={`surface-report-map-${key}`}
-        aria-pressed={selectedField === key} disabled={!report.curvature} onClick={() => onSelectField(key)}
-        title={`${name} field`}>{fieldSymbol(key)}<small>{name}</small></button>)}
-    </div>
+    {range && report.curvature && <SurfaceReportLegend field={selectedField} range={range}
+      units={report.curvature.units[selectedField]} palette={palette} />}
     <button className="surface-report-close" type="button" onClick={onClose}>Close report</button>
   </div>;
 }
@@ -86,6 +165,20 @@ type Props = {
   selectedSampleIndex: number | null;
   viewerImage: string | null;
   chartLinked: boolean;
+  fieldLinked?: boolean;
+  selectedSamples?: Uint8Array | null;
+  onSelectSamples?: (indices: readonly number[]) => void;
+  onClearSelection?: () => void;
+  range?: FieldScale | null;
+  rangeMode?: ReportRangeMode;
+  palette?: ColorPalette;
+  onSelectRangeMode?: (mode: ReportRangeMode) => void;
+  onSelectPalette?: (palette: ColorPalette) => void;
+  onApplyPreset?: (id: string) => void | Promise<void>;
+  presetStatus?: string;
+  mobileViewer?: () => void;
+  curvatureBusy?: boolean;
+  curvatureAvailable?: boolean;
   onSelectField: (field: SurfaceCurvatureScalar) => void;
   onSelectRegion: (classification: SurfaceCurvatureClass) => void;
   onSelectChartRegion: (region: "degenerate" | "nearDegenerate" | "orientationFlip") => void;
@@ -132,27 +225,100 @@ export function SurfaceAnalysisReportPanel(props: Props) {
   const sourceFormula = surfaceReportSourceFormula(definition);
   const curvatureSection = report.sections.find((section) => section.kind === "curvature-field");
   const formulaProperty = (name: string, value: string) => <div><span>{name}</span><strong>{value}</strong></div>;
-  return <section className="surface-report" data-testid="surface-analysis-report" aria-label="Surface Analysis Report">
-    <div className="surface-report-screen-head"><div><span className="surface-report-kicker">EVIDENCE WORKSPACE</span>
-      <h2>Surface report</h2><p>{definition.identity.label} · revision {definition.identity.surfaceRevision}</p></div>
-      <div className="surface-report-actions"><button type="button" disabled={report.sourceStatus !== "current"} onClick={props.onSave}>Save</button>
-        <button type="button" onClick={() => props.onExport("json")}>JSON</button>
-        <button type="button" onClick={() => props.onExport("csv")}>CSV</button>
-        <button type="button" className="surface-report-primary" onClick={props.onPrint}>Print</button></div></div>
+  const root = useRef<HTMLElement>(null);
+  const [section, setSection] = useState<ReportSection>("overview");
+  const goToSection = (next: ReportSection) => {
+    setSection(next);
+    root.current?.querySelector<HTMLElement>(`[data-report-section="${next}"]`)?.scrollIntoView({ block: "start" });
+  };
+  const previousPreset = useRef(report.preset?.id);
+  useEffect(() => {
+    if (previousPreset.current === report.preset?.id) return;
+    previousPreset.current = report.preset?.id;
+    const preset = report.preset && getSurfaceAnalysisPreset(report.preset.id);
+    if (!preset) return;
+    const next = preset.probe ? "probe" : preset.curves || preset.features ? "layers" : preset.chart ? "chart" : "overview";
+    setSection(next);
+    root.current?.querySelector<HTMLElement>(`[data-report-section="${next}"]`)?.scrollIntoView({ block: "start" });
+  }, [report.preset]);
+  const binSamples = useMemo(() => curvature && props.fieldLinked ? reportHistogramSamples(curvature, selectedField) : [],
+    [curvature, props.fieldLinked, selectedField]);
+  const selectedPerBin = useMemo(() => curvature && props.fieldLinked && props.selectedSamples
+    ? reportHistogramSamples(curvature, selectedField, props.selectedSamples).map((indices) => indices.length) : [],
+  [curvature, props.fieldLinked, props.selectedSamples, selectedField]);
+  const selectionCount = props.selectedSamples?.reduce((total, flag) => total + Number(flag !== 0), 0) ?? 0;
+  const palette = props.palette ?? "blueRed";
+  const printRange = props.range;
+  return <section ref={root} className="surface-report" data-testid="surface-analysis-report" aria-label="Surface Analysis Report">
+    <header className="surface-report-sticky">
+      <div className="surface-report-screen-head"><div>
+        <h2>Surface report</h2><p>{definition.identity.label} · revision {definition.identity.surfaceRevision}</p></div>
+        <div className="surface-report-actions">
+          {props.mobileViewer && <button type="button" onClick={props.mobileViewer}>Viewer</button>}
+          <button type="button" disabled={report.sourceStatus !== "current"} onClick={props.onSave}>Save</button>
+          <button type="button" onClick={() => props.onExport("json")}>JSON</button>
+          <button type="button" onClick={() => props.onExport("csv")}>CSV</button>
+          <button type="button" className="surface-report-primary" onClick={props.onPrint}>Print</button>
+        </div></div>
+      <nav className="surface-report-section-nav" aria-label="Report sections">{reportSections.map(([id, label]) =>
+        <button key={id} type="button" aria-current={section === id ? "location" : undefined} onClick={() => goToSection(id)}>{label}</button>)}</nav>
+      {props.onApplyPreset && <div className="surface-report-preset-bar">
+        <label>Layer preset <select aria-label="Report layer preset" value={report.preset?.id ?? ""} onChange={(event) => {
+          if (event.target.value) void props.onApplyPreset?.(event.target.value);
+        }}><option value="" disabled>Choose preset</option>{SURFACE_ANALYSIS_PRESETS.map((preset) =>
+          <option value={preset.id} key={preset.id}>{preset.label}</option>)}</select></label>
+        {report.preset && <button type="button" className="surface-report-preset-results" onClick={() => goToSection("evidence")}>
+          {report.preset.outputs.filter(({ available }) => available).length}/{report.preset.outputs.length} outputs available
+        </button>}
+        {selectionCount > 0 && <span className="surface-report-selection-status" role="status">{selectionCount.toLocaleString()} selected
+          <button type="button" onClick={() => goToSection("integrals")}>Integrals</button>
+          <button type="button" onClick={props.onClearSelection}>Clear</button></span>}
+      </div>}
+      {props.presetStatus && <p className="surface-report-preset-status" role="status">{props.presetStatus}</p>}
+    </header>
     <div className="surface-report-print-head"><span>SURFACE ANALYSIS REPORT</span><h1>{definition.identity.label}</h1>
-      <p>Source {definition.identity.surfaceId} · revision {definition.identity.surfaceRevision} · {definition.representation}</p>
-      {props.viewerImage ? <img src={props.viewerImage} alt="Captured Surface viewer" /> : <p>Viewer image unavailable in this session.</p>}</div>
-
-    <div className="surface-report-metrics">
-      <div><span>Valid samples</span><strong>{curvature ? `${report.validCount.toLocaleString()} / ${curvature.sampleCount.toLocaleString()}` : "Unavailable"}</strong></div>
-      <div><span>Uncertain</span><strong>{curvature ? report.uncertainCount.toLocaleString() : "—"}</strong></div>
-      <div><span>Directions</span><strong>{curvature ? report.directionCount.toLocaleString() : "—"}</strong></div>
+      <p>{definition.representation} · revision {definition.identity.surfaceRevision} · {surfaceReportDomainSummary(definition)}</p>
+      <figure>{props.viewerImage ? <img src={props.viewerImage} alt="Captured Surface viewer" /> : <p>Viewer image unavailable in this session.</p>}
+        {printRange && <figcaption><SurfaceReportLegend field={selectedField} range={printRange} units={unit} palette={palette} /></figcaption>}
+      </figure>
+      <h2>Source formula</h2>
+      <p>{sourceFormula.qualification}{sourceFormula.lines.length === 0 ? ` · ${sourceFormula.note}` : ""}</p>
+      <dl>{sourceFormula.lines.map((line) => <div key={line.label}><dt>{line.label}</dt><dd>{line.expression}</dd></div>)}</dl>
+      <h2>Curvature summary</h2>
+      <table><thead><tr>{["Quantity", "Sample mean", "Sample range", "Units", "Samples"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{FIELDS.map(({ key, name }) => {
+          const stats = curvature?.statistics[key];
+          return <tr key={key}><th scope="row">{fieldSymbol(key)} · {name}</th><td>{format(stats?.mean)}</td>
+            <td>{stats ? `${format(stats.min)} to ${format(stats.max)}` : "—"}</td><td>{curvature?.units[key] ?? "—"}</td>
+            <td>{stats?.count ?? "—"}</td></tr>;
+        })}</tbody></table>
+      <p>{curvatureSection?.status ?? "Unavailable"} · {curvatureSection?.method ?? "No current calculation"}{report.preset ? ` · Preset: ${report.preset.label}` : ""}</p>
     </div>
 
-    <div className="surface-report-card" data-testid="surface-report-curvature-overview">
-      <div className="surface-report-card-title"><div><span className="surface-report-kicker">CURVATURE PROPERTIES</span><h3>All curvature fields</h3></div>
+    <div className="surface-report-card surface-report-overview-print-hidden" data-report-section="overview" data-testid="surface-report-source-properties">
+      <div className="surface-report-card-title"><h3>Formula & properties</h3>
+        <span className="surface-report-method">{sourceFormula.qualification}</span></div>
+      {sourceFormula.lines.length ? <div className="surface-report-source-formulas">{sourceFormula.lines.map((line) =>
+        <div key={line.label}><span>{line.label}</span><code>{line.expression}</code></div>)}</div>
+        : <div className="surface-report-empty">{sourceFormula.note}</div>}
+      <p className="surface-report-domain">{surfaceReportDomainSummary(definition)}</p>
+      <details className="surface-report-source-details"><summary>Units, orientation & sampling</summary>
+        {sourceFormula.lines.length > 0 && <p className="surface-report-footnote">{sourceFormula.note}</p>}
+        <div className="surface-report-source-properties">
+          {formulaProperty("Family", definition.source.familyId)}
+          {formulaProperty("Representation", definition.representation)}
+          {formulaProperty("Units", `${definition.units.length} · angles ${definition.units.angle}`)}
+          {formulaProperty("Orientation", `${definition.orientation.description} (${definition.orientation.sign > 0 ? "+" : "−"})`)}
+          {formulaProperty("Sampling", Object.entries(definition.sampling).map(([name, value]) => `${name} ${value}`).join(" · ") || "source mesh")}
+        </div>
+        <div className="surface-report-formula-key"><span>E = ⟨Sᵤ,Sᵤ⟩</span><span>F = ⟨Sᵤ,Sᵥ⟩</span><span>G = ⟨Sᵥ,Sᵥ⟩</span><span>dA = √(EG − F²) du dv</span></div>
+      </details>
+    </div>
+
+    <div className="surface-report-card surface-report-overview-print-hidden" data-testid="surface-report-curvature-overview">
+      <div className="surface-report-card-title"><h3>All curvature fields</h3>
         <span className="surface-report-method">{curvatureSection?.status ?? "unavailable"} · {curvatureSection?.method ?? "not computed"}</span></div>
-      <p className="surface-report-footnote">Sample mean and range across valid field samples. Choose a property to link its map to the viewer.</p>
+      <p className="surface-report-footnote">{curvature ? `${report.validCount.toLocaleString()} valid · ${report.uncertainCount.toLocaleString()} uncertain · ${report.directionCount.toLocaleString()} with directions` : "Sample mean and range"} </p>
       <div className="surface-report-curvature-grid">{FIELDS.map(({ key, name }) => {
         const stats = curvature?.statistics[key]; const fieldUnit = curvature?.units[key] ?? "";
         return <button key={key} type="button" data-testid={`surface-report-overview-${key}`} disabled={!stats}
@@ -161,49 +327,46 @@ export function SurfaceAnalysisReportPanel(props: Props) {
           <small>{stats ? `${format(stats.min)} to ${format(stats.max)} · ${fieldUnit} · ${stats.count} samples` : curvatureSection?.status === "historical" ? "Historical values withheld" : "Not computed or unavailable"}</small>
         </button>;
       })}</div>
-      {!curvature && <div className="surface-report-empty">{curvatureSection?.status === "historical" ? "The curvature field is historical for this source." : "No current curvature field is available."} <button type="button" onClick={props.onComputeCurvature}>Compute curvature</button></div>}
-      <div className="surface-report-formula-key"><span>K = k₁k₂</span><span>H = (k₁ + k₂) / 2</span><span>C = √((k₁² + k₂²) / 2)</span><span>S = (2/π) atan((k₁ + k₂) / (k₁ − k₂)) where defined</span></div>
-      <p className="surface-report-footnote">These identities define the quantities; displayed numbers are sampled statistics, not exact whole-surface values. Shape index is undefined on flat samples. Principal directions are shown at valid non-umbilic probes below.</p>
-    </div>
-
-    <div className="surface-report-card" data-testid="surface-report-source-properties">
-      <div className="surface-report-card-title"><div><span className="surface-report-kicker">REPRESENTED SOURCE</span><h3>Formula & properties</h3></div>
-        <span className="surface-report-method">{sourceFormula.qualification}</span></div>
-      {sourceFormula.lines.length ? <div className="surface-report-source-formulas">{sourceFormula.lines.map((line) =>
-        <div key={line.label}><span>{line.label}</span><code>{line.expression}</code></div>)}</div>
-        : <div className="surface-report-empty">{sourceFormula.note}</div>}
-      {sourceFormula.lines.length > 0 && <p className="surface-report-footnote">{sourceFormula.note}</p>}
-      <div className="surface-report-source-properties">
-        {formulaProperty("Family", definition.source.familyId)}
-        {formulaProperty("Representation", definition.representation)}
-        {formulaProperty("Domain", surfaceReportDomainSummary(definition))}
-        {formulaProperty("Units", `${definition.units.length}; angle ${definition.units.angle}`)}
-        {formulaProperty("Orientation", `${definition.orientation.description} (${definition.orientation.sign > 0 ? "+" : "−"})`)}
-        {formulaProperty("Sampling", Object.entries(definition.sampling).map(([name, value]) => `${name} ${value}`).join(" · ") || "source mesh")}
-      </div>
-      <div className="surface-report-formula-key"><span>E = ⟨Sᵤ,Sᵤ⟩</span><span>F = ⟨Sᵤ,Sᵥ⟩</span><span>G = ⟨Sᵥ,Sᵥ⟩</span><span>dA = √(EG − F²) du dv</span></div>
-      <p className="surface-report-footnote">Metric and area formulas describe the smooth chart where derivatives exist. Computed metric values and integral coverage appear in the Chart and Integrals sections.</p>
+      {!curvature && <div className="surface-report-empty" role="status">
+        {props.curvatureBusy ? "Computing curvature…" : curvatureSection?.status === "historical"
+          ? "The curvature field is historical for this source." : props.curvatureAvailable === false
+            ? "This source has no current curvature samples." : "No current curvature field is available."}
+        {!props.curvatureBusy && props.curvatureAvailable !== false && <button type="button" onClick={props.onComputeCurvature}>Compute curvature</button>}
+      </div>}
+      {curvature && <div className="surface-report-map-settings">
+        {props.onSelectPalette && <label>Palette <select aria-label="Report curvature palette" value={palette} onChange={(event) => props.onSelectPalette?.(event.target.value as ColorPalette)}>
+          <option value="blueRed">Blue / red</option><option value="redYellow">Red / yellow</option><option value="grayscale">Grayscale</option><option value="rainbow">Rainbow</option>
+        </select></label>}
+        {props.onSelectRangeMode && <label>Range <select aria-label="Report curvature range" value={props.rangeMode} onChange={(event) => props.onSelectRangeMode?.(event.target.value as ReportRangeMode)}>
+          <option value="automatic">Sample range</option><option value="symmetric">Symmetric</option><option value="percentile">5th–95th percentile</option>
+        </select></label>}
+      </div>}
     </div>
 
     <div className="surface-report-card" data-testid="surface-report-field-card">
       <div className="surface-report-card-title"><div><span className="surface-report-kicker">FIELD MAP</span><h3>{FIELDS.find((field) => field.key === selectedField)?.name}{selectedField === "shapeIndex" || selectedField === "curvedness" ? "" : " curvature"} <em>{fieldSymbol(selectedField)}</em></h3></div>
         <span className="surface-report-method">{report.sections.find((section) => section.kind === "curvature-field")?.method ?? "unavailable"}</span></div>
-      <div className="surface-report-field-switch surface-report-inline-switch" role="group" aria-label="Select report field">
-        {FIELDS.map(({ key, name }) => <button key={key} type="button" aria-label={`${name} field`} aria-pressed={selectedField === key} disabled={!curvature} onClick={() => props.onSelectField(key)}>{fieldSymbol(key)}</button>)}
-      </div>
       {statistics ? <><div className="surface-report-range"><strong>{format(statistics.min)}</strong><span>to</span><strong>{format(statistics.max)}</strong><small>{unit}</small></div>
-        <div className="surface-report-histogram" role="img" aria-label={`${selectedField} sampled distribution`}>
-          {histogram.map((bin, index) => <span key={index} title={`${format(bin.min)} to ${format(bin.max)}: ${bin.count} samples`} style={{ height: `${Math.max(3, 100 * bin.count / peak)}%` }} />)}
+        <div className="surface-report-histogram" role="group" aria-label={`${selectedField} sampled distribution`}>
+          {histogram.map((bin, index) => {
+            const label = `${format(bin.min)} to ${format(bin.max)} · ${bin.count} samples${selectionCount ? ` · ${selectedPerBin[index] ?? 0} selected` : ""}`;
+            return <button key={index} type="button" aria-label={label} title={label} data-testid={`surface-report-bin-${index}`}
+              disabled={!binSamples[index]?.length || !props.onSelectSamples} onClick={() => props.onSelectSamples?.(binSamples[index])}
+              style={{ height: `${Math.max(3, 100 * bin.count / peak)}%` }}>
+              {!!selectedPerBin[index] && <span style={{ height: `${100 * selectedPerBin[index] / bin.count}%` }} />}
+            </button>;
+          })}
         </div><div className="surface-report-statline">Sampled distribution · mean {format(statistics.mean)} · p05 {format(statistics.p05)} · p95 {format(statistics.p95)}</div></>
-        : <div className="surface-report-empty">No qualified field values. <button type="button" onClick={props.onComputeCurvature}>Compute curvature</button></div>}
+        : <div className="surface-report-empty">No qualified samples for this field.</div>}
       <div className="surface-report-regions" aria-label="Curvature regions">
         {curvature?.regions.filter((region) => region.classification !== "invalid").map((region) =>
           <button key={region.classification} type="button" disabled={!region.indices.length} onClick={() => props.onSelectRegion(region.classification)}>
             <span className={`surface-report-region-dot ${region.classification}`} />{region.classification}<strong>{region.indices.length}</strong></button>)}
       </div><p className="surface-report-footnote">Regions and extrema cover evaluated samples. Selection links to the viewer when the sample mapping is available.</p>
+      <div className="surface-report-formula-key"><span>K = k₁k₂</span><span>H = (k₁ + k₂) / 2</span><span>C = √((k₁² + k₂²) / 2)</span><span>S = (2/π) atan((k₁ + k₂) / (k₁ − k₂)) where defined</span></div>
     </div>
 
-    <div className="surface-report-card" data-testid="surface-report-local-card">
+    <div className="surface-report-card" data-report-section="probe" data-testid="surface-report-local-card">
       <div className="surface-report-card-title"><div><span className="surface-report-kicker">LOCAL FRAME</span><h3>Probe & derivatives</h3></div><span className="surface-report-method">{localMethod === "analytic" ? "Exact at probe · analytic" : localMethod}</span></div>
       {report.probe && <div className="surface-report-probe-location">{coordinate?.kind === "uv" ? `u ${format(coordinate.u)} · v ${format(coordinate.v)}` : coordinate?.kind === "xy" ? `x ${format(coordinate.x)} · y ${format(coordinate.y)}` : coordinate?.kind === "mesh" ? `Mesh vertex ${coordinate.vertexIndex ?? "—"}` : "World coordinate"}
         {props.selectedSampleIndex !== null && ` · sample #${props.selectedSampleIndex}`}</div>}
@@ -219,7 +382,7 @@ export function SurfaceAnalysisReportPanel(props: Props) {
         : <p className="surface-report-footnote">Direction vectors are undefined at umbilics, invalid or uncertain points, and where the source has no qualified direction sample.</p>}
     </div>
 
-    <div className="surface-report-card" data-testid="surface-report-layers-card"><div className="surface-report-card-title"><div><span className="surface-report-kicker">FEATURE LAYERS</span><h3>Lines & landmarks</h3></div><span className="surface-report-method">{report.curveLayers.length + report.featureLayers.length} layers</span></div>
+    <div className="surface-report-card" data-report-section="layers" data-testid="surface-report-layers-card"><div className="surface-report-card-title"><div><span className="surface-report-kicker">FEATURE LAYERS</span><h3>Lines & landmarks</h3></div><span className="surface-report-method">{report.curveLayers.length + report.featureLayers.length} layers</span></div>
       {[...report.curveLayers.map((layer) => ({ layer, kind: "surface-curves" as const })), ...report.featureLayers.map((layer) => ({ layer, kind: "surface-features" as const }))].map(({ layer, kind }) =>
         <details className="surface-report-layer-detail" key={layer.layerId}>
           <summary><span><strong>{layer.label}</strong><small>{layer.state} · {layer.method} · r{layer.identity.surfaceRevision}</small></span><span>{layer.visible ? "Visible" : "Hidden"}</span></summary>
@@ -239,8 +402,25 @@ export function SurfaceAnalysisReportPanel(props: Props) {
         <button type="button" onClick={props.onCollectFeatures}>Collect features</button></div>}
     </div>
 
-    <div className="surface-report-card" data-testid="surface-report-chart-card"><div className="surface-report-card-title"><div><span className="surface-report-kicker">PARAMETER CHART</span><h3>Metric & validity</h3></div><span className="surface-report-method">{report.sections.find((section) => section.kind === "chart-diagnostics")?.method ?? "unavailable"}</span></div>
-      {chart ? <><SurfaceReportChartMap chart={chart} selectedSampleIndex={props.selectedSampleIndex} />
+    <div className="surface-report-card" data-report-section="chart" data-testid="surface-report-chart-card"><div className="surface-report-card-title"><div><span className="surface-report-kicker">PARAMETER CHART</span><h3>Metric & validity</h3></div><span className="surface-report-method">{report.sections.find((section) => section.kind === "chart-diagnostics")?.method ?? "unavailable"}</span></div>
+      {chart ? <><SurfaceReportChartMap chart={chart} selectedSampleIndex={props.chartLinked ? props.selectedSampleIndex : null}
+        selection={props.chartLinked ? props.selectedSamples : null} onSelect={props.chartLinked ? props.onSelectSamples : undefined} />
+        {props.chartLinked && props.onSelectSamples && <details className="surface-report-chart-bounds">
+          <summary>Drag to select samples or enter UV bounds</summary>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            const values = new FormData(event.currentTarget);
+            const uMin = Number(values.get("uMin")), uMax = Number(values.get("uMax"));
+            const vMin = Number(values.get("vMin")), vMax = Number(values.get("vMax"));
+            props.onSelectSamples?.(reportChartRegionSamples(chart, { uMin: Math.min(uMin, uMax), uMax: Math.max(uMin, uMax),
+              vMin: Math.min(vMin, vMax), vMax: Math.max(vMin, vMax) }));
+          }}>
+            {([["uMin", "u min", chart.domain.u.min], ["uMax", "u max", chart.domain.u.max],
+              ["vMin", "v min", chart.domain.v.min], ["vMax", "v max", chart.domain.v.max]] as const).map(([name, label, value]) =>
+              <label key={name}>{label}<input name={name} type="number" step="any" defaultValue={value} required /></label>)}
+            <button type="submit">Select UV region</button>
+          </form>
+        </details>}
         <div className="surface-report-chart-stats">{(["metricDeterminant", "areaScale", "areaDistortion", "angleDistortion"] as const).map((key) =>
         <div key={key}><span>{key === "metricDeterminant" ? "det(g)" : key === "areaScale" ? "√det(g)" : key === "areaDistortion" ? "Area distortion" : "Angle distortion"}</span>
           <strong>{format(chart.statistics[key]?.mean)}</strong><small>{format(chart.statistics[key]?.min)} to {format(chart.statistics[key]?.max)}</small></div>)}</div>
@@ -255,7 +435,8 @@ export function SurfaceAnalysisReportPanel(props: Props) {
         : <div className="surface-report-empty">Chart diagnostics unavailable for this source or not yet computed. <button type="button" onClick={props.onComputeChart}>Compute chart</button></div>}
     </div>
 
-    <div className="surface-report-card" data-testid="surface-report-integrals"><div className="surface-report-card-title"><div><span className="surface-report-kicker">INTEGRAL EVIDENCE</span><h3>Surface integrals</h3></div><span className="surface-report-method">{report.sections.find((section) => section.kind === "surface-integrals")?.method ?? "unavailable"}</span></div>
+    <div className="surface-report-card" data-report-section="integrals" data-testid="surface-report-integrals"><div className="surface-report-card-title"><div><span className="surface-report-kicker">INTEGRAL EVIDENCE</span><h3>Surface integrals</h3></div><span className="surface-report-method">{report.sections.find((section) => section.kind === "surface-integrals")?.method ?? "unavailable"}</span></div>
+      {selectionCount > 0 && <p className="surface-report-footnote" data-testid="surface-report-integral-selection-ready">{selectionCount.toLocaleString()} samples selected. Compute integrals to record this region.</p>}
       <SurfaceIntegralSummary result={report.integrals} lengthUnit={definition.units.length} onCompute={() => props.onComputeIntegrals?.()}
         status={report.sections.find((section) => section.kind === "surface-integrals")?.status} />
     </div>
@@ -284,7 +465,11 @@ export function SurfaceAnalysisReportPanel(props: Props) {
         : <div className="surface-report-empty">No derived Mesh record for this Surface. Create a live tessellation in the Surface Analysis workspace to use Mesh workflows.</div>}
     </div>
 
-    <div className="surface-report-card surface-report-evidence" data-testid="surface-report-provenance"><span className="surface-report-kicker">SOURCE & EVIDENCE</span><h3>Provenance ledger</h3>
+    <div className="surface-report-card surface-report-evidence" data-report-section="evidence" data-testid="surface-report-provenance"><span className="surface-report-kicker">SOURCE & EVIDENCE</span><h3>Provenance ledger</h3>
+      {report.preset && <div className="surface-report-preset-evidence" data-testid="surface-report-preset-evidence">
+        <strong>{report.preset.label}</strong><ul>{report.preset.outputs.map(({ layer, available }) =>
+          <li key={layer}>{layer.replaceAll("-", " ")} <strong>{available ? "Available" : "Unavailable"}</strong></li>)}</ul>
+      </div>}
       <dl><div><dt>Source</dt><dd>{definition.identity.surfaceId}@{definition.identity.surfaceRevision} · {report.sourceStatus}</dd></div>
         <div><dt>Representation</dt><dd>{definition.representation}</dd></div>
         <div><dt>Units</dt><dd>{definition.units.length}; angles {definition.units.angle}</dd></div>

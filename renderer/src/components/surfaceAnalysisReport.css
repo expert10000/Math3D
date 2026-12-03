@@ -140,3 +140,93 @@
 @media print{.surface-integral-head button{display:none}.surface-integral-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media print{.surface-report-layer-actions,.surface-report-chart-overlays button,.surface-report-directions button{display:none!important}.surface-report-chart-map svg{height:90px}}
 
+.surface-report-dock{flex:none;min-width:0;background:#eef3f6}
+.surface-report{gap:9px;padding:12px}
+.surface-report-sticky{
+  position:sticky;top:0;z-index:2;
+  display:grid;gap:8px;margin:-12px -12px 0;padding:12px;
+  background:#eef3f6;border-bottom:1px solid #cbdce3;
+}
+.surface-report-section-nav{display:flex;flex-wrap:wrap;gap:3px}
+.surface-report-section-nav button,.surface-report-selection-status button,.surface-report-chart-bounds button,.surface-report-preset-results{
+  border:1px solid transparent;border-radius:6px;padding:5px 8px;
+  background:transparent;color:#345364;font-size:11px;font-weight:700;cursor:pointer;
+}
+.surface-report-section-nav button[aria-current],.surface-report-section-nav button:hover{
+  background:#e2f1f0;border-color:#a6cecf;color:#075e69;
+}
+.surface-report [data-report-section]{scroll-margin-top:166px}
+.surface-report-preset-bar,.surface-report-map-settings{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.surface-report-preset-bar label,.surface-report-map-settings label{display:flex;align-items:center;gap:5px;font-weight:650;color:#315569}
+.surface-report-preset-bar select,.surface-report-map-settings select,.surface-report-chart-bounds input{
+  max-width:100%;padding:4px 5px;border:1px solid #bccfd8;border-radius:6px;background:#fff;color:#203e51;
+}
+.surface-report-preset-status{margin:0;color:#3e6878;font-size:10px}
+.surface-report-preset-results{background:#e2f1f0;color:#075e69}
+.surface-report-selection-status{display:flex;align-items:center;gap:4px;color:#88420f;font-weight:700}
+.surface-report-selection-status button{background:#fff5e8;border-color:#ecd2b5;color:#754216}
+.surface-report-preset-evidence ul{list-style:none;padding:0;display:grid;gap:3px}
+.surface-report-preset-evidence li{display:flex;justify-content:space-between;gap:8px;text-transform:capitalize}
+.surface-report-domain{margin:5px 0;color:#234859;font-weight:650}
+.surface-report-source-details summary,.surface-report-chart-bounds summary{color:#2e6577;cursor:pointer;font-size:11px}
+.surface-report-source-formulas{margin:0 0 5px;gap:2px}
+.surface-report-source-formulas>div{padding:4px 7px}
+.surface-report-source-formulas code{font-size:12px}
+.surface-report-curvature-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:7px}
+.surface-report-curvature-grid button{padding:6px 8px}
+.surface-report-map-settings{margin-top:8px}
+.surface-report-legend{min-width:155px;width:clamp(155px,28vw,290px);font-size:10px;font-weight:650;color:#d9eef5}
+.surface-report-legend-scale{height:8px;border-radius:3px;position:relative;margin:4px 0 2px}
+.surface-report-legend-scale i{position:absolute;height:12px;top:-2px;border-left:1px solid #fff;box-shadow:1px 0 #182123}
+.surface-report-legend-ticks{display:flex;justify-content:space-between;position:relative;font-variant-numeric:tabular-nums}
+.surface-report-zero{position:absolute;transform:translateX(-50%)}
+.surface-report-histogram{height:65px}
+.surface-report-histogram>button{
+  position:relative;flex:1;min-width:0;padding:0;border:0;border-radius:3px 3px 0 0;
+  background:linear-gradient(#2aa4ad,#0e596e);cursor:pointer;
+}
+.surface-report-histogram>button:disabled{opacity:.42;cursor:default}
+.surface-report-histogram>button:hover,.surface-report-histogram>button:focus-visible{outline:2px solid #273c56;outline-offset:1px}
+.surface-report-histogram>button>span{position:absolute;inset:auto 0 0;background:#d67b23}
+.surface-report-chart-map .surface-report-brushable{touch-action:none;cursor:crosshair;user-select:none}
+.surface-report-chart-bounds{margin:6px 0 9px}
+.surface-report-chart-bounds form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}
+.surface-report-chart-bounds label{display:grid;gap:3px}
+.surface-report-chart-bounds button{width:max-content;background:#e2f1f0;border-color:#a6cecf}
+.surface-report-mobile-launcher{position:fixed;z-index:2410;bottom:16px;left:50%;transform:translateX(-50%)}
+.surface-report-mobile-launcher button{
+  padding:10px 24px;border:1px solid #40868b;border-radius:9px;background:#0d6671;color:#fff;font-weight:750;
+}
+.surface-report-dock-mobile{
+  position:fixed!important;inset:0!important;z-index:2555!important;width:100%!important;
+  max-width:none!important;max-height:none!important;margin:0!important;border-radius:0!important;overflow-y:auto;
+}
+@media(max-width:550px){
+  .surface-report-curvature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .surface-report-sticky{padding-top:max(12px,env(safe-area-inset-top))}
+  .surface-report [data-report-section]{scroll-margin-top:190px}
+}
+@media print{
+  @page{size:A4;margin:13mm}
+  body,.math3d-app{background:#fff!important}
+  .surface-report-dock,.surface-report-dock-mobile{position:static!important;height:auto!important;transform:none!important}
+  .surface-report{padding:0;font-size:10pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .surface-report-sticky,.surface-report-overview-print-hidden,.surface-report-chart-bounds,
+  .surface-report-histogram,.surface-report-regions,.surface-report-mesh-select{display:none!important}
+  .surface-report-print-head{display:block;break-after:page;page-break-after:always}
+  .surface-report-print-head h1{font-size:24pt;margin:3mm 0 1mm}
+  .surface-report-print-head h2{font-size:13pt;margin:4mm 0 1mm}
+  .surface-report-print-head figure{margin:4mm 0}
+  .surface-report-print-head img{height:78mm;max-height:78mm}
+  .surface-report-print-head figcaption{display:flex;justify-content:center;margin-top:2mm}
+  .surface-report-print-head .surface-report-legend{width:63mm;color:#173b4b}
+  .surface-report-print-head dl{margin:1mm 0;color:#173b4b}
+  .surface-report-print-head dl div{display:grid;grid-template-columns:20mm 1fr;padding:1mm 0}
+  .surface-report-print-head dd{margin:0;overflow-wrap:anywhere}
+  .surface-report-print-head table{width:100%;border-collapse:collapse;font-size:9pt}
+  .surface-report-print-head th,.surface-report-print-head td{text-align:left;padding:1.5mm;border-bottom:1px solid #c8dce2}
+  .surface-report-evidence dl>div{grid-template-columns:26mm 1fr}
+  .surface-report-status-list{gap:3px}
+  .surface-report-status-list>div{padding:5px 7px;break-inside:avoid}
+}
+

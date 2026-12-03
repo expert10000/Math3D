@@ -76,6 +76,7 @@ import type { NotebookReference, NotebookArtifactReader } from "@math3d/workbook
 import { captureProjectViewThumbnail } from "./projects/projectViewThumbnail";
 import { supportsSavedSurfaceResolution, type SurfaceStudyResolution } from "./projects/surfaceStudyResolution";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useScopedCallback } from "./hooks/useScopedCallback";
 import * as THREE from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
@@ -366,7 +367,7 @@ import NumberTheoryWorkspace from "./features/sageLab/NumberTheoryWorkspace";
 import { graphSageSource } from "./features/sageLab/graphSageSource";
 import { useResponsiveLayout } from "./hooks/useResponsiveLayout";
 
-import { ParamSurfaceViewer, wrapFlagsFor, type ParamSurfaceId } from "./components/ParamSurfaceViewer";
+import { ParamSurfaceViewer, wrapFlagsFor, type ParamSurfaceId, type SurfacePrincipalTrace } from "./components/ParamSurfaceViewer";
 import { scalarToColor01, solidColorForPalette, type ColorPalette } from "./components/colorPalette";
 import {
   DEFAULT_REFERENCE_PLANE_GRID_SETTINGS,
@@ -473,6 +474,7 @@ import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceC
 import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceAnalysis/surfaceReportDifferential";
 import { createSurfaceDifferentialPayload } from "./surfaceAnalysis/differentialGeometry";
 import { SurfaceAnalysisReportPanel, SurfaceReportViewerBar } from "./components/SurfaceAnalysisReport";
+import { reportCurvatureRange, reportSamplesAlign } from "./surfaceAnalysis/surfaceReportInteraction";
 import {
   compactDerivedSurfaceMesh,
   createDerivedSurfaceMeshAnalysisPayload,
@@ -41267,6 +41269,7 @@ const App: React.FC = () => {
   const [probeStamp, setProbeStamp] = useState(0);
   const [paramProbeCurv, setParamProbeCurv] = useState<PrincipalCurvatureScalars | null>(null);
   const [surfaceReportOpen, setSurfaceReportOpen] = useState(false);
+  const [surfaceReportPreset, setSurfaceReportPreset] = useState<{ sourceKey: string; id: string } | null>(null);
   const [surfaceReportCaptureToken, setSurfaceReportCaptureToken] = useState(0);
   const [surfaceReportViewerImage, setSurfaceReportViewerImage] = useState<string | null>(null);
   const surfaceReportCaptureHandledRef = useRef(false);
@@ -50194,9 +50197,10 @@ case "mobius":
       const curv = computeGraphInvariantsFromProbe(activeEqSurfaceId, graphExpr, sample.position);
       if (curv) {
         K[i] = curv.K;
-        H[i] = curv.H;
-        k1[i] = curv.k1;
-        k2[i] = curv.k2;
+        // The graph helper uses +II. Publish the Surface convention and preserve k1 ≥ k2.
+        H[i] = -curv.H;
+        k1[i] = -curv.k2;
+        k2[i] = -curv.k1;
       } else {
         K[i] = NaN;
         H[i] = NaN;
@@ -50971,11 +50975,11 @@ case "mobius":
       H: curvatures.H,
       k1: curvatures.k1,
       k2: curvatures.k2,
-      d1: meshSource?.d1,
-      d2: meshSource?.d2,
+      d1: meshSource?.d1 ?? ("d1" in curvatures ? curvatures.d1 : undefined),
+      d2: meshSource?.d2 ?? ("d2" in curvatures ? curvatures.d2 : undefined),
       validityMask: meshSource?.validMask,
       uncertaintyMask: meshSource ? Uint8Array.from(meshSource.warningMask, (flag) => Number(flag !== 0)) : undefined,
-      directionValidityMask: meshSource?.directionValidMask,
+      directionValidityMask: meshSource?.directionValidMask ?? ("directionValidMask" in curvatures ? curvatures.directionValidMask : undefined),
     };
   }, [activeCanonicalSurfaceDefinition.identity.key, activeSavedSurfaceBinding, graphCurvatures,
     surfaceMeshCurvatures, surfaceMeshData?.positions, surfaceSampleSet]);
@@ -50989,7 +50993,7 @@ case "mobius":
     surfaceCurvatureSchedulerRef.current.cancel();
     setSurfaceCurvatureExecution("idle");
   }, [activeCanonicalSurfaceDefinition.identity.key]);
-  const handleComputeSurfaceCurvature = useCallback(async (display?: { scalar?: SurfaceCurvatureScalar; palette?: ColorPalette; rangeMode?: "automatic" | "percentile" | "symmetric"; visible?: boolean }) => {
+  const handleComputeSurfaceCurvature = useCallback(async (display?: { scalar?: SurfaceCurvatureScalar; palette?: ColorPalette; rangeMode?: "automatic" | "percentile" | "symmetric"; visible?: boolean; focus?: boolean }) => {
     if (!surfaceCurvatureSource) return;
     const runInWorker = savedSurfaceModuleActive || shouldWorkerizeSurfaceAnalysis("curvature", surfaceCurvatureSource.sampleCount);
     const definition = activeCanonicalSurfaceDefinition;
@@ -51090,9 +51094,11 @@ case "mobius":
             : field[selectedScalar];
     setCalculusHeatmapValues(selectedValues);
     setCalculusHeatmapEnabled(selectedVisible);
-    setActiveSurfaceComputation("curvature-field");
-    setAnalysisFocusedSection("differential-geometry");
-    setRightPanelTab("inspector");
+    if (display?.focus !== false) {
+      setActiveSurfaceComputation("curvature-field");
+      setAnalysisFocusedSection("differential-geometry");
+      setRightPanelTab("inspector");
+    }
     return field;
   }, [activeCanonicalSurfaceDefinition, colorPalette, savedSurfaceModuleActive, surfaceCurvatureRangeMode, surfaceCurvatureScalar, surfaceCurvatureSource, surfaceCurvatureVisible]);
 
@@ -51208,6 +51214,8 @@ case "mobius":
       if (!evaluated?.masks.valid || !evaluated.normal) return;
       const [x, y, z] = fallback.position;
       setProbeEnabled(true);
+      setParamProbeUV({ u: fallback.parameter[0], v: fallback.parameter[1] });
+      setParamProbeToken((token) => token + 1);
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       handleProbe({ point: { x, y, z }, normal: { x: evaluated.normal[0], y: evaluated.normal[1], z: evaluated.normal[2] },
         uv: { u: fallback.parameter[0], v: fallback.parameter[1] } });
@@ -51225,6 +51233,10 @@ case "mobius":
     const meshNormals = surfaceMeshCurvatures?.normals;
     const normal = sampledNormal ?? (meshNormals?.length === (source?.sampleCount ?? 0) * 3 ? { x: Number(meshNormals[offset]), y: Number(meshNormals[offset + 1]), z: Number(meshNormals[offset + 2]) } : { x: 0, y: 1, z: 0 });
     setProbeEnabled(true);
+    if (sample?.uv && (surfaceViewerKind === "param" || surfaceViewerKind === "weierstrass")) {
+      setParamProbeUV(sample.uv);
+      setParamProbeToken((token) => token + 1);
+    }
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     handleProbe({ point, normal: { x: normal.x, y: normal.y, z: normal.z },
       vertexIndex: aligned || surfaceViewerKind === "mesh" ? sampleIndex : undefined,
@@ -51261,9 +51273,10 @@ case "mobius":
       return Number.isFinite(value) ? value : null;
     };
     const K = read(source?.K) ?? probeCurv?.K ?? paramProbeCurv?.K ?? null;
-    const H = read(source?.H) ?? probeCurv?.H ?? paramProbeCurv?.H ?? null;
-    const k1 = read(source?.k1) ?? probeCurv?.k1 ?? paramProbeCurv?.k1 ?? null;
-    const k2 = read(source?.k2) ?? probeCurv?.k2 ?? paramProbeCurv?.k2 ?? null;
+    const graphProbe = activeCanonicalSurfaceDefinition.representation === "explicit" ? probeCurv : null;
+    const H = read(source?.H) ?? (graphProbe ? -graphProbe.H : paramProbeCurv?.H ?? probeCurv?.H ?? null);
+    const k1 = read(source?.k1) ?? (graphProbe ? -graphProbe.k2 : paramProbeCurv?.k1 ?? probeCurv?.k1 ?? null);
+    const k2 = read(source?.k2) ?? (graphProbe ? -graphProbe.k1 : paramProbeCurv?.k2 ?? probeCurv?.k2 ?? null);
     const directionValid = sampleIndex >= 0 && !!source?.directionValidityMask?.[sampleIndex];
     const readDirection = (values: ArrayLike<number> | undefined): readonly [number, number, number] | null => {
       if (!directionValid || !values) return null;
@@ -51287,7 +51300,8 @@ case "mobius":
       position: [probeInfo.point.x, probeInfo.point.y, probeInfo.point.z],
       normal: [probeInfo.normal.x, probeInfo.normal.y, probeInfo.normal.z],
       firstFundamentalForm: probeCurv ? [probeCurv.E, probeCurv.F, probeCurv.G] : null,
-      secondFundamentalForm: probeCurv ? [probeCurv.e, probeCurv.f, probeCurv.g] : null,
+      secondFundamentalForm: graphProbe ? [-graphProbe.e, -graphProbe.f, -graphProbe.g]
+        : probeCurv ? [probeCurv.e, probeCurv.f, probeCurv.g] : null,
       gaussianCurvature: K,
       meanCurvature: H,
       principalCurvatures,
@@ -51297,7 +51311,7 @@ case "mobius":
       umbilic: paramProbeCurv?.isUmbilic ?? false,
       mapping: { sampleIndex: sampleIndex >= 0 ? sampleIndex : undefined, vertexIndex: probeInfo.vertexIndex, faceIndex: probeInfo.faceIndex, meshKey: probeInfo.meshKey },
     }, surfaceProbeAngleDeg);
-  }, [activeCanonicalSurfaceDefinition.identity.surfaceRevision, paramProbeCurv, probeCurv, probeEnabled, probeInfo, probeStamp, surfaceCurvatureSource, surfaceProbeAngleDeg]);
+  }, [activeCanonicalSurfaceDefinition.identity.surfaceRevision, activeCanonicalSurfaceDefinition.representation, paramProbeCurv, probeCurv, probeEnabled, probeInfo, probeStamp, surfaceCurvatureSource, surfaceProbeAngleDeg]);
 
   const surfaceProbeMethod: SurfaceAnalysisMethod = activeCanonicalSurfaceDefinition.representation === "mesh-backed"
     ? "mesh-approximation"
@@ -51455,7 +51469,8 @@ case "mobius":
       for (let offset = 0; offset + 2 < line.length; offset += 3) points.push([line[offset], line[offset + 1], line[offset + 2]]);
       return points;
     }), []);
-  const handleCollectSurfaceCurveLayers = useCallback((visibility?: { geodesic?: boolean; principal?: boolean; level?: boolean }) => {
+  const handleCollectSurfaceCurveLayers = useCallback((visibility?: { geodesic?: boolean; principal?: boolean; level?: boolean },
+    traces?: readonly SurfacePrincipalTrace[]) => {
     const definition = activeCanonicalSurfaceDefinition;
     const geodesics = polylineTuples(geodesicPathPolylines?.length ? geodesicPathPolylines : geodesicHeatPolylines);
     const endpointReference = (entry: GeodesicPathEndpoint) => [
@@ -51469,16 +51484,29 @@ case "mobius":
       selectionMask.selected.forEach((selected, index) => { if (selected) seedReferences.push(`selection-sample:${index}`); });
     }
     const shared = { definition, method: "surface-sampling" as SurfaceAnalysisMethod, selectionSource: { kind: geodesicPathSourceMode as "selected-vertex" | "selected-point" | "selection-set", references: seedReferences } };
+    const principalLayers = (["k1", "k2"] as const).map((family) => {
+      const layerKind = family === "k1" ? "principal-k1" : "principal-k2";
+      const trace = traces?.find((entry) => entry.family === family);
+      const existing = !traces && activeSurfaceCurvesResult?.payload?.data.kind === "curve-layers"
+        ? activeSurfaceCurvesResult.payload.data.layers.find((layer) => layer.layerKind === layerKind && layer.state === "ready") : null;
+      const visible = visibility?.principal ?? showPrincipalLines;
+      if (existing) return { ...existing, visible };
+      return createSurfaceCurveLayer({ definition, layerKind, label: `Principal curvature lines ${family}`,
+        method: "numerical-derivatives", parameters: { family }, visible,
+        polylines: trace ? [trace.points] : [],
+        parameterPolylines: trace ? [trace.parameters] : undefined,
+        policy: { stopping: "Chart boundary, undefined principal axis or step limit" },
+      });
+    });
     const layers: SurfaceCurveResultLayer[] = [
       createSurfaceCurveLayer({ ...shared, layerKind: "geodesic", label: "Geodesics", polylines: geodesics, parameters: { solver: geodesicHeatUseContinuous ? "continuous heat" : geodesicPathMethod, constrained: geodesicPathConstrain, smoothing: geodesicPathSmooth }, visible: visibility?.geodesic ?? (geodesicPathEnabled || geodesicHeatEnabled), warnings: geodesicPathMessage || geodesicHeatMessage ? [geodesicPathMessage ?? geodesicHeatMessage ?? ""] : [] }),
-      createSurfaceCurveLayer({ definition, layerKind: "principal-k1", label: "Principal curvature lines k1", parameters: { family: "k1" }, visible: visibility?.principal ?? showPrincipalLines, warnings: ["Collect after tracing the k1 family in the compatibility controls to attach computed polylines."] }),
-      createSurfaceCurveLayer({ definition, layerKind: "principal-k2", label: "Principal curvature lines k2", parameters: { family: "k2" }, visible: visibility?.principal ?? showPrincipalLines, warnings: ["Collect after tracing the k2 family in the compatibility controls to attach computed polylines."] }),
+      ...principalLayers,
       createSurfaceCurveLayer({ definition, layerKind: "asymptotic", label: "Asymptotic curves", parameters: { curvature: 0 }, warnings: ["Asymptotic integration has not been requested for this revision."] }),
       createSurfaceCurveLayer({ definition, layerKind: "level", label: "Level curves", parameters: { source: surfaceCurvatureScalar }, visible: visibility?.level ?? showContours, warnings: ["Enable and compute a scalar contour before recollecting this layer."] }),
     ];
     publishSurfaceLayerResult("surface-curves", { kind: "curve-layers", layers });
     setRightPanelTab("inspector");
-  }, [activeCanonicalSurfaceDefinition, geodesicHeatEnabled, geodesicHeatMessage, geodesicHeatPolylines, geodesicHeatUseContinuous, geodesicPathConstrain, geodesicPathEnabled, geodesicPathEnd, geodesicPathMessage, geodesicPathMethod, geodesicPathPolylines, geodesicPathSmooth, geodesicPathSourceMode, geodesicPathStart, polylineTuples, publishSurfaceLayerResult, selectionMask?.selected, showContours, showPrincipalLines, surfaceCurvatureScalar]);
+  }, [activeCanonicalSurfaceDefinition, activeSurfaceCurvesResult, geodesicHeatEnabled, geodesicHeatMessage, geodesicHeatPolylines, geodesicHeatUseContinuous, geodesicPathConstrain, geodesicPathEnabled, geodesicPathEnd, geodesicPathMessage, geodesicPathMethod, geodesicPathPolylines, geodesicPathSmooth, geodesicPathSourceMode, geodesicPathStart, polylineTuples, publishSurfaceLayerResult, selectionMask?.selected, showContours, showPrincipalLines, surfaceCurvatureScalar]);
 
   const handleCollectSurfaceFeatureLayers = useCallback((visibility?: { ridges?: boolean; valleys?: boolean; featureOverlay?: boolean; featureClass?: SurfaceFeatureClass; curvatureField?: SurfaceCurvatureFieldPayload }) => {
     const definition = activeCanonicalSurfaceDefinition;
@@ -51669,12 +51697,15 @@ case "mobius":
           visible: true,
         })
         : undefined;
-      if (runToken !== surfaceAnalysisPresetRunRef.current) return;
+      if (runToken !== surfaceAnalysisPresetRunRef.current ||
+          activeSurfaceCurvatureIdentityRef.current !== activeCanonicalSurfaceDefinition.identity.key) return;
       if (preset.curvature && !curvatureField) {
         setSurfaceAnalysisPresetStatus(`${preset.label} needs curvature samples that are not available for this Surface.`);
         return;
       }
-      if (preset.probe) await handleProbeCurrentSurfaceSample();
+      if (preset.probe || preset.curves?.principal) await handleProbeCurrentSurfaceSample();
+      if (runToken !== surfaceAnalysisPresetRunRef.current ||
+          activeSurfaceCurvatureIdentityRef.current !== activeCanonicalSurfaceDefinition.identity.key) return;
       if (preset.curves) handleCollectSurfaceCurveLayers({ principal: preset.curves.principal, geodesic: false, level: false });
       if (preset.features) handleCollectSurfaceFeatureLayers({
         ridges: preset.features.ridges,
@@ -51693,6 +51724,7 @@ case "mobius":
         publishSurfaceChart(overlays);
       }
       handleSelectSurfaceComputation(preset.focus);
+      setSurfaceReportPreset({ sourceKey: activeCanonicalSurfaceDefinition.identity.key, id: preset.id });
       setRightPanelTab("inspector");
       setSurfaceAnalysisPresetStatus(`${preset.label} applied · ${preset.layers.length} layers · ${activeCanonicalSurfaceDefinition.identity.label} revision ${activeCanonicalSurfaceDefinition.identity.surfaceRevision}.`);
     } catch (error) {
@@ -51701,6 +51733,7 @@ case "mobius":
     }
   }, [
     activeCanonicalSurfaceDefinition.identity.label,
+    activeCanonicalSurfaceDefinition.identity.key,
     activeCanonicalSurfaceDefinition.identity.surfaceRevision,
     handleCollectSurfaceCurveLayers,
     handleCollectSurfaceFeatureLayers,
@@ -51722,7 +51755,8 @@ case "mobius":
     const curvature = activeSurfaceCurvaturePresentation.canUseCurrentValues ? activeSurfaceCurvatureField
       : surfaceCurvatureSource ? await handleComputeSurfaceCurvature() ?? null : null;
     if (activeSurfaceCurvatureIdentityRef.current !== definition.identity.key) return;
-    const selection = chart && chart.sampleCount === surfaceSampleSet?.samples.length && selectionMask?.selected.length === chart.sampleCount
+    const selection = chart && surfaceSampleSet?.samples && reportSamplesAlign(chart.positions, surfaceSampleSet.samples) &&
+      selectionMask?.selected.length === chart.sampleCount
       ? selectionMask.selected : null;
     const integrals = computeSurfaceIntegrals({ definition, chart, curvature, selection });
     const request = createSurfaceAnalysisRequest({ requestId: `surface-integrals:${definition.identity.key}:${Date.now()}`,
@@ -51746,7 +51780,7 @@ case "mobius":
     setActiveSurfaceComputation("surface-integrals");
     setRightPanelTab("inspector");
   }, [activeCanonicalSurfaceDefinition, activeSurfaceChart, activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues,
-    handleComputeSurfaceCurvature, publishSurfaceChart, selectionMask?.selected, surfaceChartSamples, surfaceCurvatureSource, surfaceSampleSet?.samples.length]);
+    handleComputeSurfaceCurvature, publishSurfaceChart, selectionMask?.selected, surfaceChartSamples, surfaceCurvatureSource, surfaceSampleSet?.samples]);
   const activeSurfaceChartEvidence = activeSurfaceChart && activeSurfaceChartResult
     ? createSurfaceChartEvidence({ definition: activeCanonicalSurfaceDefinition,
       result: activeSurfaceChartResult, qualification: activeSurfaceChartPresentation }) : null;
@@ -51760,8 +51794,13 @@ case "mobius":
       selected[index] = 1; count += 1; if (first < 0) first = index;
     }
     if (!count) return;
-    setInspectIdx(first); setSelectionMaskOverride({ selected, count }); setSelectionMask({ selected, count });
-    setSelectRegionEnabled(true); setSelectionOverlayVisible(true); setCameraResetToken((token) => token + 1);
+    setSelection(null);
+    setSelectionSeed(null);
+    setInspectIdx(first);
+    setSelectionMaskOverride({ selected, count });
+    setSelectionMask({ selected, count });
+    setSelectRegionEnabled(true);
+    setSelectionOverlayVisible(true);
   }, [surfaceSampleSet?.samples.length]);
   const handleSelectSurfaceChartRegion = useScopedCallback((region: "degenerate" | "nearDegenerate" | "orientationFlip") => {
     if (activeSurfaceChart) selectSurfaceChartIndices(activeSurfaceChart.regions[region]);
@@ -67897,13 +67936,10 @@ case "mobius":
   ]);
   const overlayHeatmapValues = meshAnalyzeCurvatureHeatmapValues ?? baseOverlayHeatmapValues;
   const surfaceCurvatureOverlayRange = useMemo(() => {
-    if (!activeSurfaceCurvatureField || !surfaceCurvatureVisible || activeSurfaceComputation !== "curvature-field" || surfaceCurvatureRangeMode === "automatic") return null;
-    const stats = activeSurfaceCurvatureField.statistics[surfaceCurvatureScalar];
-    if (!stats) return null;
-    if (surfaceCurvatureRangeMode === "percentile") return { min: stats.p05, max: stats.p95 };
-    const extent = Math.max(Math.abs(stats.min), Math.abs(stats.max));
-    return extent > 0 ? { min: -extent, max: extent } : null;
-  }, [activeSurfaceComputation, activeSurfaceCurvatureField, surfaceCurvatureRangeMode, surfaceCurvatureScalar, surfaceCurvatureVisible]);
+    if (!surfaceCurvatureVisible || (!surfaceReportOpen && activeSurfaceComputation !== "curvature-field")) return null;
+    if (!surfaceReportOpen && surfaceCurvatureRangeMode === "automatic") return null;
+    return reportCurvatureRange(activeSurfaceCurvatureField, surfaceCurvatureScalar, surfaceCurvatureRangeMode);
+  }, [activeSurfaceComputation, activeSurfaceCurvatureField, surfaceReportOpen, surfaceCurvatureRangeMode, surfaceCurvatureScalar, surfaceCurvatureVisible]);
   const meshAnalyzeSelectedRangeAvailable =
     meshAnalyzeQualityFaceField
       ? !!meshQualityFaceSelection?.count
@@ -77987,7 +78023,7 @@ case "mobius":
     !activeDockLayout.viewerMaximized;
   const showGeometryLeftPanel = !activeDockLayout.leftCollapsed && !activeDockLayout.viewerMaximized;
   const surfaceLeftPanelWidth = mode === "surfaces" && isPresentDisplayMode ? Math.min(leftWidth, 280) : leftWidth;
-  const surfaceRightPanelWidth = mode === "surfaces" && surfaceReportOpen ? Math.min(440, Math.max(370, Math.round(viewportSize.width * .31)))
+  const surfaceRightPanelWidth = mode === "surfaces" && surfaceReportOpen ? Math.min(600, Math.max(390, Math.round(viewportSize.width * .37)))
     : mode === "surfaces" && isPresentDisplayMode ? Math.min(rightWidth, 280) : rightWidth;
   const geometryRightPanelWidth = Math.min(rightWidth, geometryRightSidePanelWidth);
   const geometryViewerControlsAvailableWidth =
@@ -81423,8 +81459,40 @@ case "mobius":
   const navigateProjectForward = () => { const location = projectNavigationRef.current.forward(); if (location) navigateRestoredDocument(location.id, location.module); };
 
   const surfaceReport = useMemo(() => buildSurfaceReport(activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore,
-    surfaceAnalysisWorkspaceDocument.derivedMeshes),
-    [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, surfaceAnalysisWorkspaceDocument.derivedMeshes]);
+    surfaceAnalysisWorkspaceDocument.derivedMeshes,
+    surfaceReportPreset?.sourceKey === activeCanonicalSurfaceDefinition.identity.key ? surfaceReportPreset.id : undefined),
+    [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, surfaceAnalysisWorkspaceDocument.derivedMeshes, surfaceReportPreset]);
+  const surfaceReportFieldLinked = useMemo(() => !!surfaceReport.curvature && !!surfaceSampleSet?.samples.length &&
+    reportSamplesAlign(surfaceReport.curvature.positions, surfaceSampleSet.samples), [surfaceReport.curvature, surfaceSampleSet?.samples]);
+  const surfaceReportChartLinked = useMemo(() => !!surfaceReport.chart && !!surfaceSampleSet?.samples.length &&
+    reportSamplesAlign(surfaceReport.chart.positions, surfaceSampleSet.samples), [surfaceReport.chart, surfaceSampleSet?.samples]);
+  const surfaceReportRange = surfaceReport.curvature && surfaceCurvatureVisible ? surfaceCurvatureOverlayRange : null;
+  const surfaceReportCurvatureBusy = surfaceCurvatureExecution === "queued" || surfaceCurvatureExecution === "running" || surfaceCurvatureExecution === "progressive";
+  const surfaceReportAutoCompute = useRef<string | null>(null);
+  useEffect(() => {
+    if (!surfaceReportOpen) {
+      surfaceReportAutoCompute.current = null;
+      return;
+    }
+    const key = activeCanonicalSurfaceDefinition.identity.key;
+    if (!surfaceCurvatureSource || surfaceReport.curvature || surfaceReportCurvatureBusy ||
+        surfaceReport.preset || surfaceReportAutoCompute.current === key) return;
+    surfaceReportAutoCompute.current = key;
+    void handleComputeSurfaceCurvature({ focus: false });
+  }, [activeCanonicalSurfaceDefinition.identity.key, handleComputeSurfaceCurvature, surfaceCurvatureSource,
+    surfaceReport.curvature, surfaceReport.preset, surfaceReportCurvatureBusy, surfaceReportOpen]);
+  const handleSelectReportField = (field: SurfaceCurvatureScalar) => {
+    handleSelectSurfaceCurvatureScalar(field);
+    setSurfaceCurvatureVisible(true);
+    if (surfaceReport.curvature) setCalculusHeatmapEnabled(true);
+    setGeodesicHeatEnabled(false);
+  };
+  const clearSurfaceReportSelection = () => {
+    setSelection(null);
+    setSelectionSeed(null);
+    setSelectionMaskOverride(null);
+    setSelectionMask(null);
+  };
   useEffect(() => {
     if (surfaceReportOpen && !surfaceReport.curvature) setCalculusHeatmapEnabled(false);
   }, [surfaceReportOpen, surfaceReport.curvature]);
@@ -81506,10 +81574,19 @@ case "mobius":
     setInspectIdx(nearest); setSelectionMaskOverride({ selected, count: 1 }); setSelectionMask({ selected, count: 1 });
     setSelectRegionEnabled(true); setSelectionOverlayVisible(true); setCameraResetToken((token) => token + 1);
   }, [activeCanonicalSurfaceDefinition.identity, surfaceReport.curveLayers, surfaceReport.featureLayers, surfaceSampleSet?.samples]);
+  const renderSurfaceReportViewerBar = () => <SurfaceReportViewerBar report={surfaceReport} selectedField={surfaceCurvatureScalar}
+    range={surfaceReportRange} palette={colorPalette} onClose={() => setSurfaceReportOpen(false)} />;
   const renderSurfaceReport = () => <SurfaceAnalysisReportPanel report={surfaceReport} selectedField={surfaceCurvatureScalar}
     selectedSampleIndex={inspectIdx ?? null} viewerImage={surfaceReportViewerImage}
-    chartLinked={!!surfaceReport.chart && surfaceReport.chart.sampleCount === surfaceSampleSet?.samples.length}
-    onSelectField={handleSelectSurfaceCurvatureScalar} onSelectRegion={handleSelectSurfaceCurvatureRegion}
+    chartLinked={surfaceReportChartLinked} fieldLinked={surfaceReportFieldLinked}
+    selectedSamples={selectionMask?.selected.length === surfaceSampleSet?.samples.length ? selectionMask?.selected : null}
+    onSelectSamples={(indices) => indices.length ? selectSurfaceChartIndices(indices) : clearSurfaceReportSelection()}
+    onClearSelection={clearSurfaceReportSelection} range={surfaceReportRange}
+    palette={colorPalette} rangeMode={surfaceCurvatureRangeMode} onSelectPalette={setColorPalette} onSelectRangeMode={setSurfaceCurvatureRangeMode}
+    onApplyPreset={handleApplySurfaceAnalysisPreset} presetStatus={surfaceAnalysisPresetStatus}
+    mobileViewer={isSurfaceStackedLayout ? () => setSurfaceDrawerPanel(null) : undefined}
+    curvatureBusy={surfaceReportCurvatureBusy} curvatureAvailable={!!surfaceCurvatureSource}
+    onSelectField={handleSelectReportField} onSelectRegion={handleSelectSurfaceCurvatureRegion}
     onSelectChartRegion={handleSelectSurfaceChartRegion} onToggleChartOverlay={handleToggleSurfaceChartOverlay}
     onToggleLayer={handleReportToggleLayer} onSelectLayer={handleReportSelectLayer}
     directionsVisible={showPrincipalDirections} onToggleDirections={() => setShowPrincipalDirections((shown) => !shown)}
@@ -81651,9 +81728,10 @@ case "mobius":
                             materialOpacity={materialOpacity}
                             paramResolution={activeParamLikeResolution}
                             colorMode={primaryOverlay.colorMode}
-                            colorPalette={primaryOverlay.colorPalette}
-                            curvatureDisplayScalar={activeSurfaceComputation === "curvature-field" &&
+                            colorPalette={surfaceReportOpen ? colorPalette : primaryOverlay.colorPalette}
+                            curvatureDisplayScalar={(surfaceReportOpen || activeSurfaceComputation === "curvature-field") &&
                               activeSurfaceCurvatureField && surfaceCurvatureVisible ? surfaceCurvatureScalar : null}
+                            curvatureDisplayRange={surfaceReportOpen ? surfaceReportRange : surfaceCurvatureOverlayRange}
                             showChartGrid={cleanScreenshotSurfaceActive || meshAnalyzeDiagnosticFocusActive ? false : primaryOverlay.showChartGrid}
                             chartGridMode={meshChartGridMode === "meshFace" ? "mesh-face" : "local"}
                             onSurfaceCellSelectionEnabledChange={handleSurfaceCellSelectionEnabledChange}
@@ -81708,6 +81786,8 @@ case "mobius":
                             onViewportDebug={handlePrimaryViewportDebug}
                             onProbe={handleProbe}
                             onParamCurvature={handleParamCurvature}
+                            onPrincipalTrace={surfaceReport.preset?.id === "principal-flow"
+                              ? (traces) => handleCollectSurfaceCurveLayers({ principal: true }, traces) : undefined}
                             paramProbeUV={paramProbeUV}
                             paramProbeToken={paramProbeToken}
                             onSetCustomX={setParamXExpr}
@@ -84780,7 +84860,23 @@ case "mobius":
           if (status.status !== "current") throw new TypeError(`Curve values withheld: ${status.reason}.`);
           verifiedCurveTemporalTransfersRef.current = transfers;
         }}
-        moduleView={activeSavedSurfaceBinding ? { viewport: <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>{surfaceReportOpen && <SurfaceReportViewerBar report={surfaceReport} selectedField={surfaceCurvatureScalar} onSelectField={handleSelectSurfaceCurvatureScalar} onClose={() => setSurfaceReportOpen(false)} />}{(surfaceReportOpen ? surfaceReport.curvature : activeSurfaceCurvatureField) && (surfaceReportOpen || activeSurfaceComputation === "curvature-field") && renderNativeSurfaceDisplay()}<div style={{ flex: 1, minHeight: 0 }}>{renderNativeParamSurfaceViewer()}</div></div>, inspector: surfaceReportOpen ? renderSurfaceReport() : renderNativeSurfaceInspector(), tools: <>{renderNativeSurfaceComputation()}<details><summary>Advanced Surface tools</summary>{renderSurfacesInspectorPanel("analysis")}</details></> } : undefined}
+        moduleView={activeSavedSurfaceBinding ? {
+          viewport: <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+            {surfaceReportOpen && renderSurfaceReportViewerBar()}
+            {!surfaceReportOpen && activeSurfaceComputation === "curvature-field" && renderNativeSurfaceDisplay()}
+            <div style={{ flex: 1, minHeight: 0 }}>{renderNativeParamSurfaceViewer()}</div>
+            {surfaceReportOpen && isSurfaceStackedLayout && <nav aria-label="Surface Report views" className="surface-report-mobile-launcher">
+              <button type="button" onClick={() => setSurfaceDrawerPanel("right")}>Report</button>
+            </nav>}
+          </div>,
+          inspector: surfaceReportOpen
+            ? isSurfaceStackedLayout ? createPortal(
+              <div className="surface-report-dock surface-report-dock-mobile" hidden={surfaceDrawerPanel !== "right"}>
+                {renderSurfaceReport()}
+              </div>, document.body) : renderSurfaceReport()
+            : renderNativeSurfaceInspector(),
+          tools: <>{renderNativeSurfaceComputation()}<details><summary>Advanced Surface tools</summary>{renderSurfacesInspectorPanel("analysis")}</details></>,
+        } : undefined}
         workspaceVersion={additionalVersion} key={additionalActiveId} related={relatedDocuments(restoredProjectRef.current?.workspace, additionalActiveId, restoredProjectRef.current?.context().documents)} onOpenRelated={navigateRestoredDocument} projectId={activeNotebookProjectRef.current?.identity.id} projectTitle={activeNotebookProjectRef.current?.metadata.title} onOpenProject={() => setProjectsOpen(true)} documentTitle={activeNotebookProjectRef.current?.metadata.documents?.[additionalActiveId]?.title} session={restoredProjectRef.current.additional.get(additionalActiveId)!} onChange={() => setAdditionalVersion((v) => v + 1)} onClose={() => {
         if (additionalSurface?.format === "math3d.surface-document") openNormalSurfacesWorkspace();
         else leaveProjectDocumentView();
@@ -85234,7 +85330,7 @@ case "mobius":
               overflowY: isSurfaceStackedLayout ? "auto" : undefined,
             }}
           >
-            {surfacePanelsAsDrawers && surfaceDrawerOpen && (
+            {surfacePanelsAsDrawers && surfaceDrawerOpen && !surfaceReportOpen && (
               <button
                 type="button"
                 aria-label="Close surface panel"
@@ -85242,7 +85338,12 @@ case "mobius":
                 style={drawerBackdropStyle}
               />
             )}
-            {surfacePanelsAsDrawers && (
+            {surfacePanelsAsDrawers && surfaceReportOpen && surfaceDrawerOpen !== "right" && (
+              <nav aria-label="Surface Report views" className="surface-report-mobile-launcher">
+                <button type="button" onClick={() => setSurfaceDrawerPanel("right")}>Report</button>
+              </nav>
+            )}
+            {surfacePanelsAsDrawers && !surfaceReportOpen && (
               <nav aria-label="Surface mobile panels" data-testid="surface-bottom-nav" style={responsiveDrawerBarStyle}>
                 <button
                   type="button"
@@ -90089,10 +90190,8 @@ case "mobius":
                         </ViewerControlGroup>
                       </ViewerControlsStrip>
                     )}
-                    {surfaceReportOpen && !cleanScreenshotSurfaceActive && <SurfaceReportViewerBar report={surfaceReport}
-                      selectedField={surfaceCurvatureScalar} onSelectField={handleSelectSurfaceCurvatureScalar}
-                      onClose={() => setSurfaceReportOpen(false)} />}
-                    {surfacesLeftTab === "analysis" && (activeSurfaceComputation === "curvature-field" || surfaceReportOpen) && (surfaceReportOpen ? surfaceReport.curvature : activeSurfaceCurvatureField) && !cleanScreenshotSurfaceActive && (
+                    {surfaceReportOpen && !cleanScreenshotSurfaceActive && renderSurfaceReportViewerBar()}
+                    {!surfaceReportOpen && surfacesLeftTab === "analysis" && activeSurfaceComputation === "curvature-field" && activeSurfaceCurvatureField && !cleanScreenshotSurfaceActive && (
                       renderNativeSurfaceDisplay()
                     )}
                     {surfaceViewerKind === "mesh" && surfaceMeshStats && !cleanScreenshotSurfaceActive && (
@@ -92956,18 +93055,19 @@ case "mobius":
             {showSurfacesRightPanel && (
             <div
               data-testid="surface-right-panel"
-              className={savedSurfaceModuleActive || savedMeshModuleActive ? "native-module-panel" : undefined}
+              className={surfaceReportOpen ? `surface-report-dock${surfacePanelsAsDrawers ? " surface-report-dock-mobile" : ""}` : savedSurfaceModuleActive || savedMeshModuleActive ? "native-module-panel" : undefined}
               style={{
                 ...styles.panelLeft,
                 width: isSurfaceStackedLayout ? "100%" : surfaceRightPanelWidth,
-                maxWidth: isSurfaceStackedLayout ? "100%" : maxRight,
+                maxWidth: surfaceReportOpen ? "100%" : isSurfaceStackedLayout ? "100%" : maxRight,
                 maxHeight: isSurfaceStackedLayout ? Math.max(180, Math.floor(viewportSize.height * 0.42)) : undefined,
                 overflowY: "auto",
                 order: isSurfaceStackedLayout ? 3 : 0,
                 ...surfaceRightDrawerStyle,
+                ...(surfaceReportOpen && { padding: 0 }),
               }}
             >
-              {surfacePanelsAsDrawers && (
+              {surfacePanelsAsDrawers && !surfaceReportOpen && (
                 <div style={responsiveDrawerHeaderStyle}>
                   <div style={{ fontSize: 12, fontWeight: 800, color: "#0f172a" }}>Inspector</div>
                   <button type="button" onClick={() => setSurfaceDrawerPanel(null)} style={closeDrawerButtonStyle}>
@@ -92975,9 +93075,9 @@ case "mobius":
                   </button>
                 </div>
               )}
-              {(savedSurfaceModuleActive || savedMeshModuleActive) && <SurfaceProjectDock placement="right" />}
+              {!surfaceReportOpen && (savedSurfaceModuleActive || savedMeshModuleActive) && <SurfaceProjectDock placement="right" />}
               <div className="native-module-panel-content">
-              {isPresentDisplayMode ? (
+              {surfaceReportOpen ? renderSurfaceReport() : isPresentDisplayMode ? (
                 <div style={{ display: "grid", gap: 8 }}>
                   <div style={{ fontSize: 12, fontWeight: 700 }}>Inspector (compact)</div>
                   <div style={{ fontSize: 11, opacity: 0.78 }}>{statusViewerLabel}</div>
@@ -93159,7 +93259,7 @@ case "mobius":
                       />
                     ) : (
                     <div data-testid={savedSurfaceModuleActive ? "document-module-inspector" : undefined} data-document-id={activeSavedSurfaceDocument?.identity.id} data-source-hash={activeSavedSurfaceDocument?.identity.structuralHash}>
-                      {surfaceReportOpen ? renderSurfaceReport() : renderNativeSurfaceInspector()}
+                      {renderNativeSurfaceInspector()}
                       {savedSurfaceModuleActive && additionalSurface?.format === "math3d.surface-document" && <SavedMeshAnalysisPanel resolutionSupported={supportsSavedSurfaceResolution(additionalSurface)} readMesh={readSavedStudyMesh} onNameStudy={renameSavedStudy} onOpenSource={openSavedStudySurface} meshes={savedSurfaceMeshChoices} onResolutionCompare={runSavedResolutionStudy} onCreate={createMeshFromSavedSurface} onOpen={id => navigateRestoredDocument(id, "mesh")} onAnalyze={saveLinkedMeshAnalysis} />}
                     </div>
                     )

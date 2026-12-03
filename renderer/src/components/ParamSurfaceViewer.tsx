@@ -321,6 +321,11 @@ const drawProbeLabelSprite = (label: ProbeLabelSprite, lines: string[]) => {
 };
 
 export type ParamSurfaceId = CoreParamSurfaceId;
+export type SurfacePrincipalTrace = {
+  family: "k1" | "k2";
+  points: readonly (readonly [number, number, number])[];
+  parameters: readonly (readonly [number, number])[];
+};
 
 type Props = {
   documentBinding?: import("../workspace/surfaceDocumentBinding").SurfaceDocumentBinding | null;
@@ -352,6 +357,7 @@ type Props = {
   colorMode?: ColorMode;
   colorPalette?: ColorPalette;
   curvatureDisplayScalar?: "K" | "H" | "k1" | "k2" | "shapeIndex" | "curvedness" | null;
+  curvatureDisplayRange?: { min: number; max: number } | null;
   showChartGrid?: boolean;
   chartGridMode?: "local" | "mesh-face";
   onSurfaceCellSelectionEnabledChange?: (enabled: boolean) => void;
@@ -500,6 +506,7 @@ type Props = {
   ridgeValleyMaxCurves?: number;
   ridgeValleyMinConf?: number;
   onParamCurvature?: (data: PrincipalCurvatureScalars | null) => void;
+  onPrincipalTrace?: (traces: readonly SurfacePrincipalTrace[]) => void;
 
   paramProbeUV?: { u: number; v: number } | null;
   paramProbeToken?: number;
@@ -993,7 +1000,8 @@ function applyParamCurvatureColors(
   uMin: number,
   uMax: number,
   vMin: number,
-  vMax: number
+  vMax: number,
+  displayRange?: { min: number; max: number } | null
 ) {
   const uvAttr = geometry.getAttribute("uv") as THREE.BufferAttribute | null;
   if (!uvAttr) {
@@ -1067,9 +1075,9 @@ function applyParamCurvatureColors(
     let val = 0;
     if (nLen2 >= 1e-12 && Math.abs(denom) >= 1e-12) {
       n.multiplyScalar(1 / Math.sqrt(nLen2));
-      const e = Xuu.dot(n);
-      const f = Xuv.dot(n);
-      const g = Xvv.dot(n);
+      const e = -Xuu.dot(n);
+      const f = -Xuv.dot(n);
+      const g = -Xvv.dot(n);
 
       const H = (e * G - 2 * f * F + g * E) / (2 * denom);
       const K = (e * g - f * f) / denom;
@@ -1091,12 +1099,11 @@ function applyParamCurvatureColors(
     if (val > max) max = val;
   }
 
-  let range = max - min;
-  if (!Number.isFinite(range) || range === 0) range = 1;
-
+  const colorMin = displayRange?.min ?? min;
+  const range = (displayRange?.max ?? max) - colorMin;
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    let t = (values[i] - min) / range;
+    let t = Number.isFinite(range) && range > 0 ? (values[i] - colorMin) / range : 0.5;
     if (t < 0) t = 0;
     else if (t > 1) t = 1;
     const { r, g, b } = scalarToColor01(t, palette);
@@ -1486,6 +1493,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
   colorMode = "solid",
   colorPalette = "blueRed",
   curvatureDisplayScalar = null,
+  curvatureDisplayRange = null,
   showChartGrid = false,
   chartGridMode = "local",
   onSurfaceCellSelectionEnabledChange,
@@ -1597,6 +1605,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     ridgeValleyMaxCurves = 200,
     ridgeValleyMinConf = 0,
   onParamCurvature,
+  onPrincipalTrace,
   paramProbeUV = null,
   paramProbeToken,
   sliceEnabled = false,
@@ -1801,6 +1810,9 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
   const chartGridCellsRef = useRef<SurfaceCellData[]>([]);
   const principalFieldRef = useRef<{ key: string; data: PrincipalField | null } | null>(null);
   const prevPrincipalRef = useRef<PrincipalCurvatureResult | null>(null);
+  const principalTraceCallback = useRef(onPrincipalTrace);
+  principalTraceCallback.current = onPrincipalTrace;
+  const collectPrincipalTrace = !!onPrincipalTrace;
   const sliceLinesRef = useRef<THREE.LineSegments | null>(null);
   const sliceMatRef = useRef<THREE.LineBasicMaterial | null>(null);
   const sliceSheetsRef = useRef<THREE.Group | null>(null);
@@ -3340,6 +3352,9 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
         const H = new Float32Array(count);
         const k1 = new Float32Array(count);
         const k2 = new Float32Array(count);
+        const d1 = new Float32Array(count * 3);
+        const d2 = new Float32Array(count * 3);
+        const directionValidMask = new Uint8Array(count);
         for (let i = 0; i < count; i++) {
           const uv = sampleSet.samples[i].uv;
           if (!uv) {
@@ -3363,6 +3378,11 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
             H[i] = curv.H;
             k1[i] = curv.k1;
             k2[i] = curv.k2;
+            if (!curv.isUmbilic) {
+              d1.set(curv.dir1.toArray(), i * 3);
+              d2.set(curv.dir2.toArray(), i * 3);
+              directionValidMask[i] = 1;
+            }
           } else {
             K[i] = NaN;
             H[i] = NaN;
@@ -3370,7 +3390,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
             k2[i] = NaN;
           }
         }
-        sampleSet.curvatures = { K, H, k1, k2 };
+        sampleSet.curvatures = { K, H, k1, k2, d1, d2, directionValidMask };
       }
     }
     sampleSetRef.current = sampleSet;
@@ -5924,8 +5944,8 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     prevPrincipalRef.current = stable;
 
     onParamCurvature?.({
-      k1: stable.k1,
-      k2: stable.k2,
+      k1: res.k1,
+      k2: res.k2,
       H: stable.H,
       K: stable.K,
       isUmbilic: stable.isUmbilic,
@@ -5985,7 +6005,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
       const bounds = { uMin, uMax, vMin, vMax };
       const frameAt = (uv: { u: number; v: number }) => {
         if (uv.u < uMin || uv.u > uMax || uv.v < vMin || uv.v > vMax) return null;
-        return computePrincipalCurvatureAtUV({
+        const frame = computePrincipalCurvatureAtUV({
           paramFunc,
           u: uv.u,
           v: uv.v,
@@ -5994,6 +6014,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
           vMin,
           vMax,
         });
+        return frame?.isUmbilic ? null : frame;
       };
 
       const lineMaterial1 = new THREE.LineBasicMaterial({
@@ -6038,6 +6059,17 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
       } else {
         lineMaterial2.dispose();
       }
+      if (collectPrincipalTrace) {
+        const point = new THREE.Vector3();
+        principalTraceCallback.current?.(([["k1", p1], ["k2", p2]] as const).map(([family, trace]) => ({
+          family,
+          points: trace.uv.map(({ u, v }) => {
+            paramFunc(u, v, point);
+            return [point.x, point.y, point.z] as const;
+          }),
+          parameters: trace.uv.map(({ u, v }) => [u, v] as const),
+        })));
+      }
     }
   }, [
     probeUV?.u,
@@ -6065,6 +6097,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     showPrincipalDirections,
     showPrincipalNormalPlanes,
     showPrincipalLines,
+    collectPrincipalTrace,
     onParamCurvature,
     probeEnabled,
     sceneEpoch,
@@ -6678,7 +6711,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     } else if (curvatureDisplayScalar && paramState) {
       applyParamCurvatureColors(geom,
         curvatureDisplayScalar === "K" ? "gaussian" : curvatureDisplayScalar === "H" ? "mean" : curvatureDisplayScalar,
-        colorPalette, paramState.paramFunc, paramState.uMin, paramState.uMax, paramState.vMin, paramState.vMax);
+        colorPalette, paramState.paramFunc, paramState.uMin, paramState.uMax, paramState.vMin, paramState.vMax, curvatureDisplayRange);
       mat.vertexColors = true;
       mat.color.set("#ffffff");
     } else if (colorMode === "solid") {
@@ -6705,6 +6738,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
   }, [
     colorMode,
     curvatureDisplayScalar,
+    curvatureDisplayRange,
     colorPalette,
     surfaceId,
     materialRoughness,

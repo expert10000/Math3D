@@ -5,6 +5,7 @@ import { presentSurfaceAnalysisResult } from "./surfaceResultPresentation";
 import { qualifySurfaceLayerResult } from "./surfaceLayerQualification";
 import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
 import { surfaceReportSourceFormula } from "./surfaceReportSource";
+import { getSurfaceAnalysisPreset, type SurfaceAnalysisPresetLayer } from "./presets";
 
 export type SurfaceReportSectionKind = "curvature-field" | "differential-geometry" | "surface-probe" | "surface-curves" | "surface-features" | "chart-diagnostics" | "surface-integrals" | "derived-surface-mesh";
 export type SurfaceReportSection = Readonly<{
@@ -32,6 +33,7 @@ export type SurfaceReportModel = Readonly<{
   validCount: number;
   uncertainCount: number;
   directionCount: number;
+  preset: { id: string; label: string; outputs: readonly { layer: SurfaceAnalysisPresetLayer; available: boolean }[] } | null;
 }>;
 
 const KINDS: readonly SurfaceReportSectionKind[] = [
@@ -48,7 +50,7 @@ const matchingResult = (store: SurfaceAnalysisResultStore, definition: Canonical
 };
 
 export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store: SurfaceAnalysisResultStore,
-  derivedMeshes: readonly DerivedSurfaceMeshRecord[] = []): SurfaceReportModel {
+  derivedMeshes: readonly DerivedSurfaceMeshRecord[] = [], presetId?: string): SurfaceReportModel {
   const sourceAssessment = presentSurfaceAnalysisResult(definition, matchingResult(store, definition, "surface-definition"), store);
   const payloads = new Map<SurfaceReportSectionKind, SurfaceAnalysisPayload>();
   const sections = KINDS.map((kind): SurfaceReportSection => {
@@ -71,7 +73,7 @@ export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store
   const curves = data("surface-curves");
   const features = data("surface-features");
   const field = curvature?.kind === "curvature" ? curvature : null;
-  return {
+  const report: SurfaceReportModel = {
     definition, sourceStatus: sourceAssessment.status, sourceReason: sourceAssessment.reason, sections, curvature: field,
     differential: differential?.kind === "differential" ? differential : null,
     probe: probe?.kind === "local-probe" ? probe : null,
@@ -83,7 +85,28 @@ export function buildSurfaceReport(definition: CanonicalSurfaceDefinition, store
     validCount: field?.validDomainCount ?? 0,
     uncertainCount: field ? field.uncertaintyMask.reduce((total, flag) => total + Number(flag !== 0), 0) : 0,
     directionCount: field ? field.directionValidityMask.reduce((total, flag) => total + Number(flag !== 0), 0) : 0,
+    preset: null,
   };
+  const preset = presetId && sourceAssessment.status === "current" ? getSurfaceAnalysisPreset(presetId) : null;
+  if (!preset) return report;
+  const hasCurve = (kind: SurfaceCurveResultLayer["layerKind"]) => report.curveLayers.some((layer) => layer.layerKind === kind && layer.state === "ready");
+  const hasFeature = (kind: SurfaceFeatureResultLayer["layerKind"]) => report.featureLayers.some((layer) => layer.layerKind === kind && layer.state === "ready");
+  const available: Record<SurfaceAnalysisPresetLayer, boolean> = {
+    "curvature-field": report.validCount > 0,
+    "principal-directions": report.directionCount > 0 || surfaceReportPrincipalDirections(report) !== null,
+    "local-probe": report.probe?.valid === true,
+    "tangent-frame": !!report.probe?.tangentBasis || report.differential?.validityMask[0] === 1,
+    "principal-lines": hasCurve("principal-k1") && hasCurve("principal-k2"),
+    ridges: hasFeature("ridge"),
+    valleys: hasFeature("valley"),
+    umbilics: hasFeature("umbilic"),
+    "parabolic-set": hasFeature("parabolic"),
+    "chart-grid": !!report.chart?.sampleCount,
+    seams: !!report.chart?.domain.periodicSeams.length,
+    orientation: !!report.chart?.orientationSign.some((sign) => sign !== 0),
+  };
+  return { ...report, preset: { id: preset.id, label: preset.label,
+    outputs: preset.layers.map((layer) => ({ layer, available: available[layer] })) } };
 }
 
 /** Local principal axes are meaningful only with a valid, non-umbilic direction mask. */
@@ -183,7 +206,7 @@ export function createSurfaceReportEvidence(report: SurfaceReportModel) {
   return { format: "math3d.surface-report/v1" as const, source: { identity: definition.identity, fingerprint: sourceCurrent ? definition.fingerprint : null,
     representation: definition.representation, domain: definition.domain, sampling: definition.sampling,
     units: definition.units, orientation: definition.orientation, definition: definition.source, displayFormula: sourceFormula },
-    sections: report.sections, omissions, publication, data };
+    sections: report.sections, preset: sourceCurrent ? report.preset : null, omissions, publication, data };
 }
 
 const plain = (value: unknown) => ArrayBuffer.isView(value) ? Array.from(value as unknown as ArrayLike<number>) : value;
@@ -197,6 +220,7 @@ export function surfaceReportEvidenceCsv(evidence: ReturnType<typeof createSurfa
     ["sourceRevision", evidence.source.identity.surfaceRevision], ["sourceFingerprint", evidence.source.fingerprint],
     ["representation", evidence.source.representation], ["units", evidence.source.units],
     ["orientation", evidence.source.orientation], ["sections", evidence.sections],
+    ["sourceFormula", evidence.source.displayFormula], ["preset", evidence.preset],
     ["omissions", evidence.omissions], ["summary", evidence.publication.summary],
     ["independentCheck", evidence.publication.assessment.independentCheck],
   ];

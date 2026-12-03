@@ -20,6 +20,9 @@ export type SurfaceSampleSet = {
     H: Float32Array;
     k1: Float32Array;
     k2: Float32Array;
+    d1?: Float32Array;
+    d2?: Float32Array;
+    directionValidMask?: Uint8Array;
   };
 };
 
@@ -61,7 +64,7 @@ export function sameSurfaceSampleSet(left: SurfaceSampleSet, right: SurfaceSampl
     if (a.key !== b.key || !sameArray(a.positions, b.positions) ||
         !sameArray(a.indices, b.indices)) return false;
   }
-  for (const kind of ["K", "H", "k1", "k2"] as const)
+  for (const kind of ["K", "H", "k1", "k2", "d1", "d2", "directionValidMask"] as const)
     if (!sameArray(left.curvatures?.[kind], right.curvatures?.[kind])) return false;
   return true;
 }
