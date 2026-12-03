@@ -1,0 +1,245 @@
+import { getGeometryExactSurfacePreset } from "../geometry/exactSurfaceAnalysis";
+import { compileExpression } from "../math/expression";
+import { marchingCubesVolume } from "../math/marchingCubes";
+import { getGraphFunction } from "../math/surfaceInvariants";
+import type { SurfaceId } from "../components/SurfaceViewer";
+import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow } from "./contracts";
+import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialVec3 } from "./differentialGeometry";
+import { presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
+
+export type SurfaceConvergenceInput = {
+  definition: CanonicalSurfaceDefinition;
+  footprint: SurfaceConvergencePayload["footprint"];
+};
+export const SURFACE_CONVERGENCE_LEVELS = [16, 32, 64] as const;
+const chartFamilies = ["plane", "sphere", "cylinder", "hyperbolicParaboloid", "torus", "catenoid"];
+const exactFamily = (family: string) => family === "hyperbolicParaboloid" ? "saddle" : family;
+const compileCoordinates = (expressions: Readonly<Record<string, string>> | undefined) => {
+  if (!expressions || !["x", "y", "z"].every((axis) => expressions[axis] && !expressions[axis].startsWith("preset:"))) return null;
+  const [x, y, z] = ["x", "y", "z"].map((axis) => compileExpression(expressions[axis], ["u", "v"]).fn);
+  return x && y && z ? (u: number, v: number): SurfaceDifferentialVec3 => {
+    const parameters = { u, v };
+    return [x(parameters), y(parameters), z(parameters)];
+  } : null;
+};
+
+function chartEvaluator(definition: CanonicalSurfaceDefinition) {
+  const { domain, representation, orientation, units, source } = definition;
+  let evaluate: SurfaceParametricEvaluator | null = null;
+  let axis: { u: SurfaceAxisDomain; v: SurfaceAxisDomain };
+  if (representation === "explicit" && domain.kind === "graph") {
+    axis = { u: domain.x, v: domain.y };
+    const formula = source.expressions?.formula;
+    const graph = formula?.startsWith("preset:graph_")
+      ? getGraphFunction(formula.slice(7) as SurfaceId) : null;
+    const compiled = formula && !formula.startsWith("preset:") ? compileExpression(formula, ["x", "y"]).fn : null;
+    if (graph) evaluate = (x, y) => [x, y, graph(x, y)];
+    else if (compiled) evaluate = (x, y) => [x, y, compiled({ x, y })];
+  } else if (representation === "parametric" && domain.kind === "parameter") {
+    axis = { u: domain.u, v: domain.v };
+    const family = source.familyId;
+    if (chartFamilies.slice(0, 4).includes(family) && presetMarkerMatches(definition, family)) {
+      const preset = getGeometryExactSurfacePreset(exactFamily(family));
+      const exact = { ...preset, domain: {
+        u: { ...preset.domain.u, ...domain.u }, v: { ...preset.domain.v, ...domain.v },
+      } };
+      return { axis, evaluate: exact.evaluate, derivative: (u: number, v: number) =>
+        analyzeExactSurfaceDifferentialPoint({ definition: exact, u, v, orientation, units }),
+      derivatives: "analytic derivatives" };
+    }
+    evaluate = representedNumericPreset(definition) ?? compileCoordinates(source.expressions);
+  } else return null;
+  if (!evaluate) return null;
+  // Use interior finite differences within the declared trim at every resolution.
+  const derivativeDomain = { u: { ...axis.u, periodic: false }, v: { ...axis.v, periodic: false } };
+  return { axis, evaluate, derivative: (u: number, v: number) =>
+    analyzeParametricDifferentialPoint({ evaluate, u, v, domain: derivativeDomain, orientation, units,
+      representation: representation === "explicit" ? "explicit" : "parametric" }),
+  derivatives: "numerical derivatives" };
+}
+
+export function surfaceConvergenceAvailability(definition: CanonicalSurfaceDefinition) {
+  if (definition.representation === "implicit" && definition.domain.kind === "spatial-bounds") {
+    const formula = definition.source.expressions?.formula;
+    return formula && !formula.startsWith("preset:") && compileExpression(formula, ["x", "y", "z"]).fn
+      ? { whole: true, selection: false, reason: "Implicit formula and bounds support derived Mesh area. Selected sample masks need a chart." }
+      : { whole: false, selection: false, reason: "This source has no usable implicit formula and bounds." };
+  }
+  if (chartEvaluator(definition))
+    return { whole: true, selection: true, reason: "The chart and derived Mesh will use the same domain or selected UV footprint." };
+  return { whole: false, selection: false, reason: "This source has no supported evaluator for independent resampling." };
+}
+
+const emptyValues = (): Record<SurfaceConvergenceQuantity, number | null> =>
+  ({ area: null, gaussian: null, mean: null, meshArea: null });
+const quantities = ["area", "gaussian", "mean", "meshArea"] as const;
+const covered = (row: SurfaceConvergenceRow, quantity: SurfaceConvergenceQuantity) =>
+  quantity === "area" ? row.coverage.chart : quantity === "meshArea" ? row.coverage.mesh : row.coverage.curvature;
+
+function nearestIndex(sorted: readonly number[], value: number) {
+  let low = 0;
+  let high = sorted.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (value > (sorted[middle] + sorted[middle + 1]) / 2) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function regionClassifier(footprint: SurfaceConvergenceInput["footprint"]) {
+  if (!footprint) return () => true;
+  const { parameterCoordinates, selected } = footprint;
+  if (parameterCoordinates.length !== 2 * selected.length || !selected.some(Boolean))
+    throw new Error("The selected UV footprint does not match the recorded samples.");
+  const byV = new Map<number, Map<number, boolean>>();
+  selected.forEach((value, index) => {
+    const u = parameterCoordinates[2 * index];
+    const v = parameterCoordinates[2 * index + 1];
+    if (!Number.isFinite(u) || !Number.isFinite(v)) return;
+    const row = byV.get(v) ?? new Map<number, boolean>();
+    row.set(u, !!value || row.get(u) === true);
+    byV.set(v, row);
+  });
+  const vs = [...byV.keys()].sort((a, b) => a - b);
+  const rows = vs.map((v) => {
+    const row = byV.get(v)!;
+    const us = [...row.keys()].sort((a, b) => a - b);
+    return { us, included: us.map((u) => !!row.get(u)) };
+  });
+  if (!rows.length) throw new Error("No finite UV coordinates define the selected region.");
+  return (u: number, v: number) => {
+    const row = rows[nearestIndex(vs, v)];
+    return row.included[nearestIndex(row.us, u)];
+  };
+}
+
+function triangleArea(a: SurfaceDifferentialVec3, b: SurfaceDifferentialVec3, c: SurfaceDifferentialVec3) {
+  const [x, y, z] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const [i, j, k] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  return .5 * Math.hypot(y * k - z * j, z * i - x * k, x * j - y * i);
+}
+
+function runChart(resolution: number, evaluator: NonNullable<ReturnType<typeof chartEvaluator>>, includes: (u: number, v: number) => boolean): SurfaceConvergenceRow {
+  const { axis, evaluate, derivative } = evaluator;
+  const du = (axis.u.max - axis.u.min) / resolution;
+  const dv = (axis.v.max - axis.v.min) / resolution;
+  const uAt = (index: number) => index === resolution ? axis.u.max : axis.u.min + index * du;
+  const vAt = (index: number) => index === resolution ? axis.v.max : axis.v.min + index * dv;
+  const size = resolution + 1;
+  const points = Array.from({ length: size * size }, (_, i) => evaluate(uAt(i % size), vAt(Math.floor(i / size))));
+  const coverage = { requested: 0, chart: 0, curvature: 0, mesh: 0 };
+  let area = 0, gaussian = 0, mean = 0, meshArea = 0, meshTriangles = 0;
+  for (let j = 0; j < resolution; j++) for (let i = 0; i < resolution; i++) {
+    const u = axis.u.min + (i + .5) * du;
+    const v = axis.v.min + (j + .5) * dv;
+    if (!includes(u, v)) continue;
+    coverage.requested++;
+    const point = derivative(u, v);
+    if (point.masks.valid && point.metricDeterminant !== null && point.metricDeterminant > 0) {
+      const weight = Math.sqrt(point.metricDeterminant) * du * dv;
+      if (Number.isFinite(weight)) {
+        coverage.chart++;
+        area += weight;
+        if (!point.masks.uncertain && point.gaussianCurvature !== null && point.meanCurvature !== null &&
+          Number.isFinite(point.gaussianCurvature) && Number.isFinite(point.meanCurvature)) {
+          coverage.curvature++;
+          gaussian += point.gaussianCurvature * weight;
+          mean += point.meanCurvature * weight;
+        }
+      }
+    }
+    const offset = j * size + i;
+    const a = points[offset], b = points[offset + 1], c = points[offset + size], d = points[offset + size + 1];
+    const left = triangleArea(a, b, d), right = triangleArea(a, d, c);
+    if (Number.isFinite(left + right) && left + right > 0) {
+      coverage.mesh++;
+      meshArea += left + right;
+      meshTriangles += Number(left > 0) + Number(right > 0);
+    }
+  }
+  const measured = { area: coverage.chart ? area : null, gaussian: coverage.curvature ? gaussian : null,
+    mean: coverage.curvature ? mean : null, meshArea: coverage.mesh ? meshArea : null };
+  const chartMeshDifference = coverage.requested > 0 && coverage.chart === coverage.requested && coverage.mesh === coverage.requested
+    ? meshArea - area : null;
+  return { resolution, measured, change: emptyValues(), coverage, meshTriangles, chartMeshDifference };
+}
+
+function runImplicit(resolution: number, domain: Extract<CanonicalSurfaceDefinition["domain"], { kind: "spatial-bounds" }>,
+  evaluate: (values: Record<string, number>) => number, iso: number): SurfaceConvergenceRow {
+  const size = resolution + 1;
+  const spacing = domain.min.map((min, index) => (domain.max[index] - min) / resolution) as [number, number, number];
+  const scalars = new Float32Array(size ** 3);
+  let finite = 0;
+  const point = { x: 0, y: 0, z: 0 };
+  for (let k = 0, offset = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++, offset++) {
+    point.x = domain.min[0] + i * spacing[0];
+    point.y = domain.min[1] + j * spacing[1];
+    point.z = domain.min[2] + k * spacing[2];
+    scalars[offset] = evaluate(point);
+    if (Number.isFinite(scalars[offset])) finite++;
+  }
+  const mesh = finite === scalars.length ? marchingCubesVolume({ dims: [size, size, size], scalars, spacing, origin: [...domain.min] }, iso) : null;
+  let area = 0, meshTriangles = 0;
+  if (mesh) {
+    const vertex = (i: number): SurfaceDifferentialVec3 => [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]];
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      const face = triangleArea(vertex(mesh.indices[i]), vertex(mesh.indices[i + 1]), vertex(mesh.indices[i + 2]));
+      if (face > 0 && Number.isFinite(face)) { area += face; meshTriangles++; }
+    }
+  }
+  return { resolution, measured: { ...emptyValues(), meshArea: meshTriangles ? area : null }, change: emptyValues(),
+    coverage: { requested: scalars.length, chart: null, curvature: null, mesh: finite }, meshTriangles, chartMeshDifference: null };
+}
+
+function referenceFor(input: SurfaceConvergenceInput) {
+  const { definition, footprint } = input;
+  const domain = definition.domain;
+  const close = (a: number, b: number) => Math.abs(a - b) <= 1e-8;
+  if (footprint || !presetMarkerMatches(definition, "sphere") || domain.kind !== "parameter" ||
+      !close(domain.u.max - domain.u.min, 2 * Math.PI) || !close(domain.v.min, 0) || !close(domain.v.max, Math.PI)) return null;
+  return { area: 4 * Math.PI, gaussian: 4 * Math.PI, label: "Full built-in unit sphere · analytic reference" };
+}
+
+export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progress?: (complete: number) => void): SurfaceConvergencePayload {
+  const { definition, footprint } = input;
+  const domain = definition.domain;
+  const chart = chartEvaluator(definition);
+  let evaluateRow: (resolution: number) => SurfaceConvergenceRow;
+  let method: SurfaceConvergencePayload["method"];
+  let notes: string[];
+  if (chart) {
+    method = "chart-midpoint";
+    const includes = regionClassifier(footprint);
+    evaluateRow = (resolution) => runChart(resolution, chart, includes);
+    notes = [
+      `Chart midpoint quadrature using ${chart.derivatives}. Two triangles per valid parameter cell approximate Mesh area.`,
+      footprint ? "The selection footprint is frozen in UV using the nearest original sample row and column. Each grid includes cells whose centers fall inside that footprint."
+        : "Every grid covers the same recorded chart domain.",
+      "Changes are signed differences from the previous complete run. Mesh minus chart uses complete results on the same cells.",
+    ];
+  } else if (definition.representation === "implicit" && domain.kind === "spatial-bounds" && !footprint) {
+    const compiled = compileExpression(definition.source.expressions?.formula ?? "", ["x", "y", "z"]);
+    if (!compiled.fn) throw new Error("The implicit source formula cannot be evaluated.");
+    const fn = compiled.fn;
+    const iso = Number(definition.source.settings?.isoValue ?? 0);
+    method = "implicit-isosurface";
+    evaluateRow = (resolution) => runImplicit(resolution, domain, fn, iso);
+    notes = ["Marching cubes on the recorded implicit formula, iso value, and fixed spatial bounds. Derived triangle areas may differ from the viewer preview.",
+      "Coverage counts finite lattice samples. Chart area and curvature integrals are unavailable for this implicit study."];
+  } else throw new Error("The source or selected region has no supported resampling method.");
+
+  const rows: SurfaceConvergenceRow[] = [];
+  for (const resolution of SURFACE_CONVERGENCE_LEVELS) {
+    const row = evaluateRow(resolution);
+    const previous = rows.at(-1);
+    if (previous && row.coverage.requested > 0 && previous.coverage.requested > 0) for (const quantity of quantities) {
+      const value = row.measured[quantity], baseline = previous.measured[quantity];
+      if (value !== null && baseline !== null && covered(row, quantity) === row.coverage.requested &&
+        covered(previous, quantity) === previous.coverage.requested) row.change[quantity] = value - baseline;
+    }
+    rows.push(row);
+    progress?.(rows.length);
+  }
+  return { kind: "convergence", scope: footprint ? "selection" : "whole", domain, footprint, method, rows, reference: referenceFor(input), notes };
+}

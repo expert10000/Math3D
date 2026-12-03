@@ -1,0 +1,74 @@
+import type { SurfaceConvergencePayload, SurfaceConvergenceQuantity } from "../surfaceAnalysis/contracts";
+
+export type SurfaceConvergenceControls = {
+  result: SurfaceConvergencePayload | null;
+  status?: "current" | "historical" | "unavailable";
+  wholeAvailable: boolean;
+  selectionAvailable: boolean;
+  availability: string;
+  progress: number | null;
+  error?: string | null;
+  onRun: (scope: "whole" | "selection") => void;
+  onCancel: () => void;
+};
+
+const number = (value: number | null) => value === null ? "—" : value.toPrecision(6);
+const delta = (value: number) => `${value > 0 ? "+" : ""}${value.toPrecision(3)}`;
+const coverage = (count: number | null, requested: number) =>
+  count === null || !requested ? "—" : `${count.toLocaleString()} / ${requested.toLocaleString()}`;
+
+export function SurfaceConvergencePanel({ controls, lengthUnit }: {
+  controls: SurfaceConvergenceControls;
+  lengthUnit: string;
+}) {
+  const { result, status, progress } = controls;
+  const areaUnit = `${lengthUnit}²`;
+  const fields: ReadonlyArray<[SurfaceConvergenceQuantity, string, string]> = [
+    ["area", "Chart area", areaUnit],
+    ["meshArea", "Mesh area", areaUnit],
+    ["gaussian", "∫K dA", "dimensionless"],
+    ["mean", "∫H dA", lengthUnit],
+  ];
+  return <section className="surface-convergence" data-testid="surface-convergence" aria-label="Surface convergence and Mesh comparison">
+    <h3>Convergence &amp; Mesh comparison</h3>
+    <div className="surface-convergence-actions">
+      <button type="button" disabled={!controls.wholeAvailable || progress !== null} onClick={() => controls.onRun("whole")}>Compare resolutions</button>
+      <button type="button" disabled={!controls.selectionAvailable || progress !== null} onClick={() => controls.onRun("selection")}>Compare selected region</button>
+      {progress !== null && <button type="button" onClick={controls.onCancel}>Cancel</button>}
+    </div>
+    <p>{controls.availability}</p>
+    {progress !== null && <p role="status">Evaluating fixed domain · {progress} / 3 resolutions</p>}
+    {controls.error && <p role="alert">{controls.error}</p>}
+    {status === "historical" && <p role="status">The study belongs to a previous source revision. Recompute to see values.</p>}
+    {result && <>
+      <p data-testid="surface-convergence-scope"><strong>{result.scope === "selection" ? "Selected region snapshot" : "Whole recorded domain"}</strong>
+        {result.footprint && ` · ${result.footprint.selected.reduce((count, flag) => count + Number(!!flag), 0).toLocaleString()} original samples`}
+        {" · "}{result.method === "chart-midpoint" ? "Parameter grids" : "Implicit volume grids"}</p>
+      <div className="surface-convergence-table">
+        <table aria-label="Surface convergence by resolution">
+          <thead><tr><th scope="col">Intervals / axis</th>{result.rows.map((row) => <th key={row.resolution} scope="col">{row.resolution}</th>)}</tr></thead>
+          <tbody>
+            {fields.map(([quantity, label, unit]) => <tr key={quantity} data-testid={`surface-convergence-${quantity}`}>
+              <th scope="row">{label}<small>{unit}</small></th>
+              {result.rows.map((row) => <td key={row.resolution}>
+                <strong>{number(row.measured[quantity])}</strong>
+                {row.change[quantity] !== null && <small>Δ {delta(row.change[quantity])}</small>}
+              </td>)}
+            </tr>)}
+            {result.method === "chart-midpoint" && <>
+              <tr><th scope="row">Mesh − chart<small>{areaUnit}</small></th>{result.rows.map(row => <td key={row.resolution}>{number(row.chartMeshDifference)}</td>)}</tr>
+              <tr><th scope="row">Chart cells</th>{result.rows.map(row => <td key={row.resolution}>{coverage(row.coverage.chart, row.coverage.requested)}</td>)}</tr>
+              <tr><th scope="row">Curvature cells</th>{result.rows.map(row => <td key={row.resolution}>{coverage(row.coverage.curvature, row.coverage.requested)}</td>)}</tr>
+              <tr><th scope="row">Mesh cells</th>{result.rows.map(row => <td key={row.resolution}>{coverage(row.coverage.mesh, row.coverage.requested)}</td>)}</tr>
+            </>}
+            {result.method === "implicit-isosurface" && <tr><th scope="row">Valid grid points</th>{result.rows.map(row => <td key={row.resolution}>{coverage(row.coverage.mesh, row.coverage.requested)}</td>)}</tr>}
+            <tr><th scope="row">Mesh triangles</th>{result.rows.map(row => <td key={row.resolution}>{row.meshTriangles.toLocaleString()}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+      {result.reference && <p data-testid="surface-convergence-reference"><strong>{result.reference.label}</strong> · Area {number(result.reference.area)} {areaUnit} · ∫K dA {number(result.reference.gaussian)}</p>}
+      {result.notes.map(note => <p key={note}>{note}</p>)}
+      <p>Δ compares adjacent complete runs. Partial values cover only the cells counted above. A dash indicates an unavailable value or comparison.</p>
+    </>}
+  </section>;
+}

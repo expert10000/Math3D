@@ -478,6 +478,9 @@ import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceCh
   surfaceChartEvidenceCsv } from "./surfaceAnalysis/surfaceChartEvidence";
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
 import { computeSurfaceIntegrals } from "./surfaceAnalysis/surfaceIntegrals";
+import { computeSurfaceConvergence, surfaceConvergenceAvailability, type SurfaceConvergenceInput } from "./surfaceAnalysis/surfaceConvergence";
+import type { SurfaceConvergenceWorkerMessage } from "./workers/surfaceConvergenceWorker";
+import type { SurfaceConvergenceControls } from "./components/SurfaceConvergencePanel";
 import { getSurfaceAnalysisPreset } from "./surfaceAnalysis/presets";
 import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson } from "./surfaceAnalysis/surfaceReport";
 import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceAnalysis/surfaceReportDifferential";
@@ -81594,6 +81597,89 @@ case "mobius":
     surfaceAnalysisWorkspaceDocument.derivedMeshes,
     surfaceReportPreset?.sourceKey === activeCanonicalSurfaceDefinition.identity.key ? surfaceReportPreset.id : undefined),
     [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, surfaceAnalysisWorkspaceDocument.derivedMeshes, surfaceReportPreset]);
+  const [surfaceConvergenceProgress, setSurfaceConvergenceProgress] = useState<number | null>(null);
+  const [surfaceConvergenceError, setSurfaceConvergenceError] = useState<string | null>(null);
+  const surfaceConvergenceJob = useRef<{ worker: Worker | null } | null>(null);
+  const cancelSurfaceConvergence = useCallback(() => {
+    surfaceConvergenceJob.current?.worker?.terminate();
+    surfaceConvergenceJob.current = null;
+    setSurfaceConvergenceProgress(null);
+  }, []);
+  useEffect(() => {
+    cancelSurfaceConvergence();
+    setSurfaceConvergenceError(null);
+    return () => { surfaceConvergenceJob.current?.worker?.terminate(); surfaceConvergenceJob.current = null; };
+  }, [activeCanonicalSurfaceDefinition.identity.key, cancelSurfaceConvergence]);
+  const convergenceAvailability = useMemo(() => surfaceConvergenceAvailability(activeCanonicalSurfaceDefinition), [activeCanonicalSurfaceDefinition]);
+  const convergenceFootprint = useMemo(() => {
+    const viewerSamples = surfaceSampleSet?.samples;
+    if (!convergenceAvailability.selection || !viewerSamples || !selectionMask?.count ||
+        selectionMask.selected.length !== viewerSamples.length || surfaceChartSamples.length !== viewerSamples.length) return null;
+    const parameterCoordinates = new Float64Array(viewerSamples.length * 2);
+    for (let index = 0; index < viewerSamples.length; index++) {
+      const { position, parameter } = surfaceChartSamples[index];
+      const viewer = viewerSamples[index].position;
+      if (!parameter.every(Number.isFinite) || position[0] !== viewer.x || position[1] !== viewer.y || position[2] !== viewer.z) return null;
+      parameterCoordinates.set(parameter, index * 2);
+    }
+    return { parameterCoordinates, selected: selectionMask.selected.slice() };
+  }, [convergenceAvailability.selection, selectionMask, surfaceChartSamples, surfaceSampleSet?.samples]);
+  const runSurfaceConvergence = (scope: "whole" | "selection") => {
+    if (surfaceConvergenceJob.current || !convergenceAvailability.whole || (scope === "selection" && !convergenceFootprint)) return;
+    const definition = activeCanonicalSurfaceDefinition;
+    const input: SurfaceConvergenceInput = { definition, footprint: scope === "selection" ? convergenceFootprint : null };
+    const job: { worker: Worker | null } = { worker: null };
+    const started = performance.now();
+    surfaceConvergenceJob.current = job;
+    setSurfaceConvergenceProgress(0);
+    setSurfaceConvergenceError(null);
+    const receive = (message: SurfaceConvergenceWorkerMessage) => {
+      if (surfaceConvergenceJob.current !== job || activeSurfaceCurvatureIdentityRef.current !== definition.identity.key) return;
+      if (message.type === "progress") { setSurfaceConvergenceProgress(message.complete); return; }
+      cancelSurfaceConvergence();
+      if (message.type === "error") { setSurfaceConvergenceError(message.message); return; }
+      const result = message.result;
+      const method = result.method === "implicit-isosurface" ? "mesh-approximation" : "composite";
+      const request = createSurfaceAnalysisRequest({ requestId: `surface-convergence:${definition.identity.key}:${Date.now()}`,
+        kind: "surface-convergence", definition, domain: "surface", method,
+        parameters: { scope: result.scope, resolutionCount: result.rows.length },
+        requestedOutputs: ["resolution estimates", "coverage", "successive changes", "Mesh area comparison"] });
+      const payload: SurfaceAnalysisPayload = { version: 1, surfaceId: definition.identity.surfaceId,
+        surfaceRevision: definition.identity.surfaceRevision, representation: definition.representation,
+        method, units: definition.units, orientation: definition.orientation, warnings: [...definition.warnings], data: result };
+      setSurfaceAnalysisResultStore((store) => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
+        request, payload, computeTimeMs: performance.now() - started, backend: "Surface resolution study" }));
+    };
+    try {
+      if (typeof Worker === "undefined") {
+        window.setTimeout(() => {
+          if (surfaceConvergenceJob.current !== job) return;
+          try { receive({ type: "result", result: computeSurfaceConvergence(input) }); }
+          catch (error) { receive({ type: "error", message: error instanceof Error ? error.message : String(error) }); }
+        }, 0);
+        return;
+      }
+      job.worker = new Worker(new URL("./workers/surfaceConvergenceWorker.ts", import.meta.url), { type: "module" });
+      job.worker.onmessage = (event: MessageEvent<SurfaceConvergenceWorkerMessage>) => receive(event.data);
+      job.worker.onerror = (event) => receive({ type: "error", message: event.message || "The Surface study worker failed." });
+      job.worker.postMessage(input);
+    } catch (error) {
+      receive({ type: "error", message: error instanceof Error ? error.message : String(error) });
+    }
+  };
+  const surfaceConvergenceControls: SurfaceConvergenceControls = {
+    result: surfaceReport.convergence,
+    status: surfaceReport.sections.find(section => section.kind === "surface-convergence")?.status,
+    wholeAvailable: convergenceAvailability.whole,
+    selectionAvailable: !!convergenceFootprint,
+    availability: convergenceAvailability.selection && !convergenceFootprint
+      ? "Run the whole chart, or select mapped samples in the chart or curvature histogram to study a region."
+      : convergenceAvailability.reason,
+    error: surfaceConvergenceError,
+    progress: surfaceConvergenceProgress,
+    onRun: runSurfaceConvergence,
+    onCancel: cancelSurfaceConvergence,
+  };
   const surfaceFieldLinked = useMemo(() => !!activeSurfaceCurvatureField && activeSurfaceCurvaturePresentation.canUseCurrentValues &&
     !!surfaceSampleSet?.samples.length && reportSamplesAlign(activeSurfaceCurvatureField.positions, surfaceSampleSet.samples),
   [activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues, surfaceSampleSet?.samples]);
@@ -81737,6 +81823,7 @@ case "mobius":
     onProbe={() => void handleProbeCurrentSurfaceSample()} onComputeCurvature={() => void handleComputeSurfaceCurvature()}
     onComputeChart={() => publishSurfaceChart()} onCollectCurves={() => handleCollectSurfaceCurveLayers()}
     onComputeIntegrals={() => void handleComputeSurfaceIntegrals()}
+    convergenceControls={surfaceConvergenceControls}
     onCollectFeatures={handleCollectSurfaceFeatureLayers}
     derivedMeshActions={{ selectedId: activeSurfaceDerivedMeshRecord?.identity.meshId ?? null,
       geometryAvailable: !!activeSurfaceDerivedMeshRecord && surfaceDerivedMeshPayloadCacheRef.current.has(activeSurfaceDerivedMeshRecord.identity.meshId) &&
@@ -81782,6 +81869,7 @@ case "mobius":
                     integralResult={activeSurfaceIntegrals}
                     integralStatus={activeSurfaceIntegralPresentation.status}
                     onComputeIntegrals={() => void handleComputeSurfaceIntegrals()}
+                    convergenceControls={surfaceConvergenceControls}
                     activePresetId={activeSurfaceAnalysisPresetId}
                     presetStatus={surfaceAnalysisPresetStatus}
                     onApplyPreset={handleApplySurfaceAnalysisPreset}
