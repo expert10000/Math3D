@@ -73561,6 +73561,7 @@ case "mobius":
   });
   const activateGeometryEvidence=(id:string,quantity:EvidenceQuantity)=>{
     const source=resolveGeometrySceneMeshById(id);if(!source){setGeometryReportNotice("Select an available source object first.");return;}
+    geometryEvidenceWorker.cancel();
     setGeometrySelectedObjectId(id);setGeometryEvidenceSettings(settings=>({...settings,enabled:true,sourceId:id,quantity}));setGeometryEvidenceProbeIndex(null);
     const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];for(let i=0;i<source.mesh.positions.length;i++){min[i%3]=Math.min(min[i%3],source.mesh.positions[i]);max[i%3]=Math.max(max[i%3],source.mesh.positions[i]);}
     setGeometryCameraFitCommand(previous=>({token:(previous?.token??0)+1,center:{x:(min[0]+max[0])/2,y:(min[1]+max[1])/2,z:(min[2]+max[2])/2},radius:Math.hypot(max[0]-min[0],max[1]-min[1],max[2]-min[2])/2,padding:1.5}));
