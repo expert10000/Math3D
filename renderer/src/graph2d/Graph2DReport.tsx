@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MATH3D_PLATFORM_DISCOVERY, graph2DPinnedProbeState, graph2DPublicationCSVCell,
-  GRAPH_REPORT_OPERATIONS, graphReportResultCurrent, graphReportPublicationHtml, parseProjectGraphReport,
+  GRAPH_REPORT_OPERATIONS, graphReportResultCurrent, graphReportPublicationHtml, parseProjectGraphReport, graphReportWorkspaceResults,
   type Graph2DDocument, type Graph2DProbeContext, type Graph2DPublicationTable, type Math3DProject,
   type GraphReportResult, type GraphReportSettings, type GraphReportTarget, type GraphReportOperation,
   type ProjectGraphReport, type GraphReportLayout } from "@math3d/core";
@@ -20,7 +20,19 @@ const download = (name: string, value: string, mime: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 const names: Record<GraphReportOperation, string> = { critical: "Roots, extrema and inflections", integral: "Integral / polar swept area",
-  "arc-length": "Arc length", intersections: "Pair intersections", comparison: "Difference curve and intersections", sweep: "Parameter sweep" };
+  "arc-length": "Arc length", intersections: "Pair intersections", comparison: "Difference curve and intersections", sweep: "Parameter sweep",
+  derivatives: "First and second derivatives", intervals: "Monotonicity and concavity", differential: "Curve differential",
+  "parametric-length": "Parametric traversal length", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
+  "sweep-metrics": "Measurement parameter sweep", workspace: "Existing workspace evidence" };
+const family = (r: GraphReportResult) => {
+  if (r.label.includes("pinned probe")) return "Probes";
+  const key = `${r.operation} ${r.publication?.publication.provenance.operation.type ?? ""}`;
+  return /regression|fitting/.test(key) ? "Fitting" : /ode|phase|trajectory/.test(key) ? "Dynamics" : /sweep|comparison|intersections/.test(key) ? "Studies" :
+    /parametric|polar|differential/.test(key) ? "Curves" : "Calculus";
+};
+const compatible = (kind: string): GraphReportOperation[] => kind === "explicit-cartesian" ? ["critical", "derivatives", "intervals", "differential", "integral", "arc-length"] :
+  kind === "parametric" ? ["differential", "parametric-length"] : kind === "polar" ? ["differential", "integral", "arc-length"] : kind === "point-series" ? ["regression"] :
+    ["phase-portrait", "trajectory", "time-ode"].includes(kind) ? ["ode"] : [];
 const initialSettings = (document: Graph2DDocument): GraphReportSettings => {
   const parameter = document.source.variables.find(p => p.control);
   return { min: document.display.viewport.xMin, max: document.display.viewport.xMax, tolerance: 1e-6,
@@ -38,7 +50,7 @@ function StudyChart({ result }: { result: GraphReportResult }) {
       fill="none" stroke="#0f766e" strokeWidth="2.5" />)}
     <text x="50" y="210">{minX.toPrecision(4)}</text><text x="550" y="210">{maxX.toPrecision(4)}</text>
     <text x="4" y="25">{maxY.toPrecision(4)}</text><text x="4" y="180">{minY.toPrecision(4)}</text>
-  </svg><figcaption>{result.operation === "sweep" ? `Horizontal: ${result.settings.parameter}; vertical: y at x=${result.settings.fixedX}.` : "Horizontal: authored x; vertical: f(x) − g(x)."} Sampled geometry; gaps retained.</figcaption></figure>;
+  </svg><figcaption>{result.operation === "sweep" || result.operation === "sweep-metrics" ? `Horizontal: ${result.settings.parameter}; vertical: ${result.operation === "sweep" ? `y at x=${result.settings.fixedX}` : result.settings.sweepMetric ?? "integral"}.` : result.operation === "regression" ? "Horizontal: authored data x; vertical: fitted y." : "Horizontal: authored x; vertical: f(x) − g(x)."} Sampled geometry; gaps retained.</figcaption></figure>;
 }
 export function Graph2DReport({ open, document, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
@@ -51,6 +63,9 @@ export function Graph2DReport({ open, document, analyses, context, project, onSa
   const ref = useRef<HTMLDialogElement>(null), opener = useRef<HTMLElement | null>(null), preview = useRef<HTMLIFrameElement>(null);
   const latest = useRef(document); latest.current = document;
   const [tab, setTab] = useState("Analysis"), [scope, setScope] = useState("selected"), [query, setQuery] = useState("");
+  const [category, setCategory] = useState("All evidence"), [expanded, setExpanded] = useState(false);
+  const [filesOpen, setFilesOpen] = useState(false);
+  const [imported, setImported] = useState<GraphReportResult[]>([]);
   const [settings, setSettings] = useState(() => initialSettings(document));
   const [plan, setPlan] = useState<ProjectGraphReport["plan"]>({ scope: "selected", objectIds: [], operations: ["critical", "integral", "arc-length"] });
   const [operations, setOperations] = useState<GraphReportOperation[]>(["critical", "integral", "arc-length"]);
@@ -61,21 +76,37 @@ export function Graph2DReport({ open, document, analyses, context, project, onSa
   const [layout, setLayout] = useState<GraphReportLayout>({ title: document.metadata.title, annotation: "", resultIds: [], orientation: "portrait" });
   const [selectedIds, setSelectedIds] = useState<string[] | null>(null), [html, setHtml] = useState<{ key: string; value: string } | null>(null);
   const [layoutError, setLayoutError] = useState("");
-  const queue = useGraphReportQueue(document, open);
+  const queue = useGraphReportQueue(document, open, context);
+  const workspaceEvidence = useMemo(() => !open ? [] : [...graphReportWorkspaceResults(document, analyses, initialSettings(document)),
+    ...(document.display.pinnedProbes ?? []).filter(p => graph2DPinnedProbeState(document, p, context) === "current").map(p => ({
+      id: `probe-${p.id}-${document.identity.structuralHash.slice(7, 23)}`, source: { ...document.identity }, objectId: p.objectId,
+      label: `${document.source.objects.find(o => o.id === p.objectId)?.label ?? p.objectId} · pinned probe ${p.label}`,
+      operation: "workspace" as const, status: "complete" as const, method: "checked saved probe", settings: initialSettings(document),
+      columns: ["Label", "x", "y", "Parameter", "Validity"], rows: [[p.label, p.x, p.y, p.parameter ?? null, "current"]],
+      targets: [{ label: p.label, objectId: p.objectId, point: { x: p.x, y: p.y } }], segments: [], publication: null,
+      warnings: ["Checked against the current source and available evidence. Integrated/sample-linked probes remain approximate observations; coordinates do not imply dimensional compatibility."] } as GraphReportResult))], [open, document, analyses, context]);
+  useEffect(() => {
+    if (!open) return;
+    setImported(old => {
+      const merged = [...new Map([...old.filter(r => graphReportResultCurrent(document, r)), ...workspaceEvidence].map(r => [r.id, r])).values()].slice(-32);
+      return merged.map(r => r.id).join() === old.map(r => r.id).join() ? old : merged;
+    });
+  }, [open, workspaceEvidence]);
   useEffect(() => {
     const dialog = ref.current!;
     if (open) {
       setFigureCapture({ hash: document.identity.structuralHash, image: captureGraphReportFigure() });
       if (!dialog.open) { opener.current = globalThis.document.activeElement as HTMLElement;
-        dialog.showModal(); dialog.querySelector<HTMLButtonElement>("button")?.focus(); }
+        dialog.show(); dialog.querySelector<HTMLButtonElement>("button")?.focus(); }
     } else if (dialog.open) { dialog.close(); opener.current?.focus(); }
   }, [open, document.identity.id, document.identity.structuralHash]);
-  const current = queue.results.filter(r => graphReportResultCurrent(document, r));
-  const historical = queue.results.length - current.length;
+  const current = [...new Map([...imported, ...queue.results].filter(r => graphReportResultCurrent(document, r)).map(r => [r.id, r])).values()];
+  const historical = queue.results.filter(r => !graphReportResultCurrent(document, r)).length;
   const workspaceTables = analyses.filter(t => graphReportCurrent(document, t));
   const snapshotResults = loaded ? loaded.results : current;
   const selection = (selectedIds ?? snapshotResults.map(r => r.id)).filter(id => snapshotResults.some(r => r.id === id));
   const buildSnapshot = async (): Promise<ProjectGraphReport> => {
+    if (selection.length > 48) throw new Error("Choose at most 48 result cards in Publication before saving or exporting.");
     const identity = { ...document.identity };
     const figure = loaded ? loaded.figure : await graphReportRaster(image);
     if (!loaded && !graphReportResultCurrent(latest.current, { source: identity })) throw new Error("Source changed while capturing. Reopen the report and recompute.");
@@ -93,11 +124,16 @@ export function Graph2DReport({ open, document, analyses, context, project, onSa
       .catch(error => { if (!stopped) setLayoutError((error as Error).message); }); }, 150);
     return () => { stopped = true; clearTimeout(timer); };
   }, [open, tab, layoutKey]);
-  const run = () => {
+  const run = (requested = operations, compatibleOnly = false) => {
     setLoaded(null); setSelectedIds(null); setNotice("");
     const ids = scope === "scene" ? document.source.objects.map(o => o.id) : document.selection.objectId ? [document.selection.objectId] : [];
-    setPlan({ scope: scope as "selected" | "scene", objectIds: ids, operations });
-    void queue.start(ids, operations, settings);
+    setPlan({ scope: scope as "selected" | "scene", objectIds: ids, operations: requested, compatibleOnly });
+    void queue.start(ids, requested, settings, compatibleOnly ? (id, operation) => compatible(document.source.objects.find(o => o.id === id)?.kind ?? "").includes(operation) : undefined);
+  };
+  const runCompatible = () => {
+    const sources = document.source.objects.filter(o => scope === "scene" || o.id === document.selection.objectId);
+    const requested = [...new Set(sources.flatMap(o => compatible(o.kind)))];
+    setOperations(requested); run(requested, true);
   };
   const save = async () => {
     try { setSaving(true); if (!onSaveReport) throw new Error("Project persistence is unavailable in this host.");
@@ -108,14 +144,19 @@ export function Graph2DReport({ open, document, analyses, context, project, onSa
     } catch (e) { setNotice((e as Error).message); } finally { setSaving(false); }
   };
   const matches = (label: string) => label.toLowerCase().includes(query.toLowerCase());
+  const visibleResults = [...current, ...queue.results.filter(r => !graphReportResultCurrent(document, r))].filter(r =>
+    matches(`${r.label} ${r.method} ${r.rows.slice(0, 8).flat().join(" ")}`) && (category === "All evidence" || family(r) === category));
   const saved = project?.graphReports ?? [];
   if (!open) return <dialog ref={ref} className="graph2d-report" />;
-  return <dialog ref={ref} className="graph2d-report" aria-labelledby="graph-report-title" data-testid="graph2d-report"
+  return <dialog ref={ref} className="graph2d-report" aria-labelledby="graph-report-title" data-testid="graph2d-report" data-expanded={expanded} data-files-open={filesOpen}
+    onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}
     onCancel={e => { e.preventDefault(); onClose(); }}>
     <header><div><small>GRAPHS / ANALYSIS WORKSPACE</small><h2 id="graph-report-title">Graph Report</h2>
       <p>{document.metadata.title} · source r{document.identity.revision} · {project?.metadata.title ?? "Project created when saving"}</p></div>
+      <button onClick={() => setExpanded(value => !value)}>{expanded ? "Restore split view" : "Expand report"}</button>
       <button onClick={onClose}>Close Graph Report</button></header>
-    <div className="graph2d-report-actions"><label>Report name<input maxLength={160} value={name} onChange={e => setName(e.target.value)} /></label>
+    <button className="graph2d-report-mobile-files" aria-expanded={filesOpen} aria-controls="graph-report-file-actions" onClick={() => setFilesOpen(value => !value)}>Save and export</button>
+    <div className="graph2d-report-actions" id="graph-report-file-actions"><label>Report name<input maxLength={160} value={name} onChange={e => setName(e.target.value)} /></label>
       <button disabled={saving || queue.busy} onClick={() => void save()}>{saving ? "Saving…" : "Save to Project"}</button>
       <button onClick={() => void buildSnapshot().then(s => download("graph-report.json", JSON.stringify(s, null, 2), "application/json")).catch(e => setNotice(e.message))}>JSON</button>
       <button onClick={() => { const rows = [["result", "source", "status", "field", "value"]]; current.forEach(r => r.rows.forEach(row => rows.push([r.label, r.source.structuralHash, r.status, r.columns.join(" / "), row.map(v => v ?? "Unavailable").join(" / ")])));
@@ -126,55 +167,80 @@ export function Graph2DReport({ open, document, analyses, context, project, onSa
     {notice && <p role="status">{notice}</p>}
     <div className="graph2d-report-summary"><span>{document.source.objects.length} scene objects</span><span>{current.length} current report results</span>
       <span>{historical} historical results withheld</span><span>{analyses.length - workspaceTables.length} stale tables withheld</span><span>{saved.length} Project reports</span></div>
-    <nav aria-label="Graph report sections">{["Analysis", "Compare", "Publication", "Lineage", "Registry", "Saved"].map(name =>
-      <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
+    <nav aria-label="Graph report sections" role="tablist" onKeyDown={e => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+      const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+      const at = tabs.indexOf(e.target as HTMLButtonElement), next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (at + (e.key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length;
+      e.preventDefault(); tabs[next]?.click(); tabs[next]?.focus();
+    }}>{["Analysis", "Compare", "Publication", "Lineage", "Registry", "Saved"].map(name =>
+      <button key={name} role="tab" aria-selected={tab === name} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
+    <div className="graph2d-report-content">
     <div className="graph2d-report-filters"><label>Compute scope<select value={scope} onChange={e => setScope(e.target.value)}><option value="selected">Selected graph</option><option value="scene">Whole scene</option></select></label>
       <label>Find in report<input value={query} onChange={e => setQuery(e.target.value)} /></label></div>
     {(tab === "Analysis" || tab === "Compare") && <>
-      <section className="graph2d-report-compute"><h3>{tab === "Compare" ? "Function and parameter comparisons" : "Compute report evidence"}</h3>
-        <p>Each job uses the captured source, authored domains and bounded numerical kernels. Up to 48 jobs per run; each worker has a 10 second deadline.</p>
-        <p>Numerical tolerance applies to critical-point and integration kernels. Intersections retain their kernel tolerance; sweeps are finite point samples.</p>
+      <section className="graph2d-report-overview"><div><small>CHECKED EVIDENCE</small><h3>{current.length ? "Your analysis is ready to explore" : "Build an analysis for this scene"}</h3>
+        <p>{imported.length} existing workspace cards included automatically. Results stay linked to their source and can be selected for publication.</p></div>
+        <button disabled={queue.busy} onClick={runCompatible}>Compute compatible analyses</button></section>
+      <div className="graph2d-report-families">{["All evidence", "Calculus", "Curves", "Fitting", "Dynamics", "Studies", "Probes"].map(name => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name} <b>{name === "All evidence" ? current.length : current.filter(r => family(r) === name).length}</b></button>)}</div>
+      {tab === "Compare" && <section><h3>Function measurement summary</h3><p>Each row retains its own interval, units and status. Bounded root candidates are observations, not a proof of all roots.</p><div className="graph2d-report-table"><table><thead><tr><th>Function / measurement</th><th>Requested interval</th><th>Value / candidates</th><th>Estimated error</th><th>Status</th></tr></thead><tbody>
+        {current.filter(r => ["integral", "arc-length", "parametric-length", "critical"].includes(r.operation)).map(r => <tr key={r.id}><td>{r.label}</td><td>[{r.settings.min}, {r.settings.max}]</td><td>{r.operation === "critical" ? r.rows.filter(row => row[0] === "zero").length : String(r.rows[0]?.[r.operation === "parametric-length" ? 2 : 0] ?? "Unavailable")}</td><td>{r.operation === "critical" ? "Residuals in evidence" : String(r.rows[0]?.[r.operation === "parametric-length" ? 3 : 1] ?? "Unavailable")}</td><td>{r.status}</td></tr>)}
+      </tbody></table></div></section>}
+      <section className="graph2d-report-results"><h3>Analysis evidence <small>{visibleResults.length} cards · source r{document.identity.revision}</small></h3>
+      {visibleResults.map(result => {
+        const valid = graphReportResultCurrent(document, result);
+        return <article className="graph2d-report-evidence" key={result.id} data-status={valid ? result.status : "historical"}>
+          <div className="graph2d-report-result-heading"><div><small>{family(result)} · {result.operation === "workspace" ? "WORKSPACE" : "REPORT JOB"}</small><h3>{result.label}</h3><p>{result.method}</p></div><strong className="graph2d-report-badge">{valid ? result.status : "historical — values withheld"}</strong></div>
+          {valid && <><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+            {result.publication && <p>Original kernel settings: {JSON.stringify(result.publication.publication.provenance.operation.parameters)}</p>}</details>
+            {result.status === "unsupported" && <p className="graph2d-report-attention">{result.warnings.find(w => /requires|missing|unverified|unavailable|undefined|outside|Choose|Select|needs/.test(w)) ?? result.warnings.at(-1) ?? "No compatible analysis is available for this source."}</p>}
+            {family(result) === "Fitting" && <div className="graph2d-report-fit-metrics">{["n", "sse", "residualSD", "rSquared", "excluded"].map(key => { const summary = result.publication?.publication.summary as Record<string, unknown> | undefined; const value = summary?.[key]; return typeof value === "number" || value === null ? <div key={key}><small>{({ n: "Observations", sse: "SSE", residualSD: "Residual SD", rSquared: "R²", excluded: "Excluded rows" })[key]}</small><strong>{typeof value === "number" ? Number(value.toPrecision(6)) : "Unavailable"}</strong></div> : null; })}</div>}
+            {family(result) === "Fitting" && (() => { const summary = result.publication?.publication.summary as Record<string, unknown> | undefined;
+              return Array.isArray(summary?.coefficients) ? <details className="graph2d-report-provenance"><summary>Model and coefficients · {String(summary.model ?? "fit")}</summary>
+                <p>{typeof summary.basis === "string" ? summary.basis : "Model parameters in the original kernel parameterization."} {typeof summary.center === "number" && `center=${summary.center}; scale=${summary.scale}`}</p>
+                <table><thead><tr><th>Coefficient</th><th>Value</th></tr></thead><tbody>{summary.coefficients.map((v, i) => <tr key={i}><td>c{i}</td><td>{typeof v === "number" ? Number(v.toPrecision(12)) : "Unavailable"}</td></tr>)}</tbody></table></details> : null; })()}
+            {["comparison", "sweep", "sweep-metrics", "regression"].includes(result.operation) ? <StudyChart result={result} /> : null}
+            {result.operation === "comparison" && result.status !== "unsupported" && <div className="graph2d-report-actions">
+              <button onClick={() => onLocate?.(result, { label: result.label, objectId: result.objectId, interval: { min: result.settings.min, max: result.settings.max } })}>Show difference in plot</button>
+              <button onClick={() => { try { onDifference?.(result); } catch (e) { setNotice((e as Error).message); } }}>Add difference curve to scene</button></div>}
+            {result.columns.length > 0 && <div className="graph2d-report-table"><table><thead><tr>{result.columns.map((c, i) => <th key={i}>{c}</th>)}<th>Plot link</th></tr></thead><tbody>{result.rows.slice(0, 256).map((row, i) => <tr key={i}>
+              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button onClick={() => onLocate?.(result, result.targets[i]!)}>Locate {result.targets[i]!.label}</button>}</td></tr>)}</tbody></table></div>}
+            {result.status !== "unsupported" && !result.rows.length && <p>No candidates found within this bounded scan. This does not prove absence.</p>}
+          </>}
+        </article>;
+      })}
+      {!visibleResults.length && <p>No matching evidence yet. Compute compatible analyses above, or select another family.</p>}</section>
+      <details className="graph2d-report-compute" open><summary>{tab === "Compare" ? "Configure function and parameter comparisons" : "Configure and compute analyses"}</summary>
+        <p>Each job uses the captured source, authored domains and bounded numerical kernels. Up to 48 jobs per run; each worker has a 10 second deadline. The work allowance applies to sampling, fitting rows or the primary kernel; derivative/interval classification retains its fixed kernel policy.</p>
+        <p>Numerical tolerance applies to derivative and integration kernels; critical-point scans retain their own policy. Intersections retain their kernel tolerance; sweeps are finite point samples.</p>
         <div className="graph2d-report-options">{(["min", "max", "tolerance", "maxEvaluations"] as const).map(key => <label key={key}>{({ min: "From x / θ", max: "To x / θ", tolerance: "Numerical tolerance", maxEvaluations: "Evaluation budget" })[key]}
           <input type="number" step="any" value={Number.isFinite(settings[key]) ? settings[key] : ""} onChange={e => setSettings(s => ({ ...s, [key]: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>)}</div>
-        <fieldset><legend>Operations</legend>{GRAPH_REPORT_OPERATIONS.map(operation => <label key={operation}><input type="checkbox" checked={operations.includes(operation)}
+        <fieldset><legend>Operations</legend>{GRAPH_REPORT_OPERATIONS.filter(o => o !== "workspace").map(operation => <label key={operation}><input type="checkbox" checked={operations.includes(operation)}
           onChange={e => setOperations(old => e.target.checked ? [...old, operation] : old.filter(o => o !== operation))} />{names[operation]}</label>)}</fieldset>
-        {(tab === "Compare" || operations.some(o => o === "comparison" || o === "intersections" || o === "sweep")) && <div className="graph2d-report-options">
+        <div className="graph2d-report-options"><label>Evaluation coordinate x / t / θ<input type="number" step="any" value={Number.isFinite(settings.fixedX) ? settings.fixedX : ""} onChange={e => setSettings(s => ({ ...s, fixedX: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>
+          {operations.includes("ode") && <label>Event horizontal level y<input type="number" step="any" value={settings.eventLevel ?? 0} onChange={e => setSettings(s => ({ ...s, eventLevel: e.target.valueAsNumber }))} /></label>}</div>
+        {operations.includes("regression") && <div className="graph2d-report-options"><label>Fitting model<select aria-label="Fitting model" value={settings.regressionModel ?? "linear"} onChange={e => setSettings(s => ({ ...s, regressionModel: e.target.value as GraphReportSettings["regressionModel"] }))}>{["linear", "quadratic", "cubic", "quartic", "spline", "exponential-decay", "logistic-growth"].map(m => <option key={m}>{m}</option>)}</select></label>
+          {(["smoothing", "fitAmplitude", "fitRate", "fitMidpoint"] as const).map(key => <label key={key}>{({ smoothing: "Spline smoothing", fitAmplitude: "Initial amplitude / capacity", fitRate: "Initial rate", fitMidpoint: "Initial midpoint" })[key]}<input type="number" step="any" value={settings[key] ?? (key === "smoothing" ? .001 : key === "fitMidpoint" ? 0 : 1)} onChange={e => setSettings(s => ({ ...s, [key]: e.target.valueAsNumber }))} /></label>)}</div>}
+        {(tab === "Compare" || operations.some(o => o === "comparison" || o === "intersections" || o === "sweep" || o === "sweep-metrics")) && <div className="graph2d-report-options">
           <label>Second function<select aria-label="Second function" value={settings.secondObjectId} onChange={e => setSettings(s => ({ ...s, secondObjectId: e.target.value }))}><option value="">Choose a second function</option>
             {document.source.objects.filter(o => o.kind === "explicit-cartesian").map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
           <label>Sweep parameter<select aria-label="Sweep parameter" value={settings.parameter} onChange={e => setSettings(s => ({ ...s, parameter: e.target.value }))}><option value="">Choose a saved parameter</option>{document.source.variables.filter(p => p.control).map(p => <option key={p.name}>{p.name}</option>)}</select></label>
           {(["parameterMin", "parameterMax", "samples", "fixedX"] as const).map(key => <label key={key}>{({ parameterMin: "Parameter from", parameterMax: "Parameter to", samples: "Sweep samples (2–64)", fixedX: "Fixed authored x" })[key]}
             <input type="number" step="any" value={Number.isFinite(settings[key]) ? settings[key] : ""} onChange={e => setSettings(s => ({ ...s, [key]: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>)}</div>}
-        <div className="graph2d-report-actions"><button disabled={queue.busy} onClick={run}>Compute report</button><button disabled={!queue.busy} onClick={queue.cancel}>Cancel computation</button>
+        {operations.includes("sweep-metrics") && <label>Measurement to sweep<select value={settings.sweepMetric ?? "integral"} onChange={e => setSettings(s => ({ ...s, sweepMetric: e.target.value as GraphReportSettings["sweepMetric"] }))}><option value="integral">Signed integral</option><option value="arc-length">Arc length</option><option value="zero-count">Bounded zero candidate count</option></select></label>}
+        <div className="graph2d-report-actions"><button disabled={queue.busy} onClick={() => run()}>Compute report</button><button disabled={!queue.busy} onClick={queue.cancel}>Cancel computation</button>
           <button disabled={queue.busy} onClick={() => { queue.load([]); setLoaded(null); setSelectedIds(null); setNotice("Computed report results cleared; saved Project reports retained."); }}>Clear computed results</button>
           <button onClick={onAnalyze}>Other workspace tools</button></div>
         <p role="status">{queue.busy ? "Computing" : "Idle"} · {queue.jobs.filter(j => !["queued", "running"].includes(j.status)).length}/{queue.jobs.length} jobs finished</p>
         {queue.error && <p role="alert">{queue.error}</p>}
         <ol className="graph2d-report-jobs">{queue.jobs.map(j => <li key={j.id}>{j.label} · {names[j.operation]} · <b>{j.status}</b>{j.error && ` — ${j.error}`}</li>)}</ol>
-      </section>
+      </details>
       <section><h3>Scene sources</h3><div className="graph2d-report-cards">{document.source.objects.filter(o => matches(`${o.label} ${o.kind}`)).map(o => <article key={o.id}><h4>{o.label}</h4><p>{o.kind} · {document.display.objects.find(s => s.objectId === o.id)?.visible ? "visible" : "hidden"}</p><button aria-pressed={o.id === document.selection.objectId} onClick={() => onSelect(o.id)}>Focus {o.label}</button></article>)}</div></section>
-      {queue.results.filter(r => matches(`${r.label} ${r.method}`)).map(result => {
-        const valid = graphReportResultCurrent(document, result);
-        return <article className="graph2d-report-evidence" key={result.id} data-status={valid ? result.status : "historical"}>
-          <h3>{result.label}</h3><p><strong>{valid ? result.status : "historical — values withheld"}</strong> · {result.method}</p>
-          <small>Source r{result.source.revision} · {result.source.structuralHash}</small>
-          {valid && <><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-            {result.operation === "comparison" || result.operation === "sweep" ? <StudyChart result={result} /> : null}
-            {result.operation === "comparison" && result.status !== "unsupported" && <div className="graph2d-report-actions">
-              <button onClick={() => onLocate?.(result, { label: result.label, objectId: result.objectId, interval: { min: result.settings.min, max: result.settings.max } })}>Show difference in plot</button>
-              <button onClick={() => { try { onDifference?.(result); } catch (e) { setNotice((e as Error).message); } }}>Add difference curve to scene</button></div>}
-            <div className="graph2d-report-table"><table><thead><tr>{result.columns.map((c, i) => <th key={i}>{c}</th>)}<th>Plot link</th></tr></thead><tbody>{result.rows.slice(0, 256).map((row, i) => <tr key={i}>
-              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button onClick={() => onLocate?.(result, result.targets[i]!)}>Locate {result.targets[i]!.label}</button>}</td></tr>)}</tbody></table></div>
-            {result.status !== "unsupported" && !result.rows.length && <p>No candidates found within this bounded scan. This does not prove absence.</p>}
-          </>}
-        </article>;
-      })}
-      {!queue.results.length && <p>No report jobs have run. Choose scope and operations, then Compute report.</p>}
-      <section><h3>Existing workspace analysis</h3><p>{workspaceTables.length} current bounded tables. Compute above to create linked report results for every requested source.</p>
-        {workspaceTables.map((t, i) => <details key={i}><summary>{t.publication.provenance.operation.type} · {t.publication.status}</summary><pre>{JSON.stringify(t.rows.slice(0, 36), null, 2)}</pre></details>)}</section>
       <section><h3>Saved probe evidence</h3>{(document.display.pinnedProbes ?? []).map(p => { const state = graph2DPinnedProbeState(document, p, context); return <p key={p.id}>{p.label} · {state} · {p.objectId} <button disabled={state !== "current"} onClick={() => onLocateProbe?.(p.id)}>Locate probe {p.label}</button></p>; })}
         {!document.display.pinnedProbes?.length && <p>No saved probes.</p>}</section>
     </>}
     {tab === "Publication" && <section><h3>Publication layout</h3><p>{loaded && !graphReportResultCurrent(document, loaded) ? "Historical saved evidence — original source and values retained." : "Current source evidence."} Preview and HTML export use the same rendered layout.</p>
+      {!loaded && <button disabled={expanded} title={expanded ? "Restore split view to capture the plot" : undefined} onClick={() => setFigureCapture({ hash: document.identity.structuralHash, image: captureGraphReportFigure() })}>Refresh figure from plot</button>}
+      {!snapshotResults.length && <div className="graph2d-report-overview"><p>No analysis cards yet. Compute results to populate this publication.</p><button disabled={queue.busy} onClick={() => { setTab("Analysis"); runCompatible(); }}>Compute results for publication</button></div>}
       <div className="graph2d-report-options"><label>Publication title<input maxLength={160} value={layout.title} onChange={e => setLayout(s => ({ ...s, title: e.target.value }))} /></label>
         <label>Page orientation<select aria-label="Page orientation" value={layout.orientation} onChange={e => setLayout(s => ({ ...s, orientation: e.target.value as GraphReportLayout["orientation"] }))}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label></div>
       <label>Figure annotation<textarea maxLength={2000} value={layout.annotation} onChange={e => setLayout(s => ({ ...s, annotation: e.target.value }))} /></label>
@@ -195,5 +261,6 @@ export function Graph2DReport({ open, document, analyses, context, project, onSa
         <button onClick={() => download("saved-graph-report.json", JSON.stringify(report, null, 2), "application/json")}>Export saved report {report.name}</button>
         <button onClick={() => { try { onDeleteReport?.(report.id); setNotice("Project report removed."); } catch (e) { setNotice((e as Error).message); } }}>Remove report {report.name}</button>
       </article>)}{!saved.length && <p>No Graph reports saved in this Project.</p>}</section>}
+    </div>
   </dialog>;
 }

@@ -8,7 +8,8 @@ export function GraphReportPlotOverlay({ document, location, size, viewport, onD
   if (!location || !graphReportResultCurrent(document, location)) return null;
   const project = (point: { x: number; y: number }) => graph2DWorldToScreen(viewport, size, point);
   const point = location.target.point ? project(location.target.point) : null;
-  const interval = document.source.objects.find(o => o.id === location.target.objectId)?.kind === "polar" ? undefined : location.target.interval, a = interval ? project({ x: interval.min, y: 1 }) : null,
+  const kind = document.source.objects.find(o => o.id === location.target.objectId)?.kind;
+  const interval = kind === "polar" || kind === "parametric" ? undefined : location.target.interval, a = interval ? project({ x: interval.min, y: 1 }) : null,
     b = interval ? project({ x: interval.max, y: 1 }) : null;
   return <>
     <svg className="graph2d-report-plot-overlay" viewBox={`0 0 ${size.width} ${size.height}`} aria-label="Located Graph report result" data-testid="graph2d-report-plot-overlay">

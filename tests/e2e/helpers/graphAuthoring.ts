@@ -29,8 +29,14 @@ export async function editGraph(page: Page, label: string): Promise<void> {
     await compact.locator(":scope > summary").click();
     await compact.getByRole("button", { name: `Select ${label}`, exact: true }).click();
   }
-  const rightToggle = page.getByRole("button", { name: "Right", exact: true });
-  if (await rightToggle.getAttribute("aria-pressed") === "true") await rightToggle.click();
+  const rightToggle = page.getByTestId("workspace-dock-right-toggle");
+  if (await rightToggle.getAttribute("aria-pressed") === "true") {
+    const workspaceTools = page.getByTestId("workspace-tools-panel");
+    const wasOpen = await workspaceTools.isVisible();
+    if (!wasOpen) await page.getByTestId("workspace-tools-toggle").click();
+    await rightToggle.click();
+    if (!wasOpen) await page.getByTestId("workspace-tools-toggle").click();
+  }
   const dock = page.getByLabel("Graph inspector", { exact: true });
   if (await dock.isVisible()) await dock.getByRole("button", { name: "Edit graph" }).click();
   else {

@@ -2,6 +2,42 @@
 
 Open **Graphs → Graph Report** in the primary plot toolbar.
 
+Report uses a Geometry-style split workspace: the live plot stays beside grouped evidence,
+with a compact source header, status badges, family filters and expandable provenance.
+Locate highlights and frames evidence without closing Report. Expand report temporarily
+uses the whole workspace. On narrow screens the plot sits above Report; Save and export
+has a compact disclosure. Tabs support arrow keys, Home and End; Escape closes Report.
+
+Existing current critical-point, interval, differential, derivative, integral, regression
+and checked probe evidence is included automatically as selectable publication cards.
+Readable candidate/interval tables replace raw field dumps. Original kernel parameters,
+warnings and incomplete states are retained. Up to 32 existing evidence cards are retained
+for the current source; computed results have their separate 48-result cap.
+
+**Compute compatible analyses** runs suitable operations for the selected source or scene.
+Explicit functions gain first/second derivatives at a chosen coordinate and bounded
+monotonicity/concavity partitions. Parametric/polar differentials expose speed/slope,
+curvature, tangent, normal and singular/unresolved states. Parametric traversal length is
+a two-resolution adaptive polygonal estimate; its resolution difference is a heuristic,
+not a quadrature error bound or proof of total length across gaps.
+
+Fitting supports the existing polynomial, smoothing-spline, exponential and logistic
+kernels with original checksum-checked tables. Model parameters, normalized polynomial
+basis, fit quality and bounded residual rows retain the existing statistical assumptions.
+No fitting uses sampled display geometry or silently drops rows to fit a smaller budget.
+
+Dynamics jobs use existing RK4 integration and phase-equilibrium kernels. Results retain
+integration stops and sampled horizontal-level crossings. Crossing coordinates use linear
+interpolation inside sampled brackets; up to 128 events are retained. Tangencies and narrow
+events can be missed. Bracket width is not a certified event-time error. Equilibrium scans
+retain the current bounded x/y region and local linearization qualifications; a linear
+center does not establish nonlinear stability or periodicity.
+
+Measurement sweeps compare signed integrals, arc lengths or bounded zero-candidate counts
+across saved parameter controls. Each sample has an explicit interval, status and available
+error estimate. Incomplete samples are excluded from the plotted study curve. Compare also
+collects per-function measurements with their own requested domains and statuses.
+
 The report runs selected-graph or whole-scene analysis directly. Choose bounds,
 operations and a numerical budget, then **Compute report**. Each source/operation is a
 separate job, with queued/running/complete/incomplete/unsupported/failed/cancelled states.

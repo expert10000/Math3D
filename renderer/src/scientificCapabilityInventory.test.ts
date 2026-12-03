@@ -47,8 +47,8 @@ describe("scientific capability inventory", () => {
       apiBindings: SCIENTIFIC_OPERATION_BINDINGS });
     expect(rows).toHaveLength(SCIENTIFIC_MODULES.length);
     const surface = rows.find(row => row.module === "surface")!;
-    expect(surface.workspaceFeatures).toBe(21);
-    expect(surface.byCategory).toMatchObject({ Create: 6, Edit: 1, View: 1, Analyze: 12, Export: 1 });
+    expect(surface.workspaceFeatures).toBe(22);
+    expect(surface.byCategory).toMatchObject({ Create: 6, Edit: 1, View: 1, Analyze: 13, Export: 1 });
     expect(surface.registeredOperations).toBeGreaterThan(0);
     expect(surface.availableHere).toBe(2);
     expect(surface.workflowReady).toBe(6);

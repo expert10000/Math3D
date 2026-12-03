@@ -14,12 +14,12 @@ test("Graph Report covers sources, lineage, registry, snapshots and publication 
     await expect(report).toBeVisible();
     await expect(report).toContainText("2 scene objects");
     await report.getByRole("button", { name: "Save to Project", exact: true }).click();
-    await report.getByRole("button", { name: "Lineage", exact: true }).click();
+    await report.getByRole("tab", { name: "Lineage", exact: true }).click();
     await expect(report).toContainText("Authored source");
-    await report.getByRole("button", { name: "Registry", exact: true }).click();
+    await report.getByRole("tab", { name: "Registry", exact: true }).click();
     await expect(report).toContainText("Checked data row, orbit and ODE probes");
     await page.screenshot({ path: info.outputPath("graph-report-registry.png") });
-    await report.getByRole("button", { name: "Saved", exact: true }).click();
+    await report.getByRole("tab", { name: "Saved", exact: true }).click();
     await expect(report.getByRole("button", { name: "Export saved report Sine and cosine report" })).toBeVisible();
     await report.getByRole("button", { name: "Close Graph Report" }).click();
     await expect(page.getByTestId("graph2d-report-open")).toBeFocused();
@@ -34,7 +34,7 @@ test("Graph Report covers sources, lineage, registry, snapshots and publication 
     expect(headerBox!.height).toBeLessThan(80);
     expect((await page.getByTestId("graph2d-plot").boundingBox())!.height).toBeGreaterThanOrEqual(320);
     await page.getByTestId("graph2d-report-open").click();
-    await report.getByRole("button", { name: "Analysis", exact: true }).click();
+    await report.getByRole("tab", { name: "Analysis", exact: true }).click();
     await page.screenshot({ path: info.outputPath("graph-report-mobile.png") });
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /MATH3D · Graphs/ }).click();

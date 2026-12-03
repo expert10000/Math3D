@@ -3460,7 +3460,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     if (!object) { setToolHint("Report source object is missing."); return; }
     const sourcePoints = series.find(s => s.objectId === target.objectId)?.artifact.segments.flatMap(s => s.points) ?? [];
     const points = target.point ? [target.point] : result.segments.length ? result.segments.flatMap(s => s.points) :
-      sourcePoints.filter(p => !target.interval || (object.kind === "polar" ? p.parameter !== undefined && p.parameter >= target.interval.min && p.parameter <= target.interval.max : p.x >= target.interval.min && p.x <= target.interval.max));
+      sourcePoints.filter(p => !target.interval || (object.kind === "polar" || object.kind === "parametric" ? p.parameter !== undefined && p.parameter >= target.interval.min && p.parameter <= target.interval.max : p.x >= target.interval.min && p.x <= target.interval.max));
     if (!points.length) { setToolHint("No current sampled region is available for this report result."); return; }
     try {
       const xMin = Math.min(...points.map(p => p.x)), xMax = Math.max(...points.map(p => p.x)),
@@ -3470,7 +3470,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       onViewportCommit?.(fitGraph2DViewport({ xMin: xMin - padX, xMax: xMax + padX, yMin: yMin - padY, yMax: yMax + padY }, size, viewport.aspect, .1, viewport));
       onSelectionCommit?.(target.point && object.kind === "explicit-cartesian" ? { objectId: object.id, probe: { objectId: object.id, ...target.point } } : { objectId: object.id, probe: null });
       setReportLocation({ source: result.source, target, segments: result.segments, method: result.method });
-      setReportOpen(false); setLockedInspectionPoint(null); setHoverPoint(null); setTouchInspectionPoint(null);
+      setLockedInspectionPoint(null); setHoverPoint(null); setTouchInspectionPoint(null);
       requestAnimationFrame(() => viewerRef.current?.focus());
     } catch (e) { setToolHint(`Cannot frame report result with these axis policies: ${(e as Error).message}`); }
   };

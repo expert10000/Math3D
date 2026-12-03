@@ -11,11 +11,16 @@ import { previewGraph2DParameterValues } from "./graph2dParameters";
 import { sampleGraph2DExplicit, type Graph2DSampleSegment } from "./graph2dSampling";
 import { escapeGraph2DPublicationText, type Graph2DPublicationTable } from "./graph2dPublication";
 import { graph2DPublicationAnalysisTable } from "./graph2dPublication";
+import { computeGraphReportExtension } from "./graph2dReportAnalysis";
+import type { Graph2DPointRow } from "./graph2dPointSeries";
+import type { Graph2DRegressionModel } from "./graph2dRegression";
 
-export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep"] as const;
+export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "regression", "ode", "sweep-metrics", "workspace"] as const;
 export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
 export type GraphReportSettings = { min: number; max: number; tolerance: number; maxEvaluations: number;
-  secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number };
+  secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number;
+  regressionModel?: Graph2DRegressionModel; smoothing?: number; fitAmplitude?: number; fitRate?: number; fitMidpoint?: number;
+  eventLevel?: number; sweepMetric?: "integral" | "arc-length" | "zero-count" };
 export type GraphReportTarget = { label: string; objectId: string; point?: { x: number; y: number };
   interval?: { min: number; max: number }; secondaryObjectId?: string };
 export type GraphReportResult = { id: string; source: Graph2DDocument["identity"]; objectId: string; label: string;
@@ -24,7 +29,7 @@ export type GraphReportResult = { id: string; source: Graph2DDocument["identity"
   targets: GraphReportTarget[]; segments: Graph2DSampleSegment[]; publication: Graph2DPublicationTable | null };
 export type GraphReportLayout = { title: string; annotation: string; resultIds: string[]; orientation: "portrait" | "landscape" };
 export type ProjectGraphReport = { format: "math3d.graph-report.v1"; id: string; name: string; createdAt: number;
-  source: Graph2DDocument["identity"]; settings: GraphReportSettings; plan: { scope: "selected" | "scene"; objectIds: string[]; operations: GraphReportOperation[] }; results: GraphReportResult[];
+  source: Graph2DDocument["identity"]; settings: GraphReportSettings; plan: { scope: "selected" | "scene"; objectIds: string[]; operations: GraphReportOperation[]; compatibleOnly?: boolean }; results: GraphReportResult[];
   figure: string | null; units: { x: string; y: string }; layout: GraphReportLayout };
 export const graphReportResultCurrent = (document: Graph2DDocument, result: Pick<GraphReportResult, "source">) =>
   document.identity.id === result.source.id && document.identity.revision === result.source.revision &&
@@ -36,10 +41,14 @@ export function validateGraphReportSettings(s: GraphReportSettings): void {
     s.parameterMin >= s.parameterMax || Math.max(Math.abs(s.parameterMin), Math.abs(s.parameterMax)) > 1e6 ||
     typeof s.parameter !== "string" || s.parameter.length > 32 || typeof s.secondObjectId !== "string" || s.secondObjectId.length > 160)
     throw new TypeError("Choose increasing finite bounds, tolerance 0–0.1, 32–12000 evaluations and 2–64 sweep samples.");
+  if (s.regressionModel !== undefined && !["linear", "quadratic", "cubic", "quartic", "spline", "exponential-decay", "logistic-growth"].includes(s.regressionModel) ||
+      [s.smoothing, s.fitAmplitude, s.fitRate, s.fitMidpoint, s.eventLevel].some(n => n !== undefined && !Number.isFinite(n)) ||
+      s.smoothing !== undefined && (s.smoothing < 0 || s.smoothing > 1e6) ||
+      s.sweepMetric !== undefined && !["integral", "arc-length", "zero-count"].includes(s.sweepMetric)) throw new TypeError("Invalid report fitting, event or sweep settings.");
 }
 /** One bounded, synchronous kernel invocation; the host runs it in a killable worker. */
 export function computeGraphReport(document: Graph2DDocument, objectId: string, operation: GraphReportOperation,
-  settings: GraphReportSettings): GraphReportResult {
+  settings: GraphReportSettings, rows: readonly Graph2DPointRow[] | null = null): GraphReportResult {
   validateGraphReportSettings(settings);
   if (!GRAPH_REPORT_OPERATIONS.includes(operation)) throw new TypeError("Unknown report operation.");
   const object = document.source.objects.find(o => o.id === objectId);
@@ -47,6 +56,11 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
   const result: GraphReportResult = { id: `graph-report-${structuralHash({ source: document.identity, objectId, operation, settings }).slice(7)}`,
     source: { ...document.identity }, objectId, label: `${object.label} · ${operation}`, operation, status: "unsupported",
     method: "unavailable", settings: { ...settings }, warnings: [], columns: [], rows: [], targets: [], segments: [], publication: null };
+  if (["derivatives", "intervals", "differential", "parametric-length", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
+    computeGraphReportExtension(document, object, result, rows);
+    if (new TextEncoder().encode(JSON.stringify(result)).length > 384 * 1024) throw new RangeError("Report result exceeds its 384 KiB budget.");
+    return result;
+  }
   const explicit = object.kind === "explicit-cartesian";
   if (!explicit && !(object.kind === "polar" && (operation === "integral" || operation === "arc-length"))) {
     result.warnings.push(`${operation} requires an explicit y(x) function${operation === "integral" || operation === "arc-length" ? " or polar source" : ""}; ${object.kind} is unsupported for this operation.`);
@@ -166,8 +180,9 @@ export function parseProjectGraphReport(value: unknown): ProjectGraphReport {
     throw new TypeError("Invalid or oversized Project Graph report.");
   validateGraphReportSettings(value.settings as GraphReportSettings);
   if (!record(value.plan) || !["selected", "scene"].includes(String(value.plan.scope)) || !Array.isArray(value.plan.objectIds) || value.plan.objectIds.length > 64 ||
-    !value.plan.objectIds.every(id => text(id, 160)) || !Array.isArray(value.plan.operations) || value.plan.operations.length > 6 ||
+    !value.plan.objectIds.every(id => text(id, 160)) || !Array.isArray(value.plan.operations) || value.plan.operations.length > GRAPH_REPORT_OPERATIONS.length ||
     !value.plan.operations.every(op => GRAPH_REPORT_OPERATIONS.includes(op as GraphReportOperation))) throw new TypeError("Invalid Graph report compute plan.");
+  if (value.plan.compatibleOnly !== undefined && typeof value.plan.compatibleOnly !== "boolean") throw new TypeError("Invalid report compatibility mode.");
   for (const result of value.results) {
     if (!record(result) || Object.keys(result).sort().join() !== ["id", "source", "objectId", "label", "operation", "status", "method", "settings", "warnings", "columns", "rows", "targets", "segments", "publication"].sort().join() || !text(result.id, 160) || !text(result.objectId, 160) || !text(result.label, 320) || !text(result.method, 320) ||
       !GRAPH_REPORT_OPERATIONS.includes(result.operation as GraphReportOperation) || !["complete", "incomplete", "unsupported"].includes(String(result.status)) ||
@@ -198,14 +213,14 @@ export function parseProjectGraphReport(value: unknown): ProjectGraphReport {
   return JSON.parse(JSON.stringify(value)) as ProjectGraphReport;
 }
 const reportStudySvg = (result: GraphReportResult): string => {
-  if (result.operation !== "comparison" && result.operation !== "sweep") return "";
+  if (! ["comparison", "sweep", "sweep-metrics", "regression"].includes(result.operation)) return "";
   const points = result.segments.flatMap(s => s.points);
   if (!points.length) return "";
   const minX = Math.min(...points.map(p => p.x)), maxX = Math.max(...points.map(p => p.x)),
     minY = Math.min(...points.map(p => p.y)), maxY = Math.max(...points.map(p => p.y));
   const dx = maxX - minX || 1, dy = maxY - minY || 1;
   const escape = escapeGraph2DPublicationText;
-  return `<figure><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escape(result.label)} sampled curve" viewBox="0 0 640 230" style="width:100%;max-height:250px"><path d="M50 10V190H620" fill="none" stroke="#475569"/>${result.segments.map(s => `<polyline points="${s.points.map(p => `${(50 + (p.x - minX) / dx * 570).toFixed(3)},${(180 - (p.y - minY) / dy * 160).toFixed(3)}`).join(" ")}" fill="none" stroke="#0f766e" stroke-width="2.5"/>`).join("")}<g font-family="sans-serif" font-size="12" fill="#172d47"><text x="50" y="210">${minX.toPrecision(4)}</text><text x="550" y="210">${maxX.toPrecision(4)}</text><text x="4" y="25">${maxY.toPrecision(4)}</text><text x="4" y="180">${minY.toPrecision(4)}</text></g></svg><figcaption>${result.operation === "sweep" ? `Horizontal parameter ${escape(result.settings.parameter)}; vertical y at authored x=${result.settings.fixedX}.` : "Horizontal authored x; vertical f(x) − g(x)."} Sampled curve with gaps retained; estimated numerical behavior.</figcaption></figure>`;
+  return `<figure><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escape(result.label)} sampled curve" viewBox="0 0 640 230" style="width:100%;max-height:250px"><path d="M50 10V190H620" fill="none" stroke="#475569"/>${result.segments.map(s => `<polyline points="${s.points.map(p => `${(50 + (p.x - minX) / dx * 570).toFixed(3)},${(180 - (p.y - minY) / dy * 160).toFixed(3)}`).join(" ")}" fill="none" stroke="#0f766e" stroke-width="2.5"/>`).join("")}<g font-family="sans-serif" font-size="12" fill="#172d47"><text x="50" y="210">${minX.toPrecision(4)}</text><text x="550" y="210">${maxX.toPrecision(4)}</text><text x="4" y="25">${maxY.toPrecision(4)}</text><text x="4" y="180">${minY.toPrecision(4)}</text></g></svg><figcaption>${(result.operation === "sweep" || result.operation === "sweep-metrics") ? `Horizontal parameter ${escape(result.settings.parameter)}; vertical ${result.operation === "sweep-metrics" ? escape(result.settings.sweepMetric ?? "integral") : `y at authored x=${result.settings.fixedX}`}.` : "Horizontal authored x; vertical f(x) − g(x)."} Sampled curve with gaps retained; estimated numerical behavior.</figcaption></figure>`;
 };
 export function graphReportPublicationHtml(input: ProjectGraphReport): string {
   const report = parseProjectGraphReport(input), escape = escapeGraph2DPublicationText;

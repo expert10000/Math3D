@@ -18,18 +18,19 @@ test("scene analysis, linked candidates and Project reports survive a cold resta
     await report(page).getByLabel("To x / θ", { exact: true }).fill("1");
     await report(page).getByRole("button", { name: "Compute report", exact: true }).click();
     await expect(report(page).getByRole("status")).toContainText("Idle · 6/6 jobs finished");
-    await expect(report(page)).toContainText("6 current report results");
+    await expect.poll(() => report(page).locator(".graph2d-report-evidence").count()).toBeGreaterThanOrEqual(6);
     await page.screenshot({ path: info.outputPath("graph-report-scene-compute.png") });
     await report(page).getByRole("button", { name: /Locate zero at/ }).first().click();
     await expect(page.getByTestId("graph2d-report-plot-overlay")).toBeVisible();
     await page.screenshot({ path: info.outputPath("graph-report-located-root.png") });
-    await page.getByTestId("graph2d-report-open").click();
+    await expect(report(page)).toBeVisible();
     await report(page).getByLabel("Report name", { exact: true }).fill("Saved function study");
     await report(page).getByRole("button", { name: "Save to Project", exact: true }).click();
     await expect(report(page)).toContainText("Named report saved inside the Project");
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!));
     expect(stored.graphReports[0].name).toBe("Saved function study");
-    expect(stored.graphReports[0].results).toHaveLength(6);
+    expect(stored.graphReports[0].results.length).toBeGreaterThanOrEqual(6);
+    const savedCardCount = stored.graphReports[0].results.length;
     expect(stored.graphReports[0].figure).toMatch(/^data:image\/jpeg;base64,/);
     const figureWidth = await page.evaluate((source: string) => new Promise<number>(resolve => {
       const image = new Image(); image.onload = () => resolve(image.naturalWidth); image.onerror = () => resolve(0); image.src = source;
@@ -45,18 +46,18 @@ test("scene analysis, linked candidates and Project reports survive a cold resta
     await expect(page.getByTestId("graph2d-report-open")).toBeVisible();
     await page.getByTestId("workspace-nav-graphs").click();
     await page.getByTestId("graph2d-report-open").click();
-    await report(page).getByRole("button", { name: "Saved", exact: true }).click();
+    await report(page).getByRole("tab", { name: "Saved", exact: true }).click();
     await report(page).getByRole("button", { name: "Open saved report Saved function study", exact: true }).click();
     await expect(report(page).getByTestId("graph2d-report-layout-preview")).toBeVisible();
     const frame = page.frameLocator('[data-testid="graph2d-report-layout-preview"]');
     await expect(frame.getByRole("heading", { name: "Sine and cosine", exact: true })).toBeVisible();
-    await expect(frame.locator("table")).toHaveCount(6);
+    await expect(frame.locator("table")).toHaveCount(savedCardCount);
     await page.screenshot({ path: info.outputPath("graph-report-restored-publication.png") });
     await report(page).getByRole("button", { name: "Close Graph Report" }).click();
     await editGraph(page, "Sine");
     await graphEditor(page).getByLabel("Function expression").fill("2*sin(x)"); await saveGraphEditor(page);
     await page.getByTestId("graph2d-report-open").click();
-    await report(page).getByRole("button", { name: "Saved", exact: true }).click();
+    await report(page).getByRole("tab", { name: "Saved", exact: true }).click();
     await expect(report(page)).toContainText("historical or different source");
     await report(page).getByRole("button", { name: "Open saved report Saved function study", exact: true }).click();
     await expect(report(page)).toContainText("Historical saved evidence");
@@ -67,7 +68,7 @@ test("comparison curves, publication composition, cancellation and unsupported j
   const app = await launchSurfaceApp();
   try {
     const page = app.page; await setup(page);
-    await report(page).getByRole("button", { name: "Compare", exact: true }).click();
+    await report(page).getByRole("tab", { name: "Compare", exact: true }).click();
     for (const label of ["Roots, extrema and inflections", "Integral / polar swept area", "Arc length"]) await report(page).getByLabel(label, { exact: true }).uncheck();
     await report(page).getByLabel("Difference curve and intersections", { exact: true }).check();
     // The starter selects Cosine; compare it to Sine.
@@ -89,7 +90,7 @@ test("comparison curves, publication composition, cancellation and unsupported j
     await expect(report(page).getByRole("button", { name: "Close Graph Report" })).toBeVisible();
     await page.screenshot({ path: info.outputPath("graph-report-mobile-publication.png") });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await report(page).getByRole("button", { name: "Compare", exact: true }).click();
+    await report(page).getByRole("tab", { name: "Compare", exact: true }).click();
     await report(page).getByRole("button", { name: "Add difference curve to scene", exact: true }).click();
     await expect(page.getByLabel("Graph functions", { exact: true })).toContainText("Cosine minus Sine");
     await page.getByTestId("graph2d-report-open").click();
@@ -114,14 +115,14 @@ test("parameter sweeps use saved controls and unsupported sources produce explic
     await panel.getByRole("button", { name: "Save parameter", exact: true }).click();
     await panel.getByRole("button", { name: "Close parameters", exact: true }).click();
     await page.getByTestId("graph2d-report-open").click();
-    await report(page).getByRole("button", { name: "Compare", exact: true }).click();
+    await report(page).getByRole("tab", { name: "Compare", exact: true }).click();
     for (const label of ["Roots, extrema and inflections", "Integral / polar swept area", "Arc length"]) await report(page).getByLabel(label, { exact: true }).uncheck();
     await report(page).getByLabel("Parameter sweep", { exact: true }).check();
     await report(page).getByLabel("Sweep parameter", { exact: true }).selectOption("a");
     await report(page).getByLabel("Fixed authored x", { exact: true }).fill("1");
     await report(page).getByRole("button", { name: "Compute report", exact: true }).click();
     await expect(report(page).getByRole("status")).toContainText("Idle · 1/1 jobs finished");
-    await expect(report(page).locator(".graph2d-report-evidence")).toContainText("bounded-point-value-sweep-v1");
+    await expect(report(page).locator(".graph2d-report-evidence").filter({ hasText: "bounded-point-value-sweep-v1" })).toContainText("bounded-point-value-sweep-v1");
     await expect(report(page).locator(".graph2d-report-study svg")).toBeVisible();
     await page.screenshot({ path: info.outputPath("graph-report-parameter-sweep.png") });
     await report(page).getByRole("button", { name: "Close Graph Report" }).click();

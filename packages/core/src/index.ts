@@ -290,3 +290,4 @@ export * from "./researchReference";
 export * from "./fieldExplorerWorkflow";
 
 export * from "./graph2dReportWorkspace";
+export * from "./graph2dReportEvidence";
