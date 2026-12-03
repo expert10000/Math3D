@@ -73554,6 +73554,10 @@ case "mobius":
     ||geometryEvidenceFingerprint(geometryEvidenceMesh)!==geometryEvidenceField.fingerprint),[geometryEvidenceField,geometryEvidenceMesh,geometryObjectRevisionById]);
   const geometryEvidenceRendering=useMemo(()=>geometryEvidenceField&&geometryEvidenceField.sourceId===geometryEvidenceSettings.sourceId&&!geometryEvidenceStale&&geometryEvidenceSettings.enabled?
     renderGeometryEvidence(geometryEvidenceField,geometryEvidenceSettings):null,[geometryEvidenceField,geometryEvidenceStale,geometryEvidenceSettings]);
+  const geometryEvidenceScalarCoverage=useMemo(()=>{
+    if(!geometryEvidenceField||geometryEvidenceSettings.quantity==="quality")return{hasValues:false,hasMask:false};
+    const values=geometryEvidenceField[geometryEvidenceSettings.quantity];return{hasValues:values.some(value=>value!==null),hasMask:values.some(value=>value===null)};
+  },[geometryEvidenceField,geometryEvidenceSettings.quantity]);
   const geometryEvidenceOverlayLines=useMemo(()=>[...(geometryProceduralViewerOverlayPolylineGroups??[]),...(geometryEvidenceRendering?.lines??[])],[geometryProceduralViewerOverlayPolylineGroups,geometryEvidenceRendering]);
   const geometryEvidenceOverlayMeshes=useMemo(()=>[...(geometryProceduralViewerOverlayMeshGroups??[]).filter(entry=>!geometryEvidenceRendering||
     !geometrySelectionHighlightOverlays.meshGroups.includes(entry)&&!geometryProceduralSelectionFaceMeshGroups?.includes(entry)),
@@ -109632,8 +109636,9 @@ case "mobius":
                 />
                   {geometryEvidenceRendering&&geometryEvidenceField&&<div className="geometry-evidence-legend" data-testid="geometry-evidence-legend">
                     <strong>{geometryEvidenceSettings.quantity==="quality"?"Analysis quality":`${geometryEvidenceSettings.quantity} curvature`}</strong><small>{geometryEvidenceField.basis} · r{geometryEvidenceField.sourceRevision}</small>
-                    {geometryEvidenceSettings.quantity!=="quality"&&<><div className="geometry-evidence-gradient" style={{background:EVIDENCE_GRADIENT}}/><span>{geometryEvidenceRendering.range.min.toPrecision(4)} → {geometryEvidenceRendering.range.max.toPrecision(4)}</span></>}
-                    {geometryEvidenceSettings.quantity==="quality"&&<div className="geometry-evidence-coverage">{Object.entries(geometryEvidenceField.coverage).map(([quality,count])=><span key={quality}><i style={{background:EVIDENCE_QUALITY_COLORS[quality as keyof typeof EVIDENCE_QUALITY_COLORS]}}/>{quality} {(count/geometryEvidenceField.quality.length*100).toFixed(1)}%</span>)}</div>}
+                    {geometryEvidenceSettings.quantity!=="quality"&&geometryEvidenceScalarCoverage.hasValues&&<><div className="geometry-evidence-gradient" style={{background:EVIDENCE_GRADIENT}}/><span>{geometryEvidenceRendering.range.min.toPrecision(4)} → {geometryEvidenceRendering.range.max.toPrecision(4)}</span></>}
+                    {geometryEvidenceSettings.quantity!=="quality"&&geometryEvidenceScalarCoverage.hasMask&&<small>{geometryEvidenceScalarCoverage.hasValues?"Quality-mask colours mark withheld values.":"No qualified display samples. Colours show the quality mask."}</small>}
+                    {(geometryEvidenceSettings.quantity==="quality"||geometryEvidenceScalarCoverage.hasMask)&&<div className="geometry-evidence-coverage">{Object.entries(geometryEvidenceField.coverage).map(([quality,count])=><span key={quality}><i style={{background:EVIDENCE_QUALITY_COLORS[quality as keyof typeof EVIDENCE_QUALITY_COLORS]}}/>{quality} {(count/geometryEvidenceField.quality.length*100).toFixed(1)}%</span>)}</div>}
                     <small>Click the object to inspect its nearest display vertex.</small>
                     {geometryEvidenceProbeIndex!==null&&<small>Vertex {geometryEvidenceProbeIndex} · {geometryEvidenceProbe(geometryEvidenceField,geometryEvidenceProbeIndex)?.quality}</small>}
                   </div>}

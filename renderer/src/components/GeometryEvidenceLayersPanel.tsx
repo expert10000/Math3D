@@ -7,6 +7,7 @@ export function GeometryEvidenceLayersPanel({field,settings,onChange,onCompute,b
   busy:boolean;error:string;stale:boolean;probeIndex:number|null;onProbeIndex:(index:number)=>void}){
   const probe=field&&probeIndex!==null?geometryEvidenceProbe(field,probeIndex):null;
   const range=field?evidenceRange(field,settings):{min:settings.min,max:settings.max};
+  const hasValues=field&&settings.quantity!=="quality"&&field[settings.quantity].some(value=>value!==null);
   return <section className="geometry-evidence-panel" data-testid="geometry-evidence-panel" aria-label="Geometry Evidence Layers">
     <header><strong>Evidence Layers</strong><label><input type="checkbox" checked={settings.enabled} onChange={event=>onChange({...settings,enabled:event.target.checked})}/> Visible</label></header>
     <div className="geometry-evidence-controls"><label>Quantity<select aria-label="Quantity" value={settings.quantity} onChange={event=>onChange({...settings,quantity:event.target.value as EvidenceQuantity})}>
@@ -18,7 +19,8 @@ export function GeometryEvidenceLayersPanel({field,settings,onChange,onCompute,b
     {!field&&<p>Compute curvature or inspect a quality map for the selected object. Picking reports a display vertex and its method.</p>}
     {field&&<><p>{field.basis} · source r{field.sourceRevision} · {field.method}</p>
       {settings.directions&&<p>Principal directions: white = k1, dark = k2. Glyphs follow the local tangent plane.</p>}
-      {settings.quantity!=="quality"&&<><label>Range<select aria-label="Range" value={settings.rangeMode} onChange={event=>onChange({...settings,rangeMode:event.target.value as EvidenceLayerSettings["rangeMode"]})}>
+      {settings.quantity!=="quality"&&!hasValues&&<p>No qualified display samples. Colours show the quality mask; source-region results may still be available in the report.</p>}
+      {settings.quantity!=="quality"&&hasValues&&<><label>Range<select aria-label="Range" value={settings.rangeMode} onChange={event=>onChange({...settings,rangeMode:event.target.value as EvidenceLayerSettings["rangeMode"]})}>
         <option value="auto">Automatic</option><option value="symmetric">Symmetric about zero</option><option value="manual">Manual</option></select></label>
         {settings.rangeMode==="manual"&&<div className="geometry-evidence-range">{(["min","max"] as const).map(key=><label key={key}>{key}<input aria-label={key} type="number" step="any" value={settings[key]} onChange={event=>onChange({...settings,[key]:Number(event.target.value)})}/></label>)}</div>}
         {settings.rangeMode==="manual"&&settings.min>=settings.max&&<p role="alert">Minimum must be smaller than maximum; the display uses a safe fallback range.</p>}

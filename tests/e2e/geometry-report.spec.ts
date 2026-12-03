@@ -129,9 +129,9 @@ test("Geometry Report presents analysis, full registry and portable evidence", a
     await expect(report.getByRole("status")).toContainText("cancelled");
     await report.getByRole("button",{name:"Run selected objects"}).click();
     await expect(report.getByRole("button",{name:"Cancel queue"})).toBeDisabled({timeout:60000});
-    await expect(report.locator('.geometry-report-queue li[data-status="complete"]')).toHaveCount(13);
-    await expect(report.locator('.geometry-report-queue li[data-status="failed"]')).toHaveCount(2);
-    await expect(report.getByRole("status")).toContainText("13 completed; 2 failed");
+    await expect(report.locator('.geometry-report-queue li[data-status="complete"]')).toHaveCount(14);
+    await expect(report.locator('.geometry-report-queue li[data-status="failed"]')).toHaveCount(1);
+    await expect(report.getByRole("status")).toContainText("14 completed; 1 failed");
     await report.locator(".geometry-report-body").evaluate(element=>{element.scrollTop=0;});
     await page.screenshot({path:testInfo.outputPath("geometry-report-scene-queue.png"),fullPage:true});
     const sphere=report.locator(".geometry-report-source").filter({hasText:"Teal sphere"});

@@ -65,6 +65,12 @@ test("Geometry evidence is viewer-linked, qualified, repairable and restored fro
     await expect(report.getByTestId("geometry-report-section-surfaces").locator('.geometry-report-result[data-status="current"]')).toContainText("planar face interiors",{timeout:30000});
     await report.getByRole("button",{name:/Gaussian curvature K · planar face interiors/}).click();
     await expect(layers).toContainText("Box face interiors are planar");
+    await expect(page.getByTestId("geometry-evidence-legend")).toContainText("Colours show the quality mask");
+    await expect(layers.getByLabel("Range",{exact:true})).toHaveCount(0);
+    // Let the viewer consume its fit command and replace the previous source's GPU overlays.
+    await page.evaluate(()=>new Promise<void>(resolve=>{let frames=0;const tick=()=>++frames<8?requestAnimationFrame(tick):resolve();requestAnimationFrame(tick);}));
+    await report.getByTestId("geometry-report-section-surfaces").scrollIntoViewIfNeeded();
+    await page.screenshot({path:info.outputPath("geometry-box-qualified-report.png"),fullPage:true});
     await report.locator(".geometry-report-body").evaluate(el=>{el.scrollTop=0;});
     await page.screenshot({path:info.outputPath("geometry-box-planar-analysis.png"),fullPage:true});
     await report.getByLabel("Surface basis",{exact:true}).selectOption("mesh");
