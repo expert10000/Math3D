@@ -109,6 +109,11 @@ const geometryDerivedFeatures: readonly ModuleWorkspaceFeature[] = GEOMETRY_DERI
 export const MODULE_WORKSPACE_FEATURES: Readonly<Record<ScientificModule,
   readonly ModuleWorkspaceFeature[]>> = {
   graph2d: [
+    named("graph2d.report.compute", "Compute Graph Report analyses", "Run compatible selected-graph or scene jobs with progress and cancellation.", "Study"),
+    named("graph2d.report.locate", "Locate report evidence in the plot", "Frame current roots, extrema, intersections, intervals and probes with source validity.", "View"),
+    named("graph2d.report.projects", "Named reports saved in Projects", "Retain report settings, checked results and figures; label historical source evidence.", "Study"),
+    named("graph2d.report.compare", "Function differences and parameter sweeps", "Inspect bounded difference curves, intersection candidates and parameter samples.", "Study"),
+    named("graph2d.report.publication", "Compose Graph publications", "Select result cards, annotations, provenance and warnings with matching preview and HTML export.", "Export"),
     named("graph2d.report", "Graph Report", "Inspect scene sources, current analysis, probe validity, lineage, registry and saved session snapshots.", "Study"),
     ...sourceChoices("graph2d", ["Explicit", "Parametric", "Polar", "Implicit", "Inequality",
       "Point series", "Piecewise", "Slope field", "Trajectory", "Phase portrait", "Time ODE"],

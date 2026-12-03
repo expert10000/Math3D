@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { applyGraph2DAuthoring, createEmptyGraph2DDocument, createGraph2DDocument, createGraph2DWorkspaceProject,
+  computeGraphReport, graphReportResultCurrent, parseProjectGraphReport, graphReportPublicationHtml,
+  createMath3DProject, parseMath3DProject, serializeMath3DProject, upsertMath3DProjectGraphReport,
+  replaceMath3DProjectWorkspace, renameMath3DProject, removeMath3DProjectGraphReport,
+  getGraph2DPresetCatalog, instantiateGraph2DPreset, type GraphReportSettings, type ProjectGraphReport } from "@math3d/core";
+
+const settings: GraphReportSettings = { min: -1, max: 1, tolerance: 1e-6, maxEvaluations: 12000,
+  secondObjectId: "", parameter: "a", parameterMin: -1, parameterMax: 1, samples: 9, fixedX: .5 };
+const scene = () => instantiateGraph2DPreset(getGraph2DPresetCatalog().get("parabola-tangent")!, "report-work").document;
+const snapshot = (): ProjectGraphReport => {
+  const document = scene(), result = computeGraphReport(document, document.source.objects[0]!.id, "integral", settings);
+  return { format: "math3d.graph-report.v1", id: "report_one", name: "Integral study", createdAt: 1,
+    source: document.identity, settings, plan: { scope: "selected", objectIds: [document.source.objects[0]!.id], operations: ["integral"] }, results: [result], figure: null, units: { x: "m", y: "N" },
+    layout: { title: "Integral study", annotation: "Approximate result", orientation: "portrait", resultIds: [result.id] } };
+};
+describe("Graph Report workspace", () => {
+  it("reuses bounded analysis kernels and produces source linked plot targets", () => {
+    const document = scene(), objectId = document.source.objects[0]!.id;
+    const integral = computeGraphReport(document, objectId, "integral", settings);
+    expect(integral.status).toBe("complete"); expect(integral.rows[0]![0]).toBeCloseTo(2 / 3, 5);
+    expect(integral.targets[0]?.interval).toEqual({ min: -1, max: 1 });
+    const critical = computeGraphReport(document, objectId, "critical", settings);
+    expect(critical.targets.some(t => t.point && Math.abs(t.point.x) < 1e-5)).toBe(true);
+    expect(graphReportResultCurrent(document, integral)).toBe(true);
+    expect(graphReportResultCurrent({ ...document, identity: { ...document.identity, revision: 99 } }, integral)).toBe(false);
+    expect(computeGraphReport(document, objectId, "arc-length", settings).rows[0]![0]).toBeCloseTo(2.9578857, 4);
+    expect(() => computeGraphReport(document, objectId, "integral", { ...settings, maxEvaluations: 999999 })).toThrow();
+  });
+  it("shows unsupported states and creates bounded difference/sweep curves with gaps", () => {
+    const empty = createEmptyGraph2DDocument("compare-work");
+    const style = { color: "#2563eb", visible: true, lineWidth: 2, lineStyle: "solid" as const };
+    const create = (d: typeof empty, label: string, expression: string) => createGraph2DDocument({ ...applyGraph2DAuthoring(d,
+      { type: "create", draft: { label, expression, domain: { min: -2, max: 2, includeMin: true, includeMax: true }, style } }), stableKey: label });
+    const first = create(empty, "First", "x"), document = create(first, "Second", "-x");
+    const compared = computeGraphReport(document, document.source.objects[0]!.id, "comparison", { ...settings, secondObjectId: document.source.objects[1]!.id });
+    expect(compared.targets[0]?.point?.x).toBeCloseTo(0, 5);
+    expect(compared.segments.flatMap(s => s.points).at(-1)?.y).toBeCloseTo(2, 4);
+    const polar = createGraph2DDocument({ ...applyGraph2DAuthoring(empty, { type: "create-polar", draft: {
+      label: "Ring", rExpression: "1", domain: { min: 0, max: 6.28, includeMin: true, includeMax: true }, style } }), stableKey: "ring" });
+    expect(computeGraphReport(polar, polar.source.objects[0]!.id, "critical", settings).status).toBe("unsupported");
+    const parameterized = createGraph2DDocument({ ...applyGraph2DAuthoring(first, { type: "parameter-create",
+      draft: { name: "a", value: 0, min: -1, max: 1, step: .1, unit: "s" } }), stableKey: "sweep" });
+    const configured = createGraph2DDocument({ ...applyGraph2DAuthoring(parameterized, { type: "edit", objectId: parameterized.source.objects[0]!.id,
+      draft: { label: "Measured", expression: "a*x", domain: { min: -2, max: 2, includeMin: true, includeMax: true }, style } }), stableKey: "sweep" });
+    const swept = computeGraphReport(configured, configured.source.objects[0]!.id, "sweep", settings);
+    expect(swept.rows).toHaveLength(9); expect(swept.rows[0]![1]).toBe(-.5); expect(swept.rows.at(-1)![1]).toBe(.5);
+    const derived = createGraph2DDocument({ ...applyGraph2DAuthoring(configured, { type: "parameter-expression-create", name: "b", expression: "2*a" }), stableKey: "derived" });
+    const derivedFunction = create(derived, "Derived", "b*x");
+    expect(computeGraphReport(derivedFunction, derivedFunction.source.objects.at(-1)!.id, "sweep", settings).rows[0]![1]).toBe(-1);
+    const gap = create(document, "Pole", "1/x");
+    const difference = computeGraphReport(gap, gap.source.objects.at(-1)!.id, "comparison", { ...settings, secondObjectId: gap.source.objects[0]!.id });
+    expect(difference.segments.every(s => !(s.points[0]!.x < 0 && s.points.at(-1)!.x > 0))).toBe(true);
+  });
+  it("persists named reports in Project hashes and preserves them through workspace and title updates", () => {
+    const report = snapshot(), document = scene();
+    const project = createMath3DProject(createGraph2DWorkspaceProject(document), { stableKey: "report-project", title: "Report Project" });
+    const saved = upsertMath3DProjectGraphReport(project, report);
+    expect(saved.identity.structuralHash).not.toBe(project.identity.structuralHash);
+    expect(parseMath3DProject(serializeMath3DProject(saved)).graphReports).toEqual([report]);
+    expect(replaceMath3DProjectWorkspace(saved, saved.workspace).graphReports).toEqual([report]);
+    expect(parseMath3DProject(serializeMath3DProject(renameMath3DProject(saved, "Renamed"))).graphReports).toEqual([report]);
+    expect(removeMath3DProjectGraphReport(saved, report.id).graphReports).toBeUndefined();
+    expect(() => parseMath3DProject(JSON.stringify({ ...saved, graphReports: [{ ...report, name: "tampered" }] }))).toThrow();
+  });
+  it("validates saved evidence, refuses executable figures and escapes publication annotations", () => {
+    const report = snapshot(); expect(parseProjectGraphReport(report)).toEqual(report);
+    for (const bad of [{ ...report, figure: "data:image/svg+xml,<script/>" }, { ...report, results: [{ ...report.results[0]!, rows: [[Infinity]] }] },
+      { ...report, settings: { ...settings, samples: 999 } }, { ...report, layout: { ...report.layout, resultIds: ["missing"] } }])
+      expect(() => parseProjectGraphReport(bad)).toThrow();
+    const html = graphReportPublicationHtml({ ...report, layout: { ...report.layout, annotation: "<script>alert(1)</script>" } });
+    expect(html).toContain("&lt;script&gt;"); expect(html).not.toContain("<script>");
+    expect(html).toContain(report.source.structuralHash); expect(html).toContain("not mathematical certification");
+  });
+});

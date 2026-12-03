@@ -1,0 +1,59 @@
+import { useEffect, useRef, useState } from "react";
+import { graphReportResultCurrent, validateGraphReportSettings, type Graph2DDocument,
+  type GraphReportOperation, type GraphReportResult, type GraphReportSettings } from "@math3d/core";
+export type GraphReportJob = { id: string; objectId: string; label: string; operation: GraphReportOperation;
+  status: "queued" | "running" | "complete" | "incomplete" | "unsupported" | "failed" | "cancelled"; error?: string };
+export function useGraphReportQueue(document: Graph2DDocument, open: boolean) {
+  const latest = useRef(document); latest.current = document;
+  const active = useRef<{ worker: Worker | null; stop: () => void } | null>(null);
+  const [jobs, setJobs] = useState<GraphReportJob[]>([]), [results, setResults] = useState<GraphReportResult[]>([]);
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const cancel = () => {
+    active.current?.stop(); active.current?.worker?.terminate(); active.current = null;
+    setJobs(old => old.map(j => j.status === "queued" || j.status === "running" ? { ...j, status: "cancelled" } : j)); setBusy(false);
+  };
+  useEffect(() => { cancel(); }, [document.identity.id, document.identity.revision, document.identity.structuralHash]);
+  useEffect(() => { if (!open) cancel(); }, [open]);
+  useEffect(() => () => { active.current?.stop(); active.current?.worker?.terminate(); }, []);
+  const start = async (ids: string[], operations: GraphReportOperation[], settings: GraphReportSettings) => {
+    if (active.current) return;
+    try { validateGraphReportSettings(settings); } catch (e) { setError((e as Error).message); return; }
+    if (!ids.length || !operations.length || ids.length * operations.length > 48) {
+      setError("Choose a source and operations; at most 48 source/operation jobs fit one report run."); return;
+    }
+    const source = latest.current;
+    const plan: GraphReportJob[] = ids.flatMap(objectId => operations.map(operation => ({ id: crypto.randomUUID(), objectId,
+      label: source.source.objects.find(o => o.id === objectId)?.label ?? objectId, operation, status: "queued" })));
+    setJobs(plan); setBusy(true); setError("");
+    let stopped = false, rejectStep = () => {};
+    const run = { worker: null as Worker | null, stop: () => { stopped = true; rejectStep(); } }; active.current = run;
+    const update = (id: string, patch: Partial<GraphReportJob>) => setJobs(old => old.map(j => j.id === id ? { ...j, ...patch } : j));
+    try {
+      for (const job of plan) {
+        if (stopped) break;
+        update(job.id, { status: "running" });
+        try {
+          const result = await new Promise<GraphReportResult>((resolve, reject) => {
+            const worker = new Worker(new URL("./graphReportWorker.ts", import.meta.url), { type: "module" }); run.worker = worker;
+            let done = false;
+            const finish = (result?: GraphReportResult, error?: string) => {
+              if (done) return; done = true; clearTimeout(deadline); worker.terminate(); run.worker = null;
+              if (error) reject(new Error(error)); else resolve(result!);
+            };
+            const deadline = setTimeout(() => finish(undefined, "Report job exceeded its 10 second worker deadline."), 10000);
+            rejectStep = () => finish(undefined, "Cancelled");
+            worker.onmessage = event => finish(event.data.result, event.data.error);
+            worker.onerror = event => { event.preventDefault(); finish(undefined, event.message || "Report worker failed."); };
+            worker.onmessageerror = () => finish(undefined, "Report worker message could not be read.");
+            worker.postMessage({ document: source, objectId: job.objectId, operation: job.operation, settings });
+          });
+          if (stopped) break;
+          if (!graphReportResultCurrent(latest.current, result)) { update(job.id, { status: "cancelled", error: "Source changed; publication withheld." }); continue; }
+          setResults(old => [...old.filter(r => r.id !== result.id), result].slice(-48));
+          update(job.id, { status: result.status });
+        } catch (e) { if (!stopped) update(job.id, { status: "failed", error: (e as Error).message }); }
+      }
+    } finally { if (active.current === run) { active.current = null; setBusy(false); } }
+  };
+  return { jobs, results, busy, error, start, cancel, load: (results: GraphReportResult[]) => { cancel(); setResults(results.slice(0, 48)); } };
+}

@@ -97,6 +97,7 @@ import {
   type WorkspaceDockId,
   type WorkspaceDockLayout,
 } from "./workspaceDocks";
+import { createMath3DProject as createGraphReportProject, createGraph2DWorkspaceProject, upsertMath3DProjectGraphReport, removeMath3DProjectGraphReport } from "@math3d/core";
 import { GraphsWorkspace } from "./graph2d/GraphsWorkspace";
 import { Graph2DComplexLinkPanel } from "./graph2d/Graph2DComplexLinkPanel";
 import { freshGraphGalleryLaunchToken, launchGraphGalleryPreset, resumeGraphGalleryCheckpoint, copyPersonalGraphProject,
@@ -93484,6 +93485,34 @@ case "mobius":
           </div>
         ) : mode === "graphs" ? (
           <GraphsWorkspace key={graph2dDocument.identity.id} dockLayout={activeDockLayout} document={graph2dDocument} project={activeNotebookProjectRef.current} analysisRequest={projectGraphAnalysisRequest}
+            onSaveReport={report => {
+              const base = activeNotebookProjectRef.current ?? createGraphReportProject(createGraph2DWorkspaceProject(graph2dDocument), {
+                stableKey: crypto.randomUUID(), title: `${graph2dDocument.metadata.title} Project`.slice(0, 160) });
+              const savedBytes = localStorage.getItem(projectPayloadKey(base.identity.id));
+              if (savedBytes && parseMath3DProject(savedBytes).identity.structuralHash !== base.identity.structuralHash)
+                throw new Error("The saved Project changed. Reopen it before saving a report.");
+              const workspace = createMixedWorkspaceDocument({ ...base.workspace,
+                entries: [...base.workspace.entries.filter(entry => entry.expected.id !== graph2dDocument.identity.id),
+                  { module: "graph2d", checkpoint: graph2dDocument, expected: graph2dDocument.identity, replay: null }],
+                activeDocumentIds: [...base.workspace.activeDocumentIds.filter(id => !base.workspace.entries.some(entry => entry.module === "graph2d" && entry.expected.id === id)), graph2dDocument.identity.id] });
+              const next = upsertMath3DProjectGraphReport(replaceMath3DProjectWorkspace(base, workspace), report);
+              saveLibraryProject(localStorage, next, Date.now(), undefined, { ...(savedBytes === null ? {} : { expectedBytes: savedBytes }) });
+              activeNotebookProjectRef.current = next;
+              if (restoredProjectRef.current) restoredProjectRef.current.workspace = next.workspace;
+              setNotebookProjectVersion(value => value + 1);
+              window.dispatchEvent(new Event("math3d:project-saved-externally"));
+            }}
+            onDeleteReport={id => {
+              const base = activeNotebookProjectRef.current;
+              if (!base) throw new Error("Open the matching Project first.");
+              const savedBytes = localStorage.getItem(projectPayloadKey(base.identity.id));
+              if (savedBytes && parseMath3DProject(savedBytes).identity.structuralHash !== base.identity.structuralHash)
+                throw new Error("The saved Project changed. Reopen it before removing a report.");
+              const next = removeMath3DProjectGraphReport(base, id);
+              saveLibraryProject(localStorage, next, Date.now(), undefined, { ...(savedBytes === null ? {} : { expectedBytes: savedBytes }) });
+              activeNotebookProjectRef.current = next; setNotebookProjectVersion(value => value + 1);
+              window.dispatchEvent(new Event("math3d:project-saved-externally"));
+            }}
             onSaveSageResult={(record) => { openNormalSurfacesWorkspace(); saveSageResultToWorkbook(record); }}
             onOpenSageRuntimes={() => { setComputeCenterInitialTab("runtimes"); setComputeCenterOpen(true); }}
             savedVectorField3D={vectorField3DDocument} openVectorField3DRequest={vectorField3DOpenRequest}

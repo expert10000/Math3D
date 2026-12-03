@@ -26,6 +26,11 @@ const graphViews = [
 ] as const;
 
 const graphCommands = [
+  ["report.compute", "Compute Graph Report analyses", "queue-bounded-report-analyses"],
+  ["report.locate", "Locate report evidence in the plot", "frame-current-report-result"],
+  ["report.projects", "Named reports saved in Projects", "persist-source-linked-report-evidence"],
+  ["report.compare", "Function differences and parameter sweeps", "compute-bounded-report-comparisons"],
+  ["report.publication", "Compose Graph publications", "preview-and-export-report-layout"],
   ["report", "Graph Report", "open-graph-evidence-report"],
   ["edit", "Edit Graph objects", "open-graph-source-editor"],
   ["view.layers", "Graph layers and series visibility", "configure-plot-layers"],

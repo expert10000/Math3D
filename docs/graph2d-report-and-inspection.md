@@ -1,18 +1,46 @@
-# Graph Report and inspection polish
+# Graph Report analysis workspace and inspection
 
 Open **Graphs → Graph Report** in the primary plot toolbar.
 
-The report follows the evidence workspace pattern used by Geometry: scene source cards,
-available current analysis tables, source lineage, registered Graph features, and saved
-session snapshots. Current tables are checked against document ID, revision and source
-hash. Stale values are withheld. The report lists every scene object but does not claim
-that every object has been analyzed. “Analyze selected graph” opens the existing tools.
+The report runs selected-graph or whole-scene analysis directly. Choose bounds,
+operations and a numerical budget, then **Compute report**. Each source/operation is a
+separate job, with queued/running/complete/incomplete/unsupported/failed/cancelled states.
+Only one worker runs at a time; cancelling terminates it and cancels pending jobs. Closing
+the report or changing source also cancels. Limits are 48 jobs/run, 12,000 evaluations/job
+and a 10-second worker deadline. These are bounded observations, not certified mathematics.
 
-Save snapshot retains at most three read-only snapshots while this workspace remains
-mounted. JSON retains a snapshot outside the session. CSV exports the current bounded
-analysis tables. Print prints the active report section. Publication preview opens the
-existing bounded export worker and shows its actual SVG artifact, with the same snapshot
-ID and checked probe list as the downloadable files. Hover is excluded from publication.
+Explicit functions support roots/extrema/inflections, signed integrals, arc length,
+pair intersections, difference curves and fixed-x parameter sweeps. Polar sources support
+swept area and arc length; their interval bounds are angles. Other source/operation pairs
+show an unsupported result instead of fabricating outputs. Domain clipping, open endpoints,
+undefined samples, incomplete scans and estimated errors retain the kernel contracts.
+The intersection kernel chooses its existing residual tolerance; the Report tolerance
+control applies to critical-point/integration kernels. Comparison budgets are shared
+between intersection scanning and adaptive difference sampling.
+
+**Locate** on a root, extremum, intersection, integral interval or checked saved probe
+frames the current evidence and adds a plot highlight with source revision and method.
+Historical results cannot be located. Difference comparisons have their own bounded curve,
+intersection candidates and optional authored difference curve in the scene. Parameter
+sweeps require a saved control, stay inside its range, recompute dependent parameters and
+retain undefined samples as gaps. Their horizontal coordinate is the parameter, not x.
+Declared units are labels; no dimensional conversion or compatibility is inferred.
+
+**Save to Project** stores a named report, compute settings/recipe, checked result cards,
+source identity, declared units, publication settings and a raster figure inside the actual
+Project payload. With no open Project this creates a Graph-only Project. An existing Project
+retains its other documents. Open the Project from Projects after restart, then choose
+**Graph Report → Saved**. Reports survive Project JSON export/import and ordinary Project
+updates. Limits: four reports/Project, 512 KiB combined, 384 KiB/report and a 96 KiB captured
+JPEG figure. A changed source marks saved evidence historical. Its original figure and
+values remain exportable; live result values and plot actions are withheld until recomputed.
+
+**Publication** assembles a figure, selected result cards, annotations, provenance, units
+and warnings. Portrait/landscape A4 HTML is generated once for the sandboxed preview,
+download and print action. Use the print dialog for PDF. Saved figures contain no executable
+SVG; all annotation/table text is escaped. JSON retains structured evidence and CSV exports
+current computed rows. **Graph image/data export** retains the existing bounded Graph export
+workflow. Transient hover is excluded from publication.
 
 On screens up to 767px, the Graph header collapses to a Navigation button. Expanding it
 exposes the existing module and application controls. Other workspaces retain their
@@ -38,7 +66,12 @@ units called out. Labels do not perform dimensional validation or conversions.
 ## Verification
 
 - Focused report, probe, hover, publication and capability inventory unit tests.
-- Electron report navigation, source coverage, session snapshot retention and focus.
+- Electron scene jobs, result location, cancellation, unsupported sources, comparisons,
+  sweeps and publication preview screenshots.
+- Cold Electron restart and explicit Project reopening retain reports and figure snapshots;
+  source edits mark them historical.
+- Project hashing, serialization, mutation retention, bounded validation and numerical
+  reference values, including dependent-parameter sweeps and discontinuity gaps.
 - Mobile header and minimum plot height assertions plus screenshots.
 - Direct integrated Pin, stable readout and keyboard step/Pin.
 - Existing checked row, phase orbit, parametric/polar keyboard/touch and crossing tests.

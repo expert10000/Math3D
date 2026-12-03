@@ -160,6 +160,8 @@ import { useGraph2DVectorFieldAnalysis } from "./useGraph2DVectorFieldAnalysis";
 import { GraphGalleryDialog } from "./GraphGalleryDialog";
 import { loadGraph2DPresetCatalog } from "./loadGraph2DPresetCatalog";
 import { graph2DNearbySpatialValues, graph2DSpatialHoverIndex, graph2DUnifiedHoverValues } from "./graph2dUnifiedHover";
+import { graphReportResultCurrent, type GraphReportResult, type GraphReportTarget } from "@math3d/core";
+import { GraphReportPlotOverlay, type GraphReportPlotLocation } from "./GraphReportPlotOverlay";
 import { Graph2DReport } from "./Graph2DReport";
 import { Graph2DExportDialog } from "./Graph2DExportDialog";
 import { Graph2DParametersPanel } from "./Graph2DParametersPanel";
@@ -238,6 +240,8 @@ type Props = {
   dockLayout: WorkspaceDockLayout;
   document: Graph2DDocument;
   project?: Math3DProject | null;
+  onSaveReport?: (report: import("@math3d/core").ProjectGraphReport) => void;
+  onDeleteReport?: (id: string) => void;
   analysisRequest?: { documentId: string; token: number } | null;
   status?: "ready" | "loading" | "error";
   errorMessage?: string;
@@ -344,7 +348,7 @@ type Props = {
 };
 
 /** Desktop/web projection of shared Graph2D source and persistent display state. */
-export function GraphsWorkspace({ dockLayout, document, project, analysisRequest, status = "ready", errorMessage, onViewportCommit,
+export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
   onGridModeCommit, onAxesCommit, onProbesCommit, onAuthoringCommit, onConstructionCommit, onConstructionBatchCommit, onSelectionCommit, onUndo, onRedo, promotions = [],
   onPromotionCreate, onPromotionLocate, onPromotionRegenerate, onComplexContourPlace, onOpenPreset, onResumeCheckpoint, onCopyProject,
   onExportPersonalProject, onCopyGraphDefinition, onPreviewPersonalImport, onImportPersonalProject,
@@ -1494,6 +1498,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   const closeTools = () => { setToolsOpen(false); toolsOpener.current?.focus(); };
   const [exportOpen, setExportOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [reportLocation, setReportLocation] = useState<GraphReportPlotLocation | null>(null);
   const reportOpener = useRef<HTMLButtonElement | null>(null);
   const [criticalAnalysisBudget, setCriticalAnalysisBudget] = useState<Graph2DAnalysisBudget>(12000);
   const [intersectionAnalysisBudget, setIntersectionAnalysisBudget] = useState<Graph2DAnalysisBudget>(12000);
@@ -3449,6 +3454,26 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
   const probeMarkers = useMemo(() => parameterPreviewActive ? [] :
     projectGraph2DProbeMarkers({ ...document, display: renderedDisplay }, size, probeContext),
   [document, renderedDisplay, size, parameterPreviewActive, probeContext]);
+  const locateReportResult = (result: Pick<GraphReportResult, "source" | "method" | "segments">, target: GraphReportTarget) => {
+    if (!graphReportResultCurrent(document, result)) { setToolHint("Report result is historical; recompute before locating."); return; }
+    const object = document.source.objects.find(o => o.id === target.objectId);
+    if (!object) { setToolHint("Report source object is missing."); return; }
+    const sourcePoints = series.find(s => s.objectId === target.objectId)?.artifact.segments.flatMap(s => s.points) ?? [];
+    const points = target.point ? [target.point] : result.segments.length ? result.segments.flatMap(s => s.points) :
+      sourcePoints.filter(p => !target.interval || (object.kind === "polar" ? p.parameter !== undefined && p.parameter >= target.interval.min && p.parameter <= target.interval.max : p.x >= target.interval.min && p.x <= target.interval.max));
+    if (!points.length) { setToolHint("No current sampled region is available for this report result."); return; }
+    try {
+      const xMin = Math.min(...points.map(p => p.x)), xMax = Math.max(...points.map(p => p.x)),
+        yMin = Math.min(...points.map(p => p.y)), yMax = Math.max(...points.map(p => p.y));
+      const padX = Math.max((xMax - xMin) * .1, (viewport.xMax - viewport.xMin) * .04),
+        padY = Math.max((yMax - yMin) * .1, (viewport.yMax - viewport.yMin) * .04);
+      onViewportCommit?.(fitGraph2DViewport({ xMin: xMin - padX, xMax: xMax + padX, yMin: yMin - padY, yMax: yMax + padY }, size, viewport.aspect, .1, viewport));
+      onSelectionCommit?.(target.point && object.kind === "explicit-cartesian" ? { objectId: object.id, probe: { objectId: object.id, ...target.point } } : { objectId: object.id, probe: null });
+      setReportLocation({ source: result.source, target, segments: result.segments, method: result.method });
+      setReportOpen(false); setLockedInspectionPoint(null); setHoverPoint(null); setTouchInspectionPoint(null);
+      requestAnimationFrame(() => viewerRef.current?.focus());
+    } catch (e) { setToolHint(`Cannot frame report result with these axis policies: ${(e as Error).message}`); }
+  };
   const exportAnalyses = useMemo(() => {
     const tables = graph2DPublicationAnalysisTables(!(exportOpen || reportOpen) ? [] : [criticalPoints, intervals, area, arcLength, polarArea, polarArcLength, intersections,
       differential, polarDifferential, parametricDifferential, ...(derivatives ?? [])].filter(result => !!result) as { publication: import("@math3d/core").AnalysisResultEnvelope }[]);
@@ -5138,6 +5163,7 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
               data-object-id={value.objectId} data-complete={value.complete} aria-hidden="true"
               style={{ left: screen.x, top: screen.y, borderColor: value.color }} />;
         })}
+        <GraphReportPlotOverlay document={document} location={reportLocation} size={size} viewport={viewport} onDismiss={() => setReportLocation(null)} />
         {spatialHoverValues[0] && !dragRef.current && status === "ready" &&
           <span className="graph2d-spatial-hover-marker" data-testid={spatialHoverValues[0].kind === "phase-portrait" ?
             "graph2d-phase-hover-marker" : "graph2d-spatial-hover-marker"} aria-hidden="true"
@@ -5266,6 +5292,18 @@ export function GraphsWorkspace({ dockLayout, document, project, analysisRequest
         onResume={id => { try { if (!onResumeCheckpoint) throw new Error("Project storage is unavailable."); onResumeCheckpoint(id); setGalleryOpen(false); }
           catch (error) { setGalleryError((error as Error).message); } }} />}
       <Graph2DReport open={reportOpen} document={document} analyses={exportAnalyses.analyses} context={probeContext}
+        project={project} onSaveReport={onSaveReport} onDeleteReport={onDeleteReport} onLocate={locateReportResult}
+        onLocateProbe={id => { const p = document.display.pinnedProbes?.find(p => p.id === id);
+          if (p && graph2DPinnedProbeState(document, p, probeContext) === "current") locateReportResult({ source: document.identity, method: "checked saved probe", segments: [] }, { label: p.label, objectId: p.objectId, point: { x: p.x, y: p.y } }); }}
+        onDifference={result => {
+          if (!graphReportResultCurrent(document, result)) return;
+          const a = document.source.objects.find(o => o.id === result.objectId), b = document.source.objects.find(o => o.id === result.settings.secondObjectId);
+          if (a?.kind !== "explicit-cartesian" || b?.kind !== "explicit-cartesian" || !onAuthoringCommit) return;
+          const min = Math.max(a.domain.min, b.domain.min, result.settings.min), max = Math.min(a.domain.max, b.domain.max, result.settings.max);
+          onAuthoringCommit({ type: "create", draft: { label: `${a.label} minus ${b.label}`.slice(0, 160), expression: `(${a.expression.source})-(${b.expression.source})`,
+            domain: { min, max, includeMin: (min !== a.domain.min || a.domain.includeMin) && (min !== b.domain.min || b.domain.includeMin), includeMax: (max !== a.domain.max || a.domain.includeMax) && (max !== b.domain.max || b.domain.includeMax) },
+            style: { color: "#0f766e", lineWidth: 2.5, lineStyle: "dashed", visible: true } } }); setReportOpen(false);
+        }}
         onClose={() => { setReportOpen(false); requestAnimationFrame(() => reportOpener.current?.focus()); }}
         onSelect={id => onSelectionCommit?.({ objectId: id, probe: null })}
         onAnalyze={() => { setReportOpen(false); setToolsOpen(true); }}

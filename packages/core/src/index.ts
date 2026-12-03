@@ -288,3 +288,5 @@ export * from "./scientificBundleProject";
 export * from "./researchReference";
 
 export * from "./fieldExplorerWorkflow";
+
+export * from "./graph2dReportWorkspace";
