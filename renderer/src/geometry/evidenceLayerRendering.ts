@@ -32,7 +32,7 @@ export function renderGeometryEvidence(field:GeometryEvidenceField,settings:Evid
       for(const point of [a.clone().sub(side),a.clone().add(side),b.clone().add(side),b.clone().sub(side)])glyphPositions[axis].push(...point.addScaledVector(normal,offset*4).toArray());
       glyphIndices[axis].push(base,base+1,base+2,base,base+2,base+3);}
   }
-  return{mesh:{positions,indices:field.indices,colors,color:0xffffff,doubleSided:false,depthTest:true,depthWrite:true,opacity:.999,renderOrder:240},
+  return{mesh:{positions,indices:field.indices,colors,color:0xffffff,doubleSided:true,depthTest:true,depthWrite:true,opacity:1,renderOrder:240},
     lines:[],glyphs:glyphPositions.map((positions,axis)=>({positions,indices:glyphIndices[axis],color:axis===0?0xffffff:0x10243b,doubleSided:true,depthTest:true,depthWrite:false,opacity:.999,renderOrder:250})),range};
 }
 export const evidenceQuantityForOutput=(id:string):EvidenceQuantity|null=>({K:"K",H:"H",k1:"k1",k2:"k2"} as Record<string,EvidenceQuantity>)[id]??null;

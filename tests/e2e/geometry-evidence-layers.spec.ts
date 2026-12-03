@@ -35,13 +35,17 @@ test("Geometry evidence is viewer-linked, qualified, repairable and restored fro
     await report.locator(".geometry-report-export > summary").click();await report.getByRole("button",{name:"Save",exact:true}).click();await report.getByRole("button",{name:"Save",exact:true}).click();
     await report.getByRole("tab",{name:"Compare",exact:true}).click();await report.getByLabel("Before",{exact:true}).selectOption("1");await report.getByLabel("After",{exact:true}).selectOption("0");
     await report.getByRole("button",{name:"Close Geometry Report"}).click();
+    if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
     await page.getByTestId("projects-toggle").click();let projects=page.getByTestId("project-explorer-panel");
     await projects.getByTestId("project-new-geometry-mesh").click({timeout:90000});await projects.getByTestId("project-title").fill("Geometry evidence study");
     await projects.getByTestId("project-save").click();await expect(projects.getByTestId("project-message")).toContainText("Saved",{timeout:30000});
     const saved=await page.evaluate(()=>localStorage.getItem("math3d.project.v1")??"");expect(saved).toContain("math3d.geometry-study/v1");
-    await app!.close();page=await launch();await page.getByTestId("projects-toggle").click();projects=page.getByTestId("project-explorer-panel");
+    await app!.close();page=await launch();
+    if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
+    await page.getByTestId("projects-toggle").click();projects=page.getByTestId("project-explorer-panel");
     await projects.getByTestId("project-view-saved").click();await projects.getByTestId("project-restore-saved").click();await projects.getByTestId("project-import-open").click();
     await expect(page.getByTestId("project-geometry-editor")).toBeVisible();
+    if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
     await page.getByRole("button",{name:"Geometry",exact:true}).first().click();
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();report=page.getByTestId("geometry-report");layers=report.getByTestId("geometry-evidence-panel");
     await expect(layers.getByLabel("Quantity",{exact:true})).toHaveValue("quality");await expect(layers.getByRole("checkbox",{name:"Principal directions"})).toBeChecked();

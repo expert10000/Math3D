@@ -17,6 +17,7 @@ export function GeometryEvidenceLayersPanel({field,settings,onChange,onCompute,b
     {stale&&<p className="geometry-evidence-warning" role="status">Source or tessellation changed. Layer and probe values are withheld; refresh this field.</p>}
     {!field&&<p>Compute curvature or inspect a quality map for the selected object. Picking reports a display vertex and its method.</p>}
     {field&&<><p>{field.basis} · source r{field.sourceRevision} · {field.method}</p>
+      {settings.directions&&<p>Principal directions: white = k1, dark = k2. Glyphs follow the local tangent plane.</p>}
       {settings.quantity!=="quality"&&<><label>Range<select aria-label="Range" value={settings.rangeMode} onChange={event=>onChange({...settings,rangeMode:event.target.value as EvidenceLayerSettings["rangeMode"]})}>
         <option value="auto">Automatic</option><option value="symmetric">Symmetric about zero</option><option value="manual">Manual</option></select></label>
         {settings.rangeMode==="manual"&&<div className="geometry-evidence-range">{(["min","max"] as const).map(key=><label key={key}>{key}<input aria-label={key} type="number" step="any" value={settings[key]} onChange={event=>onChange({...settings,[key]:Number(event.target.value)})}/></label>)}</div>}

@@ -6,6 +6,8 @@ Open Geometry → Analysis → Geometry Report. Compute surface curvature on an 
 
 Choose a quantity, automatic/symmetric/manual range, and optional principal directions. A legend shows the recorded source and revision. Active evidence uses the full display mesh because Fast preview suppresses ordinary scene overlays. Field computation is limited to 150,000 display vertices, and direction glyphs are budgeted to approximately 70 per direction.
 
+While a layer is active its colours replace the object's visible material. Ordinary selection fills are suppressed so they cannot obscure the evidence; the source remains pickable and vertex markers remain available. Disabling the layer restores the material. White glyphs mark k1 directions and dark glyphs mark k2 directions.
+
 Click the object to inspect its nearest display vertex, or enter a probe vertex number. The panel reports K, H, k1, k2, method, quality and withholding reasons. This is a nearest-vertex probe, not interpolation or a certified point picked on the analytic surface. Umbilic directions are hidden. Source revision and display-mesh fingerprints must still match; a changed source suppresses the layer and probe until refreshed.
 
 Analysis quality colours have five exclusive classes: valid (green), uncertain (amber), boundary (blue), sharp edge (orange), unsupported (grey). Percentages refer to display vertices and sum to 100%. Boundary/sharp values are withheld. Uncertain values, including sampled construction derivatives, remain explicit estimates. Topology masks identify coincident seam positions without welding or changing the object. Large facet angles on a matched smooth source chart are treated as sampling uncertainty, rather than asserting a true source crease.
@@ -23,5 +25,7 @@ Failed report results offer quality inspection, a finer-tessellation preview, ex
 ## Project study state
 
 Project Save captures Geometry report snapshots, analysis records, queue selections/workload, comparison pair identities, compute options, and the active evidence field/layer settings. Save the Project, then reopen its Geometry document to restore the investigation. Running workers and transient picks are not resumed.
+
+Reopening frames the restored active field when its recorded source revision is current.
 
 Study state is an optional Geometry display field. It does not change the Geometry source hash or mathematical revision. Capture is deferred until Save to avoid a full study checkpoint for every interactive update. Report snapshots retain qualified scalar/table evidence; dense fields live with the analysis and active layer rather than being duplicated into every report snapshot. Old Geometry documents without study state remain readable.

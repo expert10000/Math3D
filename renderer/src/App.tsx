@@ -73550,7 +73550,10 @@ case "mobius":
   const geometryEvidenceRendering=useMemo(()=>geometryEvidenceField&&geometryEvidenceField.sourceId===geometryEvidenceSettings.sourceId&&!geometryEvidenceStale&&geometryEvidenceSettings.enabled?
     renderGeometryEvidence(geometryEvidenceField,geometryEvidenceSettings):null,[geometryEvidenceField,geometryEvidenceStale,geometryEvidenceSettings]);
   const geometryEvidenceOverlayLines=useMemo(()=>[...(geometryProceduralViewerOverlayPolylineGroups??[]),...(geometryEvidenceRendering?.lines??[])],[geometryProceduralViewerOverlayPolylineGroups,geometryEvidenceRendering]);
-  const geometryEvidenceOverlayMeshes=useMemo(()=>[...(geometryProceduralViewerOverlayMeshGroups??[]),...(geometryEvidenceRendering?[geometryEvidenceRendering.mesh,...geometryEvidenceRendering.glyphs]:[])],[geometryProceduralViewerOverlayMeshGroups,geometryEvidenceRendering]);
+  const geometryEvidenceOverlayMeshes=useMemo(()=>[...(geometryProceduralViewerOverlayMeshGroups??[]).filter(entry=>!geometryEvidenceRendering||
+    !geometrySelectionHighlightOverlays.meshGroups.includes(entry)&&!geometryProceduralSelectionFaceMeshGroups?.includes(entry)),
+    ...(geometryEvidenceRendering?[geometryEvidenceRendering.mesh,...geometryEvidenceRendering.glyphs]:[])],
+    [geometryProceduralViewerOverlayMeshGroups,geometryEvidenceRendering,geometrySelectionHighlightOverlays.meshGroups,geometryProceduralSelectionFaceMeshGroups]);
   const geometryEvidenceWorker=useEvidenceWorker(field=>{
     const current=resolveGeometrySceneMeshById(field.sourceId);
     if(!current||(geometryObjectRevisionById[field.sourceId]??0)!==field.sourceRevision||geometryEvidenceFingerprint(current.mesh)!==field.fingerprint){setGeometryReportNotice("Source changed during field computation. Refresh the field.");return;}
@@ -77427,10 +77430,10 @@ case "mobius":
     geometryTimelineSteps,
   ]);
   const geometryProceduralMeshOverridesForViewer = useMemo<GeometryViewerMeshOverride[] | null>(() => {
-    if (!geometryTimelineGhostMeshOverride) return geometryProceduralMeshOverrides;
-    const base = geometryProceduralMeshOverrides ?? [];
-    return [...base, geometryTimelineGhostMeshOverride];
-  }, [geometryProceduralMeshOverrides, geometryTimelineGhostMeshOverride]);
+    const base = geometryProceduralMeshOverrides?.map(entry => geometryEvidenceRendering && entry.id === geometryEvidenceField?.sourceId ? {...entry,opacity:0} : entry) ?? null;
+    if (!geometryTimelineGhostMeshOverride) return base;
+    return [...(base ?? []), geometryTimelineGhostMeshOverride];
+  }, [geometryProceduralMeshOverrides, geometryTimelineGhostMeshOverride,geometryEvidenceRendering,geometryEvidenceField]);
   const showSurfaceWorkbookQuickStrip =
     mode === "surfaces" &&
     rightPanelTab === "workbook" &&
@@ -81112,6 +81115,11 @@ case "mobius":
       setGeometrySavedReportSnapshots(study?.reports??[]);setGeometryReportOptions(study?.options??DEFAULT_REPORT_OPTIONS);
       setGeometryStudySettings(study?.settings??DEFAULT_GEOMETRY_STUDY_SETTINGS);setGeometryEvidenceSettings(study?.layer??DEFAULT_EVIDENCE_LAYER);
       setGeometryEvidenceField(study?.field??null);setGeometryEvidenceProbeIndex(null);setGeometryAnalysisResultStore(study?.results??createGeometryAnalysisResultStore());
+      if(study?.layer.enabled&&study.field&&(study.revisions[study.field.sourceId]??0)===study.field.sourceRevision){
+        const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+        study.field.positions.forEach((value,i)=>{min[i%3]=Math.min(min[i%3],value);max[i%3]=Math.max(max[i%3],value);});
+        setGeometryCameraFitCommand(previous=>({token:(previous?.token??0)+1,center:{x:(min[0]+max[0])/2,y:(min[1]+max[1])/2,z:(min[2]+max[2])/2},radius:Math.hypot(max[0]-min[0],max[1]-min[1],max[2]-min[2])/2,padding:1.5}));
+      }
       suppressGeometryHistoryCapture(2500);
       const roomyProjectGeometry = projectsOpen && restored?.projectTags.includes("ripple-wave-study") && window.innerWidth >= 1500;
       if (roomyProjectGeometry) geometryProjectLayoutBeforeRef.current ??= { controlsOpen: geometryViewerControlsOpen,
