@@ -1,0 +1,105 @@
+import { expect, test } from "@playwright/test";
+import {
+  closeSurfaceApp,
+  launchSurfaceApp,
+  resetSurfaceAppState,
+  resizeSurfaceAppWindow,
+  type LaunchedSurfaceApp,
+} from "./helpers/surfaceAppHarness";
+
+test("active Surfaces toggles types without resetting the surface or analysis", async () => {
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1440, 900);
+    await page.getByTestId("surface-family-implicit").click();
+    await page.getByRole("button", { name: "Hyperboloid", exact: true }).click();
+    await page.getByTestId("surfaces-left-tab-analysis").click();
+    await page.getByTestId("surface-computation-curvature-field").click();
+    const source = page.getByTestId("surface-representation-source");
+    await expect(source).toContainText("Hyperboloid");
+    const originalSource = await source.innerText();
+    const surfaces = page.getByTestId("workspace-nav-surfaces");
+    const types = page.getByTestId("surface-type-submenu");
+
+    await surfaces.click();
+    await expect(surfaces).toHaveAttribute("aria-expanded", "false");
+    await expect(types).toBeHidden();
+    await expect(page.getByTestId("surface-analysis-computation-panel")).toBeVisible();
+    await expect(page.getByTestId("surface-computation-curvature-field")).toHaveAttribute("aria-pressed", "true");
+    await expect(source).toHaveText(originalSource);
+
+    await surfaces.focus();
+    await page.keyboard.press("Space");
+    await expect(types).toBeVisible();
+    await expect(surfaces).toHaveAttribute("aria-expanded", "true");
+    await expect(source).toHaveText(originalSource);
+
+    await page.getByTestId("workspace-nav-geometry").click();
+    await surfaces.click();
+    await expect(types).toBeVisible();
+    await expect(surfaces).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("workspace submenus remain reachable and fit narrower windows", async () => {
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page;
+    await resetSurfaceAppState(page);
+    const toggle = page.getByTestId("workspace-tools-toggle");
+    const controls = page.getByTestId("workspace-tools-panel");
+    if (await controls.isVisible()) await toggle.click();
+
+    for (const size of [
+      { width: 1440, height: 900 },
+      { width: 980, height: 700 },
+      { width: 780, height: 420 },
+      { width: 600, height: 800 },
+      { width: 390, height: 844 },
+      { width: 320, height: 760 },
+    ]) {
+      await resizeSurfaceAppWindow(app, size.width, size.height);
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(page.getByTestId("workspace-dock-reset-recommended")).toBeVisible();
+      const bounds = await controls.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(size.width);
+      await expect.poll(() => page.getByTestId("workspace-header").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const modeBounds = await toggle.boundingBox();
+      const toolbarBounds = await page.getByTestId("workspace-header-toggle").boundingBox();
+      expect(modeBounds).not.toBeNull();
+      expect(toolbarBounds).not.toBeNull();
+      const overlapX = Math.min(modeBounds!.x + modeBounds!.width, toolbarBounds!.x + toolbarBounds!.width) - Math.max(modeBounds!.x, toolbarBounds!.x);
+      const overlapY = Math.min(modeBounds!.y + modeBounds!.height, toolbarBounds!.y + toolbarBounds!.height) - Math.max(modeBounds!.y, toolbarBounds!.y);
+      expect(overlapX <= 0 || overlapY <= 0).toBe(true);
+
+      await controls.getByRole("button", { name: "View", exact: true }).click();
+      const viewBounds = await page.locator(".workspace-view-menu-popover").boundingBox();
+      expect(viewBounds).not.toBeNull();
+      expect(viewBounds!.x).toBeGreaterThanOrEqual(0);
+      expect(viewBounds!.x + viewBounds!.width).toBeLessThanOrEqual(size.width);
+      await controls.getByRole("button", { name: "View", exact: true }).click();
+
+      await toggle.click();
+      await expect(controls).toBeHidden();
+    }
+
+    await page.getByTestId("workspace-nav-graphs").click();
+    const graphNavigation = page.locator(".graph2d-mobile-navigation");
+    await expect(graphNavigation).toBeVisible();
+    await graphNavigation.click();
+    await page.getByTestId("workspace-nav-surfaces").click();
+    await expect(page.getByTestId("surface-type-submenu")).toBeVisible();
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});

@@ -45375,6 +45375,8 @@ const App: React.FC = () => {
   const maxRight = 640;
   const [surfacesLayoutVariant, setSurfacesLayoutVariant] = useState<"layout1" | "layout2" | "layout3" | "layout4">("layout1");
   const [headerSurfaceFamilyMoreOpen, setHeaderSurfaceFamilyMoreOpen] = useState(false);
+  const [surfaceTypeSubmenuOpen, setSurfaceTypeSubmenuOpen] = useState(!responsiveLayout.mobile);
+  const [workspaceToolsOpen, setWorkspaceToolsOpen] = useState(responsiveLayout.desktop);
   const [surfacesPanelState, setSurfacesPanelState] = useState<"browse" | "work">("browse");
   const [surfacesWorkGalleryOpen, setSurfacesWorkGalleryOpen] = useState(false);
   const surfaceLeftPanelRef = useRef<HTMLDivElement | null>(null);
@@ -79851,16 +79853,11 @@ case "mobius":
     borderRadius: isPhoneLandscapeLayout ? 8 : 10,
     background: "var(--workspace-section-bg)",
     paddingTop: isPhoneLandscapeLayout ? 3 : 5,
-    paddingRight: isPhoneLandscapeLayout ? 56 : 136,
     paddingBottom: isPhoneLandscapeLayout ? 3 : 5,
     paddingLeft: isPhoneLandscapeLayout ? 6 : 8,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
+    alignItems: "start",
     columnGap: isPhoneLandscapeLayout ? 8 : 16,
     rowGap: isPhoneLandscapeLayout ? 3 : 6,
-    flexWrap: isPhoneLandscapeLayout ? "nowrap" : "wrap",
-    overflow: isPhoneLandscapeLayout ? "hidden" : undefined,
   };
   const topNavContextBarStyle: React.CSSProperties = {
     border: "1px solid var(--border)",
@@ -79880,9 +79877,8 @@ case "mobius":
     borderRadius: 999,
     border: "1px solid var(--workspace-control-border)",
     background: "var(--panel-strong)",
-    flexWrap: isPhoneLandscapeLayout ? "nowrap" : "wrap",
+    flexWrap: "wrap",
     minWidth: 0,
-    overflow: isPhoneLandscapeLayout ? "hidden" : undefined,
   };
   const topNavButtonStyle = (active: boolean): React.CSSProperties => ({
     padding: isPhoneLandscapeLayout ? "3px 7px" : "4px 9px",
@@ -83000,22 +82996,21 @@ case "mobius":
             </div>
           ) : (
             <>
-              <div style={topNavBarStyle}>
+              <div className="workspace-top-nav" style={topNavBarStyle}>
                 <div
+                  className="workspace-navigation-main"
                   style={{
                     position: "sticky",
                     top: 0,
                     zIndex: 12,
-                    display: "flex",
                     alignItems: "center",
                     gap: isPhoneLandscapeLayout ? 5 : 10,
-                    flexWrap: isPhoneLandscapeLayout ? "nowrap" : "wrap",
+                    flexWrap: "wrap",
                     minWidth: 0,
-                    paddingRight: isPhoneLandscapeLayout ? 0 : 16,
                   }}
                 >
                   <h1 style={topNavBrandStyle}>MATH3D</h1>
-                  <div style={topNavSegmentStyle}>
+                  <div className="workspace-history-nav" style={topNavSegmentStyle}>
                     <button
                       type="button"
                       onClick={goWorkspaceBack}
@@ -83037,20 +83032,28 @@ case "mobius":
                       →
                     </button>
                   </div>
-                  <div style={topNavSegmentStyle}>
+                  <div className="workspace-module-nav" style={topNavSegmentStyle}>
                     {sectionNavEntries.map((entry) => {
                       const active = projectsOpen ? entry.id === "projects" :
                         entry.id === "cas" ? casWorkspaceOpen : entry.id === "number_theory"
                         ? numberTheoryWorkspaceOpen : !casWorkspaceOpen && !numberTheoryWorkspaceOpen && entry.active;
                       const disabled = !!entry.disabled;
+                      const surfaceSubmenuActive = entry.id === "surfaces" && active && !activeGraph2DTarget;
                       return (
                         <button
                           key={`mode-${entry.id}`}
                           type="button"
                           data-testid={entry.id === "projects" ? "projects-toggle" : `workspace-nav-${entry.id}`}
-                          aria-expanded={entry.id === "projects" ? projectsOpen : undefined}
-                          aria-controls={entry.id === "projects" ? "project-explorer-panel" : undefined}
+                          aria-expanded={entry.id === "projects" ? projectsOpen : entry.id === "surfaces" ? surfaceSubmenuActive && surfaceTypeSubmenuOpen : undefined}
+                          aria-controls={entry.id === "projects" ? "project-explorer-panel" : entry.id === "surfaces" ? "surface-type-submenu" : undefined}
                           onClick={() => {
+                            if (entry.id === "surfaces") {
+                              if (surfaceSubmenuActive) {
+                                setSurfaceTypeSubmenuOpen(open => !open);
+                                return;
+                              }
+                              setSurfaceTypeSubmenuOpen(true);
+                            }
                             if (entry.id === "cas") { setProjectsOpen(false); setNumberTheoryWorkspaceOpen(false); setCasWorkspaceOpen(true); return; }
                             if (entry.id === "number_theory") { setProjectsOpen(false); setCasWorkspaceOpen(false); setNumberTheoryWorkspaceOpen(true); return; }
                             setCasWorkspaceOpen(false);
@@ -83089,6 +83092,7 @@ case "mobius":
                           }}
                         >
                           {entry.label}
+                          {entry.id === "surfaces" && <span className="workspace-submenu-indicator" data-expanded={surfaceSubmenuActive && surfaceTypeSubmenuOpen} aria-hidden="true">⌄</span>}
                         </button>
                       );
                     })}
@@ -83103,19 +83107,28 @@ case "mobius":
                     </button>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  className="workspace-tools-toggle"
+                  data-testid="workspace-tools-toggle"
+                  aria-expanded={workspaceToolsOpen}
+                  aria-controls="workspace-tools-panel"
+                  aria-pressed="true"
+                  title={workspaceToolsOpen ? "Hide workspace controls" : "Show workspace controls"}
+                  onClick={() => setWorkspaceToolsOpen(open => !open)}
+                  style={topNavButtonStyle(true)}
+                >
+                  {activeDisplayLabel}
+                  <span className="workspace-submenu-indicator" data-expanded={workspaceToolsOpen} aria-hidden="true">⌄</span>
+                </button>
                 <div
-                  style={{
-                    display: isPhoneLandscapeLayout ? "none" : "flex",
-                    alignItems: "center",
-                    justifyContent: "flex-end",
-                    gap: 6,
-                    flexWrap: "wrap",
-                    marginLeft: "auto",
-                    minWidth: 0,
-                  }}
+                  id="workspace-tools-panel"
+                  className="workspace-tools-panel"
+                  data-testid="workspace-tools-panel"
+                  hidden={!workspaceToolsOpen}
                 >
                   <div style={topNavSegmentStyle}>
-                    {displayModeEntries.map((entry) => {
+                    {displayModeEntries.filter(entry => entry.id !== displayMode).map((entry) => {
                       const active = displayMode === entry.id;
                       return (
                         <button
@@ -83173,6 +83186,7 @@ case "mobius":
                   </div>
                   <div
                     ref={viewMenuRef}
+                    className="workspace-view-menu"
                     style={{ ...topNavSegmentStyle, position: "relative", flexWrap: "nowrap" }}
                   >
                     <button
@@ -83185,6 +83199,7 @@ case "mobius":
                     </button>
                     {viewMenuOpen && (
                       <div
+                        className="workspace-view-menu-popover"
                         style={{
                           position: "absolute",
                           right: 0,
@@ -83651,8 +83666,16 @@ case "mobius":
                   ? { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }
                   : { display: "contents" }}
               >
-              {mode === "surfaces" && !activeGraph2DTarget && isSurfaceDatasetKind(datasetKind) && surfaceViewerKind !== "complex" && surfaceViewerKind !== "mesh" && !isPhoneViewerPriorityLayout && (
-                <div style={topNavContextBarStyle}>
+              {mode === "surfaces" && !activeGraph2DTarget && isSurfaceDatasetKind(datasetKind) && surfaceViewerKind !== "complex" && surfaceViewerKind !== "mesh" && (
+                <div
+                  id="surface-type-submenu"
+                  className="workspace-surface-types"
+                  data-testid="surface-type-submenu"
+                  role="group"
+                  aria-label="Surface types"
+                  hidden={!surfaceTypeSubmenuOpen}
+                  style={{ ...topNavContextBarStyle, ...(!surfaceTypeSubmenuOpen ? { display: "none" } : {}) }}
+                >
                     <>
                       <button
                         type="button"

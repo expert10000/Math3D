@@ -1,3 +1,11 @@
+.workspace-header {
+  --workspace-toolbar-reserve: 156px;
+}
+
+.workspace-header--compact {
+  --workspace-toolbar-reserve: 64px;
+}
+
 .workspace-header__toggle {
   position: absolute;
   top: 14px;
@@ -116,9 +124,122 @@
   color: var(--muted);
 }
 
+.workspace-top-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-right: var(--workspace-toolbar-reserve);
+}
+
+.workspace-navigation-main {
+  display: flex;
+}
+
+.workspace-tools-toggle {
+  align-self: start;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.workspace-submenu-indicator {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 12px;
+  line-height: 1;
+  transform: rotate(0);
+}
+
+.workspace-submenu-indicator[data-expanded="true"] {
+  transform: rotate(180deg);
+}
+
+.workspace-tools-panel {
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 5px;
+  border-top: 1px solid var(--workspace-control-border);
+}
+
+.workspace-tools-panel[hidden],
+.workspace-surface-types[hidden] {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .workspace-top-nav {
+    grid-template-columns: auto minmax(0, 1fr) auto var(--workspace-toolbar-reserve);
+    padding-right: 8px !important;
+  }
+
+  .workspace-navigation-main {
+    display: contents;
+  }
+
+  .workspace-navigation-main > h1 {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .workspace-history-nav {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .workspace-tools-toggle {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .workspace-module-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    border-radius: 8px !important;
+  }
+
+  .workspace-tools-panel {
+    grid-row: 3;
+  }
+
+  .workspace-tools-panel .workspace-view-menu {
+    position: static !important;
+  }
+
+  .workspace-tools-panel .workspace-view-menu-popover {
+    left: 0;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
 @media (max-width: 600px) {
   .workspace-header__context {
     gap: 7px;
+  }
+
+  .workspace-top-nav {
+    grid-template-columns: minmax(0, 1fr) max(104px, var(--workspace-toolbar-reserve));
+  }
+
+  .workspace-history-nav {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .workspace-tools-toggle {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .workspace-tools-panel {
+    grid-row: 4;
   }
 }
 
