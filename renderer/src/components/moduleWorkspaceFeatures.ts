@@ -63,6 +63,9 @@ const geometryCoreFeatures: readonly ModuleWorkspaceFeature[] = [
   geometryFeature("history", "Operation and revision history", "Review scene edits, selected-object revisions and saved result history.", "Study", "Lineage and results"),
   geometryFeature("claims", "Claims and scripts", "Use recorded construction claims and scripts as evidence.", "Study", "Lineage and results"),
   geometryFeature("report-export", "Geometry report publication", "Save a versioned local report snapshot; export JSON or CSV, or print with a viewer capture.", "Export", "Output"),
+  geometryFeature("report-queue", "Scene analysis queue", "Compute metrics, topology and curvature across selected scene objects with progress and cancellation.", "Analyze", "Report workflows"),
+  geometryFeature("object-curvature", "Object-aware curvature", "Evaluate exact primitive charts with world transforms, or explicitly use discrete display Mesh curvature.", "Analyze", "Report workflows"),
+  geometryFeature("report-comparison", "Saved Geometry report comparison", "Compare saved reports and the live scene with qualified numeric deltas and changed dependencies.", "Analyze", "Report workflows"),
   geometryFeature("export", "Geometry scene export", "Export supported scene meshes as GLB.", "Export", "Output"),
 ];
 
@@ -257,7 +260,7 @@ export type GeometryWorkspaceDestination = Readonly<{
 
 /** Routes discovery entries to existing workspaces. Context-dependent tools still check the live selection. */
 export const geometryWorkspaceDestinationForFeature = (featureId: string): GeometryWorkspaceDestination => {
-  if (featureId === "geometry.report" || featureId === "geometry.report-export")
+  if (["geometry.report", "geometry.report-export", "geometry.report-queue", "geometry.object-curvature", "geometry.report-comparison"].includes(featureId))
     return { mode: "procedural", panel: "analysis", report: true };
   if (featureId === "geometry.scratch") return { mode: "scratch" };
   if (featureId === "geometry.workbook") return { mode: "workbook" };

@@ -34,7 +34,7 @@ describe("Geometry Report", () => {
     expect(geometryWorkspaceDestinationForFeature("geometry.report").report).toBe(true);
     expect(geometryWorkspaceDestinationForFeature("geometry.report-export").report).toBe(true);
     const evidence = createGeometryReportEvidence(model, "2026-01-01T00:00:00Z");
-    expect(evidence.sources).toEqual([{ id: "box", label: "Box", revision: 2, status: "current", currentResults: 1, affectedResults: 1 }]);
+    expect(evidence.sources).toEqual([{ id: "box", label: "Box", revision: 2, status: "current", currentResults: 1, affectedResults: 1, area:6, volume:null }]);
     expect(evidence.features.map(feature => feature.id)).toEqual(MODULE_WORKSPACE_FEATURES.geometry.map(feature => feature.id));
     expect(evidence.results.find(entry => entry.kind === "basic-metrics")?.outputs[0]).toMatchObject({ label: "Area", value: 6 });
     expect(evidence.results.find(entry => entry.kind === "surface-analysis")).toMatchObject({ status: "stale", omittedValues: true, outputs: [] });
@@ -109,5 +109,12 @@ describe("Geometry Report", () => {
     expect(next.sources).toMatchObject([{ id: "new", revision: 0, currentResults: 0, affectedResults: 0 }]);
     expect(next.results).toHaveLength(0);
     expect(createGeometryReportEvidence(next).results).toHaveLength(0);
+  });
+  it("retains failed analysis reasons and object attention counts in saved evidence",()=>{
+    const failed={...store,entries:{...store.entries,failed:{...store.entries.area,kind:"surface-analysis",state:"error",payload:null,error:"No reliable curvature vertices"}}} as GeometryAnalysisResultStore;
+    const next=buildGeometryReport({features:MODULE_WORKSPACE_FEATURES.geometry,store:failed,atlas,revisions:{box:2},selectedObjectId:"box",selectedObjectName:"Box"});
+    const evidence=createGeometryReportEvidence(next);
+    expect(evidence.results.find(result=>result.id==="failed")).toMatchObject({status:"unavailable",reason:"No reliable curvature vertices",outputs:[],omittedValues:true});
+    expect(next.sources[0].affectedResults).toBe(2);
   });
 });

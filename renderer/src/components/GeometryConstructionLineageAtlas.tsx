@@ -35,6 +35,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
   model, selectedId, initialView = "map", compact, height, onHeightChange, onSelect, onOpen, onFrame, onRegenerate, onClose,
 }) => {
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const [depth, setDepth] = useState(2);
   const [limit, setLimit] = useState(60);
   const [view, setView] = useState<"map" | "list" | "compare" | "triage">(initialView);
@@ -229,7 +230,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
     event.preventDefault();
   };
   return (
-    <section ref={sectionRef} className={`geometry-atlas ${compact ? "geometry-atlas-compact" : ""}`} data-testid="geometry-construction-lineage-atlas"
+    <section ref={sectionRef} className={`geometry-atlas ${compact ? "geometry-atlas-compact" : ""} ${expanded ? "geometry-atlas-expanded" : ""}`} data-testid="geometry-construction-lineage-atlas"
       aria-label="Construction and Lineage Atlas" style={compact ? undefined : { height }}>
       {!compact && <div className="geometry-atlas-resize-handle" role="separator" aria-label="Resize Atlas"
         aria-orientation="horizontal" aria-valuenow={height} aria-valuemin={260}
@@ -245,6 +246,7 @@ export const GeometryConstructionLineageAtlas: React.FC<Props> = ({
           <div><strong>Construction &amp; Lineage Atlas</strong><small>Trace how this scene was made</small></div></div>
         <div className="geometry-atlas-header-actions">
           <span className="geometry-atlas-count">{model.nodes.length} nodes · {model.edges.length} links</span>
+          <button type="button" onClick={()=>setExpanded(value=>!value)} aria-label={expanded?"Restore Atlas":"Expand Atlas"}>{expanded?"↙ Restore":"↗ Expand"}</button>
           <button type="button" onClick={onClose} aria-label="Close Atlas">Close</button>
         </div>
       </header>

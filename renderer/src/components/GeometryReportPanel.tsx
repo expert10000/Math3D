@@ -1,7 +1,13 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import type { GeometryAnalysisOutput } from "../geometry/analysisPipeline";
 import type { GeometryReportEvidence, GeometryReportModel, GeometryReportResult } from "../geometry/geometryReport";
 import "./geometryReportPanel.css";
+import { createGeometryReportEvidence } from "../geometry/geometryReport";
+import { GeometryReportComparison } from "./GeometryReportComparison";
+import { GEOMETRY_EXACT_SURFACE_PRESETS } from "../geometry/exactSurfaceAnalysis";
+import { GEOMETRY_EXACT_CURVE_PRESETS } from "../geometry/exactCurveAnalysis";
+import { DEFAULT_REPORT_OPTIONS, type ReportComputeOptions } from "../geometry/reportComputation";
+import type { ReportQueueItem } from "../geometry/useReportQueue";
 
 type Props = {
   model: GeometryReportModel;
@@ -19,6 +25,16 @@ type Props = {
   onExportSaved: (index: number) => void;
   onPrint: () => void;
   notice: string;
+  options?: ReportComputeOptions;
+  onOptionsChange?: (options:ReportComputeOptions)=>void;
+  queue?: readonly ReportQueueItem[];
+  busy?: boolean;
+  onRunQueue?: (ids:readonly string[],sections:readonly GeometryReportSectionId[])=>void;
+  onCancelQueue?: ()=>void;
+  expanded?: boolean;
+  onExpandedChange?: (value:boolean)=>void;
+  width?: number;
+  onWidthChange?: (width:number)=>void;
 };
 export type GeometryReportSectionId = "measurements" | "curves" | "surfaces" | "topology" | "intrinsic" | "comparison";
 
@@ -66,7 +82,7 @@ function ResultCard({ result, onSelectResult }: { result: GeometryReportResult; 
   return <details className="geometry-report-result" data-status={result.status}
     open={["basic-metrics", "measurement", "surface-analysis", "curve-analysis", "topology-summary"].includes(result.kind)}>
     <summary><span><strong>{groups[result.kind] ?? result.label}</strong><small>{result.sourceLabel} · r{result.sourceRevision} · {result.method}</small></span>
-      <b>{result.status}</b></summary>
+      <b>{result.status==="current"?"✓":result.status==="stale"?"↻":"!"} {result.status}</b></summary>
     <div className="geometry-report-result-body">
       <p>{result.reason}</p>
       {result.basis && <p className="geometry-report-basis">{result.basis} · analytic definition scope</p>}
@@ -79,10 +95,37 @@ function ResultCard({ result, onSelectResult }: { result: GeometryReportResult; 
 }
 
 export function GeometryReportPanel({ model, viewerImage, savedReports, onClose, onSelectObject, onFocusObject, onSelectResult, onOpenAtlas,
-  onOpenFeature, onComputeSection, onSave, onExport, onExportSaved, onPrint, notice }: Props) {
-  const [tab, setTab] = useState<"analysis" | "lineage" | "registry" | "saved">("analysis");
+  onOpenFeature, onComputeSection, onSave, onExport, onExportSaved, onPrint, notice,
+  options=DEFAULT_REPORT_OPTIONS,onOptionsChange,queue=[],busy=false,onRunQueue,onCancelQueue,expanded=false,onExpandedChange,
+  width=52,onWidthChange }: Props) {
+  const [tab, setTab] = useState<"analysis" | "lineage" | "registry" | "saved" | "compare">("analysis");
   const [scope, setScope] = useState<"selected" | "scene">("scene");
   const [query, setQuery] = useState("");
+  const [checked,setChecked]=useState<string[]>([]);
+  const [batch,setBatch]=useState<"measurements"|"topology"|"surfaces"|"all">("all");
+  const panelRef=useRef<HTMLElement>(null);
+  const closeRef=useRef(onClose);closeRef.current=onClose;
+  useEffect(()=>{
+    const root=panelRef.current?.parentElement;
+    const prior=document.activeElement as HTMLElement|null;
+    panelRef.current?.querySelector<HTMLButtonElement>('[aria-label="Close Geometry Report"]')?.focus();
+    const key=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"&&!event.defaultPrevented){event.preventDefault();closeRef.current();return;}
+      if(event.key!=="Tab"||!root)return;
+      const controls=Array.from(root.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,[tabindex="0"]')).filter(element=>element.getClientRects().length>0);
+      const first=controls[0],last=controls.at(-1);
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
+    };
+    root?.addEventListener("keydown",key);
+    return ()=>{root?.removeEventListener("keydown",key);if(prior?.isConnected)prior.focus();};
+  },[]);
+  const resize=(event:React.PointerEvent)=>{
+    const handle=event.currentTarget as HTMLElement;handle.setPointerCapture(event.pointerId);
+    const parent=panelRef.current?.parentElement?.getBoundingClientRect(); if(!parent)return;
+    handle.onpointermove=move=>onWidthChange?.(Math.max(32,Math.min(72,(parent.right-move.clientX)/parent.width*100)));
+    handle.onpointerup=()=>{handle.onpointermove=null;handle.onpointerup=null;};
+  };
   const visibleResults = useMemo(() => model.results.filter(result =>
     (scope === "scene" || !model.selectedObjectId || result.sourceId === model.selectedObjectId)
     && (!query || `${result.label} ${result.kind} ${result.sourceLabel} ${result.method} ${result.outputs.map(o => o.label).join(" ")}`
@@ -90,8 +133,8 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
   const visibleFeatures = useMemo(() => model.features.filter(feature =>
     !query || `${feature.title} ${feature.id} ${feature.family ?? ""}`.toLowerCase().includes(query.toLowerCase())), [model.features, query]);
   const current = visibleResults.filter(result => result.status === "current").length;
-  const affected = visibleResults.filter(result => result.status === "stale" || result.status === "broken").length
-    + model.lineage.filter(node => ["stale", "frozen", "broken", "failed"].includes(node.status)
+  const affected = visibleResults.filter(result => ["stale","broken","unavailable"].includes(result.status)).length
+    + model.lineage.filter(node => !node.resultId?.startsWith("live:") && ["stale", "frozen", "broken", "failed"].includes(node.status)
       && (scope === "scene" || !model.selectedObjectId || node.sourceId === model.selectedObjectId
         || node.objectId === model.selectedObjectId)).length;
   const scalarHighlights = visibleResults.filter(result => result.status === "current").flatMap(result =>
@@ -101,33 +144,39 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
     (scope === "scene" || !model.selectedObjectId || group.sourceId === model.selectedObjectId)
     && (!query || `${group.sourceLabel} ${group.sourceId}`.toLowerCase().includes(query.toLowerCase())
       || group.descendants.some(node => `${node.label} ${node.kind} ${node.status}`.toLowerCase().includes(query.toLowerCase()))));
-  return <section className="geometry-report" aria-label="Geometry Report" data-testid="geometry-report">
+  return <section ref={panelRef} className="geometry-report" aria-label="Geometry Report" data-testid="geometry-report">
+    <div className="geometry-report-resize" role="separator" aria-label="Resize report" aria-orientation="vertical"
+      tabIndex={0} aria-valuemin={32} aria-valuemax={72} aria-valuenow={Math.round(width)} onPointerDown={resize}
+      onKeyDown={event=>{if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();onWidthChange?.(Math.max(32,Math.min(72,width+(event.key==="ArrowLeft"?2:-2))));}}}/>
     <header className="geometry-report-header">
-      <div><span className="geometry-report-kicker">GEOMETRY / EVIDENCE WORKSPACE</span>
+      <div><span className="geometry-report-kicker">GEOMETRY</span>
         <h2>Geometry Report</h2>
-        <p>{model.selectedObjectName ?? "Scene"}{model.selectedRevision === null ? "" : ` · source r${model.selectedRevision}`}</p></div>
+        <p>{scope==="scene"?`Whole scene · ${model.sceneObjectCount} object${model.sceneObjectCount===1?"":"s"}`:`${model.selectedObjectName??"No selection"} · r${model.selectedRevision??"—"}`}</p></div>
+      <button type="button" onClick={()=>onExpandedChange?.(!expanded)} aria-label={expanded?"Restore report workspace":"Expand report workspace"}>{expanded?"↙ Restore":"↗ Expand"}</button>
       <button type="button" onClick={onClose} aria-label="Close Geometry Report">Close</button>
     </header>
     <div className="geometry-report-print-viewer">{viewerImage
       ? <img src={viewerImage} alt="Captured Geometry viewer" />
       : <p>Viewer image unavailable in this session.</p>}</div>
-    <div className="geometry-report-actions">
-      <button type="button" onClick={onSave}>Save</button>
-      <button type="button" onClick={() => onExport("json")}>JSON</button>
-      <button type="button" onClick={() => onExport("csv")}>CSV</button>
-      <button type="button" className="geometry-report-print" onClick={onPrint}>Print</button>
-      {notice && <span role="status">{notice}</span>}
-    </div>
     <div className="geometry-report-controls">
-      <div role="tablist" aria-label="Report sections">
-        {(["analysis", "lineage", "registry", "saved"] as const).map(item => <button key={item} type="button" role="tab"
+      <div role="tablist" aria-label="Report sections" onKeyDown={event=>{
+        const tabs=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+        const index=tabs.indexOf(event.target as HTMLButtonElement);
+        const next=event.key==="ArrowRight"?(index+1)%tabs.length:event.key==="ArrowLeft"?(index+tabs.length-1)%tabs.length:event.key==="Home"?0:event.key==="End"?tabs.length-1:null;
+        if(next!==null){event.preventDefault();tabs[next]?.focus();tabs[next]?.click();}
+      }}>
+        {(["analysis", "lineage", "compare", "registry", "saved"] as const).map(item => <button key={item} type="button" role="tab"
           aria-selected={tab === item} onClick={() => setTab(item)}>{item === "analysis" ? "Analysis" : item === "lineage" ? "Lineage"
-            : item === "registry" ? `Registry (${model.features.length})` : `Saved (${savedReports.length})`}</button>)}
+            : item === "compare" ? "Compare" : item === "registry" ? `Registry (${model.features.length})` : `Saved (${savedReports.length})`}</button>)}
       </div>
       <div className="geometry-report-filters"><label>Scope <select value={scope} onChange={event => setScope(event.target.value as typeof scope)}>
         <option value="selected">Selected object</option><option value="scene">Whole scene</option></select></label>
         <label>Find <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Area, curvature, edge…" /></label></div>
+      <details className="geometry-report-export"><summary>Save / Export</summary><div>
+        <button type="button" onClick={onSave}>Save</button><button type="button" onClick={()=>onExport("json")}>JSON</button>
+        <button type="button" onClick={()=>onExport("csv")}>CSV</button><button type="button" onClick={onPrint}>Print</button></div></details>
     </div>
+    {notice&&<div className="geometry-report-notice" role="status">{notice}</div>}
     <div className="geometry-report-body">
       <div className="geometry-report-summary">
         <div><span>Scene objects</span><strong>{model.sceneObjectCount}</strong></div>
@@ -139,19 +188,39 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
       <section className="geometry-report-sources" data-testid="geometry-report-sources">
         <div className="geometry-report-section-head"><div><span>SCENE COVERAGE</span><h3>Objects in this scene</h3></div></div>
         <p className="geometry-report-muted">All objects are listed, including those without analysis. Select an object to focus its results and compute new evidence.</p>
-        <div className="geometry-report-source-list">{model.sources.filter(source => !query ||
+        <div className="geometry-report-table-wrap"><table className="geometry-report-object-table"><thead><tr>
+          <th><input type="checkbox" aria-label="Select all report objects" checked={!!model.sources.length&&model.sources.every(s=>checked.includes(s.id))}
+            onChange={event=>setChecked(event.target.checked?model.sources.map(s=>s.id):[])}/></th>
+          <th>Object / revision</th><th>Area · scene-unit²</th><th>Volume · scene-unit³</th><th>Evidence</th></tr></thead><tbody>{model.sources.filter(source => !query ||
           `${source.label} ${source.id}`.toLowerCase().includes(query.toLowerCase())).map(source =>
+          <tr key={source.id} data-selected={model.selectedObjectId===source.id}><td><input type="checkbox" aria-label={`Queue ${source.label}`} checked={checked.includes(source.id)}
+            onChange={event=>setChecked(previous=>event.target.checked?[...previous,source.id]:previous.filter(id=>id!==source.id))}/></td><td>
           <button type="button" className="geometry-report-source" key={source.id}
             data-testid={`geometry-report-source-${source.id}`} aria-pressed={scope === "selected" && model.selectedObjectId === source.id}
             onClick={() => { onFocusObject(source.id); setScope("selected"); }}>
             <span><strong>{source.label}</strong><small>r{source.revision ?? "—"} · {source.status}</small></span>
-            <span>{source.currentResults} current <small>{source.affectedResults} affected · Focus</small></span>
-          </button>)}
-        </div>
+          </button></td><td>{source.area===null?"—":value(source.area)}</td><td>{source.volume===null?"—":value(source.volume)}</td>
+          <td><span className="geometry-report-status">✓ {source.currentResults} current</span><small className={source.affectedResults?"geometry-report-attention":""}>{source.affectedResults?"! ":""}{source.affectedResults} affected</small></td></tr>)}
+        </tbody></table></div>
         {!model.sources.length && <div className="geometry-report-empty">No Geometry objects in this scene.</div>}
+        <div className="geometry-report-queue-controls"><label>Scene queue <select value={batch} onChange={event=>setBatch(event.target.value as typeof batch)}>
+          <option value="all">Metrics + topology + curvature</option><option value="measurements">Metrics</option><option value="topology">Topology</option><option value="surfaces">Curvature</option></select></label>
+          <button type="button" disabled={busy||!checked.some(id=>model.sources.some(s=>s.id===id))} onClick={()=>onRunQueue?.(checked.filter(id=>model.sources.some(s=>s.id===id)),batch==="all"?["measurements","topology","surfaces"]:[batch])}>Run selected objects</button>
+          <button type="button" disabled={!busy} onClick={onCancelQueue}>Cancel queue</button></div>
+        {queue.length>0&&<details className="geometry-report-queue" open={busy}><summary>{busy?"◌ Running":"Queue finished"} · {queue.filter(item=>item.status==="complete").length}/{queue.length} complete · {queue.filter(item=>item.status==="failed").length} failed</summary>
+          <progress aria-label="Scene analysis progress" max={queue.length} value={queue.filter(item=>!["queued","running"].includes(item.status)).length}/>
+          <ol>{queue.map(item=><li key={item.id} data-status={item.status}><strong>{item.label}</strong> · {item.section} · {item.status}{item.error&&<small>{item.error}</small>}</li>)}</ol></details>}
       </section>
+      <details className="geometry-report-basis" open><summary>Analysis target &amp; basis · {model.selectedObjectName??"none"}</summary>
+        <div className="geometry-report-basis-controls"><label>Surface basis<select aria-label="Surface basis" value={options.basis} onChange={event=>onOptionsChange?.({...options,basis:event.target.value as ReportComputeOptions["basis"]})}>
+          <option value="object">Selected object (exact chart or Mesh fallback)</option><option value="mesh">Selected display Mesh (discrete)</option><option value="preset">Explicit analytic preset</option></select></label>
+          {options.basis==="preset"&&<label>Surface preset<select value={options.surfacePreset} onChange={event=>onOptionsChange?.({...options,surfacePreset:event.target.value})}>{GEOMETRY_EXACT_SURFACE_PRESETS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>}
+          <label>Curve preset<select value={options.curvePreset} onChange={event=>onOptionsChange?.({...options,curvePreset:event.target.value})}>{GEOMETRY_EXACT_CURVE_PRESETS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+          {(["u","v"] as const).map(axis=><label key={axis}>Normalized {axis}<input type="number" min={.001} max={.999} step={.05} value={options[axis]} onChange={event=>onOptionsChange?.({...options,[axis]:Math.max(.001,Math.min(.999,Number(event.target.value)||.5))})}/></label>)}</div>
+        <p>Object charts include dimensions and world transform. Cylinder curvature covers the side wall. Mesh fallback gives discrete estimates. Curve presets remain separate from scene edges.</p>
+      </details>
         <div className="geometry-report-section-head"><div><span>QUANTITATIVE EVIDENCE</span><h3>Measurements & analysis</h3></div>
-          <button type="button" onClick={() => onComputeSection("measurements")}>Compute basic metrics</button></div>
+          <button type="button" disabled={busy} onClick={() => onComputeSection("measurements")}>Compute basic metrics</button></div>
         <p className="geometry-report-muted">Compute targets the selected object ({model.selectedObjectName ?? "none"}). Results below include {scope === "scene" ? "the whole scene" : "that object"}.</p>
         {model.edge && <div className="geometry-report-edge" data-testid="geometry-report-selected-edge">
           <div><span>SELECTED EDGE · DISPLAY MESH</span><strong>Edge {model.edge.vertices.join("–")}</strong>
@@ -167,7 +236,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
           if (query && !sectionResults.length) return null;
           return <section className="geometry-report-analysis-section" key={section.id} data-testid={`geometry-report-section-${section.id}`}>
             <div className="geometry-report-analysis-heading"><div><h4>{section.title}</h4><p>{section.detail}</p></div>
-              <button type="button" onClick={() => onComputeSection(section.id)}>{sectionResults.some(result =>
+              <button type="button" disabled={busy} title={`Target: ${model.selectedObjectName??"none"}; basis: ${section.id==="curves"?options.curvePreset:options.basis}`} onClick={() => onComputeSection(section.id)}>{sectionResults.some(result =>
                 result.sourceId === model.selectedObjectId) ? "Recompute" : "Compute"}</button></div>
             {sectionResults.length ? sectionResults.map(result => <ResultCard key={result.id} result={result} onSelectResult={onSelectResult} />)
               : <div className="geometry-report-empty">No recorded result in this scope. Compute for the selected object.</div>}
@@ -188,7 +257,8 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
             }}>Focus this object in report</button>
             <button type="button" className="geometry-report-lineage-focus" onClick={() => onSelectObject(group.sourceId)}>Open source in viewer</button>
             {group.descendants.map(node => <button className="geometry-report-lineage" type="button" key={node.id}
-              data-status={node.status} onClick={() => node.objectId ? onSelectObject(node.objectId) : node.sourceId ? onSelectObject(node.sourceId) : onOpenAtlas(node.id)}>
+              data-status={node.status} onClick={() => node.resultId?.startsWith("live:")&&node.sourceId ? onSelectResult(node.resultId.slice(5),node.sourceId)
+                : node.objectId ? onSelectObject(node.objectId) : node.sourceId ? onSelectObject(node.sourceId) : onOpenAtlas(node.id)}>
               <span><strong>{node.label}</strong><small>{node.lane} · {node.kind} · {node.reason ?? "Recorded in scene lineage"}</small></span>
               <b>{node.status}</b></button>)}
             {!group.descendants.length && <div className="geometry-report-empty">No recorded downstream objects or results for this source.</div>}
@@ -221,6 +291,8 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         </div>)}
         {!savedReports.length && <div className="geometry-report-empty">No saved report snapshots. Use Save to record the current report.</div>}
       </div>
+      <div className="geometry-report-tab-content" data-active={tab==="compare"}><GeometryReportComparison saved={savedReports}
+        current={createGeometryReportEvidence(model)} onFocus={onFocusObject}/></div>
       <footer>Values are shown only for current recorded results. Analytic definitions, display meshes and saved Mesh handoffs retain separate methods and revisions.</footer>
     </div>
   </section>;

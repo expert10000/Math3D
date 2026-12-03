@@ -163,6 +163,8 @@ import { SharedInspectorShell, type SharedInspectorCategory } from "./components
 import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNavigatorPanel";
 import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
 import { GeometryReportPanel, type GeometryReportSectionId } from "./components/GeometryReportPanel";
+import { DEFAULT_REPORT_OPTIONS, type ReportComputeOptions } from "./geometry/reportComputation";
+import { useReportQueue } from "./geometry/useReportQueue";
 import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "./components/moduleWorkspaceFeatures";
 import { buildGeometryConstructionLineageAtlas, type GeometryAtlasNode } from "./geometry/constructionLineageAtlas";
 import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson,
@@ -545,6 +547,7 @@ import {
   createGeometryAnalysisRegistry,
   createGeometryAnalysisResultStore,
   geometryAnalysisResultKey,
+  upsertGeometryAnalysisResult,
   type GeometryAnalysisDomain,
   type GeometryAnalysisResultState,
 } from "./geometry/analysisInfrastructure";
@@ -12977,6 +12980,9 @@ const App: React.FC = () => {
   const [geometryAtlasOpen, setGeometryAtlasOpen] = useState(false);
   const [geometryReportOpen, setGeometryReportOpen] = useState(false);
   const [geometryReportNotice, setGeometryReportNotice] = useState("");
+  const [geometryReportOptions, setGeometryReportOptions] = useState<ReportComputeOptions>(DEFAULT_REPORT_OPTIONS);
+  const [geometryReportExpanded, setGeometryReportExpanded] = useState(false);
+  const [geometryReportWidth, setGeometryReportWidth] = useState(52);
   const [geometryReportCaptureToken, setGeometryReportCaptureToken] = useState(0);
   const [geometryReportViewerImage, setGeometryReportViewerImage] = useState<string | null>(null);
   const geometryReportCaptureHandledRef = useRef(false);
@@ -13844,7 +13850,8 @@ const App: React.FC = () => {
             : result.kind === "curve-analysis"
               ? "Exact curve differential analysis"
             : result.kind === "surface-analysis"
-              ? "Exact surface differential analysis"
+              ? result.parameters.reportBasis === "mesh" ? "Discrete Mesh curvature"
+                : result.parameters.reportBasis === "object" ? "Object surface differential analysis" : "Exact surface differential analysis"
             : result.kind === "intrinsic-geometry"
               ? "Intrinsic metric and geodesics"
             : result.kind === "feature-analysis"
@@ -13918,6 +13925,7 @@ const App: React.FC = () => {
       if (saved) {
         const sourceExists = geometryObjects.some(object => object.id === saved.sourceObjectId) ||
           geometryDatasetMeshObjects.some(object => object.id === saved.sourceObjectId);
+        if (!sourceExists || saved.sourceObjectId !== geometrySelectedObjectId) return null;
         const currentRevision = sourceExists ? geometryObjectRevisionById[saved.sourceObjectId] ?? 0 : null;
         return markGeometryAnalysisRecordStale(saved, currentRevision);
       }
@@ -13926,6 +13934,7 @@ const App: React.FC = () => {
     if (!result) return null;
     const sourceExists = geometryObjects.some(object => object.id === result.sourceObjectId) ||
       geometryDatasetMeshObjects.some(object => object.id === result.sourceObjectId);
+    if (!sourceExists || result.sourceObjectId !== geometrySelectedObjectId) return null;
     const currentRevision = sourceExists ? geometryObjectRevisionById[result.sourceObjectId] ?? 0 : null;
     const record: GeometryAnalysisInspectorRecord = {
       id: result.id,
@@ -13962,6 +13971,7 @@ const App: React.FC = () => {
     geometrySavedAnalysisResults,
     geometrySelectedQuickAnalysisResult,
     geometrySelectedSavedAnalysisResultId,
+    geometrySelectedObjectId,
   ]);
   const geometryCompareAnalysisResult = useMemo(
     () => geometrySavedAnalysisResults.find((entry) => entry.id === geometryCompareAnalysisResultId) ?? null,
@@ -73437,10 +73447,11 @@ case "mobius":
         resultObjectId: entry.resultObjectId, sourceRevision: entry.sourceVersion,
         operation: entry.operation, status: entry.derivedStatus ?? "current", error: entry.errorMessage,
       })),
-    analyses: geometrySavedAnalysisResults.map((entry) => ({
+    analyses: [...geometrySavedAnalysisResults.map((entry) => ({
       id: entry.id, name: entry.name, sourceId: entry.sourceObjectId,
       sourceRevision: entry.sourceRevision, lifecycle: entry.lifecycle, method: entry.method,
-    })),
+    })), ...geometryQuickAnalysisResults.map(entry=>({id:`live:${entry.resultKey}`,name:entry.title,sourceId:entry.sourceObjectId,
+      sourceRevision:entry.sourceRevision,lifecycle:entry.state==="ready"?"current":entry.state,method:entry.provenanceAlgorithm}))],
     meshRelations: Object.values(getGlobalGeometryMeshRelationStore().relations).map((relation) => ({
       id: relation.id, sourceId: relation.sourceGeometryId, meshId: relation.meshId,
       role: relation.role, sourceRevision: relation.sourceRevision, status: relation.status,
@@ -73448,7 +73459,7 @@ case "mobius":
     })),
   }), [
     geometryDependencyGraph, geometryObjectRevisionById, geometryObjectHistoryById,
-    unifiedManualDerived, geometrySavedAnalysisResults, geometryDatasetMeshObjects,
+    unifiedManualDerived, geometrySavedAnalysisResults, geometryQuickAnalysisResults, geometryDatasetMeshObjects,
     geometryDerivedConstructions,
   ]);
   const geometryReportModel = useMemo(() => buildGeometryReport({
@@ -73473,26 +73484,52 @@ case "mobius":
     setGeometryReportOpen(true);
     setGeometryReportNotice("");
   };
+  const geometryReportQueue = useReportQueue({
+    prepare: (id,section) => {
+      const resolved=resolveGeometrySceneMeshById(id);
+      if(!resolved) throw new Error("Source object is missing or has no display mesh.");
+      return {id:makeId(),sourceId:id,sourceName:resolved.object.name,sourceRevision:geometryObjectRevisionById[id]??0,
+        object:geometryObjects.find(object=>object.id===id)??null,mesh:cloneSurfaceMeshData(resolved.mesh,resolved.object.name),
+        section,options:geometryReportOptions};
+    },
+    publish: (input,result) => {
+      const current=resolveGeometrySceneObjectById(input.sourceId);
+      if(!current || (geometryObjectRevisionById[input.sourceId]??0)!==input.sourceRevision)
+        throw new Error("Source changed during computation. Result discarded; recompute at its current revision.");
+      const currentPrimitive=geometryObjects.find(object=>object.id===input.sourceId)??null;
+      if(JSON.stringify(currentPrimitive)!==JSON.stringify(input.object))
+        throw new Error("Source definition changed during computation. Result discarded; recompute at its current revision.");
+      setGeometryAnalysisResultStore(previous=>upsertGeometryAnalysisResult(previous,{
+        identity:result.identity,kind:result.kind,variant:result.variant,state:result.state,parameters:result.parameters,
+        payload:result.payload,dependencies:result.dependencies,computeTimeMs:result.computeTimeMs,backend:result.backend,progress:1,
+      }));
+      setGeometryQuickAnalysisSelectedResultId(geometryAnalysisResultKey(result.identity,result.kind,result.variant));
+      setGeometrySelectedSavedAnalysisResultId(null);
+      setGeometryReportNotice(`Complete: ${input.sourceName} · ${input.section}.`);
+    },
+    fail: (input,error) => {
+      if(!resolveGeometrySceneObjectById(input.sourceId)||(geometryObjectRevisionById[input.sourceId]??0)!==input.sourceRevision)return;
+      if(JSON.stringify(geometryObjects.find(object=>object.id===input.sourceId)??null)!==JSON.stringify(input.object))return;
+      const kind=({measurements:"basic-metrics",topology:"topology-summary",surfaces:"surface-analysis",curves:"curve-analysis",intrinsic:"intrinsic-geometry",comparison:"comparison"} as const)[input.section];
+      setGeometryAnalysisResultStore(previous=>upsertGeometryAnalysisResult(previous,{
+        identity:{key:`geometry:${input.sourceId}@${input.sourceRevision}`,revision:String(input.sourceRevision),sourceObjectId:input.sourceId,
+          snapshotId:input.id,label:input.sourceName,sourceLabel:input.sourceName},kind,state:"error",error,
+        parameters:{reportBasis:input.options.basis},backend:"Geometry report worker",
+      }));
+    },
+  });
+  useEffect(()=>{
+    if(geometryReportQueue.busy || !geometryReportQueue.items.length) return;
+    const failed=geometryReportQueue.items.filter(item=>item.status==="failed");
+    const complete=geometryReportQueue.items.filter(item=>item.status==="complete").length;
+    const cancelled=geometryReportQueue.items.filter(item=>item.status==="cancelled").length;
+    setGeometryReportNotice(failed.length?`${complete} completed; ${failed.length} failed. ${failed[0].error}`
+      :cancelled?`${complete} completed; ${cancelled} cancelled.`:`Complete: ${complete} analysis task(s).`);
+  },[geometryReportQueue.busy,geometryReportQueue.items]);
   const computeGeometryReportSection = (section: GeometryReportSectionId) => {
-    if (!geometrySelectedSceneObject) {
-      setGeometryReportNotice("Select a Geometry object in the scene before computing.");
-      return;
-    }
-    const resolved = resolveGeometrySceneMeshById(geometrySelectedSceneObject.id);
-    const eligibility = resolved ? evaluateGeometryAnalysisEligibility(resolved.mesh) : null;
-    if (!resolved || !eligibility?.eligible) {
-      setGeometryReportNotice(eligibility?.reason ?? "This object has no analyzable mesh data.");
-      return;
-    }
-    switch (section) {
-      case "measurements": handleRunGeometryQuickBasicMetrics(); break;
-      case "curves": handleRunGeometryExactCurveAnalysis(); break;
-      case "surfaces": handleRunGeometryExactSurfaceAnalysis(); break;
-      case "topology": handleRunGeometryQuickTopologySummary(); break;
-      case "intrinsic": handleRunGeometryIntrinsicAnalysis(); break;
-      case "comparison": handleRunGeometryAnalyticDiscreteComparison(); break;
-    }
-    setGeometryReportNotice(`Analysis requested for ${geometrySelectedSceneObject.name}. The report updates with the result.`);
+    if(!geometrySelectedSceneObject){setGeometryReportNotice("Select a Geometry object before computing.");return;}
+    setGeometryReportNotice(`Computing ${section} for ${geometrySelectedSceneObject.name}…`);
+    void geometryReportQueue.start([{id:geometrySelectedSceneObject.id,label:geometrySelectedSceneObject.name}],[section]);
   };
   const geometryReportEvidence = () => createGeometryReportEvidence(geometryReportModel);
   const downloadGeometryReport = (format: "json" | "csv") => {
@@ -73530,7 +73567,10 @@ case "mobius":
     setGeometryAtlasSelectedNodeId(node.id);
     if (node.resultId) {
       if (node.sourceId) { setGeometrySelectedObjectId(node.sourceId); accentGeometryMeshInfo(node.sourceId); }
-      setGeometrySelectedSavedAnalysisResultId(node.resultId);
+      if(node.resultId.startsWith("live:")){
+        setGeometryQuickAnalysisSelectedResultId(node.resultId.slice(5));
+        setGeometrySelectedSavedAnalysisResultId(null);
+      }else setGeometrySelectedSavedAnalysisResultId(node.resultId);
       setGeometryRightPanelTab("analysis");
     } else if (node.relationId) {
       if (node.sourceId) { setGeometrySelectedObjectId(node.sourceId); accentGeometryMeshInfo(node.sourceId); }
@@ -108194,8 +108234,14 @@ case "mobius":
                 <div
                   data-testid="main-viewer"
                   ref={geometrySceneCaptureRef}
+                  data-report-open={geometryReportOpen && geometryMode === "procedural" ? "true" : undefined}
+                  data-report-expanded={geometryReportExpanded ? "true" : undefined}
+                  role={geometryReportOpen ? "dialog" : undefined}
+                  aria-modal={geometryReportOpen ? true : undefined}
+                  aria-label={geometryReportOpen ? "Geometry report and linked viewer" : undefined}
                   onContextMenu={handleOpenGeometryLineQuickMenu}
                   style={{
+                    ...(geometryReportOpen ? {"--geometry-report-width":`${geometryReportWidth}%`} : {}),
                     flex: 1,
                     minHeight: geometryAtlasOpen && geometryMode === "procedural" && !isGeometryStackedLayout
                       ? geometryAtlasHeight + 260 : 0,
@@ -109142,7 +109188,7 @@ case "mobius":
                     position: "relative", width: "100%",
                     height: geometryAtlasOpen && geometryMode === "procedural" && !isGeometryStackedLayout
                       ? `calc(100% - ${geometryAtlasHeight}px)` : "100%",
-                  }}>
+                  }} className="geometry-report-scene-pane">
                   <GeometryViewer
                   scene={geometryScene}
                   captureToken={geometryReportCaptureToken}
@@ -109334,6 +109380,11 @@ case "mobius":
                 )}
                 {geometryMode === "procedural" && geometryReportOpen && (
                   <GeometryReportPanel model={geometryReportModel} notice={geometryReportNotice}
+                    options={geometryReportOptions} onOptionsChange={setGeometryReportOptions}
+                    queue={geometryReportQueue.items} busy={geometryReportQueue.busy} onCancelQueue={geometryReportQueue.cancel}
+                    onRunQueue={(ids,sections)=>{setGeometryReportNotice("");void geometryReportQueue.start(geometryReportModel.sources.filter(source=>ids.includes(source.id)),sections);}}
+                    expanded={geometryReportExpanded} onExpandedChange={setGeometryReportExpanded}
+                    width={geometryReportWidth} onWidthChange={setGeometryReportWidth}
                     viewerImage={geometryReportViewerImage}
                     savedReports={geometrySavedReportSnapshots}
                     onClose={() => setGeometryReportOpen(false)}
@@ -109356,7 +109407,9 @@ case "mobius":
                     }}
                     onComputeSection={computeGeometryReportSection}
                     onFocusObject={id => {
+                      if(!resolveGeometrySceneObjectById(id)) return;
                       setGeometrySelectedObjectId(id);
+                      accentGeometryMeshInfo(id);
                       setGeometryRightPanelTab("analysis");
                       setGeometryReportNotice("");
                     }}

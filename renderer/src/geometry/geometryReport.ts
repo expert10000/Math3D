@@ -18,6 +18,7 @@ export type GeometryReportResult = Readonly<{
   method: string;
   backend: string;
   basis: string | null;
+  parameterKey: string;
   selection: string | null;
   updatedAt: number;
   outputs: readonly GeometryAnalysisOutput[];
@@ -40,6 +41,8 @@ export type GeometryReportSource = Readonly<{
   status: GeometryAtlasNode["status"];
   currentResults: number;
   affectedResults: number;
+  area: number | null;
+  volume: number | null;
 }>;
 export type GeometryReportLineageGroup = Readonly<{
   sourceId: string;
@@ -83,13 +86,18 @@ export function buildGeometryReport(input: {
     input.revisions[node.objectId!] ?? node.currentRevision ?? 0] as const));
   const results: GeometryReportResult[] = Object.entries(input.store.entries).flatMap(([id, entry]) => {
     const payload = entry.payload as GeometryAnalysisPayload | null;
-    if (!payload) return [];
     const sourceId = entry.identity.sourceObjectId;
     if (!sceneRevisionById.has(sourceId)) return [];
+    if(!payload) return [{id,featureId:`geometry.${entry.kind}`,kind:entry.kind,label:entry.kind.replaceAll("-"," "),sourceId,
+      sourceLabel:entry.identity.label,sourceRevision:Number(entry.identity.revision),currentRevision:sceneRevisionById.get(sourceId)??null,
+      status:"unavailable" as const,reason:entry.error??`Result state: ${entry.state}.`,method:"not completed",backend:entry.backend,
+      basis:null,parameterKey:JSON.stringify(entry.parameters),selection:null,updatedAt:entry.updatedAt,outputs:[],warnings:[]}];
     const recorded = Number(payload.request.target.sourceRevision);
     const current = sceneRevisionById.get(sourceId) ?? null;
     const status = reportStatus(entry.state, recorded, current);
-    const basis = typeof payload.request.parameters.surfaceDefinitionId === "string"
+    const basis = payload.request.parameters.reportBasis === "object" ? "Selected object · exact chart in world coordinates"
+      : payload.request.parameters.reportBasis === "mesh" ? "Selected object · discrete display Mesh estimate"
+      : typeof payload.request.parameters.surfaceDefinitionId === "string"
       ? `Analytic preset: ${payload.request.parameters.surfaceDefinitionId} (separate from the scene mesh)`
       : typeof payload.request.parameters.curveDefinitionId === "string"
         ? `Analytic preset: ${payload.request.parameters.curveDefinitionId} (separate from the scene mesh)` : null;
@@ -102,7 +110,7 @@ export function buildGeometryReport(input: {
         : status === "stale" ? `Recorded for source r${recorded}; current source is r${current}.`
           : status === "broken" ? "Source object is absent from the scene."
             : entry.error ?? `Result state: ${entry.state}.`,
-      method: payload.provenance.algorithm, backend: entry.backend, basis,
+      method: payload.provenance.algorithm, backend: entry.backend, basis, parameterKey: JSON.stringify(payload.request.parameters),
       selection: payload.request.selection?.semanticEntityId ?? payload.request.selection?.entityId ?? null,
       updatedAt: entry.updatedAt,
       outputs: status === "current" ? payload.outputs : [],
@@ -127,9 +135,12 @@ export function buildGeometryReport(input: {
   const sources = sourceNodes.map(node => {
     const objectId = node.objectId!;
     const related = results.filter(result => result.sourceId === objectId);
+    const metrics = related.find(result=>result.kind==="basic-metrics"&&result.status==="current");
+    const scalar = (id:string) => {const output=metrics?.outputs.find(output=>output.id===id);return output?.kind==="scalar"?output.value:null;};
     return { id: objectId, label: node.label, revision: sceneRevisionById.get(objectId) ?? null,
       status: node.status, currentResults: related.filter(result => result.status === "current").length,
-      affectedResults: related.filter(result => result.status === "stale" || result.status === "broken").length };
+      affectedResults: related.filter(result => ["stale","broken","unavailable"].includes(result.status)).length,
+      area:scalar("area"),volume:scalar("volume") };
   });
   const selectedRevision = input.selectedObjectId ? sceneRevisionById.get(input.selectedObjectId) ?? null : null;
   const lineageGroups = sources.map(source => {

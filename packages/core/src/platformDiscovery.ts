@@ -603,6 +603,12 @@ export const MATH3D_PLATFORM_DISCOVERY = createPlatformDiscovery([
     status: "registered", module: "geometry", contextType: "GeometrySceneObject",
     effect: "save-mesh-relation", workspaceFeatureId: "geometry.mesh-handoff", references: {},
   } satisfies CommandDescriptor,
+  ...["report-queue", "object-curvature", "report-comparison"].map(id => ({
+    kind: "commands" as const, id: `geometry.${id}`, version: "1.0.0", title: id.replaceAll("-", " "),
+    description: "Geometry Report scene analysis and revision evidence workflow.", status: "registered" as const,
+    module: "geometry" as const, contextType: "GeometryReport", effect: "compute-or-inspect-report-evidence",
+    workspaceFeatureId: `geometry.${id}`, references: { visualizations: ["geometry.view"] },
+  } satisfies CommandDescriptor)),
   { kind: "visualizations", id: "geometry.view", version: "1.0.0",
     title: "Geometry viewer", description: "Show Geometry objects, selections and overlays.",
     status: "registered", module: "geometry", subjectTypes: ["GeometrySceneObject", "GeometrySelection"],
