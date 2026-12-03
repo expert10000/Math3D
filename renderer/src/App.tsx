@@ -1,4 +1,5 @@
 import "./math/complexExplorerLayout.css";
+import { CollapsibleWorkspaceHeader } from "./components/CollapsibleWorkspaceHeader";
 import { checkpointProjectFieldExplorerDocument, pinProjectFieldExplorerBaseline } from "@math3d/core";
 import { rememberProjectDocument } from "./projects/projectResume";
 import { measureBooleanResult, type BooleanResultEvidence } from './services/booleanResultEvidence';
@@ -79767,7 +79768,7 @@ case "mobius":
     borderRadius: isPhoneLandscapeLayout ? 8 : 10,
     background: "var(--workspace-section-bg)",
     paddingTop: isPhoneLandscapeLayout ? 3 : 5,
-    paddingRight: isPhoneLandscapeLayout ? 6 : 8,
+    paddingRight: isPhoneLandscapeLayout ? 56 : 136,
     paddingBottom: isPhoneLandscapeLayout ? 3 : 5,
     paddingLeft: isPhoneLandscapeLayout ? 6 : 8,
     display: "flex",
@@ -82787,7 +82788,16 @@ case "mobius":
           </div>
         </div>
       )}
-      <header className={`math3d-main-header ${compactGraphNavOpen ? "graph-nav-expanded" : ""}`}
+      <CollapsibleWorkspaceHeader
+        className={`math3d-main-header ${compactGraphNavOpen ? "graph-nav-expanded" : ""}`}
+        context={workspaceHeaderContext}
+        compact={isSurfacePreviewMode || isPhoneLandscapeLayout}
+        persist={!IS_REPLAY_MODE}
+        collapsible={!(mode === "graphs" && responsiveLayout.mobile)}
+        leadingContent={
+          <button type="button" className="graph2d-mobile-navigation" aria-expanded={compactGraphNavOpen}
+            onClick={() => setCompactGraphNavOpen(value => !value)}>MATH3D · Graphs <span>{compactGraphNavOpen ? "Close navigation" : "Navigation"}</span></button>
+        }
         style={
           isSurfacePreviewMode
             ? { ...styles.header, padding: "4px 8px", margin: "4px 8px 0" }
@@ -82796,8 +82806,6 @@ case "mobius":
             : styles.header
         }
       >
-        <button type="button" className="graph2d-mobile-navigation" aria-expanded={compactGraphNavOpen}
-          onClick={() => setCompactGraphNavOpen(value => !value)}>MATH3D · Graphs <span>{compactGraphNavOpen ? "Close navigation" : "Navigation"}</span></button>
         <div
           style={{
             display: "grid",
@@ -84888,7 +84896,7 @@ case "mobius":
             </div>
           )}
         </div>}
-      </header>
+      </CollapsibleWorkspaceHeader>
       <div id="project-journey-navigation-host" data-testid="project-journey-navigation-host" />
       <div id="project-gallery-host" data-testid="project-gallery-host" />
       {additionalActiveId && !savedSurfaceModuleActive && restoredProjectRef.current?.additional.get(additionalActiveId) && <SavedDocumentWorkbench customView={savedSurfaceCustomView} onSelectView={view => setSavedSurfaceCustomView(view === "custom")}
