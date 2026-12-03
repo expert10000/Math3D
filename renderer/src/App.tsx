@@ -1,5 +1,5 @@
 import "./math/complexExplorerLayout.css";
-import { CollapsibleWorkspaceHeader } from "./components/CollapsibleWorkspaceHeader";
+import { CollapsibleWorkspaceHeader, WorkspaceSubmenuChevron } from "./components/CollapsibleWorkspaceHeader";
 import { checkpointProjectFieldExplorerDocument, pinProjectFieldExplorerBaseline } from "@math3d/core";
 import { rememberProjectDocument } from "./projects/projectResume";
 import { measureBooleanResult, type BooleanResultEvidence } from './services/booleanResultEvidence';
@@ -83104,7 +83104,7 @@ case "mobius":
                           }}
                         >
                           {entry.label}
-                          {entry.id === "surfaces" && <span className="workspace-submenu-indicator" data-expanded={surfaceSubmenuActive && surfaceTypeSubmenuOpen} aria-hidden="true">⌄</span>}
+                          {entry.id === "surfaces" && <WorkspaceSubmenuChevron expanded={surfaceSubmenuActive && surfaceTypeSubmenuOpen} />}
                         </button>
                       );
                     })}
@@ -83131,7 +83131,7 @@ case "mobius":
                   style={topNavButtonStyle(true)}
                 >
                   {activeDisplayLabel}
-                  <span className="workspace-submenu-indicator" data-expanded={workspaceToolsOpen} aria-hidden="true">⌄</span>
+                  <WorkspaceSubmenuChevron expanded={workspaceToolsOpen} />
                 </button>
                 <div
                   id="workspace-tools-panel"

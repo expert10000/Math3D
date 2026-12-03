@@ -3,6 +3,23 @@ import "./collapsibleWorkspaceHeader.css";
 
 const STORAGE_KEY = "math3d.ui.topToolbarsCollapsed.v1";
 
+export function WorkspaceSubmenuChevron({ expanded }: { expanded: boolean }) {
+  return (
+    <svg
+      className="workspace-submenu-indicator"
+      data-expanded={expanded}
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 type CollapsibleWorkspaceHeaderProps = {
   children: ReactNode;
   context: string;

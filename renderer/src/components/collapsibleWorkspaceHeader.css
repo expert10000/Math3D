@@ -144,10 +144,13 @@
 
 .workspace-submenu-indicator {
   display: inline-block;
+  flex-shrink: 0;
   margin-left: 4px;
-  font-size: 12px;
-  line-height: 1;
+  vertical-align: -2px;
+  opacity: 0.8;
   transform: rotate(0);
+  transform-origin: center;
+  transition: transform 140ms ease;
 }
 
 .workspace-submenu-indicator[data-expanded="true"] {
@@ -253,7 +256,8 @@
 @media (prefers-reduced-motion: reduce) {
   .workspace-header__toggle,
   .workspace-header__switch-track,
-  .workspace-header__switch-thumb {
+  .workspace-header__switch-thumb,
+  .workspace-submenu-indicator {
     transition: none;
   }
 }
