@@ -357,7 +357,7 @@
 .geometry-mode-workflow-summary:focus-visible,.geometry-mode-workflow-collapse:focus-visible {outline:2px solid #176a9b;outline-offset:2px}
 @media(max-width:600px){.geometry-mode-workflow-summary{flex-wrap:wrap;gap:4px 6px}.geometry-mode-workflow-hint{margin-left:auto}}
 
-@media(max-width:1100px){
+@media(max-width:1400px){
   .geometry-mode-workflow-summary{grid-column:1/-1}
   [data-testid="geometry-tools-strip"][data-mode-workflow-collapsed="true"]{grid-column:1/-1!important}
 }

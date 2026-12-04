@@ -173,6 +173,9 @@ test("Geometry toggles Mode and Workflow together while retaining analysis and s
     await expect(group).toBeHidden();
     await expect(expand).toBeVisible();
     await expect(expand).toContainText("4 Analyze");
+    await resizeSurfaceAppWindow(app, 1280, 800);
+    expect(await expand.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    await header.screenshot({ path: testInfo.outputPath("geometry-header-collapsed-laptop.png") });
 
     await geometry.focus();
     await page.keyboard.press("Space");
