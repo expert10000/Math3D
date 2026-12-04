@@ -53,6 +53,7 @@ test("Geometry Report images follow actual objects, persist in Projects and prin
     await report.getByRole("button",{name:"Close Geometry Report"}).click();await page.getByTestId("geometry-professional-panel-object").click();const width=page.getByTestId("geometry-object-param-width");await width.fill(String(Number(await width.inputValue())+.3));
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();report=page.getByTestId("geometry-report");views=report.getByTestId("geometry-report-object-views");await report.getByRole("tab",{name:"Views",exact:true}).click();
     const stale=views.getByTestId("geometry-report-figures").locator('figure[data-view="top"]');await expect(stale).toContainText("stale");await expect(stale.locator("img")).toHaveAttribute("src",topPixels!);
+    await views.getByRole("button",{name:"Open this view in viewer"}).click();
     await page.screenshot({path:info.outputPath("geometry-report-restored-figures.png"),fullPage:true});
   }finally{if(app)await app.close().catch(()=>{});rmSync(profile,{recursive:true,force:true});}
 });
