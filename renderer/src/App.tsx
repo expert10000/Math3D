@@ -858,6 +858,7 @@ import { publishSdfEvidence } from "./volume/sdfPublication";
 import { CurveConstructionRealizer, locateCurveConstructionVertex, type CurveConstructionGeometry } from "./curveAnalysis/curveConstructionGeometry";
 import { curveConstructionSourceStatus, type CurveConstructionRecord } from "./curveAnalysis/curveConstructionKernel";
 import { CurveResultLifecyclePanel } from "./components/CurveResultLifecyclePanel";
+import { MeshReportsPanel } from "./components/MeshReportsPanel";
 import { qualifyCurveResult } from "./curveAnalysis/resultQualification";
 import {
   createCurveResultLifecycleState,
@@ -1112,6 +1113,7 @@ import {
   type MeshAnalysisMeshIdentity,
   type MeshAnalysisComputationRecord,
   type MeshAnalysisResultKind,
+  type MeshAnalysisResult,
   type MeshAnalysisResultState,
   type MeshCurvatureAnalysisPayload,
   type MeshDiagnosticsAnalysisPayload,
@@ -39874,6 +39876,9 @@ const App: React.FC = () => {
   const upsertMeshAnalysisResult = meshAnalysisKernelBridge.upsert;
   const getMeshAnalysisResult = meshAnalysisKernelBridge.get;
   const getMeshAnalysisResultForParameters = meshAnalysisKernelBridge.getForParameters;
+  const resolveMeshReportResult = useCallback((result: MeshAnalysisResult) =>
+    getMeshAnalysisResult(meshAnalysisResultStore, result.identity, result.kind, result.variant),
+  [getMeshAnalysisResult, meshAnalysisResultStore]);
   useEffect(() => { meshAnalysisKernelBridge.invalidateCurrentSource(); }, [meshAnalysisKernelBridge, meshKernelDocument]);
   const [meshQualityError, setMeshQualityError] = useState<string | null>(null);
   const [meshQualityBusy, setMeshQualityBusy] = useState(false);
@@ -83936,6 +83941,19 @@ case "mobius":
                         </React.Fragment>
                       );
                     })}
+                    {surfaceViewerKind === "mesh" && <button type="button"
+                      data-testid="mesh-panel-reports"
+                      onClick={() => {
+                        setSurfacesPanelState("work");
+                        setSurfacesLeftTab("scene");
+                        setMeshWorkspaceLeftTab("reports");
+                        setSurfacesWorkGalleryOpen(false);
+                        resetSurfaceLeftPanelScroll();
+                      }}
+                      aria-pressed={surfacesPanelState === "work" && surfacesLeftTab === "scene" && !surfacesWorkGalleryOpen && meshWorkspaceLeftTab === "reports"}
+                      style={surfacesModeButtonStyle(surfacesPanelState === "work" && surfacesLeftTab === "scene" && !surfacesWorkGalleryOpen && meshWorkspaceLeftTab === "reports", "panel")}>
+                      Reports
+                    </button>}
                     </div>
                     <div style={surfacesModeGroupStyle("actions")}>
                     <span style={surfacesModeLabelStyle("actions")}>
@@ -85930,6 +85948,7 @@ case "mobius":
                       ["topology", "Topology Edit"],
                       ["scene", "Outliner"],
                       ["snapshots", "Snapshots"],
+                      ["reports", "Reports"],
                     ] as const
                   ).map(([tab, label]) => (
                     <button
@@ -87312,6 +87331,16 @@ case "mobius":
                       )}
                     </div>
                   )}
+                  {meshWorkspaceLeftTab === "reports" && <MeshReportsPanel
+                    mesh={activeMeshAnalysisIdentity}
+                    store={meshAnalysisResultStore}
+                    resolveResult={resolveMeshReportResult}
+                    onOpenAnalysis={() => {
+                      setMeshWorkspaceLeftTab("analyze");
+                      setSurfacesLeftTab("analysis");
+                      setRightPanelTab("inspector");
+                    }}
+                  />}
                   {meshWorkspaceLeftTab === "scene" && (
                     <MeshWorkspaceSceneOutliner
                       nodes={meshWorkspaceSceneNodes}
@@ -122621,7 +122650,7 @@ const SurfacesViewPanel: React.FC<SurfacesViewPanelProps> = ({
     </div>
   </div>
 );
-type MeshWorkspaceLeftTab = "operations" | "analyze" | "topology" | "scene" | "snapshots";
+type MeshWorkspaceLeftTab = "operations" | "analyze" | "topology" | "scene" | "snapshots" | "reports";
 
 type C = { re: number; im: number };
 
