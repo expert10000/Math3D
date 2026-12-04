@@ -150,7 +150,7 @@ test("Geometry toggles Mode and Workflow together while retaining analysis and s
     await expect(page.getByTestId("geometry-workflow-strip")).toBeHidden();
     await expect(tools).toBeVisible();
     await expect(tools).toHaveText(toolsBefore!);
-    expect((await header.boundingBox())!.height).toBeLessThan(expandedHeight);
+    expect((await header.boundingBox())!.height).toBeLessThanOrEqual(expandedHeight - 28);
     await header.screenshot({ path: testInfo.outputPath("geometry-header-collapsed.png") });
     await page.keyboard.press("Space");
     await expect(group).toBeVisible();

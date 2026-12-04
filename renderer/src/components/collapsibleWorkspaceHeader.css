@@ -344,7 +344,7 @@
 }
 
 .geometry-mode-workflow-summary {
-  grid-column:1/-1; display:flex; align-items:center; gap:8px; min-width:0; width:100%;
+  grid-column:span 3; align-self:start; display:flex; align-items:center; gap:8px; min-width:0; width:100%;
   min-height:30px; padding:4px 10px; border:1px solid #c8d8e6; border-radius:8px;
   color:#25445a; background:linear-gradient(100deg,#fffcf2,#f3f8ff); cursor:pointer; font:inherit; font-size:11px; text-align:left;
 }
@@ -356,3 +356,8 @@
 .geometry-mode-workflow-collapse:hover {background:#fef0c8}
 .geometry-mode-workflow-summary:focus-visible,.geometry-mode-workflow-collapse:focus-visible {outline:2px solid #176a9b;outline-offset:2px}
 @media(max-width:600px){.geometry-mode-workflow-summary{flex-wrap:wrap;gap:4px 6px}.geometry-mode-workflow-hint{margin-left:auto}}
+
+@media(max-width:1100px){
+  .geometry-mode-workflow-summary{grid-column:1/-1}
+  [data-testid="geometry-tools-strip"][data-mode-workflow-collapsed="true"]{grid-column:1/-1!important}
+}

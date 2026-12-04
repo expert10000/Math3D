@@ -84936,9 +84936,11 @@ case "mobius":
               {showGeometryWorkflowStrip && !isPhonePortraitViewerPriorityLayout && (
                 <div
                   data-testid="geometry-tools-strip"
+                  data-mode-workflow-collapsed={!geometryModeWorkflowOpen}
                   style={{
                     ...styles.group,
                     ...styles.groupWide,
+                    ...(!geometryModeWorkflowOpen ? { gridColumn: "span 9" } : {}),
                     display: "flex",
                     alignItems: "center",
                     gap: isPhoneLandscapeLayout ? 5 : 8,
