@@ -318,6 +318,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
               <span><strong>{feature.title}</strong><small>{feature.id} · {feature.detail}</small></span>
               <span className="geometry-report-feature-status">{feature.availability ?? "supported"}<small>{feature.id === "geometry.report" || feature.id === "geometry.report-export"
                 ? `${savedReports.length} saved snapshot(s)`
+                : feature.id==="geometry.report-views"?`${savedReports.reduce((sum,report)=>sum+normalizeReportFigures(report.figures).length,0)} saved figure(s)`
                 : feature.currentCount ? `${feature.currentCount} current evidence`
                   : feature.resultCount ? `${feature.resultCount} historical` : "no direct record"}</small></span>
             </button>)}</div> : null;

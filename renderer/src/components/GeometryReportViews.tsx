@@ -63,16 +63,18 @@ export function GeometryReportViews({sources,selectedObjectId,resolveObject,figu
   useEffect(()=>{if(active)previewsCallback.current(previews);},[previewKey,active]);
   const combined=useMemo(()=>reportFiguresForSnapshot(figures,previews),[figures,previewKey]);
   const automaticIds=combined.filter(figure=>!figures.some(pin=>pin.id===figure.id)).map(figure=>figure.id);
+  const omitted=new Set([...figures,...previews].map(figure=>figure.id)).size-combined.length;
   const hero=tasks[0]?images.get(tasks[0].key):undefined;
   const pin=(figure:GeometryReportFigure)=>{const next=addReportFigure(figures,figure);setNotice(next.error||"View added to the report.");if(!next.error)onFiguresChange(next.figures);};
   return <section className={`geometry-report-object-views${compact?" geometry-report-object-views--compact":""}`} data-testid="geometry-report-object-views" aria-label="Object views and report figures">
     <div className="geometry-report-views-heading"><div><span>VISUAL RECORD</span><h3>Object views</h3></div>
       {compact&&<button type="button" onClick={onShowViews}>Open Views</button>}</div>
-    <p>Actual display geometry · world axes · isolated shaded objects. Current page images are included in Save, JSON and Print. Add views to keep them when changing pages.</p>
+    <p>Actual display geometry · world axes · isolated shaded objects. Ready page images are included in Save, JSON and Print within the figure budget. Add views to keep them when changing pages.</p>
     <div className="geometry-report-view-controls" aria-label="Object camera views">{REPORT_OBJECT_VIEWS.map(option=><button type="button" key={option} aria-pressed={option===view} onClick={()=>onViewChange(option)}>{REPORT_VIEW_LABELS[option]}</button>)}
       <button type="button" onClick={onCaptureViewer}>Capture current viewer</button><button type="button" onClick={()=>{for(const task of tasks)cache.current.delete(task.key);setRetry(value=>value+1);}}>Refresh images</button></div>
     <small className="geometry-report-view-progress" aria-live="polite">{previews.length}/{tasks.length} views ready · {combined.length}/{REPORT_FIGURE_LIMIT} report figures</small>
     {notice&&<p aria-live="polite">{notice}</p>}
+    {omitted>0&&<p role="alert">{omitted} preview(s) exceed the report budget and are not included. Remove recorded figures to include more previews.</p>}
     {!compact&&selected&&<div className="geometry-report-view-hero">
       {hero?.figure?<img data-testid="geometry-report-view-hero" src={hero.figure.dataUrl} alt={`${selected.label} · ${REPORT_VIEW_LABELS[view]}`}/>:<div className="geometry-report-view-placeholder">{hero?.error??"Rendering object view…"}</div>}
       <div><strong>{selected.label}</strong><span>{REPORT_VIEW_LABELS[view]} · r{selected.revision??"—"}</span><small>{hero?.figure?.caption}</small></div>
