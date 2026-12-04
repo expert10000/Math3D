@@ -84799,14 +84799,6 @@ case "mobius":
             </div>
           ) : mode === "geometry" ? (
             <>
-              {!geometryModeWorkflowOpen && !isPhoneViewerPriorityLayout && <button type="button" id="geometry-mode-workflow-expand"
-                className="geometry-mode-workflow-summary" data-testid="geometry-mode-workflow-expand"
-                aria-expanded={false} aria-controls="geometry-mode-workflow" onClick={toggleGeometryModeWorkflow}>
-                <WorkspaceSubmenuChevron expanded={false}/><strong>Mode &amp; Workflow</strong>
-                <span className="geometry-mode-workflow-current">{({procedural:"Procedural",demo:"Demo preview",scratch:"Scratch editor",workbook:"Workbook scene"})[geometryMode]}</span>
-                <span className="geometry-mode-workflow-current">{GEOMETRY_WORKFLOW_STEPS.findIndex(step => step.id === geometryWorkflowActiveStepId) + 1} {GEOMETRY_WORKFLOW_STEPS.find(step => step.id === geometryWorkflowActiveStepId)?.label}</span>
-                <span className="geometry-mode-workflow-hint">Expand</span>
-              </button>}
               <div id="geometry-mode-workflow" className="geometry-mode-workflow" data-testid="geometry-mode-workflow" hidden={!geometryModeWorkflowOpen}>
               <div
                 data-testid="geometry-mode-strip"
@@ -85032,6 +85024,14 @@ case "mobius":
                   )}
                 </div>
               )}
+              {!geometryModeWorkflowOpen && !isPhoneViewerPriorityLayout && <button type="button" id="geometry-mode-workflow-expand"
+                className="geometry-mode-workflow-summary" data-testid="geometry-mode-workflow-expand"
+                aria-expanded={false} aria-controls="geometry-mode-workflow" onClick={toggleGeometryModeWorkflow}>
+                <WorkspaceSubmenuChevron expanded={false}/><strong>Mode &amp; Workflow</strong>
+                <span className="geometry-mode-workflow-current">{({procedural:"Procedural",demo:"Demo preview",scratch:"Scratch editor",workbook:"Workbook scene"})[geometryMode]}</span>
+                <span className="geometry-mode-workflow-current">{GEOMETRY_WORKFLOW_STEPS.findIndex(step => step.id === geometryWorkflowActiveStepId) + 1} {GEOMETRY_WORKFLOW_STEPS.find(step => step.id === geometryWorkflowActiveStepId)?.label}</span>
+                <span className="geometry-mode-workflow-hint">Expand</span>
+              </button>}
               {(geometryMode === "scratch" || geometryMode === "workbook") && (
                 <div
                   style={{

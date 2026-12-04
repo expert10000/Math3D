@@ -150,6 +150,12 @@ test("Geometry toggles Mode and Workflow together while retaining analysis and s
     await expect(page.getByTestId("geometry-workflow-strip")).toBeHidden();
     await expect(tools).toBeVisible();
     await expect(tools).toHaveText(toolsBefore!);
+    const toolsBounds = (await tools.boundingBox())!;
+    const workflowBounds = (await expand.boundingBox())!;
+    expect(toolsBounds.x + toolsBounds.width).toBeLessThanOrEqual(workflowBounds.x + 1);
+    await tools.getByRole("button").last().focus();
+    await page.keyboard.press("Tab");
+    await expect(expand).toBeFocused();
     expect((await header.boundingBox())!.height).toBeLessThanOrEqual(expandedHeight - 28);
     await header.screenshot({ path: testInfo.outputPath("geometry-header-collapsed.png") });
     await page.keyboard.press("Space");
@@ -175,6 +181,8 @@ test("Geometry toggles Mode and Workflow together while retaining analysis and s
     await expect(expand).toContainText("4 Analyze");
     await resizeSurfaceAppWindow(app, 1280, 800);
     expect(await expand.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    const laptopTools = (await tools.boundingBox())!;
+    expect((await expand.boundingBox())!.y).toBeGreaterThanOrEqual(laptopTools.y + laptopTools.height - 1);
     await header.screenshot({ path: testInfo.outputPath("geometry-header-collapsed-laptop.png") });
 
     await geometry.focus();
@@ -192,6 +200,15 @@ test("Geometry toggles Mode and Workflow together while retaining analysis and s
     await geometry.click();
     await expect(group).toBeHidden();
     await expect(tools).toBeVisible();
+    await resizeSurfaceAppWindow(app, 1680, 1000);
+    await expand.click();
+    await page.getByTestId("geometry-workflow-step-create").click();
+    await collapse.click();
+    await expect(tools).toContainText("Create tools");
+    await expect(expand).toContainText("1 Create");
+    const createToolsBounds = (await tools.boundingBox())!;
+    expect(createToolsBounds.x + createToolsBounds.width).toBeLessThanOrEqual((await expand.boundingBox())!.x + 1);
+    await header.screenshot({ path: testInfo.outputPath("geometry-create-tools-left.png") });
   } finally {
     await closeSurfaceApp(app);
   }
