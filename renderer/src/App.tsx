@@ -84592,7 +84592,7 @@ case "mobius":
               </div>
               )}
             </>
-          ) : mode === "graphs" ? null : mode === "curves" ? (
+          ) : mode === "curves" ? (
             <div style={{ ...styles.group, ...styles.groupWide, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
                 Category
