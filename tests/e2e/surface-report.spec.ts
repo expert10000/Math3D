@@ -2,6 +2,42 @@ import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { openParametricSurface, resetSurfaceAppState, selectSurfaceFamily } from "./helpers/surfaceAppHarness";
 
+test("chart landmarks link Analysis and Report and export a printable figure", async ({ page }, testInfo) => {
+  await page.goto("http://127.0.0.1:5179/");
+  await openParametricSurface(page);
+  await page.getByTestId("surfaces-left-tab-analysis").click();
+  await page.getByTestId("surface-computation-chart-diagnostics").click();
+  await page.getByTestId("surface-chart-compute-button").click();
+  const analysisChart = page.getByTestId("surface-chart-compute").getByTestId("surface-parameter-chart");
+  await analysisChart.getByRole("button", { name: "Compute curvature" }).click();
+  await expect(analysisChart.getByRole("option", { name: "Gaussian curvature (K)" })).toBeEnabled();
+  await analysisChart.getByLabel("Chart field").selectOption("K");
+  await analysisChart.getByRole("button", { name: "Minimum", exact: true }).click();
+  await analysisChart.getByRole("button", { name: "Maximum", exact: true }).click();
+  await analysisChart.getByRole("button", { name: "Select minimum samples" }).click();
+  await page.getByTestId("surface-analysis-open-report").click();
+  const report = page.getByTestId("surface-analysis-report");
+  await report.getByRole("navigation", { name: "Report sections" }).getByRole("button", { name: "Chart", exact: true }).click();
+  const chart = report.getByTestId("surface-parameter-chart");
+  await expect(chart.getByLabel("Chart field")).toHaveValue("K");
+  await expect(chart.getByRole("button", { name: "Minimum", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(chart.getByRole("button", { name: "Maximum", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(report.getByRole("status").filter({ hasText: /\d+ selected/ })).toBeVisible();
+  await expect(chart.locator('[data-chart-landmark="minimum"] polygon').first()).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("surface-chart-landmarks.png") });
+  const download = page.waitForEvent("download");
+  await chart.getByRole("button", { name: "Download chart SVG" }).click();
+  const artifact = await download;
+  expect(artifact.suggestedFilename()).toBe("surface-chart-K.svg");
+  const svg = await readFile(await artifact.path(), "utf8");
+  expect(svg).toContain("Torus · revision");
+  expect(svg).toContain('data-chart-landmark="maximum"');
+  await page.emulateMedia({ media: "print" });
+  await expect(chart.getByRole("img", { name: "Parameter chart sample map" })).toBeVisible();
+  await expect(report.getByRole("img", { name: "Printed curvature distribution" })).toBeVisible();
+  await expect(chart.getByRole("button", { name: "Download chart SVG" })).toBeHidden();
+});
+
 test("Roman surface keeps its Mesh comparison when the convergence worker fails to load", async ({ page }) => {
   const workerAsset = /\/surfaceConvergenceWorker(?:-[^/]+)?\.(?:js|ts)(?:\?|$)/;
   await page.route(workerAsset, (route) => route.abort("failed"));

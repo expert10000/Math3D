@@ -486,6 +486,8 @@ import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceC
 import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceAnalysis/surfaceReportDifferential";
 import { createSurfaceDifferentialPayload } from "./surfaceAnalysis/differentialGeometry";
 import { SurfaceAnalysisReportPanel, SurfaceReportViewerBar } from "./components/SurfaceAnalysisReport";
+import type { SurfaceChartControls } from "./components/SurfaceParameterChart";
+import { isCurvatureChartField, type SurfaceChartField, type SurfaceChartLandmark } from "./surfaceAnalysis/surfaceChartLandmarks";
 import { reportCurvatureRange, reportSamplesAlign } from "./surfaceAnalysis/surfaceReportInteraction";
 import {
   compactDerivedSurfaceMesh,
@@ -81791,9 +81793,29 @@ case "mobius":
   }, [activeCanonicalSurfaceDefinition.identity, surfaceReport.curveLayers, surfaceReport.featureLayers, surfaceSampleSet?.samples]);
   const renderSurfaceReportViewerBar = () => <SurfaceReportViewerBar report={surfaceReport} selectedField={surfaceCurvatureScalar}
     range={surfaceReportRange} palette={colorPalette} onClose={() => setSurfaceReportOpen(false)} />;
+  const [surfaceChartField, setSurfaceChartField] = useState<SurfaceChartField>("metricDeterminant");
+  const [surfaceChartLandmarkLayers, setSurfaceChartLandmarkLayers] = useState<readonly SurfaceChartLandmark[]>([]);
+  const surfaceChartControls: SurfaceChartControls = {
+    field: isCurvatureChartField(surfaceChartField) ? surfaceCurvatureScalar : surfaceChartField,
+    onChangeField: (field) => {
+      setSurfaceChartField(field);
+      if (isCurvatureChartField(field)) handleSelectReportField(field);
+    },
+    visible: surfaceChartLandmarkLayers,
+    onToggle: (kind) => setSurfaceChartLandmarkLayers((layers) => layers.includes(kind) ? layers.filter((layer) => layer !== kind) : [...layers, kind]),
+    curvature: surfaceReportChartLinked && surfaceReportFieldLinked ? surfaceReport.curvature : null,
+    palette: colorPalette,
+    selectedSampleIndex: surfaceReportChartLinked ? inspectIdx ?? null : null,
+    selection: surfaceReportChartLinked ? selectionMask?.selected : null,
+    onSelect: surfaceReportChartLinked ? (indices) => indices.length ? selectSurfaceChartIndices(indices) : clearSurfaceReportSelection() : undefined,
+    onComputeCurvature: surfaceReportChartLinked && !surfaceReport.curvature && surfaceCurvatureSource
+      ? () => void handleComputeSurfaceCurvature({ focus: false }) : undefined,
+    curvatureBusy: surfaceReportCurvatureBusy,
+    sourceLabel: `${activeCanonicalSurfaceDefinition.identity.label} · revision ${activeCanonicalSurfaceDefinition.identity.surfaceRevision}`,
+  };
   const renderSurfaceReport = () => <SurfaceAnalysisReportPanel report={surfaceReport} selectedField={surfaceCurvatureScalar}
     selectedSampleIndex={inspectIdx ?? null} viewerImage={surfaceReportViewerImage}
-    chartLinked={surfaceReportChartLinked} fieldLinked={surfaceReportFieldLinked}
+    chartLinked={surfaceReportChartLinked} chartControls={surfaceChartControls} fieldLinked={surfaceReportFieldLinked}
     selectedSamples={selectionMask?.selected.length === surfaceSampleSet?.samples.length ? selectionMask?.selected : null}
     onSelectSamples={(indices) => indices.length ? selectSurfaceChartIndices(indices) : clearSurfaceReportSelection()}
     onClearSelection={clearSurfaceReportSelection} range={surfaceReportRange}
@@ -81850,6 +81872,7 @@ case "mobius":
                     onCollectCurveLayers={() => handleCollectSurfaceCurveLayers()}
                     onCollectFeatureLayers={() => handleCollectSurfaceFeatureLayers()}
                     chartState={!surfaceChartSamples.length ? "unavailable" : activeSurfaceChart ? "computed" : "ready"}
+                    parameterChart={surfaceReport.chart ? { chart: surfaceReport.chart, controls: surfaceChartControls } : null}
                     onComputeChart={() => publishSurfaceChart()}
                     integralResult={activeSurfaceIntegrals}
                     integralStatus={activeSurfaceIntegralPresentation.status}

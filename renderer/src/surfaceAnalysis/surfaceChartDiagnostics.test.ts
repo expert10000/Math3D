@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { adaptSurfaceDefinition } from "./infrastructure";
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload } from "./surfaceChartDiagnostics";
+import { surfaceChartLandmarks } from "./surfaceChartLandmarks";
 
 const definition = adaptSurfaceDefinition({
   id: "plane", revision: 3, label: "Plane", representation: "parametric", familyId: "plane",
@@ -39,5 +40,26 @@ describe("Surface chart diagnostics", () => {
     const chart = createSurfaceChartDiagnostics({ definition, samples: grid((u, v) => [u, v, 0]) });
     const payload = createSurfaceChartPayload({ definition, method: "analytic", chart });
     expect(payload).toMatchObject({ surfaceRevision: 3, method: "analytic", data: { kind: "chart", sampleCount: 9 } });
+  });
+
+  it("finds tied extrema, sampled zeros and indexed sign crossings without crossing invalid samples", () => {
+    const chart = createSurfaceChartDiagnostics({ definition, samples: grid((u, v) => [u, 2 * v, 0]) });
+    const field = new Float64Array([-2, NaN, 0, 2, NaN, 2, 2, 2, 2]);
+    const result = surfaceChartLandmarks({ ...chart, areaDistortion: field }, "areaDistortion");
+    expect(result.range).toEqual({ min: -2, max: 2 });
+    expect(result.minimum).toEqual([0]);
+    expect(result.maximum).toEqual([3, 5, 6, 7, 8]);
+    expect(result.zero).toEqual([2]);
+    expect(result.crossings).toEqual([{ u: .25, v: 0, samples: [0, 3] }]);
+  });
+
+  it("retains a finite zero determinant at rank loss and withholds an unavailable curvature field", () => {
+    const chart = createSurfaceChartDiagnostics({ definition, samples: grid((u) => [u, 0, 0]) });
+    const determinant = surfaceChartLandmarks(chart, "metricDeterminant");
+    expect(determinant.range).toEqual({ min: 0, max: 0 });
+    expect(determinant.minimum).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(determinant.maximum).toEqual(determinant.minimum);
+    expect(determinant.zero).toEqual(determinant.minimum);
+    expect(surfaceChartLandmarks(chart, "K").range).toBeNull();
   });
 });
