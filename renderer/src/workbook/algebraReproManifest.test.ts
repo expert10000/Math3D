@@ -13,6 +13,8 @@ import { prepareProjectWorkbook } from "../projects/projectWorkbookBinding";
 import { algebraReproManifestMarkdown, createAlgebraReproManifest, inspectAlgebraReproManifest,
   parseAlgebraReproManifest } from "./algebraReproManifest";
 
+const h07CommandTimeoutMs = 30_000;
+
 const setup = () => {
   let project = createMath3DProject(createMixedWorkspaceDocument({ entries: [], activeDocumentIds: [],
     results: [], artifacts: [], relations: [], committedSelection: null, constructions: [] }),
@@ -75,6 +77,7 @@ describe("SAGE-H03 algebra reproducibility manifest", () => {
       .toThrow(/does not match its Project reference/);
   });
 
+  // Each of the three CLI runs bundles and loads the verifier in a fresh Node process.
   it("verifies exported JSON against an independent Project and Workbook with the standalone H07 command", () => {
     const { project, book } = setup();
     const directory = mkdtempSync(join(tmpdir(), "math3d-h07-"));
@@ -86,9 +89,12 @@ describe("SAGE-H03 algebra reproducibility manifest", () => {
       writeFileSync(projectFile, serializeMath3DProject(project));
       writeFileSync(workbookFile, JSON.stringify(book));
       const checker = fileURLToPath(new URL("../../../scripts/check-sage-algebra-manifest.mjs", import.meta.url));
-      const command = (extra: string[] = []) => spawnSync(process.execPath,
-        [checker, manifestFile, projectFile, "--workbook", workbookFile, ...extra],
-        { cwd: resolve("."), encoding: "utf8", timeout: 30_000 });
+      const command = () => {
+        const result = spawnSync(process.execPath, [checker, manifestFile, projectFile, "--workbook", workbookFile],
+          { cwd: resolve("."), encoding: "utf8", timeout: h07CommandTimeoutMs });
+        if (result.error) throw result.error;
+        return result;
+      };
       const good = command();
       expect(good.status, good.stderr).toBe(0);
       expect(JSON.parse(good.stdout)).toMatchObject({ status: "verified", objects: 1, operations: 1,
@@ -107,5 +113,5 @@ describe("SAGE-H03 algebra reproducibility manifest", () => {
       expect(changed.status).toBe(1);
       expect(changed.stderr).toContain("differs from the Project");
     } finally { rmSync(directory, { recursive: true, force: true }); }
-  });
+  }, 3 * h07CommandTimeoutMs + 5_000);
 });

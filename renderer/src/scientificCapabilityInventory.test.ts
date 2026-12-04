@@ -31,8 +31,10 @@ describe("scientific capability inventory", () => {
     expect(MATH3D_PLATFORM_DISCOVERY.registeredFunctions("graph2d", "constructors")
       .find(role => role.workspaceFeatureId === "graph2d.create.explicit")?.inputType)
       .toBe("Graph2DFunctionDraft");
-    const exporter = MATH3D_PLATFORM_DISCOVERY.registeredFunctions("graph2d", "exporters")[0];
-    expect(exporter?.formatIds).toEqual(GRAPH2D_PUBLICATION_FORMATS);
+    const exporter = MATH3D_PLATFORM_DISCOVERY.registeredFunctions("graph2d", "exporters")
+      .find(role => role.id === "graph2d.export");
+    // Platform discovery includes the desktop Report's PDF output.
+    expect(exporter?.formatIds).toEqual([...GRAPH2D_PUBLICATION_FORMATS, "pdf"]);
     for (const id of ["graph2d.create.explicit", "graph2d.create.parametric", "graph2d.create.polar",
       "graph2d.view.crosshair", "graph2d.view.spatial-inspection", "graph2d.view.parameter-inspection",
       "graph2d.view.branch-inspection", "graph2d.view.accessible-inspection", "graph2d.study.probes",
