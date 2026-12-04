@@ -858,6 +858,8 @@ import { publishSdfEvidence } from "./volume/sdfPublication";
 import { CurveConstructionRealizer, locateCurveConstructionVertex, type CurveConstructionGeometry } from "./curveAnalysis/curveConstructionGeometry";
 import { curveConstructionSourceStatus, type CurveConstructionRecord } from "./curveAnalysis/curveConstructionKernel";
 import { CurveResultLifecyclePanel } from "./components/CurveResultLifecyclePanel";
+import { CurveReportsPanel } from "./components/CurveReportsPanel";
+import { CurveAnalysisReport } from "./components/CurveAnalysisReport";
 import { qualifyCurveResult } from "./curveAnalysis/resultQualification";
 import {
   createCurveResultLifecycleState,
@@ -11732,7 +11734,7 @@ const App: React.FC = () => {
   const [curveProbeU, setCurveProbeU] = useState(0.5);
   const [curveViewerResetToken, setCurveViewerResetToken] = useState(0);
   const [curveImportedSection, setCurveImportedSection] = useState<CurveImportedSection | null>(null);
-  const [curveWorkspaceTab, setCurveWorkspaceTab] = useState<"gallery" | "definition" | "analysis" | "derived" | "curvemesh">("gallery");
+  const [curveWorkspaceTab, setCurveWorkspaceTab] = useState<"gallery" | "definition" | "analysis" | "derived" | "curvemesh" | "reports">("gallery");
   type CurveInspectorTab = "object" | "result" | "probe" | "diagnostics" | "sampling" | "dependencies" | "backend" | "history";
   const [curveInspectorTab, setCurveInspectorTab] = useState<CurveInspectorTab>("object");
   const [curveInspectorCategory, setCurveInspectorCategory] = useState<SharedInspectorCategory>("summary");
@@ -84156,6 +84158,7 @@ case "mobius":
                         ["analysis", "Analysis"],
                         ["derived", "Derived"],
                         ["curvemesh", "CurveMesh"],
+                        ["reports", "Reports"],
                       ] as const).map(([id, label]) => (
                         <button
                           key={`curve-panel-${id}`}
@@ -94319,13 +94322,15 @@ case "mobius":
                   <div data-testid={`curve-workspace-${curveWorkspaceTab}`} style={{ display: "grid", gap: 10 }}>
                     <div style={{ border: "1px solid #bfdbfe", borderRadius: 9, background: "#eff6ff", padding: 10 }}>
                       <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 4 }}>
-                        {curveWorkspaceTab === "definition" ? "Definition / Edit" : curveWorkspaceTab === "analysis" ? "Analysis" : curveWorkspaceTab === "derived" ? "Derived curves" : "CurveMesh"}
+                        {curveWorkspaceTab === "definition" ? "Definition / Edit" : curveWorkspaceTab === "analysis" ? "Analysis" : curveWorkspaceTab === "derived" ? "Derived curves" : curveWorkspaceTab === "reports" ? "Reports" : "CurveMesh"}
                       </div>
                       <div style={{ fontSize: 11, color: "#475569" }}>
                         {curveWorkspaceTab === "definition"
                           ? "Formula, domain, parameters, control data, units, and dependencies belong here."
                           : curveWorkspaceTab === "analysis"
                             ? "Choose a computation; display toggles remain beside the viewport."
+                            : curveWorkspaceTab === "reports"
+                              ? "The full current-curve report is in the main workspace. Browse individual saved results and references below."
                             : curveWorkspaceTab === "derived"
                               ? "Dependency-aware offsets, evolutes, involutes, projections, intersections, and surface curves."
                               : "Build a polyline, tube, ribbon, or sweep while retaining Curve provenance."}
@@ -94408,6 +94413,14 @@ case "mobius":
                         />
                       </div>
                     )}
+                    {curveWorkspaceTab === "reports" && <CurveReportsPanel
+                      definition={activeCanonicalCurveDefinition}
+                      store={curveAnalysisResultStore}
+                      lifecycle={curveResultLifecycle}
+                      workspace={curveAnalysisWorkspaceDocument}
+                      onWorkspaceChange={setCurveAnalysisWorkspaceDocument}
+                      onOpenAnalysis={() => setCurveWorkspaceTab("analysis")}
+                    />}
                     {curveWorkspaceTab === "derived" && (
                       <DerivedCurvePanel
                         sourceCurve={curveRenderState.curve}
@@ -94467,12 +94480,33 @@ case "mobius":
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "minmax(320px, 460px) minmax(0, 1fr)",
+                    gridTemplateColumns: curveWorkspaceTab === "reports" ? "minmax(0, 1fr)" : "minmax(320px, 460px) minmax(0, 1fr)",
                     gap: 10,
                     height: "100%",
                     minHeight: 0,
                   }}
                 >
+                  {curveWorkspaceTab === "reports" ? <CurveAnalysisReport
+                    definition={activeCanonicalCurveDefinition}
+                    evidence={{
+                      identity: activeCanonicalCurveDefinition.identity,
+                      field: curveDifferentialField,
+                      diagnostics: curveDiagnosticReport,
+                      points: curveRenderState.samplePoints,
+                      arcLength: curveRenderState.arcLength,
+                      arcLengthMethod: curveRenderState.curve
+                        ? curveRenderState.curve.arcLength ? "Curve-provided arc-length evaluator" : "Numerical integration of speed"
+                        : "Imported source length",
+                      sampledArcLength: curveRenderState.sampledArcLength,
+                      arcLengthTableEntries: curveRenderState.arcLengthTableEntries,
+                      samplingStatistics: curveRenderState.samplingStatistics,
+                      samplingErrors: curveRenderState.samplingStatistics ? curveRenderState.samplingErrorRows : [],
+                      probeParameter: curveRenderState.probeT,
+                      errors: curveRenderState.errors,
+                    }}
+                    normalizedProbe={curveProbeU}
+                    onSelectProbe={u => setLinkedCurveProbe(u, "plot")}
+                  /> : <>
                   <div
                     style={{
                       borderRadius: 10,
@@ -94880,10 +94914,11 @@ case "mobius":
                       )}
                     </div>
                   </div>
+                  </>}
                 </div>
               </div>
             </div>
-            {!isPhoneViewerPriorityLayout && !activeDockLayout.rightCollapsed && !activeDockLayout.viewerMaximized && (
+            {!isPhoneViewerPriorityLayout && curveWorkspaceTab !== "reports" && !activeDockLayout.rightCollapsed && !activeDockLayout.viewerMaximized && (
               <>
                 <div onMouseDown={startDragRight} onDoubleClick={() => updateActiveDockLayout(() => recommendedWorkspaceDockLayout(activeDockWorkspace))} style={splitterStyle} />
                 <aside
@@ -95032,6 +95067,7 @@ case "mobius":
                         <div>{curveAnalysisWorkspaceDocument.definitions.length} persisted definitions</div>
                         <div>{curveAnalysisWorkspaceDocument.savedResults.filter((entry) => entry.kind === "curve-diagnostics").length} saved diagnostic snapshots</div>
                         <div>Current revision: {activeCanonicalCurveDefinition.identity.curveRevision}</div>
+                        <button type="button" onClick={() => setCurveWorkspaceTab("reports")}>Open Reports</button>
                       </>
                     )}
                   </div>
