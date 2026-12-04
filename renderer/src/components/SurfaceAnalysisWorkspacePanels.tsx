@@ -27,6 +27,7 @@ import { surfaceCurvatureOperationDescriptor } from "../surfaceAnalysis/surfaceC
 import type { SurfaceIntegralPayload } from "../surfaceAnalysis/contracts";
 import { SurfaceIntegralSummary } from "./SurfaceIntegralSummary";
 import { SurfaceConvergencePanel, type SurfaceConvergenceControls } from "./SurfaceConvergencePanel";
+import { SurfaceParameterChart, type SurfaceChartControls } from "./SurfaceParameterChart";
 
 export type SurfaceComputationId =
   | "differential-geometry"
@@ -88,6 +89,7 @@ export function SurfaceAnalysisComputationPanel({
   onCollectCurveLayers,
   onCollectFeatureLayers,
   chartState,
+  parameterChart,
   onComputeChart,
   integralResult,
   integralStatus,
@@ -146,6 +148,7 @@ export function SurfaceAnalysisComputationPanel({
   onCollectCurveLayers?: () => void;
   onCollectFeatureLayers?: () => void;
   chartState?: "unavailable" | "ready" | "computed";
+  parameterChart?: { chart: SurfaceChartPayload; controls: SurfaceChartControls } | null;
   onComputeChart?: () => void;
   integralResult?: SurfaceIntegralPayload | null;
   integralStatus?: string;
@@ -276,6 +279,7 @@ export function SurfaceAnalysisComputationPanel({
           <button type="button" data-testid="surface-chart-compute-button" disabled={chartState === "unavailable"} onClick={onComputeChart}>
             {chartState === "computed" ? "Recompute Chart diagnostics" : chartState === "unavailable" ? "Global chart unavailable" : "Compute Chart diagnostics"}
           </button>
+          {parameterChart && <SurfaceParameterChart chart={parameterChart.chart} controls={parameterChart.controls} />}
         </section>
       )}
       {selected === "surface-integrals" && <section data-testid="surface-integrals-compute" style={{ border: "1px solid #9bcdd1", borderRadius: 8, background: "#f0fafa", padding: 8 }}>
