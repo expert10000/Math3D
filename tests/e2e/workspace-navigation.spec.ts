@@ -85,7 +85,6 @@ test.describe("Workspace navigation", () => {
       await volumeNav.click();
 
       await expect(volumeNav).toHaveAttribute("aria-pressed", "true");
-      await expect(ctx.page.getByText("Volume / Workspace", { exact: true })).toBeVisible();
 
       const presetGrid = ctx.page.getByTestId("volume-preset-grid");
       const detailedControls = ctx.page.getByTestId("volume-detailed-controls");
@@ -367,24 +366,26 @@ test.describe("Workspace navigation", () => {
       await ctx.page.getByTestId("workspace-nav-surfaces").click();
 
       const implicit = ctx.page.getByTestId("surface-family-implicit").first();
+      if (!(await implicit.isVisible())) await ctx.page.getByTestId("workspace-nav-surfaces").click();
       await implicit.click();
       await ctx.page.getByTestId("surfaces-action-demo").click();
-      await expect(ctx.page.getByText("Surfaces / Implicit", { exact: true })).toBeVisible();
+      await expect(implicit).toHaveAttribute("aria-pressed", "true");
 
       const explicit = ctx.page.getByTestId("surface-family-explicit").first();
       await explicit.click();
       await ctx.page.getByTestId("surfaces-action-new").click();
-      await expect(ctx.page.getByText("Surfaces / Explicit", { exact: true })).toBeVisible();
+      await expect(explicit).toHaveAttribute("aria-pressed", "true");
 
       const spline = ctx.page.getByTestId("surface-family-spline").first();
       await spline.click();
       await ctx.page.getByTestId("surfaces-action-demo").click();
-      await expect(ctx.page.getByText("Surfaces / Spline", { exact: true })).toBeVisible();
+      await expect(spline).toHaveAttribute("aria-pressed", "true");
 
       const constructed = ctx.page.getByTestId("surface-family-constructed").first();
       await constructed.click();
       await ctx.page.getByTestId("surfaces-action-demo").click();
-      await expect(ctx.page.getByText("Surfaces / Constructed / Rotational", { exact: true })).toBeVisible();
+      await expect(constructed).toHaveAttribute("aria-pressed", "true");
+      await expect(ctx.page.getByTestId("workspace-nav-surfaces")).toHaveAttribute("title", "Surfaces / Constructed / Rotational");
     } finally {
       await closeSurfaceApp(ctx);
     }

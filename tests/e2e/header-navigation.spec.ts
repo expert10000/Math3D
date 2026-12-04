@@ -27,6 +27,8 @@ test("active Surfaces toggles types without resetting the surface or analysis", 
     await surfaces.click();
     await expect(surfaces).toHaveAttribute("aria-expanded", "false");
     await expect(types).toBeHidden();
+    await expect(page.getByTestId("surface-nav-context")).toHaveText("· Implicit");
+    await expect(page.getByRole("button", { name: "Surfaces", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("surface-analysis-computation-panel")).toBeVisible();
     await expect(page.getByTestId("surface-computation-curvature-field")).toHaveAttribute("aria-pressed", "true");
     await expect(source).toHaveText(originalSource);
@@ -34,6 +36,7 @@ test("active Surfaces toggles types without resetting the surface or analysis", 
     await surfaces.focus();
     await page.keyboard.press("Space");
     await expect(types).toBeVisible();
+    await expect(page.getByTestId("surface-nav-context")).toHaveCount(0);
     await expect(surfaces).toHaveAttribute("aria-expanded", "true");
     await expect(source).toHaveText(originalSource);
 
@@ -41,6 +44,9 @@ test("active Surfaces toggles types without resetting the surface or analysis", 
     await surfaces.click();
     await expect(types).toBeVisible();
     await expect(surfaces).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("surface-family-parametric").click();
+    await surfaces.click();
+    await expect(page.getByTestId("surface-nav-context")).toHaveText("· Parametric");
   } finally {
     await closeSurfaceApp(app);
   }
@@ -55,6 +61,8 @@ test("workspace submenus remain reachable and fit narrower windows", async () =>
     const toggle = page.getByTestId("workspace-tools-toggle");
     const controls = page.getByTestId("workspace-tools-panel");
     if (await controls.isVisible()) await toggle.click();
+    await page.getByTestId("workspace-nav-surfaces").click();
+    await expect(page.getByTestId("surface-nav-context")).toHaveText("· Implicit");
 
     for (const size of [
       { width: 1440, height: 900 },
@@ -99,6 +107,34 @@ test("workspace submenus remain reachable and fit narrower windows", async () =>
     await graphNavigation.click();
     await page.getByTestId("workspace-nav-surfaces").click();
     await expect(page.getByTestId("surface-type-submenu")).toBeVisible();
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("the header omits empty controls while keeping module-specific controls", async () => {
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1440, 900);
+    const controls = page.getByTestId("global-module-controls");
+    await expect(controls).toHaveCount(0);
+    await expect(page.getByTestId("workspace-context-label")).toHaveCount(0);
+    const workspace = page.getByTestId("workspace-tools-toggle");
+    if (!(await page.getByTestId("workspace-tools-panel").isVisible())) await workspace.click();
+    await page.getByRole("button", { name: "L2", exact: true }).click();
+    await expect(controls).toBeVisible();
+    expect(await controls.locator("button, input, select").count()).toBeGreaterThan(0);
+    await page.getByRole("button", { name: "L1", exact: true }).click();
+    await expect(controls).toHaveCount(0);
+
+    for (const module of ["geometry", "curves", "topology", "complex_analysis"]) {
+      await page.getByTestId(`workspace-nav-${module}`).click();
+      await expect(controls).toBeVisible();
+      expect(await controls.locator("button, input, select").count()).toBeGreaterThan(0);
+    }
   } finally {
     await closeSurfaceApp(app);
   }

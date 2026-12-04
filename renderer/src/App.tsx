@@ -79853,21 +79853,16 @@ case "mobius":
             }
           : undefined;
   const topNavBarStyle: React.CSSProperties = {
-    border: "1px solid var(--border)",
-    borderRadius: isPhoneLandscapeLayout ? 8 : 10,
-    background: "var(--workspace-section-bg)",
-    paddingTop: isPhoneLandscapeLayout ? 3 : 5,
-    paddingBottom: isPhoneLandscapeLayout ? 3 : 5,
-    paddingLeft: isPhoneLandscapeLayout ? 6 : 8,
+    paddingTop: 2,
+    paddingBottom: 4,
+    paddingLeft: 0,
     alignItems: "start",
     columnGap: isPhoneLandscapeLayout ? 8 : 16,
     rowGap: isPhoneLandscapeLayout ? 3 : 6,
   };
   const topNavContextBarStyle: React.CSSProperties = {
-    border: "1px solid var(--border)",
-    borderRadius: 10,
-    background: "var(--workspace-section-bg)",
-    padding: "4px 7px",
+    borderTop: "1px solid var(--border)",
+    padding: "6px 0 0",
     display: "flex",
     alignItems: "center",
     gap: 6,
@@ -79877,23 +79872,20 @@ case "mobius":
     display: "inline-flex",
     alignItems: "center",
     gap: isPhoneLandscapeLayout ? 2 : 3,
-    padding: isPhoneLandscapeLayout ? 1 : 2,
-    borderRadius: 999,
-    border: "1px solid var(--workspace-control-border)",
-    background: "var(--panel-strong)",
+    padding: 0,
     flexWrap: "wrap",
     minWidth: 0,
   };
   const topNavButtonStyle = (active: boolean): React.CSSProperties => ({
-    padding: isPhoneLandscapeLayout ? "3px 7px" : "4px 9px",
-    borderRadius: 999,
-    border: "1px solid " + (active ? "var(--workspace-control-active-border)" : "var(--workspace-control-border)"),
-    background: active ? "var(--workspace-control-active-bg)" : "var(--workspace-control-bg)",
-    color: "var(--workspace-control-text)",
+    padding: isPhoneLandscapeLayout ? "3px 7px" : "5px 9px",
+    borderRadius: 6,
+    border: "1px solid transparent",
+    background: active ? "var(--workspace-control-active-bg)" : "transparent",
+    color: active ? "var(--workspace-control-active-border)" : "var(--workspace-control-text)",
     fontSize: isPhoneLandscapeLayout ? 9.5 : 10,
-    fontWeight: active ? 700 : 600,
+    fontWeight: active ? 650 : 500,
     cursor: "pointer",
-    boxShadow: active ? "0 2px 6px rgba(10,102,194,0.16)" : "none",
+    boxShadow: "none",
     whiteSpace: "nowrap",
   });
   const workspaceNavButtonStyle = (enabled: boolean): React.CSSProperties => ({
@@ -79906,24 +79898,21 @@ case "mobius":
   });
   const headerFamilyButtonStyle = (active: boolean, variant: "family" | "aux" = "family"): React.CSSProperties => ({
     padding: "3px 9px",
-    borderRadius: 999,
-    border: "1px solid " + (active ? "var(--workspace-control-active-border)" : "var(--workspace-control-border)"),
-    background: active ? "var(--workspace-control-active-bg)" : "var(--workspace-control-bg)",
-    color: "var(--workspace-control-text)",
-    fontWeight: active ? 700 : 550,
+    borderRadius: 6,
+    border: "1px solid transparent",
+    background: active ? "var(--workspace-control-active-bg)" : "transparent",
+    color: active ? "var(--workspace-control-active-border)" : "var(--workspace-control-text)",
+    fontWeight: active ? 650 : 500,
     fontSize: 10,
     whiteSpace: "nowrap",
-    boxShadow: active ? "0 3px 10px rgba(10,102,194,0.22)" : "none",
+    boxShadow: "none",
   });
   const surfacesModeStripWrapStyle: React.CSSProperties = {
     display: "flex",
     alignItems: "center",
-    gap: 8,
+    gap: 12,
     flexWrap: "wrap",
-    padding: "3px 4px",
-    border: "1px solid var(--border)",
-    borderRadius: 12,
-    background: "var(--panel)",
+    padding: 0,
   };
   const surfacesModeGroupStyle = (tone: "panel" | "actions"): React.CSSProperties => ({
     display: "inline-flex",
@@ -79931,46 +79920,30 @@ case "mobius":
     gap: 5,
     flexWrap: "wrap",
     minWidth: 0,
-    padding: "4px 8px",
-    borderRadius: 12,
-    border: uiTheme === "dark" ? "1px solid var(--workspace-control-border)" : tone === "panel" ? "1px solid #efc46f" : "1px solid #9fb9eb",
-    background:
-      uiTheme === "dark" ? "var(--workspace-section-bg)" : tone === "panel"
-        ? "linear-gradient(180deg, #fffcf2 0%, #fff2cf 100%)"
-        : "linear-gradient(180deg, #f5f9ff 0%, #e9f0ff 100%)",
+    padding: 0,
   });
   const surfacesModeLabelStyle = (tone: "panel" | "actions"): React.CSSProperties => ({
     fontSize: 10,
-    fontWeight: 800,
-    letterSpacing: "0.06em",
+    fontWeight: 600,
+    letterSpacing: "0.04em",
     textTransform: "uppercase",
-    color: uiTheme === "dark" ? "var(--text)" : tone === "panel" ? "#7a4b00" : "#1e3a8a",
-    marginRight: 2,
+    color: "var(--muted)",
+    marginRight: 4,
   });
   const surfacesModeButtonStyle = (
     active: boolean,
     tone: "panel" | "actions",
     disabled = false
   ): React.CSSProperties => ({
-    padding: "3px 10px",
-    borderRadius: 999,
-    border: uiTheme === "dark" ? `1px solid ${active ? "var(--workspace-control-active-border)" : "var(--workspace-control-border)"}` : `1px solid ${
-      active
-        ? tone === "panel"
-          ? "#b7791f"
-          : "#2563eb"
-        : "#9aa7bc"
-    }`,
-    background: uiTheme === "dark" ? (active ? "var(--workspace-control-active-bg)" : "var(--workspace-control-bg)") : active
-      ? tone === "panel"
-        ? "linear-gradient(180deg, #ffe9a8 0%, #ffd36d 100%)"
-        : "linear-gradient(180deg, #e0ecff 0%, #c8dcff 100%)"
-      : "#f8fafc",
-    color: uiTheme === "dark" ? "var(--workspace-control-text)" : active ? (tone === "panel" ? "#6b3f00" : "#123071") : "#1f2937",
-    fontWeight: active ? 800 : 600,
+    padding: "4px 8px",
+    borderRadius: 6,
+    border: "1px solid transparent",
+    background: active ? "var(--workspace-control-active-bg)" : "transparent",
+    color: active ? "var(--workspace-control-active-border)" : "var(--workspace-control-text)",
+    fontWeight: active ? 650 : 500,
     fontSize: 10,
     whiteSpace: "nowrap",
-    boxShadow: active ? "0 2px 6px rgba(15, 23, 42, 0.18)" : "none",
+    boxShadow: "none",
     opacity: disabled ? 0.5 : 1,
     cursor: disabled ? "not-allowed" : "pointer",
   });
@@ -79981,13 +79954,6 @@ case "mobius":
     letterSpacing: "0.06em",
     paddingRight: isPhoneLandscapeLayout ? 3 : 8,
     fontSize: isPhoneLandscapeLayout ? 16 : styles.h1.fontSize,
-  };
-  const topNavContextLabelStyle: React.CSSProperties = {
-    fontSize: 10,
-    fontWeight: 550,
-    color: "#64748b",
-    letterSpacing: "0.01em",
-    padding: "0 2px",
   };
 
   const formatViewportDebug = useCallback((label: string, snapshot: ViewportDebugSnapshot | null) => {
@@ -81586,6 +81552,13 @@ case "mobius":
   const workspaceHeaderContext = projectsOpen ? "Projects" :
     catenoidJourneySurfaceActive ? "Catenoid evidence journey" :
     activeProjectDocumentId ? "Project document" : headerContextLabel;
+  const showGlobalModuleControls =
+    !projectsOpen && !hasSavedDocumentViewport && !activeSavedSurfaceBinding && !activeGraph2DTarget &&
+    !isSurfacePreviewMode && !isPhoneViewerPriorityLayout && (
+      mode === "maps" || mode === "mobius" || mode === "curves" || mode === "topology" || mode === "geometry" ||
+      (mode === "surfaces" && (surfacesLayoutVariant === "layout2" ||
+        (isSurfaceDatasetKind(datasetKind) && surfaceViewerKind === "complex")))
+    );
   const navigateProjectBack = () => { const location = projectNavigationRef.current.back(); if (location) {
     const fromMesh = savedMeshActive;
     if (navigateRestoredDocument(location.id, location.module) && fromMesh && location.module === "surface")
@@ -83000,7 +82973,7 @@ case "mobius":
           style={{
             display: "grid",
             gap: isSurfacePreviewMode ? 6 : isPhoneLandscapeLayout ? 2 : 7,
-            marginBottom: hasSavedDocumentViewport && !activeSavedSurfaceBinding ? 0 : isSurfacePreviewMode ? 2 : isPhoneLandscapeLayout ? 2 : 10,
+            marginBottom: showGlobalModuleControls ? 8 : 0,
           }}
         >
           {isSurfacePreviewMode ? (
@@ -83060,6 +83033,9 @@ case "mobius":
                           key={`mode-${entry.id}`}
                           type="button"
                           data-testid={entry.id === "projects" ? "projects-toggle" : `workspace-nav-${entry.id}`}
+                          aria-label={entry.id === "surfaces" ? "Surfaces" : undefined}
+                          aria-describedby={surfaceSubmenuActive && !surfaceTypeSubmenuOpen ? "surface-nav-context" : undefined}
+                          title={surfaceSubmenuActive ? headerContextLabel : undefined}
                           aria-expanded={entry.id === "projects" ? projectsOpen : entry.id === "surfaces" ? surfaceSubmenuActive && surfaceTypeSubmenuOpen : undefined}
                           aria-controls={entry.id === "projects" ? "project-explorer-panel" : entry.id === "surfaces" ? "surface-type-submenu" : undefined}
                           onClick={() => {
@@ -83108,6 +83084,11 @@ case "mobius":
                           }}
                         >
                           {entry.label}
+                          {surfaceSubmenuActive && !surfaceTypeSubmenuOpen && (
+                            <span id="surface-nav-context" className="workspace-module-context" data-testid="surface-nav-context">
+                              <span aria-hidden="true">· </span>{headerSurfacesFamilyLabel}
+                            </span>
+                          )}
                           {entry.id === "surfaces" && <WorkspaceSubmenuChevron expanded={surfaceSubmenuActive && surfaceTypeSubmenuOpen} />}
                         </button>
                       );
@@ -84245,14 +84226,11 @@ case "mobius":
                   )}
                 </>
               )}
-              <div data-testid="workspace-context-label" style={{ ...topNavContextLabelStyle, display: isPhoneLandscapeLayout ? "none" : undefined }}>
-                {workspaceHeaderContext}
-              </div>
             </>
           )}
         </div>
 
-        {!projectsOpen && !hasSavedDocumentViewport && !activeSavedSurfaceBinding && !activeGraph2DTarget && !isSurfacePreviewMode && !isPhoneViewerPriorityLayout && <div data-testid="global-module-controls" style={styles.controls}>
+        {showGlobalModuleControls && <div data-testid="global-module-controls" style={styles.controls}>
           {(mode === "mobius" || (mode === "surfaces" && isSurfaceDatasetKind(datasetKind) && surfaceViewerKind === "complex")) && (
             <div
               style={{
@@ -85099,19 +85077,7 @@ case "mobius":
                 </div>
               )}
             </>
-          ) : (
-            <div style={{ ...styles.group, ...styles.groupWide }}>
-              <div
-                style={{
-                  width: "100%",
-                  height: 32,
-                  borderRadius: 8,
-                  background: "linear-gradient(90deg, #ffffff, #f5f7ff)",
-                  boxShadow: "inset 0 0 0 1px #e0e0e0",
-                }}
-              />
-            </div>
-          )}
+          ) : null}
         </div>}
       </CollapsibleWorkspaceHeader>
       <div id="project-journey-navigation-host" data-testid="project-journey-navigation-host" />
