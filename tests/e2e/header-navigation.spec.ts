@@ -86,6 +86,10 @@ test("workspace submenus remain reachable and fit narrower windows", async () =>
       const toolbarBounds = await page.getByTestId("workspace-header-toggle").boundingBox();
       expect(modeBounds).not.toBeNull();
       expect(toolbarBounds).not.toBeNull();
+      expect(Math.abs(modeBounds!.height - toolbarBounds!.height)).toBeLessThanOrEqual(1);
+      if (size.width > 600) {
+        expect(Math.abs(modeBounds!.y - toolbarBounds!.y)).toBeLessThanOrEqual(1);
+      }
       const overlapX = Math.min(modeBounds!.x + modeBounds!.width, toolbarBounds!.x + toolbarBounds!.width) - Math.max(modeBounds!.x, toolbarBounds!.x);
       const overlapY = Math.min(modeBounds!.y + modeBounds!.height, toolbarBounds!.y + toolbarBounds!.height) - Math.max(modeBounds!.y, toolbarBounds!.y);
       expect(overlapX <= 0 || overlapY <= 0).toBe(true);
@@ -107,6 +111,68 @@ test("workspace submenus remain reachable and fit narrower windows", async () =>
     await graphNavigation.click();
     await page.getByTestId("workspace-nav-surfaces").click();
     await expect(page.getByTestId("surface-type-submenu")).toBeVisible();
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("Geometry toggles Mode and Workflow together while retaining analysis and saved visibility", async ({}, testInfo) => {
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1000);
+    const geometry = page.getByTestId("workspace-nav-geometry");
+    await geometry.click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-workflow-step-analyze").click();
+    const group = page.getByTestId("geometry-mode-workflow");
+    const tools = page.getByTestId("geometry-tools-strip");
+    await expect(group).toBeVisible();
+    await expect(tools).toBeVisible();
+    const toolsBefore = await tools.textContent();
+    const header = page.getByTestId("workspace-header");
+    const expandedHeight = (await header.boundingBox())!.height;
+    await header.screenshot({ path: testInfo.outputPath("geometry-header-expanded.png") });
+
+    await geometry.click();
+    await expect(geometry).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("geometry-mode-strip")).toBeHidden();
+    await expect(page.getByTestId("geometry-workflow-strip")).toBeHidden();
+    await expect(tools).toBeVisible();
+    await expect(tools).toHaveText(toolsBefore!);
+    expect((await header.boundingBox())!.height).toBeLessThan(expandedHeight);
+    await header.screenshot({ path: testInfo.outputPath("geometry-header-collapsed.png") });
+
+    const toolbar = page.getByTestId("workspace-header-toggle");
+    await toolbar.focus();
+    await page.keyboard.press("Space");
+    await expect(header).toHaveAttribute("data-collapsed", "true");
+    await expect(toolbar).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(header).toHaveAttribute("data-collapsed", "false");
+    await expect(toolbar).toBeFocused();
+    await expect(group).toBeHidden();
+    await page.reload();
+    await expect(geometry).toHaveAttribute("aria-expanded", "false");
+    await expect(group).toBeHidden();
+
+    await geometry.focus();
+    await page.keyboard.press("Space");
+    await expect(group).toBeVisible();
+    await expect(page.getByTestId("geometry-mode-procedural")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("geometry-workflow-step-analyze")).toHaveAttribute("aria-current", "step");
+    await resizeSurfaceAppWindow(app, 980, 800);
+    await expect(page.getByTestId("geometry-mode-strip")).toBeVisible();
+    await expect(page.getByTestId("geometry-workflow-strip")).toBeVisible();
+    const mode = (await page.getByTestId("geometry-mode-strip").boundingBox())!;
+    const workflow = (await page.getByTestId("geometry-workflow-strip").boundingBox())!;
+    expect(workflow.y).toBeGreaterThanOrEqual(mode.y + mode.height);
+    await header.screenshot({ path: testInfo.outputPath("geometry-header-narrow.png") });
+    await geometry.click();
+    await expect(group).toBeHidden();
+    await expect(tools).toBeVisible();
   } finally {
     await closeSurfaceApp(app);
   }

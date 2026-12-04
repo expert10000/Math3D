@@ -45387,6 +45387,14 @@ const App: React.FC = () => {
   const [headerSurfaceFamilyMoreOpen, setHeaderSurfaceFamilyMoreOpen] = useState(false);
   const [surfaceTypeSubmenuOpen, setSurfaceTypeSubmenuOpen] = useState(!responsiveLayout.mobile);
   const [workspaceToolsOpen, setWorkspaceToolsOpen] = useState(responsiveLayout.desktop);
+  const [geometryModeWorkflowOpen, setGeometryModeWorkflowOpen] = useState(() => {
+    if (typeof window === "undefined" || IS_REPLAY_MODE) return true;
+    return window.localStorage.getItem("math3d.ui.geometryModeWorkflowOpen.v1") !== "0";
+  });
+  useEffect(() => {
+    if (IS_REPLAY_MODE) return;
+    window.localStorage.setItem("math3d.ui.geometryModeWorkflowOpen.v1", geometryModeWorkflowOpen ? "1" : "0");
+  }, [geometryModeWorkflowOpen]);
   const [surfacesPanelState, setSurfacesPanelState] = useState<"browse" | "work">("browse");
   const [surfacesWorkGalleryOpen, setSurfacesWorkGalleryOpen] = useState(false);
   const surfaceLeftPanelRef = useRef<HTMLDivElement | null>(null);
@@ -83028,6 +83036,7 @@ case "mobius":
             : styles.header
         }
       >
+        {toolbarToggle => <>
         <div
           style={{
             display: "grid",
@@ -83036,11 +83045,14 @@ case "mobius":
           }}
         >
           {isSurfacePreviewMode ? (
+            <div className="workspace-header__preview-row">
             <div style={{ display: "grid", gap: 2 }}>
               <h1 style={{ ...styles.h1, margin: 0 }}>MATH3D</h1>
               <div style={{ fontSize: 11, fontWeight: 700, color: "#475569", letterSpacing: "0.04em" }}>
                 {workspaceHeaderContext}
               </div>
+            </div>
+            {toolbarToggle}
             </div>
           ) : (
             <>
@@ -83087,17 +83099,23 @@ case "mobius":
                         ? numberTheoryWorkspaceOpen : !casWorkspaceOpen && !numberTheoryWorkspaceOpen && entry.active;
                       const disabled = !!entry.disabled;
                       const surfaceSubmenuActive = entry.id === "surfaces" && active && !activeGraph2DTarget;
+                      const geometrySubmenuActive = entry.id === "geometry" && active && showGlobalModuleControls;
                       return (
                         <button
                           key={`mode-${entry.id}`}
                           type="button"
                           data-testid={entry.id === "projects" ? "projects-toggle" : `workspace-nav-${entry.id}`}
-                          aria-label={entry.id === "surfaces" ? "Surfaces" : undefined}
+                          aria-label={entry.id === "surfaces" ? "Surfaces" : entry.id === "geometry" ? "Geometry" : undefined}
                           aria-describedby={surfaceSubmenuActive && !surfaceTypeSubmenuOpen ? "surface-nav-context" : undefined}
-                          title={surfaceSubmenuActive ? headerContextLabel : undefined}
-                          aria-expanded={entry.id === "projects" ? projectsOpen : entry.id === "surfaces" ? surfaceSubmenuActive && surfaceTypeSubmenuOpen : undefined}
-                          aria-controls={entry.id === "projects" ? "project-explorer-panel" : entry.id === "surfaces" ? "surface-type-submenu" : undefined}
+                          title={surfaceSubmenuActive ? headerContextLabel : geometrySubmenuActive ? `${geometryModeWorkflowOpen ? "Hide" : "Show"} Mode and Workflow` : undefined}
+                          aria-expanded={entry.id === "projects" ? projectsOpen : entry.id === "surfaces" ? surfaceSubmenuActive && surfaceTypeSubmenuOpen : geometrySubmenuActive ? geometryModeWorkflowOpen : undefined}
+                          aria-controls={entry.id === "projects" ? "project-explorer-panel" : entry.id === "surfaces" ? "surface-type-submenu" : geometrySubmenuActive ? "geometry-mode-workflow" : undefined}
                           onClick={() => {
+                            if (geometrySubmenuActive) {
+                              setGeometryModeWorkflowOpen(open => !open);
+                              return;
+                            }
+                            if (entry.id === "geometry") setGeometryModeWorkflowOpen(true);
                             if (entry.id === "surfaces") {
                               if (surfaceSubmenuActive) {
                                 setSurfaceTypeSubmenuOpen(open => !open);
@@ -83149,6 +83167,7 @@ case "mobius":
                             </span>
                           )}
                           {entry.id === "surfaces" && <WorkspaceSubmenuChevron expanded={surfaceSubmenuActive && surfaceTypeSubmenuOpen} />}
+                          {geometrySubmenuActive && <WorkspaceSubmenuChevron expanded={geometryModeWorkflowOpen} />}
                         </button>
                       );
                     })}
@@ -83177,6 +83196,7 @@ case "mobius":
                   {activeDisplayLabel}
                   <WorkspaceSubmenuChevron expanded={workspaceToolsOpen} />
                 </button>
+                {toolbarToggle}
                 <div
                   id="workspace-tools-panel"
                   className="workspace-tools-panel"
@@ -84765,6 +84785,7 @@ case "mobius":
             </div>
           ) : mode === "geometry" ? (
             <>
+              <div id="geometry-mode-workflow" className="geometry-mode-workflow" data-testid="geometry-mode-workflow" hidden={!geometryModeWorkflowOpen}>
               <div
                 data-testid="geometry-mode-strip"
                 style={{
@@ -84885,6 +84906,7 @@ case "mobius":
                   })}
                 </div>
               )}
+              </div>
               {showGeometryWorkflowStrip && !isPhonePortraitViewerPriorityLayout && (
                 <div
                   data-testid="geometry-tools-strip"
@@ -85138,6 +85160,7 @@ case "mobius":
             </>
           ) : null}
         </div>}
+        </>}
       </CollapsibleWorkspaceHeader>
       <div id="project-journey-navigation-host" data-testid="project-journey-navigation-host" />
       <div id="project-gallery-host" data-testid="project-gallery-host" />

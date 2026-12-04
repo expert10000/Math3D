@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./collapsibleWorkspaceHeader.css";
 
 const STORAGE_KEY = "math3d.ui.topToolbarsCollapsed.v1";
@@ -21,7 +21,7 @@ export function WorkspaceSubmenuChevron({ expanded }: { expanded: boolean }) {
 }
 
 type CollapsibleWorkspaceHeaderProps = {
-  children: ReactNode;
+  children: ReactNode | ((toggle: ReactNode) => ReactNode);
   context: string;
   style?: CSSProperties;
   compact?: boolean;
@@ -62,10 +62,42 @@ export function CollapsibleWorkspaceHeader({
 
   const effectivelyCollapsed = collapsible && collapsed;
   const label = effectivelyCollapsed ? "Show toolbars" : "Hide toolbars";
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const restoreToggleFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!restoreToggleFocus.current) return;
+    toggleRef.current?.focus();
+    restoreToggleFocus.current = false;
+  }, [effectivelyCollapsed]);
+
+  const toggle = collapsible ? <button
+    ref={toggleRef}
+    type="button"
+    className="workspace-header__toggle"
+    data-testid="workspace-header-toggle"
+    aria-label={label}
+    aria-expanded={!effectivelyCollapsed}
+    aria-controls={contentId}
+    title={label}
+    onClick={() => {
+      restoreToggleFocus.current = true;
+      setCollapsed((value) => !value);
+    }}
+  >
+    <svg className="workspace-header__toggle-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <rect x="3" y="4" width="14" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M3 8H17M6 6H6.5M9 6H9.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+    <span className="workspace-header__toggle-label">Toolbars</span>
+    <span className="workspace-header__switch-track" aria-hidden="true">
+      <span className="workspace-header__switch-thumb" />
+    </span>
+  </button> : null;
+  const inlineToggle = typeof children === "function";
 
   return (
     <header
-      className={`workspace-header${effectivelyCollapsed ? " workspace-header--collapsed" : ""}${compact ? " workspace-header--compact" : ""} ${className}`}
+      className={`workspace-header${effectivelyCollapsed ? " workspace-header--collapsed" : ""}${compact ? " workspace-header--compact" : ""}${inlineToggle ? " workspace-header--inline-toggle" : ""} ${className}`}
       data-testid="workspace-header"
       data-collapsed={effectivelyCollapsed}
       style={{ ...style, position: "relative", ...(effectivelyCollapsed ? { padding: "4px 10px" } : {}) }}
@@ -77,27 +109,9 @@ export function CollapsibleWorkspaceHeader({
           <span>{context}</span>
         </div>
       )}
-      {collapsible && <button
-        type="button"
-        className="workspace-header__toggle"
-        data-testid="workspace-header-toggle"
-        aria-label={label}
-        aria-expanded={!effectivelyCollapsed}
-        aria-controls={contentId}
-        title={label}
-        onClick={() => setCollapsed((value) => !value)}
-      >
-        <svg className="workspace-header__toggle-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <rect x="3" y="4" width="14" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.4" />
-          <path d="M3 8H17M6 6H6.5M9 6H9.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-        </svg>
-        <span className="workspace-header__toggle-label">Toolbars</span>
-        <span className="workspace-header__switch-track" aria-hidden="true">
-          <span className="workspace-header__switch-thumb" />
-        </span>
-      </button>}
+      {(!inlineToggle || effectivelyCollapsed) && toggle}
       <div id={contentId} hidden={effectivelyCollapsed} data-testid="workspace-header-toolbars">
-        {children}
+        {inlineToggle ? children(effectivelyCollapsed ? null : toggle) : children}
       </div>
     </header>
   );
