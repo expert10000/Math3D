@@ -6,9 +6,9 @@ import type {ElectronApplication} from "playwright";
 import {launchRepoElectron} from "./helpers/electronLauncher";
 const root=path.resolve(__dirname,"../..");
 test("Geometry Report images follow actual objects, persist in Projects and print",async({},info)=>{
-  test.setTimeout(360000);const profile=mkdtempSync(path.join(os.tmpdir(),"math3d-report-views-"));let app:ElectronApplication|null=null;
-  const launch=async()=>{const env={...process.env,APPDATA:profile,LOCALAPPDATA:profile};delete env.ELECTRON_RUN_AS_NODE;
-    app=await launchRepoElectron({args:["."],cwd:root,env});const page=await app.firstWindow();await page.waitForLoadState("domcontentloaded");await page.setViewportSize({width:1680,height:1100});return page;};
+  test.setTimeout(360000);const profile=mkdtempSync(path.join(os.tmpdir(),"math3d-report-views-"));const session:{app:ElectronApplication|null}={app:null};
+  const launch=async()=>{const env:NodeJS.ProcessEnv={...process.env,APPDATA:profile,LOCALAPPDATA:profile};delete env.ELECTRON_RUN_AS_NODE;
+    session.app=await launchRepoElectron({args:["."],cwd:root,env});const page=await session.app.firstWindow();await page.waitForLoadState("domcontentloaded");await page.setViewportSize({width:1680,height:1100});return page;};
   try{
     let page=await launch();await page.evaluate(()=>{localStorage.clear();localStorage.setItem("math3d.computeEngines.firstLaunchSeen","1");});await page.reload();
     await page.getByRole("button",{name:"Geometry",exact:true}).first().click();await page.getByRole("button",{name:"Gallery",exact:true}).first().click();await page.getByTestId("geometry-open-prepared-scene-5").click();
@@ -36,7 +36,7 @@ test("Geometry Report images follow actual objects, persist in Projects and prin
     await page.evaluate(()=>{(window as any).__reportPrints=0;window.print=()=>{(window as any).__reportPrints++;};});
     await report.getByRole("button",{name:"Print",exact:true}).click();await expect.poll(()=>page.evaluate(()=>(window as any).__reportPrints)).toBe(1);
     await page.emulateMedia({media:"print"});await expect(views.getByTestId("geometry-report-figures")).toBeVisible();await page.screenshot({path:info.outputPath("geometry-report-figures-print.png"),fullPage:true});
-    const pdf=await app!.evaluate(async({BrowserWindow})=>Array.from(await BrowserWindow.getAllWindows()[0].webContents.printToPDF({pageSize:"A4",printBackground:true})));
+    const pdf=await session.app!.evaluate(async({BrowserWindow})=>Array.from(await BrowserWindow.getAllWindows()[0].webContents.printToPDF({pageSize:"A4",printBackground:true})));
     writeFileSync(info.outputPath("geometry-report-object-views.pdf"),Uint8Array.from(pdf));await page.emulateMedia({media:"screen"});
     const pageCount=(Buffer.from(pdf).toString("latin1").match(/\/Type\s*\/Page\b/g)??[]).length;
     expect(pageCount).toBeGreaterThan(1);expect(pageCount).toBeLessThan(30);
@@ -44,7 +44,7 @@ test("Geometry Report images follow actual objects, persist in Projects and prin
     if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
     await page.getByTestId("projects-toggle").click();let projects=page.getByTestId("project-explorer-panel");await projects.getByTestId("project-new-geometry-mesh").click({timeout:90000});await projects.getByTestId("project-title").fill("Object view study");
     await projects.getByTestId("project-save").click();await expect(projects.getByTestId("project-message")).toContainText("Saved",{timeout:30000});
-    await app!.close();page=await launch();
+    await session.app!.close();page=await launch();
     if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
     await page.getByTestId("projects-toggle").click();projects=page.getByTestId("project-explorer-panel");await projects.getByTestId("project-view-saved").click();await projects.getByTestId("project-restore-saved").click();await projects.getByTestId("project-import-open").click();
     await expect(page.getByTestId("project-geometry-editor")).toBeVisible();await page.getByRole("button",{name:"Geometry",exact:true}).first().click();
@@ -57,5 +57,5 @@ test("Geometry Report images follow actual objects, persist in Projects and prin
     const stale=views.getByTestId("geometry-report-figures").locator('figure[data-view="top"]');await expect(stale).toContainText("stale");await expect(stale.locator("img")).toHaveAttribute("src",topPixels!);
     await views.getByRole("button",{name:"Open this view in viewer"}).click();
     await page.screenshot({path:info.outputPath("geometry-report-restored-figures.png"),fullPage:true});
-  }finally{if(app)await app.close().catch(()=>{});rmSync(profile,{recursive:true,force:true});}
+  }finally{if(session.app)await session.app.close().catch(()=>{});rmSync(profile,{recursive:true,force:true});}
 });

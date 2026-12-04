@@ -7,9 +7,9 @@ import {launchRepoElectron} from "./helpers/electronLauncher";
 const root=path.resolve(__dirname,"../..");
 test("Geometry evidence is viewer-linked, qualified, repairable and restored from a Project",async({},info)=>{
   test.setTimeout(240000);
-  const profile=mkdtempSync(path.join(os.tmpdir(),"math3d-evidence-"));let app:ElectronApplication|null=null;
-  const launch=async()=>{const env={...process.env,APPDATA:profile,LOCALAPPDATA:profile};delete env.ELECTRON_RUN_AS_NODE;
-    app=await launchRepoElectron({args:["."],cwd:root,env});const page=await app.firstWindow();await page.waitForLoadState("domcontentloaded");await page.setViewportSize({width:1680,height:1100});return page;};
+  const profile=mkdtempSync(path.join(os.tmpdir(),"math3d-evidence-"));const session:{app:ElectronApplication|null}={app:null};
+  const launch=async()=>{const env:NodeJS.ProcessEnv={...process.env,APPDATA:profile,LOCALAPPDATA:profile};delete env.ELECTRON_RUN_AS_NODE;
+    session.app=await launchRepoElectron({args:["."],cwd:root,env});const page=await session.app.firstWindow();await page.waitForLoadState("domcontentloaded");await page.setViewportSize({width:1680,height:1100});return page;};
   try{
     let page=await launch();await page.evaluate(()=>{localStorage.clear();localStorage.setItem("math3d.computeEngines.firstLaunchSeen","1");});await page.reload();
     await page.getByRole("button",{name:"Geometry",exact:true}).first().click();await page.getByRole("button",{name:"Procedural",exact:true}).first().click();
@@ -40,7 +40,7 @@ test("Geometry evidence is viewer-linked, qualified, repairable and restored fro
     await projects.getByTestId("project-new-geometry-mesh").click({timeout:90000});await projects.getByTestId("project-title").fill("Geometry evidence study");
     await projects.getByTestId("project-save").click();await expect(projects.getByTestId("project-message")).toContainText("Saved",{timeout:30000});
     const saved=await page.evaluate(()=>localStorage.getItem("math3d.project.v1")??"");expect(saved).toContain("math3d.geometry-study/v1");
-    await app!.close();page=await launch();
+    await session.app!.close();page=await launch();
     if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
     await page.getByTestId("projects-toggle").click();projects=page.getByTestId("project-explorer-panel");
     await projects.getByTestId("project-view-saved").click();await projects.getByTestId("project-restore-saved").click();await projects.getByTestId("project-import-open").click();
@@ -85,5 +85,5 @@ test("Geometry evidence is viewer-linked, qualified, repairable and restored fro
     await expect(layers.getByRole("status")).toContainText("Source or tessellation changed");
     await report.getByTestId("geometry-report-section-surfaces").getByRole("button",{name:"Recompute",exact:true}).click();
     await expect(report.getByTestId("geometry-report-section-surfaces").locator('.geometry-report-result[data-status="current"]')).toBeVisible({timeout:30000});
-  }finally{if(app)await app.close().catch(()=>{});rmSync(profile,{recursive:true,force:true});}
+  }finally{if(session.app)await session.app.close().catch(()=>{});rmSync(profile,{recursive:true,force:true});}
 });
