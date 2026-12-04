@@ -723,6 +723,7 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await expect(page.getByTestId("geometry-object-param-width")).toHaveValue("2.5");
     await page.getByTestId("geometry-professional-panel-analysis").click();
     await page.getByTestId("geometry-workflow-command-analyze-topology").click();
+    await raw.locator("summary").click();
     await expect(page.getByTestId("geometry-topology-exact-position-result")).toHaveCount(0);
     await expect(page.getByTestId("geometry-topology-exact-position-stale")).toBeVisible();
     await expect(page.getByTestId("geometry-topology-box-definition")).toContainText("V=8 · E=18 · F=12 · χ=2");
@@ -754,6 +755,7 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await page.getByTestId("geometry-workflow-step-analyze").click();
     await page.getByTestId("geometry-workflow-command-analyze-topology").click();
     await left.getByRole("button", { name: "Scene total" }).click();
+    await raw.locator("summary").click();
     const sceneObjectCount = Number((await page.getByTestId("geometry-scene-stats").innerText()).match(/(\d+) objects?/)?.[1]);
     expect(sceneObjectCount).toBeGreaterThan(1);
     await expect(left).toContainText(`V = ${24 * sceneObjectCount} , E = ${30 * sceneObjectCount} , F = ${12 * sceneObjectCount} , chi = V - E + F = ${6 * sceneObjectCount}`);

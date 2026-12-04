@@ -105871,7 +105871,7 @@ case "mobius":
 
                           </div></details>
                         </section>
-                        <details data-testid="geometry-topology-lab" onToggle={(event) => { setGeometryTopologyLabOpen(event.currentTarget.open); if (!event.currentTarget.open) setGeometryEulerGlueAnimationEnabled(false); }} style={{ border: "1px solid #dbe2ea", borderRadius: 8, padding: 10, background: "#fbfdff" }}>
+                        <details data-testid="geometry-topology-lab" open={geometryTopologyLabOpen} onToggle={(event) => { setGeometryTopologyLabOpen(event.currentTarget.open); if (!event.currentTarget.open) setGeometryEulerGlueAnimationEnabled(false); }} style={{ border: "1px solid #dbe2ea", borderRadius: 8, padding: 10, background: "#fbfdff" }}>
                           <summary style={{ cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Topology lab · standalone demonstrations</summary>
                           <p style={{ fontSize: 11, color: "#475467" }}>Polygon gluing and standard-surface examples use their own abstract models. They do not analyze, classify or change the current scene. Retained for exploration and future development.</p>
                           {geometryTopologyLabOpen && <>
