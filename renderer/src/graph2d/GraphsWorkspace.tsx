@@ -1498,6 +1498,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const closeTools = () => { setToolsOpen(false); toolsOpener.current?.focus(); };
   const [exportOpen, setExportOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [reportSelectionEpoch, setReportSelectionEpoch] = useState(0);
   const [reportLocation, setReportLocation] = useState<GraphReportPlotLocation | null>(null);
   const reportOpener = useRef<HTMLButtonElement | null>(null);
   const [criticalAnalysisBudget, setCriticalAnalysisBudget] = useState<Graph2DAnalysisBudget>(12000);
@@ -2042,6 +2043,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           setLinkedRegionSelectionMode({ pairId: pickedRegion.linkedOrigin.pairId, kind: "point" });
           setLinkedRegionColumn(null);
         }
+        setReportSelectionEpoch(value => value + 1);
         onSelectionCommit?.(keepIntersectionForSelection(selection));
         if (event.shiftKey && selection.probe) pinSelection(selection);
       }
@@ -5291,7 +5293,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           catch (error) { setGalleryError((error as Error).message); } }}
         onResume={id => { try { if (!onResumeCheckpoint) throw new Error("Project storage is unavailable."); onResumeCheckpoint(id); setGalleryOpen(false); }
           catch (error) { setGalleryError((error as Error).message); } }} />}
-      <Graph2DReport open={reportOpen} document={document} analyses={exportAnalyses.analyses} context={probeContext}
+      <Graph2DReport open={reportOpen} document={document} selectionEpoch={reportSelectionEpoch} analyses={exportAnalyses.analyses} context={probeContext}
         project={project} onSaveReport={onSaveReport} onDeleteReport={onDeleteReport} onLocate={locateReportResult}
         onLocateProbe={id => { const p = document.display.pinnedProbes?.find(p => p.id === id);
           if (p && graph2DPinnedProbeState(document, p, probeContext) === "current") locateReportResult({ source: document.identity, method: "checked saved probe", segments: [] }, { label: p.label, objectId: p.objectId, point: { x: p.x, y: p.y } }); }}

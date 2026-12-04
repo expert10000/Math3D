@@ -14,13 +14,16 @@ import { graph2DPublicationAnalysisTable } from "./graph2dPublication";
 import { computeGraphReportExtension } from "./graph2dReportAnalysis";
 import type { Graph2DPointRow } from "./graph2dPointSeries";
 import type { Graph2DRegressionModel } from "./graph2dRegression";
+import { parseGraph2DDocument } from "./graph2dDocument";
+import { computeGraphReportStudy } from "./graph2dReportStudies";
 
-export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "regression", "ode", "sweep-metrics", "workspace"] as const;
+export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
 export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
 export type GraphReportSettings = { min: number; max: number; tolerance: number; maxEvaluations: number;
   secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number;
   regressionModel?: Graph2DRegressionModel; smoothing?: number; fitAmplitude?: number; fitRate?: number; fitMidpoint?: number;
-  eventLevel?: number; sweepMetric?: "integral" | "arc-length" | "zero-count" };
+  eventLevel?: number; sweepMetric?: "integral" | "arc-length" | "zero-count";
+  refinementLevels?: number; parameter2?: string; parameter2Min?: number; parameter2Max?: number; mapSize?: number };
 export type GraphReportTarget = { label: string; objectId: string; point?: { x: number; y: number };
   interval?: { min: number; max: number }; secondaryObjectId?: string };
 export type GraphReportResult = { id: string; source: Graph2DDocument["identity"]; objectId: string; label: string;
@@ -30,11 +33,17 @@ export type GraphReportResult = { id: string; source: Graph2DDocument["identity"
 export type GraphReportLayout = { title: string; annotation: string; resultIds: string[]; orientation: "portrait" | "landscape" };
 export type ProjectGraphReport = { format: "math3d.graph-report.v1"; id: string; name: string; createdAt: number;
   source: Graph2DDocument["identity"]; settings: GraphReportSettings; plan: { scope: "selected" | "scene"; objectIds: string[]; operations: GraphReportOperation[]; compatibleOnly?: boolean }; results: GraphReportResult[];
-  figure: string | null; units: { x: string; y: string }; layout: GraphReportLayout };
+  figure: string | null; units: { x: string; y: string }; layout: GraphReportLayout;
+  recipe?: { id: string; revision: number; parentId: string | null; sourceDocument: Graph2DDocument; changes: string[] } };
 export const graphReportResultCurrent = (document: Graph2DDocument, result: Pick<GraphReportResult, "source">) =>
   document.identity.id === result.source.id && document.identity.revision === result.source.revision &&
   document.identity.structuralHash === result.source.structuralHash;
 export function validateGraphReportSettings(s: GraphReportSettings): void {
+  if (s && (s.refinementLevels !== undefined && (!Number.isInteger(s.refinementLevels) || s.refinementLevels < 3 || s.refinementLevels > 6) ||
+    s.mapSize !== undefined && (!Number.isInteger(s.mapSize) || s.mapSize < 2 || s.mapSize > 12) ||
+    s.parameter2 !== undefined && (typeof s.parameter2 !== "string" || s.parameter2.length > 32) ||
+    [s.parameter2Min, s.parameter2Max].some(v => v !== undefined && (!Number.isFinite(v) || Math.abs(v) > 1e6)) ||
+    s.parameter2Min !== undefined && s.parameter2Max !== undefined && s.parameter2Min >= s.parameter2Max)) throw new TypeError("Choose 3–6 refinement levels, a 2–12 map size and increasing finite second-parameter bounds.");
   if (!s || ![s.min, s.max, s.tolerance, s.parameterMin, s.parameterMax, s.fixedX].every(Number.isFinite) ||
     s.min >= s.max || s.tolerance <= 0 || s.tolerance > .1 || !Number.isInteger(s.maxEvaluations) ||
     s.maxEvaluations < 32 || s.maxEvaluations > 12000 || !Number.isInteger(s.samples) || s.samples < 2 || s.samples > 64 ||
@@ -56,6 +65,7 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
   const result: GraphReportResult = { id: `graph-report-${structuralHash({ source: document.identity, objectId, operation, settings }).slice(7)}`,
     source: { ...document.identity }, objectId, label: `${object.label} · ${operation}`, operation, status: "unsupported",
     method: "unavailable", settings: { ...settings }, warnings: [], columns: [], rows: [], targets: [], segments: [], publication: null };
+  if (operation === "convergence" || operation === "study-map") { computeGraphReportStudy(document, result, computeGraphReport); return result; }
   if (["derivatives", "intervals", "differential", "parametric-length", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
     computeGraphReportExtension(document, object, result, rows);
     if (new TextEncoder().encode(JSON.stringify(result)).length > 384 * 1024) throw new RangeError("Report result exceeds its 384 KiB budget.");
@@ -168,7 +178,7 @@ const point = (v: unknown) => record(v) && typeof v.x === "number" && Number.isF
 /** Strict bounded Project evidence envelope. Never executes imported source or SVG markup. */
 export function parseProjectGraphReport(value: unknown): ProjectGraphReport {
   if (new TextEncoder().encode(JSON.stringify(value)).length > 384 * 1024 || !record(value) ||
-    Object.keys(value).sort().join() !== ["format", "id", "name", "createdAt", "source", "settings", "plan", "results", "figure", "units", "layout"].sort().join() ||
+    Object.keys(value).filter(k => k !== "recipe").sort().join() !== ["format", "id", "name", "createdAt", "source", "settings", "plan", "results", "figure", "units", "layout"].sort().join() ||
     value.format !== "math3d.graph-report.v1" || !text(value.id, 100) || !/^[a-zA-Z0-9_-]+$/.test(value.id) ||
     !text(value.name, 160) || !value.name.trim() || !Number.isSafeInteger(value.createdAt) || Number(value.createdAt) < 0 ||
     !isDocumentIdentity(value.source) || !String(value.source.id).startsWith("math3d:graph2d:") ||
@@ -179,6 +189,14 @@ export function parseProjectGraphReport(value: unknown): ProjectGraphReport {
     !Array.isArray(value.layout.resultIds) || value.layout.resultIds.length > 48 || !value.layout.resultIds.every(id => text(id, 160)))
     throw new TypeError("Invalid or oversized Project Graph report.");
   validateGraphReportSettings(value.settings as GraphReportSettings);
+  if (value.recipe !== undefined) {
+    const r = value.recipe;
+    if (!record(r) || Object.keys(r).sort().join() !== ["id", "revision", "parentId", "sourceDocument", "changes"].sort().join() ||
+      !text(r.id, 100) || !r.id || !Number.isSafeInteger(r.revision) || Number(r.revision) < 1 || Number(r.revision) > 1000000 ||
+      r.parentId !== null && !text(r.parentId, 100) || !Array.isArray(r.changes) || r.changes.length > 96 || !r.changes.every(c => text(c, 2048))) throw new TypeError("Invalid Graph recipe revision.");
+    const source = parseGraph2DDocument(JSON.stringify(r.sourceDocument));
+    if (!graphReportResultCurrent(source, { source: value.source })) throw new TypeError("Recipe source snapshot differs from report identity.");
+  }
   if (!record(value.plan) || !["selected", "scene"].includes(String(value.plan.scope)) || !Array.isArray(value.plan.objectIds) || value.plan.objectIds.length > 64 ||
     !value.plan.objectIds.every(id => text(id, 160)) || !Array.isArray(value.plan.operations) || value.plan.operations.length > GRAPH_REPORT_OPERATIONS.length ||
     !value.plan.operations.every(op => GRAPH_REPORT_OPERATIONS.includes(op as GraphReportOperation))) throw new TypeError("Invalid Graph report compute plan.");
@@ -213,6 +231,15 @@ export function parseProjectGraphReport(value: unknown): ProjectGraphReport {
   return JSON.parse(JSON.stringify(value)) as ProjectGraphReport;
 }
 const reportStudySvg = (result: GraphReportResult): string => {
+  if (result.operation === "study-map") {
+    const rows = result.rows, n = result.settings.mapSize ?? 5, values = rows.filter(r => r[4] === "complete" && typeof r[2] === "number").map(r => r[2] as number);
+    if (!rows.length) return "";
+    const min = Math.min(...values), max = Math.max(...values), escape = escapeGraph2DPublicationText;
+    return `<figure><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Two-parameter measurement map" viewBox="0 0 640 330" style="width:100%;max-height:190px">${rows.map((r, i) => {
+      const valid = r[4] === "complete" && typeof r[2] === "number", ratio = valid ? ((r[2] as number) - min) / (max - min || 1) : 0;
+      return `<rect x="${55 + i % n * 530 / n}" y="${15 + (n - 1 - Math.floor(i / n)) * 260 / n}" width="${530 / n - 2}" height="${260 / n - 2}" fill="${valid ? `hsl(${220 - ratio * 170},65%,30%)` : "#e2e8f0"}"/><text x="${60 + i % n * 530 / n}" y="${32 + (n - 1 - Math.floor(i / n)) * 260 / n}" font-size="20" fill="${valid ? "white" : "#334155"}">${valid ? n <= 6 ? Number((r[2] as number).toPrecision(3)) : "" : "×"}</text>`;
+    }).join("")}<text x="55" y="300" font-size="20">${escape(result.settings.parameter)}: ${result.settings.parameterMin} to ${result.settings.parameterMax}</text><text x="55" y="324" font-size="18">${escape(result.settings.parameter2 ?? "")}: ${result.settings.parameter2Min ?? -1} to ${result.settings.parameter2Max ?? 1}; × unresolved / undefined</text></svg><figcaption>Discrete ${escape(result.settings.sweepMetric ?? "integral")} samples. Complete-cell scale ${values.length ? `${min.toPrecision(5)} to ${max.toPrecision(5)}` : "unavailable"}. Cell evidence follows below; masked cells are never interpolated.</figcaption></figure>`;
+  }
   if (! ["comparison", "sweep", "sweep-metrics", "regression"].includes(result.operation)) return "";
   const points = result.segments.flatMap(s => s.points);
   if (!points.length) return "";
@@ -222,8 +249,16 @@ const reportStudySvg = (result: GraphReportResult): string => {
   const escape = escapeGraph2DPublicationText;
   return `<figure><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escape(result.label)} sampled curve" viewBox="0 0 640 230" style="width:100%;max-height:250px"><path d="M50 10V190H620" fill="none" stroke="#475569"/>${result.segments.map(s => `<polyline points="${s.points.map(p => `${(50 + (p.x - minX) / dx * 570).toFixed(3)},${(180 - (p.y - minY) / dy * 160).toFixed(3)}`).join(" ")}" fill="none" stroke="#0f766e" stroke-width="2.5"/>`).join("")}<g font-family="sans-serif" font-size="12" fill="#172d47"><text x="50" y="210">${minX.toPrecision(4)}</text><text x="550" y="210">${maxX.toPrecision(4)}</text><text x="4" y="25">${maxY.toPrecision(4)}</text><text x="4" y="180">${minY.toPrecision(4)}</text></g></svg><figcaption>${(result.operation === "sweep" || result.operation === "sweep-metrics") ? `Horizontal parameter ${escape(result.settings.parameter)}; vertical ${result.operation === "sweep-metrics" ? escape(result.settings.sweepMetric ?? "integral") : `y at authored x=${result.settings.fixedX}`}.` : "Horizontal authored x; vertical f(x) − g(x)."} Sampled curve with gaps retained; estimated numerical behavior.</figcaption></figure>`;
 };
+const reportTableHtml = (result: GraphReportResult): string => {
+  const escape = escapeGraph2DPublicationText, study = result.operation === "study-map" || result.operation === "convergence";
+  const columns = study ? result.columns.slice(0, -1) : result.columns;
+  const cell = (value: string | number | null) => escape(value === null ? "Unavailable" : typeof value === "number" ? String(Number(value.toPrecision(8))) : value);
+  const diagnostics = new Map<string, number[]>();
+  if (study) result.rows.forEach((row, i) => { const reason = String(row.at(-1) ?? "No additional diagnostics."); diagnostics.set(reason, [...diagnostics.get(reason) ?? [], i + 1]); });
+  return `<table${study ? ' class="study-table"' : ""}><thead><tr>${columns.map(c => `<th scope="col">${escape(c)}</th>`).join("")}</tr></thead><tbody>${result.rows.map(row => `<tr>${(study ? row.slice(0, -1) : row).map(c => `<td>${cell(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>${study ? `<div class="study-notes"><p>Numeric display: 8 significant digits; saved JSON retains full numerical values. Rows are numbered in table order.</p><h3>${result.operation === "study-map" ? "Cell" : "Refinement"} diagnostics</h3><ul>${[...diagnostics].map(([reason, rows]) => `<li>Rows ${rows.join(", ")}: ${escape(reason)}</li>`).join("")}</ul></div>` : ""}`;
+};
 export function graphReportPublicationHtml(input: ProjectGraphReport): string {
   const report = parseProjectGraphReport(input), escape = escapeGraph2DPublicationText;
   const selected = report.results.filter(r => report.layout.resultIds.includes(r.id));
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>${escape(report.layout.title)}</title><style>@page{size:A4 ${report.layout.orientation};margin:16mm}body{font:14px/1.5 system-ui;color:#172d47;max-width:1000px;margin:auto;padding:20px}img{width:100%;max-height:380px;object-fit:contain}table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;padding:6px;border-bottom:1px solid #cbd5e1}section{margin:24px 0}article,figure{break-inside:avoid}code,p{overflow-wrap:anywhere}h1{font-size:28px}.annotation{white-space:pre-wrap;border-left:3px solid #2563eb;padding:12px}@media print{body{padding:0}thead{display:table-header-group}}</style></head><body><h1>${escape(report.layout.title)}</h1><p>${escape(report.name)} · ${new Date(report.createdAt).toISOString()}</p><p>Source ${escape(report.source.id)} · r${report.source.revision}<br><code>${escape(report.source.structuralHash)}</code></p><p>Declared units: x ${escape(report.units.x)} · y ${escape(report.units.y)}. No dimensional conversion is inferred.</p>${report.figure ? `<figure><img src="${report.figure}" alt="Saved Graph figure snapshot"><figcaption>Saved sampled figure; numerical results below retain their own method and settings.</figcaption></figure>` : "<p>No figure snapshot was available within the image budget.</p>"}<p class="annotation">${escape(report.layout.annotation)}</p>${selected.map(r => `<section><h2>${escape(r.label)}</h2><p>${escape(r.status)} · ${escape(r.method)}</p><p>Bounds [${r.settings.min}, ${r.settings.max}], tolerance ${r.settings.tolerance}, evaluation budget ${r.settings.maxEvaluations}</p><ul>${r.warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>${reportStudySvg(r)}<table><thead><tr>${r.columns.map(c => `<th>${escape(c)}</th>`).join("")}</tr></thead><tbody>${r.rows.map(row => `<tr>${row.map(c => `<td>${escape(c === null ? "Unavailable" : String(c))}</td>`).join("")}</tr>`).join("")}</tbody></table></section>`).join("")}<footer>Read-only numerical evidence. Source changes make this report historical. Approximate results and estimated errors are not mathematical certification.</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>${escape(report.layout.title)}</title><style>@page{size:A4 ${report.layout.orientation};margin:16mm}body{font:14px/1.5 system-ui;color:#172d47;max-width:1000px;margin:auto;padding:20px}img{width:100%;max-height:380px;object-fit:contain}table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;padding:6px;border-bottom:1px solid #cbd5e1}section{margin:24px 0}article,figure,tr,.result-intro{break-inside:avoid}h1,h2,h3,figcaption{break-after:avoid}h2{font-size:20px;border-top:2px solid #cbd5e1;padding-top:12px}th,td{overflow-wrap:anywhere;vertical-align:top}th{min-width:3ch}td{font-variant-numeric:tabular-nums}.study-table th,.study-table td{min-width:6ch}.study-notes{font-size:11px}thead{display:table-header-group}tfoot{display:table-footer-group}figure{margin:16px 0}footer{font-size:11px;border-top:1px solid #cbd5e1;padding-top:10px}p,li{orphans:3;widows:3}code,p{overflow-wrap:anywhere}h1{font-size:28px}.annotation{white-space:pre-wrap;border-left:3px solid #2563eb;padding:12px}@media screen{html{background:#e2e8f0}body{box-sizing:border-box;background:white;max-width:100%;width:${report.layout.orientation === "portrait" ? "210mm" : "297mm"};padding:16mm;box-shadow:0 2px 16px #94a3b8}}@media print{body{padding:0;font-size:10pt}table{font-size:8pt}img{max-height:85mm}a{color:inherit}}</style></head><body><h1>${escape(report.layout.title)}</h1><p>${escape(report.name)} · ${new Date(report.createdAt).toISOString()}</p><p>Source ${escape(report.source.id)} · r${report.source.revision}<br><code>${escape(report.source.structuralHash)}</code></p><p>Declared units: x ${escape(report.units.x)} · y ${escape(report.units.y)}. No dimensional conversion is inferred.</p>${report.figure ? `<figure><img src="${report.figure}" alt="Saved Graph figure snapshot"><figcaption>Saved sampled figure; numerical results below retain their own method and settings.</figcaption></figure>` : "<p>No figure snapshot was available within the image budget.</p>"}${report.layout.annotation ? `<p class="annotation">${escape(report.layout.annotation)}</p>` : ""}${selected.map(r => `<section><div class="result-intro"><h2>${escape(r.label)}</h2><p>${escape(r.status)} · ${escape(r.method)}</p><p>Bounds [${r.settings.min}, ${r.settings.max}], tolerance ${r.settings.tolerance}, evaluation budget ${r.settings.maxEvaluations}</p></div><ul>${r.warnings.map(w => `<li>${escape(w)}</li>`).join("")}</ul>${reportStudySvg(r)}${reportTableHtml(r)}</section>`).join("")}<footer>Read-only numerical evidence. Source changes make this report historical. Approximate results and estimated errors are not mathematical certification.</footer></body></html>`;
 }

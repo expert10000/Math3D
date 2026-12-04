@@ -26,6 +26,11 @@ const graphViews = [
 ] as const;
 
 const graphCommands = [
+  ["report.pdf", "Export paginated Graph PDF", "render-isolated-publication-pdf"],
+  ["report.recipes", "Rerun saved Graph recipe revisions", "rerun-source-checked-recipe"],
+  ["report.selection", "Bidirectional plot and report selection", "reveal-source-card-and-highlight-result"],
+  ["report.convergence", "Convergence and numerical uncertainty studies", "refine-bounded-measurement-budgets"],
+  ["report.study-map", "Two-parameter measurement maps", "compute-discrete-parameter-map"],
   ["report.workspace-evidence", "Include checked workspace evidence", "include-current-analysis-and-probes"],
   ["report.calculus", "Report derivatives and interval behavior", "compute-source-calculus-report"],
   ["report.curves", "Report parametric and polar differential geometry", "compute-curve-report"],
@@ -80,9 +85,9 @@ const commands: CommandDescriptor[] = [...graphCommands,
 const exporter: ExporterDescriptor = {
   kind: "exporters", id: "graph2d.export", version: "1.0.0",
   title: "Graph publication and data export",
-  description: "Export a checked Graph publication as SVG, PNG, CSV or HTML.",
+  description: "Export a checked Graph publication as SVG, PNG, CSV, HTML or desktop PDF.",
   status: "registered", module: "graph2d", artifactTypes: ["Graph2DPublication"],
-  formatIds: ["svg", "png", "csv", "html"], workspaceFeatureId: "graph2d.export",
+  formatIds: ["svg", "png", "csv", "html", "pdf"], workspaceFeatureId: "graph2d.export",
   references: {},
 };
 

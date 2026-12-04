@@ -13,6 +13,7 @@ import { quantumSceneLaunchDirectory, registerQuantumSceneIpc } from "./main/ipc
 import { quantumStudyLaunchArguments } from "./main/quantumScene/studyHandoff";
 import { registerScientificSceneIpc } from "./main/ipc/scientificSceneIpc";
 import { registerWorkspaceFileIpc } from "./main/ipc/workspaceFileIpc";
+import { registerGraphReportPdfIpc } from "./main/ipc/graphReportPdfIpc";
 import { registerProjectThumbnailIpc } from "./main/ipc/projectThumbnailIpc";
 import { registerProjectDurabilityIpc } from "./main/ipc/projectDurabilityIpc";
 import { runPythonWorkerStartupCheck, stopPythonWorker } from "./main/python/pythonWorker";
@@ -1031,6 +1032,7 @@ app.whenReady().then(async () => {
   registerQuantumSceneIpc(launchQuantumScene, launchQuantumSceneError, launchQuantumStudy);
   registerScientificSceneIpc();
   registerWorkspaceFileIpc();
+  registerGraphReportPdfIpc();
   registerProjectThumbnailIpc();
   registerProjectDurabilityIpc(isE2e);
 

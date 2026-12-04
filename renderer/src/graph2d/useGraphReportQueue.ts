@@ -28,6 +28,7 @@ export function useGraphReportQueue(document: Graph2DDocument, open: boolean, co
       label: source.source.objects.find(o => o.id === objectId)?.label ?? objectId, operation, status: "queued" }));
     setJobs(plan); setBusy(true); setError("");
     let stopped = false, rejectStep = () => {};
+    const completed: GraphReportResult[] = []; let failed = false;
     const run = { worker: null as Worker | null, stop: () => { stopped = true; rejectStep(); } }; active.current = run;
     const update = (id: string, patch: Partial<GraphReportJob>) => setJobs(old => old.map(j => j.id === id ? { ...j, ...patch } : j));
     try {
@@ -54,10 +55,12 @@ export function useGraphReportQueue(document: Graph2DDocument, open: boolean, co
           if (stopped) break;
           if (!graphReportResultCurrent(latest.current, result)) { update(job.id, { status: "cancelled", error: "Source changed; publication withheld." }); continue; }
           setResults(old => [...old.filter(r => r.id !== result.id), result].slice(-48));
+          completed.push(result);
           update(job.id, { status: result.status });
-        } catch (e) { if (!stopped) update(job.id, { status: "failed", error: (e as Error).message }); }
+        } catch (e) { failed = true; if (!stopped) update(job.id, { status: "failed", error: (e as Error).message }); }
       }
     } finally { if (active.current === run) { active.current = null; setBusy(false); } }
+    return { results: completed, cancelled: stopped, failed };
   };
   return { jobs, results, busy, error, start, cancel, load: (results: GraphReportResult[]) => { cancel(); setResults(results.slice(0, 48)); } };
 }

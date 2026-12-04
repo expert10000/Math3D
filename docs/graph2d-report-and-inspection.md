@@ -73,10 +73,50 @@ values remain exportable; live result values and plot actions are withheld until
 
 **Publication** assembles a figure, selected result cards, annotations, provenance, units
 and warnings. Portrait/landscape A4 HTML is generated once for the sandboxed preview,
-download and print action. Use the print dialog for PDF. Saved figures contain no executable
+download and print action. In the desktop host, **Export PDF** renders that layout in an
+isolated, script-disabled window and saves through a native file dialog. **Preview PDF pages**
+shows the actual PDF, with A4 page sizes, page numbers, tagged content, repeated table headers
+and unbroken table rows. Browser hosts retain **Print publication → Save as PDF**. Saved figures contain no executable
 SVG; all annotation/table text is escaped. JSON retains structured evidence and CSV exports
 current computed rows. **Graph image/data export** retains the existing bounded Graph export
 workflow. Transient hover is excluded from publication.
+
+## Recipes and numerical studies
+
+**Save to Project** includes a bounded source-document snapshot and recipe revision. In
+**Saved**, **Rerun recipe** uses the saved object IDs, operations, domains, tolerances and
+settings against the current revision of the same Graph document. It saves a new report
+revision with its parent ID, source changes, status changes and numerical differences.
+Missing source objects, unavailable data sidecars, cancellation or failed jobs do not create
+a replacement revision. Original evidence is retained. Historical source snapshots describe
+the original inputs; they do not silently restore or overwrite the live graph. The existing
+four-report / 512 KiB Project allowance applies to revisions too.
+
+Selecting a plotted curve reveals its current report card. A nearby result marker also
+selects its table row; this is a geometric proximity match, not a mathematical identification.
+Clicking a result row (or its keyboard-accessible Locate button) frames its point or domain
+and shows a source-checked plot overlay. Repeated clicks on the same plot point reveal the
+card again. Historical values cannot control current plot geometry.
+
+Under **Analysis → Configure and compute analyses**, choose **Convergence and uncertainty**
+or **Two-parameter measurement map**. Both reuse the existing explicit-function integral,
+arc-length or bounded zero-candidate kernels. The chosen evaluation allowance is shared
+across all refinements or cells; the existing 10-second worker deadline and cancellation
+remain in effect. These operations are explicitly unsupported for other Graph source kinds.
+
+Convergence uses 3–6 increasing geometric budgets. A value is called stabilized only after
+two successive complete refinements meet the relative-scaled tolerance, with available
+kernel error estimates also within that threshold. Missing estimates remain unavailable.
+Stable candidate counts do not prove all roots were found; differences are not certified
+uncertainty bounds. Unresolved levels keep their kernel status and diagnostics.
+
+Maps require two distinct saved control parameters and ranges within their controls. Choose
+2–12 samples per axis, with at least 32 kernel work units per cell. Dependent variables are
+recomputed by the parameter engine. Each cell retains its overrides, value, estimated error,
+status and diagnostics. Incomplete/undefined cells are masked from the color scale; no
+interpolation fills gaps. Select a cell for detail; arrow keys and Home/End move focus and
+Enter selects. The authored plot parameters stay unchanged. Publication includes the map,
+numerical table and grouped cell diagnostics. Display rounding does not alter saved values.
 
 On screens up to 767px, the Graph header collapses to a Navigation button. Expanding it
 exposes the existing module and application controls. Other workspaces retain their
