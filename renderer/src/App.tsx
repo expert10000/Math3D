@@ -167,6 +167,8 @@ import { GeometryConstructionLineageAtlas } from "./components/GeometryConstruct
 import { GeometryReportPanel, type GeometryReportSectionId } from "./components/GeometryReportPanel";
 import { DEFAULT_REPORT_OPTIONS, type ReportComputeOptions } from "./geometry/reportComputation";
 import { useReportQueue } from "./geometry/useReportQueue";
+import {reportFiguresForSnapshot,addReportFigure,type GeometryReportFigure,type ReportObjectView} from "./geometry/reportFigures";
+import {compactReportViewerImage,reportImageBounds,reportViewDirection,type ReportImageObject} from "./geometry/renderReportObjectView";
 import {DEFAULT_EVIDENCE_LAYER,EVIDENCE_QUALITY_COLORS,geometryEvidenceFingerprint,geometryEvidenceProbe,type GeometryEvidenceField,type EvidenceLayerSettings,type EvidenceQuantity} from "./geometry/evidenceLayers";
 import {renderGeometryEvidence,EVIDENCE_GRADIENT} from "./geometry/evidenceLayerRendering";
 import {useEvidenceWorker} from "./geometry/useEvidenceWorker";
@@ -13002,6 +13004,12 @@ const App: React.FC = () => {
   const [geometryReportWidth, setGeometryReportWidth] = useState(52);
   const [geometryReportCaptureToken, setGeometryReportCaptureToken] = useState(0);
   const [geometryReportViewerImage, setGeometryReportViewerImage] = useState<string | null>(null);
+  const [geometryReportFigures,setGeometryReportFigures]=useState<GeometryReportFigure[]>([]);
+  const [geometryReportFigurePreviews,setGeometryReportFigurePreviews]=useState<GeometryReportFigure[]>([]);
+  const [geometryReportCameraOverride,setGeometryReportCameraOverride]=useState<CameraSyncState|null>(null);
+  const [geometryReportCameraToken,setGeometryReportCameraToken]=useState(0);
+  const geometryReportCaptureModeRef=useRef<"print"|"figure">("print");
+  const geometryReportCaptureGenerationRef=useRef(0);
   const geometryReportCaptureHandledRef = useRef(false);
   const [geometrySavedReportSnapshots, setGeometrySavedReportSnapshots] = useState<GeometryReportEvidence[]>(() => {
     try {
@@ -73618,7 +73626,33 @@ case "mobius":
       for(const [key,value]of Object.entries(preview.changes))handleUpdateGeometryParam(object.id,key,value);
       setGeometryResolutionPreview(null);setGeometryReportNotice("Refinement applied. Recompute curvature to inspect the new tessellation.");
     }}>Apply finer tessellation</button><button type="button" onClick={()=>setGeometryResolutionPreview(null)}>Cancel preview</button></section>;
-  const geometryReportEvidence = () => createGeometryReportEvidence(geometryReportModel);
+  const resolveGeometryReportImageObject=useMemo(()=>{
+    const cache=new Map<string,ReportImageObject|null>();
+    return(id:string)=>{
+      if(!geometryReportOpen)return null;if(cache.has(id))return cache.get(id)!;
+      const source=resolveGeometrySceneMeshById(id),fallback=resolveGeometrySceneObjectById(id);let object:ReportImageObject|null=source?{mesh:source.mesh,color:source.object.material.color,hidden:!source.object.visible}:null;
+      if(!object&&fallback){
+        if("mesh"in fallback)object={mesh:transformSurfaceMeshByGeometryTransform(fallback.mesh,fallback.transform),color:fallback.material.color,hidden:!fallback.visible};
+        else{
+          const geometry=GEOMETRY_OBJECT_REGISTRY[fallback.type].build(fallback.params);
+          try{const mesh:SurfaceMeshData={label:fallback.name,source:{kind:"detachedMesh"},positions:Float32Array.from(geometry.getAttribute("position").array),indices:geometry.index?Uint32Array.from(geometry.index.array):null};
+            object={mesh:transformSurfaceMeshByGeometryTransform(mesh,fallback.transform),color:fallback.material.color,hidden:!fallback.visible};
+          }finally{geometry.dispose();}
+        }
+      }
+      cache.set(id,object);while(cache.size>16)cache.delete(cache.keys().next().value!);return object;
+    };
+  },[resolveGeometrySceneMeshById,resolveGeometrySceneObjectById,geometryReportOpen]);
+  useEffect(()=>{if(!geometryReportOpen){setGeometryReportFigurePreviews([]);setGeometryReportCameraOverride(null);}},[geometryReportOpen]);
+  const openGeometryReportObjectView=(id:string,view:ReportObjectView)=>{
+    const object=resolveGeometryReportImageObject(id);if(!object){setGeometryReportNotice("No display geometry available for this object view.");return;}
+    if(object.hidden){setGeometryReportNotice("This object is hidden in the main viewer. Make it visible in Scene to open its view.");return;}
+    const {center,radius}=reportImageBounds(object.mesh),position=reportViewDirection(view).multiplyScalar(radius*4).add(center);
+    setGeometryReportCameraOverride({position:{x:position.x,y:position.y,z:position.z},target:{x:center.x,y:center.y,z:center.z},up:view==="top"?{x:0,y:0,z:-1}:{x:0,y:1,z:0}});
+    setGeometryReportCameraToken(token=>token+1);setGeometryCameraFitCommand(previous=>({token:(previous?.token??0)+1,center:{x:center.x,y:center.y,z:center.z},radius,padding:1.5}));
+    setGeometrySelectedObjectId(id);setGeometryRightPanelTab("analysis");setGeometryReportNotice("");
+  };
+  const geometryReportEvidence = () => createGeometryReportEvidence(geometryReportModel,undefined,reportFiguresForSnapshot(geometryReportFigures,geometryReportFigurePreviews));
   const downloadGeometryReport = (format: "json" | "csv") => {
     const evidence = geometryReportEvidence();
     const content = format === "json" ? geometryReportEvidenceJson(evidence) : geometryReportEvidenceCsv(evidence);
@@ -79376,8 +79410,8 @@ case "mobius":
   const sageServiceStatusText = sageBridgeReady ? "available" : "pending";
   const geometryPersistentStudy=useMemo(()=>serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:geometrySavedReportSnapshots,
     options:geometryReportOptions,settings:geometryStudySettings,layer:geometryEvidenceSettings,field:geometryEvidenceField,
-    results:geometryAnalysisResultStore,revisions:geometryObjectRevisionById}),[geometrySavedReportSnapshots,geometryReportOptions,geometryStudySettings,
-    geometryEvidenceSettings,geometryEvidenceField,geometryAnalysisResultStore,geometryObjectRevisionById]);
+    results:geometryAnalysisResultStore,revisions:geometryObjectRevisionById,figures:geometryReportFigures}),[geometrySavedReportSnapshots,geometryReportOptions,geometryStudySettings,
+    geometryEvidenceSettings,geometryEvidenceField,geometryAnalysisResultStore,geometryObjectRevisionById,geometryReportFigures]);
   const geometryKernelSceneSnapshot = useMemo(() => {
     const structuralConstructions = geometryDerivedConstructions.map((entry) =>
       Object.fromEntries(Object.entries(entry).filter(([key]) =>
@@ -81085,6 +81119,8 @@ case "mobius":
       const study=restoreGeometryStudy(document.display.study);
       geometryReportQueue.cancel();geometryEvidenceWorker.cancel();
       setGeometrySavedReportSnapshots(study?.reports??[]);setGeometryReportOptions(study?.options??DEFAULT_REPORT_OPTIONS);
+      setGeometryReportFigures(study?.figures??[]);setGeometryReportFigurePreviews([]);
+      geometryReportCaptureGenerationRef.current++;geometryReportCaptureHandledRef.current=true;setGeometryReportCaptureToken(0);setGeometryReportCameraOverride(null);
       setGeometryStudySettings(study?.settings??DEFAULT_GEOMETRY_STUDY_SETTINGS);setGeometryEvidenceSettings(study?.layer??DEFAULT_EVIDENCE_LAYER);
       setGeometryEvidenceField(study?.field??null);setGeometryEvidenceProbeIndex(null);setGeometryAnalysisResultStore(study?.results??createGeometryAnalysisResultStore());
       if(study?.layer.enabled&&study.field&&(study.revisions[study.field.sourceId]??0)===study.field.sourceRevision){
@@ -109460,7 +109496,17 @@ case "mobius":
                     geometryReportCaptureHandledRef.current = true;
                     setGeometryReportViewerImage(image);
                     setGeometryReportCaptureToken(0);
-                    window.setTimeout(() => window.print(), 150);
+                    if(geometryReportCaptureModeRef.current==="print"){window.setTimeout(() => window.print(), 150);return;}
+                    if(!image){setGeometryReportNotice("Viewer image unavailable. The existing report figures were kept.");return;}
+                    const sources=Object.fromEntries(geometryReportModel.sources.map(source=>[source.id,source.revision]));
+                    const layer=geometryEvidenceRendering&&geometryEvidenceField?`${geometryEvidenceSettings.quantity} evidence · ${geometryEvidenceField.method} · ${geometryEvidenceScalarCoverage.hasValues?`range ${geometryEvidenceRendering.range.min.toPrecision(4)} to ${geometryEvidenceRendering.range.max.toPrecision(4)}`:"quality mask"}`:"display geometry";
+                    const generation=geometryReportCaptureGenerationRef.current;
+                    void compactReportViewerImage(image).then(capture=>{
+                      if(generation!==geometryReportCaptureGenerationRef.current)return;
+                      const figure:GeometryReportFigure={...capture,id:`viewer:${makeId()}`,sourceId:null,sourceLabel:"Geometry viewer",sourceRevision:null,fingerprint:null,view:"viewer",createdAt:new Date().toISOString(),sourceRevisions:sources,
+                        caption:`Current camera and visible display overlays · ${layer}. HTML controls and legends are not part of this raster.`};
+                      setGeometryReportFigures(previous=>{const next=addReportFigure(previous,figure);setGeometryReportNotice(next.error||"Viewer figure added to the report.");return next.figures;});
+                    }).catch(error=>setGeometryReportNotice(error instanceof Error?error.message:"Viewer figure capture failed."));
                   }}
                   lineRadiusScale={geometryMode === "demo" ? geometryDemoLineRadiusScale : 1}
                   segmentRadiusScale={geometryMode === "demo" ? geometryDemoSegmentRadiusScale : 1}
@@ -109477,12 +109523,12 @@ case "mobius":
                   showBoundingBox={!(geometryPrecisionPickActive && !geometryPickThroughHelpersEnabled)}
                   resetToken={geometryResetToken}
                   cameraOverride={
-                    geometryMode === "scratch" || geometryMode === "workbook" ? geometryProblemCameraOverride : null
+                    geometryMode === "scratch" || geometryMode === "workbook" ? geometryProblemCameraOverride : geometryReportCameraOverride
                   }
                   cameraOverrideToken={
                     geometryMode === "scratch" || geometryMode === "workbook"
                       ? geometryProblemCameraOverrideToken
-                      : 0
+                      : geometryReportCameraToken
                   }
                   cameraFitCommand={geometryCameraFitCommand}
                   cameraTourCommand={geometryCameraTourCommand}
@@ -109650,6 +109696,10 @@ case "mobius":
                 )}
                 {geometryMode === "procedural" && geometryReportOpen && (
                   <GeometryReportPanel model={geometryReportModel} notice={geometryReportNotice}
+                    resolveImageObject={resolveGeometryReportImageObject} figures={geometryReportFigures}
+                    onFiguresChange={setGeometryReportFigures} onFigurePreviewsChange={setGeometryReportFigurePreviews}
+                    onOpenObjectView={openGeometryReportObjectView}
+                    onCaptureViewerFigure={()=>{geometryReportCaptureModeRef.current="figure";geometryReportCaptureHandledRef.current=false;setGeometryReportCaptureToken(token=>token+1);}}
                     evidencePanel={geometryEvidencePanel} onActivateEvidence={activateGeometryEvidence}
                     onResolveFailure={resolveGeometryReportFailure} resolutionPreview={geometryResolutionPreviewPanel}
                     studySettings={geometryStudySettings} onStudySettingsChange={setGeometryStudySettings}
@@ -109674,6 +109724,7 @@ case "mobius":
                       setGeometryReportNotice("Saved snapshot exported.");
                     }}
                     onPrint={() => {
+                      geometryReportCaptureModeRef.current="print";
                       geometryReportCaptureHandledRef.current = false;
                       setGeometryReportViewerImage(null);
                       setGeometryReportCaptureToken(token => token + 1);

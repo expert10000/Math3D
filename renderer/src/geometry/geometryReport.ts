@@ -3,6 +3,7 @@ import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysisPipeline";
 import { geometryAtlasDownstream, type GeometryAtlasModel, type GeometryAtlasNode } from "./constructionLineageAtlas";
 import type {GeometryEvidenceField} from "./evidenceLayers";
+import {normalizeReportFigures,reportFigureFreshness,type GeometryReportFigure} from "./reportFigures";
 
 export type GeometryReportStatus = "current" | "stale" | "frozen" | "broken" | "running" | "unavailable";
 export type GeometryReportResult = Readonly<{
@@ -166,7 +167,8 @@ export function buildGeometryReport(input: {
   };
 }
 
-export function createGeometryReportEvidence(model: GeometryReportModel, createdAt = new Date().toISOString()) {
+export function createGeometryReportEvidence(model: GeometryReportModel, createdAt = new Date().toISOString(),figures:readonly GeometryReportFigure[]=[]) {
+  const validFigures=normalizeReportFigures(figures),imageEvidence:{figures?:GeometryReportFigure[]}=validFigures.length?{figures:validFigures}:{};
   return {
     schema: "math3d.geometry-report/v1" as const,
     createdAt,
@@ -187,6 +189,7 @@ export function createGeometryReportEvidence(model: GeometryReportModel, created
     lineageGroups: model.lineageGroups.map(group => ({ sourceId: group.sourceId,
       descendantIds: group.descendants.map(node => node.id) })),
     selectedEdge: model.edge ? { ...model.edge, method: "display mesh vertex distance", unit: "scene-unit" } : null,
+    ...imageEvidence,
   };
 }
 export type GeometryReportEvidence = ReturnType<typeof createGeometryReportEvidence>;
@@ -202,6 +205,8 @@ const csvCell = (value: unknown): string => {
 
 export function geometryReportEvidenceCsv(evidence: ReturnType<typeof createGeometryReportEvidence>): string {
   const rows: unknown[][] = [["type", "feature", "source", "revision", "status", "quantity", "value", "unit", "method", "reason"]];
+  for(const figure of normalizeReportFigures(evidence.figures))rows.push(["figure","",figure.sourceId??"scene",figure.sourceRevision,reportFigureFreshness(figure,evidence.sources??[]),
+    figure.sourceLabel,figure.view,"",figure.fingerprint??"viewer capture",figure.caption]);
   for (const source of evidence.sources ?? []) rows.push(["source", "", source.id, source.revision, source.status,
     source.label, source.currentResults, "current results", "scene", `${source.affectedResults} affected results`]);
   for (const feature of evidence.features) rows.push(["feature", feature.id, "", "", feature.availability,

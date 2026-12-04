@@ -2,6 +2,14 @@
 
 Open Geometry → Analysis → Geometry Report. Compute surface curvature on an object, then click K, H, k1 or k2 in the result. The linked viewer colours the actual display mesh. Evidence Layers controls remain available in Geometry Analysis when the report is closed.
 
+## Object views and report figures
+
+Analysis starts with images of the actual scene objects. Views opens a larger object preview with Isometric, Front (+Z), Right (+X), and Top (+Y) cameras, using the viewer's Y-up convention. Standard images are orthographic, isolated opaque display geometry with source colours and world transforms. Opening a view sets the live viewer's direction and frames the object; the live viewer retains its perspective projection. Hidden objects can be imaged without changing scene visibility.
+
+The gallery pages eight objects at a time and uses one reusable renderer. Current page previews are included automatically in Save, JSON and Print. Add view retains an image when navigating pages or changing orientation. Capture current viewer records the current rendered geometry and evidence overlays, with a caption describing the active layer; HTML legends and controls are not captured in that raster. Up to 24 figures and 2 MiB of image data fit in one report. Each isolated render is limited to 250,000 vertices / 300,000 triangles; larger objects can use viewer capture. Missing or unsupported geometry has a visible placeholder, with no preset-image substitution.
+
+Figures retain source revision, geometry fingerprint, camera, capture time and encoded pixels. Changed/missing sources are marked while the recorded image stays unchanged. Saved reports embed their figures in JSON; CSV includes image metadata. Added figures and camera choice also persist in Project study state. Historical saved figures can be expanded from Saved. Print uses a flowing report layout so figure cards continue across pages.
+
 ## Fields and probes
 
 Choose a quantity, automatic/symmetric/manual range, and optional principal directions. A legend shows the recorded source and revision. Active evidence uses the full display mesh because Fast preview suppresses ordinary scene overlays. Field computation is limited to 150,000 display vertices, and direction glyphs are budgeted to approximately 70 per direction.

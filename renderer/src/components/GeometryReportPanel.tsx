@@ -11,6 +11,9 @@ import type { ReportQueueItem } from "../geometry/useReportQueue";
 import type {GeometryStudySettings} from "../geometry/geometryStudy";
 import type {EvidenceQuantity} from "../geometry/evidenceLayers";
 import {evidenceQuantityForOutput} from "../geometry/evidenceLayerRendering";
+import {GeometryReportViews,GeometryReportFigureGallery} from "./GeometryReportViews";
+import {normalizeReportFigures,REPORT_OBJECT_VIEWS,type GeometryReportFigure,type ReportObjectView} from "../geometry/reportFigures";
+import type {ReportImageObject} from "../geometry/renderReportObjectView";
 
 type Props = {
   model: GeometryReportModel;
@@ -44,6 +47,12 @@ type Props = {
   onActivateEvidence?:(sourceId:string,quantity:EvidenceQuantity)=>void;
   onResolveFailure?:(sourceId:string,action:"quality"|"tessellation"|"chart"|"diagnostics")=>void;
   resolutionPreview?:React.ReactNode;
+  resolveImageObject?:(id:string)=>ReportImageObject|null;
+  figures?:readonly GeometryReportFigure[];
+  onFiguresChange?:(figures:GeometryReportFigure[])=>void;
+  onFigurePreviewsChange?:(figures:GeometryReportFigure[])=>void;
+  onOpenObjectView?:(id:string,view:ReportObjectView)=>void;
+  onCaptureViewerFigure?:()=>void;
 };
 export type GeometryReportSectionId = "measurements" | "curves" | "surfaces" | "topology" | "intrinsic" | "comparison";
 
@@ -106,8 +115,12 @@ function ResultCard({ result, onSelectResult,onActivateEvidence }: { result: Geo
 export function GeometryReportPanel({ model, viewerImage, savedReports, onClose, onSelectObject, onFocusObject, onSelectResult, onOpenAtlas,
   onOpenFeature, onComputeSection, onSave, onExport, onExportSaved, onPrint, notice,
   options=DEFAULT_REPORT_OPTIONS,onOptionsChange,queue=[],busy=false,onRunQueue,onCancelQueue,expanded=false,onExpandedChange,
-  width=52,onWidthChange,studySettings,onStudySettingsChange,evidencePanel,onActivateEvidence,onResolveFailure,resolutionPreview }: Props) {
-  const [tab, setTab] = useState<"analysis" | "lineage" | "registry" | "saved" | "compare">("analysis");
+  width=52,onWidthChange,studySettings,onStudySettingsChange,evidencePanel,onActivateEvidence,onResolveFailure,resolutionPreview,
+  resolveImageObject,figures=[],onFiguresChange,onFigurePreviewsChange,onOpenObjectView,onCaptureViewerFigure }: Props) {
+  const [tab, setTab] = useState<"analysis" | "views" | "lineage" | "registry" | "saved" | "compare">("analysis");
+  const [localView,setLocalView]=useState<ReportObjectView>("isometric");
+  const [expandedSavedFigures,setExpandedSavedFigures]=useState<ReadonlySet<number>>(new Set());
+  const objectView=REPORT_OBJECT_VIEWS.includes(studySettings?.objectView as ReportObjectView)?studySettings!.objectView!:localView;
   const [scope, setScope] = useState<"selected" | "scene">("scene");
   const [query, setQuery] = useState("");
   const [localChecked,setLocalChecked]=useState<string[]>([]),[localBatch,setLocalBatch]=useState<"measurements"|"topology"|"surfaces"|"all">("all");
@@ -176,8 +189,8 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         const next=event.key==="ArrowRight"?(index+1)%tabs.length:event.key==="ArrowLeft"?(index+tabs.length-1)%tabs.length:event.key==="Home"?0:event.key==="End"?tabs.length-1:null;
         if(next!==null){event.preventDefault();tabs[next]?.focus();tabs[next]?.click();}
       }}>
-        {(["analysis", "lineage", "compare", "registry", "saved"] as const).map(item => <button key={item} type="button" role="tab"
-          aria-selected={tab === item} onClick={() => setTab(item)}>{item === "analysis" ? "Analysis" : item === "lineage" ? "Lineage"
+        {(["analysis", "views", "lineage", "compare", "registry", "saved"] as const).map(item => <button key={item} type="button" role="tab"
+          aria-selected={tab === item} onClick={() => setTab(item)}>{item === "analysis" ? "Analysis" : item === "views"?"Views":item === "lineage" ? "Lineage"
             : item === "compare" ? "Compare" : item === "registry" ? `Registry (${model.features.length})` : `Saved (${savedReports.length})`}</button>)}
       </div>
       <div className="geometry-report-filters"><label>Scope <select value={scope} onChange={event => setScope(event.target.value as typeof scope)}>
@@ -195,6 +208,14 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         <div><span>Need attention</span><strong>{affected}</strong></div>
         <div><span>Registered features</span><strong>{model.features.length}</strong></div>
       </div>
+      {resolveImageObject&&<div className="geometry-report-tab-content" data-active={tab==="analysis"||tab==="views"}>
+        <GeometryReportViews sources={model.sources} selectedObjectId={model.selectedObjectId} resolveObject={resolveImageObject}
+          figures={figures} onFiguresChange={value=>onFiguresChange?.(value)} onPreviewsChange={value=>onFigurePreviewsChange?.(value)}
+          compact={tab!=="views"} active={tab==="analysis"||tab==="views"} onShowViews={()=>setTab("views")} view={objectView}
+          onViewChange={value=>{setLocalView(value);if(studySettings)onStudySettingsChange?.({...studySettings,objectView:value});}}
+          onOpenView={(id,view)=>{onFocusObject(id);setScope("selected");onOpenObjectView?.(id,view);}}
+          onCaptureViewer={()=>onCaptureViewerFigure?.()}/>
+      </div>}
       <div className="geometry-report-tab-content" data-active={tab === "analysis"}>
       {evidencePanel}
       <section className="geometry-report-sources" data-testid="geometry-report-sources">
@@ -308,6 +329,8 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
           <span><strong>{snapshot.scope.selectedObjectName ?? "Scene"} · r{snapshot.scope.selectedRevision ?? "—"}</strong>
             <small>{snapshot.createdAt} · {snapshot.results.length} result records · {snapshot.features.length} registry features</small></span>
           <button type="button" onClick={() => onExportSaved(index)}>JSON</button>
+          {!!normalizeReportFigures(snapshot.figures).length&&<details className="geometry-report-saved-figures" onToggle={event=>{const open=event.currentTarget.open;setExpandedSavedFigures(previous=>{const next=new Set(previous);if(open)next.add(index);else next.delete(index);return next;});}}><summary>Recorded figures ({normalizeReportFigures(snapshot.figures).length})</summary>
+            {expandedSavedFigures.has(index)&&<GeometryReportFigureGallery figures={normalizeReportFigures(snapshot.figures)} sources={model.sources} resolveObject={resolveImageObject}/>}</details>}
         </div>)}
         {!savedReports.length && <div className="geometry-report-empty">No saved report snapshots. Use Save to record the current report.</div>}
       </div>

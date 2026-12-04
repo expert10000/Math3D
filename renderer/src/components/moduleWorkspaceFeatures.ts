@@ -63,6 +63,7 @@ const geometryCoreFeatures: readonly ModuleWorkspaceFeature[] = [
   geometryFeature("history", "Operation and revision history", "Review scene edits, selected-object revisions and saved result history.", "Study", "Lineage and results"),
   geometryFeature("claims", "Claims and scripts", "Use recorded construction claims and scripts as evidence.", "Study", "Lineage and results"),
   geometryFeature("report-export", "Geometry report publication", "Save a versioned local report snapshot; export JSON or CSV, or print with a viewer capture.", "Export", "Output"),
+  geometryFeature("report-views", "Geometry report object views", "Inspect actual object images in four standard views, open their cameras in the viewer, and preserve recorded figures in reports and Projects.", "View", "Report workflows"),
   geometryFeature("report-queue", "Scene analysis queue", "Compute metrics, topology and curvature across selected scene objects with progress and cancellation.", "Analyze", "Report workflows"),
   geometryFeature("object-curvature", "Object-aware curvature", "Evaluate exact primitive charts with world transforms, or explicitly use discrete display Mesh curvature.", "Analyze", "Report workflows"),
   geometryFeature("evidence-layers", "Geometry Evidence Layers", "Inspect K, H, k1 and k2 heatmaps and principal directions on the current source object.", "Analyze", "Report workflows"),
@@ -276,7 +277,7 @@ export type GeometryWorkspaceDestination = Readonly<{
 
 /** Routes discovery entries to existing workspaces. Context-dependent tools still check the live selection. */
 export const geometryWorkspaceDestinationForFeature = (featureId: string): GeometryWorkspaceDestination => {
-  if (["geometry.report", "geometry.report-export", "geometry.report-queue", "geometry.object-curvature", "geometry.report-comparison", "geometry.evidence-layers", "geometry.evidence-quality", "geometry.construction-analysis", "geometry.evidence-resolution", "geometry.geometry-studies"].includes(featureId))
+  if (["geometry.report", "geometry.report-export", "geometry.report-views", "geometry.report-queue", "geometry.object-curvature", "geometry.report-comparison", "geometry.evidence-layers", "geometry.evidence-quality", "geometry.construction-analysis", "geometry.evidence-resolution", "geometry.geometry-studies"].includes(featureId))
     return { mode: "procedural", panel: "analysis", report: true };
   if (featureId === "geometry.scratch") return { mode: "scratch" };
   if (featureId === "geometry.workbook") return { mode: "workbook" };

@@ -5,7 +5,7 @@ import * as THREE from "three";
 // long after their JavaScript owners are collected. Keep the four Volume
 // contexts separate from the Surface/Mesh context so their drawing buffers
 // can remain stable across route changes.
-type ViewerRendererRole = "general" | "volume-spatial" | "volume-slice";
+type ViewerRendererRole = "general" | "volume-spatial" | "volume-slice" | "geometry-report";
 const MAX_IDLE_RENDERERS = 5;
 const idleRenderers: Array<{ renderer: THREE.WebGLRenderer; antialias: boolean; role: ViewerRendererRole }> = [];
 const rendererIdentity = new WeakMap<THREE.WebGLRenderer, { antialias: boolean; role: ViewerRendererRole }>();
