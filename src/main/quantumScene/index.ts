@@ -58,6 +58,7 @@ export interface SceneBands {
 export interface SceneTime {
   axis: string; unit: string; frameIds: string[];
   tracks: { id: string; object?: string; positions: string }[];
+  frameObjects?: { frameId: string; objects: string[] }[];
   playback: { startFrame: number; endFrame: number; loop: boolean };
 }
 export interface ScenePayload { scene: QuantumScene; artifacts: Record<string, Uint8Array> }
@@ -125,6 +126,18 @@ export function assertScene(value: unknown): asserts value is QuantumScene {
       if (track.object && (!object || object.positions !== track.positions) ||
           !positions || positions.components !== 3 || positions.count !== axis.count)
         throw new Error("Time track is not aligned with its frames");
+    }
+    if (time.frameObjects) {
+      const assigned = new Set<string>();
+      if (time.frameObjects.length !== time.frameIds.length) throw new Error("Frame objects are not aligned with the timeline");
+      time.frameObjects.forEach((frame, index) => {
+        if (frame.frameId !== time.frameIds[index] || !frame.objects.length) throw new Error("Invalid frame object identity");
+        for (const id of frame.objects) {
+          const object = scene.objects.find(item => item.id === id);
+          if (!object || !object.visible || assigned.has(id)) throw new Error("Frame object is missing, hidden or reused");
+          assigned.add(id);
+        }
+      });
     }
   }
   for (const d of scene.datasets) if (d.bytes !== d.count * d.components * 8) throw new Error("Dataset shape/size mismatch");

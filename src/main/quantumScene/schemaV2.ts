@@ -1,5 +1,5 @@
-// Pinned copy of Theory Lab quantum-scene/v2 (1D reciprocal and typed time extension).
-// Source JSON SHA-256: 57f26b089438e705d3850b201045fec112443a6b3ae8ba7122ecfd5b8dbba139.
+// Pinned copy of Theory Lab quantum-scene/v2 (including bounded frame objects).
+// Source JSON SHA-256: dd54908241a8e82b1c842ded4925cc59ba3e4cf5a71c4ad43d86d4a993b4507c.
 // Do not silently broaden this importer.
 const schema = {
   "$schema": "http://json-schema.org/draft-07/schema#",
@@ -52,6 +52,9 @@ const schema = {
         "tracks": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"type": "object", "additionalProperties": false,
           "required": ["id", "positions"], "properties": {"id": {"$ref": "#/definitions/id"},
           "object": {"$ref": "#/definitions/id"}, "positions": {"$ref": "#/definitions/id"}}}},
+        "frameObjects": {"type": "array", "minItems": 2, "maxItems": 64, "items": {"type": "object", "additionalProperties": false,
+          "required": ["frameId", "objects"], "properties": {"frameId": {"$ref": "#/definitions/id"},
+          "objects": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/definitions/id"}}}}},
         "playback": {"type": "object", "additionalProperties": false, "required": ["startFrame", "endFrame", "loop"],
           "properties": {"startFrame": {"type": "integer", "minimum": 0}, "endFrame": {"type": "integer", "minimum": 1}, "loop": {"type": "boolean"}}}
       }

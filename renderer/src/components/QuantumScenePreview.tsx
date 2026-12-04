@@ -26,6 +26,7 @@ import { quantumInspectorEvidenceCsv, quantumInspectorEvidenceJson, quantumInspe
   type QuantumInspectorSourceStatus } from "./quantumInspectorEvidence";
 import { resultPublicationJson } from "../results/resultPublication";
 import { QuantumViewerTrace } from "./quantumViewerTrace";
+import { frameObjectVisibility } from "./quantumFrameObjects";
 
 type Vector3 = { x: number; y: number; z: number };
 type SceneSource = {
@@ -42,7 +43,8 @@ type SceneSource = {
   bands?: { kind: "path" | "surface"; coordinates: string; energies: string[];
     objects: string[]; labels: string[]; energyUnit: string; bulkGap: number; grid?: [number, number] };
   time?: { axis: string; unit: string; frameIds: string[];
-    tracks: { id: string; object: string; positions: string }[];
+    tracks: { id: string; object?: string; positions: string }[];
+    frameObjects?: { frameId: string; objects: string[] }[];
     playback: { startFrame: number; endFrame: number; loop: boolean } };
   topology?: { quantities: { id: string; label: string; kind: string; object: string; dataset: string; convention: string }[];
     invariants: { id: string; label: string; value: number | null; status: string; method: string }[]; limitations: string[] };
@@ -561,15 +563,28 @@ export function QuantumScenePreview({ opened, onClose, onOpenRelated, onSaveSshS
       x: track.xyz[0], y: track.xyz[1], z: track.xyz[2], id: `time-frame:${track.id}`,
       label: `${track.id} at ${timeFrame.time} ${timeFrame.unit}`, color: 0xffc857, size: .18,
     }))] } : viewerScene, [viewerScene, timeFrame, scene.time]);
-  const visibleGeometry = useMemo(() => ({ ...timeDisplayScene,
-    points: timeDisplayScene.points?.filter(point => topologyOverlayObjectVisible(point.id, hiddenTopologyObjectIds)),
-    segments: timeDisplayScene.segments?.filter(segment => topologyOverlayObjectVisible(segment.a.id, hiddenTopologyObjectIds)),
-  }), [timeDisplayScene, hiddenTopologyObjectIds]);
+  const frameGeometry = useMemo(() => {
+    const mapping = scene.time?.frameObjects;
+    if (!mapping) return timeDisplayScene;
+    const visible = frameObjectVisibility(mapping, timeFrameIndex);
+    return { ...timeDisplayScene,
+      points: timeDisplayScene.points?.filter(point => visible(point.id)),
+      segments: timeDisplayScene.segments?.filter(segment => visible(segment.a.id)),
+      triangles: timeDisplayScene.triangles?.filter(triangle => visible(triangle.a.id)) };
+  }, [timeDisplayScene, scene.time, timeFrameIndex]);
+  const visibleGeometry = useMemo(() => ({ ...frameGeometry,
+    points: frameGeometry.points?.filter(point => topologyOverlayObjectVisible(point.id, hiddenTopologyObjectIds)),
+    segments: frameGeometry.segments?.filter(segment => topologyOverlayObjectVisible(segment.a.id, hiddenTopologyObjectIds)),
+  }), [frameGeometry, hiddenTopologyObjectIds]);
   const visibleMeshOverrides = useMemo(() => (supercell ? supercellMeshes :
     geometrySpace === "reciprocal" ? reciprocalMeshes : [...meshObjects, ...primitiveMeshes, ...vectorMeshes])
-    .filter(mesh => topologyOverlayObjectVisible("sourceObjectId" in mesh ? String(mesh.sourceObjectId) : mesh.id,
-      hiddenTopologyObjectIds)),
-  [supercell, supercellMeshes, geometrySpace, reciprocalMeshes, meshObjects, primitiveMeshes, vectorMeshes, hiddenTopologyObjectIds]);
+    .filter(mesh => {
+      const objectId = "sourceObjectId" in mesh ? String(mesh.sourceObjectId) : mesh.id;
+      return topologyOverlayObjectVisible(objectId, hiddenTopologyObjectIds) &&
+        frameObjectVisibility(scene.time?.frameObjects, timeFrameIndex)(objectId);
+    }),
+  [supercell, supercellMeshes, geometrySpace, reciprocalMeshes, meshObjects, primitiveMeshes,
+    vectorMeshes, hiddenTopologyObjectIds, scene.time, timeFrameIndex]);
   const visibleLabels = useMemo(() => {
     const annotations = geometrySpace === "reciprocal" ? [] : supercell ? [] : scene.annotations;
     const supplied = annotations.filter(annotation => annotation.text.length <= 64).map(annotation => ({
@@ -743,12 +758,14 @@ export function QuantumScenePreview({ opened, onClose, onOpenRelated, onSaveSshS
             {scene.time && <div data-testid="quantum-time-playback" style={{ padding: "10px 14px", borderBottom: "1px solid var(--border, #cbd5e1)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <button type="button" onClick={() => setTimePlaying(value => !value)}>{timePlaying ? "Pause" : "Play"}</button>
-                <input type="range" aria-label="Physical time frame" min={scene.time.playback.startFrame} max={scene.time.playback.endFrame}
+                <input type="range" aria-label={scene.time.frameObjects ? "Recorded scene sample" : "Physical time frame"} min={scene.time.playback.startFrame} max={scene.time.playback.endFrame}
                   value={timeFrameIndex} onChange={event => setTimeFrameIndex(Number(event.target.value))} style={{ flex: 1 }} />
                 <strong>{timeFrame ? `${timeFrame.time.toPrecision(6)} ${timeFrame.unit}` : scene.time.frameIds[timeFrameIndex]}</strong>
               </div>
-              {timeFrame && <small data-testid="quantum-time-tracks">{timeFrame.frameId} · {timeFrame.tracks.map(track =>
-                `${track.id}: (${track.xyz.map(value => value.toPrecision(4)).join(", ")})`).join(" · ")}</small>}
+              {timeFrame && <small data-testid="quantum-time-tracks" style={{ display: "block", marginTop: 6, lineHeight: 1.4 }}>{timeFrame.frameId} · {timeFrame.tracks.map(track =>
+                scene.time?.frameObjects ? `${track.id}: ${track.xyz[2].toPrecision(4)}` :
+                  `${track.id}: (${track.xyz.map(value => value.toPrecision(4)).join(", ")})`).join(" · ")}</small>}
+              {scene.time.frameObjects && <small data-testid="quantum-frame-object-count" style={{ display: "block", marginTop: 4, lineHeight: 1.4 }}>Recorded sample {timeFrameIndex + 1}/{scene.time.frameIds.length} · {scene.time.frameObjects[timeFrameIndex]?.objects.length ?? 0} changing curves · unassigned curves persist</small>}
               {timeFrames && timeFrames.length > 1 && timeFrames[0].tracks.some(track => track.id === "sigma-z") && <svg
                 role="img" aria-label="Pauli sigma z expectation versus physical time" viewBox="0 0 300 120"
                 onClick={event => { const bounds = event.currentTarget.getBoundingClientRect();
@@ -768,8 +785,9 @@ export function QuantumScenePreview({ opened, onClose, onOpenRelated, onSaveSshS
                 <text x="10" y="113" fontSize="10">{timeFrames[0].time.toPrecision(4)}</text>
                 <text x="260" y="113" fontSize="10">{timeFrames[timeFrames.length - 1].time.toPrecision(4)} {scene.time.unit}</text>
               </svg>}
-              {timeFrame && <small data-testid="quantum-time-termination">Recorded frame {timeFrame.index + 1}/{scene.time.frameIds.length}
-                {timeFrame.index >= scene.time.playback.endFrame && !scene.time.playback.loop ? " · supplied endpoint reached" : " · exact sample; no interpolation"}</small>}
+              {timeFrame && <small data-testid="quantum-time-termination" style={{ display: "block", marginTop: 4, lineHeight: 1.4 }}>
+                {scene.time.frameObjects ? "Exact saved sample; no interpolation" : `Recorded frame ${timeFrame.index + 1}/${scene.time.frameIds.length}`}
+                {timeFrame.index >= scene.time.playback.endFrame && !scene.time.playback.loop ? " · supplied endpoint reached" : ""}</small>}
               {timeError && <small role="alert">{timeError}</small>}
             </div>}
             {scene.reciprocal && <div data-testid="quantum-space-controls" style={{ padding: 8, display: "flex", gap: 8 }}>
@@ -855,7 +873,10 @@ export function QuantumScenePreview({ opened, onClose, onOpenRelated, onSaveSshS
             </div>
           </div>
           <aside style={{ padding: 16, overflow: "auto", borderLeft: "1px solid var(--border, #cbd5e1)", fontSize: 12, lineHeight: 1.5 }}>
-            <QuantumInspectorSummary data={{ view, mapped: opened.mappedObjectIds.length, deferred: opened.deferredObjectIds.length,
+            <QuantumInspectorSummary data={{ view, mapped: opened.mappedObjectIds.length,
+              activeMapped: scene.time?.frameObjects ? opened.mappedObjectIds.filter(id =>
+                frameObjectVisibility(scene.time?.frameObjects, timeFrameIndex)(id)).length : undefined,
+              deferred: opened.deferredObjectIds.length,
               stream: opened.stream ? `Verified level ${opened.stream.level + 1} of ${opened.stream.levels.length}` : undefined,
               datasets: scene.datasets, invariants: scene.topology?.invariants ?? [], limitations: scene.topology?.limitations ?? [],
               provenance: { schema: scene.schema, model: scene.provenance.model, runId: scene.provenance.runId,
@@ -869,7 +890,7 @@ export function QuantumScenePreview({ opened, onClose, onOpenRelated, onSaveSshS
             <h3>Detailed source inspection</h3>
             {scene.time?.tracks.some(track => track.id === "bloch") && <section data-testid="quantum-dynamics-inspector" style={{ border: "1px solid var(--border, #cbd5e1)", borderRadius: 8, padding: 10, marginBottom: 14 }}>
               <h3 style={{ marginTop: 0 }}>Recorded dynamics</h3>
-              {timeFrame ? <><p>Exact frame <code>{timeFrame.frameId}</code> · t={timeFrame.time.toPrecision(8)} {timeFrame.unit} · source run <code>{timeFrame.runId}</code>.</p>
+              {timeFrame ? <><p>Exact frame <code>{timeFrame.frameId}</code> · {scene.time?.frameObjects ? "sample" : "t"}={timeFrame.time.toPrecision(8)} {timeFrame.unit} · source run <code>{timeFrame.runId}</code>.</p>
                 {timeFrame.tracks.filter(track => track.id === "bloch").map(track => <p key={track.id}>Bloch vector: ({track.xyz.map(value => value.toPrecision(6)).join(", ")}) · source track <code>{track.id}</code>.</p>)}
                 {timeFrame.tracks.filter(track => track.id !== "bloch").map(track => <p key={track.id}>{track.id}: {track.xyz[1].toPrecision(8)} · recorded sample {track.xyz.map(value => value.toPrecision(6)).join(", ")}.</p>)}
                 <p>Density matrix: unavailable in this scene. Time-resolved spectrum: unavailable in this scene.</p>

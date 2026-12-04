@@ -16,7 +16,7 @@ export function nextQuantumInspectorTab(current: QuantumInspectorTab, key: strin
 }
 
 export type QuantumInspectorSummaryData = {
-  view: string; mapped: number; deferred: number; stream?: string;
+  view: string; mapped: number; activeMapped?: number; deferred: number; stream?: string;
   datasets: readonly { id: string; count: number; components: number; unit: string }[];
   invariants: readonly { id: string; label: string; value: number | null; status: string; method?: string }[];
   limitations: readonly string[];
@@ -58,7 +58,10 @@ export function QuantumInspectorSummary({ data, sourceStatus, onInspectSource, o
         {tab}</button>)}
     </div>
     <div role="tabpanel" id="quantum-inspector-panel" aria-labelledby={`quantum-inspector-tab-${active.toLowerCase()}`} tabIndex={0}>
-      {active === "View" && <><h3>Verified view</h3><p>{data.view}{current ? ` · ${data.mapped} rendered objects · ${data.deferred} deferred objects.` : " · object counts withheld pending source verification."}</p>
+      {active === "View" && <><h3>Verified view</h3><p>{data.view}{current ? data.activeMapped === undefined ?
+        ` · ${data.mapped} rendered objects · ${data.deferred} deferred objects.` :
+        ` · ${data.activeMapped} visible objects at this frame · ${data.mapped} mapped in the full scene · ${data.deferred} deferred objects.` :
+        " · object counts withheld pending source verification."}</p>
         {data.stream && <p role="status">{data.stream}</p>}<p>Geometry is a bounded preview; exact samples are read from the source bundle when inspected.</p></>}
       {active === "Data" && <><h3>Datasets{current ? ` (${evidence.datasets.length})` : ""}</h3>
         {!current ? <p role="status">Dataset values withheld: {evidence.reason}</p> : evidence.datasets.length ?
