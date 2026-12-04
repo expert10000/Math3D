@@ -698,6 +698,7 @@ test("Geometry box topology distinguishes raw indices from requested position in
     const raw = page.getByTestId("geometry-topology-raw-diagnostics");
     const lab = page.getByTestId("geometry-topology-lab");
     await expect(sceneTopology).toBeVisible();
+    await expect(page.getByTestId("geometry-professional-panel-analysis")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("geometry-topology-source-context")).toContainText("Box · source r");
     await expect(raw).not.toHaveAttribute("open", "");
     await expect(lab).not.toHaveAttribute("open", "");

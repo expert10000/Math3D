@@ -88,7 +88,7 @@ export const geometryProfessionalActiveIds = (
   if (mode === "demo") return { panel: null, action: "demo", tool: null };
   if (mode === "scratch" || mode === "workbook") return { panel: null, action: "new", tool: null };
 
-  const activePanel = GEOMETRY_PROFESSIONAL_PANELS.find(
+  const activePanel = panel === "euler" ? "analysis" : GEOMETRY_PROFESSIONAL_PANELS.find(
     (entry) => entry.destination.kind === "procedural-panel" && entry.destination.panel === panel
   )?.id ?? null;
   const activeAction: GeometryProfessionalActionId | null =
@@ -96,7 +96,7 @@ export const geometryProfessionalActiveIds = (
       ? "gallery"
       : panel === "analysis"
         ? "compare"
-        : panel === "script" || panel === "debug" || panel === "history" || panel === "euler"
+        : panel === "script" || panel === "debug" || panel === "history"
           ? "more"
           : null;
   const activeTool: GeometryProfessionalToolId | null =
@@ -104,7 +104,7 @@ export const geometryProfessionalActiveIds = (
       ? "construct"
       : panel === "transform"
         ? "modify"
-        : panel === "analysis"
+        : panel === "analysis" || panel === "euler"
           ? "analyze"
           : panel === "scene"
             ? "navigate"

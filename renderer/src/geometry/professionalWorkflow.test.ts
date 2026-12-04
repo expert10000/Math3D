@@ -56,6 +56,11 @@ describe("Geometry professional workflow", () => {
       action: "compare",
       tool: "analyze",
     });
+    expect(geometryProfessionalActiveIds("procedural", "euler")).toEqual({
+      panel: "analysis",
+      action: null,
+      tool: "analyze",
+    });
     expect(geometryProfessionalActiveIds("scratch", "create")).toEqual({
       panel: null,
       action: "new",
