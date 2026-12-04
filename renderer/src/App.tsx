@@ -12651,6 +12651,7 @@ const App: React.FC = () => {
   const [geometryEulerOrientableGenus, setGeometryEulerOrientableGenus] = useState(2);
   const [geometryEulerNonOrientableGenus, setGeometryEulerNonOrientableGenus] = useState(2);
   const [geometryEulerGlueAnimationEnabled, setGeometryEulerGlueAnimationEnabled] = useState(false);
+  const [geometryTopologyLabOpen, setGeometryTopologyLabOpen] = useState(false);
   const [geometryEulerGluePhaseManual, setGeometryEulerGluePhaseManual] = useState(0);
   const [geometryEulerSelectedRealizationId, setGeometryEulerSelectedRealizationId] = useState<string | null>(null);
   const [geometryDemoGuideStatus, setGeometryDemoGuideStatus] = useState<string | null>(null);
@@ -24227,9 +24228,9 @@ const App: React.FC = () => {
   }, [proceduralMeshSet.meshes]);
   const geometryEulerActiveMeshCounts = useMemo(() => {
     if (geometryEulerScope === "selected") {
-      return geometryEulerSelectedMeshCounts ?? geometryEulerSceneMeshCounts;
+      return geometryEulerSelectedMeshCounts;
     }
-    return geometryEulerSceneMeshCounts ?? geometryEulerSelectedMeshCounts;
+    return geometryEulerSceneMeshCounts;
   }, [geometryEulerSceneMeshCounts, geometryEulerScope, geometryEulerSelectedMeshCounts]);
   const geometryEulerActiveMeshLabel = useMemo(() => {
     if (geometryEulerScope === "selected" && geometryEulerSelectedMeshCounts && geometrySelectedSceneObject) {
@@ -24462,7 +24463,8 @@ const App: React.FC = () => {
     }
   }, [geometryEulerGluingResult, geometryEulerSelectedRealizationId]);
   useEffect(() => {
-    if (!geometryEulerGlueAnimationEnabled) return;
+    if (!geometryEulerGlueAnimationEnabled || !geometryTopologyLabOpen ||
+      (geometryProceduralPanelTab !== "analysis" && geometryProceduralPanelTab !== "euler")) return;
     let raf = 0;
     const startedAt = performance.now() - geometryEulerGluePhaseManual * 2400;
     const animate = (timestamp: number) => {
@@ -24475,7 +24477,7 @@ const App: React.FC = () => {
     return () => {
       cancelAnimationFrame(raf);
     };
-  }, [geometryEulerGlueAnimationEnabled]);
+  }, [geometryEulerGlueAnimationEnabled, geometryTopologyLabOpen, geometryProceduralPanelTab]);
   const geometryEulerActiveRealization = useMemo(
     () =>
       geometryEulerGluingResult.realizations.find((entry) => entry.id === geometryEulerSelectedRealizationId) ??
@@ -104548,6 +104550,7 @@ case "mobius":
                             Linked viewer · measurements · curvature · topology · lineage · complete feature registry
                           </span>
                         </button>
+                        {geometryProceduralPanelTab === "analysis" && <>
                         {geometryEvidencePanel}
                         <div
                           style={{
@@ -105720,6 +105723,49 @@ case "mobius":
                             </div>
                           )}
                         </div>
+                        </>}
+                        <section data-testid="geometry-scene-topology" style={{ display: "grid", gap: 10, border: "1px solid #a8cdd5", borderRadius: 10, padding: 12, background: "#f4fafb" }}>
+                          <div><h3 style={{ margin: 0, fontSize: 15, color: "#145366" }}>Scene topology</h3>
+                            <p style={{ margin: "5px 0", fontSize: 11, color: "#475467" }}>Inspect the selected source and its display mesh. Scene totals keep objects separate; they do not compute the topology of their union or intersections.</p></div>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <button
+                              type="button"
+                              onClick={() => setGeometryEulerScope("selected")}
+                              style={pill(geometryEulerScope === "selected")}
+                              aria-pressed={geometryEulerScope === "selected"}
+                            >
+                              Selected object
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setGeometryEulerScope("scene")}
+                              style={pill(geometryEulerScope === "scene")}
+                              aria-pressed={geometryEulerScope === "scene"}
+                            >
+                              Scene total
+                            </button>
+                          </div>
+                          {geometryEulerScope === "selected" ? <div data-testid="geometry-topology-source-context" style={{ display: "grid", gap: 6, fontSize: 11 }}>
+                            <label>Scene object <select aria-label="Topology scene object" value={geometrySelectedObjectId ?? ""} onChange={(event) => setGeometrySelectedObjectId(event.target.value || null)} style={{ maxWidth: "100%" }}>
+                              <option value="">Select an object</option>
+                              {geometryCompareObjectOptions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{entry.visible ? "" : " [hidden]"}</option>)}
+                            </select></label>
+                            {geometrySelectedSceneObject ? <>
+                              <strong>{geometrySelectedSceneObject.name} · source r{geometryObjectRevisionById[geometrySelectedSceneObject.id] ?? 0}</strong>
+                              {!geometrySelectedBoxDefinitionTopology && <span>Source-boundary classification is unavailable here. Inspect the display mesh or compute a qualified topology result in the report.</span>}
+                              {geometryEulerSelectedRawTopology && <span>Display index structure: {geometryEulerSelectedRawTopology.connectedComponentCount} patches · {geometryEulerSelectedRawTopology.boundaryEdgeCount} index boundary edges (including seams). See advanced diagnostics for the raw counts.</span>}
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                                <button type="button" data-testid="geometry-topology-compute-report" disabled={!geometrySelectedSceneMesh} onClick={() => { handleRunGeometryQuickTopologySummary(); openGeometryReport(); }}>Compute topology in report</button>
+                                <button type="button" onClick={() => handleGeometryPickModeChange("edge")}>Inspect object edges</button>
+                              </div>
+                            </> : <span>Select a scene object to inspect its topology. No other object is substituted.</span>}
+                          </div> : <div data-testid="geometry-topology-scene-context" style={{ display: "grid", gap: 6, fontSize: 11 }}>
+                            <strong>Visible scene objects ({geometryCompareObjectOptions.filter((entry) => entry.visible).length})</strong>
+                            <span>Hidden objects are excluded from display totals. Select a row to inspect that source.</span>
+                            {geometryCompareObjectOptions.filter((entry) => entry.visible).map((entry) => <button key={entry.id} type="button" onClick={() => { setGeometrySelectedObjectId(entry.id); setGeometryEulerScope("selected"); }} style={{ textAlign: "left", padding: 7 }}>
+                              {entry.name} · r{geometryObjectRevisionById[entry.id] ?? 0} · {entry.type === "mesh" ? "imported display mesh" : "procedural source"}
+                            </button>)}
+                          </div>}
                         {geometryEulerScope === "selected" && geometrySelectedBoxDefinitionTopology && geometrySelectedSceneObject && (
                           <div data-testid="geometry-topology-box-definition" style={{ border: "1px solid #93c5fd", borderRadius: 8, padding: "8px 10px", background: "#eff6ff", display: "grid", gap: 4, fontSize: 10 }}>
                             <strong>Box definition boundary · source {geometrySelectedSceneObject.id} r{geometryObjectRevisionById[geometrySelectedSceneObject.id] ?? 0}</strong>
@@ -105727,6 +105773,8 @@ case "mobius":
                             <span>Method: triangulated parametric box boundary ({geometrySelectedBoxDefinitionTopology.widthSegments} × {geometrySelectedBoxDefinitionTopology.heightSegments} × {geometrySelectedBoxDefinitionTopology.depthSegments} face grid). One connected closed abstract boundary; this does not certify the display mesh or a solid-volume result.</span>
                           </div>
                         )}
+                        <details data-testid="geometry-topology-raw-diagnostics" style={{ borderTop: "1px solid #c8dce2", paddingTop: 9 }}>
+                          <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 11 }}>Advanced: raw display-mesh indices</summary><div style={{ marginTop: 8 }}>
                         <div style={{ fontSize: 12, fontWeight: 700 }}>Raw indexed display-mesh topology</div>
                         <div
                           style={{
@@ -105738,24 +105786,6 @@ case "mobius":
                             gap: 8,
                           }}
                         >
-                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                            <button
-                              type="button"
-                              onClick={() => setGeometryEulerScope("selected")}
-                              style={pill(geometryEulerScope === "selected")}
-                              aria-pressed={geometryEulerScope === "selected"}
-                            >
-                              Selected mesh
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setGeometryEulerScope("scene")}
-                              style={pill(geometryEulerScope === "scene")}
-                              aria-pressed={geometryEulerScope === "scene"}
-                            >
-                              Scene total
-                            </button>
-                          </div>
                           {geometryEulerActiveMeshCounts ? (
                             <>
                               <div style={{ fontSize: 11, color: "#334155" }}>{geometryEulerActiveMeshLabel}</div>
@@ -105834,11 +105864,17 @@ case "mobius":
                             </>
                           ) : (
                             <div style={{ fontSize: 11, color: "#475467" }}>
-                              No visible mesh data. Add/show a procedural or dataset mesh object first.
+                              No mesh data in this scope. Select or show a scene object first.
                             </div>
                           )}
                         </div>
 
+                          </div></details>
+                        </section>
+                        <details data-testid="geometry-topology-lab" onToggle={(event) => { setGeometryTopologyLabOpen(event.currentTarget.open); if (!event.currentTarget.open) setGeometryEulerGlueAnimationEnabled(false); }} style={{ border: "1px solid #dbe2ea", borderRadius: 8, padding: 10, background: "#fbfdff" }}>
+                          <summary style={{ cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Topology lab · standalone demonstrations</summary>
+                          <p style={{ fontSize: 11, color: "#475467" }}>Polygon gluing and standard-surface examples use their own abstract models. They do not analyze, classify or change the current scene. Retained for exploration and future development.</p>
+                          {geometryTopologyLabOpen && <>
                         <div
                           style={{
                             border: "1px solid #dbe2ea",
@@ -106297,6 +106333,8 @@ case "mobius":
                             </table>
                           </div>
                         </div>
+                          </>}
+                        </details>
                       </div>
                     )}
                     {geometryProceduralPanelTab === "debug" && (

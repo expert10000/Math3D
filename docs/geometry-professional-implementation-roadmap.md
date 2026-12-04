@@ -816,3 +816,12 @@ npm run test:geometry:professional
 - `tests/e2e/geometry-picking.spec.ts`: picking, Construct, scene Gallery, and responsive Geometry coverage.
 - `tests/e2e/object-scene.spec.ts`: object Gallery, scene editing, persistence, and Scene Script coverage.
 - `tests/e2e/mesh-topology-persistence.spec.ts`: shared selection semantics and Mesh↔Geometry round trips.
+
+
+### Scene topology context and retained laboratory
+
+Geometry → Analyze → Topology opens the current source, revision and display-mesh context. Selected-object scope never falls back to another object or scene totals. Visible scene rows select their sources; scene totals remain separate objects, not a computed union. Source-definition boundary counts remain distinct from render indices and from explicit coincident-position interpretation. The existing report computation records a qualified result for the selected source.
+
+Raw index diagnostics remain under Advanced. Polygon identification, gluing animation, quotient realizations and standard-surface comparisons remain in the collapsed **Topology lab · standalone demonstrations**. These abstract models do not classify or change scene objects. The lab remains available for further development; closing it stops its animation.
+
+Future work: derive a cell/adjacency view from the selected construction or mesh, locate connected components and boundary loops in the viewer, and link a scene-derived complex to the dedicated Topology module with recorded source revisions. Arbitrary polygon presets must not be presented as evidence about the scene.

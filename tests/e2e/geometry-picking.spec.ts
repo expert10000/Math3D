@@ -676,7 +676,7 @@ test("Geometry analysis shortcuts focus their controls and Pick modes stay in sy
   }
 });
 
-test("Geometry box topology distinguishes raw indices from requested position interpretation", async () => {
+test("Geometry box topology distinguishes raw indices from requested position interpretation", async ({}, info) => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-geometry-topology-"));
   let app: ElectronApplication | null = null;
   try {
@@ -694,6 +694,19 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await expect(definition).toContainText("triangulated parametric box boundary");
     const initialRevision = Number((await definition.innerText()).match(/\br(\d+)/)?.[1]);
     expect(Number.isFinite(initialRevision)).toBe(true);
+    const sceneTopology = page.getByTestId("geometry-scene-topology");
+    const raw = page.getByTestId("geometry-topology-raw-diagnostics");
+    const lab = page.getByTestId("geometry-topology-lab");
+    await expect(sceneTopology).toBeVisible();
+    await expect(page.getByTestId("geometry-topology-source-context")).toContainText("Box · source r");
+    await expect(raw).not.toHaveAttribute("open", "");
+    await expect(lab).not.toHaveAttribute("open", "");
+    await expect(lab.getByRole("img", { name: "Fundamental polygon edge identifications" })).toHaveCount(0);
+    await expect(left.getByText("Geometry Analyze", { exact: true })).toHaveCount(0);
+    await page.setViewportSize({ width: 1680, height: 1100 });
+    await sceneTopology.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("geometry-topology-scene.png"), fullPage: true });
+    await raw.locator("summary").click();
     await expect(left).toContainText("Raw indexed display-mesh topology");
     await expect(left).toContainText("V = 24 , E = 30 , F = 12 , chi = V - E + F = 6");
     await expect(left).toContainText("Indexed components: 6 · boundary edges: 24");
@@ -718,6 +731,24 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await expect(page.getByTestId("geometry-topology-exact-position-stale")).toHaveCount(0);
     await expect(page.getByTestId("geometry-topology-exact-position-result")).toContainText("χ=2");
 
+    const sourceBeforeLab = await definition.innerText();
+    await lab.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(lab.getByRole("img", { name: "Fundamental polygon edge identifications" })).toBeVisible();
+    await expect(lab).toContainText("They do not analyze, classify or change the current scene");
+    await lab.getByRole("button", { name: "Projective (aa)", exact: true }).click();
+    await expect(definition).toHaveText(sourceBeforeLab);
+    await lab.getByRole("button", { name: "Animate gluing", exact: true }).click();
+    await expect(lab.getByRole("button", { name: "Pause gluing", exact: true })).toBeVisible();
+    await lab.locator("summary").click();
+    await lab.locator("summary").click();
+    await expect(lab.getByRole("button", { name: "Animate gluing", exact: true })).toBeVisible();
+    await lab.locator("summary").click();
+    await page.getByTestId("geometry-topology-compute-report").click();
+    const report = page.getByTestId("geometry-report");
+    await expect(report.getByTestId("geometry-report-section-topology")).toContainText("Geometric Euler characteristic");
+    await report.getByRole("button", { name: "Close Geometry Report" }).click();
+
     await page.getByTestId("geometry-professional-action-gallery").click();
     await page.getByTestId("geometry-gallery-quick-add-box").click();
     await page.getByTestId("geometry-workflow-step-analyze").click();
@@ -728,6 +759,14 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await expect(left).toContainText(`V = ${24 * sceneObjectCount} , E = ${30 * sceneObjectCount} , F = ${12 * sceneObjectCount} , chi = V - E + F = ${6 * sceneObjectCount}`);
     await expect(left).toContainText("counts are summed per mesh, with no cross-object identification");
     await expect(page.getByTestId("geometry-topology-box-definition")).toHaveCount(0);
+    const sceneContext = page.getByTestId("geometry-topology-scene-context");
+    await expect(sceneContext).toContainText(`Visible scene objects (${sceneObjectCount})`);
+    await expect(sceneContext.getByRole("button")).toHaveCount(sceneObjectCount);
+    await sceneContext.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("geometry-topology-scene-total.png"), fullPage: true });
+    await sceneContext.getByRole("button").first().click();
+    await expect(page.getByTestId("geometry-topology-source-context")).toBeVisible();
+    await expect(left.getByRole("button", { name: "Selected object", exact: true })).toHaveAttribute("aria-pressed", "true");
   } finally {
     if (app) await app.close().catch(() => undefined);
     await removeProfileDir(profileDir);
