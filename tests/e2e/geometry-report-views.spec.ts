@@ -38,6 +38,8 @@ test("Geometry Report images follow actual objects, persist in Projects and prin
     await page.emulateMedia({media:"print"});await expect(views.getByTestId("geometry-report-figures")).toBeVisible();await page.screenshot({path:info.outputPath("geometry-report-figures-print.png"),fullPage:true});
     const pdf=await app!.evaluate(async({BrowserWindow})=>Array.from(await BrowserWindow.getAllWindows()[0].webContents.printToPDF({pageSize:"A4",printBackground:true})));
     writeFileSync(info.outputPath("geometry-report-object-views.pdf"),Uint8Array.from(pdf));await page.emulateMedia({media:"screen"});
+    const pageCount=(Buffer.from(pdf).toString("latin1").match(/\/Type\s*\/Page\b/g)??[]).length;
+    expect(pageCount).toBeGreaterThan(1);expect(pageCount).toBeLessThan(30);
     await report.getByRole("button",{name:"Close Geometry Report"}).click();
     if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
     await page.getByTestId("projects-toggle").click();let projects=page.getByTestId("project-explorer-panel");await projects.getByTestId("project-new-geometry-mesh").click({timeout:90000});await projects.getByTestId("project-title").fill("Object view study");

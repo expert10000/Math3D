@@ -15,10 +15,9 @@
 @media print{
   body:has(.geometry-report) #root,body:has(.geometry-report) #root *:has(.geometry-report){display:block!important;position:static!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important;margin:0!important;padding:0!important;transform:none!important}
   body:has(.geometry-report) #root *:not(:has(.geometry-report)):not(.geometry-report):not(.geometry-report *){display:none!important}
-  body .geometry-report{position:static!important;inset:auto!important;width:100%!important;height:auto!important;overflow:visible!important;page:geometry-report-pages}
+  body .geometry-report{position:static!important;inset:auto!important;width:100%!important;height:auto!important;overflow:visible!important}
   body .geometry-report .geometry-report-saved-tab{display:none!important}
   body .geometry-report-result-body>.geometry-report-basis{display:block!important}
   .geometry-report-analysis-heading,.geometry-report-section-head,.geometry-report-feature-group>h4{break-after:avoid}
   .geometry-report-feature{break-inside:avoid}
 }
-@page geometry-report-pages{margin:12mm 12mm 16mm;@bottom-right{content:"Geometry Report - " counter(page) " / " counter(pages);font:9px Arial,sans-serif;color:#607987}}
