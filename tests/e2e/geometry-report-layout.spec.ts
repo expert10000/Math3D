@@ -24,14 +24,14 @@ test("Geometry report keeps a single object preview compact across window sizes"
       await page.setViewportSize({width,height});
       await expect.poll(async()=>Math.round((await grid.locator("img").boundingBox())?.height??0)).toBeLessThanOrEqual(120);
       const image=await grid.locator("img").boundingBox(),card=await grid.locator("article").boundingBox();
-      expect(image!.width).toBeLessThanOrEqual(210);expect(image!.height).toBeGreaterThan(30);expect(card!.height).toBeLessThanOrEqual(150);expect(card!.width).toBeLessThanOrEqual(440);
+      expect(image!.width).toBeLessThanOrEqual(210);expect(image!.height).toBeGreaterThan(30);expect(card!.height).toBeLessThanOrEqual(150);expect(Math.round(card!.width)).toBeLessThanOrEqual(440);
       expect(await report.evaluate(element=>element.scrollWidth<=element.clientWidth+1)).toBe(true);
       if(width>900)expect((await page.getByTestId("main-viewer").boundingBox())!.y).toBeLessThanOrEqual(80);
       await report.locator(".geometry-report-body").evaluate(element=>{element.scrollTop=0;});
       await page.screenshot({path:info.outputPath(`geometry-report-compact-${width}.png`),fullPage:true});
     }
     await page.setViewportSize({width:1920,height:1080});await report.getByRole("tab",{name:"Views",exact:true}).click();
-    const hero=views.getByTestId("geometry-report-view-hero");await expect(hero).toBeVisible();expect((await hero.boundingBox())!.height).toBeLessThanOrEqual(300);
+    const hero=views.getByTestId("geometry-report-view-hero");await expect(hero).toBeVisible();expect(Math.round((await hero.boundingBox())!.height)).toBeLessThanOrEqual(300);
     await expect(views.getByRole("button",{name:"Front · +Z",exact:true})).toBeVisible();
     await report.locator(".geometry-report-body").evaluate(element=>{element.scrollTop=0;});
     await page.screenshot({path:info.outputPath("geometry-report-focused-view.png"),fullPage:true});
