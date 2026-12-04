@@ -69,8 +69,8 @@ export function GeometryReportViews({sources,selectedObjectId,resolveObject,figu
   return <section className={`geometry-report-object-views${compact?" geometry-report-object-views--compact":""}`} data-testid="geometry-report-object-views" aria-label="Object views and report figures">
     <div className="geometry-report-views-heading"><div><span>VISUAL RECORD</span><h3>Object views</h3></div>
       {compact&&<button type="button" onClick={onShowViews}>Open Views</button>}</div>
-    <p>Actual display geometry · world axes · isolated shaded objects. Ready page images are included in Save, JSON and Print within the figure budget. Add views to keep them when changing pages.</p>
-    <div className="geometry-report-view-controls" aria-label="Object camera views">{REPORT_OBJECT_VIEWS.map(option=><button type="button" key={option} aria-pressed={option===view} onClick={()=>onViewChange(option)}>{REPORT_VIEW_LABELS[option]}</button>)}
+    <p>{compact?"Scene previews · select an image to focus the viewer. Open Views for larger images, camera choices and saved figures.":"Actual display geometry · world axes · isolated shaded objects. Ready page images are included in Save, JSON and Print within the figure budget. Add views to keep them when changing pages."}</p>
+    <div className="geometry-report-view-controls" aria-label="Object camera views">{!compact&&REPORT_OBJECT_VIEWS.map(option=><button type="button" key={option} aria-pressed={option===view} onClick={()=>onViewChange(option)}>{REPORT_VIEW_LABELS[option]}</button>)}
       <button type="button" onClick={onCaptureViewer}>Capture current viewer</button><button type="button" onClick={()=>{for(const task of tasks)cache.current.delete(task.key);setRetry(value=>value+1);}}>Refresh images</button></div>
     <small className="geometry-report-view-progress" aria-live="polite">{previews.length}/{tasks.length} views ready · {combined.length}/{REPORT_FIGURE_LIMIT} report figures</small>
     {notice&&<p aria-live="polite">{notice}</p>}

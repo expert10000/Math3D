@@ -73514,6 +73514,13 @@ case "mobius":
     } : null,
   }), [geometryAnalysisResultStore, geometryAtlasModel, geometryObjectRevisionById,
     geometrySelectedObjectId, geometrySelectedSceneObject?.name, geometryMeasuredEdgeCandidate]);
+  useEffect(() => {
+    if (!geometryReportOpen) return;
+    let fitFrame = 0;
+    const layoutFrame = requestAnimationFrame(() => { fitFrame = requestAnimationFrame(() => handleGeometryFit("scene")); });
+    return () => { cancelAnimationFrame(layoutFrame); cancelAnimationFrame(fitFrame); };
+    // Fit once after the split pane has resized; later edits and camera gestures keep their framing.
+  }, [geometryReportOpen]);
   const openGeometryReport = () => {
     setGeometryMode("procedural");
     setGeometryProceduralPanelTab("analysis");

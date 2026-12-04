@@ -18,6 +18,8 @@ test("Geometry Report images follow actual objects, persist in Projects and prin
     await expect.poll(()=>grid.locator("img").evaluateAll(nodes=>nodes.every(node=>(node as HTMLImageElement).complete&&(node as HTMLImageElement).naturalWidth===640))).toBe(true);
     const images=await grid.locator("img").evaluateAll(nodes=>nodes.map(node=>({src:(node as HTMLImageElement).src,width:(node as HTMLImageElement).naturalWidth})));
     expect(images.every(image=>image.src.startsWith("data:image/jpeg;base64,")&&image.width===640)).toBe(true);expect(new Set(images.map(image=>image.src)).size).toBeGreaterThanOrEqual(4);
+    const thumbnailSizes=await grid.locator("img").evaluateAll(nodes=>nodes.map(node=>({width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height})));
+    expect(thumbnailSizes.every(size=>size.width<=210&&size.height<=120)).toBe(true);
     await page.screenshot({path:info.outputPath("geometry-report-object-gallery.png"),fullPage:true});
     await report.getByRole("tab",{name:"Views",exact:true}).click();await views.getByRole("button",{name:"Top · +Y",exact:true}).click();
     await expect(views.getByTestId("geometry-report-view-hero")).toHaveAttribute("alt",/Top/);

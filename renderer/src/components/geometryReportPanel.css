@@ -189,3 +189,6 @@ body:has([data-report-open="true"][data-report-expanded="true"]) [data-testid="a
   .geometry-report-result, .geometry-report-lineage-group { break-inside: avoid; }
   .geometry-report-lineage-group:not([open]) > .geometry-report-lineage-group-body { display: block !important; }
   .geometry-report-lineage-focus { display: none !important; } }
+
+/* Recover vertical space when the application's toolbars are folded. */
+body:has([data-testid="workspace-header"][data-collapsed="true"]) [data-testid="main-viewer"][data-report-open="true"]:not([data-report-expanded="true"]){top:72px}
