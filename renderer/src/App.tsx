@@ -45397,6 +45397,11 @@ const App: React.FC = () => {
     if (IS_REPLAY_MODE) return;
     window.localStorage.setItem("math3d.ui.geometryModeWorkflowOpen.v1", geometryModeWorkflowOpen ? "1" : "0");
   }, [geometryModeWorkflowOpen]);
+  const toggleGeometryModeWorkflow = () => {
+    const next = !geometryModeWorkflowOpen;
+    setGeometryModeWorkflowOpen(next);
+    requestAnimationFrame(() => document.getElementById(next ? "geometry-mode-workflow-collapse" : "geometry-mode-workflow-expand")?.focus());
+  };
   const [surfacesPanelState, setSurfacesPanelState] = useState<"browse" | "work">("browse");
   const [surfacesWorkGalleryOpen, setSurfacesWorkGalleryOpen] = useState(false);
   const surfaceLeftPanelRef = useRef<HTMLDivElement | null>(null);
@@ -84794,6 +84799,14 @@ case "mobius":
             </div>
           ) : mode === "geometry" ? (
             <>
+              {!geometryModeWorkflowOpen && !isPhoneViewerPriorityLayout && <button type="button" id="geometry-mode-workflow-expand"
+                className="geometry-mode-workflow-summary" data-testid="geometry-mode-workflow-expand"
+                aria-expanded={false} aria-controls="geometry-mode-workflow" onClick={toggleGeometryModeWorkflow}>
+                <WorkspaceSubmenuChevron expanded={false}/><strong>Mode &amp; Workflow</strong>
+                <span className="geometry-mode-workflow-current">{({procedural:"Procedural",demo:"Demo preview",scratch:"Scratch editor",workbook:"Workbook scene"})[geometryMode]}</span>
+                <span className="geometry-mode-workflow-current">{GEOMETRY_WORKFLOW_STEPS.findIndex(step => step.id === geometryWorkflowActiveStepId) + 1} {GEOMETRY_WORKFLOW_STEPS.find(step => step.id === geometryWorkflowActiveStepId)?.label}</span>
+                <span className="geometry-mode-workflow-hint">Expand</span>
+              </button>}
               <div id="geometry-mode-workflow" className="geometry-mode-workflow" data-testid="geometry-mode-workflow" hidden={!geometryModeWorkflowOpen}>
               <div
                 data-testid="geometry-mode-strip"
@@ -84810,7 +84823,11 @@ case "mobius":
                   background: "linear-gradient(180deg, #fffbeb 0%, #fffbf0 100%)",
                 }}
               >
-                <span style={{ fontSize: 11, fontWeight: 700, color: "#92400e", marginRight: 2 }}>Mode</span>
+                <button type="button" id="geometry-mode-workflow-collapse" data-testid="geometry-mode-workflow-collapse"
+                  className="geometry-mode-workflow-collapse" aria-label="Collapse Mode and Workflow"
+                  title="Collapse Mode and Workflow" aria-expanded={true} aria-controls="geometry-mode-workflow" onClick={toggleGeometryModeWorkflow}>
+                  <WorkspaceSubmenuChevron expanded={true}/><span>Mode &amp; Workflow</span>
+                </button>
                 {([
                   { id: "procedural" as const, label: "Procedural", onClick: () => setGeometryMode("procedural") },
                   { id: "demo" as const, label: "Demo preview", onClick: () => setGeometryMode("demo") },
@@ -84865,7 +84882,7 @@ case "mobius":
                     boxShadow: geometryViewerControlsOpen ? "0 4px 10px rgba(13, 148, 136, 0.2)" : "none",
                   }}
                 >
-                  {geometryViewerControlsOpen ? "Hide controls" : "Show controls"}
+                  {geometryViewerControlsOpen ? "Hide viewer controls" : "Show viewer controls"}
                 </button>
               </div>
               {showGeometryWorkflowStrip && !isPhoneViewerPriorityLayout && (

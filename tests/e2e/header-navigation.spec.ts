@@ -136,7 +136,15 @@ test("Geometry toggles Mode and Workflow together while retaining analysis and s
     const expandedHeight = (await header.boundingBox())!.height;
     await header.screenshot({ path: testInfo.outputPath("geometry-header-expanded.png") });
 
-    await geometry.click();
+    const collapse = page.getByTestId("geometry-mode-workflow-collapse");
+    await collapse.focus();
+    await page.keyboard.press("Enter");
+    const expand = page.getByTestId("geometry-mode-workflow-expand");
+    await expect(expand).toBeVisible();
+    await expect(expand).toBeFocused();
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expect(expand).toContainText("Procedural");
+    await expect(expand).toContainText("4 Analyze");
     await expect(geometry).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByTestId("geometry-mode-strip")).toBeHidden();
     await expect(page.getByTestId("geometry-workflow-strip")).toBeHidden();
@@ -144,6 +152,12 @@ test("Geometry toggles Mode and Workflow together while retaining analysis and s
     await expect(tools).toHaveText(toolsBefore!);
     expect((await header.boundingBox())!.height).toBeLessThan(expandedHeight);
     await header.screenshot({ path: testInfo.outputPath("geometry-header-collapsed.png") });
+    await page.keyboard.press("Space");
+    await expect(group).toBeVisible();
+    await expect(collapse).toBeFocused();
+    await expect(geometry).toHaveAttribute("aria-expanded", "true");
+    await collapse.click();
+    await expect(group).toBeHidden();
 
     const toolbar = page.getByTestId("workspace-header-toggle");
     await toolbar.focus();
@@ -157,6 +171,8 @@ test("Geometry toggles Mode and Workflow together while retaining analysis and s
     await page.reload();
     await expect(geometry).toHaveAttribute("aria-expanded", "false");
     await expect(group).toBeHidden();
+    await expect(expand).toBeVisible();
+    await expect(expand).toContainText("4 Analyze");
 
     await geometry.focus();
     await page.keyboard.press("Space");
