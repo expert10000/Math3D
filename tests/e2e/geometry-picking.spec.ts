@@ -739,7 +739,7 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await expect(lab.getByRole("img", { name: "Fundamental polygon edge identifications" })).toBeVisible();
     await expect(lab).toContainText("They do not analyze, classify or change the current scene");
     await lab.getByRole("button", { name: "Projective (aa)", exact: true }).click();
-    await expect(definition).toHaveText(sourceBeforeLab);
+    expect(await definition.innerText()).toBe(sourceBeforeLab);
     await lab.getByRole("button", { name: "Animate gluing", exact: true }).click();
     await expect(lab.getByRole("button", { name: "Pause gluing", exact: true })).toBeVisible();
     await lab.locator("summary").click();
