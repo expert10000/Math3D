@@ -166,7 +166,7 @@ import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNav
 import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
 import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportNavigationRequest } from "./components/GeometryReportPanel";
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
-import {geometryJourneyEntryTask,geometryJourneyPath,normalizeGeometryJourney,type GeometryJourneyState,type GeometryJourneyContext} from "./geometry/geometryJourney";
+import {geometryJourneyEntryTask,geometryJourneyPath,normalizeGeometryJourney,recordGeometryJourneyCreated,recordGeometryJourneyTransform,enterGeometryJourneyTask,startGeometryJourney,normalizeJourneyTemplate,applyJourneyTransform,geometryJourneyReplaySection,type GeometryJourneyTemplate,type GeometryJourneyState,type GeometryJourneyContext} from "./geometry/geometryJourney";
 import type {JourneyTreeTask} from "./journeys/journeyTreeDefinition";
 import {geometryReportObjectSurface} from "./geometry/reportSurfaceSource";
 import { DEFAULT_REPORT_OPTIONS, type ReportComputeOptions } from "./geometry/reportComputation";
@@ -13008,6 +13008,13 @@ const App: React.FC = () => {
   });
   const [geometryJourneyStage,setGeometryJourneyStage]=useState(()=>geometryJourneyPath(geometryJourneyState.taskId)[0]?.id??"create");
   const [geometryReportNavigation,setGeometryReportNavigation]=useState<GeometryReportNavigationRequest>();
+  const geometryJourneyStateRef=useRef(geometryJourneyState);geometryJourneyStateRef.current=geometryJourneyState;
+  const geometryJourneyCreatedRef=useRef<(object:GeometryObject)=>void>(()=>{});
+  const geometryJourneyObjectIdsRef=useRef<Set<string>|null>(null);
+  const geometryJourneyRestoringRef=useRef(false);
+  const [geometryJourneyBrowseRequest,setGeometryJourneyBrowseRequest]=useState(0);
+  const [geometryJourneyTemplatesRequest,setGeometryJourneyTemplatesRequest]=useState(0);
+
   useEffect(()=>{if(!IS_REPLAY_MODE)try{localStorage.setItem("math3d.geometryJourney.v1",JSON.stringify(geometryJourneyState));}catch{/* Project persistence remains available. */}},[geometryJourneyState]);
   const [geometryEvidenceSettings,setGeometryEvidenceSettings]=useState<EvidenceLayerSettings>(DEFAULT_EVIDENCE_LAYER);
   const [geometryEvidenceField,setGeometryEvidenceField]=useState<GeometryEvidenceField|null>(null);
@@ -15826,6 +15833,7 @@ const App: React.FC = () => {
       next.material = { ...material, opacity: Math.min(Number(material.opacity ?? 1), 0.55) };
     }
     setGeometryObjects((prev) => [next, ...prev]);
+    geometryJourneyCreatedRef.current(next);
     if (geometryAddSelectNewObject) {
       setGeometrySelectedObjectId(id);
     }
@@ -79466,7 +79474,12 @@ case "mobius":
     setGeometryReportNavigation(previous=>({serial:(previous?.serial??0)+1,tab,section:tab==="analysis"&&target!=="analysis"?target:undefined,scope:scene?"scene":"selected"}));
   };
   const navigateGeometryJourneyFeature=(id:string)=>{
-    if(id==="geometry.journey"){returnToGeometryJourney();return;}
+    if(id==="geometry.journey"||id==="geometry.journey-recommendations"){returnToGeometryJourney();return;}
+    if(id==="geometry.journey-templates"){returnToGeometryJourney();setGeometryJourneyTemplatesRequest(serial=>serial+1);return;}
+    if(id==="geometry.journey-studies"){
+      const next=startGeometryJourney(geometryJourneyState,geometryJourneyState.recipeId,geometryJourneyContext);
+      setGeometryJourneyState(next);setGeometryJourneyBrowseRequest(serial=>serial+1);navigateGeometryJourney(geometryJourneyEntryTask(next.taskId)!,next.run?.sourceId??null);return;
+    }
     const destination=geometryWorkspaceDestinationForFeature(id);
     setMode("geometry");setGeometryMode(destination.mode);setGeometryReportOpen(false);setGeometryAtlasOpen(false);
     if(destination.workspaceTab)setGeometryWorkspaceTab(destination.workspaceTab);
@@ -79484,8 +79497,13 @@ case "mobius":
     if(destination.showDependencies)setShowGeometryDependencyOverlay(true);
     if(id.startsWith("geometry.modify."))focusGeometryJourneyTool(`[data-testid="geometry-modify-command-${id.slice("geometry.modify.".length)}"]`);
   };
-  const navigateGeometryJourney=(task:JourneyTreeTask)=>{
+  const navigateGeometryJourney=(task:JourneyTreeTask,sourceOverride?:string|null)=>{
+    const studySource=sourceOverride!==undefined?sourceOverride:geometryJourneyStateRef.current.mode==="guided"?geometryJourneyStateRef.current.run?.sourceId:null;
+    if(studySource&&resolveGeometrySceneObjectById(studySource))setGeometrySelectedObjectId(studySource);
     setGeometryJourneyStage(geometryJourneyPath(task.id)[0]?.id??"create");
+    if(task.route!=="geometry.place"){
+      setGeometryCreatePlacementModeActive(false);setGeometryPendingPlacementObjectId(null);setGeometrySnapPreview(null);
+    }
     setMode("geometry");setGeometryReportOpen(false);setGeometryAtlasOpen(false);
     if(task.route==="geometry.feature"){navigateGeometryJourneyFeature(task.target);return;}
     if(task.route==="geometry.report"){
@@ -79496,7 +79514,7 @@ case "mobius":
     }
     if(task.route==="geometry.project"){setProjectsOpen(true);return;}
     if(task.route==="geometry.mesh"){
-      const relation=Object.values(getGlobalGeometryMeshRelationStore().relations).find(item=>item.sourceGeometryId===geometrySelectedObjectId&&!item.ephemeral&&geometryDatasetMeshObjects.some(dataset=>dataset.id===item.meshId));
+      const relation=Object.values(getGlobalGeometryMeshRelationStore().relations).find(item=>item.sourceGeometryId===(studySource??geometrySelectedObjectId)&&!item.ephemeral&&geometryDatasetMeshObjects.some(dataset=>dataset.id===item.meshId));
       const retained=relation&&geometryDatasetMeshObjects.find(dataset=>dataset.id===relation.meshId);
       if(task.target==="inspect"&&retained){setMeshDataset(retained.mesh);setMode("surfaces");setDatasetKind("mesh");setSurfaceViewerKind("mesh");setSurfacesPanelState("work");setSurfacesLeftTab("analysis");setMeshWorkspaceLeftTab("analyze");}
       else {setGeometryMode("procedural");setGeometryProceduralPanelTab("object");setGeometryRightPanelTab("provenance");}
@@ -79511,6 +79529,12 @@ case "mobius":
       focusGeometryJourneyTool(task.target==="align"?'[data-testid="geometry-modify-command-align"]':'[data-testid="geometry-selection-driven-modify"]');return;
     }
     if(task.route==="geometry.place"){
+      if(studySource&&resolveGeometrySceneObjectById(studySource)){
+        setGeometryProceduralPanelTab("scene");setGeometryCreatePlacementTarget(task.target==="on-grid"?"on-grid":"click-viewer");
+        setGeometryCreatePlacementSnapToGrid(task.target==="on-grid");setGeometryPendingPlacementObjectId(studySource);
+        setGeometryProceduralPick(null);setGeometryProceduralHoverPick(null);
+        setGeometryCreatePlacementModeActive(true);setGeometryCreatePlacementStatus("Click in the viewer to place the study object. No new object will be added.");return;
+      }
       setGeometryProceduralPanelTab("create");setGeometryCreatePlacementTarget(task.target==="on-grid"?"on-grid":"click-viewer");
       setGeometryAddEnterPlacementMode(true);setGeometryCreatePlacementSnapToGrid(task.target==="on-grid");return;
     }
@@ -79524,21 +79548,96 @@ case "mobius":
     if(task.target==="mesh-handoff")focusGeometryJourneyTool('[data-testid="geometry-journey-promotion-mode"]');
     if(task.target==="export"){setGeometryProceduralPanelTab("scene");focusGeometryJourneyTool('[data-testid="geometry-scene-export"]');}
   };
-  const selectedJourneyObject=geometryObjects.find(object=>object.id===geometrySelectedObjectId);
-  const selectedJourneySource=geometryReportModel.sources.find(source=>source.id===geometrySelectedObjectId);
-  const journeyFingerprint=useMemo(()=>geometrySelectedSceneMesh?geometryEvidenceFingerprint(geometrySelectedSceneMesh):"no-mesh",[geometrySelectedSceneMesh]);
+  const journeyBoundId=geometryJourneyState.mode==="guided"&&geometryJourneyState.run?.sourceId?geometryJourneyState.run.sourceId:geometrySelectedObjectId;
+  const selectedJourneyObject=geometryObjects.find(object=>object.id===journeyBoundId);
+  const journeyTargetMesh=proceduralMeshSet.meshes.find(mesh=>mesh.id===journeyBoundId);
+  const selectedJourneySource=geometryReportModel.sources.find(source=>source.id===journeyBoundId);
+  const journeyFingerprint=useMemo(()=>journeyTargetMesh?geometryEvidenceFingerprint(journeyTargetMesh):"no-mesh",[journeyTargetMesh]);
   const journeyHasExactSurface=useMemo(()=>!!geometryReportObjectSurface(selectedJourneyObject??null),[selectedJourneyObject]);
   const journeySourceKey=selectedJourneySource?`${selectedJourneySource.id}@${selectedJourneySource.revision}:${journeyFingerprint}`:"scene:"+geometryReportModel.sources.map(source=>`${source.id}@${source.revision}`).join("|");
   const geometryJourneyContext:GeometryJourneyContext={sourceId:selectedJourneySource?.id??null,sourceLabel:selectedJourneySource?`${selectedJourneySource.label} · r${selectedJourneySource.revision??"?"}`:"Choose a scene object",sourceKey:journeySourceKey,
-    kind:selectedJourneyObject?.type==="constructed"&&String(selectedJourneyObject.params.constructionKind).startsWith("curve-")?"curve":"surface",
-    meshAvailable:Object.values(getGlobalGeometryMeshRelationStore().relations).some(relation=>relation.sourceGeometryId===geometrySelectedObjectId&&!relation.ephemeral&&geometryDatasetMeshObjects.some(dataset=>dataset.id===relation.meshId)),
-    pairAvailable:!!geometrySelectedSceneMesh&&journeyHasExactSurface,model:geometryReportModel,
+    object:selectedJourneyObject??null,
+    kind:!selectedJourneyObject?"mesh":selectedJourneyObject.type==="constructed"?String(selectedJourneyObject.params.constructionKind).startsWith("curve-")?"curve":String(selectedJourneyObject.params.constructionKind).startsWith("solid-")?"solid":String(selectedJourneyObject.params.constructionKind).startsWith("surface-")?"surface":"object":["plane","polygon"].includes(selectedJourneyObject.type)?"surface":"solid",
+    meshAvailable:Object.values(getGlobalGeometryMeshRelationStore().relations).some(relation=>relation.sourceGeometryId===journeyBoundId&&!relation.ephemeral&&geometryDatasetMeshObjects.some(dataset=>dataset.id===relation.meshId)),
+    pairAvailable:!!journeyTargetMesh&&journeyHasExactSurface,model:geometryReportModel,
     savedSourceKeys:geometrySavedReportSnapshots.some(snapshot=>snapshot.sources?.some(source=>source.id===selectedJourneySource?.id&&source.revision===selectedJourneySource?.revision))?[journeySourceKey]:[]};
+  geometryJourneyCreatedRef.current=(object)=>{
+    const current=geometryJourneyStateRef.current;
+    const next=recordGeometryJourneyCreated(current,object);
+    if(next!==current){setGeometryJourneyState(next);if(current.mode==="guided")setGeometrySelectedObjectId(object.id);}
+  };
+  useEffect(()=>{
+    const previous=geometryJourneyObjectIdsRef.current;geometryJourneyObjectIdsRef.current=new Set(geometryObjects.map(object=>object.id));
+    if(!previous||geometryJourneyRestoringRef.current){geometryJourneyRestoringRef.current=false;return;}
+    const added=geometryObjects.filter(object=>!previous.has(object.id));
+    const chosen=added.find(object=>object.id===geometrySelectedObjectId)??added[0];
+    const current=geometryJourneyStateRef.current,journal=current.mode==="guided"?current.run:current.exploration;
+    if(chosen&&!journal?.actions.some(action=>action.kind==="create"&&action.sourceId===chosen.id))geometryJourneyCreatedRef.current(chosen);
+  },[geometryObjects]);
+  useEffect(()=>{
+    const id=geometryJourneyState.mode==="guided"?geometryJourneyState.run?.sourceId:geometrySelectedObjectId;
+    const object=geometryObjects.find(object=>object.id===id);if(!object)return;
+    setGeometryJourneyState(current=>{
+      const task=geometryJourneyEntryTask(current.taskId)!;
+      if(current.mode==="explore"&&["transform","place"].includes(task.completion)&&(current.exploration?.entry.taskId!==task.id||current.exploration.entry.sourceId!==object.id))return enterGeometryJourneyTask(current,task,{...geometryJourneyContext,sourceId:object.id,object});
+      return recordGeometryJourneyTransform(current,object);
+    });
+  },[geometryObjects,geometrySelectedObjectId,geometryJourneyState.mode,geometryJourneyState.taskId,geometryJourneyState.run?.id,geometryJourneyState.run?.entry,geometryJourneyState.exploration?.entry]);
+  const changeGeometryJourneyState=(next:GeometryJourneyState)=>{
+    const object=next.mode==="guided"&&next.run?.sourceId?geometryObjects.find(object=>object.id===next.run?.sourceId):null;
+    if(object&&next.run){
+      setGeometrySelectedObjectId(object.id);
+      if(next.run.entry!==geometryJourneyState.run?.entry||geometryJourneyState.mode!=="guided")next={...next,run:{...next.run,entry:{...next.run.entry,sourceId:object.id,transform:JSON.parse(JSON.stringify(object.transform))}}};
+    }
+    geometryJourneyStateRef.current=next;setGeometryJourneyState(next);
+  };
+  const startGeometryJourneyTemplate=(template:GeometryJourneyTemplate,targetId:string|null)=>{
+    const checked=normalizeJourneyTemplate(template);if(!checked)return;
+    const object=geometryObjects.find(object=>object.id===targetId)??null;
+    const next=startGeometryJourney(geometryJourneyState,checked.id,{...geometryJourneyContext,sourceId:targetId,object},checked);
+    setGeometryJourneyState(next);setGeometryReportOptions(checked.options);
+    navigateGeometryJourney(geometryJourneyEntryTask(next.taskId)!,next.run?.sourceId??null);
+  };
+  const executeGeometryJourneyTemplateStep=async(taskId:string,expectedSourceKey:string,expectedOptions:string)=>{
+    const current=geometryJourneyStateRef.current,plan=normalizeJourneyTemplate(current.run?.plan);
+    if(!plan||current.mode!=="guided"||current.taskId!==taskId||!plan.tasks.includes(taskId))throw new Error("This repeat step is no longer active. Preview the current step again.");
+    if(expectedSourceKey!==geometryJourneyContext.sourceKey)throw new Error("Source changed. Preview the step again before applying it.");
+    if(expectedOptions!==JSON.stringify(geometryReportOptions))throw new Error("Analysis inputs changed. Preview the step again.");
+    const task=geometryJourneyEntryTask(taskId)!;const action=plan.actions[taskId];
+    if(action?.kind==="create"){
+      if(String(action.object.params.sourceObjectIds??"").trim())throw new Error("Choose construction references in the native tool before committing this step.");
+      for(const def of GEOMETRY_OBJECT_REGISTRY[action.object.type]?.params??[]){const value=action.object.params[def.id];if(typeof value==="number"&&((def.min!==undefined&&value<def.min)||(def.max!==undefined&&value>def.max)))throw new Error(`${def.label} is outside the supported range.`);}
+      const id=handleAddGeometryObject({type:action.object.type,name:action.object.name,params:action.object.params});
+      const object={...action.object,id,material:normalizeGeometryMaterial(action.object.material)};
+      setGeometryObjects(objects=>objects.map(existing=>existing.id===id?{...existing,...object}:existing));
+      geometryJourneyCreatedRef.current(object);setGeometrySelectedObjectId(id);return `Created ${object.name}. This study now follows it.`;
+    }
+    const id=current.run?.sourceId,object=geometryObjects.find(object=>object.id===id);
+    if(!id||!resolveGeometrySceneObjectById(id))throw new Error("The study target is missing. Restart with an existing source.");
+    if(action?.kind==="transform"){
+      if(!object)throw new Error("Use the native Mesh tools to edit this Mesh target.");
+      if(geometryProbeSelectionMode!=="object")throw new Error("Choose Object picking before repeating a whole-object transform.");
+      if(geometryLockedObjectIds.has(id))throw new Error("The study target is locked. Unlock it before applying this transform.");
+      if(geometryLockXEnabled||geometryLockYEnabled||geometryLockZEnabled||geometryKeepOnXYPlaneEnabled||geometryLockMoveAlongFaceNormalEnabled||geometryLockMoveAlongSelectedEdgeEnabled)throw new Error("Active axis, plane, edge or face constraints can alter the preview. Use the native transform tool or disable those constraints first.");
+      const transform=applyJourneyTransform(object.transform,action.delta);
+      if(Object.values(transform.scale).some(n=>n<1e-6)||geometryUniformScaleLock&&new Set(Object.values(transform.scale)).size>1)throw new Error("Scale inputs conflict with the native scale limits or uniform-scale lock. Adjust them or use the native tool.");
+      handleUpdateGeometryTransform(id,transform);return "Transform applied to the study target.";
+    }
+    const section=geometryJourneyReplaySection(task);
+    if(task.completion==="evidence"&&section){
+      if(geometryReportQueue.busy)throw new Error("Wait for the current analysis queue to finish.");
+      const source=geometryReportModel.sources.find(source=>source.id===id);if(!source)throw new Error("Source is missing.");
+      await geometryReportQueue.start([source],[section]);return "Analysis requested. Inspect its current result before continuing.";
+    }
+    if(task.completion==="report"){saveGeometryReport();return "Report snapshot saved.";}
+    throw new Error("Complete this step in its native tool.");
+  };
   const selectGeometryJourneyStage=(stage:string)=>{
+    setGeometryJourneyBrowseRequest(serial=>serial+1);
     const next=geometryJourneyEntryTask(stage,geometryJourneyState.taskId);
     if(!next)return;
     setGeometryJourneyState(current=>({...current,mode:"explore",taskId:next.id,visited:[...new Set([...current.visited,next.id])].slice(-256)}));
-    navigateGeometryJourney(next);
+    navigateGeometryJourney(next,null);
   };
   const geometryPersistentStudy=useMemo(()=>serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:geometrySavedReportSnapshots,
     options:geometryReportOptions,settings:geometryStudySettings,layer:geometryEvidenceSettings,field:geometryEvidenceField,
@@ -81254,6 +81353,7 @@ case "mobius":
       setGeometryReportFigures(study?.figures??[]);setGeometryReportFigurePreviews([]);
       geometryReportCaptureGenerationRef.current++;geometryReportCaptureHandledRef.current=true;setGeometryReportCaptureToken(0);setGeometryReportCameraOverride(null);
       setGeometryStudySettings(study?.settings??DEFAULT_GEOMETRY_STUDY_SETTINGS);setGeometryEvidenceSettings(study?.layer??DEFAULT_EVIDENCE_LAYER);
+      geometryJourneyRestoringRef.current=true;
       const journey=normalizeGeometryJourney(study?.journey);setGeometryJourneyState(journey);setGeometryJourneyStage(geometryJourneyPath(journey.taskId)[0]?.id??"create");
       setGeometryEvidenceField(study?.field??null);setGeometryEvidenceProbeIndex(null);setGeometryAnalysisResultStore(study?.results??createGeometryAnalysisResultStore());
       if(study?.layer.enabled&&study.field&&(study.revisions[study.field.sourceId]??0)===study.field.sourceRevision){
@@ -84925,13 +85025,14 @@ case "mobius":
             </div>
           ) : mode === "geometry" ? (
             <>
-              <div id="geometry-mode-workflow" className="geometry-mode-workflow" data-testid="geometry-mode-workflow" hidden={!geometryModeWorkflowOpen}>
+              <div id="geometry-mode-workflow" className="geometry-mode-workflow" data-testid="geometry-mode-workflow">
               <div
                 data-testid="geometry-mode-strip"
+                hidden={!geometryModeWorkflowOpen}
                 style={{
                   ...styles.group,
                   ...styles.groupWide,
-                  display: isPhoneViewerPriorityLayout ? "none" : "flex",
+                  display: !geometryModeWorkflowOpen || isPhoneViewerPriorityLayout ? "none" : "flex",
                   alignItems: "center",
                   gap: 8,
                   flexWrap: "wrap",
@@ -85003,9 +85104,10 @@ case "mobius":
                   {geometryViewerControlsOpen ? "Hide viewer controls" : "Show viewer controls"}
                 </button>
               </div>
-              {showGeometryWorkflowStrip && !isPhoneViewerPriorityLayout && <GeometryJourneyStages stage={geometryJourneyStage} onStage={selectGeometryJourneyStage}/>}
+              {showGeometryWorkflowStrip && <GeometryJourneyStages stage={geometryJourneyStage} onStage={selectGeometryJourneyStage}/>}
               {showGeometryWorkflowStrip && <GeometryJourneyNavbar state={geometryJourneyState} context={geometryJourneyContext}
-                onChange={setGeometryJourneyState} onNavigate={navigateGeometryJourney} stage={geometryJourneyStage}/>}
+                onChange={changeGeometryJourneyState} onNavigate={navigateGeometryJourney} stage={geometryJourneyStage} browseRequest={geometryJourneyBrowseRequest} templatesRequest={geometryJourneyTemplatesRequest}
+                options={geometryReportOptions} onStartTemplate={startGeometryJourneyTemplate} onExecuteTemplateStep={executeGeometryJourneyTemplateStep}/>}
               </div>
               {showGeometryWorkflowStrip && !isPhonePortraitViewerPriorityLayout && (
                 <div
@@ -101148,6 +101250,8 @@ case "mobius":
                               {(["x", "y", "z"] as const).map((axis) => (
                                 <input
                                   key={`transform-tab-pos-${axis}`}
+                                  aria-label={`Position ${axis}`}
+                                  data-testid={`geometry-transform-position-${axis}`}
                                   type="number"
                                   step={0.1}
                                   value={geometrySelectedSceneObject.transform.position[axis]}
@@ -101164,6 +101268,8 @@ case "mobius":
                               {(["x", "y", "z"] as const).map((axis) => (
                                 <input
                                   key={`transform-tab-rot-${axis}`}
+                                  aria-label={`Rotation ${axis}`}
+                                  data-testid={`geometry-transform-rotation-${axis}`}
                                   type="number"
                                   step={1}
                                   value={geometrySelectedSceneObject.transform.rotation[axis]}
@@ -101180,6 +101286,8 @@ case "mobius":
                               {(["x", "y", "z"] as const).map((axis) => (
                                 <input
                                   key={`transform-tab-scale-${axis}`}
+                                  aria-label={`Scale ${axis}`}
+                                  data-testid={`geometry-transform-scale-${axis}`}
                                   type="number"
                                   step={0.1}
                                   value={geometrySelectedSceneObject.transform.scale[axis]}

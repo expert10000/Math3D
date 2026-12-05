@@ -10,6 +10,7 @@ test("Journey stage, subflow and mode controls open their own tools and keep the
     await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
     await page.getByTestId("geometry-open-prepared-scene-5").click();
     const journey=page.getByTestId("geometry-journey"),report=page.getByTestId("geometry-report");
+    const openBrowser=async()=>{if(await journey.getByTestId("geometry-journey-browse").getAttribute("aria-expanded")==="false")await journey.getByTestId("geometry-journey-browse").click();};
     const breadcrumb=journey.getByRole("navigation",{name:"Current Journey path"});
     const source=await journey.locator(".geometry-journey-source").innerText();
     await page.getByTestId("geometry-workflow-step-analyze").click();
@@ -34,7 +35,7 @@ test("Journey stage, subflow and mode controls open their own tools and keep the
     await subflows.getByRole("button",{name:"Derive and compare",exact:true}).click();
     await expect(page.getByTestId("geometry-journey-promotion-mode")).toBeInViewport();await expect(breadcrumb).toContainText("Derive and compare");
     // Mode switches expose different navigation, clear search and retain a consistent branch.
-    await journey.getByRole("button",{name:"Guided",exact:true}).click();
+    await openBrowser();await journey.getByRole("button",{name:"Guided",exact:true}).click();
     const study=journey.getByRole("combobox",{name:"Guided Journey"});await expect(study).toBeVisible();await expect(subflows).toBeHidden();
     for(const [recipe,first] of [["build-inspect","primitive"],["geometry-mesh","derive-mesh"],["refresh","atlas"],["surface-study","basis"]]){
       await study.selectOption(recipe);await expect(journey.getByTestId(`geometry-journey-task-${first}`)).toHaveAttribute("aria-current","step");
@@ -42,15 +43,15 @@ test("Journey stage, subflow and mode controls open their own tools and keep the
     await expect(journey.getByRole("button",{name:"Next →",exact:true})).toBeDisabled();
     await journey.getByRole("button",{name:"Mark reviewed",exact:true}).click();await journey.getByRole("button",{name:"Next →",exact:true}).click();
     await expect(journey.getByTestId("geometry-journey-task-curvature")).toHaveAttribute("aria-current","step");await expect(report.getByTestId("geometry-evidence-panel")).toBeInViewport();
-    await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("unused search");
-    await journey.getByRole("button",{name:"Explore",exact:true}).click();
+    await openBrowser();await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("unused search");
+    await openBrowser();await journey.getByRole("button",{name:"Explore",exact:true}).click();
     await expect(study).toBeHidden();await expect(subflows).toBeVisible();
     await expect(journey.getByRole("textbox",{name:"Find a Geometry task"})).toHaveValue("");
     await expect(subflows.getByRole("button",{name:"Surface curvature",exact:true})).toHaveAttribute("aria-pressed","true");
     // Every curated report task must reveal its target, including repeated navigation in an open report.
     const sections:Record<string,string>={metrics:"measurements","curve-analysis":"curves","mesh-compare":"comparison",advanced:"intrinsic"};
     for(const task of definition.nodes.filter(node=>node.kind==="task"&&node.route==="geometry.report")){
-      await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill(task.label);
+      await openBrowser();await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill(task.label);
       await journey.getByTestId(`geometry-journey-task-${task.id}`).click();await expect(report).toBeVisible();
       await expect(breadcrumb).toContainText(task.label);
       if(sections[task.id])await expect(report.getByTestId(`geometry-report-section-${sections[task.id]}`)).toBeInViewport();
@@ -60,7 +61,7 @@ test("Journey stage, subflow and mode controls open their own tools and keep the
       if(task.target==="save")await expect(report.locator(".geometry-report-export")).toHaveAttribute("open","");
     }
     for(const [id,query] of [["feature-geometry-report","Geometry Report"],["feature-geometry-report-queue","Scene analysis queue"]]){
-      await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill(query);await journey.getByTestId(`geometry-journey-task-${id}`).click();await expect(report).toBeVisible();
+      await openBrowser();await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill(query);await journey.getByTestId(`geometry-journey-task-${id}`).click();await expect(report).toBeVisible();
     }
     await expect(report.locator(".geometry-report-queue-controls")).toBeInViewport();
     await report.getByRole("tab",{name:/Registry/}).click();
@@ -69,17 +70,17 @@ test("Journey stage, subflow and mode controls open their own tools and keep the
     await expect(report.locator('.geometry-report-result[data-status="current"]')).toHaveCount(0);
     await expect(journey.locator(".geometry-journey-source")).toHaveText(source);
     await report.getByRole("button",{name:"← Journey",exact:true}).click();
-    await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("Geometry Journey");
+    await openBrowser();await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("Geometry Journey");
     await journey.getByTestId("geometry-journey-task-feature-geometry-journey").click();
     await expect(page.getByTestId("geometry-workflow-step-place")).toHaveAttribute("aria-current","step");
     await expect(breadcrumb).toContainText("Place / More registered tools / Geometry Journey");
     await resizeSurfaceAppWindow(app,980,900);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-    await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("Choose the analysis basis");
+    await openBrowser();await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("Choose the analysis basis");
     await journey.getByTestId("geometry-journey-task-basis").click();await expect(report).toBeVisible();
     await expect.poll(async()=>{const h=await header.boundingBox(),v=await viewer.boundingBox();return !!h&&!!v&&v.y>=h.y+h.height;}).toBe(true);
     await expect.poll(async()=>{const title=await report.getByRole("heading",{name:"Geometry Report",exact:true}).boundingBox(),panel=await report.boundingBox();return !!title&&!!panel&&title.y>=panel.y;}).toBe(true);
     await expect.poll(()=>report.locator(".geometry-report-body").evaluate(element=>element.clientHeight)).toBeGreaterThan(40);
-    await journey.getByRole("button",{name:"Explore",exact:true}).click();
+    await openBrowser();await journey.getByRole("button",{name:"Explore",exact:true}).click();
     await page.screenshot({path:info.outputPath("geometry-journey-controls-laptop.png"),fullPage:true});
     expect(errors).toEqual([]);
   }finally{await closeSurfaceApp(app);}
@@ -93,34 +94,35 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
     await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
     await page.getByTestId("geometry-open-prepared-scene-5").click();
     const journey=page.getByTestId("geometry-journey"),search=journey.getByRole("textbox",{name:"Find a Geometry task"});
-    await expect(journey).toBeVisible();
+    const openBrowser=async()=>{if(await journey.getByTestId("geometry-journey-browse").getAttribute("aria-expanded")==="false")await journey.getByTestId("geometry-journey-browse").click();};
+    await expect(journey).toBeVisible();await openBrowser();
     const source=await journey.locator(".geometry-journey-source").innerText();expect(source).toMatch(/r\d/);
-    await search.fill("primitive");await journey.getByTestId("geometry-journey-task-primitive").click();
+    await openBrowser();await search.fill("primitive");await journey.getByTestId("geometry-journey-task-primitive").click();
     await expect(page.getByTestId("geometry-construct-tool-primitive-box")).toHaveAttribute("aria-pressed","true");
     await expect(journey.locator(".geometry-journey-source")).toHaveText(source);
     await page.getByTestId("geometry-workflow-step-analyze").click();
     await expect(journey.getByRole("navigation",{name:"Geometry subflows"})).toBeVisible();
-    await search.fill("principal");await journey.getByTestId("geometry-journey-task-directions").click();
+    await openBrowser();await search.fill("principal");await journey.getByTestId("geometry-journey-task-directions").click();
     const report=page.getByTestId("geometry-report");await expect(report).toBeVisible();
     await expect(report.getByTestId("geometry-evidence-panel").getByRole("checkbox",{name:"Principal directions"})).toBeChecked();
     await expect(report.locator('.geometry-report-result[data-status="current"]')).toHaveCount(0);
     await report.getByRole("button",{name:"← Journey",exact:true}).click();
     await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Ready to compute in the tool.");
     await expect(journey.locator(".geometry-journey-source")).toHaveText(source);
-    await search.fill("area");await journey.getByTestId("geometry-journey-task-metrics").click();
+    await openBrowser();await search.fill("area");await journey.getByTestId("geometry-journey-task-metrics").click();
     const metrics=report.getByTestId("geometry-report-section-measurements");
     await expect(metrics).toBeInViewport();await metrics.getByRole("button",{name:"Compute",exact:true}).click();
     await expect(metrics.locator('.geometry-report-result[data-status="current"]')).toHaveCount(1);
     await report.getByRole("button",{name:"← Journey",exact:true}).click();
     await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Current evidence.");
-    await search.fill("not-a-real-geometry-tool");await expect(journey.getByRole("status")).toContainText("No tasks match");
-    await search.fill("Mesh quality");await journey.getByTestId("geometry-journey-task-mesh-quality").click();
+    await openBrowser();await search.fill("not-a-real-geometry-tool");await expect(journey.getByRole("status")).toContainText("No tasks match");
+    await openBrowser();await search.fill("Mesh quality");await journey.getByTestId("geometry-journey-task-mesh-quality").click();
     await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Needs a retained Mesh handoff.");
     await expect(journey.locator(".geometry-journey-source")).toHaveText(source);
-    await search.fill("curvature");await journey.getByTestId("geometry-journey-task-basis").click();
+    await openBrowser();await search.fill("curvature");await journey.getByTestId("geometry-journey-task-basis").click();
     await expect(report.locator(".geometry-report-basis-controls")).toBeInViewport();
     await report.getByRole("button",{name:"← Journey",exact:true}).click();
-    await journey.getByRole("button",{name:"Guided",exact:true}).click();
+    await openBrowser();await journey.getByRole("button",{name:"Guided",exact:true}).click();
     await expect(journey.getByRole("combobox",{name:"Guided Journey"})).toHaveValue("surface-study");
     await expect(journey.getByRole("button",{name:"Next →",exact:true})).toBeDisabled();
     await journey.getByRole("button",{name:"Mark reviewed",exact:true}).click();
@@ -136,7 +138,7 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
     await resizeSurfaceAppWindow(app,1680,1100);
     await page.getByTestId("geometry-mode-workflow-collapse").click();
     const expand=page.getByTestId("geometry-mode-workflow-expand");await expect(expand).toBeVisible();
-    await expect(journey).toBeHidden();await expand.click();
+    await expect(journey).toBeVisible();await expect(page.getByTestId("geometry-workflow-strip")).toBeVisible();await expand.click();
     await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Reviewed for this source revision.");
     // Saving a Project stores the native cursor and reviewed source revision. Opening it does not compute.
     await page.getByTestId("projects-toggle").click();const projects=page.getByTestId("project-explorer-panel");
@@ -148,7 +150,7 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
     await expect(page.getByTestId("project-geometry-editor")).toBeVisible();
     await page.getByTestId("workspace-nav-geometry").click();
     if(await expand.isVisible())await expand.click();
-    await expect(journey.getByRole("button",{name:"Guided",exact:true})).toHaveAttribute("aria-pressed","true");
+    await openBrowser();await expect(journey.getByRole("button",{name:"Guided",exact:true})).toHaveAttribute("aria-pressed","true");
     await expect(journey.getByRole("navigation",{name:"Current Journey path"})).toContainText("Choose the analysis basis");
     await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Reviewed for this source revision.");
     await page.getByTestId("geometry-professional-panel-object").click();

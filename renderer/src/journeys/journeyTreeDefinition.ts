@@ -3,7 +3,7 @@ export type JourneyRequirement = "none" | "object" | "curve" | "surface" | "mesh
 export type JourneyTreeGroup = Readonly<{ kind: "stage" | "flow"; id: string; label: string; children: readonly string[] }>;
 export type JourneyTreeTask = Readonly<{ kind: "task"; id: string; label: string; detail: string;
   route: string; target: string; featureId: string; requirement: JourneyRequirement;
-  completion: "review" | "evidence" | "report"; resultKinds: readonly string[] }>;
+  completion: "review" | "evidence" | "report" | "create" | "transform" | "place"; resultKinds: readonly string[] }>;
 export type JourneyTreeNode = JourneyTreeGroup | JourneyTreeTask;
 export type JourneyRecipe = Readonly<{ id: string; label: string; tasks: readonly string[] }>;
 export type JourneyTreeDefinition = Readonly<{ schemaVersion: 2; id: string; title: string;
@@ -55,7 +55,7 @@ export function loadJourneyTreeDefinition(input: unknown, registry: {
     if (node.kind !== "task" || !registry.routes.includes(node.route as string) || !registry.featureIds.includes(node.featureId as string))
       throw new TypeError(`${path} has an unknown task, route or capability entry.`);
     if (!["none", "object", "curve", "surface", "mesh", "pair"].includes(node.requirement as string) ||
-      !["review", "evidence", "report"].includes(node.completion as string)) throw new TypeError(`${path} has unknown task semantics.`);
+      !["review", "evidence", "report", "create", "transform", "place"].includes(node.completion as string)) throw new TypeError(`${path} has unknown task semantics.`);
     return { ...base, kind: "task", detail: text(node.detail, `${path}.detail`), route: node.route as string,
       target: text(node.target, `${path}.target`, 180), featureId: node.featureId as string,
       requirement: node.requirement as JourneyRequirement, completion: node.completion as JourneyTreeTask["completion"],

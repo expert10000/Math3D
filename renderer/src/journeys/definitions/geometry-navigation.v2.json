@@ -73,7 +73,7 @@
       "route": "geometry.construct",
       "target": "primitive-box",
       "requirement": "none",
-      "completion": "review",
+      "completion": "create",
       "resultKinds": []
     },
     {
@@ -85,7 +85,7 @@
       "route": "geometry.construct",
       "target": "curve-polyline",
       "requirement": "none",
-      "completion": "review",
+      "completion": "create",
       "resultKinds": []
     },
     {
@@ -97,7 +97,7 @@
       "route": "geometry.construct",
       "target": "surface-extrude",
       "requirement": "none",
-      "completion": "review",
+      "completion": "create",
       "resultKinds": []
     },
     {
@@ -118,7 +118,7 @@
       "route": "geometry.construct",
       "target": "reference-points",
       "requirement": "object",
-      "completion": "review",
+      "completion": "create",
       "resultKinds": []
     },
     {
@@ -130,7 +130,7 @@
       "route": "geometry.workspace",
       "target": "scratch",
       "requirement": "none",
-      "completion": "review",
+      "completion": "create",
       "resultKinds": []
     },
     {
@@ -193,7 +193,7 @@
       "route": "geometry.place",
       "target": "click-viewer",
       "requirement": "object",
-      "completion": "review",
+      "completion": "place",
       "resultKinds": []
     },
     {
@@ -205,7 +205,7 @@
       "route": "geometry.place",
       "target": "on-grid",
       "requirement": "object",
-      "completion": "review",
+      "completion": "place",
       "resultKinds": []
     },
     {
@@ -269,7 +269,7 @@
       "route": "geometry.transform",
       "target": "translate",
       "requirement": "object",
-      "completion": "review",
+      "completion": "transform",
       "resultKinds": []
     },
     {
@@ -281,7 +281,7 @@
       "route": "geometry.transform",
       "target": "align",
       "requirement": "object",
-      "completion": "review",
+      "completion": "transform",
       "resultKinds": []
     },
     {

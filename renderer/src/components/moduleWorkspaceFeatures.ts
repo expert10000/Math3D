@@ -42,6 +42,9 @@ const geometryFeature = (id: string, title: string, detail: string,
 
 const geometryCoreFeatures: readonly ModuleWorkspaceFeature[] = [
   geometryFeature("journey", "Geometry Journey", "Explore hierarchical Geometry tasks and follow native guided subflows in the navbar, with source requirements and Project resume.", "View", "Navigation"),
+  geometryFeature("journey-studies", "Object-bound guided studies", "Follow the created source and complete action steps from committed creation, placement, transforms and current evidence.", "Study", "Navigation"),
+  geometryFeature("journey-recommendations", "Contextual next tasks", "Suggest Geometry tasks for selected curves, surfaces, solids, Mesh data and stale results.", "View", "Navigation"),
+  geometryFeature("journey-templates", "Reusable Project journeys", "Save successful studies as Project templates, edit inputs, preview each repeat step and explicitly apply it.", "Study", "Navigation"),
   geometryFeature("services", "Geometry scientific services", "Open symbolic services and inspect runtime requirements before running a request.", "Analyze", "Services"),
   geometryFeature("create", "Geometry construction", "Create procedural objects and constructions.", "Create", "Workspaces"),
   geometryFeature("gallery.objects", "Object Gallery", "Search, filter, preview and add editable object presets.", "Create", "Workspaces"),

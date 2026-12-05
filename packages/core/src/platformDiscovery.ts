@@ -645,7 +645,7 @@ export const MATH3D_PLATFORM_DISCOVERY = createPlatformDiscovery([
     workspaceFeatureId: "geometry.lineage-atlas", references: {},
   } satisfies VisualizationDescriptor,
   { kind: "visualizations", id: "geometry.journey", version: "2.0.0",
-    title: "Geometry Journey", description: "Explore hierarchical Geometry tasks and follow source-aware guided studies in the horizontal navbar.",
+    title: "Geometry Journey", description: "Compact task navigation, object-bound guided studies, action completion, contextual recommendations and Project-saved repeatable sequences.",
     status: "registered", module: "geometry", subjectTypes: ["GeometryScene", "GeometryObject"],
     workspaceFeatureId: "geometry.journey", references: { visualizations: ["geometry.lineage-atlas"] },
   } satisfies VisualizationDescriptor,
