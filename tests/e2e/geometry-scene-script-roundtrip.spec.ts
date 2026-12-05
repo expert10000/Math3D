@@ -143,6 +143,7 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
       await expect(renderedViewport).toHaveAttribute("data-rendered-mesh-count", "0");
     }
     await page.getByTestId("geometry-browse-prepared-scene-scripts").click();
+    await page.getByText("Prepared scene scripts", { exact: true }).click();
     await expect(page.getByTestId("geometry-prepared-scene-scripts")).toContainText("Twenty-object atlas");
     await page.getByTestId("geometry-prepared-scene-edit-five-symmetry").click();
     expect(await editor.inputValue()).toContain("Five-point symmetry");
@@ -163,6 +164,9 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
     await expect(page.getByTestId("geometry-create-object-preset-shortcuts")).toContainText(
       "Built-in presets and validation"
     );
+    await page.getByTestId("geometry-open-current-scene-script").click();
+    await expect(editor).toBeVisible();
+    expect(await editor.inputValue()).toContain("add box as");
 
     await page.getByTestId("geometry-workflow-command-create-presets").click();
     await expect(page.getByTestId("geometry-debug-scene-gallery")).toBeVisible();
