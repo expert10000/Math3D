@@ -91,6 +91,7 @@ type ConstructionLabExtension = {
   sceneMode: SceneMode;
   metadata: string;
   script: string;
+  scriptDraft?: string;
   nodes: ConstructionNode[];
   checks: ProblemCheckDef[];
   constraints?: ConstructionConstraintDef[];
@@ -98,6 +99,7 @@ type ConstructionLabExtension = {
 
 export type ConstructionLabState = {
   taskId?: string;
+  sceneMode: SceneMode;
   scene: GeometryScene;
   labels: OverlayLabelSet[] | null;
   checks: ProblemCheckResult[];
@@ -439,7 +441,7 @@ export const buildScriptFromState = (
     return `constraint ${constraint.type} ${constraint.targetId} ${constraint.sourceId}${disabled}`;
   });
 
-  return [...(taskId === OM78_TASK_ID ? [OM78_SCRIPT_MARKER] : []), ...nodeLines, ...constraintLines, ...checkLines].join("\n");
+  return [...(taskId === OM78_TASK_ID ? [OM78_SCRIPT_MARKER, `# ${OM78_SOURCE_URL}`] : []), ...nodeLines, ...constraintLines, ...checkLines].join("\n");
 };
 
 const parseCommandLine = (
@@ -892,6 +894,10 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   const isOm78Task = taskId === OM78_TASK_ID;
   const assumptionErrors = useMemo(() => isOm78Task ? om78AssumptionErrors(solved.points) : [], [isOm78Task, solved.points]);
   const displayScene = useMemo(() => isOm78Task ? om78DiagramScene(solved) : solved.scene, [isOm78Task, solved]);
+  const currentSceneScript = useMemo(
+    () => buildScriptFromState(nodes, checkDefs, constraints, taskId),
+    [nodes, checkDefs, constraints, taskId]
+  );
   const activeCheckDefs = useMemo(
     () => checkDefs.filter((check) => !disabledCheckIds.has(check.id)),
     [checkDefs, disabledCheckIds]
@@ -900,7 +906,10 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     const results = evaluateProblemChecks(solved, activeCheckDefs);
     return assumptionErrors.length ? results.map(check => ({ ...check, status: "invalid" as const, residual: null })) : results;
   }, [solved, activeCheckDefs, assumptionErrors]);
-  const labels = useMemo(() => buildPointLabelSet(Object.fromEntries((displayScene.points ?? []).map(p => [p.id!, p]))), [displayScene.points]);
+  const labels = useMemo(() => buildPointLabelSet(
+    Object.fromEntries((displayScene.points ?? []).map(p => [p.id!, p])),
+    isOm78Task ? { size: 4.5, offset: 0.18 } : undefined
+  ), [displayScene.points, isOm78Task]);
   const presetOptions = useMemo(() => {
     const userPresets = presets.filter((preset) => preset.name !== BUILTIN_TASK_PRESET_NAME && preset.name !== OM78_PRESET_NAME);
     return [
@@ -914,6 +923,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   useEffect(() => {
     onChange({
       taskId,
+      sceneMode,
       scene: displayScene,
       labels,
       checks: checkResults,
@@ -925,7 +935,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       selectedNodeId,
       scriptText,
     });
-  }, [onChange, taskId, displayScene, assumptionErrors, solved, labels, checkResults, nodes, checkDefs, constraints, selectedNodeId, scriptText]);
+  }, [onChange, taskId, sceneMode, displayScene, assumptionErrors, solved, labels, checkResults, nodes, checkDefs, constraints, selectedNodeId, scriptText]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1914,7 +1924,8 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       sceneType,
       sceneMode,
       metadata: sceneMetadata,
-      script: scriptText,
+      script: currentSceneScript,
+      scriptDraft: scriptText,
       nodes,
       checks: checkDefs,
       constraints,
@@ -1931,7 +1942,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       },
     };
     return createSceneProjectDocument(doc);
-  }, [taskId, checkDefs, constraints, nodes, sceneMetadata, sceneMode, sceneName, sceneType, scriptText, displayScene]);
+  }, [taskId, checkDefs, constraints, nodes, sceneMetadata, sceneMode, sceneName, sceneType, currentSceneScript, scriptText, displayScene]);
 
   const exportDiagram = () => {
     try {
@@ -1982,8 +1993,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
 
   const exportSceneScript = useCallback(() => {
     try {
-      const source = taskId === OM78_TASK_ID ? buildScriptFromState(nodes, checkDefs, constraints, taskId) : scriptText;
-      const blob = new Blob([source], { type: "text/plain" });
+      const blob = new Blob([currentSceneScript], { type: "text/plain" });
       const href = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = href;
@@ -1993,7 +2003,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     } catch (err) {
       setScriptError(`Scene script export failed: ${String(err)}`);
     }
-  }, [taskId, nodes, checkDefs, constraints, sceneName, scriptText]);
+  }, [currentSceneScript, sceneName]);
 
   const importSceneBundle = useCallback((file: File) => {
     const reader = new FileReader();
@@ -2037,7 +2047,8 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
             nextNodes = extObj.nodes as ConstructionNode[];
             nextChecks = extObj.checks as ProblemCheckDef[];
             nextConstraints = Array.isArray(extObj.constraints) ? (extObj.constraints as ConstructionConstraintDef[]) : [];
-            nextScript = typeof extObj.script === "string" ? extObj.script : null;
+            nextScript = typeof extObj.scriptDraft === "string" ? extObj.scriptDraft
+              : typeof extObj.script === "string" ? extObj.script : null;
             nextSceneName = importedScene?.title || "Imported scene";
             nextSceneType = extObj.sceneType === "demo" || extObj.sceneType === "free" ? extObj.sceneType : "task";
             nextSceneMode = extObj.sceneMode === "space3d" ? "space3d" : "plane2d";
@@ -3511,22 +3522,37 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       {workspaceTab === "script" && (
         <div style={{ borderTop: "1px solid #e5e7eb", paddingTop: 10, display: "grid", gap: 8 }}>
           <div style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "space-between" }}>
-            <div style={{ fontSize: 12, fontWeight: 700 }}>Scene script</div>
+            <div style={{ fontSize: 12, fontWeight: 700 }}>Scene script editor</div>
             <button type="button" onClick={() => setPaletteOpen(true)}>
               Command palette (Ctrl/Cmd+K)
             </button>
           </div>
-          <div style={{ fontSize: 11, opacity: 0.78, display: "grid", gap: 2 }}>
-            <div><code>point A -0.2 1.35 0</code></div>
-            <div><code>line A B as AB</code></div>
-            <div><code>circumcircle A B C as Omega</code></div>
-            <div><code>check point-on-circle X Omega</code></div>
+          <div style={{ fontSize: 11 }}>Paste or edit commands here, then run them to update the scene.</div>
+          <textarea
+            ref={scriptEditorRef}
+            aria-label="Editable scene script draft"
+            value={scriptText}
+            onChange={(e) => setScriptText(e.target.value)}
+            rows={10}
+            style={{ width: "100%", fontFamily: "monospace", fontSize: 11 }}
+          />
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" onClick={rebuildFromScript}>Run script</button>
+            <button type="button" onClick={runSelectedScript}>Run selected</button>
+            <button type="button" onClick={runScriptFromCursor}>Run from cursor</button>
           </div>
+          {scriptError && <div role="alert" style={{ fontSize: 11, color: "#b42318" }}>{scriptError}</div>}
           <div style={{ fontSize: 11, color: scriptParsePreview.error ? "#b42318" : "#166534" }}>
             {scriptParsePreview.error
               ? `Parse error: ${scriptParsePreview.error}`
               : `Parse OK: ${scriptParsePreview.nodes.length} objects, ${scriptParsePreview.checks.length} claims`}
           </div>
+          <details>
+            <summary style={{ fontSize: 11, fontWeight: 700, cursor: "pointer" }}>Current scene source (follows point moves and scene edits)</summary>
+            <textarea aria-label="Current scene script" readOnly value={currentSceneScript} rows={10}
+              style={{ width: "100%", fontFamily: "monospace", fontSize: 11, background: "#f8fafc", marginTop: 6 }} />
+            <button type="button" onClick={() => setScriptText(currentSceneScript)}>Copy current scene into editor</button>
+          </details>
           <div
             style={{
               border: "1px solid #e5e7eb",
@@ -3545,13 +3571,15 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
             <div>warnings: {scriptDiagnostics.warnings.length}</div>
             <div>errors: {scriptDiagnostics.errors.length}</div>
           </div>
-          <textarea
-            ref={scriptEditorRef}
-            value={scriptText}
-            onChange={(e) => setScriptText(e.target.value)}
-            rows={10}
-            style={{ width: "100%", fontFamily: "monospace", fontSize: 11 }}
-          />
+          <details style={{ fontSize: 11, opacity: 0.78 }}>
+            <summary>Command examples</summary>
+            <div style={{ display: "grid", gap: 2, marginTop: 4 }}>
+              <code>point A -0.2 1.35 0</code>
+              <code>line A B as AB</code>
+              <code>circumcircle A B C as Omega</code>
+              <code>check point-on-circle X Omega</code>
+            </div>
+          </details>
           {scriptDiagnostics.diagnostics.length > 0 && (
             <div style={{ display: "grid", gap: 4 }}>
               {scriptDiagnostics.diagnostics.map((diag, idx) => (
@@ -3587,9 +3615,6 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button type="button" onClick={regenerateScriptFromScene}>Generate from scene</button>
-            <button type="button" onClick={rebuildFromScript}>Run / rerun</button>
-            <button type="button" onClick={runSelectedScript}>Run selected</button>
-            <button type="button" onClick={runScriptFromCursor}>Run from cursor</button>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 6, alignItems: "center" }}>
             <select value={scriptSyncMode} onChange={(e) => setScriptSyncMode(e.target.value as ScriptSyncMode)}>
@@ -3626,7 +3651,6 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
               ))}
             </datalist>
           </div>
-          {scriptError && <div style={{ fontSize: 11, color: "#b42318" }}>{scriptError}</div>}
         </div>
       )}
 

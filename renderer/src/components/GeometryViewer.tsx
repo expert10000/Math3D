@@ -50,6 +50,7 @@ export type GeometryViewerProps = {
   wireframe?: boolean;
   materialOpacity?: number;
   showPlanes?: boolean;
+  showViewGizmo?: boolean;
   planeGridSettings?: ReferencePlaneGridSettings;
   resetToken?: number;
   onCameraSync?: (state: CameraSyncState) => void;
@@ -171,6 +172,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   wireframe = false,
   materialOpacity = 0.85,
   showPlanes = false,
+  showViewGizmo = true,
   planeGridSettings,
   resetToken,
   onCameraSync,
@@ -370,6 +372,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       wireframe={wireframe}
       materialOpacity={materialOpacity}
       showPlanes={showPlanes}
+      showViewGizmo={showViewGizmo}
       planeGridSettings={planeGridSettings}
       overlayPolylineGroups={overlayPolylineGroups}
       overlayPointSets={overlayPointSets}

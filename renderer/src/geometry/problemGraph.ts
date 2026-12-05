@@ -1165,17 +1165,28 @@ export const evaluateProblemAngles = (
     };
   });
 
-export const buildPointLabelSet = (points: Record<string, Point3>) => {
-  const labels = Object.entries(points)
-    .filter(([, p]) => !!p.label)
+export const buildPointLabelSet = (
+  points: Record<string, Point3>,
+  options: { size?: number; offset?: number } = {}
+) => {
+  const visible = Object.entries(points).filter(([, p]) =>
+    !!p.label && [p.x, p.y, p.z].every(Number.isFinite)
+  );
+  const xs = visible.map(([, p]) => p.x);
+  const ys = visible.map(([, p]) => p.y);
+  const span = visible.length
+    ? Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
+    : 0;
+  const offset = options.offset ?? Math.min(0.18, Math.max(0.07, span * 0.018));
+  const labels = visible
     .map(([, p]) => ({
       text: p.label ?? "",
-      position: { x: p.x, y: p.y, z: p.z },
-      color: p.color,
+      position: { x: p.x + offset, y: p.y + offset, z: p.z },
+      color: 0x0f172a,
       size: 1,
-      opacity: 0.95,
+      opacity: 1,
     }));
-  return labels.length ? [{ labels }] : null;
+  return labels.length ? [{ labels, size: options.size ?? 3, backgroundColor: 0xfff7dc, borderColor: 0x334155, opacity: 1 }] : null;
 };
 
 export const estimateCircleNormalFromPoints = (a: Point3, b: Point3, c: Point3): Vec3 => {

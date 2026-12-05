@@ -403,6 +403,7 @@ import {
   buildDemoPlanimetryTangentCirclesConstruction,
   buildDemoPyramidConstruction,
 } from "./geometry/demoScene";
+import { parseDemoSceneSource, serializeDemoSceneSource } from "./geometry/demoSceneSource";
 import { buildGeometryRenderData } from "./geometry/render";
 import type { GeometryScene, Point3, Polygon3, Segment3 } from "./geometry/types";
 import {
@@ -12833,8 +12834,17 @@ const App: React.FC = () => {
     geometryFaceIncenterTolerance,
     geometrySelectedPlanimetryPointId,
   ]);
-  const geometryDemoScene =
+  const geometryBaseDemoScene =
     geometryDemoFamily === "stereometry" ? geometryDemo.scene : geometryPlanimetryScene;
+  const [geometryDemoSceneSourceText, setGeometryDemoSceneSourceText] = useState(() => serializeDemoSceneSource(geometryBaseDemoScene));
+  const [geometryDemoSceneOverride, setGeometryDemoSceneOverride] = useState<GeometryScene | null>(null);
+  const [geometryDemoSceneSourceError, setGeometryDemoSceneSourceError] = useState<string | null>(null);
+  useEffect(() => {
+    setGeometryDemoSceneSourceText(serializeDemoSceneSource(geometryBaseDemoScene));
+    setGeometryDemoSceneOverride(null);
+    setGeometryDemoSceneSourceError(null);
+  }, [geometryBaseDemoScene]);
+  const geometryDemoScene = geometryDemoSceneOverride ?? geometryBaseDemoScene;
   const [geometryConstructionState, setGeometryConstructionState] = useState<ConstructionLabState | null>(null);
   const geometryConstructionStateRef = useRef<ConstructionLabState | null>(null);
   const [geometryScratchSceneSeed, setGeometryScratchSceneSeed] = useState<ConstructionLabSeed | null>(null);
@@ -17093,21 +17103,23 @@ const App: React.FC = () => {
     setGeometryProfessionalExpandedGroup(null);
   }, []);
 
+  const geometryCurrentSceneScript = useMemo(
+    () => serializeSceneToScript(geometryObjects, { selectedObjectId: geometrySelectedObjectId }),
+    [geometryObjects, geometrySelectedObjectId]
+  );
   const handleGenerateProceduralScriptFromScene = useCallback(() => {
-    const script = serializeSceneToScript(geometryObjects, { selectedObjectId: geometrySelectedObjectId });
-    setGeometryProceduralScriptText(script);
+    setGeometryProceduralScriptText(geometryCurrentSceneScript);
     setGeometryProceduralScriptError(null);
     setGeometryProceduralScriptStatus(`Scene -> script generated from ${geometryObjects.length} objects.`);
-  }, [geometryObjects, geometrySelectedObjectId]);
+  }, [geometryCurrentSceneScript, geometryObjects.length]);
 
   const handleRoundTripProceduralScriptFromScene = useCallback(() => {
-    const script = serializeSceneToScript(geometryObjects, { selectedObjectId: geometrySelectedObjectId });
     executeProceduralScript({
-      script,
+      script: geometryCurrentSceneScript,
       switchToProcedural: true,
       successMessage: `Scene -> script -> render matched ${geometryObjects.length} objects.`,
     });
-  }, [executeProceduralScript, geometryObjects, geometrySelectedObjectId]);
+  }, [executeProceduralScript, geometryCurrentSceneScript, geometryObjects.length]);
 
   const handleRunProceduralRoundTripSelfTest = useCallback(() => {
     const datasetObjectIds = geometryDatasetMeshObjects.map((object) => object.id);
@@ -32914,7 +32926,14 @@ const App: React.FC = () => {
     geometryShowViewportBadges,
   ]);
   const geometryProceduralViewerLabelSets = useMemo<OverlayLabelSet[] | null>(() => {
-    if (geometryMode === "demo") return geometryTimelineShowAnnotations ? geometryLabelSets : null;
+    if (geometryMode === "demo") {
+      if (!geometryTimelineShowAnnotations) return null;
+      if (!geometryDemoSceneOverride) return geometryLabelSets;
+      const labels = (geometryDemoSceneOverride.points ?? [])
+        .filter((point) => point.label)
+        .map((point) => ({ text: point.label!, position: point, color: point.color ?? 0x0f172a, size: 1 }));
+      return labels.length ? [{ labels, size: geometryDemoLabelScale }] : null;
+    }
     if (geometryMode === "scratch" || geometryMode === "workbook") {
       return geometryTimelineShowAnnotations ? geometryConstructionState?.labels ?? null : null;
     }
@@ -32956,6 +32975,8 @@ const App: React.FC = () => {
     geometryPrecisionPickActive,
     geometryPickThroughHelpersEnabled,
     geometryLabelSets,
+    geometryDemoSceneOverride,
+    geometryDemoLabelScale,
     geometryConstructionState?.labels,
     geometryProceduralFeatureOverlays.labelSets,
     geometryDerivedConstructionOverlays.labelSets,
@@ -33485,6 +33506,8 @@ const App: React.FC = () => {
   }, [handleGeometryFit]);
   const framedConstructionTaskRef = useRef<string | undefined>(undefined);
   const activeConstructionTaskId = geometryMode === "scratch" || geometryMode === "workbook" ? geometryConstructionState?.taskId : undefined;
+  const geometryPlanarSceneActive = geometryMode === "demo" ? geometryDemoFamily === "planimetry" :
+    (geometryMode === "scratch" || geometryMode === "workbook") && geometryConstructionState?.sceneMode !== "space3d";
   useEffect(() => {
     if (framedConstructionTaskRef.current === activeConstructionTaskId) return;
     framedConstructionTaskRef.current = activeConstructionTaskId;
@@ -96513,6 +96536,17 @@ case "mobius":
                               >
                                 Open Active Object Details
                               </button>
+                              <button
+                                type="button"
+                                data-testid="geometry-open-current-scene-script"
+                                onClick={() => {
+                                  handleGenerateProceduralScriptFromScene();
+                                  setGeometryProceduralPanelTab("script");
+                                }}
+                                style={{ fontSize: 10, padding: "3px 8px", fontWeight: 800 }}
+                              >
+                                Scene → script
+                              </button>
                             </div>
                           )}
                           {geometryGallerySelectedCard &&
@@ -97593,6 +97627,31 @@ case "mobius":
                     {geometryProceduralPanelTab === "script" && (
                     <div style={{ marginTop: 4, display: "grid", gap: 6 }}>
                       <div style={{ fontSize: 12, fontWeight: 700 }}>Procedural scripting</div>
+                      <div style={{ fontSize: 11 }}>Edit or paste a script, then run it to update the scene. Scene → script loads all current procedural objects into the editor.</div>
+                      <textarea
+                        data-testid="geometry-procedural-script-editor"
+                        aria-label="Editable geometry scene script draft"
+                        value={geometryProceduralScriptText}
+                        onChange={(e) => setGeometryProceduralScriptText(e.target.value)}
+                        rows={10}
+                        style={{ width: "100%", fontFamily: "monospace", fontSize: 11 }}
+                      />
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <button type="button" data-testid="geometry-script-to-scene" onClick={() => executeProceduralScript()}>
+                          Run script → scene
+                        </button>
+                        <button type="button" data-testid="geometry-scene-to-script" onClick={handleGenerateProceduralScriptFromScene}>
+                          Scene → script
+                        </button>
+                      </div>
+                      {geometryProceduralScriptError && <div role="alert" style={{ fontSize: 11, color: "#b42318" }}>{geometryProceduralScriptError}</div>}
+                      <details>
+                        <summary style={{ fontSize: 11, cursor: "pointer" }}>Current scene source (follows object edits)</summary>
+                      <textarea aria-label="Current geometry scene script" readOnly value={geometryCurrentSceneScript} rows={8}
+                        style={{ width: "100%", fontFamily: "monospace", fontSize: 11, background: "#f8fafc" }} />
+                      </details>
+                      <details>
+                        <summary style={{ fontSize: 11, cursor: "pointer" }}>Prepared scene scripts</summary>
                       <div data-testid="geometry-prepared-scene-scripts" style={{ display: "grid", gap: 5 }}>
                         <div style={{ fontSize: 11, fontWeight: 800, color: "#1e3a8a" }}>Prepared scenes</div>
                         {PREPARED_GEOMETRY_SCENE_SCRIPTS.map((preset) => (
@@ -97608,23 +97667,11 @@ case "mobius":
                           </div>
                         ))}
                       </div>
+                      </details>
                       <div style={{ fontSize: 10, opacity: 0.72, fontFamily: "monospace" }}>
                         clear | add box as b x=0 y=0 z=0 width=2 color=#8aa4ff | set b opacity=0.8 | delete b
                       </div>
-                      <textarea
-                        data-testid="geometry-procedural-script-editor"
-                        value={geometryProceduralScriptText}
-                        onChange={(e) => setGeometryProceduralScriptText(e.target.value)}
-                        rows={7}
-                        style={{ width: "100%", fontFamily: "monospace", fontSize: 11 }}
-                      />
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        <button type="button" data-testid="geometry-script-to-scene" onClick={() => executeProceduralScript()}>
-                          Script -&gt; scene
-                        </button>
-                        <button type="button" data-testid="geometry-scene-to-script" onClick={handleGenerateProceduralScriptFromScene}>
-                          Scene -&gt; script
-                        </button>
                         <button type="button" data-testid="geometry-scene-script-roundtrip" onClick={handleRoundTripProceduralScriptFromScene}>
                           Scene -&gt; script -&gt; render
                         </button>
@@ -107660,6 +107707,7 @@ case "mobius":
                           </div>
                         )}
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button type="button" onClick={() => setGeometryDemoTab("script")}>View this scene's source</button>
                           <button type="button" onClick={() => setGeometryDemoTab("solve")}>
                             Open solve diagnostics
                           </button>
@@ -107669,7 +107717,7 @@ case "mobius":
                               handleOpenDemoScratch();
                             }}
                           >
-                            Open scratch editor
+                            {geometryDemoFamily === "planimetry" ? "Open construction in Scratch" : "Open blank Scratch editor"}
                           </button>
                           <button
                             type="button"
@@ -108043,11 +108091,49 @@ case "mobius":
 
                     {geometryDemoTab === "script" && (
                       <div style={{ display: "grid", gap: 8 }}>
-                        <div style={{ fontSize: 12, fontWeight: 700 }}>Guide script</div>
+                        <div style={{ fontSize: 12, fontWeight: 700 }}>Source for this displayed scene</div>
+                        <div style={{ fontSize: 11, opacity: 0.75 }}>
+                          Edit the scene JSON below and run it to update the viewport. Scene → source captures the current display; source → scene renders the edited source.
+                        </div>
+                        <textarea
+                          aria-label="Editable demo scene source"
+                          data-testid="geometry-demo-scene-source"
+                          value={geometryDemoSceneSourceText}
+                          onChange={(event) => setGeometryDemoSceneSourceText(event.target.value)}
+                          rows={12}
+                          spellCheck={false}
+                          style={{ width: "100%", fontFamily: "monospace", fontSize: 11 }}
+                        />
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button type="button" onClick={() => {
+                            try {
+                              setGeometryDemoSceneOverride(parseDemoSceneSource(geometryDemoSceneSourceText));
+                              setGeometryDemoSceneSourceError(null);
+                            } catch (error) {
+                              setGeometryDemoSceneSourceError(error instanceof Error ? error.message : "Invalid scene source.");
+                            }
+                          }}>Run source → scene</button>
+                          <button type="button" onClick={() => {
+                            setGeometryDemoSceneSourceText(serializeDemoSceneSource(geometryDemoScene));
+                            setGeometryDemoSceneSourceError(null);
+                          }}>Scene → source</button>
+                          <button type="button" onClick={() => {
+                            setGeometryDemoSceneOverride(null);
+                            setGeometryDemoSceneSourceText(serializeDemoSceneSource(geometryBaseDemoScene));
+                            setGeometryDemoSceneSourceError(null);
+                          }}>Restore demo scene</button>
+                          <button type="button" onClick={() => setGeometryDemoTab("task")}>Back to task</button>
+                        </div>
+                        {geometryDemoSceneSourceError && <div role="alert" style={{ color: "#b42318", fontSize: 11 }}>{geometryDemoSceneSourceError}</div>}
+                        <div style={{ fontSize: 11, opacity: 0.75 }}>The theorem diagnostics use the original demo construction.</div>
+                        <details>
+                          <summary style={{ fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                            {geometryDemoFamily === "stereometry" ? "Construction guide (not executable scene source)" : "Scratch construction script"}
+                          </summary>
                         <div style={{ fontSize: 11, opacity: 0.75 }}>
                           {geometryDemoFamily === "stereometry"
-                            ? "This is a ready-to-use solve script plan for the stereometry demo workflow."
-                            : "This is the same script used when opening Scratch for this planimetry task preset."}
+                            ? "This guide explains the theorem workflow; use the scene source above to reproduce the displayed 3D geometry."
+                            : "This construction script opens in Scratch for the full planimetry preset."}
                         </div>
                         <textarea
                           readOnly
@@ -108092,7 +108178,7 @@ case "mobius":
                               handleOpenDemoScratch();
                             }}
                           >
-                            Open scratch editor
+                            {geometryDemoFamily === "planimetry" ? "Open construction in Scratch" : "Open blank Scratch editor"}
                           </button>
                           <button
                             type="button"
@@ -108106,6 +108192,7 @@ case "mobius":
                         {geometryDemoGuideStatus && (
                           <div style={{ fontSize: 11, color: "#166534" }}>{geometryDemoGuideStatus}</div>
                         )}
+                        </details>
                       </div>
                     )}
                   </>
@@ -108134,6 +108221,14 @@ case "mobius":
                         </strong>
                       </div>
                       <div style={{ display: "flex", gap: 6 }}>
+                        <button type="button" onClick={() => setGeometryWorkspaceTab("script")} style={{ fontSize: 11 }}>
+                          Edit this scene's script
+                        </button>
+                        {geometryMode === "scratch" && geometryScratchSceneSeed === activePlanimetryScratchSeed && (
+                          <button type="button" onClick={() => { setGeometryMode("demo"); setGeometryDemoTab("script"); }} style={{ fontSize: 11 }}>
+                            View originating demo
+                          </button>
+                        )}
                         <button
                           type="button"
                           data-testid="geometry-publish-construction-scene"
@@ -109906,9 +110001,10 @@ case "mobius":
                   persistentOverlayPointSets={geometryNotePointSets}
                   wireframe={geometryWireframe}
                   showPlanes={geometryShowPlanes}
+                  showViewGizmo={!geometryPlanarSceneActive}
                   planeGridSettings={geometryEffectivePlaneGridSettings}
                   materialOpacity={geometryPrecisionPickActive ? Math.min(geometryOpacity, 0.72) : geometryOpacity}
-                  showBoundingBox={!(geometryPrecisionPickActive && !geometryPickThroughHelpersEnabled)}
+                  showBoundingBox={!geometryPlanarSceneActive && !(geometryPrecisionPickActive && !geometryPickThroughHelpersEnabled)}
                   resetToken={geometryResetToken}
                   cameraOverride={
                     geometryMode === "scratch" || geometryMode === "workbook" ? geometryProblemCameraOverride : geometryReportCameraOverride

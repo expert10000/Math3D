@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ConstructionLabPanel, buildScriptFromState, parseSceneScript } from "../components/ConstructionLabPanel";
 import { constructionDiagramSvg } from "./constructionDiagramSvg";
 import { createOm78Construction, om78AssumptionErrors, om78DiagramScene, OM78_SCRIPT, OM78_TASK_ID } from "./om78MidpointTangents";
-import { evaluateConstructionGraph, evaluateProblemChecks, type ConstructionNode } from "./problemGraph";
+import { buildPointLabelSet, evaluateConstructionGraph, evaluateProblemChecks, type ConstructionNode } from "./problemGraph";
 
 const move = (nodes: ConstructionNode[], coords: Record<string, [number, number, number?]>) => nodes.map(node =>
   node.type === "freePoint" && coords[node.id] ? { ...node, point: { x: coords[node.id][0], y: coords[node.id][1], z: coords[node.id][2] ?? 0 } } : node);
@@ -89,5 +89,30 @@ describe("OM78 problem 2", () => {
     expect(svg).not.toEqual(constructionDiagramSvg(om78DiagramScene(changed), "OM78 <2> & diagram"));
     expect(() => constructionDiagramSvg({}, "Empty")).toThrow("no finite geometry");
     expect(() => constructionDiagramSvg({ points: [{ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }] }, "3D")).toThrow("XY-plane");
+  });
+
+  it("shows every visible construction point with a readable offset label", () => {
+    const scene = om78DiagramScene(evaluateConstructionGraph(createOm78Construction().nodes));
+    const labelSet = buildPointLabelSet(Object.fromEntries((scene.points ?? []).map(point => [point.id!, point])),
+      { size: 4.5, offset: 0.18 });
+    expect(labelSet?.[0].labels.map(label => label.text).sort()).toEqual(["A", "B", "C", "M", "N", "P", "Q"]);
+    expect(labelSet?.[0]).toMatchObject({ size: 4.5, backgroundColor: 0xfff7dc, borderColor: 0x334155 });
+    const a = scene.points?.find(point => point.id === "A");
+    const aLabel = labelSet?.[0].labels.find(label => label.text === "A");
+    expect(aLabel!.position.x).toBeGreaterThan(a!.x);
+    expect(aLabel!.position.y).toBeGreaterThan(a!.y);
+    expect(aLabel!.position.x - a!.x).toBeCloseTo(0.18);
+  });
+
+  it("exposes a live script after moving a point while retaining the editable draft", () => {
+    const task = createOm78Construction();
+    const html = renderToStaticMarkup(<ConstructionLabPanel onChange={() => {}} workspaceTab="script"
+      seed={{ ...task, nodes: move(task.nodes, { A: [0.4, 2.3] }), taskId: OM78_TASK_ID, scriptText: OM78_SCRIPT }} />);
+    const liveScript = html.match(/aria-label="Current scene script"[^>]*>([\s\S]*?)<\/textarea>/)?.[1];
+    expect(liveScript).toContain("point A 0.4 2.3 0");
+    expect(liveScript).toContain("# task: om78-2");
+    expect(html).toContain("Scene script editor");
+    expect(html).toContain("Run script");
+    expect(html.indexOf('aria-label="Editable scene script draft"')).toBeLessThan(html.indexOf('aria-label="Current scene script"'));
   });
 });
