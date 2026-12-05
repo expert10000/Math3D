@@ -16,6 +16,8 @@ import {normalizeReportFigures,REPORT_OBJECT_VIEWS,type GeometryReportFigure,typ
 import type {ReportImageObject} from "../geometry/renderReportObjectView";
 
 type Props = {
+  navigationRequest?: GeometryReportNavigationRequest;
+  onReturnToJourney?:()=>void;
   model: GeometryReportModel;
   viewerImage: string | null;
   savedReports: readonly GeometryReportEvidence[];
@@ -55,6 +57,7 @@ type Props = {
   onCaptureViewerFigure?:()=>void;
 };
 export type GeometryReportSectionId = "measurements" | "curves" | "surfaces" | "topology" | "intrinsic" | "comparison";
+export type GeometryReportNavigationRequest={serial:number;tab:"analysis"|"views"|"lineage"|"registry"|"saved"|"compare";section?:string;scope?:"selected"|"scene"};
 
 const groups: Readonly<Record<string, string>> = {
   "basic-metrics": "Size & position", measurement: "Measurements", "section-analysis": "Sections",
@@ -116,7 +119,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
   onOpenFeature, onComputeSection, onSave, onExport, onExportSaved, onPrint, notice,
   options=DEFAULT_REPORT_OPTIONS,onOptionsChange,queue=[],busy=false,onRunQueue,onCancelQueue,expanded=false,onExpandedChange,
   width=52,onWidthChange,studySettings,onStudySettingsChange,evidencePanel,onActivateEvidence,onResolveFailure,resolutionPreview,
-  resolveImageObject,figures=[],onFiguresChange,onFigurePreviewsChange,onOpenObjectView,onCaptureViewerFigure }: Props) {
+  resolveImageObject,figures=[],onFiguresChange,onFigurePreviewsChange,onOpenObjectView,onCaptureViewerFigure,navigationRequest,onReturnToJourney }: Props) {
   const [tab, setTab] = useState<"analysis" | "views" | "lineage" | "registry" | "saved" | "compare">("analysis");
   const [localView,setLocalView]=useState<ReportObjectView>("isometric");
   const [expandedSavedFigures,setExpandedSavedFigures]=useState<ReadonlySet<number>>(new Set());
@@ -128,6 +131,21 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
   const setChecked=(next:React.SetStateAction<string[]>)=>{const values=typeof next==="function"?next(checked):next;setLocalChecked(values);if(studySettings)onStudySettingsChange?.({...studySettings,checked:values});};
   const setBatch=(workload:typeof batch)=>{setLocalBatch(workload);if(studySettings)onStudySettingsChange?.({...studySettings,workload});};
   const panelRef=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if(!navigationRequest)return;
+    setTab(navigationRequest.tab);setQuery("");
+    if(navigationRequest.scope)setScope(navigationRequest.scope);
+    let second=0;
+    const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{
+      const selector=navigationRequest.section==="basis"?".geometry-report-basis":navigationRequest.section==="save"?".geometry-report-export"
+        :navigationRequest.section?.startsWith("evidence")||navigationRequest.section==="resolution"?'[data-testid="geometry-evidence-panel"]'
+        :navigationRequest.section?`[data-testid="geometry-report-section-${navigationRequest.section}"]`:".geometry-report-body";
+      const element=panelRef.current?.querySelector<HTMLElement>(selector);
+      if(element instanceof HTMLDetailsElement)element.open=true;
+      element?.scrollIntoView({block:"start",behavior:"instant"});
+    });});
+    return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};
+  },[navigationRequest]);
   const closeRef=useRef(onClose);closeRef.current=onClose;
   useEffect(()=>{
     const root=panelRef.current?.parentElement;
@@ -176,6 +194,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
       <div><span className="geometry-report-kicker">GEOMETRY</span>
         <h2>Geometry Report</h2>
         <p>{scope==="scene"?`Whole scene · ${model.sceneObjectCount} object${model.sceneObjectCount===1?"":"s"}`:`${model.selectedObjectName??"No selection"} · r${model.selectedRevision??"—"}`}</p></div>
+      {onReturnToJourney&&<button type="button" onClick={onReturnToJourney}>← Journey</button>}
       <button type="button" onClick={()=>onExpandedChange?.(!expanded)} aria-label={expanded?"Restore report workspace":"Expand report workspace"}>{expanded?"↙ Restore":"↗ Expand"}</button>
       <button type="button" onClick={onClose} aria-label="Close Geometry Report">Close</button>
     </header>

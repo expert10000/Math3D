@@ -1,0 +1,797 @@
+{
+  "schemaVersion": 2,
+  "id": "geometry-navigation",
+  "title": "Geometry Journey",
+  "roots": [
+    "create",
+    "place",
+    "transform",
+    "analyze",
+    "export"
+  ],
+  "nodes": [
+    {
+      "id": "create",
+      "kind": "stage",
+      "label": "Create",
+      "children": [
+        "start",
+        "build",
+        "linked",
+        "author"
+      ]
+    },
+    {
+      "id": "start",
+      "kind": "flow",
+      "label": "Start from a scene",
+      "children": [
+        "gallery",
+        "demos"
+      ]
+    },
+    {
+      "id": "gallery",
+      "kind": "task",
+      "label": "Object and scene galleries",
+      "detail": "Explore available objects and prepared scenes before adding them.",
+      "featureId": "geometry.gallery.objects",
+      "route": "geometry.workspace",
+      "target": "create",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "demos",
+      "kind": "task",
+      "label": "Examples and demonstrations",
+      "detail": "Explore teaching scenes with their own recorded steps.",
+      "featureId": "geometry.demos",
+      "route": "geometry.workspace",
+      "target": "demo",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "build",
+      "kind": "flow",
+      "label": "Build geometry",
+      "children": [
+        "primitive",
+        "curve",
+        "surface"
+      ]
+    },
+    {
+      "id": "primitive",
+      "kind": "task",
+      "label": "Primitives and reference geometry",
+      "detail": "Choose a primitive, point, line, plane, circle or axis.",
+      "featureId": "geometry.construct.primitive-box",
+      "route": "geometry.construct",
+      "target": "primitive-box",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "curve",
+      "kind": "task",
+      "label": "Construct a curve",
+      "detail": "Build a curve from its definition and scene references.",
+      "featureId": "geometry.construct.curve-polyline",
+      "route": "geometry.construct",
+      "target": "curve-polyline",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "surface",
+      "kind": "task",
+      "label": "Construct a surface or solid",
+      "detail": "Explore extrusion, revolution, sweep and patch tools with their actual capability limits.",
+      "featureId": "geometry.construct.surface-extrude",
+      "route": "geometry.construct",
+      "target": "surface-extrude",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "linked",
+      "kind": "flow",
+      "label": "Build a linked construction",
+      "children": [
+        "references",
+        "construction"
+      ]
+    },
+    {
+      "id": "references",
+      "kind": "task",
+      "label": "Choose source references",
+      "detail": "Select the inputs that the construction will follow.",
+      "featureId": "geometry.construct.reference-points",
+      "route": "geometry.construct",
+      "target": "reference-points",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "construction",
+      "kind": "task",
+      "label": "Construction Lab",
+      "detail": "Build and inspect a construction with dependencies.",
+      "featureId": "geometry.construction-lab",
+      "route": "geometry.workspace",
+      "target": "scratch",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "author",
+      "kind": "flow",
+      "label": "Script and workbook",
+      "children": [
+        "script",
+        "workbook"
+      ]
+    },
+    {
+      "id": "script",
+      "kind": "task",
+      "label": "Scene Script",
+      "detail": "Preview a script and inspect its changes before applying it.",
+      "featureId": "geometry.scene-script",
+      "route": "geometry.workspace",
+      "target": "script",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "workbook",
+      "kind": "task",
+      "label": "Workbook scene",
+      "detail": "Author or revisit an editable construction workbook.",
+      "featureId": "geometry.workbook",
+      "route": "geometry.workspace",
+      "target": "workbook",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "place",
+      "kind": "stage",
+      "label": "Place",
+      "children": [
+        "placement",
+        "scene"
+      ]
+    },
+    {
+      "id": "placement",
+      "kind": "flow",
+      "label": "Place an object",
+      "children": [
+        "place-click",
+        "place-grid"
+      ]
+    },
+    {
+      "id": "place-click",
+      "kind": "task",
+      "label": "Place by click",
+      "detail": "Position the new object with a viewer preview.",
+      "featureId": "geometry.create",
+      "route": "geometry.place",
+      "target": "click-viewer",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "place-grid",
+      "kind": "task",
+      "label": "Grid or picked entity",
+      "detail": "Place relative to a grid or a selected scene entity.",
+      "featureId": "geometry.create",
+      "route": "geometry.place",
+      "target": "on-grid",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "scene",
+      "kind": "flow",
+      "label": "Explore the scene",
+      "children": [
+        "scene-tree",
+        "frame"
+      ]
+    },
+    {
+      "id": "scene-tree",
+      "kind": "task",
+      "label": "Scene contents",
+      "detail": "Find objects, selection identities and visibility.",
+      "featureId": "geometry.scene-tree",
+      "route": "geometry.workspace",
+      "target": "scene",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "frame",
+      "kind": "task",
+      "label": "Frame, isolate and navigate",
+      "detail": "Focus the viewer and follow connected, source and derivative relationships.",
+      "featureId": "geometry.semantic-navigation",
+      "route": "geometry.workspace",
+      "target": "scene",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "transform",
+      "kind": "stage",
+      "label": "Transform",
+      "children": [
+        "position",
+        "shape",
+        "revision"
+      ]
+    },
+    {
+      "id": "position",
+      "kind": "flow",
+      "label": "Transform an object",
+      "children": [
+        "move",
+        "align"
+      ]
+    },
+    {
+      "id": "move",
+      "kind": "task",
+      "label": "Move, rotate and scale",
+      "detail": "Adjust the selected object with a preview.",
+      "featureId": "geometry.edit",
+      "route": "geometry.transform",
+      "target": "translate",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "align",
+      "kind": "task",
+      "label": "Align and constrain",
+      "detail": "Relate the object to a reference or constraint.",
+      "featureId": "geometry.edit",
+      "route": "geometry.transform",
+      "target": "align",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "shape",
+      "kind": "flow",
+      "label": "Change geometry",
+      "children": [
+        "operations"
+      ]
+    },
+    {
+      "id": "operations",
+      "kind": "task",
+      "label": "Curve, surface and body operations",
+      "detail": "Open the appropriate operations for this source and selection. Availability remains explicit.",
+      "featureId": "geometry.edit",
+      "route": "geometry.transform",
+      "target": "operations",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "revision",
+      "kind": "flow",
+      "label": "Review changes",
+      "children": [
+        "history",
+        "revision-compare"
+      ]
+    },
+    {
+      "id": "history",
+      "kind": "task",
+      "label": "Operation history",
+      "detail": "Inspect recorded edits and source revisions.",
+      "featureId": "geometry.history",
+      "route": "geometry.workspace",
+      "target": "history",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "revision-compare",
+      "kind": "task",
+      "label": "Compare revisions",
+      "detail": "Compare compatible recorded evidence and changed dependencies.",
+      "featureId": "geometry.report-comparison",
+      "route": "geometry.report",
+      "target": "compare",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "analyze",
+      "kind": "stage",
+      "label": "Analyze",
+      "children": [
+        "measure",
+        "curves",
+        "surfaces",
+        "topology",
+        "derive",
+        "lineage",
+        "services"
+      ]
+    },
+    {
+      "id": "measure",
+      "kind": "flow",
+      "label": "Measurements and sections",
+      "children": [
+        "metrics",
+        "section"
+      ]
+    },
+    {
+      "id": "metrics",
+      "kind": "task",
+      "label": "Area, volume, centroid and bounds",
+      "detail": "Compute quantities for the selected source or an explicit scene scope.",
+      "featureId": "geometry.basic-metrics",
+      "route": "geometry.report",
+      "target": "measurements",
+      "requirement": "object",
+      "completion": "evidence",
+      "resultKinds": [
+        "basic-metrics"
+      ]
+    },
+    {
+      "id": "section",
+      "kind": "task",
+      "label": "Section curves",
+      "detail": "Intersect with a chosen plane and inspect the resulting curves.",
+      "featureId": "geometry.section-analysis",
+      "route": "geometry.workspace",
+      "target": "sections",
+      "requirement": "object",
+      "completion": "evidence",
+      "resultKinds": [
+        "section-analysis"
+      ]
+    },
+    {
+      "id": "curves",
+      "kind": "flow",
+      "label": "Curves and edges",
+      "children": [
+        "curve-analysis"
+      ]
+    },
+    {
+      "id": "curve-analysis",
+      "kind": "task",
+      "label": "Length, curvature, torsion and frames",
+      "detail": "Analyze the selected scene curve; a picked display edge remains a distinct basis.",
+      "featureId": "geometry.curve-analysis",
+      "route": "geometry.report",
+      "target": "curves",
+      "requirement": "curve",
+      "completion": "evidence",
+      "resultKinds": [
+        "curve-analysis"
+      ]
+    },
+    {
+      "id": "surfaces",
+      "kind": "flow",
+      "label": "Surface curvature",
+      "children": [
+        "basis",
+        "curvature",
+        "directions",
+        "quality"
+      ]
+    },
+    {
+      "id": "basis",
+      "kind": "task",
+      "label": "Choose the analysis basis",
+      "detail": "Use the source definition when supported, or explicitly choose discrete Mesh analysis.",
+      "featureId": "geometry.object-curvature",
+      "route": "geometry.report",
+      "target": "basis",
+      "requirement": "surface",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "curvature",
+      "kind": "task",
+      "label": "K, H, k₁ and k₂",
+      "detail": "Open the curvature quantities and their viewer layers.",
+      "featureId": "geometry.evidence-layers",
+      "route": "geometry.report",
+      "target": "evidence-K",
+      "requirement": "surface",
+      "completion": "evidence",
+      "resultKinds": [
+        "surface-analysis"
+      ]
+    },
+    {
+      "id": "directions",
+      "kind": "task",
+      "label": "Principal directions",
+      "detail": "Inspect direction glyphs where the source and method support them.",
+      "featureId": "geometry.evidence-layers",
+      "route": "geometry.report",
+      "target": "evidence-directions",
+      "requirement": "surface",
+      "completion": "evidence",
+      "resultKinds": [
+        "surface-analysis"
+      ]
+    },
+    {
+      "id": "quality",
+      "kind": "task",
+      "label": "Quality and unsupported regions",
+      "detail": "Inspect withheld, uncertain, boundary and sharp regions before using values.",
+      "featureId": "geometry.evidence-quality",
+      "route": "geometry.report",
+      "target": "evidence-quality",
+      "requirement": "surface",
+      "completion": "evidence",
+      "resultKinds": [
+        "surface-analysis"
+      ]
+    },
+    {
+      "id": "topology",
+      "kind": "flow",
+      "label": "Topology and validity",
+      "children": [
+        "source-topology",
+        "resolve",
+        "topology-lab"
+      ]
+    },
+    {
+      "id": "source-topology",
+      "kind": "task",
+      "label": "Source and display topology",
+      "detail": "Distinguish source-boundary information from display-index diagnostics.",
+      "featureId": "geometry.topology-summary",
+      "route": "geometry.workspace",
+      "target": "euler",
+      "requirement": "object",
+      "completion": "evidence",
+      "resultKinds": [
+        "topology-summary"
+      ]
+    },
+    {
+      "id": "resolve",
+      "kind": "task",
+      "label": "Inspect and resolve a failure",
+      "detail": "Inspect the reason, then preview a supported remedy and its impact.",
+      "featureId": "geometry.evidence-resolution",
+      "route": "geometry.report",
+      "target": "resolution",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "topology-lab",
+      "kind": "task",
+      "label": "Standalone topology lab",
+      "detail": "Explore polygon demonstrations independently of the current scene.",
+      "featureId": "geometry.topology-summary",
+      "route": "geometry.workspace",
+      "target": "topology-lab",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "derive",
+      "kind": "flow",
+      "label": "Derive and compare",
+      "children": [
+        "derive-mesh",
+        "mesh-quality",
+        "mesh-compare",
+        "open-source"
+      ]
+    },
+    {
+      "id": "derive-mesh",
+      "kind": "task",
+      "label": "Create a retained Mesh derivative",
+      "detail": "Prepare a Mesh derivative while retaining its Geometry source relation.",
+      "featureId": "geometry.mesh-handoff",
+      "route": "geometry.workspace",
+      "target": "mesh-handoff",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "mesh-quality",
+      "kind": "task",
+      "label": "Inspect Mesh quality",
+      "detail": "Open the retained Mesh and review its topology and sampling quality.",
+      "featureId": "geometry.mesh-handoff",
+      "route": "geometry.mesh",
+      "target": "inspect",
+      "requirement": "mesh",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "mesh-compare",
+      "kind": "task",
+      "label": "Compare source and Mesh evidence",
+      "detail": "Compare compatible values with their source revisions and methods.",
+      "featureId": "geometry.comparison",
+      "route": "geometry.report",
+      "target": "comparison",
+      "requirement": "pair",
+      "completion": "evidence",
+      "resultKinds": [
+        "comparison"
+      ]
+    },
+    {
+      "id": "open-source",
+      "kind": "task",
+      "label": "Return to the Geometry source",
+      "detail": "Return from Mesh to the linked Geometry source and mapped selection.",
+      "featureId": "geometry.mesh-handoff",
+      "route": "geometry.mesh",
+      "target": "source",
+      "requirement": "mesh",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "lineage",
+      "kind": "flow",
+      "label": "Lineage and refresh",
+      "children": [
+        "atlas",
+        "triage",
+        "regenerate"
+      ]
+    },
+    {
+      "id": "atlas",
+      "kind": "task",
+      "label": "Construction and Lineage Atlas",
+      "detail": "Trace the scene objects, operations, results and Mesh handoffs.",
+      "featureId": "geometry.lineage-atlas",
+      "route": "geometry.atlas",
+      "target": "map",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "triage",
+      "kind": "task",
+      "label": "Impact Triage",
+      "detail": "Inspect stale, frozen and broken descendants of a changed source.",
+      "featureId": "geometry.impact-triage",
+      "route": "geometry.atlas",
+      "target": "triage",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "regenerate",
+      "kind": "task",
+      "label": "Preview regeneration order",
+      "detail": "Preview the existing safe order and reasons. Frozen results remain untouched.",
+      "featureId": "geometry.impact-triage",
+      "route": "geometry.atlas",
+      "target": "triage",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "services",
+      "kind": "flow",
+      "label": "Advanced analysis and services",
+      "children": [
+        "advanced",
+        "symbolic"
+      ]
+    },
+    {
+      "id": "advanced",
+      "kind": "task",
+      "label": "Intrinsic geometry and features",
+      "detail": "Discover geodesic, field and feature families with their actual supported or limited status.",
+      "featureId": "geometry.intrinsic-geometry",
+      "route": "geometry.report",
+      "target": "intrinsic",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "symbolic",
+      "kind": "task",
+      "label": "Symbolic services",
+      "detail": "Open the existing scientific services and runtime configuration.",
+      "featureId": "geometry.services",
+      "route": "geometry.workspace",
+      "target": "debug",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "export",
+      "kind": "stage",
+      "label": "Export · save and share",
+      "children": [
+        "report",
+        "study",
+        "outputs"
+      ]
+    },
+    {
+      "id": "report",
+      "kind": "flow",
+      "label": "Build a report",
+      "children": [
+        "report-views",
+        "save-report"
+      ]
+    },
+    {
+      "id": "report-views",
+      "kind": "task",
+      "label": "Object views and figures",
+      "detail": "Choose standard views or capture the viewer and retain revision-labelled figures.",
+      "featureId": "geometry.report-views",
+      "route": "geometry.report",
+      "target": "views",
+      "requirement": "object",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "save-report",
+      "kind": "task",
+      "label": "Report snapshot, JSON, CSV or print",
+      "detail": "Review current evidence and qualifications before publication.",
+      "featureId": "geometry.report-export",
+      "route": "geometry.report",
+      "target": "save",
+      "requirement": "none",
+      "completion": "report",
+      "resultKinds": []
+    },
+    {
+      "id": "study",
+      "kind": "flow",
+      "label": "Keep the investigation",
+      "children": [
+        "save-project"
+      ]
+    },
+    {
+      "id": "save-project",
+      "kind": "task",
+      "label": "Save and reopen a Project study",
+      "detail": "Keep the investigation, analysis evidence and Journey position together.",
+      "featureId": "geometry.geometry-studies",
+      "route": "geometry.project",
+      "target": "save",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    },
+    {
+      "id": "outputs",
+      "kind": "flow",
+      "label": "Geometry and construction output",
+      "children": [
+        "export-geometry"
+      ]
+    },
+    {
+      "id": "export-geometry",
+      "kind": "task",
+      "label": "Geometry, Scene Script and workbook output",
+      "detail": "Use the existing supported geometry and construction output routes.",
+      "featureId": "geometry.export",
+      "route": "geometry.workspace",
+      "target": "export",
+      "requirement": "none",
+      "completion": "review",
+      "resultKinds": []
+    }
+  ],
+  "journeys": [
+    {
+      "id": "surface-study",
+      "label": "Understand a surface",
+      "tasks": [
+        "basis",
+        "curvature",
+        "quality",
+        "report-views",
+        "save-report"
+      ]
+    },
+    {
+      "id": "build-inspect",
+      "label": "Build and inspect an object",
+      "tasks": [
+        "primitive",
+        "place-grid",
+        "move",
+        "metrics",
+        "source-topology",
+        "save-report"
+      ]
+    },
+    {
+      "id": "geometry-mesh",
+      "label": "Geometry → Mesh study",
+      "tasks": [
+        "derive-mesh",
+        "mesh-quality",
+        "mesh-compare",
+        "open-source",
+        "save-project"
+      ]
+    },
+    {
+      "id": "refresh",
+      "label": "Refresh a changed construction",
+      "tasks": [
+        "atlas",
+        "triage",
+        "regenerate",
+        "revision-compare",
+        "save-project"
+      ]
+    }
+  ]
+}

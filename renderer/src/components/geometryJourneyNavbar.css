@@ -1,0 +1,30 @@
+.geometry-journey { grid-column:1 / -1; min-width:0; color:#173b51; background:#f6fafc; border:1px solid #c8dce7; border-radius:12px; overflow:hidden; font:13px/1.45 system-ui,sans-serif; }
+.geometry-journey button,.geometry-journey-stages button { font:inherit; cursor:pointer; border:1px solid transparent; background:transparent; color:inherit; border-radius:7px; padding:6px 10px; white-space:nowrap; }
+.geometry-journey button:hover,.geometry-journey-stages button:hover { background:#e2f0f6; }
+.geometry-journey button:focus-visible,.geometry-journey-stages button:focus-visible { outline:2px solid #08788b; outline-offset:-2px; }
+.geometry-journey button:disabled { opacity:.5; cursor:default; }
+.geometry-journey button[aria-pressed=true],.geometry-journey button[aria-current=step] { background:#126879; color:white; }
+.geometry-journey-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:9px 14px; }
+.geometry-journey-modes { display:flex; border:1px solid #b9d1df; border-radius:8px; padding:2px; background:white; }
+.geometry-journey-search,.geometry-journey-recipe { display:flex; align-items:center; gap:8px; font-size:12px; }
+.geometry-journey input,.geometry-journey select { border:1px solid #b6cedb; border-radius:7px; padding:7px 10px; background:white; color:#173b51; font:inherit; min-width:0; max-width:100%; }
+.geometry-journey-search { flex:1 1 250px; }.geometry-journey-search input { width:clamp(150px,22vw,340px); }
+.geometry-journey-source { color:#536e80; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:300px; }
+.geometry-journey-row { display:flex; align-items:center; gap:5px; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; padding:7px 14px; min-width:0; }
+.geometry-journey-flows { background:#eaf2f7; border-block:1px solid #d5e3eb; }
+.geometry-journey-flows button { font-weight:600; }
+.geometry-journey-tasks { min-height:46px; background:white; }
+.geometry-journey-tasks button { border-color:#d5e3eb; }.geometry-journey-tasks button span { margin-right:6px; }
+.geometry-journey-context { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 18px; border-top:1px solid #d5e3eb; padding:9px 14px; }
+.geometry-journey-context>div:first-child { flex:1 1 320px; min-width:0; }
+.geometry-journey-breadcrumb { font-size:12px; font-weight:650; overflow-wrap:anywhere; }
+.geometry-journey-context p { margin:3px 0 0; color:#536e80; font-size:12px; }.geometry-journey-context p strong { font-weight:550; color:#126879; }
+.geometry-journey-context strong[data-state=needs-source],.geometry-journey-context strong[data-state=stale] { color:#925b17; }
+.geometry-journey-actions { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }.geometry-journey-actions button { background:white; border-color:#c5d9e3; }
+.geometry-journey-progress { padding:0 6px; font-size:12px; }.geometry-journey-empty { color:#536e80; }
+.geometry-journey-stages { grid-column:span 6; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px; padding:6px 10px; min-width:0; border:1px solid #c8dce7; border-radius:10px; font:13px system-ui,sans-serif; background:#f6fafc; }
+.geometry-journey-stages strong { margin-right:8px; }.geometry-journey-stages button { display:flex; align-items:center; gap:7px; }
+.geometry-journey-stages small { display:inline-grid; place-items:center; border-radius:50%; width:19px; height:19px; background:#e1ebf2; font-size:11px; }
+.geometry-journey-stages button[aria-current=step] { color:#075d73; background:#dceff6; border-color:#afd2df; font-weight:650; }.geometry-journey-stages button[aria-current=step] small { background:#126879; color:white; }
+@media(max-width:1100px) { .geometry-journey-stages { grid-column:1 / -1; justify-content:flex-start; } }
+@media(max-width:600px) { .geometry-journey-toolbar { gap:8px; padding:8px; }.geometry-journey-row,.geometry-journey-context { padding:8px; }.geometry-journey-search { flex-basis:100%; }.geometry-journey-search input { flex:1; width:0; }.geometry-journey-source { max-width:180px; }.geometry-journey-stages { gap:0; padding:4px; }.geometry-journey-stages>strong { display:none; }.geometry-journey-stages button { padding:6px; font-size:12px; }.geometry-journey-recipe { max-width:100%; } }

@@ -164,7 +164,11 @@ import { extractMeshFaceRegion, meshEdgeLoopVertices, meshFaceVertices, meshVert
 import { SharedInspectorShell, type SharedInspectorCategory } from "./components/SharedInspectorShell";
 import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNavigatorPanel";
 import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
-import { GeometryReportPanel, type GeometryReportSectionId } from "./components/GeometryReportPanel";
+import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportNavigationRequest } from "./components/GeometryReportPanel";
+import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
+import {getGeometryJourney,geometryJourneyPath,normalizeGeometryJourney,type GeometryJourneyState,type GeometryJourneyContext} from "./geometry/geometryJourney";
+import type {JourneyTreeTask} from "./journeys/journeyTreeDefinition";
+import {geometryReportObjectSurface} from "./geometry/reportSurfaceSource";
 import { DEFAULT_REPORT_OPTIONS, type ReportComputeOptions } from "./geometry/reportComputation";
 import { useReportQueue } from "./geometry/useReportQueue";
 import {reportFiguresForSnapshot,addReportFigure,type GeometryReportFigure,type ReportObjectView} from "./geometry/reportFigures";
@@ -12999,6 +13003,12 @@ const App: React.FC = () => {
   const [geometryReportNotice, setGeometryReportNotice] = useState("");
   const [geometryReportOptions, setGeometryReportOptions] = useState<ReportComputeOptions>(DEFAULT_REPORT_OPTIONS);
   const [geometryStudySettings,setGeometryStudySettings]=useState<GeometryStudySettings>(DEFAULT_GEOMETRY_STUDY_SETTINGS);
+  const [geometryJourneyState,setGeometryJourneyState]=useState<GeometryJourneyState>(()=>{
+    try{return normalizeGeometryJourney(JSON.parse(localStorage.getItem("math3d.geometryJourney.v1")??"null"));}catch{return normalizeGeometryJourney(null);}
+  });
+  const [geometryJourneyStage,setGeometryJourneyStage]=useState(()=>geometryJourneyPath(geometryJourneyState.taskId)[0]?.id??"create");
+  const [geometryReportNavigation,setGeometryReportNavigation]=useState<GeometryReportNavigationRequest>();
+  useEffect(()=>{if(!IS_REPLAY_MODE)try{localStorage.setItem("math3d.geometryJourney.v1",JSON.stringify(geometryJourneyState));}catch{/* Project persistence remains available. */}},[geometryJourneyState]);
   const [geometryEvidenceSettings,setGeometryEvidenceSettings]=useState<EvidenceLayerSettings>(DEFAULT_EVIDENCE_LAYER);
   const [geometryEvidenceField,setGeometryEvidenceField]=useState<GeometryEvidenceField|null>(null);
   const [geometryEvidenceProbeIndex,setGeometryEvidenceProbeIndex]=useState<number|null>(null);
@@ -79435,10 +79445,99 @@ case "mobius":
   const sageBridgeReady =
     !!sageServiceApi && (typeof sageServiceApi.getStatus === "function" || typeof sageServiceApi.health === "function");
   const sageServiceStatusText = sageBridgeReady ? "available" : "pending";
+  const returnToGeometryJourney=()=>{
+    setProjectsOpen(false);setMode("geometry");setGeometryReportOpen(false);setGeometryAtlasOpen(false);
+    setGeometryModeWorkflowOpen(true);setGeometryJourneyStage(geometryJourneyPath(geometryJourneyState.taskId)[0]?.id??"create");
+    requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('[aria-label="Find a Geometry task"]')?.focus());
+  };
+  const focusGeometryJourneyTool=(selector:string)=>{
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const element=document.querySelector<HTMLElement>(selector);
+      if(!element)return;
+      if(element instanceof HTMLDetailsElement)element.open=true;
+      let parent=element.parentElement;while(parent){if(parent instanceof HTMLDetailsElement)parent.open=true;parent=parent.parentElement;}
+      element.scrollIntoView({block:"nearest",behavior:"instant"});element.focus({preventScroll:true});
+    }));
+  };
+  const navigateGeometryJourneyFeature=(id:string)=>{
+    if(id==="geometry.journey"){returnToGeometryJourney();return;}
+    const destination=geometryWorkspaceDestinationForFeature(id);
+    setMode("geometry");setGeometryMode(destination.mode);setGeometryReportOpen(false);setGeometryAtlasOpen(false);
+    if(destination.workspaceTab)setGeometryWorkspaceTab(destination.workspaceTab);
+    if(destination.panel)setGeometryProceduralPanelTab(destination.panel);
+    if(destination.constructToolId){setGeometryConstructPanelTab("create");setGeometryConstructCatalogRequest(current=>({id:destination.constructToolId!,serial:(current?.serial??0)+1}));}
+    if(destination.referenceTarget){setGeometryConstructPanelTab("create");setGeometryConstructToolSearch("");handleOpenGeometryLegacyConstructCategory(destination.referenceTarget);}
+    if(destination.atlasView){setGeometryAtlasLaunchView(destination.atlasView);setGeometryAtlasLaunchSerial(serial=>serial+1);setGeometryAtlasOpen(true);}
+    if(destination.inspector==="provenance")setGeometryRightPanelTab("provenance");
+    if(destination.showDependencies)setShowGeometryDependencyOverlay(true);
+    if(id.startsWith("geometry.modify."))focusGeometryJourneyTool(`[data-testid="geometry-modify-command-${id.slice("geometry.modify.".length)}"]`);
+  };
+  const navigateGeometryJourney=(task:JourneyTreeTask)=>{
+    setGeometryJourneyStage(geometryJourneyPath(task.id)[0]?.id??"create");
+    setMode("geometry");setGeometryReportOpen(false);setGeometryAtlasOpen(false);
+    if(task.route==="geometry.feature"){navigateGeometryJourneyFeature(task.target);return;}
+    if(task.route==="geometry.report"){
+      openGeometryReport();
+      if(task.target.startsWith("evidence"))setGeometryEvidenceSettings(current=>({...current,quantity:task.target==="evidence-quality"?"quality":"K",directions:task.target==="evidence-directions"}));
+      setGeometryReportNavigation(previous=>({serial:(previous?.serial??0)+1,tab:task.target==="compare"?"compare":task.target==="views"?"views":"analysis",section:task.target,scope:"selected"}));return;
+    }
+    if(task.route==="geometry.atlas"){
+      setGeometryMode("procedural");openGeometryAtlas();setGeometryAtlasLaunchView(task.target==="triage"?"triage":"map");return;
+    }
+    if(task.route==="geometry.project"){setProjectsOpen(true);return;}
+    if(task.route==="geometry.mesh"){
+      const relation=Object.values(getGlobalGeometryMeshRelationStore().relations).find(item=>item.sourceGeometryId===geometrySelectedObjectId&&!item.ephemeral&&geometryDatasetMeshObjects.some(dataset=>dataset.id===item.meshId));
+      const retained=relation&&geometryDatasetMeshObjects.find(dataset=>dataset.id===relation.meshId);
+      if(task.target==="inspect"&&retained){setMeshDataset(retained.mesh);setMode("surfaces");setDatasetKind("mesh");setSurfaceViewerKind("mesh");setSurfacesPanelState("work");setSurfacesLeftTab("analysis");setMeshWorkspaceLeftTab("analyze");}
+      else {setGeometryMode("procedural");setGeometryProceduralPanelTab("object");setGeometryRightPanelTab("provenance");}
+      return;
+    }
+    setGeometryMode("procedural");
+    if(task.route==="geometry.construct"){
+      setGeometryProceduralPanelTab("construct");setGeometryConstructPanelTab("create");setGeometryConstructCatalogRequest(current=>({id:task.target,serial:(current?.serial??0)+1}));return;
+    }
+    if(task.route==="geometry.transform"){
+      setGeometryProceduralPanelTab("transform");if(task.target==="translate"){setGeometryGizmoMode("translate");setGeometryGizmoEnabled(true);}
+      focusGeometryJourneyTool(task.target==="align"?'[data-testid="geometry-modify-command-align"]':'[data-testid="geometry-selection-driven-modify"]');return;
+    }
+    if(task.route==="geometry.place"){
+      setGeometryProceduralPanelTab("create");setGeometryCreatePlacementTarget(task.target==="on-grid"?"on-grid":"click-viewer");
+      setGeometryAddEnterPlacementMode(true);setGeometryCreatePlacementSnapToGrid(task.target==="on-grid");return;
+    }
+    const panels:Record<string,GeometryProceduralPanelTab>={create:"create",scene:"scene",history:"history",sections:"analysis",euler:"euler","topology-lab":"euler","mesh-handoff":"object",debug:"debug",script:"script",export:"object"};
+    if(task.target==="workbook"){setGeometryMode("workbook");return;}
+    if(task.target==="scratch"){setGeometryMode("scratch");return;}
+    if(task.target==="demo"){setGeometryMode("demo");return;}
+    setGeometryProceduralPanelTab(panels[task.target]??"scene");
+    if(task.target==="sections"){setGeometryAnalysisFocusTarget("measurements");setGeometryAnalysisActiveCommand("measurements");focusGeometryJourneyTool('[data-testid="geometry-measure-section-parameter"]');}
+    if(task.target==="topology-lab")setGeometryTopologyLabOpen(true);
+    if(task.target==="mesh-handoff")focusGeometryJourneyTool('[data-testid="geometry-journey-promotion-mode"]');
+    if(task.target==="export"){setGeometryProceduralPanelTab("scene");focusGeometryJourneyTool('[data-testid="geometry-scene-export"]');}
+  };
+  const selectedJourneyObject=geometryObjects.find(object=>object.id===geometrySelectedObjectId);
+  const selectedJourneySource=geometryReportModel.sources.find(source=>source.id===geometrySelectedObjectId);
+  const journeyFingerprint=useMemo(()=>geometrySelectedSceneMesh?geometryEvidenceFingerprint(geometrySelectedSceneMesh):"no-mesh",[geometrySelectedSceneMesh]);
+  const journeyHasExactSurface=useMemo(()=>!!geometryReportObjectSurface(selectedJourneyObject??null),[selectedJourneyObject]);
+  const journeySourceKey=selectedJourneySource?`${selectedJourneySource.id}@${selectedJourneySource.revision}:${journeyFingerprint}`:"scene:"+geometryReportModel.sources.map(source=>`${source.id}@${source.revision}`).join("|");
+  const geometryJourneyContext:GeometryJourneyContext={sourceId:selectedJourneySource?.id??null,sourceLabel:selectedJourneySource?`${selectedJourneySource.label} · r${selectedJourneySource.revision??"?"}`:"Choose a scene object",sourceKey:journeySourceKey,
+    kind:selectedJourneyObject?.type==="constructed"&&String(selectedJourneyObject.params.constructionKind).startsWith("curve-")?"curve":"surface",
+    meshAvailable:Object.values(getGlobalGeometryMeshRelationStore().relations).some(relation=>relation.sourceGeometryId===geometrySelectedObjectId&&!relation.ephemeral&&geometryDatasetMeshObjects.some(dataset=>dataset.id===relation.meshId)),
+    pairAvailable:!!geometrySelectedSceneMesh&&journeyHasExactSurface,model:geometryReportModel,
+    savedSourceKeys:geometrySavedReportSnapshots.some(snapshot=>snapshot.sources?.some(source=>source.id===selectedJourneySource?.id&&source.revision===selectedJourneySource?.revision))?[journeySourceKey]:[]};
+  const selectGeometryJourneyStage=(stage:string)=>{
+    setGeometryJourneyStage(stage);
+    setGeometryJourneyState(current=>({...current,mode:"explore"}));
+    if(geometryJourneyPath(geometryJourneyState.taskId)[0]?.id!==stage){
+      const first=getGeometryJourney().definition.nodes.find(node=>node.kind==="task"&&geometryJourneyPath(node.id)[0]?.id===stage);
+      if(first)setGeometryJourneyState(current=>({...current,taskId:first.id}));
+    }
+    setGeometryReportOpen(false);setGeometryAtlasOpen(false);setGeometryMode("procedural");
+    setGeometryProceduralPanelTab(stage==="create"?"create":stage==="place"?"scene":stage==="transform"?"transform":stage==="analyze"?"analysis":"object");
+  };
   const geometryPersistentStudy=useMemo(()=>serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:geometrySavedReportSnapshots,
     options:geometryReportOptions,settings:geometryStudySettings,layer:geometryEvidenceSettings,field:geometryEvidenceField,
-    results:geometryAnalysisResultStore,revisions:geometryObjectRevisionById,figures:geometryReportFigures}),[geometrySavedReportSnapshots,geometryReportOptions,geometryStudySettings,
-    geometryEvidenceSettings,geometryEvidenceField,geometryAnalysisResultStore,geometryObjectRevisionById,geometryReportFigures]);
+    results:geometryAnalysisResultStore,revisions:geometryObjectRevisionById,figures:geometryReportFigures,journey:geometryJourneyState}),[geometrySavedReportSnapshots,geometryReportOptions,geometryStudySettings,
+    geometryEvidenceSettings,geometryEvidenceField,geometryAnalysisResultStore,geometryObjectRevisionById,geometryReportFigures,geometryJourneyState]);
   const geometryKernelSceneSnapshot = useMemo(() => {
     const structuralConstructions = geometryDerivedConstructions.map((entry) =>
       Object.fromEntries(Object.entries(entry).filter(([key]) =>
@@ -81149,6 +81248,7 @@ case "mobius":
       setGeometryReportFigures(study?.figures??[]);setGeometryReportFigurePreviews([]);
       geometryReportCaptureGenerationRef.current++;geometryReportCaptureHandledRef.current=true;setGeometryReportCaptureToken(0);setGeometryReportCameraOverride(null);
       setGeometryStudySettings(study?.settings??DEFAULT_GEOMETRY_STUDY_SETTINGS);setGeometryEvidenceSettings(study?.layer??DEFAULT_EVIDENCE_LAYER);
+      const journey=normalizeGeometryJourney(study?.journey);setGeometryJourneyState(journey);setGeometryJourneyStage(geometryJourneyPath(journey.taskId)[0]?.id??"create");
       setGeometryEvidenceField(study?.field??null);setGeometryEvidenceProbeIndex(null);setGeometryAnalysisResultStore(study?.results??createGeometryAnalysisResultStore());
       if(study?.layer.enabled&&study.field&&(study.revisions[study.field.sourceId]??0)===study.field.sourceRevision){
         const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
@@ -83199,6 +83299,8 @@ case "mobius":
                       style={topNavButtonStyle(scientificCapabilitiesOpen)}>
                       Capabilities
                     </button>
+                    {geometryJourneyState.mode==="guided"&&<button type="button" data-testid="geometry-journey-resume" onClick={returnToGeometryJourney}
+                      title={geometryJourneyPath(geometryJourneyState.taskId).map(node=>node.label).join(" / ")} style={topNavButtonStyle(false)}>↳ Geometry Journey</button>}
                   </div>
                 </div>
                 <button
@@ -84895,53 +84997,9 @@ case "mobius":
                   {geometryViewerControlsOpen ? "Hide viewer controls" : "Show viewer controls"}
                 </button>
               </div>
-              {showGeometryWorkflowStrip && !isPhoneViewerPriorityLayout && (
-                <div
-                  data-testid="geometry-workflow-strip"
-                  style={{
-                    ...styles.group,
-                    ...styles.groupWide,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 7,
-                    flexWrap: "wrap",
-                    border: "1px solid #bfdbfe",
-                    borderRadius: 10,
-                    padding: "6px 10px",
-                    background: "linear-gradient(180deg, #ffffff 0%, #eff6ff 100%)",
-                  }}
-                >
-                  <span style={{ fontSize: 11, fontWeight: 800, color: "#1d4ed8", marginRight: 3 }}>
-                    Workflow
-                  </span>
-                  {GEOMETRY_WORKFLOW_STEPS.map((step, index) => {
-                    const active = geometryWorkflowActiveStepId === step.id;
-                    return (
-                      <React.Fragment key={`geometry-workflow-step-${step.id}`}>
-                        {index > 0 && <span style={{ color: "#94a3b8", fontSize: 11 }}>{"->"}</span>}
-                        <button
-                          type="button"
-                          onClick={() => handleGeometryWorkflowStepClick(step.id)}
-                          aria-current={active ? "step" : undefined}
-                          data-testid={`geometry-workflow-step-${step.id}`}
-                          style={{
-                            ...pill(active),
-                            fontSize: 11,
-                            border: "1px solid " + (active ? "#0a66c2" : "#cbd5e1"),
-                            background: active ? "linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%)" : "#ffffff",
-                            color: active ? "#0a66c2" : "#334155",
-                            boxShadow: active ? "0 4px 10px rgba(37, 99, 235, 0.2)" : "none",
-                            padding: "4px 10px",
-                          }}
-                        >
-                          {index + 1} {step.label}
-                        </button>
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
-              )}
+              {showGeometryWorkflowStrip && !isPhoneViewerPriorityLayout && <GeometryJourneyStages stage={geometryJourneyStage} onStage={selectGeometryJourneyStage}/>}
+              {showGeometryWorkflowStrip && <GeometryJourneyNavbar state={geometryJourneyState} context={geometryJourneyContext}
+                onChange={setGeometryJourneyState} onNavigate={navigateGeometryJourney} stage={geometryJourneyStage}/>}
               </div>
               {showGeometryWorkflowStrip && !isPhonePortraitViewerPriorityLayout && (
                 <div
@@ -85044,11 +85102,11 @@ case "mobius":
               )}
               {!geometryModeWorkflowOpen && !isPhoneViewerPriorityLayout && <button type="button" id="geometry-mode-workflow-expand"
                 className="geometry-mode-workflow-summary" data-testid="geometry-mode-workflow-expand"
-                aria-expanded={false} aria-controls="geometry-mode-workflow" onClick={toggleGeometryModeWorkflow}>
+                aria-expanded={false} aria-controls="geometry-mode-workflow" title={geometryJourneyPath(geometryJourneyState.taskId).map(node=>node.label).join(" / ")} onClick={toggleGeometryModeWorkflow}>
                 <WorkspaceSubmenuChevron expanded={false}/><strong>Mode &amp; Workflow</strong>
                 <span className="geometry-mode-workflow-current">{({procedural:"Procedural",demo:"Demo preview",scratch:"Scratch editor",workbook:"Workbook scene"})[geometryMode]}</span>
                 <span className="geometry-mode-workflow-current">{GEOMETRY_WORKFLOW_STEPS.findIndex(step => step.id === geometryWorkflowActiveStepId) + 1} {GEOMETRY_WORKFLOW_STEPS.find(step => step.id === geometryWorkflowActiveStepId)?.label}</span>
-                <span className="geometry-mode-workflow-hint">Expand</span>
+                <span className="geometry-mode-workflow-hint">Journey ▾</span>
               </button>}
               {(geometryMode === "scratch" || geometryMode === "workbook") && (
                 <div
@@ -97433,7 +97491,7 @@ case "mobius":
                       onDeleteAll={() => handleDeleteStaleGeometryDerivedProducts("all")}
                     />
 
-                    <details style={{ marginTop: 12 }}>
+                    <details data-testid="geometry-scene-export" style={{ marginTop: 12 }}>
                       <summary style={{ fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Scene output / export</summary>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                         <button
@@ -102468,7 +102526,7 @@ case "mobius":
                         <div style={{ marginTop: 6, display: "grid", gap: 6 }}>
                           <label style={{ fontSize: 11, display: "grid", gap: 4 }}>
                             Promotion mode
-                            <select
+                            <select data-testid="geometry-journey-promotion-mode"
                               value={geometryPromotionMode}
                               onChange={(e) => setGeometryPromotionMode(e.target.value as GeometryToMeshPromotionMode)}
                               style={{ width: "100%" }}
@@ -103166,7 +103224,7 @@ case "mobius":
                         <div style={{ marginTop: 6, display: "grid", gap: 6 }}>
                           <label style={{ fontSize: 11, display: "grid", gap: 4 }}>
                             Promotion mode
-                            <select
+                            <select data-testid="geometry-journey-promotion-mode"
                               value={geometryPromotionMode}
                               onChange={(e) => setGeometryPromotionMode(e.target.value as GeometryToMeshPromotionMode)}
                               style={{ width: "100%" }}
@@ -109811,7 +109869,7 @@ case "mobius":
                   />
                 )}
                 {geometryMode === "procedural" && geometryReportOpen && (
-                  <GeometryReportPanel model={geometryReportModel} notice={geometryReportNotice}
+                  <GeometryReportPanel model={geometryReportModel} notice={geometryReportNotice} navigationRequest={geometryReportNavigation} onReturnToJourney={returnToGeometryJourney}
                     resolveImageObject={resolveGeometryReportImageObject} figures={geometryReportFigures}
                     onFiguresChange={setGeometryReportFigures} onFigurePreviewsChange={setGeometryReportFigurePreviews}
                     onOpenObjectView={openGeometryReportObjectView}
@@ -109869,6 +109927,7 @@ case "mobius":
                     }}
                     onOpenAtlas={id => openGeometryAtlas(id)}
                     onOpenFeature={id => {
+                      if (id === "geometry.journey") { returnToGeometryJourney(); return; }
                       if (id === "geometry.report") return;
                       const destination = geometryWorkspaceDestinationForFeature(id);
                       setGeometryReportOpen(false);

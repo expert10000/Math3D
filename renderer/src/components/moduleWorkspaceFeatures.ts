@@ -41,6 +41,8 @@ const geometryFeature = (id: string, title: string, detail: string,
   ({ id: `geometry.${id}`, title, detail, group, family, availability });
 
 const geometryCoreFeatures: readonly ModuleWorkspaceFeature[] = [
+  geometryFeature("journey", "Geometry Journey", "Explore hierarchical Geometry tasks and follow native guided subflows in the navbar, with source requirements and Project resume.", "View", "Navigation"),
+  geometryFeature("services", "Geometry scientific services", "Open symbolic services and inspect runtime requirements before running a request.", "Analyze", "Services"),
   geometryFeature("create", "Geometry construction", "Create procedural objects and constructions.", "Create", "Workspaces"),
   geometryFeature("gallery.objects", "Object Gallery", "Search, filter, preview and add editable object presets.", "Create", "Workspaces"),
   geometryFeature("gallery.scenes", "Scene Gallery", "Open canonical and replayable construction scenes.", "Create", "Workspaces"),
@@ -311,7 +313,7 @@ export const geometryWorkspaceDestinationForFeature = (featureId: string): Geome
   if (featureId === "geometry.dependencies")
     return { mode: "procedural", panel: "scene", showDependencies: true };
   const panels: Record<string, GeometryProceduralPanelTab> = {
-    "geometry.create": "create", "geometry.gallery.objects": "create", "geometry.gallery.scenes": "scene",
+    "geometry.journey": "create", "geometry.services": "debug", "geometry.create": "create", "geometry.gallery.objects": "create", "geometry.gallery.scenes": "scene",
     "geometry.scene-script": "script",
     "geometry.view": "view", "geometry.scene-tree": "scene", "geometry.semantic-navigation": "scene",
     "geometry.picking": "scene", "geometry.history": "history", "geometry.export": "object",
