@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {renderToStaticMarkup} from "react-dom/server";
 import {getGeometryJourney,DEFAULT_GEOMETRY_JOURNEY,
-  normalizeGeometryJourney,geometryJourneyPath,geometryJourneyTaskStatus,type GeometryJourneyContext} from "./geometryJourney";
+  normalizeGeometryJourney,geometryJourneyPath,geometryJourneyTaskStatus,geometryJourneyEntryTask,type GeometryJourneyContext} from "./geometryJourney";
 import {MODULE_WORKSPACE_FEATURES} from "../components/moduleWorkspaceFeatures";
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "../components/GeometryJourneyNavbar";
 import {loadJourneyTreeDefinition,type JourneyTreeTask} from "../journeys/journeyTreeDefinition";
@@ -21,6 +21,15 @@ describe("native Geometry Journey",()=>{
     expect(geometryJourneyPath("curvature").map(node=>node.kind)).toEqual(["stage","flow","task"]);
     expect(GEOMETRY_JOURNEY.journeys).toHaveLength(4);
     expect(loadJourneyTreeDefinition(GEOMETRY_JOURNEY,registry)).toEqual(GEOMETRY_JOURNEY);
+  });
+  it("enters a branch through its own task and keeps the selected descendant when reopening it",()=>{
+    const topologyFlow=geometryJourneyPath("source-topology")[1].id;
+    expect(geometryJourneyEntryTask(topologyFlow,"metrics")?.id).toBe("source-topology");
+    expect(geometryJourneyEntryTask(topologyFlow,"resolve")?.id).toBe("resolve");
+    expect(geometryJourneyEntryTask("analyze","primitive")?.id).toBe("metrics");
+    expect(geometryJourneyEntryTask("create","curvature")?.id).toBe("gallery");
+    expect(geometryJourneyEntryTask("curvature")?.id).toBe("curvature");
+    expect(geometryJourneyEntryTask("removed")).toBeNull();
   });
   it.each(["route","feature","reference","cycle","recipe","version"])("rejects invalid %s in native navigation data",kind=>{
     const draft=structuredClone(GEOMETRY_JOURNEY);

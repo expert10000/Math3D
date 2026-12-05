@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useEffect } from "react";
+import { useMemo, useState, useRef, useEffect, useLayoutEffect } from "react";
 import type { GeometryAnalysisOutput } from "../geometry/analysisPipeline";
 import type { GeometryReportEvidence, GeometryReportModel, GeometryReportResult } from "../geometry/geometryReport";
 import "./geometryReportPanel.css";
@@ -131,16 +131,32 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
   const setChecked=(next:React.SetStateAction<string[]>)=>{const values=typeof next==="function"?next(checked):next;setLocalChecked(values);if(studySettings)onStudySettingsChange?.({...studySettings,checked:values});};
   const setBatch=(workload:typeof batch)=>{setLocalBatch(workload);if(studySettings)onStudySettingsChange?.({...studySettings,workload});};
   const panelRef=useRef<HTMLElement>(null);
+  useLayoutEffect(()=>{
+    const root=panelRef.current?.parentElement;
+    const header=document.querySelector<HTMLElement>('[data-testid="workspace-header"]');
+    if(!root||!header)return;
+    let previous=-1;
+    const update=()=>{
+      const top=Math.max(12,Math.ceil(header.getBoundingClientRect().bottom)+8);
+      if(top!==previous){root.style.setProperty("--geometry-report-top",`${top}px`);previous=top;}
+    };
+    update();
+    const observer=new ResizeObserver(update);observer.observe(header);
+    window.addEventListener("resize",update);
+    return()=>{observer.disconnect();window.removeEventListener("resize",update);root.style.removeProperty("--geometry-report-top");};
+  },[]);
   useEffect(()=>{
     if(!navigationRequest)return;
     setTab(navigationRequest.tab);setQuery("");
     if(navigationRequest.scope)setScope(navigationRequest.scope);
     let second=0;
     const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{
-      const selector=navigationRequest.section==="basis"?".geometry-report-basis":navigationRequest.section==="save"?".geometry-report-export"
+      const exporter=panelRef.current?.querySelector<HTMLDetailsElement>(".geometry-report-export");
+      if(exporter)exporter.open=navigationRequest.section==="save";
+      const selector=navigationRequest.section==="basis"?".geometry-report-basis":navigationRequest.section==="save"?".geometry-report-export":navigationRequest.section==="queue"?".geometry-report-queue-controls"
         :navigationRequest.section?.startsWith("evidence")||navigationRequest.section==="resolution"?'[data-testid="geometry-evidence-panel"]'
         :navigationRequest.section?`[data-testid="geometry-report-section-${navigationRequest.section}"]`:".geometry-report-body";
-      const element=panelRef.current?.querySelector<HTMLElement>(selector);
+      const element=panelRef.current?.querySelector<HTMLElement>(selector)??panelRef.current?.querySelector<HTMLElement>(".geometry-report-body");
       if(element instanceof HTMLDetailsElement)element.open=true;
       element?.scrollIntoView({block:"start",behavior:"instant"});
     });});

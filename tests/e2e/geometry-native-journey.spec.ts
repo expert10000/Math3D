@@ -1,5 +1,87 @@
 import {test,expect} from "@playwright/test";
 import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
+import definition from "../../renderer/src/journeys/definitions/geometry-navigation.v2.json";
+
+test("Journey stage, subflow and mode controls open their own tools and keep the breadcrumb aligned",async({},info)=>{
+  test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
+  try{
+    app=await launchSurfaceApp();const page=app.page;const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
+    await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
+    await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-open-prepared-scene-5").click();
+    const journey=page.getByTestId("geometry-journey"),report=page.getByTestId("geometry-report");
+    const breadcrumb=journey.getByRole("navigation",{name:"Current Journey path"});
+    const source=await journey.locator(".geometry-journey-source").innerText();
+    await page.getByTestId("geometry-workflow-step-analyze").click();
+    await expect(report).toBeVisible();await expect(report.getByTestId("geometry-report-section-measurements")).toBeInViewport();
+    const subflows=journey.getByRole("navigation",{name:"Geometry subflows"});
+    // Regression: this previously changed only the child row, leaving Measurements active.
+    await subflows.getByRole("button",{name:"Topology and validity",exact:true}).click();
+    await expect(journey.getByTestId("geometry-journey-task-source-topology")).toHaveAttribute("aria-current","step");
+    await expect(breadcrumb).toContainText("Topology and validity / Source and display topology");
+    await expect(page.getByTestId("geometry-scene-topology")).toBeVisible();await expect(report).toBeHidden();
+    await page.screenshot({path:info.outputPath("geometry-journey-topology-navigation.png"),fullPage:true});
+    await subflows.getByRole("button",{name:"Surface curvature",exact:true}).click();
+    await expect(breadcrumb).toContainText("Surface curvature / Choose the analysis basis");
+    await expect(report.locator(".geometry-report-basis-controls")).toBeInViewport();
+    const header=page.getByTestId("workspace-header"),viewer=page.getByTestId("main-viewer");
+    await expect.poll(async()=>{const h=await header.boundingBox(),v=await viewer.boundingBox();return !!h&&!!v&&v.y>=h.y+h.height;}).toBe(true);
+    await page.screenshot({path:info.outputPath("geometry-journey-report-navigation.png"),fullPage:true});
+    await subflows.getByRole("button",{name:"Curves and edges",exact:true}).click();
+    await expect(breadcrumb).toContainText("Curves and edges");await expect(report.getByTestId("geometry-report-section-curves")).toBeInViewport();
+    await subflows.getByRole("button",{name:"Lineage and refresh",exact:true}).click();
+    await expect(page.getByTestId("geometry-construction-lineage-atlas")).toBeVisible();await expect(breadcrumb).toContainText("Lineage and refresh");
+    await subflows.getByRole("button",{name:"Derive and compare",exact:true}).click();
+    await expect(page.getByTestId("geometry-journey-promotion-mode")).toBeInViewport();await expect(breadcrumb).toContainText("Derive and compare");
+    // Mode switches expose different navigation, clear search and retain a consistent branch.
+    await journey.getByRole("button",{name:"Guided",exact:true}).click();
+    const study=journey.getByRole("combobox",{name:"Guided Journey"});await expect(study).toBeVisible();await expect(subflows).toBeHidden();
+    for(const [recipe,first] of [["build-inspect","primitive"],["geometry-mesh","derive-mesh"],["refresh","atlas"],["surface-study","basis"]]){
+      await study.selectOption(recipe);await expect(journey.getByTestId(`geometry-journey-task-${first}`)).toHaveAttribute("aria-current","step");
+    }
+    await expect(journey.getByRole("button",{name:"Next →",exact:true})).toBeDisabled();
+    await journey.getByRole("button",{name:"Mark reviewed",exact:true}).click();await journey.getByRole("button",{name:"Next →",exact:true}).click();
+    await expect(journey.getByTestId("geometry-journey-task-curvature")).toHaveAttribute("aria-current","step");await expect(report.getByTestId("geometry-evidence-panel")).toBeInViewport();
+    await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("unused search");
+    await journey.getByRole("button",{name:"Explore",exact:true}).click();
+    await expect(study).toBeHidden();await expect(subflows).toBeVisible();
+    await expect(journey.getByRole("textbox",{name:"Find a Geometry task"})).toHaveValue("");
+    await expect(subflows.getByRole("button",{name:"Surface curvature",exact:true})).toHaveAttribute("aria-pressed","true");
+    // Every curated report task must reveal its target, including repeated navigation in an open report.
+    const sections:Record<string,string>={metrics:"measurements","curve-analysis":"curves","mesh-compare":"comparison",advanced:"intrinsic"};
+    for(const task of definition.nodes.filter(node=>node.kind==="task"&&node.route==="geometry.report")){
+      await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill(task.label);
+      await journey.getByTestId(`geometry-journey-task-${task.id}`).click();await expect(report).toBeVisible();
+      await expect(breadcrumb).toContainText(task.label);
+      if(sections[task.id])await expect(report.getByTestId(`geometry-report-section-${sections[task.id]}`)).toBeInViewport();
+      if(task.target?.startsWith("evidence")||task.target==="resolution")await expect(report.getByTestId("geometry-evidence-panel")).toBeInViewport();
+      if(task.target==="views")await expect(report.getByRole("tab",{name:"Views",exact:true})).toHaveAttribute("aria-selected","true");
+      if(task.target==="compare")await expect(report.getByRole("tab",{name:"Compare",exact:true})).toHaveAttribute("aria-selected","true");
+      if(task.target==="save")await expect(report.locator(".geometry-report-export")).toHaveAttribute("open","");
+    }
+    for(const [id,query] of [["feature-geometry-report","Geometry Report"],["feature-geometry-report-queue","Scene analysis queue"]]){
+      await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill(query);await journey.getByTestId(`geometry-journey-task-${id}`).click();await expect(report).toBeVisible();
+    }
+    await expect(report.locator(".geometry-report-queue-controls")).toBeInViewport();
+    await report.getByRole("tab",{name:/Registry/}).click();
+    await report.locator(".geometry-report-feature").filter({hasText:"geometry.report-views ·"}).click();
+    await expect(report.getByRole("tab",{name:"Views",exact:true})).toHaveAttribute("aria-selected","true");
+    await expect(report.locator('.geometry-report-result[data-status="current"]')).toHaveCount(0);
+    await expect(journey.locator(".geometry-journey-source")).toHaveText(source);
+    await report.getByRole("button",{name:"← Journey",exact:true}).click();
+    await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("Geometry Journey");
+    await journey.getByTestId("geometry-journey-task-feature-geometry-journey").click();
+    await expect(page.getByTestId("geometry-workflow-step-place")).toHaveAttribute("aria-current","step");
+    await expect(breadcrumb).toContainText("Place / More registered tools / Geometry Journey");
+    await resizeSurfaceAppWindow(app,980,900);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+    await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("Choose the analysis basis");
+    await journey.getByTestId("geometry-journey-task-basis").click();await expect(report).toBeVisible();
+    await expect.poll(async()=>{const h=await header.boundingBox(),v=await viewer.boundingBox();return !!h&&!!v&&v.y>=h.y+h.height;}).toBe(true);
+    await journey.getByRole("button",{name:"Explore",exact:true}).click();
+    await page.screenshot({path:info.outputPath("geometry-journey-controls-laptop.png"),fullPage:true});
+    expect(errors).toEqual([]);
+  }finally{await closeSurfaceApp(app);}
+});
 
 test("horizontal Geometry Journey navigates without executing, tracks evidence and resumes a Project",async({},info)=>{
   test.setTimeout(360000);let app:LaunchedSurfaceApp|null=null;

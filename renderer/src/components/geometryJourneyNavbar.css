@@ -6,6 +6,8 @@
 .geometry-journey button[aria-pressed=true],.geometry-journey button[aria-current=step] { background:#126879; color:white; }
 .geometry-journey-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; padding:9px 14px; }
 .geometry-journey-modes { display:flex; border:1px solid #b9d1df; border-radius:8px; padding:2px; background:white; }
+.geometry-journey-modes>span { align-self:center; padding:0 7px; color:#536e80; font-size:11px; }
+.geometry-journey-mode-help { color:#536e80; font-size:12px; max-width:280px; }
 .geometry-journey-search,.geometry-journey-recipe { display:flex; align-items:center; gap:8px; font-size:12px; }
 .geometry-journey input,.geometry-journey select { border:1px solid #b6cedb; border-radius:7px; padding:7px 10px; background:white; color:#173b51; font:inherit; min-width:0; max-width:100%; }
 .geometry-journey-search { flex:1 1 250px; }.geometry-journey-search input { width:clamp(150px,22vw,340px); }

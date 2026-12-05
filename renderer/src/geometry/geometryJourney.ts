@@ -34,6 +34,17 @@ export function getGeometryJourney(){
   cached={definition,nodes,tasks};return cached;
 }
 export const geometryJourneyPath = (id:string) => journeyTreePath(getGeometryJourney().definition,id);
+/** A branch opens its current task, or its first task when entering a different branch. */
+export function geometryJourneyEntryTask(nodeId:string,currentTaskId?:string):JourneyTreeTask|null {
+  const {nodes}=getGeometryJourney();
+  const current=currentTaskId?nodes.get(currentTaskId):undefined;
+  if(current?.kind==="task"&&geometryJourneyPath(current.id).some(node=>node.id===nodeId))return current;
+  const find=(id:string):JourneyTreeTask|null=>{
+    const node=nodes.get(id);if(!node)return null;if(node.kind==="task")return node;
+    for(const child of node.children){const found=find(child);if(found)return found;}return null;
+  };
+  return find(nodeId);
+}
 export type GeometryJourneyState = {schema:"geometry-journey/v1";mode:"explore"|"guided";taskId:string;recipeId:string;
   visited:string[];reviews:{taskId:string;sourceKey:string}[]};
 export const DEFAULT_GEOMETRY_JOURNEY:GeometryJourneyState={schema:"geometry-journey/v1",mode:"explore",taskId:"gallery",recipeId:"surface-study",visited:[],reviews:[]};

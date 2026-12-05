@@ -1,7 +1,7 @@
 .geometry-report { position: relative; z-index: 34; width: 100%; min-width: 0; min-height: 0;
   display: flex; flex-direction: column; overflow: hidden; color: #20354c; background: #f4f8fb;
   border-left: 1px solid #b9d1da; font: 13px/1.5 Inter, system-ui, sans-serif; }
-[data-testid="main-viewer"][data-report-open="true"] { position: fixed !important; inset: 145px 24px 48px; z-index: 1400;
+[data-testid="main-viewer"][data-report-open="true"] { position: fixed !important; inset: var(--geometry-report-top,145px) 24px 48px; z-index: 1400;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, var(--geometry-report-width, 52%));
   grid-template-rows: minmax(0,1fr); min-height: 0 !important; border: 1px solid #acc6d2; border-radius: 14px;
   box-shadow: 0 18px 70px #11283e44; overflow: hidden; }
@@ -191,4 +191,4 @@ body:has([data-report-open="true"][data-report-expanded="true"]) [data-testid="a
   .geometry-report-lineage-focus { display: none !important; } }
 
 /* Recover vertical space when the application's toolbars are folded. */
-body:has([data-testid="workspace-header"][data-collapsed="true"]) [data-testid="main-viewer"][data-report-open="true"]:not([data-report-expanded="true"]){top:72px}
+body:has([data-testid="workspace-header"][data-collapsed="true"]) [data-testid="main-viewer"][data-report-open="true"]:not([data-report-expanded="true"]){top:var(--geometry-report-top,72px)}

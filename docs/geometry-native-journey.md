@@ -1,8 +1,8 @@
 # Geometry Journey
 
-Open Geometry and expand **Mode & Workflow** in the navbar. The five stages stay horizontal: Create, Place, Transform, Analyze, Save & share. Choose a subflow, then a task; search finds both curated tasks and every registered Geometry feature.
+Open Geometry and expand **Mode & Workflow** in the navbar. The five stages stay horizontal: Create, Place, Transform, Analyze, Save & share. Choosing a stage or subflow opens its selected task, or its first task when entering a different branch. The active task, breadcrumb and opened tool move together. Search finds both curated tasks and every registered Geometry feature.
 
-Explore is unrestricted navigation. Guided offers four reusable recipes: Understand a surface, Build and inspect an object, Geometry → Mesh study, Refresh changed construction. Arrow keys and Home/End move focus within a row; Enter or Space opens the focused task. Long rows scroll internally. Collapsing the Journey preserves its cursor and leaves the tools available.
+Explore is a browsing mode: choose a stage, subflow or task to open its tools. Its selected mode button is an indicator, rather than a compute action. Guided offers four reusable recipes: Understand a surface, Build and inspect an object, Geometry → Mesh study, Refresh changed construction. Arrow keys and Home/End move focus within a row; Enter or Space opens the focused task. Long rows scroll internally. Collapsing the Journey preserves its cursor and leaves the tools available. In a normal report workspace, the report and its viewer begin below the measured header; expanding the Journey cannot leave an invisible canvas over its buttons. Fullscreen report mode remains an explicit action.
 
 Tasks open existing tools, configure their target, or reveal a report section. Navigation does not add objects, apply edits, compute analyses, create Mesh products or regenerate derivatives. Those actions remain explicit in their tools. Report and global Guided navigation provide a return to the Journey.
 

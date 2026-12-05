@@ -166,7 +166,7 @@ import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNav
 import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
 import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportNavigationRequest } from "./components/GeometryReportPanel";
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
-import {getGeometryJourney,geometryJourneyPath,normalizeGeometryJourney,type GeometryJourneyState,type GeometryJourneyContext} from "./geometry/geometryJourney";
+import {geometryJourneyEntryTask,geometryJourneyPath,normalizeGeometryJourney,type GeometryJourneyState,type GeometryJourneyContext} from "./geometry/geometryJourney";
 import type {JourneyTreeTask} from "./journeys/journeyTreeDefinition";
 import {geometryReportObjectSurface} from "./geometry/reportSurfaceSource";
 import { DEFAULT_REPORT_OPTIONS, type ReportComputeOptions } from "./geometry/reportComputation";
@@ -79447,7 +79447,7 @@ case "mobius":
   const sageServiceStatusText = sageBridgeReady ? "available" : "pending";
   const returnToGeometryJourney=()=>{
     setProjectsOpen(false);setMode("geometry");setGeometryReportOpen(false);setGeometryAtlasOpen(false);
-    setGeometryModeWorkflowOpen(true);setGeometryJourneyStage(geometryJourneyPath(geometryJourneyState.taskId)[0]?.id??"create");
+    setGeometryModeWorkflowOpen(true);
     requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('[aria-label="Find a Geometry task"]')?.focus());
   };
   const focusGeometryJourneyTool=(selector:string)=>{
@@ -79459,12 +79459,24 @@ case "mobius":
       element.scrollIntoView({block:"nearest",behavior:"instant"});element.focus({preventScroll:true});
     }));
   };
+  const openGeometryJourneyReport=(target:string,scene=false)=>{
+    openGeometryReport();
+    if(target.startsWith("evidence"))setGeometryEvidenceSettings(current=>({...current,quantity:target==="evidence-quality"?"quality":"K",directions:target==="evidence-directions"}));
+    const tab=target==="compare"?"compare":target==="views"?"views":target==="saved"?"saved":"analysis";
+    setGeometryReportNavigation(previous=>({serial:(previous?.serial??0)+1,tab,section:tab==="analysis"&&target!=="analysis"?target:undefined,scope:scene?"scene":"selected"}));
+  };
   const navigateGeometryJourneyFeature=(id:string)=>{
     if(id==="geometry.journey"){returnToGeometryJourney();return;}
     const destination=geometryWorkspaceDestinationForFeature(id);
     setMode("geometry");setGeometryMode(destination.mode);setGeometryReportOpen(false);setGeometryAtlasOpen(false);
     if(destination.workspaceTab)setGeometryWorkspaceTab(destination.workspaceTab);
     if(destination.panel)setGeometryProceduralPanelTab(destination.panel);
+    if(destination.report){
+      const targets:Record<string,string>={"geometry.report-export":"save","geometry.report-views":"views","geometry.report-queue":"queue",
+        "geometry.report-comparison":"compare","geometry.object-curvature":"basis","geometry.construction-analysis":"basis",
+        "geometry.evidence-layers":"evidence-K","geometry.evidence-quality":"evidence-quality","geometry.evidence-resolution":"resolution","geometry.geometry-studies":"saved"};
+      openGeometryJourneyReport(targets[id]??"analysis",id==="geometry.report-queue");return;
+    }
     if(destination.constructToolId){setGeometryConstructPanelTab("create");setGeometryConstructCatalogRequest(current=>({id:destination.constructToolId!,serial:(current?.serial??0)+1}));}
     if(destination.referenceTarget){setGeometryConstructPanelTab("create");setGeometryConstructToolSearch("");handleOpenGeometryLegacyConstructCategory(destination.referenceTarget);}
     if(destination.atlasView){setGeometryAtlasLaunchView(destination.atlasView);setGeometryAtlasLaunchSerial(serial=>serial+1);setGeometryAtlasOpen(true);}
@@ -79477,9 +79489,7 @@ case "mobius":
     setMode("geometry");setGeometryReportOpen(false);setGeometryAtlasOpen(false);
     if(task.route==="geometry.feature"){navigateGeometryJourneyFeature(task.target);return;}
     if(task.route==="geometry.report"){
-      openGeometryReport();
-      if(task.target.startsWith("evidence"))setGeometryEvidenceSettings(current=>({...current,quantity:task.target==="evidence-quality"?"quality":"K",directions:task.target==="evidence-directions"}));
-      setGeometryReportNavigation(previous=>({serial:(previous?.serial??0)+1,tab:task.target==="compare"?"compare":task.target==="views"?"views":"analysis",section:task.target,scope:"selected"}));return;
+      openGeometryJourneyReport(task.target);return;
     }
     if(task.route==="geometry.atlas"){
       setGeometryMode("procedural");openGeometryAtlas();setGeometryAtlasLaunchView(task.target==="triage"?"triage":"map");return;
@@ -79525,14 +79535,10 @@ case "mobius":
     pairAvailable:!!geometrySelectedSceneMesh&&journeyHasExactSurface,model:geometryReportModel,
     savedSourceKeys:geometrySavedReportSnapshots.some(snapshot=>snapshot.sources?.some(source=>source.id===selectedJourneySource?.id&&source.revision===selectedJourneySource?.revision))?[journeySourceKey]:[]};
   const selectGeometryJourneyStage=(stage:string)=>{
-    setGeometryJourneyStage(stage);
-    setGeometryJourneyState(current=>({...current,mode:"explore"}));
-    if(geometryJourneyPath(geometryJourneyState.taskId)[0]?.id!==stage){
-      const first=getGeometryJourney().definition.nodes.find(node=>node.kind==="task"&&geometryJourneyPath(node.id)[0]?.id===stage);
-      if(first)setGeometryJourneyState(current=>({...current,taskId:first.id}));
-    }
-    setGeometryReportOpen(false);setGeometryAtlasOpen(false);setGeometryMode("procedural");
-    setGeometryProceduralPanelTab(stage==="create"?"create":stage==="place"?"scene":stage==="transform"?"transform":stage==="analyze"?"analysis":"object");
+    const next=geometryJourneyEntryTask(stage,geometryJourneyState.taskId);
+    if(!next)return;
+    setGeometryJourneyState(current=>({...current,mode:"explore",taskId:next.id,visited:[...new Set([...current.visited,next.id])].slice(-256)}));
+    navigateGeometryJourney(next);
   };
   const geometryPersistentStudy=useMemo(()=>serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:geometrySavedReportSnapshots,
     options:geometryReportOptions,settings:geometryStudySettings,layer:geometryEvidenceSettings,field:geometryEvidenceField,
@@ -109926,38 +109932,7 @@ case "mobius":
                       setGeometryReportOpen(false);
                     }}
                     onOpenAtlas={id => openGeometryAtlas(id)}
-                    onOpenFeature={id => {
-                      if (id === "geometry.journey") { returnToGeometryJourney(); return; }
-                      if (id === "geometry.report") return;
-                      const destination = geometryWorkspaceDestinationForFeature(id);
-                      setGeometryReportOpen(false);
-                      if (destination.mode === "workbook") {
-                        openGeometryWorkbookMode(geometryScratchSceneSeed);
-                        setGeometryWorkbookUiMode("full");
-                      } else setGeometryMode(destination.mode);
-                      if (destination.workspaceTab) setGeometryWorkspaceTab(destination.workspaceTab);
-                      if (destination.panel) setGeometryProceduralPanelTab(destination.panel);
-                      if (destination.panel === "analysis") setGeometryRightPanelTab("analysis");
-                      if (destination.constructToolId) {
-                        setGeometryConstructPanelTab("create");
-                        setGeometryConstructCatalogRequest(current => ({ id: destination.constructToolId!,
-                          serial: (current?.serial ?? 0) + 1 }));
-                      }
-                      if (destination.referenceTarget) {
-                        setGeometryConstructPanelTab("create");
-                        setGeometryConstructToolSearch("");
-                        handleOpenGeometryLegacyConstructCategory(destination.referenceTarget);
-                      }
-                      if (destination.atlasView) {
-                        setGeometryAtlasLaunchView(destination.atlasView);
-                        setGeometryAtlasLaunchSerial(serial => serial + 1);
-                        setGeometryAtlasSelectedNodeId(geometrySelectedObjectId ? `object:${geometrySelectedObjectId}` : null);
-                        setGeometryAtlasOpen(true);
-                        setShowGeometryDependencyOverlay(false);
-                      }
-                      if (destination.inspector === "provenance") setGeometryRightPanelTab("provenance");
-                      if (destination.showDependencies) setShowGeometryDependencyOverlay(true);
-                    }}
+                    onOpenFeature={navigateGeometryJourneyFeature}
                   />
                 )}
                 {geometryMode === "procedural" && geometryStats.objectCount === 0 && !cleanScreenshotActive && (
