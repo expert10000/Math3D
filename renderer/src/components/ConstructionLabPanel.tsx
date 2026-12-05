@@ -22,6 +22,9 @@ import {
   type ProblemCheckResult,
 } from "../geometry/problemGraph";
 import { formatConstraintValue } from "../geometry/analysis";
+import { constructionDiagramSvg } from "../geometry/constructionDiagramSvg";
+import { createOm78Construction, om78AssumptionErrors, om78DiagramScene, OM78_TASK_ID, OM78_TASK_TITLE,
+  OM78_TASK_EN, OM78_TASK_PL, OM78_SOURCE_URL, OM78_SCRIPT, OM78_SCRIPT_MARKER } from "../geometry/om78MidpointTangents";
 
 type BuildMode = "select" | "create" | "check" | "operations";
 export type ConstructionWorkspaceTab = "task" | "build" | "inspect" | "claims" | "script" | "scene";
@@ -83,6 +86,7 @@ type SceneBundle = {
 };
 
 type ConstructionLabExtension = {
+  taskId?: string;
   sceneType: SceneType;
   sceneMode: SceneMode;
   metadata: string;
@@ -93,6 +97,7 @@ type ConstructionLabExtension = {
 };
 
 export type ConstructionLabState = {
+  taskId?: string;
   scene: GeometryScene;
   labels: OverlayLabelSet[] | null;
   checks: ProblemCheckResult[];
@@ -106,6 +111,7 @@ export type ConstructionLabState = {
 };
 
 export type ConstructionLabSeed = {
+  taskId?: string;
   nodes: ConstructionNode[];
   checkDefs: ProblemCheckDef[];
   constraints?: ConstructionConstraintDef[];
@@ -130,6 +136,7 @@ type ConstructionLabPanelProps = {
 };
 
 type ConstructionHistoryState = {
+  taskId?: string;
   nodes: ConstructionNode[];
   checkDefs: ProblemCheckDef[];
   constraints: ConstructionConstraintDef[];
@@ -142,6 +149,7 @@ type ConstructionHistoryState = {
 const PRESET_STORAGE_KEY = "math3d.geometry.sceneScriptPresets.v1";
 const BUILTIN_TASK_PRESET_NAME = "__builtin_olympiad_arc_task__";
 const BUILTIN_TASK_PRESET_LABEL = "Task: Olympiad Arc";
+const OM78_PRESET_NAME = "__builtin_om78_2__";
 const CONSTRUCTION_LAB_EXTENSION_KEY = "constructionLab";
 
 const DEFAULT_FREE_POINTS: ConstructionNode[] = [
@@ -370,10 +378,11 @@ const checkReferencedIds = (check: ProblemCheckDef): string[] => {
   return [];
 };
 
-const buildScriptFromState = (
+export const buildScriptFromState = (
   nodes: ConstructionNode[],
   checks: ProblemCheckDef[],
-  constraints: ConstructionConstraintDef[] = []
+  constraints: ConstructionConstraintDef[] = [],
+  taskId?: string,
 ) => {
   const nodeLines = nodes.map((node) => {
     switch (node.type) {
@@ -430,7 +439,7 @@ const buildScriptFromState = (
     return `constraint ${constraint.type} ${constraint.targetId} ${constraint.sourceId}${disabled}`;
   });
 
-  return [...nodeLines, ...constraintLines, ...checkLines].join("\n");
+  return [...(taskId === OM78_TASK_ID ? [OM78_SCRIPT_MARKER] : []), ...nodeLines, ...constraintLines, ...checkLines].join("\n");
 };
 
 const parseCommandLine = (
@@ -700,7 +709,7 @@ const parseCommandLine = (
   return { ok: false, error: `Unsupported command: ${trimmed}` };
 };
 
-const parseSceneScript = (script: string) => {
+export const parseSceneScript = (script: string) => {
   const draftNodes: ConstructionNode[] = [];
   const draftChecks: ProblemCheckDef[] = [];
   const draftConstraints: ConstructionConstraintDef[] = [];
@@ -758,8 +767,9 @@ const normalizeConstructionSeed = (seed: ConstructionLabSeed | null | undefined)
   const scriptText =
     typeof seed.scriptText === "string" && seed.scriptText.trim().length
       ? seed.scriptText
-      : buildScriptFromState(nodes, checks, constraints);
-  return { nodes, checks, constraints, selectedNodeId, scriptText };
+      : buildScriptFromState(nodes, checks, constraints, seed.taskId);
+  return { nodes, checks, constraints, selectedNodeId, scriptText,
+    taskId: seed.taskId === OM78_TASK_ID || scriptText.split(/\r?\n/).includes(OM78_SCRIPT_MARKER) ? OM78_TASK_ID : undefined };
 };
 
 const loadPresets = (): ScriptPreset[] => {
@@ -803,6 +813,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   workbookClaims = [], onOpenWorkbookClaim,
 }) => {
   const seededState = normalizeConstructionSeed(seed);
+  const [taskId, setTaskId] = useState<string | undefined>(() => seededState?.taskId);
   const [nodes, setNodes] = useState<ConstructionNode[]>(() =>
     seededState?.nodes ?? DEFAULT_INITIAL_SCENE.nodes.map((node) => ({ ...node }))
   );
@@ -825,12 +836,13 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   const [checkError, setCheckError] = useState<string | null>(null);
   const [operationStatus, setOperationStatus] = useState<string | null>(null);
 
-  const [sceneName, setSceneName] = useState("Olympiad construction");
+  const [sceneName, setSceneName] = useState(seededState?.taskId === OM78_TASK_ID ? OM78_TASK_TITLE : "Olympiad construction");
   const handoffSceneRef = useRef<SceneDocument | null>(null);
   const [sceneType, setSceneType] = useState<SceneType>("task");
   const [sceneMode, setSceneMode] = useState<SceneMode>("plane2d");
   const [sceneMetadata, setSceneMetadata] = useState(
-    "Construct X as in the embedded olympiad-style arc problem."
+    seededState?.taskId === OM78_TASK_ID ? `${OM78_TASK_EN} Source: ${OM78_SOURCE_URL}` :
+      "Construct X as in the embedded olympiad-style arc problem."
   );
   const [scriptSyncMode, setScriptSyncMode] = useState<ScriptSyncMode>("overwrite");
   const [claimsSortMode, setClaimsSortMode] = useState<ClaimsSortMode>("status");
@@ -877,35 +889,43 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     [helperNodeIds, helpersVisible, nodes]
   );
   const solved = useMemo(() => evaluateConstructionGraph(nodesForSolve, constraints), [constraints, nodesForSolve]);
+  const isOm78Task = taskId === OM78_TASK_ID;
+  const assumptionErrors = useMemo(() => isOm78Task ? om78AssumptionErrors(solved.points) : [], [isOm78Task, solved.points]);
+  const displayScene = useMemo(() => isOm78Task ? om78DiagramScene(solved) : solved.scene, [isOm78Task, solved]);
   const activeCheckDefs = useMemo(
     () => checkDefs.filter((check) => !disabledCheckIds.has(check.id)),
     [checkDefs, disabledCheckIds]
   );
-  const checkResults = useMemo(() => evaluateProblemChecks(solved, activeCheckDefs), [solved, activeCheckDefs]);
-  const labels = useMemo(() => buildPointLabelSet(solved.points), [solved.points]);
+  const checkResults = useMemo(() => {
+    const results = evaluateProblemChecks(solved, activeCheckDefs);
+    return assumptionErrors.length ? results.map(check => ({ ...check, status: "invalid" as const, residual: null })) : results;
+  }, [solved, activeCheckDefs, assumptionErrors]);
+  const labels = useMemo(() => buildPointLabelSet(Object.fromEntries((displayScene.points ?? []).map(p => [p.id!, p]))), [displayScene.points]);
   const presetOptions = useMemo(() => {
-    const userPresets = presets.filter((preset) => preset.name !== BUILTIN_TASK_PRESET_NAME);
+    const userPresets = presets.filter((preset) => preset.name !== BUILTIN_TASK_PRESET_NAME && preset.name !== OM78_PRESET_NAME);
     return [
       { name: BUILTIN_TASK_PRESET_NAME, script: DEFAULT_OLYMPIAD_ARC_SCRIPT, savedAt: 0 },
+      { name: OM78_PRESET_NAME, script: OM78_SCRIPT, savedAt: 0 },
       ...userPresets,
     ];
   }, [presets]);
-  const selectedPresetIsBuiltin = selectedPresetName === BUILTIN_TASK_PRESET_NAME;
+  const selectedPresetIsBuiltin = selectedPresetName === BUILTIN_TASK_PRESET_NAME || selectedPresetName === OM78_PRESET_NAME;
 
   useEffect(() => {
     onChange({
-      scene: solved.scene,
+      taskId,
+      scene: displayScene,
       labels,
       checks: checkResults,
       graphObjects: solved.objects,
-      errors: solved.errors,
+      errors: [...assumptionErrors, ...solved.errors],
       nodes,
       checkDefs,
       constraints,
       selectedNodeId,
       scriptText,
     });
-  }, [onChange, solved, labels, checkResults, nodes, checkDefs, constraints, selectedNodeId, scriptText]);
+  }, [onChange, taskId, displayScene, assumptionErrors, solved, labels, checkResults, nodes, checkDefs, constraints, selectedNodeId, scriptText]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1099,6 +1119,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   }, [checkDefs, checkResultById, claimsSortMode, disabledCheckIds]);
 
   const snapshotCurrent = useCallback((): ConstructionHistoryState => ({
+    taskId,
     nodes: nodes.map((node) => ({ ...node, style: node.style ? { ...node.style } : undefined })),
     checkDefs: checkDefs.map((check) => ({ ...check })),
     constraints: constraints.map((constraint) => ({ ...constraint })),
@@ -1106,7 +1127,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     lockedNodeIds: Array.from(lockedNodeIds).sort(),
     helperNodeIds: Array.from(helperNodeIds).sort(),
     disabledCheckIds: Array.from(disabledCheckIds).sort(),
-  }), [checkDefs, constraints, disabledCheckIds, helperNodeIds, lockedNodeIds, nodes, selectedNodeId]);
+  }), [taskId, checkDefs, constraints, disabledCheckIds, helperNodeIds, lockedNodeIds, nodes, selectedNodeId]);
 
   const snapshotSignature = useMemo(
     () => JSON.stringify(snapshotCurrent()),
@@ -1128,6 +1149,8 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
 
   const applyHistoryState = useCallback((state: ConstructionHistoryState) => {
     historyRef.current.applying = true;
+    setTaskId(state.taskId);
+    setScriptText(buildScriptFromState(state.nodes, state.checkDefs, state.constraints, state.taskId));
     setNodes(state.nodes.map((node) => ({ ...node, style: node.style ? { ...node.style } : undefined })));
     setCheckDefs(state.checkDefs.map((check) => ({ ...check })));
     setConstraints(state.constraints.map((constraint) => ({ ...constraint })));
@@ -1385,14 +1408,14 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     setNodes((prev) =>
       prev.map((node) =>
         node.id === id && node.type === "freePoint" && !lockedNodeIds.has(node.id)
-          ? { ...node, point: nextPoint }
+          ? { ...node, point: { ...nextPoint, z: taskId === OM78_TASK_ID && sceneMode === "plane2d" ? node.point.z : nextPoint.z } }
           : node
       )
     );
     setSelectedNodeId(id);
     setBuildMode("select");
     onViewportMoveConsumed?.();
-  }, [lockedNodeIds, onViewportMoveConsumed, viewportMovePoint]);
+  }, [taskId, sceneMode, lockedNodeIds, onViewportMoveConsumed, viewportMovePoint]);
 
   useEffect(() => {
     const ids = new Set(nodes.map((node) => node.id));
@@ -1661,6 +1684,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       return false;
     }
     setScriptError(null);
+    setTaskId(script.split(/\r?\n/).some(line => line.trim() === OM78_SCRIPT_MARKER) ? OM78_TASK_ID : undefined);
     setNodes(parsed.nodes);
     setCheckDefs(parsed.checks);
     setConstraints(parsed.constraints);
@@ -1752,7 +1776,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   }, [runScriptFragment, scriptText]);
 
   const regenerateScriptFromScene = () => {
-    const generated = buildScriptFromState(nodes, checkDefs, constraints);
+    const generated = buildScriptFromState(nodes, checkDefs, constraints, taskId);
     if (scriptSyncMode === "overwrite") {
       setScriptText(generated);
       setScriptError(null);
@@ -1794,6 +1818,8 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   };
 
   const loadSelectedPreset = () => {
+    if (selectedPresetName === OM78_PRESET_NAME) { loadOm78Task(); return; }
+    if (selectedPresetName === BUILTIN_TASK_PRESET_NAME) { resetToEmbeddedTask(); return; }
     const preset = presetOptions.find((entry) => entry.name === selectedPresetName);
     if (!preset) return;
     setScriptText(preset.script);
@@ -1852,16 +1878,39 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     applyScriptToScene(DEFAULT_OLYMPIAD_ARC_SCRIPT);
   }, [applyScriptToScene]);
 
+  const loadOm78Task = () => {
+    const task = createOm78Construction();
+    setTaskId(OM78_TASK_ID);
+    setNodes(task.nodes);
+    setCheckDefs(task.checkDefs);
+    setConstraints([]);
+    setSelectedNodeId("A");
+    setScriptText(OM78_SCRIPT);
+    setSelectedPresetName(OM78_PRESET_NAME);
+    setSceneName(OM78_TASK_TITLE);
+    setSceneType("task");
+    setSceneMode("plane2d");
+    setSceneMetadata(`${OM78_TASK_EN} Source: ${OM78_SOURCE_URL}`);
+    setDisabledCheckIds(new Set());
+    setLockedNodeIds(new Set());
+    setHelperNodeIds(new Set());
+    setHelpersVisible(true);
+    setScriptError(null);
+    setWorkspaceTab("task");
+    setBuildMode("select");
+  };
+
   const cloneSceneToPreset = useCallback(() => {
-    const cloneScript = buildScriptFromState(nodes, checkDefs, constraints);
+    const cloneScript = buildScriptFromState(nodes, checkDefs, constraints, taskId);
     setScriptText(cloneScript);
     const suggestedName = `${cleanId(sceneName) || "scene"}_copy`;
     setPresetName(suggestedName);
     saveScriptPreset(suggestedName, cloneScript);
-  }, [checkDefs, constraints, nodes, saveScriptPreset, sceneName]);
+  }, [taskId, checkDefs, constraints, nodes, saveScriptPreset, sceneName]);
 
   const currentSceneProject = useCallback(() => {
     const extension: ConstructionLabExtension = {
+      taskId,
       sceneType,
       sceneMode,
       metadata: sceneMetadata,
@@ -1875,14 +1924,27 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       title: sceneName,
       createdAt: handoffSceneRef.current?.createdAt ?? 0,
       updatedAt: handoffSceneRef.current?.updatedAt ?? 0,
-      geometry: solved.scene,
+      geometry: displayScene,
       metadata: sceneMetadata ? { description: sceneMetadata } : undefined,
       extensions: {
         [CONSTRUCTION_LAB_EXTENSION_KEY]: extension,
       },
     };
     return createSceneProjectDocument(doc);
-  }, [checkDefs, constraints, nodes, sceneMetadata, sceneMode, sceneName, sceneType, scriptText, solved.scene]);
+  }, [taskId, checkDefs, constraints, nodes, sceneMetadata, sceneMode, sceneName, sceneType, scriptText, displayScene]);
+
+  const exportDiagram = () => {
+    try {
+      const svg = constructionDiagramSvg(displayScene, isOm78Task ? OM78_TASK_TITLE : sceneName);
+      const href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = `${isOm78Task ? OM78_TASK_ID : cleanId(sceneName) || "construction"}.svg`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+      setScriptError(null);
+    } catch (error) { setScriptError(`Diagram export failed: ${String(error)}`); }
+  };
 
   const exportSceneBundle = useCallback(() => {
     try {
@@ -1920,7 +1982,8 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
 
   const exportSceneScript = useCallback(() => {
     try {
-      const blob = new Blob([scriptText], { type: "text/plain" });
+      const source = taskId === OM78_TASK_ID ? buildScriptFromState(nodes, checkDefs, constraints, taskId) : scriptText;
+      const blob = new Blob([source], { type: "text/plain" });
       const href = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = href;
@@ -1930,7 +1993,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     } catch (err) {
       setScriptError(`Scene script export failed: ${String(err)}`);
     }
-  }, [sceneName, scriptText]);
+  }, [taskId, nodes, checkDefs, constraints, sceneName, scriptText]);
 
   const importSceneBundle = useCallback((file: File) => {
     const reader = new FileReader();
@@ -1964,11 +2027,13 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
         let nextSceneType: SceneType = "task";
         let nextSceneMode: SceneMode = "plane2d";
         let nextMetadata = "";
+        let nextTaskId: string | undefined;
 
         if (parsedProject.ok) {
           const ext = importedScene?.extensions?.[CONSTRUCTION_LAB_EXTENSION_KEY];
           const extObj = ext && typeof ext === "object" ? (ext as Partial<ConstructionLabExtension>) : null;
           if (extObj && Array.isArray(extObj.nodes) && Array.isArray(extObj.checks)) {
+            nextTaskId = extObj.taskId === OM78_TASK_ID ? OM78_TASK_ID : undefined;
             nextNodes = extObj.nodes as ConstructionNode[];
             nextChecks = extObj.checks as ProblemCheckDef[];
             nextConstraints = Array.isArray(extObj.constraints) ? (extObj.constraints as ConstructionConstraintDef[]) : [];
@@ -2001,6 +2066,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
         }
 
         if (!nextNodes.length) throw new Error("Imported scene has no nodes.");
+        setTaskId(nextTaskId ?? (nextScript?.split(/\r?\n/).some(line => line.trim() === OM78_SCRIPT_MARKER) ? OM78_TASK_ID : undefined));
         setNodes(nextNodes);
         setCheckDefs(nextChecks);
         setConstraints(nextConstraints);
@@ -2011,7 +2077,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
         setScriptText(
           typeof nextScript === "string" && nextScript.trim().length
             ? nextScript
-            : buildScriptFromState(nextNodes, nextChecks, nextConstraints)
+            : buildScriptFromState(nextNodes, nextChecks, nextConstraints, nextTaskId)
         );
         setSceneName(nextSceneName ?? "Imported scene");
         handoffSceneRef.current = importedScene;
@@ -2038,7 +2104,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       globalThis.dispatchEvent(
         new CustomEvent("math3d:problem-scene:clone-to-geometry3d", {
           detail: {
-            scene: solved.scene,
+            scene: displayScene,
             labels,
             name: sceneName,
           },
@@ -2048,7 +2114,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     } catch (err) {
       setScriptError(`Clone to Geometry 3D failed: ${String(err)}`);
     }
-  }, [labels, sceneName, solved.scene]);
+  }, [labels, sceneName, displayScene]);
 
   const createFromSelection = useCallback(() => {
     if (!selectedNodeId) {
@@ -2657,16 +2723,32 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
           }}
         >
           <div style={{ fontSize: 12, fontWeight: 700 }}>Task statement</div>
-          <div style={{ fontSize: 11, lineHeight: 1.45 }}>{OLYMPIAD_ARC_TASK_TEXT_PL}</div>
-          <div style={{ fontSize: 11, lineHeight: 1.45, opacity: 0.75 }}>{OLYMPIAD_ARC_TASK_TEXT_EN}</div>
-          <div style={{ fontSize: 11, opacity: 0.75 }}>
-            Embedded script already builds O, Omega, M, Gamma, points P/Q, bisector(PQ), A_perp_BC, and X check on Omega.
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" onClick={loadOm78Task}>Load OM78 problem 2</button>
+            <button type="button" onClick={resetToEmbeddedTask}>Load Olympiad Arc</button>
           </div>
+          {isOm78Task && <a href={OM78_SOURCE_URL} target="_blank" rel="noreferrer">{OM78_TASK_TITLE} · 6 November 2026</a>}
+          <div style={{ fontSize: 11, lineHeight: 1.45 }}>{isOm78Task ? OM78_TASK_PL : OLYMPIAD_ARC_TASK_TEXT_PL}</div>
+          <div style={{ fontSize: 11, lineHeight: 1.45, opacity: 0.75 }}>{isOm78Task ? OM78_TASK_EN : OLYMPIAD_ARC_TASK_TEXT_EN}</div>
+          <div style={{ fontSize: 11, opacity: 0.75 }}>
+            {isOm78Task ? "Select a vertex below, then drag in the viewer or edit its coordinates in Inspect. Derived points follow automatically. Purple segments show AQ and QM. Numerical checks are not a proof." :
+              "Embedded script already builds O, Omega, M, Gamma, points P/Q, bisector(PQ), A_perp_BC, and X check on Omega."}
+          </div>
+          {isOm78Task && <div style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+            Move vertex:
+            {(["A", "B", "C"] as const).map(id => <button key={id} type="button" aria-pressed={selectedNodeId === id}
+              onClick={() => { setSelectedNodeId(id); setBuildMode("select"); }}>{id}</button>)}
+          </div>}
+          {isOm78Task && <div data-testid="om78-task-status" role="status" style={{ fontSize: 12 }}>
+            {assumptionErrors.length || solved.errors.length ? [...assumptionErrors, ...solved.errors].join(" ") :
+              `AB < AC. AQ = ${formatConstraintValue(Math.hypot(solved.points.A.x - solved.points.Q.x, solved.points.A.y - solved.points.Q.y), "unit")}; QM = ${formatConstraintValue(Math.hypot(solved.points.Q.x - solved.points.M.x, solved.points.Q.y - solved.points.M.y), "unit")}. Numerical check only.`}
+          </div>}
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button type="button" onClick={() => setWorkspaceTab("build")}>Open Build</button>
             <button type="button" onClick={() => setWorkspaceTab("claims")}>Open Claims</button>
             <button type="button" onClick={() => setWorkspaceTab("script")}>Open Script</button>
-            <button type="button" onClick={resetToEmbeddedTask}>Reload embedded task</button>
+            <button type="button" onClick={isOm78Task ? loadOm78Task : resetToEmbeddedTask}>Reload embedded task</button>
+            <button type="button" onClick={exportDiagram}>Export diagram SVG</button>
           </div>
         </div>
       )}
@@ -3173,6 +3255,18 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
               <div style={{ fontFamily: "monospace", opacity: 0.8 }}>
                 Coordinates / equation: {selectedGraphObject?.summary ?? "No solved value"}
               </div>
+              {selectedNode.type === "freePoint" && <div style={{ display: "flex", gap: 8 }}>
+                {(["x", "y", "z"] as const).map(axis => <label key={axis} style={{ minWidth: 0, flex: 1 }}>
+                  {axis.toUpperCase()}
+                  <input type="number" step="any" aria-label={`${selectedNode.id} ${axis} coordinate`}
+                    value={selectedNode.point[axis]} disabled={selectedNodeLocked || (axis === "z" && sceneMode === "plane2d")}
+                    style={{ width: "100%", boxSizing: "border-box" }} onChange={event => {
+                      const value = event.currentTarget.valueAsNumber;
+                      if (Number.isFinite(value)) setNodes(previous => previous.map(node => node.id === selectedNode.id && node.type === "freePoint"
+                        ? { ...node, point: { ...node.point, [axis]: value } } : node));
+                    }} />
+                </label>)}
+              </div>}
               <div style={{ fontFamily: "monospace", opacity: 0.8 }}>
                 Parameters:{" "}
                 {selectedNodeParameters.length
@@ -3591,7 +3685,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
               <option value="">Preset...</option>
               {presetOptions.map((preset) => (
                 <option key={preset.name} value={preset.name}>
-                  {preset.name === BUILTIN_TASK_PRESET_NAME ? BUILTIN_TASK_PRESET_LABEL : preset.name}
+                  {preset.name === BUILTIN_TASK_PRESET_NAME ? BUILTIN_TASK_PRESET_LABEL : preset.name === OM78_PRESET_NAME ? "Task: OM78 problem 2" : preset.name}
                 </option>
               ))}
             </select>
@@ -3601,12 +3695,13 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
             <button type="button" onClick={deleteSelectedPreset} disabled={!selectedPresetName || selectedPresetIsBuiltin}>
               Delete preset
             </button>
-            <button type="button" onClick={resetToEmbeddedTask}>Restore embedded task</button>
+            <button type="button" onClick={isOm78Task ? loadOm78Task : resetToEmbeddedTask}>Restore embedded task</button>
             <button type="button" onClick={cloneSceneToPreset}>Duplicate</button>
             <button type="button" onClick={() => importSceneInputRef.current?.click()}>Import</button>
             <button type="button" onClick={exportSceneBundle}>Export scene JSON</button>
             <button type="button" onClick={exportDesktopHandoff}>Export mobile handoff</button>
             <button type="button" onClick={exportSceneScript}>Export scene script</button>
+            <button type="button" onClick={exportDiagram}>Export diagram SVG</button>
             <button type="button" onClick={cloneIntoGeometry3D}>Clone into Geometry 3D</button>
           </div>
           <input

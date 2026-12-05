@@ -9761,7 +9761,8 @@ function normalizeConstructionLabSeed(raw: unknown): ConstructionLabSeed | null 
       ? seed.selectedNodeId
       : nodes[0].id;
   const scriptText = typeof seed.scriptText === "string" ? seed.scriptText : undefined;
-  return { nodes, checkDefs, constraints, selectedNodeId, scriptText };
+  const taskId = seed.taskId === "om78-2" ? seed.taskId : undefined;
+  return { nodes, checkDefs, constraints, selectedNodeId, scriptText, taskId };
 }
 
 function normalizeConstructionLabSeedRecord(raw: unknown): Record<string, ConstructionLabSeed> {
@@ -33114,7 +33115,7 @@ const App: React.FC = () => {
       ...base,
       points: [...(base.points ?? []), ...projectionPoints],
       segments: [...(base.segments ?? []), ...projectionSegments, ...projectionGuideSegments],
-      polygons: [...(base.polygons ?? []), workPlane],
+      polygons: [...(base.polygons ?? []), ...(geometryConstructionState?.taskId === "om78-2" ? [] : [workPlane])],
     };
   }, [
     geometryConstructionState,
@@ -33397,6 +33398,13 @@ const App: React.FC = () => {
       }
 
       if (geometryIncludeHelpersInFit) points.push(...geometryHelperFitPoints);
+      // Include the full circumcircle when framing this planar construction.
+      if ((geometryMode === "scratch" || geometryMode === "workbook") && geometryConstructionState?.taskId === "om78-2") {
+        for (const segment of geometryConstructionState.scene.segments ?? []) {
+          if (finitePoint3(segment.a)) points.push(segment.a);
+          if (finitePoint3(segment.b)) points.push(segment.b);
+        }
+      }
 
       if (!points.length) {
         setGeometryResetToken((token) => token + 1);
@@ -33441,6 +33449,7 @@ const App: React.FC = () => {
       geometryActiveStageNumber,
       geometryIncludeHelpersInFit,
       geometryHelperFitPoints,
+      geometryConstructionState,
       geometryMode,
       geometryObjects,
       geometryDatasetMeshObjects,
@@ -33473,6 +33482,27 @@ const App: React.FC = () => {
       handleGeometryFit("scene");
     };
   }, [handleGeometryFit]);
+  const framedConstructionTaskRef = useRef<string | undefined>(undefined);
+  const activeConstructionTaskId = geometryMode === "scratch" || geometryMode === "workbook" ? geometryConstructionState?.taskId : undefined;
+  useEffect(() => {
+    if (framedConstructionTaskRef.current === activeConstructionTaskId) return;
+    framedConstructionTaskRef.current = activeConstructionTaskId;
+    if (activeConstructionTaskId !== "om78-2") return;
+    handleGeometryApplyViewPreset("planar");
+    setGeometryShowPlanes(false);
+    setGeometryPrincipalProjectionEnabled(false);
+    setGeometryTimelineShowAnnotations(true);
+    const scene = geometryConstructionState?.scene;
+    const points = [...scene?.points ?? [], ...(scene?.segments ?? []).flatMap(segment => [segment.a, segment.b])].filter(finitePoint3);
+    if (points.length) {
+      const xs = points.map(point => point.x), ys = points.map(point => point.y);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const target = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: points[0].z };
+      const distance = Math.max(2.2, Math.max(maxX - minX, maxY - minY) * 2.1);
+      setGeometryProblemCameraOverride({ target, position: { ...target, z: target.z + distance }, up: { x: 0, y: 1, z: 0 } });
+      setGeometryProblemCameraOverrideToken(token => token + 1);
+    }
+  }, [activeConstructionTaskId, geometryConstructionState?.scene, handleGeometryApplyViewPreset, finitePoint3]);
   useEffect(() => {
     if (geometryMode !== "demo") return;
     if (geometryDemoFamily === "planimetry") {
@@ -33979,6 +34009,7 @@ const App: React.FC = () => {
       constraints: geometryConstructionState.constraints,
       selectedNodeId: geometryConstructionState.selectedNodeId,
       scriptText: geometryConstructionState.scriptText,
+      taskId: geometryConstructionState.taskId,
     });
     if (!nextSeed) return;
     if (geometryMode === "scratch") {
@@ -76824,7 +76855,7 @@ case "mobius":
     geometryMode === "procedural" &&
     (proceduralMeshSet.triCount ?? 0) >= GEOMETRY_HEAVY_SCENE_TRIANGLE_THRESHOLD;
   const geometryEffectiveInteractionQualityMode: MeshInteractionQualityMode =
-    geometryGlobalQualityOverrideMode === "fast-preview"
+    activeConstructionTaskId === "om78-2" ? "full" : geometryGlobalQualityOverrideMode === "fast-preview"
       ? "fast-preview"
       : geometryGlobalQualityOverrideMode === "full"
         ? "full"
@@ -77521,10 +77552,11 @@ case "mobius":
     geometryTimelineSteps,
   ]);
   const geometryProceduralMeshOverridesForViewer = useMemo<GeometryViewerMeshOverride[] | null>(() => {
+    if (geometryMode !== "procedural") return null;
     const base = geometryProceduralMeshOverrides?.map(entry => geometryEvidenceRendering && entry.id === geometryEvidenceField?.sourceId ? {...entry,opacity:0} : entry) ?? null;
     if (!geometryTimelineGhostMeshOverride) return base;
     return [...(base ?? []), geometryTimelineGhostMeshOverride];
-  }, [geometryProceduralMeshOverrides, geometryTimelineGhostMeshOverride,geometryEvidenceRendering,geometryEvidenceField]);
+  }, [geometryMode, geometryProceduralMeshOverrides, geometryTimelineGhostMeshOverride,geometryEvidenceRendering,geometryEvidenceField]);
   const showSurfaceWorkbookQuickStrip =
     mode === "surfaces" &&
     rightPanelTab === "workbook" &&
@@ -85237,6 +85269,7 @@ case "mobius":
                     return (
                       <button
                         key={`geometry-workspace-tab-${tab}`}
+                        data-testid={`geometry-workspace-tab-${tab}`}
                         type="button"
                         onClick={() => setGeometryWorkspaceTab(tab)}
                         aria-pressed={active}
@@ -109800,9 +109833,9 @@ case "mobius":
                   segmentRadiusScale={geometryMode === "demo" ? geometryDemoSegmentRadiusScale : 1}
                   edgeRadiusScale={geometryMode === "demo" ? geometryDemoEdgeRadiusScale : 1}
                   meshOverrides={geometryProceduralMeshOverridesForViewer}
-                  extraOverlayPolylineGroups={geometryEvidenceOverlayLines}
-                  extraOverlayMeshGroups={geometryEvidenceOverlayMeshes}
-                  extraOverlayPointSets={geometryProceduralSelectionPointSets}
+                  extraOverlayPolylineGroups={geometryMode === "procedural" ? geometryEvidenceOverlayLines : null}
+                  extraOverlayMeshGroups={geometryMode === "procedural" ? geometryEvidenceOverlayMeshes : null}
+                  extraOverlayPointSets={geometryMode === "procedural" ? geometryProceduralSelectionPointSets : null}
                   persistentOverlayPointSets={geometryNotePointSets}
                   wireframe={geometryWireframe}
                   showPlanes={geometryShowPlanes}

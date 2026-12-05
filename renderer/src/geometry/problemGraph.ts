@@ -266,8 +266,7 @@ const resolveChoice = (
   }
   const tol = Math.max(1e-6, Math.abs(choice.tolerance ?? 1e-5));
   const filtered = points.filter((p) => distanceVec3(p, ref) > tol);
-  if (filtered.length) return filtered[0];
-  return points[0];
+  return filtered[0] ?? null;
 };
 
 const lineCircleIntersections = (line: Line3, circle: Circle3): Point3[] => {
