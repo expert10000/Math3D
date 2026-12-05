@@ -150,6 +150,10 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
     if(!navigationRequest)return;
     setTab(navigationRequest.tab);setQuery("");
     if(navigationRequest.scope)setScope(navigationRequest.scope);
+  },[navigationRequest]);
+  useEffect(()=>{
+    // A previous tab's hidden sections have no bounds. Wait for the requested tab's DOM commit.
+    if(!navigationRequest||tab!==navigationRequest.tab)return;
     let second=0;
     const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{
       const exporter=panelRef.current?.querySelector<HTMLDetailsElement>(".geometry-report-export");
@@ -163,7 +167,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
       if(body&&element&&body.contains(element))body.scrollTo({top:element===body?0:Math.max(0,body.scrollTop+element.getBoundingClientRect().top-body.getBoundingClientRect().top),behavior:"instant"});
     });});
     return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};
-  },[navigationRequest]);
+  },[navigationRequest,tab]);
   const closeRef=useRef(onClose);closeRef.current=onClose;
   useEffect(()=>{
     const root=panelRef.current?.parentElement;
