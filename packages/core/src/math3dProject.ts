@@ -1,3 +1,4 @@
+import { parseMeshReportSnapshot, MAX_MESH_REPORT_SNAPSHOTS, MAX_MESH_REPORT_BYTES, type ProjectMeshReportSnapshot } from "./meshReportSnapshot";
 import { parseProjectGraphReport, type ProjectGraphReport } from "./graph2dReportWorkspace";
 import { createCanonicalNormalizationCache } from "./canonicalNormalizationCache";
 import { advanceDocumentIdentity, canonicalJsonStringify, createDocumentIdentity, createStableDocumentId,
@@ -27,7 +28,7 @@ import { SAGE_LOCUS_SINGULARITY_EXTENSION, algebraicSingularityGeometryDocument,
 
 export const MATH3D_PROJECT_FORMAT = "math3d.project" as const;
 export const MATH3D_PROJECT_SCHEMA_VERSION = 1 as const;
-export const MAX_MATH3D_PROJECT_BYTES = MAX_MIXED_WORKSPACE_BYTES + 1024 * 1024;
+export const MAX_MATH3D_PROJECT_BYTES = MAX_MIXED_WORKSPACE_BYTES + 5 * 1024 * 1024;
 export const MAX_PROJECT_WORKBOOK_BYTES = 8 * 1024 * 1024;
 export type ProjectWorkbookReference = Readonly<{
   id: StableDocumentId; title: string; revision: number; checksum: StructuralHash; byteLength: number;
@@ -64,6 +65,7 @@ export type Math3DProject = Readonly<{
   workbooks?: readonly ProjectWorkbookReference[];
   notes?: readonly ProjectNote[];
   graphReports?: readonly ProjectGraphReport[];
+  meshReports?: readonly ProjectMeshReportSnapshot[];
   quantumScenes?: readonly ProjectQuantumSceneReference[];
   scientificScenes?: readonly ProjectScientificSceneReference[];
   compositions?: readonly ProjectComposition[];
@@ -75,8 +77,8 @@ export type Math3DProject = Readonly<{
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const exact = (value: Record<string, unknown>, keys: readonly string[]) => Object.keys(value).sort().join("|") === [...keys].sort().join("|");
 const validTitle = (value: unknown): value is string => typeof value === "string" && value.trim() === value && value.length >= 1 && value.length <= 160;
-const projectContent = (workspace: MixedWorkspaceDocument, workbooks?: readonly ProjectWorkbookReference[], notes?: readonly ProjectNote[], quantumScenes?: readonly ProjectQuantumSceneReference[], scientificScenes?: readonly ProjectScientificSceneReference[], compositions?: readonly ProjectComposition[], savedMeshComparisons?: readonly ProjectSavedMeshComparison[], algebraObjects?: readonly ProjectAlgebraObjectEntry[], algebraEvidence?: readonly ProjectAlgebraEvidence[], algebraRecipes?: readonly AlgebraRecipeGraph[], graphReports?: readonly ProjectGraphReport[]) =>
-  workbooks?.length || notes?.length || quantumScenes?.length || scientificScenes?.length || compositions?.length || savedMeshComparisons?.length || algebraObjects?.length || algebraEvidence?.length || algebraRecipes?.length || graphReports?.length ? { workspace, ...(workbooks?.length ? { workbooks } : {}), ...(notes?.length ? { notes } : {}), ...(quantumScenes?.length ? { quantumScenes } : {}), ...(scientificScenes?.length ? { scientificScenes } : {}), ...(compositions?.length ? { compositions } : {}), ...(savedMeshComparisons?.length ? { savedMeshComparisons } : {}), ...(algebraObjects?.length ? { algebraObjects } : {}), ...(algebraEvidence?.length ? { algebraEvidence } : {}), ...(algebraRecipes?.length ? { algebraRecipes } : {}), ...(graphReports?.length ? { graphReports } : {}) } : workspace;
+const projectContent = (workspace: MixedWorkspaceDocument, workbooks?: readonly ProjectWorkbookReference[], notes?: readonly ProjectNote[], quantumScenes?: readonly ProjectQuantumSceneReference[], scientificScenes?: readonly ProjectScientificSceneReference[], compositions?: readonly ProjectComposition[], savedMeshComparisons?: readonly ProjectSavedMeshComparison[], algebraObjects?: readonly ProjectAlgebraObjectEntry[], algebraEvidence?: readonly ProjectAlgebraEvidence[], algebraRecipes?: readonly AlgebraRecipeGraph[], graphReports?: readonly ProjectGraphReport[], meshReports?: readonly ProjectMeshReportSnapshot[]) =>
+  workbooks?.length || notes?.length || quantumScenes?.length || scientificScenes?.length || compositions?.length || savedMeshComparisons?.length || algebraObjects?.length || algebraEvidence?.length || algebraRecipes?.length || graphReports?.length || meshReports?.length ? { workspace, ...(workbooks?.length ? { workbooks } : {}), ...(notes?.length ? { notes } : {}), ...(quantumScenes?.length ? { quantumScenes } : {}), ...(scientificScenes?.length ? { scientificScenes } : {}), ...(compositions?.length ? { compositions } : {}), ...(savedMeshComparisons?.length ? { savedMeshComparisons } : {}), ...(algebraObjects?.length ? { algebraObjects } : {}), ...(algebraEvidence?.length ? { algebraEvidence } : {}), ...(algebraRecipes?.length ? { algebraRecipes } : {}), ...(graphReports?.length ? { graphReports } : {}), ...(meshReports?.length ? { meshReports } : {}) } : workspace;
 const validSavedMeshComparison = (value: unknown): value is ProjectSavedMeshComparison => {
   const target = (item: unknown) => record(item) && exact(item, ["resultId", "resultHash", "meshId", "revision", "sourceHash"]) &&
     typeof item.resultId === "string" && item.resultId.length > 0 && item.resultId.length <= 256 &&
@@ -108,7 +110,7 @@ const validWorkbookReference = (value: unknown): value is ProjectWorkbookReferen
 const normalizeMath3DProjectUncached = (value: unknown): ValidationResult<Math3DProject> => {
   try {
     if (canonicalJsonByteLength(value) > MAX_MATH3D_PROJECT_BYTES) return { ok: false, errors: ["Project exceeds its size limit."] };
-    if (!record(value) || !exact(value, ["format", "schemaVersion", "identity", "metadata", "workspace", ...(value.workbooks === undefined ? [] : ["workbooks"]), ...(value.notes === undefined ? [] : ["notes"]), ...(value.graphReports === undefined ? [] : ["graphReports"]), ...(value.quantumScenes === undefined ? [] : ["quantumScenes"]), ...(value.scientificScenes === undefined ? [] : ["scientificScenes"]), ...(value.compositions === undefined ? [] : ["compositions"]), ...(value.savedMeshComparisons === undefined ? [] : ["savedMeshComparisons"]), ...(value.algebraObjects === undefined ? [] : ["algebraObjects"]), ...(value.algebraEvidence === undefined ? [] : ["algebraEvidence"]), ...(value.algebraRecipes === undefined ? [] : ["algebraRecipes"])]) ||
+    if (!record(value) || !exact(value, ["format", "schemaVersion", "identity", "metadata", "workspace", ...(value.workbooks === undefined ? [] : ["workbooks"]), ...(value.notes === undefined ? [] : ["notes"]), ...(value.graphReports === undefined ? [] : ["graphReports"]), ...(value.meshReports === undefined ? [] : ["meshReports"]), ...(value.quantumScenes === undefined ? [] : ["quantumScenes"]), ...(value.scientificScenes === undefined ? [] : ["scientificScenes"]), ...(value.compositions === undefined ? [] : ["compositions"]), ...(value.savedMeshComparisons === undefined ? [] : ["savedMeshComparisons"]), ...(value.algebraObjects === undefined ? [] : ["algebraObjects"]), ...(value.algebraEvidence === undefined ? [] : ["algebraEvidence"]), ...(value.algebraRecipes === undefined ? [] : ["algebraRecipes"])]) ||
       value.format !== MATH3D_PROJECT_FORMAT || value.schemaVersion !== MATH3D_PROJECT_SCHEMA_VERSION) {
       return { ok: false, errors: ["Invalid or unsupported Math3D project envelope."] };
     }
@@ -127,6 +129,12 @@ const normalizeMath3DProjectUncached = (value: unknown): ValidationResult<Math3D
       new Set(value.workbooks.map((item: ProjectWorkbookReference) => item.id)).size !== value.workbooks.length ||
       value.workbooks.reduce((sum: number, item: ProjectWorkbookReference) => sum + item.byteLength, 0) > 64 * 1024 * 1024))
       return { ok: false, errors: ["Invalid Project Workbook references."] };
+    if (value.meshReports !== undefined) {
+      if (!Array.isArray(value.meshReports) || value.meshReports.length < 1 || value.meshReports.length > MAX_MESH_REPORT_SNAPSHOTS || canonicalJsonByteLength(value.meshReports) > MAX_MESH_REPORT_BYTES)
+        throw new TypeError("Project Mesh report storage budget exceeded.");
+      value.meshReports.forEach(parseMeshReportSnapshot);
+      if (new Set(value.meshReports.map(report => report.id)).size !== value.meshReports.length) throw new TypeError("Duplicate Mesh report snapshot IDs.");
+    }
     if (value.graphReports !== undefined) {
       if (!Array.isArray(value.graphReports) || value.graphReports.length < 1 || value.graphReports.length > 4 ||
           canonicalJsonByteLength(value.graphReports) > 512 * 1024) return { ok: false, errors: ["Project Graph report budget exceeded."] };
@@ -242,7 +250,7 @@ const normalizeMath3DProjectUncached = (value: unknown): ValidationResult<Math3D
         return { ok: false, errors: ["Invalid project document titles or archive flags."] };
       }
     }
-    if (structuralHash(projectContent(workspace.value, value.workbooks as ProjectWorkbookReference[] | undefined, value.notes as ProjectNote[] | undefined, value.quantumScenes as ProjectQuantumSceneReference[] | undefined, value.scientificScenes as ProjectScientificSceneReference[] | undefined, value.compositions as ProjectComposition[] | undefined, value.savedMeshComparisons as ProjectSavedMeshComparison[] | undefined, algebraObjects, algebraEvidence, algebraRecipes, value.graphReports as ProjectGraphReport[] | undefined)) !== value.identity.structuralHash)
+    if (structuralHash(projectContent(workspace.value, value.workbooks as ProjectWorkbookReference[] | undefined, value.notes as ProjectNote[] | undefined, value.quantumScenes as ProjectQuantumSceneReference[] | undefined, value.scientificScenes as ProjectScientificSceneReference[] | undefined, value.compositions as ProjectComposition[] | undefined, value.savedMeshComparisons as ProjectSavedMeshComparison[] | undefined, algebraObjects, algebraEvidence, algebraRecipes, value.graphReports as ProjectGraphReport[] | undefined, value.meshReports as ProjectMeshReportSnapshot[] | undefined)) !== value.identity.structuralHash)
       return { ok: false, errors: ["Project content hash does not match its workspace and external references."] };
     return { ok: true, value: JSON.parse(canonicalJsonStringify({ ...value, workspace: workspace.value, ...(algebraObjects ? { algebraObjects } : {}), ...(algebraEvidence ? { algebraEvidence } : {}), ...(algebraRecipes ? { algebraRecipes } : {}) })) as Math3DProject };
   } catch (error) { return { ok: false, errors: [String((error as Error).message ?? error)] }; }
@@ -277,7 +285,7 @@ export const replaceMath3DProjectWorkspace = (project: Math3DProject, workspace:
   const quantumScenes = [...(current.quantumScenes ?? []).filter(item =>
     !quantumFieldReferences(workspace).some(field => field.sceneFingerprint === item.sceneFingerprint)),
     ...quantumFieldReferences(workspace)].sort((a, b) => a.sceneFingerprint.localeCompare(b.sceneFingerprint));
-  return requireProject({ ...current, identity: advanceDocumentIdentity(current.identity, projectContent(workspace, current.workbooks, current.notes, quantumScenes.length ? quantumScenes : undefined, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)), workspace,
+  return requireProject({ ...current, identity: advanceDocumentIdentity(current.identity, projectContent(workspace, current.workbooks, current.notes, quantumScenes.length ? quantumScenes : undefined, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)), workspace,
     ...(quantumScenes.length ? { quantumScenes } : {}) });
 };
 
@@ -335,7 +343,7 @@ export const upsertMath3DProjectWorkbook = (project: Math3DProject, reference: P
   const workbooks = [...(current.workbooks ?? []).filter((item) => item.id !== reference.id), reference].sort((a, b) => a.id.localeCompare(b.id));
   if (canonicalJsonStringify(workbooks) === canonicalJsonStringify(current.workbooks ?? [])) return current;
   return requireProject({ ...current, workbooks,
-    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, workbooks, current.notes, current.quantumScenes, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)) });
+    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, workbooks, current.notes, current.quantumScenes, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 export const upsertMath3DProjectNote = (project: Math3DProject, note: ProjectNote): Math3DProject => {
   const current = requireProject(project), checked = normalizeProjectNote(note);
@@ -344,7 +352,7 @@ export const upsertMath3DProjectNote = (project: Math3DProject, note: ProjectNot
     .sort((a, b) => a.identity.id.localeCompare(b.identity.id));
   if (canonicalJsonStringify(notes) === canonicalJsonStringify(current.notes ?? [])) return current;
   return requireProject({ ...current, notes,
-    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, notes, current.quantumScenes, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)) });
+    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, notes, current.quantumScenes, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 export const upsertMath3DProjectQuantumScene = (project: Math3DProject, reference: ProjectQuantumSceneReference): Math3DProject => {
   const current = requireProject(project);
@@ -353,7 +361,7 @@ export const upsertMath3DProjectQuantumScene = (project: Math3DProject, referenc
     .sort((a, b) => a.sceneFingerprint.localeCompare(b.sceneFingerprint));
   if (canonicalJsonStringify(quantumScenes) === canonicalJsonStringify(current.quantumScenes ?? [])) return current;
   return requireProject({ ...current, quantumScenes,
-    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, quantumScenes, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)) });
+    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, quantumScenes, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 /** Replace only the location of an already linked scene. Callers must independently verify the picked bundle. */
 export const relinkMath3DProjectQuantumScene = (project: Math3DProject, fingerprint: string, directory: string): Math3DProject => {
@@ -370,7 +378,7 @@ export const relinkMath3DProjectQuantumScene = (project: Math3DProject, fingerpr
     entry.module === "field" && entry.checkpoint.format === "math3d.quantum-field-document" && entry.checkpoint.source.scene.sceneFingerprint === fingerprint
       ? { ...entry, checkpoint: relocateQuantumFieldDocument(entry.checkpoint, directory) } : entry) };
   return requireProject({ ...current, workspace, quantumScenes,
-    identity: advanceDocumentIdentity(current.identity, projectContent(workspace, current.workbooks, current.notes, quantumScenes, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)) });
+    identity: advanceDocumentIdentity(current.identity, projectContent(workspace, current.workbooks, current.notes, quantumScenes, current.scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 export const upsertMath3DProjectScientificScene = (project: Math3DProject, reference: ProjectScientificSceneReference): Math3DProject => {
   const current = requireProject(project);
@@ -379,7 +387,7 @@ export const upsertMath3DProjectScientificScene = (project: Math3DProject, refer
     .sort((a, b) => a.sceneFingerprint.localeCompare(b.sceneFingerprint));
   if (canonicalJsonStringify(scientificScenes) === canonicalJsonStringify(current.scientificScenes ?? [])) return current;
   return requireProject({ ...current, scientificScenes,
-    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)) });
+    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 /** The caller verifies the replacement bundle before changing the saved location. */
 export const relinkMath3DProjectScientificScene = (project: Math3DProject, fingerprint: string, directory: string): Math3DProject => {
@@ -391,7 +399,7 @@ export const relinkMath3DProjectScientificScene = (project: Math3DProject, finge
   if (linked.directory === directory) return current;
   const scientificScenes = current.scientificScenes!.map((item) => item.sceneFingerprint === fingerprint ? replacement : item);
   return requireProject({ ...current, scientificScenes,
-    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)) });
+    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, scientificScenes, current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 /** Save only the view recipe; member documents and binary resources remain in their owners. */
 export const upsertMath3DProjectComposition = (project: Math3DProject, composition: ProjectComposition): Math3DProject => {
@@ -401,7 +409,7 @@ export const upsertMath3DProjectComposition = (project: Math3DProject, compositi
     .sort((a, b) => a.id.localeCompare(b.id));
   if (canonicalJsonStringify(compositions) === canonicalJsonStringify(current.compositions ?? [])) return current;
   return requireProject({ ...current, compositions,
-    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes, compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)) });
+    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes, compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 export const removeMath3DProjectComposition = (project: Math3DProject, id: string): Math3DProject => {
   const current = requireProject(project);
@@ -409,7 +417,7 @@ export const removeMath3DProjectComposition = (project: Math3DProject, id: strin
   if (compositions.length === (current.compositions?.length ?? 0)) return current;
   const { compositions: _removed, ...rest } = current;
   return requireProject({ ...rest, ...(compositions.length ? { compositions } : {}),
-    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes, compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)) });
+    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes, compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 export const upsertMath3DProjectSavedMeshComparison = (project: Math3DProject, comparison: ProjectSavedMeshComparison): Math3DProject => {
   const current = requireProject(project);
@@ -418,12 +426,12 @@ export const upsertMath3DProjectSavedMeshComparison = (project: Math3DProject, c
     .sort((a, b) => a.id.localeCompare(b.id));
   if (canonicalJsonStringify(savedMeshComparisons) === canonicalJsonStringify(current.savedMeshComparisons ?? [])) return current;
   return requireProject({ ...current, savedMeshComparisons,
-    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes, current.compositions, savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports)) });
+    identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes, current.compositions, savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 const withAlgebraObjects = (project: Math3DProject, algebraObjects: readonly ProjectAlgebraObjectEntry[]): Math3DProject =>
   requireProject({ ...project, algebraObjects,
     identity: advanceDocumentIdentity(project.identity, projectContent(project.workspace, project.workbooks, project.notes,
-      project.quantumScenes, project.scientificScenes, project.compositions, project.savedMeshComparisons, algebraObjects, project.algebraEvidence, project.algebraRecipes, project.graphReports)) });
+      project.quantumScenes, project.scientificScenes, project.compositions, project.savedMeshComparisons, algebraObjects, project.algebraEvidence, project.algebraRecipes, project.graphReports, project.meshReports)) });
 
 /** Appends one immutable, object-linked Sage result to the Project bundle. */
 export const addMath3DProjectAlgebraEvidence = (project: Math3DProject, evidence: ProjectAlgebraEvidence): Math3DProject => {
@@ -434,7 +442,7 @@ export const addMath3DProjectAlgebraEvidence = (project: Math3DProject, evidence
   return requireProject({ ...current, algebraEvidence,
     identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks,
       current.notes, current.quantumScenes, current.scientificScenes, current.compositions,
-      current.savedMeshComparisons, current.algebraObjects, algebraEvidence, current.algebraRecipes, current.graphReports)) });
+      current.savedMeshComparisons, current.algebraObjects, algebraEvidence, current.algebraRecipes, current.graphReports, current.meshReports)) });
 };
 
 /** Saves a reusable versioned algebra recipe without rewriting prior evidence. */
@@ -448,7 +456,7 @@ export const upsertMath3DProjectAlgebraRecipe = (project: Math3DProject, recipe:
   return requireProject({ ...current, algebraRecipes,
     identity: advanceDocumentIdentity(current.identity, projectContent(current.workspace, current.workbooks,
       current.notes, current.quantumScenes, current.scientificScenes, current.compositions,
-      current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, algebraRecipes, current.graphReports)) });
+      current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, algebraRecipes, current.graphReports, current.meshReports)) });
 };
 
 /** Adds a new identity or its next immutable revision; existing revisions cannot be rewritten. */
@@ -539,7 +547,7 @@ export const upsertMath3DProjectGraphReport = (project: Math3DProject, value: Pr
     throw new RangeError("Project report storage allows four reports and 512 KiB total. Export or remove an older report first.");
   return requireProject({ ...current, graphReports, identity: advanceDocumentIdentity(current.identity,
     projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes,
-      current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, graphReports)) });
+      current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, graphReports, current.meshReports)) });
 };
 export const removeMath3DProjectGraphReport = (project: Math3DProject, id: string): Math3DProject => {
   const current = requireProject(project), graphReports = current.graphReports?.filter(r => r.id !== id);
@@ -547,5 +555,24 @@ export const removeMath3DProjectGraphReport = (project: Math3DProject, id: strin
   const next = { ...base, ...(graphReports?.length ? { graphReports } : {}) };
   return requireProject({ ...next, identity: advanceDocumentIdentity(current.identity,
     projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes,
-      current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, next.graphReports)) });
+      current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, next.graphReports, current.meshReports)) });
+};
+
+/** Frozen Mesh report values and visual evidence are Project content, independent of live caches. */
+export const upsertMath3DProjectMeshReport = (project: Math3DProject, value: ProjectMeshReportSnapshot): Math3DProject => {
+  const current = requireProject(project), report = parseMeshReportSnapshot(value);
+  if (current.meshReports?.some(r => r.id === report.id)) throw new TypeError("Saved Mesh reports are immutable. Save a new snapshot.");
+  const meshReports = [...(current.meshReports ?? []), report];
+  if (meshReports.length > MAX_MESH_REPORT_SNAPSHOTS || canonicalJsonByteLength(meshReports) > MAX_MESH_REPORT_BYTES)
+    throw new RangeError("A Project allows eight Mesh snapshots and 4 MiB total. Export or remove an older snapshot first.");
+  return requireProject({ ...current, meshReports, identity: advanceDocumentIdentity(current.identity,
+    projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes,
+      current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, meshReports)) });
+};
+export const removeMath3DProjectMeshReport = (project: Math3DProject, id: string): Math3DProject => {
+  const current = requireProject(project), meshReports = current.meshReports?.filter(r => r.id !== id);
+  const { meshReports: _removed, ...base } = current;
+  return requireProject({ ...base, ...(meshReports?.length ? { meshReports } : {}), identity: advanceDocumentIdentity(current.identity,
+    projectContent(current.workspace, current.workbooks, current.notes, current.quantumScenes, current.scientificScenes,
+      current.compositions, current.savedMeshComparisons, current.algebraObjects, current.algebraEvidence, current.algebraRecipes, current.graphReports, meshReports)) });
 };

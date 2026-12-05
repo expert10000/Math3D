@@ -11,7 +11,8 @@ export const meshReportLabel = (kind: string) => ({ curvature: "Differential geo
   "surface-features": "Surface features", "ridges-valleys": "Ridges and valleys" }[kind] ?? kind);
 export type MeshReportRow = { quantity: string; value: string | number | boolean | null; unit: string };
 export type MeshReportDistribution = { quantity: string; unit: string; count: number; excluded: number;
-  min: number | null; mean: number | null; max: number | null; std: number | null };
+  min: number | null; mean: number | null; max: number | null; std: number | null;
+  histogram: { min: number; max: number; count: number }[] };
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !ArrayBuffer.isView(value) && !Array.isArray(value)
     ? value as Record<string, unknown> : {};
@@ -51,8 +52,15 @@ export function createMeshScientificReport(store: MeshAnalysisResultStore, mesh:
       count++; const delta = value - mean; mean += delta / count; m2 += delta * (value - mean);
       min = Math.min(min, value); max = Math.max(max, value);
     }
+    const histogram = count ? Array.from({ length: max > min ? 12 : 1 }, (_, i) => ({
+      min: min + (max - min) * i / 12, max: max > min ? min + (max - min) * (i + 1) / 12 : max, count: 0 })) : [];
+    for (let i = 0; i < total && count; i++) {
+      if (mask && !mask[i]) continue;
+      const value = itemSize === 3 ? Math.hypot(values[i * 3], values[i * 3 + 1], values[i * 3 + 2]) : values[i];
+      if (Number.isFinite(value)) histogram[max > min ? Math.min(11, Math.floor(12 * (value - min) / (max - min))) : 0].count++;
+    }
     distributions.push({ quantity, unit, count, excluded: total - count, min: count ? min : null,
-      mean: count ? mean : null, max: count ? max : null, std: count ? Math.sqrt(m2 / count) : null });
+      mean: count ? mean : null, max: count ? max : null, std: count ? Math.sqrt(m2 / count) : null, histogram });
   };
   if (qualification.canUseCurrentValues) {
     const payload = object(result.payload);

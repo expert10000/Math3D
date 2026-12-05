@@ -21,8 +21,9 @@ test("Mesh Reports reviews computed quality and downloads reproducible summaries
     await page.getByTestId("mesh-analysis-nav-mesh-quality").click();
     await expect(page.getByTestId("mesh-analyze-quality-config")).toBeVisible();
     await page.getByTestId("mesh-panel-reports").click();
-    const panel = page.getByTestId("mesh-reports");
+    const panel = page.getByTestId("mesh-report-workspace");
     await expect(panel).toBeVisible();
+    await panel.getByRole("navigation", { name: "Report sections" }).getByRole("button", { name: "Results", exact: true }).click();
     const quality = panel.getByTestId("mesh-report-entry").filter({ hasText: "Mesh quality" }).first();
     await expect(quality).toContainText("ready", { timeout: 30_000 });
     await quality.click();
@@ -51,7 +52,7 @@ test("Mesh Reports reviews computed quality and downloads reproducible summaries
       } else expect(contents).toContain("section,quantity,value,unit");
     }
     await page.screenshot({ path: test.info().outputPath("mesh-reports-panel.png") });
-    await panel.getByRole("button", { name: "Open Analysis", exact: true }).click();
+    await panel.locator("header.mesh-report-workspace-header").getByRole("button", { name: "Open Analysis", exact: true }).click();
     await expect(page.getByTestId("mesh-analysis-context-breadcrumb")).toContainText(/Analysis/i);
     await page.setContent(printableHtml);
     await expect(page.getByRole("heading", { name: "Mesh quality", exact: true })).toBeVisible();

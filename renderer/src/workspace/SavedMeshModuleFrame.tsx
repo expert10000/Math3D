@@ -3,12 +3,13 @@ import type { MeshDocument } from "@math3d/core";
 import "./documentWorkspace.css";
 
 /** Keep the saved Mesh identity visible while its buffer uses the normal Mesh workspace. */
-export function SavedMeshModuleFrame({ document, sourceSurfaceTitle, onProject, onStudy, onSurface, onClose, children }: {
+export function SavedMeshModuleFrame({ document, sourceSurfaceTitle, onProject, onStudy, onReports, onSurface, onClose, children }: {
   document: MeshDocument | null;
   projectTitle?: string;
   sourceSurfaceTitle?: string;
   onProject: () => void;
   onStudy: () => void;
+  onReports?: () => void;
   onSurface?: () => void;
   onClose: () => void;
   children: React.ReactNode;
@@ -21,6 +22,7 @@ export function SavedMeshModuleFrame({ document, sourceSurfaceTitle, onProject, 
       <span>Revision {document.identity.revision}</span>
       <button type="button" data-testid="project-mesh-module-view" aria-pressed="true">Mesh module</button>
       <button type="button" data-testid="project-mesh-study-view" onClick={onStudy}>Saved studies</button>
+      {onReports && <button type="button" data-testid="project-mesh-reports" onClick={onReports}>Reports</button>}
       {onSurface && <button type="button" data-testid="project-source-back-to-surface" onClick={onSurface}>Back to {sourceSurfaceTitle ?? "Surface"}</button>}
       <button type="button" data-testid="project-source-back-to-module" onClick={onClose}>Exit project view</button>
     </div>

@@ -17,7 +17,8 @@ import { createMeshDocument, canonicalJsonStringify, parseMath3DProject, upsertM
   type ProjectScientificSceneReference } from "@math3d/core";
 import { resolveProjectAlgebraLocusInspection,
   type ProjectAlgebraLocusReturn } from "@math3d/core";
-import { VerifiedProjectResources, type ProjectResourceReader, type ProjectResourceRequirement } from "./projects/projectResources";
+import { VerifiedProjectResources, captureProjectResourcesAsync, type ProjectResourceReader, type ProjectResourceRequirement } from "./projects/projectResources";
+import { commitProjectResources } from "./projects/projectResourceArchive";
 import type { MeshReplayBundle } from "./mesh/meshReplay";
 import { geometryEditorSeed as restoredGeometryEditorSeed, geometryDocumentEditable, geometrySourceFromEditor, geometryDisplayFromEditor, retainConstructionSource } from "./projects/nativeGeometryRestore";
 import { curveEditorSeed, curveSourceFromEditor, surfaceEditorSeed, surfaceSourceFromEditor, nativeDocumentEditable } from "./projects/nativeProjectRestore";
@@ -97,7 +98,7 @@ import {
   type WorkspaceDockId,
   type WorkspaceDockLayout,
 } from "./workspaceDocks";
-import { createMath3DProject as createGraphReportProject, createGraph2DWorkspaceProject, upsertMath3DProjectGraphReport, removeMath3DProjectGraphReport } from "@math3d/core";
+import { createMath3DProject as createGraphReportProject, createGraph2DWorkspaceProject, upsertMath3DProjectGraphReport, removeMath3DProjectGraphReport, upsertMath3DProjectMeshReport, removeMath3DProjectMeshReport } from "@math3d/core";
 import { GraphsWorkspace } from "./graph2d/GraphsWorkspace";
 import { Graph2DComplexLinkPanel } from "./graph2d/Graph2DComplexLinkPanel";
 import { freshGraphGalleryLaunchToken, launchGraphGalleryPreset, resumeGraphGalleryCheckpoint, copyPersonalGraphProject,
@@ -39938,6 +39939,26 @@ const App: React.FC = () => {
     () => (surfaceMeshData?.positions?.length ? createMeshAnalysisMeshIdentity(surfaceMeshData) : null),
     [surfaceMeshData]
   );
+  const [meshReportCaptureToken, setMeshReportCaptureToken] = useState(0);
+  const meshReportCapturePending = useRef<{ key: string; resolve: (value: string | null) => void; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const requestMeshReportViewportCapture = useCallback((): Promise<string | null> => {
+    if (!activeMeshAnalysisIdentity) return Promise.resolve(null);
+    if (meshReportCapturePending.current) {
+      clearTimeout(meshReportCapturePending.current.timer);
+      meshReportCapturePending.current.resolve(null);
+    }
+    return new Promise(resolve => {
+      const timer = setTimeout(() => { meshReportCapturePending.current = null; setMeshReportCaptureToken(0); resolve(null); }, 5000);
+      meshReportCapturePending.current = { key: activeMeshAnalysisIdentity.key, resolve, timer };
+      setMeshReportCaptureToken(Date.now());
+    });
+  }, [activeMeshAnalysisIdentity]);
+  const handleMeshReportViewportCapture = useCallback((image: string | null) => {
+    const pending = meshReportCapturePending.current;
+    if (!pending) return;
+    clearTimeout(pending.timer); meshReportCapturePending.current = null; setMeshReportCaptureToken(0);
+    pending.resolve(pending.key === activeMeshAnalysisIdentity?.key ? image : null);
+  }, [activeMeshAnalysisIdentity]);
   const meshQualityResultVariant = useMemo(
     () => `threshold-${meshQualityHighAspectThreshold.toFixed(4)}-listed-${Math.max(1, Math.floor(meshQualityMaxListedDefects))}`,
     [meshQualityHighAspectThreshold, meshQualityMaxListedDefects]
@@ -82342,9 +82363,9 @@ case "mobius":
                             cameraOverrideToken={cameraOverrideToken}
                             cameraTourCommand={isSurfaceDatasetKind(datasetKind) ? surfacesCameraTourCommand : null}
                             onCameraTourEvent={isSurfaceDatasetKind(datasetKind) ? handleSurfacesCameraTourEvent : undefined}
-                            captureToken={surfaceReportCaptureToken || workbookCaptureToken}
-                            captureSize={surfaceReportCaptureToken ? "report" : "thumbnail"}
-                            onCaptureThumbnail={surfaceReportCaptureToken ? handleSurfaceReportCapture : handleWorkbookThumbnail}
+                            captureToken={meshReportCaptureToken || surfaceReportCaptureToken || workbookCaptureToken}
+                            captureSize={meshReportCaptureToken || surfaceReportCaptureToken ? "report" : "thumbnail"}
+                            onCaptureThumbnail={meshReportCaptureToken ? handleMeshReportViewportCapture : surfaceReportCaptureToken ? handleSurfaceReportCapture : handleWorkbookThumbnail}
                           gaussMapEnabled={cleanScreenshotSurfaceActive ? false : showGaussMap}
                           onToggleGaussMap={isMeshAnalysisWorkflowContext ? undefined : () => setShowGaussMap((v) => !v)}
                           onGaussPoints={handleGaussPoints}
@@ -82557,6 +82578,28 @@ case "mobius":
     saveSageResultToWorkbook(symbolicAnalysisRecord);
     setSymbolicActionStatus("Saved Sage result and provenance to the Workbook Explain stage.");
   };
+  const readCurrentProjectResource: ProjectResourceReader = (item) => {
+    if (item.kind === "mesh-buffers") {
+      const reference = item.reference as import("@math3d/core").MeshResourceReference;
+      const extracted = volumeExtractionBridgeRef.current?.meshResources().bytes(reference);
+      if (extracted) return extracted;
+      for (const adapter of [meshDocumentAdapterRef.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? []]) {
+        const bytes = adapter?.resources.bytes(reference); if (bytes) return bytes;
+      }
+      for (const record of surfaceMeshKernelHandoff.records()) if (record.meshDocument?.source.resource.id === item.id) return surfaceMeshKernelHandoff.resolvePromoted(record.meshId);
+    }
+    if (item.kind === "volume-payload") {
+      const saved = restoredProjectRef.current?.resources?.bytes(item); if (saved) return saved;
+      const data = volumeStorageStoreRef.current.get(item.id);
+      if (data) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
+    }
+    if (item.kind === "graph-point-table") {
+      const rows = pointTableStore.resolve(item.reference as import("@math3d/core").Graph2DPointTableReference);
+      if (rows) return new TextEncoder().encode(canonicalJsonStringify(rows));
+    }
+    return activeNotebookProjectResourcesRef.current?.bytes(item) ?? restoredProjectRef.current?.resources?.bytes(item) ?? null;
+  };
+
   const renderNativeSurfaceInspector = () => (<>
                     {savedMeshModuleActive && meshDocumentAdapterRef.current &&
                       <NativeProjectCursorInspector project={projectForNotePins}
@@ -83149,21 +83192,7 @@ case "mobius":
         }}
         onReopen={reopenGraphWorkspace}
         onRestoreProject={reopenProjectWorkspace}
-        resourceReader={(item: ProjectResourceRequirement) => {
-          if (item.kind === "mesh-buffers") {
-            const reference = item.reference as import("@math3d/core").MeshResourceReference;
-            const extracted = volumeExtractionBridgeRef.current?.meshResources().bytes(reference);
-            if (extracted) return extracted;
-            for (const adapter of [meshDocumentAdapterRef.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? []]) { const bytes = adapter?.resources.bytes(reference); if (bytes) return bytes; }
-            for (const record of surfaceMeshKernelHandoff.records()) if (record.meshDocument?.source.resource.id === item.id) return surfaceMeshKernelHandoff.resolvePromoted(record.meshId);
-          }
-          if (item.kind === "volume-payload") {
-            const saved = restoredProjectRef.current?.resources?.bytes(item); if (saved) return saved;
-            const data = volumeStorageStoreRef.current.get(item.id);
-            if (data) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
-          }
-          return null;
-        }}
+        resourceReader={readCurrentProjectResource}
         graphDocumentId={graph2dDocument.identity.id}
         capture={captureMixedKernelWorkspace}
         activeModule={activeKernelModule}
@@ -84189,6 +84218,7 @@ case "mobius":
                         setMeshWorkspaceLeftTab("reports");
                         setSurfacesWorkGalleryOpen(false);
                         resetSurfaceLeftPanelScroll();
+                        window.dispatchEvent(new Event("math3d:open-mesh-reports"));
                       }}
                       aria-pressed={surfacesPanelState === "work" && surfacesLeftTab === "scene" && !surfacesWorkGalleryOpen && meshWorkspaceLeftTab === "reports"}
                       style={surfacesModeButtonStyle(surfacesPanelState === "work" && surfacesLeftTab === "scene" && !surfacesWorkGalleryOpen && meshWorkspaceLeftTab === "reports", "panel")}>
@@ -85867,7 +85897,7 @@ case "mobius":
           {scientificMeshRebuild?.meshId === meshDocumentAdapterRef.current!.document().identity.id &&
             <p data-testid="scientific-mesh-rebuild-message">{scientificMeshRebuild.message}</p>}
         </div>}
-      {!hasSavedDocumentViewport && (<SavedMeshModuleFrame document={savedMeshModuleActive ? meshDocumentAdapterRef.current?.document() ?? null : null} projectTitle={activeNotebookProjectRef.current?.metadata.title} sourceSurfaceTitle={savedMeshSourceTitle} onProject={() => setProjectsOpen(true)} onStudy={() => setSavedMeshModuleView(false)} onSurface={savedMeshParent?.document && !activeNotebookProjectRef.current?.metadata.documents?.[savedMeshParent.generation.documentId]?.archived ? () => openSavedStudySurface(meshDocumentAdapterRef.current!.document().identity.id) : undefined} onClose={openNormalSurfacesWorkspace}>
+      {!hasSavedDocumentViewport && (<SavedMeshModuleFrame document={savedMeshModuleActive ? meshDocumentAdapterRef.current?.document() ?? null : null} projectTitle={activeNotebookProjectRef.current?.metadata.title} sourceSurfaceTitle={savedMeshSourceTitle} onProject={() => setProjectsOpen(true)} onStudy={() => setSavedMeshModuleView(false)} onReports={() => { setSurfacesPanelState("work"); setSurfacesLeftTab("scene"); setMeshWorkspaceLeftTab("reports"); setSurfacesWorkGalleryOpen(false);  window.dispatchEvent(new Event("math3d:open-mesh-reports")); }} onSurface={savedMeshParent?.document && !activeNotebookProjectRef.current?.metadata.documents?.[savedMeshParent.generation.documentId]?.archived ? () => openSavedStudySurface(meshDocumentAdapterRef.current!.document().identity.id) : undefined} onClose={openNormalSurfacesWorkspace}>
         <SavedSurfaceModuleFrame projectTitle={activeNotebookProjectRef.current?.metadata.title} onProject={() => setProjectsOpen(true)} session={savedSurfaceModuleActive ? activeSavedSurfaceSession ?? null : null} title={activeNotebookProjectRef.current?.metadata.documents?.[activeProjectDocumentId ?? ""]?.title ?? "Saved Surface"} related={savedSurfaceModuleActive ? relatedDocuments(restoredProjectRef.current?.workspace, additionalActiveId!, restoredProjectRef.current?.context().documents) : undefined} onOpenRelated={navigateRestoredDocument} onChange={() => setAdditionalVersion(value => value + 1)} onCustom={() => setSavedSurfaceCustomView(true)} onClose={openNormalSurfacesWorkspace}><div
         data-testid="module-workspace"
         style={{
@@ -86156,6 +86186,7 @@ case "mobius":
                       data-testid={`mesh-workspace-left-tab-${tab}`}
                       onClick={() => {
                         setMeshWorkspaceLeftTab(tab);
+                        if (tab === "reports") window.dispatchEvent(new Event("math3d:open-mesh-reports"));
                         if (tab === "analyze") {
                           setSurfacesLeftTab("analysis");
                           setRightPanelTab("inspector");
@@ -87532,8 +87563,44 @@ case "mobius":
                   )}
                   {meshWorkspaceLeftTab === "reports" && <MeshReportsPanel
                     mesh={activeMeshAnalysisIdentity}
+                    meshData={surfaceMeshData}
+                    documentSource={meshKernelDocument?.identity}
                     store={meshAnalysisResultStore}
                     resolveResult={resolveMeshReportResult}
+                    snapshots={activeNotebookProjectRef.current?.meshReports}
+                    projectTitle={activeNotebookProjectRef.current?.metadata.title}
+                    onCaptureViewport={requestMeshReportViewportCapture}
+                    onSaveSnapshot={async snapshot => {
+                      const owner = activeNotebookProjectRef.current;
+                      const base = activeNotebookProjectRef.current ?? createGraphReportProject(captureMixedKernelWorkspace(), {
+                        stableKey: crypto.randomUUID(), title: `${surfaceMeshLabel} Mesh Report Project`.slice(0, 160) });
+                      const savedBytes = localStorage.getItem(projectPayloadKey(base.identity.id));
+                      if (savedBytes && parseMath3DProject(savedBytes).identity.structuralHash !== base.identity.structuralHash)
+                        throw new Error("The saved Project changed. Reopen it before saving a report.");
+                      const next = upsertMath3DProjectMeshReport(replaceMath3DProjectWorkspace(base, captureMixedKernelWorkspace()), snapshot);
+                      const resources = await captureProjectResourcesAsync(next, readCurrentProjectResource);
+                      await commitProjectResources(next, resources, () => {
+                        if (activeNotebookProjectRef.current !== owner) throw new Error("The active Project changed while saving the report. Retry in the intended Project.");
+                        return saveLibraryProject(localStorage, next, Date.now(), undefined, { ...(savedBytes === null ? {} : { expectedBytes: savedBytes }) });
+                      });
+                      activeNotebookProjectResourcesRef.current = resources;
+                      activeNotebookProjectRef.current = next;
+                      if (restoredProjectRef.current) restoredProjectRef.current.workspace = next.workspace;
+                      setNotebookProjectVersion(value => value + 1);
+                      window.dispatchEvent(new Event("math3d:project-saved-externally"));
+                    }}
+                    onDeleteSnapshot={id => {
+                      const base = activeNotebookProjectRef.current;
+                      if (!base) return;
+                      const savedBytes = localStorage.getItem(projectPayloadKey(base.identity.id));
+                      if (!savedBytes || parseMath3DProject(savedBytes).identity.structuralHash !== base.identity.structuralHash)
+                        throw new Error("The saved Project changed. Reopen it before removing a report.");
+                      const next = removeMath3DProjectMeshReport(base, id);
+                      saveLibraryProject(localStorage, next, Date.now(), undefined, { expectedBytes: savedBytes });
+                      activeNotebookProjectRef.current = next;
+                      setNotebookProjectVersion(value => value + 1);
+                      window.dispatchEvent(new Event("math3d:project-saved-externally"));
+                    }}
                     onOpenAnalysis={() => {
                       setMeshWorkspaceLeftTab("analyze");
                       setSurfacesLeftTab("analysis");
@@ -91898,9 +91965,9 @@ case "mobius":
                             cameraOverrideToken={cameraOverrideToken}
                             cameraTourCommand={isSurfaceDatasetKind(datasetKind) ? surfacesCameraTourCommand : null}
                             onCameraTourEvent={isSurfaceDatasetKind(datasetKind) ? handleSurfacesCameraTourEvent : undefined}
-                            captureToken={surfaceReportCaptureToken || workbookCaptureToken}
-                            captureSize={surfaceReportCaptureToken ? "report" : "thumbnail"}
-                            onCaptureThumbnail={surfaceReportCaptureToken ? handleSurfaceReportCapture : handleWorkbookThumbnail}
+                            captureToken={meshReportCaptureToken || surfaceReportCaptureToken || workbookCaptureToken}
+                            captureSize={meshReportCaptureToken || surfaceReportCaptureToken ? "report" : "thumbnail"}
+                            onCaptureThumbnail={meshReportCaptureToken ? handleMeshReportViewportCapture : surfaceReportCaptureToken ? handleSurfaceReportCapture : handleWorkbookThumbnail}
                           gaussMapEnabled={cleanScreenshotSurfaceActive ? false : showGaussMap}
                           onToggleGaussMap={isMeshAnalysisWorkflowContext ? undefined : () => setShowGaussMap((v) => !v)}
                         onGaussPoints={handleGaussPoints}

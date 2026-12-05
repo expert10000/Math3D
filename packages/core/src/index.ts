@@ -292,3 +292,5 @@ export * from "./fieldExplorerWorkflow";
 export * from "./graph2dReportWorkspace";
 export * from "./graph2dReportEvidence";
 export * from "./graph2dReportStudies";
+
+export * from "./meshReportSnapshot";

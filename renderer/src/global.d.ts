@@ -627,6 +627,7 @@ declare global {
 
   interface Window {
     graphReportPdf?: { render: (html: string, save?: boolean) => Promise<{ bytes: Uint8Array; saved: boolean; cancelled: boolean }> };
+    meshReportPdf?: { render: (html: string, save?: boolean) => Promise<{ bytes: Uint8Array; saved: boolean; cancelled: boolean }> };
     projectDurability?: {
       write: (snapshot: { id: string; savedAt: number; projectBytes: string; libraryBytes: string; activate: boolean }) => void;
       read: () => { id: string; savedAt: number; projectBytes: string; libraryBytes: string; activate: boolean }[];
