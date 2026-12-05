@@ -77,6 +77,8 @@ test("Journey stage, subflow and mode controls open their own tools and keep the
     await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill("Choose the analysis basis");
     await journey.getByTestId("geometry-journey-task-basis").click();await expect(report).toBeVisible();
     await expect.poll(async()=>{const h=await header.boundingBox(),v=await viewer.boundingBox();return !!h&&!!v&&v.y>=h.y+h.height;}).toBe(true);
+    await expect.poll(async()=>{const title=await report.getByRole("heading",{name:"Geometry Report",exact:true}).boundingBox(),panel=await report.boundingBox();return !!title&&!!panel&&title.y>=panel.y;}).toBe(true);
+    await expect.poll(()=>report.locator(".geometry-report-body").evaluate(element=>element.clientHeight)).toBeGreaterThan(40);
     await journey.getByRole("button",{name:"Explore",exact:true}).click();
     await page.screenshot({path:info.outputPath("geometry-journey-controls-laptop.png"),fullPage:true});
     expect(errors).toEqual([]);

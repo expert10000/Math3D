@@ -39,6 +39,16 @@ body:has([data-report-open="true"][data-report-expanded="true"]) [data-testid="a
 .geometry-report-actions .geometry-report-print { background: #0f8387; border-color: #60d4ca; }
 .geometry-report-actions [role="status"] { color: #c1eadf; font-size: 11px; }
 .geometry-report-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding: 10px 18px; background: #e9f1f5; border-bottom: 1px solid #ccdae1; }
+.geometry-report-header,.geometry-report-controls { flex-shrink:0; }
+[data-report-short]:not([data-report-expanded="true"]) .geometry-report-header { padding:6px 10px; gap:6px; }
+[data-report-short]:not([data-report-expanded="true"]) .geometry-report-header h2 { font-size:16px; }
+[data-report-short]:not([data-report-expanded="true"]) .geometry-report-header p { font-size:11px; }
+[data-report-short]:not([data-report-expanded="true"]) .geometry-report-kicker { font-size:8px; }
+[data-report-short]:not([data-report-expanded="true"]) .geometry-report-header button { padding:4px 6px; font-size:11px; }
+[data-report-short]:not([data-report-expanded="true"]) .geometry-report-controls { padding:5px 8px; gap:4px; font-size:11px; }
+[data-report-short]:not([data-report-expanded="true"]) .geometry-report-controls [role="tab"] { padding:4px 7px; }
+[data-report-short]:not([data-report-expanded="true"]) .geometry-report-filters { gap:4px; }
+[data-report-short]:not([data-report-expanded="true"]) .geometry-report-filters input { width:160px; }
 .geometry-report-controls [role="tablist"] { display: flex; flex-wrap: wrap; gap: 5px; }
 .geometry-report-controls [role="tab"] { padding: 6px 11px; border: 1px solid #afc4d1; border-radius: 7px;
   background: white; color: #254258; font-weight: 700; }

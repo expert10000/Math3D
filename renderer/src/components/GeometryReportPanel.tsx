@@ -139,11 +139,12 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
     const update=()=>{
       const top=Math.max(12,Math.ceil(header.getBoundingClientRect().bottom)+8);
       if(top!==previous){root.style.setProperty("--geometry-report-top",`${top}px`);previous=top;}
+      root.toggleAttribute("data-report-short",window.innerHeight-top-48<380);
     };
     update();
     const observer=new ResizeObserver(update);observer.observe(header);
     window.addEventListener("resize",update);
-    return()=>{observer.disconnect();window.removeEventListener("resize",update);root.style.removeProperty("--geometry-report-top");};
+    return()=>{observer.disconnect();window.removeEventListener("resize",update);root.style.removeProperty("--geometry-report-top");root.removeAttribute("data-report-short");};
   },[]);
   useEffect(()=>{
     if(!navigationRequest)return;
@@ -158,7 +159,8 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         :navigationRequest.section?`[data-testid="geometry-report-section-${navigationRequest.section}"]`:".geometry-report-body";
       const element=panelRef.current?.querySelector<HTMLElement>(selector)??panelRef.current?.querySelector<HTMLElement>(".geometry-report-body");
       if(element instanceof HTMLDetailsElement)element.open=true;
-      element?.scrollIntoView({block:"start",behavior:"instant"});
+      const body=panelRef.current?.querySelector<HTMLElement>(".geometry-report-body");
+      if(body&&element&&body.contains(element))body.scrollTo({top:element===body?0:Math.max(0,body.scrollTop+element.getBoundingClientRect().top-body.getBoundingClientRect().top),behavior:"instant"});
     });});
     return()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};
   },[navigationRequest]);
