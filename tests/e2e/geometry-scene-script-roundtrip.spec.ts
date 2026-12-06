@@ -295,6 +295,38 @@ test("Olympiad path retains constructions, assumptions and exported proof notes"
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
 });
 
+test("Restored Olympiad construction stays connected to the viewer across workspace switches", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-olympiad-restore-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app;
+    const { page } = launched;
+    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
+    await page.getByTestId("geometry-open-olympiad").click();
+    const problem = page.getByRole("combobox", { name: "Olympiad problem", exact: true });
+    await problem.selectOption("om78-2");
+    await expect(page.getByTestId("geometry-olympiad-status")).toContainText("7/7");
+    await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-open-olympiad").click();
+    await expect(problem).toHaveValue("om78-2");
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    // The local problem panel can look correct while the parent viewer has lost its scene.
+    await expect(page.getByTestId("geometry-mode-workflow")).toBeHidden();
+    const viewer = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host");
+    await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "0");
+    await expect(page.getByTestId("geometry-scene-stats")).toContainText("7 points");
+    await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-open-olympiad").click();
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    await expect(page.getByTestId("geometry-mode-workflow")).toBeHidden();
+    await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "0");
+    await expect(page.getByTestId("geometry-scene-stats")).toContainText("7 points");
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-olympiad-restored-viewer.png"), fullPage: true });
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
 test("Geometry can place the editor in the viewport and move one of two objects", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-script-overlay-"));
   let app: ElectronApplication | null = null;

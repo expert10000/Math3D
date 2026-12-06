@@ -33160,7 +33160,7 @@ const App: React.FC = () => {
       ...base,
       points: [...(base.points ?? []), ...projectionPoints],
       segments: [...(base.segments ?? []), ...projectionSegments, ...projectionGuideSegments],
-      polygons: [...(base.polygons ?? []), ...(geometryConstructionState?.taskId === "om78-2" ? [] : [workPlane])],
+      polygons: [...(base.polygons ?? []), ...(geometryConstructionState?.sceneMode === "space3d" ? [workPlane] : [])],
     };
   }, [
     geometryConstructionState,
@@ -34044,15 +34044,19 @@ const App: React.FC = () => {
         ? `workbook:${activeWorkbookId ?? "none"}`
         : "";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Reset before the mounted editor publishes its scene in a passive effect.
+    // A parent passive reset runs after that publication and erases the fresh scene.
+    geometryConstructionStateRef.current = null;
     setGeometryConstructionState(null);
-  }, [geometrySceneSourceKey]);
+  }, [geometrySceneSourceKey, activeProjectDocumentId]);
   useEffect(() => {
     setGeometryWorkbookPackStatus(null);
   }, [geometryMode, activeWorkbookId]);
 
   useEffect(() => {
-    if (!geometryConstructionState) return;
+    // Effects from the outgoing source must not copy its draft into the newly opened source.
+    if (!geometryConstructionState || geometryConstructionState !== geometryConstructionStateRef.current) return;
     const nextSeed = normalizeConstructionLabSeed({
       nodes: geometryConstructionState.nodes,
       checkDefs: geometryConstructionState.checkDefs,
@@ -77003,7 +77007,7 @@ case "mobius":
       }
       if (destination.kind === "mode") {
         if (destination.mode === "workbook") {
-          openGeometryWorkbookMode(geometryScratchSceneSeed);
+          openGeometryWorkbookMode();
           setGeometryWorkbookUiMode("full");
           return;
         }
@@ -85213,7 +85217,8 @@ case "mobius":
                     id: "workbook" as const,
                     label: "Workbook scene",
                     onClick: () => {
-                      openGeometryWorkbookMode(geometryScratchSceneSeed);
+                      // Switching modes resumes the workbook; explicit import actions copy Scratch.
+                      openGeometryWorkbookMode();
                       setGeometryWorkbookUiMode("full");
                     },
                   },
