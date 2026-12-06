@@ -32,6 +32,27 @@ const reports = (context = workspace(), source = volume) => createVolumeFeatureR
 const find = (id: string, context = workspace(), source = volume) => reports(context, source).find(entry => entry.id === id)!.report;
 
 describe("all Volume feature reports", () => {
+  it("includes real difference fields only while source and comparison settings match", () => {
+    const context = workspace(); const arrays = createVolumeTypedArrayStore();
+    const baselineGrid = { ...grid, scalars: grid.scalars.map(value => value - 2) };
+    const baseline = adaptDenseGridVolume({ id: "baseline", label: "A", sourceLabel: "fixture", dataset: { kind: "volume", grid: baselineGrid }, grid: baselineGrid, tracker: new Map() });
+    context.comparison.summary = compareVolumes({ a: { volume: baseline, grid: baselineGrid }, b: { volume, grid }, alignment: "exact-grid", store: arrays });
+    const build = () => createVolumeFeatureReports(volume, context, 10, ref => arrays.get(ref)).find(entry => entry.id === "comparison")!.report;
+    expect(build().maps).toHaveLength(3);
+    expect(build().maps![0].values.every(value => value === 2)).toBe(true);
+    context.comparison.threshold = 1;
+    expect(build().maps).toBeUndefined();
+  });
+  it("withholds a label confusion matrix when applied segmentation qualification is lost", () => {
+    const context = workspace();
+    context.segmentation.qualification = { ...context.segmentation.qualification, status: "current", showValues: true };
+    context.segmentation.comparison = { totalVoxels: 64, unchangedVoxels: 60, changedVoxels: 4, labels: [], alignmentPolicy: "exact-grid",
+      confusion: [{ labelA: 0, labelB: 0, count: 60 }, { labelA: 1, labelB: 0, count: 4 }] };
+    expect(find("segmentation-comparison", context).maps?.[0].values).toEqual([60, 0, 4, 0]);
+    context.segmentation.qualification = { ...context.segmentation.qualification, status: "preview" };
+    expect(find("segmentation-comparison", context).maps).toBeUndefined();
+    expect(find("segmentation-comparison", context).measurements).toEqual([]);
+  });
   it("covers every inspector feature plus crop and streamlines, without dense arrays", () => {
     const features = reports();
     expect(new Set(features.map(entry => entry.view))).toEqual(new Set([

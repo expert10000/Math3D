@@ -24,12 +24,29 @@ describe("Volume scientific reports", () => {
     expect(derivatives.measurements.find(row => row.quantity === "Gradient x mean")?.value).toBe(1);
     expect(derivatives.measurements.find(row => row.quantity === "Gradient y mean")?.value).toBe(4);
     expect(derivatives.measurements.find(row => row.quantity === "Gradient z mean")?.value).toBe(16);
+    expect(derivatives.maps).toHaveLength(6);
+    expect(volumeScientificReportHtml(derivatives)).toContain('data-testid="volume-report-map-laplacian-xy"');
+    const old = createVolumeScientificReport(store, { ...volume, state: "stale" }, entries[1][1], entries[1][0], settings, ref => buffers.get(ref));
+    expect(old.maps).toBeUndefined();
     expect(derivatives.measurements.find(row => row.quantity === "Laplacian mean")?.value).toBe(0);
     expect(derivatives.measurements.find(row => row.quantity === "Hessian xy mean")?.value).toBe(0);
     expect(JSON.stringify(derivatives)).not.toContain('"handle"');
     expect(report(3).measurements.find(row => row.quantity === "Gradient tolerance")?.value).toBe(0.001);
     const unavailable = createVolumeScientificReport(store, volume, entries[1][1], entries[1][0], settings, () => null);
     expect(unavailable.warnings.join()).toContain("numerical field statistics are omitted");
+  });
+  it("embeds matching current views safely and withholds mismatched or historical visual evidence", () => {
+    const current = report();
+    const visualEvidence = { sourceKey: current.source.key, capturedAt: 123,
+      views: [{ label: "XY <view>", image: "data:image/png;base64,AA==", width: 10, height: 10 }] };
+    expect(volumeScientificReportHtml({ ...current, visualEvidence })).toContain('data-testid="volume-report-view-evidence"');
+    expect(volumeScientificReportHtml({ ...current, visualEvidence })).toContain("XY &lt;view&gt;");
+    for (const changed of [{ ...visualEvidence, sourceKey: "another" },
+      { ...visualEvidence, views: [{ ...visualEvidence.views[0], image: '" onerror="alert(1)' }] }]) {
+      expect(volumeScientificReportHtml({ ...current, visualEvidence: changed })).not.toContain('data-testid="volume-report-view-evidence"');
+    }
+    expect(volumeScientificReportHtml({ ...current, qualification: { status: "historical", reason: "old" }, visualEvidence }))
+      .not.toContain('data-testid="volume-report-view-evidence"');
   });
   it("reports all five computations with methods and reproducible settings, without managed buffers", () => {
     expect(entries).toHaveLength(5);

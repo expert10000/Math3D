@@ -188,15 +188,19 @@ export const compareVolumes = (args: {
 export const compareVolumeLabels = (a: IntegerVolumeLabelMap, b: IntegerVolumeLabelMap, alignment: VolumeAlignmentPolicy = "exact-grid"): VolumeLabelComparison => {
   if (alignment !== "exact-grid") throw new Error("Categorical label comparisons require exact-grid alignment; interpolation is forbidden.");
   if (a.dimensions.some((value, index) => value !== b.dimensions[index])) throw new Error("Categorical label grids are incompatible.");
+  if (a.data.length !== a.dimensions.reduce((product, n) => product * n, 1) || b.data.length !== a.data.length)
+    throw new Error("Categorical label payloads do not match the grid dimensions.");
   const confusion = new Map<string, number>(); let unchangedVoxels = 0;
   const labels = new Set<number>();
+  const countsA = new Map<number, number>(); const countsB = new Map<number, number>(); const intersections = new Map<number, number>();
   for (let index = 0; index < a.data.length; index += 1) {
     const av = a.data[index]; const bv = b.data[index]; labels.add(av); labels.add(bv); if (av === bv) unchangedVoxels += 1;
+    countsA.set(av, (countsA.get(av) ?? 0) + 1); countsB.set(bv, (countsB.get(bv) ?? 0) + 1);
+    if (av === bv) intersections.set(av, (intersections.get(av) ?? 0) + 1);
     const key = `${av}:${bv}`; confusion.set(key, (confusion.get(key) ?? 0) + 1);
   }
   const overlap = [...labels].filter(label => label !== 0).sort((left, right) => left - right).map(label => {
-    let aCount = 0; let bCount = 0; let intersection = 0;
-    for (let index = 0; index < a.data.length; index += 1) { const inA = a.data[index] === label; const inB = b.data[index] === label; if (inA) aCount += 1; if (inB) bCount += 1; if (inA && inB) intersection += 1; }
+    const aCount = countsA.get(label) ?? 0; const bCount = countsB.get(label) ?? 0; const intersection = intersections.get(label) ?? 0;
     const union = aCount + bCount - intersection;
     return { label, aCount, bCount, intersection, union, dice: aCount + bCount ? 2 * intersection / (aCount + bCount) : 1, jaccard: union ? intersection / union : 1, changedVoxelCount: aCount + bCount - 2 * intersection };
   });

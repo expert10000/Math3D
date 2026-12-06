@@ -7,13 +7,14 @@ import type { VolumeObject, VolumeDerivedResult } from "./contracts";
 import type { VolumeDerivedQualification } from "./derivedQualification";
 import type { VolumeSegmentationQualification } from "./segmentationQualification";
 import type { VolumeLabelDefinition, VolumeLabelStatistics } from "./segmentation";
-import type { VolumeComparisonSummary, VolumeAlignmentPolicy } from "./comparison";
+import type { VolumeComparisonSummary, VolumeAlignmentPolicy, VolumeLabelComparison } from "./comparison";
+import { volumeFieldMaps, volumeConfusionMap } from "./volumeVisualReport";
 import type { PinnedVolumeProbe, VolumeProbeComparison } from "./probes";
 import { isPinnedVolumeProbeStale } from "./probes";
 import type { VolumeComputeDiagnostics } from "./computation";
 import type { VolumeDirectRenderStatus, VolumeTransferFunction, VolumeRenderMode,
   VolumeRenderQuality, VolumeTextureSampling } from "./transferFunction";
-import type { VolumeReportMeasurement, VolumeScientificReport } from "./volumeScientificReport";
+import type { VolumeReportMeasurement, VolumeScientificReport, VolumeReportArrayResolver } from "./volumeScientificReport";
 
 export type VolumeReportView = "volume" | "field" | "sampling" | "slice" | "rendering" | "sdf" |
   "analysis" | "segmentation" | "compare" | "derived" | "diagnostics" | "io" | "history";
@@ -32,7 +33,8 @@ export type VolumeReportWorkspace = {
     transfer: VolumeTransferFunction; window: readonly number[]; gradientOpacity: number; gradientShading: boolean;
     status: VolumeDirectRenderStatus | null };
   segmentation: { qualification: VolumeSegmentationQualification; threshold: number;
-    labels: readonly VolumeLabelDefinition[]; statistics: readonly VolumeLabelStatistics[]; undoDepth: number; redoDepth: number };
+    labels: readonly VolumeLabelDefinition[]; statistics: readonly VolumeLabelStatistics[]; undoDepth: number; redoDepth: number;
+    comparison?: VolumeLabelComparison | null };
   comparison: { summary: VolumeComparisonSummary | null; alignment: VolumeAlignmentPolicy; threshold: number;
     baselineLabel: string | null; error: string | null };
   derived: readonly VolumeDerivedResult[]; derivedQualifications: Readonly<Record<string, VolumeDerivedQualification>>;
@@ -45,7 +47,7 @@ const row = (quantity: string, value: unknown, unit = ""): VolumeReportMeasureme
 const rows = (values: object, unit = "") => Object.entries(values).map(([key, value]) => row(key, value, unit));
 
 /** Captures bounded, qualified summaries only; source grids and managed arrays never enter reports. */
-export function createVolumeFeatureReports(volume: VolumeObject, workspace: VolumeReportWorkspace, now = Date.now()): VolumeFeatureReport[] {
+export function createVolumeFeatureReports(volume: VolumeObject, workspace: VolumeReportWorkspace, now = Date.now(), resolveArray?: VolumeReportArrayResolver): VolumeFeatureReport[] {
   const result: VolumeFeatureReport[] = [];
   const identity = createVolumeAnalysisIdentity(volume);
   const live = volume.state === "current";
@@ -155,6 +157,17 @@ export function createVolumeFeatureReports(volume: VolumeObject, workspace: Volu
         ...(segmentation.statistics.length > 64 ? [`${segmentation.statistics.length - 64} label details omitted; totals cover all labels.`] : [])],
     });
   const comparison = workspace.comparison;
+  const labelComparison = segmentation.comparison;
+  add("segmentation-comparison", "Comparison", "segmentation", "Segmentation A/B comparison", labelComparison ? [
+    row("Compared voxels", labelComparison.totalVoxels, "count"), row("Unchanged voxels", labelComparison.unchangedVoxels, "count"),
+    row("Changed voxels", labelComparison.changedVoxels, "count"), row("Confusion counts", labelComparison.confusion),
+    row("Label overlap", labelComparison.labels),
+  ] : [], "Exact-grid categorical comparison of captured labels A and current applied labels B. Background is included; labels are never interpolated.", {
+    status: live && segmentation.qualification.status === "current" && labelComparison ? "current" : "unavailable",
+    reason: labelComparison ? "Both applied label maps match this source grid." : "Capture labels A in Segmentation, apply labels B, then compare labels.",
+  });
+  const labelMap = labelComparison && volumeConfusionMap(labelComparison.confusion);
+  if (labelMap && result.at(-1)?.report.qualification.status === "current") result.at(-1)!.report.maps = [labelMap];
   const c = comparison.summary;
   const comparisonMatches = !!c && c.provenance.volumeB.id === volume.identity.volumeId &&
     c.provenance.volumeB.volumeRevision === volume.identity.volumeRevision &&
@@ -173,6 +186,13 @@ export function createVolumeFeatureReports(volume: VolumeObject, workspace: Volu
     reason: comparison.error ?? (comparisonMatches ? "Both source captures and active comparison settings match." : "Capture a baseline and run Compare for the current sources and settings."),
     warnings: ["Relative differences use |B − A| / max(|A|, ε); resampling can change comparison metrics."],
   });
+  const comparisonReport = result.at(-1)!.report;
+  if (comparisonReport.qualification.status === "current" && c && resolveArray) {
+    const difference = resolveArray(c.fields.signedDifference);
+    if (difference) comparisonReport.maps = volumeFieldMaps("difference", "Signed difference B − A", difference,
+      c.provenance.target.dimensions, valueUnit, null, true);
+    if (!comparisonReport.maps?.length) comparisonReport.warnings.push("Difference field storage is unavailable; spatial previews are omitted.");
+  }
   add("derived", "Rendering & extraction", "derived", "Derived surface inventory", [row("Retained results", workspace.derived.length, "count"),
     ...workspace.derived.map(entry => row(entry.label, { id: entry.id, state: workspace.derivedQualifications[entry.id]?.status ?? "unavailable" }))],
   "Retained extraction inventory. Select an individual extraction report for qualified geometry measurements.");

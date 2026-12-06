@@ -9,6 +9,7 @@ import type { VolumeReportView, VolumeReportViewSettings } from "../volume/volum
 import type { ResultPublication } from "../results/resultPublication";
 import type { VolumeReportArrayResolver } from "../volume/volumeScientificReport";
 import "./volumeWorkspace.css";
+import type { VolumeLabelComparison } from "../volume/comparison";
 
 import type { VolumeDataset } from "../scene/datasets";
 import type { VolumeSliceHover, VolumeSliceReport } from "../scene/volume/sliceVolume";
@@ -112,6 +113,10 @@ export type VolumeInspectorPanelProps = {
   segmentationStats: readonly VolumeLabelStatistics[];
   segmentationHasPreview: boolean;
   segmentationHistory: { undoDepth: number; redoDepth: number; ownedBytes: number };
+  labelComparison?: VolumeLabelComparison | null;
+  labelBaselineAvailable?: boolean;
+  onCaptureLabels?: () => void;
+  onCompareLabels?: () => void;
   onChangeSegmentationThreshold: (value: number) => void;
   onPreviewSegmentation: () => void;
   onApplySegmentation: () => void;
@@ -309,6 +314,10 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   segmentationStats,
   segmentationHasPreview,
   segmentationHistory,
+  labelComparison,
+  labelBaselineAvailable,
+  onCaptureLabels,
+  onCompareLabels,
   onChangeSegmentationThreshold,
   onPreviewSegmentation,
   onApplySegmentation,
@@ -697,7 +706,8 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
           rendering: { mode: renderMode, quality: renderQuality, sampling: textureSampling, transfer: transferFunction,
             window: renderWindow, gradientOpacity, gradientShading, status: directRenderStatus },
           segmentation: { qualification: segmentationQualification, threshold: segmentationThreshold,
-            labels: segmentationLabels, statistics: segmentationStats, undoDepth: segmentationHistory.undoDepth, redoDepth: segmentationHistory.redoDepth },
+            labels: segmentationLabels, statistics: segmentationStats, undoDepth: segmentationHistory.undoDepth, redoDepth: segmentationHistory.redoDepth,
+            comparison: labelComparison },
           comparison: { summary: comparisonSummary, alignment: comparisonAlignment, threshold: comparisonThreshold, baselineLabel: comparisonBaselineLabel, error: comparisonError },
           derived: derivedResults, derivedQualifications, diagnostics: computeDiagnostics, definitionError, distanceError,
           history: { ...workspaceHistory, analysisRecords: analysisHistoryCount, comparisonRecords: comparisonHistoryCount, status: persistenceStatus },
@@ -767,6 +777,14 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
             <button type="button" onClick={() => onExportSegmentation("receipt")}>Receipt</button>
           </div>
           <DetailRow label="Categorical sampling" value="nearest-neighbor only" />
+          {onCaptureLabels && <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            <button type="button" data-testid="volume-labels-capture-a" onClick={onCaptureLabels}
+              disabled={segmentationQualification.status !== "current"}>Capture labels A</button>
+            <button type="button" data-testid="volume-labels-compare" onClick={onCompareLabels}
+              disabled={!labelBaselineAvailable || segmentationQualification.status !== "current"}>Compare labels A/B</button>
+          </div>}
+          {labelBaselineAvailable && <div style={{ fontSize: 10, color: "#527588" }}>Labels A captured. Apply a new segmentation as B, then compare.</div>}
+          {labelComparison && <DetailRow label="Label changes" value={`${labelComparison.changedVoxels.toLocaleString()} / ${labelComparison.totalVoxels.toLocaleString()} voxels · confusion matrix in Reports`} />}
           <DetailRow label="Labels" value={segmentationQualification.showValues ? segmentationLabels.length : "withheld"} />
           <DetailRow label="History buffers" value={`${segmentationHistory.undoDepth} undo · ${segmentationHistory.redoDepth} redo · ${formatBytes(segmentationHistory.ownedBytes)}`} />
           {segmentationLabels.length ? segmentationLabels.map((label) => {

@@ -3,6 +3,39 @@ import { readFile } from "node:fs/promises";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow,
   type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
+test("Volume legend follows transfer colors and window and image exports can be disabled", async () => {
+  let context: LaunchedSurfaceApp | null = null;
+  try {
+    context = await launchSurfaceApp({ MATH3D_E2E: "1" });
+    const { page } = context;
+    await resizeSurfaceAppWindow(context, 1680, 1050);
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-volume").click();
+    await page.getByTestId("shared-inspector-tab-geometry").click();
+    const inspector = page.getByTestId("volume-inspector");
+    await inspector.getByTestId("volume-inspector-view").selectOption("rendering");
+    await inspector.getByLabel("Volume render mode").selectOption("mip");
+    await inspector.getByLabel("Volume transfer preset").selectOption("fire");
+    const legend = page.getByTestId("volume-overview-pane").getByTestId("volume-color-legend");
+    await expect(legend).toContainText("Fire");
+    const before = await legend.locator(".volume-color-ticks").innerText();
+    expect(await legend.locator(".volume-color-strip").evaluate(element => getComputedStyle(element).backgroundImage)).toContain("255, 140, 0");
+    await inspector.getByLabel("Volume render window low").fill("0.25");
+    await expect(legend.locator(".volume-color-ticks")).not.toHaveText(before);
+    await page.getByTestId("volume-view-switcher").getByRole("button", { name: "Quad", exact: true }).click();
+    await expect(page.getByTestId("volume-slice-pane-xy").getByTestId("volume-color-legend")).toContainText("Slice window");
+    await page.screenshot({ path: test.info().outputPath("volume-transfer-legend.png") });
+    await page.getByTestId("volume-workspace-open-reports").click();
+    const reports = page.getByTestId("volume-reports");
+    await reports.getByLabel("Include visible slice / 3D images in HTML and JSON exports").uncheck();
+    const target = test.info().outputPath("volume-no-images.report.json");
+    await context.app.evaluate(({ session }, file) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(file)), target);
+    await reports.getByRole("button", { name: "Export report JSON", exact: true }).click();
+    await expect.poll(async () => { try { return JSON.parse(await readFile(target, "utf8")).title; } catch { return ""; } }).not.toBe("");
+    expect(JSON.parse(await readFile(target, "utf8")).visualEvidence).toBeUndefined();
+  } finally { await closeSurfaceApp(context); }
+});
+
 test("Volume Reports reviews recorded computations and exports qualified summaries", async () => {
   let context: LaunchedSurfaceApp | null = null;
   try {
@@ -22,6 +55,9 @@ test("Volume Reports reviews recorded computations and exports qualified summari
     await page.getByRole("button", { name: "Restore Volume layout", exact: true }).click();
     await expect(page.getByTestId("volume-slice-grid")).toHaveAttribute("data-volume-layout", "quad");
     expect(await page.locator(".volume-workspace-pane .volume-pane-content").evaluateAll(elements => elements.every(element => element.getBoundingClientRect().height > 100))).toBe(true);
+    await expect(page.getByTestId("volume-color-legend")).toHaveCount(3);
+    await expect(page.getByTestId("volume-color-legend").first()).toContainText("Probe");
+    expect(await page.getByTestId("volume-preset-card-sphere").evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(150);
     await page.screenshot({ path: test.info().outputPath("volume-workspace-desktop.png") });
     await page.getByTestId("volume-workspace-open-reports").click();
     const inspector = page.getByTestId("volume-inspector");
@@ -60,6 +96,8 @@ test("Volume Reports reviews recorded computations and exports qualified summari
         expect(report.result.parameters.sourceFingerprint).toBeTruthy();
         expect(report.measurements.length).toBeGreaterThan(0);
         expect(contents).not.toContain('"handle"');
+        expect(report.visualEvidence.views).toHaveLength(4);
+        expect(report.visualEvidence.views.every((view: { image: string }) => view.image.startsWith("data:image/png;base64,"))).toBe(true);
       } else if (format === "html") html = contents;
       else expect(contents).toContain("Finite samples");
     }
@@ -67,12 +105,15 @@ test("Volume Reports reviews recorded computations and exports qualified summari
     await expect(panel.getByTestId("volume-report-chart-derivative-gradient")).toBeVisible();
     await expect(panel.getByTestId("volume-report-chart-derivative-hessian")).toContainText("Hessian xx");
     await expect(panel.getByTestId("volume-report-chart-derivative-coverage")).toContainText("Valid");
+    await expect(panel.getByTestId("volume-report-map-gradient-xy")).toBeVisible();
+    await expect(panel.getByTestId("volume-report-map-laplacian-yz")).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("volume-reports-derivatives.png") });
     await panel.getByRole("button", { name: "Open Analysis", exact: true }).click();
     await inspector.getByLabel("Volume analysis threshold").fill("0.25");
     await inspector.getByTestId("volume-open-reports").click();
     await expect(panel.getByTestId("volume-report-detail")).toHaveAttribute("data-evidence-status", "historical");
     await expect(panel.getByTestId("volume-report-measurements")).toHaveCount(0);
+    await expect(panel.getByTestId("volume-report-spatial-previews")).toHaveCount(0);
     await expect(panel.getByTestId("result-publication-actions")).toHaveAttribute("data-publication-status", "withheld");
     expect(await panel.getByTestId("volume-report-detail").evaluate(element => getComputedStyle(element).borderLeftColor)).toBe("rgb(233, 152, 77)");
     await panel.getByLabel("Volume report group").selectOption("all");
@@ -86,6 +127,11 @@ test("Volume Reports reviews recorded computations and exports qualified summari
     await inspector.getByLabel("Analysis view").selectOption("segmentation");
     await inspector.getByTestId("volume-segmentation-preview").click();
     await inspector.getByTestId("volume-segmentation-apply").click();
+    await inspector.getByTestId("volume-labels-capture-a").click();
+    await inspector.getByLabel("Volume segmentation threshold").fill("0.3");
+    await inspector.getByTestId("volume-segmentation-preview").click();
+    await inspector.getByTestId("volume-segmentation-apply").click();
+    await inspector.getByTestId("volume-labels-compare").click();
     await inspector.getByLabel("Analysis view").selectOption("reports");
     await panel.getByLabel("Find Volume reports").fill("Masks");
     await panel.getByTestId("volume-report-entry").click();
@@ -95,6 +141,13 @@ test("Volume Reports reviews recorded computations and exports qualified summari
     await panel.getByRole("button", { name: "Expand reports", exact: true }).click();
     await page.screenshot({ path: test.info().outputPath("volume-reports-segmentation.png") });
     await panel.getByRole("button", { name: "Close expanded reports", exact: true }).click();
+    await panel.getByLabel("Find Volume reports").fill("Segmentation A/B comparison");
+    await panel.getByTestId("volume-report-entry").click();
+    await expect(panel.getByTestId("volume-report-map-segmentation-confusion")).toBeVisible();
+    await expect(panel.getByTestId("volume-report-map-segmentation-confusion")).toContainText("background");
+    await panel.getByRole("button", { name: "Expand reports", exact: true }).click();
+    await page.screenshot({ path: test.info().outputPath("volume-reports-confusion.png") });
+    await panel.getByRole("button", { name: "Close expanded reports", exact: true }).click();
     await inspector.getByLabel("Analysis view").selectOption("compare");
     await inspector.getByTestId("volume-compare-capture-a").click();
     await inspector.getByTestId("volume-compare-run").click();
@@ -103,6 +156,7 @@ test("Volume Reports reviews recorded computations and exports qualified summari
     await panel.getByTestId("volume-report-entry").click();
     await expect(panel.getByTestId("volume-report-chart-comparison-change")).toContainText("Unchanged");
     await expect(panel.getByTestId("volume-report-chart-comparison-errors")).toContainText("RMSE");
+    await expect(panel.getByTestId("volume-report-map-difference-xy")).toBeVisible();
     await panel.getByRole("button", { name: "Expand reports", exact: true }).click();
     await page.screenshot({ path: test.info().outputPath("volume-reports-comparison.png") });
     await panel.getByRole("button", { name: "Close expanded reports", exact: true }).click();
@@ -125,6 +179,8 @@ test("Volume Reports reviews recorded computations and exports qualified summari
     await panel.getByRole("button", { name: "Download printable report HTML", exact: true }).click();
     await expect.poll(async () => { try { return (await readFile(derivedHtmlPath, "utf8")).includes('data-testid="volume-report-chart-derived-topology"'); } catch { return false; } }).toBe(true);
     const derivedHtml = await readFile(derivedHtmlPath, "utf8");
+    expect(derivedHtml).toContain('data-testid="volume-report-view-evidence"');
+    expect(derivedHtml).toContain("data:image/png;base64,");
     await panel.getByLabel("Find Volume reports").fill("rendering and transfer");
     await panel.getByTestId("volume-report-entry").click();
     await expect(panel.getByTestId("volume-report-measurements")).toContainText("Color points");

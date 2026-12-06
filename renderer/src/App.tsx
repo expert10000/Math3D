@@ -860,6 +860,9 @@ import { VolumeDocumentAdapter, volumeDocumentFromLegacyObject } from "./volume/
 import { VolumeExtractionKernelBridge, locateVolumeExtractionVertex, promoteVolumeExtraction, volumeExtractionStatus, type VolumeExtractionRecord } from "./volume/volumeExtractionKernel";
 import { VolumeIsosurfaceScientificJob } from "./volume/volumeScientificJob";
 import { publishVolumeAnalysisEvidence } from "./volume/analysisPublication";
+import { createVolumeAnalysisIdentity } from "./volume/analysis";
+import { compareVolumeLabels, type VolumeLabelComparison } from "./volume/comparison";
+import type { IntegerVolumeLabelMap } from "./volume/segmentation";
 import { publishVolumeComparisonEvidence } from "./volume/comparisonPublication";
 import { qualifyVolumeDerivedResult } from "./volume/derivedQualification";
 import { publishVolumeDerivedEvidence } from "./volume/derivedPublication";
@@ -35765,6 +35768,22 @@ const App: React.FC = () => {
   const volumeSegmentationStats = useMemo(() => volumeSegmentationMap && volumeSegmentationQualification.showValues
     ? labelStatistics(volumeSegmentationMap, volumeDataset.grid)
     : [], [volumeDataset.grid, volumeSegmentationMap, volumeSegmentationQualification.showValues]);
+  const [volumeLabelBaseline, setVolumeLabelBaseline] = useState<{ key: string; map: IntegerVolumeLabelMap } | null>(null);
+  const [volumeLabelComparison, setVolumeLabelComparison] = useState<{ key: string; map: IntegerVolumeLabelMap; result: VolumeLabelComparison } | null>(null);
+  const volumeLabelBaselineAvailable = volumeLabelBaseline?.key === canonicalVolumeObject.identity.key;
+  const currentVolumeLabelComparison = volumeLabelBaselineAvailable && volumeLabelComparison?.key === canonicalVolumeObject.identity.key &&
+    volumeLabelComparison.map === volumeSegmentationMap && volumeSegmentationQualification.status === "current" ? volumeLabelComparison.result : null;
+  useEffect(() => { setVolumeLabelBaseline(null); setVolumeLabelComparison(null); }, [canonicalVolumeObject.identity.key]);
+  const handleCaptureVolumeLabels = () => {
+    if (!volumeSegmentationMap || volumeSegmentationQualification.status !== "current") return;
+    setVolumeLabelBaseline({ key: canonicalVolumeObject.identity.key, map: { ...volumeSegmentationMap, data: new Uint32Array(volumeSegmentationMap.data) } });
+    setVolumeLabelComparison(null);
+  };
+  const handleCompareVolumeLabels = () => {
+    if (!volumeLabelBaselineAvailable || !volumeLabelBaseline || !volumeSegmentationMap || volumeSegmentationQualification.status !== "current") return;
+    const result = compareVolumeLabels(volumeLabelBaseline.map, volumeSegmentationMap);
+    setVolumeLabelComparison({ key: canonicalVolumeObject.identity.key, map: volumeSegmentationMap, result });
+  };
   const handlePreviewVolumeSegmentation = useCallback(() => {
     const mask = thresholdVolumeMask(volumeDataset.grid, volumeSegmentationThreshold, Number.POSITIVE_INFINITY, {
       sourceVolumeId: canonicalVolumeObject.identity.volumeId,
@@ -90229,6 +90248,7 @@ case "mobius":
                     return (
                     <div
                       data-testid="volume-slice-grid"
+                      data-volume-report-source={createVolumeAnalysisIdentity(canonicalVolumeObject).key}
                       data-volume-layout={activeLayout}
                       style={{
                         width: "100%",
@@ -90279,6 +90299,7 @@ case "mobius":
                             coarseStep={volumeCoarseStep}
                             orientationConvention={volumeOrientationConvention}
                             viewPreset={view.preset}
+                            valueUnits={canonicalVolumeObject.spatial.valueUnits}
                             showAxes={false}
                             contourEnabled={volumeContourEnabled}
                             contourCount={volumeContourCount}
@@ -90322,6 +90343,7 @@ case "mobius":
                             onSlicePick={handleVolumeSlicePick}
                             viewPreset="free"
                             showPrimarySlice={false}
+                            valueUnits={canonicalVolumeObject.spatial.valueUnits}
                             spatialSlices={{
                               x: volumeNavigationLinked ? volumeCrosshairIndex[0] : volumePaneIndices.x,
                               y: volumeNavigationLinked ? volumeCrosshairIndex[1] : volumePaneIndices.y,
@@ -93922,6 +93944,10 @@ case "mobius":
                         comparisonThreshold={volumeComparisonThreshold}
                         comparisonBaselineLabel={volumeComparisonBaselineLabel}
                         comparisonSummary={currentVolumeComparisonSummary}
+                        labelComparison={currentVolumeLabelComparison}
+                        labelBaselineAvailable={volumeLabelBaselineAvailable}
+                        onCaptureLabels={handleCaptureVolumeLabels}
+                        onCompareLabels={handleCompareVolumeLabels}
                         comparisonError={volumeComparisonError}
                         comparisonHistoryCount={volumeComparisonStore.history.length}
                         comparisonSync={volumeComparisonSync}

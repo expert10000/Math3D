@@ -12,6 +12,8 @@ import { volumeReportCharts, volumeReportChartsHtml, VOLUME_REPORT_CHART_STYLES 
 import { createVolumeFeatureReports, type VolumeReportView, type VolumeReportWorkspace } from "../volume/volumeReportFeatures";
 import { ResultPublicationActions } from "../results/ResultPublicationActions";
 import "./volumeReports.css";
+import { volumeReportMapsHtml, VOLUME_REPORT_MAP_STYLES } from "../volume/volumeVisualReport";
+import { captureVolumeViewEvidence } from "../volume/volumeViewEvidence";
 
 type Props = { volume: VolumeObject; store: VolumeAnalysisResultStore; threshold: number; isoValue: number;
   onOpenAnalysis: () => void; workspace?: VolumeReportWorkspace; onOpenFeature?: (view: VolumeReportView) => void;
@@ -58,6 +60,8 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
   const [group, setGroup] = useState("all");
   const [expanded, setExpanded] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(true);
+  const [includeViews, setIncludeViews] = useState(true);
+  const [captureNotice, setCaptureNotice] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const expandButtonRef = useRef<HTMLButtonElement>(null);
   const detailRef = useRef<HTMLElement>(null);
@@ -72,7 +76,7 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
   const entries = Object.entries(store.entries).filter(([, result]) =>
     result.identity.volumeId === volume.identity.volumeId && (scope === "lineage" || result.identity.key === identity.key))
     .sort(([, a], [, b]) => b.updatedAt - a.updatedAt);
-  const features = useMemo(() => workspace ? createVolumeFeatureReports(volume, workspace) : [], [volume, workspace]);
+  const features = useMemo(() => workspace ? createVolumeFeatureReports(volume, workspace, Date.now(), resolveArray) : [], [volume, workspace, resolveArray]);
   const catalog = [
     ...entries.map(([key, result]) => ({ key, label: volumeReportLabels[result.kind], group: "Analysis", view: "analysis" as VolumeReportView,
       status: volumeReportStatus(store, volume, result, { threshold, isoValue }), source: result.identity, result, report: null })),
@@ -91,12 +95,21 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
   const highlights = report ? volumeReportHighlights(report) : [];
   const charts = useMemo(() => report ? volumeReportCharts(report) : [], [report]);
   const chartHtml = useMemo(() => charts.length ? volumeReportChartsHtml(charts) : "", [charts]);
+  const mapsHtml = useMemo(() => report && ["current", "snapshot", "detached"].includes(report.qualification.status)
+    ? volumeReportMapsHtml(report.maps ?? []) : "", [report]);
   const download = (format: "json" | "csv" | "html", all = false) => {
     if (!report && !all) return;
-    const reports = all ? catalog.map(entry => entry.report ?? createVolumeScientificReport(store, volume, entry.result!, entry.key, { threshold, isoValue }, resolveArray)) : [];
+    const capture = includeViews && format !== "csv" ? captureVolumeViewEvidence(identity) : undefined;
+    const withViews = (entry: VolumeScientificReport) => capture && entry.source.key === capture.sourceKey && entry.qualification.status === "current"
+      ? { ...entry, visualEvidence: capture } : entry;
+    const exportedReport = report ? withViews(report) : null;
+    const reports = all ? catalog.map(entry => withViews(entry.report ?? createVolumeScientificReport(store, volume, entry.result!, entry.key, { threshold, isoValue }, resolveArray))) : [];
+    if (includeViews && format !== "csv") setCaptureNotice(capture && (all ? reports.some(entry => entry.visualEvidence) : exportedReport?.visualEvidence)
+      ? `Included ${capture.views.length} visible workspace view${capture.views.length === 1 ? "" : "s"} with current-source reports.`
+      : "No matching current-source views were included. Report status and available evidence were preserved.");
     const body = all ? format === "json" ? volumeWorkspaceReportJson(reports) : format === "csv" ? volumeWorkspaceReportCsv(reports) : volumeWorkspaceReportHtml(reports)
-      : format === "json" ? JSON.stringify(report, null, 2)
-      : format === "csv" ? volumeScientificReportCsv(report!) : volumeScientificReportHtml(report!);
+      : format === "json" ? JSON.stringify(exportedReport, null, 2)
+      : format === "csv" ? volumeScientificReportCsv(report!) : volumeScientificReportHtml(exportedReport!);
     const url = URL.createObjectURL(new Blob([body], { type: format === "json" ? "application/json;charset=utf-8"
       : format === "csv" ? "text/csv;charset=utf-8" : "text/html;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url;
@@ -134,6 +147,8 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
         <button type="button" onClick={() => download("csv", true)}>Export all reports CSV</button>
         <button type="button" onClick={() => download("html", true)}>Download all reports HTML</button>
       </div></details>
+      <div className="volume-report-capture-row"><label className="volume-report-capture-option"><input type="checkbox" checked={includeViews} onChange={event => setIncludeViews(event.target.checked)} /> Include visible slice / 3D images in HTML and JSON exports</label>
+        {captureNotice && <span role="status">{captureNotice}</span>}</div>
     </div>
     <div className="volume-report-workspace">
       <aside className="volume-report-browser">
@@ -169,6 +184,9 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
         {highlights.length > 0 && <div className="volume-report-highlights" data-testid="volume-report-highlights">{highlights.map(row =>
           <div key={row.quantity}><span>{row.quantity}</span><strong>{row.unit === "count" && typeof row.value === "number" ? row.value.toLocaleString() : volumeReportValue(row.value)}</strong><small>{row.unit || "recorded value"}</small></div>)}</div>}
         <ReportFigure report={report} />
+        {mapsHtml && <section data-testid="volume-report-spatial-previews">
+          <style>{VOLUME_REPORT_MAP_STYLES}</style><div className="volume-report-maps" dangerouslySetInnerHTML={{ __html: mapsHtml }} />
+        </section>}
         {chartHtml && <div className="volume-report-visual-summaries" data-testid="volume-report-visual-summaries">
           <style>{VOLUME_REPORT_CHART_STYLES}</style>
           <div dangerouslySetInnerHTML={{ __html: chartHtml }} />

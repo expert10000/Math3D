@@ -29,6 +29,9 @@ import {
 import { vtkSmooth } from "../services/vtkMeshClient";
 import { configureOrbitControlsForTouch, installViewerTouchGestures } from "../utils/viewerTouchGestures";
 import AxisGizmo from "./AxisGizmo";
+import { VolumeColorLegend } from "./VolumeColorLegend";
+import { volumeSliceFitDistance } from "../volume/sliceCameraFit";
+import { registerVolumeViewCapture } from "../volume/volumeViewEvidence";
 import { acquireViewerRenderer, releaseViewerRenderer, setViewerRendererPixelRatio, setViewerRendererSize } from "./viewerRendererPool";
 import { startViewerAnimationLoop } from "./viewerAnimationLoop";
 import { applyCameraOrientation, CAMERA_ORIENTATION_LABEL, orbitCameraAroundTarget, type CameraOrientation } from "./cameraOrientation";
@@ -98,6 +101,7 @@ export type VolumeViewerProps = {
   streamlineMaxLength?: number;
   captureToken?: number;
   onCaptureThumbnail?: (dataUrl: string | null) => void;
+  valueUnits?: string;
 };
 
 export type VolumeCameraState = {
@@ -376,9 +380,10 @@ const getSliceCameraFrame = (
   axis: SliceAxis,
   index: number,
   preset: "xy" | "xz" | "yz",
-  convention: "scientific" | "radiological"
+  convention: "scientific" | "radiological",
+  aspect = 1,
+  fov = 50
 ) => {
-  const bounds = getGridBounds(grid);
   const slice = getSliceInfo(grid, axis, index);
   const center = new THREE.Vector3(...slice.plane.center);
   const normal = new THREE.Vector3(...slice.plane.normal).normalize();
@@ -387,7 +392,7 @@ const getSliceCameraFrame = (
   const conventionSide = convention === "radiological" ? -1 : 1;
   const position = center
     .clone()
-    .add(normal.multiplyScalar(Math.max(1, bounds.diag * 1.4) * scientificSide * conventionSide));
+    .add(normal.multiplyScalar(volumeSliceFitDistance(slice.plane.width, slice.plane.height, aspect, fov) * scientificSide * conventionSide));
   return { center, position, up };
 };
 
@@ -497,6 +502,7 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
   streamlineMaxLength,
   captureToken = 0,
   onCaptureThumbnail,
+  valueUnits,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -713,6 +719,16 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
     const high = windowMode === "auto" ? stats.p98 : stats.max;
     return { low, high, mode: windowMode };
   }, [sliceData, windowMode]);
+  const directLegendRange = useMemo(() => {
+    if (!dataset || viewPreset !== "free" || renderMode === "slice" || renderMode === "isosurface") return null;
+    let min = Infinity; let max = -Infinity;
+    for (const value of dataset.grid.scalars) if (Number.isFinite(value)) { min = Math.min(min, value); max = Math.max(max, value); }
+    if (!Number.isFinite(min)) return null;
+    const low = Math.max(0, Math.min(1, Math.min(...renderWindow)));
+    const high = Math.max(low + 1e-6, Math.min(1, Math.max(...renderWindow)));
+    const span = Math.max(1e-12, max - min);
+    return [min + low * span, min + high * span];
+  }, [dataset, viewPreset, renderMode, renderWindow[0], renderWindow[1]]);
 
   useEffect(() => {
     if (!cropGizmoRef.current) return;
@@ -733,9 +749,11 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
     controls.enableZoom = viewPreset === "free";
     if (viewPreset === "free" || !dataset?.grid) return;
 
-    const frame = getSliceCameraFrame(dataset.grid, axis, index, viewPreset, orientationConvention);
+    const frame = getSliceCameraFrame(dataset.grid, axis, index, viewPreset, orientationConvention, camera.aspect, camera.fov);
     camera.up.copy(frame.up);
     camera.position.copy(frame.position);
+    camera.near = Math.max(1e-8, frame.position.distanceTo(frame.center) / 1000);
+    camera.updateProjectionMatrix();
     camera.lookAt(frame.center);
     controls.target.copy(frame.center);
     controls.update();
@@ -985,12 +1003,23 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
     cameraRef.current = camera;
     controlsRef.current = controls;
     setSceneReady(true);
+    const unregisterCapture = registerVolumeViewCapture(renderer.domElement, () => renderer.render(scene, camera));
 
     const handleResize = () => {
       const w = mount.clientWidth;
       const h = mount.clientHeight;
       if (w <= 0 || h <= 0) return;
       camera.aspect = w / h;
+      const preset = viewPresetRef.current;
+      const grid = datasetRef.current?.grid;
+      if (grid && preset !== "free") {
+        const presetAxis = preset === "xy" ? "z" : preset === "xz" ? "y" : "x";
+        const sliceIndex = sliceDataRef.current?.sliceIndex ?? 0;
+        const frame = getSliceCameraFrame(grid, presetAxis, sliceIndex, preset, orientationConventionRef.current, camera.aspect, camera.fov);
+        camera.position.copy(frame.position); camera.up.copy(frame.up);
+        camera.near = Math.max(1e-8, frame.position.distanceTo(frame.center) / 1000);
+        camera.lookAt(frame.center); controls.target.copy(frame.center); controls.update();
+      }
       camera.updateProjectionMatrix();
       setViewerRendererSize(renderer, w, h);
     };
@@ -1009,7 +1038,7 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
         const presetAxis: SliceAxis = preset === "xy" ? "z" : preset === "xz" ? "y" : "x";
         const axisIndex = presetAxis === "x" ? 0 : presetAxis === "y" ? 1 : 2;
         const presetIndex = Math.round((grid.dims[axisIndex] - 1) * 0.5);
-        const frame = getSliceCameraFrame(grid, presetAxis, presetIndex, preset, orientationConventionRef.current);
+        const frame = getSliceCameraFrame(grid, presetAxis, presetIndex, preset, orientationConventionRef.current, camera.aspect, camera.fov);
         camera.up.copy(frame.up);
         camera.position.copy(frame.position);
         camera.lookAt(frame.center);
@@ -1049,6 +1078,7 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
     });
 
     return () => {
+      unregisterCapture();
       stopAnimationLoop();
       ro.disconnect();
       window.removeEventListener("resize", handleResize);
@@ -2241,6 +2271,12 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
       onKeyDown={handleNavigationKeyDown}
     >
       <div ref={mountRef} style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0 }} />
+      {dataset && viewPreset !== "free" && sliceWindow && <VolumeColorLegend range={[sliceWindow.low, sliceWindow.high]}
+        unit={valueUnits ?? dataset.scientific?.valueUnits ?? "unitless"} grayscale
+        probe={hoverInfo?.value ?? (crosshair ? sampleGridTrilinear(dataset.grid, crosshair) : null)} />}
+      {dataset && directLegendRange && <VolumeColorLegend range={directLegendRange} transfer={transferFunction}
+        unit={valueUnits ?? dataset.scientific?.valueUnits ?? "unitless"}
+        probe={hoverInfo?.value ?? (crosshair ? sampleGridTrilinear(dataset.grid, crosshair) : null)} />}
       {viewPreset !== "free" && (
         <>
           <div
