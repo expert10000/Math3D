@@ -23,6 +23,7 @@ import {
 } from "../geometry/problemGraph";
 import { formatConstraintValue } from "../geometry/analysis";
 import { constructionDiagramSvg } from "../geometry/constructionDiagramSvg";
+import { constructionDiagramScene, constructionLineDisplaySegment } from "../geometry/constructionDiagramScene";
 import { GeometryScriptWorkspace, type GeometryScriptRunResult } from "./GeometryScriptWorkspace";
 import { GeometryScriptPlacementContext } from "./GeometryScriptPlacement";
 import { GeometryOlympiadPath } from "./GeometryOlympiadPath";
@@ -932,7 +933,8 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   const isOm78Task = taskId === OM78_TASK_ID;
   const currentProblem = OLYMPIAD_PROBLEMS.find(problem => problem.id === taskId);
   const assumptionErrors = useMemo(() => olympiadAssumptionErrors(taskId, solved.points), [taskId, solved.points]);
-  const displayScene = useMemo(() => isOm78Task ? om78DiagramScene(solved) : solved.scene, [isOm78Task, solved]);
+  const displayScene = useMemo(() => isOm78Task ? om78DiagramScene(solved)
+    : isOlympiadProblemId(taskId) ? constructionDiagramScene(solved.scene) : solved.scene, [isOm78Task, taskId, solved]);
   const currentSceneScript = useMemo(
     () => buildScriptFromState(nodes, checkDefs, constraints, taskId),
     [nodes, checkDefs, constraints, taskId]
@@ -945,10 +947,20 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     const results = evaluateProblemChecks(solved, activeCheckDefs);
     return assumptionErrors.length ? results.map(check => ({ ...check, status: "invalid" as const, residual: null })) : results;
   }, [solved, activeCheckDefs, assumptionErrors]);
-  const labels = useMemo(() => buildPointLabelSet(
-    Object.fromEntries((displayScene.points ?? []).map(p => [p.id!, p])),
-    isOm78Task ? { size: 4.5, offset: 0.18 } : undefined
-  ), [displayScene.points, isOm78Task]);
+  const labels = useMemo<OverlayLabelSet[] | null>(() => {
+    const pointLabels = buildPointLabelSet(Object.fromEntries((displayScene.points ?? []).map(p => [p.id!, p])),
+      isOm78Task ? { size: 4.5, offset: 0.18 } : undefined);
+    if (!isOlympiadProblemId(taskId)) return pointLabels;
+    const lineLabels = nodesForSolve.flatMap(node => {
+      if (node.hidden || node.type !== "perpendicularBisector") return [];
+      const line = solved.lines[node.id];
+      const segment = line && constructionLineDisplaySegment(line, displayScene.points ?? []);
+      if (!segment) return [];
+      return [{ text: `Perpendicular bisector of ${node.a}${node.b}`, color: 0x0f172a, screenHeight: 30,
+        position: { x: (segment.a.x + segment.b.x) / 2, y: (segment.a.y + segment.b.y) / 2, z: (segment.a.z + segment.b.z) / 2 } }];
+    });
+    return [...(pointLabels ?? []), ...(lineLabels.length ? [{ labels: lineLabels, font: '600 32px "Segoe UI", sans-serif' }] : [])];
+  }, [displayScene.points, isOm78Task, taskId, nodesForSolve, solved.lines]);
   const presetOptions = useMemo(() => {
     const userPresets = presets.filter((preset) => preset.name !== BUILTIN_TASK_PRESET_NAME && preset.name !== OM78_PRESET_NAME);
     return [

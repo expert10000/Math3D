@@ -395,6 +395,11 @@ test("Olympiad diagrams remain visibly rendered in Fast, Auto and Full quality",
     await page.reload();
     await expect(problem).toHaveValue("olympiad-arc");
     await expect.poll(() => countConstructionPixels(page), { message: "Arc must be visible immediately after a Fast-mode reload" }).toBeGreaterThan(300);
+    await page.getByRole("button", { name: "Problem & legend", exact: true }).click();
+    await expect(page.getByTestId("geometry-scene-overlay").getByText("Perpendicular bisector of PQ", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("geometry-scene-overlay").getByText("Perpendicular to BC through A", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+    await expect.poll(async () => Math.min(...Object.values(await constructionFrame(page)))).toBeGreaterThan(15);
     await page.screenshot({ path: path.join(repoRoot, "output", "geometry-arc-fast-mode.png"), fullPage: true });
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
 });

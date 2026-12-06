@@ -366,9 +366,9 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   );
 
   const diagramLabels = useMemo(() => !diagramMode ? overlayLabelSets : overlayLabelSets?.map(set => ({
-    ...set, screenSpace: true, font: 'italic 600 32px Georgia, "Times New Roman", serif',
+    ...set, screenSpace: true, font: set.font ?? 'italic 600 32px Georgia, "Times New Roman", serif',
     labels: set.labels.map(label => ({ ...label,
-      screenHeight: /^[ABC]$/.test(label.text) ? 46 : 36,
+      screenHeight: /^[ABC]$/.test(label.text) ? 46 : label.screenHeight ?? 36,
       position: scene.points?.find(point => (point.label ?? point.id) === label.text) ?? label.position,
     })),
   })), [diagramMode, overlayLabelSets, scene.points]);

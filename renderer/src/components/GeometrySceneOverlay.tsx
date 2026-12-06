@@ -40,6 +40,8 @@ export function GeometrySceneOverlay(props: Props) {
     { shape: "triangle", color: nodeColor("AB", 0x6b7280), label: "Triangle ABC" },
     { shape: "circle", color: nodeColor("Omega", 0x2563eb), label: "Circumcircle Omega" },
     { shape: "circle", color: nodeColor("Gamma", 0x7c3aed), label: "Circle through A, O and M" },
+    { shape: "line", color: nodeColor("bisPQ", 0x0891b2), label: "Perpendicular bisector of PQ" },
+    { shape: "line", color: nodeColor("A_perp_BC", 0x0f766e), label: "Perpendicular to BC through A" },
     { shape: "point", color: nodeColor("X", 0xf97316), label: "Goal point X on Omega" },
   ] : [
     { shape: "triangle", color: nodeColor("AB", 0x6b7280), label: "Triangle ABC" },
