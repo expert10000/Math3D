@@ -3,6 +3,12 @@ import type { VolumeDocument } from "@math3d/core";
 import { SharedInspectorShell, type SharedInspectorCategory } from "./SharedInspectorShell";
 import type { VolumeDerivedQualification } from "../volume/derivedQualification";
 import type { VolumeSegmentationQualification } from "../volume/segmentationQualification";
+import type { VolumeAnalysisResultStore } from "../volume/analysis";
+import { VolumeReportsPanel } from "./VolumeReportsPanel";
+import type { VolumeReportView, VolumeReportViewSettings } from "../volume/volumeReportFeatures";
+import type { ResultPublication } from "../results/resultPublication";
+import type { VolumeReportArrayResolver } from "../volume/volumeScientificReport";
+import "./volumeWorkspace.css";
 
 import type { VolumeDataset } from "../scene/datasets";
 import type { VolumeSliceHover, VolumeSliceReport } from "../scene/volume/sliceVolume";
@@ -35,13 +41,14 @@ import {
   type VolumeTransferFunction,
 } from "../volume";
 
-type VolumeInspectorTab = "volume" | "field" | "sampling" | "slice" | "rendering" | "sdf" | "analysis" | "segmentation" | "io" | "compare" | "derived" | "diagnostics" | "history";
+type VolumeInspectorTab = "volume" | "field" | "sampling" | "slice" | "rendering" | "sdf" | "analysis" | "reports" | "segmentation" | "io" | "compare" | "derived" | "diagnostics" | "history";
 
 export type VolumeInspectorPanelProps = {
   dataset: VolumeDataset;
   volumeObject: VolumeObject;
   kernelDocument?: VolumeDocument;
   analysisRequest?: { documentId: string; token: number } | null;
+  navigationRequest?: { documentId: string; token: number; view: "analysis" | "reports" } | null;
   valueRange: { min: number; max: number };
   viewMode: "slices" | "3d";
   crosshair: [number, number, number] | null;
@@ -92,6 +99,10 @@ export type VolumeInspectorPanelProps = {
   analysisBusy: boolean;
   analysisThreshold: number;
   analysisHistoryCount: number;
+  analysisResultStore: VolumeAnalysisResultStore;
+  reportViewSettings?: VolumeReportViewSettings;
+  readSdfReportEvidence?: () => ResultPublication<unknown>;
+  resolveReportArray?: VolumeReportArrayResolver;
   onRunAnalysis: () => void;
   onChangeAnalysisThreshold: (value: number) => void;
   onExportAnalysis: (format: "json" | "csv" | "receipt") => void;
@@ -181,6 +192,7 @@ const tabs: ReadonlyArray<{ id: VolumeInspectorTab; label: string }> = [
   { id: "rendering", label: "Rendering" },
   { id: "sdf", label: "SDF" },
   { id: "analysis", label: "Analysis" },
+  { id: "reports", label: "Reports" },
   { id: "segmentation", label: "Masks & Labels" },
   { id: "io", label: "Import / Export" },
   { id: "compare", label: "Compare" },
@@ -190,10 +202,10 @@ const tabs: ReadonlyArray<{ id: VolumeInspectorTab; label: string }> = [
 ];
 
 const cardStyle: React.CSSProperties = {
-  border: "1px solid #d8e2ef",
-  borderRadius: 10,
-  background: "#f8fbff",
-  padding: 10,
+  border: "1px solid var(--volume-card-border, #d8e2ef)",
+  borderRadius: "var(--volume-card-radius, 10px)",
+  background: "var(--volume-card-bg, #f8fbff)",
+  padding: 13,
   display: "grid",
   gap: 7,
 };
@@ -222,7 +234,7 @@ const formatBytes = (bytes: number): string => {
 };
 
 const DetailRow: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
-  <div style={rowStyle}>
+  <div className="volume-inspector-row" style={rowStyle}>
     <span style={{ color: "#475569" }}>{label}</span>
     <strong style={{ textAlign: "right", overflowWrap: "anywhere" }}>{value}</strong>
   </div>
@@ -233,6 +245,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   volumeObject,
   kernelDocument,
   analysisRequest,
+  navigationRequest,
   valueRange,
   viewMode,
   crosshair,
@@ -283,6 +296,10 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   analysisBusy,
   analysisThreshold,
   analysisHistoryCount,
+  analysisResultStore,
+  reportViewSettings,
+  readSdfReportEvidence,
+  resolveReportArray,
   onRunAnalysis,
   onChangeAnalysisThreshold,
   onExportAnalysis,
@@ -368,6 +385,11 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   useEffect(() => {
     if (analysisRequest && analysisRequest.documentId === kernelDocument?.identity.id) { setCategory("analysis"); setActiveTab("analysis"); }
   }, [analysisRequest, kernelDocument?.identity.id]);
+  useEffect(() => {
+    if (navigationRequest && navigationRequest.documentId === kernelDocument?.identity.id) {
+      setCategory("analysis"); setActiveTab(navigationRequest.view);
+    }
+  }, [navigationRequest, kernelDocument?.identity.id]);
   const grid = dataset.grid;
   const { spatial } = volumeObject;
   const spacing = spatial.spacing;
@@ -409,7 +431,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
     summary: ["volume"],
     selection: ["slice", "sampling"],
     geometry: ["field", "rendering", "sdf", "derived"],
-    analysis: ["analysis", "segmentation", "compare"],
+    analysis: ["analysis", "reports", "segmentation", "compare"],
     diagnostics: ["diagnostics"],
     provenance: ["io"],
     history: ["history"],
@@ -419,12 +441,16 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
     const choices = categoryTabs[next];
     if (!choices.includes(activeTab)) setActiveTab(choices[0]);
   };
+  const openReportFeature = (view: VolumeReportView) => {
+    const target = (Object.keys(categoryTabs) as SharedInspectorCategory[]).find(key => categoryTabs[key].includes(view));
+    if (target) { setCategory(target); setActiveTab(view); }
+  };
 
   return (
-    <SharedInspectorShell
+    <div className="volume-inspector-shell"><SharedInspectorShell
       activeCategory={category}
       onCategoryChange={selectCategory}
-      summary={<div data-testid="volume-inspector-selection" style={{ display: "grid", gap: 2 }}><strong>{label}</strong><span>Volume / {representationLabel}</span><span>{spatial.dimensions.join(" × ")} · {gridValid ? "Ready" : "Invalid"}</span></div>}
+      summary={<div data-testid="volume-inspector-selection" className="volume-inspector-source" style={{ display: "grid", gap: 3 }}><strong>{label}</strong><span>{representationLabel}</span><span>{spatial.dimensions.join(" × ")} · {gridValid ? "Ready" : "Invalid"}</span></div>}
     >
       <div data-testid="volume-inspector" aria-label="Volume Inspector" style={{ display: "grid", gap: 10 }}>
       {categoryTabs[category].length > 1 && (
@@ -663,6 +689,20 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
         </div>
       )}
 
+      {activeTab === "reports" && <VolumeReportsPanel volume={volumeObject} store={analysisResultStore}
+        threshold={analysisThreshold} isoValue={isoValue} onOpenAnalysis={() => setActiveTab("analysis")}
+        onOpenFeature={openReportFeature} resolveArray={resolveReportArray} workspace={{ dataset,
+          navigation: { paneIndices, linked: navigationLinked, voxelSnap, orientation: orientationConvention, crosshair, contourEnabled, contourCount },
+          pinnedProbes, probeComparison,
+          rendering: { mode: renderMode, quality: renderQuality, sampling: textureSampling, transfer: transferFunction,
+            window: renderWindow, gradientOpacity, gradientShading, status: directRenderStatus },
+          segmentation: { qualification: segmentationQualification, threshold: segmentationThreshold,
+            labels: segmentationLabels, statistics: segmentationStats, undoDepth: segmentationHistory.undoDepth, redoDepth: segmentationHistory.redoDepth },
+          comparison: { summary: comparisonSummary, alignment: comparisonAlignment, threshold: comparisonThreshold, baselineLabel: comparisonBaselineLabel, error: comparisonError },
+          derived: derivedResults, derivedQualifications, diagnostics: computeDiagnostics, definitionError, distanceError,
+          history: { ...workspaceHistory, analysisRecords: analysisHistoryCount, comparisonRecords: comparisonHistoryCount, status: persistenceStatus },
+          ioStatus, readSdfEvidence: readSdfReportEvidence, view: reportViewSettings,
+        }} />}
       {activeTab === "analysis" && (
         <div style={cardStyle} data-testid="volume-analysis-card">
           <div style={{ fontWeight: 850, fontSize: 12 }}>Volume Analysis</div>
@@ -681,6 +721,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
             <button type="button" data-testid="volume-run-analysis" onClick={onRunAnalysis} disabled={analysisBusy}>
               {analysisBusy ? "Analyzing…" : "Run analysis"}
             </button>
+            <button type="button" data-testid="volume-open-reports" onClick={() => setActiveTab("reports")}>Open Reports</button>
             <button type="button" onClick={() => onExportAnalysis("json")} disabled={!analysisSummary}>Export JSON</button>
             <button type="button" onClick={() => onExportAnalysis("csv")} disabled={!analysisSummary}>Export CSV</button>
             <button type="button" onClick={() => onExportAnalysis("receipt")}>Receipt</button>
@@ -1017,6 +1058,6 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
         </div>
       )}
       </div>
-    </SharedInspectorShell>
+    </SharedInspectorShell></div>
   );
 };

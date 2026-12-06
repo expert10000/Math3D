@@ -366,6 +366,7 @@ import {
 } from "./components/ConstructionLabPanel";
 import { VolumeViewer, type VolumeCameraState } from "./components/VolumeViewer";
 import { VolumeInspectorPanel } from "./components/VolumeInspectorPanel";
+import { VolumeWorkspaceToolbar } from "./components/VolumeWorkspaceToolbar";
 import { VolumeSliceHistogram } from "./components/VolumeSliceHistogram";
 import OctaveLabPanel from "./features/octaveLab/OctaveLabPanel";
 import { type SymbolicResultRecord } from "./features/sageLab/SageSymbolicPanel";
@@ -35708,6 +35709,9 @@ const App: React.FC = () => {
   const [volumeAnalysisThreshold, setVolumeAnalysisThreshold] = useState(0);
   const [volumeAnalysisBusy, setVolumeAnalysisBusy] = useState(false);
   const [volumeAnalysisResultStore, setVolumeAnalysisResultStore] = useState(createVolumeAnalysisResultStore);
+  const [volumeInspectorRequest, setVolumeInspectorRequest] = useState<{
+    documentId: string; token: number; view: "analysis" | "reports";
+  } | null>(null);
   const [volumeAnalysisSnapshot, setVolumeAnalysisSnapshot] = useState<{
     identityKey: string;
     threshold: number;
@@ -35973,7 +35977,17 @@ const App: React.FC = () => {
     message: string;
     lastProfile: VolumeComputeDiagnostics["lastProfile"];
   }>({ lifecycle: "idle", operation: null, progress: 0, message: volumeComputeMemoryPlan.message, lastProfile: null });
-  useEffect(() => () => volumeScientificJobRef.current?.dispose(), []);
+  const volumeJobMountGenerationRef = useRef(0);
+  useEffect(() => {
+    const generation = ++volumeJobMountGenerationRef.current;
+    const jobs = volumeScientificJobRef.current;
+    return () => {
+      // StrictMode replays setup after cleanup. Dispose only if no setup follows.
+      window.setTimeout(() => {
+        if (volumeJobMountGenerationRef.current === generation) jobs?.dispose();
+      }, 0);
+    };
+  }, []);
   useEffect(() => volumeExtractionBridgeRef.current?.invalidate(), [activeVolumeKernelAdapter, canonicalVolumeObject.identity.key]);
   useEffect(() => {
     const parameters = { isoValue: volumeIsoValue };
@@ -90188,48 +90202,15 @@ case "mobius":
                       {OBJECT_CONTEXT_COPY.mesh.wholeSelected}
                     </div>
                   )}
-                {datasetKind === "volume" && !cleanScreenshotSurfaceActive && (
-                  <div
-                    data-testid="volume-view-switcher"
-                    aria-label="Volume view layout"
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 5,
-                      padding: "6px 8px",
-                      borderBottom: "1px solid #dbe4f0",
-                      background: "rgba(248, 251, 255, 0.96)",
-                      flex: "0 0 auto",
-                    }}
-                  >
-                    <span style={{ marginRight: 3, color: "#475569", fontSize: 10, fontWeight: 700 }}>View</span>
-                    {(["quad", "slices", "3d"] as const).map((layout) => {
-                      const active = volumeLayout === layout && !volumeFocusedPane;
-                      const label = layout === "quad" ? "Quad" : layout === "slices" ? "Slices" : "3D";
-                      return (
-                        <button
-                          key={`volume-quick-layout-${layout}`}
-                          type="button"
-                          onClick={() => handleVolumeLayoutChange(layout)}
-                          aria-pressed={active}
-                          style={{
-                            padding: "3px 10px",
-                            borderRadius: 999,
-                            border: `1px solid ${active ? "#0a66c2" : "#cfd8e3"}`,
-                            background: active ? "#dbeafe" : "#fff",
-                            color: active ? "#0f3557" : "#334155",
-                            fontSize: 10,
-                            fontWeight: active ? 800 : 600,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                {datasetKind === "volume" && !cleanScreenshotSurfaceActive && <VolumeWorkspaceToolbar
+                  volume={canonicalVolumeObject} layout={volumeLayout} focused={!!volumeFocusedPane}
+                  onLayoutChange={handleVolumeLayoutChange} onResetCrosshair={handleResetVolumeCrosshair}
+                  onOpenInspector={view => {
+                    setRightPanelTab("inspector");
+                    setSurfaceDrawerPanel("right");
+                    setVolumeInspectorRequest(previous => ({ documentId: activeVolumeKernelAdapter.document().identity.id,
+                      token: (previous?.token ?? 0) + 1, view }));
+                  }} />}
                 {datasetKind === "volume" ? (
                   (() => {
                     const activeLayout = volumeFocusedPane ?? volumeLayout;
@@ -90268,43 +90249,22 @@ case "mobius":
                         <div
                           key={view.id}
                           data-testid={`volume-slice-pane-${view.id}`}
-                          style={{
-                            position: "relative",
-                            minWidth: 0,
-                            minHeight: isSurfaceStackedLayout ? 260 : 0,
-                            borderRadius: 10,
-                            overflow: "hidden",
-                            background: "#f8f9fb",
-                            boxShadow: "0 0 0 1px #e0e0e0",
-                          }}
+                          className="volume-workspace-pane"
+                          data-axis={view.axis}
+                          style={{ minHeight: isSurfaceStackedLayout ? 260 : 0 }}
                         >
-                          <div
-                            style={{
-                              position: "absolute",
-                              top: 8,
-                              left: 8,
-                              padding: "2px 6px",
-                              borderRadius: 6,
-                              background: "rgba(255,255,255,0.85)",
-                              fontSize: 11,
-                              fontWeight: 700,
-                              letterSpacing: 0.3,
-                              color: "#1f2937",
-                              pointerEvents: "none",
-                              zIndex: 2,
-                            }}
-                          >
-                            {view.label} · {view.axis.toUpperCase()} {view.index + 1}/{volumeDataset.grid.dims[view.axis === "x" ? 0 : view.axis === "y" ? 1 : 2]}
+                          <div className="volume-pane-caption">
+                            <b>{view.label}</b><span>{view.axis.toUpperCase()} slice · {view.index + 1} / {volumeDataset.grid.dims[view.axis === "x" ? 0 : view.axis === "y" ? 1 : 2]}</span>
                           </div>
                           <button
                             type="button"
                             aria-label={volumeFocusedPane === view.id ? "Restore Volume layout" : `Focus ${view.label} pane`}
                             onClick={() => setVolumeFocusedPane((current) => current === view.id ? null : view.id)}
-                            style={{ position: "absolute", top: 7, right: 7, zIndex: 3, padding: "2px 6px", fontSize: 10 }}
+                            className="volume-pane-focus"
                           >
                             {volumeFocusedPane === view.id ? "Restore" : "Focus"}
                           </button>
-                          <VolumeViewer
+                          <div className="volume-pane-content"><VolumeViewer
                             dataset={activeDataset?.kind === "volume" ? activeDataset : null}
                             vectorGrid={primary ? volumeVectorGrid : null}
                             axis={view.axis}
@@ -90340,25 +90300,17 @@ case "mobius":
                             streamlineMaxLength={volumeStreamlineMaxLength}
                             captureToken={primary ? workbookCaptureToken : 0}
                             onCaptureThumbnail={primary ? handleWorkbookThumbnail : undefined}
-                          />
+                          /></div>
                         </div>
                       );})}
                       {showSpatial && <div
                         data-testid="volume-overview-pane"
-                        style={{
-                          position: "relative",
-                          minWidth: 0,
-                          minHeight: isSurfaceStackedLayout ? 260 : 0,
-                          border: "1px solid #d8e2ef",
-                          borderRadius: 10,
-                          background: "#f8f9fb",
-                          boxSizing: "border-box",
-                          overflow: "hidden",
-                          color: "#334155",
-                        }}
+                          className="volume-workspace-pane"
+                          data-axis="3d"
+                          style={{ minHeight: isSurfaceStackedLayout ? 260 : 0 }}
                       >
                         <div data-testid="volume-spatial-pane" style={{ width: "100%", height: "100%" }}>
-                          <VolumeViewer
+                          <div className="volume-pane-content"><VolumeViewer
                             dataset={activeDataset?.kind === "volume" ? activeDataset : null}
                             vectorGrid={volumeVectorGrid}
                             axis="z"
@@ -90408,14 +90360,14 @@ case "mobius":
                             onCameraStateChange={handleVolumeCameraStateChange}
                             captureToken={workbookCaptureToken}
                             onCaptureThumbnail={handleWorkbookThumbnail}
-                          />
+                          /></div>
                         </div>
-                        <div style={{ position: "absolute", top: 8, left: 8, zIndex: 3, padding: "2px 6px", borderRadius: 6, background: "rgba(255,255,255,0.86)", fontSize: 11, fontWeight: 800, pointerEvents: "none" }}>3-D spatial context</div>
+                        <div className="volume-pane-caption"><b>3D</b><span>Spatial context · {volumeRenderMode}</span></div>
                         <button
                           type="button"
                           aria-label={volumeFocusedPane === "3d" ? "Restore Volume layout" : "Focus 3D pane"}
                           onClick={() => setVolumeFocusedPane((current) => current === "3d" ? null : "3d")}
-                          style={{ position: "absolute", top: 7, right: 7, zIndex: 3, padding: "2px 6px", fontSize: 10 }}
+                          className="volume-pane-focus"
                         >
                           {volumeFocusedPane === "3d" ? "Restore" : "Focus"}
                         </button>
@@ -93868,6 +93820,7 @@ case "mobius":
                         volumeObject={canonicalVolumeObject}
                         kernelDocument={activeVolumeKernelAdapter.document()}
                         analysisRequest={projectVolumeAnalysisRequest}
+                        navigationRequest={volumeInspectorRequest}
                         valueRange={volumeScalarRange}
                         viewMode={volumeViewMode}
                         crosshair={volumeCrosshair}
@@ -93924,6 +93877,18 @@ case "mobius":
                         analysisBusy={volumeAnalysisBusy}
                         analysisThreshold={volumeAnalysisThreshold}
                         analysisHistoryCount={volumeAnalysisResultStore.history.length}
+                        analysisResultStore={volumeAnalysisResultStore}
+                        reportViewSettings={{ layout: volumeLayout, clipToCrop: volumeClipToCrop,
+                          showCropBox: volumeShowCropBox, cropCenter: volumeSamplingClamped.center, cropExtents: volumeSamplingClamped.extents,
+                          showStreamlines: volumeShowStreamlines, vectorPreset: volumeVectorPresetId,
+                          seedCount: volumeStreamlineSeeds.length, stepSize: volumeStreamlineStepSize,
+                          maxSteps: volumeStreamlineMaxSteps, maxLength: volumeStreamlineMaxLength,
+                          isoSmoothing: volumeIsoSmooth, isoSmoothingIterations: volumeIsoSmoothIterations,
+                          isoValue: volumeIsoValue, sliceOpacity: volumeSliceOpacity, windowMode: volumeWindowMode,
+                          interpolation: volumeAppliedInterpolation, boundaryMode: volumeAppliedBoundaryMode }}
+                        readSdfReportEvidence={() => publishSdfEvidence(volumeDataset, canonicalVolumeObject,
+                          surfaceMeshData ? fingerprintSdfSourceMesh(surfaceMeshData) : null, !!qualifiedVolumeSdfPreview).publication}
+                        resolveReportArray={ref => volumeStorageStoreRef.current.get(ref)}
                         onRunAnalysis={handleRunVolumeAnalysis}
                         onChangeAnalysisThreshold={setVolumeAnalysisThreshold}
                         onExportAnalysis={handleExportVolumeAnalysis}
@@ -118352,11 +118317,10 @@ const SurfacesControls: React.FC<SurfacesControlsProps> = ({
       )}
 
       {panelMode === "browse" && datasetKind === "volume" && (
-        <div style={bandStyle}>
-          <div style={bandTitleStyle}>Volume workspace</div>
-          <div style={{ fontSize: 11, color: "#475569", fontWeight: 600 }}>
-            Choose a scalar-field preset. Rendered cards use captures from the live 3-D Volume workspace;
-            Diagram remains available as a technical alternate view.
+        <div className="volume-workspace-gallery" style={bandStyle}>
+          <div className="volume-gallery-heading"><span>FIELD LIBRARY</span><h2>Explore scalar fields</h2>
+            <p>Choose a field to explore its slices, structure, and isosurfaces.</p>
+            <small>{VOLUME_PRESETS.filter(preset => preset.id !== "custom").length} presets · live workspace previews</small>
           </div>
           <div className="surface-card-grid" data-testid="volume-preset-grid" data-gallery-grid="true">
             {VOLUME_PRESETS.filter((preset) => preset.id !== "custom").map((preset) => {
@@ -118382,6 +118346,7 @@ const SurfacesControls: React.FC<SurfacesControlsProps> = ({
                   key={`volume-preset-card-${preset.id}`}
                   type="button"
                   data-testid={`volume-preset-card-${preset.id}`}
+                  aria-pressed={active}
                   onClick={() => {
                     onChangeDatasetKind("volume");
                     onOpenVolumePresetId(preset.id);
@@ -118401,11 +118366,7 @@ const SurfacesControls: React.FC<SurfacesControlsProps> = ({
                       focusGalleryCardNeighbor(e.currentTarget, "down");
                     }
                   }}
-                  className="gallery-scan-card surface-preset-card"
-                  style={{
-                    borderColor: active ? "#0a66c2" : undefined,
-                    boxShadow: active ? "0 0 0 2px rgba(10,102,194,0.18)" : undefined,
-                  }}
+                  className="gallery-scan-card surface-preset-card volume-gallery-card"
                   title={`${preset.label}\n${preset.formula}`}
                 >
                   <div className="gallery-scan-card-preview">
@@ -118423,6 +118384,7 @@ const SurfacesControls: React.FC<SurfacesControlsProps> = ({
                   <div className="gallery-scan-card-meta">
                     <div className="gallery-scan-card-title-row">
                       <div className="gallery-scan-card-title">{preset.label}</div>
+                      <span className="volume-preset-status">{active ? "In workspace" : "Preset"}</span>
                     </div>
                     <div className="gallery-scan-card-summary" title={preset.note ?? "Scalar field volume preset."}>
                       {summary}

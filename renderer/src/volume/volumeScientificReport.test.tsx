@@ -1,0 +1,97 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { adaptDenseGridVolume } from "./infrastructure";
+import { createVolumeAnalysisResultStore, publishVolumeAnalysis, runVolumeAnalysis } from "./analysis";
+import { createVolumeTypedArrayStore } from "./typedArrayStore";
+import { createVolumeScientificReport, volumeScientificReportCsv, volumeScientificReportHtml,
+  volumeWorkspaceReportJson, volumeWorkspaceReportCsv, volumeWorkspaceReportHtml } from "./volumeScientificReport";
+import { VolumeReportsPanel } from "../components/VolumeReportsPanel";
+
+const grid = { dims: [4, 4, 4] as [number, number, number], scalars: Float32Array.from({ length: 64 }, (_, i) => i) };
+const volume = adaptDenseGridVolume({ id: "report", label: "<Field>", sourceLabel: "fixture",
+  dataset: { kind: "volume", grid }, grid, tracker: new Map(), now: 1 });
+const buffers = createVolumeTypedArrayStore();
+const summary = runVolumeAnalysis({ volume, grid, store: buffers, threshold: 10, isoValue: 20, now: 2 });
+const store = publishVolumeAnalysis(createVolumeAnalysisResultStore(), volume, summary, 3);
+const settings = { threshold: 10, isoValue: 20 };
+const entries = Object.entries(store.entries);
+const report = (index = 0, source = volume, options = settings) =>
+  createVolumeScientificReport(store, source, entries[index][1], entries[index][0], options);
+
+describe("Volume scientific reports", () => {
+  it("summarizes retained gradient and Hessian components using the validity mask", () => {
+    const derivatives = createVolumeScientificReport(store, volume, entries[1][1], entries[1][0], settings, ref => buffers.get(ref));
+    expect(derivatives.measurements.find(row => row.quantity === "Gradient x mean")?.value).toBe(1);
+    expect(derivatives.measurements.find(row => row.quantity === "Gradient y mean")?.value).toBe(4);
+    expect(derivatives.measurements.find(row => row.quantity === "Gradient z mean")?.value).toBe(16);
+    expect(derivatives.measurements.find(row => row.quantity === "Laplacian mean")?.value).toBe(0);
+    expect(derivatives.measurements.find(row => row.quantity === "Hessian xy mean")?.value).toBe(0);
+    expect(JSON.stringify(derivatives)).not.toContain('"handle"');
+    expect(report(3).measurements.find(row => row.quantity === "Gradient tolerance")?.value).toBe(0.001);
+    const unavailable = createVolumeScientificReport(store, volume, entries[1][1], entries[1][0], settings, () => null);
+    expect(unavailable.warnings.join()).toContain("numerical field statistics are omitted");
+  });
+  it("reports all five computations with methods and reproducible settings, without managed buffers", () => {
+    expect(entries).toHaveLength(5);
+    for (let i = 0; i < entries.length; i++) {
+      const current = report(i);
+      expect(current.qualification.status).toBe("current");
+      expect(current.publication.assessment.status).toBe("recorded");
+      expect(current.measurements.length).toBeGreaterThan(0);
+      expect(current.result.parameters.dimensions).toEqual([4, 4, 4]);
+      expect(JSON.stringify(current)).not.toContain('"handle"');
+    }
+    expect(report().measurements.find(row => row.quantity === "Mean")?.value).toBe(31.5);
+    expect(report(2).warnings.join()).toContain("grid estimates");
+    expect(report(3).warnings.join()).toContain("not certified");
+  });
+  it("withholds values from changed settings, sources, missing payloads and stale dependencies in every export", () => {
+    for (const source of [ { ...volume, state: "stale" as const },
+      { ...volume, identity: { ...volume.identity, volumeRevision: 2 } },
+      { ...volume, identity: { ...volume.identity, sampledGridRevision: 2 } },
+      { ...volume, identity: { ...volume.identity, volumeId: "another" } } ]) {
+      const withheld = report(0, source);
+      expect(withheld.measurements).toEqual([]);
+      expect(withheld.publication.summary).toBeNull();
+      expect(volumeScientificReportCsv(withheld)).not.toContain("31.5");
+      expect(volumeScientificReportHtml(withheld)).not.toContain("31.5");
+    }
+    expect(report(0, volume, { ...settings, threshold: 11 }).qualification.status).toBe("historical");
+    expect(report(0, volume, { ...settings, isoValue: 21 }).qualification.status).toBe("historical");
+    for (const result of [{ ...entries[0][1], payload: null }, { ...entries[0][1], state: "error" as const },
+      { ...entries[0][1], dependencies: [{ kind: "derivative-fields" as const, state: "ready" as const, resultVersion: 999 }] }]) {
+      expect(createVolumeScientificReport(store, volume, result, entries[0][0], settings).publication.assessment.status).toBe("withheld");
+    }
+  });
+  it("exports escaped printable HTML and spreadsheet-safe CSV", () => {
+    const current = report();
+    expect(volumeScientificReportHtml(current)).toContain("&lt;Field&gt;");
+    expect(volumeScientificReportHtml(current)).toContain("@media print");
+    expect(volumeScientificReportCsv(current)).toContain('"Mean (unitless)","31.5"');
+    expect(volumeScientificReportCsv({ ...current, title: "=1+1" })).toContain("'=1+1");
+  });
+  it("exports combined reports without reviving withheld measurements", () => {
+    const all = [report(), report(0, { ...volume, state: "stale" })];
+    const parsed = JSON.parse(volumeWorkspaceReportJson(all));
+    expect(parsed.reports).toHaveLength(2);
+    expect(parsed.reports[1].measurements).toEqual([]);
+    const csv = volumeWorkspaceReportCsv(all);
+    expect(csv).toContain("report.1.Mean (unitless)");
+    expect(csv).not.toContain("report.2.Mean (unitless)");
+    const html = volumeWorkspaceReportHtml(all);
+    expect(html.match(/<!doctype html>/g)).toHaveLength(1);
+    expect(html).toContain('data-status="historical"');
+    expect(html).toContain("&lt;Field&gt;");
+  });
+  it("renders measurements, empty states and publication controls", () => {
+    const render = (source = volume, results = store) => renderToStaticMarkup(<VolumeReportsPanel
+      volume={source} store={results} {...settings} onOpenAnalysis={() => {}} />);
+    expect(render()).toContain('data-testid="volume-report-measurements"');
+    expect(render()).toContain("Export report JSON");
+    expect(render({ ...volume, state: "stale" })).not.toContain('data-testid="volume-report-measurements"');
+    expect(render({ ...volume, state: "stale" })).not.toContain('data-testid="volume-report-highlights"');
+    expect(render({ ...volume, state: "stale" })).not.toContain('data-testid="volume-report-histogram"');
+    expect(render(volume, createVolumeAnalysisResultStore())).toContain("No recorded results");
+    expect(render({ ...volume, identity: { ...volume.identity, volumeId: "another" } })).not.toContain('data-testid="volume-report-detail"');
+  });
+});

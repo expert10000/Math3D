@@ -116,6 +116,7 @@ export type VolumeAnalysisSummary = {
   region: Omit<VolumeRegionMeasurements, "mask" | "labels"> & { mask: VolumeStorageRef; labels: VolumeStorageRef };
   criticalPoints: VolumeCriticalPoint[];
   iso: VolumeIsoStatistics;
+  criticalTolerance?: number;
 };
 
 export type VolumeAnalysisResultStore = AnalysisResultStore<VolumeAnalysisResultKind, VolumeAnalysisIdentity>;
@@ -338,11 +339,17 @@ export const getVolumeAnalysisResult = <T=VolumeAnalysisSummary>(store: VolumeAn
 export const runVolumeAnalysis = (args: { volume: VolumeObject; grid: VolumeGrid; store: VolumeTypedArrayStore; threshold?: number; thresholdHigh?: number; isoValue?: number; criticalTolerance?: number; now?: number }): VolumeAnalysisSummary => {
   const threshold=args.threshold??0; const iso=args.isoValue??threshold; const derivatives=computeVolumeDerivativeFields(args.grid,{positionUnits:args.volume.spatial.positionUnits,valueUnits:args.volume.spatial.valueUnits}); const region=measureThresholdRegion(args.grid,threshold,args.thresholdHigh??Number.POSITIVE_INFINITY,6); const prefix=`volume-analysis:${args.volume.identity.volumeId}@${args.volume.identity.volumeRevision}:${args.volume.identity.sampledGridRevision}:${args.now??Date.now()}`;
   const bind=(suffix:string,data:ManagedVolumeArray,components:number)=>{const ref=storageRef(`${prefix}:${suffix}`,data,components);args.store.bind(`${prefix}:${suffix}`,ref,data);return ref;};
-  return { statistics: computeVolumeStatistics(args.grid.scalars,{valueUnits:args.volume.spatial.valueUnits}), derivatives:{gradient:bind("gradient",derivatives.gradient,3),gradientMagnitude:bind("gradient-magnitude",derivatives.gradientMagnitude,1),hessian:bind("hessian",derivatives.hessian,6),laplacian:bind("laplacian",derivatives.laplacian,1),validMask:bind("valid-mask",derivatives.validMask,1),boundaryMask:bind("boundary-mask",derivatives.boundaryMask,1),method:derivatives.method}, region:{...region,mask:bind("region-mask",region.mask,1),labels:bind("region-labels",region.labels,1)},criticalPoints:findVolumeCriticalPoints(args.grid,derivatives,args.criticalTolerance??Math.max(...(args.grid.spacing??[1,1,1]).map(Math.abs))*1e-3),iso:computeVolumeIsoStatistics(args.grid,iso)};
+  const criticalTolerance = args.criticalTolerance ?? Math.max(...(args.grid.spacing ?? [1, 1, 1]).map(Math.abs)) * 1e-3;
+  return { statistics: computeVolumeStatistics(args.grid.scalars,{valueUnits:args.volume.spatial.valueUnits}), derivatives:{gradient:bind("gradient",derivatives.gradient,3),gradientMagnitude:bind("gradient-magnitude",derivatives.gradientMagnitude,1),hessian:bind("hessian",derivatives.hessian,6),laplacian:bind("laplacian",derivatives.laplacian,1),validMask:bind("valid-mask",derivatives.validMask,1),boundaryMask:bind("boundary-mask",derivatives.boundaryMask,1),method:derivatives.method}, region:{...region,mask:bind("region-mask",region.mask,1),labels:bind("region-labels",region.labels,1)},criticalPoints:findVolumeCriticalPoints(args.grid,derivatives,criticalTolerance),iso:computeVolumeIsoStatistics(args.grid,iso),criticalTolerance};
 };
 
 export const publishVolumeAnalysis = (store: VolumeAnalysisResultStore, volume: VolumeObject, summary: VolumeAnalysisSummary, now=Date.now()): VolumeAnalysisResultStore => {
-  const identity=createVolumeAnalysisIdentity(volume); const common={identity,parameters:{threshold:summary.region.threshold.low,thresholdHigh:Number.isFinite(summary.region.threshold.high)?summary.region.threshold.high:"infinity",isoValue:summary.iso.isoValue},backend:"Math3D finite-difference analysis",now};
+  const identity=createVolumeAnalysisIdentity(volume); const common={identity,parameters:{threshold:summary.region.threshold.low,thresholdHigh:Number.isFinite(summary.region.threshold.high)?summary.region.threshold.high:"infinity",isoValue:summary.iso.isoValue,
+    sourceFingerprint:volume.provenance.sampledGridFingerprint, dimensions:volume.spatial.dimensions,
+    origin:volume.spatial.origin, spacing:volume.spatial.spacing, direction:volume.spatial.direction,
+    centering:volume.spatial.centering, positionUnits:volume.spatial.positionUnits, valueUnits:volume.spatial.valueUnits,
+    criticalTolerance:summary.criticalTolerance??null,
+  },backend:"Math3D finite-difference analysis",now};
   let next=upsertAnalysisResult(store,{...common,kind:"volume-statistics",payload:summary.statistics},{lineageKey:id=>id.volumeId,maxResults:40,maxHistory:120});
   next=upsertAnalysisResult(next,{...common,kind:"derivative-fields",payload:summary.derivatives},{lineageKey:id=>id.volumeId,maxResults:40,maxHistory:120});
   next=upsertAnalysisResult(next,{...common,kind:"threshold-region",payload:summary.region},{lineageKey:id=>id.volumeId,maxResults:40,maxHistory:120});
