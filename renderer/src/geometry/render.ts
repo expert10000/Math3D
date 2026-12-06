@@ -283,3 +283,10 @@ export const buildGeometryRenderData = (
     overlayPolylineGroups: Array.from(lineGroups.values()),
   };
 };
+
+/** Bounds use the same normalized line lengths and curve samples as the viewer. */
+export const geometrySceneExtentPoints = (scene: GeometryScene): Vec3[] => {
+  const rendered = buildGeometryRenderData(scene);
+  return [...rendered.overlayPointSets.flatMap(set => set.points),
+    ...rendered.overlayPolylineGroups.flatMap(group => group.lines.flatMap(line => line))];
+};

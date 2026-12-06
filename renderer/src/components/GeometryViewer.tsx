@@ -27,6 +27,7 @@ import type { GeometryPickPolicy, GeometryRenderableMetadata } from "../geometry
 
 export type GeometryViewerProps = {
   scene: GeometryScene;
+  diagramMode?: boolean;
   meshOverride?: SurfaceMeshData | null;
   meshOverrides?: Array<
     SurfaceMeshData & {
@@ -166,6 +167,7 @@ export type GeometryViewerProps = {
 
 export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   scene,
+  diagramMode = false,
   meshOverride = null,
   meshOverrides = null,
   colorMode = "solid",
@@ -363,6 +365,14 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
     [renderData.overlayPointSets, highlightPointSets, extraOverlayPointSets]
   );
 
+  const diagramLabels = useMemo(() => !diagramMode ? overlayLabelSets : overlayLabelSets?.map(set => ({
+    ...set, screenSpace: true, font: 'italic 600 32px Georgia, "Times New Roman", serif',
+    labels: set.labels.map(label => ({ ...label,
+      position: scene.points?.find(point => (point.label ?? point.id) === label.text) ?? label.position,
+    })),
+  })), [diagramMode, overlayLabelSets, scene.points]);
+  const styledLines = useMemo(() => diagramMode ? overlayPolylineGroups.map(group => ({ ...group, widthPixels: 1.5 })) : overlayPolylineGroups, [diagramMode, overlayPolylineGroups]);
+  const styledPoints = useMemo(() => diagramMode ? overlayPointSets.map(set => ({ ...set, sizePixels: 5 })) : overlayPointSets, [diagramMode, overlayPointSets]);
   return (
     <SurfaceViewer
       surfaceId="surface_mesh"
@@ -375,11 +385,11 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       showPlanes={showPlanes}
       showViewGizmo={showViewGizmo}
       planeGridSettings={planeGridSettings}
-      overlayPolylineGroups={overlayPolylineGroups}
-      overlayPointSets={overlayPointSets}
+      overlayPolylineGroups={styledLines}
+      overlayPointSets={styledPoints}
       persistentOverlayPointSets={persistentOverlayPointSets}
       overlayMeshGroups={overlayMeshGroups}
-      overlayLabelSets={overlayLabelSets}
+      overlayLabelSets={diagramLabels}
       persistentOverlayLabelSets={persistentOverlayLabelSets}
       showContours={false}
       showBoundingBox={showBoundingBox}

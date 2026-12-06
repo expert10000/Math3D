@@ -410,7 +410,7 @@ import { GeometryScriptPlacementContext, type GeometryScriptPlacement, type Geom
 import { GeometrySceneOverlay } from "./components/GeometrySceneOverlay";
 import { GeometryObjectQuickControls } from "./components/GeometryObjectQuickControls";
 import { isOlympiadProblemId } from "./geometry/olympiadProblems";
-import { buildGeometryRenderData } from "./geometry/render";
+import { buildGeometryRenderData, geometrySceneExtentPoints } from "./geometry/render";
 import type { GeometryScene, Point3, Polygon3, Segment3 } from "./geometry/types";
 import {
   buildSceneIdentityIndex,
@@ -33452,10 +33452,7 @@ const App: React.FC = () => {
       // A full scene fit includes curve extents as well as named points.
       if ((geometryMode === "scratch" || geometryMode === "workbook") &&
         (mode === "scene" || geometryConstructionState?.taskId === "om78-2")) {
-        for (const segment of geometryConstructionState?.scene.segments ?? []) {
-          if (finitePoint3(segment.a)) points.push(segment.a);
-          if (finitePoint3(segment.b)) points.push(segment.b);
-        }
+        points.push(...geometrySceneExtentPoints(geometryConstructionState?.scene ?? {}).filter(finitePoint3));
       }
 
       if (!points.length) {
@@ -33493,6 +33490,9 @@ const App: React.FC = () => {
         center,
         radius,
         padding: mode === "claim" ? 1.18 : mode === "stage" ? 1.12 : 1.08,
+        ...(isOlympiadProblemId(geometryConstructionState?.taskId) ? {
+          bounds: { min: { x: minX, y: minY, z: minZ }, max: { x: maxX, y: maxY, z: maxZ } }, avoidOverlays: true,
+        } : {}),
       }));
     },
     [
@@ -33548,29 +33548,17 @@ const App: React.FC = () => {
     setGeometryPrincipalProjectionEnabled(false);
     setGeometryTimelineShowAnnotations(true);
     const scene = geometryConstructionState?.scene;
-    const points = [...scene?.points ?? [], ...(scene?.segments ?? []).flatMap(segment => [segment.a, segment.b])].filter(finitePoint3);
+    const points = geometrySceneExtentPoints(scene ?? {}).filter(finitePoint3);
     if (points.length) {
       const xs = points.map(point => point.x), ys = points.map(point => point.y);
-      let minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-      // Arc's auxiliary circle and P/Q can be very distant. Start with the
-      // triangle/circumcircle containing the goal; Fit scene retains the full overview.
-      if (activeConstructionTaskId === "olympiad-arc") {
-        const center = scene?.points?.find(point => point.id === "O");
-        const vertex = scene?.points?.find(point => point.id === "A");
-        if (center && vertex) {
-          const radius = Math.hypot(vertex.x - center.x, vertex.y - center.y);
-          if (Number.isFinite(radius) && radius > 1e-8) {
-            minX = center.x - radius; maxX = center.x + radius;
-            minY = center.y - radius; maxY = center.y + radius;
-          }
-        }
-      }
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
       const target = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: points[0].z };
       const distance = Math.max(2.2, Math.max(maxX - minX, maxY - minY) * 2.1);
       setGeometryProblemCameraOverride({ target, position: { ...target, z: target.z + distance }, up: { x: 0, y: 1, z: 0 } });
       setGeometryProblemCameraOverrideToken(token => token + 1);
       setGeometryCameraFitCommand(previous => ({ token: (previous?.token ?? 0) + 1, center: target,
-        radius: Math.max(0.35, Math.hypot(maxX - minX, maxY - minY) / 2), padding: 1.08 }));
+        radius: Math.max(0.35, Math.hypot(maxX - minX, maxY - minY) / 2), padding: 1.08,
+        bounds: { min: { x: minX, y: minY, z: points[0].z }, max: { x: maxX, y: maxY, z: points[0].z } }, avoidOverlays: true }));
     }
   }, [activeConstructionTaskId, geometryConstructionState?.scene, finitePoint3]);
   useEffect(() => {
@@ -110094,6 +110082,7 @@ case "mobius":
                       setGeometryReportFigures(previous=>{const next=addReportFigure(previous,figure);setGeometryReportNotice(next.error||"Viewer figure added to the report.");return next.figures;});
                     }).catch(error=>setGeometryReportNotice(error instanceof Error?error.message:"Viewer figure capture failed."));
                   }}
+                  diagramMode={isOlympiadProblemId(activeConstructionTaskId) && geometryPlanarSceneActive}
                   lineRadiusScale={geometryMode === "demo" ? geometryDemoLineRadiusScale : 1}
                   segmentRadiusScale={geometryMode === "demo" ? geometryDemoSegmentRadiusScale : 1}
                   edgeRadiusScale={geometryMode === "demo" ? geometryDemoEdgeRadiusScale : 1}

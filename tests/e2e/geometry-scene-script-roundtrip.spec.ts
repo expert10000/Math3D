@@ -26,6 +26,27 @@ const countConstructionPixels = async (page: Page) => {
   });
 };
 
+const constructionFrame = async (page: Page) => {
+  const canvas = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+  return canvas.evaluate((element: HTMLCanvasElement) => {
+    window.dispatchEvent(new Event("resize"));
+    const gl = element.getContext("webgl2") ?? element.getContext("webgl");
+    if (!gl) throw new Error("Missing WebGL context");
+    const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+    const pixels = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const ratio = width / element.clientWidth;
+    let minX = width, minY = height, maxX = -1, maxY = -1;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4, r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      if (pixels[i + 3] && b > 120 && b > r + 35 && b > g + 15) {
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+    }
+    return { left: minX / ratio, right: (width - maxX) / ratio, top: (height - maxY) / ratio, bottom: minY / ratio };
+  });
+};
+
 const launchApp = async (profileDir: string): Promise<{ app: ElectronApplication; page: Page }> => {
   const env: Record<string, string | undefined> = {
     ...process.env,
@@ -356,11 +377,19 @@ test("Olympiad diagrams remain visibly rendered in Fast, Auto and Full quality",
     // Read the canvas itself: checks and SVG legend icons cannot satisfy this assertion.
     for (const id of ["olympiad-arc", "om78-2", "incircle-reflection"]) {
       await problem.selectOption(id);
+      await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+      await expect.poll(async () => Math.min(...Object.values(await constructionFrame(page))), { message: `${id} must fit all curves inside the canvas` }).toBeGreaterThan(15);
       for (const quality of ["Fast", "Auto", "Full"]) {
         await page.getByRole("button", { name: quality, exact: true }).click();
         await expect.poll(() => countConstructionPixels(page), { message: `${id} must draw its circles in ${quality} mode` }).toBeGreaterThan(300);
       }
     }
+    await problem.selectOption("om78-2");
+    await page.getByRole("button", { name: "Problem & legend", exact: true }).click();
+    await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+    await expect.poll(async () => (await constructionFrame(page)).left).toBeGreaterThan(320);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-olympiad-thin-diagram.png"), fullPage: true });
+    await page.getByRole("button", { name: "Hide problem & legend", exact: true }).click();
     await problem.selectOption("olympiad-arc");
     await page.getByRole("button", { name: "Fast", exact: true }).click();
     await page.reload();

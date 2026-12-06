@@ -1,6 +1,11 @@
 // src/components/SurfaceViewer.tsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { updateDiagramSprites } from "./diagramSprites";
+import { fitDiagramCamera } from "./diagramCamera";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { ParametricGeometry } from "three/examples/jsm/geometries/ParametricGeometry.js";
@@ -215,6 +220,8 @@ export type CameraFitCommand = {
   center: { x: number; y: number; z: number };
   radius: number;
   padding?: number;
+  bounds?: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
+  avoidOverlays?: boolean;
 };
 export type CameraTourEvent =
   | "started"
@@ -476,6 +483,7 @@ const applySurfaceMeshOverrideTransform = (
 };
 
 export type OverlayPointSet = {
+  sizePixels?: number;
   points: { x: number; y: number; z: number }[];
   color?: number;
   size?: number;
@@ -492,6 +500,7 @@ export type OverlayPolylineGroup = {
   opacity?: number;
   radiusScale?: number;
   radiusWorld?: number;
+  widthPixels?: number;
 };
 const DENSE_OVERLAY_POLYLINE_SEGMENT_THRESHOLD = 384;
 export type OverlayLabel = {
@@ -502,6 +511,7 @@ export type OverlayLabel = {
   opacity?: number;
 };
 export type OverlayLabelSet = {
+  screenSpace?: boolean;
   labels: OverlayLabel[];
   font?: string;
   color?: number;
@@ -8665,7 +8675,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         canvas.width = width;
         canvas.height = height;
         ctx.font = fontWithSize;
-        if (set.backgroundColor != null) {
+        if (!set.screenSpace && set.backgroundColor != null) {
           ctx.fillStyle = toCss(set.backgroundColor);
           ctx.fillRect(0, 0, width, height);
           if (set.borderColor != null) {
@@ -8677,6 +8687,10 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         ctx.fillStyle = toCss(color);
         ctx.textBaseline = "middle";
         ctx.textAlign = "center";
+        if (set.screenSpace) {
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 7; ctx.lineJoin = "round";
+          ctx.strokeText(label.text, width / 2, height / 2);
+        }
         ctx.fillText(label.text, width / 2, height / 2);
 
         const texture = new THREE.CanvasTexture(canvas);
@@ -8696,6 +8710,10 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         const aspect = width / height;
         sprite.scale.set(size * aspect, size, 1);
         sprite.position.set(label.position.x, label.position.y, label.position.z);
+        if (set.screenSpace) sprite.userData.diagramLabel = {
+          anchor: new THREE.Vector3(label.position.x, label.position.y, label.position.z),
+          width: 32 * aspect, height: 32,
+        };
         sprite.renderOrder = 320;
         sprite.frustumCulled = false;
         group.add(sprite);
@@ -8705,7 +8723,15 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     if (!group.children.length) return;
     scene.add(group);
     overlayLabelSetsRef.current = group;
+    const beforeRender = scene.onBeforeRender;
+    const drawDiagramLabels: typeof scene.onBeforeRender = (renderer, renderedScene, camera, ...rest) => {
+      beforeRender.call(scene, renderer, renderedScene, camera, ...rest);
+      updateDiagramSprites(group, camera, renderer);
+    };
+    scene.onBeforeRender = drawDiagramLabels;
     recordOverlayBuildMs(overlayBuildStartedAt);
+    requestOverlayRenderRef.current?.();
+    return () => { if (scene.onBeforeRender === drawDiagramLabels) scene.onBeforeRender = beforeRender; };
   }, [effectiveOverlayLabelSets, recordOverlayBuildMs, sceneEpoch]);
 
   useEffect(() => {
@@ -8778,6 +8804,18 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       if (segmentCount <= 0) continue;
       const opacity = entry.opacity ?? 1;
 
+      if (entry.widthPixels != null) {
+        const positions: number[] = [];
+        for (const line of entry.lines) for (let i = 0; i + 1 < line.length; i++) {
+          const a = line[i], b = line[i + 1]; positions.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        }
+        const geometry = new LineSegmentsGeometry(); geometry.setPositions(positions);
+        const material = new LineMaterial({ color: entry.color, linewidth: entry.widthPixels,
+          worldUnits: false, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false });
+        const strokes = new LineSegments2(geometry, material);
+        strokes.renderOrder = 300; strokes.frustumCulled = false; group.add(strokes);
+        continue;
+      }
       if (segmentCount > DENSE_OVERLAY_POLYLINE_SEGMENT_THRESHOLD) {
         const positions = new Float32Array(segmentCount * 6);
         let ptr = 0;
@@ -8874,8 +8912,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
       const mat = new THREE.PointsMaterial({
         color: set.color ?? 0xff3333,
-        size: set.size ?? defaultSize,
-        sizeAttenuation: true,
+        size: set.sizePixels ?? set.size ?? defaultSize,
+        sizeAttenuation: set.sizePixels == null,
         transparent: true,
         opacity: set.opacity ?? 0.9,
         depthTest: false,
@@ -10704,6 +10742,31 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(cz)) return;
     if (!Number.isFinite(targetRadius) || targetRadius <= 1e-6) return;
 
+    if (cameraFitCommand.bounds && cameraFitCommand.avoidOverlays && mountRef.current) {
+      const host = mountRef.current;
+      const fit = () => {
+        const viewport = host.getBoundingClientRect();
+        if (!viewport.width || !viewport.height) return;
+        const insets = { left: 0, right: 0, top: 0, bottom: 0 };
+        const card = host.closest('[data-testid="geometry-viewer-panel"]')?.querySelector('.geometry-scene-overlays');
+        const overlay = card?.getBoundingClientRect();
+        if (overlay && overlay.height > 80) {
+          if (overlay.left + overlay.width / 2 < viewport.left + viewport.width / 2) insets.left = Math.min(viewport.width * 0.48, overlay.right - viewport.left + 18);
+          else insets.right = Math.min(viewport.width * 0.48, viewport.right - overlay.left + 18);
+        }
+        const fitted = fitDiagramCamera(cam, ctrls.target, cameraFitCommand.bounds!, viewport.width, viewport.height, insets);
+        cam.position.copy(fitted.position); ctrls.target.copy(fitted.target); cam.lookAt(ctrls.target);
+        updatePerspectiveCameraClipping(cam, ctrls.target, targetRadius); ctrls.update();
+        centerRef.current.set(cx, cy, cz); radiusRef.current = targetRadius;
+        requestOverlayRenderRef.current?.();
+      };
+      fit();
+      const observer = new ResizeObserver(fit); observer.observe(host);
+      const overlay = host.closest('[data-testid="geometry-viewer-panel"]')?.querySelector('.geometry-scene-overlays');
+      if (overlay) observer.observe(overlay);
+      setViewMode("free"); setLockToAxisPlane(false); setViewGizmoMenuOpen(false);
+      return () => observer.disconnect();
+    }
     const targetCenter = new THREE.Vector3(cx, cy, cz);
     const fovY = THREE.MathUtils.degToRad(cam.fov);
     const fovX = 2 * Math.atan(Math.tan(fovY * 0.5) * cam.aspect);
