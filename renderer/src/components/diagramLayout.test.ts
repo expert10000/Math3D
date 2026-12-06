@@ -3,7 +3,7 @@ import { layoutDiagramLabels } from "./diagramLayout";
 
 describe("diagram label layout", () => {
   it("separates clustered and coincident labels without losing their anchors", () => {
-    const anchors = Array.from({ length: 10 }, (_, i) => ({ x: 180 + i % 2, y: 150 + i % 3, width: 28, height: 26 }));
+    const anchors = Array.from({ length: 10 }, (_, i) => ({ x: 180 + i % 2, y: 150 + i % 3, width: i < 3 ? 32 : 28, height: i < 3 ? 46 : 36 }));
     const result = layoutDiagramLabels(anchors, { x: 20, y: 20, width: 320, height: 260 });
     for (const [i, a] of result.entries()) {
       expect(a.x).toBeGreaterThanOrEqual(20); expect(a.x + a.width).toBeLessThanOrEqual(340);

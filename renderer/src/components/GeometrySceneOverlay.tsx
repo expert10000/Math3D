@@ -29,6 +29,7 @@ export function GeometrySceneOverlay(props: Props) {
   const shortTitle = problem?.id === "om78-2" ? "OM78 · Problem 2" : problem?.id === "olympiad-arc" ? "Olympiad Arc" : "Incircle reflection";
   const errors = [...new Set(props.construction?.errors ?? [])];
   const failedChecks = props.construction?.checks.filter(check => check.status !== "ok") ?? [];
+  const scriptErrorCount = props.feedback?.message.split(/\r?\n/).filter(line => /^Line \d+:/i.test(line)).length || 1;
   const nodeColor = (id: string, fallback: number) => `#${(props.construction?.nodes.find(node => node.id === id)?.style?.color ?? fallback).toString(16).padStart(6, "0")}`;
   const legend: Array<{ shape: LegendShape; color: string; label: string }> = problem?.id === "om78-2" ? [
     { shape: "triangle", color: "#334155", label: "Triangle ABC" },
@@ -66,10 +67,13 @@ export function GeometrySceneOverlay(props: Props) {
         <button type="button" className="geometry-problem-open" onClick={props.onOpenProblem}>Open full problem <span aria-hidden="true">↗</span></button>
       </div>}
     </section>}
-    {props.feedback && <section className="geometry-scene-message is-error" role="alert" data-testid="geometry-viewer-script-error">
-      <strong>Script needs correction</strong><pre>{props.feedback.message}</pre>
-      <p>The displayed scene has not been updated by this source.</p>
-      <button type="button" onClick={props.onOpenScript}>Open script{props.feedback.line ? ` · line ${props.feedback.line}` : ""}</button>
+    {props.feedback && <section className="geometry-scene-message is-error is-script-feedback" role="alert" data-testid="geometry-viewer-script-error">
+      <strong>Script needs correction</strong>
+      <span className="geometry-scene-retained">Showing the last valid scene.</span>
+      <div className="geometry-scene-error-actions">
+        <details><summary>{scriptErrorCount} {scriptErrorCount === 1 ? "error" : "errors"}{props.feedback.line ? ` · line ${props.feedback.line}` : ""}</summary><pre>{props.feedback.message}</pre></details>
+        <button type="button" onClick={props.onOpenScript}>Open script</button>
+      </div>
     </section>}
     {props.missingScene && <section className="geometry-scene-message is-error" role="alert">
       <strong>Construction unavailable</strong><p>The editor has not supplied a scene. Open the script to inspect and run its source.</p>

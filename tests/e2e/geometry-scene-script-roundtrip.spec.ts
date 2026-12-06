@@ -399,6 +399,44 @@ test("Olympiad diagrams remain visibly rendered in Fast, Auto and Full quality",
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
 });
 
+test("Olympiad keeps the retained diagram visible beside compact draft errors at narrow and tall desktop sizes", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-olympiad-draft-layout-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app;
+    const { page } = launched;
+    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
+    await page.getByTestId("geometry-open-olympiad").click();
+    await page.getByRole("combobox", { name: "Olympiad problem", exact: true }).selectOption("om78-2");
+    await page.getByRole("region", { name: "Olympiad workflow", exact: true }).getByRole("button", { name: "Construction / script", exact: true }).click();
+    const editor = page.getByRole("textbox", { name: "Editable scene script draft", exact: true });
+    const valid = await editor.inputValue();
+    const invalid = valid.replace("as tangentP\n", "as tangentPd\n").replace("equal-distance A M M B", "equal-distance Aaaaa M M B");
+    await editor.fill(invalid); await editor.press("Control+Enter");
+    const error = page.getByTestId("geometry-viewer-script-error");
+    await expect(error).toContainText("3 errors");
+    await page.getByRole("button", { name: "Problem & legend", exact: true }).click();
+    for (const [width, height] of [[1280, 900], [1100, 1200]]) {
+      await app.evaluate(({ BrowserWindow }, size) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(size[0], size[1]); }, [width, height]);
+      await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+      await expect.poll(() => countConstructionPixels(page)).toBeGreaterThan(300);
+      await expect.poll(async () => (await error.boundingBox())?.height ?? Infinity).toBeLessThan(140);
+      const canvas = await page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").boundingBox();
+      expect(canvas).not.toBeNull();
+      expect(canvas!.x + canvas!.width).toBeLessThanOrEqual((await page.evaluate(() => innerWidth)) + 2);
+      await expect.poll(async () => Math.min(...Object.values(await constructionFrame(page)))).toBeGreaterThan(15);
+    }
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-compact-errors-and-diagram.png"), fullPage: true });
+    await error.getByText("3 errors · line 18", { exact: true }).click();
+    await expect(error.getByText(/Unknown object 'Aaaaa'/)).toBeVisible();
+    await editor.fill(valid); await editor.press("Control+Enter");
+    await expect(error).toHaveCount(0);
+    await expect(page.getByTestId("geometry-olympiad-status")).toContainText("7/7");
+    await expect.poll(() => countConstructionPixels(page)).toBeGreaterThan(300);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-larger-primary-labels.png"), fullPage: true });
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
 test("Restored Olympiad construction stays connected to the viewer across workspace switches", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-olympiad-restore-"));
   let app: ElectronApplication | null = null;

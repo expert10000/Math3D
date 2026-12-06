@@ -505,6 +505,7 @@ export type OverlayPolylineGroup = {
 const DENSE_OVERLAY_POLYLINE_SEGMENT_THRESHOLD = 384;
 export type OverlayLabel = {
   text: string;
+  screenHeight?: number;
   position: { x: number; y: number; z: number };
   color?: number;
   size?: number;
@@ -8712,7 +8713,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         sprite.position.set(label.position.x, label.position.y, label.position.z);
         if (set.screenSpace) sprite.userData.diagramLabel = {
           anchor: new THREE.Vector3(label.position.x, label.position.y, label.position.z),
-          width: 32 * aspect, height: 32,
+          width: (label.screenHeight ?? 36) * aspect, height: label.screenHeight ?? 36,
         };
         sprite.renderOrder = 320;
         sprite.frustumCulled = false;

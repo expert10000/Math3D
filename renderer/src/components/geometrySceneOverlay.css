@@ -51,4 +51,13 @@
 .geometry-scene-message pre { padding:8px; border-radius:7px; background:#ffffffb3; white-space:pre-wrap; font:11px/1.6 Consolas,monospace; max-height:160px; overflow:auto; }
 .geometry-scene-message p { font-size:11px; }
 .geometry-scene-overlays .geometry-scene-message button { margin-top:5px; padding:6px 9px; border:1px solid #e3c9ce; border-radius:7px; background:#fff; color:inherit; box-shadow:none; font-weight:600; }
+.geometry-scene-overlays .is-script-feedback { min-height:0; flex:none; padding:8px 10px; }
+.is-script-feedback > strong { margin-bottom:2px; }
+.geometry-scene-retained { display:block; font-size:11px; }
+.geometry-scene-error-actions { display:flex; flex-wrap:wrap; align-items:start; gap:5px 10px; margin-top:4px; }
+.geometry-scene-error-actions details { flex:1; min-width:90px; font-size:11px; }
+.geometry-scene-error-actions summary { cursor:pointer; padding:5px 0; font-weight:600; }
+.geometry-scene-error-actions details[open] { flex-basis:100%; order:1; }
+.geometry-scene-overlays .geometry-scene-error-actions button { margin:0; padding:4px 8px; font-size:11px; }
+.geometry-scene-error-actions pre { margin:4px 0 0; max-height:120px; }
 @media (prefers-reduced-motion:reduce) { .geometry-problem-toggle-chevron { transition:none; } }
