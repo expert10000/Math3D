@@ -4,6 +4,17 @@ import { evaluateConstructionGraph, evaluateProblemChecks } from "./problemGraph
 import { INCIRCLE_REFLECTION_ID, OLYMPIAD_PROBLEMS, olympiadAssumptionErrors, olympiadProblemFromScript } from "./olympiadProblems";
 
 describe("Olympiad construction path", () => {
+  it("reports every unknown object in construction and check references with source lines", () => {
+    const source = OLYMPIAD_PROBLEMS[0].script.replace("as tangentP", "as tangentPd").replace("equal-distance A M M B", "equal-distance Aaaaa M M B");
+    const parsed = parseSceneScript(source);
+    expect(parsed.error).toContain("tangentP");
+    expect(parsed.diagnostics?.some(entry => entry.message.includes("Aaaaa") && entry.line === source.split("\n").findIndex(line => line.includes("Aaaaa")) + 1)).toBe(true);
+    expect(parsed.diagnostics?.filter(entry => entry.message.includes("tangentP")).length).toBeGreaterThan(1);
+  });
+  it("rejects a point used as a line in a check", () => {
+    const parsed = parseSceneScript("point A 0 0 0\npoint B 2 0 0\nline A B as AB\ncheck perpendicular A AB");
+    expect(parsed.error).toContain("Line 4"); expect(parsed.error).toContain("requires a line");
+  });
   it.each(OLYMPIAD_PROBLEMS)("runs and round trips $title with its task identity", problem => {
     const parsed = parseSceneScript(problem.script);
     expect(parsed.error).toBeNull();

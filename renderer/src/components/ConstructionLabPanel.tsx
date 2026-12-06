@@ -708,6 +708,8 @@ export const parseSceneScript = (script: string) => {
   const draftChecks: ProblemCheckDef[] = [];
   const draftConstraints: ConstructionConstraintDef[] = [];
   const ids = new Set<string>();
+  const references: Array<{ line: number; ids: string[]; check?: ProblemCheckDef }> = [];
+  const diagnostics: Array<{ severity: "error"; kind: "reference"; line: number; message: string }> = [];
 
   const lines = script.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -715,20 +717,46 @@ export const parseSceneScript = (script: string) => {
     if (!line || line.startsWith("#")) continue;
     const parsed = parseCommandLine(line, ids, draftChecks.length + 1, draftConstraints.length + 1);
     if (!parsed.ok) {
-      return { nodes: draftNodes, checks: draftChecks, constraints: draftConstraints, error: `Line ${i + 1}: ${parsed.error}` };
+      return { nodes: draftNodes, checks: draftChecks, constraints: draftConstraints, diagnostics: undefined, error: `Line ${i + 1}: ${parsed.error}` };
     }
     if (parsed.node) {
+      if (ids.has(parsed.node.id)) diagnostics.push({ severity: "error", kind: "reference", line: i + 1, message: `Duplicate object '${parsed.node.id}'. Use a unique alias.` });
       draftNodes.push(parsed.node);
       ids.add(parsed.node.id);
+      references.push({ line: i + 1, ids: nodeDependencies(parsed.node) });
     }
     if (parsed.check) {
       draftChecks.push(parsed.check);
+      references.push({ line: i + 1, ids: checkReferencedIds(parsed.check), check: parsed.check });
     }
     if (parsed.constraint) {
       draftConstraints.push(parsed.constraint);
+      references.push({ line: i + 1, ids: [parsed.constraint.sourceId, parsed.constraint.targetId] });
     }
   }
-  return { nodes: draftNodes, checks: draftChecks, constraints: draftConstraints, error: null as string | null };
+  const nodesById = new Map(draftNodes.map(node => [node.id, node]));
+  for (const reference of references) {
+    for (const id of new Set(reference.ids)) {
+      const node = nodesById.get(id);
+      if (!node) diagnostics.push({ severity: "error", kind: "reference", line: reference.line, message: `Unknown object '${id}'. Define it or correct the reference.` });
+      else if (reference.check) {
+        const check = reference.check;
+        const expected = check.type === "perpendicular" || check.type === "parallel" ? "line"
+          : check.type === "pointOnCircle" && id === check.circle ? "circle" : "point";
+        const actual = isLineNode(node) ? "line" : isPointNode(node) ? "point" : "circle";
+        if (actual !== expected) diagnostics.push({ severity: "error", kind: "reference", line: reference.line, message: `'${id}' is a ${actual}; this check requires a ${expected}.` });
+      }
+    }
+  }
+  return { nodes: draftNodes, checks: draftChecks, constraints: draftConstraints, diagnostics,
+    error: diagnostics.length ? `Line ${diagnostics[0].line}: ${diagnostics[0].message}` : null as string | null };
+};
+
+export const constructionScriptDiagnostics = (source: string) => {
+  const parsed = parseSceneScript(source);
+  if (parsed.diagnostics?.length) return parsed.diagnostics;
+  if (parsed.error) return [{ severity: "error" as const, line: Number(parsed.error.match(/^Line (\d+)/)?.[1]) || undefined, message: parsed.error.replace(/^Line \d+: /, "") }];
+  return evaluateConstructionGraph(parsed.nodes, parsed.constraints).errors.map(message => ({ severity: "error" as const, kind: "construction" as const, message }));
 };
 
 const DEFAULT_INITIAL_SCENE = (() => {
@@ -3584,7 +3612,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
               <button type="button" onClick={() => openOlympiadStep("claims")}>Checks</button>
               <button type="button" onClick={() => openOlympiadStep("proof")}>Proof notes</button></nav>}
             sessionId={`${scriptSessionId}:${editorSessionId}`}
-            validate={source => { const parsed = parseSceneScript(source); return parsed.error ? [{ severity: "error", line: Number(parsed.error.match(/^Line (\d+)/)?.[1]) || undefined, message: parsed.error.replace(/^Line \d+: /, "") }] : []; }}
+            validate={constructionScriptDiagnostics}
             onDraftChange={setScriptText} onRun={applyScriptToScene} editorRef={scriptEditorRef}
             editorLabel="Editable scene script draft" sourceLabel="Current scene script" error={scriptError}
             draftActions={<><button type="button" onClick={runSelectedScript}>Run selected</button>

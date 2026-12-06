@@ -406,7 +406,8 @@ import {
 } from "./geometry/demoScene";
 import { parseDemoSceneSource, serializeDemoSceneSource } from "./geometry/demoSceneSource";
 import { GeometryScriptWorkspace } from "./components/GeometryScriptWorkspace";
-import { GeometryScriptPlacementContext, type GeometryScriptPlacement } from "./components/GeometryScriptPlacement";
+import { GeometryScriptPlacementContext, type GeometryScriptPlacement, type GeometryScriptFeedback } from "./components/GeometryScriptPlacement";
+import { GeometrySceneOverlay } from "./components/GeometrySceneOverlay";
 import { GeometryObjectQuickControls } from "./components/GeometryObjectQuickControls";
 import { isOlympiadProblemId } from "./geometry/olympiadProblems";
 import { buildGeometryRenderData } from "./geometry/render";
@@ -12614,6 +12615,7 @@ const App: React.FC = () => {
   const [geometryScriptPlacement, setGeometryScriptPlacement] = useState<GeometryScriptPlacement>(() =>
     typeof window !== "undefined" && window.localStorage.getItem("math3d.ui.geometryScriptPlacement.v1") === "viewport" ? "viewport" : "sidebar");
   const [geometryScriptViewportHost, setGeometryScriptViewportHost] = useState<HTMLDivElement | null>(null);
+  const [geometryScriptFeedback, setGeometryScriptFeedback] = useState<GeometryScriptFeedback | null>(null);
   useEffect(() => {
     window.localStorage.setItem("math3d.ui.geometryScriptPlacement.v1", geometryScriptPlacement);
   }, [geometryScriptPlacement]);
@@ -83098,7 +83100,7 @@ case "mobius":
                     </details>
                     </>);
   return (
-    <GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace" }}>
+    <GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback }}>
     <div className="math3d-app" data-testid="app-shell" data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
       <KernelWorkspacePanel
         captureProjectThumbnail={() => captureProjectViewThumbnail(document.querySelector(hasSavedDocumentViewport ? '[data-testid="project-source-view"]' : '[data-testid="module-workspace"]'))}
@@ -109062,6 +109064,12 @@ case "mobius":
                   }}
                 >
                   <div className="geometry-script-viewport-host" data-testid="geometry-script-viewport-host" data-object-controls={geometryMode === "procedural" ? "true" : "false"} ref={setGeometryScriptViewportHost} />
+                  <GeometrySceneOverlay key={`${geometrySceneSourceKey}:${geometryConstructionState?.taskId ?? "scene"}`}
+                    construction={geometryMode === "scratch" || geometryMode === "workbook" ? geometryConstructionState : null}
+                    feedback={geometryScriptWorkspaceActive ? geometryScriptFeedback : null}
+                    missingScene={(geometryMode === "scratch" || geometryMode === "workbook") && !geometryConstructionState}
+                    scriptInViewport={geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive}
+                    onOpenScript={openGeometryScriptWorkspace} onOpenProblem={openGeometryOlympiadPath} />
                   {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !cleanScreenshotActive && (
                     <GeometryObjectQuickControls
                       objects={[...geometryObjects, ...geometryDatasetMeshObjects]}

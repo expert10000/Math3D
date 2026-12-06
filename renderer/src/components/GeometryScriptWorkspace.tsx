@@ -11,7 +11,7 @@ export type GeometryScriptRunResult = {
   sceneSource?: string;
   sceneUnchanged?: boolean;
 };
-export type GeometryScriptDiagnostic = { severity: "error" | "warning"; message: string; line?: number };
+export type GeometryScriptDiagnostic = { severity: "error" | "warning"; message: string; line?: number; kind?: "reference" | "construction" };
 
 type Props = {
   language: string;
@@ -78,7 +78,7 @@ function GeometryScriptWorkspaceBody(props: Props) {
   }, [sessionKey, draft, sceneSource, snapshot, previousSnapshots, view, recoveryPending]);
   const isSnapshot = view === "snapshot" && snapshot !== null;
   const source = isSnapshot ? snapshot.source : draft;
-  const diagnostics = useMemo(() => {
+  const diagnostics = useMemo<readonly GeometryScriptDiagnostic[]>(() => {
     try { return props.validate?.(source) ?? []; }
     catch (error) { return [{ severity: "error" as const, message: error instanceof Error ? error.message : "Source validation failed." }]; }
   }, [source, props.validate]);
@@ -92,8 +92,14 @@ function GeometryScriptWorkspaceBody(props: Props) {
   const error = result ? (result.ok ? null : result.error ?? "Script execution failed.") : props.error;
   const message = result ? (result.ok ? result.message : null) : props.status;
   const errorLine = error?.match(/\bline\s+(\d+)/i)?.[1];
-  const executionLabel = error ? "Run failed" : syntaxError ? "Syntax error" : sceneChanged ? "Scene changed"
+  const executionLabel = error ? "Run failed" : syntaxError ? syntaxError.kind ? "Script error" : "Syntax error" : sceneChanged ? "Scene changed"
     : runState === "applied" ? "Run applied" : syncLabel;
+  const feedbackMessage = error || diagnostics.filter(entry => entry.severity === "error").map(entry => `${entry.line ? `Line ${entry.line}: ` : ""}${entry.message}`).join("\n");
+  const feedbackLine = errorLine ? Number(errorLine) : syntaxError?.line;
+  useEffect(() => {
+    placement.onFeedback?.(feedbackMessage ? { message: feedbackMessage, line: feedbackLine } : null);
+    return () => placement.onFeedback?.(null);
+  }, [placement.onFeedback, feedbackMessage, feedbackLine]);
   const updateSource = (text: string) => {
     props.onClearFeedback?.();
     if (isSnapshot) setSnapshot({ ...snapshot, source: text });
@@ -129,7 +135,8 @@ function GeometryScriptWorkspaceBody(props: Props) {
   const run = () => {
     setCaptureError(null);
     let next: GeometryScriptRunResult;
-    try { next = props.onRun(source); }
+    try { next = syntaxError ? { ok: false, sceneUnchanged: true,
+      error: diagnostics.filter(entry => entry.severity === "error").map(entry => `${entry.line ? `Line ${entry.line}: ` : ""}${entry.message}`).join("\n") } : props.onRun(source); }
     catch (error) { next = { ok: false, error: error instanceof Error ? error.message : "Unexpected execution error.", sceneUnchanged: false }; }
     setResult(next);
     setNotice(null);
@@ -164,7 +171,12 @@ function GeometryScriptWorkspaceBody(props: Props) {
     </div>}
     {captureError && <p className="geometry-script-run-error" role="alert">{captureError}</p>}
     {!error && !syntaxError && !sceneChanged && runState === "applied" && <p className="geometry-script-applied">Run applied to the scene.</p>}
-    {!error && syntaxError && <p className="geometry-script-failed" data-testid="geometry-script-syntax-error">{syntaxError.line ? `Line ${syntaxError.line}: ` : ""}{syntaxError.message}</p>}
+    {!error && syntaxError && <div className="geometry-script-run-error" role="alert" data-testid="geometry-script-syntax-error">
+      <strong>Script has {diagnostics.filter(entry => entry.severity === "error").length} error(s). Scene unchanged.</strong>
+      <ul>{diagnostics.filter(entry => entry.severity === "error").map((entry, index) => <li key={index}>
+        {entry.line && <button type="button" onClick={() => focusLine(entry.line!)}>Go to line {entry.line}</button>} {entry.message}
+      </li>)}</ul>
+    </div>}
     </div>
     {recoveryPending && saved && <div className="geometry-script-recovery" role="status">
       <strong>Recovered editor source is available.</strong><p>The saved scene has not been changed.</p>

@@ -1,11 +1,13 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 export type GeometryScriptPlacement = "sidebar" | "viewport";
+export type GeometryScriptFeedback = { message: string; line?: number };
 export const GeometryScriptPlacementContext = createContext<{
   placement: GeometryScriptPlacement;
   viewport: HTMLElement | null;
   onChange: (placement: GeometryScriptPlacement) => void;
   sessionScope?: string;
+  onFeedback?: (feedback: GeometryScriptFeedback | null) => void;
 }>({ placement: "sidebar", viewport: null, onChange: () => {} });
 
 export function GeometryScriptOverlay({ children, onDock }: { children: ReactNode; onDock: () => void }) {

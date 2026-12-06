@@ -16,6 +16,7 @@
 .geometry-script-applied { color:#216d4e; }
 .geometry-script-run-error { padding:8px 10px; border:1px solid #e7a3a6; border-left:4px solid #a52c32; border-radius:6px; background:#fff3f3; color:#8d2429; overflow-wrap:anywhere; }
 .geometry-script-run-error button { margin-top:4px; font:inherit; }
+.geometry-script-run-error p { white-space:pre-line; }
 .geometry-script-workspace textarea[aria-invalid="true"] { border:2px solid #a52c32; }
 .geometry-script-workspace textarea { box-sizing:border-box; width:100%; min-width:0; resize:vertical; font:12px/1.65 Consolas,monospace; padding:8px; border:1px solid #c4cfdb; border-radius:6px; background:#fff; color:#243b53; }
 .geometry-script-workspace textarea[readonly] { background:#f5f8fc; }
