@@ -55,6 +55,7 @@ export function GeometrySceneOverlay(props: Props) {
       </button>
       {expanded && <div className="geometry-problem-overlay-body">
         <div className="geometry-problem-goal"><span>To prove</span><strong>{problem.goal}</strong></div>
+        {problem.id === "olympiad-arc" && <small className="geometry-problem-proof-note">Fit scene includes the distant auxiliary circle and points P and Q.</small>}
         <div aria-label="Diagram legend" className="geometry-problem-legend">
           <h4>Diagram legend</h4>
           {legend.map(item => <span key={item.label}><LegendSymbol shape={item.shape} color={item.color} /><span>{item.label}</span></span>)}

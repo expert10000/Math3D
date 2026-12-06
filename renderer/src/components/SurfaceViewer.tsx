@@ -1721,6 +1721,8 @@ type Props = {
   overlayPointSets?: OverlayPointSet[] | null;
   overlayMeshGroups?: OverlayMeshGroup[] | null;
   overlayLabelSets?: OverlayLabelSet[] | null;
+  /** Geometry constructions use these primitives as their actual scene, not optional helpers. */
+  sceneOverlaysArePrimary?: boolean;
   persistentOverlayPointSets?: OverlayPointSet[] | null;
   persistentOverlayLabelSets?: OverlayLabelSet[] | null;
   geodesicDiskEnabled?: boolean;
@@ -1999,6 +2001,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     overlayPointSets = null,
     overlayMeshGroups = null,
     overlayLabelSets = null,
+    sceneOverlaysArePrimary = false,
     persistentOverlayPointSets = null,
     persistentOverlayLabelSets = null,
     geodesicDiskEnabled = false,
@@ -2120,19 +2123,20 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
       : implicitOverlay;
   const hideSceneOverlaysDuringInteraction =
     suppressInteractionOverlays && meshInteractionHideSceneOverlays;
-  const effectiveOverlayMeshGroups = hideSceneOverlaysDuringInteraction || fastPreviewHelpersHidden
+  const hideSceneOverlayContent = !sceneOverlaysArePrimary && (hideSceneOverlaysDuringInteraction || fastPreviewHelpersHidden);
+  const effectiveOverlayMeshGroups = hideSceneOverlayContent
     ? selectionHighlightOverlays?.meshGroups : overlayMeshGroups;
   const effectiveOverlayLabelSets = useMemo(() => {
-    const base = hideSceneOverlaysDuringInteraction || fastPreviewHelpersHidden ? null : overlayLabelSets;
+    const base = hideSceneOverlayContent ? null : overlayLabelSets;
     return persistentOverlayLabelSets?.length ? [...(base ?? []), ...persistentOverlayLabelSets] : base;
-  }, [hideSceneOverlaysDuringInteraction, fastPreviewHelpersHidden, overlayLabelSets, persistentOverlayLabelSets]);
+  }, [hideSceneOverlayContent, overlayLabelSets, persistentOverlayLabelSets]);
   const effectiveOverlayPolylineGroups =
-    hideSceneOverlaysDuringInteraction || fastPreviewHelpersHidden ? selectionHighlightOverlays?.polylineGroups : overlayPolylineGroups;
+    hideSceneOverlayContent ? selectionHighlightOverlays?.polylineGroups : overlayPolylineGroups;
   const effectiveOverlayPointSets = useMemo(() => {
-    const base = hideSceneOverlaysDuringInteraction || fastPreviewHelpersHidden
+    const base = hideSceneOverlayContent
       ? selectionHighlightOverlays?.pointSets : overlayPointSets;
     return persistentOverlayPointSets?.length ? [...(base ?? []), ...persistentOverlayPointSets] : base;
-  }, [hideSceneOverlaysDuringInteraction, fastPreviewHelpersHidden, selectionHighlightOverlays?.pointSets, overlayPointSets, persistentOverlayPointSets]);
+  }, [hideSceneOverlayContent, selectionHighlightOverlays?.pointSets, overlayPointSets, persistentOverlayPointSets]);
 
   const mountRef = useRef<HTMLDivElement | null>(null);
 

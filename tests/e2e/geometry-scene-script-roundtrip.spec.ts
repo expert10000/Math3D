@@ -8,6 +8,23 @@ import { launchRepoElectron } from "./helpers/electronLauncher";
 
 const repoRoot = path.resolve(__dirname, "..", "..");
 const COMPUTE_ENGINE_FIRST_LAUNCH_KEY = "math3d.computeEngines.firstLaunchSeen";
+const countConstructionPixels = async (page: Page) => {
+  const canvas = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+  return canvas.evaluate((element: HTMLCanvasElement) => {
+    // Read a fresh GPU frame, not a page screenshot that can include HTML cards or controls.
+    window.dispatchEvent(new Event("resize"));
+    const gl = element.getContext("webgl2") ?? element.getContext("webgl");
+    if (!gl) throw new Error("Geometry WebGL context is unavailable.");
+    const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+    gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    let bluePixels = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      const r = pixels[index], g = pixels[index + 1], b = pixels[index + 2], a = pixels[index + 3];
+      if (a > 0 && b > 120 && b > r + 35 && b > g + 15) bluePixels += 1;
+    }
+    return bluePixels;
+  });
+};
 
 const launchApp = async (profileDir: string): Promise<{ app: ElectronApplication; page: Page }> => {
   const env: Record<string, string | undefined> = {
@@ -17,7 +34,7 @@ const launchApp = async (profileDir: string): Promise<{ app: ElectronApplication
     ELECTRON_ENABLE_LOGGING: "1",
   };
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await launchRepoElectron({ args: ["."], cwd: repoRoot, env });
+  const app = await launchRepoElectron({ args: [process.env.MATH3D_GEOMETRY_APP_PATH ?? "."], cwd: repoRoot, env });
   const page = await app.firstWindow();
   await page.waitForLoadState("domcontentloaded");
   await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
@@ -323,6 +340,33 @@ test("Olympiad path retains constructions, assumptions and exported proof notes"
     await expect(notes).toHaveValue(proof);
     await pathPanel.getByRole("button", { name: "Problem", exact: true }).click();
     await page.screenshot({ path: path.join(repoRoot, "output", "geometry-olympiad-path.png"), fullPage: true });
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
+test("Olympiad diagrams remain visibly rendered in Fast, Auto and Full quality", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-olympiad-visible-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app;
+    const { page } = launched;
+    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
+    await page.getByTestId("geometry-open-olympiad").click();
+    const problem = page.getByRole("combobox", { name: "Olympiad problem", exact: true });
+    await expect(problem).toHaveValue("olympiad-arc");
+    // Read the canvas itself: checks and SVG legend icons cannot satisfy this assertion.
+    for (const id of ["olympiad-arc", "om78-2", "incircle-reflection"]) {
+      await problem.selectOption(id);
+      for (const quality of ["Fast", "Auto", "Full"]) {
+        await page.getByRole("button", { name: quality, exact: true }).click();
+        await expect.poll(() => countConstructionPixels(page), { message: `${id} must draw its circles in ${quality} mode` }).toBeGreaterThan(300);
+      }
+    }
+    await problem.selectOption("olympiad-arc");
+    await page.getByRole("button", { name: "Fast", exact: true }).click();
+    await page.reload();
+    await expect(problem).toHaveValue("olympiad-arc");
+    await expect.poll(() => countConstructionPixels(page), { message: "Arc must be visible immediately after a Fast-mode reload" }).toBeGreaterThan(300);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-arc-fast-mode.png"), fullPage: true });
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
 });
 

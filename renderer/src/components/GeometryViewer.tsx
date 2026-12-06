@@ -368,6 +368,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       surfaceId="surface_mesh"
       surfaceMeshOverride={surfaceMeshOverrideForViewer}
       surfaceMeshOverrides={surfaceMeshOverridesForViewer}
+      sceneOverlaysArePrimary={renderData.overlayPolylineGroups.length > 0 || renderData.overlayPointSets.length > 0}
       colorMode={colorMode}
       wireframe={wireframe}
       materialOpacity={materialOpacity}

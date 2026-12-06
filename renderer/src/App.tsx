@@ -33449,9 +33449,10 @@ const App: React.FC = () => {
       }
 
       if (geometryIncludeHelpersInFit) points.push(...geometryHelperFitPoints);
-      // Include the full circumcircle when framing this planar construction.
-      if ((geometryMode === "scratch" || geometryMode === "workbook") && geometryConstructionState?.taskId === "om78-2") {
-        for (const segment of geometryConstructionState.scene.segments ?? []) {
+      // A full scene fit includes curve extents as well as named points.
+      if ((geometryMode === "scratch" || geometryMode === "workbook") &&
+        (mode === "scene" || geometryConstructionState?.taskId === "om78-2")) {
+        for (const segment of geometryConstructionState?.scene.segments ?? []) {
           if (finitePoint3(segment.a)) points.push(segment.a);
           if (finitePoint3(segment.b)) points.push(segment.b);
         }
@@ -33550,7 +33551,20 @@ const App: React.FC = () => {
     const points = [...scene?.points ?? [], ...(scene?.segments ?? []).flatMap(segment => [segment.a, segment.b])].filter(finitePoint3);
     if (points.length) {
       const xs = points.map(point => point.x), ys = points.map(point => point.y);
-      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      let minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      // Arc's auxiliary circle and P/Q can be very distant. Start with the
+      // triangle/circumcircle containing the goal; Fit scene retains the full overview.
+      if (activeConstructionTaskId === "olympiad-arc") {
+        const center = scene?.points?.find(point => point.id === "O");
+        const vertex = scene?.points?.find(point => point.id === "A");
+        if (center && vertex) {
+          const radius = Math.hypot(vertex.x - center.x, vertex.y - center.y);
+          if (Number.isFinite(radius) && radius > 1e-8) {
+            minX = center.x - radius; maxX = center.x + radius;
+            minY = center.y - radius; maxY = center.y + radius;
+          }
+        }
+      }
       const target = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: points[0].z };
       const distance = Math.max(2.2, Math.max(maxX - minX, maxY - minY) * 2.1);
       setGeometryProblemCameraOverride({ target, position: { ...target, z: target.z + distance }, up: { x: 0, y: 1, z: 0 } });
@@ -76965,7 +76979,7 @@ case "mobius":
     geometryMode === "procedural" &&
     (proceduralMeshSet.triCount ?? 0) >= GEOMETRY_HEAVY_SCENE_TRIANGLE_THRESHOLD;
   const geometryEffectiveInteractionQualityMode: MeshInteractionQualityMode =
-    activeConstructionTaskId === "om78-2" ? "full" : geometryGlobalQualityOverrideMode === "fast-preview"
+    geometryGlobalQualityOverrideMode === "fast-preview"
       ? "fast-preview"
       : geometryGlobalQualityOverrideMode === "full"
         ? "full"
