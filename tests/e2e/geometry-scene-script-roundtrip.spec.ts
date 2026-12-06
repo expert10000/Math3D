@@ -271,6 +271,9 @@ test("Olympiad path retains constructions, assumptions and exported proof notes"
     }).toBe(true);
     await editor.fill(validProblemSource);
     await expect(viewerError).toHaveCount(0);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.maximize());
+    await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+    await overlay.locator(".geometry-problem-overlay").screenshot({ path: path.join(repoRoot, "output", "geometry-problem-card.png") });
     await page.screenshot({ path: path.join(repoRoot, "output", "geometry-olympiad-description-overlay.png"), fullPage: true });
     await overlay.getByRole("button", { name: "Hide problem & legend", exact: true }).click();
     await pathPanel.getByRole("button", { name: "Checks", exact: true }).click();
