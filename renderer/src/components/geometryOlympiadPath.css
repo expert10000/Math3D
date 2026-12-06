@@ -1,0 +1,11 @@
+.geometry-olympiad-path { display:grid; gap:7px; padding:10px; border:1px solid #b9cddd; border-radius:8px; background:#f4f9fd; color:#243b53; font:12px/1.5 "Segoe UI",sans-serif; }
+.geometry-olympiad-title { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.geometry-olympiad-title > label { display:flex; flex:1; min-width:0; align-items:center; gap:7px; }
+.geometry-olympiad-title select { min-width:0; width:100%; font:inherit; }
+.geometry-olympiad-path nav { display:flex; flex-wrap:wrap; gap:5px; }
+.geometry-olympiad-path button { font:inherit; padding:4px 7px; }
+.geometry-olympiad-path button[aria-current="step"] { background:#e2eefc; color:#174f87; border-color:#2871b9; }
+.geometry-olympiad-status { color:#216d4e; }
+.geometry-olympiad-invalid { color:#a52c32; }
+.geometry-olympiad-proof { display:grid; gap:8px; color:#243b53; font-size:12px; }
+.geometry-olympiad-proof textarea { box-sizing:border-box; width:100%; min-height:240px; padding:10px; font:13px/1.6 "Segoe UI",sans-serif; resize:vertical; }

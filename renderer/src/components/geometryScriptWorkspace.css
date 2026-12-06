@@ -1,0 +1,52 @@
+.geometry-script-workspace { display:grid; gap:8px; min-width:0; color:#243b53; font-size:12px; }
+.geometry-script-controls { display:grid; gap:6px; background:#fff; }
+.geometry-script-controls.is-overlay { position:sticky; top:-10px; z-index:2; padding:6px 0; border-bottom:1px solid #d5dfe9; }
+.geometry-script-editor-field { position:relative; min-width:0; }
+.geometry-script-workspace .geometry-script-editor-field textarea { padding-left:46px; tab-size:2; }
+.geometry-script-line-numbers { position:absolute; top:1px; bottom:7px; left:1px; box-sizing:border-box; width:36px; margin:0; padding:8px 5px; overflow:hidden; pointer-events:none; background:#f0f4f9; color:#65778a; text-align:right; font:12px/1.65 Consolas,monospace; border-radius:5px 0 0 5px; }
+.geometry-script-recovery { padding:8px; border:1px solid #d6bd89; background:#fff9ed; border-radius:6px; }
+.geometry-script-heading, .geometry-script-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.geometry-script-heading { justify-content:space-between; }
+.geometry-script-heading strong { font-size:14px; }
+.geometry-script-heading span { color:#526579; }
+.geometry-script-toolbar button { font:inherit; padding:5px 8px; }
+.geometry-script-toolbar button[aria-pressed="true"] { background:#e8f1fd; border-color:#2871b9; color:#174f87; }
+.geometry-script-sync { margin-left:auto; color:#526579; font-size:11px; }
+.geometry-script-failed { color:#a52c32; font-weight:600; }
+.geometry-script-applied { color:#216d4e; }
+.geometry-script-run-error { padding:8px 10px; border:1px solid #e7a3a6; border-left:4px solid #a52c32; border-radius:6px; background:#fff3f3; color:#8d2429; overflow-wrap:anywhere; }
+.geometry-script-run-error button { margin-top:4px; font:inherit; }
+.geometry-script-workspace textarea[aria-invalid="true"] { border:2px solid #a52c32; }
+.geometry-script-workspace textarea { box-sizing:border-box; width:100%; min-width:0; resize:vertical; font:12px/1.65 Consolas,monospace; padding:8px; border:1px solid #c4cfdb; border-radius:6px; background:#fff; color:#243b53; }
+.geometry-script-workspace textarea[readonly] { background:#f5f8fc; }
+.geometry-script-workspace summary { cursor:pointer; padding:4px 0; }
+.geometry-script-messages { border-top:1px solid #d5dfe9; padding-top:8px; overflow-wrap:anywhere; }
+.geometry-script-workspace p { margin:4px 0; }
+.geometry-script-messages [role="alert"] { color:#a52c32; }
+.geometry-script-note, .geometry-script-warning { font-size:11px; color:#526579; }
+.geometry-script-warning { color:#83541c; }
+.geometry-script-viewport-host { position:absolute; inset:0; z-index:36; pointer-events:none; container-type:inline-size; }
+.geometry-script-viewport-panel { position:absolute; display:flex; flex-direction:column; box-sizing:border-box; width:520px; height:700px; max-width:calc(100% - 24px); max-height:calc(100% - 180px); min-width:min(280px,calc(100% - 24px)); min-height:70px; resize:both; overflow:hidden; pointer-events:auto; background:#fff; border:1px solid #aebed0; border-radius:9px; box-shadow:0 10px 28px #152b4930; }
+.geometry-script-viewport-panel.is-collapsed { min-height:0; height:auto !important; resize:none; }
+.geometry-script-viewport-host[data-object-controls="false"] .geometry-script-viewport-panel { width:min(560px,calc(100% - 24px)); max-height:calc(100% - 24px); }
+.geometry-script-overlay-heading { flex:none; position:relative; z-index:3; display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:7px; background:#edf4fc; border-bottom:1px solid #c4cfdb; font-size:12px; color:#243b53; }
+.geometry-script-overlay-heading strong { flex:1; }
+.geometry-script-overlay-heading button { font:inherit; padding:4px 6px; }
+.geometry-script-overlay-heading button[aria-label="Move script editor"] { cursor:move; touch-action:none; }
+.geometry-script-overlay-body { flex:1; min-height:0; overflow:auto; padding:10px; }
+.geometry-script-overlay-body[hidden] { display:none; }
+.geometry-script-sidebar-placeholder { display:grid; gap:8px; padding:10px; font-size:12px; color:#243b53; }
+.geometry-object-quick-controls { position:absolute; right:12px; bottom:12px; z-index:34; display:grid; gap:6px; box-sizing:border-box; width:310px; max-width:calc(100% - 24px); padding:9px; border:1px solid #b8c7d7; border-radius:8px; background:#fffffff5; box-shadow:0 5px 16px #152b4920; color:#243b53; font-size:12px; }
+.geometry-object-quick-controls > label { display:flex; gap:6px; align-items:center; }
+.geometry-object-quick-controls select { flex:1; min-width:0; width:100%; font:inherit; }
+.geometry-object-quick-actions { display:flex; gap:5px; flex-wrap:wrap; }
+.geometry-object-quick-actions button { padding:4px 7px; font:inherit; }
+.geometry-object-quick-actions button[aria-pressed="true"] { background:#e8f1fd; color:#174f87; border-color:#2871b9; }
+.geometry-object-quick-actions span { color:#526579; }
+.geometry-object-quick-position { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.geometry-object-quick-position label { display:flex; align-items:center; gap:4px; }
+.geometry-object-quick-position input { width:100%; min-width:0; box-sizing:border-box; font:inherit; }
+.geometry-object-quick-hint { font-size:11px; color:#526579; }
+@container (min-width:640px) {
+  .geometry-script-viewport-panel { width:min(520px,calc(100% - 344px)); max-height:calc(100% - 24px); }
+}

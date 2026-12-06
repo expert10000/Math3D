@@ -4,6 +4,17 @@ import { executeSceneScript } from "./sceneScriptExecutor";
 import { serializeSceneToScript } from "./sceneScriptSerializer";
 
 describe("scene script serializer", () => {
+  it("preserves small coordinates and full floating-point precision", () => {
+    const object = createGeometryObject("sphere", "precise");
+    object.transform.position = { x: 1.23456789012345, y: 1e-14, z: -9.87654321098765 };
+    object.params.radius = 0.123456789012345;
+    const result = executeSceneScript({ script: serializeSceneToScript([object]), objects: [] });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.objects[0].transform.position).toEqual(object.transform.position);
+      expect(result.objects[0].params.radius).toBe(object.params.radius);
+    }
+  });
   it("round-trips procedural objects through executable script", () => {
     const box = createGeometryObject("box", "base");
     box.name = "Wide base box";

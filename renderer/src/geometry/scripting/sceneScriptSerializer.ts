@@ -7,8 +7,7 @@ export type SerializeSceneToScriptOptions = {
 
 const formatNumber = (value: number): string => {
   if (!Number.isFinite(value)) return "0";
-  const rounded = Math.abs(value) < 1e-12 ? 0 : value;
-  return Number.parseFloat(rounded.toFixed(6)).toString();
+  return value.toString();
 };
 
 const formatColor = (value: number): string =>
