@@ -849,7 +849,6 @@ test("PRJ11 restores Geometry objects and construction lineage, then edits, save
     await page.getByTestId("projects-toggle").click();
     await panel.getByTestId("project-import-file").setInputFiles({ name: "geometry.math3d.project.json", mimeType: "application/json", buffer: Buffer.from(projectCore.serializeMath3DProject(project)) });
     await expect(panel.getByTestId("project-import-open")).toBeEnabled(); await panel.getByTestId("project-import-open").click();
-    await expect(page.getByTestId("workspace-nav-geometry")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("project-geometry-editor")).toContainText(document.identity.id);
     await showProjectGallery(page);
     await panel.getByTestId("project-save").click(); await expect(panel.getByTestId("project-message")).toContainText("Saved");
@@ -860,6 +859,7 @@ test("PRJ11 restores Geometry objects and construction lineage, then edits, save
     expect(saved.workspace.entries[0].checkpoint.identity).toEqual(document.identity);
     expect(saved.workspace.entries[0].expected).toEqual(document.identity);
     await page.getByRole("button", { name: "Close project explorer" }).click();
+    await expect(page.getByTestId("workspace-nav-geometry")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("project-geometry-param-width")).toHaveValue("2");
     await page.getByTestId("project-geometry-param-width").fill("5");
     await showProjectGallery(page); await panel.getByTestId("project-save").click(); await expect(panel.getByTestId("project-message")).toContainText("Saved");
