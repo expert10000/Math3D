@@ -356,16 +356,11 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
     await sceneSearch.fill("");
     const sceneRows = sceneTree.getByTestId("scene-tree-rows");
     await expect(sceneRows).toBeVisible();
+    expect(await sceneRows.evaluate((element) => getComputedStyle(element).overflowY)).toBe("visible");
+    expect(await sceneRows.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
     expect(await sceneRows.evaluate((element) => element.scrollTop)).toBe(0);
-    await sceneRows.evaluate((element) => { element.scrollTop = element.scrollHeight; });
-    expect(await sceneRows.evaluate((element) => {
-      const allRows = element.querySelectorAll<HTMLElement>("[data-scene-node-id]");
-      const lastRow = allRows.item(allRows.length - 1);
-      if (!lastRow) return false;
-      const gap = element.getBoundingClientRect().bottom - lastRow.getBoundingClientRect().bottom;
-      return gap >= -1 && (element.scrollHeight <= element.clientHeight + 1 || gap <= 12);
-    })).toBe(true);
-    await sceneRows.evaluate((element) => { element.scrollTop = 0; });
+    const leftPanel = page.getByTestId("geometry-left-panel");
+    expect(await leftPanel.evaluate((element) => getComputedStyle(element).overflowY)).toBe("auto");
     const hideButton = sceneTree.getByRole("button", { name: /^Hide$/ }).first();
     await expect(hideButton).toBeVisible();
     await hideButton.click();

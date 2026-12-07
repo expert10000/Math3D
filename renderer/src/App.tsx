@@ -97901,7 +97901,6 @@ case "mobius":
                     />
                     <UnifiedObjectTreePanel
                       title="Scene contents"
-                      fillHeight
                       nodes={unifiedObjectNodes}
                       selectedId={unifiedTreeSelectedId}
                       onSelect={handleSelectUnifiedNode}
@@ -120120,7 +120119,6 @@ type UnifiedObjectTreePanelProps = {
   canShowAllSceneObjects?: boolean;
   onShowAllSceneObjects?: () => void;
   contextDescription?: string;
-  fillHeight?: boolean;
 };
 
 type ConstructionDependencyTreePanelProps = {
@@ -120332,7 +120330,6 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
   canShowAllSceneObjects = false,
   onShowAllSceneObjects,
   contextDescription,
-  fillHeight = false,
 }) => {
   const [listMode, setListMode] = useState<"grouped" | "flat">("grouped");
   const [search, setSearch] = useState("");
@@ -120344,12 +120341,13 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
   const scrollRowInList = useCallback((row: HTMLElement, placement: "nearest" | "start") => {
     const list = listRef.current;
     if (!list) return;
-    const listBounds = list.getBoundingClientRect();
+    const scrollPanel = list.closest<HTMLElement>('[data-testid="geometry-left-panel"]') ?? list;
+    const panelBounds = scrollPanel.getBoundingClientRect();
     const rowBounds = row.getBoundingClientRect();
-    if (placement === "start" || rowBounds.top < listBounds.top) {
-      list.scrollTop += rowBounds.top - listBounds.top;
-    } else if (rowBounds.bottom > listBounds.bottom) {
-      list.scrollTop += rowBounds.bottom - listBounds.bottom;
+    if (placement === "start" || rowBounds.top < panelBounds.top + 8) {
+      scrollPanel.scrollTop += rowBounds.top - panelBounds.top - 8;
+    } else if (rowBounds.bottom > panelBounds.bottom - 8) {
+      scrollPanel.scrollTop += rowBounds.bottom - panelBounds.bottom + 8;
     }
   }, []);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
@@ -120763,8 +120761,6 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
         background: "#f8fafc",
         display: "flex",
         flexDirection: "column",
-        minHeight: fillHeight ? 0 : undefined,
-        height: fillHeight ? "clamp(320px, calc(100dvh - 610px), 650px)" : undefined,
         boxSizing: "border-box",
       }}
     >
@@ -120842,13 +120838,8 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             display: "grid",
             gap: 5,
             alignContent: "start",
-            maxHeight: fillHeight ? "none" : 320,
-            overflowY: "auto",
-            overflowX: "hidden",
             paddingRight: 2,
             paddingBottom: openRowMenuId ? 220 : 0,
-            flex: fillHeight ? 1 : undefined,
-            minHeight: fillHeight ? 0 : undefined,
           }}
         >
           {listMode === "flat"
