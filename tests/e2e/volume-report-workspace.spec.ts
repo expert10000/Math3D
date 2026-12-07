@@ -1,0 +1,58 @@
+import { expect, test } from "@playwright/test";
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+
+test("Volume report links the viewer, captures views and compares persistent snapshots", async () => {
+  let context: LaunchedSurfaceApp | null = null;
+  try {
+    context = await launchSurfaceApp({ MATH3D_E2E: "1" });
+    const { page } = context;
+    await resizeSurfaceAppWindow(context, 1680, 1050); await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-volume").click();
+    await page.getByTestId("volume-view-switcher").getByRole("button", { name: "Analyze", exact: true }).click();
+    await page.getByTestId("volume-run-analysis").click();
+    await page.getByTestId("volume-open-reports").click();
+    const reports = page.getByTestId("volume-reports");
+    await reports.getByLabel("Find Volume reports").fill("Volume statistics");
+    await reports.getByTestId("volume-report-entry").click();
+    await reports.getByRole("button", { name: "Open beside viewer", exact: true }).click();
+    const viewer = page.locator('[data-testid="main-viewer"][data-volume-report-open="true"]');
+    await expect(viewer).toBeVisible(); await expect(reports).toHaveAttribute("data-docked", "true");
+    expect(await page.getByTestId("volume-slice-pane-xy").boundingBox()).not.toBeNull();
+    const divider = reports.getByRole("separator", { name: "Resize Volume report" });
+    await divider.focus(); const width = Number(await divider.getAttribute("aria-valuenow"));
+    await page.keyboard.press("ArrowLeft"); await expect(divider).toHaveAttribute("aria-valuenow", String(width + 2));
+    await reports.getByRole("button", { name: "Expand linked workspace" }).click();
+    await expect(viewer).toHaveAttribute("data-volume-report-expanded", "true");
+    await reports.getByRole("button", { name: "Restore linked workspace" }).click();
+    const tabs = reports.getByRole("tablist", { name: "Volume report sections" });
+    await tabs.getByRole("tab", { name: "Analysis", exact: true }).focus();
+    await page.keyboard.press("ArrowRight"); await expect(tabs.getByRole("tab", { name: "Views", exact: true })).toHaveAttribute("aria-selected", "true");
+    await reports.getByRole("button", { name: "Capture current views" }).click();
+    await expect(reports.locator('.volume-view-evidence img')).toHaveCount(4);
+    await tabs.getByRole("tab", { name: "Analysis", exact: true }).click();
+    await reports.getByRole("button", { name: "Save snapshot", exact: true }).click();
+    await tabs.getByRole("tab", { name: "Saved (1)", exact: true }).click();
+    await expect(reports.getByTestId("volume-saved-reports")).toContainText("Volume statistics");
+    await tabs.getByRole("tab", { name: "Compare", exact: true }).click();
+    await reports.getByLabel("Show unchanged quantities").check();
+    await expect(reports.getByTestId("volume-report-snapshot-comparison")).toContainText("Compatible recorded quantities.");
+    await page.screenshot({ path: test.info().outputPath("volume-report-linked-comparison.png") });
+    await tabs.getByRole("tab", { name: "Lineage", exact: true }).click();
+    await reports.getByRole("button", { name: /Derivative fields/ }).click();
+    await expect(tabs.getByRole("tab", { name: "Analysis", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(reports.getByTestId("volume-report-map-gradient-xy")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("volume-report-linked-derivatives.png") });
+    await resizeSurfaceAppWindow(context, 390, 844);
+    await expect(page.getByTestId("app-status-bar")).toBeHidden();
+    await tabs.getByRole("tab", { name: "Saved (1)", exact: true }).click();
+    expect(await reports.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("volume-report-saved-phone.png") });
+    await page.keyboard.press("Escape"); await expect(viewer).toHaveCount(0);
+    expect(await page.getByTestId("volume-slice-grid").isVisible()).toBe(true);
+    await page.reload();
+    await page.getByTestId("workspace-nav-volume").click();
+    await page.getByTestId("volume-workspace-open-reports").click();
+    await page.getByRole("tab", { name: "Saved (1)", exact: true }).click();
+    await expect(page.getByTestId("volume-saved-reports")).toContainText("Volume statistics");
+  } finally { await closeSurfaceApp(context); }
+});

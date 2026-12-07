@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { VolumeAnalysisResultStore } from "../volume/analysis";
 import { createVolumeAnalysisIdentity } from "../volume/analysis";
@@ -13,7 +13,12 @@ import { createVolumeFeatureReports, type VolumeReportView, type VolumeReportWor
 import { ResultPublicationActions } from "../results/ResultPublicationActions";
 import "./volumeReports.css";
 import { volumeReportMapsHtml, VOLUME_REPORT_MAP_STYLES } from "../volume/volumeVisualReport";
-import { captureVolumeViewEvidence } from "../volume/volumeViewEvidence";
+import { captureVolumeViewEvidence, volumeViewEvidenceHtml, VOLUME_VIEW_EVIDENCE_STYLES, type VolumeViewEvidence } from "../volume/volumeViewEvidence";
+import { readVolumeReportSnapshots, saveVolumeReportSnapshot, serializeVolumeReportSnapshots, VOLUME_REPORT_SNAPSHOTS_KEY } from "../volume/volumeReportSnapshots";
+import { VolumeReportHistory } from "./VolumeReportHistory";
+
+const reportTabs = ["analysis", "views", "lineage", "saved", "compare"] as const;
+type ReportTab = typeof reportTabs[number];
 
 type Props = { volume: VolumeObject; store: VolumeAnalysisResultStore; threshold: number; isoValue: number;
   onOpenAnalysis: () => void; workspace?: VolumeReportWorkspace; onOpenFeature?: (view: VolumeReportView) => void;
@@ -62,10 +67,46 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
   const [browserOpen, setBrowserOpen] = useState(true);
   const [includeViews, setIncludeViews] = useState(true);
   const [captureNotice, setCaptureNotice] = useState("");
+  const [tab, setTab] = useState<ReportTab>("analysis");
+  const [docked, setDocked] = useState(false);
+  const [wide, setWide] = useState(false);
+  const [dockWidth, setDockWidth] = useState(56);
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
+  const [views, setViews] = useState<VolumeViewEvidence>();
+  const [notice, setNotice] = useState("");
+  const [saved, setSaved] = useState(() => {
+    try { return typeof localStorage === "undefined" ? [] : readVolumeReportSnapshots(localStorage.getItem(VOLUME_REPORT_SNAPSHOTS_KEY)); }
+    catch { return []; }
+  });
+  const panelRef = useRef<HTMLElement>(null);
+  const linkedButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const expandButtonRef = useRef<HTMLButtonElement>(null);
   const detailRef = useRef<HTMLElement>(null);
   const headingId = useId();
+  const tabsId = useId();
+  const closeDock = () => { setDocked(false); setWide(false); requestAnimationFrame(() => linkedButtonRef.current?.focus()); };
+  useLayoutEffect(() => {
+    if (!docked) { setPortalHost(null); return; }
+    const root = document.querySelector<HTMLElement>('[data-testid="volume-slice-grid"]')?.closest<HTMLElement>('[data-testid="main-viewer"]');
+    if (!root) { setDocked(false); setNotice("The linked Volume viewer is unavailable. Use Expand to open the report."); return; }
+    setPortalHost(root); root.dataset.volumeReportOpen = "true";
+    const header = document.querySelector<HTMLElement>('[data-testid="workspace-header"]');
+    const update = () => root.style.setProperty("--volume-report-top", `${Math.max(12, Math.ceil(header?.getBoundingClientRect().bottom ?? 120) + 8)}px`);
+    update(); const observer = new ResizeObserver(update); if (header) observer.observe(header);
+    window.addEventListener("resize", update);
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeDock(); } };
+    root.addEventListener("keydown", escape);
+    const frame = requestAnimationFrame(() => panelRef.current?.querySelector<HTMLButtonElement>('[aria-label="Close linked reports"]')?.focus());
+    return () => { observer.disconnect(); window.removeEventListener("resize", update); root.removeEventListener("keydown", escape);
+      cancelAnimationFrame(frame); delete root.dataset.volumeReportOpen; delete root.dataset.volumeReportExpanded;
+      root.style.removeProperty("--volume-report-top"); root.style.removeProperty("--volume-report-width"); };
+  }, [docked]);
+  useLayoutEffect(() => {
+    if (!docked || !portalHost) return;
+    portalHost.style.setProperty("--volume-report-width", `${dockWidth}%`);
+    portalHost.dataset.volumeReportExpanded = String(wide);
+  }, [portalHost, docked, dockWidth, wide]);
   useEffect(() => {
     if (!expanded) return;
     const dialog = dialogRef.current;
@@ -97,6 +138,24 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
   const chartHtml = useMemo(() => charts.length ? volumeReportChartsHtml(charts) : "", [charts]);
   const mapsHtml = useMemo(() => report && ["current", "snapshot", "detached"].includes(report.qualification.status)
     ? volumeReportMapsHtml(report.maps ?? []) : "", [report]);
+  const downloadSaved = (snapshot: VolumeScientificReport) => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = `volume-${snapshot.result.kind}-saved.report.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const saveSnapshot = () => {
+    if (!report) return;
+    try {
+      const evidence = includeViews && report.qualification.status === "current" ? captureVolumeViewEvidence(report.source) : undefined;
+      const next = saveVolumeReportSnapshot(saved, { ...report, ...(evidence ? { visualEvidence: evidence } : {}) });
+      localStorage.setItem(VOLUME_REPORT_SNAPSHOTS_KEY, serializeVolumeReportSnapshots(next)); setSaved(next);
+      setNotice(`Saved ${report.title} with its source revision and settings.`);
+    } catch (error) { setNotice(`Snapshot was not saved: ${error instanceof Error ? error.message : String(error)}`); }
+  };
+  const removeSnapshot = (id: string) => {
+    const next = saved.filter(snapshot => snapshot.id !== id);
+    try { localStorage.setItem(VOLUME_REPORT_SNAPSHOTS_KEY, serializeVolumeReportSnapshots(next)); setSaved(next); setNotice("Removed saved report."); }
+    catch { setNotice("Saved reports could not be updated in local storage."); }
+  };
   const download = (format: "json" | "csv" | "html", all = false) => {
     if (!report && !all) return;
     const capture = includeViews && format !== "csv" ? captureVolumeViewEvidence(identity) : undefined;
@@ -118,20 +177,37 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
       .replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 140) + `.report.${format}`;
     link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const panel = <section className="volume-reports" data-expanded={expanded} data-testid="volume-reports" aria-label="Volume scientific reports">
+  const panel = <section ref={panelRef} className="volume-reports" data-expanded={expanded || docked} data-docked={docked} data-testid="volume-reports" role={docked ? "complementary" : undefined} aria-label="Volume scientific reports">
+    {docked && <div className="volume-report-resize" role="separator" aria-label="Resize Volume report" aria-orientation="vertical" aria-valuemin={35} aria-valuemax={75} aria-valuenow={dockWidth} tabIndex={0}
+      onKeyDown={event => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) { event.preventDefault(); setDockWidth(current => event.key === "Home" ? 35 : event.key === "End" ? 75 : Math.max(35, Math.min(75, current + (event.key === "ArrowLeft" ? 2 : -2)))); } }}
+      onPointerDown={event => { const element = event.currentTarget; element.setPointerCapture(event.pointerId);
+        element.onpointermove = move => { const bounds = portalHost?.getBoundingClientRect(); if (bounds?.width) setDockWidth(Math.max(35, Math.min(75, (bounds.right - move.clientX) / bounds.width * 100))); };
+        const finish = () => { element.onpointermove = null; element.onpointerup = null; element.onpointercancel = null; }; element.onpointerup = finish; element.onpointercancel = finish;
+      }} />}
     <header className="volume-report-header">
       <div className="volume-report-brand"><VolumeReportMark /><div><span className="volume-report-eyebrow">VOLUME / SCIENTIFIC REPORTS</span>
         <h2 id={headingId}>Volume reports</h2><p>{volume.identity.label}</p></div></div>
       <div className="volume-report-header-actions"><button type="button" onClick={onOpenAnalysis}>Open Analysis <span aria-hidden="true">↗</span></button>
-        <button type="button" className="volume-report-expand" ref={expandButtonRef} onClick={() => setExpanded(!expanded)}
-          aria-label={expanded ? "Close expanded reports" : "Expand reports"}><span aria-hidden="true">{expanded ? "↙" : "↗"}</span> {expanded ? "Close workspace" : "Expand"}</button></div>
+        {!docked && <button type="button" ref={linkedButtonRef} onClick={() => { setExpanded(false); setDocked(true); }}>Open beside viewer</button>}
+        <button type="button" className="volume-report-expand" ref={expandButtonRef} onClick={() => docked ? setWide(!wide) : setExpanded(!expanded)}
+          aria-label={docked ? wide ? "Restore linked workspace" : "Expand linked workspace" : expanded ? "Close expanded reports" : "Expand reports"}><span aria-hidden="true">{expanded || wide ? "↙" : "↗"}</span> {docked ? wide ? "Restore" : "Expand" : expanded ? "Close workspace" : "Expand"}</button>
+        {docked && <button type="button" aria-label="Close linked reports" onClick={closeDock}>Close</button>}</div>
       <div className="volume-report-overview" aria-label="Report overview">
         <div><strong>{catalog.length.toString().padStart(2, "0")}</strong><span>Reports in scope</span></div>
         <div><strong>{currentCount.toString().padStart(2, "0")}</strong><span><i data-status="current" />Current</span></div>
         <div><strong>{reviewCount.toString().padStart(2, "0")}</strong><span><i data-status="historical" />To review</span></div>
       </div>
     </header>
-    <div className="volume-report-toolbar">
+    <div className="volume-report-sections"><div role="tablist" aria-label="Volume report sections" onKeyDown={event => {
+      const controls = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')]; const index = controls.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? controls.length - 1 : event.key === "ArrowRight" ? (index + 1) % controls.length : event.key === "ArrowLeft" ? (index + controls.length - 1) % controls.length : -1;
+      if (next >= 0) { event.preventDefault(); setTab(reportTabs[next]); controls[next].focus(); }
+    }}>{reportTabs.map(key => <button key={key} type="button" id={`${tabsId}-${key}`} role="tab" aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} aria-controls={`${tabsId}-panel-${key}`} onClick={() => setTab(key)}>
+      {key === "analysis" ? "Analysis" : key === "views" ? "Views" : key === "lineage" ? "Lineage" : key === "saved" ? `Saved (${saved.length})` : "Compare"}</button>)}</div>
+      <button type="button" disabled={!report} onClick={saveSnapshot}>Save snapshot</button></div>
+    {notice && <p className="volume-report-notice" role="status">{notice}</p>}
+    {tab !== "analysis" && report && <div className="volume-report-selected-context"><span>Selected: <strong>{report.title}</strong> · r{report.source.volumeRevision} / grid {report.source.sampledGridRevision}</span><button type="button" onClick={() => setTab("analysis")}>Open selected report</button></div>}
+    <div className="volume-report-toolbar" hidden={tab !== "analysis"}>
       <label className="volume-report-search"><span>Find reports</span><input type="search" aria-label="Find Volume reports" value={query}
         onChange={event => { setQuery(event.target.value); setBrowserOpen(true); }} placeholder="Search features or status…" /></label>
       <div className="volume-report-filter-row">
@@ -150,12 +226,12 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
       <div className="volume-report-capture-row"><label className="volume-report-capture-option"><input type="checkbox" checked={includeViews} onChange={event => setIncludeViews(event.target.checked)} /> Include visible slice / 3D images in HTML and JSON exports</label>
         {captureNotice && <span role="status">{captureNotice}</span>}</div>
     </div>
-    <div className="volume-report-workspace">
+    <div className="volume-report-workspace" role="tabpanel" id={`${tabsId}-panel-analysis`} aria-labelledby={`${tabsId}-analysis`} hidden={tab !== "analysis"}>
       <aside className="volume-report-browser">
-        {expanded ? <div className="volume-report-browser-heading"><strong>Report library</strong><span>{visible.length}</span></div>
+        {expanded || docked ? <div className="volume-report-browser-heading"><strong>Report library</strong><span>{visible.length}</span></div>
           : <button type="button" className="volume-report-browser-toggle" aria-expanded={browserOpen} onClick={() => setBrowserOpen(!browserOpen)}>
             <strong>Browse reports</strong><span>{visible.length} <b aria-hidden="true">{browserOpen ? "−" : "+"}</b></span></button>}
-        <div className="volume-report-browser-body" hidden={!browserOpen && !expanded}>
+        <div className="volume-report-browser-body" hidden={!browserOpen && !expanded && !docked}>
           <div className="volume-report-legend" aria-label="Report status colors"><span data-status="current">Current</span>
             <span data-status="historical">History / preview</span><span data-status="unavailable">Unavailable</span></div>
           {!entries.length && <p className="volume-report-empty">No recorded results for this Volume. Open Analysis and run a computation to create reports.</p>}
@@ -165,9 +241,9 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
             return !!items.length && <div className="volume-report-group" key={value}><h3>{value}<span>{items.length}</span></h3>{items.map(entry =>
               <button key={entry.key} type="button" data-testid="volume-report-entry" data-report-group={entry.group} data-status={entry.status}
                 aria-pressed={selected?.key === entry.key} onClick={() => {
-                  setSelectedKey(entry.key); if (!expanded) setBrowserOpen(false);
+                  setSelectedKey(entry.key); if (!expanded && !docked) setBrowserOpen(false);
                   requestAnimationFrame(() => {
-                    if (!expanded || window.innerWidth <= 650) detailRef.current?.scrollIntoView({ block: "start" });
+                    if (!expanded && !docked || window.innerWidth <= 650) detailRef.current?.scrollIntoView({ block: "start" });
                     else detailRef.current?.scrollTo({ top: 0 });
                   });
                 }}>
@@ -220,7 +296,32 @@ export function VolumeReportsPanel({ volume, store, threshold, isoValue, onOpenA
         <ResultPublicationActions publication={report.publication} onExport={download} jsonLabel="Export report JSON" csvLabel="Export report CSV" />
       </article> : <div className="volume-report-empty-state"><VolumeReportMark /><h3>Select a report</h3><p>Choose a feature from the library to review its measurements and source evidence.</p></div>}
     </div>
+    <div className="volume-report-tab-page" role="tabpanel" id={`${tabsId}-panel-views`} aria-labelledby={`${tabsId}-views`} hidden={tab !== "views"}>
+      <section className="volume-report-page"><span className="volume-report-section-label">VISUAL EVIDENCE</span><h3>Slice and spatial views</h3>
+        <p>Capture the visible linked views with their source revision, slice coordinates and displayed scale. Captures document display settings; they do not independently verify measurements.</p>
+        <button type="button" disabled={volume.state !== "current"} onClick={() => { const capture = captureVolumeViewEvidence(identity); setViews(capture); setNotice(capture ? `Captured ${capture.views.length} workspace views.` : "No matching rendered Volume views are available."); }}>Capture current views</button>
+        {views && (views.sourceKey !== identity.key || volume.state !== "current") && <p className="volume-report-notice">These captures belong to an earlier or affected Volume grid. Regenerate and capture again for the current source.</p>}
+        {views?.sourceKey === identity.key && volume.state === "current" ? <><style>{VOLUME_VIEW_EVIDENCE_STYLES}</style><div dangerouslySetInnerHTML={{ __html: volumeViewEvidenceHtml(views, identity, "current") }} /></>
+          : <p className="volume-report-empty">No current captured views. Use Quad to capture the three slices and 3D together.</p>}
+        {tab === "views" && !!report?.maps?.length && <><h4>{report.title} · recorded field maps</h4><style>{VOLUME_REPORT_MAP_STYLES}</style><div className="volume-report-maps" dangerouslySetInnerHTML={{ __html: mapsHtml }} /></>}
+      </section>
+    </div>
+    <div className="volume-report-tab-page" role="tabpanel" id={`${tabsId}-panel-lineage`} aria-labelledby={`${tabsId}-lineage`} hidden={tab !== "lineage"}>
+      <section className="volume-report-page"><span className="volume-report-section-label">SOURCE / DERIVED EVIDENCE</span><h3>Lineage and reproducibility</h3>
+        <p>{volume.identity.label} · revision {identity.volumeRevision} · sampled grid {identity.sampledGridRevision}</p>
+        <div className="volume-report-lineage-source"><strong>{volume.spatial.dimensions.join(" × ")} grid · {volume.spatial.sampleCount.toLocaleString()} samples</strong><span>{volume.provenance.engine} · {volume.state}</span></div>
+        {catalog.map(entry => <button type="button" className="volume-report-lineage-entry" key={entry.key} data-status={entry.status} onClick={() => { setQuery(""); setGroup("all"); setSelectedKey(entry.key); setBrowserOpen(true); setTab("analysis"); }}>
+          <strong>{entry.label}</strong><span>r{entry.source.volumeRevision} / grid {entry.source.sampledGridRevision} · {entry.status}</span></button>)}
+        {report && <details open><summary>Selected report method and dependencies</summary><p>{report.method}</p><p>{report.independentCheck}</p><pre>{JSON.stringify(report.result.parameters, null, 2)}</pre><pre>{JSON.stringify(report.result.dependencies, null, 2)}</pre></details>}
+      </section>
+    </div>
+    <div className="volume-report-tab-page" role="tabpanel" id={`${tabsId}-panel-saved`} aria-labelledby={`${tabsId}-saved`} hidden={tab !== "saved"}>
+      <VolumeReportHistory saved={saved} live={report} onRemove={removeSnapshot} onExport={downloadSaved} />
+    </div>
+    <div className="volume-report-tab-page" role="tabpanel" id={`${tabsId}-panel-compare`} aria-labelledby={`${tabsId}-compare`} hidden={tab !== "compare"}>
+      <VolumeReportHistory saved={saved} live={report} onRemove={removeSnapshot} onExport={downloadSaved} compare />
+    </div>
   </section>;
-  return expanded ? createPortal(<dialog ref={dialogRef} className="volume-report-dialog" aria-labelledby={headingId}
+  return docked && portalHost ? createPortal(panel, portalHost) : expanded ? createPortal(<dialog ref={dialogRef} className="volume-report-dialog" aria-labelledby={headingId}
     onCancel={event => { event.preventDefault(); setExpanded(false); }}>{panel}</dialog>, document.body) : panel;
 }
