@@ -407,6 +407,7 @@ import {
 import { parseDemoSceneSource, serializeDemoSceneSource } from "./geometry/demoSceneSource";
 import { GeometryScriptWorkspace } from "./components/GeometryScriptWorkspace";
 import { GeometryScriptPlacementContext, type GeometryScriptPlacement, type GeometryScriptFeedback } from "./components/GeometryScriptPlacement";
+import type { DiagramVertexMove } from "./geometry/diagramVertexDrag";
 import { GeometrySceneOverlay } from "./components/GeometrySceneOverlay";
 import { GeometryObjectQuickControls } from "./components/GeometryObjectQuickControls";
 import { isOlympiadProblemId } from "./geometry/olympiadProblems";
@@ -12890,10 +12891,7 @@ const App: React.FC = () => {
     y: number;
     z: number;
   } | null>(null);
-  const [geometryPendingViewportMovePoint, setGeometryPendingViewportMovePoint] = useState<{
-    id: string;
-    point: { x: number; y: number; z: number };
-  } | null>(null);
+  const [geometryPendingViewportMovePoint, setGeometryPendingViewportMovePoint] = useState<DiagramVertexMove | null>(null);
   const geometryProblemDragRef = useRef<{
     id: string;
     startPoint: { x: number; y: number; z: number };
@@ -110083,6 +110081,17 @@ case "mobius":
                     }).catch(error=>setGeometryReportNotice(error instanceof Error?error.message:"Viewer figure capture failed."));
                   }}
                   diagramMode={isOlympiadProblemId(activeConstructionTaskId) && geometryPlanarSceneActive}
+                  detailInteraction={isOlympiadProblemId(activeConstructionTaskId) && geometryPlanarSceneActive && geometryConstructionState ? {
+                    key: activeConstructionTaskId,
+                    vertices: geometryConstructionState.nodes.flatMap(node => {
+                      if (node.type !== "freePoint" || !["A", "B", "C"].includes(node.id) || node.hidden || geometryConstructionState.lockedNodeIds?.includes(node.id)) return [];
+                      return [{ id: node.id, point: geometryConstructionState.scene.points?.find(point => point.id === node.id) ?? node.point }];
+                    }),
+                    onMove: setGeometryPendingViewportMovePoint,
+                    checks: { state: geometryConstructionState.errors.length || geometryConstructionState.checks.some(check => check.status !== "ok") ? "error" : "ok",
+                      text: geometryConstructionState.errors.length ? "Construction needs attention · move a vertex to recover"
+                        : `${geometryConstructionState.checks.filter(check => check.status === "ok").length}/${geometryConstructionState.checks.length} numerical checks pass` },
+                  } : undefined}
                   lineRadiusScale={geometryMode === "demo" ? geometryDemoLineRadiusScale : 1}
                   segmentRadiusScale={geometryMode === "demo" ? geometryDemoSegmentRadiusScale : 1}
                   edgeRadiusScale={geometryMode === "demo" ? geometryDemoEdgeRadiusScale : 1}

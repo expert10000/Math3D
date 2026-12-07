@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { DiagramVertexMove } from "../geometry/diagramVertexDrag";
 import type { OverlayLabelSet } from "./SurfaceViewer";
 import type { GeometryScene } from "../geometry/types";
 import {
@@ -117,6 +118,7 @@ export type ConstructionLabState = {
   checkDefs: ProblemCheckDef[];
   constraints: ConstructionConstraintDef[];
   selectedNodeId: string;
+  lockedNodeIds?: string[];
   scriptText: string;
 };
 
@@ -135,7 +137,7 @@ type ConstructionLabPanelProps = {
   onPointPlacementModeChange?: (enabled: boolean) => void;
   viewportPickPoint?: { x: number; y: number; z: number } | null;
   onViewportPickConsumed?: () => void;
-  viewportMovePoint?: { id: string; point: { x: number; y: number; z: number } } | null;
+  viewportMovePoint?: DiagramVertexMove | null;
   onViewportMoveConsumed?: () => void;
   onFocusObjectInScene?: (focus: { target: { x: number; y: number; z: number }; radius?: number }) => void;
   seed?: ConstructionLabSeed | null;
@@ -904,6 +906,9 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     applying: false,
   });
 
+  const viewportDragRef = useRef<{ id: string; before: ConstructionHistoryState } | null>(null);
+  const lastViewportMoveRef = useRef<DiagramVertexMove | null>(null);
+
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteInput, setPaletteInput] = useState("");
   const [paletteError, setPaletteError] = useState<string | null>(null);
@@ -985,9 +990,10 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       checkDefs,
       constraints,
       selectedNodeId,
+      lockedNodeIds: Array.from(lockedNodeIds),
       scriptText,
     });
-  }, [onChange, taskId, proofNotes, sceneMode, displayScene, assumptionErrors, solved, labels, checkResults, nodes, checkDefs, constraints, selectedNodeId, scriptText]);
+  }, [onChange, taskId, proofNotes, sceneMode, displayScene, assumptionErrors, solved, labels, checkResults, nodes, checkDefs, constraints, selectedNodeId, lockedNodeIds, scriptText]);
   useEffect(() => {
     if (!isOlympiadProblemId(taskId)) return;
     problemSessions.current![taskId] = { taskId, proofNotes, nodes, checkDefs, constraints, selectedNodeId, scriptText };
@@ -1205,7 +1211,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
 
   useEffect(() => {
     const history = historyRef.current;
-    if (history.applying) return;
+    if (history.applying || viewportDragRef.current) return;
     const next = snapshotCurrent();
     const current = history.stack[history.index];
     if (current && JSON.stringify(current) === snapshotSignature) return;
@@ -1462,8 +1468,23 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   }, [addNode, nodes, onViewportPickConsumed, pointPlacementMode, toolForm, viewportPickPoint]);
 
   useEffect(() => {
-    if (!viewportMovePoint) return;
+    if (!viewportMovePoint || lastViewportMoveRef.current === viewportMovePoint) return;
+    lastViewportMoveRef.current = viewportMovePoint;
+    if ((viewportMovePoint.sessionId && viewportMovePoint.sessionId !== taskId) || lockedNodeIds.has(viewportMovePoint.id)) {
+      viewportDragRef.current = null;
+      onViewportMoveConsumed?.();
+      return;
+    }
     const id = viewportMovePoint.id;
+    const phase = viewportMovePoint.phase;
+    if ((phase === "start" || phase === "move") && !viewportDragRef.current) viewportDragRef.current = { id, before: snapshotCurrent() };
+    if (phase === "start") { setSelectedNodeId(id); setBuildMode("select"); onViewportMoveConsumed?.(); return; }
+    if (phase === "cancel") {
+      const before = viewportDragRef.current?.before;
+      viewportDragRef.current = null;
+      if (before) { setNodes(before.nodes); setSelectedNodeId(before.selectedNodeId); onViewportMoveConsumed?.(); return; }
+    }
+    if (phase === "end") viewportDragRef.current = null;
     const p = viewportMovePoint.point;
     const nextPoint = {
       x: Number(p.x),
@@ -1484,7 +1505,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     setSelectedNodeId(id);
     setBuildMode("select");
     onViewportMoveConsumed?.();
-  }, [taskId, sceneMode, lockedNodeIds, onViewportMoveConsumed, viewportMovePoint]);
+  }, [taskId, sceneMode, lockedNodeIds, onViewportMoveConsumed, viewportMovePoint, snapshotCurrent]);
 
   useEffect(() => {
     const ids = new Set(nodes.map((node) => node.id));

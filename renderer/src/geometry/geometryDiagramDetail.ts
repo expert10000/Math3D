@@ -6,10 +6,10 @@ export type GeometryDiagramDetail = { bounds: DiagramBounds; pointIds: string[] 
 const finite = (point: Point3) => [point.x, point.y, point.z].every(Number.isFinite);
 
 /** Keep the local triangle and goal readable when distant auxiliaries dominate the overview. */
-export function geometryDiagramDetail(scene: GeometryScene): GeometryDiagramDetail | null {
+export function geometryDiagramDetail(scene: GeometryScene, force = false): GeometryDiagramDetail | null {
   const points = (scene.points ?? []).filter(finite);
   const ids = ["A", "B", "C", "O", "M", "X"];
-  if (!["A", "B", "C", "X"].every(id => points.some(point => point.id === id))) return null;
+  if (!(force ? ["A", "B", "C"] : ["A", "B", "C", "X"]).every(id => points.some(point => point.id === id))) return null;
   const focus = points.filter(point => ids.includes(point.id ?? ""));
   const center = points.find(point => point.id === "O"), vertex = points.find(point => point.id === "A");
   if (center && vertex) {
@@ -22,6 +22,6 @@ export function geometryDiagramDetail(scene: GeometryScene): GeometryDiagramDeta
   });
   const bounds = boundsOf(focus), overall = boundsOf(geometrySceneExtentPoints(scene).filter(finite));
   const span = (box: DiagramBounds) => Math.hypot(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
-  if (!(span(overall) > Math.max(1e-8, span(bounds)) * 2.5)) return null;
+  if (!force && !(span(overall) > Math.max(1e-8, span(bounds)) * 2.5)) return null;
   return { bounds, pointIds: points.filter(point => ids.includes(point.id ?? "")).map(point => point.id!) };
 }

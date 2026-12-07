@@ -11,7 +11,14 @@
 .geometry-diagram-detail header span { font-size:10px; color:#64748b; }
 .geometry-diagram-detail button { flex:none; padding:4px 7px; border:1px solid #c7d7ec; border-radius:6px; box-shadow:none; background:#fff; color:#365477; cursor:pointer; font:12px "Segoe UI",sans-serif; }
 .geometry-diagram-detail button:focus-visible, .geometry-diagram-show-detail:focus-visible { outline:2px solid #3971c1; outline-offset:2px; }
-.geometry-diagram-detail-canvas { min-width:0; min-height:0; overflow:hidden; }
+.geometry-diagram-detail-canvas { position:relative; min-width:0; min-height:0; overflow:hidden; }
+.geometry-diagram-vertex-layer { position:absolute; inset:0; pointer-events:none; }
+.geometry-diagram-detail .geometry-diagram-vertex-handle { position:absolute; width:36px; height:36px; padding:0; margin:0; transform:translate(-50%,-50%); pointer-events:auto; touch-action:none; border:1px solid transparent; border-radius:50%; background:transparent; box-shadow:none; cursor:grab; }
+.geometry-diagram-detail .geometry-diagram-vertex-handle:hover, .geometry-diagram-detail .geometry-diagram-vertex-handle:focus-visible { border-color:#3971c1; background:#3971c114; }
+.geometry-diagram-vertex-layer[data-dragging] .geometry-diagram-vertex-handle { cursor:grabbing; }
+.geometry-detail-checks { display:block; height:14px; line-height:14px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#166534; font-weight:600; }
+.geometry-detail-checks[data-state="error"] { color:#b45309; }
+.geometry-diagram-detail button:disabled { opacity:.5; cursor:default; }
 .geometry-diagram-detail footer { padding:5px 10px; border-top:1px solid #e5ecf5; font:10px/1.4 "Segoe UI",sans-serif; color:#64748b; background:#fff; }
 @container (max-width:720px) and (min-height:480px) {
   .geometry-diagram-layout[data-detail-open="true"] { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) minmax(0,.95fr); gap:8px; padding:0 8px 8px; }
@@ -24,5 +31,7 @@
   .geometry-diagram-detail { height:100%; }
   .geometry-diagram-detail header { padding:5px 7px; gap:4px; }
   .geometry-diagram-detail h3 { font-size:12px; }
-  .geometry-diagram-detail header span, .geometry-diagram-detail footer { display:none; }
+  .geometry-diagram-detail header span { display:none; }
+  .geometry-diagram-detail footer { display:block; padding:3px 7px; }
+  .geometry-diagram-detail footer > span:last-child:not(.geometry-detail-checks) { display:none; }
 }

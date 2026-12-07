@@ -29,3 +29,12 @@ it("follows scene edits and omits an inset when no zoomed detail is needed", () 
   expect(geometryDiagramDetail({ points: scene.points!.filter(point => !["P", "Q"].includes(point.id!)) })).toBeNull();
   expect(geometryDiagramDetail({ ...scene, points: scene.points!.filter(point => point.id !== "X") })).toBeNull();
 });
+
+it("keeps editable ABC visible when a drag temporarily removes derived points", () => {
+  const incomplete = { points: scene.points!.filter(point => ["A", "B", "C"].includes(point.id!)) };
+  expect(geometryDiagramDetail(incomplete)).toBeNull();
+  const recovery = geometryDiagramDetail(incomplete, true)!;
+  expect(recovery.pointIds).toEqual(["A", "B", "C"]);
+  expect(recovery.bounds.min).toEqual({ x: -1.4, y: -.7, z: 0 });
+  expect(recovery.bounds.max).toEqual({ x: 1.6, y: 1.35, z: 0 });
+});

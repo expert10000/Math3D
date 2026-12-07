@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GeometryDiagramDetail } from "./GeometryDiagramDetail";
 import { geometryDiagramDetail } from "../geometry/geometryDiagramDetail";
+import type { DiagramDetailInteraction } from "../geometry/diagramVertexDrag";
+import { geometrySceneExtentPoints } from "../geometry/render";
 import {
   SurfaceViewer,
   type CameraFitCommand,
@@ -30,6 +32,7 @@ import type { GeometryPickPolicy, GeometryRenderableMetadata } from "../geometry
 export type GeometryViewerProps = {
   scene: GeometryScene;
   diagramMode?: boolean;
+  detailInteraction?: DiagramDetailInteraction;
   meshOverride?: SurfaceMeshData | null;
   meshOverrides?: Array<
     SurfaceMeshData & {
@@ -170,6 +173,7 @@ export type GeometryViewerProps = {
 export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   scene,
   diagramMode = false,
+  detailInteraction,
   meshOverride = null,
   meshOverrides = null,
   colorMode = "solid",
@@ -376,7 +380,28 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   })), [diagramMode, overlayLabelSets, scene.points]);
   const styledLines = useMemo(() => diagramMode ? overlayPolylineGroups.map(group => ({ ...group, widthPixels: 1.5 })) : overlayPolylineGroups, [diagramMode, overlayPolylineGroups]);
   const styledPoints = useMemo(() => diagramMode ? overlayPointSets.map(set => ({ ...set, sizePixels: 5 })) : overlayPointSets, [diagramMode, overlayPointSets]);
-  const detail = useMemo(() => diagramMode ? geometryDiagramDetail(scene) : null, [diagramMode, scene]);
+  const retainedDetailKey = useRef<string | null>(null);
+  const detail = useMemo(() => {
+    if (!diagramMode) { retainedDetailKey.current = null; return null; }
+    const computed = geometryDiagramDetail(scene);
+    if (computed) { retainedDetailKey.current = detailInteraction?.key ?? null; return computed; }
+    return detailInteraction?.key && retainedDetailKey.current === detailInteraction.key ? geometryDiagramDetail(scene, true) : null;
+  }, [diagramMode, scene, detailInteraction?.key]);
+  const [detailDragging, setDetailDragging] = useState(false);
+  const [dragOverviewFit, setDragOverviewFit] = useState<CameraFitCommand | null>(null);
+  const dragFitSerial = useRef(0);
+  const dragFitExternalToken = useRef<number | undefined>(undefined);
+  const detailDragActiveChanged = useCallback((active: boolean) => setDetailDragging(active), []);
+  useEffect(() => {
+    if (!detailDragging && (!dragOverviewFit || dragFitExternalToken.current !== cameraFitCommand?.token)) return;
+    const points = geometrySceneExtentPoints(scene).filter(point => [point.x, point.y, point.z].every(Number.isFinite));
+    if (!points.length) return;
+    const min = { x: Math.min(...points.map(p => p.x)), y: Math.min(...points.map(p => p.y)), z: Math.min(...points.map(p => p.z)) };
+    const max = { x: Math.max(...points.map(p => p.x)), y: Math.max(...points.map(p => p.y)), z: Math.max(...points.map(p => p.z)) };
+    dragFitExternalToken.current = cameraFitCommand?.token;
+    setDragOverviewFit({ token: -(++dragFitSerial.current), bounds: { min, max }, avoidOverlays: true,
+      center: { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 }, radius: Math.max(.01, Math.hypot(max.x - min.x, max.y - min.y, max.z - min.z) / 2) });
+  }, [detailDragging, scene, cameraFitCommand?.token]);
   const [detailOpen, setDetailOpen] = useState(true);
   const overviewRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -416,7 +441,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       onCameraSync={onCameraSync}
       cameraOverride={cameraOverride}
       cameraOverrideToken={cameraOverrideToken}
-      cameraFitCommand={cameraFitCommand}
+      cameraFitCommand={dragOverviewFit && dragFitExternalToken.current === cameraFitCommand?.token ? dragOverviewFit : cameraFitCommand}
       captureToken={captureToken}
       captureSize={captureSize}
       onCaptureThumbnail={onCaptureThumbnail}
@@ -499,7 +524,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
         <span className="geometry-diagram-overview-badge">Whole construction</span>
         {!detailOpen && <button type="button" className="geometry-diagram-show-detail" onClick={() => setDetailOpen(true)}>Show detail view</button>}
       </div>
-      {detailOpen && <GeometryDiagramDetail detail={detail} lines={styledLines} points={styledPoints} labels={diagramLabels} onClose={() => setDetailOpen(false)} />}
+      {detailOpen && <GeometryDiagramDetail detail={detail} lines={styledLines} points={styledPoints} labels={diagramLabels} interaction={detailInteraction} onDragActiveChange={detailDragActiveChanged} onClose={() => setDetailOpen(false)} />}
     </div>
   </div>;
 };

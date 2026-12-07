@@ -57,6 +57,7 @@ export type SlicePreset = "xy" | "yz" | "xz" | "custom";
 export type SliceNormal = { x: number; y: number; z: number };
 type GraphDomain = { xSpan: number; ySpan: number };
 export type CameraSyncState = {
+  fov?: number;
   position: { x: number; y: number; z: number };
   target: { x: number; y: number; z: number };
   up: { x: number; y: number; z: number };
@@ -4088,6 +4089,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       if (!cam || !ctrls) return;
 
       const next: CameraSyncState = {
+        fov: cam.fov,
         position: { x: cam.position.x, y: cam.position.y, z: cam.position.z },
         target: { x: ctrls.target.x, y: ctrls.target.y, z: ctrls.target.z },
         up: { x: cam.up.x, y: cam.up.y, z: cam.up.z },
