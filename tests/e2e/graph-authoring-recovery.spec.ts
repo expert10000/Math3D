@@ -33,6 +33,6 @@ test("Graph editor keeps actions visible and returns focus to invalid fields", a
     await editor.getByRole("button", { name: "Back to editor" }).click();
     await expect(preview).toBeFocused();
     await editor.getByRole("button", { name: "Cancel" }).click();
-    await expect(page.getByLabel("Graph functions").getByRole("button", { name: "Add Graph" })).toBeFocused();
+    await expect(page.locator(".graph2d-compact-panels > details:first-child").getByRole("button", { name: "Add Graph" })).toBeFocused();
   } finally { await closeSurfaceApp(app); }
 });
