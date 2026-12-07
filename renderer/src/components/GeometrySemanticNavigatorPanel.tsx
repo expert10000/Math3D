@@ -75,11 +75,10 @@ export const GeometrySemanticNavigatorPanel = ({
   onOpenAtlas,
 }: Props) => (
   <details
-    open
     data-testid="geometry-semantic-navigator"
-    style={{ marginTop: 10, border: "1px solid #bfdbfe", borderRadius: 8, background: "#f8fbff", padding: 8 }}
+    style={{ marginTop: 8, border: "1px solid #bfdbfe", borderRadius: 8, background: "#f8fbff", padding: 8 }}
   >
-    <summary style={{ fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Semantic selection and Navigate</summary>
+    <summary style={{ fontSize: 12, fontWeight: 800, cursor: "pointer" }}>Semantic selection and Navigate{semantic ? ` · ${semantic.label}` : ""}</summary>
     <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
       <button type="button" data-testid="geometry-open-atlas" onClick={onOpenAtlas}
         style={{ border: "1px solid #0f766e", borderRadius: 7, background: "#ecfeff",

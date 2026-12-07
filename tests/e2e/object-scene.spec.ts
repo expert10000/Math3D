@@ -80,8 +80,7 @@ const openProceduralGeometry = async (page: Page) => {
 };
 
 const openGeometrySceneTree = async (page: Page) => {
-  await clickFirstVisibleButton(page, /^(?:\d+\s+)?Place$/);
-  await clickFirstVisibleButton(page, "Scene tree");
+  await page.getByTestId("geometry-professional-tool-navigate").click();
   await expect(page.getByTestId("unified-object-tree")).toBeVisible();
 };
 
@@ -175,8 +174,14 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await expect(page.getByTestId("geometry-professional-expanded-scene-gallery")).toBeVisible();
 
     await page.getByTestId("geometry-professional-tool-navigate").click();
-    await expect(page.getByTestId("unified-object-tree")).toBeVisible();
-    await expect(page.getByTestId("geometry-semantic-navigator")).toBeVisible();
+    const sceneTree = page.getByTestId("unified-object-tree");
+    const semanticNavigator = page.getByTestId("geometry-semantic-navigator");
+    await expect(sceneTree).toBeVisible();
+    await expect(semanticNavigator).toBeVisible();
+    await expect(semanticNavigator).not.toHaveAttribute("open", "");
+    expect(await sceneTree.evaluate((element) => element.getBoundingClientRect().top))
+      .toBeLessThan(await semanticNavigator.evaluate((element) => element.getBoundingClientRect().top));
+    await semanticNavigator.locator("summary").click();
     await expect(page.getByTestId("geometry-semantic-selection-readout")).toContainText("revision");
     await page.getByTestId("geometry-right-panel-tab-dependencies").click();
     await expect(page.getByTestId("geometry-lineage-inspector")).toBeVisible();
@@ -344,6 +349,21 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
 
     await openGeometrySceneTree(page);
     const sceneTree = page.getByTestId("unified-object-tree");
+    expect(await page.getByTestId("geometry-left-panel").evaluate((element) => element.scrollTop)).toBe(0);
+    const sceneSearch = sceneTree.getByRole("searchbox", { name: "Search scene contents" });
+    await sceneSearch.fill("no matching scene object exists");
+    await expect(sceneTree).toContainText("No matching scene items.");
+    await sceneSearch.fill("");
+    const sceneRows = sceneTree.getByTestId("scene-tree-rows");
+    await expect(sceneRows).toBeVisible();
+    expect(await sceneRows.evaluate((element) => element.scrollTop)).toBe(0);
+    await sceneRows.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+    expect(await sceneRows.evaluate((element) => {
+      const allRows = element.querySelectorAll<HTMLElement>("[data-scene-node-id]");
+      const lastRow = allRows.item(allRows.length - 1);
+      return !!lastRow && lastRow.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom + 1;
+    })).toBe(true);
+    await sceneRows.evaluate((element) => { element.scrollTop = 0; });
     const hideButton = sceneTree.getByRole("button", { name: /^Hide$/ }).first();
     await expect(hideButton).toBeVisible();
     await hideButton.click();

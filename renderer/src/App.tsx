@@ -12638,6 +12638,12 @@ const App: React.FC = () => {
       const saved = window.localStorage.getItem(UI_GEOMETRY_PROCEDURAL_PANEL_KEY) ?? undefined;
       return isGeometryProceduralPanelTabValue(saved) ? saved : "create";
     });
+  const geometryLeftPanelRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (mode === "geometry" && geometryMode === "procedural" && geometryProceduralPanelTab === "scene") {
+      geometryLeftPanelRef.current?.scrollTo({ top: 0 });
+    }
+  }, [mode, geometryMode, geometryProceduralPanelTab]);
   const [geometryAnalysisFocusTarget, setGeometryAnalysisFocusTarget] = useState<
     "measurements" | "gaussian" | "curvature" | null
   >(null);
@@ -96415,6 +96421,7 @@ case "mobius":
             )}
             {/* LEFT */}
             <div
+              ref={geometryLeftPanelRef}
               data-testid="geometry-left-panel"
               className="geometry-project-left"
               data-script-docked={geometryScriptDockActive ? "true" : undefined}
@@ -97882,18 +97889,9 @@ case "mobius":
 
                     {geometryProceduralPanelTab === "scene" && (
                     <>
-                    <GeometrySemanticNavigatorPanel
-                      semantic={geometrySemanticSelection}
-                      filter={geometrySemanticFilter}
-                      selectionCount={geometryMultiSelectionSet.count || (geometrySemanticSelection ? 1 : 0)}
-                      status={geometrySemanticStatus}
-                      onToggleFilter={handleToggleGeometrySemanticFilter}
-                      onCommand={handleGeometrySemanticNavigation}
-                      onSelector={handleGeometrySemanticSelector}
-                      onOpenAtlas={() => openGeometryAtlas()}
-                    />
                     <UnifiedObjectTreePanel
                       title="Scene contents"
+                      fillHeight
                       nodes={unifiedObjectNodes}
                       selectedId={unifiedTreeSelectedId}
                       onSelect={handleSelectUnifiedNode}
@@ -97909,6 +97907,16 @@ case "mobius":
                       onIsolateSelected={handleIsolateUnifiedSelectedObject}
                       canShowAllSceneObjects={unifiedCanShowAllSceneObjects}
                       onShowAllSceneObjects={handleShowAllUnifiedObjects}
+                    />
+                    <GeometrySemanticNavigatorPanel
+                      semantic={geometrySemanticSelection}
+                      filter={geometrySemanticFilter}
+                      selectionCount={geometryMultiSelectionSet.count || (geometrySemanticSelection ? 1 : 0)}
+                      status={geometrySemanticStatus}
+                      onToggleFilter={handleToggleGeometrySemanticFilter}
+                      onCommand={handleGeometrySemanticNavigation}
+                      onSelector={handleGeometrySemanticSelector}
+                      onOpenAtlas={() => openGeometryAtlas()}
                     />
                     <GeometryStaleSummaryPanel
                       products={geometryStaleDerivedSummary}
@@ -120327,18 +120335,66 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
   fillHeight = false,
 }) => {
   const [listMode, setListMode] = useState<"grouped" | "flat">("grouped");
+  const [search, setSearch] = useState("");
+  const [collapsedRoles, setCollapsedRoles] = useState<Set<UnifiedSceneRole>>(() => new Set());
+  const listRef = useRef<HTMLDivElement>(null);
+  const previousSelectedIdRef = useRef(selectedId);
+  const pendingSelectedScrollRef = useRef<string | null>(null);
+  const scrollRowInList = useCallback((row: HTMLElement, placement: "nearest" | "start") => {
+    const list = listRef.current;
+    if (!list) return;
+    const listBounds = list.getBoundingClientRect();
+    const rowBounds = row.getBoundingClientRect();
+    if (placement === "start" || rowBounds.top < listBounds.top) {
+      list.scrollTop += rowBounds.top - listBounds.top;
+    } else if (rowBounds.bottom > listBounds.bottom) {
+      list.scrollTop += rowBounds.bottom - listBounds.bottom;
+    }
+  }, []);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const roleOrder: UnifiedSceneRole[] = ["primaryObject", "overlay", "derivedResult", "referenceObject"];
+  const filteredNodes = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    if (!query) return nodes;
+    return nodes.filter((node) =>
+      [node.name, node.type, node.sourceDefinition, UNIFIED_SCENE_ROLE_LABELS[node.sceneRole ?? inferUnifiedSceneRole(node.category, node.type, node.sourceDefinition)]]
+        .some((value) => value?.toLocaleLowerCase().includes(query))
+    );
+  }, [nodes, search]);
   const nodesByRole = useMemo(() => {
     const grouped = new Map<UnifiedSceneRole, UnifiedObjectNode[]>();
     for (const role of roleOrder) grouped.set(role, []);
-    for (const node of nodes) {
+    for (const node of filteredNodes) {
       const role = node.sceneRole ?? inferUnifiedSceneRole(node.category, node.type, node.sourceDefinition);
       const bucket = grouped.get(role);
       if (bucket) bucket.push(node);
     }
     return grouped;
-  }, [nodes]);
+  }, [filteredNodes]);
+  useEffect(() => {
+    const node = selectedId ? byId.get(selectedId) : null;
+    if (!node) return;
+    const role = node.sceneRole ?? inferUnifiedSceneRole(node.category, node.type, node.sourceDefinition);
+    setCollapsedRoles((previous) => {
+      if (!previous.has(role)) return previous;
+      const next = new Set(previous);
+      next.delete(role);
+      return next;
+    });
+  }, [selectedId, byId]);
+  useEffect(() => {
+    if (previousSelectedIdRef.current !== selectedId) {
+      previousSelectedIdRef.current = selectedId;
+      pendingSelectedScrollRef.current = selectedId;
+    }
+    if (!pendingSelectedScrollRef.current || search || !listRef.current) return;
+    const selectedRow = Array.from(listRef.current.querySelectorAll<HTMLElement>("[data-scene-node-id]"))
+      .find((row) => row.dataset.sceneNodeId === pendingSelectedScrollRef.current);
+    if (selectedRow) {
+      scrollRowInList(selectedRow, "nearest");
+      pendingSelectedScrollRef.current = null;
+    }
+  }, [selectedId, listMode, search, collapsedRoles, scrollRowInList]);
   const selected = selectedId ? byId.get(selectedId) ?? null : null;
   const shortTypeLabel = (raw: string) => {
     const part = raw.includes("/") ? raw.split("/").pop() ?? raw : raw;
@@ -120468,6 +120524,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
     return (
       <div
         key={node.id}
+        data-scene-node-id={node.id}
         style={{
           display: "grid",
           gridTemplateColumns: "1fr auto auto",
@@ -120593,7 +120650,14 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
           <span />
         )}
 
-        <details onClick={(event) => event.stopPropagation()} style={{ position: "relative" }}>
+        <details
+          onClick={(event) => event.stopPropagation()}
+          onToggle={(event) => {
+            const row = event.currentTarget.closest<HTMLElement>("[data-scene-node-id]");
+            if (event.currentTarget.open && row) scrollRowInList(row, "start");
+          }}
+          style={{ position: "relative" }}
+        >
           <summary
             style={{
               width: 28,
@@ -120679,7 +120743,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
     <div
       data-testid="unified-object-tree"
       style={{
-        marginTop: 10,
+        marginTop: 0,
         padding: 10,
         borderRadius: 10,
         border: "1px solid #e2e8f0",
@@ -120687,7 +120751,8 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
         display: "flex",
         flexDirection: "column",
         minHeight: fillHeight ? 0 : undefined,
-        height: fillHeight ? "100%" : undefined,
+        height: fillHeight ? "clamp(320px, calc(100dvh - 610px), 650px)" : undefined,
+        boxSizing: "border-box",
       }}
     >
       <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
@@ -120696,6 +120761,14 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
           <span style={{ color: "#64748b", fontSize: 10, fontWeight: 750, whiteSpace: "nowrap" }}>{sceneSummary}</span>
         </div>
         {contextDescription && <div style={{ color: "#64748b", fontSize: 10, lineHeight: 1.35 }}>{contextDescription}</div>}
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          aria-label="Search scene contents"
+          placeholder="Find an object or overlay..."
+          style={{ width: "100%", boxSizing: "border-box", padding: "5px 8px", fontSize: 11 }}
+        />
         <div style={{ display: "grid", gap: 4 }}>
           <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.3 }}>
             List mode
@@ -120748,41 +120821,54 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
           </div>
         </div>
       </div>
-      {nodes.length ? (
+      {filteredNodes.length ? (
         <div
+          ref={listRef}
+          data-testid="scene-tree-rows"
           style={{
             display: "grid",
             gap: 5,
+            alignContent: "start",
             maxHeight: fillHeight ? "none" : 320,
             overflowY: "auto",
             overflowX: "hidden",
             paddingRight: 2,
+            paddingBottom: fillHeight ? 220 : 8,
             flex: fillHeight ? 1 : undefined,
             minHeight: fillHeight ? 0 : undefined,
           }}
         >
           {listMode === "flat"
-            ? nodes.map((node) => renderRow(node))
+            ? filteredNodes.map((node) => renderRow(node))
             : roleOrder.map((role) => {
                 const rows = nodesByRole.get(role) ?? [];
                 if (!rows.length) return null;
                 return (
                   <div key={role} style={{ display: "grid", gap: 5 }}>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: 0.35 }}>
-                      {UNIFIED_SCENE_ROLE_LABELS[role]} ({rows.length})
-                    </div>
-                    {rows.map((node) => renderRow(node))}
+                    <button
+                      type="button"
+                      aria-expanded={search ? true : !collapsedRoles.has(role)}
+                      onClick={() => setCollapsedRoles((previous) => {
+                        const next = new Set(previous);
+                        if (next.has(role)) next.delete(role); else next.add(role);
+                        return next;
+                      })}
+                      style={{ border: 0, background: "transparent", padding: "2px 0", textAlign: "left", fontSize: 10, fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: 0.35 }}
+                    >
+                      {search || !collapsedRoles.has(role) ? "▾" : "▸"} {UNIFIED_SCENE_ROLE_LABELS[role]} ({rows.length})
+                    </button>
+                    {(search || !collapsedRoles.has(role)) && rows.map((node) => renderRow(node))}
                   </div>
                 );
               })}
         </div>
       ) : (
-        <div style={{ fontSize: 11, opacity: 0.75 }}>No objects yet.</div>
+        <div style={{ fontSize: 11, opacity: 0.75 }}>{nodes.length ? "No matching scene items." : "No objects yet."}</div>
       )}
 
-      <div style={{ marginTop: 10, padding: "8px 10px", borderRadius: 8, border: "1px solid #dbe4f0", background: "#fff" }}>
-        <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 6 }}>Scene organization</div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <details style={{ marginTop: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid #dbe4f0", background: "#fff" }}>
+        <summary style={{ fontSize: 11, fontWeight: 700, cursor: "pointer" }}>Scene organization</summary>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
           <button
             type="button"
             onClick={onShowAllSceneObjects}
@@ -120814,10 +120900,11 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             Visibility, duplicate, rename, delete are also available per row.
           </span>
         </div>
-      </div>
+      </details>
 
-      <div style={{ marginTop: 10, padding: "8px 10px", borderRadius: 8, border: "1px solid #dbe4f0", background: "#fff" }}>
-        <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 6 }}>Selected item</div>
+      <details style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: "1px solid #dbe4f0", background: "#fff" }}>
+        <summary style={{ fontSize: 11, fontWeight: 700, cursor: "pointer" }}>Selected item{selected ? ` · ${compactNodeName(selected.name)}` : ""}</summary>
+        <div style={{ marginTop: 8 }}>
         {selected ? (
           <div style={{ display: "grid", gap: 6, fontSize: 11, overflowWrap: "anywhere" }}>
             <div title={selected.name} style={{ fontSize: 12, fontWeight: 700 }}>
@@ -120862,7 +120949,8 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
         ) : (
           <div style={{ fontSize: 11, opacity: 0.75 }}>No selected object.</div>
         )}
-      </div>
+        </div>
+      </details>
     </div>
   );
 };
