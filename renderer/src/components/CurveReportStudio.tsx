@@ -36,12 +36,15 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
     publication:{...publication,chartAxis:axis,chartQuantity:quantity,extrema,probeIndex:probe},comparison:comparison??source.comparison??null }):null,
     [source,selected,entries,publication,axis,quantity,extrema,probe,comparison]);
   const sourceRef=useRef(definition.fingerprint);sourceRef.current=definition.fingerprint;
+  const lastActiveParameter=useRef(activeParameter);
   const mounted=useRef(true),generation=useRef(0);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;};},[]);
   useEffect(()=>()=>{if(pdfUrl)URL.revokeObjectURL(pdfUrl);},[pdfUrl]);
   useEffect(()=>{onHtmlChange(report?curveReportPublicationHtml(report):null);},[report,onHtmlChange]);
   useEffect(()=>{onDefinitionChange(source?.definition??null);},[source?.definition,onDefinitionChange]);
   useEffect(()=>{
+    const changed=activeParameter!==lastActiveParameter.current;lastActiveParameter.current=activeParameter;
+    if(!changed)return;
     if(activeParameter==null||!sourceCurrent||!source?.analysis.samples.length)return;
     const rows=source.analysis.samples;
     setProbe(rows.reduce((best,row,index)=>Math.abs(row.u-activeParameter)<Math.abs(rows[best].u-activeParameter)?index:best,0));
@@ -55,7 +58,9 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
         const next=createCurveReportSnapshot({id:crypto.randomUUID(),name:`${definition.identity.label} report`,createdAt:Date.now(),definition,analysis,
           results:entries,reliability:null,viewerImage:onCaptureViewport?.()??null,publication});
         if(!mounted.current||generation.current!==token||sourceRef.current!==fingerprint)return;
-        setLive(next);setSelectedId("");setProbe(0);setNotice("Comprehensive report generated. Save a snapshot to retain all measurements and figures.");
+        setLive(next);setSelectedId("");setProbe(activeParameter==null||!analysis.samples.length?0:analysis.samples.reduce((best,row,index)=>
+          Math.abs(row.u-activeParameter)<Math.abs(analysis.samples[best].u-activeParameter)?index:best,0));
+        setNotice("Comprehensive report generated. Save a snapshot to retain all measurements and figures.");
       }catch(error){if(mounted.current)setNotice(String(error));}
       finally{if(mounted.current&&generation.current===token)setBusy(false);}
     },0);
@@ -70,7 +75,8 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
     setSelectedId(id);setPdfUrl("");setNotice("");
     const snapshot=snapshots.find(s=>s.id===id)??live;
     if(snapshot){setPublication(snapshot.publication);setAxis(snapshot.publication.chartAxis??"parameter");setQuantity(snapshot.publication.chartQuantity??"curvature");
-      setExtrema(snapshot.publication.extrema??true);setProbe(snapshot.publication.probeIndex??0);}
+      setExtrema(snapshot.publication.extrema??true);setProbe(snapshot.publication.probeIndex??0);
+      if(snapshot.definition.fingerprint===definition.fingerprint)onProbe?.(snapshot.analysis.samples[snapshot.publication.probeIndex??0]?.u??0);}
   };
   const save=()=>{
     try{

@@ -170,6 +170,9 @@ test("complete Curve snapshots survive restart with charts, studies, comparisons
     await page.getByTestId("curve-panel-reports").click();report=page.getByTestId("curve-reports");
     await report.getByLabel("Curve report source").selectOption(saved[1].id);
     await expect(report.getByTestId("curve-report-snapshot-status")).toContainText("All retained values are readable without recomputation");
+    await report.getByRole("button",{name:"Charts",exact:true}).click();
+    await expect(report.getByLabel("Report probe sample")).toHaveValue(String(saved[1].publication.probeIndex));
+    await expect(report.getByLabel("Curve report chart axis")).toHaveValue(saved[1].publication.chartAxis);
     await report.getByRole("button",{name:"Analysis",exact:true}).click();
     await expect(report.getByTestId("curve-report-comprehensive-measurements")).toContainText("6.283");
     await report.getByRole("button",{name:"Reliability",exact:true}).click();
