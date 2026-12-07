@@ -206,7 +206,7 @@ test("G2D39 checked data fitting, residuals, stale models and offline uncertaint
   await expect(panel).toContainText("n=6 · excluded=1 · df=4"); await expect(page.getByTestId("graph2d-regression-overlay")).toHaveCount(1);
   await panel.getByText("Residuals (6)", { exact: true }).click(); await expect(panel.getByRole("button", { name: "Highlight residual row row_1", exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("math3d.mixed-workspace.v1"))).toBe(before);
-  await page.getByTestId("main-viewer").getByRole("button", { name: "Fit selection", exact: true }).click();
+  await page.getByRole("group", { name: "Graph view essentials" }).getByRole("button", { name: "Fit selection", exact: true }).click();
   await page.screenshot({ path: info.outputPath("regression.png") });
   await panel.getByLabel("Regression model", { exact: true }).selectOption("quadratic"); await expect(panel.getByRole("status")).toHaveText(historicalFitStatus);
   await expect(page.getByTestId("graph2d-regression-overlay")).toHaveCount(0); await panel.getByRole("button", { name: "Fit dataset", exact: true }).click();
@@ -218,7 +218,7 @@ test("G2D39 checked data fitting, residuals, stale models and offline uncertaint
   await expect(panel).toContainText("df=2");
   await expect(panel).toContainText("·z³");
   await expect(page.getByTestId("graph2d-regression-overlay")).toHaveCount(1);
-  await page.getByTestId("main-viewer").locator("details.graph2d-toolbar-menu > summary").click();
+  await page.getByTestId("graphs-workspace").locator("details.graph2d-toolbar-menu > summary").click();
   await page.getByTestId("graph2d-export-open").click(); const dialog = page.getByTestId("graph2d-export");
   const pending = page.waitForEvent("download"); await dialog.getByRole("button", { name: "Export HTML report", exact: true }).click();
   const path = info.outputPath("regression-report.html"), download = await pending; await download.saveAs(path);

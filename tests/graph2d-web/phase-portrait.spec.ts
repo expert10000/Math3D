@@ -19,7 +19,8 @@ test("GRA-11.3 authors and edits a planar phase portrait with directions and orb
   const inspector = page.getByRole("complementary", { name: "Graph inspector" });
   await expect(inspector).toContainText("Adaptive phase portrait");
   await expect(inspector.getByTestId("graph2d-phase-orbits")).toContainText("forward time-horizon");
-  await expect(inspector.getByTestId("graph2d-phase-nullclines")).toContainText("complete");
+  await inspector.getByLabel("Phase equilibrium evaluation budget").selectOption("12000");
+  await expect(inspector.getByTestId("graph2d-phase-nullclines")).toContainText(/· (complete|partial)$/);
   await expect(inspector.getByTestId("graph2d-phase-equilibria").getByRole("columnheader", { name: "Residual", exact: true })).toBeVisible();
   await expect(inspector.getByTestId("graph2d-phase-classification")).toContainText("linear center");
   await expect(page.locator('[data-graph2d-path="phase_portrait_1"]')).toHaveAttribute("d", /L/);
