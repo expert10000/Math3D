@@ -5,10 +5,8 @@ import { join, resolve, sep } from "node:path";
 import { launchRepoElectron } from "./helpers/electronLauncher";
 import { freezeControls } from "./helpers/projectFreeze";
 const restoredProjectControls = async (page: Page) => {
-  // Saved Project restore changes the active workbench and may remount its
-  // companion. Wait for the actual Geometry owner before using Project controls.
-  await expect(page.getByTestId("workspace-nav-geometry")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("project-geometry-editor")).toBeVisible();
+  // A quantum-only Project can remain in Projects after restore. Its links
+  // belong to the Project panel regardless of the active workbench.
   const controls = freezeControls(page); await controls.show();
   if (await controls.panel.getAttribute("data-project-placement")) await controls.panel.getByTestId("project-gallery-layout-toggle").click();
   if (await controls.panel.locator(".project-gallery-layout-detail").count()) await controls.panel.getByTestId("project-detail-toggle").click();
