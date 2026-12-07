@@ -5456,7 +5456,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         }
       }
       const pickStartAt = performance.now();
-      const intersects = raycaster.intersectObjects([surfaceObj], true);
+      // Live mesh rebuilds can replace the group created during viewer setup.
+      const intersects = raycaster.intersectObjects([surfaceObjRef.current ?? surfaceObj], true);
       recordRaycastDuration(pickStartAt);
       const pickableIntersects = intersects.filter(isGeometryPickableIntersection);
       if (!pickableIntersects.length) {
@@ -5915,7 +5916,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
       if (!inspectEnabledRef.current || !inspectHoverCb) return;
       const hoverPickStartAt = performance.now();
-      const intersects = raycaster.intersectObjects([surfaceObj], true);
+      const intersects = raycaster.intersectObjects([surfaceObjRef.current ?? surfaceObj], true);
       recordRaycastDuration(hoverPickStartAt);
       const pickableIntersects = intersects.filter(isGeometryPickableIntersection);
       if (!pickableIntersects.length) {

@@ -1,0 +1,24 @@
+.complex-map-workspace { display: grid; gap: 12px; min-width: 0; font-size: 12px; color: var(--text, #1e293b); }
+.complex-map-workspace header > span { font-size: 10px; font-weight: 750; letter-spacing: .1em; color: #0284c7; }
+.complex-map-workspace h2 { margin: 4px 0; font-size: 22px; }
+.complex-map-workspace p { margin: 4px 0; line-height: 1.5; }
+.complex-map-workspace small { display: block; color: var(--muted, #64748b); font-size: 11px; line-height: 1.5; }
+.complex-map-card { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border, #dbe4f0); background: var(--panel, #f8fbff); border-radius: 10px; min-width: 0; }
+.complex-map-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.complex-map-row > strong { margin-right: auto; }
+.complex-map-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.complex-map-workspace label { display: grid; gap: 4px; min-width: 0; }
+.complex-map-workspace input:not([type=checkbox]), .complex-map-workspace select { min-width: 0; width: 100%; box-sizing: border-box; padding: 5px; }
+.complex-map-workspace input[type=range] { padding: 0; accent-color: #0284c7; }
+.complex-map-workspace .complex-map-check { display: flex; align-items: center; gap: 5px; }
+.complex-map-workspace button { padding: 5px 8px; font-size: 11px; }
+.complex-map-workspace summary { cursor: pointer; font-weight: 600; }
+.complex-map-workspace details > div { margin-top: 10px; }
+.complex-map-error { color: #b42318; }
+.complex-map-plane-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.complex-map-plane { margin: 0; min-width: 0; }
+.complex-map-plane figcaption { font-size: 11px; font-weight: 650; }
+.complex-map-plane svg { display: block; width: 100%; height: auto; aspect-ratio: 1; cursor: crosshair; touch-action: none; }
+.complex-map-workspace dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 0; }
+.complex-map-workspace dt { color: var(--muted, #64748b); }
+.complex-map-workspace dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
