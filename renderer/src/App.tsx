@@ -12616,12 +12616,16 @@ const App: React.FC = () => {
   });
   const [geometryWorkspaceTab, setGeometryWorkspaceTab] = useState<ConstructionWorkspaceTab>("build");
   const [geometryDemoTab, setGeometryDemoTab] = useState<GeometryDemoTab>("task");
-  const [geometryScriptPlacement, setGeometryScriptPlacement] = useState<GeometryScriptPlacement>(() =>
-    typeof window !== "undefined" && window.localStorage.getItem("math3d.ui.geometryScriptPlacement.v1") === "viewport" ? "viewport" : "sidebar");
+  const [geometryScriptPlacement, setGeometryScriptPlacement] = useState<GeometryScriptPlacement>(() => {
+    const saved = typeof window !== "undefined" ? window.localStorage.getItem("math3d.ui.geometryScriptPlacement.v2") : null;
+    if (saved === "sidebar" || saved === "viewport" || saved === "docked") return saved;
+    return typeof window !== "undefined" && window.localStorage.getItem("math3d.ui.geometryScriptPlacement.v1") === "viewport" ? "viewport" : "docked";
+  });
+  const [geometryScriptDockHost, setGeometryScriptDockHost] = useState<HTMLDivElement | null>(null);
   const [geometryScriptViewportHost, setGeometryScriptViewportHost] = useState<HTMLDivElement | null>(null);
   const [geometryScriptFeedback, setGeometryScriptFeedback] = useState<GeometryScriptFeedback | null>(null);
   useEffect(() => {
-    window.localStorage.setItem("math3d.ui.geometryScriptPlacement.v1", geometryScriptPlacement);
+    window.localStorage.setItem("math3d.ui.geometryScriptPlacement.v2", geometryScriptPlacement);
   }, [geometryScriptPlacement]);
   const [geometryProceduralPanelTab, setGeometryProceduralPanelTab] =
     useState<GeometryProceduralPanelTab>(() => {
@@ -77011,7 +77015,7 @@ case "mobius":
     setGeometryScriptPlacement(placement);
     updateActiveDockLayout(layout => ({ ...layout, leftCollapsed: placement === "viewport", viewerMaximized: false }));
     setGeometryDrawerPanel(placement === "viewport" ? null : "left");
-    if (placement === "viewport") setGeometryModeWorkflowOpen(false);
+    if (placement !== "sidebar") setGeometryModeWorkflowOpen(false);
   }, [updateActiveDockLayout]);
   const openGeometryScriptWorkspace = useCallback(() => {
     if (geometryMode === "procedural") setGeometryProceduralPanelTab("script");
@@ -77020,20 +77024,22 @@ case "mobius":
       setGeometryWorkspaceTab("script");
       setGeometryWorkbookUiMode("compact");
     }
-    setGeometryDrawerPanel(geometryScriptPlacement === "viewport" ? null : "left");
-  }, [geometryMode, geometryScriptPlacement]);
+    handleGeometryScriptPlacement(geometryScriptPlacement);
+  }, [geometryMode, geometryScriptPlacement, handleGeometryScriptPlacement]);
   const geometryScriptWorkspaceActive = geometryMode === "procedural" ? geometryProceduralPanelTab === "script"
     : geometryMode === "demo" ? geometryDemoTab === "script" : geometryWorkspaceTab === "script";
+  const geometryScriptDockActive = geometryScriptWorkspaceActive && geometryScriptPlacement === "docked";
   const geometryOlympiadPathActive = (geometryMode === "scratch" || geometryMode === "workbook") &&
     (isOlympiadProblemId(geometryConstructionState?.taskId) || geometryWorkspaceTab === "task" || geometryWorkspaceTab === "proof");
-  const geometryCompactAuthoringActive = geometryOlympiadPathActive || geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive;
+  const geometryCompactAuthoringActive = geometryOlympiadPathActive || geometryScriptPlacement !== "sidebar" && geometryScriptWorkspaceActive;
   const openGeometryOlympiadPath = useCallback(() => {
     if (geometryMode !== "scratch" && geometryMode !== "workbook") setGeometryMode("scratch");
     setGeometryWorkspaceTab("task"); setGeometryWorkbookUiMode("compact");
     setGeometryProfessionalExpandedGroup(null); setGeometryModeWorkflowOpen(false);
     setGeometryViewerControlsDensity("compact");
-    handleGeometryScriptPlacement("sidebar");
-  }, [geometryMode, handleGeometryScriptPlacement]);
+    updateActiveDockLayout(layout => ({ ...layout, leftCollapsed: false, viewerMaximized: false }));
+    setGeometryDrawerPanel("left");
+  }, [geometryMode, updateActiveDockLayout]);
   const openGeometryProfessionalDestination = useCallback(
     (destination: GeometryProfessionalDestination) => {
       if (destination.kind === "procedural-panel" && destination.panel === "script") {
@@ -78367,6 +78373,7 @@ case "mobius":
     Math.max(leftWidth, geometryLeftPanelPreferredWidth)
   );
   const geometryRightSidePanelWidth = Math.max(300, Math.min(380, Math.round(viewportSize.width * 0.2)));
+  const geometryScriptStackedViewerHeight = Math.max(240, Math.floor(viewportSize.height * 0.32));
   const geometryStackedLeftPanelMaxHeight = isPhoneLandscapeLayout
     ? Math.max(150, Math.floor(viewportSize.height * 0.38))
     : Math.max(220, Math.floor(viewportSize.height * 0.42));
@@ -78378,7 +78385,7 @@ case "mobius":
   const surfacePanelsAsDrawers =
     mode === "surfaces" && isSurfaceStackedLayout && !surfacePreviewFocusMode && !cleanScreenshotSurfaceActive;
   const geometryPanelsAsDrawers =
-    mode === "geometry" && isGeometryStackedLayout && !isPhoneLandscapeLayout && !showGeometryFullWorkbookWorkspace;
+    mode === "geometry" && isGeometryStackedLayout && !isPhoneLandscapeLayout && !showGeometryFullWorkbookWorkspace && !geometryScriptDockActive;
   const surfaceDrawerOpen = surfacePanelsAsDrawers ? surfaceDrawerPanel : null;
   const geometryDrawerOpen = geometryPanelsAsDrawers ? geometryDrawerPanel : null;
   const showSurfacesRightPanel =
@@ -78394,7 +78401,7 @@ case "mobius":
     !activeDockLayout.leftCollapsed &&
     !activeDockLayout.viewerMaximized;
   const showGeometryRightPanel =
-    mode === "geometry" &&
+    !geometryScriptDockActive && mode === "geometry" &&
     geometryMode === "procedural" &&
     showRightPanel &&
     !isPresentDisplayMode &&
@@ -83119,7 +83126,7 @@ case "mobius":
                     </details>
                     </>);
   return (
-    <GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback }}>
+    <GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback }}>
     <div className="math3d-app" data-testid="app-shell" data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
       <KernelWorkspacePanel
         captureProjectThumbnail={() => captureProjectViewThumbnail(document.querySelector(hasSavedDocumentViewport ? '[data-testid="project-source-view"]' : '[data-testid="module-workspace"]'))}
@@ -96305,6 +96312,7 @@ case "mobius":
             <div
               data-testid="geometry-left-panel"
               className="geometry-project-left"
+              data-script-docked={geometryScriptDockActive ? "true" : undefined}
               data-compact-geometry-panel={compactGeometryPanel ? "true" : "false"}
               style={{
                 ...styles.panelLeft,
@@ -96317,8 +96325,11 @@ case "mobius":
                 order: isGeometryStackedLayout ? 2 : 0,
                 display: showGeometryLeftPanel ? undefined : "none",
                 ...geometryLeftDrawerStyle,
+                ...(geometryScriptDockActive ? { position: "relative", overflow: "hidden", padding: 0,
+                  height: isGeometryStackedLayout ? geometryStackedLeftPanelMaxHeight : undefined } : {}),
               }}
             >
+              <div ref={setGeometryScriptDockHost} className="geometry-script-dock-host" data-testid="geometry-script-dock-host" hidden={!geometryScriptDockActive} />
               <div className="document-project-slot" data-placement="left" />
               {geometryPanelsAsDrawers && (
                 <div style={responsiveDrawerHeaderStyle}>
@@ -108403,7 +108414,8 @@ case "mobius":
               data-testid="geometry-viewer-panel"
               style={{
                 ...styles.stack,
-                minHeight: isGeometryStackedLayout ? responsiveLayout.viewerMinHeight : 0,
+                minHeight: isGeometryStackedLayout ? geometryScriptDockActive ? geometryScriptStackedViewerHeight : responsiveLayout.viewerMinHeight : 0,
+                ...(geometryScriptDockActive && isGeometryStackedLayout ? { height: geometryScriptStackedViewerHeight, maxHeight: geometryScriptStackedViewerHeight, flex: `0 0 ${geometryScriptStackedViewerHeight}px` } : {}),
                 border: "1px solid #9fb0c7",
                 borderRadius: 10,
                 overflow: "visible",
@@ -108411,7 +108423,8 @@ case "mobius":
                 boxShadow: "inset 0 0 0 1px #b8c5d8",
                 order: isGeometryStackedLayout ? 1 : 0,
                 position: "relative",
-                display: isGeometryStackedLayout ? undefined : "grid",
+                display: isGeometryStackedLayout ? geometryScriptDockActive ? "flex" : undefined : "grid",
+                flexDirection: geometryScriptDockActive && isGeometryStackedLayout ? "column" : undefined,
                 gridTemplateColumns:
                   !isGeometryStackedLayout && showGeometryRightPanel
                     ? `minmax(0, 1fr) 6px ${geometryRightPanelWidth}px`
@@ -109060,7 +109073,7 @@ case "mobius":
               <div
                 style={{
                   flex: 1,
-                  minHeight: isGeometryStackedLayout ? responsiveLayout.viewerMinHeight : 0,
+                  minHeight: isGeometryStackedLayout && !geometryScriptDockActive ? responsiveLayout.viewerMinHeight : 0,
                   display: isGeometryStackedLayout ? "flex" : "contents",
                   flexDirection: isGeometryStackedLayout ? "column" : "row",
                   alignItems: "stretch",

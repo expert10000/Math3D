@@ -1,16 +1,17 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-export type GeometryScriptPlacement = "sidebar" | "viewport";
+export type GeometryScriptPlacement = "sidebar" | "viewport" | "docked";
 export type GeometryScriptFeedback = { message: string; line?: number };
 export const GeometryScriptPlacementContext = createContext<{
   placement: GeometryScriptPlacement;
   viewport: HTMLElement | null;
+  dock?: HTMLElement | null;
   onChange: (placement: GeometryScriptPlacement) => void;
   sessionScope?: string;
   onFeedback?: (feedback: GeometryScriptFeedback | null) => void;
 }>({ placement: "sidebar", viewport: null, onChange: () => {} });
 
-export function GeometryScriptOverlay({ children, onDock }: { children: ReactNode; onDock: () => void }) {
+export function GeometryScriptOverlay({ children, onDock, onSidebar }: { children: ReactNode; onDock: () => void; onSidebar: () => void }) {
   const [collapsed, setCollapsed] = useState(false);
   const [position, setPosition] = useState({ x: 12, y: 12 });
   const panel = useRef<HTMLDivElement>(null);
@@ -56,7 +57,8 @@ export function GeometryScriptOverlay({ children, onDock }: { children: ReactNod
       <strong>Scene script</strong>
       <button type="button" onClick={() => setCollapsed(value => !value)} aria-expanded={!collapsed}
         aria-label={collapsed ? "Expand script editor" : "Collapse script editor"}>{collapsed ? "Expand" : "Collapse"}</button>
-      <button type="button" onClick={onDock}>Dock in sidebar</button>
+      <button type="button" onClick={onDock}>Dock beside scene</button>
+      <button type="button" onClick={onSidebar}>Dock in sidebar</button>
     </div>
     <div hidden={collapsed} className="geometry-script-overlay-body">{children}</div>
   </div>;

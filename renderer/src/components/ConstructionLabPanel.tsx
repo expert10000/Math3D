@@ -1955,7 +1955,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     restoreProblemSeed(previous); setWorkspaceTab(isOlympiadProblemId(previous.taskId) ? "task" : "build");
   };
   const openOlympiadStep = (tab: ConstructionWorkspaceTab) => {
-    if (tab !== "script") scriptPlacement.onChange("sidebar");
+    scriptPlacement.onChange(tab !== "script" && scriptPlacement.placement === "viewport" ? "docked" : scriptPlacement.placement);
     setWorkspaceTab(tab);
   };
 
@@ -2784,12 +2784,14 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     );
   };
 
+  const olympiadPath = (currentProblem || workspaceTab === "task" || workspaceTab === "proof") && <GeometryOlympiadPath
+    problemId={taskId} tab={workspaceTab} checks={checkResults} errors={[...assumptionErrors, ...solved.errors]}
+    onProblem={openOlympiadProblem} onTab={openOlympiadStep}
+    canReturn={!!problemSessions.current!._previous} onReturn={returnToPreviousConstruction} />;
+
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      {(currentProblem || workspaceTab === "task" || workspaceTab === "proof") && <GeometryOlympiadPath
-        problemId={taskId} tab={workspaceTab} checks={checkResults} errors={[...assumptionErrors, ...solved.errors]}
-        onProblem={openOlympiadProblem} onTab={openOlympiadStep}
-        canReturn={!!problemSessions.current!._previous} onReturn={returnToPreviousConstruction} />}
+      {!(workspaceTab === "script" && scriptPlacement.placement === "docked") && olympiadPath}
       {problemStorageIssue && <p role="status">Problem recovery is unavailable. Export the scene to keep your construction and proof notes.</p>}
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         {!hideWorkspaceTabs &&
@@ -3640,10 +3642,18 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
           </div>
           <GeometryScriptWorkspace language="Construction commands" draft={scriptText} sceneSource={currentSceneScript}
             onClearFeedback={() => setScriptError(null)}
-            workflow={currentProblem && <nav className="geometry-script-toolbar" aria-label="Olympiad editor path"><span>{currentProblem.goal}</span>
-              <button type="button" onClick={() => openOlympiadStep("task")}>Problem</button>
-              <button type="button" onClick={() => openOlympiadStep("claims")}>Checks</button>
-              <button type="button" onClick={() => openOlympiadStep("proof")}>Proof notes</button></nav>}
+            workflow={<>
+              {scriptPlacement.placement === "docked" ? olympiadPath && <details className="geometry-script-task"><summary>{currentProblem?.title ?? "Olympiad problem"}</summary>{olympiadPath}</details>
+                : currentProblem && <nav className="geometry-script-toolbar" aria-label="Olympiad editor path"><span>{currentProblem.goal}</span>
+                  <button type="button" onClick={() => openOlympiadStep("task")}>Problem</button>
+                  <button type="button" onClick={() => openOlympiadStep("claims")}>Checks</button>
+                  <button type="button" onClick={() => openOlympiadStep("proof")}>Proof notes</button></nav>}
+              <div className="geometry-script-toolbar" aria-label="Scene history">
+                <button type="button" onClick={undoHistory} disabled={historyRef.current.index <= 0}>Undo</button>
+                <button type="button" onClick={redoHistory} disabled={historyRef.current.index >= historyRef.current.stack.length - 1}>Redo</button>
+              </div>
+            </>}
+            checks={{ errors: [...assumptionErrors, ...solved.errors], results: checkResults }}
             sessionId={`${scriptSessionId}:${editorSessionId}`}
             validate={constructionScriptDiagnostics}
             onDraftChange={setScriptText} onRun={applyScriptToScene} editorRef={scriptEditorRef}

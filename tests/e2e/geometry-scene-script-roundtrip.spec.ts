@@ -113,11 +113,13 @@ const launchApp = async (profileDir: string): Promise<{ app: ElectronApplication
   return { app, page };
 };
 
-const resetStorage = async (page: Page) => {
-  await page.evaluate((firstLaunchKey) => {
+const resetStorage = async (page: Page, scriptPlacement: "sidebar" | "docked" = "sidebar") => {
+  await page.evaluate(({ firstLaunchKey, scriptPlacement }) => {
     localStorage.clear();
     localStorage.setItem(firstLaunchKey, "1");
-  }, COMPUTE_ENGINE_FIRST_LAUNCH_KEY);
+    // Keep legacy sidebar/overlay workflows covered independently of the new dock.
+    if (scriptPlacement === "sidebar") localStorage.setItem("math3d.ui.geometryScriptPlacement.v2", "sidebar");
+  }, { firstLaunchKey: COMPUTE_ENGINE_FIRST_LAUNCH_KEY, scriptPlacement });
   await page.reload();
   await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
 };
@@ -611,6 +613,99 @@ test("Detail dragging survives a degenerate triangle, supports one-step Undo and
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1400, 950));
     await expect.poll(() => scenePoint(page, "B")).toEqual(beforeResize);
     await expect(checks).not.toContainText("Dragging"); await page.mouse.up();
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
+test("Docked Olympiad editor follows live vertex edits and preserves both editable versions across placements", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-docked-script-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app;
+    const { page } = launched;
+    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
+    await page.getByTestId("geometry-open-script-workspace").click();
+    const dock = page.getByTestId("geometry-script-dock-host"), workspace = page.getByTestId("geometry-script-workspace");
+    await expect(dock).toBeVisible(); await expect(dock.getByTestId("geometry-script-workspace")).toBeVisible();
+    await expect(workspace).toHaveCount(1);
+    const editor = workspace.getByRole("textbox", { name: "Editable scene script draft", exact: true });
+    const draft = `${await editor.inputValue()}\n# pending authored comments`;
+    await editor.fill(draft);
+    await workspace.getByRole("button", { name: "Live scene source", exact: true }).click();
+    const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
+    await expect(live).toHaveAttribute("readonly", "");
+    await expect(workspace.getByTestId("geometry-script-execution-status")).toHaveText("Following scene");
+    await expect(workspace.getByRole("button", { name: "Run script → scene", exact: true })).toBeDisabled();
+    const sourceBefore = await live.inputValue(), before = await canvasFingerprint(page, "geometry-diagram-overview");
+    await workspace.getByRole("tab", { name: "Checks (1/1)", exact: true }).click();
+    const checks = workspace.getByRole("tabpanel");
+    await expect(checks).toContainText("Checks for the displayed scene");
+    await expect(checks).toContainText("Residual");
+    const a = (await page.getByTestId("geometry-detail-vertex-A").boundingBox())!;
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 - 15, a.y + a.height / 2 - 10, { steps: 6 });
+    await expect(live).not.toHaveValue(sourceBefore);
+    await expect(page.getByTestId("geometry-detail-checks")).toContainText("Dragging A");
+    await expect.poll(() => canvasFingerprint(page, "geometry-diagram-overview")).not.toBe(before);
+    await expect(workspace.getByRole("tab", { name: "Checks (1/1)", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.mouse.up();
+    await workspace.getByRole("button", { name: "Scene → script", exact: true }).click();
+    const snapshot = workspace.getByRole("textbox", { name: "Editable scene snapshot", exact: true });
+    const snapshotText = `${await snapshot.inputValue()}\n# edited snapshot retained`;
+    await snapshot.fill(snapshotText);
+    await workspace.getByRole("button", { name: "Viewport", exact: true }).click();
+    await expect(page.getByTestId("geometry-script-viewport-panel")).toBeVisible();
+    await expect(snapshot).toHaveValue(snapshotText);
+    await page.getByRole("button", { name: "Dock beside scene", exact: true }).click();
+    await expect(dock).toBeVisible(); await expect(snapshot).toHaveValue(snapshotText);
+    await workspace.getByRole("button", { name: "Authored draft", exact: true }).click();
+    await expect(editor).toHaveValue(draft);
+    await workspace.getByRole("button", { name: "Live scene source", exact: true }).click();
+    await expect(live).not.toHaveValue(draft);
+    const dockBox = (await dock.boundingBox())!, sceneBox = (await page.getByTestId("geometry-viewer-panel").boundingBox())!;
+    expect(dockBox.x + dockBox.width).toBeLessThanOrEqual(sceneBox.x);
+    expect((await live.boundingBox())!.height).toBeGreaterThan(160);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-docked-live-scene-script.png"), fullPage: true });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 1100));
+    await expect(live).toBeVisible(); await expect(page.getByTestId("geometry-diagram-detail")).toBeVisible();
+    expect((await live.boundingBox())!.height).toBeGreaterThan(100);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-docked-scene-script-narrow.png"), fullPage: true });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 1000));
+    await expect(live).toBeInViewport({ ratio: .25 });
+    await expect(page.getByTestId("geometry-diagram-overview")).toBeInViewport({ ratio: .25 });
+    expect((await live.boundingBox())!.height).toBeGreaterThan(100);
+    await expect.poll(() => countConstructionPixels(page)).toBeGreaterThan(300);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-docked-scene-script-stacked.png"), fullPage: true });
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
+test("Docked procedural scripting keeps errors above the editor and captures direct object moves as an editable copy", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-docked-procedural-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
+    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry");
+    const expand = page.getByTestId("geometry-mode-workflow-expand"); if (await expand.isVisible()) await expand.click();
+    await page.getByTestId("geometry-mode-procedural").click(); await page.getByTestId("geometry-open-script-workspace").click();
+    const workspace = page.getByTestId("geometry-script-workspace"), editor = page.getByTestId("geometry-procedural-script-editor");
+    const draft = "# authored comment\nclear\nadd box as b x=-2\nadd sphere as s x=2";
+    await editor.fill(draft.replace("clear\n", "clears\n"));
+    await workspace.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await expect(workspace.getByRole("alert")).toContainText("unknown command 'clears'");
+    await expect(editor).toBeFocused();
+    expect((await workspace.getByRole("alert").boundingBox())!.y).toBeLessThan((await editor.boundingBox())!.y);
+    await editor.fill(draft); await editor.press("Control+Enter");
+    await expect.poll(() => readStats(page)).toEqual({ objects: 2, visible: 2 });
+    await workspace.getByRole("button", { name: "Live scene source", exact: true }).click();
+    const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
+    const controls = page.getByTestId("geometry-object-quick-controls");
+    await controls.getByRole("combobox", { name: "Scene object to move", exact: true }).selectOption("b");
+    await controls.getByRole("spinbutton", { name: "Selected object position x", exact: true }).fill("4");
+    await expect(live).toHaveValue(/add box as b[^\n]* x=4 /);
+    await workspace.getByRole("button", { name: "Scene → script", exact: true }).click();
+    await expect(workspace.getByRole("textbox", { name: "Editable scene snapshot", exact: true })).toHaveValue(/add box as b[^\n]* x=4 /);
+    await workspace.getByRole("button", { name: "Authored draft", exact: true }).click(); await expect(editor).toHaveValue(draft);
+    await expect(workspace).toHaveCount(1);
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
 });
 

@@ -51,3 +51,37 @@
 @container (min-width:640px) {
   .geometry-script-viewport-panel { width:min(520px,calc(100% - 344px)); max-height:calc(100% - 24px); }
 }
+
+/* A dedicated dock keeps authoring controls out of the construction sidebar. */
+.geometry-project-left[data-script-docked="true"] > :not(.geometry-script-dock-host) { display:none !important; }
+.geometry-script-dock-host:not([hidden]) { position:absolute; inset:0; display:flex; min-height:0; overflow:hidden; background:#fff; }
+.geometry-script-dock-host[hidden] { display:none; }
+.geometry-script-workspace.is-docked { display:flex; flex-direction:column; gap:7px; width:100%; height:100%; min-height:0; overflow:auto; box-sizing:border-box; padding:12px; font:12px/1.45 "Segoe UI",sans-serif; }
+.geometry-script-workspace button { box-shadow:none; border-radius:6px; }
+.geometry-script-workspace.is-docked > :not(.geometry-script-editor-field) { flex-shrink:0; }
+.geometry-script-workspace.is-docked .geometry-script-editor-field { flex:1; min-height:110px; }
+.geometry-script-workspace.is-docked .geometry-script-editor-field textarea { height:100%; resize:none; }
+.geometry-script-workspace.is-docked .geometry-script-line-numbers { bottom:1px; }
+.geometry-script-workspace.is-docked .geometry-script-heading { padding-bottom:6px; border-bottom:1px solid #e3eaf2; }
+.geometry-script-run:not(:disabled) { background:#1768b5; border-color:#1768b5; color:#fff; font-weight:600; }
+.geometry-script-workspace button:disabled { opacity:.5; cursor:default; }
+.geometry-script-source-label { font-size:11px; color:#607186; }
+.geometry-script-editor-status { display:flex; justify-content:space-between; gap:8px; color:#64748b; font:10px/1.4 "Segoe UI",sans-serif; }
+.geometry-script-workspace.is-docked .geometry-script-run-error { max-height:105px; overflow:auto; }
+.geometry-script-workspace.is-docked .geometry-script-recovery { max-height:100px; overflow:auto; }
+.geometry-script-workspace.is-docked .geometry-script-tools[open], .geometry-script-workspace.is-docked .geometry-script-task[open] { max-height:180px; overflow:auto; }
+.geometry-script-task summary { color:#284b72; font-weight:600; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.geometry-script-task[open] summary { white-space:normal; }
+.geometry-script-message-tabs { display:flex; gap:4px; }
+.geometry-script-message-tabs button { font:600 11px "Segoe UI",sans-serif; padding:5px 8px; border:1px solid transparent; background:transparent; color:#63758a; }
+.geometry-script-message-tabs button[aria-selected="true"] { color:#174f87; background:#eaf2fc; border-color:#c8d9ef; }
+.geometry-script-message-body { max-height:145px; overflow:auto; padding:5px 0; font-size:11px; }
+.geometry-script-message-body[hidden] { display:none; }
+.geometry-script-check { display:grid; grid-template-columns:1fr auto; gap:2px 8px; padding:6px 0; border-bottom:1px solid #e4eaf2; }
+.geometry-script-check small { grid-column:1/-1; color:#64748b; }
+.geometry-script-check[data-state="ok"] > span { color:#216d4e; }
+.geometry-script-check:not([data-state="ok"]) > span { color:#a52c32; }
+@media (max-height:700px) {
+  .geometry-script-workspace.is-docked { gap:4px; padding:8px; }
+  .geometry-script-workspace.is-docked .geometry-script-message-body { max-height:65px; }
+}

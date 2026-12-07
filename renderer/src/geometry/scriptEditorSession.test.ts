@@ -19,6 +19,13 @@ describe("script editor recovery", () => {
     expect(readScriptEditorSession("a")).toBeNull();
     expect(writeScriptEditorSession("a", {} as ScriptEditorSession)).toBe(false);
   });
+  it("recovers a live source view while retaining authored and snapshot edits", () => {
+    const data = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => data.set(key, value) });
+    const session: ScriptEditorSession = { version: 1, draft: "# pending authored edit\nclear", sceneSource: "clear\nadd box as a x=2", snapshot: { source: "clear\nadd box as a x=3", base: "clear\nadd box as a x=1" }, previousSnapshots: [], view: "live" };
+    expect(writeScriptEditorSession("live", session)).toBe(true);
+    expect(readScriptEditorSession("live")).toEqual(session);
+  });
   it("retains edited snapshots and does not fill history with unchanged captures", () => {
     const edited = { source: "set A x=2", base: "set A x=1" };
     expect(retainScriptSnapshot([], edited)).toEqual([edited]);
