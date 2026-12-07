@@ -10,7 +10,8 @@ const fixture = resolve(__dirname, "..", "fixtures", "quantum-scene",
 const resultFile = resolve(__dirname, "..", "fixtures", "quantum-scene", "kitaev-producer-result.json");
 
 async function openExamples(page: import("@playwright/test").Page) {
-  await page.getByRole("button", { name: "Palette", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByPlaceholder("Type a command (examples: export, screenshot, run stage)...")
     .fill("Verified quantum examples");
   await page.getByRole("button", { name: "Verified quantum examples", exact: true }).click();
@@ -49,13 +50,14 @@ test("Kitaev producer examples inspect exact samples and reopen after restart wi
     await app.close();
     app = await launch();
     page = await app.firstWindow();
+    await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
     await expect.poll(() => page.evaluate(() => typeof (window as any).quantumScenes?.reopenRecent))
       .toBe("function");
     const reopened = await page.evaluate(() => (window as any).quantumScenes.reopenRecent());
     expect(reopened).toMatchObject({ ok: true, remembered: true });
     if (!reopened.ok) throw new Error("Pinned finite Kitaev scene did not reopen");
     expect(reopened.document.metadata.sourceModel).toBe("kitaev_chain");
-    await page.getByRole("button", { name: "Palette", exact: true }).click();
+    await page.keyboard.press("ControlOrMeta+k");
     await page.getByPlaceholder("Type a command (examples: export, screenshot, run stage)...")
       .fill("Reopen recent quantum scene");
     await page.getByRole("button", { name: "Reopen recent quantum scene", exact: true }).click();

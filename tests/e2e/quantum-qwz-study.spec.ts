@@ -11,7 +11,8 @@ test("QWZ study links independently verified bands and Berry views without infer
     env: { ...process.env, MATH3D_E2E_PROFILE_ROOT: join(root, "profile") } });
   try {
     const page = await app.firstWindow();
-    await page.getByRole("button", { name: "Palette", exact: true }).click();
+    await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+k");
     await page.getByPlaceholder("Type a command (examples: export, screenshot, run stage)...").fill("Verified quantum examples");
     await page.getByRole("button", { name: "Verified quantum examples", exact: true }).click();
     await page.getByTestId("quantum-example-qwz-curvature").click();

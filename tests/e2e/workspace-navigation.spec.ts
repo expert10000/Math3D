@@ -305,7 +305,8 @@ test.describe("Workspace navigation", () => {
 
       await ctx.page.getByTestId("volume-preset-card-torus").click();
       await expect(volumeNav).toHaveAttribute("aria-pressed", "true");
-      await expect(ctx.page.getByTestId("volume-preset-card-torus").getByText("Active", { exact: true })).toBeVisible();
+      await expect(ctx.page.getByTestId("volume-preset-card-torus")).toHaveAttribute("aria-pressed", "true");
+      await expect(ctx.page.getByTestId("volume-preset-card-torus").getByText("In workspace", { exact: true })).toBeVisible();
 
       await ctx.page.getByTestId("volume-action-demo").click();
       await expect(volumeNav).toHaveAttribute("aria-pressed", "true");
@@ -338,7 +339,8 @@ test.describe("Workspace navigation", () => {
 
       await ctx.page.getByTestId("volume-preset-card-gyroid").click();
 
-      await expect(ctx.page.getByTestId("volume-preset-card-gyroid").getByText("Active", { exact: true })).toBeVisible();
+      await expect(ctx.page.getByTestId("volume-preset-card-gyroid")).toHaveAttribute("aria-pressed", "true");
+      await expect(ctx.page.getByTestId("volume-preset-card-gyroid").getByText("In workspace", { exact: true })).toBeVisible();
       await expect(ctx.page.getByTestId("volume-slice-grid")).toHaveAttribute("data-volume-layout", "quad");
       const quickSwitcher = ctx.page.getByTestId("volume-view-switcher");
       await expect(quickSwitcher.getByRole("button", { name: "Quad", exact: true })).toHaveAttribute("aria-pressed", "true");

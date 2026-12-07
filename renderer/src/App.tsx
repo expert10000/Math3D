@@ -97889,6 +97889,16 @@ case "mobius":
 
                     {geometryProceduralPanelTab === "scene" && (
                     <>
+                    <GeometrySemanticNavigatorPanel
+                      semantic={geometrySemanticSelection}
+                      filter={geometrySemanticFilter}
+                      selectionCount={geometryMultiSelectionSet.count || (geometrySemanticSelection ? 1 : 0)}
+                      status={geometrySemanticStatus}
+                      onToggleFilter={handleToggleGeometrySemanticFilter}
+                      onCommand={handleGeometrySemanticNavigation}
+                      onSelector={handleGeometrySemanticSelector}
+                      onOpenAtlas={() => openGeometryAtlas()}
+                    />
                     <UnifiedObjectTreePanel
                       title="Scene contents"
                       fillHeight
@@ -97907,16 +97917,6 @@ case "mobius":
                       onIsolateSelected={handleIsolateUnifiedSelectedObject}
                       canShowAllSceneObjects={unifiedCanShowAllSceneObjects}
                       onShowAllSceneObjects={handleShowAllUnifiedObjects}
-                    />
-                    <GeometrySemanticNavigatorPanel
-                      semantic={geometrySemanticSelection}
-                      filter={geometrySemanticFilter}
-                      selectionCount={geometryMultiSelectionSet.count || (geometrySemanticSelection ? 1 : 0)}
-                      status={geometrySemanticStatus}
-                      onToggleFilter={handleToggleGeometrySemanticFilter}
-                      onCommand={handleGeometrySemanticNavigation}
-                      onSelector={handleGeometrySemanticSelector}
-                      onOpenAtlas={() => openGeometryAtlas()}
                     />
                     <GeometryStaleSummaryPanel
                       products={geometryStaleDerivedSummary}
@@ -120337,6 +120337,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
   const [listMode, setListMode] = useState<"grouped" | "flat">("grouped");
   const [search, setSearch] = useState("");
   const [collapsedRoles, setCollapsedRoles] = useState<Set<UnifiedSceneRole>>(() => new Set());
+  const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const previousSelectedIdRef = useRef(selectedId);
   const pendingSelectedScrollRef = useRef<string | null>(null);
@@ -120395,6 +120396,18 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
       pendingSelectedScrollRef.current = null;
     }
   }, [selectedId, listMode, search, collapsedRoles, scrollRowInList]);
+  useLayoutEffect(() => {
+    if (!openRowMenuId || !listRef.current) return;
+    const row = Array.from(listRef.current.querySelectorAll<HTMLElement>("[data-scene-node-id]"))
+      .find((entry) => entry.dataset.sceneNodeId === openRowMenuId);
+    if (row) scrollRowInList(row, "start");
+  }, [openRowMenuId, scrollRowInList]);
+  useEffect(() => {
+    if (openRowMenuId && !Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-scene-node-id]") ?? [])
+      .some((row) => row.dataset.sceneNodeId === openRowMenuId)) {
+      setOpenRowMenuId(null);
+    }
+  }, [openRowMenuId, filteredNodes, collapsedRoles, listMode]);
   const selected = selectedId ? byId.get(selectedId) ?? null : null;
   const shortTypeLabel = (raw: string) => {
     const part = raw.includes("/") ? raw.split("/").pop() ?? raw : raw;
@@ -120653,8 +120666,8 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
         <details
           onClick={(event) => event.stopPropagation()}
           onToggle={(event) => {
-            const row = event.currentTarget.closest<HTMLElement>("[data-scene-node-id]");
-            if (event.currentTarget.open && row) scrollRowInList(row, "start");
+            const isOpen = event.currentTarget.open;
+            setOpenRowMenuId((current) => isOpen ? node.id : current === node.id ? null : current);
           }}
           style={{ position: "relative" }}
         >
@@ -120833,7 +120846,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             overflowY: "auto",
             overflowX: "hidden",
             paddingRight: 2,
-            paddingBottom: fillHeight ? 220 : 8,
+            paddingBottom: openRowMenuId ? 220 : 0,
             flex: fillHeight ? 1 : undefined,
             minHeight: fillHeight ? 0 : undefined,
           }}

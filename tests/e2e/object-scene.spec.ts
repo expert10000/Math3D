@@ -179,8 +179,8 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await expect(sceneTree).toBeVisible();
     await expect(semanticNavigator).toBeVisible();
     await expect(semanticNavigator).not.toHaveAttribute("open", "");
-    expect(await sceneTree.evaluate((element) => element.getBoundingClientRect().top))
-      .toBeLessThan(await semanticNavigator.evaluate((element) => element.getBoundingClientRect().top));
+    expect(await semanticNavigator.evaluate((element) => element.getBoundingClientRect().top))
+      .toBeLessThan(await sceneTree.evaluate((element) => element.getBoundingClientRect().top));
     await semanticNavigator.locator("summary").click();
     await expect(page.getByTestId("geometry-semantic-selection-readout")).toContainText("revision");
     await page.getByTestId("geometry-right-panel-tab-dependencies").click();
@@ -361,7 +361,9 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
     expect(await sceneRows.evaluate((element) => {
       const allRows = element.querySelectorAll<HTMLElement>("[data-scene-node-id]");
       const lastRow = allRows.item(allRows.length - 1);
-      return !!lastRow && lastRow.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom + 1;
+      if (!lastRow) return false;
+      const gap = element.getBoundingClientRect().bottom - lastRow.getBoundingClientRect().bottom;
+      return gap >= -1 && (element.scrollHeight <= element.clientHeight + 1 || gap <= 12);
     })).toBe(true);
     await sceneRows.evaluate((element) => { element.scrollTop = 0; });
     const hideButton = sceneTree.getByRole("button", { name: /^Hide$/ }).first();
