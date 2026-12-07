@@ -52,6 +52,14 @@ const geometry = async (page: Page) => {
   await inspector.getByLabel("Geometry view").selectOption("derived");
   return inspector;
 };
+const openComputeCenter = async (page: Page) => {
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+  const palette = page.getByTestId("global-command-palette");
+  await expect(palette).toBeVisible();
+  await palette.locator("input").fill("Open Compute Center");
+  await palette.getByTestId("command-palette-view:compute-center").click();
+  await expect(page.getByTestId("compute-center")).toBeVisible();
+};
 
 test("M3D20 AC04 native Project rejects a late Volume Job and cold-reopens historical evidence", async () => {
   test.setTimeout(300_000);
@@ -94,7 +102,7 @@ test("M3D20 AC04 native Project rejects a late Volume Job and cold-reopens histo
     await expect.poll(() => page.evaluate(() => window.__m3d20VolumeResponse.requestId)).not.toBeNull();
     const held = await page.evaluate(() => { const s = window.__m3d20VolumeResponse; return { requestId: s.requestId!, bytes: s.bytes }; });
     expect(held.bytes).toBeGreaterThan(0);
-    await page.getByTestId("top-compute-center-button").click();
+    await openComputeCenter(page);
     const center = page.getByTestId("compute-center"), job = center.getByTestId(`compute-job-${held.requestId}`);
     await expect(job).toContainText("Running"); await expect(job).not.toContainText("Completed");
     await center.getByRole("button", { name: "Close", exact: true }).click();
@@ -106,7 +114,7 @@ test("M3D20 AC04 native Project rejects a late Volume Job and cold-reopens histo
     await expect(stale).toHaveCount(1); await expect(stale).toContainText("Metrics withheld");
     await expect(stale.getByTestId("volume-derived-send-mesh")).toBeDisabled();
     await page.evaluate(() => { const s = window.__m3d20VolumeResponse; if (!s.release) throw Error("Missing genuine held response"); s.release(); });
-    await page.getByTestId("top-compute-center-button").click();
+    await openComputeCenter(page);
     await expect(job).toContainText("Source changed"); await expect(job).not.toContainText("Completed");
     const rejectedJobText = await job.innerText();
     await center.getByRole("button", { name: "Close", exact: true }).click();
