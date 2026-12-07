@@ -57,7 +57,7 @@ test("Curves Reports browses evidence, exports, and keeps its linked viewer usab
     await expect.poll(async () => readFile(htmlPath, "utf8").catch(() => "")).toContain("</html>");
     const html = await readFile(htmlPath, "utf8");
     expect(html).toContain("Quantitative summary");
-    expect(html).toContain("Source and computation basis");
+    expect(html).toContain("Source and curve view");
     expect(html).toContain("saved reference");
     expect(html).toContain("<svg");
     await reports.locator(".curve-report-body").evaluate(element => { element.scrollTop = 0; });
@@ -104,4 +104,87 @@ test("Curves Reports browses evidence, exports, and keeps its linked viewer usab
   } finally {
     await closeSurfaceApp(ctx);
   }
+});
+
+test("complete Curve snapshots survive restart with charts, studies, comparisons and publication PDF",async({},testInfo)=>{
+  let ctx:LaunchedSurfaceApp|null=null;
+  try{
+    ctx=await launchSurfaceApp();let page=ctx.page;
+    await resetSurfaceAppState(page);await resizeSurfaceAppWindow(ctx,1440,1000);
+    await page.getByRole("button",{name:"Curves",exact:true}).first().click();
+    await page.getByTestId("curve-panel-reports").click();
+    let report=page.getByTestId("curve-reports");
+    await expect(report.getByTestId("curve-report-comprehensive-measurements")).toBeVisible();
+    await report.getByLabel("Curve snapshot name").fill("Circle baseline");
+    await report.getByRole("button",{name:"Save complete snapshot",exact:true}).click();
+    await expect(report.getByTestId("curve-report-snapshot-status")).toContainText("Circle baseline");
+    const baseline=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!).reportSnapshots[0]);
+    expect(baseline.analysis.samples).toHaveLength(257);expect(baseline.analysis.length).toBeCloseTo(2*Math.PI,3);
+    expect(baseline.analysis.samples[30].normal).toBeTruthy();expect(baseline.viewerImage).toMatch(/^data:image\/png/);
+    await report.getByRole("button",{name:"Charts",exact:true}).click();
+    const slider=report.getByLabel("Report probe sample");await slider.focus();await slider.press("End");
+    await expect(report.getByTestId("curve-report-probe")).toContainText("6.28319");
+    await expect.poll(async()=>Number(await page.getByTestId("curve-arc-length-slider").inputValue())).toBeCloseTo(1,2);
+    await report.getByLabel("Curve report chart axis").selectOption("arc-length");
+    await expect.poll(()=>report.getByTestId("curve-report-evidence-chart").getByRole("img",{name:/curvature evidence/}).evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
+    await page.screenshot({path:testInfo.outputPath("curves-extensive-charts.png")});
+
+    await report.getByRole("button",{name:"Analysis",exact:true}).click();
+    await report.getByLabel("Curve report samples",{exact:true}).fill("513");
+    await report.getByRole("button",{name:"Generate comprehensive report",exact:true}).click();
+    await expect(report.getByRole("button",{name:"Generate comprehensive report",exact:true})).toBeEnabled();
+    await report.getByRole("button",{name:"Reliability",exact:true}).click();
+    await report.getByRole("button",{name:"Run convergence and tolerance study",exact:true}).click();
+    await expect(report.getByTestId("curve-report-reliability")).toContainText("not proven error bounds");
+    await report.getByRole("button",{name:"Compare",exact:true}).click();
+    await report.getByLabel("Curve comparison before").selectOption(baseline.id);
+    await expect(report.getByTestId("curve-report-comparison")).toContainText("257 → 513");
+    await expect(report.getByRole("img",{name:"curvature aligned comparison",exact:true})).toBeVisible();
+    await page.screenshot({path:testInfo.outputPath("curves-extensive-comparison.png")});
+
+    await report.getByRole("button",{name:"Publication",exact:true}).click();
+    await report.getByLabel("Curve report title",{exact:true}).fill("Circle convergence study");
+    await report.getByLabel("Curve report author",{exact:true}).fill("Math3D validation");
+    await report.getByLabel("Curve report notes",{exact:true}).fill("Recorded source and numerical evidence.");
+    const combinedPath=testInfo.outputPath("curves-complete.json");
+    await ctx.app.evaluate(({session},target)=>session.defaultSession.once("will-download",(_event,item)=>item.setSavePath(target)),combinedPath);
+    await report.getByRole("button",{name:"Export combined JSON",exact:true}).click();
+    await expect.poll(async()=>readFile(combinedPath,"utf8").catch(()=>"")).toContain('"checksum"');
+    const combined=JSON.parse(await readFile(combinedPath,"utf8"));
+    expect(combined.analysis.samples).toHaveLength(513);expect(combined.reliability.convergence).toHaveLength(3);
+    expect(combined.comparison.compatible).toBe(true);expect(combined.publication.title).toBe("Circle convergence study");
+    const pdfPath=testInfo.outputPath("curves-complete.pdf");
+    await ctx.app.evaluate(({dialog},target)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:target});},pdfPath);
+    await report.getByRole("button",{name:"Export PDF",exact:true}).click();
+    await expect.poll(async()=>readFile(pdfPath,"utf8").catch(()=>""),{timeout:30000}).toContain("%PDF-");
+    await expect(report.getByRole("status")).toContainText("PDF saved");
+    await report.getByRole("button",{name:"Preview PDF pages",exact:true}).click();
+    await expect(report.getByTitle("Curve PDF page preview")).toBeVisible({timeout:30000});
+    await report.getByLabel("Curve snapshot name").fill("Circle fine grid");
+    await report.getByRole("button",{name:"Save complete snapshot",exact:true}).click();
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!).reportSnapshots);
+    expect(saved).toHaveLength(2);expect(saved[1].reliability.convergence).toHaveLength(3);
+
+    const profile=ctx.profileDir;await ctx.app.close();ctx=await launchSurfaceApp({},profile);page=ctx.page;
+    await page.getByRole("button",{name:"Curves",exact:true}).first().click();
+    await page.getByTestId("curve-panel-reports").click();report=page.getByTestId("curve-reports");
+    await report.getByLabel("Curve report source").selectOption(saved[1].id);
+    await expect(report.getByTestId("curve-report-snapshot-status")).toContainText("All retained values are readable without recomputation");
+    await report.getByRole("button",{name:"Analysis",exact:true}).click();
+    await expect(report.getByTestId("curve-report-comprehensive-measurements")).toContainText("6.283");
+    await report.getByRole("button",{name:"Reliability",exact:true}).click();
+    await expect(report.getByTestId("curve-report-reliability")).toContainText("Successive sample grids");
+    await report.getByRole("button",{name:"Snapshots",exact:true}).click();
+    await expect(report.getByTestId("curve-report-saved-snapshot")).toHaveCount(2);
+    await report.getByLabel("Import Curve snapshot").setInputFiles({name:"corrupt-report.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({...saved[0],name:"Corrupted"}))});
+    await expect(report.getByRole("status")).toContainText("checksum mismatch");
+    await expect(report.getByTestId("curve-report-saved-snapshot")).toHaveCount(2);
+    await report.getByLabel("Import Curve snapshot").setInputFiles({name:"existing-report.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(saved[0]))});
+    await expect(report.getByRole("status")).toContainText("already saved");
+    await expect(report.getByTestId("curve-report-saved-snapshot")).toHaveCount(2);
+    await resizeSurfaceAppWindow(ctx,390,844);
+    await expect(report.getByRole("button",{name:"Close Curves Reports",exact:true})).toBeVisible();
+    await page.screenshot({path:testInfo.outputPath("curves-extensive-phone.png")});
+    await report.getByRole("button",{name:"Close Curves Reports",exact:true}).click();
+  }finally{await closeSurfaceApp(ctx);}
 });

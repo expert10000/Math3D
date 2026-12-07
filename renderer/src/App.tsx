@@ -95147,7 +95147,19 @@ case "mobius":
                       {curveReportOpen && <CurveReportsPanel
                         definition={activeCanonicalCurveDefinition} store={curveAnalysisResultStore}
                         lifecycle={curveResultLifecycle} workspace={curveAnalysisWorkspaceDocument}
-                        onWorkspaceChange={setCurveAnalysisWorkspaceDocument}
+                        onWorkspaceChange={next => {
+                          localStorage.setItem(CURVE_ANALYSIS_WORKSPACE_KEY, serializeCurveAnalysisWorkspace(next));
+                          setCurveAnalysisWorkspaceDocument(next);
+                        }}
+                        curve={curveRenderState.curve} polyline={curveRenderState.samplePoints}
+                        activeParameter={curveProbeU} onProbe={u => setLinkedCurveProbe(u, "plot")}
+                        onCaptureViewport={() => {
+                          let captured: string | null = null;
+                          document.querySelector('[data-testid="curve-viewer-canvas"]')?.dispatchEvent(new CustomEvent("math3d:capture-curve-report", {
+                            detail: { onCapture: (image: string | null) => { captured = image; } },
+                          }));
+                          return captured;
+                        }}
                         onOpenAnalysis={() => { setCurveReportOpen(false); setCurveWorkspaceTab("analysis"); }}
                         onClose={() => setCurveReportOpen(false)}
                         expanded={curveReportExpanded} onExpandedChange={setCurveReportExpanded}

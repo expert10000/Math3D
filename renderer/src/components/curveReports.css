@@ -26,7 +26,7 @@ body:has([data-curve-report-open="true"]) [data-testid="kernel-workspace-shell"]
 .curve-report-eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .12em; color: #087c87; }
 .curve-report-header-actions { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px; }
 .curve-report .curve-report-close { font-size: 23px; line-height: 1; padding: 5px 10px; }
-.curve-report-tabs { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid #c8dbe2; background: #fff; }
+.curve-report-tabs { display: flex; flex-wrap: wrap; flex-shrink: 0; gap: 4px; padding: 0 12px; border-bottom: 1px solid #c8dbe2; background: #fff; }
 .curve-report-tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 10px 12px; }
 .curve-report-tabs button[aria-pressed="true"] { color: #087c87; border-bottom-color: #087c87; font-weight: 750; }
 .curve-report-body { flex: 1; min-height: 0; overflow: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; }
@@ -72,6 +72,28 @@ body:has([data-curve-report-open="true"]) [data-testid="kernel-workspace-shell"]
 .curve-report .curve-report-primary:hover { color: #fff; background: #065e67; }
 .curve-report-footer small { display: block; font-size: 10px; }
 .curve-report-footer [role="status"] { font-size: 11px; margin-top: 5px; color: #17684f; }
+.curve-report-header,.curve-report-footer { flex-shrink: 0; }
+.curve-report-studio { display: grid; gap: 12px; min-width: 0; }
+.curve-report-studio h4 { margin: 4px 0; }
+.curve-report-studio label { display: grid; gap: 4px; font-size: 12px; }
+.curve-report-studio label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 5px; }
+.curve-report-studio input:not([type="checkbox"]):not([type="range"]), .curve-report-studio select, .curve-report-studio textarea { padding: 7px 8px; min-width: 0; width: 100%; color: #29485d; background: #fff; border: 1px solid #c1d3dc; border-radius: 6px; font: inherit; }
+.curve-report-studio-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.curve-report-studio-controls > label { flex: 1 1 150px; }
+.curve-report-studio-controls > input { flex: 1; min-width: 120px !important; }
+.curve-report-studio-controls > button { flex-shrink: 0; }
+.curve-report-studio-card,.curve-report-studio article { background: white; border: 1px solid #c9dde4; border-radius: 8px; padding: 12px; }
+.curve-report-table-scroll { overflow-x: auto; }
+.curve-report-table-scroll table { width: 100%; font-size: 11px; }
+.curve-report-table-scroll th small { display: block; }
+.curve-report-studio pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
+.curve-report-source-figure { display: block; width: 100%; height: auto; border: 1px solid #d5e4e9; border-radius: 8px; }
+.curve-report-evidence-chart { margin: 0; }
+.curve-report-evidence-chart figcaption { color: #526a7c; font-size: 11px; margin: 6px 0; }
+.curve-report-chart-layer { position: relative; }
+.curve-report-chart-layer img { display: block; width: 100%; height: auto; }
+.curve-report-chart-layer > svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+.curve-report-pdf-preview { width: 100%; min-height: 480px; border: 1px solid #c1d3dc; }
 @media (max-width: 860px) {
   body:has([data-curve-report-open="true"]) [data-testid="app-status-bar"] { display: none !important; }
   [data-testid="curve-viewer-shell"][data-curve-report-open="true"] { inset: 100px 8px 24px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(140px, 30%) minmax(0, 1fr); }

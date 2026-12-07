@@ -458,8 +458,15 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       camera.updateProjectionMatrix();
     });
     resizeObserver.observe(host);
+    const capture = (event: Event) => {
+      const request = event as CustomEvent<{ onCapture: (image: string | null) => void }>;
+      try { renderer.render(scene, camera); request.detail.onCapture(renderer.domElement.toDataURL("image/png")); }
+      catch { request.detail.onCapture(null); }
+    };
+    host.addEventListener("math3d:capture-curve-report", capture);
 
     return () => {
+      host.removeEventListener("math3d:capture-curve-report", capture);
       window.cancelAnimationFrame(animationFrame);
       resizeObserver.disconnect();
       disposeTouchGestures();

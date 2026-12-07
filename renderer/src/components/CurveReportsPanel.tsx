@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AnyCurve } from "@math3d/core";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import type { CurveAnalysisResultStore } from "../curveAnalysis/infrastructure";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
@@ -8,6 +9,8 @@ import { curveResultPublication, curveResultToCsv, curveResultToJson, curveResul
 import { ResultPublicationActions } from "../results/ResultPublicationActions";
 import { curveReportEntries, curveReportHtml, curveReportNumber as formatValue } from "../curveAnalysis/curveReport";
 import "./curveReports.css";
+import { CurveReportStudio } from "./CurveReportStudio";
+import type { ReportVector } from "../curveAnalysis/curveReportAnalysis";
 
 type Props = {
   definition: CanonicalCurveDefinition;
@@ -20,17 +23,26 @@ type Props = {
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
   onFrame?: () => void;
+  curve?: AnyCurve | null;
+  polyline?: readonly ReportVector[];
+  activeParameter?: number;
+  onProbe?: (u: number) => void;
+  onCaptureViewport?: () => string | null;
 };
 
 const panelStyle = { border: "1px solid var(--workspace-control-border, #dbe2ea)",
   borderRadius: 8, padding: "8px 10px", background: "var(--workspace-section-bg, #fff)",
   display: "grid", gap: 7, minWidth: 0 } as const;
 export function CurveReportsPanel({ definition, store, lifecycle, workspace,
-  onWorkspaceChange, onOpenAnalysis, onClose, expanded, onExpandedChange, onFrame }: Props) {
+  onWorkspaceChange, onOpenAnalysis, onClose, expanded, onExpandedChange, onFrame, curve, polyline, activeParameter, onProbe, onCaptureViewport }: Props) {
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  const [tab, setTab] = useState<"overview" | "results" | "source">("overview");
+  const [tab, setTab] = useState("overview");
+  const [reportedDefinition, setReportedDefinition] = useState<CanonicalCurveDefinition | null>(null);
+  const sourceDefinition = reportedDefinition ?? definition;
+  const fullHtmlRef = useRef<string | null>(null);
+  const onHtmlChange = useCallback((html: string | null) => { fullHtmlRef.current = html; }, []);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState<"all" | "saved">("all");
@@ -96,7 +108,7 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
   }, []);
 
   const exportDocument = () => {
-    const url = URL.createObjectURL(new Blob([curveReportHtml(definition, entries)], { type: "text/html;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob([fullHtmlRef.current ?? curveReportHtml(definition, entries)], { type: "text/html;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = `curve-${definition.identity.curveId}-r${definition.identity.curveRevision}`
@@ -117,10 +129,13 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
       </div>
     </header>
     <nav className="curve-report-tabs" aria-label="Report sections">
-      {([["overview", "Overview"], ["results", "Results"], ["source", "Source & quality"]] as const).map(([id, label]) =>
+      {([["overview", "Overview"], ["analysis", "Analysis"], ["charts", "Charts"], ["results", "Results"], ["snapshots", "Snapshots"], ["compare", "Compare"], ["reliability", "Reliability"], ["publication", "Publication"], ["source", "Source & quality"]] as const).map(([id, label]) =>
         <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
     </nav>
     <div className="curve-report-body">
+    <CurveReportStudio tab={tab} definition={definition} curve={curve} polyline={polyline} entries={allEntries}
+      workspace={workspace} onWorkspaceChange={onWorkspaceChange} activeParameter={activeParameter} onProbe={onProbe}
+      onCaptureViewport={onCaptureViewport} onHtmlChange={onHtmlChange} onDefinitionChange={setReportedDefinition} />
     {tab === "overview" && <>
       <div className="curve-report-metrics" data-testid="curve-report-overview">
         <div><strong>{allEntries.length}</strong><span>Result records</span></div>
@@ -131,7 +146,7 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
       <div className="curve-report-basis"><strong>Report basis</strong><p>Results for the active Curve, with source revisions, computation methods, and recorded uncertainty. Select a result to inspect its evidence.</p>
         <small>The linked viewer shows the current source. Historical and unavailable records withhold quantitative summaries.</small></div>
     </>}
-    {tab !== "source" && <>
+    {(tab === "overview" || tab === "results") && <>
     <div className="curve-report-filters">
       <input type="search" aria-label="Search Curve reports" placeholder="Search results or methods…" value={query} onChange={event => setQuery(event.target.value)} />
       <label>Show reports <select aria-label="Curve report filter" value={filter}
@@ -201,30 +216,30 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
     </>}
     {tab === "source" && <div className="curve-report-source" data-testid="curve-report-source">
       <span className="curve-report-eyebrow">SOURCE / BASIS / LIMITS</span><h3>Source & quality</h3>
-      <dl><dt>Source</dt><dd>{definition.identity.curveId} · revision {definition.identity.curveRevision}</dd>
-        <dt>Fingerprint</dt><dd><code>{definition.fingerprint}</code></dd>
-        <dt>Representation</dt><dd>{definition.dimension}D {definition.representation} · {definition.coordinateSystem}</dd>
-        <dt>Definition</dt><dd>{Object.entries(definition.source.expressions ?? {}).map(([axis, expression]) => <div key={axis}><code>{axis} = {expression}</code></div>)}
-          {!definition.source.expressions && definition.source.familyId}</dd>
-        <dt>Domain</dt><dd>{definition.domain.parameter} ∈ [{definition.domain.min}, {definition.domain.max}] · {definition.domain.closed ? "closed" : "open"} · {definition.domain.periodic ? "periodic" : "nonperiodic"}</dd>
-        <dt>Units</dt><dd>Position: {definition.units.position} · parameter: {definition.units.parameter} · angle: {definition.units.angle}</dd>
-        <dt>Sampling</dt><dd>{definition.sampling.strategy} · tolerance {definition.sampling.tolerance ?? "unspecified"}</dd>
-        <dt>Derivative availability</dt><dd>First: {definition.derivatives.first} · second: {definition.derivatives.second} · third: {definition.derivatives.third}</dd>
-        <dt>Arc length method</dt><dd>{definition.derivatives.arcLength}</dd>
-        <dt>Orientation</dt><dd>{definition.orientation.description}</dd>
+      <dl><dt>Source</dt><dd>{sourceDefinition.identity.curveId} · revision {sourceDefinition.identity.curveRevision}</dd>
+        <dt>Fingerprint</dt><dd><code>{sourceDefinition.fingerprint}</code></dd>
+        <dt>Representation</dt><dd>{sourceDefinition.dimension}D {sourceDefinition.representation} · {sourceDefinition.coordinateSystem}</dd>
+        <dt>Definition</dt><dd>{Object.entries(sourceDefinition.source.expressions ?? {}).map(([axis, expression]) => <div key={axis}><code>{axis} = {expression}</code></div>)}
+          {!sourceDefinition.source.expressions && sourceDefinition.source.familyId}</dd>
+        <dt>Domain</dt><dd>{sourceDefinition.domain.parameter} ∈ [{sourceDefinition.domain.min}, {sourceDefinition.domain.max}] · {sourceDefinition.domain.closed ? "closed" : "open"} · {sourceDefinition.domain.periodic ? "periodic" : "nonperiodic"}</dd>
+        <dt>Units</dt><dd>Position: {sourceDefinition.units.position} · parameter: {sourceDefinition.units.parameter} · angle: {sourceDefinition.units.angle}</dd>
+        <dt>Sampling</dt><dd>{sourceDefinition.sampling.strategy} · tolerance {sourceDefinition.sampling.tolerance ?? "unspecified"}</dd>
+        <dt>Derivative availability</dt><dd>First: {sourceDefinition.derivatives.first} · second: {sourceDefinition.derivatives.second} · third: {sourceDefinition.derivatives.third}</dd>
+        <dt>Arc length method</dt><dd>{sourceDefinition.derivatives.arcLength}</dd>
+        <dt>Orientation</dt><dd>{sourceDefinition.orientation.description}</dd>
       </dl>
-      <h3>Dependencies · {definition.dependencies.length}</h3>
-      {definition.dependencies.map((dependency, index) => <p key={index}>{dependency.module}: {dependency.objectId} · revision {dependency.revision} · {dependency.relation}</p>)}
-      {!definition.dependencies.length && <p>No external source dependencies recorded.</p>}
+      <h3>Dependencies · {sourceDefinition.dependencies.length}</h3>
+      {sourceDefinition.dependencies.map((dependency, index) => <p key={index}>{dependency.module}: {dependency.objectId} · revision {dependency.revision} · {dependency.relation}</p>)}
+      {!sourceDefinition.dependencies.length && <p>No external source dependencies recorded.</p>}
       <h3>Quality and verification</h3><p>Sampling tolerance is not a proven result error bound. No independent mathematical check is recorded in this report.</p>
-      {definition.warnings.length ? <ul>{definition.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul> : <p>No source warnings recorded.</p>}
-      <p>{currentCount} current result records · {allEntries.length - currentCount} historical or unavailable records.</p>
+      {sourceDefinition.warnings.length ? <ul>{sourceDefinition.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul> : <p>No source warnings recorded.</p>}
+      <p>Live active source: {currentCount} current result records · {allEntries.length - currentCount} historical or unavailable records.</p>
     </div>}
     </div>
     <footer className="curve-report-footer">
       <div><button type="button" className="curve-report-primary" onClick={exportDocument}>Export report HTML</button>
         <button type="button" onClick={onOpenAnalysis}>Open Analysis</button></div>
-      <small>HTML includes the filtered result list and opens in a browser for printing or saving as PDF. Saved references retain identity; recompute to restore values.</small>
+      <small>Complete snapshots retain measurements, samples, frames, source settings and figures. Use Publication for PDF and combined data exports.</small>
       {notice && <p role="status">{notice}</p>}
     </footer>
   </section>;

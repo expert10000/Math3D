@@ -1,17 +1,42 @@
 # Curves Reports
 
-Open **Curves → Reports ↗** in the module toolbar, or use **Reports ↗** beside the viewport's Display controls. This opens a dedicated report workspace with the interactive source curve on the left and the report on the right. At narrow widths the viewer stacks above the report.
+Open **Curves → Reports ↗** in the module toolbar or beside the viewport's Display controls. The dedicated workspace links the interactive source curve to an extensive scientific report. At narrow widths the viewer stacks above the report. Escape or the close button returns focus to the opening control.
 
-- **Overview** shows result counts, current evidence, saved references, and warnings.
-- **Results** provides search, All results / Saved results filtering, and individual result details. Qualified results include quantitative summaries, recorded sample charts, and uncertainty. Computation details retain source revision, result key, engine, method, and version.
-- **Source & quality** records the source definition, domain, units, sampling, derivative availability, dependencies, and verification limits.
+## Complete snapshots
 
-Use **Open Analysis** to apply a preset and create result records. **Save result reference** keeps the result's identity in the existing Curve workspace. References survive a reload; result values must be recomputed when they are unavailable in the new session.
+**Snapshots → Save complete snapshot** retains the original canonical source, revision, units, domain, sampling and derivative settings, measured summaries, sample positions, differential series, moving frames, diagnostics, viewport capture, publication options, and any recorded reliability study or comparison. Values remain readable after closing and reopening Math3D. A snapshot is an immutable report of its original source; it is not restored into the live computation store.
 
-**Export report HTML** downloads a standalone printable document containing the current filtered result list, source basis, qualified measurements, and sample charts. Open it in a browser to print or save as PDF. Each result also offers the existing qualified JSON, CSV, and common evidence receipt exports.
+Snapshots are stored in the Curve workspace, with up to 12 complete reports and a 2 MiB limit per report. Export snapshot JSON for portable storage or transfer, then import it in another workspace. Imported snapshots are shape-checked and checksum-checked before storage. Storage failures are reported without claiming that the snapshot was saved. Existing lightweight result references are preserved and remain distinct from complete snapshots.
 
-Historical and unavailable records retain provenance and status but withhold quantitative summaries and charts. A sampling tolerance is not a proven mathematical error bound.
+## Comprehensive analysis
 
-**Fit curve**, **Expand / Restore**, the close button, and Escape control the report workspace. Closing restores focus to its opening control.
+**Analysis** reports speed-integral length, adjacent-chord length, endpoint closure gap, endpoint tangent angle, closure and periodicity declarations, speed, curvature, signed planar curvature, torsion, sampled extrema, turning angle, turning number, Frenet/Bishop frame coverage and fallbacks, invalid/zero-speed candidates, inflection candidates, and continuity information.
 
-Validation: `npm --prefix renderer test -- src/components/CurveReportsPanel.test.tsx src/curveAnalysis/resultQualification.test.ts src/curveAnalysis/resultLifecycle.test.ts` and `npx playwright test tests/e2e/curve-reports.spec.ts --reporter=list`.
+Computation uses Curve Core with a uniform parameter grid augmented by geometric refinement and interior knot locations. Report controls select the sample budget, geometric tolerance, regularity and curvature thresholds, and automatic/provided derivatives or numerical finite differences. Length uses composite trapezoidal integration of speed over valid adjacent intervals. Missing positions break the chord sum and invalidate a global arc-length axis. A partial-domain length is labelled with its coverage.
+
+Polylines retain adjacent-vertex length and geometry; differential quantities are unavailable rather than fabricated. Spline knot multiplicity provides conditional continuity bounds; nonpositive rational weights receive a denominator warning. Finite samples cannot prove global continuity or locate every singularity or extremum.
+
+## Interactive evidence
+
+**Charts** switches between scalar fields and parameter or sampled arc-length axes. Clicking a chart or using the sample slider selects a recorded probe and, when its source fingerprint matches the active curve, moves the linked viewport probe. Invalid values break chart paths. Blue/red markers show sampled minimum/maximum candidates. The probe exposes retained tangent, normal, binormal and Bishop frame vectors. Archived snapshots from a different source show their own geometry illustration and do not move the live source's probe.
+
+## Comparisons and reliability
+
+**Compare** aligns saved snapshots or a snapshot and live report on their overlapping parameter domain. It reports overlays, means on the common domain, signed differences, RMS differences and maximum absolute differences. Linear interpolation uses adjacent valid samples and never crosses missing values. Comparison requires matching Curve lineage, dimension, coordinate system and units; there is no implicit unit conversion. Full-length differences require matching domains and full coverage.
+
+**Reliability** actually recomputes three successive sample grids and three geometric tolerances, retaining sample counts, length estimates, successive differences, curvature means, valid coverage and sampler diagnostics. Studies are bounded and apply to the active evaluable source. Resampling a recorded polyline is not presented as independent verification. Differences and tolerance sensitivity are empirical estimates, not proven mathematical error bounds.
+
+## Publication
+
+**Publication** sets a title, author, notes and A4 orientation. Direct desktop **Export PDF** and **Preview PDF pages** use the same standalone layout, with numbered pages, repeated table headers, a captured curve view, vector source illustration and charts, moving-frame samples, measurement tables, methodology, diagnostics, provenance, comparisons and recorded reliability studies. Combined JSON retains all recorded samples and frame vectors; combined CSV provides the scalar series and comparison differences. HTML is portable and can be printed in a browser when desktop PDF export is unavailable.
+
+The host PDF renderer accepts bounded HTML, disables JavaScript, and blocks non-data resources. Snapshot checksums detect accidental corruption and do not independently verify mathematical claims.
+
+## Verification
+
+- `npm --prefix renderer test -- src/curveAnalysis/curveReportAnalysis.test.ts src/components/CurveReportsPanel.test.tsx src/curveAnalysis/persistence.test.ts src/curveAnalysis/resultQualification.test.ts src/curveAnalysis/resultLifecycle.test.ts`
+- `npx tsc -p renderer/tsconfig.app.json --noEmit`
+- `npm run build:core`
+- `npx playwright test tests/e2e/curve-reports.spec.ts --reporter=list`
+
+Numerical fixtures include circles, helices, a straight line, a cusp and invalid evaluations. App coverage exercises chart probes, complete snapshot restart recovery, comparison, reliability, import validation, JSON/CSV/HTML/PDF exports and narrow layouts.

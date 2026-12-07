@@ -719,6 +719,9 @@ contextBridge.exposeInMainWorld("graphReportPdf", Object.freeze({
 contextBridge.exposeInMainWorld("meshReportPdf", Object.freeze({
   render: (html: string, save = false): Promise<{ bytes: Uint8Array; saved: boolean; cancelled: boolean }> => ipcRenderer.invoke("meshReport:pdf", html, save),
 }));
+contextBridge.exposeInMainWorld("curveReportPdf", Object.freeze({
+  render: (html: string, save = false): Promise<{ bytes: Uint8Array; saved: boolean; cancelled: boolean }> => ipcRenderer.invoke("curveReport:pdf", html, save),
+}));
 
 contextBridge.exposeInMainWorld("meshFiles", {
   open: (): Promise<MeshFileOpenResponse> =>
