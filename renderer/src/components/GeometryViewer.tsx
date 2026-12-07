@@ -1,4 +1,6 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { GeometryDiagramDetail } from "./GeometryDiagramDetail";
+import { geometryDiagramDetail } from "../geometry/geometryDiagramDetail";
 import {
   SurfaceViewer,
   type CameraFitCommand,
@@ -374,7 +376,22 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   })), [diagramMode, overlayLabelSets, scene.points]);
   const styledLines = useMemo(() => diagramMode ? overlayPolylineGroups.map(group => ({ ...group, widthPixels: 1.5 })) : overlayPolylineGroups, [diagramMode, overlayPolylineGroups]);
   const styledPoints = useMemo(() => diagramMode ? overlayPointSets.map(set => ({ ...set, sizePixels: 5 })) : overlayPointSets, [diagramMode, overlayPointSets]);
-  return (
+  const detail = useMemo(() => diagramMode ? geometryDiagramDetail(scene) : null, [diagramMode, scene]);
+  const [detailOpen, setDetailOpen] = useState(true);
+  const overviewRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!detail) return;
+    const node = overviewRef.current;
+    const host = node?.closest<HTMLElement>('[data-testid="main-viewer"]');
+    if (!node || !host) return;
+    const update = () => {
+      host.style.setProperty("--geometry-overview-height", `${node.clientHeight}px`);
+      host.style.setProperty("--geometry-overview-width", `${node.clientWidth}px`);
+    };
+    update(); const observer = new ResizeObserver(update); observer.observe(node);
+    return () => { observer.disconnect(); host.style.removeProperty("--geometry-overview-height"); host.style.removeProperty("--geometry-overview-width"); };
+  }, [!!detail]);
+  const overview = (
     <SurfaceViewer
       surfaceId="surface_mesh"
       surfaceMeshOverride={surfaceMeshOverrideForViewer}
@@ -474,4 +491,15 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       surfaceMeshFallbackMode="none"
     />
   );
+  if (!detail) return overview;
+  return <div className="geometry-diagram-layout-host" data-testid="geometry-diagram-layout">
+    <div className="geometry-diagram-layout" data-detail-open={detailOpen}>
+      <div className="geometry-diagram-overview" ref={overviewRef} data-testid="geometry-diagram-overview">
+        {overview}
+        <span className="geometry-diagram-overview-badge">Whole construction</span>
+        {!detailOpen && <button type="button" className="geometry-diagram-show-detail" onClick={() => setDetailOpen(true)}>Show detail view</button>}
+      </div>
+      {detailOpen && <GeometryDiagramDetail detail={detail} lines={styledLines} points={styledPoints} labels={diagramLabels} onClose={() => setDetailOpen(false)} />}
+    </div>
+  </div>;
 };

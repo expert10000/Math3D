@@ -1,11 +1,11 @@
 .geometry-scene-overlays {
   position:absolute; top:14px; left:14px; z-index:40;
-  width:min(320px,40%); min-width:min(220px,calc(100% - 28px)); max-width:calc(100% - 28px);
-  max-height:calc(100% - 28px); overflow:hidden; pointer-events:none;
+  width:min(320px,40%); min-width:min(220px,calc(100% - 28px)); max-width:calc(var(--geometry-overview-width,100%) - 28px);
+  max-height:calc(var(--geometry-overview-height,100%) - 28px); overflow:hidden; pointer-events:none;
   display:flex; flex-direction:column; gap:10px; color:#263750; font:12px/1.55 "Segoe UI",sans-serif;
   scrollbar-width:thin; scrollbar-color:#c3cfde transparent;
 }
-.geometry-scene-overlays[data-script-open="true"] { left:auto; right:14px; }
+.geometry-scene-overlays[data-script-open="true"] { left:auto; right:max(14px,calc(100% - var(--geometry-overview-width,100%) + 14px)); }
 .geometry-scene-overlays > section {
   flex:0 1 auto; min-height:0; pointer-events:auto; background:#fff; border:1px solid #d5dfeb; border-radius:14px;
   box-shadow:0 6px 24px #20375514,0 1px 3px #2037550d;

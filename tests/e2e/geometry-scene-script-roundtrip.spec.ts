@@ -47,6 +47,21 @@ const constructionFrame = async (page: Page) => {
   });
 };
 
+const blueCircleWidth = async (page: Page, testId: string) => page.getByTestId(testId).locator("canvas").first().evaluate((element: HTMLCanvasElement) => {
+  window.dispatchEvent(new Event("resize"));
+  const gl = element.getContext("webgl2") ?? element.getContext("webgl");
+  if (!gl) throw new Error("Missing WebGL context");
+  const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+  const pixels = new Uint8Array(width * height * 4);
+  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  let min = width, max = -1;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+    if (pixels[i + 3] && r < 100 && b > 190 && b > g + 60) { const x = (i / 4) % width; min = Math.min(min, x); max = Math.max(max, x); }
+  }
+  return Math.max(0, max - min) / (width / element.clientWidth);
+});
+
 const launchApp = async (profileDir: string): Promise<{ app: ElectronApplication; page: Page }> => {
   const env: Record<string, string | undefined> = {
     ...process.env,
@@ -292,7 +307,10 @@ test("Olympiad path retains constructions, assumptions and exported proof notes"
     await editor.press("Control+Enter");
     await expect(workspace.getByRole("alert")).toContainText("Scene unchanged");
     await expect(pathPanel.getByTestId("geometry-olympiad-status")).toContainText("7/7");
-    await editor.fill(validProblemSource); await editor.press("Control+Enter");
+    await editor.fill(validProblemSource);
+    await expect(editor).toHaveValue(validProblemSource);
+    await editor.press("Control+Enter");
+    await expect(workspace.getByTestId("geometry-script-execution-status")).toHaveText("Run applied");
     await expect(viewerError).toHaveCount(0);
     const overlay = page.getByTestId("geometry-scene-overlay");
     await overlay.getByRole("button", { name: "Problem & legend", exact: true }).click();
@@ -439,6 +457,46 @@ test("Olympiad keeps the retained diagram visible beside compact draft errors at
     await expect(page.getByTestId("geometry-olympiad-status")).toContainText("7/7");
     await expect.poll(() => countConstructionPixels(page)).toBeGreaterThan(300);
     await page.screenshot({ path: path.join(repoRoot, "output", "geometry-larger-primary-labels.png"), fullPage: true });
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
+test("Olympiad shows a live zoomed ABC and X detail independently of the complete overview", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-olympiad-detail-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app;
+    const { page } = launched;
+    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
+    await page.getByTestId("geometry-open-olympiad").click();
+    await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
+    const detail = page.getByTestId("geometry-diagram-detail"), overview = page.getByTestId("geometry-diagram-overview");
+    await expect(detail.getByRole("heading", { name: "Triangle ABC & X", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+    await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(140);
+    await expect.poll(async () => (await blueCircleWidth(page, "geometry-diagram-detail")) / (await blueCircleWidth(page, "geometry-diagram-overview"))).toBeGreaterThan(2.5);
+    const before = await constructionFrame(page), initialDetailWidth = await blueCircleWidth(page, "geometry-diagram-detail");
+    await detail.locator("canvas").hover(); await page.mouse.wheel(0, -240);
+    await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(initialDetailWidth * 1.1);
+    expect(await constructionFrame(page)).toEqual(before);
+    await detail.getByRole("button", { name: "Reset detail view", exact: true }).click();
+    await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(140);
+    const overviewBox = (await overview.boundingBox())!, detailBox = (await detail.boundingBox())!;
+    expect(overviewBox.x + overviewBox.width).toBeLessThanOrEqual(detailBox.x + 2);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-arc-overview-detail.png"), fullPage: true });
+    await detail.getByRole("button", { name: "Hide detail view", exact: true }).click(); await expect(detail).toHaveCount(0);
+    await page.getByRole("button", { name: "Show detail view", exact: true }).click(); await expect(detail).toBeVisible();
+    await page.getByRole("region", { name: "Olympiad workflow", exact: true }).getByRole("button", { name: "Construction / script", exact: true }).click();
+    const editor = page.getByRole("textbox", { name: "Editable scene script draft", exact: true });
+    await editor.fill((await editor.inputValue()).replace("point A -0.2 1.35 0", "point A -0.2 1.5 0")); await editor.press("Control+Enter");
+    await expect(page.getByTestId("geometry-olympiad-status")).toContainText("1/1");
+    await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(140);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 1100));
+    await expect.poll(async () => { const a = await overview.boundingBox(), b = await detail.boundingBox(); return !!a && !!b && a.y + a.height <= b.y + 2; }).toBe(true);
+    await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(140);
+    await expect.poll(async () => Math.min(...Object.values(await constructionFrame(page)))).toBeGreaterThan(15);
+    await page.getByRole("button", { name: "Problem & legend", exact: true }).click();
+    await expect.poll(async () => { const a = await page.getByTestId("geometry-scene-overlay").boundingBox(), b = await detail.boundingBox(); return !!a && !!b && a.y + a.height <= b.y; }).toBe(true);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-arc-stacked-detail.png"), fullPage: true });
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
 });
 

@@ -1610,6 +1610,7 @@ type Props = {
   cameraOverride?: CameraSyncState | null;
   cameraOverrideToken?: number;
   cameraFitCommand?: CameraFitCommand | null;
+  planarNavigation?: boolean;
   renderQuality?: RenderQuality;
   meshInteractionQualityMode?: MeshInteractionQualityMode;
   meshInteractionRestoreDelayMs?: number;
@@ -1914,6 +1915,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     cameraOverride = null,
     cameraOverrideToken = 0,
     cameraFitCommand = null,
+    planarNavigation = false,
     renderQuality = "balanced",
     meshInteractionQualityMode = "adaptive",
     meshInteractionRestoreDelayMs = 150,
@@ -2864,6 +2866,10 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     if (viewMode === "free") return;
     applyCameraView(viewMode as GizmoView);
   }, [viewMode, lockToAxisPlane, lockToSlicePlane]);
+
+  useEffect(() => {
+    if (planarNavigation && controlsRef.current) controlsRef.current.enableRotate = false;
+  }, [planarNavigation, sceneEpoch, viewMode, lockToAxisPlane, lockToSlicePlane]);
 
   useEffect(() => {
     const controls = controlsRef.current;
@@ -10743,15 +10749,15 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(cz)) return;
     if (!Number.isFinite(targetRadius) || targetRadius <= 1e-6) return;
 
-    if (cameraFitCommand.bounds && cameraFitCommand.avoidOverlays && mountRef.current) {
+    if (cameraFitCommand.bounds && mountRef.current) {
       const host = mountRef.current;
       const fit = () => {
         const viewport = host.getBoundingClientRect();
         if (!viewport.width || !viewport.height) return;
         const insets = { left: 0, right: 0, top: 0, bottom: 0 };
-        const card = host.closest('[data-testid="geometry-viewer-panel"]')?.querySelector('.geometry-scene-overlays');
+        const card = cameraFitCommand.avoidOverlays ? host.closest('[data-testid="geometry-viewer-panel"]')?.querySelector('.geometry-scene-overlays') : null;
         const overlay = card?.getBoundingClientRect();
-        if (overlay && overlay.height > 80) {
+        if (overlay && overlay.height > 80 && overlay.right > viewport.left && overlay.left < viewport.right && overlay.bottom > viewport.top && overlay.top < viewport.bottom) {
           if (overlay.left + overlay.width / 2 < viewport.left + viewport.width / 2) insets.left = Math.min(viewport.width * 0.48, overlay.right - viewport.left + 18);
           else insets.right = Math.min(viewport.width * 0.48, viewport.right - overlay.left + 18);
         }
@@ -10763,7 +10769,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       };
       fit();
       const observer = new ResizeObserver(fit); observer.observe(host);
-      const overlay = host.closest('[data-testid="geometry-viewer-panel"]')?.querySelector('.geometry-scene-overlays');
+      const overlay = cameraFitCommand.avoidOverlays ? host.closest('[data-testid="geometry-viewer-panel"]')?.querySelector('.geometry-scene-overlays') : null;
       if (overlay) observer.observe(overlay);
       setViewMode("free"); setLockToAxisPlane(false); setViewGizmoMenuOpen(false);
       return () => observer.disconnect();

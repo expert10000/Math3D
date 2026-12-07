@@ -147,7 +147,9 @@ function GeometryScriptWorkspaceBody(props: Props) {
       if (isSnapshot) setSnapshot({ source, base: appliedScene });
     } else {
       const line = next.error?.match(/\bline\s+(\d+)/i)?.[1];
-      if (line) requestAnimationFrame(() => focusLine(Number(line)));
+      // The failed source is already in the editor. A deferred selection change
+      // can interrupt the next edit/paste and insert it into the old error line.
+      if (line) focusLine(Number(line));
     }
   };
 
