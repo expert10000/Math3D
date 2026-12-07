@@ -76769,7 +76769,7 @@ case "mobius":
     if (mode === "curves") return "Curve core presets";
     if (mode === "graphs") return graph2DSceneStatusLabel(graph2dDocument);
     if (mode === "topology") return "Topology quotient module";
-    if (mode === "geometry") return `Geometry viewer (${geometryMode})`;
+    if (mode === "geometry") return `Viewport (${geometryMode})`;
     if (mode === "mobius") {
       return functionExplorerScene === "mobius"
         ? "Mobius viewer"
@@ -96458,10 +96458,7 @@ case "mobius":
                     : undefined
                 }
               >
-                <h2 style={styles.h2}>Geometry Viewer</h2>
-                <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 10 }}>
-                  Procedural objects and classic construction scenes.
-                </div>
+                <h2 style={styles.h2}>Scene</h2>
 
                 {geometryMode === "procedural" ? (
                   <>
@@ -97889,18 +97886,8 @@ case "mobius":
 
                     {geometryProceduralPanelTab === "scene" && (
                     <>
-                    <GeometrySemanticNavigatorPanel
-                      semantic={geometrySemanticSelection}
-                      filter={geometrySemanticFilter}
-                      selectionCount={geometryMultiSelectionSet.count || (geometrySemanticSelection ? 1 : 0)}
-                      status={geometrySemanticStatus}
-                      onToggleFilter={handleToggleGeometrySemanticFilter}
-                      onCommand={handleGeometrySemanticNavigation}
-                      onSelector={handleGeometrySemanticSelector}
-                      onOpenAtlas={() => openGeometryAtlas()}
-                    />
                     <UnifiedObjectTreePanel
-                      title="Scene contents"
+                      title="Objects"
                       nodes={unifiedObjectNodes}
                       selectedId={unifiedTreeSelectedId}
                       onSelect={handleSelectUnifiedNode}
@@ -97916,6 +97903,16 @@ case "mobius":
                       onIsolateSelected={handleIsolateUnifiedSelectedObject}
                       canShowAllSceneObjects={unifiedCanShowAllSceneObjects}
                       onShowAllSceneObjects={handleShowAllUnifiedObjects}
+                    />
+                    <GeometrySemanticNavigatorPanel
+                      semantic={geometrySemanticSelection}
+                      filter={geometrySemanticFilter}
+                      selectionCount={geometryMultiSelectionSet.count || (geometrySemanticSelection ? 1 : 0)}
+                      status={geometrySemanticStatus}
+                      onToggleFilter={handleToggleGeometrySemanticFilter}
+                      onCommand={handleGeometrySemanticNavigation}
+                      onSelector={handleGeometrySemanticSelector}
+                      onOpenAtlas={() => openGeometryAtlas()}
                     />
                     <GeometryStaleSummaryPanel
                       products={geometryStaleDerivedSummary}
@@ -108524,6 +108521,7 @@ case "mobius":
             {/* RIGHT */}
             <div
               data-testid="geometry-viewer-panel"
+              aria-label="Viewport"
               style={{
                 ...styles.stack,
                 minHeight: isGeometryStackedLayout ? geometryScriptDockActive ? geometryScriptStackedViewerHeight : responsiveLayout.viewerMinHeight : 0,
@@ -108956,7 +108954,7 @@ case "mobius":
                 )}
                 </ViewerControlGroup>
                 <ViewerControlGroup
-                  label={geometryViewerControlsDensity === "compact" ? "V" : "Viewport"}
+                  label="Viewport"
                   density={geometryViewerControlsDensity}
                   style={{ flex: geometryViewerControlsDensity === "compact" ? "1 1 330px" : "1 1 440px" }}
                 >
@@ -110827,6 +110825,17 @@ case "mobius":
                               fontSize: 11,
                             }}
                           >
+                            {geometrySelectedSceneObject && "params" in geometrySelectedSceneObject && (
+                              <div data-testid="geometry-inspector-object-definition" style={{ border: "1px solid #dbe4f0", borderRadius: 8, padding: "7px 9px", display: "grid", gap: 4 }}>
+                                <strong>Object definition</strong>
+                                <div><strong>Type:</strong> {geometrySelectedSceneObject.type}</div>
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "3px 8px" }}>
+                                  {Object.entries(geometrySelectedSceneObject.params).map(([key, value]) => (
+                                    <div key={key} style={{ overflowWrap: "anywhere" }}><strong>{key}:</strong> {typeof value === "object" ? JSON.stringify(value) : String(value)}</div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                             <ActiveSelectionCard
                               testId="geometry-active-selection-card"
                               workspace={geometryActiveSelectionSummary.workspace}
@@ -120333,7 +120342,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
 }) => {
   const [listMode, setListMode] = useState<"grouped" | "flat">("grouped");
   const [search, setSearch] = useState("");
-  const [collapsedRoles, setCollapsedRoles] = useState<Set<UnifiedSceneRole>>(() => new Set());
+  const [collapsedRoles, setCollapsedRoles] = useState<Set<UnifiedSceneRole>>(() => new Set(["overlay", "derivedResult", "referenceObject"]));
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const previousSelectedIdRef = useRef(selectedId);
@@ -120370,17 +120379,6 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
     }
     return grouped;
   }, [filteredNodes]);
-  useEffect(() => {
-    const node = selectedId ? byId.get(selectedId) : null;
-    if (!node) return;
-    const role = node.sceneRole ?? inferUnifiedSceneRole(node.category, node.type, node.sourceDefinition);
-    setCollapsedRoles((previous) => {
-      if (!previous.has(role)) return previous;
-      const next = new Set(previous);
-      next.delete(role);
-      return next;
-    });
-  }, [selectedId, byId]);
   useEffect(() => {
     if (previousSelectedIdRef.current !== selectedId) {
       previousSelectedIdRef.current = selectedId;
@@ -120475,7 +120473,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
     : false;
   const selectedIsSceneObject = selected?.category === "sceneObject";
   const selectedCanToggleVisibility =
-    !!selected && !!selected.canToggleVisibility && typeof selected.visible === "boolean" && !!onToggleVisibility;
+    !!selected && selected.derivedStatus !== "planned" && !!selected.canToggleVisibility && typeof selected.visible === "boolean" && !!onToggleVisibility;
   const selectedCanDelete =
     !!selected &&
     !!onDeleteNode &&
@@ -120511,9 +120509,8 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
     const canRename = node.category === "sceneObject" && !!onRenameNode;
     const roleIcon = role === "primaryObject" ? "P" : role === "overlay" ? "O" : role === "derivedResult" ? "D" : "R";
     const derivedFrom = node.parentId ? (byId.get(node.parentId)?.name ?? null) : null;
-    const derivedStatus =
-      node.derivedStatus ??
-      (node.category === "derived" ? ((node.visible ?? false) ? "ready" : "planned") : null);
+    const derivedStatus = node.derivedStatus ?? null;
+    const isPlanned = derivedStatus === "planned";
     const derivedStatusColor =
       derivedStatus === "stale"
         ? "#b42318"
@@ -120538,14 +120535,14 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
         data-scene-node-id={node.id}
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr auto auto",
+          gridTemplateColumns: "minmax(0, 1fr) auto auto",
           gap: 6,
           alignItems: "center",
           border: active ? "1px solid #93c5fd" : "1px solid #e2e8f0",
           background: active ? "#eaf2ff" : "#f8fafc",
           boxShadow: active ? "inset 3px 0 0 #2563eb" : undefined,
           borderRadius: 8,
-          padding: "6px 6px 6px 8px",
+          padding: "4px 6px 4px 8px",
         }}
       >
         <button
@@ -120563,7 +120560,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             boxSizing: "border-box",
             minWidth: 0,
           }}
-          title={node.sourceDefinition}
+          title={`${metadataLine}\n${node.sourceDefinition}`}
         >
           <div style={{ display: "grid", gridTemplateColumns: "20px 1fr", gap: 8, alignItems: "center" }}>
             <span
@@ -120582,7 +120579,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             >
               {renderRoleGlyph(node, role, roleBadgeColor[role], roleIcon)}
             </span>
-            <span style={{ display: "inline-flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
               <span
                 style={{
                   fontWeight: active ? 700 : 600,
@@ -120597,24 +120594,16 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
                   ? ` · ${node.representationBadges.join(" + ")}`
                   : ""}
               </span>
-              <span
-                style={{
-                  fontSize: 10,
-                  color: derivedStatus ? derivedStatusColor : "#64748b",
-                  fontWeight: derivedStatus === "stale" || derivedStatus === "failed" ? 700 : 500,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-                title={metadataLine}
-              >
-                {metadataLine}
-              </span>
+              {statusMeta && !isPlanned && (
+                <span title={isPlanned ? "Not generated yet" : metadataLine} style={{ flex: "none", fontSize: 10, color: derivedStatusColor, fontWeight: 700 }}>
+                  {statusMeta.label}
+                </span>
+              )}
             </span>
           </div>
         </button>
 
-        {canToggleVisibility ? (
+        {canToggleVisibility && !isPlanned ? (
           <button
             type="button"
             onClick={(event) => {
@@ -120632,34 +120621,15 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
               justifyContent: "center",
               cursor: "pointer",
             }}
-            title={node.visible ? "Hide" : "Show"}
+            title={node.visible ? "Visible — click to hide" : "Hidden — click to show"}
             aria-label={node.visible ? "Hide" : "Show"}
           >
-            {node.visible ? (
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-                <path
-                  d="M1.5 12s3.7-6 10.5-6 10.5 6 10.5 6-3.7 6-10.5 6S1.5 12 1.5 12Z"
-                  fill="none"
-                  stroke="#1f2937"
-                  strokeWidth="1.6"
-                />
-                <circle cx="12" cy="12" r="3.2" fill="none" stroke="#1f2937" strokeWidth="1.6" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-                <path
-                  d="M1.5 12s3.7-6 10.5-6 10.5 6 10.5 6-3.7 6-10.5 6S1.5 12 1.5 12Z"
-                  fill="none"
-                  stroke="#6b7280"
-                  strokeWidth="1.6"
-                />
-                <line x1="4" y1="20" x2="20" y2="4" stroke="#6b7280" strokeWidth="1.8" />
-              </svg>
-            )}
+            <span aria-hidden="true" style={{ position: "relative", display: "inline-flex", fontSize: 17, lineHeight: 1, color: node.visible ? "#1e3a8a" : "#64748b" }}>
+              👁
+              {!node.visible && <span style={{ position: "absolute", left: 0, right: 0, top: "50%", borderTop: "2px solid #475569", transform: "rotate(-35deg)" }} />}
+            </span>
           </button>
-        ) : (
-          <span />
-        )}
+        ) : isPlanned ? <span title="Not generated yet" style={{ fontSize: 10, color: "#92400e", fontWeight: 700 }}>Planned</span> : <span />}
 
         <details
           onClick={(event) => event.stopPropagation()}
@@ -120706,7 +120676,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
               gap: 4,
             }}
           >
-            {onFocus && (
+            {onFocus && !isPlanned && (
               <button
                 type="button"
                 onClick={() => onFocus(node.id)}
@@ -120765,11 +120735,6 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
       }}
     >
       <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
-          <div style={{ fontSize: 12, fontWeight: 700 }}>{title}</div>
-          <span style={{ color: "#64748b", fontSize: 10, fontWeight: 750, whiteSpace: "nowrap" }}>{sceneSummary}</span>
-        </div>
-        {contextDescription && <div style={{ color: "#64748b", fontSize: 10, lineHeight: 1.35 }}>{contextDescription}</div>}
         <input
           type="search"
           value={search}
@@ -120778,57 +120743,24 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
           placeholder="Find an object or overlay..."
           style={{ width: "100%", boxSizing: "border-box", padding: "5px 8px", fontSize: 11 }}
         />
-        <div style={{ display: "grid", gap: 4 }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.3 }}>
-            List mode
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "nowrap", overflowX: "auto", paddingBottom: 2 }}>
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 2,
-                border: "1px solid #cbd5e1",
-                borderRadius: 999,
-                background: "#fff",
-                padding: 2,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setListMode("grouped")}
-                aria-pressed={listMode === "grouped"}
-                style={{
-                  padding: "3px 10px",
-                  fontSize: 10,
-                  borderRadius: 999,
-                  border: "1px solid " + (listMode === "grouped" ? "#0a66c2" : "transparent"),
-                  background: listMode === "grouped" ? "#e6f0ff" : "transparent",
-                  color: listMode === "grouped" ? "#0a66c2" : "#334155",
-                  fontWeight: listMode === "grouped" ? 700 : 600,
-                }}
-              >
-                Grouped
-              </button>
-              <button
-                type="button"
-                onClick={() => setListMode("flat")}
-                aria-pressed={listMode === "flat"}
-                style={{
-                  padding: "3px 10px",
-                  fontSize: 10,
-                  borderRadius: 999,
-                  border: "1px solid " + (listMode === "flat" ? "#0a66c2" : "transparent"),
-                  background: listMode === "flat" ? "#e6f0ff" : "transparent",
-                  color: listMode === "flat" ? "#0a66c2" : "#334155",
-                  fontWeight: listMode === "flat" ? 700 : 600,
-                }}
-              >
-                Flat
-              </button>
-            </div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+          <div style={{ fontSize: 12, fontWeight: 700 }}>{title}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ color: "#64748b", fontSize: 10, fontWeight: 750, whiteSpace: "nowrap" }}>{sceneSummary}</span>
+            <details data-testid="scene-tree-panel-menu" style={{ position: "relative" }}>
+              <summary title="Scene list options" aria-label="Scene list options" style={{ listStyle: "none", cursor: "pointer", padding: "2px 6px", border: "1px solid #cbd5e1", borderRadius: 6, background: "#fff" }}>⋯</summary>
+              <div style={{ position: "absolute", right: 0, top: 26, zIndex: 12, minWidth: 105, display: "grid", gap: 3, padding: 5, border: "1px solid #cbd5e1", borderRadius: 7, background: "#fff", boxShadow: "0 6px 18px rgba(15,23,42,0.15)" }}>
+                <span style={{ fontSize: 10, color: "#64748b", fontWeight: 700 }}>List mode</span>
+                {(["flat", "grouped"] as const).map((mode) => (
+                  <button key={mode} type="button" aria-pressed={listMode === mode} onClick={(event) => { setListMode(mode); event.currentTarget.closest("details")!.open = false; }} style={{ textAlign: "left", padding: "4px 6px", fontSize: 11, background: listMode === mode ? "#e6f0ff" : "#fff" }}>
+                    {mode === "flat" ? "Flat" : "Grouped"}
+                  </button>
+                ))}
+              </div>
+            </details>
           </div>
         </div>
+        {contextDescription && <div style={{ color: "#64748b", fontSize: 10, lineHeight: 1.35 }}>{contextDescription}</div>}
       </div>
       {filteredNodes.length ? (
         <div
@@ -120839,7 +120771,6 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             gap: 5,
             alignContent: "start",
             paddingRight: 2,
-            paddingBottom: openRowMenuId ? 220 : 0,
           }}
         >
           {listMode === "flat"
@@ -120847,6 +120778,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             : roleOrder.map((role) => {
                 const rows = nodesByRole.get(role) ?? [];
                 if (!rows.length) return null;
+                if (role === "primaryObject") return rows.map((node) => renderRow(node));
                 return (
                   <div key={role} style={{ display: "grid", gap: 5 }}>
                     <button
@@ -120857,9 +120789,9 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
                         if (next.has(role)) next.delete(role); else next.add(role);
                         return next;
                       })}
-                      style={{ border: 0, background: "transparent", padding: "2px 0", textAlign: "left", fontSize: 10, fontWeight: 700, color: "#334155", textTransform: "uppercase", letterSpacing: 0.35 }}
+                      style={{ border: 0, background: "transparent", padding: "2px 0", textAlign: "left", fontSize: 10, fontWeight: 700, color: "#334155", letterSpacing: 0.2 }}
                     >
-                      {search || !collapsedRoles.has(role) ? "▾" : "▸"} {UNIFIED_SCENE_ROLE_LABELS[role]} ({rows.length})
+                      {search || !collapsedRoles.has(role) ? "▾" : "▸"} {{ primaryObject: "Objects", overlay: "Overlays", derivedResult: "Derived results", referenceObject: "References" }[role]} ({rows.length})
                     </button>
                     {(search || !collapsedRoles.has(role)) && rows.map((node) => renderRow(node))}
                   </div>
@@ -120919,9 +120851,9 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
               {typeof selected.visible === "boolean" ? (selected.visible ? "visible" : "hidden") : "n/a"}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <button type="button" onClick={() => onFocus?.(selected.id)} style={{ padding: "4px 8px", fontSize: 11 }}>
+              {selected.derivedStatus !== "planned" && <button type="button" onClick={() => onFocus?.(selected.id)} style={{ padding: "4px 8px", fontSize: 11 }}>
                 Open in Object
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={() => onToggleVisibility?.(selected.id)}

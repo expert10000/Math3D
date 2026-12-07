@@ -144,7 +144,7 @@ const readStats = async (page: Page) => {
 
 const openSceneScriptPanel = async (page: Page) => {
   await clickFirstVisibleButton(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Geometry Viewer", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
   await clickFirstVisibleButton(page, "Procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
   await page.getByTestId("geometry-professional-action-more").click();

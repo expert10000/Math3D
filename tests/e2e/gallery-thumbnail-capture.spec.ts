@@ -311,7 +311,7 @@ const runGeometryScript = async (page: Page, script: string): Promise<void> => {
 
 const openProceduralGeometry = async (page: Page): Promise<void> => {
   await clickFirstVisibleButton(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Geometry Viewer", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
   await clickFirstVisibleButton(page, "Procedural");
   await expect(page.getByTestId("geometry-gallery")).toBeVisible();
   await prepareGeometryCaptureUi(page);

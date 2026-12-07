@@ -74,7 +74,7 @@ const clickFirstVisibleButton = async (page: Page, name: string | RegExp) => {
 
 const openProceduralGeometry = async (page: Page) => {
   await clickFirstVisibleButton(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Geometry Viewer", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
   await clickFirstVisibleButton(page, "Procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
 };
@@ -356,6 +356,16 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
     await sceneSearch.fill("");
     const sceneRows = sceneTree.getByTestId("scene-tree-rows");
     await expect(sceneRows).toBeVisible();
+    await expect(sceneRows.getByRole("button", { name: /Objects \(/ })).toHaveCount(0);
+    await expect(sceneRows.getByRole("button", { name: /Overlays \(/ })).toHaveAttribute("aria-expanded", "false");
+    await expect(sceneRows.getByRole("button", { name: /Derived results \(/ })).toHaveAttribute("aria-expanded", "false");
+    const listOptions = sceneTree.getByTestId("scene-tree-panel-menu");
+    await listOptions.locator("summary").click();
+    await listOptions.getByRole("button", { name: "Flat" }).click();
+    await expect(sceneRows.getByRole("button", { name: /Overlays \(/ })).toHaveCount(0);
+    await listOptions.locator("summary").click();
+    await listOptions.getByRole("button", { name: "Grouped" }).click();
+    await expect(sceneRows.getByRole("button", { name: /Overlays \(/ })).toHaveAttribute("aria-expanded", "false");
     expect(await sceneRows.evaluate((element) => getComputedStyle(element).overflowY)).toBe("visible");
     expect(await sceneRows.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
     expect(await sceneRows.evaluate((element) => element.scrollTop)).toBe(0);
@@ -363,14 +373,18 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
     expect(await leftPanel.evaluate((element) => getComputedStyle(element).overflowY)).toBe("auto");
     const hideButton = sceneTree.getByRole("button", { name: /^Hide$/ }).first();
     await expect(hideButton).toBeVisible();
+    await expect(hideButton).toContainText("👁");
     await hideButton.click();
+    await expect(sceneTree.getByRole("button", { name: /^Show$/ }).first()).toHaveAttribute("title", "Hidden — click to show");
     await expect.poll(async () => {
       const stats = await readGeometryStats(page);
       return stats.visibleCount;
     }).toBe(createdStats.visibleCount - 1);
 
     const actionMenu = sceneTree.getByTitle("Actions").first();
+    const rowsHeightBeforeMenu = await sceneRows.evaluate((element) => element.getBoundingClientRect().height);
     await actionMenu.click();
+    expect(await sceneRows.evaluate((element) => element.getBoundingClientRect().height)).toBe(rowsHeightBeforeMenu);
     await sceneTree.getByRole("button", { name: "Delete", exact: true }).first().click();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(initialStats.objectCount);
     const finalStats = await readGeometryStats(page);
@@ -378,7 +392,7 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
     expect(finalStats.visibleCount).toBe(initialStats.visibleCount);
 
     await expect(page.getByTestId("unified-object-tree")).toBeVisible();
-    await expect(page.getByTestId("app-status-bar")).toContainText("Geometry viewer (procedural)");
+    await expect(page.getByTestId("app-status-bar")).toContainText("Viewport (procedural)");
   } finally {
     if (app) {
       await app.close();
@@ -533,7 +547,7 @@ test("Persistence: save workspace and reopen restores scene", async ({}, testInf
     expect(reopenedStats.visibleCount).toBe(savedStats.visibleCount);
     await secondPage.getByTestId("geometry-right-panel-tab-dependencies").click();
     await expect(secondPage.getByTestId("geometry-canonical-metadata")).toContainText("geometry-object-metadata-v1");
-    await expect(secondPage.getByTestId("app-status-bar")).toContainText("Geometry viewer (procedural)");
+    await expect(secondPage.getByTestId("app-status-bar")).toContainText("Viewport (procedural)");
   } finally {
     if (firstApp) {
       await firstApp.close();

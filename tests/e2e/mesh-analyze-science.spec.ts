@@ -47,7 +47,7 @@ async function openLegacyMeshAnalysisControls(page: Page): Promise<void> {
 async function openGeometryPrimitiveInMeshAnalyze(page: Page, primitive: "sphere" | "box"): Promise<void> {
   await resetSurfaceAppState(page);
   await selectSection(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Geometry Viewer", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible({ timeout: 15_000 });
 
   await firstVisible(page.getByTestId("geometry-workflow-step-create")).then((button) => button.click());
   await firstVisible(page.getByRole("button", { name: "Primitive", exact: true })).then((button) => button.click());
@@ -410,7 +410,7 @@ test("Mesh Analyze shows curvature range, independent Probe, and returns to Geom
 
     await page.getByTestId("mesh-open-in-geometry").click();
     await expect(page.getByText(/Geometry \/ Workspace/i).first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("app-status-bar")).toContainText(/Geometry viewer/i);
+    await expect(page.getByTestId("app-status-bar")).toContainText(/Viewport/i);
     await expect(page.getByTestId("geometry-object-action-status")).toContainText(/Returned to Geometry:/i);
     await expect(page.getByTestId("geometry-active-selection-card")).toContainText(/Sphere/i);
     expect(diagnosticsFailures).toEqual([]);

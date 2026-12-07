@@ -141,7 +141,7 @@ const configureGeometryViewerForConstructionPicking = async (page: Page) => {
 
 const openProceduralGeometry = async (page: Page, quickAddId = "torus") => {
   await clickFirstVisibleButton(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Geometry Viewer", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
   await clickFirstVisibleButton(page, "Procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
   const quickAdd = page.getByTestId(`geometry-gallery-quick-add-${quickAddId}`);

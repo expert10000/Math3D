@@ -55,7 +55,7 @@ const geometryCoreFeatures: readonly ModuleWorkspaceFeature[] = [
   geometryFeature("construction-lab", "Construction Lab", "Build, inspect, claim and script a dependency-based construction.", "Create", "Workspaces"),
   geometryFeature("scene-script", "Scene Script", "Preview and apply scene scripts; serialize a scene back to editable source.", "Edit", "Workspaces"),
   geometryFeature("edit", "Transform and constrain", "Edit constructed objects, transforms and constraints.", "Edit", "Workspaces"),
-  geometryFeature("view", "Geometry viewer", "Inspect objects, coordinate overlays and selection in the viewport.", "View", "Inspect and navigate"),
+  geometryFeature("view", "Viewport", "Inspect objects, coordinate overlays and selection in the viewport.", "View", "Inspect and navigate"),
   geometryFeature("scene-tree", "Scene tree", "Browse grouped or flat scene contents, visibility and object actions.", "View", "Inspect and navigate"),
   geometryFeature("semantic-navigation", "Semantic selection and Navigate", "Filter semantic entities and follow parent, child, connected, source and derivative relationships.", "View", "Inspect and navigate"),
   geometryFeature("picking", "Object, face, edge and vertex picking", "Choose a pick level and inspect stable selection identities and topology references.", "View", "Inspect and navigate"),

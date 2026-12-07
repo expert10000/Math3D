@@ -125,7 +125,7 @@ async function openMeshGallery(page: Page): Promise<void> {
 
 async function openGeometryBoxForObjectMode(page: Page): Promise<void> {
   await selectSection(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Geometry Viewer", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
   await firstVisible(page.getByRole("button", { name: "Procedural", exact: true })).then((button) => button.click());
   await firstVisible(page.getByTestId("geometry-workflow-step-create")).then((button) => button.click());
   await firstVisible(page.getByRole("button", { name: "Primitive", exact: true })).then((button) => button.click());
