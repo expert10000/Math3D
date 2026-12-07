@@ -875,6 +875,7 @@ import { publishSdfEvidence } from "./volume/sdfPublication";
 import { CurveConstructionRealizer, locateCurveConstructionVertex, type CurveConstructionGeometry } from "./curveAnalysis/curveConstructionGeometry";
 import { curveConstructionSourceStatus, type CurveConstructionRecord } from "./curveAnalysis/curveConstructionKernel";
 import { CurveResultLifecyclePanel } from "./components/CurveResultLifecyclePanel";
+import { CurveReportsPanel } from "./components/CurveReportsPanel";
 import { MeshReportsPanel } from "./components/MeshReportsPanel";
 import { qualifyCurveResult } from "./curveAnalysis/resultQualification";
 import {
@@ -11754,6 +11755,8 @@ const App: React.FC = () => {
   const [curveViewerResetToken, setCurveViewerResetToken] = useState(0);
   const [curveImportedSection, setCurveImportedSection] = useState<CurveImportedSection | null>(null);
   const [curveWorkspaceTab, setCurveWorkspaceTab] = useState<"gallery" | "definition" | "analysis" | "derived" | "curvemesh">("gallery");
+  const [curveReportOpen, setCurveReportOpen] = useState(false);
+  const [curveReportExpanded, setCurveReportExpanded] = useState(false);
   type CurveInspectorTab = "object" | "result" | "probe" | "diagnostics" | "sampling" | "dependencies" | "backend" | "history";
   const [curveInspectorTab, setCurveInspectorTab] = useState<CurveInspectorTab>("object");
   const [curveInspectorCategory, setCurveInspectorCategory] = useState<SharedInspectorCategory>("summary");
@@ -84596,6 +84599,9 @@ case "mobius":
                           {label}
                         </button>
                       ))}
+                      <button type="button" data-testid="curve-panel-reports" aria-haspopup="dialog"
+                        onClick={() => setCurveReportOpen(true)}
+                        style={surfacesModeButtonStyle(curveReportOpen, "panel")}>Reports ↗</button>
                     </div>
                     <div style={surfacesModeGroupStyle("actions")}>
                       <span style={surfacesModeLabelStyle("actions")}>Actions</span>
@@ -95080,6 +95086,7 @@ case "mobius":
                     }}
                   >
                     <div data-testid="curve-viewport-display-controls" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 11 }}>
+                      <button type="button" data-testid="curve-open-reports" aria-haspopup="dialog" onClick={() => setCurveReportOpen(true)}>Reports ↗</button>
                       <strong>Display</strong>
                       {([
                         ["Curve", curveShowCurve, setCurveShowCurve],
@@ -95107,11 +95114,15 @@ case "mobius":
                         {curveResultPresentation.pinnedResultKeys.length > 0 && <div data-testid="curve-analysis-pin-status">Pinned visual layers: {curveResultPresentation.pinnedResultKeys.length}</div>}
                       </div>
                     )}
-                    <div data-testid="curve-viewer-shell" style={{ border: "1px solid #dce5f1", borderRadius: 10, overflow: "hidden", minHeight: 280 }}>
+                    <div data-testid="curve-viewer-shell" data-curve-report-open={curveReportOpen ? "true" : undefined}
+                      data-curve-report-expanded={curveReportOpen && curveReportExpanded ? "true" : undefined}
+                      role={curveReportOpen ? "dialog" : undefined} aria-modal={curveReportOpen ? true : undefined}
+                      aria-label={curveReportOpen ? "Curves report and linked viewer" : undefined}
+                      style={{ border: "1px solid #dce5f1", borderRadius: 10, overflow: "hidden", minHeight: 280 }}>
                       <CurveViewer
-                        samples={curveDerivedPreviewCurve && curveShowPreviews ? curveSampleUniform(curveDerivedPreviewCurve, Math.max(32, curveSampleCount)).map((row) => toCurveViewerVec3(row.point)) : curveRenderState.samplePoints}
-                        dimension={curveDerivedPreviewCurve && curveShowPreviews ? curveDerivedPreviewCurve.dimension : curveActiveDimension}
-                        closed={curveDerivedPreviewCurve && curveShowPreviews ? Boolean(curveDerivedPreviewCurve.domain.closed) : curveActiveClosed}
+                        samples={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveSampleUniform(curveDerivedPreviewCurve, Math.max(32, curveSampleCount)).map((row) => toCurveViewerVec3(row.point)) : curveRenderState.samplePoints}
+                        dimension={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveDerivedPreviewCurve.dimension : curveActiveDimension}
+                        closed={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? Boolean(curveDerivedPreviewCurve.domain.closed) : curveActiveClosed}
                         frameGlyphs={curveAnalysisFrameGlyphs}
                         probeGlyph={curveShowAnnotations ? curveDisplayProbe : null}
                         showTangent={curveShowFrames && curveShowTangent}
@@ -95133,6 +95144,15 @@ case "mobius":
                         frameScale={curveFrameScale}
                         resetToken={curveViewerResetToken}
                       />
+                      {curveReportOpen && <CurveReportsPanel
+                        definition={activeCanonicalCurveDefinition} store={curveAnalysisResultStore}
+                        lifecycle={curveResultLifecycle} workspace={curveAnalysisWorkspaceDocument}
+                        onWorkspaceChange={setCurveAnalysisWorkspaceDocument}
+                        onOpenAnalysis={() => { setCurveReportOpen(false); setCurveWorkspaceTab("analysis"); }}
+                        onClose={() => setCurveReportOpen(false)}
+                        expanded={curveReportExpanded} onExpandedChange={setCurveReportExpanded}
+                        onFrame={() => setCurveViewerResetToken(token => token + 1)}
+                      />}
                     </div>
                     <div
                       style={{
