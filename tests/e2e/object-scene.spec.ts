@@ -180,7 +180,7 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await expect(semanticNavigator).toBeVisible();
     await expect(semanticNavigator).not.toHaveAttribute("open", "");
     expect(await semanticNavigator.evaluate((element) => element.getBoundingClientRect().top))
-      .toBeLessThan(await sceneTree.evaluate((element) => element.getBoundingClientRect().top));
+      .toBeGreaterThan(await sceneTree.evaluate((element) => element.getBoundingClientRect().top));
     await semanticNavigator.locator("summary").click();
     await expect(page.getByTestId("geometry-semantic-selection-readout")).toContainText("revision");
     await page.getByTestId("geometry-right-panel-tab-dependencies").click();
@@ -292,17 +292,21 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await expect(page.getByText(/Committed Bézier/)).toBeVisible();
 
     await page.getByTestId("geometry-professional-action-more").click();
+    await expect(page.getByTestId("geometry-script-workspace")).toBeVisible();
+    await page.getByRole("button", { name: "Sidebar", exact: true }).click();
     await expect(page.getByText("Procedural scripting", { exact: true })).toBeVisible();
     await expect(page.getByTestId("geometry-professional-expanded-script")).toBeVisible();
     await page.getByTestId("geometry-scene-to-script").click();
-    await expect(page.getByTestId("geometry-procedural-script-editor")).toContainText("constructionKind=surface-bezier");
-    await expect(page.getByTestId("geometry-procedural-script-editor")).toContainText("authoringSource=professional-construct");
+    await expect(page.getByTestId("geometry-procedural-script-editor")).toHaveValue(/constructionKind=surface-bezier/);
+    await expect(page.getByTestId("geometry-procedural-script-editor")).toHaveValue(/authoringSource=professional-construct/);
     await page.getByTestId("geometry-scene-script-roundtrip").click();
     await expect(page.getByText(/Scene -> script -> render matched/)).toBeVisible();
 
     await page.getByTestId("geometry-professional-action-new").click();
     await page.getByTestId("geometry-professional-expanded-new-scratch").click();
     await expect(page.getByTestId("geometry-mode-scratch")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("geometry-workspace-tab-scene").click();
+    await page.getByText("Scene & workbook actions", { exact: true }).click();
     await expect(page.getByTestId("geometry-publish-construction-scene")).toBeEnabled();
     await page.getByTestId("geometry-publish-construction-scene").click();
     await expect(page.getByTestId("geometry-mode-procedural")).toHaveAttribute("aria-pressed", "true");
@@ -314,6 +318,7 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
 
     await page.getByTestId("geometry-professional-action-demo").click();
     await expect(page.getByTestId("geometry-mode-demo")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByTestId("geometry-mode-procedural").click();
     await expect(page.getByTestId("geometry-mode-procedural")).toHaveAttribute("aria-pressed", "true");
   } finally {
@@ -341,7 +346,7 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
 
     const initialStats = await readGeometryStats(page);
 
-    await clickFirstVisibleButton(page, /^(?:\d+\s+)?Create$/);
+    await page.getByTestId("geometry-professional-action-gallery").click();
     await page.getByTestId("geometry-add-object").click();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(initialStats.objectCount + 1);
     const createdStats = await readGeometryStats(page);

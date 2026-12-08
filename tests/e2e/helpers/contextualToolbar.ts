@@ -7,6 +7,12 @@ export async function chooseContextualPickMode(
   workspace: "geometry" | "mesh",
   pickMode: ContextualPickMode
 ): Promise<void> {
+  // Compact Geometry object mode exposes pick modes in the inspector; the
+  // contextual strip appears after switching to an entity mode.
+  if (workspace === "geometry" && pickMode !== "object" && !(await page.getByTestId("geometry-context-toolbar").isVisible())) {
+    await page.getByTestId("geometry-right-panel-tab-selection").click();
+    await page.getByTestId(`geometry-pick-mode-${pickMode}`).click();
+  }
   await expect(page.getByTestId(`${workspace}-context-toolbar`)).toBeVisible();
   await page.getByTestId(`${workspace}-context-pick-${pickMode}`).click();
 }

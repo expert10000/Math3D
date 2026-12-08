@@ -98,6 +98,11 @@ const selectConstructPanelTab = async (
   await expect(tab).toHaveAttribute("aria-pressed", "true");
 };
 
+const collapseGeometryTasks = async (page: Page) => {
+  const browse = page.getByTestId("geometry-journey-browse");
+  if ((await browse.getAttribute("aria-expanded")) === "true") await browse.click();
+};
+
 const configureGeometryViewerForConstructionPicking = async (page: Page) => {
   const moveButtons = page.getByRole("button", { name: "Move", exact: true });
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -312,13 +317,14 @@ test("selected Geometry object follows direct Mesh navigation and returns to its
     await page.setViewportSize({ width: 1600, height: 900 });
     await openProceduralGeometry(page, "box");
     await page.getByTestId("geometry-workflow-step-transform").click();
+    await configureGeometryViewerForConstructionPicking(page);
     await commitDeterministicGeometryPick(page, "object");
     const sourceId = await page.getByTestId("geometry-pick-object-id").innerText();
     await page.getByTestId("geometry-context-toolbar").getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByTestId("geometry-context-preview")).toHaveCount(0);
     await expect(page.getByTestId("shared-scene-selection")).toContainText(`geometry:${sourceId}`);
     await clickFirstVisibleButton(page, "Mesh");
-    await expect(page.getByText(/Mesh \/ Workspace/i).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("workspace-header").getByRole("button", { name: "Mesh", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
     await expect(page.getByTestId("mesh-context-selection-label")).toContainText(/Selected object:/, { timeout: 20_000 });
     await clickFirstVisibleButton(page, "Geometry");
     await expect(page.getByTestId("shared-scene-selection")).toContainText(`geometry:${sourceId}`, { timeout: 20_000 });
@@ -496,13 +502,13 @@ test("a Mesh face region opens its source and result Geometry with a retained li
     const derived = page.getByTestId("mesh-derived-geometry");
     await derived.getByRole("combobox", { name: "Mesh-derived Geometry kind" }).selectOption("face-region-surface");
     await derived.getByRole("button", { name: "Create in Geometry" }).click();
-    await expect(page.getByText(/Geometry \/ Workspace/i).first()).toBeVisible();
+    await expect(page.getByTestId("geometry-viewer-panel")).toBeVisible();
     await clickFirstVisibleButton(page, "Mesh");
     await page.getByTestId("mesh-panel-tools").click();
     await page.getByTestId("mesh-workspace-left-tab-topology").click();
     await expect(derived).toContainText("Face region · linked");
     await derived.getByRole("button", { name: "Source", exact: true }).click();
-    await expect(page.getByText(/Geometry \/ Workspace/i).first()).toBeVisible();
+    await expect(page.getByTestId("geometry-viewer-panel")).toBeVisible();
     await expect(page.getByTestId("geometry-context-selection-label")).toContainText(/Mesh Snapshot/i);
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.webContents.send("app:menu-command", { command: "edit:delete-object" });
@@ -512,7 +518,7 @@ test("a Mesh face region opens its source and result Geometry with a retained li
     await page.getByTestId("mesh-workspace-left-tab-topology").click();
     await expect(derived).toContainText("Face region · missing");
     await derived.getByRole("button", { name: "Result", exact: true }).click();
-    await expect(page.getByText(/Geometry \/ Workspace/i).first()).toBeVisible();
+    await expect(page.getByTestId("geometry-viewer-panel")).toBeVisible();
     await expect(page.getByTestId("geometry-context-selection-label")).toContainText(/face region/i);
   } finally {
     if (app) await app.close().catch(() => undefined);
@@ -569,6 +575,8 @@ test("Geometry–Mesh flagship Project keeps measurements, edit lineage and repr
     await restoredPanel.getByTestId("project-view-saved").click();
     await restoredPanel.getByTestId("project-restore-saved").click();
     await restoredPanel.getByTestId("project-import-open").click();
+    const geometryEntry = saved.workspace.entries.find((entry: { module: string }) => entry.module === "geometry");
+    await page.getByTestId(`project-tree-document-${geometryEntry.expected.id}`).click();
     await expect(page.getByTestId("project-geometry-editor")).toBeVisible();
     await expect(page.getByTestId("project-geometry-param-width")).toHaveValue("2");
     await expect(page.getByTestId("project-geometry-param-height")).toHaveValue("3");
@@ -687,7 +695,10 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await resetStorage(page);
     await openProceduralGeometry(page, "box");
     await page.getByTestId("geometry-workflow-step-analyze").click();
+    await page.setViewportSize({ width: 1680, height: 1100 });
+    await collapseGeometryTasks(page);
     await page.getByTestId("geometry-workflow-command-analyze-topology").click();
+    await page.getByRole("button", { name: "Close Geometry Report", exact: true }).click();
 
     const left = page.getByTestId("geometry-left-panel");
     const definition = page.getByTestId("geometry-topology-box-definition");
@@ -755,7 +766,9 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await page.getByTestId("geometry-professional-action-gallery").click();
     await page.getByTestId("geometry-gallery-quick-add-box").click();
     await page.getByTestId("geometry-workflow-step-analyze").click();
+    await collapseGeometryTasks(page);
     await page.getByTestId("geometry-workflow-command-analyze-topology").click();
+    await page.getByRole("button", { name: "Close Geometry Report", exact: true }).click();
     await left.getByRole("button", { name: "Scene total" }).click();
     await raw.locator("summary").click();
     const sceneObjectCount = Number((await page.getByTestId("geometry-scene-stats").innerText()).match(/(\d+) objects?/)?.[1]);
@@ -936,6 +949,7 @@ test("Geometry construct panel remembers workflow and search opens matching sect
     const page = launched.page;
 
     await resetStorage(page);
+    await page.setViewportSize({ width: 1680, height: 1100 });
     await openProceduralGeometry(page, "box");
     await clickFirstVisibleButton(page, "Construct");
     await expect(page.getByTestId("geometry-workflow-step-create")).toHaveAttribute("aria-current", "step");
@@ -950,6 +964,7 @@ test("Geometry construct panel remembers workflow and search opens matching sect
     await clickFirstVisibleButton(page, "Construct");
     await selectConstructPanelTab(page, "create");
 
+    await collapseGeometryTasks(page);
     await page.getByTestId("geometry-point-tool-face-centroid").click();
     await expect(page.getByTestId("geometry-current-tool-sticky")).toContainText("POINTS");
 
