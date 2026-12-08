@@ -1,3 +1,7 @@
+import { buildAdaptiveComplexMap } from './math/complexMapAdaptive';
+import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild } from './math/complexMapSweep';
+import { useComplexMapWorkbench } from './components/useComplexMapWorkbench';
+import { ComplexMathInspector } from './components/ComplexMathInspector';
 import "./math/complexExplorerLayout.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
 import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
@@ -38317,6 +38321,11 @@ const App: React.FC = () => {
   const complexMapWorkspaceActive = mode === "surfaces" && isSurfaceDatasetKind(datasetKind) && surfaceViewerKind === "complex";
   const [complexMapBuiltSpec, setComplexMapBuiltSpec] = useState<ComplexMapSweepSpec | null>(null);
   const complexMapBuiltMeshRef = useRef<SurfaceMeshData | null>(null);
+  const [complexMapMeshOptions, setComplexMapMeshOptions] = useState<ComplexMapMeshOptions>(DEFAULT_COMPLEX_MAP_MESH_OPTIONS);
+  const [complexMapBuiltOptions, setComplexMapBuiltOptions] = useState<ComplexMapMeshOptions | null>(null);
+  const [complexMapBuildData, setComplexMapBuildData] = useState<ComplexMapSweepBuild | null>(null);
+  const complexMapBuildDataRef = useRef<ComplexMapSweepBuild | null>(null);
+  const [complexMapShowError, setComplexMapShowError] = useState(false);
   const complexMapFramePendingRef = useRef(true);
   const [complexMapLinkedPoint, setComplexMapLinkedPoint] = useState<ComplexMapLinkedPoint | null>(null);
   const [complexMapPointPinned, setComplexMapPointPinned] = useState(false);
@@ -38329,9 +38338,9 @@ const App: React.FC = () => {
     ? buildComplexMapFeatureGeometry(complexMapBuiltSpec, complexMapFeatures, complexMapPresentation) : null,
     [complexMapBuiltSpec, complexMapFeatures, complexMapPresentation.showZeros, complexMapPresentation.showPoles, complexMapPresentation.showBranchPoints, complexMapPresentation.showCuts]);
   const complexMapPhaseColors = useMemo(() => complexMapBuiltSpec && complexMapBuiltMeshRef.current?.uvs && complexMapPresentation.coloring === "phase"
-    ? buildComplexMapPhaseColors(complexMapBuiltSpec, complexMapBuiltMeshRef.current.uvs, complexMapPresentation.magnitudeBands) : null,
-    [complexMapBuiltSpec, complexMapPresentation.coloring, complexMapPresentation.magnitudeBands]);
-  const complexMapBuildCurrent = complexMapBuiltSpec != null && JSON.stringify(complexMapBuiltSpec) === JSON.stringify(complexMapSpec);
+    ? buildComplexMapPhaseColors(complexMapBuiltSpec, complexMapBuiltMeshRef.current.uvs, complexMapPresentation.magnitudeBands, complexMapBuildData?.vertexSheets, complexMapShowError ? complexMapBuildData?.errors : undefined, complexMapMeshOptions.tolerance) : null,
+    [complexMapBuiltSpec, complexMapPresentation.coloring, complexMapPresentation.magnitudeBands, complexMapBuildData, complexMapShowError, complexMapMeshOptions.tolerance]);
+  const complexMapBuildCurrent = complexMapBuiltSpec != null && JSON.stringify(complexMapBuiltSpec) === JSON.stringify(complexMapSpec) && JSON.stringify(complexMapBuiltOptions) === JSON.stringify(complexMapMeshOptions);
   const complexMapMathKey = complexMapSourceKey(complexMapSpec);
   useEffect(() => {
     if (complexMapPinRef.current) setComplexMapPinStatus("Pin cleared: function, domain, or branch changed.");
@@ -38383,6 +38392,10 @@ const App: React.FC = () => {
     setComplexNumericalError(null);
     setComplexExactResult(null);
     setComplexContinuationResult(null);
+    if (complexMapSpec.algebraicEquation) {
+      setComplexPreviewArtifactStatus(previous => ({ ...previous, state: "error", message: "General algebraic equations are session-only; saved Complex Analysis artifacts require a direct function." }));
+      return () => { active = false; };
+    }
     const synchronized = complexPreviewSession.synchronize(complexMapSpec);
     if (synchronized.error) {
       setComplexPreviewArtifactStatus({ revision: synchronized.document.identity.revision, artifactCount: 0, state: "error", message: synchronized.error });
@@ -38403,6 +38416,8 @@ const App: React.FC = () => {
     setComplexMapSpec((prev) => ({ ...prev, ...patch }));
     setComplexMapError(null);
   }, []);
+
+  const complexMapWorkbench = useComplexMapWorkbench(complexMapSpec, complexMapBuiltSpec, complexMapWorkspaceActive, updateComplexMapSpec);
 
   const applyComplexMapPreset = useCallback((id: string) => {
     setComplexMapPresetId(id);
@@ -39161,7 +39176,7 @@ const App: React.FC = () => {
   }, [complexMapCompiled]);
   const complexMapMode = complexMapSpec.mapMode === "riemann" ? "riemann" : "standard";
   const complexMapSheetCount =
-    complexMapMode === "riemann" ? Math.max(2, Math.round(complexMapSpec.sheetCount)) : 1;
+    complexMapMode === "riemann" ? Math.max(complexMapSpec.algebraicEquation ? 1 : 2, Math.round(complexMapSpec.sheetCount)) : 1;
   const complexMapSheetMode =
     complexMapMode === "riemann" && complexMapSpec.sheetMode === "all" ? "all" : "single";
   const complexMapSheetIndex = Math.min(
@@ -39174,7 +39189,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (complexMapMode !== "riemann") return;
-    const clampedCount = Math.max(2, Math.round(complexMapSpec.sheetCount));
+    const clampedCount = Math.max(complexMapSpec.algebraicEquation ? 1 : 2, Math.round(complexMapSpec.sheetCount));
     const clampedIndex = Math.min(Math.max(0, Math.round(complexMapSpec.sheetIndex)), clampedCount - 1);
     if (clampedCount !== complexMapSpec.sheetCount || clampedIndex !== complexMapSpec.sheetIndex) {
       setComplexMapSpec((prev) => ({
@@ -39183,7 +39198,7 @@ const App: React.FC = () => {
         sheetIndex: clampedIndex,
       }));
     }
-  }, [complexMapMode, complexMapSpec.sheetCount, complexMapSpec.sheetIndex]);
+  }, [complexMapMode, complexMapSpec.sheetCount, complexMapSpec.sheetIndex, complexMapSpec.algebraicEquation]);
 
   const evalComplexMapW = useCallback(
     (u: number, v: number, sheetIndex = complexMapSheetIndex) => {
@@ -57424,7 +57439,8 @@ case "mobius":
     if (!isMeshLikeViewer) return null;
     if (!surfaceMeshData || !isComplexMapSurfaceLabel(surfaceMeshData.label)) return null;
     const groups: { lines: PolylineSet; color: number; opacity?: number; radiusScale?: number }[] = [];
-    if (complexMapSpec.showIsolines && complexMapGridShowSurface) {
+    if (complexMapWorkspaceActive && complexMapBuildCurrent && complexMapWorkbench.visuals.surfaceLines.length) groups.push({ lines: complexMapWorkbench.visuals.surfaceLines, color: 0xdb2777, opacity: 1, radiusScale: 1.8 });
+    if (complexMapSpec.showIsolines && complexMapGridShowSurface && !complexMapSpec.algebraicEquation) {
       if (complexMapIsoline3dPolylinesU?.length) {
         groups.push({
           lines: complexMapIsoline3dPolylinesU,
@@ -57444,9 +57460,10 @@ case "mobius":
     }
     return groups.length ? groups : null;
   }, [
+    complexMapWorkspaceActive, complexMapBuildCurrent, complexMapWorkbench.visuals,
     isMeshLikeViewer,
     surfaceMeshData,
-    complexMapSpec.showIsolines,
+    complexMapSpec.showIsolines, complexMapSpec.algebraicEquation,
     complexMapGridShowSurface,
     complexMapIsoline3dPolylinesU,
     complexMapIsoline3dPolylinesV,
@@ -57690,7 +57707,7 @@ case "mobius":
     if (!complexMapBuildCurrent || (!pin && complexMapPointPinned) || !info.uv || !complexMapInspector || !complexMapBuiltSpec) return;
     const mesh = complexMapBuiltMeshRef.current;
     if (!mesh?.indices) return;
-    const sheet = complexMapSheetAtFace(complexMapBuiltSpec, mesh.indices, info.faceIndex);
+    const sheet = complexMapSheetAtFace(complexMapBuiltSpec, mesh.indices, info.faceIndex, complexMapBuildDataRef.current?.vertexSheets);
     const next = complexMapInspector.evaluate(info.uv.u, info.uv.v, sheet, "surface");
     handleComplexMapLinkedPick(next, pin);
   }, [complexMapBuildCurrent, complexMapPointPinned, complexMapInspector, complexMapBuiltSpec, handleComplexMapLinkedPick]);
@@ -57704,7 +57721,7 @@ case "mobius":
     if (![complexMapSpec.uMin, complexMapSpec.uMax, complexMapSpec.vMin, complexMapSpec.vMax].every(Number.isFinite) || complexMapSpec.uMin === complexMapSpec.uMax || complexMapSpec.vMin === complexMapSpec.vMax) {
       setComplexMapError("Enter finite domain bounds with nonzero width and height."); return;
     }
-    const res = buildComplexMapSweep(complexMapSpec);
+    const res = complexMapMeshOptions.adaptive || complexMapSpec.algebraicEquation ? buildAdaptiveComplexMap(complexMapSpec, complexMapMeshOptions) : buildComplexMapSweep(complexMapSpec);
     if (!res.build || res.error) {
       setComplexMapError(res.error ?? "Failed to build complex map surface.");
       return;
@@ -57733,6 +57750,9 @@ case "mobius":
     const prepared = applySurfaceMeshOps(next);
     setMeshDataset(prepared, "complex-map:sweep");
     complexMapBuiltMeshRef.current = prepared;
+    complexMapBuildDataRef.current = res.build;
+    setComplexMapBuildData(res.build);
+    setComplexMapBuiltOptions({ ...complexMapMeshOptions });
     setComplexMapBuiltSpec({ ...complexMapSpec });
     const pin = complexMapPinRef.current;
     const retained = pin ? reprojectComplexMapPin(pin.point, pin.spec, complexMapSpec) : null;
@@ -57747,6 +57767,7 @@ case "mobius":
     setComplexMapError(null);
   }, [
     complexMapSpec,
+    complexMapMeshOptions,
     complexMapMode,
     complexMapSheetCount,
     complexMapSheetMode,
@@ -82843,7 +82864,8 @@ case "mobius":
     return activeNotebookProjectResourcesRef.current?.bytes(item) ?? restoredProjectRef.current?.resources?.bytes(item) ?? null;
   };
 
-  const renderNativeSurfaceInspector = () => (<>
+  const renderNativeSurfaceInspector = () => complexMapWorkspaceActive ? <ComplexMathInspector spec={complexMapBuiltSpec} point={complexMapLinkedPoint} features={complexMapFeatures} mesh={complexMapBuildData} workbench={complexMapWorkbench} current={complexMapBuildCurrent}>{renderLegacySurfaceInspector()}</ComplexMathInspector> : renderLegacySurfaceInspector();
+  const renderLegacySurfaceInspector = () => (<>
                     {savedMeshModuleActive && meshDocumentAdapterRef.current &&
                       <NativeProjectCursorInspector project={projectForNotePins}
                         document={meshDocumentAdapterRef.current.document()} module="mesh" />}
@@ -86319,6 +86341,7 @@ case "mobius":
               {(savedSurfaceModuleActive || savedMeshModuleActive) && <SurfaceProjectDock placement="left" controlsLabel={savedMeshModuleActive ? "Mesh controls" : "Surface controls"} />}
               <div className="native-module-panel-content">
               {complexMapWorkspaceActive && <ComplexMapWorkspacePanel
+                workbenchProps={{workbench:complexMapWorkbench,spec:complexMapSpec,onChange:updateComplexMapSpec,meshOptions:complexMapMeshOptions,onMeshOptions:setComplexMapMeshOptions,mesh:complexMapBuildData,showError:complexMapShowError,onShowError:(show)=>{setComplexMapShowError(show);if(show)setComplexMapPresentation(p=>({...p,coloring:"phase"}));},current:complexMapBuildCurrent}}
                 spec={complexMapSpec} builtSpec={complexMapBuiltSpec} inspector={complexMapInspector}
                 error={complexMapError ?? complexMapCompiled.error ?? null} live={complexMapLive}
                 point={complexMapLinkedPoint} pinned={complexMapPointPinned} current={complexMapBuildCurrent}
@@ -91782,7 +91805,7 @@ case "mobius":
                           height: largeSurfaceMeshFullPreviewJob ? undefined : "100%",
                         }}
                       >
-                        {complexMapWorkspaceActive && !cleanScreenshotSurfaceActive && complexMapPresentation.coloring === "phase" && <ComplexMapLegend compact bands={complexMapPresentation.magnitudeBands} />}
+                        {complexMapWorkspaceActive && !cleanScreenshotSurfaceActive && complexMapPresentation.coloring === "phase" && (complexMapShowError && complexMapBuildData?.errors ? <div className="complex-map-phase-legend is-compact" data-testid="complex-map-error-legend">Interpolation error · blue low → red high<br/>Relative tolerance {complexMapMeshOptions.tolerance}</div> : <ComplexMapLegend compact bands={complexMapPresentation.magnitudeBands} />)}
                         {(savedSurfaceModuleActive || savedMeshModuleActive) && <><div className="document-project-slot document-project-expanded" data-placement="middle" /><div className="document-project-slot document-project-expanded" data-placement="all" /></>}
                         {openedCurveConstruction && surfaceMeshData?.source.kind === "derivedSurface" &&
                           surfaceMeshData.source.sourceSurfaceId === openedCurveConstruction.record.target.identity.id && (
@@ -92643,7 +92666,7 @@ case "mobius":
                         )}
                         {!cleanScreenshotSurfaceActive &&
                           isSurfaceDatasetKind(datasetKind) &&
-                          (surfaceViewerKind === "mesh" || surfaceViewerKind === "complex") &&
+                          surfaceViewerKind === "mesh" &&
                           meshCenterOverlayVisible &&
                           surfaceMeshStats && (
                             <div

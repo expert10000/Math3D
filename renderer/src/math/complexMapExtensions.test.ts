@@ -1,0 +1,85 @@
+import {describe,it,expect} from 'vitest';
+import {C,abs,sub} from './complex';
+import {compileAlgebraicEquation,continueAlgebraicPath,findAlgebraicDiscriminant} from './complexAlgebraic';
+import {buildAdaptiveComplexMap} from './complexMapAdaptive';
+import {DEFAULT_COMPLEX_MAP_MESH_OPTIONS as options,type ComplexMapSweepSpec} from './complexMapSweep';
+import {createComplexMapInspector,complexMapSheetAtFace} from './complexMapInspection';
+import {analyzeContour,computeComplexSeries,DEFAULT_CONTOUR,DEFAULT_SERIES,localComplexAnalysis,parameterFamilySpec,findComplexCriticalPoints} from './complexMapScience';
+const spec:ComplexMapSweepSpec={inputMode:'fz',fExpr:'z^2',reExpr:'u',imExpr:'v',uMin:-3,uMax:3,vMin:-3,vMax:3,nu:24,nv:24,sweepAxis:'u',outputMode:'sweep',wScale:1,clampAbs:null,showIsolines:false,isolinesCountU:7,isolinesCountV:7,mapMode:'standard',sheetCount:2,sheetMode:'all',sheetIndex:0,branchCutAngle:0};
+describe('adaptive complex surfaces',()=>{
+  it('refines nonlinear maps, preserves UVs, respects budgets, and emits conforming edges',()=>{
+    const linear=buildAdaptiveComplexMap({...spec,fExpr:'z'},options).build!;
+    const nonlinear=buildAdaptiveComplexMap(spec,{...options,tolerance:.005}).build!;
+    expect(nonlinear.quality!.vertices).toBeGreaterThan(linear.quality!.vertices);
+    expect(nonlinear.positions.length/3).toBeLessThanOrEqual(options.maximumVertices);
+    expect(nonlinear.vertexSheets!.length).toBe(nonlinear.uvs.length/2);
+    // Every interior edge has two incident triangles, including coarse/fine transitions.
+    const edges=new Map<string,number>();
+    for(let i=0;i<nonlinear.indices.length;i+=3)for(let k=0;k<3;k++){const a=nonlinear.indices[i+k],b=nonlinear.indices[i+(k+1)%3],key=[Math.min(a,b),Math.max(a,b)].join(',');edges.set(key,(edges.get(key)??0)+1);}
+    for(const [key,count] of edges){if(count===2)continue;const [a,b]=key.split(',').map(Number),u=nonlinear.uvs;const onBoundary=[0,1].some(axis=>u[a*2+axis]===u[b*2+axis]&&Math.abs(u[a*2+axis])===3);expect(onBoundary).toBe(true);}
+  });
+  it('omits pole disks and reports underresolved budgets',()=>{
+    const mesh=buildAdaptiveComplexMap({...spec,fExpr:'1/z'},{...options,exclusionRadius:.2,maximumVertices:1000,tolerance:1e-5}).build!;
+    expect(mesh.quality!.budgetLimited).toBe(true);expect(mesh.quality!.exclusions.length).toBe(1);
+    for(const id of mesh.indices)expect(Math.hypot(mesh.uvs[id*2],mesh.uvs[id*2+1])).toBeGreaterThanOrEqual(.2-1e-6);
+    expect(mesh.positions.length/3).toBeLessThanOrEqual(1000);
+    const many=buildAdaptiveComplexMap({...spec,fExpr:'z',mapMode:'riemann',sheetCount:12,outputMode:'both'},{...options,maximumVertices:1000}).build!;
+    expect(many.positions.length/3).toBeLessThanOrEqual(1000);
+  });
+  it('keeps sheet identity when all algebraic patches and both heights are shown',()=>{
+    const source={...spec,algebraicEquation:'w^3-w-z=0',mapMode:'riemann' as const,sheetCount:3,outputMode:'both' as const};
+    const mesh=buildAdaptiveComplexMap(source,{...options,maximumDepth:2}).build!;
+    expect(new Set(mesh.vertexSheets).size).toBe(3);
+    const inspector=createComplexMapInspector(source);
+    for(let face=0;face<mesh.indices.length/3;face+=101){const id=mesh.indices[face*3],sheet=complexMapSheetAtFace(source,mesh.indices,face,mesh.vertexSheets);expect(inspector.evaluate(mesh.uvs[id*2],mesh.uvs[id*2+1],sheet)?.algebraicResidual).toBeLessThan(1e-8);}
+  });
+});
+describe('complex analysis workbench calculations',()=>{
+  it('qualifies local derivatives and rejects a nonholomorphic map',()=>{
+    const local=localComplexAnalysis(z=>({re:z.re*z.re-z.im*z.im,im:2*z.re*z.im}),C(1,2))!;
+    expect(local.fz.re).toBeCloseTo(2);expect(local.fz.im).toBeCloseTo(4);expect(local.conformal).toBe(true);
+    expect(localComplexAnalysis(z=>C(z.re,-z.im),C(1))!.conformal).toBe(false);
+    expect(findComplexCriticalPoints(spec).some(p=>abs(p.z)<1e-5)).toBe(true);
+  });
+  it('integrates 1/z, measures winding, and locates a deformation crossing',()=>{
+    const result=analyzeContour({...spec,fExpr:'1/z'},{...DEFAULT_CONTOUR,translation:C(2)});
+    expect(result.integral.qualified).toBe(true);expect(result.integral.value.re).toBeCloseTo(0,6);expect(result.integral.value.im).toBeCloseTo(2*Math.PI,6);expect(result.winding).toBe(-1);
+    expect(result.residuePrediction!.im).toBeCloseTo(2*Math.PI,6);expect(result.argumentPrediction).toBe(-1);
+    expect(result.events.some(e=>Math.abs(e.at-.5)<.002)).toBe(true);
+    const crossed=analyzeContour({...spec,fExpr:'1/z'},{...DEFAULT_CONTOUR,translation:C(2),deformation:.5});expect(crossed.integral.qualified).toBe(false);
+  });
+  it('refuses contour results across a branch cut',()=>{
+    const result=analyzeContour({...spec,fExpr:'log(z)'},DEFAULT_CONTOUR);expect(result.crossesCut).toBe(true);expect(result.integral.qualified).toBe(false);
+  });
+  it('recovers Taylor coefficients, Laurent residue, and convergence annuli',()=>{
+    const taylor=computeComplexSeries({...spec,fExpr:'exp(z)'},DEFAULT_SERIES);expect(taylor.error).toBeNull();expect(taylor.coefficients[2].value.re).toBeCloseTo(.5,8);
+    expect(taylor.evaluate(C(.1))!.re).toBeCloseTo(Math.exp(.1),7);
+    const laurent=computeComplexSeries({...spec,fExpr:'1/z'},{...DEFAULT_SERIES,kind:'laurent'});expect(laurent.coefficients.find(c=>c.power===-1)!.value.re).toBeCloseTo(1,8);expect(laurent.inner).toBe(0);
+    const annulus=computeComplexSeries({...spec,fExpr:'(2*z-2.25)/((z-0.25)*(z-2))'},{...DEFAULT_SERIES,kind:'laurent'});expect(annulus.inner).toBeCloseTo(.25);expect(annulus.outer).toBeCloseTo(2);expect(annulus.knownBounds).toBe(true);
+    expect(computeComplexSeries({...spec,fExpr:'1/z'},DEFAULT_SERIES).error).toBeTruthy();
+    expect(computeComplexSeries({...spec,fExpr:'log(z)'},DEFAULT_SERIES).error).toBeTruthy();
+    expect(computeComplexSeries({...spec,fExpr:'abs(z)'},DEFAULT_SERIES).error).toBeTruthy();
+  });
+  it('substitutes parameters without evaluating arbitrary strings',()=>{
+    expect(parameterFamilySpec(0,-.5).fExpr).toContain('-0.500');
+    const p={...spec,...parameterFamilySpec(0,1)};expect(createComplexMapInspector(p).evaluate(1,0)!.value.re).toBeCloseTo(0);
+    expect(parameterFamilySpec(3,1).algebraicEquation).toBeTruthy();expect(()=>parameterFamilySpec(0,NaN)).toThrow();
+  });
+});
+describe('algebraic root surfaces',()=>{
+  it('uses a bounded polynomial parser and residual-qualified roots',()=>{
+    const model=compileAlgebraicEquation('w^3-w-z=0').model!;expect(model.degree).toBe(3);
+    const roots=model.rootsAt(C(.2,.3));expect(roots.qualified).toBe(true);expect(roots.roots.length).toBe(3);for(const w of roots.roots)expect(abs(model.evaluate(C(.2,.3),w))).toBeLessThan(1e-8);
+    for(const source of ['sin(w)-z','w^7-z','1/w-z','window.alert(1)','w+u'])expect(compileAlgebraicEquation(source).model).toBeNull();
+  });
+  it('finds both cubic discriminant candidates',()=>{
+    const model=compileAlgebraicEquation('w^3-w-z=0').model!,points=findAlgebraicDiscriminant(model,spec),target=2/(3*Math.sqrt(3));
+    expect(points.some(p=>abs(sub(p.z,C(target)))<1e-5)).toBe(true);expect(points.some(p=>abs(sub(p.z,C(-target)))<1e-5)).toBe(true);
+  });
+  it('returns a transposition around a simple branch point and refuses a collision',()=>{
+    const model=compileAlgebraicEquation('w^2-z=0').model!,path=Array.from({length:65},(_,i)=>C(Math.cos(i/64*2*Math.PI),Math.sin(i/64*2*Math.PI))),lift=continueAlgebraicPath(model,path);
+    expect(lift.qualified).toBe(true);expect(lift.permutation).toEqual([1,0]);
+    expect(continueAlgebraicPath(model,[C(1),C(),C(1)]).qualified).toBe(false);
+    expect(continueAlgebraicPath(model,[C(1),C(0,1)]).permutation).toBeNull();
+  });
+});

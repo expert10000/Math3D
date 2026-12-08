@@ -1,0 +1,176 @@
+import { C, add, sub, mul, div, scale, abs, sqrt, type Complex } from './complex';
+import { createComplexMapInspector, type MapValue } from './complexMapInspection';
+import { getComplexMapBranches, complexMapTriangleTouchesCut } from './complexMapBranches';
+import { inspectRationalFunction } from './rationalInspector';
+import type { ComplexMapSweepSpec } from './complexMapSweep';
+
+export const complexText = (z: Complex, digits=5) => `${Number(z.re.toPrecision(digits))} ${z.im<0?'−':'+'} ${Number(Math.abs(z.im).toPrecision(digits))}i`;
+export type ComplexFunction = (z: Complex) => Complex | null;
+export const mapFunction = (spec: ComplexMapSweepSpec): ComplexFunction => {
+  const inspector=createComplexMapInspector(spec);return z=>inspector.evaluate(z.re,z.im)?.value??null;
+};
+export function localComplexAnalysis(fn:ComplexFunction,z:Complex){
+  const h=1e-4*(1+abs(z));
+  const derivative=(step:number)=>{
+    const samples=[fn(add(z,C(step))),fn(sub(z,C(step))),fn(add(z,C(0,step))),fn(sub(z,C(0,step)))];
+    if(samples.some(p=>!p))return null;
+    const dx=scale(sub(samples[0]!,samples[1]!),1/(2*step)),dy=scale(sub(samples[2]!,samples[3]!),1/(2*step));
+    return {dx,dy,fz:C((dx.re+dy.im)/2,(dx.im-dy.re)/2),cr:Math.hypot(dx.re-dy.im,dx.im+dy.re)/(1+abs(dx)+abs(dy)),jacobian:dx.re*dy.im-dx.im*dy.re};
+  };
+  const coarse=derivative(h),fine=derivative(h/2);if(!coarse||!fine)return null;
+  const agreement=abs(sub(coarse.fz,fine.fz))/(1+abs(fine.fz));
+  return {...fine,agreement,scale:abs(fine.fz),rotation:Math.atan2(fine.fz.im,fine.fz.re),conformal:fine.cr<1e-5&&agreement<1e-4&&abs(fine.fz)>1e-7};
+}
+export type ContourConfig = {kind:'circle'|'rectangle'|'polygon';center:Complex;radius:number;vertices:Complex[];deformation:number;translation:Complex;scale:number};
+export const DEFAULT_CONTOUR:ContourConfig={kind:'circle',center:C(),radius:1,vertices:[C(-1,-1),C(1,-1),C(0,1)],deformation:0,translation:C(1),scale:1};
+export function contourPath(config:ContourConfig,samples=128,t=config.deformation){
+  const center=add(config.center,scale(config.translation,t)),radius=config.radius*(1+(config.scale-1)*t);
+  if(config.kind==='circle')return Array.from({length:samples+1},(_,i)=>add(center,C(radius*Math.cos(i/samples*2*Math.PI),radius*Math.sin(i/samples*2*Math.PI))));
+  const vertices=config.kind==='rectangle'?[C(-radius,-radius),C(radius,-radius),C(radius,radius),C(-radius,radius)].map(z=>add(center,z)):config.vertices.map(z=>add(center,scale(sub(z,config.center),1+(config.scale-1)*t)));
+  if(vertices.length<3)return [];
+  const out:Complex[]=[];
+  for(let i=0;i<vertices.length;i++)for(let j=0;j<Math.ceil(samples/vertices.length);j++)out.push(add(vertices[i],scale(sub(vertices[(i+1)%vertices.length],vertices[i]),j/Math.ceil(samples/vertices.length))));
+  out.push(out[0]);return out;
+}
+export function windingOfPath(path:readonly Complex[],center=C()){
+  if(path.length<4||abs(sub(path[0],path.at(-1)!))>1e-8)return null;
+  let total=0;
+  for(let i=1;i<path.length;i++){
+    const a=sub(path[i-1],center),b=sub(path[i],center);if(Math.min(abs(a),abs(b))<1e-8)return null;
+    const delta=Math.atan2(a.re*b.im-a.im*b.re,a.re*b.re+a.im*b.im);if(Math.abs(delta)>Math.PI*.8)return null;total+=delta;
+  }
+  const turns=total/(2*Math.PI),integer=Math.round(turns);return Math.abs(turns-integer)<1e-5?integer:null;
+}
+/** Adaptive Simpson on each line segment; estimates quadrature error, not analytic validity. */
+export function integrateComplexContour(fn:ComplexFunction,path:readonly Complex[],tolerance=1e-7){
+  let evaluations=0,limited=false,error=0,valid=true,value=C();
+  const evaluate=(z:Complex)=>{if(++evaluations>20000){limited=true;return null;}return fn(z);};
+  const simpson=(a:Complex,m:Complex,b:Complex)=>scale(add(add(a,scale(m,4)),b),1/6);
+  for(let i=1;i<path.length;i++){
+    const start=path[i-1],delta=sub(path[i],start);
+    const at=(t:number)=>{const f=evaluate(add(start,scale(delta,t)));return f?mul(f,delta):null;};
+    const a=at(0),m=at(.5),b=at(1);if(!a||!m||!b){valid=false;break;}
+    const recurse=(lo:number,hi:number,a:Complex,m:Complex,b:Complex,whole:Complex,depth:number):Complex=>{
+      const mid=(lo+hi)/2,leftMid=at((lo+mid)/2),rightMid=at((mid+hi)/2);
+      if(!leftMid||!rightMid){valid=false;return C();}
+      const left=scale(simpson(a,leftMid,m),mid-lo),right=scale(simpson(m,rightMid,b),hi-mid),difference=sub(add(left,right),whole),estimate=abs(difference)/15;
+      if(estimate<tolerance/(path.length-1)*(hi-lo)||depth===12||limited){error+=estimate;if(depth===12&&estimate>tolerance/(path.length-1)*(hi-lo))limited=true;return add(add(left,right),scale(difference,1/15));}
+      return add(recurse(lo,mid,a,leftMid,m,left,depth+1),recurse(mid,hi,m,rightMid,b,right,depth+1));
+    };
+    value=add(value,recurse(0,1,a,m,b,simpson(a,m,b),0));if(!valid)break;
+  }
+  return {value,error,evaluations,qualified:valid&&!limited&&path.length>2,limited};
+}
+export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig){
+  const path=contourPath(config),fn=mapFunction(spec),mapped=path.map(fn),integral=integrateComplexContour(fn,path);
+  const base=createComplexMapInspector({...spec,mapMode:'standard'});
+  const branches=spec.algebraicEquation?[]:getComplexMapBranches(spec,(u,v)=>base.evaluate(u,v)?.value??null);
+  const crossesCut=path.some((z,i)=>i>0&&branches.some(b=>complexMapTriangleTouchesCut([b.evaluate(path[i-1].re,path[i-1].im),b.evaluate(z.re,z.im),b.evaluate(z.re,z.im)],b.angle)));
+  if(crossesCut)for(let i=1;i<path.length;i++)if(branches.some(b=>complexMapTriangleTouchesCut([b.evaluate(path[i-1].re,path[i-1].im),b.evaluate(path[i].re,path[i].im),b.evaluate(path[i].re,path[i].im)],b.angle)))mapped[i]=null;
+  const rational=!spec.algebraicEquation&&spec.inputMode==='fz'?inspectRationalFunction(spec.fExpr):null;
+  const singularities=rational?.poles??[];
+  const distanceToPath=(p:Complex,points:Complex[])=>Math.min(...points.slice(1).map((b,i)=>{const a=points[i],d=sub(b,a),t=Math.max(0,Math.min(1,((p.re-a.re)*d.re+(p.im-a.im)*d.im)/(abs(d)**2||1)));return abs(sub(p,add(a,scale(d,t))));}));
+  const nearPole=singularities.some(p=>distanceToPath(p.point,path)<1e-5*(1+config.radius));
+  const fineMapped=contourPath(config,256).map(fn);
+  const winding=mapped.every(w=>w)&&fineMapped.every(w=>w)?windingOfPath(mapped as Complex[]):null;
+  const refined=fineMapped.every(w=>w)?windingOfPath(fineMapped as Complex[]):null;
+  const events:{at:number;z:Complex}[]=[];
+  for(const pole of singularities){
+    let before=windingOfPath(contourPath(config,128,0),pole.point);
+    for(let i=1;i<=40;i++){
+      const after=windingOfPath(contourPath(config,128,i/40),pole.point);
+      if(after!==before){let lo=(i-1)/40,hi=i/40;for(let k=0;k<15;k++){const mid=(lo+hi)/2;if(windingOfPath(contourPath(config,128,mid),pole.point)===before)lo=mid;else hi=mid;}events.push({at:(lo+hi)/2,z:pole.point});}before=after;
+    }
+  }
+  const qualified=integral.qualified&&!crossesCut&&!nearPole&&!spec.algebraicEquation;
+  let residuePrediction:Complex|null=null;
+  if(rational&&!rational.error&&spec.mapMode==='standard'&&!nearPole&&qualified){
+    let prediction=C(),valid=true;
+    for(const pole of singularities){
+      const turns=windingOfPath(path,pole.point);if(turns==null){valid=false;break;}if(!turns)continue;
+      const boundary=Math.min(pole.point.re-Math.min(spec.uMin,spec.uMax),Math.max(spec.uMin,spec.uMax)-pole.point.re,pole.point.im-Math.min(spec.vMin,spec.vMax),Math.max(spec.vMin,spec.vMax)-pole.point.im);
+      const separation=Math.min(Infinity,...singularities.filter(p=>p!==pole).map(p=>abs(sub(p.point,pole.point))));
+      const radius=Math.min(.01*Math.max(Math.abs(spec.uMax-spec.uMin),Math.abs(spec.vMax-spec.vMin)),boundary*.25,separation*.2);
+      if(!(radius>1e-7)){valid=false;break;}
+      const ring=contourPath({...DEFAULT_CONTOUR,center:pole.point,radius,translation:C()},64),residueIntegral=integrateComplexContour(fn,ring);
+      if(!residueIntegral.qualified){valid=false;break;}prediction=add(prediction,scale(residueIntegral.value,turns));
+    }
+    if(valid)residuePrediction=prediction;
+  }
+  const argumentPrediction=rational&&!rational.error&&spec.mapMode==='standard'&&!nearPole?[...rational.zeros.map(p=>({p,sign:1})),...rational.poles.map(p=>({p,sign:-1}))].reduce<number|null>((total,{p,sign})=>{const turns=windingOfPath(path,p.point);return total==null||turns==null?null:total+turns*p.order*sign;},0):null;
+  return {path,mapped,integral:{...integral,qualified},winding:winding===refined&&!crossesCut&&!nearPole?winding:null,residuePrediction,argumentPrediction,events,crossesCut,nearPole,notes:spec.algebraicEquation?'Use root continuation for algebraic contours.':crossesCut?'Contour meets a branch cut; integral is not qualified.':nearPole?'Contour meets a known pole.':mapped.some(w=>!w)?'Contour leaves the domain or meets an undefined point.':'Numerical quadrature and winding; singularity search may be incomplete.'};
+}
+export type SeriesConfig={kind:'taylor'|'laurent';center:Complex;order:number;radius:number};
+export const DEFAULT_SERIES:SeriesConfig={kind:'taylor',center:C(),order:6,radius:.75};
+export function computeComplexSeries(spec:ComplexMapSweepSpec,config:SeriesConfig){
+  const fn=mapFunction(spec),order=Math.max(1,Math.min(16,Math.round(config.order))),r=config.radius;
+  const failure=(error:string)=>({coefficients:[] as {power:number;value:Complex}[],evaluate:(_:Complex):Complex|null=>null,error,agreement:Infinity,inner:0,outer:Infinity,knownBounds:false});
+  if(!(r>0)||!Number.isFinite(r))return failure('Choose a finite, positive coefficient radius.');
+  if(spec.algebraicEquation)return failure('Series requires a single function branch; choose a direct function.');
+  if(config.kind==='taylor'&&!fn(config.center))return failure('Taylor center must have a finite function value.');
+  for(let i=0;i<12;i++){
+    const z=add(config.center,C(r*Math.cos(i/12*2*Math.PI),r*Math.sin(i/12*2*Math.PI))),local=localComplexAnalysis(fn,z);
+    if(!local||local.cr>1e-5||local.agreement>1e-3)return failure('A holomorphic branch could not be verified numerically around the coefficient circle.');
+  }
+  const inspector=createComplexMapInspector({...spec,mapMode:'standard'}),branches=getComplexMapBranches(spec,(u,v)=>inspector.evaluate(u,v)?.value??null);
+  const coefficients=(samples:number)=>{
+    const circle=Array.from({length:samples+1},(_,i)=>add(config.center,C(r*Math.cos(i/samples*2*Math.PI),r*Math.sin(i/samples*2*Math.PI))));
+    if(circle.some((z,i)=>!fn(z)||(i>0&&branches.some(b=>complexMapTriangleTouchesCut([b.evaluate(circle[i-1].re,circle[i-1].im),b.evaluate(z.re,z.im),b.evaluate(z.re,z.im)],b.angle)))))return null;
+    const values=circle.slice(0,-1).map(z=>fn(z)!);
+    return Array.from({length:order+(config.kind==='laurent'?order:0)+1},(_,i)=>{
+      const power=i-(config.kind==='laurent'?order:0);let value=C();
+      for(let j=0;j<samples;j++){const angle=-power*j/samples*2*Math.PI;value=add(value,mul(values[j],C(Math.cos(angle),Math.sin(angle))));}
+      return {power,value:scale(value,1/(samples*r**power))};
+    });
+  };
+  const coarse=coefficients(256),fine=coefficients(512);if(!coarse||!fine)return failure('Coefficient circle leaves the domain, meets an undefined point, or crosses a cut.');
+  const rational=spec.inputMode==='fz'?inspectRationalFunction(spec.fExpr):null;
+  const knownBounds=!!rational&&!rational.error&&spec.mapMode==='standard';
+  const distances=(rational?.poles??[]).map(p=>abs(sub(p.point,config.center))).sort((a,b)=>a-b);
+  const inner=config.kind==='laurent'?Math.max(0,...distances.filter(d=>d<r)):0,outer=Math.min(Infinity,...distances.filter(d=>d>r));
+  if(distances.some(d=>Math.abs(d-r)<1e-6*(1+r)))return failure('Coefficient circle meets a known singularity.');
+  if(config.kind==='taylor'&&distances.some(d=>d<=r))return failure('Taylor coefficient circle encloses a pole. Reduce the radius or use Laurent.');
+  const agreement=Math.max(...fine.map((c,i)=>abs(sub(c.value,coarse[i].value))*r**c.power));
+  const evaluate=(z:Complex)=>{
+    const delta=sub(z,config.center);if(abs(delta)===0&&config.kind==='laurent')return null;
+    let value=C();for(const c of fine){let power=C(1);for(let k=0;k<Math.abs(c.power);k++)power=mul(power,c.power>=0?delta:div(C(1),delta));value=add(value,mul(c.value,power));}return value;
+  };
+  return {coefficients:fine,evaluate,error:null,agreement,inner,outer,knownBounds};
+}
+export const FAMILY_TEMPLATES = [
+  {label:'z² − a',expression:'z^2-($a)',algebraic:false},
+  {label:'exp(a z)',expression:'exp(($a)*z)',algebraic:false},
+  {label:'(z−a)/(z+a)',expression:'(z-($a))/(z+($a))',algebraic:false},
+  {label:'w² = z² − a',expression:'w^2-z^2+($a)=0',algebraic:true},
+  {label:'w³ − w = a z',expression:'w^3-w-($a)*z=0',algebraic:true},
+] as const;
+export function parameterFamilySpec(template:number,parameter:number):Partial<ComplexMapSweepSpec>{
+  const family=FAMILY_TEMPLATES[template];if(!family||!Number.isFinite(parameter))throw new TypeError('Choose a finite family parameter.');
+  const expression=family.expression.replace(/\$a/g,parameter.toPrecision(12));
+  return {inputMode:'fz',fExpr:family.algebraic?'z':expression,mapMode:family.algebraic?'riemann':'standard',sheetMode:'all',sheetIndex:0,sheetCount:template===4?3:2,algebraicEquation:family.algebraic?expression:undefined};
+}
+/** Feature trajectories for the named families, using their explicit formulas. */
+export function parameterFamilyFeatures(template:number,a:number){
+  const root=sqrt(C(a));
+  return template===0?{zeros:[root,scale(root,-1)],criticalValues:[C(-a)],branches:[] as Complex[]}:
+    template===2?{zeros:a===0?[]:[C(a)],criticalValues:[] as Complex[],branches:[] as Complex[]}:
+    template===3?{zeros:[] as Complex[],criticalValues:[] as Complex[],branches:[root,scale(root,-1)]}:
+    template===4?{zeros:[] as Complex[],criticalValues:[] as Complex[],branches:Math.abs(a)>1e-8?[C(2/(3*Math.sqrt(3)*a)),C(-2/(3*Math.sqrt(3)*a))]:[]}:
+    {zeros:[] as Complex[],criticalValues:[] as Complex[],branches:[] as Complex[]};
+}
+/** Newton candidates for f′=0 with CR qualification; numerical and not exhaustive. */
+export function findComplexCriticalPoints(spec:ComplexMapSweepSpec){
+  if(spec.algebraicEquation)return [];
+  const fn=mapFunction(spec),out:{z:Complex;w:Complex}[]=[],span=Math.max(Math.abs(spec.uMax-spec.uMin),Math.abs(spec.vMax-spec.vMin)),h=span*1e-4;
+  for(let j=0;j<5;j++)for(let i=0;i<5;i++){
+    let z=C(spec.uMin+(spec.uMax-spec.uMin)*i/4,spec.vMin+(spec.vMax-spec.vMin)*j/4);
+    for(let k=0;k<18;k++){
+      const local=localComplexAnalysis(fn,z);if(!local||local.cr>1e-5||local.agreement>1e-3)break;
+      if(local.scale<1e-7){const w=fn(z);if(w&&!out.some(p=>abs(sub(z,p.z))<span*1e-4))out.push({z,w});break;}
+      const a=localComplexAnalysis(fn,add(z,C(h))),b=localComplexAnalysis(fn,sub(z,C(h)));if(!a||!b)break;
+      const second=scale(sub(a.fz,b.fz),1/(2*h));if(abs(second)<1e-10)break;
+      const next=sub(z,div(local.fz,second));if(next.re<Math.min(spec.uMin,spec.uMax)||next.re>Math.max(spec.uMin,spec.uMax)||next.im<Math.min(spec.vMin,spec.vMax)||next.im>Math.max(spec.vMin,spec.vMax))break;z=next;
+    }
+  }
+  return out;
+}

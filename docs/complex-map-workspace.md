@@ -64,3 +64,66 @@ source identity, multistart inverse alternatives, unreachable targets, cut rotat
 and seam geometry. `tests/e2e/complex-map-workspace.spec.ts` and
 `complex-map-improvements.spec.ts` exercise the linked workspace and all four
 presentation/inspection improvements in Electron.
+
+## Complex map workbench extensions
+
+The **Sampling**, **Contours**, **Series**, **Families**, and **Algebraic** buttons
+share the linked planes and 3D viewport. The right panel now starts with the
+mathematical inspector; generic geometry diagnostics remain under **Display mesh
+details**.
+
+- **Adaptive sampling** uses a bounded quadtree with conforming coarse/fine
+  boundaries, midpoint/edge interpolation errors and phase checks. Pole exclusion
+  disks and a raw magnitude cutoff avoid rendering artificial bridges through
+  singularities. The optional error colors range from blue to red relative to the
+  requested tolerance. Depth/budget limits are reported. This estimates sampled
+  interpolation error, not a certified global error. Sheet IDs are stored per
+  vertex, keeping colors and raycast inspection aligned for adaptive meshes and
+  combined Re/Im heights.
+- **Mathematical inspector** shows the built function, domain, singularity
+  candidates, critical points and values, selected sheet, numerical derivative,
+  normalized Cauchy–Riemann residual, Jacobian, local scale and rotation. Two
+  finite-difference step sizes assess agreement. Near domain boundaries, cuts or
+  root-label seams, derivative information is qualified or unavailable.
+- **Contour deformation** supports circles, rectangles and authored polygons.
+  Translation and scaling interpolate with a deformation slider. Domain, mapped
+  image and 3D paths update together. Adaptive Simpson integration reports an
+  estimated error and evaluation budget; coarse/refined image winding is checked.
+  Known pole encounters along the deformation are located numerically. Supported
+  rational maps also compare against winding-weighted residue estimates obtained
+  from separate small circles, and zeros-minus-poles with multiplicity. Paths
+  crossing a cut, touching a known pole or leaving the domain are not qualified.
+- **Taylor/Laurent explorer** accepts center, order (1–16), and coefficient-circle
+  radius. Clicking the Z-plane changes the center. Coefficients use 256/512-sample
+  Cauchy/Fourier estimates with an agreement indicator. The Z-plane heat map shows
+  relative truncation error; a violet mapped circle and 3D approximation trace
+  compare the expansion with the function. Supported rational expressions give
+  a convergence disk/annulus from their poles; other singularity bounds are
+  explicitly incomplete. Branch cuts and numerically nonholomorphic inputs are
+  rejected. Point inspection shows the approximation's absolute error.
+- **Parameter families** provide a real parameter `a ∈ [-2,2]`, animation and two
+  comparison snapshots. Named families include `z²-a`, `exp(a z)`,
+  `(z-a)/(z+a)`, `w²=z²-a`, and `w³-w=a z`. Analytic feature trajectories show zeros,
+  critical values and branch collisions. Gray curves compare captured snapshots.
+  Live update must be enabled to animate geometry. Leaving the tool, leaving the
+  workspace or editing the function stops animation. Snapshots and lab controls
+  belong to the current workspace session.
+- **Algebraic surfaces** accept equations polynomial in `w` of degree 1–6, with
+  supported single-valued holomorphic coefficients in `z`. A controlled AST
+  parser rejects code, division by `w`, excessive degree, and multivalued or
+  nonholomorphic coefficients. Aberth root estimates carry normalized polynomial
+  residuals and separation. Numerical `P=Pw=0` candidates mark branch collisions.
+  Display patches omit triangles across local root-label seams; they are not a
+  globally labelled atlas. All-root continuation uses minimum-cost matching and
+  adaptive path subdivision. A closed collision-free path reports a numerical
+  sheet permutation; unresolved paths do not claim monodromy. Lifted paths are
+  visible in W and 3D. Algebraic surfaces always use adaptive patches.
+
+General singularity detection, root completeness and numerical continuation are
+not formal proofs. The existing saved Complex Analysis document model does not
+yet persist these session-only lab controls or general algebraic equations.
+
+`complexMapExtensions.test.ts` covers mesh conformity and budgets, pole disks,
+sheet metadata, local holomorphic/nonholomorphic behavior, contour and series
+results, controlled parameter substitution, cubic discriminants, and monodromy.
+`tests/e2e/complex-map-extensions.spec.ts` exercises all six extensions in Electron.
