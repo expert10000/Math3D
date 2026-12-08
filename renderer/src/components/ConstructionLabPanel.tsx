@@ -27,6 +27,7 @@ import { constructionDiagramSvg } from "../geometry/constructionDiagramSvg";
 import { constructionDiagramScene, constructionLineDisplaySegment } from "../geometry/constructionDiagramScene";
 import { GeometryScriptWorkspace, type GeometryScriptRunResult } from "./GeometryScriptWorkspace";
 import { GeometryScriptPlacementContext } from "./GeometryScriptPlacement";
+import { useGeometryWorkspaceLink } from "./GeometryWorkspaceLink";
 import { GeometryOlympiadPath } from "./GeometryOlympiadPath";
 import { reconcileConstructionScript } from "../geometry/reconcileConstructionScript";
 import { OLYMPIAD_ARC_ID, OLYMPIAD_ARC_SCRIPT, OLYMPIAD_PROBLEMS, isOlympiadProblemId, olympiadAssumptionErrors, olympiadProblemFromScript, type OlympiadProblemId } from "../geometry/olympiadProblems";
@@ -843,6 +844,9 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   const [editorSessionId, setEditorSessionId] = useState(() => seededState?.taskId ?? (!seededState ? OLYMPIAD_ARC_ID : "free"));
   const [proofNotes, setProofNotes] = useState(seededState?.proofNotes ?? "");
   const scriptPlacement = useContext(GeometryScriptPlacementContext);
+  const workspaceLink = useGeometryWorkspaceLink();
+  const lastValidConstruction = useRef<Record<string, ConstructionLabSeed>>({});
+  const lastDragBefore = useRef<ConstructionHistoryState | null>(null);
   const problemRecoveryKey = `math3d.olympiad.v1:${scriptPlacement.sessionScope ?? "workspace"}:${scriptSessionId}`;
   const problemSessions = useRef<Record<string, ConstructionLabSeed> | null>(null);
   if (!problemSessions.current) {
@@ -1225,7 +1229,6 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   const applyHistoryState = useCallback((state: ConstructionHistoryState) => {
     historyRef.current.applying = true;
     setTaskId(state.taskId);
-    setScriptText(buildScriptFromState(state.nodes, state.checkDefs, state.constraints, state.taskId));
     setNodes(state.nodes.map((node) => ({ ...node, style: node.style ? { ...node.style } : undefined })));
     setCheckDefs(state.checkDefs.map((check) => ({ ...check })));
     setConstraints(state.constraints.map((constraint) => ({ ...constraint })));
@@ -1254,9 +1257,53 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     if (state) applyHistoryState(state);
   }, [applyHistoryState]);
 
+  const restoreGeometry = useCallback((state: ConstructionLabSeed) => {
+    if (state.taskId !== taskId) return;
+    setNodes(state.nodes); setCheckDefs(state.checkDefs); setConstraints(state.constraints ?? []);
+    setSelectedNodeId(state.selectedNodeId ?? "A"); lastDragBefore.current = null;
+  }, [taskId]);
+  const undoLastDrag = useCallback(() => { if (lastDragBefore.current) restoreGeometry(lastDragBefore.current); }, [restoreGeometry]);
+  const restoreValid = useCallback(() => {
+    const key = taskId ?? "free", saved = lastValidConstruction.current[key];
+    if (saved) { restoreGeometry(saved); return; }
+    const problem = OLYMPIAD_PROBLEMS.find(entry => entry.id === taskId);
+    if (!problem) return;
+    const parsed = parseSceneScript(problem.script); if (parsed.error) return;
+    const initial = taskId === OM78_TASK_ID ? createOm78Construction() : { nodes: parsed.nodes, checkDefs: parsed.checks };
+    restoreGeometry({ ...initial, taskId, constraints: parsed.constraints, selectedNodeId: "A" });
+  }, [taskId, restoreGeometry]);
+  useEffect(() => {
+    workspaceLink.setGraph(solved);
+  }, [workspaceLink.setGraph, solved]);
+  useEffect(() => {
+    const selected = workspaceLink.selection.ids[0];
+    if (selected && nodes.some(node => node.id === selected)) setSelectedNodeId(selected);
+  }, [workspaceLink.selection, nodes]);
+  useEffect(() => {
+    const key = taskId ?? "free";
+    if (!assumptionErrors.length && !solved.errors.length && checkResults.every(check => check.status === "ok") && !viewportDragRef.current) {
+      lastValidConstruction.current[key] = { taskId, nodes, checkDefs, constraints, selectedNodeId };
+      try { localStorage.setItem(`${problemRecoveryKey}:valid:${key}`, JSON.stringify(lastValidConstruction.current[key])); } catch { /* Keep recovery in memory. */ }
+    } else if (!lastValidConstruction.current[key]) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(`${problemRecoveryKey}:valid:${key}`) ?? "null") as ConstructionLabSeed | null;
+        if (saved && saved.taskId === taskId && Array.isArray(saved.nodes) && Array.isArray(saved.checkDefs)) {
+          const result = evaluateConstructionGraph(saved.nodes, saved.constraints ?? []);
+          if (!result.errors.length && !olympiadAssumptionErrors(taskId, result.points).length && evaluateProblemChecks(result, saved.checkDefs).every(check => check.status === "ok")) lastValidConstruction.current[key] = saved;
+        }
+      } catch { /* Invalid recovery data must not replace the construction. */ }
+    }
+    workspaceLink.setRecovery({ canUndoDrag: !!lastDragBefore.current && lastDragBefore.current.taskId === taskId,
+      canRestore: !!lastValidConstruction.current[key] || isOlympiadProblemId(taskId),
+      restoreLabel: lastValidConstruction.current[key] ? "Restore last valid construction" : "Restore valid starting construction",
+      undoDrag: undoLastDrag, restore: restoreValid });
+  }, [nodes, checkDefs, constraints, taskId, selectedNodeId, assumptionErrors, solved, checkResults, problemRecoveryKey, undoLastDrag, restoreValid, workspaceLink.setRecovery]);
+  useEffect(() => () => { workspaceLink.setRecovery(null); workspaceLink.setGraph(null); workspaceLink.select([], "script"); }, [workspaceLink.setRecovery, workspaceLink.setGraph, workspaceLink.select]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
+      if ((event.target as HTMLElement | null)?.closest("textarea,input,[contenteditable='true']")) return;
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) {
         event.preventDefault();
@@ -1484,7 +1531,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       viewportDragRef.current = null;
       if (before) { setNodes(before.nodes); setSelectedNodeId(before.selectedNodeId); onViewportMoveConsumed?.(); return; }
     }
-    if (phase === "end") viewportDragRef.current = null;
+    if (phase === "end") { if (viewportDragRef.current) lastDragBefore.current = viewportDragRef.current.before; viewportDragRef.current = null; }
     const p = viewportMovePoint.point;
     const nextPoint = {
       x: Number(p.x),
@@ -1780,6 +1827,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       return { ok: false, error };
     }
     setScriptError(null);
+    lastDragBefore.current = null;
     const nextTaskId = olympiadProblemFromScript(script);
     setTaskId(nextTaskId);
     const reconciled = reconcileConstructionScript(parsed.nodes, parsed.checks, nodes, checkDefs);

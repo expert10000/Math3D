@@ -46,6 +46,11 @@
 .geometry-scene-overlays .geometry-problem-open { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid #d8e2f0; border-radius:8px; background:#f5f8fe; color:#356296; font-weight:600; box-shadow:none; }
 .geometry-scene-overlays .geometry-problem-open:hover { background:#eaf1fc; border-color:#abc1df; }
 .geometry-scene-overlays .geometry-scene-message { order:-1; min-height:84px; padding:12px 14px; overflow:auto; overflow-wrap:anywhere; border-left:3px solid #d3a64e; background:#fffbf2; }
+.geometry-scene-overlays .geometry-scene-message { min-height:0; padding:8px 10px; }
+.geometry-scene-first-issue { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.geometry-scene-recovery-actions { display:flex; flex-wrap:wrap; gap:4px; }
+.geometry-scene-recovery-actions button { font-size:10px !important; padding:4px 6px !important; }
+.geometry-scene-recovery-actions button:disabled { opacity:.45; cursor:default; }
 .geometry-scene-overlays .geometry-scene-message.is-error { border-color:#efd3d6; border-left-color:#c96973; background:#fff9fa; color:#8d3b46; }
 .geometry-scene-message > strong { display:block; margin-bottom:7px; font-size:12px; font-weight:650; }
 .geometry-scene-message pre { padding:8px; border-radius:7px; background:#ffffffb3; white-space:pre-wrap; font:11px/1.6 Consolas,monospace; max-height:160px; overflow:auto; }

@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { ConstructionLabState } from "./ConstructionLabPanel";
 import type { GeometryScriptFeedback } from "./GeometryScriptPlacement";
 import { OLYMPIAD_PROBLEMS } from "../geometry/olympiadProblems";
+import { useGeometryWorkspaceLink } from "./GeometryWorkspaceLink";
+import { warningObjectIds } from "../geometry/scriptSceneSelection";
 import "./geometrySceneOverlay.css";
 
 type Props = {
@@ -24,6 +26,7 @@ function LegendSymbol({ shape, color }: { shape: LegendShape; color: string }) {
   </svg>;
 }
 export function GeometrySceneOverlay(props: Props) {
+  const workspaceLink = useGeometryWorkspaceLink();
   const [expanded, setExpanded] = useState(false);
   const problem = OLYMPIAD_PROBLEMS.find(entry => entry.id === props.construction?.taskId);
   const shortTitle = problem?.id === "om78-2" ? "OM78 · Problem 2" : problem?.id === "olympiad-arc" ? "Olympiad Arc" : "Incircle reflection";
@@ -82,10 +85,21 @@ export function GeometrySceneOverlay(props: Props) {
       <button type="button" onClick={props.onOpenScript}>Open script</button>
     </section>}
     {errors.length > 0 && <section className="geometry-scene-message is-error" role="alert" data-testid="geometry-viewer-construction-error">
-      <strong>Construction / assumptions need attention</strong><ul>{errors.map(error => <li key={error}>{error}</li>)}</ul>
+      <strong>Construction / assumptions need attention</strong><p className="geometry-scene-first-issue">{errors[0]}</p>
+      <details><summary>Review {errors.length} issue(s)</summary><ul>{errors.map(error => {
+        const ids = warningObjectIds(error, props.construction?.nodes.map(node => node.id) ?? []);
+        return <li key={error}>{error}{ids.length > 0 && <button type="button" onClick={() => workspaceLink.select(ids, "check")}>Highlight {ids.join(", ")}</button>}</li>;
+      })}</ul></details>
+      <div className="geometry-scene-recovery-actions">
+        <button type="button" disabled={!workspaceLink.recovery?.canUndoDrag} onClick={() => workspaceLink.recovery?.undoDrag()}>Undo last drag</button>
+        <button type="button" disabled={!workspaceLink.recovery?.canRestore} onClick={() => workspaceLink.recovery?.restore()}>{workspaceLink.recovery?.restoreLabel ?? "Restore last valid construction"}</button>
+      </div>
     </section>}
     {!errors.length && failedChecks.length > 0 && <section className="geometry-scene-message" role="status">
-      <strong>{failedChecks.length} numerical check(s) need attention</strong><ul>{failedChecks.map(check => <li key={check.id}>{check.label}: {check.status}</li>)}</ul>
+      <strong>{failedChecks.length} numerical check(s) need attention</strong><details><summary>Review checks</summary><ul>{failedChecks.map(check => <li key={check.id}>{check.label}: {check.status}
+        <button type="button" onClick={() => workspaceLink.select(warningObjectIds(check.label, props.construction?.nodes.map(node => node.id) ?? []), "check")}>Highlight check</button></li>)}</ul></details>
+      <div className="geometry-scene-recovery-actions"><button type="button" disabled={!workspaceLink.recovery?.canUndoDrag} onClick={() => workspaceLink.recovery?.undoDrag()}>Undo last drag</button>
+      <button type="button" disabled={!workspaceLink.recovery?.canRestore} onClick={() => workspaceLink.recovery?.restore()}>{workspaceLink.recovery?.restoreLabel ?? "Restore last valid construction"}</button></div>
     </section>}
   </aside>;
 }

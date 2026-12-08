@@ -1,13 +1,16 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { DiagramSelectionLayer } from "./DiagramSelectionLayer";
+import { useFitAfterScriptRun } from "./useFitAfterScriptRun";
 import { SurfaceViewer, type CameraFitCommand, type OverlayLabelSet, type OverlayPointSet, type OverlayPolylineGroup } from "./SurfaceViewer";
 import type { GeometryDiagramDetail as Detail } from "../geometry/geometryDiagramDetail";
 import { DiagramVertexHandles } from "./DiagramVertexHandles";
 import type { DiagramDetailInteraction } from "../geometry/diagramVertexDrag";
 import "./geometryDiagramDetail.css";
 
-export function GeometryDiagramDetail({ detail, lines, points, labels, onClose, interaction, onDragActiveChange }:  {
+export function GeometryDiagramDetail({ detail, lines, points, scenePoints, labels, onClose, interaction, onDragActiveChange }:  {
   interaction?: DiagramDetailInteraction; onDragActiveChange: (active: boolean) => void;
   detail: Detail; lines: OverlayPolylineGroup[]; points: OverlayPointSet[]; labels: OverlayLabelSet[] | null | undefined; onClose: () => void;
+  scenePoints: import("../geometry/types").Point3[];
 }) {
   const fitDetail = (token: number): CameraFitCommand => ({ token, bounds: detail.bounds,
     center: { x: (detail.bounds.min.x + detail.bounds.max.x) / 2, y: (detail.bounds.min.y + detail.bounds.max.y) / 2, z: (detail.bounds.min.z + detail.bounds.max.z) / 2 },
@@ -22,6 +25,10 @@ export function GeometryDiagramDetail({ detail, lines, points, labels, onClose, 
     return { target, position: { ...target, z: target.z + 20 }, up: { x: 0, y: 1, z: 0 } };
   });
   const [view, setView] = useState(camera);
+  const canvasHost = useRef<HTMLDivElement>(null);
+  const detailCorners = [detail.bounds.min, detail.bounds.max,
+    { x: detail.bounds.min.x, y: detail.bounds.max.y, z: detail.bounds.min.z }, { x: detail.bounds.max.x, y: detail.bounds.min.y, z: detail.bounds.max.z }];
+  useFitAfterScriptRun(canvasHost, view, detailCorners, command => setFit(command), false, scenePoints);
   const cameraChanged = useCallback((next: import("./SurfaceViewer").CameraSyncState) => setView(next), []);
   const detailLabels = useMemo(() => labels?.map(set => ({ ...set,
     labels: set.labels.filter(label => detail.pointIds.includes(label.text)).map(label => ({ ...label,
@@ -33,12 +40,13 @@ export function GeometryDiagramDetail({ detail, lines, points, labels, onClose, 
       <button type="button" onClick={frame} disabled={!!draggingId} aria-label="Reset detail view">Reset</button>
       <button type="button" onClick={onClose} disabled={!!draggingId} aria-label="Hide detail view" title="Hide detail view">×</button>
     </header>
-    <div className="geometry-diagram-detail-canvas">
+    <div ref={canvasHost} className="geometry-diagram-detail-canvas">
       <SurfaceViewer surfaceId="surface_mesh" surfaceMeshFallbackMode="none" sceneOverlaysArePrimary planarNavigation
         overlayPolylineGroups={lines} overlayPointSets={points} overlayLabelSets={detailLabels}
         cameraOverride={camera} cameraFitCommand={fit} isCameraLeader onCameraSync={cameraChanged} suspendPointerInteractions={!!draggingId} meshInteractionQualityMode="full" renderQuality="balanced"
         showOverlayControls={false} showViewGizmo={false} showBoundingBox={false} showPlanes={false} showContours={false} />
       {interaction && <DiagramVertexHandles interaction={interaction} view={view} onActiveChange={activeChanged} />}
+      <DiagramSelectionLayer points={scenePoints.filter(point => !!point.id && !["A", "B", "C"].includes(point.id) && detail.pointIds.includes(point.id))} view={view} location="detail" />
     </div>
     <footer>{interaction && <span className="geometry-detail-checks" data-testid="geometry-detail-checks" data-state={interaction.checks.state} role="status" title={interaction.checks.text}>{draggingId ? `Dragging ${draggingId} · ` : ""}{interaction.checks.text}</span>}
       <span>{interaction ? "Drag A, B or C · " : ""}wheel to zoom · right-drag to pan</span></footer>

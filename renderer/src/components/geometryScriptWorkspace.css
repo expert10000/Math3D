@@ -4,6 +4,12 @@
 .geometry-script-editor-field { position:relative; min-width:0; }
 .geometry-script-workspace .geometry-script-editor-field textarea { padding-left:46px; tab-size:2; }
 .geometry-script-line-numbers { position:absolute; top:1px; bottom:7px; left:1px; box-sizing:border-box; width:36px; margin:0; padding:8px 5px; overflow:hidden; pointer-events:none; background:#f0f4f9; color:#65778a; text-align:right; font:12px/1.65 Consolas,monospace; border-radius:5px 0 0 5px; }
+.geometry-script-line-numbers > span { display:block; }
+.geometry-script-line-numbers > span[data-active="true"] { background:#dbeafe; color:#174f87; font-weight:700; }
+.geometry-script-selected { padding:3px 6px; border-left:3px solid #f59e0b; background:#fff8e8; color:#7c4a03; font-size:11px; }
+.geometry-script-dock-resizer { position:absolute; right:0; top:0; bottom:0; width:7px; z-index:20; cursor:col-resize; touch-action:none; }
+.geometry-script-dock-resizer:hover, .geometry-script-dock-resizer:focus-visible { background:#3971c140; outline:1px solid #3971c1; }
+.geometry-script-live-conflict [data-testid="geometry-script-conflict-line"] { border-top:1px solid #e7c8cd; margin-top:7px; padding-top:5px; }
 .geometry-script-recovery { padding:8px; border:1px solid #d6bd89; background:#fff9ed; border-radius:6px; }
 .geometry-script-heading, .geometry-script-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .geometry-script-heading { justify-content:space-between; }

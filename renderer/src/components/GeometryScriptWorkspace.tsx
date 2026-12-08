@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { GeometryScriptOverlay, GeometryScriptPlacementContext } from "./GeometryScriptPlacement";
 import { indentScriptSelection, readScriptEditorSession, retainScriptSnapshot, writeScriptEditorSession, type ScriptSnapshot } from "../geometry/scriptEditorSession";
 import { createLiveScriptBuffer, mergeLiveScript, synchronizeLiveScript } from "../geometry/liveScriptMerge";
+import { scriptDefinitionId, scriptLineObjectIds } from "../geometry/scriptSceneSelection";
+import { useGeometryWorkspaceLink } from "./GeometryWorkspaceLink";
 import "./geometryScriptWorkspace.css";
 
 export type GeometryScriptRunResult = {
@@ -47,6 +49,9 @@ export function GeometryScriptWorkspace(props: Props) {
 }
 function GeometryScriptWorkspaceBody(props: Props) {
   const { draft, sceneSource } = props;
+  const workspaceLink = useGeometryWorkspaceLink();
+  const selectionFromScene = useRef(false);
+  const resizeDrag = useRef<{ x: number; width: number } | null>(null);
   const placement = useContext(GeometryScriptPlacementContext);
   const sessionKey = `math3d.script-editor.v1:${placement.sessionScope ?? "workspace"}:${props.sessionId ?? props.language}`;
   const [saved] = useState(() => readScriptEditorSession(sessionKey));
@@ -65,7 +70,7 @@ function GeometryScriptWorkspaceBody(props: Props) {
   const liveSync = useMemo(() => synchronizeLiveScript(live, sceneSource), [live, sceneSource]);
   const liveBuffer = liveSync.buffer;
   useEffect(() => {
-    if (recoveryPending || live.source === liveBuffer.source && live.base === liveBuffer.base && live.applied === liveBuffer.applied) return;
+    if (recoveryPending || live.source === liveBuffer.source && live.base === liveBuffer.base && live.applied === liveBuffer.applied && live.resolutions === liveBuffer.resolutions) return;
     setLive(liveBuffer);
   }, [live, liveBuffer, recoveryPending]);
   const [messageTab, setMessageTab] = useState<"messages" | "checks">("messages");
@@ -129,17 +134,31 @@ function GeometryScriptWorkspaceBody(props: Props) {
     setCaptureError(null);
   };
 
-  const focusLine = (lineNumber: number) => {
+  const focusLine = (lineNumber: number, focus = true) => {
     const editor = editorRef.current;
     if (!editor) return;
     const lines = editor.value.split("\n");
     const line = Math.max(1, Math.min(lines.length, lineNumber));
     const start = lines.slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0);
-    editor.focus({ preventScroll: true });
+    if (focus) editor.focus({ preventScroll: true });
     editor.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0));
+    if (!focus) {
+      const expected = editor.value;
+      requestAnimationFrame(() => { if (editorRef.current === editor && editor.value === expected && selectionFromScene.current) editor.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0)); });
+    }
     const lineHeight = Number.parseFloat(getComputedStyle(editor).lineHeight) || 20;
     editor.scrollTop = Math.max(0, (line - 2) * lineHeight);
+    if (gutterRef.current) gutterRef.current.scrollTop = editor.scrollTop;
+    setCursor({ line, column: 1 });
   };
+  useEffect(() => {
+    if (workspaceLink.selection.origin === "script" || !workspaceLink.selection.ids.length) return;
+    const lines = source.split("\n");
+    let line = lines.findIndex(text => scriptDefinitionId(text) === workspaceLink.selection.ids[0]);
+    if (line < 0) line = lines.findIndex(text => workspaceLink.selection.ids.includes(scriptDefinitionId(text) ?? ""));
+    if (line < 0) return;
+    selectionFromScene.current = true; focusLine(line + 1, false);
+  }, [workspaceLink.selection.token]);
 
   const capture = () => {
     props.onClearFeedback?.();
@@ -164,6 +183,7 @@ function GeometryScriptWorkspaceBody(props: Props) {
     setNotice(null);
     setRunState(next.ok ? "applied" : "failed");
     if (next.ok) {
+      workspaceLink.didRun(next.sceneSource);
       const appliedScene = next.sceneSource ?? sceneSource;
       setBaseline({ draft, sceneSource: appliedScene, applied: !isSnapshot || source === draft });
       if (isSnapshot) setSnapshot({ source, base: appliedScene });
@@ -177,6 +197,11 @@ function GeometryScriptWorkspaceBody(props: Props) {
   };
 
   const workspace = <section className={`geometry-script-workspace${inDock ? " is-docked" : ""}`} data-view={isLive ? "live" : isSnapshot ? "snapshot" : "draft"} data-testid="geometry-script-workspace" aria-label={`${props.language} script and scene`}>
+    {inDock && placement.onDockWidthChange && <div className="geometry-script-dock-resizer" role="separator" aria-label="Script dock width" aria-orientation="vertical" aria-valuemin={260} aria-valuemax={720} aria-valuenow={placement.dockWidth ?? 420} tabIndex={0}
+      onPointerDown={event => { resizeDrag.current = { x: event.clientX, width: placement.dock?.getBoundingClientRect().width ?? placement.dockWidth ?? 420 }; event.currentTarget.setPointerCapture(event.pointerId); }}
+      onPointerMove={event => { if (resizeDrag.current) placement.onDockWidthChange?.(resizeDrag.current.width + event.clientX - resizeDrag.current.x); }}
+      onPointerUp={() => { resizeDrag.current = null; }} onPointerCancel={() => { resizeDrag.current = null; }}
+      onKeyDown={event => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); event.stopPropagation(); placement.onDockWidthChange?.((placement.dockWidth ?? 420) + (event.key === "ArrowRight" ? 20 : -20)); } }} />}
     <div className={`geometry-script-controls${inViewport ? " is-overlay" : ""}`}>
     {(inViewport || inDock) && props.workflow}
     <div className="geometry-script-heading">{!inViewport && <strong>Script ↔ Scene</strong>}<span>{props.language}</span></div>
@@ -194,13 +219,17 @@ function GeometryScriptWorkspaceBody(props: Props) {
     {liveConflicts.length > 0 && <div className="geometry-script-run-error geometry-script-live-conflict" role="alert" data-testid="geometry-script-live-conflict">
       <strong>Scene changes overlap your edits ({liveConflicts.length}).</strong>
       <p>Your text is retained. Choose which changes to use before Run. Other scene changes have already been merged.</p>
-      <details><summary>Review overlapping lines</summary>{liveConflicts.map((conflict, index) => <div key={index}>
+      <details><summary>Review overlapping lines</summary>{liveConflicts.map(conflict => <div key={conflict.key} data-testid="geometry-script-conflict-line">
         <button type="button" onClick={() => focusLine(conflict.line)}>Line {conflict.line}</button>
         <p>Your edit</p><pre>{conflict.yours || "(deleted)"}</pre><p>Scene change</p><pre>{conflict.scene || "(deleted)"}</pre>
+        <div className="geometry-script-toolbar">
+          <button type="button" onClick={() => setLive({ ...liveBuffer, resolutions: { ...live.resolutions, [conflict.key]: "local" } })}>Keep my edit on line {conflict.line}</button>
+          <button type="button" onClick={() => setLive({ ...liveBuffer, resolutions: { ...live.resolutions, [conflict.key]: "scene" } })}>Use scene on line {conflict.line}</button>
+        </div>
       </div>)}</details>
       <div className="geometry-script-toolbar">
-        <button type="button" onClick={() => { setLive({ ...liveBuffer, base: sceneSource }); setNotice("Your edits are retained for Run."); }}>Keep my edits</button>
-        <button type="button" onClick={() => { setLive({ ...liveBuffer, source: mergeLiveScript(live.base, live.source, sceneSource, "scene").source, base: sceneSource }); setNotice("Overlapping lines now use the scene values. Other edits are retained."); }}>Use scene changes</button>
+        <button type="button" onClick={() => { setLive({ ...liveBuffer, base: sceneSource, resolutions: undefined }); setNotice("Your edits are retained for Run."); }}>Keep my edits</button>
+        <button type="button" onClick={() => { setLive({ ...liveBuffer, source: mergeLiveScript(live.base, live.source, sceneSource, "scene", live.resolutions).source, base: sceneSource, resolutions: undefined }); setNotice("Overlapping lines now use the scene values. Other edits are retained."); }}>Use scene changes</button>
       </div>
     </div>}
     {error && <div id={`${id}-error`} className="geometry-script-run-error" role="alert" data-testid={props.errorTestId}>
@@ -233,15 +262,19 @@ function GeometryScriptWorkspaceBody(props: Props) {
       {snapshot && <button type="button" aria-pressed={isSnapshot} onClick={() => { props.onClearFeedback?.(); setView("snapshot"); setResult({ ok: true }); setRunState("idle"); }}>Scene snapshot</button>}
     </div>
     <label htmlFor={`${id}-editor`} className="geometry-script-source-label">{isLive ? "Live scene script · editable · scene changes merge with your edits" : isSnapshot ? "Editable scene snapshot · authored draft retained" : props.editorLabel}</label>
+    {workspaceLink.selection.ids.length > 0 && <span className="geometry-script-selected" data-testid="geometry-script-selected-object">Selected: {workspaceLink.selection.ids.join(", ")}</span>}
     <div className="geometry-script-editor-field">
-    <pre ref={gutterRef} aria-hidden="true" className="geometry-script-line-numbers">{source.split("\n").map((_, index) => index + 1).join("\n")}</pre>
+    <pre ref={gutterRef} aria-hidden="true" className="geometry-script-line-numbers">{source.split("\n").map((_, index) => <span key={index} data-active={cursor.line === index + 1}>{index + 1}</span>)}</pre>
     <textarea id={`${id}-editor`} ref={editorRef} data-testid={props.editorTestId}
       aria-label={isLive ? "Live scene source" : isSnapshot ? "Editable scene snapshot" : props.editorLabel} value={source} rows={16} spellCheck={false} wrap="off"
       aria-invalid={Boolean(error || syntaxError)} aria-describedby={error ? `${id}-error` : undefined}
       onChange={event => updateSource(event.target.value)}
       onScroll={event => { if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
-      onSelect={event => { const before = event.currentTarget.value.slice(0, event.currentTarget.selectionStart).split("\n"); setCursor({ line: before.length, column: before[before.length - 1].length + 1 }); }}
+      onPointerDown={() => { selectionFromScene.current = false; }}
+      onSelect={event => { const before = event.currentTarget.value.slice(0, event.currentTarget.selectionStart).split("\n"); setCursor({ line: before.length, column: before[before.length - 1].length + 1 });
+        if (!selectionFromScene.current) workspaceLink.select(scriptLineObjectIds(source, before.length), "script"); }}
       onKeyDown={event => {
+        selectionFromScene.current = false;
         if (event.nativeEvent.isComposing) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); event.stopPropagation(); run(); }
         else if (event.key === "Tab") {

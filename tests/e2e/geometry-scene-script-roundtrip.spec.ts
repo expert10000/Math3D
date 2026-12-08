@@ -218,7 +218,7 @@ test("Detail retains zoom and pan after a vertex drag until Reset", async () => 
     const detail = page.getByTestId("geometry-diagram-detail");
     await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(140);
     const initial = await blueCircleWidth(page, "geometry-diagram-detail");
-    await detail.locator("canvas").hover(); await page.mouse.wheel(0, -180);
+    await detail.locator("canvas").hover({ position: { x: 12, y: 12 } }); await page.mouse.wheel(0, -180);
     await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(initial * 1.05);
     const canvas = (await detail.locator("canvas").boundingBox())!;
     await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2); await page.mouse.down({ button: "right" });
@@ -599,7 +599,7 @@ test("Olympiad shows a live zoomed ABC and X detail independently of the complet
     await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(140);
     await expect.poll(async () => (await blueCircleWidth(page, "geometry-diagram-detail")) / (await blueCircleWidth(page, "geometry-diagram-overview"))).toBeGreaterThan(2.5);
     const before = await constructionFrame(page), initialDetailWidth = await blueCircleWidth(page, "geometry-diagram-detail");
-    await detail.locator("canvas").hover(); await page.mouse.wheel(0, -240);
+    await detail.locator("canvas").hover({ position: { x: 12, y: 12 } }); await page.mouse.wheel(0, -240);
     await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(initialDetailWidth * 1.1);
     expect(await constructionFrame(page)).toEqual(before);
     await detail.getByRole("button", { name: "Reset detail view", exact: true }).click();
@@ -653,7 +653,7 @@ test("Dragging A B C in the zoomed detail updates both rendered views and checks
       await page.mouse.up();
       await expect(checks).not.toContainText("Dragging");
     }
-    await detail.locator("canvas").hover(); await page.mouse.wheel(0, -160);
+    await detail.locator("canvas").hover({ position: { x: 12, y: 12 } }); await page.mouse.wheel(0, -160);
     await expect.poll(() => vertexHandlePixelDistance(page, "B")).toBeLessThan(4);
     const b = page.getByTestId("geometry-detail-vertex-B"), box = (await b.boundingBox())!, original = await scenePoint(page, "B");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
@@ -699,6 +699,90 @@ test("Detail dragging survives a degenerate triangle, supports one-step Undo and
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1400, 950));
     await expect.poll(() => scenePoint(page, "B")).toEqual(beforeResize);
     await expect(checks).not.toContainText("Dragging"); await page.mouse.up();
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
+test("Olympiad links point and script selection, restores valid geometry and resizes its dock", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-workspace-links-")); let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
+    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1600, 1000); });
+    await page.getByTestId("geometry-open-script-workspace").click(); const workspace = page.getByTestId("geometry-script-workspace");
+    await workspace.getByRole("button", { name: "Live scene source", exact: true }).click();
+    const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
+    await live.fill((await live.inputValue()) + "\n# keep this pending note");
+    await page.getByTestId("geometry-overview-select-B").click();
+    await expect(workspace.getByTestId("geometry-script-selected-object")).toHaveText("Selected: B");
+    await expect.poll(() => live.evaluate((element: HTMLTextAreaElement) => element.value.slice(element.selectionStart, element.selectionEnd))).toBe("point B -1.4 -0.7 0");
+    const before = await canvasFingerprint(page, "geometry-diagram-overview");
+    await live.press("Control+Home"); for (let i = 0; i < 8; i++) await live.press("ArrowDown");
+    await expect(page.getByTestId("geometry-linked-selection")).toHaveText("Selected: AB");
+    await expect.poll(() => canvasFingerprint(page, "geometry-diagram-overview")).not.toBe(before);
+    const dock = page.getByTestId("geometry-script-dock-host"), originalWidth = (await dock.boundingBox())!.width;
+    const resizer = workspace.getByRole("separator", { name: "Script dock width" });
+    await resizer.press("ArrowRight"); await resizer.press("ArrowRight");
+    await expect.poll(async () => (await dock.boundingBox())!.width).toBeGreaterThan(originalWidth + 35);
+    const originalA = await scenePoint(page, "A");
+    const makeDegenerate = async () => {
+      const a = (await page.getByTestId("geometry-detail-vertex-A").boundingBox())!, b = (await page.getByTestId("geometry-detail-vertex-B").boundingBox())!;
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 }); await page.mouse.up();
+      await expect(page.getByTestId("geometry-viewer-construction-error")).toBeVisible();
+    };
+    await makeDegenerate();
+    await page.getByTestId("geometry-viewer-construction-error").getByRole("button", { name: "Undo last drag", exact: true }).click();
+    await expect.poll(() => scenePoint(page, "A")).toEqual(originalA);
+    await live.fill((await live.inputValue()).replace(/^point A .*$/m, "point A -0.9468003222777619 0.9959610726555832 0")); await live.press("Control+Enter");
+    const warning = page.getByTestId("geometry-viewer-construction-error"); await expect(warning).toContainText("Q–A–C");
+    await warning.locator("summary").click(); await warning.getByRole("button", { name: "Highlight Q, A, C", exact: true }).click();
+    await expect(page.getByTestId("geometry-diagram-layout")).toHaveAttribute("data-selected-objects", "Q A C");
+    await expect.poll(() => live.evaluate((element: HTMLTextAreaElement) => element.value.slice(element.selectionStart, element.selectionEnd))).toContain("as Q");
+    await warning.getByRole("button", { name: "Restore last valid construction", exact: true }).click();
+    await expect.poll(() => scenePoint(page, "A")).toEqual(originalA); await expect(live).toHaveValue(/# keep this pending note/);
+    await expect(page.getByTestId("geometry-detail-checks")).toHaveAttribute("data-state", "ok");
+    const savedWidth = (await dock.boundingBox())!.width;
+    await page.reload(); await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
+    await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click(); await page.getByTestId("geometry-open-script-workspace").click();
+    await expect.poll(async () => (await dock.boundingBox())!.width).toBe(savedWidth);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-linked-recovery-workspace.png"), fullPage: true });
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
+test("Olympiad resolves conflicts per line and fits an offscreen Run while preserving a visible detail camera", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-workspace-fit-")); let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
+    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1600, 1000); });
+    await page.getByTestId("geometry-open-script-workspace").click(); const workspace = page.getByTestId("geometry-script-workspace");
+    await workspace.getByRole("button", { name: "Live scene source", exact: true }).click(); const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
+    const mine = (await live.inputValue()).replace("point A -0.2", "point A -0.16").replace("point B -1.4", "point B -1.36") + "\n# per-line pending note";
+    await live.fill(mine);
+    for (const id of ["A", "B"]) {
+      const handle = (await page.getByTestId(`geometry-detail-vertex-${id}`).boundingBox())!;
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down();
+      await page.mouse.move(handle.x + handle.width / 2 - 7, handle.y + handle.height / 2 - 4, { steps: 4 }); await page.mouse.up();
+    }
+    const conflicts = workspace.getByTestId("geometry-script-live-conflict"); await expect(conflicts).toContainText("(2)");
+    await conflicts.getByText("Review overlapping lines", { exact: true }).click();
+    await conflicts.getByRole("button", { name: "Use scene on line 2", exact: true }).click();
+    await expect(conflicts).toContainText("(1)"); await expect(live).toHaveValue(/point B -1\.36 -0\.7 0/);
+    await conflicts.getByRole("button", { name: "Keep my edit on line 3", exact: true }).click();
+    await expect(conflicts).toHaveCount(0); await live.press("Control+Enter");
+    await expect.poll(() => scenePoint(page, "B")).toEqual([-1.36, -0.7, 0]); await expect(live).toHaveValue(/# per-line pending note/);
+    const detail = page.getByTestId("geometry-diagram-detail"); await detail.locator("canvas").hover({ position: { x: 12, y: 12 } }); await page.mouse.wheel(0, 700);
+    await expect.poll(() => vertexHandlePixelDistance(page, "B")).toBeLessThan(5);
+    const before = (await page.getByTestId("geometry-detail-vertex-B").boundingBox())!;
+    await live.fill((await live.inputValue()).replace(/^point A (\S+)/m, (_, x) => `point A ${Number(x) + .001}`)); await live.press("Control+Enter");
+    await expect(workspace.getByTestId("geometry-script-execution-status")).toHaveText("Run applied");
+    await expect.poll(async () => { const box = (await page.getByTestId("geometry-detail-vertex-B").boundingBox())!; return Math.hypot(box.x - before.x, box.y - before.y); }).toBeLessThan(2);
+    await live.fill((await live.inputValue()).replace(/^point ([ABC]) (\S+)/gm, (_, id, x) => `point ${id} ${Number(x) + 100}`)); await live.press("Control+Enter");
+    await expect.poll(async () => (await scenePoint(page, "B"))[0]).toBeGreaterThan(90);
+    for (const id of ["A", "B", "C"]) await expect(page.getByTestId(`geometry-detail-vertex-${id}`)).toBeInViewport();
+    await expect.poll(() => blueCircleWidth(page, "geometry-diagram-overview")).toBeGreaterThan(20);
+    await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(100);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-run-fit-and-conflicts.png"), fullPage: true });
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
 });
 

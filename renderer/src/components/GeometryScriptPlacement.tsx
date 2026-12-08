@@ -9,6 +9,8 @@ export const GeometryScriptPlacementContext = createContext<{
   onChange: (placement: GeometryScriptPlacement) => void;
   sessionScope?: string;
   onFeedback?: (feedback: GeometryScriptFeedback | null) => void;
+  dockWidth?: number;
+  onDockWidthChange?: (width: number) => void;
 }>({ placement: "sidebar", viewport: null, onChange: () => {} });
 
 export function GeometryScriptOverlay({ children, onDock, onSidebar }: { children: ReactNode; onDock: () => void; onSidebar: () => void }) {

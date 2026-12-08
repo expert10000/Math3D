@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GeometryDiagramDetail } from "./GeometryDiagramDetail";
+import { DiagramSelectionLayer } from "./DiagramSelectionLayer";
+import { useGeometryWorkspaceLink } from "./GeometryWorkspaceLink";
+import { useFitAfterScriptRun } from "./useFitAfterScriptRun";
+import { constructionSelection } from "../geometry/constructionSelection";
 import { geometryDiagramDetail } from "../geometry/geometryDiagramDetail";
 import type { DiagramDetailInteraction } from "../geometry/diagramVertexDrag";
 import { geometrySceneExtentPoints } from "../geometry/render";
@@ -378,8 +382,13 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       position: scene.points?.find(point => (point.label ?? point.id) === label.text) ?? label.position,
     })),
   })), [diagramMode, overlayLabelSets, scene.points]);
-  const styledLines = useMemo(() => diagramMode ? overlayPolylineGroups.map(group => ({ ...group, widthPixels: 1.5 })) : overlayPolylineGroups, [diagramMode, overlayPolylineGroups]);
-  const styledPoints = useMemo(() => diagramMode ? overlayPointSets.map(set => ({ ...set, sizePixels: 5 })) : overlayPointSets, [diagramMode, overlayPointSets]);
+  const workspaceLink = useGeometryWorkspaceLink();
+  const linked = useMemo(() => constructionSelection(diagramMode ? workspaceLink.graph : null, workspaceLink.selection.ids), [diagramMode, workspaceLink.graph, workspaceLink.selection.ids]);
+  // Transparent halos render after opaque strokes in Three.js and obscure their colours.
+  const styledLines = useMemo(() => diagramMode ? [...(linked.lines.length ? [{ lines: linked.lines, color: 0xf59e0b, opacity: 1, widthPixels: 5 }] : []),
+    ...overlayPolylineGroups.map(group => ({ ...group, widthPixels: 1.5 }))] : overlayPolylineGroups, [diagramMode, overlayPolylineGroups, linked]);
+  const styledPoints = useMemo(() => diagramMode ? [...overlayPointSets.map(set => ({ ...set, sizePixels: 5 })),
+    ...(linked.points.length ? [{ points: linked.points, color: 0xf97316, sizePixels: 11 }] : [])] : overlayPointSets, [diagramMode, overlayPointSets, linked]);
   const retainedDetailKey = useRef<string | null>(null);
   const detail = useMemo(() => {
     if (!diagramMode) { retainedDetailKey.current = null; return null; }
@@ -404,6 +413,13 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   }, [detailDragging, scene, cameraFitCommand?.token]);
   const [detailOpen, setDetailOpen] = useState(true);
   const overviewRef = useRef<HTMLDivElement | null>(null);
+  const [overviewView, setOverviewView] = useState<CameraSyncState | null>(null);
+  const overviewCameraChanged = useCallback((view: CameraSyncState) => { setOverviewView(view); onCameraSync?.(view); }, [onCameraSync]);
+  const [runFit, setRunFit] = useState<CameraFitCommand | null>(null);
+  const runFitExternalToken = useRef<number | undefined>(undefined);
+  useFitAfterScriptRun(overviewRef, overviewView, geometrySceneExtentPoints(scene), fit => {
+    runFitExternalToken.current = cameraFitCommand?.token; setDragOverviewFit(null); setRunFit(fit);
+  }, true, scene.points ?? []);
   useEffect(() => {
     if (!detail) return;
     const node = overviewRef.current;
@@ -437,11 +453,11 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       showContours={false}
       showBoundingBox={showBoundingBox}
       resetToken={resetToken}
-      isCameraLeader={Boolean(onCameraSync)}
-      onCameraSync={onCameraSync}
+      isCameraLeader={diagramMode || Boolean(onCameraSync)}
+      onCameraSync={diagramMode ? overviewCameraChanged : onCameraSync}
       cameraOverride={cameraOverride}
       cameraOverrideToken={cameraOverrideToken}
-      cameraFitCommand={dragOverviewFit && dragFitExternalToken.current === cameraFitCommand?.token ? dragOverviewFit : cameraFitCommand}
+      cameraFitCommand={dragOverviewFit && dragFitExternalToken.current === cameraFitCommand?.token ? dragOverviewFit : runFit && runFitExternalToken.current === cameraFitCommand?.token ? runFit : cameraFitCommand}
       captureToken={captureToken}
       captureSize={captureSize}
       onCaptureThumbnail={onCaptureThumbnail}
@@ -516,15 +532,18 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       surfaceMeshFallbackMode="none"
     />
   );
-  if (!detail) return overview;
-  return <div className="geometry-diagram-layout-host" data-testid="geometry-diagram-layout">
+  const pointSelection = diagramMode && <DiagramSelectionLayer points={scene.points ?? []} view={overviewView} location="overview" />;
+  const selectedBadge = diagramMode && workspaceLink.selection.ids.length > 0 && <span className="geometry-linked-selection" data-testid="geometry-linked-selection">Selected: {workspaceLink.selection.ids.join(", ")}</span>;
+  if (!detail) return diagramMode ? <div ref={overviewRef} className="geometry-diagram-overview" style={{ width: "100%", height: "100%" }}>{overview}{pointSelection}{selectedBadge}</div> : overview;
+  return <div className="geometry-diagram-layout-host" data-testid="geometry-diagram-layout" data-selected-objects={workspaceLink.selection.ids.join(" ")}>
     <div className="geometry-diagram-layout" data-detail-open={detailOpen}>
       <div className="geometry-diagram-overview" ref={overviewRef} data-testid="geometry-diagram-overview">
         {overview}
+        {pointSelection}{selectedBadge}
         <span className="geometry-diagram-overview-badge">Whole construction</span>
         {!detailOpen && <button type="button" className="geometry-diagram-show-detail" onClick={() => setDetailOpen(true)}>Show detail view</button>}
       </div>
-      {detailOpen && <GeometryDiagramDetail key={detailInteraction?.key ?? "diagram"} detail={detail} lines={styledLines} points={styledPoints} labels={diagramLabels} interaction={detailInteraction} onDragActiveChange={detailDragActiveChanged} onClose={() => setDetailOpen(false)} />}
+      {detailOpen && <GeometryDiagramDetail key={detailInteraction?.key ?? "diagram"} detail={detail} lines={styledLines} points={styledPoints} scenePoints={scene.points ?? []} labels={diagramLabels} interaction={detailInteraction} onDragActiveChange={detailDragActiveChanged} onClose={() => setDetailOpen(false)} />}
     </div>
   </div>;
 };

@@ -1,5 +1,5 @@
-export type LiveScriptBuffer = { source: string; base: string; applied: string };
-export type LiveScriptConflict = { line: number; yours: string; scene: string };
+export type LiveScriptBuffer = { source: string; base: string; applied: string; resolutions?: Record<string, "local" | "scene"> };
+export type LiveScriptConflict = { key: string; line: number; yours: string; scene: string };
 type Edit = { start: number; end: number; lines: string[]; side: "local" | "scene" };
 
 /** Line edits with bounded LCS storage. Large rewrites conservatively become one edit. */
@@ -42,7 +42,7 @@ const apply = (base: string[], start: number, end: number, changes: Edit[]) => {
 };
 
 /** Three-way synchronization. Conflict output retains the user's text without inserting invalid markers. */
-export function mergeLiveScript(baseText: string, localText: string, sceneText: string, prefer: "local" | "scene" = "local") {
+export function mergeLiveScript(baseText: string, localText: string, sceneText: string, prefer: "local" | "scene" = "local", resolutions: LiveScriptBuffer["resolutions"] = {}) {
   if (baseText === sceneText || localText === sceneText) return { source: localText, conflicts: [] as LiveScriptConflict[] };
   if (localText === baseText) return { source: sceneText, conflicts: [] as LiveScriptConflict[] };
   const base = baseText.split("\n"), changes = [...edits(base, localText.split("\n"), "local"), ...edits(base, sceneText.split("\n"), "scene")]
@@ -56,8 +56,9 @@ export function mergeLiveScript(baseText: string, localText: string, sceneText: 
     const local = group.filter(change => change.side === "local"), remote = group.filter(change => change.side === "scene");
     const yours = apply(base, start, end, local), scene = apply(base, start, end, remote);
     if (local.length && remote.length && yours.join("\n") !== scene.join("\n")) {
-      conflicts.push({ line: output.length + 1, yours: yours.join("\n"), scene: scene.join("\n") });
-      output.push(...(prefer === "scene" ? scene : yours));
+      const key = `${start}:${end}`, resolution = resolutions[key];
+      if (!resolution) conflicts.push({ key, line: output.length + 1, yours: yours.join("\n"), scene: scene.join("\n") });
+      output.push(...((resolution ?? prefer) === "scene" ? scene : yours));
     } else output.push(...(local.length ? yours : scene));
     cursor = end;
   }
@@ -67,7 +68,8 @@ export function mergeLiveScript(baseText: string, localText: string, sceneText: 
 export const createLiveScriptBuffer = (source: string): LiveScriptBuffer => ({ source, base: source, applied: source });
 
 export function synchronizeLiveScript(buffer: LiveScriptBuffer, sceneSource: string) {
-  const merged = mergeLiveScript(buffer.base, buffer.source, sceneSource);
+  const merged = mergeLiveScript(buffer.base, buffer.source, sceneSource, "local", buffer.resolutions);
   return { ...merged, buffer: { source: merged.source, base: merged.conflicts.length ? buffer.base : sceneSource,
-    applied: mergeLiveScript(buffer.base, buffer.applied, sceneSource, "scene").source } };
+    applied: mergeLiveScript(buffer.base, buffer.applied, sceneSource, "scene").source,
+    resolutions: merged.conflicts.length ? buffer.resolutions : undefined } };
 }

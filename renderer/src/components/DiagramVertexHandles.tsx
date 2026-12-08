@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { CameraSyncState } from "./SurfaceViewer";
 import type { Point3 } from "../geometry/types";
 import { diagramDragCamera, diagramPixelOnPlane, diagramPointPixel, type DiagramDetailInteraction } from "../geometry/diagramVertexDrag";
+import { useGeometryWorkspaceLink } from "./GeometryWorkspaceLink";
 
 export function DiagramVertexHandles({ interaction, view, onActiveChange }: {
   interaction: DiagramDetailInteraction; view: CameraSyncState; onActiveChange: (id: string | null) => void;
 }) {
+  const workspaceLink = useGeometryWorkspaceLink();
   const layer = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 1, height: 1 });
   const [active, setActive] = useState<string | null>(null);
@@ -65,10 +67,12 @@ export function DiagramVertexHandles({ interaction, view, onActiveChange }: {
     {vertices.filter(vertex => vertex.pixel.visible).map(vertex => <button key={vertex.id} type="button"
       className="geometry-diagram-vertex-handle" data-testid={`geometry-detail-vertex-${vertex.id}`}
       aria-label={`Drag vertex ${vertex.id} in detail`} aria-pressed={active === vertex.id}
+      data-linked-selected={workspaceLink.selection.ids.includes(vertex.id)}
       title={`Drag ${vertex.id} · arrow keys move · Escape cancels`}
       style={{ left: vertex.pixel.x, top: vertex.pixel.y }}
       onPointerDownCapture={event => {
         if (event.button !== 0 || drag.current || !layer.current) return;
+        workspaceLink.select([vertex.id], "scene");
         const rect = layer.current.getBoundingClientRect();
         const frozenCamera = diagramDragCamera(view, size.width, size.height);
         const hit = diagramPixelOnPlane(event.clientX - rect.left, event.clientY - rect.top, frozenCamera, size.width, size.height, vertex.point.z);

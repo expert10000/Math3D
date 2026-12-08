@@ -21,7 +21,8 @@ export const readScriptEditorSession = (key: string): ScriptEditorSession | null
     if (value?.version !== 1 || typeof value.draft !== "string" || typeof value.sceneSource !== "string"
       || (value.snapshot !== null && !snapshot(value.snapshot)) || !Array.isArray(value.previousSnapshots)
       || !value.previousSnapshots.every(snapshot) || !["draft", "snapshot", "live"].includes(value.view)
-      || value.live !== undefined && (!value.live || !["source", "base", "applied"].every(key => typeof value.live[key] === "string"))) return null;
+      || value.live !== undefined && (!value.live || !["source", "base", "applied"].every(key => typeof value.live[key] === "string")
+        || value.live.resolutions !== undefined && (!value.live.resolutions || typeof value.live.resolutions !== "object" || Object.values(value.live.resolutions).some(choice => choice !== "local" && choice !== "scene")))) return null;
     return { ...value, previousSnapshots: value.previousSnapshots.slice(-10) };
   } catch { return null; }
 };

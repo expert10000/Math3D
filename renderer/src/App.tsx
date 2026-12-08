@@ -415,6 +415,7 @@ import {
 } from "./geometry/demoScene";
 import { parseDemoSceneSource, serializeDemoSceneSource } from "./geometry/demoSceneSource";
 import { GeometryScriptWorkspace } from "./components/GeometryScriptWorkspace";
+import { GeometryWorkspaceLink } from "./components/GeometryWorkspaceLink";
 import { GeometryScriptPlacementContext, type GeometryScriptPlacement, type GeometryScriptFeedback } from "./components/GeometryScriptPlacement";
 import type { DiagramVertexMove } from "./geometry/diagramVertexDrag";
 import { GeometrySceneOverlay } from "./components/GeometrySceneOverlay";
@@ -78501,7 +78502,14 @@ case "mobius":
       geometryProceduralPanelTab === "history");
   const geometryLeftPanelMaxWidth = Math.max(420, Math.min(620, Math.round(viewportSize.width * 0.32)));
   const geometryLeftPanelPreferredWidth = geometryDenseToolPanelActive ? 500 : geometryWideToolPanelActive ? 460 : 400;
-  const geometryCreateLeftPanelWidth = Math.min(
+  const [geometryScriptDockWidth, setGeometryScriptDockWidth] = useState(() => {
+    try { return Math.max(260, Math.min(720, Number(localStorage.getItem("math3d.ui.scriptDockWidth.v1")) || 420)); } catch { return 420; }
+  });
+  const resizeGeometryScriptDock = useCallback((width: number) => {
+    const next = Math.max(260, Math.min(720, width)); setGeometryScriptDockWidth(next);
+    try { localStorage.setItem("math3d.ui.scriptDockWidth.v1", String(next)); } catch { /* Session width remains usable. */ }
+  }, []);
+  const geometryCreateLeftPanelWidth = geometryScriptDockActive ? Math.min(geometryScriptDockWidth, Math.max(260, viewportSize.width - 520)) : Math.min(
     geometryLeftPanelMaxWidth,
     Math.max(leftWidth, geometryLeftPanelPreferredWidth)
   );
@@ -83295,7 +83303,7 @@ case "mobius":
                     />
   );
   return (
-    <GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback }}>
+    <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
     <div className="math3d-app" data-testid="app-shell" data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
       <KernelWorkspacePanel
         captureProjectThumbnail={() => captureProjectViewThumbnail(document.querySelector(hasSavedDocumentViewport ? '[data-testid="project-source-view"]' : '[data-testid="module-workspace"]'))}
@@ -108597,7 +108605,7 @@ case "mobius":
                       viewportPickPoint={geometryPendingViewportPoint}
                       onViewportPickConsumed={() => setGeometryPendingViewportPoint(null)}
                       viewportMovePoint={geometryPendingViewportMovePoint}
-                      onViewportMoveConsumed={() => setGeometryPendingViewportMovePoint(null)}
+                      onViewportMoveConsumed={() => setGeometryPendingViewportMovePoint(current => current === geometryPendingViewportMovePoint ? null : current)}
                       onFocusObjectInScene={handleConstructionLabFocusObjectInScene}
                     />
                   </>
@@ -116381,7 +116389,7 @@ case "mobius":
         </div>
       )}
     </div>
-    </GeometryScriptPlacementContext.Provider>
+    </GeometryScriptPlacementContext.Provider></GeometryWorkspaceLink>
   );
 };
 
