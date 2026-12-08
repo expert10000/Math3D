@@ -95016,7 +95016,7 @@ case "mobius":
                     {curveWorkspaceTab === "scene" && renderCurveInterop()}
                     {curveWorkspaceTab === "definition" && !activeSceneCurve && (
                       <div style={{ display: "grid", gap: 7, fontSize: 11 }}>
-                        <div><strong>Active:</strong> {activeSceneCurve?.name ?? (curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve")}</div>
+                        <div><strong>Active:</strong> {curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve"}</div>
                         <div><strong>Representation:</strong> {activeCanonicalCurveDefinition.representation}</div>
                         <div><strong>Domain:</strong> {activeCanonicalCurveDefinition.domain.parameter} ∈ [{fmt(activeCanonicalCurveDefinition.domain.min)}, {fmt(activeCanonicalCurveDefinition.domain.max)}]</div>
                         <div data-testid="curve-kernel-document">Kernel CurveDocument: {activeCurveKernelAdapter.document().identity.id} · revision {activeCurveKernelAdapter.document().identity.revision} · committed controls {activeCurveKernelAdapter.document().selection.controlIds.length}</div>
