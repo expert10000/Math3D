@@ -524,7 +524,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
         <span className="geometry-diagram-overview-badge">Whole construction</span>
         {!detailOpen && <button type="button" className="geometry-diagram-show-detail" onClick={() => setDetailOpen(true)}>Show detail view</button>}
       </div>
-      {detailOpen && <GeometryDiagramDetail detail={detail} lines={styledLines} points={styledPoints} labels={diagramLabels} interaction={detailInteraction} onDragActiveChange={detailDragActiveChanged} onClose={() => setDetailOpen(false)} />}
+      {detailOpen && <GeometryDiagramDetail key={detailInteraction?.key ?? "diagram"} detail={detail} lines={styledLines} points={styledPoints} labels={diagramLabels} interaction={detailInteraction} onDragActiveChange={detailDragActiveChanged} onClose={() => setDetailOpen(false)} />}
     </div>
   </div>;
 };

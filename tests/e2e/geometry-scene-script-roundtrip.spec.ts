@@ -145,12 +145,98 @@ const readStats = async (page: Page) => {
 const openSceneScriptPanel = async (page: Page) => {
   await clickFirstVisibleButton(page, "Geometry");
   await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
+  if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
   await clickFirstVisibleButton(page, "Procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
   await page.getByTestId("geometry-professional-action-more").click();
   await expect(page.getByText("Procedural scripting", { exact: true })).toBeVisible();
   await expect(page.getByTestId("geometry-procedural-script-editor")).toBeVisible();
 };
+
+test("Scene rename, focus and compact controls preserve the editing context", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-scene-refinement-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app;
+    const { page } = launched;
+    await resetStorage(page);
+    await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
+    await clickFirstVisibleButton(page, "Geometry");
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-open-script-workspace").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd box as left width=1 x=-2 name=Left\nadd sphere as right radius=1 x=2 name=Right\nselect left");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await expect.poll(() => readStats(page)).toEqual({ objects: 2, visible: 2 });
+    await page.getByTestId("geometry-professional-tool-navigate").click();
+    const tree = page.getByTestId("unified-object-tree"), controls = page.getByTestId("geometry-object-quick-controls");
+    const row = tree.locator('[data-scene-node-id="scene:left"]');
+    await expect(tree).toBeVisible();
+    await expect(controls).toHaveAttribute("data-placement", "toolbar");
+    await expect(page.getByTestId("geometry-viewer-controls-mode")).toHaveAttribute("data-mode", "compact");
+    await expect(page.getByTestId("geometry-mode-workflow")).toBeHidden();
+    await expect(page.getByTestId("geometry-object-selection-glow")).toHaveCount(0);
+    const display = page.getByText("Display options", { exact: true });
+    await display.click(); await expect(page.getByRole("checkbox", { name: "Wireframe", exact: true })).toBeVisible(); await display.click();
+    const rename = async () => { await row.getByTitle("Actions", { exact: true }).click(); await row.getByRole("button", { name: "Rename", exact: true }).click(); };
+    await rename();
+    const name = page.getByRole("textbox", { name: "Object name", exact: true });
+    await expect(name).toBeFocused(); await expect(name).toHaveValue("Left");
+    await name.fill("   "); await name.press("Enter"); await expect(page.getByRole("alert").filter({ hasText: "Enter an object name." })).toBeVisible();
+    await name.press("Escape"); await expect(name).toHaveCount(0);
+    await expect(controls.getByRole("combobox")).toContainText("Left");
+    await rename(); await name.fill("  My cube  "); await name.press("Enter");
+    await expect(name).toHaveCount(0); await expect(row).toContainText("My cube");
+    await expect(controls.getByRole("combobox")).toHaveValue("left");
+    await expect(controls.getByRole("spinbutton", { name: "Selected object position x" })).toHaveValue("-2");
+    await page.getByTestId("geometry-viewer-controls-strip").getByRole("button", { name: "Fit scene", exact: true }).click();
+    const before = await canvasFingerprint(page, "main-viewer");
+    await row.getByTitle("Actions", { exact: true }).click(); await row.getByRole("button", { name: "Focus", exact: true }).click();
+    await expect(tree).toBeVisible(); await expect.poll(() => canvasFingerprint(page, "main-viewer")).not.toBe(before);
+    await row.getByRole("button", { name: "Open in Object", exact: true }).click(); await expect(tree).toHaveCount(0);
+    await page.getByTestId("geometry-professional-tool-navigate").click(); await expect(tree).toBeVisible();
+    await page.getByTestId("geometry-context-pick-face").click(); await expect(page.getByTestId("geometry-context-pick-object")).toBeVisible();
+    await page.getByTestId("geometry-context-pick-object").click();
+    await expect(controls).toHaveCount(1);
+    await page.getByTestId("geometry-viewer-controls-mode-button").click(); await page.getByTestId("geometry-viewer-controls-mode-normal").click();
+    await expect(controls).toHaveAttribute("data-placement", "overlay");
+    await page.getByTestId("geometry-viewer-controls-mode-button").click(); await page.getByTestId("geometry-viewer-controls-mode-compact").click();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 900));
+    await expect(controls).toHaveAttribute("data-placement", "toolbar");
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-scene-refined-compact.png"), fullPage: true });
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
+test("Detail retains zoom and pan after a vertex drag until Reset", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-detail-camera-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
+    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
+    await page.getByRole("region", { name: "Olympiad workflow", exact: true }).getByRole("button", { name: "Construction / script", exact: true }).click();
+    const detail = page.getByTestId("geometry-diagram-detail");
+    await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(140);
+    const initial = await blueCircleWidth(page, "geometry-diagram-detail");
+    await detail.locator("canvas").hover(); await page.mouse.wheel(0, -180);
+    await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(initial * 1.05);
+    const canvas = (await detail.locator("canvas").boundingBox())!;
+    await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2); await page.mouse.down({ button: "right" });
+    await page.mouse.move(canvas.x + canvas.width / 2 + 12, canvas.y + canvas.height / 2 + 8, { steps: 4 }); await page.mouse.up({ button: "right" });
+    await expect.poll(() => vertexHandlePixelDistance(page, "A")).toBeLessThan(4);
+    const b = page.getByTestId("geometry-detail-vertex-B"), bBefore = (await b.boundingBox())!;
+    const a = (await page.getByTestId("geometry-detail-vertex-A").boundingBox())!;
+    const originalA = await scenePoint(page, "A");
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 - 7, a.y + a.height / 2 - 4, { steps: 4 });
+    await expect.poll(() => scenePoint(page, "A")).not.toEqual(originalA); await page.mouse.up();
+    await expect(page.getByTestId("geometry-detail-checks")).not.toContainText("Dragging");
+    await expect.poll(async () => { const after = (await b.boundingBox())!; return Math.hypot(after.x - bBefore.x, after.y - bBefore.y); }).toBeLessThan(2);
+    await detail.getByRole("button", { name: "Reset detail view", exact: true }).click();
+    await expect.poll(async () => { const after = (await b.boundingBox())!; return Math.hypot(after.x - bBefore.x, after.y - bBefore.y); }).toBeGreaterThan(5);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-detail-camera-preserved.png"), fullPage: true });
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
 
 test("Geometry UI preserves a complete Script -> Scene -> Script round trip atomically", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-scene-script-"));

@@ -412,6 +412,7 @@ import { GeometryScriptPlacementContext, type GeometryScriptPlacement, type Geom
 import type { DiagramVertexMove } from "./geometry/diagramVertexDrag";
 import { GeometrySceneOverlay } from "./components/GeometrySceneOverlay";
 import { GeometryObjectQuickControls } from "./components/GeometryObjectQuickControls";
+import { SceneObjectNameEditor } from "./components/SceneObjectNameEditor";
 import { isOlympiadProblemId } from "./geometry/olympiadProblems";
 import { buildGeometryRenderData, geometrySceneExtentPoints } from "./geometry/render";
 import type { GeometryScene, Point3, Polygon3, Segment3 } from "./geometry/types";
@@ -12615,9 +12616,9 @@ const App: React.FC = () => {
     return window.localStorage.getItem(UI_GEOMETRY_VIEWER_CONTROLS_KEY) !== "0";
   });
   const [geometryViewerControlsDensity, setGeometryViewerControlsDensity] = useState<ViewerControlsDensity>(() => {
-    if (typeof window === "undefined" || IS_REPLAY_MODE) return "normal";
+    if (typeof window === "undefined" || IS_REPLAY_MODE) return "compact";
     const saved = window.localStorage.getItem(UI_GEOMETRY_VIEWER_CONTROLS_DENSITY_KEY);
-    return isViewerControlsDensity(saved) ? saved : "normal";
+    return isViewerControlsDensity(saved) ? saved : "compact";
   });
   const [geometryWorkspaceTab, setGeometryWorkspaceTab] = useState<ConstructionWorkspaceTab>("build");
   const [geometryDemoTab, setGeometryDemoTab] = useState<GeometryDemoTab>("task");
@@ -75342,7 +75343,7 @@ case "mobius":
     surfaceMeshExportBusy,
     unifiedSelectedSceneObject,
   ]);
-  const handleFocusUnifiedNode = useCallback(
+  const handleOpenUnifiedObject = useCallback(
     (nodeId: string) => {
       setUnifiedTreeSelectedId(nodeId);
       const node = unifiedObjectModel.nodeById.get(nodeId);
@@ -75360,6 +75361,18 @@ case "mobius":
     },
     [geometryMode, mode, unifiedObjectModel.nodeById]
   );
+  const handleFocusUnifiedNode = useCallback((nodeId: string) => {
+    setUnifiedTreeSelectedId(nodeId);
+    const node = unifiedObjectModel.nodeById.get(nodeId);
+    const localId = node?.sceneIdentity?.localId ?? node?.objectRefId;
+    if (node?.category === "sceneObject" && localId) setGeometrySelectedObjectId(localId);
+    const resolved = localId ? resolveGeometrySceneMeshById(localId) : null;
+    const bounds = resolved ? boundsFromPositions(resolved.mesh.positions) : null;
+    if (!bounds) { handleGeometryFit("scene"); return; }
+    setGeometryCameraFitCommand(previous => ({ token: (previous?.token ?? 0) + 1,
+      center: { x: (bounds.min[0] + bounds.max[0]) / 2, y: (bounds.min[1] + bounds.max[1]) / 2, z: (bounds.min[2] + bounds.max[2]) / 2 },
+      radius: Math.max(.35, Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) / 2), padding: 1.12 }));
+  }, [unifiedObjectModel.nodeById, resolveGeometrySceneMeshById, handleGeometryFit]);
   const handleSelectUnifiedNode = useCallback((nodeId: string) => {
     setUnifiedTreeSelectedId(nodeId);
     const node = unifiedObjectModel.nodeById.get(nodeId);
@@ -77101,7 +77114,10 @@ case "mobius":
   const geometryScriptDockActive = geometryScriptWorkspaceActive && geometryScriptPlacement === "docked";
   const geometryOlympiadPathActive = (geometryMode === "scratch" || geometryMode === "workbook") &&
     (isOlympiadProblemId(geometryConstructionState?.taskId) || geometryWorkspaceTab === "task" || geometryWorkspaceTab === "proof");
-  const geometryCompactAuthoringActive = geometryOlympiadPathActive || geometryScriptPlacement !== "sidebar" && geometryScriptWorkspaceActive;
+  const geometryCompactAuthoringActive = geometryProceduralPanelTab === "scene" || geometryOlympiadPathActive || geometryScriptPlacement !== "sidebar" && geometryScriptWorkspaceActive;
+  useEffect(() => {
+    if (mode === "geometry" && geometryMode === "procedural" && geometryProceduralPanelTab === "scene") setGeometryModeWorkflowOpen(false);
+  }, [mode, geometryMode, geometryProceduralPanelTab]);
   const openGeometryOlympiadPath = useCallback(() => {
     if (geometryMode !== "scratch" && geometryMode !== "workbook") setGeometryMode("scratch");
     setGeometryWorkspaceTab("task"); setGeometryWorkbookUiMode("compact");
@@ -78489,7 +78505,11 @@ case "mobius":
     (showGeometryRightPanel && !isGeometryStackedLayout ? geometryRightPanelWidth : 0) -
     42;
   const geometryViewerControlsHaveRoom =
-    isGeometryStackedLayout || !showGeometryRightPanel || geometryViewerControlsAvailableWidth >= 720;
+    isGeometryStackedLayout || !showGeometryRightPanel || geometryViewerControlsAvailableWidth >= (geometryViewerControlsDensity === "compact" ? 400 : 720);
+  const geometryInlineObjectControls = geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" &&
+    geometryViewerControlsDensity === "compact" && geometryViewerControlsOpen && geometryViewerControlsHaveRoom &&
+    !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !cleanScreenshotActive;
+  const geometryCompactObjectSelection = geometryInlineObjectControls && geometryProbeSelectionMode === "object";
   const drawerBackdropStyle: React.CSSProperties = {
     position: "fixed",
     inset: 0,
@@ -83195,6 +83215,37 @@ case "mobius":
                       </div>
                     </details>
                     </>);
+  const geometryObjectControls = (
+    <GeometryObjectQuickControls
+                      placement={geometryInlineObjectControls ? "toolbar" : "overlay"}
+                      pickMode={geometryInlineObjectControls ? geometryProbeSelectionMode : undefined}
+                      onPickMode={handleGeometryPickModeChange}
+                      objects={[...geometryObjects, ...geometryDatasetMeshObjects]}
+                      selected={geometrySelectedSceneObject}
+                      locked={!!geometrySelectedSceneObject && geometryLockedObjectIds.has(geometrySelectedSceneObject.id)}
+                      mode={geometryTransformGizmoActive ? geometryGizmoMode : null}
+                      onSelect={id => {
+                        setGeometrySelectedObjectId(id || null);
+                        setGeometryProceduralPick(null);
+                        setGeometryMultiSelectionSet(createUnifiedSelectionSet([]));
+                        handleGeometryPickModeChange("object");
+                        setGeometryCreatePlacementModeActive(false);
+                        setGeometryPendingPlacementObjectId(null);
+                        setGeometrySnapPreview(null);
+                        setGeometryGizmoMode("translate");
+                        setGeometryGizmoEnabled(true);
+                      }}
+                      onMode={mode => {
+                        handleGeometryPickModeChange("object");
+                        setGeometryCreatePlacementModeActive(false);
+                        setGeometryPendingPlacementObjectId(null);
+                        setGeometrySnapPreview(null);
+                        setGeometryGizmoMode(mode);
+                        setGeometryGizmoEnabled(true);
+                      }}
+                      onPosition={position => { if (geometrySelectedSceneObject) handleUpdateGeometryTransform(geometrySelectedSceneObject.id, { position }); }}
+                    />
+  );
   return (
     <GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback }}>
     <div className="math3d-app" data-testid="app-shell" data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
@@ -97892,6 +97943,7 @@ case "mobius":
                       selectedId={unifiedTreeSelectedId}
                       onSelect={handleSelectUnifiedNode}
                       onFocus={handleFocusUnifiedNode}
+                      onOpenObject={handleOpenUnifiedObject}
                       onToggleVisibility={handleToggleUnifiedNodeVisibility}
                       onDeleteNode={handleDeleteUnifiedNode}
                       onForceRemoveNode={handleForceRemoveUnifiedNode}
@@ -108634,9 +108686,9 @@ case "mobius":
                   background: "linear-gradient(180deg, #f8fbff 0%, #f1f6fd 100%)",
                 }}
               >
-                {geometryMode === "procedural" && (
+                {geometryMode === "procedural" && geometryViewerControlsDensity === "normal" && (
                   <ViewerControlGroup
-                    label={geometryViewerControlsDensity === "compact" ? "T" : "Transform"}
+                    label="Transform"
                     density={geometryViewerControlsDensity}
                     style={{ flex: "0 0 auto" }}
                   >
@@ -108682,6 +108734,9 @@ case "mobius":
                     )}
                   </ViewerControlGroup>
                 )}
+                <details className={geometryViewerControlsDensity === "compact" ? "geometry-compact-display" : undefined} open={geometryViewerControlsDensity === "normal"}>
+                  <summary hidden={geometryViewerControlsDensity === "normal"}>Display options</summary>
+                  <div className="geometry-display-options">
                 <ViewerControlGroup
                   label={geometryViewerControlsDensity === "compact" ? "D" : "Display"}
                   density={geometryViewerControlsDensity}
@@ -108953,6 +109008,8 @@ case "mobius":
                   </>
                 )}
                 </ViewerControlGroup>
+                  </div>
+                </details>
                 <ViewerControlGroup
                   label="Viewport"
                   density={geometryViewerControlsDensity}
@@ -109053,9 +109110,11 @@ case "mobius":
                     {geometryViewerControlsDensity === "compact" ? "Helpers" : "Include helpers in fit"}
                   </label>
                 </ViewerControlGroup>
+
+                {geometryInlineObjectControls && geometryObjectControls}
               </ViewerControlsStrip>
               )}
-              {geometryMode === "procedural" && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive) && (
+              {geometryMode === "procedural" && !geometryCompactObjectSelection && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive) && (
                 <div
                   style={{
                     width: "100%",
@@ -109219,33 +109278,8 @@ case "mobius":
                     missingScene={(geometryMode === "scratch" || geometryMode === "workbook") && !geometryConstructionState}
                     scriptInViewport={geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive}
                     onOpenScript={openGeometryScriptWorkspace} onOpenProblem={openGeometryOlympiadPath} />
-                  {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !cleanScreenshotActive && (
-                    <GeometryObjectQuickControls
-                      objects={[...geometryObjects, ...geometryDatasetMeshObjects]}
-                      selected={geometrySelectedSceneObject}
-                      locked={!!geometrySelectedSceneObject && geometryLockedObjectIds.has(geometrySelectedSceneObject.id)}
-                      mode={geometryTransformGizmoActive ? geometryGizmoMode : null}
-                      onSelect={id => {
-                        setGeometrySelectedObjectId(id || null);
-                        setGeometryProceduralPick(null);
-                        setGeometryMultiSelectionSet(createUnifiedSelectionSet([]));
-                        handleGeometryPickModeChange("object");
-                        setGeometryCreatePlacementModeActive(false);
-                        setGeometryPendingPlacementObjectId(null);
-                        setGeometrySnapPreview(null);
-                        setGeometryGizmoMode("translate");
-                        setGeometryGizmoEnabled(true);
-                      }}
-                      onMode={mode => {
-                        handleGeometryPickModeChange("object");
-                        setGeometryCreatePlacementModeActive(false);
-                        setGeometryPendingPlacementObjectId(null);
-                        setGeometrySnapPreview(null);
-                        setGeometryGizmoMode(mode);
-                        setGeometryGizmoEnabled(true);
-                      }}
-                      onPosition={position => { if (geometrySelectedSceneObject) handleUpdateGeometryTransform(geometrySelectedSceneObject.id, { position }); }}
-                    />
+                  {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !cleanScreenshotActive && !geometryInlineObjectControls && (
+                    geometryObjectControls
                   )}
                   {!geometryViewerControlsOpen && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && (
                     <button
@@ -109264,7 +109298,7 @@ case "mobius":
                       Show controls
                     </button>
                   )}
-                  {selectionEventStatus?.workspace === "Geometry" && geometryMode === "procedural" && (
+                  {!geometryCompactObjectSelection && selectionEventStatus?.workspace === "Geometry" && geometryMode === "procedural" && (
                     <div
                       key={selectionEventStatus.key}
                       data-testid="geometry-selection-event-toast"
@@ -110488,7 +110522,7 @@ case "mobius":
                     </div>
                   </div>
                 )}
-                {geometryMode === "procedural" && !cleanScreenshotActive && (
+                {!geometryCompactObjectSelection && geometryMode === "procedural" && !cleanScreenshotActive && (
                   <div
                     data-testid="geometry-viewport-selection-breadcrumb"
                     style={{
@@ -110514,7 +110548,7 @@ case "mobius":
                     {geometrySelectionBreadcrumb}
                   </div>
                 )}
-                {geometryMode === "procedural" && commandPreviewOverlaysVisible && geometryVisibleContextualViewportPreview && (
+                {!geometryCompactObjectSelection && geometryMode === "procedural" && commandPreviewOverlaysVisible && geometryVisibleContextualViewportPreview && (
                   <ContextualViewportPreviewBadge
                     testId="geometry-viewport-command-preview"
                     preview={geometryVisibleContextualViewportPreview}
@@ -110539,7 +110573,7 @@ case "mobius":
                     }}
                   />
                 )}
-                {geometryMode === "procedural" &&
+                {!geometryCompactObjectSelection && geometryMode === "procedural" &&
                   geometryProbeSelectionMode === "object" &&
                   !!geometrySelectedSceneObject &&
                   !cleanScreenshotActive && (
@@ -120116,6 +120150,7 @@ type UnifiedObjectTreePanelProps = {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onFocus?: (id: string) => void;
+  onOpenObject?: (id: string) => void;
   onToggleVisibility?: (id: string) => void;
   onDeleteNode?: (id: string) => void;
   onForceRemoveNode?: (id: string) => void;
@@ -120327,6 +120362,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
   selectedId,
   onSelect,
   onFocus,
+  onOpenObject,
   onToggleVisibility,
   onDeleteNode,
   onForceRemoveNode,
@@ -120342,6 +120378,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
 }) => {
   const [listMode, setListMode] = useState<"grouped" | "flat">("grouped");
   const [search, setSearch] = useState("");
+  const [renamingId, setRenamingId] = useState<string | null>(null);
   const [collapsedRoles, setCollapsedRoles] = useState<Set<UnifiedSceneRole>>(() => new Set(["overlay", "derivedResult", "referenceObject"]));
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -120545,6 +120582,9 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
           padding: "4px 6px 4px 8px",
         }}
       >
+        {renamingId === node.id ? <SceneObjectNameEditor name={node.name}
+          onCommit={name => { if (name !== node.name) onRenameNode?.(node.id, name); setRenamingId(null); }}
+          onCancel={() => setRenamingId(null)} /> : (
         <button
           type="button"
           onClick={() => onSelect(node.id)}
@@ -120602,6 +120642,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             </span>
           </div>
         </button>
+        )}
 
         {canToggleVisibility && !isPlanned ? (
           <button
@@ -120685,6 +120726,8 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
                 Focus
               </button>
             )}
+            {onOpenObject && !isPlanned && <button type="button" onClick={() => onOpenObject(node.id)}
+              style={{ textAlign: "left", padding: "5px 8px", fontSize: 11, borderRadius: 6 }}>Open in Object</button>}
             {canDuplicate && (
               <button
                 type="button"
@@ -120697,8 +120740,9 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             {canRename && (
               <button
                 type="button"
-                onClick={() => {
-                  onRenameNode?.(node.id, `${node.name} renamed`);
+                onClick={event => {
+                  setRenamingId(node.id);
+                  event.currentTarget.closest("details")!.open = false;
                 }}
                 style={{ textAlign: "left", padding: "5px 8px", fontSize: 11, borderRadius: 6 }}
               >
@@ -120851,7 +120895,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
               {typeof selected.visible === "boolean" ? (selected.visible ? "visible" : "hidden") : "n/a"}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {selected.derivedStatus !== "planned" && <button type="button" onClick={() => onFocus?.(selected.id)} style={{ padding: "4px 8px", fontSize: 11 }}>
+              {selected.derivedStatus !== "planned" && <button type="button" onClick={() => (onOpenObject ?? onFocus)?.(selected.id)} style={{ padding: "4px 8px", fontSize: 11 }}>
                 Open in Object
               </button>}
               <button

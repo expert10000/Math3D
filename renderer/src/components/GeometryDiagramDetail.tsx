@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { SurfaceViewer, type CameraFitCommand, type OverlayLabelSet, type OverlayPointSet, type OverlayPolylineGroup } from "./SurfaceViewer";
 import type { GeometryDiagramDetail as Detail } from "../geometry/geometryDiagramDetail";
 import { DiagramVertexHandles } from "./DiagramVertexHandles";
@@ -9,12 +9,13 @@ export function GeometryDiagramDetail({ detail, lines, points, labels, onClose, 
   interaction?: DiagramDetailInteraction; onDragActiveChange: (active: boolean) => void;
   detail: Detail; lines: OverlayPolylineGroup[]; points: OverlayPointSet[]; labels: OverlayLabelSet[] | null | undefined; onClose: () => void;
 }) {
-  const [fit, setFit] = useState<CameraFitCommand | null>(null);
-  const frame = () => setFit(previous => ({ token: (previous?.token ?? 0) + 1, bounds: detail.bounds,
+  const fitDetail = (token: number): CameraFitCommand => ({ token, bounds: detail.bounds,
     center: { x: (detail.bounds.min.x + detail.bounds.max.x) / 2, y: (detail.bounds.min.y + detail.bounds.max.y) / 2, z: (detail.bounds.min.z + detail.bounds.max.z) / 2 },
-    radius: Math.max(0.01, Math.hypot(detail.bounds.max.x - detail.bounds.min.x, detail.bounds.max.y - detail.bounds.min.y) / 2), avoidOverlays: false }));
+    radius: Math.max(0.01, Math.hypot(detail.bounds.max.x - detail.bounds.min.x, detail.bounds.max.y - detail.bounds.min.y) / 2), avoidOverlays: false });
+  // Fit on entry or Reset. Scene edits must not replace the user's zoom and pan.
+  const [fit, setFit] = useState<CameraFitCommand>(() => fitDetail(1));
+  const frame = () => setFit(previous => fitDetail(previous.token + 1));
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  useEffect(() => { if (!draggingId) frame(); }, [detail.bounds, draggingId]);
   const activeChanged = useCallback((id: string | null) => { setDraggingId(id); onDragActiveChange(!!id); }, [onDragActiveChange]);
   const [camera] = useState(() => {
     const target = { x: (detail.bounds.min.x + detail.bounds.max.x) / 2, y: (detail.bounds.min.y + detail.bounds.max.y) / 2, z: (detail.bounds.min.z + detail.bounds.max.z) / 2 };
