@@ -22,3 +22,11 @@
 .complex-map-workspace dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 0; }
 .complex-map-workspace dt { color: var(--muted, #64748b); }
 .complex-map-workspace dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.complex-map-phase-legend { display: grid; gap: 4px; font-size: 11px; }
+.complex-map-phase-ramp { height: 12px; border-radius: 4px; border: 1px solid #94a3b8; }
+.complex-map-phase-ticks { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.complex-map-phase-legend.is-compact { position: absolute; z-index: 4; left: 12px; bottom: 12px; width: min(230px, calc(100% - 48px)); background: rgba(255,255,255,.94); color: #1e293b; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px; pointer-events: none; box-shadow: 0 2px 8px #0001; }
+.complex-map-phase-legend small { font-size: 10px; line-height: 1.4; }
+.complex-map-feature-key { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; }
+[data-testid="complex-map-inverse-results"] { display: grid; gap: 6px; }
+[data-testid="complex-map-inverse-candidate"] { text-align: left; }

@@ -12118,12 +12118,14 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     if (surfaceId !== "surface_mesh") { savedFieldColorsApplied.current = false; return; }
     if (!surfaceMeshColors && !savedFieldColorsApplied.current) return;
     savedFieldColorsApplied.current = Boolean(surfaceMeshColors);
+    let appliedColorCount = 0;
     surfaceObjRef.current?.traverse(object => {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh || !mesh.geometry) return;
       const geometry = mesh.geometry, count = geometry.getAttribute("position")?.count ?? 0;
       const valid = surfaceMeshColors && surfaceMeshColors.length === count * 3;
       if (valid) geometry.setAttribute("color", new THREE.BufferAttribute(surfaceMeshColors, 3));
+      if (valid) appliedColorCount += count;
       else if (colorMode === "solid") geometry.deleteAttribute("color");
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
         const display = material as THREE.MeshStandardMaterial;
@@ -12131,6 +12133,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         display.color?.set(valid ? 0xffffff : solidColorForPalette(colorPalette)); display.needsUpdate = true;
       }
     });
+    if (mountRef.current) mountRef.current.dataset.surfaceMeshColorCount = String(appliedColorCount);
+    requestOverlayRenderRef.current?.();
   }, [surfaceMeshColors, surfaceMeshOverride, surfaceId, colorMode, colorPalette, resetToken]);
 
   const finishMeshRegionSelection = (polygon: readonly (readonly [number, number])[], width: number, height: number) => {

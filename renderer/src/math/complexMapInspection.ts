@@ -8,7 +8,22 @@ export type ComplexMapLinkedPoint = {
   value: MapValue; displayed: MapValue; clipped: boolean;
   points: MapPoint3[];
   source: "z" | "w" | "surface";
+  inverse?: { target: MapValue; residual: number; converged: boolean; iterations: number };
 };
+
+/** Display geometry and sampling do not change a pinned point's mathematical source. */
+export function complexMapSourceKey(spec: ComplexMapSweepSpec) {
+  return JSON.stringify([spec.inputMode, spec.inputMode === "fz" ? spec.fExpr : [spec.reExpr, spec.imExpr],
+    spec.uMin, spec.uMax, spec.vMin, spec.vMax, spec.mapMode,
+    spec.mapMode === "riemann" ? [spec.sheetCount, spec.sheetIndex, spec.branchCutAngle] : null]);
+}
+
+export function reprojectComplexMapPin(point: ComplexMapLinkedPoint, before: ComplexMapSweepSpec, after: ComplexMapSweepSpec) {
+  if (complexMapSourceKey(before) !== complexMapSourceKey(after)) return null;
+  if (after.mapMode === "riemann" && after.sheetMode === "single" && point.sheet !== after.sheetIndex) return null;
+  const next = createComplexMapInspector(after).evaluate(point.u, point.v, point.sheet, point.source);
+  return next ? { ...next, inverse: point.inverse } : null;
+}
 
 /** Use the same sheet, scale, clipping and embedding as buildComplexMapSweep. */
 export function createComplexMapInspector(spec: ComplexMapSweepSpec) {

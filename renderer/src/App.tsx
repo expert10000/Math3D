@@ -1,6 +1,9 @@
 import "./math/complexExplorerLayout.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
-import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
+import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
+import { DEFAULT_COMPLEX_MAP_PRESENTATION, buildComplexMapPhaseColors, type ComplexMapPresentation } from "./math/complexMapPresentation";
+import { analyzeComplexMapFeatures, buildComplexMapFeatureGeometry } from "./math/complexMapFeatures";
+import { ComplexMapLegend } from "./components/ComplexMapLegend";
 import { CollapsibleWorkspaceHeader, WorkspaceSubmenuChevron } from "./components/CollapsibleWorkspaceHeader";
 import { checkpointProjectFieldExplorerDocument, pinProjectFieldExplorerBaseline } from "@math3d/core";
 import { rememberProjectDocument } from "./projects/projectResume";
@@ -38317,11 +38320,24 @@ const App: React.FC = () => {
   const complexMapFramePendingRef = useRef(true);
   const [complexMapLinkedPoint, setComplexMapLinkedPoint] = useState<ComplexMapLinkedPoint | null>(null);
   const [complexMapPointPinned, setComplexMapPointPinned] = useState(false);
+  const complexMapPinRef = useRef<{ point: ComplexMapLinkedPoint; spec: ComplexMapSweepSpec } | null>(null);
+  const [complexMapPinStatus, setComplexMapPinStatus] = useState("");
+  const [complexMapPresentation, setComplexMapPresentation] = useState<ComplexMapPresentation>(DEFAULT_COMPLEX_MAP_PRESENTATION);
   const complexMapInspector = useMemo(() => complexMapBuiltSpec ? createComplexMapInspector(complexMapBuiltSpec) : null, [complexMapBuiltSpec]);
+  const complexMapFeatures = useMemo(() => complexMapBuiltSpec ? analyzeComplexMapFeatures(complexMapBuiltSpec) : null, [complexMapBuiltSpec]);
+  const complexMapFeatureGeometry = useMemo(() => complexMapBuiltSpec && complexMapFeatures
+    ? buildComplexMapFeatureGeometry(complexMapBuiltSpec, complexMapFeatures, complexMapPresentation) : null,
+    [complexMapBuiltSpec, complexMapFeatures, complexMapPresentation.showZeros, complexMapPresentation.showPoles, complexMapPresentation.showBranchPoints, complexMapPresentation.showCuts]);
+  const complexMapPhaseColors = useMemo(() => complexMapBuiltSpec && complexMapBuiltMeshRef.current?.uvs && complexMapPresentation.coloring === "phase"
+    ? buildComplexMapPhaseColors(complexMapBuiltSpec, complexMapBuiltMeshRef.current.uvs, complexMapPresentation.magnitudeBands) : null,
+    [complexMapBuiltSpec, complexMapPresentation.coloring, complexMapPresentation.magnitudeBands]);
   const complexMapBuildCurrent = complexMapBuiltSpec != null && JSON.stringify(complexMapBuiltSpec) === JSON.stringify(complexMapSpec);
+  const complexMapMathKey = complexMapSourceKey(complexMapSpec);
   useEffect(() => {
+    if (complexMapPinRef.current) setComplexMapPinStatus("Pin cleared: function, domain, or branch changed.");
+    complexMapPinRef.current = null;
     setComplexMapLinkedPoint(null); setComplexMapPointPinned(false);
-  }, [complexMapSpec]);
+  }, [complexMapMathKey]);
   const [complexMapShowCritical, setComplexMapShowCritical] = useState(true);
   const [complexMapShowZeros, setComplexMapShowZeros] = useState(true);
   const [complexMapShowPoles, setComplexMapShowPoles] = useState(true);
@@ -57659,7 +57675,9 @@ case "mobius":
   }, []);
   const handleComplexMapLinkedPick = useCallback((point: ComplexMapLinkedPoint | null, pin: boolean) => {
     setComplexMapLinkedPoint(point); setComplexMapPointPinned(point != null && pin);
-  }, []);
+    complexMapPinRef.current = point && pin && complexMapBuiltSpec ? { point, spec: complexMapBuiltSpec } : null;
+    setComplexMapPinStatus("");
+  }, [complexMapBuiltSpec]);
   useEffect(() => {
     if (!complexMapWorkspaceActive) return;
     complexMapFramePendingRef.current = true;
@@ -57676,8 +57694,11 @@ case "mobius":
     const next = complexMapInspector.evaluate(info.uv.u, info.uv.v, sheet, "surface");
     handleComplexMapLinkedPick(next, pin);
   }, [complexMapBuildCurrent, complexMapPointPinned, complexMapInspector, complexMapBuiltSpec, handleComplexMapLinkedPick]);
-  const complexMapLinkedOverlay = useMemo<OverlayPointSet[] | null>(() => complexMapLinkedPoint && complexMapBuildCurrent
-    ? [{ points: complexMapLinkedPoint.points, color: 0xdb2777, size: 0.11, opacity: 1 }] : null, [complexMapLinkedPoint, complexMapBuildCurrent]);
+  const complexMapLinkedOverlay = useMemo<OverlayPointSet[] | null>(() => {
+    const sets: OverlayPointSet[] = [...(complexMapFeatureGeometry?.pointSets ?? [])];
+    if (complexMapLinkedPoint && complexMapBuildCurrent) sets.push({ points: complexMapLinkedPoint.points, color: 0xdb2777, sizePixels: 12, opacity: 1 });
+    return sets.length ? sets : null;
+  }, [complexMapLinkedPoint, complexMapBuildCurrent, complexMapFeatureGeometry]);
 
   const handleBuildComplexMapSweep = useCallback(() => {
     if (![complexMapSpec.uMin, complexMapSpec.uMax, complexMapSpec.vMin, complexMapSpec.vMax].every(Number.isFinite) || complexMapSpec.uMin === complexMapSpec.uMax || complexMapSpec.vMin === complexMapSpec.vMax) {
@@ -57713,7 +57734,12 @@ case "mobius":
     setMeshDataset(prepared, "complex-map:sweep");
     complexMapBuiltMeshRef.current = prepared;
     setComplexMapBuiltSpec({ ...complexMapSpec });
-    setComplexMapLinkedPoint(null); setComplexMapPointPinned(false);
+    const pin = complexMapPinRef.current;
+    const retained = pin ? reprojectComplexMapPin(pin.point, pin.spec, complexMapSpec) : null;
+    complexMapPinRef.current = retained ? { point: retained, spec: complexMapSpec } : null;
+    setComplexMapLinkedPoint(retained); setComplexMapPointPinned(retained != null);
+    if (retained) setComplexMapPinStatus("Pinned point preserved; display updated.");
+    else if (pin) setComplexMapPinStatus("Pin cleared: the point is no longer on a visible sheet.");
     if (complexMapFramePendingRef.current && mode === "surfaces" && surfaceViewerKind === "complex") {
       complexMapFramePendingRef.current = false; frameComplexMap(prepared, "iso");
     }
@@ -86296,9 +86322,12 @@ case "mobius":
                 spec={complexMapSpec} builtSpec={complexMapBuiltSpec} inspector={complexMapInspector}
                 error={complexMapError ?? complexMapCompiled.error ?? null} live={complexMapLive}
                 point={complexMapLinkedPoint} pinned={complexMapPointPinned} current={complexMapBuildCurrent}
+                pinStatus={complexMapPinStatus} presentation={complexMapPresentation}
+                features={complexMapFeatures} featureGeometry={complexMapFeatureGeometry}
+                onPresentation={(patch) => setComplexMapPresentation((previous) => ({ ...previous, ...patch }))}
                 onChange={(patch) => { updateComplexMapSpec(patch); setComplexMapPresetId(COMPLEX_MAP_CUSTOM_ID); }}
                 onLive={setComplexMapLive} onBuild={handleBuildComplexMapSweep}
-                onSelect={handleComplexMapLinkedPick} onUnpin={() => setComplexMapPointPinned(false)}
+                onSelect={handleComplexMapLinkedPick} onUnpin={() => { complexMapPinRef.current = null; setComplexMapPointPinned(false); setComplexMapPinStatus(""); }}
                 onFrame={(view) => frameComplexMap(complexMapBuiltMeshRef.current, view)}
               />}
 
@@ -91735,6 +91764,7 @@ case "mobius":
                         data-testid="surface-primary-viewer"
                         data-complex-map-camera={surfaceViewerKind === "complex" ? JSON.stringify(viewportDebugPrimary?.camera) : undefined}
                         data-complex-map-highlight-count={surfaceViewerKind === "complex" ? complexMapLinkedPoint?.points.length ?? 0 : undefined}
+                        data-complex-map-coloring={complexMapWorkspaceActive ? complexMapPresentation.coloring : undefined}
                         data-document-id={savedMeshModuleActive ? activeProjectDocumentId ?? undefined : undefined}
                         data-saved-mesh={savedMeshModuleActive || undefined}
                         onContextMenu={handleOpenMeshViewportContextMenu}
@@ -91752,6 +91782,7 @@ case "mobius":
                           height: largeSurfaceMeshFullPreviewJob ? undefined : "100%",
                         }}
                       >
+                        {complexMapWorkspaceActive && !cleanScreenshotSurfaceActive && complexMapPresentation.coloring === "phase" && <ComplexMapLegend compact bands={complexMapPresentation.magnitudeBands} />}
                         {(savedSurfaceModuleActive || savedMeshModuleActive) && <><div className="document-project-slot document-project-expanded" data-placement="middle" /><div className="document-project-slot document-project-expanded" data-placement="all" /></>}
                         {openedCurveConstruction && surfaceMeshData?.source.kind === "derivedSurface" &&
                           surfaceMeshData.source.sourceSurfaceId === openedCurveConstruction.record.target.identity.id && (
@@ -92120,7 +92151,8 @@ case "mobius":
                             graphResolution={graphResolution}
                             implicitResolution={implicitResolution}
                             implicitDomainSize={implicitDomainSizeFor(primarySurfaceId)}
-                            colorMode={primaryOverlay.colorMode}
+                            colorMode={surfaceViewerKind === "complex" ? "solid" : primaryOverlay.colorMode}
+                            surfaceMeshColors={surfaceViewerKind === "complex" ? complexMapPhaseColors : null}
                             colorPalette={sampledCurvatureOverlay ? colorPalette : primaryOverlay.colorPalette}
                             showChartGrid={cleanScreenshotSurfaceActive || meshAnalyzeDiagnosticFocusActive ? false : primaryOverlay.showChartGrid}
                             chartGridMode={meshChartGridMode === "meshFace" ? "mesh-face" : "local"}
@@ -92271,7 +92303,7 @@ case "mobius":
                             ? handleSurfaceMeshTopologyGizmoDragEnd
                             : undefined
                         }
-                        overlayPolylineGroups={meshWorkspaceOverlayPolylineGroupsWithDiagnostics}
+                        overlayPolylineGroups={surfaceViewerKind === "complex" ? complexMapFeatureGeometry?.polylineGroups ?? null : meshWorkspaceOverlayPolylineGroupsWithDiagnostics}
                         overlayPointSets={surfaceViewerKind === "complex" ? complexMapLinkedOverlay : meshViewerOverlayPointSetsWithDiagnostics}
                         overlayLabelSets={combinedOverlayLabelSetsWithDiagnostics}
                         overlayMeshGroups={qualifiedMeshOverlayMeshGroups}

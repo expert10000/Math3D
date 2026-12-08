@@ -33,9 +33,12 @@ const cAdd = (a: Cx, b: Cx): Cx => ({ re: a.re + b.re, im: a.im + b.im });
 const cSub = (a: Cx, b: Cx): Cx => ({ re: a.re - b.re, im: a.im - b.im });
 const cMul = (a: Cx, b: Cx): Cx => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re });
 const cDiv = (a: Cx, b: Cx): Cx => {
-  const d = b.re * b.re + b.im * b.im;
-  if (d <= EPS) return { re: NaN, im: NaN };
-  return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
+  // Root clusters have small but valid denominators. A coefficient tolerance
+  // must not turn them into NaNs and silently drop repeated zeros such as z².
+  const scale = Math.max(Math.abs(b.re), Math.abs(b.im));
+  if (!Number.isFinite(scale) || scale === 0) return { re: NaN, im: NaN };
+  const re = b.re / scale, im = b.im / scale, d = re * re + im * im;
+  return { re: ((a.re / scale) * re + (a.im / scale) * im) / d, im: ((a.im / scale) * re - (a.re / scale) * im) / d };
 };
 const cAbs = (z: Cx) => Math.hypot(z.re, z.im);
 
@@ -356,6 +359,7 @@ const durandKernerRoots = (poly: Poly): Cx[] => {
     if (maxDelta < 1e-10) break;
   }
 
+  if (roots.some(root => !Number.isFinite(root.re) || !Number.isFinite(root.im))) throw new Error("Numerical polynomial root search did not converge.");
   return roots;
 };
 
@@ -430,7 +434,7 @@ const buildReducedExpression = (zeros: RationalRoot[], poles: RationalRoot[], le
 
 export const inspectRationalFunction = (expr: string): RationalInspection | null => {
   try {
-    const normalizedExpr = sanitizeExpr(expr);
+    const normalizedExpr = stripOuterParens(sanitizeExpr(expr));
     if (!normalizedExpr) {
       return {
         normalizedExpr,

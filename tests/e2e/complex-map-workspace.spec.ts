@@ -43,7 +43,7 @@ test("Complex map links plane and surface picks, pins points, and preserves fram
     const wBox = (await wPlane.boundingBox())!;
     await wPlane.click({ position: { x: wBox.width * 0.6, y: wBox.height * 0.4 } });
     await expect(values).toHaveAttribute("data-source", "w");
-    await expect(values).toContainText("sampled preimage");
+    await expect(values).toContainText("refined numerical preimage");
 
     // Click through the actual raycaster into the framed plane, then verify both planes update.
     await panel.getByRole("button", { name: "Front", exact: true }).click();

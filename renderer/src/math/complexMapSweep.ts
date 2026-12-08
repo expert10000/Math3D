@@ -4,6 +4,7 @@ import { compileComplexExpression } from "./complexExpr";
 import { evalRiemannSheet } from "./riemannSphere";
 import type { PolylineSet } from "../scene/renderPrimitives";
 import { mergeMeshData } from "../mesh/surfaceMesh";
+import { getComplexMapBranches, complexMapTriangleTouchesCut } from "./complexMapBranches";
 
 export type ComplexMapSweepAxis = "u" | "v";
 
@@ -249,6 +250,14 @@ export function buildComplexMapSweep(
     }
   }
 
+  const branches = getComplexMapBranches(spec, (u, v) => {
+    const re = reFn(u, v), im = imFn(u, v);
+    return Number.isFinite(re) && Number.isFinite(im) ? { re, im } : null;
+  });
+  const branchSamples = branches.map(branch => Array.from({ length: total }, (_, index) =>
+    branch.evaluate(uMin + uStep * (index % nu), vMin + vStep * Math.floor(index / nu))));
+  const crossesCut = (a: number, b: number, c: number) => branches.some((branch, index) =>
+    complexMapTriangleTouchesCut([branchSamples[index][a % total], branchSamples[index][b % total], branchSamples[index][c % total]], branch.angle));
   const indices: number[] = [];
   for (let s = 0; s < sheetIndices.length; s++) {
     const sheetOffset = s * total;
@@ -259,8 +268,8 @@ export function buildComplexMapSweep(
         const c = a + nu;
         const d = c + 1;
         if (!valid[a] || !valid[b] || !valid[c] || !valid[d]) continue;
-        indices.push(a, c, b);
-        indices.push(b, c, d);
+        if (!crossesCut(a, c, b)) indices.push(a, c, b);
+        if (!crossesCut(b, c, d)) indices.push(b, c, d);
       }
     }
   }
