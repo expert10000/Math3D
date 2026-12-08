@@ -84,10 +84,11 @@ const setSurfacesLayout3PanelMode = async (page: Page, mode: "browse" | "work"):
 
 const ensureSurfacesGalleryMode = async (page: Page): Promise<void> => {
   await clickFirstVisibleButton(page, "Surfaces");
+  const workspaceTools = page.getByTestId("workspace-tools-toggle");
+  if ((await workspaceTools.getAttribute("aria-expanded")) !== "true") await workspaceTools.click();
   const layout3Buttons = page.getByRole("button", { name: /^(Layout 3|L3)$/ });
-  if ((await layout3Buttons.count()) > 0 && (await layout3Buttons.first().isVisible())) {
-    await clickFirstVisible(layout3Buttons, 'button "Layout 3/L3"');
-  }
+  await clickFirstVisible(layout3Buttons, 'button "Layout 3/L3"');
+  await workspaceTools.click();
   await setSurfacesLayout3PanelMode(page, "browse");
   await expect(page.getByTestId("surface-family-explicit").first()).toBeVisible();
 };
