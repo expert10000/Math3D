@@ -22,9 +22,11 @@ const OPERATIONS: ReadonlyArray<{ value: DerivedCurveOperation; label: string }>
 export type DerivedCurvePanelProps = {
   sourceCurve: AnyCurve | null; sourceId: string; sourceRevision: number;
   onPreviewCurve?: (curve: DerivedCurve | null) => void; onOpenSource?: () => void;
+  onCommitPreview?: (preview:DerivedCurvePreview)=>void;
 };
 
-export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurve, sourceId, sourceRevision, onPreviewCurve, onOpenSource }) => {
+export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurve, sourceId, sourceRevision, onPreviewCurve, onOpenSource, onCommitPreview }) => {
+  const [saveError,setSaveError]=useState("");
   const workspaceRef = useRef(new DerivedCurveWorkspace());
   const [operation, setOperation] = useState<DerivedCurveOperation>("offset");
   const [distance, setDistance] = useState(0.25);
@@ -60,7 +62,8 @@ export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurv
 
   const commit = () => {
     if (!preview || preview.status === "error" || preview.status === "capability-required") return;
-    workspaceRef.current.commit(preview); setRecords(workspaceRef.current.list());
+    try { onCommitPreview?.(preview); workspaceRef.current.commit(preview); setRecords(workspaceRef.current.list());setSaveError(""); }
+    catch(error){setSaveError(String(error));}
   };
   const mutateRecord = (id: string, action: "freeze" | "detach" | "regenerate" | "delete") => {
     const workspace = workspaceRef.current;
@@ -82,6 +85,7 @@ export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurv
       {preview.warnings.map((warning, index) => <div key={`${warning.code}-${index}`} style={{ color: "#92400e" }}>{warning.code}: {warning.message}</div>)}
       {preview.branches[selectedBranch] && <div>Correspondence: {preview.branches[selectedBranch].derived.correspondenceId}</div>}
     </div>}
+    {saveError&&<p role="status">{saveError}</p>}
     <div data-testid="curve-derived-records" style={{ display: "grid", gap: 5 }}><strong>Committed dependencies ({records.length})</strong>{records.map((record) => <div key={record.id} style={{ border: "1px solid #d6deea", borderRadius: 7, padding: 7, background: "#fff", display: "grid", gap: 4 }}>
       <div><strong>{record.request.operation}</strong> · revision {record.revision} · {record.state}</div><div>{record.result.branches.length} branches · source {record.request.sources.map((entry) => `${entry.curveId}@${entry.revision}`).join(", ")}</div>
       <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}><button type="button" onClick={() => mutateRecord(record.id, "freeze")}>Freeze</button><button type="button" onClick={() => mutateRecord(record.id, "detach")}>Detach</button><button type="button" onClick={() => mutateRecord(record.id, "regenerate")}>Regenerate</button><button type="button" onClick={onOpenSource}>Open source</button><button type="button" onClick={() => mutateRecord(record.id, "delete")}>Delete</button></div>

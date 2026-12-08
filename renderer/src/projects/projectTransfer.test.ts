@@ -7,6 +7,7 @@ import { Graph2DCommandAdapter } from "@math3d/kernel";
 import { VolumeDocumentAdapter } from "../volume/volumeDocumentAdapter";
 import { exportProjectFile, exportProjectCheckpointFile, inspectProjectCompatibility, MAX_PROJECT_IMPORT_BYTES, mergeProjectLiveWorkspace, previewProjectImport } from "./projectTransfer";
 import { importLibraryProject, PROJECT_STORAGE_KEY, saveLibraryProject } from "./projectLibrary";
+import { createCurveWorkspaceAttachment } from "@math3d/core";
 
 const fixture = () => {
   const graph = instantiateGraph2DPreset(getGraph2DPresetCatalog().get("parabola-tangent")!, "transfer").document;
@@ -20,6 +21,16 @@ const store = () => {
   return { values, getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } };
 };
 describe("PRJ06 project transfer and compatibility", () => {
+  it("updates project-owned Curves state through a repeated Graph checkpoint save", () => {
+    const { project } = fixture();
+    const payload={version:1,definitions:[],savedResults:[],kernelDocuments:[]};
+    const previous=createCurveWorkspaceAttachment({...payload,marker:"previous"});
+    const current=createCurveWorkspaceAttachment({...payload,marker:"current"});
+    const retained=createMixedWorkspaceDocument({...project.workspace,curveWorkspace:previous});
+    const live=createMixedWorkspaceDocument({...project.workspace,curveWorkspace:current});
+    expect(mergeProjectLiveWorkspace(retained,live).curveWorkspace).toEqual(current);
+    expect(mergeProjectLiveWorkspace(retained,project.workspace).curveWorkspace).toEqual(previous);
+  });
   it("retains legacy active-document union for non-field Graph captures", () => {
     const { project, graph, curve } = fixture();
     const live = createMixedWorkspaceDocument({ ...project.workspace, activeDocumentIds: [curve.document.identity.id] });

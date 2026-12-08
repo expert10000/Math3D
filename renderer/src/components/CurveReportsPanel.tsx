@@ -10,6 +10,7 @@ import { ResultPublicationActions } from "../results/ResultPublicationActions";
 import { curveReportEntries, curveReportHtml, curveReportNumber as formatValue } from "../curveAnalysis/curveReport";
 import "./curveReports.css";
 import { CurveReportStudio } from "./CurveReportStudio";
+import { CurveSceneReports } from "./CurveSceneReports";
 import type { ReportVector } from "../curveAnalysis/curveReportAnalysis";
 
 type Props = {
@@ -28,17 +29,18 @@ type Props = {
   activeParameter?: number;
   onProbe?: (u: number) => void;
   onCaptureViewport?: () => string | null;
+  initialTab?: string;
 };
 
 const panelStyle = { border: "1px solid var(--workspace-control-border, #dbe2ea)",
   borderRadius: 8, padding: "8px 10px", background: "var(--workspace-section-bg, #fff)",
   display: "grid", gap: 7, minWidth: 0 } as const;
 export function CurveReportsPanel({ definition, store, lifecycle, workspace,
-  onWorkspaceChange, onOpenAnalysis, onClose, expanded, onExpandedChange, onFrame, curve, polyline, activeParameter, onProbe, onCaptureViewport }: Props) {
+  onWorkspaceChange, onOpenAnalysis, onClose, expanded, onExpandedChange, onFrame, curve, polyline, activeParameter, onProbe, onCaptureViewport, initialTab }: Props) {
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState(initialTab??"overview");
   const [reportedDefinition, setReportedDefinition] = useState<CanonicalCurveDefinition | null>(null);
   const sourceDefinition = reportedDefinition ?? definition;
   const fullHtmlRef = useRef<string | null>(null);
@@ -129,10 +131,11 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
       </div>
     </header>
     <nav className="curve-report-tabs" aria-label="Report sections">
-      {([["overview", "Overview"], ["analysis", "Analysis"], ["charts", "Charts"], ["results", "Results"], ["snapshots", "Snapshots"], ["compare", "Compare"], ["reliability", "Reliability"], ["publication", "Publication"], ["source", "Source & quality"]] as const).map(([id, label]) =>
+      {([["scene", "Scene"], ["overview", "Overview"], ["analysis", "Analysis"], ["charts", "Charts"], ["results", "Results"], ["snapshots", "Snapshots"], ["compare", "Compare"], ["reliability", "Reliability"], ["publication", "Publication"], ["source", "Source & quality"]] as const).map(([id, label]) =>
         <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
     </nav>
     <div className="curve-report-body">
+    {tab==="scene"&&<CurveSceneReports workspace={workspace} onChange={onWorkspaceChange}/>}
     <CurveReportStudio tab={tab} definition={definition} curve={curve} polyline={polyline} entries={allEntries}
       workspace={workspace} onWorkspaceChange={onWorkspaceChange} activeParameter={activeParameter} onProbe={onProbe}
       onCaptureViewport={onCaptureViewport} onHtmlChange={onHtmlChange} onDefinitionChange={setReportedDefinition} />

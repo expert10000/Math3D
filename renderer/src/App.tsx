@@ -887,6 +887,8 @@ import { CurveConstructionRealizer, locateCurveConstructionVertex, type CurveCon
 import { curveConstructionSourceStatus, type CurveConstructionRecord } from "./curveAnalysis/curveConstructionKernel";
 import { CurveResultLifecyclePanel } from "./components/CurveResultLifecyclePanel";
 import { CurveReportsPanel } from "./components/CurveReportsPanel";
+import { CurveScenePanel } from "./components/CurveScenePanel";
+import { attachCurveWorkspace, curveFromSceneDefinition, curveSceneDocument, persistSceneDerivative, sceneFromNativeDocuments } from "./curveAnalysis/curveScene";
 import { MeshReportsPanel } from "./components/MeshReportsPanel";
 import { qualifyCurveResult } from "./curveAnalysis/resultQualification";
 import {
@@ -3028,7 +3030,8 @@ const serializeSurfaceMeshData = (mesh: SurfaceMeshData): WorkbookEmbeddedMesh =
   label: mesh.label,
   positions: Array.from(mesh.positions),
   indices: mesh.indices ? Array.from(mesh.indices) : null,
-  normals: mesh.normals ? Array.from(mesh.normals) : null,
+  // Degenerate mesh vertices may have undefined normals; optional shading data must remain valid JSON.
+  normals: mesh.normals?.every(Number.isFinite) ? Array.from(mesh.normals) : null,
   uvs: mesh.uvs ? Array.from(mesh.uvs) : null,
   source: mesh.source,
 });
@@ -11746,7 +11749,18 @@ const App: React.FC = () => {
   const activeSavedSurfaceBinding = useMemo(() => activeSavedSurfaceDocument?.format === "math3d.surface-document"
     ? surfaceDocumentBinding(activeSavedSurfaceDocument) : null, [activeSavedSurfaceDocument, additionalVersion]);
   const savedSurfaceModuleActive = !!activeSavedSurfaceBinding && !savedSurfaceCustomView;
+  const [curveAnalysisWorkspaceDocument, setCurveAnalysisWorkspaceDocument] = useState(() => {
+    try {
+      const serialized = localStorage.getItem(CURVE_ANALYSIS_WORKSPACE_KEY);
+      return serialized ? parseCurveAnalysisWorkspace(serialized) : createCurveAnalysisWorkspaceDocument();
+    } catch {
+      return createCurveAnalysisWorkspaceDocument();
+    }
+  });
   const [curvePresetId, setCurvePresetId] = useState<string>("circle2d");
+  const activeSceneCurve = curveAnalysisWorkspaceDocument.scene.entries.find(entry => entry.id === curveAnalysisWorkspaceDocument.scene.activeId) ?? null;
+  const sceneCurveRuntime = useMemo(() => activeSceneCurve ? curveFromSceneDefinition(activeSceneCurve.definition) : null, [activeSceneCurve?.definition]);
+  const sceneOtherCurves = useMemo(() => curveAnalysisWorkspaceDocument.scene.entries.filter(entry => entry.visible && entry.id !== activeSceneCurve?.id).map((entry,index) => ({ id:entry.id, label:entry.name, samples:curveSampleUniform(curveFromSceneDefinition(entry.definition),257).map(row => ({x:row.point.x,y:row.point.y,z:"z" in row.point?row.point.z:0})), closed:entry.definition.domain.closed, color:[0x0f766e,0x7c3aed,0xdc2626,0xc17b18][index%4], selected:curveAnalysisWorkspaceDocument.scene.selectedIds.includes(entry.id) })), [curveAnalysisWorkspaceDocument.scene,activeSceneCurve?.id]);
   const [curveCustomXExpr, setCurveCustomXExpr] = useState("cos(t)");
   const [curveCustomYExpr, setCurveCustomYExpr] = useState("sin(2*t)");
   const [curveCustomZExpr, setCurveCustomZExpr] = useState("0.25*sin(3*t)");
@@ -11765,7 +11779,7 @@ const App: React.FC = () => {
   const [curveProbeU, setCurveProbeU] = useState(0.5);
   const [curveViewerResetToken, setCurveViewerResetToken] = useState(0);
   const [curveImportedSection, setCurveImportedSection] = useState<CurveImportedSection | null>(null);
-  const [curveWorkspaceTab, setCurveWorkspaceTab] = useState<"gallery" | "definition" | "analysis" | "derived" | "curvemesh">("gallery");
+  const [curveWorkspaceTab, setCurveWorkspaceTab] = useState<"scene" | "gallery" | "definition" | "analysis" | "derived" | "curvemesh">("gallery");
   const [curveReportOpen, setCurveReportOpen] = useState(false);
   const [curveReportExpanded, setCurveReportExpanded] = useState(false);
   type CurveInspectorTab = "object" | "result" | "probe" | "diagnostics" | "sampling" | "dependencies" | "backend" | "history";
@@ -11836,24 +11850,26 @@ const App: React.FC = () => {
       setCurveSplineVisuals({ controlPoints: [], constructionLevels: [], knotPoints: [], weights: [] });
     }
   }, [activeCurvePreset]);
-  const activeCurveIsCustom = activeCurvePreset?.kind === "custom";
+  const activeCurveIsCustom = !activeSceneCurve && activeCurvePreset?.kind === "custom";
   const activeCurveFormulas = useMemo(
     () =>
-      activeCurveIsCustom
+      activeSceneCurve ? {x:activeSceneCurve.definition.source.expressions?.x??activeSceneCurve.definition.domain.parameter,y:activeSceneCurve.definition.source.expressions?.y??activeSceneCurve.definition.source.expressions?.formula??"",z:activeSceneCurve.definition.source.expressions?.z}
+      : activeCurveIsCustom
         ? {
             x: curveCustomXExpr,
             y: curveCustomYExpr,
             z: activeCurvePreset?.dimension === 3 ? curveCustomZExpr : undefined,
           }
         : activeCurvePreset?.formulas ?? { x: "cos(t)", y: "sin(t)", z: undefined },
-    [activeCurveIsCustom, activeCurvePreset?.dimension, activeCurvePreset?.formulas, curveCustomXExpr, curveCustomYExpr, curveCustomZExpr]
+    [activeSceneCurve?.definition,activeCurveIsCustom, activeCurvePreset?.dimension, activeCurvePreset?.formulas, curveCustomXExpr, curveCustomYExpr, curveCustomZExpr]
   );
   const activeCurveDomain = useMemo(
     () =>
-      activeCurveIsCustom
+      activeSceneCurve ? {tMin:activeSceneCurve.definition.domain.min,tMax:activeSceneCurve.definition.domain.max,closed:activeSceneCurve.definition.domain.closed}
+      : activeCurveIsCustom
         ? { tMin: curveCustomTMin, tMax: curveCustomTMax, closed: curveCustomClosed }
         : activeCurvePreset?.domain ?? { tMin: 0, tMax: 1, closed: false },
-    [activeCurveIsCustom, activeCurvePreset?.domain, curveCustomClosed, curveCustomTMax, curveCustomTMin]
+    [activeSceneCurve?.definition,activeCurveIsCustom, activeCurvePreset?.domain, curveCustomClosed, curveCustomTMax, curveCustomTMin]
   );
   const curvePresetCountByCategory = useMemo(
     () =>
@@ -11934,9 +11950,9 @@ const App: React.FC = () => {
         torsionSummary: null as CurveMetricSummary | null,
       };
     }
-    const built = buildCurveFromPreset(activeCurveInput);
+    const built = sceneCurveRuntime ? {curve:sceneCurveRuntime,errors:[] as string[],source:"scene"} : buildCurveFromPreset(activeCurveInput);
     const errors = [...built.errors];
-    const curve = curveSplineEditCurve?.spline.id === activeCurvePreset?.id ? curveSplineEditCurve : built.curve;
+    const curve = sceneCurveRuntime ?? (curveSplineEditCurve?.spline.id === activeCurvePreset?.id ? curveSplineEditCurve : built.curve);
     if (!curve) {
       return {
         curve: null as CoreAnyCurve | null,
@@ -12051,6 +12067,7 @@ const App: React.FC = () => {
     };
   }, [
     curveImportedSection,
+    sceneCurveRuntime,
     activeCurveInput,
     curveAdaptiveMaxDepth,
     curveAdaptiveTolerance,
@@ -12143,8 +12160,8 @@ const App: React.FC = () => {
     ].filter((entry): entry is { point: CurveViewerVec3; normal: CurveViewerVec3; color: number } => entry != null);
   }, [curveDifferentialProbePoint]);
   const curveActiveIsImported = !!curveImportedSection;
-  const curveActiveDimension = curveActiveIsImported ? 3 : (activeCurvePreset?.dimension ?? 2);
-  const curveActiveClosed = curveActiveIsImported ? curveImportedSection.closed : Boolean(activeCurveDomain.closed);
+  const curveActiveDimension = activeSceneCurve?.definition.dimension ?? (curveActiveIsImported ? 3 : (activeCurvePreset?.dimension ?? 2));
+  const curveActiveClosed = activeSceneCurve?.definition.domain.closed ?? (curveActiveIsImported ? curveImportedSection.closed : Boolean(activeCurveDomain.closed));
   const curveRevisionTrackerRef = useRef<CurveRevisionTracker>(new Map());
   const curveCanonicalAdapterInput = useMemo<CurveAdapterInput>(() => {
     const spline = curveSplineDefinition?.id === activeCurvePreset?.id ? curveSplineDefinition : null;
@@ -12274,8 +12291,8 @@ const App: React.FC = () => {
     curveSplineDefinition,
   ]);
   const activeCanonicalCurveDefinition = useMemo(
-    () => adaptCurveDefinition(curveCanonicalAdapterInput),
-    [curveCanonicalAdapterInput]
+    () => activeSceneCurve?.definition ?? adaptCurveDefinition(curveCanonicalAdapterInput),
+    [activeSceneCurve?.definition,curveCanonicalAdapterInput]
   );
   const activeSemanticCurvePick = useMemo(() => {
     if (!curveDifferentialField || !curveDifferentialProbePoint) return null;
@@ -12322,14 +12339,6 @@ const App: React.FC = () => {
     : curveRenderState.source === "special"
       ? "analytic"
       : "numerical-derivatives";
-  const [curveAnalysisWorkspaceDocument, setCurveAnalysisWorkspaceDocument] = useState(() => {
-    try {
-      const serialized = localStorage.getItem(CURVE_ANALYSIS_WORKSPACE_KEY);
-      return serialized ? parseCurveAnalysisWorkspace(serialized) : createCurveAnalysisWorkspaceDocument();
-    } catch {
-      return createCurveAnalysisWorkspaceDocument();
-    }
-  });
   const curveAnalysisWorkspaceRef = useRef(curveAnalysisWorkspaceDocument);
   curveAnalysisWorkspaceRef.current = curveAnalysisWorkspaceDocument;
   const persistCurveKernelDocument = useCallback((document: ReturnType<CurveDocumentAdapter["document"]>) => {
@@ -12346,16 +12355,23 @@ const App: React.FC = () => {
   const curveConstructionRealizerRef = useRef(new CurveConstructionRealizer());
   const [openedCurveConstruction, setOpenedCurveConstruction] = useState<{ record: CurveConstructionRecord; geometry: CurveConstructionGeometry } | null>(null);
   const activeCurveKernelAdapter = useMemo(() => {
-    if (restoredCurveAdapter && activeCurveIsCustom) return restoredCurveAdapter;
+    if (!activeSceneCurve && restoredCurveAdapter && activeCurveIsCustom) return restoredCurveAdapter;
     const curveId = activeCanonicalCurveDefinition.identity.curveId;
     let adapter = curveKernelAdaptersRef.current.get(curveId);
+    if (activeSceneCurve) {
+      const authored = curveSceneDocument(activeSceneCurve);
+      if (!adapter || adapter.document().identity.structuralHash !== authored.identity.structuralHash || adapter.document().identity.revision !== authored.identity.revision || adapter.document().metadata.title !== authored.metadata.title) {
+        adapter = new CurveDocumentAdapter(authored);
+        curveKernelAdaptersRef.current.set(curveId, adapter);
+      }
+    }
     if (!adapter) {
       const saved = curveAnalysisWorkspaceDocument.kernelDocuments.find((document) => document.metadata.legacyCurveId === curveId);
-      adapter = new CurveDocumentAdapter(saved ?? curveDocumentFromLegacyDefinition(activeCanonicalCurveDefinition));
+      adapter = new CurveDocumentAdapter(activeSceneCurve ? curveSceneDocument(activeSceneCurve) : saved ?? curveDocumentFromLegacyDefinition(activeCanonicalCurveDefinition));
       curveKernelAdaptersRef.current.set(curveId, adapter);
     }
     return adapter;
-  }, [activeCanonicalCurveDefinition.identity.curveId, restoredCurveAdapter, activeCurveIsCustom]);
+  }, [activeCanonicalCurveDefinition.identity.curveId, activeSceneCurve?.definition, activeSceneCurve?.name, restoredCurveAdapter, activeCurveIsCustom]);
   const activeCurveSplineSeed = useMemo(() => {
     const fixture = activeCurvePreset?.id === "bezierCubic" ? DEFAULT_BEZIER_CURVE
       : activeCurvePreset?.id === "bSplineDemo" ? DEFAULT_BSPLINE_CURVE
@@ -12364,8 +12380,9 @@ const App: React.FC = () => {
     return fixture ? splineDefinitionFromCurveDocument(activeCurveKernelAdapter.document(), fixture) : null;
   }, [activeCurveKernelAdapter, activeCurvePreset?.id]);
   useEffect(() => {
-    if (activeCurveSplineSeed && curveSplineDefinition?.id !== activeCurvePreset?.id) return;
-    if (activeCurveKernelAdapter === restoredCurveAdapter) {
+    if (!activeSceneCurve && activeCurveSplineSeed && curveSplineDefinition?.id !== activeCurvePreset?.id) return;
+    if (activeSceneCurve) { /* Scene authoring already committed this native generation. */ }
+    else if (activeCurveKernelAdapter === restoredCurveAdapter) {
       activeCurveKernelAdapter.commitSource(curveSourceFromEditor(activeCurveKernelAdapter.document().source, activeCurveFormulas, activeCurveDomain));
     } else activeCurveKernelAdapter.syncLegacyDefinition(activeCanonicalCurveDefinition);
     setCurveAnalysisWorkspaceDocument((workspace) => ({
@@ -78804,7 +78821,7 @@ case "mobius":
     ];
     if (mode === "curves") {
       return [
-        `Curve ${activeCanonicalCurveDefinition.identity.curveId} · ${curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve"}`,
+        `Curve ${activeCanonicalCurveDefinition.identity.curveId} · ${activeSceneCurve?.name ?? (curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve")}`,
         `${activeCanonicalCurveDefinition.representation} · ${activeCanonicalCurveDefinition.dimension}D`,
         `sampling ${curveActiveIsImported ? "imported polyline" : curveSamplingMode} · ${curveRenderState.samplePoints.length} points`,
         `result ${activeCurveDefinitionResult?.state ?? "queued"}`,
@@ -80152,8 +80169,8 @@ case "mobius":
       const committedSelection = savedSelection && selectedEntry &&
         matchesScientificSourceGeneration(savedSelection.source, viewerSourceFromDocument({ identity: selectedEntry.expected })) ?
         savedSelection : null;
-      const next = createMixedWorkspaceDocument({ ...restored.workspace, entries, scientificScenes: scientificSceneLibrary,
-        committedSelection, activeDocumentIds: [...new Set([...restored.workspace.activeDocumentIds, ...entries.filter((entry) => !restored.workspace.entries.some((saved) => saved.expected.id === entry.expected.id)).map((entry) => entry.expected.id)])], results, relations, artifacts, constructions });
+      const next = attachCurveWorkspace(createMixedWorkspaceDocument({ ...restored.workspace, entries, scientificScenes: scientificSceneLibrary,
+        committedSelection, activeDocumentIds: [...new Set([...restored.workspace.activeDocumentIds, ...entries.filter((entry) => !restored.workspace.entries.some((saved) => saved.expected.id === entry.expected.id)).map((entry) => entry.expected.id)])], results, relations, artifacts, constructions }), curveAnalysisWorkspaceRef.current);
       restored.workspace = next;
       return next;
     }
@@ -80254,10 +80271,10 @@ case "mobius":
       ...(Object.keys(geometryWorkbookSceneSeeds).length ? [{ kind: "workbook" as const, source: JSON.parse(JSON.stringify(geometryWorkbookSceneSeeds)) as CanonicalJsonValue, normalizedSceneScript: sceneScript }] : []),
       { kind: "scene-script" as const, source: sceneScript, normalizedSceneScript: sceneScript },
     ];
-    return createMixedWorkspaceDocument({ entries, activeDocumentIds, scientificScenes: scientificSceneLibrary,
+    return attachCurveWorkspace(createMixedWorkspaceDocument({ entries, activeDocumentIds, scientificScenes: scientificSceneLibrary,
       results: uniqueResults, artifacts, relations: uniqueRelations,
       committedSelection: activeKernelSource ? { state: "committed", source: activeKernelSource, entityIds: activeKernelEvidence?.selectedEntityIds ?? [] } : null,
-      constructions });
+      constructions }), curveAnalysisWorkspaceRef.current);
   };
   getWorkbookDependencyProjectRef.current = () => {
     try {
@@ -81485,6 +81502,8 @@ case "mobius":
     setFunctionExplorerScene("other_complex"); setMode("mobius");
   };
   const navigateRestoredDocument = (id: string, module: KernelWorkspaceModule): boolean => {
+    const authored = module === "curve" ? curveAnalysisWorkspaceRef.current.scene.entries.find(entry => curveSceneDocument(entry).identity.id === id) : null;
+    if (authored) { const state=curveAnalysisWorkspaceRef.current;const next={...state,scene:{...state.scene,activeId:authored.id,selectedIds:state.scene.selectedIds.includes(authored.id)?state.scene.selectedIds:[...state.scene.selectedIds,authored.id]}};curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);setCurveImportedSection(null);setAdditionalActiveId(null);setRestoredCurveAdapter(null);setCurveWorkspaceTab("scene");setMode("curves");return true; }
     const currentProject = activeNotebookProjectRef.current;
     if (module === "mesh" && activeProjectDocumentId && currentProject?.metadata.tags?.includes("catenoid-evidence") &&
       currentProject.workspace.studies?.[0]?.members.some(member => member.documentId === activeProjectDocumentId) &&
@@ -81776,8 +81795,16 @@ case "mobius":
     } else activateComplexAdapter(adapter);
   };
   const reopenProjectWorkspace = (workspace: MixedWorkspaceDocument, resources?: VerifiedProjectResources, owner?: Math3DProject) => {
-    verifiedCurveTemporalTransfersRef.current = undefined;
     const resolved = verifyMixedWorkspaceReplay(workspace);
+    const restoredCurves = workspace.curveWorkspace ? parseCurveAnalysisWorkspace(JSON.stringify(workspace.curveWorkspace.payload)) : createCurveAnalysisWorkspaceDocument({scene:sceneFromNativeDocuments(workspace.entries.filter(entry=>entry.module==="curve").map(entry=>resolved.get(entry.expected.id) as import("@math3d/core").CurveDocument))});
+    curveAnalysisWorkspaceRef.current = restoredCurves;
+    setCurveImportedSection(null);
+    setCurveDerivedPreviewCurve(null);
+    curveKernelAdaptersRef.current.clear();
+    setCurveAnalysisWorkspaceDocument(restoredCurves);
+    setCurveAnalysisResultStore(createCurveAnalysisResultStore());
+    setCurveResultLifecycle(createCurveResultLifecycleState());
+    verifiedCurveTemporalTransfersRef.current = undefined;
     const graphs = new Map<string, Graph2DCommandAdapter>();
     const curves = new Map<string, CurveDocumentAdapter>(), surfaces = new Map<string, SurfaceDocumentAdapter>(), geometries = new Map<string, GeometryDocumentAdapter>();
     const topologies = new Map<string, TopologyDiagramCommandAdapter>(), complexes = new Map<string, ComplexAnalysisCommandAdapter>(), volumes = new Map<string, VolumeDocumentAdapter>();
@@ -83302,6 +83329,35 @@ case "mobius":
                       onPosition={position => { if (geometrySelectedSceneObject) handleUpdateGeometryTransform(geometrySelectedSceneObject.id, { position }); }}
                     />
   );
+  const renderCurveInterop = () => (<CurveInteroperabilityPanel
+                          sceneSources={curveAnalysisWorkspaceDocument.scene.entries.map(e=>({definition:e.definition,curve:curveFromSceneDefinition(e.definition),name:e.name}))}
+                          curve={curveRenderState.curve}
+                          definition={activeCanonicalCurveDefinition}
+                          normalizedParameter={curveProbeU}
+                          constructions={curveAnalysisWorkspaceDocument.constructions}
+                          onCommitConstruction={(record) => {
+                            curveConstructionRealizerRef.current.realize(record);
+                            setCurveAnalysisWorkspaceDocument((document) => ({
+                              ...document,
+                              constructions: [...document.constructions.filter((entry) => entry.operationId !== record.operationId), record].slice(-64),
+                            }));
+                          }}
+                          onOpenConstruction={(record) => {
+                            const status = curveConstructionSourceStatus(record, (curveId) => {const sceneRow=curveAnalysisWorkspaceDocument.scene.entries.find(e=>e.id===curveId);return sceneRow?curveSceneDocument(sceneRow):curveKernelAdaptersRef.current.get(curveId)?.document()
+                              ?? curveAnalysisWorkspaceDocument.kernelDocuments.find((document) => document.metadata.legacyCurveId === curveId)
+                              ?? null;});
+                            if (status === "stale") throw new TypeError("Source Curve changed. Promote this construction as a snapshot, or recreate it from the current Curve.");
+                            const realization = curveConstructionRealizerRef.current.realize(record);
+                            setOpenedCurveConstruction({ record, geometry: realization.geometry });
+                            setMeshDataset(realization.geometry.mesh, `curve-construction:${record.request.kind}`);
+                            setSurfaceViewerKind("mesh");
+                            setDatasetKind("mesh");
+                            setMode("surfaces");
+                          }}
+                          resolveCurveDocument={(curveId) => {const row=curveAnalysisWorkspaceDocument.scene.entries.find(e=>e.id===curveId);return row?curveSceneDocument(row):curveKernelAdaptersRef.current.get(curveId)?.document() ?? curveAnalysisWorkspaceDocument.kernelDocuments.find(document=>document.metadata.legacyCurveId===curveId) ?? null;}}
+                          onOpenSource={() => setCurveInspectorTab("dependencies")}
+                          onOpenDerivative={() => setCurveInspectorTab("result")}
+                        />);
   return (
     <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
     <div className="math3d-app" data-testid="app-shell" data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
@@ -84756,6 +84812,7 @@ case "mobius":
                     <div style={surfacesModeGroupStyle("panel")}>
                       <span style={surfacesModeLabelStyle("panel")}>Panel</span>
                       {([
+                        ["scene", "Scene"],
                         ["gallery", "Gallery"],
                         ["definition", "Definition / Edit"],
                         ["analysis", "Analysis"],
@@ -84766,7 +84823,7 @@ case "mobius":
                           key={`curve-panel-${id}`}
                           type="button"
                           data-testid={`curve-panel-${id}`}
-                          onClick={() => setCurveWorkspaceTab(id)}
+                          onClick={() => {setCurveWorkspaceTab(id);if(id==="gallery")setCurveAnalysisWorkspaceDocument(state=>({...state,scene:{...state.scene,activeId:null}}));}}
                           aria-pressed={curveWorkspaceTab === id}
                           style={surfacesModeButtonStyle(curveWorkspaceTab === id, "panel")}
                         >
@@ -94940,10 +94997,11 @@ case "mobius":
                   <div data-testid={`curve-workspace-${curveWorkspaceTab}`} style={{ display: "grid", gap: 10 }}>
                     <div style={{ border: "1px solid #bfdbfe", borderRadius: 9, background: "#eff6ff", padding: 10 }}>
                       <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 4 }}>
-                        {curveWorkspaceTab === "definition" ? "Definition / Edit" : curveWorkspaceTab === "analysis" ? "Analysis" : curveWorkspaceTab === "derived" ? "Derived curves" : "CurveMesh"}
+                        {curveWorkspaceTab === "scene" ? "Curve scene" : curveWorkspaceTab === "definition" ? "Definition / Edit" : curveWorkspaceTab === "analysis" ? "Analysis" : curveWorkspaceTab === "derived" ? "Derived curves" : "CurveMesh"}
                       </div>
                       <div style={{ fontSize: 11, color: "#475569" }}>
-                        {curveWorkspaceTab === "definition"
+                        {curveWorkspaceTab === "scene" ? "Author and organize project-owned sources; select distinct curves for multi-source operations."
+                          : curveWorkspaceTab === "definition"
                           ? "Formula, domain, parameters, control data, units, and dependencies belong here."
                           : curveWorkspaceTab === "analysis"
                             ? "Choose a computation; display toggles remain beside the viewport."
@@ -94952,9 +95010,13 @@ case "mobius":
                               : "Build a polyline, tube, ribbon, or sweep while retaining Curve provenance."}
                       </div>
                     </div>
-                    {curveWorkspaceTab === "definition" && (
+                    {(curveWorkspaceTab === "scene" || curveWorkspaceTab === "definition" && activeSceneCurve) && <CurveScenePanel workspace={curveAnalysisWorkspaceDocument} definition={activeCanonicalCurveDefinition} curve={curveRenderState.curve}
+                      onChange={next=>{curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);if(next.scene.activeId)setCurveImportedSection(null);}}
+                      onPreview={preview=>setCurveDerivedPreviewCurve(preview as Parameters<typeof setCurveDerivedPreviewCurve>[0])} onReports={()=>{setCurveReportOpen(true);}} />}
+                    {curveWorkspaceTab === "scene" && renderCurveInterop()}
+                    {curveWorkspaceTab === "definition" && !activeSceneCurve && (
                       <div style={{ display: "grid", gap: 7, fontSize: 11 }}>
-                        <div><strong>Active:</strong> {curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve"}</div>
+                        <div><strong>Active:</strong> {activeSceneCurve?.name ?? (curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve")}</div>
                         <div><strong>Representation:</strong> {activeCanonicalCurveDefinition.representation}</div>
                         <div><strong>Domain:</strong> {activeCanonicalCurveDefinition.domain.parameter} ∈ [{fmt(activeCanonicalCurveDefinition.domain.min)}, {fmt(activeCanonicalCurveDefinition.domain.max)}]</div>
                         <div data-testid="curve-kernel-document">Kernel CurveDocument: {activeCurveKernelAdapter.document().identity.id} · revision {activeCurveKernelAdapter.document().identity.revision} · committed controls {activeCurveKernelAdapter.document().selection.controlIds.length}</div>
@@ -94966,36 +95028,7 @@ case "mobius":
                             persistCurveKernelDocument(activeCurveKernelAdapter.commitSelection([`control:${index}`]));
                           }} />
                         )}
-                        <CurveInteroperabilityPanel
-                          curve={curveRenderState.curve}
-                          definition={activeCanonicalCurveDefinition}
-                          normalizedParameter={curveProbeU}
-                          constructions={curveAnalysisWorkspaceDocument.constructions}
-                          onCommitConstruction={(record) => {
-                            curveConstructionRealizerRef.current.realize(record);
-                            setCurveAnalysisWorkspaceDocument((document) => ({
-                              ...document,
-                              constructions: [...document.constructions.filter((entry) => entry.operationId !== record.operationId), record].slice(-64),
-                            }));
-                          }}
-                          onOpenConstruction={(record) => {
-                            const status = curveConstructionSourceStatus(record, (curveId) => curveKernelAdaptersRef.current.get(curveId)?.document()
-                              ?? curveAnalysisWorkspaceDocument.kernelDocuments.find((document) => document.metadata.legacyCurveId === curveId)
-                              ?? null);
-                            if (status === "stale") throw new TypeError("Source Curve changed. Promote this construction as a snapshot, or recreate it from the current Curve.");
-                            const realization = curveConstructionRealizerRef.current.realize(record);
-                            setOpenedCurveConstruction({ record, geometry: realization.geometry });
-                            setMeshDataset(realization.geometry.mesh, `curve-construction:${record.request.kind}`);
-                            setSurfaceViewerKind("mesh");
-                            setDatasetKind("mesh");
-                            setMode("surfaces");
-                          }}
-                          resolveCurveDocument={(curveId) => curveKernelAdaptersRef.current.get(curveId)?.document()
-                            ?? curveAnalysisWorkspaceDocument.kernelDocuments.find((document) => document.metadata.legacyCurveId === curveId)
-                            ?? null}
-                          onOpenSource={() => setCurveInspectorTab("dependencies")}
-                          onOpenDerivative={() => setCurveInspectorTab("result")}
-                        />
+                        {renderCurveInterop()}
                       </div>
                     )}
                     {curveWorkspaceTab === "analysis" && (
@@ -95031,6 +95064,7 @@ case "mobius":
                     )}
                     {curveWorkspaceTab === "derived" && (
                       <DerivedCurvePanel
+                        onCommitPreview={preview=>{const next=persistSceneDerivative(curveAnalysisWorkspaceRef.current,activeCanonicalCurveDefinition,curveRenderState.curve,preview);curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);}}
                         sourceCurve={curveRenderState.curve}
                         sourceId={activeCanonicalCurveDefinition.identity.curveId}
                         sourceRevision={activeCanonicalCurveDefinition.identity.curveRevision}
@@ -95040,6 +95074,8 @@ case "mobius":
                     )}
                     {curveWorkspaceTab === "curvemesh" && (
                       <CurveMeshPanel
+                        savedState={curveAnalysisWorkspaceDocument.meshStates[activeCanonicalCurveDefinition.identity.curveId]}
+                        onStateChange={state=>setCurveAnalysisWorkspaceDocument(workspace=>({...workspace,meshStates:{...workspace.meshStates,[activeCanonicalCurveDefinition.identity.curveId]:state}}))}
                         curve={curveRenderState.curve}
                         definition={activeCanonicalCurveDefinition}
                         mesh={surfaceMeshData}
@@ -95105,15 +95141,15 @@ case "mobius":
                     }}
                   >
                     <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 2 }}>
-                      {curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve preset"}
+                      {activeSceneCurve?.name ?? (curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve preset")}
                     </div>
                     <div style={{ fontSize: 11, color: "#475569", marginBottom: 8 }}>
-                      {curveActiveIsImported
+                      {activeSceneCurve ? `${activeSceneCurve.definition.representation} | ${activeSceneCurve.definition.dimension}D | revision ${activeSceneCurve.definition.identity.curveRevision}` : curveActiveIsImported
                         ? `geometry section handoff | 3D | samples ${curveRenderState.samplePoints.length}`
                         : `${activeCurvePreset?.kind ?? "custom"} | ${activeCurvePreset?.dimension ?? 2}D | samples ${curveSampleCount}`}
                     </div>
                     <div style={{ fontSize: 12, marginBottom: 8 }}>
-                      {curveActiveIsImported
+                      {activeSceneCurve ? `Project source · ${activeSceneCurve.definition.units.position} · ${activeSceneCurve.group || "No group"}` : curveActiveIsImported
                         ? `Imported from ${curveImportedSection?.objectName ?? "geometry object"} section.`
                         : activeCurvePreset?.note ?? "Preset description."}
                     </div>
@@ -95313,31 +95349,33 @@ case "mobius":
                       aria-label={curveReportOpen ? "Curves report and linked viewer" : undefined}
                       style={{ border: "1px solid #dce5f1", borderRadius: 10, overflow: "hidden", minHeight: 280 }}>
                       <CurveViewer
-                        samples={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveSampleUniform(curveDerivedPreviewCurve, Math.max(32, curveSampleCount)).map((row) => toCurveViewerVec3(row.point)) : curveRenderState.samplePoints}
+                        otherCurves={sceneOtherCurves} onSelectCurve={id=>setCurveAnalysisWorkspaceDocument(state=>({...state,scene:{...state.scene,activeId:id,selectedIds:state.scene.selectedIds.includes(id)?state.scene.selectedIds:[...state.scene.selectedIds,id]}}))}
+                        samples={activeSceneCurve?.visible === false ? [] : curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveSampleUniform(curveDerivedPreviewCurve, Math.max(32, curveSampleCount)).map((row) => toCurveViewerVec3(row.point)) : curveRenderState.samplePoints}
                         dimension={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveDerivedPreviewCurve.dimension : curveActiveDimension}
                         closed={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? Boolean(curveDerivedPreviewCurve.domain.closed) : curveActiveClosed}
-                        frameGlyphs={curveAnalysisFrameGlyphs}
-                        probeGlyph={curveShowAnnotations ? curveDisplayProbe : null}
+                        frameGlyphs={activeSceneCurve?.visible === false ? [] : curveAnalysisFrameGlyphs}
+                        probeGlyph={curveShowAnnotations && activeSceneCurve?.visible !== false ? curveDisplayProbe : null}
                         showTangent={curveShowFrames && curveShowTangent}
                         showNormal={curveShowFrames && curveShowNormal}
                         showBinormal={curveShowFrames && curveShowBinormal && curveActiveDimension === 3}
-                        showCurve={curveShowCurve}
+                        showCurve={curveShowCurve && activeSceneCurve?.visible !== false}
                         showSamples={curveAnalysisShowSamples}
-                        curvatureComb={curveAnalysisCombSegments}
-                        evolutePoints={curveAnalysisEvolutePoints}
-                        osculatingCircle={curveShowOsculatingEvidence && curveHasViewportEvidence("evolute") ? curveDifferentialProbePoint?.evidence.osculatingCircle ?? null : null}
-                        evidencePlanes={curveShowOsculatingEvidence && curveHasViewportEvidence("evolute") ? curveEvidencePlanes : []}
-                        controlPoints={curveAnalysisControlPoints}
-                        constructionLevels={curveShowControlPolygon && curveHasViewportEvidence("control-structure") ? curveSplineVisuals.constructionLevels : []}
-                        knotPoints={curveAnalysisKnotPoints}
+                        curvatureComb={activeSceneCurve?.visible === false ? [] : curveAnalysisCombSegments}
+                        evolutePoints={activeSceneCurve?.visible === false ? [] : curveAnalysisEvolutePoints}
+                        osculatingCircle={activeSceneCurve?.visible !== false && curveShowOsculatingEvidence && curveHasViewportEvidence("evolute") ? curveDifferentialProbePoint?.evidence.osculatingCircle ?? null : null}
+                        evidencePlanes={activeSceneCurve?.visible !== false && curveShowOsculatingEvidence && curveHasViewportEvidence("evolute") ? curveEvidencePlanes : []}
+                        controlPoints={activeSceneCurve?.visible === false ? [] : curveAnalysisControlPoints}
+                        constructionLevels={activeSceneCurve?.visible === false ? [] : curveShowControlPolygon && curveHasViewportEvidence("control-structure") ? curveSplineVisuals.constructionLevels : []}
+                        knotPoints={activeSceneCurve?.visible === false ? [] : curveAnalysisKnotPoints}
                         weights={curveHasCurrentAnalysisPreset && curveHasViewportEvidence("control-structure") ? curveCanonicalSplineStructure.weights : curveSplineVisuals.weights}
-                        analysisMarkers={curveShowDiagnostics ? curveAnalysisMarkers : []}
-                        tubePreview={curveAnalysisShowTube ? { radius: Math.max(0.025, curveFrameScale * 0.16) } : null}
+                        analysisMarkers={activeSceneCurve?.visible === false ? [] : curveShowDiagnostics ? curveAnalysisMarkers : []}
+                        tubePreview={activeSceneCurve?.visible !== false && curveAnalysisShowTube ? { radius: Math.max(0.025, curveFrameScale * 0.16) } : null}
                         onSelectSample={(index) => setLinkedCurveProbe(index / Math.max(1, curveRenderState.samplePoints.length - 1), "viewport")}
                         frameScale={curveFrameScale}
                         resetToken={curveViewerResetToken}
                       />
                       {curveReportOpen && <CurveReportsPanel
+                        initialTab={curveWorkspaceTab==="scene"?"scene":"overview"}
                         definition={activeCanonicalCurveDefinition} store={curveAnalysisResultStore}
                         lifecycle={curveResultLifecycle} workspace={curveAnalysisWorkspaceDocument}
                         onWorkspaceChange={next => {
@@ -95540,7 +95578,7 @@ case "mobius":
                   <SharedInspectorShell
                     activeCategory={curveInspectorCategory}
                     onCategoryChange={selectCurveInspectorCategory}
-                    summary={<div style={{ display: "grid", gap: 2 }}><strong>{curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve"}</strong><span>Curve / {activeCanonicalCurveDefinition.representation}</span><span>{curveRenderState.samplePoints.length.toLocaleString()} samples · {activeCurveDefinitionResult?.state ?? "queued"}</span></div>}
+                    summary={<div style={{ display: "grid", gap: 2 }}><strong>{activeSceneCurve?.name ?? (curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve")}</strong><span>Curve / {activeCanonicalCurveDefinition.representation}</span><span>{curveRenderState.samplePoints.length.toLocaleString()} samples · {activeCurveDefinitionResult?.state ?? "queued"}</span></div>}
                   >
                   {curveInspectorTabsByCategory[curveInspectorCategory].length > 1 && (
                     <label style={{ display: "grid", gap: 4, marginBottom: 8, fontSize: 10, color: "#475569" }}>
@@ -95553,7 +95591,7 @@ case "mobius":
                   <div data-testid={`curve-inspector-content-${curveInspectorTab}`} style={{ display: "grid", gap: 6, fontSize: 11, color: "#334155" }}>
                     {curveInspectorTab === "object" && (
                       <>
-                        <div><strong>{curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve"}</strong></div>
+                        <div><strong>{activeSceneCurve?.name ?? (curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve")}</strong></div>
                         <div>ID: {activeCanonicalCurveDefinition.identity.curveId}</div>
                         <div>Revision: {activeCanonicalCurveDefinition.identity.curveRevision}</div>
                         <div>{activeCanonicalCurveDefinition.representation} · {activeCanonicalCurveDefinition.dimension}D</div>

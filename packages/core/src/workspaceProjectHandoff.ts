@@ -43,6 +43,7 @@ export const mergeGraph2DHandoffCheckpoint = (retained: MixedWorkspaceDocument |
   if (!retained || graph(retained).identity.id !== graph(live).identity.id) return live;
   const merge = <T>(a: readonly T[], b: readonly T[], key: (item: T) => string): T[] => [...new Map([...a, ...b].map((item) => [key(item), item])).values()];
   return createMixedWorkspaceDocument({ ...retained,
+    ...(live.curveWorkspace === undefined ? {} : { curveWorkspace: live.curveWorkspace }),
     entries: merge(retained.entries, live.entries, (entry) => entry.expected.id),
     activeDocumentIds: [...new Set([...retained.activeDocumentIds, ...live.activeDocumentIds])],
     results: merge(retained.results, live.results, (result) => result.resultId),

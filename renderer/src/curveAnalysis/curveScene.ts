@@ -1,0 +1,245 @@
+import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, previewDerivedCurve, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
+import { compileExpression } from "../math/expression";
+import { createCurveIdentity } from "./infrastructure";
+import { curveDocumentFromLegacyDefinition } from "./curveDocumentAdapter";
+import type { CanonicalCurveDefinition } from "./contracts";
+import type { CurveAnalysisWorkspaceDocument } from "./persistence";
+export type CurveSceneOrigin = {
+    operation: string;
+    sources: {
+        id: string;
+        revision: number;
+    }[];
+    parameters: CanonicalJsonValue;
+    fidelity: "sampled";
+    branch: number;
+};
+export type CurveSceneEntry = {
+    id: string;
+    name: string;
+    visible: boolean;
+    locked: boolean;
+    group: string;
+    definition: CanonicalCurveDefinition;
+    documentId?: string;
+    origin?: CurveSceneOrigin;
+};
+export type CurveSceneState = {
+    version: 1;
+    entries: CurveSceneEntry[];
+    activeId: string | null;
+    selectedIds: string[];
+};
+export const emptyCurveScene = (): CurveSceneState => ({ version: 1, entries: [], activeId: null, selectedIds: [] });
+export const curvePlainJson = (value: unknown): CanonicalJsonValue => JSON.parse(JSON.stringify(value, (_key, v) => ArrayBuffer.isView(v) ? Array.from(v as unknown as ArrayLike<number>) : v));
+export function parseCurveScene(value: unknown): CurveSceneState {
+    if (value === undefined)
+        return emptyCurveScene();
+    const s = value as CurveSceneState;
+    if (!s || s.version !== 1 || !Array.isArray(s.entries) || s.entries.length > 64 || !Array.isArray(s.selectedIds))
+        throw new Error("Invalid Curve scene.");
+    const ids = new Set<string>();
+    for (const entry of s.entries) {
+        const d = entry?.definition;
+        if (!entry || typeof entry.id !== "string" || !entry.id || ids.has(entry.id) || typeof entry.name !== "string" || !entry.name.trim() || entry.name.length > 160
+            || typeof entry.visible !== "boolean" || typeof entry.locked !== "boolean" || typeof entry.group !== "string" || entry.group.length > 80
+            || !d || d.version !== 1 || d.identity?.curveId !== entry.id || !Number.isSafeInteger(d.identity.curveRevision) || d.identity.curveRevision < 1
+            || !d.domain || !Number.isFinite(d.domain.min) || !Number.isFinite(d.domain.max) || d.domain.max <= d.domain.min)
+            throw new Error("Invalid Curve scene entry.");
+        ids.add(entry.id);
+        curveSceneDocument(entry);
+        if (entry.origin && (!Array.isArray(entry.origin.sources) || typeof entry.origin.operation !== "string"
+            || entry.origin.sources.some(source => typeof source.id !== "string" || !Number.isSafeInteger(source.revision))))
+            throw new Error("Invalid derived Curve lineage.");
+    }
+    if (s.activeId !== null && !ids.has(s.activeId) || s.selectedIds.some(id => !ids.has(id)) || new Set(s.selectedIds).size !== s.selectedIds.length)
+        throw new Error("Invalid Curve scene selection.");
+    return JSON.parse(canonicalJsonStringify(s));
+}
+export function identifySceneDefinition(definition: CanonicalCurveDefinition, id: string, name: string, revision: number): CanonicalCurveDefinition {
+    const next = { ...definition, identity: createCurveIdentity({ id, revision, label: name, representation: definition.representation, sourceModule: definition.identity.sourceModule }) };
+    return { ...next, fingerprint: canonicalJsonStringify({ id, revision, representation: next.representation, dimension: next.dimension, domain: next.domain, source: next.source,
+            units: next.units, sampling: next.sampling, orientation: next.orientation, dependencies: next.dependencies }) };
+}
+export function curveSceneDocument(entry: CurveSceneEntry): CurveDocument {
+    const base = curveDocumentFromLegacyDefinition({ ...entry.definition, identity: { ...entry.definition.identity, label: entry.name } });
+    return createCurveDocument({ ...base, identity: createDocumentIdentity((entry.documentId ?? base.identity.id) as typeof base.identity.id, base.source, entry.definition.identity.curveRevision) });
+}
+export function curveFromSceneDefinition(d: CanonicalCurveDefinition): AnyCurve {
+    const domain = { tMin: d.domain.min, tMax: d.domain.max, closed: d.domain.closed, periodic: d.domain.periodic };
+    if (["bezier", "b-spline", "nurbs"].includes(d.representation)) {
+        const points = (d.source.controlPoints ?? []).map(p => d.dimension === 3 ? { x: p[0], y: p[1], z: p[2] } : { x: p[0], y: p[1] });
+        return buildSplineCurve(createSplineDefinition({ id: d.identity.curveId, name: d.identity.label, kind: d.representation as "bezier" | "b-spline" | "nurbs", dimension: d.dimension,
+            degree: Number(d.source.settings?.degree ?? Math.max(1, points.length - 1)), controlPoints: points, knotVector: d.source.knots, weights: d.source.weights,
+            closed: d.domain.closed, periodic: d.domain.periodic, domain }));
+    }
+    if (d.representation === "polyline") {
+        const points = d.source.points ?? [];
+        if (points.length < 2)
+            throw new Error("A stored polyline requires at least two points.");
+        return { id: d.identity.curveId, name: d.identity.label, kind: "polyline", dimension: d.dimension, domain, eval: (t: number) => {
+                const u = Math.max(0, Math.min(1, (t - domain.tMin) / (domain.tMax - domain.tMin))) * (points.length - 1), i = Math.min(points.length - 2, Math.floor(u)), f = u - i;
+                return { x: points[i][0] * (1 - f) + points[i + 1][0] * f, y: points[i][1] * (1 - f) + points[i + 1][1] * f, ...(d.dimension === 3 ? { z: points[i][2] * (1 - f) + points[i + 1][2] * f } : {}) };
+            } } as AnyCurve;
+    }
+    const e = d.source.expressions ?? {}, parameter = d.domain.parameter;
+    const x = e.x ?? (d.representation === "explicit" ? parameter : undefined), y = e.y ?? e.formula, z = e.z ?? "0";
+    const compile = (expression: string | undefined) => { const compiled = compileExpression(expression ?? "", [parameter]); if (!compiled.fn)
+        throw new Error(`This Curve definition cannot be evaluated: ${expression ?? "missing expression"}`); return compiled.fn; };
+    const fx = compile(x), fy = compile(y), fz = d.dimension === 3 ? compile(z) : null;
+    return { id: d.identity.curveId, name: d.identity.label, kind: "parametric", dimension: d.dimension, domain,
+        eval: (t: number) => ({ x: fx({ [parameter]: t }), y: fy({ [parameter]: t }), ...(fz ? { z: fz({ [parameter]: t }) } : {}) }) } as AnyCurve;
+}
+export function addSceneCurve(scene: CurveSceneState, definition: CanonicalCurveDefinition, curve: AnyCurve | null, options: {
+    id?: string;
+    name?: string;
+} = {}): CurveSceneState {
+    if (scene.entries.length >= 64)
+        throw new Error("A Curve scene supports up to 64 sources.");
+    const id = options.id ?? `curve-${crypto.randomUUID()}`, name = options.name?.trim() || definition.identity.label;
+    let saved = identifySceneDefinition(JSON.parse(JSON.stringify(definition)), id, name, 1);
+    try {
+        curveFromSceneDefinition(saved);
+        curveSceneDocument({ id, name, visible: true, locked: false, group: "", definition: saved });
+    }
+    catch (error) {
+        if (!curve)
+            throw error;
+        const rows = sampleUniform(curve, 257);
+        if (rows.some(r => ![r.point.x, r.point.y, ...("z" in r.point ? [r.point.z] : [])].every(Number.isFinite)))
+            throw new Error("This source has invalid samples. Resolve its diagnostics before adding a sampled copy.");
+        saved = identifySceneDefinition({ ...saved, representation: "polyline", source: { familyId: `sampled:${definition.source.familyId}`, points: rows.map(r => "z" in r.point ? [r.point.x, r.point.y, r.point.z] : [r.point.x, r.point.y]) },
+            warnings: [...saved.warnings, "Stored as a sampled polyline because this source has no portable evaluator."] }, id, name, 1);
+    }
+    return parseCurveScene({ ...scene, entries: [...scene.entries, { id, name, visible: true, locked: false, group: "", definition: saved }], activeId: id, selectedIds: [id] });
+}
+export function editSceneCurve(scene: CurveSceneState, id: string, patch: Partial<Pick<CurveSceneEntry, "name" | "visible" | "locked" | "group">> & {
+    definition?: CanonicalCurveDefinition;
+}): CurveSceneState {
+    return parseCurveScene({ ...scene, entries: scene.entries.map(entry => {
+            if (entry.id !== id)
+                return entry;
+            if (entry.locked && (patch.definition || patch.name !== undefined || patch.group !== undefined))
+                throw new Error("Unlock the Curve before editing its source or metadata.");
+            const name = patch.name?.trim() ?? entry.name;
+            if (!name)
+                throw new Error("A Curve name is required.");
+            const d = patch.definition ? identifySceneDefinition(patch.definition, id, name, entry.definition.identity.curveRevision + 1) : { ...entry.definition, identity: { ...entry.definition.identity, label: name } };
+            if (patch.definition)
+                curveFromSceneDefinition(d);
+            return { ...entry, ...patch, name, definition: d };
+        }) });
+}
+export const sceneOriginStatus = (entry: CurveSceneEntry, scene: CurveSceneState) => !entry.origin ? "source" : entry.origin.sources.some(s => !scene.entries.some(e => e.id === s.id)) ? "missing-source"
+    : entry.origin.sources.some(s => scene.entries.find(e => e.id === s.id)?.definition.identity.curveRevision !== s.revision) ? "stale" : "recorded";
+export function commitScenePreview(scene: CurveSceneState, preview: DerivedCurvePreview): CurveSceneState {
+    if (preview.request.sources.some(source => scene.entries.find(entry => entry.id === source.curveId)?.definition.identity.curveRevision !== source.revision))
+        throw new Error("A preview source changed or is missing. Generate a new preview before committing.");
+    let next = scene;
+    for (const branch of preview.branches) {
+        const source = scene.entries.find(e => e.id === preview.request.sources[0]?.curveId)?.definition;
+        if (!source)
+            throw new Error("Add the source Curve to the scene before committing a portable derivative.");
+        const points = sampleUniform(branch, 257).map(r => "z" in r.point ? [r.point.x, r.point.y, r.point.z] : [r.point.x, r.point.y]);
+        if (points.some(p => !p.every(Number.isFinite)))
+            throw new Error("The derivative contains invalid samples and was not committed.");
+        next = addSceneCurve(next, { ...source, representation: "polyline", dimension: branch.dimension, domain: { ...source.domain, min: branch.domain.tMin, max: branch.domain.tMax, closed: !!branch.domain.closed, periodic: !!branch.domain.periodic },
+            source: { familyId: `derived:${preview.request.operation}`, points }, warnings: [...source.warnings, ...preview.warnings.map(w => w.message), "Derived geometry retained as a sampled polyline; the recipe and source revisions are preserved."] }, null, { name: branch.name });
+        next.entries.at(-1)!.origin = { operation: preview.request.operation, sources: preview.request.sources.map(s => ({ id: s.curveId, revision: s.revision })), parameters: curvePlainJson(preview.request.parameters), fidelity: "sampled", branch: next.entries.length - scene.entries.length - 1 };
+    }
+    return parseCurveScene(next);
+}
+export function scenePreview(scene: CurveSceneState, operation: DerivedCurveOperation, parameters: Record<string, unknown> = {}): DerivedCurvePreview {
+    const definitions = scene.selectedIds.map(id => scene.entries.find(e => e.id === id)!.definition);
+    if (definitions.some(d => d.units.position !== definitions[0].units.position || d.coordinateSystem !== definitions[0].coordinateSystem))
+        throw new Error("Source units and coordinate systems must match; no implicit conversion is performed.");
+    const sources = scene.selectedIds.map(id => scene.entries.find(e => e.id === id)!).map(e => ({ curveId: e.id, revision: e.definition.identity.curveRevision, curve: curveFromSceneDefinition(e.definition) }));
+    if (!sources.length || operation === "join" && sources.length !== 2)
+        throw new Error(operation === "join" ? "Select exactly two source curves, in order." : "Select a source curve.");
+    return previewDerivedCurve({ id: `preview-${operation}-${sources.map(s => s.curveId).join("-")}`, name: `${operation} of selected curves`, operation, sources, parameters: { tolerance: 1e-5, ...parameters } });
+}
+export function attachCurveWorkspace(workspace: MixedWorkspaceDocument, state: CurveAnalysisWorkspaceDocument): MixedWorkspaceDocument {
+    const entries = [...workspace.entries];
+    const documents = state.scene.entries.map(curveSceneDocument);
+    for (const row of state.scene.entries) {
+        const document = curveSceneDocument(row), entry = { module: "curve" as const, checkpoint: document, expected: document.identity, replay: null };
+        const index = entries.findIndex(e => e.expected.id === document.identity.id);
+        if (index < 0)
+            entries.push(entry);
+        else
+            entries[index] = entry;
+    }
+    const nativeIds = new Set(documents.map(d => d.metadata.legacyCurveId));
+    const payload = { ...state, kernelDocuments: [...state.kernelDocuments.filter(d => !nativeIds.has(d.metadata.legacyCurveId)), ...documents] };
+    const selection = workspace.committedSelection, expected = entries.find(e => e.expected.id === selection?.source.documentId)?.expected;
+    const committedSelection = selection && expected && selection.source.revision === expected.revision && selection.source.structuralHash === expected.structuralHash ? selection : null;
+    return createMixedWorkspaceDocument({ ...workspace, entries, committedSelection, curveWorkspace: createCurveWorkspaceAttachment(curvePlainJson(payload)) });
+}
+export function sceneFromNativeDocuments(documents: CurveDocument[]): CurveSceneState {
+    const scene = emptyCurveScene();
+    for (const doc of documents) {
+        const id = doc.metadata.legacyCurveId && !scene.entries.some(e => e.id === doc.metadata.legacyCurveId) ? doc.metadata.legacyCurveId : doc.identity.id;
+        const source = doc.source;
+        const definition: CanonicalCurveDefinition = { version: 1, fingerprint: canonicalJsonStringify(source), identity: createCurveIdentity({ id, revision: doc.identity.revision, label: doc.metadata.title, representation: source.representation, sourceModule: "curves" }),
+            representation: source.representation, dimension: source.dimension, domain: { ...source.domain }, source: source.definition, units: { ...source.units }, coordinateSystem: "world-cartesian",
+            sampling: { strategy: source.representation === "polyline" ? "source-samples" : "adaptive", tolerance: .001 }, orientation: source.orientation as unknown as CanonicalCurveDefinition["orientation"],
+            derivatives: source.derivatives as unknown as CanonicalCurveDefinition["derivatives"],
+            dependencies: Array.isArray(source.dependencies) ? source.dependencies as unknown as CanonicalCurveDefinition["dependencies"] : [], warnings: [] };
+        try {
+            curveFromSceneDefinition(definition);
+            scene.entries.push({ id, name: doc.metadata.title, visible: true, locked: false, group: "", documentId: doc.identity.id, definition });
+        }
+        catch { /* Unsupported native sources remain intact in the Project tree. */ }
+    }
+    scene.activeId = scene.entries[0]?.id ?? null;
+    scene.selectedIds = scene.activeId ? [scene.activeId] : [];
+    return parseCurveScene(scene);
+}
+export function persistSceneDerivative(state: CurveAnalysisWorkspaceDocument, definition: CanonicalCurveDefinition, curve: AnyCurve | null, preview: DerivedCurvePreview): CurveAnalysisWorkspaceDocument {
+    let scene = state.scene;
+    if (!scene.entries.some(e => e.id === definition.identity.curveId)) {
+        scene = addSceneCurve(scene, definition, curve, { id: definition.identity.curveId, name: definition.identity.label });
+        scene.entries.at(-1)!.definition = identifySceneDefinition(scene.entries.at(-1)!.definition, definition.identity.curveId, definition.identity.label, Math.max(1, definition.identity.curveRevision));
+    }
+    return { ...state, scene: commitScenePreview(scene, preview) };
+}
+export type CurveSceneFinding = {
+    id: string;
+    type: "sampled-intersections";
+    sources: {
+        id: string;
+        revision: number;
+    }[];
+    tolerance: number;
+    points: {
+        tA: number;
+        tB: number;
+        x: number;
+        y: number;
+    }[];
+    method: string;
+};
+export function sceneIntersections(scene: CurveSceneState, tolerance = 1e-6): CurveSceneFinding {
+    const sources = scene.selectedIds.map(id => scene.entries.find(e => e.id === id)!);
+    if (sources.length !== 2 || sources.some(s => s.definition.dimension !== 2))
+        throw new Error("Select two planar curves for sampled intersection analysis.");
+    if (sources[0].definition.units.position !== sources[1].definition.units.position || sources[0].definition.coordinateSystem !== sources[1].definition.coordinateSystem)
+        throw new Error("Intersection sources must share position units and coordinates.");
+    const [a, b] = sources.map(s => sampleUniform(curveFromSceneDefinition(s.definition), 257)), points: CurveSceneFinding["points"] = [];
+    for (let i = 1; i < a.length; i++)
+        for (let j = 1; j < b.length; j++) {
+            const p = a[i - 1].point, q = b[j - 1].point, r = { x: a[i].point.x - p.x, y: a[i].point.y - p.y }, s = { x: b[j].point.x - q.x, y: b[j].point.y - q.y };
+            const cross = r.x * s.y - r.y * s.x;
+            if (!Number.isFinite(cross) || Math.abs(cross) < 1e-14)
+                continue;
+            const dx = q.x - p.x, dy = q.y - p.y, u = (dx * s.y - dy * s.x) / cross, v = (dx * r.y - dy * r.x) / cross;
+            if (u < 0 || u > 1 || v < 0 || v > 1)
+                continue;
+            const x = p.x + u * r.x, y = p.y + u * r.y;
+            if (points.some(hit => Math.hypot(hit.x - x, hit.y - y) <= tolerance))
+                continue;
+            points.push({ x, y, tA: a[i - 1].t + u * (a[i].t - a[i - 1].t), tB: b[j - 1].t + v * (b[j].t - b[j - 1].t) });
+        }
+    return { id: crypto.randomUUID(), type: "sampled-intersections", sources: sources.map(s => ({ id: s.id, revision: s.definition.identity.curveRevision })), tolerance, points,
+        method: "257 samples per source; planar segment-crossing candidates. Tangencies and overlapping spans are not certified; refine before making exact claims." };
+}

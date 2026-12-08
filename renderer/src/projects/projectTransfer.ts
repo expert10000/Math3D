@@ -5,6 +5,8 @@ import { meshReplayEditable } from "./nativeMeshRestore";
 import type { MeshReplayBundle } from "../mesh/meshReplay";
 import { geometryDocumentEditable, projectConstructionsEditable } from "./nativeGeometryRestore";
 import { nativeDocumentEditable } from "./nativeProjectRestore";
+import { parseCurveAnalysisWorkspace } from "../curveAnalysis/persistence";
+import { curveFromSceneDefinition, curveSceneDocument } from "../curveAnalysis/curveScene";
 import { scientificDocumentEditable } from "./nativeScientificRestore";
 import { volumeDocumentEditable, volumePayloadRequired, validateNativeVolumeReplay } from "./nativeVolumeRestore";
 import type { VolumeReplayBundle } from "../volume/volumeDocumentAdapter";
@@ -30,6 +32,18 @@ const promotions = new Set(["graph2d.promote-curve", "graph2d.revolve-surface", 
 export const inspectProjectCompatibility = (project: Math3DProject, options: ProjectCompatibilityOptions = {}) => {
   const canonical = parseMath3DProject(serializeMath3DProject(project)), resolved = verifyMixedWorkspaceReplay(canonical.workspace);
   const reasons: string[] = [], resources = new Map<string, Resource>();
+  const sceneGenerations = new Map<string, { revision: number; structuralHash: string }>();
+  if (canonical.workspace.curveWorkspace) {
+    try {
+      const state = parseCurveAnalysisWorkspace(JSON.stringify(canonical.workspace.curveWorkspace.payload));
+      for (const entry of state.scene.entries) {
+        curveFromSceneDefinition(entry.definition);
+        const document = curveSceneDocument(entry), saved = resolved.get(document.identity.id);
+        if (!saved || saved.identity.revision !== document.identity.revision || saved.identity.structuralHash !== document.identity.structuralHash) throw new TypeError("A scene source does not match its saved native Curve generation.");
+        sceneGenerations.set(document.identity.id, document.identity);
+      }
+    } catch (error) { reasons.push(`Curves project state cannot be restored: ${String(error)}`); }
+  }
   const add = (resource: Omit<Resource, "available">, availableOverride?: boolean) => {
     let available = false;
     try { available = availableOverride ?? (resource.checksum !== null && (options.artifactAvailable?.(resource.id, resource.checksum) ?? false)); } catch { /* unknown bytes remain unavailable */ }
@@ -78,6 +92,7 @@ export const inspectProjectCompatibility = (project: Math3DProject, options: Pro
         graph.source.objects.some((object) => object.id === (parents[0]!.parameters as Record<string, unknown>).sourceObjectId);
     }
     const document = resolved.get(entry.expected.id)!;
+    if (document.format === "math3d.curve-document" && sceneGenerations.has(document.identity.id)) editable = true;
     if ((document.format === "math3d.curve-document" || document.format === "math3d.surface-document") && nativeDocumentEditable(document)) editable = true;
     if (document.format === "math3d.mesh-document" && meshReplayEditable(document, entry.replay?.payload as unknown as MeshReplayBundle | undefined)) editable = true;
     if (document.format === "math3d.geometry-document" && geometryDocumentEditable(document)) editable = true;

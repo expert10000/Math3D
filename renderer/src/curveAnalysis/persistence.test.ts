@@ -35,7 +35,7 @@ describe("Curve Analysis persistence", () => {
     const serialized = serializeCurveAnalysisWorkspace(document);
     expect(parseCurveAnalysisWorkspace(serialized)).toEqual(document);
     expect(serialized).not.toContain("Float64Array");
-    expect(serialized).not.toContain('"entries"');
+    expect(JSON.parse(serialized)).not.toHaveProperty("entries");
     expect(serialized).not.toContain("evaluate");
   });
 

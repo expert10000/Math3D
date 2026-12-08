@@ -15,7 +15,7 @@ import { adaptCurveDefinition } from "./infrastructure";
 export type GeometryCurveSourceKind = "analytic-curve" | "section" | "intersection" | "construction-path" | "boundary" | "edge-selection" | "path-selection";
 export type SurfaceCurveSourceKind = "boundary" | "iso-u" | "iso-v" | "geodesic" | "section" | "principal-k1" | "principal-k2" | "feature" | "surface-intersection";
 export type CurveInteroperabilitySource = {
-  module: "geometry" | "surfaces";
+  module: "geometry" | "surfaces" | "curves";
   kind: GeometryCurveSourceKind | SurfaceCurveSourceKind;
   objectId: string;
   revision: number;

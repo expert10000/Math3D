@@ -1,0 +1,38 @@
+# Project-owned Curve scenes
+
+Open **Curves → Scene** to add the current Gallery curve, duplicate an authored source, or create a new 2D/3D curve. Every scene entry has an independent stable identity and source revision. Formula/domain, polyline vertices, and Bézier/B-spline/NURBS control, knot and weight data are editable. A source edit increments its revision; renaming retains mathematical evidence. Locks protect source and metadata edits, while visibility remains independently adjustable.
+
+The scene list supports ordered selection, naming, groups, visibility and ordering. Visible sources share the viewport; click a curve to activate it. The active source drives Analysis, Reports and CurveMesh. Gallery browsing remains available for adding another source.
+
+## Native project persistence
+
+Use **Projects → Save project** to retain the scene alongside the other module documents. Its `MixedWorkspaceDocument.curveWorkspace` attachment contains the complete Curve workspace: canonical definitions, scene metadata and selection, pinned probes, annotations, construction records, committed native Curve documents, full report snapshots, scene studies, sampled intersection findings, and CurveMesh settings, geometry and correspondence arrays. Opening another project replaces this state, including when that project has no Curves attachment.
+
+The attachment has a versioned envelope, canonical checksum and 8 MiB bound. Its bytes participate in normal project serialization and integrity checking. Scene sources are also saved as native `math3d.curve-document` entries with matching generations so the Project tree and downstream constructions use actual sources. Supported older native Curve documents migrate into a scene using their saved document IDs and replay-resolved generations. Unsupported source types remain intact in the Project tree.
+
+**Download project JSON** includes Curves data. Use **Download with resources** when other project modules need binary Mesh or scientific-data sidecars to reopen on another computer. The portable package includes those resources. Global Curves local storage provides working-session recovery; an explicitly opened project restores its own attachment without relying on that cache. CurveMesh typed arrays are reconstructed from the retained data, rather than generated again.
+
+## Real multi-source operations
+
+Select two sources in order to preview a join and commit it as an independent scene curve. Committed derivatives retain their source IDs/revisions, operation, parameters, branch and sampled geometry. Editing an input marks the recipe stale without replacing its recorded geometry. A preview cannot be committed after its input revision changes.
+
+**Inspect selected intersections** records planar segment-crossing candidates using 257 samples per source, with both original parameters. These are sampled findings: tangencies, overlap and crossings between samples are not certified. Units and coordinate systems must match; no implicit conversion is performed.
+
+The scene construction chooser uses the active source and a distinct second authored source for lofts or ruled surfaces. The native construction records retain both source generations and existing navigation/realization support. Other construction methods retain their existing supported input requirements.
+
+## Extensive scene reports
+
+Choose **Scene reports**, select selected/visible/all sources, and generate a named study. Each source receives a complete immutable report with retained geometry, source definition, length, speed, curvature, torsion, closure, continuity, extrema, singularity candidates, moving frames, diagnostics and charts where supported. Actual convergence and tolerance studies are included by default for evaluable curves; resampling a polyline is not claimed as independent numerical verification.
+
+The scene inventory freezes membership, names, groups, visibility, locks, recipes and applicable pair findings. Its measurement table identifies historical source revisions. Open any retained source report through the report source chooser for full evidence. HTML and PDF collect the inventory, recipes, intersection parameters and all individual publications, including numerical methods, reliability and provenance. Measurements retain their own units; cross-unit totals are not fabricated.
+
+Existing limits remain explicit: up to 64 scene sources, 12 complete report snapshots, 12 study references and 64 pair findings. A scene study uses one snapshot slot per source. Removing a study reference leaves its snapshots available; export and remove older snapshots before creating more. Sampled geometry and empirical error estimates remain clearly distinguished from exact definitions and proven bounds.
+
+## Validation
+
+- `npm --prefix renderer test -- src/curveAnalysis/curveScene.test.ts src/curveAnalysis/persistence.test.ts src/core/mixedWorkspace.test.ts src/projects/projectTransfer.test.ts`
+- `npm run typecheck:noemit`
+- `npm run build:core`
+- `npx playwright test tests/e2e/curve-scene-project.spec.ts tests/e2e/curve-reports.spec.ts tests/e2e/curves-functional.spec.ts --reporter=list`
+
+The scene acceptance flow exports a project package and imports it in a fresh Electron profile, checking source identities and settings, visibility/locks/groups, distinct loft inputs, findings, complete reports, PDF output and CurveMesh geometry/correspondence.

@@ -1,4 +1,7 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import type { CanonicalJsonValue } from "@math3d/core";
+import { parseCurveMeshState } from "../curveAnalysis/curveMeshPersistence";
+import { curvePlainJson } from "../curveAnalysis/curveScene";
 import type { AnyCurve } from "@math3d/core";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import {
@@ -29,6 +32,8 @@ export type CurveMeshPanelProps = {
   onOpenCurveSource: () => void;
   onOpenMesh: (record: DerivedCurveMeshRecord, role: "live" | "snapshot" | "detached") => void;
   onOpenExtractedCurve: (curve: ExtractedMeshCurve) => void;
+  savedState?: CanonicalJsonValue;
+  onStateChange?: (state:CanonicalJsonValue)=>void;
 };
 
 const OUTPUTS: Array<{ id: CurveMeshOutputMode; label: string }> = [
@@ -42,13 +47,17 @@ const EXTRACTIONS: Array<{ id: MeshCurveExtractionKind; label: string }> = [
 
 const fieldStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box" };
 
-export const CurveMeshPanel: React.FC<CurveMeshPanelProps> = ({ curve, definition, mesh, selectedEdges, onOpenCurveSource, onOpenMesh, onOpenExtractedCurve }) => {
+export const CurveMeshPanel: React.FC<CurveMeshPanelProps> = ({ curve, definition, mesh, selectedEdges, onOpenCurveSource, onOpenMesh, onOpenExtractedCurve, savedState, onStateChange }) => {
   const [settings, setSettings] = useState<CurveMeshSettings>({ ...DEFAULT_CURVE_MESH_SETTINGS, profile: [...DEFAULT_CURVE_MESH_SETTINGS.profile] });
   const [record, setRecord] = useState<DerivedCurveMeshRecord | null>(null);
   const [extractionKind, setExtractionKind] = useState<MeshCurveExtractionKind>("boundary-loops");
   const [extracted, setExtracted] = useState<ExtractedMeshCurve | null>(null);
   const [fitTolerance, setFitTolerance] = useState(0.001);
   const [status, setStatus] = useState("Choose a CurveMesh output and generate it.");
+  const stateCallback=useRef(onStateChange);stateCallback.current=onStateChange;
+  const skipPersistence=useRef(true);
+  useEffect(()=>{skipPersistence.current=true;const saved=parseCurveMeshState(savedState);setSettings(saved.settings);setRecord(saved.record?markCurveMeshStale(saved.record,definition,saved.settings):null);},[definition.identity.curveId,definition.identity.curveRevision]);
+  useEffect(()=>{if(skipPersistence.current){skipPersistence.current=false;return;}stateCallback.current?.(curvePlainJson({settings,record}));},[settings,record,definition.identity.curveId]);
 
   const mappedSelection = useMemo(() => {
     if (!record) return null;

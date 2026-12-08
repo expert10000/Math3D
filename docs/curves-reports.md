@@ -8,6 +8,8 @@ Open **Curves → Reports ↗** in the module toolbar or beside the viewport's D
 
 Snapshots are stored in the Curve workspace, with up to 12 complete reports and a 2 MiB limit per report. Export snapshot JSON for portable storage or transfer, then import it in another workspace. Imported snapshots are shape-checked and checksum-checked before storage. Storage failures are reported without claiming that the snapshot was saved. Existing lightweight result references are preserved and remain distinct from complete snapshots.
 
+Saving a native project now retains this complete workspace, including snapshots, annotations, constructions, scene sources and CurveMesh data. **Curves → Scene → Scene reports** creates a multi-curve inventory and complete reports per source, with combined HTML/PDF publication. See [Project-owned Curve scenes](curves-project-scenes.md) for authoring, transfer and persistence details.
+
 ## Comprehensive analysis
 
 **Analysis** reports speed-integral length, adjacent-chord length, endpoint closure gap, endpoint tangent angle, closure and periodicity declarations, speed, curvature, signed planar curvature, torsion, sampled extrema, turning angle, turning number, Frenet/Bishop frame coverage and fallbacks, invalid/zero-speed candidates, inflection candidates, and continuity information.

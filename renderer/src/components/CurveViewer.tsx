@@ -16,6 +16,8 @@ export type CurveViewerGlyph = {
 };
 
 export type CurveViewerProps = {
+  otherCurves?: {id:string;label:string;samples:CurveViewerVec3[];closed:boolean;color:number;selected:boolean}[];
+  onSelectCurve?: (id:string)=>void;
   samples: CurveViewerVec3[];
   dimension: 2 | 3;
   closed?: boolean;
@@ -79,6 +81,8 @@ const disposeSceneObjects = (root: THREE.Object3D) => {
 };
 
 export const CurveViewer: React.FC<CurveViewerProps> = ({
+  otherCurves = EMPTY_OVERLAY,
+  onSelectCurve,
   samples,
   dimension,
   closed = false,
@@ -115,6 +119,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   const weights = weightsProp.length ? weightsProp : EMPTY_OVERLAY;
   const analysisMarkers = analysisMarkersProp.length ? analysisMarkersProp : EMPTY_OVERLAY;
   const onSelectSampleRef = useRef(onSelectSample);
+  const onSelectCurveRef = useRef(onSelectCurve);onSelectCurveRef.current=onSelectCurve;
   useEffect(() => { onSelectSampleRef.current = onSelectSample; }, [onSelectSample]);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -181,6 +186,18 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
 
     const visualGroup = new THREE.Group();
     scene.add(visualGroup);
+    for (const other of otherCurves) {
+      const segments: THREE.Vector3[][] = [[]];
+      for (const sample of other.samples) {
+        if (finiteVec(sample)) { const point=vecFrom(sample);segments.at(-1)!.push(point);fitPoints.push(point.clone()); }
+        else if (segments.at(-1)!.length) segments.push([]);
+      }
+      for (const points of segments) {
+        if(points.length<2)continue;
+        const geometry=new THREE.BufferGeometry().setFromPoints(other.closed&&segments.length===1?[...points,points[0]]:points);
+        visualGroup.add(new THREE.Line(geometry,new THREE.LineBasicMaterial({color:other.selected?0xea580c:other.color,transparent:true,opacity:other.selected?1:.75})));
+      }
+    }
 
     const finiteControls = controlPoints.filter(finiteVec).map(vecFrom);
     if (finiteControls.length) {
@@ -425,20 +442,25 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       onDoubleTap: refitCamera,
     });
     const handleClick = (event: MouseEvent) => {
-      if (!onSelectSampleRef.current || !curvePoints.length) return;
       const bounds = renderer.domElement.getBoundingClientRect();
       const px = event.clientX - bounds.left;
       const py = event.clientY - bounds.top;
       let bestIndex = -1;
       let bestDistance = Number.POSITIVE_INFINITY;
+      let otherId:string|null=null;
+      for(const other of otherCurves)for(const p of other.samples.filter(finiteVec)){
+        const projected=vecFrom(p).project(camera),x=(projected.x*.5+.5)*bounds.width,y=(-projected.y*.5+.5)*bounds.height;
+        const distance=Math.hypot(x-px,y-py);if(distance<bestDistance){bestDistance=distance;otherId=other.id;}
+      }
       curvePoints.forEach((point, index) => {
         const projected = point.clone().project(camera);
         const x = (projected.x * 0.5 + 0.5) * bounds.width;
         const y = (-projected.y * 0.5 + 0.5) * bounds.height;
         const distance = Math.hypot(x - px, y - py);
-        if (distance < bestDistance) { bestDistance = distance; bestIndex = index; }
+        if (distance < bestDistance) { bestDistance = distance; bestIndex = index; otherId=null; }
       });
-      if (bestIndex >= 0 && bestDistance <= 24) onSelectSampleRef.current(bestIndex);
+      if(otherId&&bestDistance<=18){onSelectCurveRef.current?.(otherId);return;}
+      if (bestIndex >= 0 && bestDistance <= 24) onSelectSampleRef.current?.(bestIndex);
     };
     renderer.domElement.addEventListener("click", handleClick);
 
@@ -482,6 +504,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       renderer.domElement.remove();
     };
   }, [
+    otherCurves,
     samples,
     dimension,
     closed,
@@ -510,7 +533,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   ]);
 
   return (
-    <div style={{ position: "relative", width: "100%", height: "100%", minHeight: 280 }}>
+    <div data-testid="curve-scene-viewer" data-visible-curves={otherCurves.length+(showCurve&&samples.length?1:0)} style={{ position: "relative", width: "100%", height: "100%", minHeight: 280 }}>
       <div data-testid="curve-viewer-canvas" ref={hostRef} style={{ width: "100%", height: "100%" }} />
       <div
         style={{

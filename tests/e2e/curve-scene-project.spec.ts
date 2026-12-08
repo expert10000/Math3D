@@ -1,0 +1,140 @@
+import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+
+test("project-native multi-curve scene survives portable export and a fresh profile with full reports", async ({}, info) => {
+  test.setTimeout(240_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(); let page = ctx.page;
+    await resetSurfaceAppState(page); await resizeSurfaceAppWindow(ctx, 1440, 1000);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("curve-panel-scene").click();
+    let scene = page.getByTestId("curve-scene-panel");
+    await scene.getByRole("button", { name: "New 2D Curve", exact: true }).click();
+    await scene.getByLabel("Rename Curve 1", { exact: true }).fill("Ascending");
+    await scene.getByLabel("Scene curve y expression").fill("t");
+    await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();
+    await scene.getByRole("button", { name: "New 2D Curve", exact: true }).click();
+    await scene.getByLabel("Rename Curve 2", { exact: true }).fill("Descending");
+    await scene.getByLabel("Scene curve y expression").fill("1-t");
+    await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();
+    await scene.getByRole("button", { name: "Select all curves", exact: true }).click();
+    await scene.getByLabel("Curve selection group").fill("Crossing pair");
+    await scene.getByRole("button", { name: "Apply group", exact: true }).click();
+    await expect(page.getByTestId("curve-scene-viewer")).toHaveAttribute("data-visible-curves", "2");
+    await scene.getByRole("button", { name: "Inspect selected intersections", exact: true }).click();
+    await expect(scene.getByRole("status")).toContainText("1 sampled crossing candidates");
+    const interop = page.getByTestId("curve-scene-construction");
+    await interop.getByLabel("Second scene curve").selectOption({ label: "Ascending" });
+    await interop.getByLabel("Scene surface operation").selectOption("loft");
+    await interop.getByRole("button", { name: "Commit scene surface construction", exact: true }).click();
+    await expect(page.getByTestId("curve-construction-count")).toContainText("Saved constructions: 1");
+    await scene.getByLabel("Lock Ascending", { exact: true }).check();
+    await expect(scene.getByLabel("Rename Ascending", { exact: true })).toBeDisabled();
+    await scene.getByLabel("Visible Ascending", { exact: true }).uncheck();
+    await expect(page.getByTestId("curve-scene-viewer")).toHaveAttribute("data-visible-curves", "1");
+    await page.getByTestId("curve-panel-curvemesh").click();
+    await page.getByTestId("curve-mesh-output").selectOption("tube");
+    await page.getByLabel("Longitudinal resolution", { exact: true }).fill("24");
+    await page.getByLabel("Tube radius", { exact: true }).fill("0.15");
+    await page.getByTestId("curve-mesh-generate").click();
+    await expect(page.getByTestId("curve-mesh-result")).toContainText("tube");
+    await page.getByTestId("curve-panel-scene").click();
+    await scene.getByRole("button", { name: "Scene reports", exact: true }).click();
+    let reports = page.getByTestId("curve-scene-reports");
+    await reports.getByLabel("Curve scene study name").fill("Crossing pair publication");
+    await reports.getByRole("button", { name: "Generate scene study", exact: true }).click();
+    await expect(reports.getByRole("status")).toContainText("Retained 2 complete reports");
+    await expect(reports.getByTestId("curve-scene-study-table").locator("tbody tr")).toHaveCount(2);
+    const pdfPath = info.outputPath("curve-scene-study.pdf");
+    await ctx.app.evaluate(({ dialog }, target) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: target }); }, pdfPath);
+    await reports.getByRole("button", { name: "Export scene PDF", exact: true }).click();
+    await expect(reports.getByRole("status")).toContainText("Scene study PDF saved.");
+    expect((await readFile(pdfPath)).subarray(0, 5).toString()).toBe("%PDF-");
+    await page.getByRole("button", { name: "Close Curves Reports", exact: true }).click();
+    await page.getByTestId("projects-toggle").click();
+    const panel = page.getByTestId("project-explorer-panel");
+    await panel.getByTestId("project-title").fill("Portable Curve scene");
+    await panel.getByTestId("project-save").click();
+    await expect(panel.getByTestId("project-message")).toContainText("Saved “Portable Curve scene”");
+    const projectPath = info.outputPath("portable-curves.math3d.project-package.json");
+    await ctx.app.evaluate(({ session }, target) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target)), projectPath);
+    await panel.getByTestId("project-export-resources").click();
+    await expect.poll(async () => readFile(projectPath, "utf8").catch(() => "")).toContain("curveWorkspace");
+    const exported = JSON.parse(await readFile(projectPath, "utf8")).project;
+    const original = exported.workspace.curveWorkspace.payload;
+    expect(original.scene.entries).toHaveLength(2); expect(original.sceneFindings[0].points).toHaveLength(1);
+    expect(original.constructions).toHaveLength(1);
+    expect(new Set(original.constructions[0].request.inputs.map((input: any) => input.curveId)).size).toBe(2);
+    expect(original.reportSnapshots).toHaveLength(2);
+    for (const snapshot of original.reportSnapshots) {
+      expect(snapshot.analysis.samples).toHaveLength(257); expect(snapshot.analysis.length).toBeCloseTo(Math.SQRT2, 3);
+      expect(snapshot.reliability).toBeTruthy(); expect(snapshot.definition.source.expressions).toBeTruthy();
+    }
+    const activeId = original.scene.activeId;
+    expect(original.meshStates[activeId].record.payload.geometry.positions.length).toBeGreaterThan(50);
+    await closeSurfaceApp(ctx); ctx = null;
+
+    // A genuinely new Electron profile has no Curves cache, report snapshots or project library.
+    ctx = await launchSurfaceApp(); page = ctx.page; await resetSurfaceAppState(page); await resizeSurfaceAppWindow(ctx, 1440, 1000);
+    await page.getByTestId("projects-toggle").click();
+    const incoming = page.getByTestId("project-explorer-panel");
+    await incoming.getByTestId("project-import-file").setInputFiles(projectPath);
+    await expect(incoming.getByTestId("project-import-open")).toBeEnabled();
+    await incoming.getByTestId("project-import-open").click();
+    await page.getByTestId("projects-toggle").click();
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("curve-panel-scene").click();
+    scene = page.getByTestId("curve-scene-panel");
+    await expect(scene.getByTestId("curve-scene-entry")).toHaveCount(2);
+    await expect(scene.getByLabel("Lock Ascending", { exact: true })).toBeChecked();
+    await expect(scene.getByLabel("Visible Ascending", { exact: true })).not.toBeChecked();
+    await expect(scene.getByText("Crossing pair", { exact: false }).first()).toBeVisible();
+    await page.getByTestId("curve-panel-curvemesh").click();
+    await expect(page.getByLabel("Tube radius", { exact: true })).toHaveValue("0.15");
+    await expect(page.getByTestId("curve-mesh-result")).toContainText("tube");
+    await expect(page.getByTestId("curve-mesh-map")).toContainText("Selection map");
+    await page.getByTestId("curve-panel-scene").click();
+    await scene.getByRole("button", { name: "Scene reports", exact: true }).click();
+    reports = page.getByTestId("curve-scene-reports");
+    await expect(reports.getByTestId("curve-scene-study-table").locator("tbody tr")).toHaveCount(2);
+    await expect(reports).toContainText("1 crossing candidates");
+    const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!));
+    expect(restored.scene).toEqual(original.scene); expect(restored.reportSnapshots).toEqual(original.reportSnapshots);
+    expect(restored.meshStates[activeId]).toEqual(original.meshStates[activeId]);
+    await page.screenshot({ path: info.outputPath("restored-scene-reports.png") });
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("ordered authored sources commit a real join and keep its revision lineage", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(); const page = ctx.page;
+    await resetSurfaceAppState(page); await resizeSurfaceAppWindow(ctx, 1440, 1000);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("curve-panel-scene").click();
+    const scene = page.getByTestId("curve-scene-panel");
+    await scene.getByRole("button", { name: "New 2D Curve", exact: true }).click();
+    await scene.getByLabel("Scene curve y expression").fill("t");
+    await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();
+    await scene.getByRole("button", { name: "New 2D Curve", exact: true }).click();
+    await scene.getByLabel("Scene curve x expression").fill("t+1");
+    await scene.getByLabel("Scene curve y expression").fill("t+1");
+    await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();
+    await scene.getByRole("button", { name: "Select all curves", exact: true }).click();
+    await scene.getByRole("button", { name: "Preview selected join", exact: true }).click();
+    await scene.getByRole("button", { name: "Commit scene derivative", exact: true }).click();
+    await expect(scene.getByTestId("curve-scene-entry")).toHaveCount(3);
+    await expect(scene.getByTestId("curve-scene-entry").last()).toContainText("recorded");
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!));
+    expect(stored.scene.entries[2].origin.sources.map((s: any) => s.id)).toEqual(stored.scene.entries.slice(0, 2).map((e: any) => e.id));
+    expect(stored.scene.entries[2].definition.source.points[0]).toEqual([0, 0]);
+    expect(stored.scene.entries[2].definition.source.points.at(-1)).toEqual([2, 2]);
+    await scene.getByRole("button", { name: "Curve 1", exact: true }).click();
+    await scene.getByLabel("Scene curve y expression").fill("2*t");
+    await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();
+    await expect(scene.getByTestId("curve-scene-entry").last()).toContainText("stale");
+  } finally { await closeSurfaceApp(ctx); }
+});
+

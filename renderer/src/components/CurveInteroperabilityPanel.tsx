@@ -43,9 +43,11 @@ export type CurveInteroperabilityPanelProps = {
   onCommitConstruction?: (record: CurveConstructionRecord) => void;
   onOpenConstruction?: (record: CurveConstructionRecord) => void;
   resolveCurveDocument?: (curveId: string) => CurveDocument | null;
+  sceneSources?: {definition:CanonicalCurveDefinition;curve:AnyCurve;name:string}[];
 };
 
-export const CurveInteroperabilityPanel: React.FC<CurveInteroperabilityPanelProps> = ({ curve, definition, normalizedParameter, onOpenSource, onOpenDerivative, constructions = [], onCommitConstruction, onOpenConstruction, resolveCurveDocument }) => {
+export const CurveInteroperabilityPanel: React.FC<CurveInteroperabilityPanelProps> = ({ curve, definition, normalizedParameter, onOpenSource, onOpenDerivative, constructions = [], onCommitConstruction, onOpenConstruction, resolveCurveDocument, sceneSources=[] }) => {
+  const [secondSceneId,setSecondSceneId]=useState("");
   const [sourceIndex, setSourceIndex] = useState(0);
   const [exchange, setExchange] = useState<CanonicalCurveExchange | null>(null);
   const [openedExchanges, setOpenedExchanges] = useState<CanonicalCurveExchange[]>([]);
@@ -90,6 +92,18 @@ export const CurveInteroperabilityPanel: React.FC<CurveInteroperabilityPanelProp
   };
 
   return <div data-testid="curve-interoperability" style={{ display: "grid", gap: 7, fontSize: 11, borderTop: "1px solid #d6deea", paddingTop: 8 }}>
+    {!!sceneSources.length&&<section data-testid="curve-scene-construction"><strong>Construct from real scene sources</strong>
+      <label>Second scene curve<select aria-label="Second scene curve" value={secondSceneId} onChange={event=>setSecondSceneId(event.target.value)}><option value="">Choose a second Curve</option>{sceneSources.filter(s=>s.definition.identity.curveId!==definition.identity.curveId).map(s=><option key={s.definition.identity.curveId} value={s.definition.identity.curveId}>{s.name}</option>)}</select></label>
+      <label>Scene surface operation<select aria-label="Scene surface operation" value={surfaceKind} onChange={event=>setSurfaceKind(event.target.value as SurfaceConstructionKind)}>{SURFACE_REQUESTS.map(kind=><option key={kind} value={kind}>{kind}</option>)}</select></label>
+      <button onClick={()=>{try{
+        const first=sceneSources.find(s=>s.definition.identity.curveId===definition.identity.curveId);if(!first)throw new Error("Activate a scene source first.");
+        const second=sceneSources.find(s=>s.definition.identity.curveId===secondSceneId),inputs=[first];
+        if(surfaceKind==="loft"||surfaceKind==="ruled-surface"){if(!second)throw new Error("Select a distinct second scene Curve.");inputs.push(second);}
+        if(inputs.some(s=>s.definition.units.position!==first.definition.units.position||s.definition.coordinateSystem!==first.definition.coordinateSystem))throw new Error("Scene source units and coordinates must match.");
+        const exchanges=inputs.map(s=>openEvaluatorCurveInCurves({source:{module:"curves",kind:"analytic-curve",objectId:s.definition.identity.curveId,revision:s.definition.identity.curveRevision,label:s.name,units:s.definition.units},curve:s.curve,canonicalDefinition:s.definition,exact:s.definition.representation!=="polyline"}).branches[0]);
+        const record=createCurveConstructionRecord(surfaceKind,exchanges,{tolerance:definition.sampling.tolerance??.001},inputs.map(s=>resolveCurveDocument?.(s.definition.identity.curveId)??null));
+        onCommitConstruction?.(record);setStatus(`Committed scene ${surfaceKind} from ${inputs.map(s=>s.name).join(" + ")}.`);
+      }catch(error){setStatus(String(error));}}}>Commit scene surface construction</button></section>}
     <strong>Geometry / Surface round trip</strong>
     <label>Receive from<select data-testid="curve-interop-source-kind" value={sourceIndex} onChange={(event) => setSourceIndex(Number(event.target.value))} style={{ width: "100%", marginTop: 3 }}>{SOURCE_OPTIONS.map((entry, index) => <option key={`${entry.module}-${entry.kind}-${index}`} value={index}>{entry.label}</option>)}</select></label>
     <button data-testid="curve-interop-open" type="button" onClick={open} disabled={!curve}>Open in Curves</button>
