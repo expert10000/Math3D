@@ -1,3 +1,5 @@
+import type { LiveScriptBuffer } from "./liveScriptMerge";
+
 export type ScriptSnapshot = { source: string; base: string };
 export type ScriptEditorSession = {
   version: 1;
@@ -6,6 +8,7 @@ export type ScriptEditorSession = {
   snapshot: ScriptSnapshot | null;
   previousSnapshots: ScriptSnapshot[];
   view: "draft" | "snapshot" | "live";
+  live?: LiveScriptBuffer;
 };
 const snapshot = (value: unknown): value is ScriptSnapshot => !!value && typeof value === "object"
   && typeof (value as ScriptSnapshot).source === "string" && typeof (value as ScriptSnapshot).base === "string";
@@ -17,7 +20,8 @@ export const readScriptEditorSession = (key: string): ScriptEditorSession | null
     const value = JSON.parse(raw);
     if (value?.version !== 1 || typeof value.draft !== "string" || typeof value.sceneSource !== "string"
       || (value.snapshot !== null && !snapshot(value.snapshot)) || !Array.isArray(value.previousSnapshots)
-      || !value.previousSnapshots.every(snapshot) || !["draft", "snapshot", "live"].includes(value.view)) return null;
+      || !value.previousSnapshots.every(snapshot) || !["draft", "snapshot", "live"].includes(value.view)
+      || value.live !== undefined && (!value.live || !["source", "base", "applied"].every(key => typeof value.live[key] === "string"))) return null;
     return { ...value, previousSnapshots: value.previousSnapshots.slice(-10) };
   } catch { return null; }
 };

@@ -2,6 +2,7 @@ import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode
 import { createPortal } from "react-dom";
 import { GeometryScriptOverlay, GeometryScriptPlacementContext } from "./GeometryScriptPlacement";
 import { indentScriptSelection, readScriptEditorSession, retainScriptSnapshot, writeScriptEditorSession, type ScriptSnapshot } from "../geometry/scriptEditorSession";
+import { createLiveScriptBuffer, mergeLiveScript, synchronizeLiveScript } from "../geometry/liveScriptMerge";
 import "./geometryScriptWorkspace.css";
 
 export type GeometryScriptRunResult = {
@@ -49,7 +50,8 @@ function GeometryScriptWorkspaceBody(props: Props) {
   const placement = useContext(GeometryScriptPlacementContext);
   const sessionKey = `math3d.script-editor.v1:${placement.sessionScope ?? "workspace"}:${props.sessionId ?? props.language}`;
   const [saved] = useState(() => readScriptEditorSession(sessionKey));
-  const [recoveryPending, setRecoveryPending] = useState(!!saved && (saved.draft !== draft || saved.snapshot !== null && saved.sceneSource !== sceneSource));
+  const [recoveryPending, setRecoveryPending] = useState(!!saved && (saved.draft !== draft ||
+    (saved.snapshot !== null || saved.live && saved.live.source !== saved.live.applied) && saved.sceneSource !== sceneSource));
   const [storageIssue, setStorageIssue] = useState(false);
   const inViewport = placement.placement === "viewport" && placement.viewport !== null;
   const inDock = placement.placement === "docked" && !!placement.dock;
@@ -59,6 +61,13 @@ function GeometryScriptWorkspaceBody(props: Props) {
   const [snapshot, setSnapshot] = useState<ScriptSnapshot | null>(() => saved?.sceneSource === sceneSource ? saved.snapshot : null);
   const [previousSnapshots, setPreviousSnapshots] = useState<ScriptSnapshot[]>(saved?.previousSnapshots ?? []);
   const [view, setView] = useState<"draft" | "snapshot" | "live">(() => saved?.view === "live" ? "live" : saved?.sceneSource === sceneSource ? saved.view : "draft");
+  const [live, setLive] = useState(() => saved?.live ?? createLiveScriptBuffer(sceneSource));
+  const liveSync = useMemo(() => synchronizeLiveScript(live, sceneSource), [live, sceneSource]);
+  const liveBuffer = liveSync.buffer;
+  useEffect(() => {
+    if (recoveryPending || live.source === liveBuffer.source && live.base === liveBuffer.base && live.applied === liveBuffer.applied) return;
+    setLive(liveBuffer);
+  }, [live, liveBuffer, recoveryPending]);
   const [messageTab, setMessageTab] = useState<"messages" | "checks">("messages");
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const gutterRef = useRef<HTMLPreElement>(null);
@@ -76,13 +85,17 @@ function GeometryScriptWorkspaceBody(props: Props) {
   }, [props.error, props.status]);
   useEffect(() => {
     if (recoveryPending) return;
-    const data = { version: 1 as const, draft, sceneSource, snapshot, previousSnapshots, view };
+    const data = { version: 1 as const, draft, sceneSource, snapshot, previousSnapshots, view, live: liveBuffer };
+    const flush = () => { writeScriptEditorSession(sessionKey, data); };
+    window.addEventListener("pagehide", flush);
     const timer = setTimeout(() => setStorageIssue(!writeScriptEditorSession(sessionKey, data)), 200);
-    return () => { clearTimeout(timer); writeScriptEditorSession(sessionKey, data); };
-  }, [sessionKey, draft, sceneSource, snapshot, previousSnapshots, view, recoveryPending]);
+    return () => { clearTimeout(timer); flush(); window.removeEventListener("pagehide", flush); };
+  }, [sessionKey, draft, sceneSource, snapshot, previousSnapshots, view, liveBuffer, recoveryPending]);
   const isSnapshot = view === "snapshot" && snapshot !== null;
   const isLive = view === "live";
-  const source = isLive ? sceneSource : isSnapshot ? snapshot.source : draft;
+  const source = isLive ? liveBuffer.source : isSnapshot ? snapshot.source : draft;
+  const liveConflicts = isLive ? liveSync.conflicts : [];
+  const liveDirty = liveBuffer.source !== liveBuffer.applied;
   const diagnostics = useMemo<readonly GeometryScriptDiagnostic[]>(() => {
     try { return props.validate?.(source) ?? []; }
     catch (error) { return [{ severity: "error" as const, message: error instanceof Error ? error.message : "Source validation failed." }]; }
@@ -98,7 +111,7 @@ function GeometryScriptWorkspaceBody(props: Props) {
   const message = result ? (result.ok ? result.message : null) : props.status;
   const errorLine = error?.match(/\bline\s+(\d+)/i)?.[1];
   const executionLabel = error ? "Run failed" : syntaxError ? syntaxError.kind ? "Script error" : "Syntax error"
-    : isLive ? "Following scene"
+    : isLive ? liveConflicts.length ? "Resolve scene changes" : liveDirty ? "Unsaved live edits" : runState === "applied" ? "Run applied" : "Following scene"
     : isSnapshot ? snapshot.base !== sceneSource ? "Snapshot out of date" : runState === "applied" ? "Run applied" : syncLabel
     : sceneChanged ? syncLabel : runState === "applied" ? "Run applied" : syncLabel;
   const feedbackMessage = error || diagnostics.filter(entry => entry.severity === "error").map(entry => `${entry.line ? `Line ${entry.line}: ` : ""}${entry.message}`).join("\n");
@@ -108,9 +121,9 @@ function GeometryScriptWorkspaceBody(props: Props) {
     return () => placement.onFeedback?.(null);
   }, [placement.onFeedback, feedbackMessage, feedbackLine]);
   const updateSource = (text: string) => {
-    if (isLive) return;
     props.onClearFeedback?.();
-    if (isSnapshot) setSnapshot({ ...snapshot, source: text });
+    if (isLive) setLive({ ...liveBuffer, source: text });
+    else if (isSnapshot) setSnapshot({ ...snapshot, source: text });
     else props.onDraftChange(text);
     setResult({ ok: true }); setRunState("idle"); setNotice(null);
     setCaptureError(null);
@@ -141,7 +154,7 @@ function GeometryScriptWorkspaceBody(props: Props) {
     setNotice("Scene captured as an editable snapshot. Your authored draft is retained. Edited earlier snapshots are in History.");
   };
   const run = () => {
-    if (isLive) return;
+    if (liveConflicts.length) { setNotice("Resolve the overlapping scene changes before running. Your text is retained."); focusLine(liveConflicts[0].line); return; }
     setCaptureError(null);
     let next: GeometryScriptRunResult;
     try { next = syntaxError ? { ok: false, sceneUnchanged: true,
@@ -154,6 +167,7 @@ function GeometryScriptWorkspaceBody(props: Props) {
       const appliedScene = next.sceneSource ?? sceneSource;
       setBaseline({ draft, sceneSource: appliedScene, applied: !isSnapshot || source === draft });
       if (isSnapshot) setSnapshot({ source, base: appliedScene });
+      if (isLive) setLive({ source, base: appliedScene, applied: source });
     } else {
       const line = next.error?.match(/\bline\s+(\d+)/i)?.[1];
       // The failed source is already in the editor. A deferred selection change
@@ -172,11 +186,23 @@ function GeometryScriptWorkspaceBody(props: Props) {
       <button type="button" aria-pressed={inViewport} disabled={!placement.viewport} onClick={() => placement.onChange("viewport")}>Viewport</button>
     </div>}
     <div className="geometry-script-toolbar">
-      <button type="button" className="geometry-script-run" data-testid={props.runTestId} disabled={isLive} title="Apply the active editable source · Ctrl/Cmd+Enter" onClick={run}>Run script → scene</button>
+      <button type="button" className="geometry-script-run" data-testid={props.runTestId} disabled={liveConflicts.length > 0} title="Apply the active editable source · Ctrl/Cmd+Enter" onClick={run}>Run script → scene</button>
       <button type="button" data-testid={props.captureTestId} onClick={capture}>Scene → script</button>
       <span className={`geometry-script-sync${error ? " geometry-script-failed" : runState === "applied" ? " geometry-script-applied" : ""}`}
         role="status" data-testid="geometry-script-execution-status">{executionLabel}{errorLine || syntaxError?.line ? ` · line ${errorLine ?? syntaxError?.line}` : ""}</span>
     </div>
+    {liveConflicts.length > 0 && <div className="geometry-script-run-error geometry-script-live-conflict" role="alert" data-testid="geometry-script-live-conflict">
+      <strong>Scene changes overlap your edits ({liveConflicts.length}).</strong>
+      <p>Your text is retained. Choose which changes to use before Run. Other scene changes have already been merged.</p>
+      <details><summary>Review overlapping lines</summary>{liveConflicts.map((conflict, index) => <div key={index}>
+        <button type="button" onClick={() => focusLine(conflict.line)}>Line {conflict.line}</button>
+        <p>Your edit</p><pre>{conflict.yours || "(deleted)"}</pre><p>Scene change</p><pre>{conflict.scene || "(deleted)"}</pre>
+      </div>)}</details>
+      <div className="geometry-script-toolbar">
+        <button type="button" onClick={() => { setLive({ ...liveBuffer, base: sceneSource }); setNotice("Your edits are retained for Run."); }}>Keep my edits</button>
+        <button type="button" onClick={() => { setLive({ ...liveBuffer, source: mergeLiveScript(live.base, live.source, sceneSource, "scene").source, base: sceneSource }); setNotice("Overlapping lines now use the scene values. Other edits are retained."); }}>Use scene changes</button>
+      </div>
+    </div>}
     {error && <div id={`${id}-error`} className="geometry-script-run-error" role="alert" data-testid={props.errorTestId}>
       <strong>Run failed</strong><p>{error}</p><p>{result?.sceneUnchanged === false ? "Execution stopped unexpectedly. Inspect the scene before rerunning." : "Scene unchanged. Fix the source and run again."}</p>
       {errorLine && <button type="button" onClick={() => focusLine(Number(errorLine))}>Go to line {errorLine}</button>}
@@ -193,12 +219,12 @@ function GeometryScriptWorkspaceBody(props: Props) {
     {recoveryPending && saved && <div className="geometry-script-recovery" role="status">
       <strong>Recovered editor source is available.</strong><p>The saved scene has not been changed.</p>
       <button type="button" onClick={() => {
-        setPreviousSnapshots(history => retainScriptSnapshot(history, { source: draft, base: saved.draft }));
+        setPreviousSnapshots(history => retainScriptSnapshot(retainScriptSnapshot(history, { source: draft, base: saved.draft }), { source: liveBuffer.source, base: liveBuffer.applied }));
         props.onClearFeedback?.(); setResult({ ok: true }); setRunState("idle");
-        props.onDraftChange(saved.draft); setSnapshot(saved.snapshot); setView(saved.view); setRecoveryPending(false);
+        props.onDraftChange(saved.draft); setSnapshot(saved.snapshot); setLive(saved.live ?? createLiveScriptBuffer(sceneSource)); setView(saved.view); setRecoveryPending(false);
         setNotice("Recovered source restored. Run it explicitly to update the scene.");
       }}>Restore recovered draft</button>
-      <button type="button" onClick={() => { setPreviousSnapshots(history => retainScriptSnapshot(history, saved.snapshot)); setRecoveryPending(false); }}>Keep current draft</button>
+      <button type="button" onClick={() => { setPreviousSnapshots(history => retainScriptSnapshot(retainScriptSnapshot(retainScriptSnapshot(history, saved.snapshot), saved.live ? { source: saved.live.source, base: saved.live.applied } : null), { source: liveBuffer.source, base: liveBuffer.applied })); setLive(createLiveScriptBuffer(sceneSource)); setRecoveryPending(false); }}>Keep current draft</button>
     </div>}
     {storageIssue && <p className="geometry-script-warning">Local recovery is unavailable. Export your script to keep a copy.</p>}
     <div className="geometry-script-toolbar" aria-label="Script versions">
@@ -206,11 +232,11 @@ function GeometryScriptWorkspaceBody(props: Props) {
       <button type="button" aria-pressed={isLive} onClick={() => { props.onClearFeedback?.(); setView("live"); setResult({ ok: true }); setRunState("idle"); }}>Live scene source</button>
       {snapshot && <button type="button" aria-pressed={isSnapshot} onClick={() => { props.onClearFeedback?.(); setView("snapshot"); setResult({ ok: true }); setRunState("idle"); }}>Scene snapshot</button>}
     </div>
-    <label htmlFor={`${id}-editor`} className="geometry-script-source-label">{isLive ? "Live scene source · read only · follows scene edits" : isSnapshot ? "Editable scene snapshot · authored draft retained" : props.editorLabel}</label>
+    <label htmlFor={`${id}-editor`} className="geometry-script-source-label">{isLive ? "Live scene script · editable · scene changes merge with your edits" : isSnapshot ? "Editable scene snapshot · authored draft retained" : props.editorLabel}</label>
     <div className="geometry-script-editor-field">
     <pre ref={gutterRef} aria-hidden="true" className="geometry-script-line-numbers">{source.split("\n").map((_, index) => index + 1).join("\n")}</pre>
     <textarea id={`${id}-editor`} ref={editorRef} data-testid={props.editorTestId}
-      aria-label={isLive ? "Live scene source" : isSnapshot ? "Editable scene snapshot" : props.editorLabel} readOnly={isLive} value={source} rows={16} spellCheck={false} wrap="off"
+      aria-label={isLive ? "Live scene source" : isSnapshot ? "Editable scene snapshot" : props.editorLabel} value={source} rows={16} spellCheck={false} wrap="off"
       aria-invalid={Boolean(error || syntaxError)} aria-describedby={error ? `${id}-error` : undefined}
       onChange={event => updateSource(event.target.value)}
       onScroll={event => { if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
@@ -218,14 +244,14 @@ function GeometryScriptWorkspaceBody(props: Props) {
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); event.stopPropagation(); run(); }
-        else if (event.key === "Tab" && !isLive) {
+        else if (event.key === "Tab") {
           event.preventDefault(); event.stopPropagation();
           const next = indentScriptSelection(source, event.currentTarget.selectionStart, event.currentTarget.selectionEnd, event.shiftKey);
           updateSource(next.text); requestAnimationFrame(() => editorRef.current?.setSelectionRange(next.start, next.end));
         }
       }} />
     </div>
-    <div className="geometry-script-editor-status"><span>{isLive ? "Follows geometry edits · capture to edit a copy" : "Ctrl/Cmd+Enter: run · Tab/Shift+Tab: indent"}</span><span>Ln {cursor.line}, Col {cursor.column}</span></div>
+    <div className="geometry-script-editor-status"><span>{isLive ? "Drag to sync · Ctrl/Cmd+Enter: run edits" : "Ctrl/Cmd+Enter: run · Tab/Shift+Tab: indent"}</span><span>Ln {cursor.line}, Col {cursor.column}</span></div>
     <details className="geometry-script-tools" open={!inDock}><summary>Tools &amp; history</summary>
     <div className="geometry-script-toolbar">
       <button type="button" onClick={() => {
@@ -256,7 +282,7 @@ function GeometryScriptWorkspaceBody(props: Props) {
       {notice && <p role="status">{notice}</p>}
       {error ? <p className="geometry-script-failed">Execution stopped. See the error above the editor.</p>
         : message ? <p role="status" data-testid={props.statusTestId}>{message}</p>
-        : !notice && <p>{isLive ? "This source follows scene edits live. Scene → script creates an editable snapshot and keeps your authored draft." : sceneChanged ? "Scene changed. Open Live scene source to follow geometry edits, or capture a snapshot to edit them." : "Run the active source to update this scene, or capture the scene as a script copy."}</p>}
+        : !notice && <p>{isLive ? "Edit here and Run to update the scene. Dragging merges scene changes into this script while keeping unsaved edits; overlapping changes require your choice." : sceneChanged ? "Scene changed. Open Live scene source to follow geometry edits, or capture a snapshot to edit them." : "Run the active source to update this scene, or capture the scene as a script copy."}</p>}
       {diagnostics.filter(entry => entry.severity === "warning").map((entry, index) => <p className="geometry-script-warning" key={index}>{entry.line && <button type="button" onClick={() => focusLine(entry.line!)}>Line {entry.line}</button>} {entry.message}</p>)}
       </div>
       {props.checks && <div className="geometry-script-message-body" id={`${id}-checks`} role="tabpanel" aria-labelledby={`${id}-checks-tab`} hidden={messageTab !== "checks"}>

@@ -702,6 +702,69 @@ test("Detail dragging survives a degenerate triangle, supports one-step Undo and
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
 });
 
+test("Editable live script merges drags, protects unsaved edits and resolves overlaps before Run", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-editable-live-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
+    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
+    await page.getByTestId("geometry-open-script-workspace").click();
+    const workspace = page.getByTestId("geometry-script-workspace");
+    await workspace.getByRole("button", { name: "Live scene source", exact: true }).click();
+    const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
+    await expect(live).toBeEditable();
+    const currentB = await scenePoint(page, "B");
+    const withNotes = (await live.inputValue()).replace("point B -1.4 -0.7 0", "point B -1.35 -0.7 0") + "\n# unsaved proof note";
+    await live.fill(withNotes); await expect(workspace.getByTestId("geometry-script-execution-status")).toHaveText("Unsaved live edits");
+    expect(await scenePoint(page, "B")).toEqual(currentB);
+    const drag = async (id: string) => {
+      const handle = (await page.getByTestId(`geometry-detail-vertex-${id}`).boundingBox())!;
+      const original = await scenePoint(page, id);
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down();
+      await page.mouse.move(handle.x + handle.width / 2 - 7, handle.y + handle.height / 2 - 4, { steps: 4 });
+      await expect.poll(() => scenePoint(page, id)).not.toEqual(original);
+      await expect(live).toHaveValue(/# unsaved proof note/); await page.mouse.up();
+    };
+    await drag("A"); await drag("C");
+    await expect(live).toHaveValue(/point B -1\.35 -0\.7 0/);
+    await expect(workspace.getByTestId("geometry-script-live-conflict")).toHaveCount(0);
+    const merged = await live.inputValue(); await live.press("Control+Enter");
+    await expect(workspace.getByTestId("geometry-script-execution-status")).toHaveText("Run applied");
+    await expect.poll(() => scenePoint(page, "B")).toEqual([-1.35, -0.7, 0]); await expect(live).toHaveValue(merged);
+    const invalid = merged + "\nunknown-live-command";
+    await live.fill(invalid); await live.press("Control+Enter");
+    await expect(workspace.getByTestId("geometry-script-execution-status")).toContainText("Run failed");
+    await expect(live).toHaveValue(invalid); expect(await scenePoint(page, "B")).toEqual([-1.35, -0.7, 0]);
+    await live.fill(merged);
+    const sceneA = await scenePoint(page, "A"), editedA = [sceneA[0] + .04, sceneA[1], sceneA[2]];
+    await live.fill(merged.replace(/^point A .*$/m, `point A ${editedA.join(" ")}`));
+    await drag("A");
+    const conflict = workspace.getByTestId("geometry-script-live-conflict"); await expect(conflict).toBeVisible();
+    await expect(live).toHaveValue(new RegExp(`point A ${String(editedA[0]).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+    await expect(workspace.getByRole("button", { name: "Run script → scene", exact: true })).toBeDisabled();
+    const draggedA = await scenePoint(page, "A"); await live.press("Control+Enter"); expect(await scenePoint(page, "A")).toEqual(draggedA);
+    await conflict.getByRole("button", { name: "Keep my edits", exact: true }).click(); await live.press("Control+Enter");
+    await expect.poll(() => scenePoint(page, "A")).toEqual(editedA); await expect(live).toHaveValue(/# unsaved proof note/);
+    const nextEdit = (await live.inputValue()).replace(/^point A .*$/m, `point A ${editedA[0] + .03} ${editedA[1]} 0`) + "\n# second pending note";
+    await live.fill(nextEdit); await drag("A");
+    const latestA = await scenePoint(page, "A");
+    await conflict.getByRole("button", { name: "Use scene changes", exact: true }).click();
+    await expect(conflict).toHaveCount(0); await expect(live).toHaveValue(/# second pending note/);
+    expect((await live.inputValue()).split("\n").find(line => line.startsWith("point A "))).toBe(`point A ${latestA.join(" ")}`);
+    const pending = (await live.inputValue()) + "\n# retained across reload"; await live.fill(pending);
+    await page.getByRole("button", { name: "Task", exact: true }).click(); await page.getByTestId("geometry-open-script-workspace").click();
+    await expect(live).toHaveValue(pending);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
+    await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click(); await page.getByTestId("geometry-open-script-workspace").click();
+    const restore = workspace.getByRole("button", { name: "Restore recovered draft", exact: true });
+    if (await restore.isVisible()) await restore.click();
+    await expect(live).toHaveValue(/# retained across reload/);
+    await page.screenshot({ path: path.join(repoRoot, "output", "geometry-editable-live-script.png"), fullPage: true });
+  } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
+});
+
 test("Docked Olympiad editor follows live vertex edits and preserves both editable versions across placements", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-docked-script-"));
   let app: ElectronApplication | null = null;
@@ -719,9 +782,9 @@ test("Docked Olympiad editor follows live vertex edits and preserves both editab
     await editor.fill(draft);
     await workspace.getByRole("button", { name: "Live scene source", exact: true }).click();
     const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
-    await expect(live).toHaveAttribute("readonly", "");
+    await expect(live).toBeEditable();
     await expect(workspace.getByTestId("geometry-script-execution-status")).toHaveText("Following scene");
-    await expect(workspace.getByRole("button", { name: "Run script → scene", exact: true })).toBeDisabled();
+    await expect(workspace.getByRole("button", { name: "Run script → scene", exact: true })).toBeEnabled();
     const sourceBefore = await live.inputValue(), before = await canvasFingerprint(page, "geometry-diagram-overview");
     await workspace.getByRole("tab", { name: "Checks (1/1)", exact: true }).click();
     const checks = workspace.getByRole("tabpanel");

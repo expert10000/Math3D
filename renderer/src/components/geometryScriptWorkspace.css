@@ -75,6 +75,8 @@
 .geometry-script-source-label { font-size:11px; color:#607186; }
 .geometry-script-editor-status { display:flex; justify-content:space-between; gap:8px; color:#64748b; font:10px/1.4 "Segoe UI",sans-serif; }
 .geometry-script-workspace.is-docked .geometry-script-run-error { max-height:105px; overflow:auto; }
+.geometry-script-workspace.is-docked .geometry-script-live-conflict { max-height:190px; }
+.geometry-script-live-conflict pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:4px 0; font:11px/1.5 Consolas,monospace; }
 .geometry-script-workspace.is-docked .geometry-script-recovery { max-height:100px; overflow:auto; }
 .geometry-script-workspace.is-docked .geometry-script-tools[open], .geometry-script-workspace.is-docked .geometry-script-task[open] { max-height:180px; overflow:auto; }
 .geometry-script-task summary { color:#284b72; font-weight:600; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
