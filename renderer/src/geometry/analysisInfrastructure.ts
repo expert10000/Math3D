@@ -24,6 +24,9 @@ import {
 } from "../analysis/resultStore";
 import type { GeometryAnalysisSnapshot } from "./analysisBridge";
 
+export const GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION = 2;
+export const GEOMETRY_ANALYSIS_UPGRADE_WARNING = "Geometry analysis implementation changed. Recompute to use current numerical qualification.";
+
 export type GeometryAnalysisResultKind =
   | "basic-metrics"
   | "topology-summary"
@@ -170,3 +173,13 @@ export const invalidateGeometryAnalysisResult = (
   variant = "default",
   now = Date.now()
 ): GeometryAnalysisResultStore => invalidateAnalysisResult(store, identity, kind, variant, now);
+
+/** Retain old evidence, but do not let an earlier implementation remain viewport-current. */
+export const invalidateObsoleteGeometryAnalysisResults = (store: GeometryAnalysisResultStore): GeometryAnalysisResultStore => {
+  let next = store;
+  for (const entry of Object.values(store.entries)) {
+    if (entry.state === "ready" && entry.parameters.geometryImplementationVersion !== GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION)
+      next = invalidateGeometryAnalysisResult(next, entry.identity, entry.kind, entry.variant);
+  }
+  return next;
+};

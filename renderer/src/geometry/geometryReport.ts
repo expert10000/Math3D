@@ -1,3 +1,4 @@
+import { GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION, GEOMETRY_ANALYSIS_UPGRADE_WARNING } from "./analysisInfrastructure";
 import type { ModuleWorkspaceFeature } from "../components/moduleWorkspaceFeatures";
 import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysisPipeline";
@@ -97,7 +98,8 @@ export function buildGeometryReport(input: {
       basis:null,parameterKey:JSON.stringify(entry.parameters),selection:null,updatedAt:entry.updatedAt,outputs:[],warnings:[]}];
     const recorded = Number(payload.request.target.sourceRevision);
     const current = sceneRevisionById.get(sourceId) ?? null;
-    const status = reportStatus(entry.state, recorded, current);
+    const obsolete = entry.parameters.geometryImplementationVersion !== GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION;
+    const status = reportStatus(obsolete && entry.state === "ready" ? "stale" : entry.state, recorded, current);
     const basis = entry.kind === "basic-metrics" || entry.kind === "topology-summary" ? "Selected object · discrete display Mesh estimate"
       : payload.request.parameters.reportBasis === "object" ? `Selected object · ${payload.request.parameters.reportFidelity==="sampled"?"sampled source derivatives":payload.request.parameters.reportFidelity==="exact-planar-regions"?"exact planar face interiors":"exact chart"} in world coordinates`
       : payload.request.parameters.reportBasis === "mesh" ? "Selected object · discrete display Mesh estimate"
@@ -110,7 +112,7 @@ export function buildGeometryReport(input: {
       label: entry.kind.replaceAll("-", " "), sourceId,
       sourceLabel: payload.sourceSnapshot.sourceObjectName,
       sourceRevision: recorded, currentRevision: current, status,
-      reason: status === "current" ? "Result matches the current source revision."
+      reason: obsolete && status === "stale" ? GEOMETRY_ANALYSIS_UPGRADE_WARNING : status === "current" ? "Result matches the current source revision."
         : status === "stale" ? `Recorded for source r${recorded}; current source is r${current}.`
           : status === "broken" ? "Source object is absent from the scene."
             : entry.error ?? `Result state: ${entry.state}.`,

@@ -1,3 +1,7 @@
+import { createGeometryAnalysisRegistry, createGeometryAnalysisResultStore, upsertGeometryAnalysisResult, invalidateObsoleteGeometryAnalysisResults } from "./analysisInfrastructure";
+import { createGeometryAnalysisRequest, executeGeometryAnalysisRequest } from "./analysisPipeline";
+import { createGeometryAnalysisSnapshot } from "./analysisBridge";
+import { markGeometryAnalysisRecordStale, canGeometryResultDriveViewport, type GeometryAnalysisInspectorRecord } from "./analysisResultWorkflow";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GeometryTessellationSettingsPanel } from "../components/GeometryTessellationSettingsPanel";
@@ -20,6 +24,37 @@ const triangle = (z=0): SurfaceMeshData => ({positions:new Float32Array([0,0,z,1
 const tetra = (): SurfaceMeshData => ({positions:new Float32Array([0,0,0,1,0,0,0,1,0,0,0,1]),indices:new Uint32Array([0,2,1,0,1,3,0,3,2,1,2,3])});
 
 describe("Geometry scientific correctness regressions", () => {
+  it("invalidates old caches without deleting evidence and recomputes with current qualification", () => {
+    const snapshot=createGeometryAnalysisSnapshot({mesh:triangle(5),sourceObjectId:"sheet",sourceObjectName:"Sheet",snapshotSequence:1});
+    const request=createGeometryAnalysisRequest({id:"new",kind:"basic-metrics",snapshot,sourceRevision:0,domain:"object",requestedOutputs:["scalar"]});
+    const registry=createGeometryAnalysisRegistry();
+    const fresh=executeGeometryAnalysisRequest({request,snapshot,registry,store:createGeometryAnalysisResultStore()});
+    const parameters={...fresh.result.parameters}; delete parameters.geometryImplementationVersion;
+    const payload=structuredClone(fresh.result.payload!);payload.provenance.algorithm="triangulated-object-metrics-v1";
+    payload.outputs.push({id:"volume",label:"Volume",kind:"scalar",value:20/3,unit:"scene-unit³"});
+    const legacy=upsertGeometryAnalysisResult(createGeometryAnalysisResultStore(),{identity:fresh.result.identity,kind:"basic-metrics",state:"ready",parameters,payload});
+    const invalidated=invalidateObsoleteGeometryAnalysisResults(legacy);
+    const entry=Object.values(invalidated.entries)[0];
+    expect(entry.state).toBe("stale");expect(entry.payload).toEqual(payload);
+    expect(invalidateObsoleteGeometryAnalysisResults(invalidated)).toBe(invalidated);
+    const recomputed=executeGeometryAnalysisRequest({request,snapshot,registry,store:legacy});
+    expect(recomputed.cacheHit).toBe(false);
+    expect(recomputed.result.payload!.outputs.some(output=>output.id==="volume")).toBe(false);
+    expect(invalidateObsoleteGeometryAnalysisResults(recomputed.store)).toBe(recomputed.store);
+    const source={id:"object:sheet",label:"Sheet",lane:"source" as const,kind:"geometry-object",status:"current" as const,objectId:"sheet",currentRevision:0};
+    const report=buildGeometryReport({features:[],store:legacy,atlas:{nodes:[source],edges:[],byId:new Map([[source.id,source]])},revisions:{sheet:0},selectedObjectId:"sheet",selectedObjectName:"Sheet"});
+    expect(report.results[0]).toMatchObject({status:"stale",outputs:[]});
+    expect(report.results[0].reason).toContain("implementation changed");
+  });
+
+  it("keeps an old saved Inspector record historical and unable to drive the viewport", () => {
+    const record={lifecycle:"saved",parameters:{},sourceRevision:0,warnings:[],payload:{volume:20/3}} as unknown as GeometryAnalysisInspectorRecord;
+    const stale=markGeometryAnalysisRecordStale(record,0);
+    expect(stale.lifecycle).toBe("stale");expect(stale.payload).toEqual(record.payload);
+    expect(stale.warnings.join(" ")).toContain("implementation changed");
+    expect(canGeometryResultDriveViewport(stale,0)).toBe(false);
+  });
+
   it("withholds open-sheet volume at every translation and omits it from report outputs", () => {
     for (const z of [0,5,-100]) {
       expect(computeGeometryAnalysisBasicMetrics(triangle(z))).toMatchObject({area:.5,volume:null});

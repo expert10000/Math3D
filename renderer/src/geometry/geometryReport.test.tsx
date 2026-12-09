@@ -14,7 +14,7 @@ const atlas: GeometryAtlasModel = { nodes: [source, { id: "product:mesh", label:
 const result = (kind: string, revision: number, id: string, label: string, value: number) => ({
   kind, variant: "default", state: "ready", identity: { key: `geometry:box@${revision}`, revision: String(revision),
     label: "Box", sourceLabel: "Geometry object Box", sourceObjectId: "box", snapshotId: `box-r${revision}` },
-  createdAt: 1, updatedAt: revision, parameters: {}, error: null, progress: null, dependencies: [],
+  createdAt: 1, updatedAt: revision, parameters: {geometryImplementationVersion:2}, error: null, progress: null, dependencies: [],
   parameterHash: "", resultVersion: 1, computeTimeMs: 1, backend: "test backend",
   payload: { request: { target: { sourceRevision: revision }, parameters: {} },
     sourceSnapshot: { sourceObjectName: "Box" }, outputs: [{ id, label, kind: "scalar", value, unit: "scene-unit²" }],

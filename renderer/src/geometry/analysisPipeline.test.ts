@@ -94,7 +94,7 @@ describe("Geometry AnalysisRequest pipeline", () => {
       identity: { revision: "8" },
       payload: {
         summary: { area: 0.5 },
-        provenance: { algorithm: "triangulated-object-metrics-v1", sourceRevision: 8 },
+        provenance: { algorithm: "triangulated-object-metrics-v2", sourceRevision: 8 },
       },
     });
     expect(first.result.payload?.outputs.map((output) => output.kind)).toEqual(["scalar", "point", "table"]);

@@ -585,6 +585,7 @@ import {
 import {
   createGeometryAnalysisRegistry,
   createGeometryAnalysisResultStore,
+  invalidateObsoleteGeometryAnalysisResults,
   geometryAnalysisResultKey,
   upsertGeometryAnalysisResult,
   type GeometryAnalysisDomain,
@@ -13804,6 +13805,9 @@ const App: React.FC = () => {
   const geometryQuickAnalysisSnapshotSeqRef = useRef(1);
   const geometryAnalysisRegistry = useMemo(() => createGeometryAnalysisRegistry(), []);
   const [geometryAnalysisResultStore, setGeometryAnalysisResultStore] = useState(createGeometryAnalysisResultStore);
+  useEffect(() => {
+    setGeometryAnalysisResultStore(previous => invalidateObsoleteGeometryAnalysisResults(previous));
+  }, [geometryAnalysisResultStore]);
   const [geometryQuickAnalysisSelectedResultId, setGeometryQuickAnalysisSelectedResultId] = useState<string | null>(null);
   const [geometrySavedAnalysisResults, setGeometrySavedAnalysisResults] = useState<GeometryAnalysisInspectorRecord[]>(() => {
     try {

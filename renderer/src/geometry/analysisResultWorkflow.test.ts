@@ -31,7 +31,7 @@ const record = (overrides: Partial<GeometryAnalysisInspectorRecord> = {}): Geome
   units: "scene units",
   precision: "exact · 12 digits · tolerance 1e-9",
   sampling: "exact · 289 samples",
-  parameters: { u: 0.5, v: 0.5 },
+  parameters: { u: 0.5, v: 0.5, geometryImplementationVersion:2 },
   requestedOutputs: ["scalar", "table"],
   statistics: { minimum: -1, maximum: 1 },
   warnings: [],
@@ -80,7 +80,7 @@ describe("Geometry analysis result workflow", () => {
     expect(duplicateGeometryAnalysisSettings(saved)).toEqual({
       kind: "surface-analysis",
       domain: "surface",
-      parameters: { u: 0.5, v: 0.5 },
+      parameters: { u: 0.5, v: 0.5, geometryImplementationVersion:2 },
       requestedOutputs: ["scalar", "table"],
     });
     const sourceRevisionRow = compareGeometryAnalysisRecords(saved, record({ sourceRevision: 5 }))

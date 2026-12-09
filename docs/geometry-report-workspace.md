@@ -40,3 +40,5 @@ Trace inference never substitutes an index when no geometric correspondence exis
 Planar concave polygon fills use triangulation that preserves area and winding. Invalid fills are withheld with a viewer diagnostic while their boundary remains visible.
 
 The professional acceptance command includes Report, Journey and evidence-layer Electron flows. `measureGeometryProfessionalPerformance` returns explicitly scoped core microbenchmarks; these are not measurements of GPU upload, browser module switching or worker cancellation latency. Those end-to-end performance claims require a separate measured browser/worker run.
+
+Geometry analysis requests and cache keys carry implementation version 2. Restored results and saved Inspector records from earlier implementations become stale while retaining their payloads and history. Recompute is explicit; old results cannot drive the active viewport or supply current report values. Portable historical report snapshots retain their producer-recorded evidence.

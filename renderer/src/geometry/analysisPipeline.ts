@@ -34,6 +34,7 @@ import {
   type GeometrySectionAnalysisSummary,
 } from "./analysisBridge";
 import {
+  GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
   createGeometryAnalysisIdentity,
   geometryAnalysisResultKey,
   getGeometryAnalysisDefinition,
@@ -257,7 +258,7 @@ export const createGeometryAnalysisRequest = (input: {
     ...(input.sampling?.sampleCount == null ? {} : { sampleCount: Math.max(1, Math.floor(input.sampling.sampleCount)) }),
     ...(input.sampling?.tolerance == null ? {} : { tolerance: Math.max(0, input.sampling.tolerance) }),
   },
-  parameters: input.parameters ?? {},
+  parameters: { ...input.parameters, geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION },
   precision: {
     mode: input.precision?.mode ?? "double",
     digits: Math.max(1, Math.floor(input.precision?.digits ?? 12)),
@@ -269,6 +270,7 @@ export const createGeometryAnalysisRequest = (input: {
 
 export const geometryAnalysisRequestParameters = (request: GeometryAnalysisRequest): AnalysisParameters => ({
   ...request.parameters,
+  geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
   domain: request.domain,
   sampling: request.sampling as unknown as AnalysisParameterValue,
   precision: request.precision as unknown as AnalysisParameterValue,
@@ -309,7 +311,7 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
       ],
     });
     return {
-      algorithm: "triangulated-object-metrics-v1",
+      algorithm: "triangulated-object-metrics-v2",
       outputs,
       summary: { volume: basicMetrics.volume, area: basicMetrics.area },
       warnings: [...(basicMetrics.volumeReason ? [basicMetrics.volumeReason] : []), ...snapshot.readiness.notes.slice(0, 4)],
