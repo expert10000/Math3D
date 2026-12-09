@@ -9,6 +9,8 @@ export type MeshHealthSelfIntersection = {
   suspectedPairs: number;
   sampledFaces: number;
   truncated: boolean;
+  complete?: boolean;
+  method?: string;
 };
 
 export type MeshHealthResult = {
@@ -117,6 +119,7 @@ export const deriveMeshHealthState = (health: MeshHealthStateInput): MeshHealthS
     health.watertight === true &&
     health.orientationConsistent === true &&
     health.selfIntersection.checked &&
+    health.selfIntersection.complete !== false &&
     !health.selfIntersection.truncated
   ) {
     return "Healthy";
@@ -192,6 +195,8 @@ export const mergeCgalMeshHealthResult = (
     suspectedPairs: nonNegative(validation.selfIntersection.suspectedPairs),
     sampledFaces: nonNegative(validation.selfIntersection.sampledFaces),
     truncated: validation.selfIntersection.truncated,
+    complete: validation.selfIntersection.complete,
+    method: validation.selfIntersection.method,
   };
   return finalizeMeshHealth({
     ...local,
@@ -248,6 +253,6 @@ export const getMeshHealthBlockers = (health: MeshHealthBlockerInput | null | un
   if (health.selfIntersection.suspectedPairs > 0) {
     blockers.push(`${health.selfIntersection.suspectedPairs.toLocaleString()} self-intersections suspected`);
   }
-  if (!health.selfIntersection.checked || health.selfIntersection.truncated) blockers.push("full self-intersection check required");
+  if (!health.selfIntersection.checked || health.selfIntersection.truncated || health.selfIntersection.complete === false) blockers.push("full self-intersection check required");
   return blockers;
 };

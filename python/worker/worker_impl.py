@@ -460,6 +460,8 @@ def handle_validate_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes
     send({"type": "progress", "jobId": job_id, "phase": "validate", "pct": 5, "msg": "decoding mesh buffers"})
     positions = np.frombuffer(positions_raw, dtype=np.float32)
     indices = np.frombuffer(indices_raw, dtype=np.uint32)
+    if positions.size % 3 or indices.size % 3:
+        raise RuntimeError("Mesh validation requires complete positions and triangle indices")
     vertex_count = int(positions.size // 3)
     face_count = int(indices.size // 3)
     if vertex_count <= 0 or face_count <= 0:
@@ -497,6 +499,8 @@ def handle_validate_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes
     degenerate_faces = 0
     duplicate_faces = 0
     used_vertices = set()
+    vertex_links: Dict[int, Dict[int, set]] = {}
+    valid_face_indices = []
 
     for tri in faces:
         a = int(tri[0])
@@ -505,9 +509,23 @@ def handle_validate_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes
         if a < 0 or b < 0 or c < 0 or a >= vertex_count or b >= vertex_count or c >= vertex_count:
             invalid_faces += 1
             continue
+        triangle = pts[[a, b, c]].astype(np.float64)
+        if not np.isfinite(triangle).all():
+            invalid_faces += 1
+            continue
         if a == b or b == c or c == a:
             degenerate_faces += 1
             continue
+        ab, ac = triangle[1] - triangle[0], triangle[2] - triangle[0]
+        edge_scale_squared = max(float(np.dot(ab, ab)), float(np.dot(ac, ac)), float(np.dot(triangle[2] - triangle[1], triangle[2] - triangle[1])))
+        if float(np.linalg.norm(np.cross(ab, ac))) <= np.finfo(np.float64).eps * edge_scale_squared * 16:
+            degenerate_faces += 1
+            continue
+        valid_face_indices.append((a, b, c))
+        for center, u, v in ((a, b, c), (b, c, a), (c, a, b)):
+            link = vertex_links.setdefault(center, {})
+            link.setdefault(u, set()).add(v)
+            link.setdefault(v, set()).add(u)
         key_face = tuple(sorted((a, b, c)))
         if key_face in seen_faces:
             duplicate_faces += 1
@@ -533,16 +551,31 @@ def handle_validate_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes
         if incidences[0] == incidences[1]:
             inconsistent_orientation_edges += 1
 
-    manifold = non_manifold_edges == 0 and invalid_faces == 0 and degenerate_faces == 0
+    non_manifold_vertices = 0
+    for link in vertex_links.values():
+        unseen = set(link)
+        stack = [next(iter(unseen))]
+        while stack:
+            current = stack.pop()
+            if current not in unseen:
+                continue
+            unseen.remove(current)
+            stack.extend(link[current] & unseen)
+        degrees = [len(neighbors) for neighbors in link.values()]
+        if unseen or any(degree not in (1, 2) for degree in degrees) or degrees.count(1) not in (0, 2):
+            non_manifold_vertices += 1
+    invalid_vertices = int(np.count_nonzero(~np.isfinite(pts).all(axis=1)))
+    manifold = (non_manifold_edges == 0 and non_manifold_vertices == 0 and invalid_faces == 0
+                and invalid_vertices == 0 and degenerate_faces == 0 and duplicate_faces == 0
+                and len(used_vertices) == vertex_count)
     watertight = manifold and boundary_edges == 0
     oriented = inconsistent_orientation_edges == 0
 
     send({"type": "progress", "jobId": job_id, "phase": "validate", "pct": 65, "msg": "sampling self-intersection broad phase"})
     options = msg.get("options", {}) if isinstance(msg.get("options", {}), dict) else {}
-    sample_limit = int(options.get("selfIntersectionSampleLimit", 1200) or 1200)
+    sample_limit = int(options.get("selfIntersectionSampleLimit", 1200))
     sample_limit = max(0, min(sample_limit, 5000))
-    valid_face_mask = np.all(faces < vertex_count, axis=1) if face_count > 0 else np.zeros((0,), dtype=bool)
-    valid_faces = faces[valid_face_mask]
+    valid_faces = np.asarray(valid_face_indices, dtype=np.uint32).reshape((-1, 3))
     sampled_faces = int(min(sample_limit, valid_faces.shape[0]))
     suspected_pairs = 0
     eps = 1e-7
@@ -607,13 +640,15 @@ def handle_validate_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes
         f"Connected components: {component_count}",
         f"Boundary edges: {boundary_edges}",
         f"Non-manifold edges: {non_manifold_edges}",
+        f"Non-manifold vertices: {non_manifold_vertices}",
+        f"Non-finite vertices: {invalid_vertices}",
         f"Invalid faces: {invalid_faces}",
         f"Degenerate faces: {degenerate_faces}",
         f"Duplicate faces: {duplicate_faces}",
         f"Orientation-consistent winding: {'yes' if oriented else 'no'}",
         f"Self-intersection broad phase: {suspected_pairs} suspected pair(s) from {sampled_faces} sampled faces",
     ]
-    warnings = []
+    warnings = ["Validation uses NumPy incidence and sampled segment-triangle tests, not an exact CGAL intersection predicate. Coplanar and boundary contacts are not certified."]
     if not watertight:
         warnings.append("Mesh is not watertight.")
     if not manifold:
@@ -649,6 +684,8 @@ def handle_validate_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes
                 "suspectedPairs": suspected_pairs,
                 "sampledFaces": sampled_faces,
                 "truncated": valid_faces.shape[0] > sampled_faces,
+                "complete": False,
+                "method": "numpy-sampled-segment-triangle",
             },
             "diagnostics": diagnostics,
             "warnings": warnings,
@@ -923,19 +960,26 @@ def handle_remesh_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes]]
 
     options = msg.get("options", {}) if isinstance(msg.get("options", {}), dict) else {}
     target_edge = float(options.get("targetEdgeLength", 0.0) or 0.0)
-    iterations = int(options.get("iterations", 1) or 1)
+    iterations = int(options.get("iterations", 1))
     iterations = max(0, min(6, iterations))
     preserve_sharp = bool(options.get("preserveSharpEdges", True))
-    smooth_iterations = int(options.get("smoothIterations", iterations) or iterations)
+    smooth_iterations = int(options.get("smoothIterations", iterations))
     smooth_iterations = max(0, min(8, smooth_iterations))
 
     send({"type": "progress", "jobId": job_id, "phase": "remesh", "pct": 5, "msg": "decoding mesh buffers"})
     positions = np.frombuffer(positions_raw, dtype=np.float32)
     indices = np.frombuffer(indices_raw, dtype=np.uint32)
+    if positions.size % 3 or indices.size % 3:
+        raise RuntimeError("Remesh requires complete positions and triangle indices")
+    if not np.isfinite(positions).all():
+        raise RuntimeError("Remesh requires finite positions")
     vertex_count = int(positions.size // 3)
     face_count = int(indices.size // 3)
     if vertex_count <= 0 or face_count <= 0:
         raise RuntimeError("Mesh remesh requires non-empty indexed triangle mesh")
+
+    if np.any(indices >= vertex_count):
+        raise RuntimeError("Remesh triangle index is out of range")
 
     pts = positions[: vertex_count * 3].reshape((-1, 3)).astype(np.float32, copy=True)
     faces = indices[: face_count * 3].reshape((-1, 3)).astype(np.uint32, copy=True)
@@ -974,49 +1018,47 @@ def handle_remesh_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes]]
     max_faces = max(int(face_count), min(1_000_000, int(face_count * 8)))
     warnings: List[str] = []
     for iteration in range(iterations):
-        points_list = pts.tolist()
-        midpoint_for_edge: Dict[Tuple[int, int], int] = {}
-        new_faces: List[List[int]] = []
-        changed = False
+        # Mark edges globally, then split every incident face. Per-face longest-edge
+        # choices leave T-junctions when neighboring faces choose different edges.
         threshold = target_edge * 1.35
-
+        marked = {}
+        extra_faces = 0
         for tri in faces:
-            a, b, c = int(tri[0]), int(tri[1]), int(tri[2])
-            if a >= len(points_list) or b >= len(points_list) or c >= len(points_list):
-                continue
-            pa = np.asarray(points_list[a], dtype=np.float32)
-            pb = np.asarray(points_list[b], dtype=np.float32)
-            pc = np.asarray(points_list[c], dtype=np.float32)
-            candidates = [
-                (float(np.linalg.norm(pa - pb)), a, b, c, 0),
-                (float(np.linalg.norm(pb - pc)), b, c, a, 1),
-                (float(np.linalg.norm(pc - pa)), c, a, b, 2),
-            ]
-            length, u, v, other, edge_index = max(candidates, key=lambda item: item[0])
-            if length <= threshold or len(new_faces) + 2 > max_faces:
-                new_faces.append([a, b, c])
-                continue
-
-            key = (u, v) if u < v else (v, u)
-            midpoint_index = midpoint_for_edge.get(key)
-            if midpoint_index is None:
-                midpoint = ((np.asarray(points_list[u], dtype=np.float32) + np.asarray(points_list[v], dtype=np.float32)) * 0.5).tolist()
-                midpoint_index = len(points_list)
-                points_list.append(midpoint)
-                midpoint_for_edge[key] = midpoint_index
-                split_edges += 1
-            changed = True
-            m = midpoint_index
-            if edge_index == 0:
-                new_faces.append([a, m, c])
-                new_faces.append([m, b, c])
-            elif edge_index == 1:
-                new_faces.append([a, b, m])
-                new_faces.append([a, m, c])
-            else:
-                new_faces.append([a, b, m])
-                new_faces.append([m, b, c])
-
+            a, b, c = map(int, tri)
+            for u, v in ((a, b), (b, c), (c, a)):
+                key = (min(u, v), max(u, v))
+                if float(np.linalg.norm(pts[u].astype(np.float64) - pts[v])) > threshold:
+                    marked[key] = None
+                    extra_faces += 1
+        changed = bool(marked)
+        if not changed:
+            break
+        if int(faces.shape[0]) + extra_faces > max_faces:
+            warnings.append("Remesh stopped before a conforming split would exceed the face-growth limit.")
+            break
+        points_list = pts.tolist()
+        for u, v in marked:
+            marked[(u, v)] = len(points_list)
+            points_list.append(((pts[u].astype(np.float64) + pts[v]) * 0.5).tolist())
+        split_edges += len(marked)
+        new_faces = []
+        for tri in faces:
+            a, b, c = map(int, tri)
+            children = [[a, b, c]]
+            for u, v in ((a, b), (b, c), (c, a)):
+                midpoint = marked.get((min(u, v), max(u, v)))
+                if midpoint is None:
+                    continue
+                for index, child in enumerate(children):
+                    for edge in range(3):
+                        x, y, z = child[edge], child[(edge + 1) % 3], child[(edge + 2) % 3]
+                        if (x == u and y == v) or (x == v and y == u):
+                            children[index:index + 1] = [[x, midpoint, z], [midpoint, y, z]]
+                            break
+                    else:
+                        continue
+                    break
+            new_faces.extend(children)
         pts = np.asarray(points_list, dtype=np.float32)
         faces = np.asarray(new_faces, dtype=np.uint32)
         pct = 20 + int(((iteration + 1) / max(1, iterations)) * 35)
@@ -1031,10 +1073,18 @@ def handle_remesh_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes]]
     edge_counts = edge_counts_for(faces)
     preserved = set()
     if preserve_sharp:
+        edge_normals = {}
+        for tri in faces:
+            a, b, c = map(int, tri)
+            normal = np.cross(pts[b].astype(np.float64) - pts[a], pts[c].astype(np.float64) - pts[a])
+            length = float(np.linalg.norm(normal))
+            normal = normal / length if length > 0 else normal
+            for u, v in ((a, b), (b, c), (c, a)):
+                edge_normals.setdefault((min(u, v), max(u, v)), []).append(normal)
         for key, count in edge_counts.items():
-            if count == 1 or count > 2:
-                preserved.add(int(key[0]))
-                preserved.add(int(key[1]))
+            normals = edge_normals[key]
+            if count != 2 or float(np.dot(normals[0], normals[1])) < math.cos(math.radians(30)):
+                preserved.update(key)
 
     smoothed_vertices = 0
     if smooth_iterations > 0:
@@ -1073,7 +1123,7 @@ def handle_remesh_mesh(msg: Dict[str, Any], payloads: Optional[Dict[str, bytes]]
         f"Target edge length: {target_edge:.6g}",
         f"Split edges: {split_edges}",
         f"Smoothed vertices per pass: {smoothed_vertices}",
-        f"Preserved boundary/non-manifold vertices: {len(preserved)}",
+        f"Preserved boundary/non-manifold/sharp vertices: {len(preserved)}",
         f"Remaining boundary edges: {boundary_edges}",
         f"Remaining non-manifold edges: {non_manifold_edges}",
     ]

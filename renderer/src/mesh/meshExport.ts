@@ -4,6 +4,16 @@ import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import { surfaceMeshToGeometry } from "./surfaceMesh";
 
+/** A display proxy must never silently become the exported source geometry. */
+export function selectMeshExportSource(
+  active: SurfaceMeshData | null,
+  retained: { fullMesh: SurfaceMeshData; previewMesh: SurfaceMeshData } | null,
+  resolution: "full" | "preview" = "full"
+): SurfaceMeshData | null {
+  if (!active || !retained || (active.positions !== retained.previewMesh.positions && active.positions !== retained.fullMesh.positions)) return active;
+  return resolution === "preview" ? retained.previewMesh : retained.fullMesh;
+}
+
 const downloadBlob = (blob: Blob, filename: string) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

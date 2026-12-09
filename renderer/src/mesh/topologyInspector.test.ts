@@ -73,6 +73,14 @@ const makeTouchingTriangleBoundaryChain = (): SurfaceMeshData => ({
 });
 
 describe("computeMeshTopologyInspector", () => {
+  it("rejects closed sheets joined only at a pinched vertex", () => {
+    const details = computeMeshTopologyInspector({ label: "Pinched tetrahedra", source: { kind: "proceduralObjects" },
+      positions: Float32Array.from([0,0,0,1,0,0,0,1,0,0,0,1,-1,0,0,0,-1,0,0,0,-1]),
+      indices: Uint32Array.from([0,2,1,0,1,3,0,3,2,1,2,3,0,4,5,0,6,4,0,5,6,4,6,5]) });
+    expect(details).toMatchObject({ nonManifoldEdgeCount: 0, nonManifoldVertexCount: 1,
+      manifold: false, watertight: false, closed: false });
+    expect(details?.vertexAdjacencyRows[0].flags).toContain("non-manifold");
+  });
   it("reports adjacency rows and boundary flags for an open quad mesh", () => {
     const details = computeMeshTopologyInspector(makeQuadMesh(), { rowLimit: 8, itemLimit: 8 });
 

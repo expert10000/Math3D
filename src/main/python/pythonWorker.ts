@@ -608,6 +608,8 @@ class PythonWorker {
         suspectedPairs: Number(res.selfIntersection?.suspectedPairs) || 0,
         sampledFaces: Number(res.selfIntersection?.sampledFaces) || 0,
         truncated: res.selfIntersection?.truncated === true,
+        complete: res.selfIntersection?.complete === true,
+        method: typeof res.selfIntersection?.method === "string" ? res.selfIntersection.method : "legacy-sampled-validation",
       },
       diagnostics: Array.isArray(res.diagnostics) ? res.diagnostics.map(String) : [],
       warnings: Array.isArray(res.warnings) ? res.warnings.map(String) : [],

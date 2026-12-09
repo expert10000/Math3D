@@ -1,4 +1,5 @@
 import type { SurfaceMeshData } from "./surfaceMesh";
+import { isManifoldVertexLink } from "./vertexLink";
 
 export type MeshTopologyListRow = {
   readonly label: string;
@@ -26,6 +27,7 @@ export type MeshTopologyInspectorDetails = {
   readonly edgeCount: number;
   readonly boundaryEdgeCount: number;
   readonly nonManifoldEdgeCount: number;
+  readonly nonManifoldVertexCount: number;
   readonly connectedComponentCount: number;
   readonly eulerCharacteristic: number;
   readonly hasBoundary: boolean;
@@ -304,6 +306,7 @@ export const computeMeshTopologyInspector = (
 
   for (const edge of edgeMap.values()) {
     for (const faceA of edge.faces) {
+      if (faceA >= rowLimit) continue;
       for (const faceB of edge.faces) {
         if (faceA !== faceB) faceNeighbors[faceA]?.add(faceB);
       }
@@ -316,9 +319,18 @@ export const computeMeshTopologyInspector = (
   const boundaryEdgeSet = new Set(boundaryKeys);
   const boundaryLoops = computeBoundaryLoops(boundaryKeys, edgeMap, vertexEdges, itemLimit);
   const isolatedVertexCount = vertexNeighbors.filter((neighbors) => neighbors.size === 0).length;
+  // Each surface vertex must have a single link (a cycle or a boundary path).
+  // Edge incidence alone misses closed sheets touching at a single vertex.
+  const nonManifoldVertices = new Set<number>();
+  vertexFaces.forEach((incident, center) => {
+    if (!incident.size) return;
+    const link = [...incident].map(face => triangles[face].filter(vertex => vertex !== center) as [number, number]);
+    if (!isManifoldVertexLink(link)) nonManifoldVertices.add(center);
+  });
+  const nonManifoldVertexCount = nonManifoldVertices.size;
   const orientable = computeOrientable(faceCount, edgeMap, faceEdges);
   const hasBoundary = boundaryKeys.length > 0;
-  const manifold = nonManifoldEdgeCount === 0;
+  const manifold = nonManifoldEdgeCount === 0 && nonManifoldVertexCount === 0 && isolatedVertexCount === 0 && faceCount > 0;
   const orientationConsistent =
     !manifold || faceCount <= 0
       ? null
@@ -336,6 +348,7 @@ export const computeMeshTopologyInspector = (
     const flags: string[] = [];
     const incidentBoundary = [...(vertexEdges[vertexIndex] ?? [])].some((key) => boundaryEdgeSet.has(key));
     if (incidentBoundary) flags.push("boundary");
+    if (nonManifoldVertices.has(vertexIndex)) flags.push("non-manifold");
     if (!neighbors.size) flags.push("isolated");
     return {
       label: `v${vertexIndex}`,
@@ -380,6 +393,11 @@ export const computeMeshTopologyInspector = (
       tone: nonManifoldEdgeCount === 0 ? "good" : "warn",
     },
     {
+      label: "Non-manifold vertices",
+      value: String(nonManifoldVertexCount),
+      tone: nonManifoldVertexCount === 0 ? "good" : "warn",
+    },
+    {
       label: "Orientable",
       value: orientabilityLabel,
       tone: orientable === false ? "warn" : orientable === true ? "good" : "neutral",
@@ -402,6 +420,7 @@ export const computeMeshTopologyInspector = (
     edgeCount: edgeRows.length,
     boundaryEdgeCount: boundaryKeys.length,
     nonManifoldEdgeCount,
+    nonManifoldVertexCount,
     connectedComponentCount: computeConnectedComponents(vertexNeighbors),
     eulerCharacteristic,
     hasBoundary,

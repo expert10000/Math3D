@@ -48,6 +48,7 @@ export const savedMeshSummaryNumbers = (value: unknown, prefix = ""): Array<{ pa
   return Object.entries(value).flatMap(([key, child]) => savedMeshSummaryNumbers(child, prefix ? `${prefix}.${key}` : key));
 };
 export const savedMeshMetricUnit = (operation: string, path: string, length: string | null): string | null => {
+  if (operation === "mesh.saved.edge-path" && path === "length") return length;
   if (operation === "mesh.saved.quality") {
     if (path.startsWith("metrics.edgeLength.")) return length;
     if (path.startsWith("metrics.triangleArea.")) return length ? `${length}²` : null;
