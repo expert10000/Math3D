@@ -18,6 +18,7 @@ import {
   type TopologyReplayBundle,
   type TopologyReplayTransaction,
   type TopologyDocumentSource,
+  type ScientificSourceGeneration,
 } from "@math3d/core";
 import { createInMemoryDocumentKernel, type InMemoryDocumentKernel } from "@math3d/kernel";
 import { cloneFundamentalDiagram } from "./quotientBuilder";
@@ -98,6 +99,19 @@ export class TopologyDiagramCommandAdapter {
 
   document(): TopologyDocument {
     return this.#kernel.query((state) => state.document) as TopologyDocument;
+  }
+
+  /** Read the small kernel identity only; job freshness checks must not rerun analysis. */
+  sourceGeneration(generation = 1): ScientificSourceGeneration {
+    if (!Number.isSafeInteger(generation) || generation < 1) {
+      throw new TypeError("Topology source generation must be a positive safe integer.");
+    }
+    return this.#kernel.query(({ document }) => ({
+      documentId: document.identity.id,
+      revision: document.identity.revision,
+      structuralHash: document.identity.structuralHash,
+      generation,
+    }));
   }
 
   exportReplay(): TopologyReplayBundle {
