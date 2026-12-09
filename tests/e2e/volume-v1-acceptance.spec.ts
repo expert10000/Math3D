@@ -119,7 +119,14 @@ test.describe("Volume v1 acceptance", () => {
       await inspector.getByTestId("volume-save-workspace").click();
       const saved = await ctx.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.volume.workspace.v1") ?? "{}"));
       expect(saved.extractions).toHaveLength(2);
-      expect(saved.extractions[0].relations).toHaveLength(3);
+      const relations = saved.extractions[0].relations;
+      expect(relations).toEqual(expect.arrayContaining([
+        expect.objectContaining({kind:"analysis-of",target:expect.objectContaining({type:"result"})}),
+        expect.objectContaining({kind:"generated-by",target:expect.objectContaining({type:"artifact"})}),
+        expect.objectContaining({kind:"derived-from",target:expect.objectContaining({type:"document"})}),
+      ]));
+      expect(new Set(relations.map((relation: {relationId:string}) => relation.relationId)).size).toBe(relations.length);
+      for (const relation of relations) expect(relation.sources).toContainEqual(saved.extractions[0].source);
       expect(JSON.stringify(saved)).not.toContain('"scalars"');
     } finally {
       if (ctx) await closeSurfaceApp(ctx);
