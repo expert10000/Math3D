@@ -26,5 +26,8 @@
   "categorizeByGroup": false,
   "gitRevision": "HEAD",
   "tsconfig": "tsconfig.typedoc.json",
+  "navigationLinks": {
+    "Surface Atlas": "https://expert10000.github.io/math3d-surface-atlas/"
+  },
   "out": "docs/api"
 }
