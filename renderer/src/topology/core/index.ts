@@ -10,3 +10,4 @@ export * from "./surfaceClassification";
 export * from "./fundamentalGroup";
 export * from "./analysisPipeline";
 export * from "./snapshotCanonicalizer";
+export * from "./exactAnalysisBudget";

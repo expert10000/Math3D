@@ -5,6 +5,7 @@ import type {
   TopologyResult,
 } from "./contracts";
 import { createTopologyResult } from "./provenance";
+import { synchronousExactBudgetDiagnostic } from "./exactAnalysisBudget";
 import type { TopologyStructuralValidationReport } from "./structuralValidation";
 
 export const TOPOLOGY_CELLULAR_BOUNDARY_VERSION = "cellular-boundary-operators@1" as const;
@@ -149,6 +150,16 @@ export const buildExactCellularBoundaryOperators = (
     });
   }
 
+  const budgetDiagnostic = synchronousExactBudgetDiagnostic(object);
+  if (budgetDiagnostic) {
+    return createTopologyResult({
+      status: "unsupported",
+      method: "exact cellular boundary operators over Z",
+      sourceRevision: object.provenance.source.revision,
+      algorithmVersion: TOPOLOGY_CELLULAR_BOUNDARY_VERSION,
+      diagnostics: [budgetDiagnostic],
+    });
+  }
   const value = buildMatrices(object.canonical);
   const diagnostics: TopologyDiagnostic[] = value.chainCondition.nonzeroEntries.map((entry) => ({
     code: "cellular-boundary/nonzero-composition",
