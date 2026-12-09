@@ -82,7 +82,8 @@ export async function runSurfacePipelineProfile(args: { workerUrl: string; sampl
     const retained = scheduler.getCacheStats(); scheduler.clearCache();
     return { version: 1, scope: "Controlled unit-cylinder fixture: numerical derivatives → production worker transfer/field → Three.js point-field GPU draw; repeated worker/cache retention",
       userAgent: navigator.userAgent, renderer: renderer.getContext().getParameter(renderer.getContext().RENDERER), scenarios,
-      retention: { iterations, createdWorkers, activeWorkers: activeWorkers.size, peakCacheBufferBytes, retained, afterClear: scheduler.getCacheStats() },
+      retention: { sampleCount: retainedSource!.sampleCount, iterations, createdWorkers, activeWorkers: activeWorkers.size,
+        peakCacheBufferBytes, retained, afterClear: scheduler.getCacheStats() },
       limitations: ["Point-field rendering fixture, not a complete App UI journey.", "Buffer counts exclude JavaScript object/heap, driver and GPU allocation overhead.",
         "Latency is hardware dependent; worker round trip includes startup, compute, and transport.",
         "Publication includes attributes, a completed WebGL draw and event-loop yields, not monitor presentation."] };
