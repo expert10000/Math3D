@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyGraph2DViewportCommand, classifyGraph2DViewportCommand, fitGraph2DViewport,
+  applyGraph2DViewportCommand, classifyGraph2DViewportCommand, createGraph2DProjection, fitGraph2DViewport,
   graph2DScreenToWorld, graph2DWorldToScreen, panGraph2DViewport,
   resolveGraph2DViewport, zoomGraph2DViewport, GRAPH2D_DEFAULT_VIEWPORT, GRAPH2D_MIN_SPAN,
 } from "@math3d/core";
@@ -12,14 +12,26 @@ describe("Graph2D viewport transforms", () => {
     for (const aspect of ["equal", "free"] as const) {
       const viewport = { xMin: -7, xMax: 3, yMin: -2, yMax: 11, aspect };
       for (const dimensions of [size, { width: 450, height: 900 }]) {
+        const { worldToScreen } = createGraph2DProjection(viewport, dimensions);
         for (const point of [{ x: -7, y: -2 }, { x: 0, y: 0 }, { x: 3, y: 11 }]) {
           const screen = graph2DWorldToScreen(viewport, dimensions, point);
+          expect(worldToScreen(point)).toEqual(screen);
           const restored = graph2DScreenToWorld(viewport, dimensions, screen);
           expect(restored.x).toBeCloseTo(point.x, 10);
           expect(restored.y).toBeCloseTo(point.y, 10);
         }
       }
     }
+  });
+
+  it("reuses log axis coordinates and preserves invalid-point handling", () => {
+    const projection = createGraph2DProjection({
+      xMin: 1, xMax: 100, yMin: .01, yMax: 100, aspect: "free", xScale: "log10", yScale: "log10",
+    }, size);
+    expect(projection.worldToScreen({ x: 10, y: 1 })).toEqual({ x: 400, y: 300 });
+    expect(projection.worldToScreen({ x: 1, y: .01 })).toEqual({ x: 0, y: 600 });
+    expect(projection.worldToScreen({ x: 0, y: 1 }).x).toBeNaN();
+    expect(() => projection.worldToScreen({ x: Infinity, y: 1 })).toThrow(TypeError);
   });
 
   it("preserves zoom anchors, pans in screen direction, and clamps extreme zoom", () => {

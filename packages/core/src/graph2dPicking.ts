@@ -4,7 +4,7 @@ import { evaluateGraph2DPolar } from "./graph2dPolar";
 import { evaluateGraph2DPiecewise } from "./graph2dPiecewise";
 import type { Graph2DDocument, Graph2DSelection } from "./graph2dDocument";
 import type { Graph2DSamplePoint, Graph2DSamplingArtifact } from "./graph2dSampling";
-import { graph2DScreenToWorld, graph2DWorldToScreen, type Graph2DScreenPoint, type Graph2DScreenSize, type Graph2DViewport } from "./graph2dViewport";
+import { createGraph2DProjection, graph2DScreenToWorld, type Graph2DScreenPoint, type Graph2DScreenSize, type Graph2DViewport } from "./graph2dViewport";
 
 export type Graph2DPickSeries = Readonly<{ objectId: string; artifact: Graph2DSamplingArtifact }>;
 export type Graph2DPick = Readonly<{ selection: Graph2DSelection; distancePx: number }>;
@@ -25,6 +25,7 @@ export const pickGraph2DProbe = (input: Readonly<{
     throw new TypeError("Invalid Graph2D picking request.");
   const left = graph2DScreenToWorld(input.viewport, input.size, { x: input.screen.x - radius, y: input.screen.y }).x;
   const right = graph2DScreenToWorld(input.viewport, input.size, { x: input.screen.x + radius, y: input.screen.y }).x;
+  const { worldToScreen } = createGraph2DProjection(input.viewport, input.size);
   const variables = Object.fromEntries(input.document.source.variables.map((entry) => [entry.name, entry.value]));
   const artifacts = new Map(input.series.map((entry) => [entry.objectId, entry.artifact]));
   const candidates: { objectId: string; x: number; y: number; parameter?: number; rowId?: string;
@@ -37,7 +38,7 @@ export const pickGraph2DProbe = (input: Readonly<{
     if (object.kind === "derivative-curve") {
       for (const segment of artifact.segments) for (const point of segment.points) {
         if (point.x < left || point.x > right) continue;
-        const screen = graph2DWorldToScreen(input.viewport, input.size, point);
+        const screen = worldToScreen(point);
         const distancePx = Math.hypot(screen.x - input.screen.x, screen.y - input.screen.y);
         if (distancePx <= radius) candidates.push({ objectId: object.id,
           x: point.x, y: point.y, distancePx, order });
@@ -47,7 +48,7 @@ export const pickGraph2DProbe = (input: Readonly<{
     if (object.kind === "point-series") {
       for (const segment of artifact.segments) for (const point of segment.points) {
         if (!point.rowId) continue;
-        const screen = graph2DWorldToScreen(input.viewport, input.size, point);
+        const screen = worldToScreen(point);
         const distancePx = Math.hypot(screen.x - input.screen.x, screen.y - input.screen.y);
         if (distancePx <= radius) candidates.push({ objectId: object.id, x: point.x, y: point.y,
           rowId: point.rowId, distancePx, order });
@@ -57,8 +58,8 @@ export const pickGraph2DProbe = (input: Readonly<{
     if (object.kind === "implicit" || object.kind === "inequality") {
       for (const segment of artifact.segments) for (let index = 0; index < segment.points.length - 1; index += 1) {
         const a = segment.points[index]!, b = segment.points[index + 1]!;
-        const sa = graph2DWorldToScreen(input.viewport, input.size, a);
-        const sb = graph2DWorldToScreen(input.viewport, input.size, b);
+        const sa = worldToScreen(a);
+        const sb = worldToScreen(b);
         const dx = sb.x - sa.x, dy = sb.y - sa.y;
         const fraction = dx * dx + dy * dy > 0 ? Math.max(0, Math.min(1,
           ((input.screen.x - sa.x) * dx + (input.screen.y - sa.y) * dy) / (dx * dx + dy * dy))) : 0;
@@ -73,15 +74,15 @@ export const pickGraph2DProbe = (input: Readonly<{
         const point = object.kind === "parametric" ? evaluateGraph2DParametric(object, variables, parameter) :
           evaluateGraph2DPolar(object, variables, parameter);
         if (!point) return null;
-        const screen = graph2DWorldToScreen(input.viewport, input.size, point);
+        const screen = worldToScreen(point);
         return { ...point, distancePx: Math.hypot(screen.x - input.screen.x, screen.y - input.screen.y) };
       };
       const branchCandidates: typeof candidates = [];
       for (const segment of artifact.segments) for (let index = 0; index < segment.points.length - 1; index += 1) {
         const a = segment.points[index]!, b = segment.points[index + 1]!;
         if (a.parameter === undefined || b.parameter === undefined) continue;
-        const sa = graph2DWorldToScreen(input.viewport, input.size, a);
-        const sb = graph2DWorldToScreen(input.viewport, input.size, b);
+        const sa = worldToScreen(a);
+        const sb = worldToScreen(b);
         const dx = sb.x - sa.x, dy = sb.y - sa.y;
         const projection = dx * dx + dy * dy > 0 ? Math.max(0, Math.min(1,
           ((input.screen.x - sa.x) * dx + (input.screen.y - sa.y) * dy) / (dx * dx + dy * dy))) : 0;
@@ -112,7 +113,7 @@ export const pickGraph2DProbe = (input: Readonly<{
         return result.ok ? { x, y: result.value } : null;
       })();
       if (!point) return null;
-      const screen = graph2DWorldToScreen(input.viewport, input.size, point);
+      const screen = worldToScreen(point);
       const distancePx = Math.hypot(screen.x - input.screen.x, screen.y - input.screen.y);
       return Number.isFinite(distancePx) ? { ...point, distancePx } : null;
     };
@@ -129,8 +130,8 @@ export const pickGraph2DProbe = (input: Readonly<{
       for (let i = start; i < points.length - 1 && points[i]!.x <= right; i += 1) {
         const a = points[i]!, b = points[i + 1]!;
         if (b.x < left) continue;
-        const sa = graph2DWorldToScreen(input.viewport, input.size, a);
-        const sb = graph2DWorldToScreen(input.viewport, input.size, b);
+        const sa = worldToScreen(a);
+        const sb = worldToScreen(b);
         const dx = sb.x - sa.x, dy = sb.y - sa.y;
         const projection = dx * dx + dy * dy > 0 ? Math.max(0, Math.min(1,
           ((input.screen.x - sa.x) * dx + (input.screen.y - sa.y) * dy) / (dx * dx + dy * dy))) : 0;
@@ -156,7 +157,7 @@ export const pickGraph2DProbe = (input: Readonly<{
   const overlapping = candidates.filter((entry) => entry.distancePx <= candidates[0]!.distancePx + 3);
   let winner = overlapping[0]!;
   if (input.previous?.objectId && input.previous.probe && overlapping.length > 1) {
-    const previousScreen = graph2DWorldToScreen(input.viewport, input.size, input.previous.probe);
+    const previousScreen = worldToScreen(input.previous.probe);
     if (Math.hypot(previousScreen.x - input.screen.x, previousScreen.y - input.screen.y) <= radius) {
       const previousIndex = overlapping.findIndex((entry) => entry.objectId === input.previous!.objectId &&
         (entry.rowId !== undefined ? entry.rowId === input.previous!.probe?.rowId :

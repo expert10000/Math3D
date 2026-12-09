@@ -61,11 +61,20 @@ export const resolveGraph2DViewport = (viewport: Graph2DViewport, size: Graph2DS
   return { ...viewport, xMin, xMax, yMin, yMax };
 };
 
-export const graph2DWorldToScreen = (viewport: Graph2DViewport, size: Graph2DScreenSize, point: Graph2DScreenPoint): Graph2DScreenPoint => {
+const projectPoint = (effective: Graph2DViewport, size: Graph2DScreenSize, point: Graph2DScreenPoint): Graph2DScreenPoint => {
   if (!finite(point.x) || !finite(point.y)) throw new TypeError("Graph2D world point must be finite.");
-  const effective = coordinates(resolveGraph2DViewport(viewport, size));
-  return { x: (graph2DAxisCoordinate(point.x, viewport.xScale) - effective.xMin) / (effective.xMax - effective.xMin) * size.width,
-    y: (effective.yMax - graph2DAxisCoordinate(point.y, viewport.yScale)) / (effective.yMax - effective.yMin) * size.height };
+  return { x: (graph2DAxisCoordinate(point.x, effective.xScale) - effective.xMin) / (effective.xMax - effective.xMin) * size.width,
+    y: (effective.yMax - graph2DAxisCoordinate(point.y, effective.yScale)) / (effective.yMax - effective.yMin) * size.height };
+};
+
+export const graph2DWorldToScreen = (viewport: Graph2DViewport, size: Graph2DScreenSize, point: Graph2DScreenPoint): Graph2DScreenPoint =>
+  projectPoint(coordinates(resolveGraph2DViewport(viewport, size)), size, point);
+
+/** Reuse the resolved bounds and axis coordinates when projecting multiple points. */
+export const createGraph2DProjection = (viewport: Graph2DViewport, size: Graph2DScreenSize) => {
+  const bounds = resolveGraph2DViewport(viewport, size);
+  const effective = coordinates(bounds);
+  return { bounds, worldToScreen: (point: Graph2DScreenPoint) => projectPoint(effective, size, point) };
 };
 
 export const graph2DScreenToWorld = (viewport: Graph2DViewport, size: Graph2DScreenSize, point: Graph2DScreenPoint): Graph2DScreenPoint => {

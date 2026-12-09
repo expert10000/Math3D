@@ -1,7 +1,7 @@
 import { memo, useId } from "react";
 import {
-  resolveGraph2DViewport, graph2DHasLogScale, type Graph2DDisplay, type Graph2DSamplingArtifact,
-  graph2DWorldToScreen, clipGraph2DLineOverlay, projectGraph2DConstructionVector, type Graph2DLineOverlay,
+  createGraph2DProjection, graph2DHasLogScale, type Graph2DDisplay, type Graph2DSamplingArtifact,
+  clipGraph2DLineOverlay, projectGraph2DConstructionVector, type Graph2DLineOverlay,
   type Graph2DProbe, type Graph2DScreenSize,
   type Graph2DIntervalAnalysis,
   type Graph2DIntegralAnalysis,
@@ -57,10 +57,10 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
   const grid = projectGraph2DGrid(display.viewport, size, display.axes.gridOptions);
   const appearance = graph2DGridAppearance(display.axes.gridOptions);
   const polar = display.axes.gridOptions && display.axes.gridMode === "polar" ? projectGraph2DPolarGrid(display.viewport, size, display.axes.gridOptions) : null;
-  const bounds = resolveGraph2DViewport(display.viewport, size);
+  const { bounds, worldToScreen } = createGraph2DProjection(display.viewport, size);
   const xSpan = bounds.xMax - bounds.xMin;
   const ySpan = bounds.yMax - bounds.yMin;
-  const origin = graph2DWorldToScreen(display.viewport, size, { x: 0, y: 0 });
+  const origin = worldToScreen({ x: 0, y: 0 });
   const polarMaxRadius = Math.max(...[bounds.xMin, bounds.xMax].flatMap((x) =>
     [bounds.yMin, bounds.yMax].map((y) => Math.hypot(x, y))));
   const radialStep = grid.verticalMajor.length >= 2 ?
@@ -68,7 +68,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
   const radialCount = Math.min(24, Math.ceil(polarMaxRadius / radialStep));
   const marker = (probe: Graph2DProbe | null | undefined, kind: "selected" | "hover" | "linked") => {
     if (!probe) return null;
-    const screen = graph2DWorldToScreen(display.viewport, size, probe);
+    const screen = worldToScreen(probe);
     if (!Number.isFinite(screen.x) || !Number.isFinite(screen.y) || screen.x < 0 || screen.x > size.width || screen.y < 0 || screen.y > size.height) return null;
     return <g className={"graph2d-probe-marker graph2d-probe-" + kind} aria-hidden="true" key={kind}>
       <circle cx={screen.x} cy={screen.y} r={kind === "selected" ? 7 : 5} />
@@ -79,7 +79,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
     let path = "";
     let drawing = false;
     for (const point of segment.points) {
-      const { x, y } = graph2DWorldToScreen(display.viewport, size, point);
+      const { x, y } = worldToScreen(point);
       if (!Number.isFinite(x) || !Number.isFinite(y)) { drawing = false; continue; }
       path += `${drawing ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`;
       drawing = true;
@@ -122,10 +122,10 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
               <text x={origin.x + radius / xSpan * size.width + 3} y={origin.y - 3}>{radius.toPrecision(3)}</text>}
           </g>)}
         {Array.from({ length: 12 }, (_, index) => index * Math.PI / 6).map((theta, index) => {
-          const end = graph2DWorldToScreen(display.viewport, size,
+          const end = worldToScreen(
             { x: polarMaxRadius * Math.cos(theta), y: polarMaxRadius * Math.sin(theta) });
           const labelRadius = Math.min(polarMaxRadius, Math.min(xSpan, ySpan) * 0.42);
-          const label = graph2DWorldToScreen(display.viewport, size,
+          const label = worldToScreen(
             { x: labelRadius * Math.cos(theta), y: labelRadius * Math.sin(theta) });
           return <g key={`theta-${index}`}>
             <line x1={origin.x} y1={origin.y} x2={end.x} y2={end.y} />
@@ -157,7 +157,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
       <g clipPath={`url(#${clipId})`}>
         {series.filter(item => item.style.visible && "kind" in item.artifact && item.artifact.kind === "implicit-contour")
           .flatMap(item => (item.artifact as Graph2DContourArtifact).zeroCandidates.map((point, index) => {
-            const screen = graph2DWorldToScreen(display.viewport, size, point);
+            const screen = worldToScreen(point);
             return <circle key={`zero-${item.objectId}-${index}`} data-graph2d-zero-candidate={item.objectId}
               cx={screen.x} cy={screen.y} r={3.5} fill={item.style.color} stroke="white" strokeWidth={1.5}
               pointerEvents="none"><title>Possible isolated zero or tangency; refine the domain to inspect.</title></circle>;
@@ -166,7 +166,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
           {regression.curve.slice(1).map((p, i) => {
             const a = regression.curve[i];
             if (!a || !("meanLow" in a) || !("meanHigh" in a) || !("meanLow" in p) || !("meanHigh" in p)) return null;
-            const corners = [{ x: a.x, y: a.meanLow }, { x: p.x, y: p.meanLow }, { x: p.x, y: p.meanHigh }, { x: a.x, y: a.meanHigh }].map(point => graph2DWorldToScreen(display.viewport, size, point));
+            const corners = [{ x: a.x, y: a.meanLow }, { x: p.x, y: p.meanLow }, { x: p.x, y: p.meanHigh }, { x: a.x, y: a.meanHigh }].map(worldToScreen);
             return corners.every(point => Number.isFinite(point.x) && Number.isFinite(point.y)) ? <polygon key={i} points={corners.map(point => `${point.x},${point.y}`).join(" ")} fill="#7c3aed" fillOpacity={.12} /> : null;
           })}
         </g>}
@@ -176,8 +176,8 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
         {series.filter((item) => item.style.visible && isRegion(item.artifact)).map((item) => {
           const region = item.artifact as Graph2DRegionArtifact;
           const d = region.fills.map((fill) => {
-            const { x, y } = graph2DWorldToScreen(display.viewport, size, { x: fill.xMin, y: fill.yMax });
-            const b = graph2DWorldToScreen(display.viewport, size, { x: fill.xMax, y: fill.yMin });
+            const { x, y } = worldToScreen({ x: fill.xMin, y: fill.yMax });
+            const b = worldToScreen({ x: fill.xMax, y: fill.yMin });
             const width = b.x - x, height = b.y - y;
             return `M${x.toFixed(2)},${y.toFixed(2)}h${width.toFixed(2)}v${height.toFixed(2)}h${(-width).toFixed(2)}Z`;
           }).join("");
@@ -193,8 +193,8 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
           .map(item => <g key={`field-${item.objectId}`} data-graph2d-phase-field={item.objectId}
             stroke={item.style.color} strokeOpacity={0.6} strokeWidth={1.2} fill="none" pointerEvents="none">
             {(item.artifact as Graph2DPhasePortraitArtifact).fieldSegments.map((segment, index) => {
-              const a = graph2DWorldToScreen(display.viewport, size, segment.points[0]!);
-              const b = graph2DWorldToScreen(display.viewport, size, segment.points[1]!);
+              const a = worldToScreen(segment.points[0]!);
+              const b = worldToScreen(segment.points[1]!);
               return <line key={index} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
                 markerEnd={`url(#${clipId}-phase-arrow)`} />;
             })}
@@ -231,7 +231,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
             strokeLinejoin="round" strokeLinecap="round" />])}
         {series.filter((item) => item.style.visible && isPiecewise(item.artifact))
           .flatMap((item) => (item.artifact as Graph2DPiecewiseArtifact).endpoints.map((endpoint, index) => {
-            const screen = graph2DWorldToScreen(display.viewport, size, endpoint);
+            const screen = worldToScreen(endpoint);
             if (!Number.isFinite(screen.x) || !Number.isFinite(screen.y)) return null;
             return <circle key={`${item.objectId}-endpoint-${index}`} className="graph2d-domain-endpoint"
               data-graph2d-endpoint={item.objectId} data-endpoint-open={endpoint.open}
@@ -242,7 +242,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
         {series.filter(item => item.style.visible && "kind" in item.artifact && item.artifact.kind === "phase-portrait")
           .flatMap(item => (item.artifact as Graph2DPhasePortraitArtifact).orbits.map(orbit => {
             if (orbit.seed.x < bounds.xMin || orbit.seed.x > bounds.xMax || orbit.seed.y < bounds.yMin || orbit.seed.y > bounds.yMax) return null;
-            const screen = graph2DWorldToScreen(display.viewport, size, orbit.seed);
+            const screen = worldToScreen(orbit.seed);
             return <g key={`phase-seed-${item.objectId}-${orbit.seedIndex}`}>
               {selectedPhaseSeed?.objectId === item.objectId && selectedPhaseSeed.index === orbit.seedIndex &&
                 <circle cx={screen.x} cy={screen.y} r={10} fill="none" stroke="#f97316" strokeWidth={2} pointerEvents="none" />}
@@ -254,7 +254,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
           }))}
         {series.filter(item => item.style.visible && "kind" in item.artifact && item.artifact.kind === "phase-portrait")
           .flatMap(item => (item.artifact as Graph2DPhasePortraitArtifact).equilibria.map((point, index) => {
-            const screen = graph2DWorldToScreen(display.viewport, size, point);
+            const screen = worldToScreen(point);
             return <g key={`equilibrium-${item.objectId}-${index}`} data-graph2d-equilibrium={item.objectId}
               transform={`translate(${screen.x} ${screen.y})`} pointerEvents="none">
               <title>{`Approximate equilibrium (${point.x.toPrecision(6)}, ${point.y.toPrecision(6)}); residual ${point.residual.toExponential(2)}; linearization ${point.linearization.kind.replace(/-/g, " ")} (${point.linearization.stability})`}</title>
@@ -266,7 +266,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
           .map(item => {
             const seed = (item.artifact as Graph2DTrajectoryArtifact).seed;
             if (seed.x < bounds.xMin || seed.x > bounds.xMax || seed.y < bounds.yMin || seed.y > bounds.yMax) return null;
-            const screen = graph2DWorldToScreen(display.viewport, size, seed);
+            const screen = worldToScreen(seed);
             if (!Number.isFinite(screen.x) || !Number.isFinite(screen.y)) return null;
             return <circle key={`seed-${item.objectId}`} data-graph2d-trajectory-seed={item.objectId}
               cx={screen.x} cy={screen.y} r={5} fill="white" stroke={item.style.color} strokeWidth={2} pointerEvents="none" />;
@@ -275,7 +275,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
           .map(item => {
             const seed = (item.artifact as Graph2DTimeOdeArtifact).seed;
             if (seed.t < bounds.xMin || seed.t > bounds.xMax || seed.x < bounds.yMin || seed.x > bounds.yMax) return null;
-            const screen = graph2DWorldToScreen(display.viewport, size, { x: seed.t, y: seed.x });
+            const screen = worldToScreen({ x: seed.t, y: seed.x });
             return <g key={`ode-seed-${item.objectId}`} data-graph2d-time-ode-seed={item.objectId} pointerEvents="none">
               <title>{`Initial value x(${seed.t}) = ${seed.x}`}</title>
               <circle cx={screen.x} cy={screen.y} r={5} fill="white" stroke={item.style.color} strokeWidth={2} />
@@ -290,19 +290,22 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
           const stride = artifact.mode === "line" ? Math.max(1, Math.ceil(visible.length / 512)) : 1;
           return <g key={`markers-${item.objectId}`} data-graph2d-series-markers={item.objectId}>
             {visible.filter((_, index) => index % stride === 0 || index === visible.length - 1).map((point) => {
-              const screen = graph2DWorldToScreen(display.viewport, size, point);
+              const screen = worldToScreen(point);
               return <circle key={point.rowId} data-row-id={point.rowId} cx={screen.x} cy={screen.y}
                 r={Math.max(2.5, item.style.lineWidth + 1.5)} fill={item.style.color} />;
             })}
           </g>;
         })}
         {regression && <g data-testid="graph2d-regression-overlay" aria-hidden="true" pointerEvents="none">
-          {graph2DRegressionOverlaySeries(regression).map(item => <g key={item.objectId}>
-            {item.style.lineStyle === "solid" && <path d={pathFor(item.artifact)} fill="none" stroke="white" strokeWidth={5} strokeOpacity={0.9} />}
-            <path d={pathFor(item.artifact)} fill="none" stroke={item.style.color}
-              strokeWidth={item.style.lineStyle === "solid" ? 3 : item.style.lineWidth}
-              strokeDasharray={item.style.lineStyle === "solid" ? undefined : item.style.lineStyle === "dashed" ? "8 5" : "2 4"} />
-          </g>)}
+          {graph2DRegressionOverlaySeries(regression).map(item => {
+            const path = pathFor(item.artifact);
+            return <g key={item.objectId}>
+              {item.style.lineStyle === "solid" && <path d={path} fill="none" stroke="white" strokeWidth={5} strokeOpacity={0.9} />}
+              <path d={path} fill="none" stroke={item.style.color}
+                strokeWidth={item.style.lineStyle === "solid" ? 3 : item.style.lineWidth}
+                strokeDasharray={item.style.lineStyle === "solid" ? undefined : item.style.lineStyle === "dashed" ? "8 5" : "2 4"} />
+            </g>;
+          })}
         </g>}
         {derivativeCurve?.artifact && !graph2DHasLogScale(display.viewport) && <g
           data-testid="graph2d-derivative-curve-overlay" data-result-id={derivativeCurve.resultId}
@@ -312,8 +315,8 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
         {overlays.map((overlay) => {
           const segment = clipGraph2DLineOverlay(overlay, display.viewport, size);
           if (!segment) return null;
-          const a = graph2DWorldToScreen(display.viewport, size, segment[0]);
-          const b = graph2DWorldToScreen(display.viewport, size, segment[1]);
+          const a = worldToScreen(segment[0]);
+          const b = worldToScreen(segment[1]);
           return <line key={overlay.artifactId} data-graph2d-overlay={overlay.kind}
             className={"graph2d-differential-overlay graph2d-differential-" + overlay.kind}
             x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
@@ -321,10 +324,10 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
         {constructions?.objects.filter(item => item.kind !== "curvature" && item.state === "ready" && item.style.visible && item.point).map(item => {
           if (item.circle) {
             if (graph2DHasLogScale(display.viewport)) return null;
-            const center = graph2DWorldToScreen(display.viewport, size, item.circle.center);
-            const xEdge = graph2DWorldToScreen(display.viewport, size, { x: item.circle.center.x + item.circle.radius, y: item.circle.center.y });
-            const yEdge = graph2DWorldToScreen(display.viewport, size, { x: item.circle.center.x, y: item.circle.center.y + item.circle.radius });
-            const anchor = graph2DWorldToScreen(display.viewport, size, item.point!);
+            const center = worldToScreen(item.circle.center);
+            const xEdge = worldToScreen({ x: item.circle.center.x + item.circle.radius, y: item.circle.center.y });
+            const yEdge = worldToScreen({ x: item.circle.center.x, y: item.circle.center.y + item.circle.radius });
+            const anchor = worldToScreen(item.point!);
             const rx = Math.abs(xEdge.x - center.x), ry = Math.abs(yEdge.y - center.y);
             if (![center.x, center.y, rx, ry, anchor.x, anchor.y].every(Number.isFinite) || rx <= 0 || ry <= 0) return null;
             return <g key={item.id}>
@@ -344,8 +347,8 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
               source: constructions.source, probeGeneration: constructions.generationKey,
               objectId: item.sourceObjectId, anchor: item.point!, direction: item.direction }, display.viewport, size);
             if (!clipped) return null;
-            const a = graph2DWorldToScreen(display.viewport, size, clipped[0]);
-            const b = graph2DWorldToScreen(display.viewport, size, clipped[1]);
+            const a = worldToScreen(clipped[0]);
+            const b = worldToScreen(clipped[1]);
             const vector = projectGraph2DConstructionVector(display.viewport, size, item.point!, item.direction);
             return <g key={item.id} pointerEvents="none">
               <line data-graph2d-construction={item.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
@@ -360,7 +363,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
               </g>}
             </g>;
           }
-          const screen = graph2DWorldToScreen(display.viewport, size, item.point!);
+          const screen = worldToScreen(item.point!);
           if (!Number.isFinite(screen.x) || !Number.isFinite(screen.y)) return null;
           return <g key={item.id}>
             <circle data-graph2d-construction={item.id} cx={screen.x} cy={screen.y} r={6}
@@ -389,7 +392,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
       {intersections && <g data-testid="graph2d-intersection-overlays" data-result-id={intersections.resultId}
         className="graph2d-intersection-overlays" clipPath={`url(#${clipId})`} aria-hidden="true">
         {intersections.candidates.map((candidate) => {
-          const point = graph2DWorldToScreen(display.viewport, size, candidate);
+          const point = worldToScreen(candidate);
           if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
           return <circle key={candidate.candidateId} data-intersection-id={candidate.candidateId}
             cx={point.x} cy={point.y} r={5} />;
@@ -399,7 +402,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
         data-testid="graph2d-critical-markers" data-result-id={criticalPoints.publication.resultId}
         className="graph2d-critical-markers" clipPath={`url(#${clipId})`} aria-hidden="true" pointerEvents="none">
         {criticalPoints.candidates.map(candidate => {
-          const point = graph2DWorldToScreen(display.viewport, size, candidate);
+          const point = worldToScreen(candidate);
           if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
           return <g key={candidate.candidateId} data-kind={candidate.kind} data-quality={candidate.quality}
             transform={`translate(${point.x} ${point.y})`}>
@@ -414,8 +417,8 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
         <g data-testid="graph2d-linked-region-highlight" clipPath={`url(#${clipId})`}
           aria-hidden="true" pointerEvents="none">
           {(linkedRegionHighlight.bands ?? [linkedRegionHighlight.xBounds]).map((bounds, index) => {
-            const low = graph2DWorldToScreen(display.viewport, size, { x: bounds[0], y: 0 }).x;
-            const high = graph2DWorldToScreen(display.viewport, size, { x: bounds[1], y: 0 }).x;
+            const low = worldToScreen({ x: bounds[0], y: 0 }).x;
+            const high = worldToScreen({ x: bounds[1], y: 0 }).x;
             return Number.isFinite(low) && Number.isFinite(high) ?
               <rect key={index} data-testid="graph2d-linked-region-band" x={Math.min(low, high)} y={0}
                 width={Math.max(1, Math.abs(high - low))} height={size.height}
@@ -423,7 +426,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
                 stroke={index ? "#38bdf8" : "#facc15"} strokeWidth={1} /> : null;
           })}
           {linkedRegionHighlight.points.map((point, index) => {
-            const screen = graph2DWorldToScreen(display.viewport, size, point);
+            const screen = worldToScreen(point);
             return Number.isFinite(screen.x) && Number.isFinite(screen.y) ?
               <circle key={`${point.series}-${index}`} data-graph2d-linked-region-series={point.series}
                 cx={screen.x} cy={screen.y} r={5} fill={point.color}
