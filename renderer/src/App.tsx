@@ -36451,7 +36451,9 @@ const App: React.FC = () => {
   }, [applyVolumeWorkspace,canResolveVolumeWorkspaceArtifact,prepareCurrentVolumeWorkspaceRestore]);
   // Source edits form actual undoable revisions, without serializing voxel arrays.
   useEffect(() => {
-    activeVolumeKernelAdapter.setAnalysisSettings({isoValue:volumeIsoValue,analysisThreshold:volumeAnalysisThreshold,segmentationThreshold:volumeSegmentationThreshold,
+    // A Project Volume owns its native undo stack. Workspace view settings
+    // must not insert a command after a source edit and consume the next Undo.
+    if (!nativeVolumeActive) activeVolumeKernelAdapter.setAnalysisSettings({isoValue:volumeIsoValue,analysisThreshold:volumeAnalysisThreshold,segmentationThreshold:volumeSegmentationThreshold,
       interpolation:volumeAppliedInterpolation,boundaryMode:volumeAppliedBoundaryMode});
     const document = buildCurrentVolumeWorkspace();
     volumeWorkspaceSourcesRef.current.remember(document, {...volumeDataset,
@@ -81710,7 +81712,10 @@ case "mobius":
     setFunctionExplorerScene("other_complex"); setMode("mobius");
   };
   const navigateRestoredDocument = (id: string, module: KernelWorkspaceModule): boolean => {
-    const authored = module === "curve" ? curveAnalysisWorkspaceRef.current.scene.entries.find(entry => curveSceneDocument(entry).identity.id === id) : null;
+    // Native Project curves have their own replay adapters. The scene entries
+    // synthesized from them are for display and must not intercept navigation.
+    const savedCurve = restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.additional.has(id);
+    const authored = module === "curve" && !savedCurve ? curveAnalysisWorkspaceRef.current.scene.entries.find(entry => curveSceneDocument(entry).identity.id === id) : null;
     if (authored) { const state=curveAnalysisWorkspaceRef.current;const next={...state,scene:{...state.scene,activeId:authored.id,selectedIds:state.scene.selectedIds.includes(authored.id)?state.scene.selectedIds:[...state.scene.selectedIds,authored.id]}};curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);setCurveImportedSection(null);setAdditionalActiveId(null);setRestoredCurveAdapter(null);setCurveWorkspaceTab("scene");setMode("curves");return true; }
     const currentProject = activeNotebookProjectRef.current;
     if (module === "mesh" && activeProjectDocumentId && currentProject?.metadata.tags?.includes("catenoid-evidence") &&
@@ -81940,6 +81945,9 @@ case "mobius":
     }
     if (curve) {
       const seed = curveEditorSeed(curve.document());
+      // The Project scene may contain a display copy of this native curve.
+      // Clear its selection so the native source editor and replay adapter stay active.
+      setCurveAnalysisWorkspaceDocument(workspace => ({ ...workspace, scene: { ...workspace.scene, activeId: null } }));
       setRestoredCurveAdapter(curve); setActiveGraph2DTargetId(null); setCurveImportedSection(null);
       setCurvePresetId(seed.dimension === 3 ? "custom3d" : "custom2d");
       setCurveCustomXExpr(seed.x); setCurveCustomYExpr(seed.y); setCurveCustomZExpr(seed.z);

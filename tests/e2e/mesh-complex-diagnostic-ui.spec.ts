@@ -46,6 +46,7 @@ test("Complex Map scopes open-sheet diagnostics to its sampled display Mesh", as
     const page = app.page;
     await resetSurfaceAppState(page);
     await page.getByTestId("workspace-nav-complex_analysis").click();
+    await page.getByTestId("complex-map-display-details").locator("summary").first().click();
     await page.getByTestId("shared-inspector-tab-summary").click();
     const summary = page.getByTestId("shared-inspector-shell");
     await expect(summary.getByTestId("shared-inspector-summary")).toContainText("Complex map / sampled display Mesh");

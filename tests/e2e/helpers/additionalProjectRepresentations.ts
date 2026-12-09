@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 const { buildSync } = require(resolve("renderer/node_modules/esbuild"));
 const filename=resolve("tests/fixtures/unified-projects/additionalRepresentations.ts");
-const {outputFiles}=buildSync({entryPoints:[filename],bundle:true,platform:"node",format:"cjs",write:false,alias:{"@math3d/core":resolve("packages/core/src/index.ts")}});
+const {outputFiles}=buildSync({entryPoints:[filename],bundle:true,platform:"node",format:"cjs",write:false,loader:{".css":"empty"},alias:{"@math3d/core":resolve("packages/core/src/index.ts")}});
 const Module=require("node:module").Module,compiled=new Module(filename);compiled._compile(outputFiles[0].text,filename);
 const { PNG } = require("pngjs");
 export const additionalRepresentationFixture:()=>{docs:any[];project:any}=compiled.exports.additionalRepresentationFixture;

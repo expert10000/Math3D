@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 // test fixture with explicit workspace aliases, as the renderer and mobile compiler do.
 const { buildSync } = require(resolve("renderer/node_modules/esbuild"));
 const filename = resolve("tests/fixtures/unified-projects/mobileRoundTrip.ts");
-const { outputFiles } = buildSync({ entryPoints: [filename], bundle: true, platform: "node", format: "cjs", write: false,
+const { outputFiles } = buildSync({ entryPoints: [filename], bundle: true, platform: "node", format: "cjs", write: false, loader: { ".css": "empty" },
   alias: { "@math3d/core": resolve("packages/core/src/index.ts"), "@math3d/kernel": resolve("packages/kernel/src/index.ts") } });
 const FixtureModule = require("node:module").Module;
 const compiled = new FixtureModule(filename);

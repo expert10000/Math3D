@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 const filename = resolve("tests/fixtures/unified-projects/projectFreeze.ts");
-const { outputFiles } = require(resolve("renderer/node_modules/esbuild")).buildSync({ entryPoints: [filename], bundle: true, platform: "node", format: "cjs", write: false,
+const { outputFiles } = require(resolve("renderer/node_modules/esbuild")).buildSync({ entryPoints: [filename], bundle: true, platform: "node", format: "cjs", write: false, loader: { ".css": "empty" },
   alias: { "@math3d/core": resolve("packages/core/src/index.ts"), "@math3d/kernel": resolve("packages/kernel/src/index.ts") } });
 const Module = require("node:module").Module, compiled = new Module(filename); compiled._compile(outputFiles[0].text, filename);
 export const projectFreezeFixture: () => { project: any; raw: string; docs: any[]; mobile: any; targets: Record<string, string> } = compiled.exports.projectFreezeFixture;

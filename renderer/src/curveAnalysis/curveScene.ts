@@ -189,17 +189,27 @@ export function scenePreview(scene: CurveSceneState, operation: DerivedCurveOper
 }
 export function attachCurveWorkspace(workspace: MixedWorkspaceDocument, state: CurveAnalysisWorkspaceDocument): MixedWorkspaceDocument {
     const entries = [...workspace.entries];
-    const documents = state.scene.entries.map(curveSceneDocument);
-    for (const row of state.scene.entries) {
+    // A native editor can advance a Curve while its scene display copy still
+    // describes an older generation. Keep the replay and omit that stale copy.
+    const sceneEntries = state.scene.entries.filter(row => {
+        const document = curveSceneDocument(row);
+        const native = entries.find(entry => entry.module === "curve" && entry.expected.id === document.identity.id && entry.replay);
+        return !native || native.expected.revision === document.identity.revision && native.expected.structuralHash === document.identity.structuralHash;
+    });
+    const scene = { ...state.scene, entries: sceneEntries,
+        activeId: sceneEntries.some(row => row.id === state.scene.activeId) ? state.scene.activeId : null,
+        selectedIds: state.scene.selectedIds.filter(id => sceneEntries.some(row => row.id === id)) };
+    const documents = sceneEntries.map(curveSceneDocument);
+    for (const row of sceneEntries) {
         const document = curveSceneDocument(row), entry = { module: "curve" as const, checkpoint: document, expected: document.identity, replay: null };
         const index = entries.findIndex(e => e.expected.id === document.identity.id);
         if (index < 0)
             entries.push(entry);
-        else
+        else if (!entries[index]!.replay)
             entries[index] = entry;
     }
-    const nativeIds = new Set(documents.map(d => d.metadata.legacyCurveId));
-    const payload = { ...state, kernelDocuments: [...state.kernelDocuments.filter(d => !nativeIds.has(d.metadata.legacyCurveId)), ...documents] };
+    const nativeIds = new Set<string | null | undefined>(state.scene.entries.map(row => row.id));
+    const payload = { ...state, scene, kernelDocuments: [...state.kernelDocuments.filter(d => !nativeIds.has(d.metadata.legacyCurveId)), ...documents] };
     const selection = workspace.committedSelection, expected = entries.find(e => e.expected.id === selection?.source.documentId)?.expected;
     const committedSelection = selection && expected && selection.source.revision === expected.revision && selection.source.structuralHash === expected.structuralHash ? selection : null;
     return createMixedWorkspaceDocument({ ...workspace, entries, committedSelection, curveWorkspace: createCurveWorkspaceAttachment(curvePlainJson(payload)) });

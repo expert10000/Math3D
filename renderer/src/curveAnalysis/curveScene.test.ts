@@ -4,6 +4,7 @@ import { adaptCurveDefinition } from "./infrastructure";
 import { addSceneCurve, emptyCurveScene, editSceneCurve, curveFromSceneDefinition, curveSceneDocument, attachCurveWorkspace, scenePreview, commitScenePreview, sceneOriginStatus, sceneIntersections, curvePlainJson, sceneFromNativeDocuments } from "./curveScene";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace, serializeCurveAnalysisWorkspace } from "./persistence";
 import { DEFAULT_CURVE_MESH_SETTINGS, createDerivedCurveMesh, createCurveMeshRecord } from "./curveMesh";
+import { CurveDocumentAdapter } from "./curveDocumentAdapter";
 import { parseCurveMeshState } from "./curveMeshPersistence";
 import { inspectProjectCompatibility } from "../projects/projectTransfer";
 const definition = (y = "t") => adaptCurveDefinition({ id: "draft", revision: 1, label: "Source", representation: "parametric", dimension: 2, domain: { parameter: "t", min: 0, max: 1, closed: false, periodic: false }, expressions: { x: "t", y }, units: { position: "m", parameter: "s", angle: "rad" } });
@@ -58,6 +59,19 @@ describe("project-owned Curve scene", () => {
         expect(curveSceneDocument(migrated.entries[0]).identity.structuralHash).toBe(doc.identity.structuralHash);
         expect(migrated.entries[0].definition.identity.curveRevision).toBe(2);
         expect(curveFromSceneDefinition(migrated.entries[0].definition).eval(.5).y).toBe(.25);
+    });
+    it("keeps native Curve replay when attaching its display scene", () => {
+        const doc = curveSceneDocument(pair().entries[0]);
+        const adapter = new CurveDocumentAdapter(doc);
+        adapter.commitSource({ ...doc.source, definition: { ...doc.source.definition, expressions: { x: "t", y: "t*t" } } });
+        const replay = adapter.replayBundle();
+        const entry = { module: "curve" as const, checkpoint: replay.checkpoint, expected: adapter.document().identity,
+            replay: { format: "math3d.curve-replay.v1", payload: replay as never } };
+        const workspace = createMixedWorkspaceDocument({ ...empty(), entries: [entry], activeDocumentIds: [doc.identity.id] });
+        const attached = attachCurveWorkspace(workspace, createCurveAnalysisWorkspaceDocument({ scene: sceneFromNativeDocuments([doc]) }));
+        expect(attached.entries[0]).toEqual(entry);
+        expect(parseCurveAnalysisWorkspace(JSON.stringify(attached.curveWorkspace!.payload)).scene.entries).toHaveLength(0);
+        expect(inspectProjectCompatibility(createMath3DProject(attached, { stableKey: "native-replay" })).canOpenWorkspace).toBe(true);
     });
     it("reports pair intersections with both true source parameters and sampled scope", () => {
         const result = sceneIntersections(pair());

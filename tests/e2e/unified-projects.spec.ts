@@ -478,6 +478,7 @@ test("PRJ07 previews independent scientific starters and opens their real docume
     await expect(panel.getByTestId("project-message")).toContainText("Opened supported project");
     const current = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!));
     expect(current.identity.id).toBe(first); expect(current.workspace.entries.map((entry: any) => entry.module)).toEqual(["graph2d", "curve", "surface"]);
+    await page.getByRole("button", { name: "Close project explorer" }).click();
     await expect(page.getByTestId("workspace-nav-surfaces")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("project-source-editor")).toHaveAttribute("data-document-id", current.workspace.entries.find((entry: any) => entry.module === "surface").expected.id);
     await showProjectGallery(page);
@@ -767,6 +768,7 @@ test("PRJ06 exports, previews, cancels and opens supported imports while retaini
     expect(await page.evaluate(() => localStorage.getItem("math3d.project.v1"))).toBe(originalBytes);
     await panel.getByTestId("project-import-file").setInputFiles(upload); await panel.getByTestId("project-import-open").click();
     await expect(panel.getByTestId("project-message")).toContainText("Opened supported project workspace");
+    await page.getByRole("button", { name: "Close project explorer" }).click();
     await expect(page.getByTestId("workspace-nav-graphs")).toHaveAttribute("aria-pressed", "true");
     const backup = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1.before-open")!));
     expect(backup.workspace.entries.map((entry: any) => entry.expected.id)).toEqual(JSON.parse(originalBytes).workspace.entries.map((entry: any) => entry.expected.id));
@@ -780,6 +782,8 @@ test("PRJ06 exports, previews, cancels and opens supported imports while retaini
     await panel.getByTestId("project-import-file").setInputFiles({ name: "conflict.json", mimeType: "application/json", buffer: Buffer.from(core.serializeMath3DProject(conflict)) });
     await panel.getByTestId("project-import-save").click(); await expect(panel.getByTestId("project-message")).toContainText("different saved version");
     expect(await page.evaluate(() => localStorage.getItem("math3d.project.v1"))).toBe(after);
+    await panel.getByTestId("project-import-cancel").click();
+    await page.getByRole("button", { name: "Close project explorer" }).click();
     await expect(page.getByTestId("workspace-nav-graphs")).toHaveAttribute("aria-pressed", "true");
   } finally { await closeSurfaceApp(ctx); }
 });
@@ -796,7 +800,7 @@ test("PRJ10 opens independent Curve and Surface in native editors, preserves ide
     await page.getByTestId("projects-toggle").click();
     await panel.getByTestId("project-import-file").setInputFiles({ name: "native.math3d.project.json", mimeType: "application/json", buffer: Buffer.from(projectCore.serializeMath3DProject(project)) });
     await expect(panel.getByTestId("project-import-open")).toBeEnabled(); await panel.getByTestId("project-import-open").click();
-    await expect(page.getByTestId("curve-kernel-document")).toContainText(curve.identity.id);
+    await expect(page.getByTestId("app-shell")).toHaveAttribute("data-project-document-id", curve.identity.id);
     await showProjectGallery(page);
     await panel.getByTestId("project-save").click();
     let saved = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!));
@@ -821,7 +825,7 @@ test("PRJ10 opens independent Curve and Surface in native editors, preserves ide
     await page.getByTestId("workspace-nav-curves").click(); await expect(curveY()).toHaveValue("t*t*t");
     await page.reload(); await page.getByTestId("projects-toggle").click(); await panel.getByTestId("project-view-saved").click();
     await panel.getByTestId("project-restore-saved").click(); await panel.getByTestId("project-import-open").click();
-    await expect(page.getByTestId("curve-kernel-document")).toContainText(curve.identity.id);
+    await expect(page.getByTestId("app-shell")).toHaveAttribute("data-project-document-id", curve.identity.id);
     await page.getByRole("button", { name: "Close project explorer" }).click();
     await expect(curveY()).toHaveValue("t*t*t");
     await page.getByTestId("project-editor-undo").click(); await expect(curveY()).toHaveValue("t*t");

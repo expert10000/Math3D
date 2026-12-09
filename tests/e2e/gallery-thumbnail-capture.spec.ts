@@ -303,9 +303,8 @@ const readGeometryStatusMeshCounts = async (page: Page): Promise<{ vertices: num
 const runGeometryScript = async (page: Page, script: string): Promise<void> => {
   await openGeometryCreateTools(page);
   await clickFirstVisibleButton(page, "Script");
-  await expect(page.getByText("Procedural scripting", { exact: true })).toBeVisible();
-  await page.locator("textarea").first().fill(script);
-  await clickFirstVisibleButton(page, "Script -> scene");
+  await page.locator('[data-testid="geometry-procedural-script-editor"]:visible').fill(script);
+  await page.locator('[data-testid="geometry-script-to-scene"]:visible').click();
   await settleRenderer(page);
 };
 
@@ -560,6 +559,7 @@ const captureObjectGallery = async (
     await getIdsByTestIdPrefix(page, "geometry-gallery-card-", { limit: captureLimitPerGroup })
   );
   for (const id of ids) {
+    await openGeometryCreateTools(page);
     const card = page.getByTestId(`geometry-gallery-card-${id}`);
     const quickAdd = page.getByTestId(`geometry-gallery-quick-add-${id}`);
     await card.scrollIntoViewIfNeeded();
@@ -569,6 +569,7 @@ const captureObjectGallery = async (
     await clickFirstVisible(quickAdd, `data-testid=geometry-gallery-quick-add-${id}`);
     await expect.poll(async () => (await readGeometryStatusMeshCounts(page)).vertices).toBeGreaterThan(0);
     await settleRenderer(page);
+    await page.getByTestId("geometry-professional-panel-scene").click();
 
     const outPath = path.join(outputRoot, "objects", `${id}.png`);
     await captureScene(page, outPath, resolveObjectCapturePolicy(id));

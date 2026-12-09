@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 
 const filename = resolve("tests/fixtures/pc28CoordinateReviewProject.ts");
 const { outputFiles } = require(resolve("renderer/node_modules/esbuild")).buildSync({ entryPoints: [filename], bundle: true,
-  platform: "node", format: "cjs", write: false,
+  platform: "node", format: "cjs", write: false, loader: { ".css": "empty" },
   alias: { "@math3d/core": resolve("packages/core/src/index.ts"),
     "@math3d/workbook": resolve("packages/workbook/src/index.ts"),
     "@math3d/kernel": resolve("packages/kernel/src/index.ts") } });
