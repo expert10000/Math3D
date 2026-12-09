@@ -3,9 +3,10 @@ import {EVIDENCE_QUALITY_COLORS,geometryEvidenceProbe} from "../geometry/evidenc
 import {evidenceRange,evidenceValues,EVIDENCE_GRADIENT} from "../geometry/evidenceLayerRendering";
 import {normalizeSurfaceColor,type SurfaceColorConfig,type SurfaceColorMode} from "../geometry/surfaceColorTypes";
 import "./geometryEvidenceLayers.css";
-export function GeometryEvidenceLayersPanel({field,settings,onChange,onCompute,busy,error,stale,probeIndex,onProbeIndex,references=[]}:{
+export function GeometryEvidenceLayersPanel({field:recordedField,settings,onChange,onCompute,busy,error,stale,probeIndex,onProbeIndex,references=[]}:{
   field:GeometryEvidenceField|null;settings:EvidenceLayerSettings;onChange:(settings:EvidenceLayerSettings)=>void;onCompute:()=>void;
   busy:boolean;error:string;stale:boolean;probeIndex:number|null;onProbeIndex:(index:number)=>void;references?:{id:string;name:string}[]}){
+  const field=stale?null:recordedField;
   const probe=field&&probeIndex!==null?geometryEvidenceProbe(field,probeIndex):null;
   const range=field?evidenceRange(field,settings):{min:settings.min,max:settings.max};
   const config=normalizeSurfaceColor(settings.colorBy),isColor=settings.quantity==="color",color=isColor?field?.coloring:null;

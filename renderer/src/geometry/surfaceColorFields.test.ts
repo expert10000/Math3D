@@ -1,3 +1,6 @@
+import {createElement} from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import {GeometryEvidenceLayersPanel} from "../components/GeometryEvidenceLayersPanel";
 import {describe,it,expect} from "vitest";
 import {BoxGeometry,Vector3} from "three";
 import {createGeometryObject,GEOMETRY_OBJECT_REGISTRY,type GeometryObject} from "./proceduralObjects";
@@ -136,6 +139,11 @@ describe("Geometry surface Color by",()=>{
     const wrong=new SurfaceColorSpatial({positions:Float32Array.from([...op,...ip]),indices:Uint32Array.from([...oi,...ii.map(i=>i+op.length/3)])});
     expect(wrong.thickness(new Vector3(2,0,0),new Vector3(1,0,0))).toBeNull();
     outer.dispose();inner.dispose();
+  });
+  it("withholds stale path, range and probe readouts during source or reference recomputation",()=>{
+    const object=sphere(),field=compute(object);field.coloring!.pathLength=123.456;field.coloring!.chordLength=100;
+    const html=renderToStaticMarkup(createElement(GeometryEvidenceLayersPanel,{field,settings:{...DEFAULT_EVIDENCE_LAYER,quantity:"color",colorBy:field.coloring!.config},onChange:()=>{},onCompute:()=>{},busy:true,error:"",stale:true,probeIndex:0,onProbeIndex:()=>{}}));
+    expect(html).toContain("Source, settings or reference changed");expect(html).not.toContain("123.456");expect(html).not.toContain('data-testid="geometry-evidence-probe"');expect(html).not.toContain('aria-label="Range"');
   });
   it("round-trips color settings, dependencies and contours and rejects corrupt samples",()=>{
     const object=sphere(),field=compute(object),layer={...DEFAULT_EVIDENCE_LAYER,enabled:true,sourceId:object.id,quantity:"color" as const,colorBy:field.coloring!.config};
