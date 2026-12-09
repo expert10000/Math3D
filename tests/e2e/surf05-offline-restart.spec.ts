@@ -9,6 +9,9 @@ async function openSavedCatenoid(page: Page): Promise<void> {
 }
 
 async function openCurvature(page: Page): Promise<void> {
+  const project = page.getByTestId("project-explorer-panel");
+  if (await project.isVisible()) await project.getByRole("button", { name: "Close project explorer", exact: true }).click();
+  await expect(page.getByTestId("surfaces-left-tab-analysis")).toBeVisible();
   await page.getByTestId("surfaces-left-tab-analysis").click();
   await page.getByTestId("surface-computation-curvature-field").click();
   await expect(page.getByTestId("surface-curvature-compute-button")).toBeEnabled();

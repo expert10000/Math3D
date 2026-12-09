@@ -100,6 +100,19 @@ describe("Surface analysis scheduler", () => {
     expect(surfaceAnalysisBufferBytes(input)).toBe(131);
   });
 
+  it("keeps retained buffers bounded across 128 source generations and releases them on clear", async () => {
+    const scheduler = new SurfaceAnalysisScheduler<Float64Array>({ maxEntries: 8, maxBytes: 64 * 1024 });
+    for (let revision = 1; revision <= 128; revision++) {
+      await scheduler.run({ requestId: `generation-${revision}`, surfaceRevision: revision, cacheKey: `source:${revision}`,
+        compute: () => new Float64Array(2048), publish: () => {} });
+      const stats = scheduler.getCacheStats();
+      expect(stats.entryCount).toBeLessThanOrEqual(stats.maxEntries);
+      expect(stats.bufferBytes).toBeLessThanOrEqual(stats.maxBytes);
+    }
+    expect(scheduler.getCacheStats()).toMatchObject({ entryCount: 4, bufferBytes: 65536 });
+    scheduler.clearCache(); expect(scheduler.getCacheStats()).toMatchObject({ entryCount: 0, bufferBytes: 0 });
+  });
+
   it("records reviewed performance budgets", () => {
     expect(createSurfacePerformanceReport([{ scenario: "pointProbe", durationMs: 40 }, { scenario: "moduleSwitch", durationMs: 300 }]).measurements.map((entry) => entry.withinBudget)).toEqual([true, false]);
   });

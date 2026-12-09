@@ -207,6 +207,8 @@
     "test:surface-analysis:v1:e2e": "playwright test tests/e2e/surface-functional.spec.ts tests/e2e/gallery-visual.spec.ts tests/e2e/workspace-navigation.spec.ts tests/e2e/worker-failure-injection.spec.ts --reporter=list",
     "verify:surface-analysis:v1:backends": "npm run test:worker:smoke && npm run test:cgal-geodesic && npm run test:cgal-boolean:real-mesh",
     "profile:surface-analysis:v1": "npm --prefix renderer test -- src/surfaceAnalysis/performanceProfile.test.ts",
+    "profile:surface-analysis:pipeline": "node scripts/profile-surface-pipeline.mjs",
+    "typecheck:surface-analysis:pipeline": "tsc -p renderer/tsconfig.surface-pipeline.json --noEmit",
     "test:surface-analysis:v1:acceptance": "npm run test:surface-analysis:v1:unit && npm run typecheck:noemit && npm run build:core && npm run test:surface-analysis:v1:e2e && npm run test:app:responsive:smoke && npm run verify:surface-analysis:v1:backends && npm run profile:surface-analysis:v1",
     "test:curves:v1:unit": "npm --prefix renderer test -- src/curveAnalysis src/math/curvePresetFactory.test.ts src/geometry/exactCurveAnalysis.test.ts src/analysis/resultStore.test.ts",
     "test:curves:v1:e2e": "playwright test tests/e2e/curves-functional.spec.ts tests/e2e/workspace-navigation.spec.ts tests/e2e/worker-failure-injection.spec.ts --reporter=list",
