@@ -114,6 +114,9 @@ export class SurfaceAnalysisScheduler<T> {
     return entry.value;
   }
   clearCache(): void { this.cache.clear(); this.cacheBytes = 0; }
+  getCacheStats(): Readonly<{ entryCount: number; bufferBytes: number; maxEntries: number; maxBytes: number }> {
+    return { entryCount: this.cache.size, bufferBytes: this.cacheBytes, maxEntries: this.maxEntries, maxBytes: this.maxBytes };
+  }
   cancel(): void { const active = this.active; this.active = null; active?.controller.abort(); }
 
   private retain(cacheKey: string, value: T): void {

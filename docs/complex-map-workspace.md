@@ -127,3 +127,33 @@ yet persist these session-only lab controls or general algebraic equations.
 sheet metadata, local holomorphic/nonholomorphic behavior, contour and series
 results, controlled parameter substitution, cubic discriminants, and monodromy.
 `tests/e2e/complex-map-extensions.spec.ts` exercises all six extensions in Electron.
+
+
+## Reuse of mathematical diagnostics
+
+The linked overlays and workbench share one current mathematical analysis per
+workspace. Algebraic collision candidates are searched once and used by both
+views. Function/model, domain, active sheet, root degree and cut-angle changes
+invalidate that result. Value scale, display clipping, representation, sweep axis,
+mesh resolution, isolines and visible-sheet layout do not. Removing the built
+source releases the stored result; no global expression history is retained.
+
+Contour/series calculations and algebraic continuation use the same stable
+mathematical source. Their own contour, center, order and radius edits still
+recompute them. Display geometry, feature embeddings, picking and pinned-point
+positions use the current built specification, so reused diagnostics do not retain
+an old scale or clipping setting. Numerical qualification is unchanged.
+
+`complexMapAnalysis.test.ts` checks reuse, source invalidation, independent
+known-value parity, failure retry, and cache lifetime. The desktop journey
+`complex-map-analysis-reuse.spec.ts` checks display rebuilds and changed equations.
+To profile cold duplicate/shared searches and repeated display edits, run:
+
+```powershell
+npm --prefix renderer run bench:complex-map-analysis
+```
+
+The benchmark uses a degree-six algebraic equation; timings depend on the host and
+are diagnostic, with no timing threshold in the correctness suite. Full geometry
+sampling and inverse searches remain separate work; reuse does not make a new
+mathematical source asynchronous.

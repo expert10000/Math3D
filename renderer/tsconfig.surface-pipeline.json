@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.app.json",
+  "include": [
+    "src/surfaceAnalysis/surfaceCurvatureWorkerClient.ts",
+    "src/surfaceAnalysis/workerTransfer.ts",
+    "src/surfaceAnalysis/surfacePipelineProfile.ts",
+    "src/surfaceAnalysis/scheduler.ts",
+    "src/workers/surfaceAnalysisWorker.ts"
+  ]
+}

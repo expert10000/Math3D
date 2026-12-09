@@ -8,7 +8,8 @@ import "./math/complexExplorerLayout.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
 import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
 import { DEFAULT_COMPLEX_MAP_PRESENTATION, buildComplexMapPhaseColors, type ComplexMapPresentation } from "./math/complexMapPresentation";
-import { analyzeComplexMapFeatures, buildComplexMapFeatureGeometry } from "./math/complexMapFeatures";
+import { buildComplexMapFeatureGeometry } from "./math/complexMapFeatures";
+import { ComplexMapAnalysisCache } from "./math/complexMapAnalysis";
 import { ComplexMapLegend } from "./components/ComplexMapLegend";
 import { CollapsibleWorkspaceHeader, WorkspaceSubmenuChevron } from "./components/CollapsibleWorkspaceHeader";
 import { checkpointProjectFieldExplorerDocument, pinProjectFieldExplorerBaseline } from "@math3d/core";
@@ -484,7 +485,7 @@ import {
   shouldWorkerizeSurfaceAnalysis,
   type SurfaceAnalysisExecutionState,
 } from "./surfaceAnalysis/scheduler";
-import type { SurfaceAnalysisWorkerMessage } from "./workers/surfaceAnalysisWorkerTypes";
+import { runSurfaceCurvatureWorker } from "./surfaceAnalysis/surfaceCurvatureWorkerClient";
 import { compareSurfaceLocalProbes, createSurfaceLocalProbe, createSurfaceProbePayload } from "./surfaceAnalysis/surfaceProbe";
 import {
   compareSurfaceResultLayers,
@@ -38436,7 +38437,10 @@ const App: React.FC = () => {
   const [complexMapPinStatus, setComplexMapPinStatus] = useState("");
   const [complexMapPresentation, setComplexMapPresentation] = useState<ComplexMapPresentation>(DEFAULT_COMPLEX_MAP_PRESENTATION);
   const complexMapInspector = useMemo(() => complexMapBuiltSpec ? createComplexMapInspector(complexMapBuiltSpec) : null, [complexMapBuiltSpec]);
-  const complexMapFeatures = useMemo(() => complexMapBuiltSpec ? analyzeComplexMapFeatures(complexMapBuiltSpec) : null, [complexMapBuiltSpec]);
+  const complexMapAnalysisCache = useRef<ComplexMapAnalysisCache | null>(null);
+  if (!complexMapAnalysisCache.current) complexMapAnalysisCache.current = new ComplexMapAnalysisCache();
+  const complexMapAnalysis = useMemo(() => complexMapAnalysisCache.current!.read(complexMapBuiltSpec), [complexMapBuiltSpec]);
+  const complexMapFeatures = complexMapAnalysis?.features ?? null;
   const complexMapFeatureGeometry = useMemo(() => complexMapBuiltSpec && complexMapFeatures
     ? buildComplexMapFeatureGeometry(complexMapBuiltSpec, complexMapFeatures, complexMapPresentation) : null,
     [complexMapBuiltSpec, complexMapFeatures, complexMapPresentation.showZeros, complexMapPresentation.showPoles, complexMapPresentation.showBranchPoints, complexMapPresentation.showCuts]);
@@ -38520,7 +38524,7 @@ const App: React.FC = () => {
     setComplexMapError(null);
   }, []);
 
-  const complexMapWorkbench = useComplexMapWorkbench(complexMapSpec, complexMapBuiltSpec, complexMapWorkspaceActive, updateComplexMapSpec);
+  const complexMapWorkbench = useComplexMapWorkbench(complexMapSpec, complexMapBuiltSpec, complexMapWorkspaceActive, updateComplexMapSpec, complexMapAnalysis);
 
   const applyComplexMapPreset = useCallback((id: string) => {
     setComplexMapPresetId(id);
@@ -51451,32 +51455,10 @@ case "mobius":
           progress(0.9);
           return field;
         }
-        return new Promise<SurfaceCurvatureFieldPayload>((resolve, reject) => {
-          const worker = new Worker(new URL("./workers/surfaceAnalysisWorker.ts", import.meta.url), { type: "module" });
-          const stop = () => { worker.terminate(); reject(new DOMException("Surface analysis cancelled.", "AbortError")); };
-          signal.addEventListener("abort", stop, { once: true });
-          worker.onmessage = (event: MessageEvent<SurfaceAnalysisWorkerMessage>) => {
-            const message = event.data;
-            if (!message || message.requestId !== requestId || message.surfaceRevision !== definition.identity.surfaceRevision) return;
-            if (message.type === "progress") { progress(message.progress); return; }
-            signal.removeEventListener("abort", stop);
-            worker.terminate();
-            if (message.type === "curvature-result") resolve(message.result);
-            else reject(new Error(message.error));
-          };
-          worker.onerror = (event) => { signal.removeEventListener("abort", stop); worker.terminate(); reject(new Error(event.message || "Surface Analysis worker failed.")); };
-          const copy = (values: ArrayLike<number> | undefined) => values ? Float64Array.from(values) : undefined;
-          worker.postMessage({
-            type: "compute-curvature", requestId, surfaceRevision: definition.identity.surfaceRevision,
-            source: {
-              sampleCount: surfaceCurvatureSource.sampleCount,
-              positions: copy(surfaceCurvatureSource.positions),
-              K: copy(surfaceCurvatureSource.K)!, H: copy(surfaceCurvatureSource.H)!, k1: copy(surfaceCurvatureSource.k1)!, k2: copy(surfaceCurvatureSource.k2)!,
-              d1: copy(surfaceCurvatureSource.d1), d2: copy(surfaceCurvatureSource.d2),
-              validityMask: copy(surfaceCurvatureSource.validityMask), uncertaintyMask: copy(surfaceCurvatureSource.uncertaintyMask),
-              directionValidityMask: copy(surfaceCurvatureSource.directionValidityMask),
-            }, options,
-          });
+        return runSurfaceCurvatureWorker({
+          requestId, surfaceRevision: definition.identity.surfaceRevision,
+          source: surfaceCurvatureSource, options, signal, onProgress: progress,
+          createWorker: () => new Worker(new URL("./workers/surfaceAnalysisWorker.ts", import.meta.url), { type: "module" }),
         });
       },
     });
