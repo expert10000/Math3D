@@ -17,3 +17,14 @@ describe("Volume comparison",()=>{
  it("uses confusion and overlap metrics for categorical labels and refuses interpolation",()=>{const ga=grid([3,1,1],x=>x<2?1:0);const gb=grid([3,1,1],x=>x>0?1:0);const a=connectedComponentsLabelMap(thresholdVolumeMask(ga,.5));const b=connectedComponentsLabelMap(thresholdVolumeMask(gb,.5));const result=compareVolumeLabels(a,b);expect(result).toMatchObject({totalVoxels:3,unchangedVoxels:1,changedVoxels:2});expect(result.labels[0]).toMatchObject({label:1,intersection:1,union:3});expect(result.labels[0].dice).toBe(.5);expect(()=>compareVolumeLabels(a,b,"resample-b-to-a")).toThrow(/forbidden/);});
  it("publishes both revisions and resampling provenance through shared result history",()=>{const a=grid([2,2,2],x=>x);const b=grid([2,2,2],x=>x+1);const va=volume("a",a),vb=volume("b",b);const summary=compareVolumes({a:{volume:va,grid:a},b:{volume:vb,grid:b},alignment:"exact-grid",store:createVolumeTypedArrayStore(),now:10});let results=createVolumeComparisonResultStore();results=publishVolumeComparison(results,va,vb,summary);expect(getVolumeComparisonResult(results,va,vb)?.payload?.provenance.volumeA.id).toBe("a");expect(results.history).toHaveLength(1);expect(JSON.stringify(results)).not.toContain("signedDifference\":[");});
 });
+
+
+it("compares Float64 scalar samples without rounding before differences", () => {
+  const a = {...grid([2,2,2], () => 0), scalars:new Float64Array(8).fill(16777217)};
+  const b = {...a,scalars:new Float64Array(8).fill(16777218)};
+  const store = createVolumeTypedArrayStore();
+  const result = compareVolumes({a:{volume:volume("double-a",a),grid:a},b:{volume:volume("double-b",b),grid:b},alignment:"exact-grid",store});
+  expect(result.metrics.signedMeanDifference).toBe(1);
+  expect(result.metrics.norms.rmse).toBe(1);
+  expect(store.get(result.fields.alignedB)).toBeInstanceOf(Float64Array);
+});

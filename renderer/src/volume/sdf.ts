@@ -110,11 +110,11 @@ const assertCompatible = (left: VolumeGrid, right: VolumeGrid): void => {
   }
 };
 
-export const occupancyFromDistance = (values: Float32Array, signed: boolean): Float32Array =>
+export const occupancyFromDistance = (values: Float32Array | Float64Array, signed: boolean): Float32Array =>
   Float32Array.from(values, (value) => signed ? (value <= 0 ? 1 : 0) : (value === 0 ? 1 : 0));
 
 export const reinitializeSignedDistance = (
-  values: Float32Array,
+  values: Float32Array | Float64Array,
   dims: readonly [number, number, number],
   spacing: readonly [number, number, number],
   iterations = 4,

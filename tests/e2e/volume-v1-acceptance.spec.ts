@@ -55,6 +55,21 @@ test.describe("Volume v1 acceptance", () => {
       await controls.getByRole("button", { name: "3D", exact: true }).click();
       await history.getByTestId("volume-restore-workspace").click();
       await expect(ctx.page.getByTestId("volume-slice-grid")).toHaveAttribute("data-volume-layout", "quad");
+      // Restore must regenerate the same sampled field, not only the pane layout.
+      await history.getByTestId("volume-save-workspace").click();
+      const restored = await ctx.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.volume.workspace.v1")!));
+      expect(restored.volume.spatial).toEqual(JSON.parse(saved!).volume.spatial);
+      expect(restored.volume.provenance.sampledGridFingerprint).toBe(JSON.parse(saved!).volume.provenance.sampledGridFingerprint);
+      await controls.getByLabel("Centering").selectOption("cell");
+      await controls.getByTestId("volume-apply-sampling").click();
+      await history.getByTestId("volume-save-workspace").click();
+      const cell = await ctx.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.volume.workspace.v1")!));
+      await history.getByTestId("volume-restore-workspace").click();
+      await history.getByTestId("volume-save-workspace").click();
+      const restoredCell = await ctx.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.volume.workspace.v1")!));
+      expect(restoredCell.volume.spatial).toEqual(cell.volume.spatial);
+      expect(restoredCell.volume.provenance.sampledGridFingerprint).toBe(cell.volume.provenance.sampledGridFingerprint);
+
 
       for (const viewport of [{ width: 900, height: 1180 }, { width: 390, height: 844 }]) {
         await ctx.page.setViewportSize(viewport);

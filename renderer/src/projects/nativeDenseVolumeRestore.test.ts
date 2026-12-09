@@ -71,6 +71,7 @@ describe("PRJ16 verified dense scalar Volume restoration", () => {
     const values = new Float64Array([1.123456789, NaN, 3,4,5,6,7,8]), bytes = new Uint8Array(values.buffer);
     expect(readNativeVolumeValues(document, { bytes: () => bytes })[0]).toBe(1.123456789);
     expect(buildNativeVolumeDataset(document, { bytes: () => bytes }).grid.scalars[1]).toBeNaN();
+    expect(buildNativeVolumeDataset(document, { bytes: () => bytes }).grid.scalars[0]).toBe(1.123456789);
     adapter.commitSource({ ...document.source, payload: { ...document.source.payload!, handle: "replacement" } });
     const project = projectFor(adapter), incomplete = captureProjectResources(project, (item) => item.id === "replacement" ? bytes : null, true);
     expect(inspectProjectCompatibility(project, { resources: incomplete }).canOpenWorkspace).toBe(false);

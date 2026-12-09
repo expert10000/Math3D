@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   VOLUME_TRANSFER_PRESETS,
+  getVolumeTransferPreset,
   createVolumeTransferTextureData,
   planVolumeRendering,
   restoreVolumeTransferFunction,
@@ -47,4 +48,14 @@ describe("Volume transfer functions and rendering plans", () => {
     });
     expect(summaries).toEqual([["mip", 2207], ["minip", 1387], ["average", 1789], ["dvr", 2173]]);
   });
+});
+
+
+it("excludes missing values from CPU projections and leaves empty rays transparent", () => {
+  const transferFunction = getVolumeTransferPreset("grayscale");
+  const one = renderVolumeProjectionCpu({scalars:new Float64Array([5,NaN]),dimensions:[1,1,2],mode:"average",transferFunction});
+  const reference = renderVolumeProjectionCpu({scalars:new Float64Array([5]),dimensions:[1,1,1],mode:"average",transferFunction});
+  expect(one.rgba).toEqual(reference.rgba);
+  const missing = renderVolumeProjectionCpu({scalars:new Float64Array([NaN]),dimensions:[1,1,1],mode:"mip",transferFunction});
+  expect(Array.from(missing.rgba)).toEqual([0,0,0,0]);
 });

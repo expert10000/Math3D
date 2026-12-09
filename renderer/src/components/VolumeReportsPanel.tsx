@@ -44,7 +44,7 @@ function ReportFigure({ report }: { report: VolumeScientificReport }) {
         {[0, 1, 2, 3].map(i => <line key={i} x1={0} x2={480} y1={8 + i * 36} y2={8 + i * 36} className="volume-report-chart-grid" />)}
         {histogram.map((bin, i) => <rect key={i} x={i * width + .5} y={116 - bin.count / peak * 108}
           width={Math.max(.5, width - 1)} height={bin.count / peak * 108} rx={1}>
-          <title>{volumeReportValue(bin.min)} to {volumeReportValue(bin.max)}: {bin.count.toLocaleString()} samples</title></rect>)}
+          <title>{`${volumeReportValue(bin.min)} to ${volumeReportValue(bin.max)}: ${bin.count.toLocaleString()} samples`}</title></rect>)}
       </svg>
       <div className="volume-report-chart-axis"><span>{volumeReportValue(histogram[0].min)}</span><span>{histogram.length} bins · {peak.toLocaleString()} peak count</span><span>{volumeReportValue(histogram.at(-1)!.max)}</span></div>
     </figure>;

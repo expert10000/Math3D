@@ -21,6 +21,9 @@ export type VolumeRevisionTrackerEntry = {
   volumeRevision: number;
   definitionRevision: number;
   sampledGridRevision: number;
+  highestVolumeRevision?: number;
+  highestDefinitionRevision?: number;
+  highestSampledGridRevision?: number;
   createdAt: number;
   updatedAt: number;
 };
@@ -130,11 +133,14 @@ export const resolveVolumeRevision = (
   const sampledGridChanged = previous.sampledGridFingerprint !== sampledGridFingerprint;
   if (!definitionChanged && !sampledGridChanged) return previous;
   const next = {
+    ...(previous.highestVolumeRevision == null ? {} : {highestVolumeRevision: previous.highestVolumeRevision}),
+    ...(previous.highestDefinitionRevision == null ? {} : {highestDefinitionRevision: previous.highestDefinitionRevision}),
+    ...(previous.highestSampledGridRevision == null ? {} : {highestSampledGridRevision: previous.highestSampledGridRevision}),
     definitionFingerprint,
     sampledGridFingerprint,
-    volumeRevision: previous.volumeRevision + 1,
-    definitionRevision: previous.definitionRevision + (definitionChanged ? 1 : 0),
-    sampledGridRevision: previous.sampledGridRevision + (sampledGridChanged ? 1 : 0),
+    volumeRevision: Math.max(previous.highestVolumeRevision ?? 0, previous.volumeRevision) + 1,
+    definitionRevision: definitionChanged ? Math.max(previous.highestDefinitionRevision ?? 0, previous.definitionRevision) + 1 : previous.definitionRevision,
+    sampledGridRevision: sampledGridChanged ? Math.max(previous.highestSampledGridRevision ?? 0, previous.sampledGridRevision) + 1 : previous.sampledGridRevision,
     createdAt: previous.createdAt,
     updatedAt: now,
   };
@@ -179,6 +185,9 @@ export const adaptVolumeObject = (options: VolumeAdapterOptions): VolumeObject =
     components,
     missingValuePolicy: options.missingValuePolicy ?? "none",
     missingValueSentinel: options.missingValueSentinel ?? null,
+    coordinateSystem: options.coordinateSystem?.trim() || "world-cartesian",
+    positionUnits: options.positionUnits?.trim() || "unit",
+    valueUnits: options.valueUnits?.trim() || "unitless",
     payload: hashTypedArray(options.values),
   });
   const revision = resolveVolumeRevision(
@@ -362,7 +371,11 @@ export const hydrateVolumeRevisionTracker = (
   serialized: SerializedVolumeObject
 ): VolumeObject => {
   const volume = restoreVolumeObject(serialized);
+  const previous = tracker.get(volume.identity.volumeId);
   tracker.set(volume.identity.volumeId, {
+    highestVolumeRevision: Math.max(previous?.highestVolumeRevision ?? previous?.volumeRevision ?? 0, volume.identity.volumeRevision),
+    highestDefinitionRevision: Math.max(previous?.highestDefinitionRevision ?? previous?.definitionRevision ?? 0, volume.identity.definitionRevision),
+    highestSampledGridRevision: Math.max(previous?.highestSampledGridRevision ?? previous?.sampledGridRevision ?? 0, volume.identity.sampledGridRevision),
     definitionFingerprint: volume.provenance.definitionFingerprint,
     sampledGridFingerprint: volume.provenance.sampledGridFingerprint,
     volumeRevision: volume.identity.volumeRevision,
@@ -377,7 +390,7 @@ export const hydrateVolumeRevisionTracker = (
 export const volumeObjectToDataset = (volume: VolumeObject, store: VolumeTypedArrayStore): VolumeDataset => {
   if (volume.spatial.components !== 1) throw new Error("A vector Volume object cannot be restored as a scalar dataset.");
   const values = store.get(volume.storage);
-  if (!(values instanceof Float32Array)) throw new Error(`Volume payload ${volume.storage.handle} is unavailable or not Float32.`);
+  if (!(values instanceof Float32Array || values instanceof Float64Array)) throw new Error(`Volume payload ${volume.storage.handle} is unavailable or not a floating scalar grid.`);
   return {
     kind: "volume",
     label: volume.identity.label,

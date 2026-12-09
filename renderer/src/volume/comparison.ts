@@ -80,8 +80,9 @@ const cloneGridGeometry = (grid: VolumeGrid): Omit<VolumeGrid, "scalars"> => ({
   direction: [...(grid.direction ?? [1, 0, 0, 0, 1, 0, 0, 0, 1])],
   centering: grid.centering ?? "point",
 });
-const resampleTo = (source: VolumeGrid, target: Omit<VolumeGrid, "scalars">): Float32Array => {
-  const values = new Float32Array(target.dims[0] * target.dims[1] * target.dims[2]);
+const resampleTo = (source: VolumeGrid, target: Omit<VolumeGrid, "scalars">): Float32Array | Float64Array => {
+  const count = target.dims[0] * target.dims[1] * target.dims[2];
+  const values = source.scalars instanceof Float64Array ? new Float64Array(count) : new Float32Array(count);
   const targetGrid: VolumeGrid = { ...target, scalars: values };
   for (let z = 0; z < target.dims[2]; z += 1) {
     for (let y = 0; y < target.dims[1]; y += 1) {
@@ -100,14 +101,14 @@ export const alignVolumePair = (
   b: VolumeGrid,
   policy: VolumeAlignmentPolicy,
   commonTarget?: Omit<VolumeGrid, "scalars">,
-): { target: Omit<VolumeGrid, "scalars">; a: Float32Array; b: Float32Array; interpolation: "none" | "trilinear" } => {
+): { target: Omit<VolumeGrid, "scalars">; a: Float32Array | Float64Array; b: Float32Array | Float64Array; interpolation: "none" | "trilinear" } => {
   const exact = volumeGridsExactlyAligned(a, b);
   if (policy === "exact-grid" || policy === "reject-incompatible") {
     if (!exact) throw new Error(`Volume grids are incompatible under ${policy}; choose an explicit resampling policy.`);
-    return { target: cloneGridGeometry(a), a: new Float32Array(a.scalars), b: new Float32Array(b.scalars), interpolation: "none" };
+    return { target: cloneGridGeometry(a), a: a.scalars.slice(), b: b.scalars.slice(), interpolation: "none" };
   }
   if (policy === "resample-b-to-a") {
-    return { target: cloneGridGeometry(a), a: new Float32Array(a.scalars), b: exact ? new Float32Array(b.scalars) : resampleTo(b, cloneGridGeometry(a)), interpolation: exact ? "none" : "trilinear" };
+    return { target: cloneGridGeometry(a), a: a.scalars.slice(), b: exact ? b.scalars.slice() : resampleTo(b, cloneGridGeometry(a)), interpolation: exact ? "none" : "trilinear" };
   }
   if (!commonTarget) throw new Error("Common-target comparison requires an explicit target grid.");
   const count = commonTarget.dims[0] * commonTarget.dims[1] * commonTarget.dims[2];
@@ -115,11 +116,11 @@ export const alignVolumePair = (
   return { target: cloneGridGeometry({ ...commonTarget, scalars: new Float32Array(count) }), a: resampleTo(a, commonTarget), b: resampleTo(b, commonTarget), interpolation: "trilinear" };
 };
 
-const storage = (handle: string, data: Float32Array | Uint8Array): VolumeStorageRef => ({
+const storage = (handle: string, data: Float32Array | Float64Array | Uint8Array): VolumeStorageRef => ({
   handle,
   byteLength: data.byteLength,
   elementCount: data.length,
-  scalarType: data instanceof Uint8Array ? "uint8" : "float32",
+  scalarType: data instanceof Uint8Array ? "uint8" : data instanceof Float64Array ? "float64" : "float32",
   components: 1,
   ownership: "managed-memory",
 });
@@ -158,7 +159,7 @@ export const compareVolumes = (args: {
   const correlation = finitePairCount && denominator > 0 ? numerator / denominator : finitePairCount && absoluteSum === 0 ? 1 : null;
   const stamp = args.now ?? Date.now();
   const prefix = `volume-compare:${args.a.volume.identity.volumeId}@${args.a.volume.identity.volumeRevision}:${args.b.volume.identity.volumeId}@${args.b.volume.identity.volumeRevision}:${stamp}`;
-  const bind = (name: string, data: Float32Array | Uint8Array) => { const ref = storage(`${prefix}:${name}`, data); args.store.bind(`${prefix}:${name}`, ref, data); return ref; };
+  const bind = (name: string, data: Float32Array | Float64Array | Uint8Array) => { const ref = storage(`${prefix}:${name}`, data); args.store.bind(`${prefix}:${name}`, ref, data); return ref; };
   const targetGrid: VolumeGrid = { ...aligned.target, scalars: aligned.a };
   return {
     metrics: {

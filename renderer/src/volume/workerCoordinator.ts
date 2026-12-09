@@ -1,7 +1,7 @@
 import {
   VOLUME_MEMORY_LIMITS,
   VolumeJobCache,
-  createVolumeMemoryPlan,
+  volumeJobMemoryPlan,
   volumeJobCacheKey,
   type VolumeJobArtifact,
   type VolumeJobFailure,
@@ -87,7 +87,7 @@ export class VolumeWorkerCoordinator {
       return { requestId: request.requestId, promise: Promise.resolve(failureArtifact(request, cacheKey, "stale",
         { code: "STALE_REVISION", message: "Volume source changed before this worker request was admitted.", retryable: true })), cancel: () => undefined };
     }
-    const memory = createVolumeMemoryPlan(request.operation, request.dimensions, request.scalars.byteLength);
+    const memory = volumeJobMemoryPlan(request);
     if (memory.level === "rejected") {
       options.onLifecycle?.("failed");
       return {
@@ -129,7 +129,7 @@ export class VolumeWorkerCoordinator {
           this.worker.onerror = this.workerError;
           this.worker.onmessageerror = this.workerMessageError;
         }
-        const scalars = new Float32Array(request.scalars);
+        const scalars = request.scalars.slice();
         const meshPositions = request.meshPositions ? new Float32Array(request.meshPositions) : undefined;
         const meshIndices = request.meshIndices ? new Uint32Array(request.meshIndices) : undefined;
         const transfer: Transferable[] = [scalars.buffer];

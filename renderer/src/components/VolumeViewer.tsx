@@ -1,3 +1,5 @@
+import { volumeIsosurfacePreviewGrid } from "../volume/isosurfacePreview";
+import { volumeBoxToWorldMatrix } from "../volume/spatial";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -178,11 +180,16 @@ uniform bool uGradientShading;
 uniform int uMode;
 uniform vec3 uCropMin;
 uniform vec3 uCropMax;
+uniform bool uClipWorldCrop;
+uniform mat4 uTextureToWorld;
+uniform vec3 uWorldCropMin;
+uniform vec3 uWorldCropMax;
 in vec3 vTexturePosition;
 out vec4 outColor;
 
 vec2 intersectSampleBox(vec3 origin, vec3 direction) {
-  vec3 safeDirection = sign(direction) * max(abs(direction), vec3(1e-6));
+  vec3 signs = vec3(direction.x >= 0.0 ? 1.0 : -1.0, direction.y >= 0.0 ? 1.0 : -1.0, direction.z >= 0.0 ? 1.0 : -1.0);
+  vec3 safeDirection = signs * max(abs(direction), vec3(1e-6));
   vec3 first = (uCropMin - origin) / safeDirection;
   vec3 second = (uCropMax - origin) / safeDirection;
   vec3 nearPlane = min(first, second);
@@ -218,6 +225,15 @@ void main() {
 
   for (int sampleIndex = 0; sampleIndex < 512; sampleIndex += 1) {
     if (float(sampleIndex) >= uStepCount) break;
+    vec3 world = (uTextureToWorld * vec4(position, 1.0)).xyz;
+    if (uClipWorldCrop && (any(lessThan(world, uWorldCropMin)) || any(greaterThan(world, uWorldCropMax)))) {
+      position += stepVector;
+      continue;
+    }
+    if (texture(uVolume, clamp(position, vec3(0.0), vec3(1.0))).g < 0.999) {
+      position += stepVector;
+      continue;
+    }
     float value = scalarAt(position);
     maximumValue = max(maximumValue, value);
     minimumValue = min(minimumValue, value);
@@ -246,6 +262,7 @@ void main() {
     outColor = accumulated;
     return;
   }
+  if (sampleCount == 0.0) discard;
   float projected = uMode == 0 ? maximumValue : uMode == 1 ? minimumValue : totalValue / max(1.0, sampleCount);
   vec4 mapped = texture(uTransfer, vec2(projected, 0.5));
   outColor = vec4(mapped.rgb, max(0.2, mapped.a));
@@ -257,9 +274,9 @@ const buildCpuIsosurface = (
 ): THREE.BufferGeometry | null => {
   const [nx, ny, nz] = grid.dims;
   const total = nx * ny * nz;
-  if (!total || total > VTK_ISO_THRESHOLD) return null;
+  if (!total) return null;
 
-  const res = marchingCubesVolume(grid, iso);
+  const res = marchingCubesVolume(volumeIsosurfacePreviewGrid(grid), iso);
   if (!res) return null;
 
   const geom = new THREE.BufferGeometry();
@@ -1239,7 +1256,10 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
     let cancelled = false;
     const grid = dataset.grid;
     const total = grid.dims[0] * grid.dims[1] * grid.dims[2];
-    const canUseVtk = supportsVtkVolumeSlice() && total > VTK_SLICE_THRESHOLD;
+    const identityDirection = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    // The optional VTK slice request has no direction field; CPU slices preserve it.
+    const canUseVtk = !(grid.scalars instanceof Float64Array) && supportsVtkVolumeSlice() && total > VTK_SLICE_THRESHOLD &&
+      (!grid.direction || grid.direction.every((value, i) => value === identityDirection[i]));
     const plane = sliceData.plane;
     const windowReq = sliceWindow ? { low: sliceWindow.low, high: sliceWindow.high } : undefined;
     const planeReq = plane
@@ -1884,8 +1904,8 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
       const bounds = getGridBounds(dataset.grid);
       const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
-      mesh.position.set(...bounds.center);
-      mesh.scale.set(Math.max(1e-6, bounds.max[0] - bounds.min[0]), Math.max(1e-6, bounds.max[1] - bounds.min[1]), 1);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.fromArray(volumeBoxToWorldMatrix(dataset.grid, true));
       mesh.renderOrder = 1;
       scene.add(mesh);
       directVolumeMeshRef.current = mesh;
@@ -1915,13 +1935,16 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
     const span = Math.max(1e-12, maximum - minimum);
     const windowLow = Math.max(0, Math.min(1, Math.min(renderWindow[0], renderWindow[1])));
     const windowHigh = Math.max(windowLow + 1e-6, Math.min(1, Math.max(renderWindow[0], renderWindow[1])));
-    const textureValues = Uint8Array.from(scalars, (value) => {
-      if (!Number.isFinite(value)) return 0;
+    const textureValues = new Uint8Array(scalars.length * 2);
+    for (let i = 0; i < scalars.length; i++) {
+      const value = scalars[i];
+      if (!Number.isFinite(value)) continue;
       const normalized = (value - minimum) / span;
-      return Math.round(Math.max(0, Math.min(1, (normalized - windowLow) / (windowHigh - windowLow))) * 255);
-    });
+      textureValues[i * 2] = Math.round(Math.max(0, Math.min(1, (normalized - windowLow) / (windowHigh - windowLow))) * 255);
+      textureValues[i * 2 + 1] = 255;
+    }
     const volumeTexture = new THREE.Data3DTexture(textureValues, dataset.grid.dims[0], dataset.grid.dims[1], dataset.grid.dims[2]);
-    volumeTexture.format = THREE.RedFormat;
+    volumeTexture.format = THREE.RGFormat;
     volumeTexture.type = THREE.UnsignedByteType;
     volumeTexture.minFilter = textureSampling === "nearest" ? THREE.NearestFilter : THREE.LinearFilter;
     volumeTexture.magFilter = textureSampling === "nearest" ? THREE.NearestFilter : THREE.LinearFilter;
@@ -1937,13 +1960,8 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
 
     const modeIndex = renderMode === "mip" ? 0 : renderMode === "minip" ? 1 : renderMode === "average" ? 2 : 3;
     const bounds = getGridBounds(dataset.grid);
-    const axisSpan = bounds.max.map((value, axis) => Math.max(1e-9, value - bounds.min[axis])) as [number, number, number];
-    const cropMin = clipToCrop && cropCenter && cropExtents
-      ? cropCenter.map((value, axis) => Math.max(0, Math.min(1, (value - Math.abs(cropExtents[axis]) - bounds.min[axis]) / axisSpan[axis]))) as [number, number, number]
-      : [0, 0, 0] as [number, number, number];
-    const cropMax = clipToCrop && cropCenter && cropExtents
-      ? cropCenter.map((value, axis) => Math.max(0, Math.min(1, (value + Math.abs(cropExtents[axis]) - bounds.min[axis]) / axisSpan[axis]))) as [number, number, number]
-      : [1, 1, 1] as [number, number, number];
+    const worldCropMin = cropCenter?.map((value, axis) => value - Math.abs(cropExtents?.[axis] ?? 0)) ?? [0, 0, 0];
+    const worldCropMax = cropCenter?.map((value, axis) => value + Math.abs(cropExtents?.[axis] ?? 0)) ?? [0, 0, 0];
     const material = new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader: DIRECT_VOLUME_VERTEX_SHADER,
@@ -1960,15 +1978,19 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
         uGradientOpacity: { value: gradientOpacity },
         uGradientShading: { value: gradientShading },
         uMode: { value: modeIndex },
-        uCropMin: { value: new THREE.Vector3(...cropMin) },
-        uCropMax: { value: new THREE.Vector3(...cropMax) },
+        uCropMin: { value: new THREE.Vector3(0, 0, 0) },
+        uCropMax: { value: new THREE.Vector3(1, 1, 1) },
+        uClipWorldCrop: { value: !!(clipToCrop && cropCenter && cropExtents) },
+        uTextureToWorld: { value: new THREE.Matrix4().fromArray(volumeBoxToWorldMatrix(dataset.grid)) },
+        uWorldCropMin: { value: new THREE.Vector3(...worldCropMin) },
+        uWorldCropMax: { value: new THREE.Vector3(...worldCropMax) },
       },
     });
     directVolumeMaterialRef.current = material;
     renderStepCountRef.current = volumeRenderStepCount(renderQuality);
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
-    mesh.position.set(...bounds.center);
-    mesh.scale.set(Math.max(1e-6, bounds.max[0] - bounds.min[0]), Math.max(1e-6, bounds.max[1] - bounds.min[1]), Math.max(1e-6, bounds.max[2] - bounds.min[2]));
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.fromArray(volumeBoxToWorldMatrix(dataset.grid, true));
     mesh.renderOrder = 1;
     scene.add(mesh);
     directVolumeMeshRef.current = mesh;
@@ -1999,6 +2021,7 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
         iso: isoValue,
         spacing: dataset.grid.spacing,
         origin: dataset.grid.origin,
+        direction: dataset.grid.direction,
       });
 
       if (cancelled) return;
@@ -2107,7 +2130,7 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
     void (async () => {
       const result = await vtkVolumeIsosurface({ dims: dataset.grid!.dims,
         scalars: dataset.grid!.scalars, iso: secondaryIsoValue,
-        spacing: dataset.grid!.spacing, origin: dataset.grid!.origin });
+        spacing: dataset.grid!.spacing, origin: dataset.grid!.origin, direction: dataset.grid!.direction });
       if (cancelled) return;
       let geometry: THREE.BufferGeometry | null = null;
       if (result.ok) {

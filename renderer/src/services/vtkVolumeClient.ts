@@ -5,6 +5,8 @@ import type {
   VtkVolumeStreamlinesRequest,
 } from "@math3d/api-client";
 import { getMeshBackendCapabilities, meshBackend } from "./meshBackend";
+import { orientVolumeMesh } from "../volume/spatial";
+import type { VolumeGrid } from "../scene/datasets";
 
 export type {
   VtkVolumeDistanceRequest,
@@ -89,17 +91,22 @@ function toUint32(data: ArrayBuffer | ArrayBufferView): Uint32Array {
 }
 
 export async function vtkVolumeIsosurface(
-  req: Omit<VtkVolumeIsosurfaceRequest, "jobId">
+  req: Omit<VtkVolumeIsosurfaceRequest, "jobId"> & { direction?: VolumeGrid["direction"] }
 ): Promise<VtkVolumeIsosurfaceResponse> {
-  const res = await meshBackend.vtkVolumeIsosurface(req);
+  // This transport's binary scalar contract is Float32-only. Do not reinterpret
+  // Float64 bytes or silently narrow scientific samples; use the native path.
+  if (req.scalars instanceof Float64Array) return {ok:false,error:"Float64 Volume uses the native isosurface preview to preserve source precision."};
+  const { direction, ...request } = req;
+  const res = await meshBackend.vtkVolumeIsosurface(request);
   if (!res || res.ok === false) {
     return { ok: false, error: res?.error ?? "VTK volume isosurface failed" };
   }
   return {
     ok: true,
-    positions: toFloat32(res.positions),
-    indices: toUint32(res.indices),
-    normals: res.normals ? toFloat32(res.normals) : undefined,
+    ...orientVolumeMesh({
+      positions: toFloat32(res.positions), indices: toUint32(res.indices),
+      normals: res.normals ? toFloat32(res.normals) : undefined,
+    }, { origin: req.origin, direction }),
     vertexCount: Number(res.vertexCount) || 0,
     triCount: Number(res.triCount) || 0,
   };

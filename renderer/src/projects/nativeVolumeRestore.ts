@@ -123,7 +123,8 @@ export const volumeSourceFromEditor = (document: VolumeDocument, values: {
 export const buildNativeVolumeDataset = (document: VolumeDocument, resources?: VolumeResourceReader): VolumeDataset => {
   const seed = volumeEditorSeed(document), spatial = document.source.spatial;
   const [nx, ny, nz] = spatial.dimensions;
-  const scalars = seed.kind === "payload" ? Float32Array.from(readNativeVolumeValues(document, resources)) : new Float32Array(nx * ny * nz);
+  const payloadValues = seed.kind === "payload" ? readNativeVolumeValues(document, resources) : null;
+  const scalars = payloadValues ? (payloadValues instanceof Float32Array ? payloadValues.slice() : Float64Array.from(payloadValues)) : new Float32Array(nx * ny * nz);
   const vars = { ...seed.parameters, x: 0, y: 0, z: 0 };
   let index = 0;
   for (let z = 0; seed.kind === "recipe" && z < nz; z++) {
@@ -137,7 +138,7 @@ export const buildNativeVolumeDataset = (document: VolumeDocument, resources?: V
       }
     }
   }
-  return { kind: "volume", label: document.metadata.title, sourceId: document.identity.id,
+  return { kind: "volume", label: document.metadata.title, sourceId: document.identity.id, canonicalValues:payloadValues ?? undefined,
     note: seed.kind === "payload" ? "Samples decoded from verified saved scalar bytes; original encoding and resource remain unchanged." : "Procedural samples regenerated from the saved recipe; referenced cache bytes remain unverified.",
     grid: { dims: [...spatial.dimensions] as Triple, origin: [...spatial.origin] as Triple, spacing: [...spatial.spacing] as Triple,
       direction: [...spatial.direction] as [number, number, number, number, number, number, number, number, number], centering: spatial.centering, scalars } };

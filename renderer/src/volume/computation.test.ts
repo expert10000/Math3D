@@ -8,6 +8,7 @@ import {
   executeVolumeJobRequest,
   profileVolumeAllocation,
   volumeJobCacheKey,
+  volumeJobMemoryPlan,
   type VolumeJobRequest,
   type VolumeWorkerInbound,
   type VolumeWorkerOutbound,
@@ -233,4 +234,14 @@ describe("Volume computation foundation", () => {
       expect(profileVolumeAllocation(dimension).transferredBytes).toBeGreaterThan(0);
     }
   });
+});
+
+
+it("keeps Float64 worker samples and admits the actual resampling target", async () => {
+  const job = {...request("sampleField"),scalars:new Float64Array(27).fill(16777217)};
+  expect((await executeVolumeJobRequest(job)).output.values![0]).toBe(16777217);
+  expect(volumeJobMemoryPlan(job).outputBytes).toBe(27*8);
+  const oversized = {...job,operation:"resampleVolume" as const,parameters:{nx:1024,ny:1024,nz:1024}};
+  expect(volumeJobMemoryPlan(oversized).level).toBe("rejected");
+  await expect(executeVolumeJobRequest(oversized)).rejects.toThrow(/hard Volume memory limit/);
 });

@@ -1,6 +1,8 @@
 import type { Image2D, PolylineSet, SurfaceMesh } from "./renderPrimitives";
 export type { DatasetKind, SurfaceType } from "@math3d/core";
 import type { VolumeSdfMetadata } from "../volume/contracts";
+import type { ManagedVolumeArray } from "../volume/typedArrayStore";
+import type { ScientificVolumeMetadata } from "../volume/scientificIO";
 
 export type SurfaceScalarField = {
   name: string;
@@ -27,7 +29,7 @@ export type MeshDataset = {
 
 export type VolumeGrid = {
   dims: [number, number, number];
-  scalars: Float32Array;
+  scalars: Float32Array | Float64Array;
   spacing?: [number, number, number];
   origin?: [number, number, number];
   /** Row-major index-to-world direction matrix. */
@@ -59,6 +61,9 @@ export type VolumeDataset = {
   distanceSigned?: boolean;
   sourceId?: string;
   sdf?: VolumeSdfMetadata;
+  /** Exact canonical samples for a restored native source whose viewer grid is derived. */
+  canonicalValues?: ManagedVolumeArray;
+  spatialUnits?: {positionUnits: string; valueUnits: string; coordinateSystem: string};
   scientific?: {
     format: "raw" | "npy" | "vti";
     scalarType: string;
@@ -66,6 +71,10 @@ export type VolumeDataset = {
     positionUnits: string;
     valueUnits: string;
     externalReference: { fileName: string; byteLength: number; contentHash: string };
+    /** Authoritative imported samples; the main grid is one explicitly selected component. */
+    sourceValues?: ManagedVolumeArray;
+    metadata?: ScientificVolumeMetadata;
+    selectedComponent?: number;
   };
 };
 

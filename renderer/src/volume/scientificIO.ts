@@ -1,5 +1,5 @@
 import type { Image2D, SurfaceMesh } from "../scene/renderPrimitives";
-import type { VolumeGrid } from "../scene/datasets";
+import type { VolumeGrid, VolumeDataset } from "../scene/datasets";
 import type { VolumeObject, VolumeScalarType, VolumeSdfMetadata } from "./contracts";
 import { decodeSdfScientificSidecar, encodeSdfScientificSidecar } from "./sdfScientificSidecar";
 import type { ManagedVolumeArray } from "./typedArrayStore";
@@ -143,4 +143,35 @@ export const exportLabelArtifacts=(base:string,map:IntegerVolumeLabelMap,metadat
 export const exportReportArtifact=(base:string,report:unknown):ScientificVolumeArtifact=>({fileName:`${baseName(base)}.analysis.json`,bytes:textEncoder.encode(JSON.stringify(report,null,2)),mediaType:"application/json"});
 export const exportSliceArtifact=(base:string,image:Image2D):ScientificVolumeArtifact=>({fileName:`${baseName(base)}.slice.json`,bytes:textEncoder.encode(JSON.stringify({width:image.width,height:image.height,format:image.format,data:Array.from(image.data)})),mediaType:"application/json"});
 export const exportIsosurfaceArtifact=(base:string,mesh:SurfaceMesh):ScientificVolumeArtifact=>({fileName:`${baseName(base)}.mesh.json`,bytes:textEncoder.encode(JSON.stringify({positions:Array.from(mesh.positions),indices:mesh.indices?Array.from(mesh.indices):null})),mediaType:"application/json"});
-export const importedVolumeGrid=(value:ScientificVolumeImport):VolumeGrid=>({dims:[...value.metadata.dimensions],spacing:[...value.metadata.spacing],origin:[...value.metadata.origin],direction:[...value.metadata.direction],centering:value.metadata.centering,scalars:value.values instanceof Float32Array?value.values:Float32Array.from(value.values)});
+export const importedVolumeGrid = (value: ScientificVolumeImport, component = 0): VolumeGrid => {
+  const metadata = value.metadata;
+  if (!Number.isSafeInteger(component) || component < 0 || component >= metadata.components)
+    throw new Error("Selected Volume component is out of range.");
+  const count = elementCount(metadata) / metadata.components;
+  // Float64 preserves all supported integer types and Float64 input. Original
+  // interleaved typed samples remain separate for lossless scientific export.
+  const scalars = value.values instanceof Float32Array ? new Float32Array(count) : new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const sample = value.values[i * metadata.components + component];
+    scalars[i] = metadata.missingValuePolicy === "sentinel" && sample === metadata.missingValueSentinel ? NaN : sample;
+  }
+  return {dims:[...metadata.dimensions],spacing:[...metadata.spacing],origin:[...metadata.origin],
+    direction:[...metadata.direction],centering:metadata.centering,scalars};
+};
+
+export const scientificVolumeDataset = (imported: ScientificVolumeImport): VolumeDataset => ({
+  kind: "volume", grid: importedVolumeGrid(imported), label: `Imported: ${imported.fileName}`,
+  note: `${imported.format.toUpperCase()} scientific Volume · component 1 of ${imported.metadata.components}`,
+  sourceId: `import:${imported.externalReference.contentHash}`, sdf: imported.sdf,
+  distanceSigned: imported.sdf?.output === "signed-distance",
+  scientific: {format: imported.format, scalarType: imported.metadata.scalarType, components: imported.metadata.components,
+    positionUnits: imported.metadata.positionUnits, valueUnits: imported.metadata.valueUnits,
+    externalReference: imported.externalReference, sourceValues: imported.values,
+    metadata: {...imported.metadata, byteOrder: "little-endian"}, selectedComponent: 0},
+});
+
+/** Resampled/derived grids export their own samples, never the obsolete imported source. */
+export const scientificDatasetExport = (dataset: VolumeDataset, volume: VolumeObject) => ({
+  values: dataset.scientific?.sourceValues ?? dataset.grid.scalars,
+  metadata: dataset.scientific?.metadata ?? scientificMetadataFromVolume(volume),
+});

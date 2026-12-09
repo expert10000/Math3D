@@ -1,5 +1,6 @@
 import { edgeTable, triTable } from "three/examples/jsm/objects/MarchingCubes.js";
 import type { VolumeGrid } from "../scene/datasets";
+import { orientVolumeMesh } from "../volume/spatial";
 
 export type MarchingCubesResult = {
   positions: Float32Array;
@@ -24,7 +25,7 @@ export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCube
   const indices: number[] = [];
 
   const vertList = new Float32Array(12 * 3);
-  const cornerVals = new Float32Array(8);
+  const cornerVals = new Float64Array(8);
   const cornerX = new Float32Array(8);
   const cornerY = new Float32Array(8);
   const cornerZ = new Float32Array(8);
@@ -72,6 +73,8 @@ export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCube
         cornerVals[6] = Number(scalars[c6] ?? 0);
         cornerVals[7] = Number(scalars[c7] ?? 0);
 
+        // Missing samples create a hole, never fabricated or NaN geometry.
+        if (!cornerVals.every(Number.isFinite)) continue;
         let cubeIndex = 0;
         if (cornerVals[0] < iso) cubeIndex |= 1;
         if (cornerVals[1] < iso) cubeIndex |= 2;
@@ -129,8 +132,8 @@ export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCube
   }
 
   if (!indices.length) return null;
-  return {
+  return orientVolumeMesh({
     positions: new Float32Array(positions),
     indices: new Uint32Array(indices),
-  };
+  }, grid);
 }

@@ -293,7 +293,8 @@ export function resampleVolumeGrid(
   const origin: [number, number, number] = options.centering === "cell"
     ? [bounds.min[0] + spacing[0] * 0.5, bounds.min[1] + spacing[1] * 0.5, bounds.min[2] + spacing[2] * 0.5]
     : [...bounds.min];
-  const scalars = new Float32Array(target.dims[0] * target.dims[1] * target.dims[2]);
+  const count = target.dims[0] * target.dims[1] * target.dims[2];
+  const scalars = source.scalars instanceof Float64Array ? new Float64Array(count) : new Float32Array(count);
   const targetGrid: VolumeGrid = { dims: [...target.dims], scalars, origin, spacing, centering: options.centering };
   let offset = 0;
   for (let k = 0; k < target.dims[2]; k += 1) {

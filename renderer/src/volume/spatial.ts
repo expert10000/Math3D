@@ -94,3 +94,42 @@ export const volumeLocalGradientToWorld = (
     inverse[2] * localGradient[0] + inverse[5] * localGradient[1] + inverse[8] * localGradient[2],
   ];
 };
+
+
+/** Column-major affine matrix for a unit texture box (or a centered unit cube). */
+export const volumeBoxToWorldMatrix = (grid: VolumeGrid, centered = false): number[] => {
+  const columns = volumeDirectionColumns(grid);
+  const span = grid.dims.map((n, axis) => (grid.spacing?.[axis] ?? 1) * Math.max(1e-6, n - 1));
+  const origin = volumeGridIndexToWorld(grid, centered ? grid.dims.map(n => (n - 1) / 2) as VolumePoint3 : [0, 0, 0]);
+  return [
+    ...columns[0].map(v => v * span[0]), 0,
+    ...columns[1].map(v => v * span[1]), 0,
+    ...columns[2].map(v => v * span[2]), 0,
+    ...origin, 1,
+  ];
+};
+
+
+/** Orient an extractor's axis-aligned physical coordinates about the grid origin. */
+export const orientVolumeMesh = <T extends { positions: Float32Array; indices: Uint32Array; normals?: Float32Array }>(
+  mesh: T, grid: Pick<VolumeGrid, "origin" | "direction">,
+): T => {
+  if (!grid.direction) return mesh;
+  const d = grid.direction, origin = grid.origin ?? [0, 0, 0];
+  const normalAxes = ([0, 1, 2] as const).map(axis => volumeLocalGradientToWorld(grid,
+    [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0]));
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    const local: VolumePoint3 = [mesh.positions[i] - origin[0], mesh.positions[i+1] - origin[1], mesh.positions[i+2] - origin[2]];
+    const world = multiplyMatrixVector(d, local);
+    for (let axis = 0; axis < 3; axis++) mesh.positions[i+axis] = origin[axis] + world[axis];
+  }
+  if (mesh.normals) for (let i = 0; i < mesh.normals.length; i += 3) {
+    const normal = [0, 1, 2].map(axis => normalAxes.reduce((sum, column, local) => sum + column[axis] * mesh.normals![i+local], 0));
+    const length = Math.hypot(...normal) || 1;
+    for (let axis = 0; axis < 3; axis++) mesh.normals[i+axis] = normal[axis] / length;
+  }
+  const det = d[0]*(d[4]*d[8]-d[5]*d[7])-d[1]*(d[3]*d[8]-d[5]*d[6])+d[2]*(d[3]*d[7]-d[4]*d[6]);
+  if (det < 0) for (let i = 0; i < mesh.indices.length; i += 3)
+    [mesh.indices[i+1], mesh.indices[i+2]] = [mesh.indices[i+2], mesh.indices[i+1]];
+  return mesh;
+};

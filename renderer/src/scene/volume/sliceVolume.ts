@@ -45,7 +45,7 @@ export type VolumeSliceData = {
   sliceIndex: number;
   width: number;
   height: number;
-  values: Float32Array;
+  values: Float32Array | Float64Array;
   stats: VolumeSliceStats;
   plane: SlicePlane;
 };
@@ -177,7 +177,7 @@ export function sliceVolumeData(grid: VolumeGrid, axis: SliceAxis, index: number
   const info = getSliceInfo(grid, axis, index);
   const { width, height, sliceIndex, plane } = info;
   const sliceCount = Math.max(0, width * height);
-  const values = new Float32Array(sliceCount);
+  const values = scalars instanceof Float64Array ? new Float64Array(sliceCount) : new Float32Array(sliceCount);
 
   let min = Infinity;
   let max = -Infinity;

@@ -1,4 +1,5 @@
 import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
+import { VolumeWorkspaceSourceCache, prepareVolumeWorkspaceSource } from "./volume/workspaceRestore";
 import { buildAdaptiveComplexMap } from './math/complexMapAdaptive';
 import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild } from './math/complexMapSweep';
 import { useComplexMapWorkbench } from './components/useComplexMapWorkbench';
@@ -36,7 +37,7 @@ import { topologyEditorSeed, complexEditorSeed, complexSourceFromEditor, scienti
 import { TopologyDiagramCommandAdapter } from "./topology/topologyCommandAdapter";
 import { ComplexAnalysisCommandAdapter } from "./math/complexCommandAdapter";
 import { VolumeProjectEditor } from "./projects/VolumeProjectEditor";
-import { buildNativeVolumeDataset, nativeVolumeObject, volumeEditorSeed, volumeDocumentEditable, validateNativeVolumeReplay } from "./projects/nativeVolumeRestore";
+import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, volumeEditorSeed, volumeDocumentEditable, validateNativeVolumeReplay } from "./projects/nativeVolumeRestore";
 import { ScientificProjectEditor } from "./projects/ScientificProjectEditor";
 import { MathExpressionInput } from "./math/MathExpressionInput";
 import { verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
@@ -1330,15 +1331,16 @@ import {
   VolumeSegmentationSession,
   exportScientificVolume,
   importScientificVolume,
-  importedVolumeGrid,
+  scientificVolumeDataset,
+  scientificDatasetExport,
   publishVolumeComparison,
-  scientificMetadataFromVolume,
   reconcileVolumeDerivedResult,
   restorePinnedVolumeProbes,
   restoreVolumeTransferFunction,
   serializeVolumeObject,
   serializeVolumeTransferFunction,
   volumeProbesToCsv,
+  type VolumeObject,
   type PinnedVolumeProbe,
   type VolumeComputeDiagnostics,
   type VolumeAnalysisSummary,
@@ -34886,13 +34888,19 @@ const App: React.FC = () => {
   );
   const volumeRevisionTrackerRef = useRef<VolumeRevisionTracker>(new Map());
   const volumeStorageStoreRef = useRef(createVolumeTypedArrayStore());
+  const volumeWorkspaceSourcesRef = useRef(new VolumeWorkspaceSourceCache());
+  const volumeRestoredSourceRef = useRef<{dataset: VolumeDataset; volume: VolumeObject} | null>(null);
+  const volumeHistoryReplayRef = useRef(false);
   const canonicalVolumeObject = useMemo(() => {
+    if (volumeRestoredSourceRef.current?.dataset === volumeDataset) return volumeRestoredSourceRef.current.volume;
     if (nativeVolumeActive) return nativeVolumeObject(restoredVolumeAdapter!.document(), volumeDataset, volumeRevisionTrackerRef.current, restoredProjectRef.current?.resources);
     const common = {
       dataset: volumeDataset,
       grid: volumeDataset.grid,
       tracker: volumeRevisionTrackerRef.current,
-      positionUnits: "unit",
+      positionUnits: volumeDataset.spatialUnits?.positionUnits ?? "unit",
+      valueUnits: volumeDataset.spatialUnits?.valueUnits,
+      coordinateSystem: volumeDataset.spatialUnits?.coordinateSystem,
       centering: volumeDataset.grid.centering ?? volumeAppliedCentering,
     };
     if (volumeDataset.sdf && volumeDataset.sdf.operation !== "distance") {
@@ -34918,7 +34926,14 @@ const App: React.FC = () => {
         importRef: `content:${volumeDatasetOverride.scientific.externalReference.contentHash}`,
         positionUnits: volumeDatasetOverride.scientific.positionUnits,
         valueUnits: volumeDatasetOverride.scientific.valueUnits,
+        coordinateSystem: volumeDatasetOverride.scientific.metadata?.coordinateSystem,
+        missingValuePolicy: "nan",
       });
+    }
+    if (volumeDatasetOverride && !volumeDatasetOverride.sdf && /^(import:|dense:)/.test(volumeDatasetOverride.sourceId ?? "")) {
+      return adaptDenseGridVolume({...common, id: volumeDatasetOverride.sourceId!,
+        label:volumeDatasetOverride.label ?? "Resampled Volume", sourceLabel:volumeDatasetOverride.label ?? "Dense Volume",
+        missingValuePolicy:"nan"});
     }
     if (volumeDatasetOverride) {
       const sourceObjectId = volumeDatasetOverride.sourceId ?? "surface-distance-source";
@@ -34986,8 +35001,10 @@ const App: React.FC = () => {
     if (after !== before) setVolumeKernelDisplayRevision(after);
   }, [activeVolumeKernelAdapter, canonicalVolumeObject.identity.key, nativeVolumeActive]);
   useEffect(() => {
-    volumeStorageStoreRef.current.bind("active-volume", canonicalVolumeObject.storage, volumeDataset.grid.scalars);
-  }, [canonicalVolumeObject.storage, volumeDataset.grid.scalars]);
+    const values = volumeDataset.canonicalValues ?? (nativeVolumeActive && volumeEditorSeed(restoredVolumeAdapter!.document()).kind === "payload"
+      ? readNativeVolumeValues(restoredVolumeAdapter!.document(), restoredProjectRef.current?.resources) : volumeDataset.grid.scalars);
+    volumeStorageStoreRef.current.bind("active-volume", canonicalVolumeObject.storage, values);
+  }, [canonicalVolumeObject.storage, volumeDataset, nativeVolumeActive, restoredVolumeAdapter]);
   useEffect(() => () => volumeStorageStoreRef.current.clear(), []);
   const volumeScalarRange = useMemo(() => {
     const scalars = volumeDataset.grid.scalars;
@@ -35900,24 +35917,10 @@ const App: React.FC = () => {
       setRestoredVolumeAdapter(null);
       setVolumeSdfPreview(null);
       setVolumeSdfPreviewPin(null);
-      setVolumeDatasetOverride({
-        kind: "volume",
-        grid: importedVolumeGrid(imported),
-        label: `Imported: ${imported.fileName}`,
-        note: `${imported.format.toUpperCase()} scientific Volume`,
-        sourceId: `import:${imported.externalReference.contentHash}`,
-        sdf: imported.sdf,
-        distanceSigned: imported.sdf?.output === "signed-distance",
-        scientific: {
-          format: imported.format,
-          scalarType: imported.metadata.scalarType,
-          components: imported.metadata.components,
-          positionUnits: imported.metadata.positionUnits,
-          valueUnits: imported.metadata.valueUnits,
-          externalReference: imported.externalReference,
-        },
-      });
-      setVolumeScientificIoStatus(`Imported ${imported.fileName} · ${imported.metadata.dimensions.join(" × ")} · ${imported.metadata.scalarType}.`);
+      const dataset = scientificVolumeDataset(imported);
+      volumeOriginalDatasetRef.current = dataset;
+      setVolumeDatasetOverride(dataset);
+      setVolumeScientificIoStatus(`Imported ${imported.fileName} · ${imported.metadata.dimensions.join(" × ")} · ${imported.metadata.scalarType} · displaying component 1 of ${imported.metadata.components}; scientific export retains all source components.`);
     } catch (error) {
       setVolumeScientificIoStatus(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -35926,7 +35929,8 @@ const App: React.FC = () => {
     try {
       if (qualifiedVolumeSdfPreview) throw new Error("Apply the SDF preview before scientific export.");
       const safeLabel = canonicalVolumeObject.identity.label.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "math3d-volume";
-      const artifacts = exportScientificVolume(safeLabel, format, volumeDataset.grid.scalars, scientificMetadataFromVolume(canonicalVolumeObject), volumeDataset.sdf);
+      const source = scientificDatasetExport(volumeDataset, canonicalVolumeObject);
+      const artifacts = exportScientificVolume(safeLabel, format, source.values, source.metadata, volumeDataset.sdf);
       if (window.volumeFiles) {
         const response = await window.volumeFiles.save({
           suggestedName: artifacts[0].fileName,
@@ -35967,10 +35971,11 @@ const App: React.FC = () => {
     ? volumeComparisonSnapshot.summary
     : null;
   const handleCaptureVolumeComparisonBaseline = useCallback(() => {
-    const scalars = new Float32Array(volumeDataset.grid.scalars);
+    const scalars = volumeDataset.grid.scalars.slice();
     const grid = { ...volumeDataset.grid, dims: [...volumeDataset.grid.dims] as [number, number, number], scalars };
     volumeComparisonBaselineRef.current = { volume: canonicalVolumeObject, grid };
-    volumeStorageStoreRef.current.bind("volume-comparison-baseline", canonicalVolumeObject.storage, scalars);
+    const sourceValues = volumeStorageStoreRef.current.get(canonicalVolumeObject.storage)?.slice() ?? scalars;
+    volumeStorageStoreRef.current.bind("volume-comparison-baseline", canonicalVolumeObject.storage, sourceValues);
     setVolumeComparisonBaselineLabel(`${canonicalVolumeObject.identity.label} · r${canonicalVolumeObject.identity.volumeRevision}`);
     setVolumeComparisonSnapshot(null);
     setVolumeComparisonError(null);
@@ -36244,7 +36249,9 @@ const App: React.FC = () => {
       transferFunction: volumeTransferFunction,
       renderWindow: [...volumeRenderWindow],
       isoValue: volumeIsoValue,
-      crop: null,
+      crop: {min: volumeSamplingClamped.center.map((v,i) => v-volumeSamplingClamped.extents[i]) as [number,number,number],
+        max: volumeSamplingClamped.center.map((v,i) => v+volumeSamplingClamped.extents[i]) as [number,number,number]},
+      clipToCrop: volumeClipToCrop,
       camera: volumeCameraState ? { ...volumeCameraState, position: [...volumeCameraState.position], target: [...volumeCameraState.target], up: [...volumeCameraState.up] } : null,
     };
     const blockBase = { sourceVolumeId: canonicalVolumeObject.identity.volumeId, sourceVolumeRevision: canonicalVolumeObject.identity.volumeRevision, artifactIds: artifacts.map((artifact) => artifact.id) };
@@ -36270,7 +36277,7 @@ const App: React.FC = () => {
       workbookBlocks,
       handoff: { sourceModule: canonicalVolumeObject.provenance.dependencies[0]?.module === "external" ? "volume" : (canonicalVolumeObject.provenance.dependencies[0]?.module ?? "volume"), sourceObjectId: canonicalVolumeObject.provenance.dependencies[0]?.objectId ?? null, returnCamera: view.camera },
     });
-  }, [activeVolumeKernelAdapter, canonicalVolumeObject, currentVolumeAnalysisSummary, volumeAnalysisThreshold, volumeCameraState, volumeComparisonAlignment, volumeComparisonBaselineLabel, volumeComparisonThreshold, volumeCrosshair, volumeDataset.scientific, volumeDerivedResults, volumeExtractionRecords, volumeIsoValue, volumeLayout, volumeNavigationLinked, volumeOrientationConvention, volumePaneIndices, volumePinnedProbes, volumeRenderMode, volumeRenderQuality, volumeRenderWindow, volumeSegmentationMap?.labels.length, volumeSegmentationQualification.showValues, volumeSegmentationThreshold, volumeTextureSampling, volumeTransferFunction, volumeViewMode, volumeVoxelSnap]);
+  }, [volumeSamplingClamped, volumeClipToCrop, activeVolumeKernelAdapter, canonicalVolumeObject, currentVolumeAnalysisSummary, volumeAnalysisThreshold, volumeCameraState, volumeComparisonAlignment, volumeComparisonBaselineLabel, volumeComparisonThreshold, volumeCrosshair, volumeDataset.scientific, volumeDerivedResults, volumeExtractionRecords, volumeIsoValue, volumeLayout, volumeNavigationLinked, volumeOrientationConvention, volumePaneIndices, volumePinnedProbes, volumeRenderMode, volumeRenderQuality, volumeRenderWindow, volumeSegmentationMap?.labels.length, volumeSegmentationQualification.showValues, volumeSegmentationThreshold, volumeTextureSampling, volumeTransferFunction, volumeViewMode, volumeVoxelSnap]);
   const applyVolumeWorkspaceView = useCallback((document: VolumeWorkspaceDocument) => {
     const { view } = document;
     setVolumeLayout(view.layout);
@@ -36287,14 +36294,69 @@ const App: React.FC = () => {
     setVolumeTransferPresetId(view.transferFunction.id);
     setVolumeRenderWindow([...view.renderWindow]);
     setVolumeIsoValue(view.isoValue);
+    setVolumeShowIsosurface(view.renderMode === "isosurface");
+    setVolumeClipToCrop(view.clipToCrop ?? false);
+    if (view.crop) setVolumeSampling(samplingFromBounds(view.crop, [...document.volume.spatial.dimensions]));
     setVolumePinnedProbes(restorePinnedVolumeProbes(document.probes));
-    if (view.camera) setVolumeCameraState({ position: [...view.camera.position], target: [...view.camera.target], up: [...view.camera.up] });
+    setVolumeCameraState(view.camera ? { position: [...view.camera.position], target: [...view.camera.target], up: [...view.camera.up] } : null);
   }, []);
+  const prepareCurrentVolumeWorkspaceRestore = useCallback((document: VolumeWorkspaceDocument) =>
+    prepareVolumeWorkspaceSource(document, volumeWorkspaceSourcesRef.current,
+      {volume:canonicalVolumeObject,dataset:volumeDataset}), [canonicalVolumeObject,volumeDataset]);
+  const applyVolumeWorkspace = useCallback((document: VolumeWorkspaceDocument) => {
+    // Complete all fallible validation before changing any source or view state.
+    const prepared = prepareCurrentVolumeWorkspaceRestore(document);
+    const adapter = document.kernelDocument ? new VolumeDocumentAdapter(document.kernelDocument) : null;
+    volumeHistoryReplayRef.current = true;
+    setRestoredVolumeAdapter(null);
+    hydrateVolumeRevisionTracker(volumeRevisionTrackerRef.current, document.volume);
+    if (adapter) volumeKernelAdaptersRef.current.set(document.volume.identity.volumeId, adapter);
+    setVolumeKernelRestoreToken(v => v + 1);
+    setVolumeSdfPreview(null); setVolumeSdfPreviewPin(null);
+    const recipe = prepared.recipe;
+    if (recipe.kind === "analytic-preset" || recipe.kind === "custom-field") {
+      volumeRestoredSourceRef.current = null;
+      setVolumeDatasetOverride(null);
+      setVolumePresetId(recipe.kind === "custom-field" ? "custom" : recipe.presetId as VolumePresetId);
+      if (recipe.kind === "custom-field") setVolumeCustomExpr(recipe.expression);
+      setVolumeParams(recipe.parameters as VolumePresetParams);
+    } else {
+      const dataset = prepared.dataset!;
+      volumeRestoredSourceRef.current = {dataset,volume:document.volume};
+      setVolumeDatasetOverride(dataset);
+    }
+    volumeOriginalDatasetRef.current = recipe.kind === "analytic-preset" || recipe.kind === "custom-field" ? null : prepared.dataset;
+    volumeOriginalSamplingRef.current = prepared.sampling;
+    setVolumeDims([...prepared.sampling.dims]);
+    setVolumeSampling(prepared.sampling); setVolumeAppliedSampling(prepared.sampling);
+    setVolumeCentering(document.volume.spatial.centering); setVolumeAppliedCentering(document.volume.spatial.centering);
+    const settingsValue = document.kernelDocument?.metadata.analysisSettings;
+    const settings = settingsValue && typeof settingsValue === "object" && !Array.isArray(settingsValue)
+      ? settingsValue as Readonly<Record<string, unknown>> : null;
+    if (settings) {
+      if (typeof settings.analysisThreshold === "number") setVolumeAnalysisThreshold(settings.analysisThreshold);
+      if (typeof settings.segmentationThreshold === "number") setVolumeSegmentationThreshold(settings.segmentationThreshold);
+      if (["nearest","linear","cubic"].includes(String(settings.interpolation))) {
+        setVolumeInterpolation(settings.interpolation as VolumeInterpolation); setVolumeAppliedInterpolation(settings.interpolation as VolumeInterpolation);
+      }
+      if (["clamp","zero","mirror"].includes(String(settings.boundaryMode))) {
+        setVolumeBoundaryMode(settings.boundaryMode as VolumeBoundaryMode); setVolumeAppliedBoundaryMode(settings.boundaryMode as VolumeBoundaryMode);
+      }
+    }
+    setVolumeExtractionRecords(document.extractions);
+    applyVolumeWorkspaceView(document);
+  }, [applyVolumeWorkspaceView,prepareCurrentVolumeWorkspaceRestore]);
+  const canResolveVolumeWorkspaceArtifact = useCallback((id: string) =>
+    volumeWorkspaceSourcesRef.current.hasArtifact(id) || id === `source:${volumeDataset.scientific?.externalReference.contentHash}` ||
+    volumeExtractionRecords.some(record => record.artifactId === id && volumeDerivedGeometryRef.current.has(record.derivedResultId)),
+    [volumeDataset.scientific?.externalReference.contentHash,volumeExtractionRecords]);
   const handleSaveVolumeWorkspace = useCallback(() => {
     try {
       activeVolumeKernelAdapter.setAnalysisSettings({ isoValue: volumeIsoValue, analysisThreshold: volumeAnalysisThreshold, segmentationThreshold: volumeSegmentationThreshold,
         samplingDimensions: [...volumeAppliedSamplingClamped.dims], centering: volumeAppliedCentering, interpolation: volumeAppliedInterpolation, boundaryMode: volumeAppliedBoundaryMode });
       const document = buildCurrentVolumeWorkspace();
+      volumeWorkspaceSourcesRef.current.remember(document, {...volumeDataset,
+        canonicalValues:volumeStorageStoreRef.current.get(canonicalVolumeObject.storage) ?? undefined});
       const serialized = serializeVolumeWorkspace(document);
       localStorage.setItem(VOLUME_WORKSPACE_STORAGE_KEY, serialized);
       if (volumeWorkspaceHistoryRef.current) volumeWorkspaceHistoryRef.current.push(document);
@@ -36305,7 +36367,7 @@ const App: React.FC = () => {
     } catch (error) {
       setVolumePersistenceStatus(error instanceof Error ? `Save failed: ${error.message}` : "Save failed.");
     }
-  }, [activeVolumeKernelAdapter, buildCurrentVolumeWorkspace, canonicalVolumeObject.identity.volumeId, canonicalVolumeObject.identity.volumeRevision, volumeAnalysisThreshold, volumeAppliedBoundaryMode, volumeAppliedCentering, volumeAppliedInterpolation, volumeAppliedSamplingClamped.dims, volumeIsoValue, volumeSegmentationThreshold]);
+  }, [volumeDataset, activeVolumeKernelAdapter, buildCurrentVolumeWorkspace, canonicalVolumeObject.identity.volumeId, canonicalVolumeObject.identity.volumeRevision, volumeAnalysisThreshold, volumeAppliedBoundaryMode, volumeAppliedCentering, volumeAppliedInterpolation, volumeAppliedSamplingClamped.dims, volumeIsoValue, volumeSegmentationThreshold]);
   const handleRestoreVolumeWorkspace = useCallback(() => {
     try {
       const serialized = localStorage.getItem(VOLUME_WORKSPACE_STORAGE_KEY);
@@ -36313,56 +36375,45 @@ const App: React.FC = () => {
       const document = parseVolumeWorkspace(serialized);
       const activeHash = volumeDataset.scientific?.externalReference.contentHash ?? null;
       const restored = restoreVolumeWorkspace(document, (artifact) => ({ exists: artifact.contentHash === activeHash, contentHash: activeHash ?? undefined }));
-      applyVolumeWorkspaceView(document);
-      setVolumeExtractionRecords(document.extractions);
-      if (document.kernelDocument && (document.sourceRecipe.kind === "analytic-preset" || document.sourceRecipe.kind === "custom-field")) {
-        const recipe = document.sourceRecipe;
-        setRestoredVolumeAdapter(null);
-        hydrateVolumeRevisionTracker(volumeRevisionTrackerRef.current, document.volume);
-        volumeKernelAdaptersRef.current.set(document.volume.identity.volumeId, new VolumeDocumentAdapter(document.kernelDocument));
-        setVolumeKernelRestoreToken((value) => value + 1);
-        setVolumeDatasetOverride(null);
-        setVolumeSdfPreview(null);
-        if (recipe.kind === "analytic-preset" && VOLUME_PRESETS.some((preset) => preset.id === recipe.presetId)) setVolumePresetId(recipe.presetId as VolumePresetId);
-        if (recipe.kind === "custom-field") { setVolumePresetId("custom"); setVolumeCustomExpr(recipe.expression); }
-        setVolumeParams(recipe.parameters as VolumePresetParams);
-        const spatial = document.volume.spatial;
-        const sampling: VolumeSampling = {
-          dims: [...spatial.dimensions],
-          center: spatial.origin.map((origin, axis) => origin + spatial.spacing[axis] * (spatial.dimensions[axis] - 1) / 2) as [number, number, number],
-          extents: spatial.spacing.map((spacing, axis) => Math.abs(spacing) * (spatial.dimensions[axis] - 1)) as [number, number, number],
-        };
-        setVolumeDims([...sampling.dims]);
-        setVolumeSampling(sampling);
-        setVolumeAppliedSampling(sampling);
-        setVolumeCentering(spatial.centering);
-        setVolumeAppliedCentering(spatial.centering);
-      }
+      applyVolumeWorkspace(document);
       volumeWorkspaceHistoryRef.current = new VolumeWorkspaceHistory(document);
       setVolumeWorkspaceHistorySummary(volumeWorkspaceHistoryRef.current.summary());
       setVolumePersistenceStatus(restored.relinkRequired ? `${restored.diagnostics.map((entry) => entry.message).join(" ")} Current view and recipe metadata were restored safely.` : `Restored ${document.volume.identity.label} r${document.volume.identity.volumeRevision}.`);
     } catch (error) {
       setVolumePersistenceStatus(error instanceof Error ? `Restore failed: ${error.message}` : "Restore failed.");
     }
-  }, [applyVolumeWorkspaceView, volumeDataset.scientific?.externalReference.contentHash]);
+  }, [applyVolumeWorkspace, volumeDataset.scientific?.externalReference.contentHash]);
   const handleUndoVolumeWorkspace = useCallback(() => {
     try {
-      const document = volumeWorkspaceHistoryRef.current?.undo((id) => id === `source:${volumeDataset.scientific?.externalReference.contentHash}`);
+      const document = volumeWorkspaceHistoryRef.current?.undo(canResolveVolumeWorkspaceArtifact, prepareCurrentVolumeWorkspaceRestore);
       if (!document) return;
-      applyVolumeWorkspaceView(document);
+      applyVolumeWorkspace(document);
       setVolumeWorkspaceHistorySummary(volumeWorkspaceHistoryRef.current!.summary());
       setVolumePersistenceStatus("Restored the previous revision-aware Volume workspace snapshot.");
     } catch (error) { setVolumePersistenceStatus(error instanceof Error ? error.message : "Undo failed."); }
-  }, [applyVolumeWorkspaceView, volumeDataset.scientific?.externalReference.contentHash]);
+  }, [applyVolumeWorkspace,canResolveVolumeWorkspaceArtifact,prepareCurrentVolumeWorkspaceRestore]);
   const handleRedoVolumeWorkspace = useCallback(() => {
     try {
-      const document = volumeWorkspaceHistoryRef.current?.redo((id) => id === `source:${volumeDataset.scientific?.externalReference.contentHash}`);
+      const document = volumeWorkspaceHistoryRef.current?.redo(canResolveVolumeWorkspaceArtifact, prepareCurrentVolumeWorkspaceRestore);
       if (!document) return;
-      applyVolumeWorkspaceView(document);
+      applyVolumeWorkspace(document);
       setVolumeWorkspaceHistorySummary(volumeWorkspaceHistoryRef.current!.summary());
       setVolumePersistenceStatus("Reapplied the next revision-aware Volume workspace snapshot.");
     } catch (error) { setVolumePersistenceStatus(error instanceof Error ? error.message : "Redo failed."); }
-  }, [applyVolumeWorkspaceView, volumeDataset.scientific?.externalReference.contentHash]);
+  }, [applyVolumeWorkspace,canResolveVolumeWorkspaceArtifact,prepareCurrentVolumeWorkspaceRestore]);
+  // Source edits form actual undoable revisions, without serializing voxel arrays.
+  useEffect(() => {
+    activeVolumeKernelAdapter.setAnalysisSettings({isoValue:volumeIsoValue,analysisThreshold:volumeAnalysisThreshold,segmentationThreshold:volumeSegmentationThreshold,
+      interpolation:volumeAppliedInterpolation,boundaryMode:volumeAppliedBoundaryMode});
+    const document = buildCurrentVolumeWorkspace();
+    volumeWorkspaceSourcesRef.current.remember(document, {...volumeDataset,
+      canonicalValues:volumeStorageStoreRef.current.get(canonicalVolumeObject.storage) ?? undefined});
+    if (volumeHistoryReplayRef.current) { volumeHistoryReplayRef.current = false; return; }
+    if (!volumeWorkspaceHistoryRef.current) volumeWorkspaceHistoryRef.current = new VolumeWorkspaceHistory(document);
+    else if (volumeWorkspaceHistoryRef.current.current().volume.identity.key !== document.volume.identity.key)
+      volumeWorkspaceHistoryRef.current.push(document);
+    setVolumeWorkspaceHistorySummary(volumeWorkspaceHistoryRef.current.summary());
+  }, [canonicalVolumeObject.identity.key]);
   const [volumeShowCropBox, setVolumeShowCropBox] = useState(true);
   const [volumeCropGizmoEnabled, setVolumeCropGizmoEnabled] = useState(true);
   const [volumeCropGizmoMode, setVolumeCropGizmoMode] = useState<"move" | "scale">("move");
@@ -36475,7 +36526,8 @@ const App: React.FC = () => {
           interpolation: volumeInterpolation,
           boundary: volumeBoundaryMode,
         });
-        setVolumeDatasetOverride({ ...volumeDatasetOverride, grid, note: `${volumeDatasetOverride.note ?? "Volume grid"} Resampled with ${volumeInterpolation}/${volumeBoundaryMode}.` });
+        setVolumeDatasetOverride({ ...volumeDatasetOverride, scientific: undefined, canonicalValues: undefined,
+          spatialUnits:{positionUnits:canonicalVolumeObject.spatial.positionUnits,valueUnits:canonicalVolumeObject.spatial.valueUnits,coordinateSystem:canonicalVolumeObject.spatial.coordinateSystem}, grid, note: `${volumeDatasetOverride.note ?? "Volume grid"} Resampled with ${volumeInterpolation}/${volumeBoundaryMode}.` });
       } catch (error) {
         setVolumeSamplingStatus(`Resample failed: ${error instanceof Error ? error.message : String(error)} The current Volume was preserved.`);
         return false;
@@ -36489,7 +36541,7 @@ const App: React.FC = () => {
     setVolumeSampling(next);
     setVolumeSamplingStatus(`${reason} applied: ${next.dims.join(" × ")} ${volumeCentering}-centered, ${volumeInterpolation}/${volumeBoundaryMode}.`);
     return true;
-  }, [volumeBoundaryMode, volumeCentering, volumeDatasetOverride, volumeInterpolation]);
+  }, [canonicalVolumeObject, volumeBoundaryMode, volumeCentering, volumeDatasetOverride, volumeInterpolation]);
   const handleRebuildVolumeSampling = () => {
     applyVolumeSamplingRecipe(volumeSamplingClamped, "Sampling recipe");
   };

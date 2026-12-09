@@ -113,7 +113,7 @@ export const restoreVolumeTransferFunction = (serialized: string): VolumeTransfe
 export const volumeRenderStepCount = (quality: VolumeRenderQuality): number => quality === "interactive" ? 80 : quality === "balanced" ? 180 : 360;
 
 export const renderVolumeProjectionCpu = (args: {
-  scalars: Float32Array;
+  scalars: Float32Array | Float64Array;
   dimensions: readonly [number, number, number];
   mode: Extract<VolumeRenderMode, "mip" | "minip" | "average" | "dvr">;
   transferFunction: VolumeTransferFunction;
@@ -132,11 +132,15 @@ export const renderVolumeProjectionCpu = (args: {
   for (let y = 0; y < ny; y += 1) for (let x = 0; x < nx; x += 1) {
     let projected = args.mode === "minip" ? 1 : 0;
     let accumulated: [number, number, number, number] = [0, 0, 0, 0];
+    let finiteSamples = 0;
     for (let z = 0; z < nz; z += 1) {
-      const value = normalizedAt(x + nx * (y + ny * z));
+      const index = x + nx * (y + ny * z);
+      if (!Number.isFinite(args.scalars[index])) continue;
+      const value = normalizedAt(index);
+      finiteSamples++;
       if (args.mode === "mip") projected = Math.max(projected, value);
       else if (args.mode === "minip") projected = Math.min(projected, value);
-      else if (args.mode === "average") projected += value / Math.max(1, nz);
+      else if (args.mode === "average") projected += value;
       else {
         const sample = sampleVolumeTransferFunction(args.transferFunction, value);
         const alpha = 1 - Math.pow(1 - sample[3], 180 / Math.max(1, nz));
@@ -147,7 +151,8 @@ export const renderVolumeProjectionCpu = (args: {
         if (accumulated[3] >= 0.985) break;
       }
     }
-    const result = args.mode === "dvr" ? accumulated : sampleVolumeTransferFunction(args.transferFunction, projected);
+    if (args.mode === "average") projected /= Math.max(1, finiteSamples);
+    const result = !finiteSamples ? [0,0,0,0] : args.mode === "dvr" ? accumulated : sampleVolumeTransferFunction(args.transferFunction, projected);
     const output = (x + nx * (ny - y - 1)) * 4;
     for (let channel = 0; channel < 4; channel += 1) rgba[output + channel] = Math.round(clamp01(result[channel]) * 255);
   }
@@ -159,7 +164,7 @@ export const planVolumeRendering = (
   capabilities: VolumeGpuCapabilities,
 ): VolumeRenderPlan => {
   const dims = [...dimensions] as [number, number, number];
-  const textureBytes = dims[0] * dims[1] * dims[2];
+  const textureBytes = 2 * dims[0] * dims[1] * dims[2]; // scalar + finite-validity channel
   if (!capabilities.webgl2) return { path: "cpu-2d-fallback", dimensions: dims, textureBytes, brickDimensions: null, message: "WebGL2 3-D textures are unavailable; orthogonal CPU slices remain active." };
   if (dims.some((dimension) => dimension > capabilities.max3dTextureSize)) return { path: "unsupported", dimensions: dims, textureBytes, brickDimensions: null, message: `A dimension exceeds the GPU 3-D texture limit (${capabilities.max3dTextureSize}).` };
   if (textureBytes <= capabilities.budgetBytes) return { path: "gpu-3d-texture", dimensions: dims, textureBytes, brickDimensions: null, message: "Single 3-D texture fits the reviewed GPU budget." };

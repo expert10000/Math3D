@@ -35,6 +35,7 @@ export type VolumeWorkspaceViewState = {
   transferFunction: VolumeTransferFunction;
   renderWindow: [number, number];
   isoValue: number;
+  clipToCrop?: boolean;
   crop: { min: [number, number, number]; max: [number, number, number] } | null;
   camera: { position: [number, number, number]; target: [number, number, number]; up: [number, number, number] } | null;
 };
@@ -226,24 +227,30 @@ export class VolumeWorkspaceHistory {
   constructor(initial: VolumeWorkspaceDocument, limit = 32) { this.currentValue = clone(initial); this.limit = limit; }
   current(): VolumeWorkspaceDocument { return clone(this.currentValue); }
   push(next: VolumeWorkspaceDocument): void {
+    // Saving an unchanged snapshot must not add a no-op Undo step.
+    if (JSON.stringify({...this.currentValue,savedAt:0}) === JSON.stringify({...next,savedAt:0})) {
+      this.currentValue = clone(next); return;
+    }
     this.undoValues.push(clone(this.currentValue));
     this.undoValues = this.undoValues.slice(-Math.max(1, this.limit));
     this.currentValue = clone(next);
     this.redoValues = [];
   }
-  undo(canResolve: (artifactId: string) => boolean): VolumeWorkspaceDocument {
+  undo(canResolve: (artifactId: string) => boolean, prepare: (document: VolumeWorkspaceDocument) => void = () => {}): VolumeWorkspaceDocument {
     const target = this.undoValues[this.undoValues.length - 1];
     if (!target) return this.current();
     this.assertResolvable(target, canResolve);
+    prepare(clone(target));
     this.undoValues.pop();
     this.redoValues.push(clone(this.currentValue));
     this.currentValue = clone(target);
     return this.current();
   }
-  redo(canResolve: (artifactId: string) => boolean): VolumeWorkspaceDocument {
+  redo(canResolve: (artifactId: string) => boolean, prepare: (document: VolumeWorkspaceDocument) => void = () => {}): VolumeWorkspaceDocument {
     const target = this.redoValues[this.redoValues.length - 1];
     if (!target) return this.current();
     this.assertResolvable(target, canResolve);
+    prepare(clone(target));
     this.redoValues.pop();
     this.undoValues.push(clone(this.currentValue));
     this.currentValue = clone(target);
@@ -252,6 +259,7 @@ export class VolumeWorkspaceHistory {
   summary(): { undoDepth: number; redoDepth: number } { return { undoDepth: this.undoValues.length, redoDepth: this.redoValues.length }; }
   private assertResolvable(document: VolumeWorkspaceDocument, canResolve: (artifactId: string) => boolean): void {
     const required = new Set([
+      ...document.artifacts.filter(artifact => artifact.role === "source-grid").map(artifact => artifact.id),
       ...document.results.map((result) => result.artifactId).filter((id): id is string => !!id),
       ...document.workbookBlocks.flatMap((block) => block.artifactIds),
     ]);

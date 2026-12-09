@@ -39,14 +39,15 @@ export type VolumeJobRequest = {
   dimensions: [number, number, number];
   origin: [number, number, number];
   spacing: [number, number, number];
-  scalars: Float32Array;
+  direction?: VolumeGrid["direction"];
+  scalars: Float32Array | Float64Array;
   parameters: VolumeJobParameters;
   meshPositions?: Float32Array;
   meshIndices?: Uint32Array;
 };
 
 export type VolumeJobOutput = {
-  values?: Float32Array;
+  values?: Float32Array | Float64Array;
   positions?: Float32Array;
   indices?: Uint32Array;
   normals?: Float32Array;
@@ -191,9 +192,10 @@ export const createVolumeMemoryPlan = (
   operation: VolumeJobOperation,
   dimensions: readonly [number, number, number],
   inputBytes: number,
+  outputScalarBytes = Float32Array.BYTES_PER_ELEMENT,
 ): VolumeMemoryPlan => {
   const samples = Math.max(0, dimensions[0] * dimensions[1] * dimensions[2]);
-  const outputBytes = operation === "histogram" ? 256 * Uint32Array.BYTES_PER_ELEMENT : samples * Float32Array.BYTES_PER_ELEMENT * outputElementFactor(operation);
+  const outputBytes = operation === "histogram" ? 256 * Uint32Array.BYTES_PER_ELEMENT : samples * outputScalarBytes * outputElementFactor(operation);
   const transferBytes = inputBytes + outputBytes;
   const peakWorkingSetBytes = inputBytes + outputBytes + Math.min(inputBytes, 64 * 1024 * 1024);
   const level = peakWorkingSetBytes > VOLUME_MEMORY_LIMITS.hardBytes
@@ -222,6 +224,17 @@ export const createVolumeMemoryPlan = (
         : "Projected worker allocation is within the reviewed Volume memory envelope.",
     brickLayout,
   };
+};
+
+/** Plan the actual target dimensions and precision, before allocating any output. */
+export const volumeJobMemoryPlan = (request: VolumeJobRequest): VolumeMemoryPlan => {
+  const dims = request.operation === "resampleVolume"
+    ? (["x","y","z"] as const).map((axis, i) => Math.max(2, Math.round(Number(request.parameters[`n${axis}`] ?? request.dimensions[i])))) as [number,number,number]
+    : request.dimensions;
+  if (!dims.every(n => Number.isSafeInteger(n) && n > 0)) throw new Error("Invalid Volume output dimensions.");
+  const preservesSamples = ["sampleField","sliceVolume","resampleVolume"].includes(request.operation);
+  return createVolumeMemoryPlan(request.operation, dims, request.scalars.byteLength,
+    preservesSamples ? request.scalars.BYTES_PER_ELEMENT : Float32Array.BYTES_PER_ELEMENT);
 };
 
 const artifactBytes = (artifact: VolumeJobArtifact): number => Object.values(artifact.output).reduce((total, value) => {
@@ -298,17 +311,17 @@ export class VolumeJobCache {
   }
 }
 
-const at = (values: Float32Array, dims: readonly [number, number, number], x: number, y: number, z: number) =>
+const at = (values: ArrayLike<number>, dims: readonly [number, number, number], x: number, y: number, z: number) =>
   values[Math.max(0, Math.min(dims[0] - 1, x)) + dims[0] * (Math.max(0, Math.min(dims[1] - 1, y)) + dims[1] * Math.max(0, Math.min(dims[2] - 1, z)))] ?? 0;
 
 const checkpoint = (cancelled: () => boolean): void => {
   if (cancelled()) throw new DOMException("Volume job cancelled.", "AbortError");
 };
 
-const resampleNearest = (request: VolumeJobRequest, target: [number, number, number], cancelled: () => boolean): Float32Array => {
+const resampleNearest = (request: VolumeJobRequest, target: [number, number, number], cancelled: () => boolean): Float32Array | Float64Array => {
   const [sx, sy, sz] = request.dimensions;
   const [tx, ty, tz] = target;
-  const output = new Float32Array(tx * ty * tz);
+  const output = request.scalars instanceof Float64Array ? new Float64Array(tx * ty * tz) : new Float32Array(tx * ty * tz);
   for (let z = 0; z < tz; z += 1) {
     checkpoint(cancelled);
     const iz = Math.round((z / Math.max(1, tz - 1)) * (sz - 1));
@@ -363,21 +376,21 @@ export const executeVolumeJobRequest = async (
   cancelled: () => boolean = () => false,
 ): Promise<VolumeJobResultMessage> => {
   const startedAt = performance.now();
-  const plan = createVolumeMemoryPlan(request.operation, request.dimensions, request.scalars.byteLength);
+  const plan = volumeJobMemoryPlan(request);
   if (plan.level === "rejected") throw new Error(plan.message);
   checkpoint(cancelled);
   progress({ type: "progress", requestId: request.requestId, volumeRevision: request.volumeRevision, sampledGridRevision: request.sampledGridRevision, progress: 0.05, phase: "validated" });
   let output: VolumeJobOutput;
 
   if (request.operation === "sampleField") {
-    output = { values: new Float32Array(request.scalars), dimensions: [...request.dimensions] };
+    output = { values: request.scalars.slice(), dimensions: [...request.dimensions] };
   } else if (request.operation === "sliceVolume") {
     const axis = String(request.parameters.axis ?? "z") as "x" | "y" | "z";
     const dim = axis === "x" ? 0 : axis === "y" ? 1 : 2;
     const sliceIndex = Math.max(0, Math.min(request.dimensions[dim] - 1, Math.round(Number(request.parameters.index ?? 0))));
     const width = axis === "x" ? request.dimensions[1] : request.dimensions[0];
     const height = axis === "z" ? request.dimensions[1] : request.dimensions[2];
-    const values = new Float32Array(width * height);
+    const values = request.scalars instanceof Float64Array ? new Float64Array(width * height) : new Float32Array(width * height);
     for (let v = 0; v < height; v += 1) for (let u = 0; u < width; u += 1) {
       const x = axis === "x" ? sliceIndex : u;
       const y = axis === "y" ? sliceIndex : axis === "x" ? u : v;
@@ -410,7 +423,7 @@ export const executeVolumeJobRequest = async (
     }
     output = { values, dimensions: [...request.dimensions] };
   } else if (request.operation === "marchingCubes") {
-    const grid: VolumeGrid = { dims: request.dimensions, origin: request.origin, spacing: request.spacing, scalars: request.scalars };
+    const grid: VolumeGrid = { dims: request.dimensions, origin: request.origin, spacing: request.spacing, direction: request.direction, scalars: request.scalars };
     const mesh = marchingCubesVolume(grid, Number(request.parameters.isoValue ?? 0));
     output = mesh ? { positions: mesh.positions, indices: mesh.indices } : { positions: new Float32Array(), indices: new Uint32Array() };
   } else if (request.operation === "voxelizeMesh") {
@@ -485,6 +498,7 @@ export const createVolumeJobRequest = (args: {
   dimensions: [...args.grid.dims],
   origin: [...(args.grid.origin ?? [0, 0, 0])],
   spacing: [...(args.grid.spacing ?? [1, 1, 1])],
+  direction: args.grid.direction ? [...args.grid.direction] : undefined,
   scalars: args.grid.scalars,
   parameters: args.parameters ?? {},
   meshPositions: args.meshPositions,
