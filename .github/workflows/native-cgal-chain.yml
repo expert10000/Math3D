@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "native/cgal-worker/**"
+      - "src/main/python/nativeCgal*.ts"
+      - "renderer/src/kernel/nativeCgalProtocol.test.ts"
       - "scripts/*cgal*"
       - "scripts/prepare-public-source-bundle.mjs"
       - "scripts/generate-release-sbom.mjs"
@@ -16,6 +18,8 @@ on:
   pull_request:
     paths:
       - "native/cgal-worker/**"
+      - "src/main/python/nativeCgal*.ts"
+      - "renderer/src/kernel/nativeCgalProtocol.test.ts"
       - "scripts/*cgal*"
       - "scripts/prepare-public-source-bundle.mjs"
       - "scripts/generate-release-sbom.mjs"
@@ -80,16 +84,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
           npm --prefix renderer ci
           if ($LASTEXITCODE -ne 0) { throw "Renderer npm ci failed" }
+          npm run test:cgal-native-toolchain
+          if ($LASTEXITCODE -ne 0) { throw "Native toolchain refusal tests failed" }
+          npm --prefix renderer test -- src/kernel/nativeCgalProtocol.test.ts
+          if ($LASTEXITCODE -ne 0) { throw "Native protocol capability tests failed" }
           npm run build:main
           if ($LASTEXITCODE -ne 0) { throw "Main build failed" }
-          npm run build:cgal-native-worker
+          npm run build:cgal-native-worker -- -Qualify
           if ($LASTEXITCODE -ne 0) { throw "Native build failed" }
           npm run release:source -- --target windows --out release-source --version 2.0.0
           if ($LASTEXITCODE -ne 0) { throw "Public source preparation failed" }
           npm run verify:cgal-native-source
           if ($LASTEXITCODE -ne 0) { throw "Public source verification failed" }
-          node scripts/test-cgal-native-release.mjs
-          if ($LASTEXITCODE -ne 0) { throw "Native worker acceptance failed" }
           node scripts/write-native-cgal-build-receipt.mjs release-source/SOURCE_MANIFEST-windows.json
           if ($LASTEXITCODE -ne 0) { throw "Native build receipt failed" }
       - name: Enforce binary source and SBOM ownership gate

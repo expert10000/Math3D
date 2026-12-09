@@ -3,9 +3,19 @@ import { encodeM3DMeshResource, decodeM3DMeshResource } from "../../../packages/
 import {
   decodeM3DMesh, decodeNativeCgalResponse, encodeM3DMesh,
   encodeNativeCgalRequest, nativeCgalResponseLength,
+  assertNativeCgalCapabilities, NATIVE_CGAL_INPUT_CHECKS,
 } from "../../../src/main/python/nativeCgalProtocol";
 
 describe("standalone native CGAL protocol", () => {
+  it("requires declared operand checks and rejects the historical unsafe worker", () => {
+    const historical = "math3d-cgal-worker/1;protocol=1;capabilities=mesh.boolean";
+    expect(() => assertNativeCgalCapabilities(historical)).toThrow(/Rebuild and qualify/);
+    expect(() => assertNativeCgalCapabilities(`${historical};${NATIVE_CGAL_INPUT_CHECKS}`)).not.toThrow();
+    expect(() => assertNativeCgalCapabilities(`${historical};${NATIVE_CGAL_INPUT_CHECKS}-other`)).toThrow();
+    expect(() => assertNativeCgalCapabilities(`math3d-cgal-worker/1;protocol=2;capabilities=mesh.boolean;${NATIVE_CGAL_INPUT_CHECKS}`)).toThrow(/mismatch/);
+    expect(() => assertNativeCgalCapabilities(`math3d-cgal-worker/1;protocol=1;capabilities=other;${NATIVE_CGAL_INPUT_CHECKS}`)).toThrow(/mismatch/);
+    expect(() => assertNativeCgalCapabilities(`math3d-cgal-worker/1;capabilities=mesh.boolean,other;${NATIVE_CGAL_INPUT_CHECKS};protocol=1`)).not.toThrow();
+  });
   const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
   const indices = new Uint32Array([0, 1, 2]);
 

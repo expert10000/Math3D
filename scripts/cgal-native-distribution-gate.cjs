@@ -46,24 +46,9 @@ function assertNativeCgalPackagingPolicy(config) {
     path.join(root, "build/native/cgal-worker", receiptName), { sourceManifestPath: receiptPath });
 }
 
-function installedVersion(status, name) {
-  const block = status.split(/\r?\n\r?\n/).find((entry) =>
-    new RegExp(`^Package: ${name}$`, "m").test(entry) && /^Architecture: x64-windows$/m.test(entry));
-  return block?.match(/^Version: (.+)$/m)?.[1] ?? null;
-}
-
 function verifyLocalReferenceBuild() {
+  require("./native-cgal-toolchain.cjs").verifyNativeCgalToolchain({ repository: root });
   const triplet = manifest.windowsReferenceBuild.triplet;
-  const statusPath = path.join(root, ".deps/vcpkg/installed/vcpkg/status");
-  if (!fs.existsSync(statusPath)) {
-    throw new Error("Pinned vcpkg installation is missing; local native release validation cannot run.");
-  }
-  const status = fs.readFileSync(statusPath, "utf8").replace(/\r/g, "");
-  for (const name of ["cgal", "gmp", "mpfr", "boost-core"]) {
-    const actual = installedVersion(status, name);
-    const expected = manifest.windowsReferenceBuild[name];
-    if (actual !== expected) throw new Error(`${name} ${triplet}: expected ${expected}, found ${actual ?? "missing"}`);
-  }
   const header = fs.readFileSync(path.join(root,
     `.deps/vcpkg/installed/${triplet}/include/CGAL/Polygon_mesh_processing/corefinement.h`), "utf8");
   if (!header.includes("SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial")) {

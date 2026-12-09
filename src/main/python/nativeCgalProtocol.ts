@@ -2,8 +2,22 @@
 export const NATIVE_CGAL_PROTOCOL = 1;
 export const NATIVE_CGAL_HEADER_BYTES = 28;
 export const NATIVE_CGAL_MAX_MESH_BYTES = 512 * 1024 * 1024;
+export const NATIVE_CGAL_INPUT_CHECKS = "input-checks=closed-outward-v1";
 export type NativeCgalOpcode = 1 | 2 | 3;
 export type NativeCgalOperation = "union" | "difference" | "intersection";
+
+/** Older executables used this protocol before closed/outward operand checks. */
+export function assertNativeCgalCapabilities(message: string): void {
+  const fields = message.split(";");
+  const operations = fields.filter(field => field.startsWith("capabilities="))
+    .flatMap(field => field.slice("capabilities=".length).split(","));
+  if (!fields.includes(`protocol=${NATIVE_CGAL_PROTOCOL}`) || !operations.includes("mesh.boolean")) {
+    throw new Error("Native CGAL protocol/capability mismatch");
+  }
+  if (!fields.includes(NATIVE_CGAL_INPUT_CHECKS)) {
+    throw new Error("Native CGAL worker lacks closed/outward input checks. Rebuild and qualify the native worker before using Boolean operations.");
+  }
+}
 
 function rawBuffer(value: ArrayBuffer | ArrayBufferView | Buffer): Buffer {
   if (value instanceof ArrayBuffer) return Buffer.from(value);

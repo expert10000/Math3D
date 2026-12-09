@@ -6,10 +6,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { hashFile, verifyNativeCgalSourceBundle } = require("./native-cgal-source-contract.cjs");
+const { recipeCommit, verifyNativeCgalToolchain } = require("./native-cgal-toolchain.cjs");
 
 const root = path.resolve(__dirname, "..");
 const receiptName = "NATIVE_BUILD_RECEIPT-windows.json";
-const recipeCommit = "52fd90f2b7798d9fe6fef18fc1787db44574d704";
 const sha256 = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const git = (cwd, ...args) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -40,19 +40,9 @@ function currentNativeCgalBuild({ repository = root, sourceManifestPath,
   if (git(repository, "status", "--porcelain", "--", "native/cgal-worker"))
     throw new Error("Native CGAL build sources differ from the recorded commit.");
   verifyNativeCgalSourceBundle(path.dirname(sourcePath), JSON.parse(sourceRaw), inventory, dependencyRaw, commit);
+  verifyNativeCgalToolchain({ repository });
   const vcpkgRoot = path.join(repository, ".deps/vcpkg");
-  if (git(vcpkgRoot, "rev-parse", "HEAD") !== recipeCommit)
-    throw new Error("Native CGAL build uses an unpinned vcpkg recipe revision.");
   const triplet = manifest.windowsReferenceBuild.triplet;
-  if (triplet !== "x64-windows") throw new Error("Native CGAL reference triplet changed.");
-  const status = fs.readFileSync(path.join(vcpkgRoot, "installed/vcpkg/status"), "utf8").replace(/\r/g, "");
-  for (const name of ["cgal", "boost-core", "gmp", "mpfr"]) {
-    const block = status.split(/\n\n/).find(entry =>
-      new RegExp(`^Package: ${name}$`, "m").test(entry) && /^Architecture: x64-windows$/m.test(entry));
-    const actual = block?.match(/^Version: (.+)$/m)?.[1];
-    if (actual !== manifest.windowsReferenceBuild[name])
-      throw new Error(`Native CGAL ${name} version mismatch: ${actual ?? "missing"}.`);
-  }
   const licenseHeader = path.join(vcpkgRoot, `installed/${triplet}/include/CGAL/Polygon_mesh_processing/corefinement.h`);
   if (!fs.readFileSync(licenseHeader, "utf8").includes("SPDX-License-Identifier: GPL-3.0-or-later OR LicenseRef-Commercial"))
     throw new Error("Installed CGAL corefinement license evidence is missing.");

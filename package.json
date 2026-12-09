@@ -76,6 +76,8 @@
     "build:python-worker:smoke": "powershell -ExecutionPolicy Bypass -File scripts/build-python-worker.ps1 -SmokeTest",
     "setup:cgal-worker": "powershell -ExecutionPolicy Bypass -File scripts/setup-cgal-python-worker.ps1",
     "build:cgal-native-worker": "powershell -ExecutionPolicy Bypass -File scripts/build-cgal-native-worker.ps1",
+    "verify:cgal-native-toolchain": "node scripts/verify-native-cgal-toolchain.mjs",
+    "test:cgal-native-toolchain": "node scripts/test-native-cgal-toolchain.mjs",
     "test:cgal-native-worker": "npm run build:main && node scripts/test-cgal-native-worker.mjs",
     "test:cgal-native-release": "npm run build:main && node scripts/test-cgal-native-release.mjs",
     "verify:cgal-native-distribution": "node scripts/cgal-native-distribution-gate.cjs --local",

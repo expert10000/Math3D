@@ -109,6 +109,7 @@ try {
   assert.equal(health.ok, true);
   assert.equal(health.message, "healthy");
   const version = await send(2, "version");
+  protocol.assertNativeCgalCapabilities(version.message);
   assert.match(version.message, /protocol=1;capabilities=mesh\.boolean/);
   const a = cube(0, 0, 0), b = cube(0.5, 0.25, 0.125);
   for (const operation of ["union", "difference", "intersection"]) {
