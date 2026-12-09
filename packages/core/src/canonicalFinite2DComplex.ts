@@ -525,10 +525,14 @@ const canonicalizeSimplicial = (document: TopologyDocument, generation: number):
   });
   const edgeByPair = new Map<string, typeof edges[number]>();
   for (const edge of [...edges].sort((left, right) => left.id.localeCompare(right.id))) {
+    if (edge.endpoints[0] === edge.endpoints[1]) {
+      throw new TypeError(`source edge '${edge.id}' repeats a vertex; simplicial edges require two distinct vertices.`);
+    }
     const key = [...edge.endpoints].sort().join("\u0000");
     if (edgeByPair.has(key)) throw new TypeError(`source.model.edges contains more than one edge for '${edge.endpoints.join("-")}'.`);
     edgeByPair.set(key, edge);
   }
+  const triangleIdsByVertices = new Map<string, string>();
   const faces = requireRecordArray(model.triangles, "source.model.triangles").map((entry, index) => {
     const id = requireId(entry.id, `source.model.triangles[${index}].id`);
     if (!Array.isArray(entry.vertices) || entry.vertices.length !== 3) {
@@ -537,6 +541,15 @@ const canonicalizeSimplicial = (document: TopologyDocument, generation: number):
     const triangle = entry.vertices.map((vertex, vertexIndex) =>
       requireId(vertex, `source.model.triangles[${index}].vertices[${vertexIndex}]`)
     );
+    if (new Set(triangle).size !== 3) {
+      throw new TypeError(`source triangle '${id}' repeats a vertex; simplicial triangles require three distinct vertices.`);
+    }
+    const key = [...triangle].sort().join("\u0000");
+    const previousId = triangleIdsByVertices.get(key);
+    if (previousId !== undefined) {
+      throw new TypeError(`source triangle '${id}' duplicates simplex '${previousId}' on vertices '${[...triangle].sort().join("-")}'. Use a CW complex for distinct cells with the same boundary.`);
+    }
+    triangleIdsByVertices.set(key, id);
     const attachment = triangle.map((from, occurrence) => {
       const to = triangle[(occurrence + 1) % 3]!;
       const edge = edgeByPair.get([from, to].sort().join("\u0000"));
