@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "scope": "Controlled unit-cylinder fixture: numerical derivatives → production worker transfer/field → Three.js point-field GPU draw; repeated worker/cache retention",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.7444.265 Electron/39.8.10 Safari/537.36",
+  "renderer": "WebKit WebGL",
+  "scenarios": [
+    {
+      "sampleCount": 10000,
+      "derivativesMs": 63.39999999944121,
+      "prepareMs": 2.7000000001862645,
+      "workerRoundTripMs": 48.40000000037253,
+      "workerComputeMs": 17.5,
+      "transferredInputBytes": 1230000,
+      "receivedBufferBytes": 1440000,
+      "publicationMs": 13.5,
+      "totalMs": 128.79999999981374,
+      "budgetMs": 500,
+      "withinBudget": true,
+      "sourceBufferBytes": 1230000,
+      "resultBufferBytes": 1440000,
+      "rendererAttributeBytes": 240000,
+      "validSamples": 10000,
+      "drawCalls": 1
+    },
+    {
+      "sampleCount": 100000,
+      "derivativesMs": 459.40000000037253,
+      "prepareMs": 17.5,
+      "workerRoundTripMs": 201,
+      "workerComputeMs": 172.5,
+      "transferredInputBytes": 12300000,
+      "receivedBufferBytes": 14400000,
+      "publicationMs": 15.299999999813735,
+      "totalMs": 697.1000000005588,
+      "budgetMs": 4000,
+      "withinBudget": true,
+      "sourceBufferBytes": 12300000,
+      "resultBufferBytes": 14400000,
+      "rendererAttributeBytes": 2400000,
+      "validSamples": 100000,
+      "drawCalls": 1
+    }
+  ],
+  "retention": {
+    "sampleCount": 100000,
+    "iterations": 128,
+    "createdWorkers": 130,
+    "activeWorkers": 0,
+    "peakCacheBufferBytes": 57600000,
+    "retained": {
+      "entryCount": 4,
+      "bufferBytes": 57600000,
+      "maxEntries": 8,
+      "maxBytes": 67108864
+    },
+    "afterClear": {
+      "entryCount": 0,
+      "bufferBytes": 0,
+      "maxEntries": 8,
+      "maxBytes": 67108864
+    },
+    "nativeWorkersAfterRun": 0
+  },
+  "limitations": [
+    "Point-field rendering fixture, not a complete App UI journey.",
+    "Buffer counts exclude JavaScript object/heap, driver and GPU allocation overhead.",
+    "Latency is hardware dependent; worker round trip includes startup, compute, and transport.",
+    "Publication includes attributes, a completed WebGL draw and event-loop yields, not monitor presentation."
+  ],
+  "browserHeap": {
+    "scope": "CDP Runtime heap after requested GC; excludes process RSS and GPU/driver allocations",
+    "before": {
+      "supported": true,
+      "usedSize": 2042672,
+      "totalSize": 2953216,
+      "embedderHeapUsedSize": 286296,
+      "backingStorageSize": 1315326
+    },
+    "afterClear": {
+      "supported": true,
+      "usedSize": 2693248,
+      "totalSize": 3215360,
+      "embedderHeapUsedSize": 312232,
+      "backingStorageSize": 1315292
+    }
+  },
+  "provenance": {
+    "commit": "9807cd2ea00c1dac5f677ed74b97aaabd5524da6",
+    "dirty": false,
+    "node": "v24.19.0",
+    "generatedAt": "2026-12-09T11:32:18.944Z",
+    "profileBundleSha256": "6f6812cf04568f8fea368df56e26fb42262e87dfff8468a8505ae15a9e4ec25e",
+    "workerBundleSha256": "c058c18c5872ce004471ac1c991000e2fefb1a7a4241393c4df4045b0ccf51b4",
+    "packageVersion": "2.0.1"
+  }
+}
