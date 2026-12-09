@@ -60,8 +60,12 @@ export function useGraph2DSampling(request: Graph2DSceneSamplingRequest, preview
     // Selection/metadata-only changes share the sampling key and do not restart work.
   }, [key, context, attempt]);
   const presentation = useMemo(() => presentGraph2DSampling(context, key, result, previous.current), [context, key, result]);
+  // Saved constructions depend on the source generation, so they can be
+  // reprojected while a new viewport's curve samples are pending.
+  const constructions = useMemo(() => result?.constructions &&
+    isGraph2DConstructionArtifactCurrent(result.constructions, request.document) ? result.constructions : null,
+  [result?.constructions, request.document]);
   return { key, ...presentation,
     retry: () => { setResult(null); setAttempt(value => value + 1); },
-    constructions: result?.key === key && !result.error && result.constructions &&
-      isGraph2DConstructionArtifactCurrent(result.constructions, request.document) ? result.constructions : null };
+    constructions };
 }

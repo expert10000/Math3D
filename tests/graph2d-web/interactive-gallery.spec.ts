@@ -119,6 +119,78 @@ test("wheel zoom keeps its plot focal point fixed and suppresses native scrollin
   })).toBe(true);
 });
 
+test("wheel zoom moves the sine and cosine plot before a single settled resample", async ({ page }) => {
+  await page.addInitScript(() => {
+    const NativeWorker = window.Worker;
+    window.Worker = class extends NativeWorker {
+      samplesGraph: boolean;
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.samplesGraph = String(url).includes("graph2dSamplingWorker");
+        if (this.samplesGraph) {
+          const data = document.documentElement.dataset;
+          data.graphSamplingJobs = String(Number(data.graphSamplingJobs ?? 0) + 1);
+        }
+      }
+      postMessage(message: unknown) {
+        if (this.samplesGraph && document.documentElement.dataset.delayGraphSampling) {
+          setTimeout(() => super.postMessage(message), 300);
+        } else super.postMessage(message);
+      }
+    };
+  });
+  await start(page);
+  await page.getByLabel("Quick graph examples").getByRole("button", { name: /Sine and cosine/ }).click();
+  const viewer = page.getByTestId("main-viewer");
+  const plot = page.getByTestId("graph2d-plot");
+  const update = page.getByTestId("graph2d-update-status");
+  const axis = plot.locator(".graph2d-axis").nth(1);
+  const cosine = plot.locator('[data-graph2d-path="function_2"]');
+  const savedPoint = plot.locator("[data-graph2d-construction]");
+  const jobs = () => page.locator("html").getAttribute("data-graph-sampling-jobs").then(Number);
+  const axisX = () => axis.getAttribute("x1").then(Number);
+  await expect(cosine).toHaveAttribute("stroke-dasharray", "8 5");
+  await expect(update).toBeHidden();
+  await page.getByLabel("Graph functions", { exact: true }).getByRole("button", { name: "Select Cosine" }).click();
+  await page.getByLabel("Graph inspector", { exact: true }).getByRole("button", { name: "Save probe as point" }).click();
+  await expect(savedPoint).toBeVisible();
+  const initialJobs = await jobs();
+  const initialX = await axisX();
+  await viewer.focus();
+  const now = new Date();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+  await page.evaluate(() => { document.documentElement.dataset.delayGraphSampling = "true"; });
+
+  const wheel = async (deltaY: number) => {
+    await plot.evaluate((element, delta) => {
+      const rect = element.getBoundingClientRect();
+      element.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true,
+        clientX: rect.x + rect.width * .28, clientY: rect.y + rect.height * .6, deltaY: delta }));
+    }, deltaY);
+    await page.clock.runFor(40);
+  };
+  await wheel(-60);
+  await expect.poll(axisX).toBeGreaterThan(initialX);
+  const zoomedX = await axisX();
+  await wheel(30);
+  await expect.poll(axisX).toBeLessThan(zoomedX);
+  expect(await axisX()).toBeGreaterThan(initialX);
+  await expect(cosine).toHaveAttribute("d", /[ML]/);
+  await expect(update).toContainText("same-source samples remain visible");
+  expect(await jobs()).toBe(initialJobs);
+
+  await page.clock.runFor(180);
+  await expect.poll(jobs).toBe(initialJobs + 1);
+  await expect(update).toBeVisible();
+  await expect(savedPoint).toBeVisible();
+  await page.clock.runFor(300);
+  await expect(update).toBeHidden();
+  expect(await axisX()).toBeGreaterThan(initialX);
+  await page.keyboard.press("Control+z");
+  await expect.poll(axisX).toBeCloseTo(initialX, 6);
+});
+
 test("GGL10 all ten curated copies render in actual workers with ready-to-use native-neutral controls", async ({ page }, info) => {
   await page.addInitScript(() => {
     const Native = window.Worker, state = { count: 0, active: 0 };

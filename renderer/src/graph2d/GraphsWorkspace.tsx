@@ -1563,7 +1563,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     workspace?.querySelector<HTMLElement>(".graph2d-right .graph2d-inspector-current")?.focus();
   };
   const [size, setSize] = useState({ width: 800, height: 600 });
-  const [previewViewport, setPreviewViewport] = useState<Graph2DViewport | null>(null);
+  const [viewportPreview, setViewportPreview] = useState<{ viewport: Graph2DViewport; gesture: "pan" | "wheel" } | null>(null);
   const previewRef = useRef<Graph2DViewport | null>(null);
   const dragRef = useRef<{ pointerId: number; x: number; y: number; viewport: Graph2DViewport; moved: boolean } | null>(null);
   const pointDragRef = useRef<{ pointerId: number; id: string; x: number; y: number; start: number;
@@ -1585,6 +1585,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     catch { return parameterDocument; }
   }, [document, parameterPreview, parameterKey, phaseSeedPreview]);
   const wheelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wheelFrameRef = useRef<number | null>(null);
   const hoverFrameRef = useRef<number | null>(null);
   const wheelHandlerRef = useRef<(event: globalThis.WheelEvent) => void>(() => {});
   const [hoverSelection, setHoverSelection] = useState<Graph2DSelection | null>(null);
@@ -1604,15 +1605,22 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     min: "-1", max: "1" });
   const [intersectionRequest, setIntersectionRequest] = useState<{ firstId: string; secondId: string;
     intervalMode: "visible" | "custom"; min: number; max: number } | null>(null);
-  const setPreview = (viewport: Graph2DViewport | null) => { previewRef.current = viewport; setPreviewViewport(viewport); };
+  const setPreview = (viewport: Graph2DViewport | null) => {
+    previewRef.current = viewport;
+    setViewportPreview(viewport ? { viewport, gesture: "pan" } : null);
+  };
   const finishWheel = () => {
-    if (wheelTimerRef.current) clearTimeout(wheelTimerRef.current);
+    if (wheelTimerRef.current === null) return;
+    clearTimeout(wheelTimerRef.current);
     wheelTimerRef.current = null;
+    if (wheelFrameRef.current !== null) cancelAnimationFrame(wheelFrameRef.current);
+    wheelFrameRef.current = null;
     const viewport = previewRef.current;
     if (viewport) onViewportCommit?.(viewport);
     setPreview(null);
   };
   useEffect(() => () => { if (wheelTimerRef.current) clearTimeout(wheelTimerRef.current);
+    if (wheelFrameRef.current !== null) cancelAnimationFrame(wheelFrameRef.current);
     if (galleryFocusFrame.current !== null) cancelAnimationFrame(galleryFocusFrame.current);
     if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current); }, []);
   useEffect(() => {
@@ -1651,7 +1659,11 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const showLeft = !presentation && !dockLayout.viewerMaximized && !dockLayout.leftCollapsed;
   const showRight = !presentation && !dockLayout.viewerMaximized && !dockLayout.rightCollapsed;
   const guided = getGraph2DGuidedDocumentGuidance(document);
-  const viewport = previewViewport ?? document.display.viewport;
+  const viewport = viewportPreview?.viewport ?? document.display.viewport;
+  const wheelZooming = viewportPreview?.gesture === "wheel";
+  // Keep the sampled geometry stable while the wheel preview changes its projection.
+  const samplingViewport = wheelZooming ? document.display.viewport : viewport;
+  const samplingInteraction = viewportPreview?.gesture === "pan" || phaseSeedPreview !== null;
   const displayAxes = gridPreview ?? document.display.axes;
   const gridWarnings = useMemo(() => !displayAxes.grid ? [] : displayAxes.gridMode === "polar" ?
     (displayAxes.gridOptions ? projectGraph2DPolarGrid(viewport, size, displayAxes.gridOptions).warnings : []) :
@@ -1798,8 +1810,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     object.kind === "point-series" && object.parameterStudyOrigin ? [[object.id,
       graph2DParameterStudyStatus(document, object.parameterStudyOrigin,
         pointTableStore.resolve(object.table))]] : [])), [document]);
-  const samplingRequest = useMemo(() => ({ document: sampledDocument, viewport, width: size.width, height: size.height,
-    interaction: previewViewport !== null || phaseSeedPreview !== null,
+  const samplingRequest = useMemo(() => ({ document: sampledDocument, viewport: samplingViewport, width: size.width, height: size.height,
+    interaction: samplingInteraction,
     separatePhaseAnalysis: true,
     pointTables: Object.fromEntries(document.source.objects.flatMap((object) =>
       object.kind === "point-series" ? [[object.table.id,
@@ -1819,10 +1831,11 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           linkedPairVerification.states[linkedVerificationKey(object.linkedOrigin)] !==
             linkedVerified(object.linkedOrigin)) ?
           null : pointTableStore.resolve(object.table)]] : [])),
-  }), [sampledDocument, size, viewport, previewViewport, phaseSeedPreview, linkedPairVerification,
+  }), [sampledDocument, size, samplingViewport, samplingInteraction, linkedPairVerification,
     projectProfileStates, comparisonProfileStates, spectrumStates, ftleStates, poincareStates,
     parameterStudyStates]);
-  const sampling = useGraph2DSampling(samplingRequest, parameterPreviewActive || phaseSeedPreview ? document.identity : undefined);
+  const samples = useGraph2DSampling(samplingRequest, parameterPreviewActive || phaseSeedPreview ? document.identity : undefined);
+  const sampling = wheelZooming ? { ...samples, ready: false, settled: false, retained: samples.series.length > 0 } : samples;
   const pointPreviewDocument = useMemo(() => {
     if (!pointDragPreview || pointDragRef.current?.documentId !== document.identity.id) return null;
     try { return previewGraph2DConstrainedPoint(document, pointDragPreview.id, pointDragPreview.parameter); }
@@ -1957,7 +1970,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     }
     const drag = dragRef.current;
     if (!drag) {
-      if (lockedInspectionPoint) return;
+      if (wheelTimerRef.current !== null || lockedInspectionPoint) return;
       const point = pointer;
       if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
       hoverFrameRef.current = requestAnimationFrame(() => { hoverFrameRef.current = null;
@@ -2059,14 +2072,30 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     if (galleryOpen || exportOpen || (event.target as Element).closest(".graph2d-toolbar,.graph2d-compact-panels,.graph2d-viewer-message")) return;
     const anchor = localPoint(event);
     if (!anchor) return;
-    cancelParameter();
     event.preventDefault();
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1);
-    const next = zoomGraph2DViewport(previewRef.current ?? document.display.viewport, size, anchor,
+    if (!delta || dragRef.current || pointDragRef.current || phaseSeedDrag.current) return;
+    const current = previewRef.current ?? document.display.viewport;
+    const next = zoomGraph2DViewport(current, size, anchor,
       Math.exp(-Math.max(-1000, Math.min(1000, delta)) * 0.0015));
-    setPreview(next);
-    if (wheelTimerRef.current) clearTimeout(wheelTimerRef.current);
-    wheelTimerRef.current = setTimeout(finishWheel, 180);
+    if (next === current) return;
+    if (wheelTimerRef.current === null) {
+      cancelParameter();
+      if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
+      hoverFrameRef.current = null;
+      setHoverSelection(null);
+      setHoverPoint(null);
+      setLockedInspectionPoint(null);
+      setTouchInspectionPoint(null);
+    } else clearTimeout(wheelTimerRef.current);
+    previewRef.current = next;
+    if (wheelFrameRef.current === null) {
+      wheelFrameRef.current = requestAnimationFrame(() => {
+        wheelFrameRef.current = null;
+        if (previewRef.current) setViewportPreview({ viewport: previewRef.current, gesture: "wheel" });
+      });
+    }
+    wheelTimerRef.current = setTimeout(finishWheel, 120);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape" && lockedInspectionPoint) { event.preventDefault(); setLockedInspectionPoint(null); viewerRef.current?.focus(); return; }
@@ -2079,9 +2108,9 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     if ((event.target as HTMLElement).closest("input,select,textarea,[contenteditable='true']")) return;
     const key = event.key.toLowerCase();
     if ((event.ctrlKey || event.metaKey) && key === "z") {
-      event.preventDefault(); if (event.shiftKey) onRedo?.(); else onUndo?.(); return;
+      event.preventDefault(); finishWheel(); if (event.shiftKey) onRedo?.(); else onUndo?.(); return;
     }
-    if ((event.ctrlKey || event.metaKey) && key === "y") { event.preventDefault(); onRedo?.(); return; }
+    if ((event.ctrlKey || event.metaKey) && key === "y") { event.preventDefault(); finishWheel(); onRedo?.(); return; }
     // Toolbar/compact-panel focus is not a request to change the plot selection or viewport.
     if (event.target !== event.currentTarget) return;
     if (key === "escape") { event.preventDefault(); onSelectionCommit?.({ objectId: null, probe: null }); return; }
@@ -2136,10 +2165,22 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     }
     const delta = key === "arrowleft" ? { x: -40, y: 0 } : key === "arrowright" ? { x: 40, y: 0 } :
       key === "arrowup" ? { x: 0, y: -40 } : key === "arrowdown" ? { x: 0, y: 40 } : null;
-    if (delta) { event.preventDefault(); onViewportCommit?.(panGraph2DViewport(viewport, size, delta)); return; }
-    if (key === "+" || key === "=") { event.preventDefault(); onViewportCommit?.(zoomGraph2DViewport(viewport, size, { x: size.width / 2, y: size.height / 2 }, 1.2)); return; }
-    if (key === "-" || key === "_") { event.preventDefault(); onViewportCommit?.(zoomGraph2DViewport(viewport, size, { x: size.width / 2, y: size.height / 2 }, 1 / 1.2)); return; }
-    if (key === "home") { event.preventDefault(); onViewportCommit?.({ ...GRAPH2D_DEFAULT_VIEWPORT }); return; }
+    if (delta) {
+      event.preventDefault();
+      const current = previewRef.current ?? viewport;
+      finishWheel();
+      onViewportCommit?.(panGraph2DViewport(current, size, delta));
+      return;
+    }
+    if (key === "+" || key === "=" || key === "-" || key === "_") {
+      event.preventDefault();
+      const current = previewRef.current ?? viewport;
+      const factor = key === "+" || key === "=" ? 1.2 : 1 / 1.2;
+      finishWheel();
+      onViewportCommit?.(zoomGraph2DViewport(current, size, { x: size.width / 2, y: size.height / 2 }, factor));
+      return;
+    }
+    if (key === "home") { event.preventDefault(); finishWheel(); onViewportCommit?.({ ...GRAPH2D_DEFAULT_VIEWPORT }); return; }
     if (key === "f") { event.preventDefault(); fitVisible(); }
   };
   const selectedSeries = series.find((item) => item.objectId === document.selection.objectId);
@@ -3319,22 +3360,22 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const phaseRequest = useMemo(() => phaseVisible && phaseObject?.kind === "phase-portrait" ? {
     object: phaseObject,
     variables: Object.fromEntries(sampledDocument.source.variables.map(entry => [entry.name, entry.value])),
-    viewport, width: size.width, height: size.height, maxEvaluations: phaseAnalysisBudget,
-  } : null, [phaseVisible, phaseObject, sampledDocument.source.variables, viewport, size, phaseAnalysisBudget]);
+    viewport: samplingViewport, width: size.width, height: size.height, maxEvaluations: phaseAnalysisBudget,
+  } : null, [phaseVisible, phaseObject, sampledDocument.source.variables, samplingViewport, size, phaseAnalysisBudget]);
   const phaseAnalysis = useGraph2DPhaseAnalysis(phaseRequest);
   const vectorFieldRequest = useMemo(() => phaseRequest ? {
     object: { id: phaseRequest.object.id,
       xDerivative: phaseRequest.object.xDerivative, yDerivative: phaseRequest.object.yDerivative,
       domain: phaseRequest.object.domain, yDomain: phaseRequest.object.yDomain },
-    variables: phaseRequest.variables, viewport,
+    variables: phaseRequest.variables, viewport: phaseRequest.viewport,
     maxEvaluations: vectorFieldAnalysisBudget,
-  } : null, [phaseRequest, viewport, vectorFieldAnalysisBudget]);
+  } : null, [phaseRequest, vectorFieldAnalysisBudget]);
   const vectorFieldAnalysis = useGraph2DVectorFieldAnalysis(vectorFieldRequest);
   const phaseArtifact = useMemo<Graph2DPhasePortraitArtifact | null>(() => selectedSeries?.artifact &&
     "kind" in selectedSeries.artifact && selectedSeries.artifact.kind === "phase-portrait" ?
-    (sampling.ready && phaseAnalysis.result ? { ...selectedSeries.artifact, ...phaseAnalysis.result } :
+    (samples.ready && phaseAnalysis.result ? { ...selectedSeries.artifact, ...phaseAnalysis.result } :
       selectedSeries.artifact) as Graph2DPhasePortraitArtifact : null,
-  [selectedSeries?.artifact, sampling.ready, phaseAnalysis.result]);
+  [selectedSeries?.artifact, samples.ready, phaseAnalysis.result]);
   const phaseSeries = useMemo(() => phaseArtifact ? series.map(item =>
     item.objectId === document.selection.objectId ? { ...item, artifact: phaseArtifact } : item) : series,
   [series, phaseArtifact, document.selection.objectId]);
