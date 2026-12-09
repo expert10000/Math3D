@@ -1,6 +1,6 @@
 import type { Image2D, PolylineSet, SurfaceMesh } from "./renderPrimitives";
 export type { DatasetKind, SurfaceType } from "@math3d/core";
-import type { VolumeSdfMetadata } from "../volume/contracts";
+import type { VolumeSdfMetadata, VolumeRepresentation } from "../volume/contracts";
 import type { ManagedVolumeArray } from "../volume/typedArrayStore";
 import type { ScientificVolumeMetadata } from "../volume/scientificIO";
 
@@ -60,6 +60,7 @@ export type VolumeDataset = {
   note?: string;
   distanceSigned?: boolean;
   sourceId?: string;
+  sourceRepresentation?: VolumeRepresentation;
   sdf?: VolumeSdfMetadata;
   /** Exact canonical samples for a restored native source whose viewer grid is derived. */
   canonicalValues?: ManagedVolumeArray;

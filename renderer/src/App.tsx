@@ -34930,8 +34930,8 @@ const App: React.FC = () => {
         missingValuePolicy: "nan",
       });
     }
-    if (volumeDatasetOverride && !volumeDatasetOverride.sdf && /^(import:|dense:)/.test(volumeDatasetOverride.sourceId ?? "")) {
-      return adaptDenseGridVolume({...common, id: volumeDatasetOverride.sourceId!,
+    if (volumeDatasetOverride && !volumeDatasetOverride.sdf && (volumeDatasetOverride.sourceRepresentation === "dense-scalar-grid" || /^(import:|dense:)/.test(volumeDatasetOverride.sourceId ?? ""))) {
+      return adaptDenseGridVolume({...common, id: volumeDatasetOverride.sourceId ?? volumeRestoredSourceRef.current?.volume.identity.volumeId ?? "dense-volume",
         label:volumeDatasetOverride.label ?? "Resampled Volume", sourceLabel:volumeDatasetOverride.label ?? "Dense Volume",
         missingValuePolicy:"nan"});
     }

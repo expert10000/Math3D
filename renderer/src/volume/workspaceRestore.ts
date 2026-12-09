@@ -78,7 +78,7 @@ export const prepareVolumeWorkspaceSource = (document: VolumeWorkspaceDocument, 
   if (recipe.kind !== "analytic-preset" && recipe.kind !== "custom-field") {
     const dataset = cache.resolve(document, active);
     if (!dataset) throw new Error("Saved Volume payload is unavailable. Reimport the original source and restore again; the current workspace was preserved.");
-    return {sampling, dataset, recipe};
+    return {sampling, dataset:{...dataset,sourceRepresentation:document.volume.representation}, recipe};
   }
   const spatial = document.volume.spatial;
   const identity = [1,0,0,0,1,0,0,0,1];

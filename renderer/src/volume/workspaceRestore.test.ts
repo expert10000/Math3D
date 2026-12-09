@@ -29,6 +29,7 @@ describe("atomic Volume source restoration", () => {
     const cache = new VolumeWorkspaceSourceCache(4096); cache.remember(document,dataset);
     dataset.grid.scalars[0] = 999; dataset.grid.origin![0] = 999;
     const restored = prepareVolumeWorkspaceSource(document,cache).dataset!;
+    expect(restored.sourceRepresentation).toBe("dense-scalar-grid");
     expect(restored.grid.scalars[0]).toBe(28); expect(restored.grid.origin![0]).toBe(2);
     expect(JSON.stringify(document)).not.toContain('"scalars"');
     expect(() => prepareVolumeWorkspaceSource(document,new VolumeWorkspaceSourceCache(1))).toThrow(/payload is unavailable/);
