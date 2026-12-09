@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
 import { editGraph, graphEditor, openGraphType, saveGraphEditor } from "./helpers/graphAuthoring";
 
 test("Graph Inspector shows unresolved pole intervals and shades their x-range", async () => {
@@ -64,23 +64,32 @@ test("Fit selection frames the unit circle and Fit all includes the ellipse with
   try {
     const page = app.page;
     await resetSurfaceAppState(page);
-    await page.setViewportSize({ width: 1440, height: 850 });
+    await resizeSurfaceAppWindow(app, 1440, 850);
     await page.getByTestId("workspace-nav-graphs").click();
     await page.getByTestId("graph-gallery-open").click();
     await page.getByRole("button", { name: "All scenes", exact: true }).click();
     await page.getByRole("button", { name: "Open Circle and ellipse", exact: true }).click();
     await page.getByLabel("Graph functions", { exact: true }).getByRole("button", { name: "Select Circle", exact: true }).click();
     const viewer = page.getByTestId("main-viewer");
+    const stack = page.getByTestId("graph2d-view-stack");
+    const controls = stack.getByRole("group", { name: "Graph view essentials" });
+    const plot = page.getByTestId("graph2d-plot");
     const circle = viewer.locator('[data-graph2d-path="parametric_1"]');
     await expect(circle).toHaveAttribute("d", /[ML]/);
-    await viewer.getByRole("button", { name: "Reset view" }).click();
-    await expect.poll(async () => (await circle.boundingBox())?.width ?? 0).toBeLessThan(180);
-    await viewer.getByRole("button", { name: "Fit selection" }).click();
-    await expect.poll(async () => (await circle.boundingBox())?.width ?? 0).toBeGreaterThan(350);
+    const circleFill = async () => {
+      const bounds = await plot.boundingBox();
+      return bounds ? ((await circle.boundingBox())?.width ?? 0) / Math.min(bounds.width, bounds.height) : 0;
+    };
+    await controls.getByRole("button", { name: "Reset view", exact: true }).click();
+    await expect.poll(circleFill).toBeLessThan(.2);
+    await controls.getByRole("button", { name: "Fit selection", exact: true }).click();
+    await expect.poll(circleFill).toBeGreaterThan(.7);
+    expect(await circleFill()).toBeLessThan(.9);
     const selectedWidth = (await circle.boundingBox())!.width;
-    await viewer.getByRole("button", { name: "Fit all" }).click();
+    await controls.getByRole("button", { name: "Fit all", exact: true }).click();
     await expect.poll(async () => (await circle.boundingBox())?.width ?? 0).toBeLessThan(selectedWidth * .75);
-    expect(await viewer.locator(".graph2d-toolbar-secondary").evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await stack.locator(".graph2d-toolbar-secondary").evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await stack.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await viewer.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   } finally { await closeSurfaceApp(app); }
 });
@@ -107,7 +116,7 @@ test("Graph worker replacement, settled rendering and unmount leave no live work
       };
     });
     await resetSurfaceAppState(app.page);
-    await app.page.setViewportSize({ width: 1440, height: 850 });
+    await resizeSurfaceAppWindow(app, 1440, 850);
     await app.page.getByTestId("workspace-nav-graphs").click();
     const functions = app.page.getByLabel("Graph functions");
     await openGraphType(app.page, "Function");
@@ -122,8 +131,11 @@ test("Graph worker replacement, settled rendering and unmount leave no live work
     await expect.poll(async () => path.evaluate((element) => {
       const curve = element as SVGPathElement, length = curve.getTotalLength();
       const a = curve.getPointAtLength(length * 0.4), b = curve.getPointAtLength(length * 0.6);
-      return Math.round((b.y - a.y) / (b.x - a.x) * 1000) / 1000;
-    })).toBe(-7);
+      // The equal-aspect plot writes coordinates at 0.01 px precision. Two
+      // interpolated points on y = 7x can have up to 2 * .005 * (1 + 7) px
+      // residual, even though the retained samples have the exact slope.
+      return Math.abs(b.x - a.x) < 1 ? Infinity : Math.abs((b.y - a.y) + 7 * (b.x - a.x));
+    })).toBeLessThan(.1);
     await expect.poll(async () => app.page.evaluate(() => (window as unknown as { graphWorkerCounts: { active: number } }).graphWorkerCounts.active)).toBe(0);
     const created = await app.page.evaluate(() => (window as unknown as { graphWorkerCounts: { created: number } }).graphWorkerCounts.created);
     expect(created).toBeGreaterThan(2);
@@ -294,15 +306,19 @@ test("Graphs pans with one gesture, supports keyboard undo, and resets the viewp
   const app = await launchSurfaceApp();
   try {
     await resetSurfaceAppState(app.page);
-    await app.page.setViewportSize({ width: 1440, height: 850 });
+    await resizeSurfaceAppWindow(app, 1440, 850);
     await app.page.getByTestId("workspace-nav-graphs").click();
     const viewer = app.page.getByTestId("main-viewer");
     const verticalAxis = viewer.locator(".graph2d-axis").nth(1);
     const before = Number(await verticalAxis.getAttribute("x1"));
-    const box = await viewer.boundingBox();
-    if (!box) throw new Error("Graph viewer has no bounds");
-    const startX = box.x + box.width / 2;
-    const startY = box.y + box.height / 2;
+    const plot = app.page.getByTestId("graph2d-plot");
+    const box = await plot.boundingBox();
+    if (!box) throw new Error("Graph plot has no bounds");
+    // Avoid the floating toolbar and the empty-scene example buttons. Verify
+    // hit testing on the lower plot margin before sending a real drag.
+    const startX = box.x + 24;
+    const startY = box.y + box.height - 32;
+    expect(await plot.evaluate((element, point) => element.contains(document.elementFromPoint(point.x, point.y)), { x: startX, y: startY })).toBe(true);
     await app.page.mouse.move(startX, startY);
     await app.page.mouse.down();
     await app.page.mouse.move(startX + 90, startY, { steps: 5 });
@@ -311,9 +327,10 @@ test("Graphs pans with one gesture, supports keyboard undo, and resets the viewp
     await viewer.focus();
     await app.page.keyboard.press("Control+z");
     await expect.poll(async () => Number(await verticalAxis.getAttribute("x1"))).toBeCloseTo(before, 1);
+    await app.page.mouse.move(startX, startY);
     await app.page.mouse.wheel(0, -240);
-    await app.page.waitForTimeout(250);
-    await viewer.getByRole("button", { name: "Reset view" }).click();
+    await expect.poll(async () => Number(await verticalAxis.getAttribute("x1"))).not.toBeCloseTo(before, 1);
+    await app.page.getByRole("group", { name: "Graph view essentials" }).getByRole("button", { name: "Reset view", exact: true }).click();
     await expect.poll(async () => Number(await verticalAxis.getAttribute("x1"))).toBeCloseTo(before, 1);
   } finally {
     await closeSurfaceApp(app);
