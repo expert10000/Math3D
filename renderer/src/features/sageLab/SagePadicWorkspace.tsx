@@ -5,7 +5,7 @@ import { MAX_SAGE_PADIC_PRECISION, buildAlgebraOperationRequest, createAlgebraOb
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { exactFraction, padicComparisonBaseline } from "./numberTheoryStudy";
 import SagePadicDigits from "./SagePadicDigits";
-import example from "./examples/sage-padic-zp-sage95.json";
+import { padicExamples, type PadicExampleId } from "./examples/padicExamples";
 
 type Props = {
   project: Math3DProject | null;
@@ -34,7 +34,8 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
   const [message, setMessage] = useState("");
   const [tableRun, setTableRun] = useState(false);
   const [operandDraft, setOperandDraft] = useState<OperandDraft | null>(null);
-  const [showExample, setShowExample] = useState(false);
+  const [exampleChoice, setExampleChoice] = useState<PadicExampleId>("hensel");
+  const [loadedExample, setLoadedExample] = useState<PadicExampleId | null>(null);
   const [calculation, setCalculation] = useState<(typeof calculations)[number]>("sum");
   const [rerunPrecision, setRerunPrecision] = useState<number | null>(null);
   const [comparison, setComparison] = useState<{ studyId: string; baselineId: string } | null>(null);
@@ -64,7 +65,7 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
     setB(exactFraction(input.b));
     setPolynomial(input.hensel?.coefficients.join(", ") ?? "");
     setSeed(input.hensel ? String(input.hensel.seed) : "");
-    setShowExample(false);
+    setLoadedExample(null);
     setRerunPrecision(null);
     setOperandDraft(null);
   }, [selected?.id]);
@@ -73,7 +74,8 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
   const parentLabel = domain === "Zp" ? "ℤ" : "ℚ";
   const parent = project?.algebraObjects?.find((entry) => !entry.archived &&
     entry.revisions.at(-1)?.kind === kind)?.revisions.at(-1);
-  const result = selected ? selected.result as SagePadicResult : showExample ? example as SagePadicResult : null;
+  const sample = loadedExample ? padicExamples[loadedExample] : null;
+  const result = selected ? selected.result as SagePadicResult : sample?.result ?? null;
   const runBlock = project ? runtimeBlock : "Open or create a project to run and save a study.";
   const priorStudy = selected ? padicComparisonBaseline(project, selected,
     comparison?.studyId === selected.id ? comparison.baselineId : undefined) : undefined;
@@ -93,15 +95,18 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
   const runStatus = message && <div role="status" data-testid="padic-run-status">{message}</div>;
 
   const loadExample = () => {
+    const preset = padicExamples[exampleChoice];
+    const { domain, prime, precision, entries, hensel } = preset.result;
     onClearStudy();
-    setDomain("Zp");
-    setPrime(String(example.prime));
-    setPrecision(String(example.precision));
-    setA(exactFraction(example.entries.a.source));
-    setB(exactFraction(example.entries.b.source));
-    setPolynomial(example.hensel.coefficients.join(", "));
-    setSeed(String(example.hensel.seed));
-    setShowExample(true);
+    setDomain(domain);
+    setPrime(String(prime));
+    setPrecision(String(precision));
+    setA(exactFraction(entries.a.source));
+    setB(exactFraction(entries.b.source));
+    setPolynomial(hensel?.coefficients.join(", ") ?? "");
+    setSeed(hensel ? String(hensel.seed) : "");
+    setCalculation(preset.calculation);
+    setLoadedExample(exampleChoice);
     setMessage("");
     setOperandDraft(null);
   };
@@ -162,7 +167,7 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
       if (token === generation.current) {
         setComparison(refinement ? { studyId: saved.id, baselineId: refinement.study.id } : null);
         onSaved(saved.id);
-        setShowExample(false);
+        setLoadedExample(null);
         setMessage("Saved precision-explicit p-adic evidence to Project.");
       }
     } catch (error) {
@@ -175,6 +180,10 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
   return <section data-testid="number-theory-padic-workspace" aria-label="p-adic workspace" className="sage-study">
     <div className="sage-study-actions">
       <h2>p-adic workspace</h2>
+      <label className="sage-padic-example">Example <select value={exampleChoice} disabled={busy}
+        onChange={(event) => setExampleChoice(event.target.value as PadicExampleId)}>
+        {Object.entries(padicExamples).map(([id, example]) => <option key={id} value={id}>{example.label}</option>)}
+      </select></label>
       <button type="button" disabled={busy} onClick={loadExample}>Try an example</button>
       {project && !project.algebraObjects?.some((entry) => !entry.archived && entry.revisions.at(-1)?.kind === "number-field") &&
         <button type="button" disabled={busy} onClick={onCreateField}>Create a number field</button>}
@@ -209,7 +218,8 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
     {runBlock && <p id="sage-padic-run-block" className="sage-study-note">{runBlock}</p>}
     {!tableRun && runStatus}
     {result && <section data-testid="padic-saved-result" aria-label="p-adic result" className="sage-study">
-      <h3>{selected ? "Saved result" : "Example result · precomputed with SageMath 9.5"}</h3>
+      <h3>{selected ? "Saved result" : `Example result · precomputed with SageMath ${sample?.sageVersion}`}</h3>
+      {!selected && sample && <p>{sample.detail}</p>}
       <strong>{result.domain === "Zp" ? "ℤ" : "ℚ"}ₚ at p={result.prime} · requested precision {result.precision} digits</strong>
       {selected && (higherPrecisions.length ? <div className="sage-study-actions sage-padic-refinement">
         <label>Higher precision <select value={rerunPrecision ?? higherPrecisions[0]}
@@ -241,8 +251,10 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
                   onChange={(event) => setOperandDraft({ ...editedOperands, [key]: event.target.value })} />
                 {editedOperands[key].trim() !== source && <small className="sage-study-note sage-padic-saved-operand">Saved: {source}</small>}
               </> : source}</td><td>{item.text}</td>
-              <td>{item.valuation ?? "unknown"}</td><td>{item.absolutePrecision === null ? "∞" : item.absolutePrecision}</td>
-              <td>{item.relativePrecision}</td><td>{item.zeroStatus}{item.precisionLost ? " · precision lost" : ""}</td>
+              <td>{item.zeroStatus === "exact-zero" ? "∞" : item.valuation ?? "unknown"}</td>
+              <td>{item.absolutePrecision === null ? "∞" : item.absolutePrecision}</td>
+              <td>{item.zeroStatus === "exact-zero" ? "—" : item.relativePrecision}</td>
+              <td>{item.zeroStatus}{item.precisionLost ? " · precision lost" : ""}</td>
             </tr>;
           })}
         </tbody></table></div>

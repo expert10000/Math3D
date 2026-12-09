@@ -5,6 +5,7 @@ import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOper
   parsePadicRationalText, parseProjectAlgebraEvidence, serializeMath3DProject,
   upsertMath3DProjectAlgebraObject } from "../../packages/core/src/index";
 import zp from "../../renderer/src/features/sageLab/examples/sage-padic-zp-sage95.json";
+import examples from "../../renderer/src/features/sageLab/examples/sage-padic-examples-sage109.json";
 import qp from "../fixtures/sage-padic-qp-sage95.json";
 
 const setup = (kind: "integer-ring" | "rational-field") => {
@@ -18,6 +19,18 @@ const setup = (kind: "integer-ring" | "rational-field") => {
 };
 
 describe("SAGE-G02 precision-explicit p-adic studies", () => {
+  it.each(Object.entries(examples))("validates the bundled %s example", (name, example) => {
+    const { project, record, target } = setup(example.domain === "Zp" ? "integer-ring" : "rational-field");
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker", {
+      prime: example.prime, precision: example.precision, a: example.entries.a.source, b: example.entries.b.source,
+      hensel: null,
+    });
+    const result = { ...example, target, targetHash: record.contentHash };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.9", backend: "docker", jobId: name, elapsedMs: 1, warnings: [] });
+    expect(evidence.result).toEqual(result);
+  });
+
   it("checks Z7 precision loss, Hensel root and independent Project reopen", () => {
     const { project, record, target } = setup("integer-ring");
     const request = buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker", {

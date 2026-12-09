@@ -89,6 +89,28 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
     await expect(numberTheory.getByTestId("cas-new-structure-form").getByLabel("Type")).toHaveValue("number-field");
     await expect(numberTheory.getByRole("button", { name: "Create ℚ base" })).toBeEnabled();
     await numberTheory.getByRole("button", { name: "p-adic study", exact: true }).click();
+    const exampleSelector = padic.getByLabel("Example");
+    const exampleResult = padic.getByTestId("padic-saved-result");
+    const loadExample = async (id: string) => {
+      await exampleSelector.selectOption(id);
+      await padic.getByRole("button", { name: "Try an example" }).click();
+    };
+    await loadExample("unit-cancellation");
+    await expect(padic.getByLabel("Operand a", { exact: true })).toHaveValue("1");
+    await expect(padic.getByLabel("Operand b", { exact: true })).toHaveValue("-1");
+    await expect(exampleResult.getByRole("table", { name: "b digits by power of 7" }).locator("tbody td"))
+      .toHaveText(["6", "6", "6", "6", "6", "6", "?"]);
+    await loadExample("exact-zero");
+    await expect(exampleResult).toContainText("All coefficients are exactly zero.");
+    const exactZeroCells = exampleResult.getByRole("row").filter({ has: ctx.page.getByRole("button", { name: "a", exact: true }) });
+    await expect(exactZeroCells.getByRole("cell", { name: "∞", exact: true })).toHaveCount(2);
+    await loadExample("negative-powers");
+    await expect(exampleResult.getByRole("table", { name: "Product digits by power of 5" }).getByRole("columnheader").nth(1))
+      .toHaveText("5-3");
+    await loadExample("carry-at-cutoff");
+    await expect(exampleResult.getByRole("table", { name: "Sum digits by power of 7" }).locator("tbody td"))
+      .toHaveText(["0", "?"]);
+    await exampleSelector.selectOption("hensel");
     await padic.getByRole("button", { name: "Try an example" }).click();
     await expect(padic.getByTestId("padic-saved-result")).toContainText("precomputed with SageMath 9.5");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("38181");
