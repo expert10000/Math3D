@@ -76,13 +76,57 @@ export type SurfaceScheduledJob<T> = {
   error: string | null;
 };
 
-/** Small revision-safe scheduler used by Surface workers and testable without browser Worker globals. */
-export class SurfaceAnalysisScheduler<T> {
-  private readonly cache = new Map<string, T>();
-  private active: { requestId: string; surfaceRevision: number; controller: AbortController } | null = null;
+/** Count retained typed-array backing stores once, including shared views. */
+export function surfaceAnalysisBufferBytes(value: unknown): number {
+  const seen = new Set<object>();
+  const buffers = new Set<ArrayBufferLike>();
+  const visit = (entry: unknown): void => {
+    if (!entry || typeof entry !== "object" || seen.has(entry)) return;
+    seen.add(entry);
+    if (ArrayBuffer.isView(entry)) { buffers.add(entry.buffer); return; }
+    if (entry instanceof ArrayBuffer) { buffers.add(entry); return; }
+    for (const child of Object.values(entry)) visit(child);
+  };
+  visit(value);
+  return [...buffers].reduce((sum, buffer) => sum + buffer.byteLength, 0);
+}
 
-  getCached(cacheKey: string): T | null { return this.cache.get(cacheKey) ?? null; }
-  cancel(): void { this.active?.controller.abort(); this.active = null; }
+/** Revision-safe publication and bounded LRU retention, independent of browser Worker globals. */
+export class SurfaceAnalysisScheduler<T> {
+  private readonly cache = new Map<string, { value: T; bytes: number }>();
+  private cacheBytes = 0;
+  private generation = 0;
+  private active: { generation: number; controller: AbortController } | null = null;
+  private readonly maxEntries: number;
+  private readonly maxBytes: number;
+
+  constructor(options: { maxEntries?: number; maxBytes?: number } = {}) {
+    this.maxEntries = options.maxEntries ?? 8;
+    this.maxBytes = options.maxBytes ?? 64 * 1024 * 1024;
+    if (!Number.isSafeInteger(this.maxEntries) || this.maxEntries < 0 ||
+        !Number.isFinite(this.maxBytes) || this.maxBytes < 0) throw new RangeError("Invalid Surface cache limits.");
+  }
+
+  getCached(cacheKey: string): T | null {
+    const entry = this.cache.get(cacheKey);
+    if (!entry) return null;
+    this.cache.delete(cacheKey); this.cache.set(cacheKey, entry);
+    return entry.value;
+  }
+  clearCache(): void { this.cache.clear(); this.cacheBytes = 0; }
+  cancel(): void { const active = this.active; this.active = null; active?.controller.abort(); }
+
+  private retain(cacheKey: string, value: T): void {
+    const bytes = surfaceAnalysisBufferBytes(value);
+    if (!this.maxEntries || bytes > this.maxBytes) return;
+    const previous = this.cache.get(cacheKey);
+    if (previous) { this.cacheBytes -= previous.bytes; this.cache.delete(cacheKey); }
+    this.cache.set(cacheKey, { value, bytes }); this.cacheBytes += bytes;
+    while (this.cache.size > this.maxEntries || this.cacheBytes > this.maxBytes) {
+      const oldest = this.cache.keys().next().value!;
+      this.cacheBytes -= this.cache.get(oldest)!.bytes; this.cache.delete(oldest);
+    }
+  }
 
   async run(args: {
     requestId: string;
@@ -91,29 +135,29 @@ export class SurfaceAnalysisScheduler<T> {
     compute: (signal: AbortSignal, publishProgress: (progress: number) => void) => Promise<T> | T;
     publish: (job: SurfaceScheduledJob<T>) => void;
   }): Promise<SurfaceScheduledJob<T>> {
-    const cached = this.cache.get(args.cacheKey);
-    if (cached !== undefined) {
-      const job = { requestId: args.requestId, surfaceRevision: args.surfaceRevision, cacheKey: args.cacheKey, state: "cached" as const, progress: 1, value: cached, error: null };
-      args.publish(job); return job;
-    }
+    // Advance before aborting: synchronous abort callbacks also belong to the old generation.
+    const generation = ++this.generation;
     this.cancel();
+    const job = (state: SurfaceAnalysisExecutionState, progress: number | null, value: T | null, error: string | null): SurfaceScheduledJob<T> =>
+      ({ requestId: args.requestId, surfaceRevision: args.surfaceRevision, cacheKey: args.cacheKey, state, progress, value, error });
+    const publish = (result: SurfaceScheduledJob<T>) => { if (generation === this.generation) args.publish(result); return result; };
+    if (this.cache.has(args.cacheKey)) return publish(job("cached", 1, this.getCached(args.cacheKey), null));
     const controller = new AbortController();
-    this.active = { requestId: args.requestId, surfaceRevision: args.surfaceRevision, controller };
-    const emit = (state: SurfaceAnalysisExecutionState, progress: number | null, value: T | null, error: string | null) => args.publish({ requestId: args.requestId, surfaceRevision: args.surfaceRevision, cacheKey: args.cacheKey, state, progress, value, error });
-    emit("queued", 0, null, null); emit("running", 0, null, null);
+    this.active = { generation, controller };
+    publish(job("queued", 0, null, null)); publish(job("running", 0, null, null));
     try {
       const value = await args.compute(controller.signal, (progress) => {
-        if (this.active?.requestId === args.requestId && this.active.surfaceRevision === args.surfaceRevision && !controller.signal.aborted) emit("progressive", Math.max(0, Math.min(1, progress)), null, null);
+        if (!controller.signal.aborted) publish(job("progressive", Math.max(0, Math.min(1, progress)), null, null));
       });
-      if (controller.signal.aborted) { const job = { requestId: args.requestId, surfaceRevision: args.surfaceRevision, cacheKey: args.cacheKey, state: "cancelled" as const, progress: null, value: null, error: "Cancelled." }; args.publish(job); return job; }
-      if (this.active?.requestId !== args.requestId || this.active.surfaceRevision !== args.surfaceRevision) { const job = { requestId: args.requestId, surfaceRevision: args.surfaceRevision, cacheKey: args.cacheKey, state: "stale" as const, progress: null, value: null, error: "A newer Surface request superseded this result." }; args.publish(job); return job; }
-      this.cache.set(args.cacheKey, value); this.active = null;
-      const job = { requestId: args.requestId, surfaceRevision: args.surfaceRevision, cacheKey: args.cacheKey, state: "ready" as const, progress: 1, value, error: null }; args.publish(job); return job;
+      if (controller.signal.aborted) return publish(job("cancelled", null, null, "Cancelled."));
+      if (generation !== this.generation) return job("stale", null, null, "A newer Surface request superseded this result.");
+      this.retain(args.cacheKey, value); this.active = null;
+      return publish(job("ready", 1, value, null));
     } catch (error) {
+      if (this.active?.generation === generation) this.active = null;
       const cancelled = controller.signal.aborted;
-      if (this.active?.requestId === args.requestId) this.active = null;
-      const job = { requestId: args.requestId, surfaceRevision: args.surfaceRevision, cacheKey: args.cacheKey, state: cancelled ? "cancelled" as const : "failed" as const, progress: null, value: null, error: cancelled ? "Cancelled." : error instanceof Error ? error.message : String(error) };
-      args.publish(job); return job;
+      return publish(job(cancelled ? "cancelled" : "failed", null, null,
+        cancelled ? "Cancelled." : error instanceof Error ? error.message : String(error)));
     }
   }
 }

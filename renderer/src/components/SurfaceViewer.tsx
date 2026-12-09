@@ -9,6 +9,7 @@ import { fitDiagramCamera } from "./diagramCamera";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { ParametricGeometry } from "three/examples/jsm/geometries/ParametricGeometry.js";
+import { maskInvalidSurfaceGeometry } from "../math/surfaceGeometryValidity";
 import { MarchingCubes } from "three/examples/jsm/objects/MarchingCubes.js";
 import { buildGraphContours } from "../math/contours";
 import { computePrincipalCurvatureAtUV, type PrincipalCurvatureResult } from "../math/principalCurvature";
@@ -790,23 +791,17 @@ function makeGraphGeometry(
   nx = 80,
   ny = 80
 ) {
-  const clampGraphHeight = (value: number) => {
-    if (!Number.isFinite(value)) return 0;
-    const LIM = 1e4;
-    if (value > LIM) return LIM;
-    if (value < -LIM) return -LIM;
-    return value;
-  };
-  return new ParametricGeometry(
+  const geometry = new ParametricGeometry(
     (u, v, target) => {
       const x = (u - 0.5) * 2 * xMax;
       const y = (v - 0.5) * 2 * yMax;
-      const z = clampGraphHeight(f(x, y));
-      target.set(x, z, y);
+      target.set(x, f(x, y), y);
     },
     nx,
     ny
   );
+  maskInvalidSurfaceGeometry(geometry);
+  return geometry;
 }
 
 function makeGraphContourLines(
@@ -3130,12 +3125,8 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
 
     const fn = r.fn!;
     graphFnRef.current = (x, y) => {
-      const v = fn({ x, y });
-      if (!Number.isFinite(v)) return 0;
-      const LIM = 1e4;
-      if (v > LIM) return LIM;
-      if (v < -LIM) return -LIM;
-      return v;
+      const value = fn({ x, y });
+      return Number.isFinite(value) ? value : Number.NaN;
     };
     setGraphCompileError(null);
   }, [surfaceId, graphExpr]);
@@ -4834,10 +4825,12 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         }
 
         case "graph_custom": {
-          const f = graphFnRef.current ?? ((x: number, y: number) => x * x - y * y);
+          const f = graphFnRef.current ?? (() => Number.NaN);
           const { xSpan, ySpan } = getGraphSpan(2, 2);
 
           const geo = makeGraphGeometry(f, xSpan, ySpan, graphRes, graphRes);
+          if (graphFnRef.current) setGraphCompileError(geo.getIndex()?.count ? null
+            : "No valid Surface triangles. Check the expression and domain.");
           if (colorMode === "curvature") applyCurvatureHeatToGraph(geo, f, colorPalette);
           else if (colorMode !== "solid") applyVertexColors(geo, colorMode, colorPalette);
 

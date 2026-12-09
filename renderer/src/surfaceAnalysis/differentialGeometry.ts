@@ -523,11 +523,12 @@ const implicitFromDerivatives = (args: {
     derivativeUV: scale(normal, -M),
     derivativeVV: scale(normal, -N),
   };
-  return computeFromJet({
+  const result = computeFromJet({
     jet,
     representation: "implicit",
     method: args.method,
-    orientation: { ...orientation, convention: "source-defined", description: `${orientation.description}; implicit gradient/Hessian local chart` },
+    // The local chart already has the requested normal and signed second form.
+    orientation: { convention: "source-defined", sign: 1, description: orientation.description },
     units: args.units,
     tolerance,
     derivativeUncertainty: args.derivativeUncertainty,
@@ -536,6 +537,8 @@ const implicitFromDerivatives = (args: {
     step: args.step ? [args.step, args.step] : null,
     warnings: args.warnings,
   });
+  return { ...result, orientation: { ...orientation, convention: "source-defined",
+    description: `${orientation.description}; implicit gradient/Hessian local chart` } };
 };
 
 export const analyzeImplicitDifferentialPoint = (input: ImplicitDifferentialInput): SurfaceDifferentialPoint => {
@@ -568,8 +571,10 @@ export const adaptMeshDifferentialPoint = (input: MeshDifferentialInput): Surfac
   if (!normal || input.valid === false || !input.principalCurvatures.every(Number.isFinite)) {
     return emptyPoint({ representation: "mesh-backed", method: "mesh-approximation", position: input.position, units: input.units, boundary: input.boundary, warning: "Discrete mesh differential sample is invalid." });
   }
-  const suppliedFirst = input.principalDirections
-    ? normalize(subtract(input.principalDirections[0], scale(normal, dot(input.principalDirections[0], normal))), tolerance)
+  const firstIndex = input.principalCurvatures[0] >= input.principalCurvatures[1] ? 0 : 1;
+  const suppliedDirection = input.principalDirections?.[firstIndex];
+  const suppliedFirst = suppliedDirection
+    ? normalize(subtract(suppliedDirection, scale(normal, dot(suppliedDirection, normal))), tolerance)
     : null;
   const basis = suppliedFirst
     ? [suppliedFirst, normalize(cross(normal, suppliedFirst), tolerance)!] as const

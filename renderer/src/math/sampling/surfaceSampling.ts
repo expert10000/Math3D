@@ -23,6 +23,7 @@ export type SurfaceSampleSet = {
     d1?: Float32Array;
     d2?: Float32Array;
     directionValidMask?: Uint8Array;
+    uncertaintyMask?: Uint8Array;
   };
 };
 
@@ -64,7 +65,7 @@ export function sameSurfaceSampleSet(left: SurfaceSampleSet, right: SurfaceSampl
     if (a.key !== b.key || !sameArray(a.positions, b.positions) ||
         !sameArray(a.indices, b.indices)) return false;
   }
-  for (const kind of ["K", "H", "k1", "k2", "d1", "d2", "directionValidMask"] as const)
+  for (const kind of ["K", "H", "k1", "k2", "d1", "d2", "directionValidMask", "uncertaintyMask"] as const)
     if (!sameArray(left.curvatures?.[kind], right.curvatures?.[kind])) return false;
   return true;
 }
@@ -101,6 +102,7 @@ export function buildSurfaceSampleSetFromViewer(opts: SurfaceSampleBuildOptions)
   }
 
   const uvAttr = includeUV ? (geometry.getAttribute("uv") as THREE.BufferAttribute | null) : null;
+  const validity = geometry.getAttribute("surfaceValidity");
   const drawCount = getNonIndexedDrawCount(geometry, posAttr);
   const count = drawCount ?? posAttr.count;
   if (!count) return { samples: [] };
@@ -115,8 +117,10 @@ export function buildSurfaceSampleSetFromViewer(opts: SurfaceSampleBuildOptions)
   const normalMatrix = new THREE.Matrix3().getNormalMatrix(worldMatrix);
 
   for (let i = 0; i < count && samples.length < limit; i += step) {
+    if (validity && !validity.getX(i)) continue;
     tmpPosition.set(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
     tmpPosition.applyMatrix4(worldMatrix);
+    if (![tmpPosition.x, tmpPosition.y, tmpPosition.z].every(Number.isFinite)) continue;
 
     tmpNormal.set(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i));
     tmpNormal.applyMatrix3(normalMatrix).normalize();

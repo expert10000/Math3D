@@ -98,7 +98,7 @@ function numericGraphInvariants(
 
 // small parser for z = f(x,y) (copy of what we use in SurfaceViewer)
 function makeZFunction(expr: string | undefined): (x: number, y: number) => number {
-  const fallback = () => 0;
+  const fallback = () => Number.NaN;
   if (!expr || !expr.trim()) return fallback;
 
   const compiled = compileExpression(expr, ["x", "y"]);
@@ -108,11 +108,7 @@ function makeZFunction(expr: string | undefined): (x: number, y: number) => numb
   const fn = compiled.fn;
   return (x, y) => {
     const z = fn({ x, y });
-    if (!Number.isFinite(z)) return 0;
-    const LIM = 1e4;
-    if (z > LIM) return LIM;
-    if (z < -LIM) return -LIM;
-    return z;
+    return Number.isFinite(z) ? z : Number.NaN;
   };
 }
 

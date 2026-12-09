@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { disposeOrbitControls } from "../utils/disposeOrbitControls";
 import { ParametricGeometry } from "three/examples/jsm/geometries/ParametricGeometry.js";
+import { compileSurfaceCoordinate } from "../math/surfaceExpressions";
+import { maskInvalidSurfaceGeometry } from "../math/surfaceGeometryValidity";
 import { startViewerAnimationLoop } from "./viewerAnimationLoop";
 import { acquireViewerRenderer, releaseViewerRenderer, setViewerRendererPixelRatio, setViewerRendererSize } from "./viewerRendererPool";
 
@@ -545,39 +547,7 @@ function makeSafeParamExpr(
   expr: string | undefined,
   fallback: (u: number, v: number) => number
 ): (u: number, v: number) => number {
-  const trimmed = (expr ?? "").trim();
-  if (!trimmed) return fallback;
-
-  let compiled: (u: number, v: number, pi: number, e: number, PI: number, E: number) => number;
-  try {
-    compiled = new Function(
-      "u",
-      "v",
-      "pi",
-      "e",
-      "PI",
-      "E",
-      `
-      const {
-        sin, cos, tan, asin, acos, atan,
-        sinh, cosh, tanh,
-        exp, log, sqrt, abs, pow
-      } = Math;
-      return (${trimmed});
-    `
-    ) as (u: number, v: number, pi: number, e: number, PI: number, E: number) => number;
-  } catch {
-    return () => NaN;
-  }
-
-  return (u: number, v: number) => {
-    try {
-      const val = compiled(u, v, Math.PI, Math.E, Math.PI, Math.E);
-      return Number.isFinite(val) ? val : NaN;
-    } catch {
-      return NaN;
-    }
-  };
+  return compileSurfaceCoordinate(expr, fallback);
 }
 
 // per-surface parameter domain
@@ -1658,6 +1628,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
   const showProbeTangentsRef = useRef(showProbeTangents);
   const weierstrassCacheRef = useRef<WeierstrassBuildResult | null>(null);
   const [weierstrassError, setWeierstrassError] = useState<string | null>(null);
+  const [paramExpressionError, setParamExpressionError] = useState<string | null>(null);
 
   // last known probe uv in DOMAIN coords
   const [probeUV, setProbeUV] = useState<{ u: number; v: number } | null>(null);
@@ -2928,11 +2899,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
         const x = xFn(u, v);
         const y = yFn(u, v);
         const z = zFn(u, v);
-        target.set(
-          Number.isFinite(x) ? x : 0,
-          Number.isFinite(y) ? y : 0,
-          Number.isFinite(z) ? z : 0
-        );
+        target.set(x, y, z);
       };
     } else if (surfaceId === "weierstrass") {
       if (weierstrassState) {
@@ -3289,7 +3256,9 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     };
 
     const geometry = new ParametricGeometry(paramWrapped, slices, stacks);
-    geometry.computeVertexNormals();
+    maskInvalidSurfaceGeometry(geometry);
+    setParamExpressionError(surfaceId === "custom" && !geometry.getIndex()?.count
+      ? "No valid Surface triangles. Check the coordinate expressions and domain." : null);
 
     applyParamColoring(geometry, colorMode, colorPalette, { paramFunc, uMin, uMax, vMin, vMax });
 
@@ -3355,6 +3324,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
         const d1 = new Float32Array(count * 3);
         const d2 = new Float32Array(count * 3);
         const directionValidMask = new Uint8Array(count);
+        const uncertaintyMask = new Uint8Array(count);
         for (let i = 0; i < count; i++) {
           const uv = sampleSet.samples[i].uv;
           if (!uv) {
@@ -3374,6 +3344,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
             vMax,
           });
           if (curv) {
+            uncertaintyMask[i] = Number(curv.uncertain ?? false);
             K[i] = curv.K;
             H[i] = curv.H;
             k1[i] = curv.k1;
@@ -3390,7 +3361,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
             k2[i] = NaN;
           }
         }
-        sampleSet.curvatures = { K, H, k1, k2, d1, d2, directionValidMask };
+        sampleSet.curvatures = { K, H, k1, k2, d1, d2, directionValidMask, uncertaintyMask };
       }
     }
     sampleSetRef.current = sampleSet;
@@ -6951,6 +6922,11 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     <div data-curvature-display-scalar={curvatureDisplayScalar ?? undefined}
       style={{ width: "100%", height: "100%", position: "relative" }}>
       <div ref={mountRef} data-testid="surface-viewer-canvas-host" style={{ width: "100%", height: "100%" }} />
+      {paramExpressionError && <div role="alert" data-testid="surface-parametric-domain-error"
+        style={{ position: "absolute", left: 12, top: 12, zIndex: 50, maxWidth: 420, padding: 10,
+          borderRadius: 8, background: "#fef2f2", border: "1px solid #ef4444", color: "#7a1d14", fontSize: 12 }}>
+        {paramExpressionError}
+      </div>}
 
       {showOverlayControls && (
         <>

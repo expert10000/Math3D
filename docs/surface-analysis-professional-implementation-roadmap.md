@@ -730,3 +730,7 @@ Surface definition → Surface Analysis → linked Derived SurfaceMesh → Mesh 
 ```
 
 Surface and Mesh are two scientific views of one provenance graph. They share scene identity, navigation, requests/results, saved-result lifecycle, and backend infrastructure, while preserving different mathematical meanings.
+
+### 2026-12-09 correctness follow-up
+
+Evaluator contract v2 corrects source-generation inputs and graph bounds, shares custom parametric expression semantics, withholds invalid geometry, reuses boundary-aware differential calculations in the viewer, preserves orientation/direction pairing, and guards cached scheduler publication with bounded retention. See the versioned correction in `surface-analysis-v1-freeze.md`. This is an implementation correction to the existing workflow, not a new saved-result owner or backend certification. Current-checkout validation and remaining performance/UI boundaries are recorded in `surface-correctness-20261209.md`.

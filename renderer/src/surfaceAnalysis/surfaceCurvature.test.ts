@@ -19,6 +19,12 @@ import {
 } from "./surfaceCurvature";
 
 describe("Surface canonical curvature result", () => {
+  it("keeps principal directions paired when sorting supplied curvatures", () => {
+    const field = createSurfaceCurvatureField({ sampleCount: 1, K: [2], H: [1.5], k1: [1], k2: [2],
+      d1: [1, 0, 0], d2: [0, 1, 0] });
+    expect([...field.principalCurvatures]).toEqual([2, 1]);
+    expect([...field.principalDirections]).toEqual([0, 1, 0, 1, 0, 0]);
+  });
   it("executes through the registered operation used by the UI and worker", () => {
     expect(surfaceCurvatureOperation.definition.id).toBe("surface.curvature.compute");
     const field = surfaceCurvatureOperation.execute({

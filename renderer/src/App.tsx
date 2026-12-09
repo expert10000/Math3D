@@ -1234,6 +1234,7 @@ import type {
 } from "./scene/datasets";
 import type { PolylineSet } from "./scene/renderPrimitives";
 import { bakeGraphSurface, bakeParamSurface, bakeWeierstrassSurface } from "./math/bakeSurface";
+import { captureSurfaceEvaluatorSettings, graphSurfaceDomain } from "./surfaceAnalysis/liveSurfaceDefinition";
 import {
   buildVolumeGridFromPreset,
   getVolumePreset,
@@ -43993,11 +43994,7 @@ const App: React.FC = () => {
         label,
         representation: "explicit",
         formula: graphSurfaceId === "graph_custom" ? graphExpr : `preset:${graphSurfaceId}`,
-        domain: {
-          kind: "graph",
-          x: { min: -activeGraphDomain.xSpan / 2, max: activeGraphDomain.xSpan / 2, label: "x" },
-          y: { min: -activeGraphDomain.ySpan / 2, max: activeGraphDomain.ySpan / 2, label: "y" },
-        },
+        domain: graphSurfaceDomain(activeGraphDomain),
         sampling: { uSegments: graphResolution, vSegments: graphResolution, maximumSamples: graphSampleMaxPoints },
         orientation: { convention: "graph-up", sign: 1, description: "Upward graph normal" },
       };
@@ -44028,15 +44025,20 @@ const App: React.FC = () => {
       };
       const common = { id: `param:${paramSurfaceId}`, revision: 0, label, domain, sampling: { uSegments: paramResolution, vSegments: paramResolution } };
       const sourceKind = paramSurfaceSourceKindFor(paramSurfaceId);
+      const settings = captureSurfaceEvaluatorSettings(paramSurfaceId, {
+        mode: rotationalProfileMode, rExpr: rotationalProfileRExpr, zExpr: rotationalProfileZExpr,
+        pointsText: rotationalProfilePointsText, axisOrigin: rotationalAxisOrigin, axisDirection: rotationalAxisDirection,
+      }, splineSurfaceSettings, { twistEnabled: rmfRibbonTwistEnabled, twistTurns: rmfRibbonTwistTurns });
       if (sourceKind === "spline") {
-        seed = { ...common, representation: "spline", familyId: paramSurfaceId, settings: { surfaceId: paramSurfaceId, splineSettings: JSON.stringify(splineSurfaceSettings) } };
+        seed = { ...common, representation: "spline", familyId: paramSurfaceId, settings };
       } else if (sourceKind === "constructed") {
-        seed = { ...common, representation: "constructed", familyId: paramSurfaceId, sourceIds: [], settings: { surfaceId: paramSurfaceId } };
+        seed = { ...common, representation: "constructed", familyId: paramSurfaceId, sourceIds: [], settings };
       } else {
         seed = {
           ...common,
           representation: "parametric",
           familyId: paramSurfaceId,
+          settings,
           expressions: paramSurfaceId === "custom"
             ? { x: paramXExpr, y: paramYExpr, z: paramZExpr }
             : { x: `preset:${paramSurfaceId}:x`, y: `preset:${paramSurfaceId}:y`, z: `preset:${paramSurfaceId}:z` },
@@ -44050,6 +44052,7 @@ const App: React.FC = () => {
         representation: "weierstrass",
         gExpression: weierstrassGExpr,
         phiExpression: weierstrassPhiExpr,
+        settings: { recenterRescale: weierstrassRecenter },
         domain: {
           kind: "parameter",
           u: { min: activeWeierstrassDomain.uMin, max: activeWeierstrassDomain.uMax, label: "u" },
@@ -44101,6 +44104,14 @@ const App: React.FC = () => {
     paramXExpr,
     paramYExpr,
     paramZExpr,
+    rotationalProfileMode,
+    rotationalProfileRExpr,
+    rotationalProfileZExpr,
+    rotationalProfilePointsText,
+    rotationalAxisOrigin,
+    rotationalAxisDirection,
+    rmfRibbonTwistEnabled,
+    rmfRibbonTwistTurns,
     safeImplicitBakeBounds.xSpan,
     safeImplicitBakeBounds.ySpan,
     safeImplicitBakeBounds.zSpan,
@@ -44111,6 +44122,7 @@ const App: React.FC = () => {
     surfaceViewerKind,
     weierstrassGExpr,
     weierstrassPhiExpr,
+    weierstrassRecenter,
     weierstrassResolution,
   ]);
   useEffect(() => {
@@ -51271,7 +51283,8 @@ case "mobius":
       d1: meshSource?.d1 ?? ("d1" in curvatures ? curvatures.d1 : undefined),
       d2: meshSource?.d2 ?? ("d2" in curvatures ? curvatures.d2 : undefined),
       validityMask: meshSource?.validMask,
-      uncertaintyMask: meshSource ? Uint8Array.from(meshSource.warningMask, (flag) => Number(flag !== 0)) : undefined,
+      uncertaintyMask: meshSource ? Uint8Array.from(meshSource.warningMask, (flag) => Number(flag !== 0))
+        : "uncertaintyMask" in curvatures ? curvatures.uncertaintyMask : undefined,
       directionValidityMask: meshSource?.directionValidMask ?? ("directionValidMask" in curvatures ? curvatures.directionValidMask : undefined),
     };
   }, [activeCanonicalSurfaceDefinition.identity.key, activeSavedSurfaceBinding, graphCurvatures,

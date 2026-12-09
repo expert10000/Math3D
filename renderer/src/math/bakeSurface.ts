@@ -2,6 +2,7 @@ import type { SurfaceId } from "../components/SurfaceViewer";
 import type { ParamSurfaceId } from "../components/ParamSurfaceViewer";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { compileExpression } from "./expression";
+import { compileSurfaceCoordinate } from "./surfaceExpressions";
 import {
   buildRotationalSurfaceEvaluator,
   type RotationalProfileMode,
@@ -26,6 +27,21 @@ type GridBuild = {
   valid: Uint8Array;
   nx: number;
   ny: number;
+};
+
+/** Do not hand invalid/isolated placeholder vertices to Mesh analysis. */
+const gridMeshArrays = (grid: GridBuild, indices: number[]) => {
+  const remap = new Int32Array(grid.valid.length).fill(-1);
+  indices.forEach(index => { remap[index] = 0; });
+  const retained: number[] = [];
+  for (let i = 0; i < remap.length; i++) if (remap[i] === 0) { remap[i] = retained.length; retained.push(i); }
+  if (retained.length === grid.valid.length) return { positions: grid.positions, uvs: grid.uvs, indices: Uint32Array.from(indices) };
+  const positions = new Float32Array(retained.length * 3), uvs = new Float32Array(retained.length * 2);
+  retained.forEach((index, output) => {
+    positions.set(grid.positions.subarray(index * 3, index * 3 + 3), output * 3);
+    uvs.set(grid.uvs.subarray(index * 2, index * 2 + 2), output * 2);
+  });
+  return { positions, uvs, indices: Uint32Array.from(indices, index => remap[index]) };
 };
 
 const clampSpan = (value: number, fallback: number, min = 1e-4) => {
@@ -133,11 +149,7 @@ const buildGraphFn = (surfaceId: SurfaceId, graphExpr: string): GraphFnBuild => 
       vars.x = x;
       vars.y = y;
       const v = fn(vars);
-      if (!Number.isFinite(v)) return 0;
-      const LIM = 1e4;
-      if (v > LIM) return LIM;
-      if (v < -LIM) return -LIM;
-      return v;
+      return Number.isFinite(v) ? v : Number.NaN;
     },
   };
 };
@@ -166,7 +178,7 @@ const buildGraphGrid = (fn: (x: number, y: number) => number, domain: GraphDomai
       const u = nx > 1 ? i / (nx - 1) : 0;
       const idx = j * nx + i;
       const z = fn(x, y);
-      if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+      if (Number.isFinite(Math.fround(x)) && Number.isFinite(Math.fround(y)) && Number.isFinite(Math.fround(z))) {
         valid[idx] = 1;
       }
       positions[3 * idx] = x;
@@ -180,43 +192,7 @@ const buildGraphGrid = (fn: (x: number, y: number) => number, domain: GraphDomai
   return { positions, uvs, valid, nx, ny };
 };
 
-const makeSafeParamExpr = (
-  expr: string | undefined,
-  fallback: (u: number, v: number) => number
-): ((u: number, v: number) => number) => {
-  const trimmed = (expr ?? "").trim();
-  if (!trimmed) return fallback;
-  let compiled: (u: number, v: number, pi: number, e: number, PI: number, E: number) => number;
-  try {
-    compiled = new Function(
-      "u",
-      "v",
-      "pi",
-      "e",
-      "PI",
-      "E",
-      `
-        const {
-          sin, cos, tan, asin, acos, atan,
-          sinh, cosh, tanh,
-          exp, log, sqrt, abs, pow
-        } = Math;
-        return (${trimmed});
-      `
-    ) as (u: number, v: number, pi: number, e: number, PI: number, E: number) => number;
-  } catch {
-    return () => NaN;
-  }
-
-  return (u: number, v: number) => {
-    try {
-      const val = compiled(u, v, Math.PI, Math.E, Math.PI, Math.E);
-      return Number.isFinite(val) ? val : NaN;
-    } catch {
-      return NaN;
-    }
-  };
-};
+const makeSafeParamExpr = compileSurfaceCoordinate;
 
 const evalParamSurface = (
   surfaceId: ParamSurfaceId,
@@ -484,7 +460,7 @@ const buildParamGrid = (
         z = res.z;
       }
 
-      if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+      if (Number.isFinite(Math.fround(x)) && Number.isFinite(Math.fround(y)) && Number.isFinite(Math.fround(z))) {
         valid[idx] = 1;
       }
       positions[3 * idx] = Number.isFinite(x) ? x : 0;
@@ -513,9 +489,7 @@ export function bakeGraphSurface(params: {
   return {
     mesh: {
       label: params.label,
-      positions: grid.positions,
-      indices: Uint32Array.from(indices),
-      uvs: grid.uvs,
+      ...gridMeshArrays(grid, indices),
       source: { kind: "bakedFromExplicit" },
     },
   };
@@ -567,9 +541,7 @@ export function bakeParamSurface(params: {
   return {
     mesh: {
       label: params.label,
-      positions: grid.positions,
-      indices: Uint32Array.from(indices),
-      uvs: grid.uvs,
+      ...gridMeshArrays(grid, indices),
       source: { kind: "bakedFromParam" },
     },
   };
@@ -633,7 +605,7 @@ export function bakeWeierstrassSurface(params: {
       const x = tmp.x;
       const y = tmp.y;
       const z = tmp.z;
-      if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+      if (Number.isFinite(Math.fround(x)) && Number.isFinite(Math.fround(y)) && Number.isFinite(Math.fround(z))) {
         valid[idx] = 1;
       }
       positions[3 * idx] = Number.isFinite(x) ? x : 0;

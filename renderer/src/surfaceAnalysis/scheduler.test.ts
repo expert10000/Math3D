@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SurfaceAnalysisScheduler, createSurfaceAnalysisCacheKey, createSurfacePerformanceReport, shouldWorkerizeSurfaceAnalysis, surfaceTaskDependencies } from "./scheduler";
+import { SurfaceAnalysisScheduler, createSurfaceAnalysisCacheKey, createSurfacePerformanceReport, shouldWorkerizeSurfaceAnalysis, surfaceTaskDependencies, surfaceAnalysisBufferBytes } from "./scheduler";
 
 const keyInput = { surfaceId: "sphere", surfaceRevision: 2, representation: "parametric" as const, domain: "surface", samplingResolution: { u: 100, v: 100 }, analysisKind: "curvature" as const, parameters: { tolerance: 1e-6 }, method: "surface-sampling", dependencyRevisions: { "metric-forms": 3 } };
 
@@ -58,7 +58,46 @@ describe("Surface analysis scheduler", () => {
     expect(await newRun).toMatchObject({ state: "ready", value: 73 });
     expect(scheduler.getCached("curvature:source-2")).toBeNull();
     expect(scheduler.getCached("curvature:source-3")).toBe(73);
-    expect(oldStates).toEqual(["queued", "running", "cancelled"]);
+    expect(oldStates).toEqual(["queued", "running"]);
+  });
+
+  it("supersedes a pending same-revision job on a cache hit without publishing its late state", async () => {
+    for (const fail of [false, true]) {
+      const scheduler = new SurfaceAnalysisScheduler<number>();
+      await scheduler.run({ requestId: "seed", surfaceRevision: 1, cacheKey: "A", compute: () => 10, publish: () => {} });
+      const published: string[] = [];
+      let finish!: () => void;
+      const old = scheduler.run({ requestId: "old", surfaceRevision: 1, cacheKey: "B", publish: job => published.push(`old:${job.state}`),
+        compute: () => new Promise<number>((resolve, reject) => { finish = () => fail ? reject(new Error("late failure")) : resolve(20); }) });
+      const latest = await scheduler.run({ requestId: "latest", surfaceRevision: 1, cacheKey: "A", compute: () => 0,
+        publish: job => published.push(`latest:${job.state}`) });
+      finish();
+      expect(await old).toMatchObject({ state: "cancelled", value: null });
+      expect(latest).toMatchObject({ state: "cached", value: 10 });
+      expect(published).toEqual(["old:queued", "old:running", "latest:cached"]);
+      expect(scheduler.getCached("B")).toBeNull();
+    }
+  });
+
+  it("bounds retained fields by bytes and evicts the least recently used entry", async () => {
+    const scheduler = new SurfaceAnalysisScheduler<Float64Array>({ maxEntries: 2, maxBytes: 32 });
+    const run = (key: string, size = 2) => scheduler.run({ requestId: key, surfaceRevision: 1, cacheKey: key, compute: () => new Float64Array(size), publish: () => {} });
+    await run("A"); await run("B"); scheduler.getCached("A"); await run("C");
+    expect(scheduler.getCached("B")).toBeNull();
+    expect(scheduler.getCached("A")).not.toBeNull();
+    expect((await run("large", 8)).value).toHaveLength(8);
+    expect(scheduler.getCached("large")).toBeNull();
+    scheduler.clearCache(); expect(scheduler.getCached("A")).toBeNull();
+    const byteLimited = new SurfaceAnalysisScheduler<Float64Array>({ maxEntries: 8, maxBytes: 16 });
+    for (const key of ["A", "B"]) await byteLimited.run({ requestId: key, surfaceRevision: 1, cacheKey: key, compute: () => new Float64Array(2), publish: () => {} });
+    expect(byteLimited.getCached("A")).toBeNull();
+    expect(byteLimited.getCached("B")).not.toBeNull();
+  });
+
+  it("counts each retained backing buffer once, including shared views", () => {
+    const data = new Float64Array(16);
+    const input = { data, view: data.subarray(4), other: new Uint8Array(3) };
+    expect(surfaceAnalysisBufferBytes(input)).toBe(131);
   });
 
   it("records reviewed performance budgets", () => {

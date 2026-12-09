@@ -150,8 +150,8 @@ export const createSurfaceCurvatureField = (
       maskAt(source.directionValidityMask, index, true) && finiteDirection(source.d1, index) && finiteDirection(source.d2, index);
     directionValidityMask[index] = Number(directionsValid);
     if (directionsValid) {
-      copyVector(principalDirections, index * 6, source.d1, index * 3);
-      copyVector(principalDirections, index * 6 + 3, source.d2, index * 3);
+      copyVector(principalDirections, index * 6, rawK1 >= rawK2 ? source.d1 : source.d2, index * 3);
+      copyVector(principalDirections, index * 6 + 3, rawK1 >= rawK2 ? source.d2 : source.d1, index * 3);
     }
     if (classification !== "flat") {
       const denominator = k1 - k2;

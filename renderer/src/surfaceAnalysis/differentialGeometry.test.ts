@@ -151,6 +151,22 @@ describe("Surface unified differential-geometry engine", () => {
     expect(point.warnings.join(" ")).toMatch(/finite differences/i);
   });
 
+  it("reverses implicit normals and signed curvature exactly once on both derivative routes", () => {
+    for (const exact of [true, false]) {
+      const evaluate = (x: number, y: number, z: number) => x * x + y * y + z * z - 4;
+      const values = ([1, -1] as const).map(sign => analyzeImplicitDifferentialPoint({
+        evaluate, point: [2, 0, 0],
+        ...(exact ? { gradient: [4, 0, 0] as const, hessian: [[2, 0, 0], [0, 2, 0], [0, 0, 2]] as const } : {}),
+        orientation: { convention: "gradient", sign, description: "Sphere orientation" },
+      }));
+      close(values[0].meanCurvature, .5, 1e-6);
+      close(values[1].meanCurvature, -.5, 1e-6);
+      close(values[1].gaussianCurvature, values[0].gaussianCurvature!, 1e-6);
+      values[1].normal!.forEach((value, index) => expect(value).toBeCloseTo(index === 0 ? -1 : 0, 10));
+      expect(values[1].orientation.sign).toBe(-1);
+    }
+  });
+
   it("uses one-sided stencils and raises the boundary mask", () => {
     const plane = analyzeParametricDifferentialPoint({
       evaluate: (u, v) => [u, v, 0],
@@ -175,7 +191,8 @@ describe("Surface unified differential-geometry engine", () => {
     close(point.gaussianCurvature, 0.96);
     close(point.meanCurvature, 1);
     expect(point.normal).toEqual([0, 0, 1]);
-    expect(point.principalDirections?.[1]).toEqual([0, 1, 0]);
+    expect(point.principalDirections?.[0]).toEqual([0, -1, 0]);
+    point.principalDirections![1].forEach((value, index) => expect(value).toBeCloseTo(index === 0 ? 1 : 0, 10));
     expect(point.warnings.join(" ")).toMatch(/not an analytic/i);
   });
 

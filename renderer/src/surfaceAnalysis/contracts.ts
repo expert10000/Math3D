@@ -496,7 +496,7 @@ export type SurfaceAdapterInput = {
 } & (
   | { representation: "explicit"; formula: string }
   | { representation: "implicit"; formula: string; isoValue?: number }
-  | { representation: "parametric"; expressions: { x: string; y: string; z: string }; familyId?: string }
+  | { representation: "parametric"; expressions: { x: string; y: string; z: string }; familyId?: string; settings?: Readonly<Record<string, number | string | boolean | null>> }
   | { representation: "spline"; familyId: "bezier" | "b-spline" | "nurbs" | string; settings: Readonly<Record<string, number | string | boolean | null>> }
   | { representation: "constructed"; familyId: string; sourceIds: readonly string[]; settings?: Readonly<Record<string, number | string | boolean | null>> }
   | { representation: "weierstrass"; gExpression: string; phiExpression: string; settings?: Readonly<Record<string, number | string | boolean | null>> }

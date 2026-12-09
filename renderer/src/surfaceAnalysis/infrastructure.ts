@@ -127,7 +127,7 @@ const sourceFor = (input: SurfaceAdapterInput): CanonicalSurfaceDefinition["sour
   switch (input.representation) {
     case "explicit": return { familyId: "explicit-graph", expressions: { formula: input.formula } };
     case "implicit": return { familyId: "implicit-level-set", expressions: { formula: input.formula }, settings: { isoValue: input.isoValue ?? 0 } };
-    case "parametric": return { familyId: input.familyId ?? "parametric", expressions: input.expressions };
+    case "parametric": return { familyId: input.familyId ?? "parametric", expressions: input.expressions, ...(input.settings ? { settings: input.settings } : {}) };
     case "spline": return { familyId: input.familyId, settings: input.settings };
     case "constructed": return { familyId: input.familyId, sourceIds: [...input.sourceIds], settings: input.settings };
     case "weierstrass": return { familyId: "weierstrass", expressions: { g: input.gExpression, phi: input.phiExpression }, settings: input.settings };
