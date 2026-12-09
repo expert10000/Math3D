@@ -168,15 +168,11 @@ export const promoteGeometryToMesh = (args: PromoteGeometryToMeshArgs): Geometry
   if (mode === "triangulated_mesh") {
     mesh = computeVertexNormals(mesh);
   } else if (mode === "repaired_mesh") {
-    const pre = evaluateGeometryMeshReadiness(mesh);
-    const tolerance = Math.max(1e-9, pre.suggestions.dedupeTolerance);
-    mesh = weldSurfaceMeshVertices(mesh, tolerance, mesh.label);
+    if (tessellationPreset.welding) mesh = weldSurfaceMeshVertices(mesh, tessellationPreset.weldTolerance, mesh.label);
     mesh = computeVertexNormals(mesh);
     mesh = validateMesh(mesh);
   } else if (mode === "analysis_ready_mesh" || mode === "frozen_baked_object") {
-    const pre = evaluateGeometryMeshReadiness(mesh);
-    const tolerance = Math.max(1e-9, pre.suggestions.dedupeTolerance);
-    mesh = weldSurfaceMeshVertices(mesh, tolerance, mesh.label);
+    if (tessellationPreset.welding) mesh = weldSurfaceMeshVertices(mesh, tessellationPreset.weldTolerance, mesh.label);
     mesh = computeVertexNormals(mesh);
     mesh = computeAdjacency(mesh);
     mesh = computeMeanEdgeLength(mesh);

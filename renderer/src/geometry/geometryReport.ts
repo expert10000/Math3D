@@ -98,7 +98,8 @@ export function buildGeometryReport(input: {
     const recorded = Number(payload.request.target.sourceRevision);
     const current = sceneRevisionById.get(sourceId) ?? null;
     const status = reportStatus(entry.state, recorded, current);
-    const basis = payload.request.parameters.reportBasis === "object" ? `Selected object · ${payload.request.parameters.reportFidelity==="sampled"?"sampled source derivatives":payload.request.parameters.reportFidelity==="exact-planar-regions"?"exact planar face interiors":"exact chart"} in world coordinates`
+    const basis = entry.kind === "basic-metrics" || entry.kind === "topology-summary" ? "Selected object · discrete display Mesh estimate"
+      : payload.request.parameters.reportBasis === "object" ? `Selected object · ${payload.request.parameters.reportFidelity==="sampled"?"sampled source derivatives":payload.request.parameters.reportFidelity==="exact-planar-regions"?"exact planar face interiors":"exact chart"} in world coordinates`
       : payload.request.parameters.reportBasis === "mesh" ? "Selected object · discrete display Mesh estimate"
       : typeof payload.request.parameters.surfaceDefinitionId === "string"
       ? `Analytic preset: ${payload.request.parameters.surfaceDefinitionId} (separate from the scene mesh)`

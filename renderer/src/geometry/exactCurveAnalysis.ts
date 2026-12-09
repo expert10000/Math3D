@@ -146,23 +146,24 @@ export const evaluateExactCurveFrame = (
   }
   const speed = magnitude(derivative1);
   const stationary = speed <= tolerance;
-  const tangent = stationary ? null : normalize(derivative1, tolerance);
+  const atBreakpoint = (definition.breakpoints ?? []).some(value => Math.abs(value-t) <= tolerance);
+  const tangent = stationary || atBreakpoint ? null : normalize(derivative1, tolerance);
   const cross12 = cross(derivative1, derivative2);
   const crossMagnitude = magnitude(cross12);
-  const degenerate = stationary || crossMagnitude <= tolerance;
+  const degenerate = stationary || atBreakpoint || crossMagnitude <= tolerance;
   const binormal = degenerate ? null : normalize(cross12, tolerance);
   const normal = tangent
     ? binormal
       ? normalize(cross(binormal, tangent), tolerance)
       : stableNormal(tangent, tolerance)
     : null;
-  const curvature = stationary ? null : crossMagnitude / (speed * speed * speed);
+  const curvature = stationary || atBreakpoint ? null : crossMagnitude / (speed * speed * speed);
   const radiusOfCurvature = curvature == null
     ? null
     : curvature <= tolerance
       ? Number.POSITIVE_INFINITY
       : 1 / curvature;
-  const torsion = stationary
+  const torsion = stationary || atBreakpoint
     ? null
     : crossMagnitude <= tolerance
       ? 0

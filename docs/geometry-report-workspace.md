@@ -12,6 +12,8 @@ Queue jobs run sequentially in workers. Cancel terminates the current worker and
 
 ## Mathematical basis
 
+- Measurements and topology use the discrete display mesh, including when the surface-basis control selects an analytic object or preset. Enclosed volume is withheld for open, degenerate, non-finite or inconsistently oriented meshes; a warning explains why. Area remains available. Qualification checks closure and winding, not independent absence of self-intersections.
+- Unregistered intrinsic charts produce a parametric path preview only. Its length is not published as a solved shortest-geodesic length, and trimmed previews are not claimed to stay inside trims.
 - Selected object is the default surface basis. Sphere, regular cylinder side wall, plane and regular ring torus charts use actual dimensions and the full world transform, including nonuniform scale. Rotations use the Geometry convention of degrees. Caps, sharp edges and unsupported constructions are not claimed as smooth analytic charts.
 - Other objects fall back to the existing angle-defect/cotangent/shape-operator Mesh calculation. The report labels these as discrete display-mesh estimates, publishes only valid vertices, and gives vertex-mean scalar summaries. Principal directions are reported at the first reliable vertex. Very coarse meshes can have no reliable vertices and fail with an actionable diagnostic.
 - Explicit analytic presets require a visible selection in Surface basis. Curve presets remain separate from scene edges. Normalized u/v controls select the chart sample; they are not a viewer-picked location.
@@ -28,3 +30,13 @@ Snapshots are local to the app profile; JSON is the portable export. The report 
 ## Verification
 
 Focused tests cover transformed source charts, discrete fallback and failures, registry routes, report source coverage and comparison compatibility. The Electron acceptance flow covers direct computation, a cancelled and restarted five-object queue, retained failure evidence, a radius edit with 300% area change, saved/live comparison, keyboard resizing and tabs, mobile layout, printing, and expanded Atlas.
+
+## Geometry correctness and Mesh handoff
+
+Promotion applies the Weld vertices toggle and its selected tolerance. Other tessellation controls are disabled and explicitly described as recorded requests: promotion consumes the current display tessellation, rather than retessellating it. The legacy analytic/discrete comparison supports the display target; retained/saved target choices stay unavailable until an actual retained target can be resolved. Retained Mesh handoffs remain accessible through their existing workspace tools.
+
+Trace inference never substitutes an index when no geometric correspondence exists. Identical promotion buffers retain exact index identity; inferred geometric correspondence is labeled heuristic. An object-level origin does not imply a matching face, edge or vertex. Constructed-curve derivatives use one-sided endpoint stencils; smooth curvature and torsion are withheld at declared piecewise corners.
+
+Planar concave polygon fills use triangulation that preserves area and winding. Invalid fills are withheld with a viewer diagnostic while their boundary remains visible.
+
+The professional acceptance command includes Report, Journey and evidence-layer Electron flows. `measureGeometryProfessionalPerformance` returns explicitly scoped core microbenchmarks; these are not measurements of GPU upload, browser module switching or worker cancellation latency. Those end-to-end performance claims require a separate measured browser/worker run.

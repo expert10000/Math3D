@@ -1,3 +1,4 @@
+import { ShapeUtils, Vector2 } from "three";
 import type { GeometryScene, Line3, Plane3, Point3, Polygon3, Segment3, Triangle3, Vec3 } from "./types";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { computeVertexNormals } from "../mesh/meshOps";
@@ -18,6 +19,7 @@ export type GeometryRenderOptions = {
 
 export type GeometryRenderData = {
   mesh: SurfaceMeshData | null;
+  diagnostics: string[];
   overlayPointSets: OverlayPointSet[];
   overlayPolylineGroups: OverlayPolylineGroup[];
 };
@@ -89,14 +91,34 @@ const diagFromBounds = (b: { min: Vec3; max: Vec3 } | null) => {
   return Math.hypot(dx, dy, dz);
 };
 
-const triangulatePolygon = (poly: Polygon3): Triangle3[] => {
+const triangulatePolygon = (poly: Polygon3, diagnostics: string[]): Triangle3[] => {
   const verts = poly.vertices;
-  if (!verts || verts.length < 3) return [];
-  const tris: Triangle3[] = [];
-  for (let i = 1; i + 1 < verts.length; i++) {
-    tris.push({ a: verts[0], b: verts[i], c: verts[i + 1], color: poly.color, opacity: poly.opacity });
+  const reject = (reason: string): Triangle3[] => { diagnostics.push(`Polygon fill withheld: ${reason}`); return []; };
+  if (!verts || verts.length < 3) return reject("at least three vertices are required.");
+  if (!verts.every(isFiniteVec3)) return reject("vertices must be finite.");
+  const normal = { x: 0, y: 0, z: 0 };
+  for (let i=0; i<verts.length; i++) {
+    const a=verts[i], b=verts[(i+1)%verts.length];
+    normal.x += (a.y-b.y)*(a.z+b.z);
+    normal.y += (a.z-b.z)*(a.x+b.x);
+    normal.z += (a.x-b.x)*(a.y+b.y);
   }
-  return tris;
+  const unit = normalizeVec3(normal);
+  if (!unit) return reject("the polygon is degenerate or self-intersecting.");
+  const tolerance = Math.max(1e-9, diagFromBounds(boundsFromPoints(verts))*1e-7);
+  if (verts.some(p => { const v=subVec3(p,verts[0]); return Math.abs(v.x*unit.x+v.y*unit.y+v.z*unit.z)>tolerance; }))
+    return reject("vertices are not coplanar.");
+  const axis = Math.abs(unit.x)>Math.abs(unit.y) && Math.abs(unit.x)>Math.abs(unit.z) ? "x" : Math.abs(unit.y)>Math.abs(unit.z) ? "y" : "z";
+  const points = verts.map(p => axis === "x" ? new Vector2(p.y,p.z) : axis === "y" ? new Vector2(p.z,p.x) : new Vector2(p.x,p.y));
+  const area = ShapeUtils.area(points);
+  const faces = ShapeUtils.triangulateShape(points, []);
+  const triangleArea = faces.reduce((sum, [a,b,c]) => sum+Math.abs(ShapeUtils.area([points[a],points[b],points[c]])),0);
+  if (!faces.length || Math.abs(triangleArea-Math.abs(area))>Math.max(tolerance*tolerance,Math.abs(area)*1e-7))
+    return reject("triangulation does not preserve polygon area; check for self-intersections.");
+  return faces.map(([a,b,c]) => {
+    if (ShapeUtils.area([points[a],points[b],points[c]])*area<0) [b,c]=[c,b];
+    return { a:verts[a], b:verts[b], c:verts[c], color:poly.color, opacity:poly.opacity };
+  });
 };
 
 const polygonEdges = (poly: Polygon3): Segment3[] => {
@@ -201,8 +223,9 @@ export const buildGeometryRenderData = (
   const facePolys: Polygon3[] = [...polygons, ...planePolys];
   polyhedra.forEach((p) => facePolys.push(...p.faces));
 
+  const diagnostics: string[] = [];
   const meshTriangles: Triangle3[] = [...triangles];
-  facePolys.forEach((p) => meshTriangles.push(...triangulatePolygon(p)));
+  facePolys.forEach((p) => meshTriangles.push(...triangulatePolygon(p, diagnostics)));
 
   const positions: number[] = [];
   for (const tri of meshTriangles) {
@@ -279,6 +302,7 @@ export const buildGeometryRenderData = (
 
   return {
     mesh,
+    diagnostics,
     overlayPointSets: Array.from(pointGroups.values()),
     overlayPolylineGroups: Array.from(lineGroups.values()),
   };

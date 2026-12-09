@@ -5,7 +5,7 @@ import { getGeometryExactSurfacePreset, type GeometryAnalyticSurfaceDefinition, 
 
 /** Exact primitive chart in world coordinates, including nonuniform scale. Caps and sharp edges are excluded. */
 export function geometryReportObjectSurface(object: GeometryObject | null, revision = 0): GeometryAnalyticSurfaceDefinition | null {
-  if(object?.type==="constructed")return geometryConstructionSurface(object);
+  if(object?.type==="constructed"){const definition=geometryConstructionSurface(object);return definition?{...definition,revision}:null;}
   if (!object || !["plane", "sphere", "cylinder", "torus"].includes(object.type)) return null;
   const p = object.params;
   const number = (key: string, fallback: number) => Number(p[key] ?? fallback);
@@ -42,7 +42,8 @@ export function geometryReportObjectSurface(object: GeometryObject | null, revis
     else { const e=matrix.elements; const {x,y,z}=vector; vector.set(e[0]*x+e[4]*y+e[8]*z,e[1]*x+e[5]*y+e[9]*z,e[2]*x+e[6]*y+e[10]*z); }
     return vector.toArray() as [number,number,number];
   };
-  return { ...torus, id: `object:${object.id}`, label: `${object.name} · exact ${object.type} chart`, revision: 1,
+  return { ...torus, id: `object:${object.id}`, label: `${object.name} · exact ${object.type} chart`, revision,
+    units: {...torus.units, position:"scene-unit"},
     domain: { u: {...base.domain.u, ...(object.type === "plane" ? {min:-number("width",2)/2,max:number("width",2)/2} : {}),
       ...(object.type === "torus" ? {max:number("arc",Math.PI*2)} : {})},
       v: {...base.domain.v, ...(object.type === "plane" ? {min:-number("height",2)/2,max:number("height",2)/2}

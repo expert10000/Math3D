@@ -33,11 +33,24 @@ export function geometryConstructionCurve(object:GeometryObject|null):GeometryAn
   const evaluate=(t:number):ExactCurveVec3=>tuple(evalVector(t));
   const kind=String(object.params.constructionKind);
   const spans=kind==="curve-polyline"?3:kind==="curve-composite"?5:0;
+  // Domain-aware fourth-order stencils never repeat clamped endpoint samples.
+  // Subtract a local value before differencing, then transform only the derivative.
+  const derivative = (t: number, order: 1 | 2 | 3): ExactCurveVec3 => {
+    const at = Math.max(0, Math.min(1, t));
+    const direction = at < 2*h ? 1 : at > 1-2*h ? -1 : 0;
+    const offsets = direction ? [0, 1, 2, 3, 4].map(value => value*direction) : [-2, -1, 0, 1, 2];
+    const weights = direction
+      ? order === 1 ? [-25, 48, -36, 16, -3] : order === 2 ? [35, -104, 114, -56, 11] : [-5, 18, -24, 14, -3]
+      : order === 1 ? [1, -8, 0, 8, -1] : order === 2 ? [-1, 16, -30, 16, -1] : [-1, 2, 0, -2, 1];
+    const origin = curve.getPoint(at), value = new Vector3();
+    offsets.forEach((offset, index) => value.addScaledVector(curve.getPoint(at+offset*h).sub(origin), weights[index]));
+    value.multiplyScalar((direction === -1 && order % 2 ? -1 : 1) / ((order === 3 ? 2 : 12) * h**order));
+    const e = matrix.elements, {x, y, z} = value;
+    return [e[0]*x+e[4]*y+e[8]*z, e[1]*x+e[5]*y+e[9]*z, e[2]*x+e[6]*y+e[10]*z];
+  };
   return{id:`construction:${object.id}`,label:`${object.name} · actual curve source`,dimension:3,parameter:"t",domain:{min:0,max:1,closed:false},
     units:{parameter:"normalized",position:"scene-unit"},revision:1,orientation:"source parameter direction; world transform",formula:["source.x(t)","source.y(t)","source.z(t)"],
     capabilities:{position:"exact",first:"sampled",second:"sampled",third:"sampled",arcLength:"quadrature"},
-    evaluate,derivative1:t=>tuple(evalVector(t+h).sub(evalVector(t-h)).multiplyScalar(1/(2*h))),
-    derivative2:t=>tuple(evalVector(t+h).add(evalVector(t-h)).addScaledVector(evalVector(t),-2).multiplyScalar(1/(h*h))),
-    derivative3:t=>tuple(evalVector(t+2*h).addScaledVector(evalVector(t+h),-2).addScaledVector(evalVector(t-h),2).sub(evalVector(t-2*h)).multiplyScalar(1/(2*h*h*h))),
+    evaluate,derivative1:t=>derivative(t,1),derivative2:t=>derivative(t,2),derivative3:t=>derivative(t,3),
     ...(spans?{breakpoints:Array.from({length:spans-1},(_,i)=>(i+1)/spans)}:{})};
 }

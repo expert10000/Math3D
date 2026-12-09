@@ -52,9 +52,10 @@ describe("Geometry professional regression gate", () => {
     expect(withinGeometryTolerance(outward.meanCurvature ?? 0, -(inward.meanCurvature ?? 0), "numerically-evaluated-analytic")).toBe(true);
   });
 
-  it("keeps reviewed responsiveness budgets for all professional operations", () => {
+  it("keeps core microbenchmark budgets separate from end-to-end responsiveness", () => {
     const results = measureGeometryProfessionalPerformance();
     expect(results.map((entry) => entry.id)).toEqual(["scene-load", "selection", "pointwise-analysis", "sample-10k", "sample-100k", "overlay-upload", "cancel-latency", "module-switch", "mesh-regeneration", "comparison"]);
     expect(results.filter((entry) => !entry.passed)).toEqual([]);
+    expect(results.every(entry => entry.scope === "core-microbenchmark")).toBe(true);
   });
 });

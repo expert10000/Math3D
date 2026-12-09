@@ -146,13 +146,14 @@ export const GEOMETRY_PERFORMANCE_BUDGET_MS: Readonly<Record<GeometryPerformance
   "overlay-upload": 300, "cancel-latency": 50, "module-switch": 25, "mesh-regeneration": 150, comparison: 500,
 };
 
-export type GeometryPerformanceGateResult = { id: GeometryPerformanceMetricId; durationMs: number; budgetMs: number; passed: boolean };
+export type GeometryPerformanceGateResult = { scope: "core-microbenchmark"; id: GeometryPerformanceMetricId; durationMs: number; budgetMs: number; passed: boolean };
 
+/** Core microbenchmarks only: these do not measure browser navigation, GPU upload or worker cancellation latency. */
 export const measureGeometryProfessionalPerformance = (now: () => number = () => performance.now()): GeometryPerformanceGateResult[] => {
   const results: GeometryPerformanceGateResult[] = [];
   const measure = (id: GeometryPerformanceMetricId, action: () => void) => {
     const start = now(); action(); const durationMs = Math.max(0, now() - start); const budgetMs = GEOMETRY_PERFORMANCE_BUDGET_MS[id];
-    results.push({ id, durationMs, budgetMs, passed: durationMs <= budgetMs });
+    results.push({ scope: "core-microbenchmark", id, durationMs, budgetMs, passed: durationMs <= budgetMs });
   };
   measure("scene-load", () => { JSON.parse(JSON.stringify(GEOMETRY_CANONICAL_TOPOLOGY_CASES)); });
   measure("selection", () => { GEOMETRY_CANONICAL_SURFACES.find((entry) => entry.id === "torus"); });

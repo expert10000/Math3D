@@ -243,8 +243,9 @@ export const mapGeometryMeshSelection = (args: {
       const refs = args.direction === "geometry-to-mesh"
         ? trace.getMeshFromGeometry({ geometryId: args.relation.sourceGeometryId, kind, index } as GeometryElementRef)
         : trace.getGeometryFromMesh({ meshId: args.relation.meshId, kind, index } as MeshElementRef);
-      if (refs.length) matched += 1;
-      for (const ref of refs) if (ref.index != null) targetIndices.add(ref.index);
+      const elements = refs.filter(ref => ref.kind === kind && ref.index != null);
+      if (elements.length) matched += 1;
+      for (const ref of elements) targetIndices.add(ref.index!);
     }
   }
   const total = kind === "object" ? 1 : sourceIndices.length;

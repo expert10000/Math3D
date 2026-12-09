@@ -46251,6 +46251,10 @@ const App: React.FC = () => {
   }, [createSelectedGeometryAnalysisSnapshot, geometryExactSurfacePresetId, geometrySampledFieldCount, geometrySampledFieldQuantity, runGeometryQuickAnalysis]);
   const handleCancelGeometrySampledFields = useCallback(() => { geometrySamplingWorkerClientRef.current?.cancel(); setGeometryCreateActionStatus("Cancelling Geometry sampled-field worker…"); }, []);
   const handleRunGeometryAnalyticDiscreteComparison = useCallback(() => {
+    if (geometryDiscreteComparisonTargetKind !== "display-tessellation") {
+      setGeometryCreateActionStatus("This comparison currently supports the display tessellation only. Open a retained Mesh handoff to inspect its saved results.");
+      return;
+    }
     const prepared = createSelectedGeometryAnalysisSnapshot();
     if (!prepared) return;
     const revision = geometryObjectRevisionByIdRef.current[prepared.snapshot.sourceObjectId] ?? 0;
@@ -105647,7 +105651,7 @@ case "mobius":
                                   <div data-testid="geometry-analytic-discrete-comparison-controls" style={{ display: "grid", gap: 5, borderTop: "1px solid #e2e8f0", paddingTop: 7 }}>
                                     <div style={{ fontSize: 10.5, fontWeight: 700 }}>Analytic versus discrete comparison</div>
                                     <div style={{ fontSize: 9.5, color: "#667085" }}>Keep exact Geometry distinct from display, derived, or saved Mesh values and locate worst approximation regions.</div>
-                                    <label style={{ fontSize: 9.5 }}>Discrete target <select data-testid="geometry-comparison-target-kind" value={geometryDiscreteComparisonTargetKind} onChange={(event) => setGeometryDiscreteComparisonTargetKind(event.target.value as GeometryDiscreteTargetKind)}><option value="display-tessellation">Display tessellation</option><option value="derived-analysis-mesh">Derived analysis Mesh</option><option value="saved-mesh-result">Saved Mesh result</option></select></label>
+                                    <label style={{ fontSize: 9.5 }}>Discrete target <select data-testid="geometry-comparison-target-kind" value={geometryDiscreteComparisonTargetKind} onChange={(event) => setGeometryDiscreteComparisonTargetKind(event.target.value as GeometryDiscreteTargetKind)}><option value="display-tessellation">Display tessellation</option><option value="derived-analysis-mesh" disabled>Derived analysis Mesh (use retained handoff)</option><option value="saved-mesh-result" disabled>Saved Mesh result (use retained handoff)</option></select></label>
                                     <label style={{ fontSize: 9.5 }}>Absolute tolerance <input type="number" value={geometryDiscreteComparisonAbsoluteTolerance} onChange={(event) => setGeometryDiscreteComparisonAbsoluteTolerance(Math.max(1e-12, Number(event.target.value) || 1e-12))} style={{ width: 95 }} /></label>
                                     <label style={{ fontSize: 9.5 }}>Relative tolerance <input type="number" value={geometryDiscreteComparisonRelativeTolerance} onChange={(event) => setGeometryDiscreteComparisonRelativeTolerance(Math.max(0, Number(event.target.value) || 0))} style={{ width: 95 }} /></label>
                                     <button type="button" data-testid="geometry-run-analytic-discrete-comparison" onClick={handleRunGeometryAnalyticDiscreteComparison} style={{ fontSize: 11 }}>Compare exact ↔ discrete</button>
@@ -106148,7 +106152,7 @@ case "mobius":
                                   {geometrySelectedQuickAnalysisResult.kind === "basic-metrics" &&
                                     geometrySelectedQuickAnalysisResult.basicMetrics && (
                                       <div style={{ marginTop: 2, fontSize: 10.5, display: "grid", gap: 2 }}>
-                                        <div><strong>Volume:</strong> {fmt(geometrySelectedQuickAnalysisResult.basicMetrics.volume)}</div>
+                                        <div><strong>Volume:</strong> {geometrySelectedQuickAnalysisResult.basicMetrics.volume === null ? "Unavailable for this mesh" : fmt(geometrySelectedQuickAnalysisResult.basicMetrics.volume)}</div>
                                         <div><strong>Area:</strong> {fmt(geometrySelectedQuickAnalysisResult.basicMetrics.area)}</div>
                                         <div>
                                           <strong>Centroid:</strong>{" "}

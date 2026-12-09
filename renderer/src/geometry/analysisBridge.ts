@@ -13,7 +13,8 @@ export type GeometryAnalysisSnapshot = {
 };
 
 export type GeometryAnalysisBasicMetrics = {
-  volume: number;
+  volume: number | null;
+  volumeReason?: string;
   area: number;
   centroid: { x: number; y: number; z: number } | null;
   bounds: { min: [number, number, number]; max: [number, number, number] } | null;
@@ -164,13 +165,18 @@ export const computeGeometryAnalysisBasicMetrics = (mesh: SurfaceMeshData): Geom
   let cz = 0;
   let centroidCount = 0;
   const positions = mesh.positions;
+  const identities = geometryMeshPositionIdentities(mesh);
+  const incidence = new Map<string, { count: number; orientation: number }>();
+  let volumeEligible = positions.length % 3 === 0
+    && triangles.length > 0 && triangles.length * 3 === (mesh.indices?.length ?? positions.length / 3);
+  const origin = positions.length >= 3 ? [positions[0], positions[1], positions[2]] : [0, 0, 0];
   const vertexCount = Math.floor((positions?.length ?? 0) / 3);
   for (let i = 0; i < vertexCount; i += 1) {
     const p = i * 3;
     const x = Number(positions[p] ?? Number.NaN);
     const y = Number(positions[p + 1] ?? Number.NaN);
     const z = Number(positions[p + 2] ?? Number.NaN);
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) { volumeEligible = false; continue; }
     cx += x;
     cy += y;
     cz += z;
@@ -200,11 +206,25 @@ export const computeGeometryAnalysisBasicMetrics = (mesh: SurfaceMeshData): Geom
     const crossZ = abx * acy - aby * acx;
     const triArea = 0.5 * Math.hypot(crossX, crossY, crossZ);
     if (Number.isFinite(triArea)) area += triArea;
-    const tetra6 = ax * (by * czTri - bz * cyTri) + ay * (bz * cxTri - bx * czTri) + az * (bx * cyTri - by * cxTri);
+    if (!Number.isFinite(triArea) || triArea <= 0) volumeEligible = false;
+    for (const [a, b] of [[tri.a, tri.b], [tri.b, tri.c], [tri.c, tri.a]]) {
+      const left = identities[a], right = identities[b];
+      if (left === right) volumeEligible = false;
+      const key = boundaryKey(left, right);
+      const edge = incidence.get(key) ?? { count: 0, orientation: 0 };
+      edge.count += 1;
+      edge.orientation += left < right ? 1 : -1;
+      incidence.set(key, edge);
+    }
+    // A local origin avoids cancellation when a closed object is translated far from zero.
+    const [ox, oy, oz] = origin;
+    const tetra6 = (ax-ox) * ((by-oy) * (czTri-oz) - (bz-oz) * (cyTri-oy)) + (ay-oy) * ((bz-oz) * (cxTri-ox) - (bx-ox) * (czTri-oz)) + (az-oz) * ((bx-ox) * (cyTri-oy) - (by-oy) * (cxTri-ox));
     if (Number.isFinite(tetra6)) signedVolume += tetra6 / 6;
   }
+  volumeEligible &&= Number.isFinite(signedVolume) && [...incidence.values()].every(edge => edge.count === 2 && edge.orientation === 0);
   return {
-    volume: Math.abs(signedVolume),
+    volume: volumeEligible && Number.isFinite(signedVolume) ? Math.abs(signedVolume) : null,
+    ...(!volumeEligible ? { volumeReason: "Enclosed volume withheld: finite, nondegenerate, closed, consistently oriented manifold triangles are required." } : {}),
     area,
     centroid:
       centroidCount > 0

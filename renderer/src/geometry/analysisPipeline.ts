@@ -293,7 +293,7 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
   ["basic-metrics", ({ snapshot }) => {
     const basicMetrics = computeGeometryAnalysisBasicMetrics(snapshot.mesh);
     const outputs: GeometryAnalysisOutput[] = [
-      { id: "volume", label: "Volume", kind: "scalar", value: basicMetrics.volume, unit: "scene-unit³" },
+      ...(basicMetrics.volume === null ? [] : [{ id: "volume", label: "Volume", kind: "scalar" as const, value: basicMetrics.volume, unit: "scene-unit³" }]),
       { id: "area", label: "Area", kind: "scalar", value: basicMetrics.area, unit: "scene-unit²" },
     ];
     if (basicMetrics.centroid) outputs.push({ id: "centroid", label: "Centroid", kind: "point", value: tuple(basicMetrics.centroid), unit: "scene-unit" });
@@ -312,7 +312,7 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
       algorithm: "triangulated-object-metrics-v1",
       outputs,
       summary: { volume: basicMetrics.volume, area: basicMetrics.area },
-      warnings: snapshot.readiness.notes.slice(0, 4),
+      warnings: [...(basicMetrics.volumeReason ? [basicMetrics.volumeReason] : []), ...snapshot.readiness.notes.slice(0, 4)],
       basicMetrics,
     };
   }],
@@ -488,7 +488,7 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
     const intrinsicGeometry = analyzeIntrinsicGeometry(context.intrinsicGeometry);
     const metric = intrinsicGeometry.metricPoint;
     const outputs: GeometryAnalysisOutput[] = [
-      { id: "geodesic", label: "Preferred geodesic", kind: "curve", points: intrinsicGeometry.paths.find((path) => path.id === intrinsicGeometry.preferredPathId)?.points ?? [], closed: false },
+      { id: "geodesic", label: intrinsicGeometry.engine.exact ? "Preferred geodesic" : "Parametric path preview (not a solved geodesic)", kind: "curve", points: intrinsicGeometry.paths.find((path) => path.id === intrinsicGeometry.preferredPathId)?.points ?? intrinsicGeometry.paths[0]?.points ?? [], closed: false },
       { id: "metric", label: "Metric tensor", kind: "table", columns: ["matrix", "11", "12", "21", "22"], rows: [["g", metric.metric[0][0], metric.metric[0][1], metric.metric[1][0], metric.metric[1][1]]] },
       { id: "christoffel-u", label: "Christoffel Γ^u", kind: "table", columns: ["matrix", "11", "12", "21", "22"], rows: [["Γ^u", metric.christoffel?.[0][0][0] ?? null, metric.christoffel?.[0][0][1] ?? null, metric.christoffel?.[0][1][0] ?? null, metric.christoffel?.[0][1][1] ?? null]] },
       { id: "jacobian", label: "Jacobian magnitude", kind: "scalar", value: metric.jacobianMagnitude },

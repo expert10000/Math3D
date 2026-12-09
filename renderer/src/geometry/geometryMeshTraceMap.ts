@@ -317,7 +317,7 @@ export const inferPromotionElementMappings = (args: {
   promotedMesh: Pick<SurfaceMeshData, "positions" | "indices">;
   tolerance?: number;
 }): PromotionElementMappings => {
-  const tolerance = Math.max(1e-9, Number(args.tolerance ?? 1e-6));
+  const tolerance = Number.isFinite(args.tolerance) && Number(args.tolerance) > 0 ? Math.max(1e-9, Number(args.tolerance)) : 1e-6;
   const sourceVertexCount = Math.floor(args.sourceMesh.positions.length / 3);
   const promotedVertexCount = Math.floor(args.promotedMesh.positions.length / 3);
 
@@ -342,42 +342,39 @@ export const inferPromotionElementMappings = (args: {
     const z = Number(args.promotedMesh.positions[base + 2] ?? Number.NaN);
     const key = positionKey(x, y, z, tolerance);
     const mapped = (sourceVertexByPos.get(key) ?? []).slice().sort((a, b) => a - b);
-    if (!mapped.length && i < sourceVertexCount) mapped.push(i);
     vertexMap.push(mapped);
   }
 
   const sourceTriangles = enumerateTriangles(args.sourceMesh);
   const promotedTriangles = enumerateTriangles(args.promotedMesh);
+  // Filtered invalid triangles do not retain their original face/edge numbering.
+  if (sourceTriangles.length !== faceCountFromMesh(args.sourceMesh) || promotedTriangles.length !== faceCountFromMesh(args.promotedMesh)) {
+    return { vertexMap, faceMap: Array.from({length:faceCountFromMesh(args.promotedMesh)},()=>[]), edgeMap:[] };
+  }
+  const signature = (mesh: Pick<SurfaceMeshData,"positions">, vertices: readonly number[]): string | null => {
+    const keys: string[] = [];
+    for (const vertex of vertices) {
+      const [x,y,z] = [mesh.positions[vertex*3],mesh.positions[vertex*3+1],mesh.positions[vertex*3+2]];
+      if (![x,y,z].every(Number.isFinite)) return null;
+      keys.push(positionKey(x,y,z,tolerance));
+    }
+    return keys.sort().join("|");
+  };
   const sourceFaceBySignature = new Map<string, number[]>();
   for (let faceIndex = 0; faceIndex < sourceTriangles.length; faceIndex += 1) {
     const tri = sourceTriangles[faceIndex];
-    const signature = [...tri].sort((a, b) => a - b).join("|");
-    const bucket = sourceFaceBySignature.get(signature) ?? [];
+    const key = signature(args.sourceMesh, tri);
+    if (key === null) continue;
+    const bucket = sourceFaceBySignature.get(key) ?? [];
     bucket.push(faceIndex);
-    sourceFaceBySignature.set(signature, bucket);
+    sourceFaceBySignature.set(key, bucket);
   }
 
   const faceMap: number[][] = [];
   for (let faceIndex = 0; faceIndex < promotedTriangles.length; faceIndex += 1) {
     const [a, b, c] = promotedTriangles[faceIndex];
-    const mappedVertices = [
-      vertexMap[a]?.[0],
-      vertexMap[b]?.[0],
-      vertexMap[c]?.[0],
-    ].filter((value): value is number => Number.isInteger(value) && Number(value) >= 0);
-    if (mappedVertices.length === 3) {
-      const signature = [...mappedVertices].sort((l, r) => l - r).join("|");
-      const candidates = sourceFaceBySignature.get(signature) ?? [];
-      if (candidates.length) {
-        faceMap.push([...new Set(candidates)].sort((l, r) => l - r));
-        continue;
-      }
-    }
-    if (faceIndex < sourceTriangles.length) {
-      faceMap.push([faceIndex]);
-    } else {
-      faceMap.push([]);
-    }
+    const key = signature(args.promotedMesh, [a,b,c]);
+    faceMap.push(key === null ? [] : [...(sourceFaceBySignature.get(key) ?? [])]);
   }
 
   const sourceEdges = edgesFromTriangles(sourceTriangles);
@@ -385,35 +382,18 @@ export const inferPromotionElementMappings = (args: {
   const sourceEdgeBySignature = new Map<string, number[]>();
   for (let i = 0; i < sourceEdges.length; i += 1) {
     const [a, b] = sourceEdges[i];
-    const signature = edgeKey(a, b);
-    const bucket = sourceEdgeBySignature.get(signature) ?? [];
+    const key = signature(args.sourceMesh, [a,b]);
+    if (key === null) continue;
+    const bucket = sourceEdgeBySignature.get(key) ?? [];
     bucket.push(i);
-    sourceEdgeBySignature.set(signature, bucket);
+    sourceEdgeBySignature.set(key, bucket);
   }
 
   const edgeMap: number[][] = [];
   for (let i = 0; i < promotedEdges.length; i += 1) {
     const [a, b] = promotedEdges[i];
-    const mappedA = vertexMap[a]?.[0];
-    const mappedB = vertexMap[b]?.[0];
-    if (
-      Number.isInteger(mappedA) &&
-      Number.isInteger(mappedB) &&
-      Number(mappedA) >= 0 &&
-      Number(mappedB) >= 0
-    ) {
-      const signature = edgeKey(Number(mappedA), Number(mappedB));
-      const candidates = sourceEdgeBySignature.get(signature) ?? [];
-      if (candidates.length) {
-        edgeMap.push([...new Set(candidates)].sort((l, r) => l - r));
-        continue;
-      }
-    }
-    if (i < sourceEdges.length) {
-      edgeMap.push([i]);
-    } else {
-      edgeMap.push([]);
-    }
+    const key = signature(args.promotedMesh, [a,b]);
+    edgeMap.push(key === null ? [] : [...(sourceEdgeBySignature.get(key) ?? [])]);
   }
 
   return {
@@ -468,6 +448,8 @@ const inferMutationStrategy = (args: {
   const srcVertices = Math.floor(args.sourceMesh.positions.length / 3);
   const dstVertices = Math.floor(args.promotedMesh.positions.length / 3);
   if (srcVertices !== dstVertices) return "topology-signature-heuristic";
+  if (enumerateTriangles(args.sourceMesh).length !== faceCountFromMesh(args.sourceMesh)
+    || enumerateTriangles(args.promotedMesh).length !== faceCountFromMesh(args.promotedMesh)) return "topology-signature-heuristic";
   const srcTriangles = faceCountFromMesh(args.sourceMesh);
   const dstTriangles = faceCountFromMesh(args.promotedMesh);
   if (srcTriangles !== dstTriangles) return "topology-signature-heuristic";
@@ -505,11 +487,16 @@ export const buildTraceMapForPromotion = (args: {
 }): GeometryMeshTraceMap => {
   const traceMap = new GeometryMeshTraceMap();
   const createdAt = Number.isFinite(args.createdAt) ? Number(args.createdAt) : Date.now();
+  const identical = args.sourceMesh.positions.length === args.promotedMesh.positions.length
+    && args.sourceMesh.positions.every((value, index) => Number.isFinite(value) && value === args.promotedMesh.positions[index])
+    && inferMutationStrategy(args) === "topology-index-exact";
+  const strategy: MeshMutationTraceStrategy = identical ? "topology-index-exact" : "topology-signature-heuristic";
   const baseProvenance: Partial<GeometryMeshTraceProvenanceEntry> = {
     operation: "geometry-to-mesh-promotion",
     timestamp: createdAt,
     version: 1,
     params: {
+      strategy,
       sourceOperationHistory: [...(args.sourceOperationHistory ?? [])],
       promotionMode: args.promotionMode ?? "unknown",
     },
@@ -521,10 +508,7 @@ export const buildTraceMapForPromotion = (args: {
     provenance: baseProvenance,
   });
 
-  const mappings = inferPromotionElementMappings({
-    sourceMesh: args.sourceMesh,
-    promotedMesh: args.promotedMesh,
-  });
+  const mappings = identical ? buildExactIndexMappings(args) : inferPromotionElementMappings(args);
 
   for (let meshVertex = 0; meshVertex < mappings.vertexMap.length; meshVertex += 1) {
     traceMap.registerElementMapping({

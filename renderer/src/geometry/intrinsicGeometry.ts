@@ -184,7 +184,11 @@ const spherePaths = (definition: GeometryAnalyticSurfaceDefinition, start: Intri
   const sinAngle = Math.sin(angle);
   const points = Array.from({ length: count }, (_, index) => {
     const t = index / (count - 1);
-    if (Math.abs(sinAngle) <= tolerance) return normalize(add(scale(a, 1 - t), scale(b, t)));
+    if (Math.abs(sinAngle) <= tolerance) {
+      const axis: ExactSurfaceVec3 = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const orthogonal = normalize(sub(axis, scale(a, dot(a, axis))));
+      return add(scale(a, Math.cos(Math.PI * t)), scale(orthogonal, Math.sin(Math.PI * t)));
+    }
     return add(scale(a, Math.sin((1 - t) * angle) / sinAngle), scale(b, Math.sin(t * angle) / sinAngle));
   });
   return [{ id: "great-circle-shortest", parameters: points.map(sphereParameter), points, length: angle, method: "analytic-sphere-great-circle", winding: 0, complete: Math.abs(Math.PI - angle) > tolerance }];
@@ -194,7 +198,7 @@ const numericalPath = (definition: GeometryAnalyticSurfaceDefinition, start: Int
   // A stable parametric shooting seed. It is intentionally labeled numerical and carries sampling uncertainty.
   const parameters = Array.from({ length: count }, (_, i) => ({ u: lerp(start.u, destination.u, i / (count - 1)), v: lerp(start.v, destination.v, i / (count - 1)) }));
   const points = parameters.map(({ u, v }) => definition.evaluate(u, v));
-  return [{ id: "parametric-seed", parameters, points, length: sampledLength(points), method: "numerical-parametric", winding: 0, complete: true }];
+  return [{ id: "parametric-seed", parameters, points, length: sampledLength(points), method: "numerical-parametric", winding: 0, complete: false }];
 };
 
 const integrateSurfaceArea = (definition: GeometryAnalyticSurfaceDefinition, resolution: number, tolerance: number): number => {
@@ -237,18 +241,19 @@ export const analyzeIntrinsicGeometry = (args: {
   const destination = endpoint(args.definition, args.destination, args.endpointSemantic ?? "parameter");
   const evaluation = args.evaluation ?? args.start;
   const metricPoint = evaluateIntrinsicMetric(args.definition, evaluation.u, evaluation.v, tolerance);
-  const paths = args.definition.id === "plane"
+  const canonical = args.definition.trims.length === 0;
+  const paths = canonical && args.definition.id === "plane"
     ? planePaths(args.definition, start, destination, count)
-    : args.definition.id === "cylinder"
+    : canonical && args.definition.id === "cylinder"
       ? cylinderPaths(args.definition, start, destination, count)
-      : args.definition.id === "sphere"
+      : canonical && args.definition.id === "sphere"
         ? spherePaths(args.definition, start, destination, count, tolerance)
         : numericalPath(args.definition, start, destination, count);
   const preferred = [...paths].sort((a, b) => a.length - b.length)[0] ?? null;
-  const exact = args.definition.id === "plane" || args.definition.id === "cylinder" || args.definition.id === "sphere";
+  const exact = canonical && (args.definition.id === "plane" || args.definition.id === "cylinder" || args.definition.id === "sphere");
   const warnings: string[] = [];
-  if (!exact) warnings.push("No canonical closed-form geodesic is registered; using the Geometry parametric adapter with sampled length uncertainty.");
-  if (args.definition.trims.length) warnings.push("Trim boundaries may clip or disconnect candidate paths; paths are not continued across invalid trim regions.");
+  if (!exact) warnings.push("No canonical closed-form geodesic is registered; the displayed parametric path is an unsolved preview, not a shortest geodesic. Geodesic length is withheld.");
+  if (args.definition.trims.length) warnings.push("Preview paths are not clipped against trim boundaries and are not certified surface paths.");
   if (args.definition.domain.u.seam === "identified" || args.definition.domain.v.seam === "identified") warnings.push("Identified parameter seams are respected; equivalent winding paths may be reported separately.");
   if (args.definition.domain.u.singularBoundaries?.length || args.definition.domain.v.singularBoundaries?.length) warnings.push("The parameter domain contains poles or singular boundaries; endpoint direction can be non-unique there.");
   if (args.definition.id === "sphere" && preferred && !preferred.complete) warnings.push("Antipodal sphere endpoints admit infinitely many shortest geodesics; the displayed path is one representative.");
@@ -261,7 +266,7 @@ export const analyzeIntrinsicGeometry = (args: {
     return add(metricPoint.position, add(scale(basis[0], 0.25 * Math.cos(angle) / Math.max(metricPoint.localScale[0], tolerance)), scale(basis[1], 0.25 * Math.sin(angle) / Math.max(metricPoint.localScale[1], tolerance))));
   }) : [];
   const startMetric = evaluateIntrinsicMetric(args.definition, start.u, start.v, tolerance);
-  const distanceContours = preferred ? [0.25, 0.5, 0.75].map((fraction) => {
+  const distanceContours = exact && preferred?.complete ? [0.25, 0.5, 0.75].map((fraction) => {
     const radius = preferred.length * fraction;
     const points = Array.from({ length: 33 }, (_, index) => {
       const angle = Math.PI * 2 * index / 32;
@@ -280,8 +285,8 @@ export const analyzeIntrinsicGeometry = (args: {
     start,
     destination,
     paths,
-    preferredPathId: preferred?.id ?? null,
-    curveArcLength: preferred?.length ?? null,
+    preferredPathId: exact && preferred?.complete ? preferred.id : null,
+    curveArcLength: exact && preferred?.complete ? preferred.length : null,
     surfaceArea: analyticArea(args.definition.id) ?? integrateSurfaceArea(args.definition, resolution, tolerance),
     enclosedVolume: analyticVolume(args.definition.id),
     geodesicCurvature: exact && preferred ? 0 : null,

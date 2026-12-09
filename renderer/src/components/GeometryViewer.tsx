@@ -433,6 +433,11 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
     return () => { observer.disconnect(); host.style.removeProperty("--geometry-overview-height"); host.style.removeProperty("--geometry-overview-width"); };
   }, [!!detail]);
   const overview = (
+    <>
+    {renderData.diagnostics.length > 0 && <div role="status" data-testid="geometry-render-diagnostics"
+      style={{position:"absolute",zIndex:5,top:8,left:8,right:8,padding:8,background:"#fff7ed",color:"#7c2d12",borderRadius:6,fontSize:12}}>
+      {[...new Set(renderData.diagnostics)].join(" ")}
+    </div>}
     <SurfaceViewer
       surfaceId="surface_mesh"
       surfaceMeshOverride={surfaceMeshOverrideForViewer}
@@ -531,6 +536,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       inspectSelectionMeshKey={inspectSelectionMeshKey}
       surfaceMeshFallbackMode="none"
     />
+    </>
   );
   const pointSelection = diagramMode && <DiagramSelectionLayer points={scene.points ?? []} view={overviewView} location="overview" />;
   const selectedBadge = diagramMode && workspaceLink.selection.ids.length > 0 && <span className="geometry-linked-selection" data-testid="geometry-linked-selection">Selected: {workspaceLink.selection.ids.join(", ")}</span>;

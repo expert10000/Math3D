@@ -97,7 +97,8 @@ describe("Geometry AnalysisRequest pipeline", () => {
         provenance: { algorithm: "triangulated-object-metrics-v1", sourceRevision: 8 },
       },
     });
-    expect(first.result.payload?.outputs.map((output) => output.kind)).toEqual(["scalar", "scalar", "point", "table"]);
+    expect(first.result.payload?.outputs.map((output) => output.kind)).toEqual(["scalar", "point", "table"]);
+    expect(first.result.payload?.basicMetrics?.volume).toBeNull();
     expect(first.store.history).toHaveLength(1);
 
     const cached = executeGeometryAnalysisRequest({

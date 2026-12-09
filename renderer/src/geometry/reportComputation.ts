@@ -46,10 +46,10 @@ export function computeGeometryReportJob(input:ReportComputeInput) {
       tessellation:{chordTolerance:0,angularTolerance:0,maximumEdgeLength:0,parameterDensity:17},engine:"Geometry display mesh" }],uCount:17,vCount:17,absoluteTolerance:1e-3,relativeTolerance:.01};
   const request=createGeometryAnalysisRequest({id:input.id,kind,snapshot,sourceRevision:input.sourceRevision,sceneEntityId:null,
     selection:null,domain:section==="measurements"||section==="topology"?"object":section==="curves"?"curve":"surface",
-    parameters:{reportBasis:meshFallback?"mesh":options.basis,reportFidelity:planarBox?"exact-planar-regions":surface?.capabilities.second??curve?.capabilities.second??"mesh",
+    parameters:{reportBasis:section==="measurements"||section==="topology"||meshFallback?"mesh":options.basis,reportFidelity:planarBox?"exact-planar-regions":surface?.capabilities.second??curve?.capabilities.second??"mesh",
       ...(planarBox?{reportRegion:"smooth-face-interiors"}:{}),
       ...(surface?{surfaceDefinitionId:surface.id}:{}),...(section==="curves"&&curve?{curveDefinitionId:curve.id}:{}),u,v},
-    requestedOutputs:["scalar","table","summary","vector"],sampling:{strategy:meshFallback?"mesh":"exact"},precision:{mode:"double",digits:10,tolerance:1e-9}});
+    requestedOutputs:["scalar","table","summary","vector"],sampling:{strategy:section==="measurements"||section==="topology"||meshFallback?"mesh":"exact"},precision:{mode:"double",digits:10,tolerance:1e-9}});
   const implementations=new Map(DEFAULT_GEOMETRY_ANALYSIS_IMPLEMENTATIONS);
   if(planarBox) implementations.set("surface-analysis",()=>{
     if(evidence!.coverage.unsupported)throw new Error("Display vertices do not match this Box definition. Refresh the source or explicitly choose Mesh analysis.");
