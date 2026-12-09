@@ -473,6 +473,7 @@ export function subdivideSurfaceMesh(mesh: SurfaceMeshData, iterations = 1): Sur
   const safeIterations = Math.max(1, Math.min(4, Math.round(iterations)));
   let positions =
     mesh.positions instanceof Float32Array ? mesh.positions.slice() : Float32Array.from(mesh.positions);
+  let uvs = mesh.uvs?.length === (positions.length / 3) * 2 ? mesh.uvs.slice() : null;
   let indices: Uint32Array | null =
     mesh.indices && mesh.indices.length >= 3
       ? mesh.indices instanceof Uint32Array
@@ -494,6 +495,7 @@ export function subdivideSurfaceMesh(mesh: SurfaceMeshData, iterations = 1): Sur
     if (triCount <= 0) break;
 
     const nextPositions: number[] = Array.from(positions);
+    const nextUvs = uvs ? Array.from(uvs) : null;
     const nextIndices: number[] = [];
     const midpointMap = new Map<string, number>();
 
@@ -510,6 +512,9 @@ export function subdivideSurfaceMesh(mesh: SurfaceMeshData, iterations = 1): Sur
       const mz = (positions[a3 + 2] + positions[b3 + 2]) * 0.5;
       const idx = Math.floor(nextPositions.length / 3);
       nextPositions.push(mx, my, mz);
+      if (nextUvs && uvs) {
+        nextUvs.push((uvs[i0 * 2] + uvs[i1 * 2]) * 0.5, (uvs[i0 * 2 + 1] + uvs[i1 * 2 + 1]) * 0.5);
+      }
       midpointMap.set(key, idx);
       return idx;
     };
@@ -542,6 +547,7 @@ export function subdivideSurfaceMesh(mesh: SurfaceMeshData, iterations = 1): Sur
     }
 
     positions = Float32Array.from(nextPositions);
+    uvs = nextUvs ? Float32Array.from(nextUvs) : null;
     indices = Uint32Array.from(nextIndices);
   }
 
@@ -549,6 +555,7 @@ export function subdivideSurfaceMesh(mesh: SurfaceMeshData, iterations = 1): Sur
     ...mesh,
     positions,
     indices,
+    uvs,
     normals: null,
     adjacency: null,
     meanEdgeLength: null,

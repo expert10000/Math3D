@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { loadSurfaceMeshFromFile, type SurfaceMeshImportTelemetry } from "./surfaceMesh";
+import { assertMeshImportBuffers, loadSurfaceMeshFromFile, type SurfaceMeshImportTelemetry } from "./surfaceMesh";
 
 describe("surface mesh OBJ import", () => {
+  it.each([
+    "v NaN 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3",
+    "v 0foo 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3",
+    "v 1e100 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3",
+    "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1foo 2 3",
+    "g fallback\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1foo 2 3",
+    "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 99",
+  ])("rejects invalid numeric OBJ data across parser paths", async text => {
+    await expect(loadSurfaceMeshFromFile([new File([text], "bad.obj")], { mergeVertices: false })).rejects.toThrow();
+  });
+  it("rejects invalid buffers from every format while admitting inspectable topology defects", () => {
+    expect(() => assertMeshImportBuffers({ positions: [0,0,0,1,0,0,0,1,0], indices: [0,1,9] })).toThrow(/range/);
+    expect(() => assertMeshImportBuffers({ positions: [0,0,0,1,0,0,0,1], indices: [0,1,2] })).toThrow(/complete/);
+    expect(() => assertMeshImportBuffers({ positions: [0,0,0,1,0,0,2,0,0], indices: [0,1,2] })).not.toThrow();
+  });
   const loadObj = async (obj: string) => {
     const stages: SurfaceMeshImportTelemetry[] = [];
     const mesh = await loadSurfaceMeshFromFile([new File([obj], "quad.obj")], {

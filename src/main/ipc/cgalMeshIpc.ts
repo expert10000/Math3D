@@ -50,6 +50,9 @@ export type CgalValidateMeshResponse =
         suspectedPairs: number;
         sampledFaces: number;
         truncated: boolean;
+        /** False when the method cannot certify all kinds of intersections. */
+        complete?: boolean;
+        method?: string;
       };
       diagnostics: string[];
       warnings: string[];

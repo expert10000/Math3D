@@ -3,7 +3,7 @@ import { createMath3DProject, createMixedWorkspaceDocument, parseMath3DProject, 
 import { MeshDocumentAdapter } from "../mesh/meshDocumentAdapter";
 import { analyzeSavedMesh } from "./savedMeshAnalysis";
 import { captureProjectResources, projectResourceInventory } from "./projectResources";
-import { compareSavedMeshResults, savedMeshResultComparisonCsv,
+import { compareSavedMeshResults, savedMeshMetricUnit, savedMeshResultComparisonCsv,
   savedMeshResultComparisonHtml, verifySavedMeshResult } from "./projectSavedMeshResultComparison";
 
 const mesh = (height: number, unit?: string) => ({ label: "Two triangles", source: { kind: "import" as const, format: "obj" as const, filename: "two.obj",
@@ -24,6 +24,11 @@ const fixture = (unit?: string, newUnit = unit) => {
 };
 
 describe("PC13 stored Mesh analysis comparison", () => {
+  it("assigns declared length units to saved edge paths without qualifying undeclared units", () => {
+    expect(savedMeshMetricUnit("mesh.saved.edge-path", "length", "m")).toBe("m");
+    expect(savedMeshMetricUnit("mesh.saved.edge-path", "length", "cm")).toBe("cm");
+    expect(savedMeshMetricUnit("mesh.saved.edge-path", "length", null)).toBeNull();
+  });
   it("compares only matching stored methods and metric units after restart", () => {
     const { project, resources, oldQuality, newQuality, oldCurvature, newCurvature } = fixture();
     const reopened = parseMath3DProject(serializeMath3DProject(project));

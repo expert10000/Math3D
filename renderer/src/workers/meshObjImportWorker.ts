@@ -12,7 +12,8 @@ const ctx = self as DedicatedWorkerGlobalScope;
 
 const parseObjIndex = (raw: string, vertexCount: number): number | null => {
   if (raw.trim().startsWith("-")) return null;
-  const parsed = Number.parseInt(raw, 10);
+  if (!/^\+?\d+$/.test(raw)) return null;
+  const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed === 0) return null;
   const index = parsed < 0 ? vertexCount + parsed : parsed - 1;
   return index >= 0 && index < vertexCount ? index : null;
@@ -63,9 +64,9 @@ const parseSimpleObj = (
       const vertexStart = performance.now();
       const parts = line.split(/\s+/);
       if (parts.length < 4) return fail("vertex record has fewer than 3 coordinates");
-      const x = Number.parseFloat(parts[1] ?? "");
-      const y = Number.parseFloat(parts[2] ?? "");
-      const z = Number.parseFloat(parts[3] ?? "");
+      const x = Number(parts[1]);
+      const y = Number(parts[2]);
+      const z = Number(parts[3]);
       if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
         return fail("vertex record contains a non-finite coordinate");
       }

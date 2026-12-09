@@ -60,6 +60,12 @@ const makeValidation = (overrides: Partial<MeshHealthValidation> = {}): MeshHeal
 
 describe("canonical mesh health", () => {
   it("requires a complete self-intersection check before declaring a clean mesh healthy", () => {
+    const partial = { ...makeValidation(), selfIntersection: { ...makeValidation().selfIntersection,
+      complete: false, method: "numpy-sampled-segment-triangle" } };
+    const merged = mergeCgalMeshHealthResult(makeHealth(), partial);
+    expect(merged.state).toBe("Unverified");
+    expect(merged.selfIntersection.complete).toBe(false);
+    expect(getMeshHealthBlockers(merged)).toContain("full self-intersection check required");
     expect(deriveMeshHealthState(makeHealth())).toBe("Healthy");
     expect(
       deriveMeshHealthState(

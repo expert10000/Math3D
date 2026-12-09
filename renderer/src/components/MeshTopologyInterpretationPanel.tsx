@@ -18,7 +18,7 @@ const counts = (details: MeshTopologyInspectorDetails) => (
   <div style={{ display: "grid", gap: 3 }}>
     <div>Vertices {details.vertexCount} · Faces {details.faceCount} · Edges {details.edgeCount}</div>
     <div>Boundary edges {details.boundaryEdgeCount} · Boundary loops {details.boundaryLoops.length} · Non-manifold edges {details.nonManifoldEdgeCount} · Components {details.connectedComponentCount}</div>
-    <div>Manifold {details.manifold ? "yes" : "no"} · Closed {details.closed ? "yes" : "no"} · Watertight {details.watertight ? "yes" : "no"}</div>
+    <div>Manifold {details.manifold ? "yes" : "no"} · Non-manifold vertices {details.nonManifoldVertexCount} · Closed {details.closed ? "yes" : "no"} · Watertight {details.watertight ? "yes" : "no"}</div>
   </div>
 );
 

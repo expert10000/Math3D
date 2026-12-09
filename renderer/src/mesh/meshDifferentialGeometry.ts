@@ -1,4 +1,5 @@
 import type { SurfaceMeshData } from "./surfaceMesh";
+import { isManifoldVertexLink } from "./vertexLink";
 
 export const MESH_CURVATURE_WARNING = {
   BOUNDARY: 1 << 0,
@@ -250,6 +251,7 @@ export const computeMeshDifferentialGeometry = (mesh: SurfaceMeshData): MeshDiff
   const neighbors = Array.from({ length: vertexCount }, () => new Set<number>());
   const edgeMap = new Map<string, EdgeRecord>();
   const triangles: Triangle[] = [];
+  const incidentFaces = Array.from({ length: vertexCount }, () => [] as number[]);
   let invalidFaceCount = mesh.indices ? mesh.indices.length % 3 : vertexCount % 3;
   let degenerateFaceCount = 0;
   let signedVolumeSix = 0;
@@ -321,7 +323,9 @@ export const computeMeshDifferentialGeometry = (mesh: SurfaceMeshData): MeshDiff
       degenerateFaceCount += 1;
       continue;
     }
+    const acceptedFace = triangles.length;
     triangles.push({ a, b, c, area, cross: faceCross, angles: [angleA, angleB, angleC] });
+    for (const vertex of [a, b, c]) incidentFaces[vertex].push(acceptedFace);
     signedVolumeSix += dot(pa, cross(pb, pc));
     for (const index of [a, b, c]) vertexArea[index] += area / 3;
     angleSum[a] += angleA;
@@ -339,6 +343,15 @@ export const computeMeshDifferentialGeometry = (mesh: SurfaceMeshData): MeshDiff
     addLaplace(c, a, cotB); addLaplace(a, c, cotB);
   }
   if (!triangles.length) return null;
+
+  incidentFaces.forEach((faces, vertex) => {
+    if (!faces.length) return;
+    const link = faces.map(face => {
+      const { a, b, c } = triangles[face];
+      return [a, b, c].filter(index => index !== vertex) as [number, number];
+    });
+    if (!isManifoldVertexLink(link)) warningMask[vertex] |= MESH_CURVATURE_WARNING.NON_MANIFOLD;
+  });
 
   let hasBoundary = false;
   for (const edge of edgeMap.values()) {

@@ -384,7 +384,8 @@ const parseBinaryStlGeometryIfExact = (buffer: ArrayBuffer): THREE.BufferGeometr
 
 const parseObjIndex = (raw: string, vertexCount: number): number | null => {
   if (raw.trim().startsWith("-")) return null;
-  const parsed = Number.parseInt(raw, 10);
+  if (!/^\+?\d+$/.test(raw)) throw new Error("Invalid OBJ vertex index.");
+  const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed === 0) return null;
   const index = parsed < 0 ? vertexCount + parsed : parsed - 1;
   return index >= 0 && index < vertexCount ? index : null;
@@ -424,9 +425,9 @@ const parseSimpleObjSurfaceMesh = (text: string, label: string, source: SurfaceM
       const vertexStart = nowMs();
       const parts = line.split(/\s+/);
       if (parts.length < 4) return null;
-      const x = Number.parseFloat(parts[1] ?? "");
-      const y = Number.parseFloat(parts[2] ?? "");
-      const z = Number.parseFloat(parts[3] ?? "");
+      const x = Number(parts[1]);
+      const y = Number(parts[2]);
+      const z = Number(parts[3]);
       if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
       positions.push(x, y, z);
       vertexParseMs += nowMs() - vertexStart;
@@ -673,12 +674,52 @@ export function buildSurfaceMeshFromGeometry(
   source: SurfaceMeshSource,
   opts: SurfaceMeshImportOptions = { mergeVertices: false }
 ): SurfaceMeshData {
+  if (source.kind === "import") {
+    const positions = geometry.getAttribute("position")?.array;
+    assertMeshImportBuffers({ positions: positions ?? [], indices: geometry.getIndex()?.array });
+  }
   const geom = normalizeGeometry(geometry, opts);
   const extractStart = nowMs();
   const mesh = surfaceMeshFromGeometry(geom, label, source);
   recordStage(opts, "meshExtract", extractStart);
   return mesh;
 }
+
+/** Admit numeric geometry once, regardless of which file loader decoded it. */
+export function assertMeshImportBuffers(mesh: { positions: ArrayLike<number>; indices?: ArrayLike<number> | null }): void {
+  const count = mesh.positions.length / 3;
+  if (!Number.isInteger(count) || count < 3) throw new Error("Imported mesh requires complete vertex positions.");
+  for (let index = 0; index < mesh.positions.length; index++) {
+    if (!Number.isFinite(mesh.positions[index]) || !Number.isFinite(Math.fround(mesh.positions[index]))) {
+      throw new Error("Imported mesh contains non-finite or out-of-range coordinates.");
+    }
+  }
+  if (mesh.indices) {
+    if (mesh.indices.length < 3 || mesh.indices.length % 3) throw new Error("Imported mesh requires complete triangle indices.");
+    for (let index = 0; index < mesh.indices.length; index++) {
+      const value = mesh.indices[index];
+      if (!Number.isSafeInteger(value) || value < 0 || value >= count) throw new Error("Imported mesh index is out of range.");
+    }
+  } else if (count % 3) throw new Error("Unindexed imported mesh requires complete triangles.");
+}
+
+const validateGeneralObjRecords = (text: string): void => {
+  for (const raw of text.split(/\r?\n/)) {
+    const fields = raw.split("#", 1)[0].trim().split(/\s+/);
+    if (fields[0] === "v" && (fields.length < 4 || fields.slice(1, 4).some(value => !Number.isFinite(Number(value))))) {
+      throw new Error("OBJ vertex contains an invalid coordinate.");
+    }
+    if (fields[0] === "f") {
+      if (fields.length < 4) throw new Error("OBJ face requires at least three vertices.");
+      for (const token of fields.slice(1)) {
+        if (!/^[+-]?\d+(?:\/[+-]?\d+(?:\/[+-]?\d+)?|\/\/[+-]?\d+)?$/.test(token) ||
+            token.split("/").filter(Boolean).some(value => !Number.isSafeInteger(Number(value)) || Number(value) === 0)) {
+          throw new Error("OBJ face contains an invalid index.");
+        }
+      }
+    }
+  }
+};
 
 export function weldSurfaceMeshVertices(
   mesh: SurfaceMeshData,
@@ -816,6 +857,7 @@ export async function loadSurfaceMeshFromFile(
           recordStage(opts, "normalize", normalizeStart);
           const extractStart = nowMs();
           recordStage(opts, "meshExtract", extractStart);
+          assertMeshImportBuffers(workerResult.mesh);
           return workerResult.mesh;
         }
         return buildSurfaceMeshFromGeometry(surfaceMeshToGeometry(workerResult.mesh), name, importSource, opts);
@@ -841,6 +883,7 @@ export async function loadSurfaceMeshFromFile(
           recordStage(opts, "normalize", normalizeStart);
           const extractStart = nowMs();
           recordStage(opts, "meshExtract", extractStart);
+          assertMeshImportBuffers(simpleObj.mesh);
           return simpleObj.mesh;
         }
         return buildSurfaceMeshFromGeometry(surfaceMeshToGeometry(simpleObj.mesh), name, importSource, opts);
@@ -848,6 +891,7 @@ export async function loadSurfaceMeshFromFile(
       const fallbackStart = nowMs();
       recordStage(opts, "objLoaderFallback", fallbackStart);
     }
+    validateGeneralObjRecords(text);
     const loader = new OBJLoader();
     const obj = loader.parse(text);
     const merged = mergeObjectGeometries(obj);

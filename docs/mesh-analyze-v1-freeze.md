@@ -29,3 +29,13 @@ npm run test:mesh-analyze:v1:acceptance
 That command runs the focused numerical/unit contract, the existing scientific UI suite, the five v1 scenarios, independent VTK references, CGAL geodesic and boolean verification, and current-build Bunny/Armadillo/Dragon worker profiling.
 
 Changes after this freeze must preserve result semantics, layout responsibilities, backend provenance, revision-safe publication, and the five acceptance scenarios. New analysis families belong in the shared taxonomy and Inspector rather than engine-specific primary workflows.
+
+## Integrity and export behavior
+
+- Topology interpretation and discrete-curvature validity include vertex-link checks. Closed sheets touching at one indexed vertex are non-manifold even when every edge has two incident faces.
+- The Python compatibility validator uses NumPy incidence and sampled segment-triangle tests. Its response records `selfIntersection.complete = false` and the actual method; even an untruncated sample does not certify coplanar or boundary contacts. Such evidence cannot promote an otherwise clean mesh to Healthy.
+- Compatibility remeshing applies edge splits to every incident triangle, preserving conforming connectivity. Zero remesh and smoothing iterations are honored. Sharp-edge preservation includes dihedral creases of at least 30 degrees, as well as boundary and non-manifold edges. This remains a conservative split-and-smooth method, not exact CGAL isotropic remeshing.
+- Mesh export defaults to the retained full source. The Save options overlay offers an explicit display-preview export and shows exported vertex/triangle counts. OBJ, PLY and GLB use the same source selection.
+- Desktop imports validate coordinate finiteness, representable position values and triangle indices after decoding. Invalid numeric data is rejected before replacing the active mesh; inspectable topology defects remain importable. Subdivision interpolates valid per-vertex UVs and discards malformed UV buffers.
+
+Focused worker regression command: `python -B -m unittest python.tests.test_mesh_integrity -v`.

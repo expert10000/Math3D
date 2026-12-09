@@ -1058,7 +1058,7 @@ import {
   buildFastPreviewProxy,
   type FastPreviewProxyAlgorithm,
 } from "./mesh/fastPreviewProxy";
-import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY } from "./mesh/meshExport";
+import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import {
   computeAdjacency,
@@ -36551,6 +36551,7 @@ const App: React.FC = () => {
   const [surfaceMeshMergeVertices, setSurfaceMeshMergeVertices] = useState(true);
   const meshWorkspaceFileInputRef = useRef<HTMLInputElement | null>(null);
   const [surfaceMeshExportBusy, setSurfaceMeshExportBusy] = useState(false);
+  const [meshExportResolution, setMeshExportResolution] = useState<"full" | "preview">("full");
   const [surfaceMeshExportError, setSurfaceMeshExportError] = useState<string | null>(null);
   const [surfaceMeshWeldTolerance, setSurfaceMeshWeldTolerance] = useState(1e-4);
   const [surfaceMeshWeldBusy, setSurfaceMeshWeldBusy] = useState(false);
@@ -58806,7 +58807,6 @@ case "mobius":
     async (presetId: string) => {
       const preset = SURFACE_MESH_ASSET_PRESETS.find((entry) => entry.id === presetId);
       if (!preset) return;
-      resetLargeSurfaceMeshFullPreviewForNewLoad(preset.label);
       setSurfaceMeshImportBusy(true);
       setSurfaceMeshImportError(null);
       const profileId = beginMeshPipelineProfile(preset.label, preset.fileName);
@@ -58816,9 +58816,6 @@ case "mobius":
         const blob = await resp.blob();
         const file = new File([blob], preset.fileName, { type: blob.type || "application/octet-stream" });
         const largeFileHint = blob.size >= LARGE_MESH_FAST_LOAD_FILE_BYTES;
-        if (largeFileHint) {
-          prepareLargeSurfaceMeshInteractiveLoad("Large mesh loading in fast preview mode.", { clearCurrentMesh: true });
-        }
         const mergeVerticesForLoad = surfaceMeshMergeVertices && !largeFileHint;
         const base = await loadSurfaceMeshFromFile([file], {
           mergeVertices: mergeVerticesForLoad,
@@ -58845,6 +58842,7 @@ case "mobius":
         if (isLargeMesh) {
           recordMeshPipelineProfilePhase(profileId, "app:displayProxy", benchmarkNowMs() - displayProxyStart);
         }
+        resetLargeSurfaceMeshFullPreviewForNewLoad(meshReady.label ?? "mesh file");
         largeSurfaceMeshResolutionCacheRef.current = isLargeMesh
           ? {
               label: meshReady.label,
@@ -58921,7 +58919,6 @@ case "mobius":
     ) => {
       if (!files || (files as FileList).length === 0) return null;
       const firstFile = Array.from(files as ArrayLike<File>)[0] ?? null;
-      resetLargeSurfaceMeshFullPreviewForNewLoad(firstFile?.name ?? options?.profileLabel ?? "mesh file");
       const profileId = beginMeshPipelineProfile(
         options?.profileLabel ?? firstFile?.name ?? "Mesh file",
         firstFile?.name ?? null,
@@ -58933,9 +58930,6 @@ case "mobius":
       const largeFileHint = (firstFile?.size ?? 0) >= LARGE_MESH_FAST_LOAD_FILE_BYTES;
       setSurfaceMeshImportBusy(true);
       setSurfaceMeshImportError(null);
-      if (largeFileHint) {
-        prepareLargeSurfaceMeshInteractiveLoad("Large mesh loading in fast preview mode.", { clearCurrentMesh: true });
-      }
       try {
         const mergeVerticesForLoad = options?.forceMergeVertices === true || (surfaceMeshMergeVertices && !largeFileHint);
         const base = await loadSurfaceMeshFromFile(files, {
@@ -58964,6 +58958,7 @@ case "mobius":
         if (isLargeMesh) {
           recordMeshPipelineProfilePhase(profileId, "app:displayProxy", benchmarkNowMs() - displayProxyStart);
         }
+        resetLargeSurfaceMeshFullPreviewForNewLoad(meshReady.label ?? "mesh file");
         largeSurfaceMeshResolutionCacheRef.current = isLargeMesh
           ? {
               label: meshReady.label,
@@ -59659,60 +59654,63 @@ case "mobius":
 
   const handleExportSurfaceMeshObj = useCallback(() => {
     if (surfaceMeshExportBusy) return;
-    if (!surfaceMeshData?.positions?.length) {
+    const exportMesh = selectMeshExportSource(surfaceMeshData, largeSurfaceMeshResolutionCacheRef.current, meshExportResolution);
+    if (!exportMesh?.positions?.length) {
       setSurfaceMeshExportError("Surface mesh not ready yet.");
       return;
     }
     setSurfaceMeshExportBusy(true);
     setSurfaceMeshExportError(null);
     try {
-      const base = sanitizeFileBase(surfaceMeshData.label ?? "surface_mesh", "surface_mesh");
-      exportMeshToOBJ(surfaceMeshData, `${base}.obj`);
+      const base = sanitizeFileBase(exportMesh.label ?? "surface_mesh", "surface_mesh");
+      exportMeshToOBJ(exportMesh, `${base}.obj`);
       appendMeshPromotionOperation("exported OBJ");
     } catch (err: any) {
       setSurfaceMeshExportError(err?.message ?? "OBJ export failed.");
     } finally {
       setSurfaceMeshExportBusy(false);
     }
-  }, [appendMeshPromotionOperation, surfaceMeshExportBusy, surfaceMeshData]);
+  }, [appendMeshPromotionOperation, surfaceMeshExportBusy, surfaceMeshData, meshExportResolution]);
 
   const handleExportSurfaceMeshPly = useCallback(() => {
     if (surfaceMeshExportBusy) return;
-    if (!surfaceMeshData?.positions?.length) {
+    const exportMesh = selectMeshExportSource(surfaceMeshData, largeSurfaceMeshResolutionCacheRef.current, meshExportResolution);
+    if (!exportMesh?.positions?.length) {
       setSurfaceMeshExportError("Surface mesh not ready yet.");
       return;
     }
     setSurfaceMeshExportBusy(true);
     setSurfaceMeshExportError(null);
     try {
-      const base = sanitizeFileBase(surfaceMeshData.label ?? "surface_mesh", "surface_mesh");
-      exportMeshToPLY(surfaceMeshData, `${base}.ply`);
+      const base = sanitizeFileBase(exportMesh.label ?? "surface_mesh", "surface_mesh");
+      exportMeshToPLY(exportMesh, `${base}.ply`);
       appendMeshPromotionOperation("exported PLY");
     } catch (err: any) {
       setSurfaceMeshExportError(err?.message ?? "PLY export failed.");
     } finally {
       setSurfaceMeshExportBusy(false);
     }
-  }, [appendMeshPromotionOperation, surfaceMeshExportBusy, surfaceMeshData]);
+  }, [appendMeshPromotionOperation, surfaceMeshExportBusy, surfaceMeshData, meshExportResolution]);
 
   const handleExportSurfaceMeshGlb = useCallback(async () => {
     if (surfaceMeshExportBusy) return;
-    if (!surfaceMeshData?.positions?.length) {
+    const exportMesh = selectMeshExportSource(surfaceMeshData, largeSurfaceMeshResolutionCacheRef.current, meshExportResolution);
+    if (!exportMesh?.positions?.length) {
       setSurfaceMeshExportError("Surface mesh not ready yet.");
       return;
     }
     setSurfaceMeshExportBusy(true);
     setSurfaceMeshExportError(null);
     try {
-      const base = sanitizeFileBase(surfaceMeshData.label ?? "surface_mesh", "surface_mesh");
-      await exportMeshToGLB(surfaceMeshData, `${base}.glb`);
+      const base = sanitizeFileBase(exportMesh.label ?? "surface_mesh", "surface_mesh");
+      await exportMeshToGLB(exportMesh, `${base}.glb`);
       appendMeshPromotionOperation("exported GLB");
     } catch (err: any) {
       setSurfaceMeshExportError(err?.message ?? "GLB export failed.");
     } finally {
       setSurfaceMeshExportBusy(false);
     }
-  }, [appendMeshPromotionOperation, surfaceMeshExportBusy, surfaceMeshData]);
+  }, [appendMeshPromotionOperation, surfaceMeshExportBusy, surfaceMeshData, meshExportResolution]);
 
   const handleExportMeshQualityReportJson = useCallback(() => {
     if (!meshQualityReport) {
@@ -64435,7 +64433,7 @@ case "mobius":
     }
     const activeMeshLabel = buildActiveMeshLabel();
     const activeValidation =
-      meshOperationLastValidation?.meshLabel === activeMeshLabel ? meshOperationLastValidation.validation : null;
+      meshOperationLastValidation?.meshKey === meshOperationAnalysisKey(meshA) ? meshOperationLastValidation.validation : null;
     const validationBlockers = meshOperationBooleanStrategy === "fast" ? [] : getBooleanValidationBlockers(activeValidation);
     const validationPass = validationBlockers.length === 0;
     if (!meshOperationBooleanOperandObjectId) {
@@ -92859,6 +92857,19 @@ case "mobius":
                               </button>
                             </div>
                             <div style={{ fontSize: 11, fontWeight: 700, color: "#334155", marginTop: 2 }}>Mesh export</div>
+                            <label style={{ fontSize: 11 }}>Geometry
+                              <select aria-label="Mesh export geometry" value={meshExportResolution}
+                                onChange={event => setMeshExportResolution(event.target.value as "full" | "preview")}>
+                                <option value="full">Full source mesh</option>
+                                <option value="preview">Display preview mesh</option>
+                              </select>
+                            </label>
+                            {(() => {
+                              const exported = selectMeshExportSource(surfaceMeshData, largeSurfaceMeshResolutionCacheRef.current, meshExportResolution);
+                              return exported ? <div style={{ fontSize: 11 }}>
+                                {Math.floor(exported.positions.length / 3).toLocaleString()} vertices · {surfaceMeshTriangleCount(exported).toLocaleString()} triangles
+                              </div> : null;
+                            })()}
                             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                               <button
                                 type="button"

@@ -11,6 +11,15 @@ const tetrahedron = (): SurfaceMeshData => ({
 });
 
 describe("Mesh curvature with non-finite coordinates", () => {
+  it("excludes the pinched vertex of two closed sheets from curvature values", () => {
+    const mesh: SurfaceMeshData = { label: "Pinched tetrahedra", source: { kind: "proceduralObjects" },
+      positions: Float32Array.from([0,0,0,1,0,0,0,1,0,0,0,1,-1,0,0,0,-1,0,0,0,-1]),
+      indices: Uint32Array.from([0,2,1,0,1,3,0,3,2,1,2,3,0,4,5,0,6,4,0,5,6,4,6,5]) };
+    const result = computeMeshDifferentialGeometry(mesh)!;
+    expect(result.warningMask[0] & MESH_CURVATURE_WARNING.NON_MANIFOLD).not.toBe(0);
+    expect(result.validMask[0]).toBe(0);
+    expect(result.summary.nonManifoldVertexCount).toBeGreaterThan(0);
+  });
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
     "masks an invalid component containing %s without changing finite curvature",
     coordinate => {
