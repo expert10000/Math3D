@@ -252,7 +252,8 @@ export const mapGeometryMeshSelection = (args: {
   const mappingHints = args.relation.traceMap
     ? Object.values(args.relation.traceMap.provenanceByMesh).flat().map((entry) => entry.params?.strategy).filter(Boolean)
     : [];
-  const heuristic = mappingHints.some((entry) => entry === "topology-signature-heuristic");
+  const heuristic = kind !== "object" && (!mappingHints.includes("topology-index-exact")
+    || mappingHints.some((entry) => entry === "topology-signature-heuristic"));
   const confidence: GeometryMeshMappingConfidence = matched === 0 || total === 0
     ? "unavailable"
     : matched < total

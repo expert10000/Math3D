@@ -106,6 +106,13 @@ describe("Geometry scientific correctness regressions", () => {
     expect(mapGeometryMeshSelection({relation,direction:"mesh-to-geometry",kind:"face",indices:[0]})).toMatchObject({confidence:"heuristic",targetIndices:[0]});
   });
 
+  it("does not upgrade legacy traces without a strategy to exact", () => {
+    const source=triangle(),trace=buildTraceMapForPromotion({sourceGeometryId:"s",meshId:"m",sourceMesh:source,promotedMesh:source}).toSnapshot();
+    for(const entries of Object.values(trace.provenanceByMesh)) for(const entry of entries) delete entry.params?.strategy;
+    const relation=createGeometryMeshRelation({sourceGeometryId:"s",meshId:"m",sourceRevision:0,role:"derived-analysis-mesh",traceMap:trace});
+    expect(mapGeometryMeshSelection({relation,direction:"mesh-to-geometry",kind:"face",indices:[0]}).confidence).toBe("heuristic");
+  });
+
   it("does not compact malformed source face indices into false provenance", () => {
     const source={...triangle(),indices:new Uint32Array([99,1,2,0,1,2])};
     expect(inferPromotionElementMappings({sourceMesh:source,promotedMesh:triangle()}).faceMap).toEqual([[]]);
