@@ -7,7 +7,8 @@ import {
 import type { Graph2DSamplingFrame } from "./useGraph2DSampling";
 
 type CurveCoverage = { domain: Graph2DCurveRange; min: number; max: number };
-type WheelView = { viewport: Graph2DViewport; size: Graph2DScreenSize };
+export type Graph2DViewportPreview = Readonly<{ viewport: Graph2DViewport; gesture: "pan" | "wheel" }>;
+type PreviewView = Graph2DViewportPreview & { size: Graph2DScreenSize };
 const MAX_EXTENSION_BATCHES = 24;
 const EMPTY_EXTENSIONS: readonly Graph2DCurveExtension[] = [];
 
@@ -33,8 +34,8 @@ function extensionRanges(coverage: Iterable<CurveCoverage>, viewport: Graph2DVie
 
 /** Keep extensions with their sampled frame, including while its replacement is pending. */
 export function useGraph2DCurveExtensions(frame: Graph2DSamplingFrame | null,
-  wheelViewport: Graph2DViewport | null, size: Graph2DScreenSize): readonly Graph2DCurveExtension[] {
-  const updateView = useRef<((view: WheelView | null) => void) | null>(null);
+  preview: Graph2DViewportPreview | null, size: Graph2DScreenSize): readonly Graph2DCurveExtension[] {
+  const updateView = useRef<((view: PreviewView | null) => void) | null>(null);
   const [snapshot, setSnapshot] = useState<{ frame: Graph2DSamplingFrame;
     extensions: readonly Graph2DCurveExtension[] } | null>(null);
 
@@ -58,7 +59,7 @@ export function useGraph2DCurveExtensions(frame: Graph2DSamplingFrame | null,
       coverage.set(domain.objectId, { domain, min, max });
     }
 
-    let view: WheelView | null = null;
+    let view: PreviewView | null = null;
     let worker: Worker | null = null;
     let pending: readonly Graph2DCurveRange[] | null = null;
     let timeout: ReturnType<typeof setTimeout> | null = null;
@@ -74,7 +75,7 @@ export function useGraph2DCurveExtensions(frame: Graph2DSamplingFrame | null,
     const requestNext = () => {
       if (!view || stopped || pending || batches >= MAX_EXTENSION_BATCHES) return;
       const current = resolveGraph2DViewport(view.viewport, view.size);
-      if (axis(current.xMax) - axis(current.xMin) <= baseSpan) return;
+      if (view.gesture === "wheel" && axis(current.xMax) - axis(current.xMin) <= baseSpan) return;
       const ranges = extensionRanges(coverage.values(), current);
       if (!ranges.length) return;
       pending = ranges;
@@ -107,7 +108,7 @@ export function useGraph2DCurveExtensions(frame: Graph2DSamplingFrame | null,
   }, [frame]);
 
   useEffect(() => {
-    updateView.current?.(wheelViewport ? { viewport: wheelViewport, size } : null);
-  }, [frame, wheelViewport, size]);
+    updateView.current?.(preview ? { ...preview, size } : null);
+  }, [frame, preview, size]);
   return snapshot?.frame === frame ? snapshot.extensions : EMPTY_EXTENSIONS;
 }

@@ -200,9 +200,9 @@ test("wheel zoom reveals buffered sine and cosine curves before a single settled
   await expect.poll(axisX).toBeCloseTo(initialX, 6);
 });
 
-test("a long wheel zoom-out extends both edges without swapping the visible curves", async ({ page }) => {
-  type Workers = { scene: number; edge: number; batches: number; heldEdges: (() => void)[]; heldScene: (() => void)[];
-    holdEdges: boolean; holdScene: boolean };
+type Workers = { scene: number; edge: number; batches: number; heldEdges: (() => void)[]; heldScene: (() => void)[];
+  holdEdges: boolean; holdScene: boolean };
+const watchCurveWorkers = async (page: Page) => {
   await page.addInitScript(() => {
     const Native = window.Worker;
     const state: Workers = { scene: 0, edge: 0, batches: 0, heldEdges: [], heldScene: [], holdEdges: true, holdScene: false };
@@ -225,10 +225,14 @@ test("a long wheel zoom-out extends both edges without swapping the visible curv
       }
     };
   });
-  const counts = () => page.evaluate(() => {
+  return () => page.evaluate(() => {
     const { scene, edge, batches } = (window as unknown as { curveWorkers: Workers }).curveWorkers;
     return { scene, edge, batches };
   });
+};
+
+test("a long wheel zoom-out extends both edges without swapping the visible curves", async ({ page }) => {
+  const counts = await watchCurveWorkers(page);
   await start(page);
   await page.getByLabel("Quick graph examples").getByRole("button", { name: /Sine and cosine/ }).click();
   const plot = page.getByTestId("graph2d-plot"), status = page.getByTestId("graph2d-update-status");
@@ -283,6 +287,80 @@ test("a long wheel zoom-out extends both edges without swapping the visible curv
   });
   await expect(status).toBeHidden();
   await expect(extensions).toHaveCount(0);
+});
+
+test("horizontal drags extend either edge without resampling the curve under the pointer", async ({ page }) => {
+  const counts = await watchCurveWorkers(page);
+  await start(page);
+  await page.getByLabel("Quick graph examples").getByRole("button", { name: /Sine and cosine/ }).click();
+  const plot = page.getByTestId("graph2d-plot"), viewer = page.getByTestId("main-viewer");
+  const status = page.getByTestId("graph2d-update-status");
+  const cosine = plot.locator('[data-graph2d-path="function_2"]');
+  const extensions = plot.locator('[data-graph2d-curve-extension="function_2"]');
+  await expect(cosine).toHaveAttribute("d", /^M/);
+  await expect(status).toBeHidden();
+  const now = new Date();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+  const initial = await counts();
+  await plot.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    for (let i = 0; i < 2; i++) element.dispatchEvent(new WheelEvent("wheel", { bubbles: true,
+      cancelable: true, deltaY: -900, clientX: rect.x + rect.width * .5, clientY: rect.y + rect.height * .5 }));
+  });
+  await page.clock.runFor(180);
+  await expect.poll(async () => (await counts()).scene).toBe(initial.scene + 1);
+  await expect(status).toBeHidden();
+  const atRest = await cosine.getAttribute("d");
+
+  const box = (await plot.boundingBox())!;
+  const origin = { x: Math.round(box.x + box.width * .5), y: Math.round(box.y + box.height * .75) };
+  await viewer.evaluate(element => element.addEventListener("pointerdown", event => {
+    element.setAttribute("data-test-pan-pointer", String((event as PointerEvent).pointerId));
+  }, { once: true }));
+  await page.mouse.move(origin.x, origin.y);
+  await page.mouse.down();
+  await page.mouse.move(origin.x - box.width * .25, origin.y, { steps: 4 });
+  await page.clock.runFor(40);
+  await expect(cosine).not.toHaveAttribute("d", atRest!);
+  expect(await counts()).toEqual({ scene: initial.scene + 1, edge: 0, batches: 0 });
+
+  const dragPastBuffer = async (direction: 1 | -1) => {
+    await viewer.evaluate((element, point) => {
+      // Extend the captured drag beyond the logged browser window to cross the prefetched range.
+      element.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse",
+        pointerId: Number(element.getAttribute("data-test-pan-pointer")), buttons: 1, clientX: point.x, clientY: point.y }));
+    }, { x: origin.x + direction * box.width * 2.75, y: origin.y });
+    await page.clock.runFor(40);
+  };
+  for (const [direction, batch] of [[-1, 1], [1, 2]] as const) {
+    await dragPastBuffer(direction);
+    await expect.poll(async () => (await counts()).batches).toBe(batch);
+    const originalPath = await cosine.getAttribute("d");
+    await expect(extensions).toHaveCount(0);
+    await page.evaluate(() => {
+      const state = (window as unknown as { curveWorkers: Workers }).curveWorkers;
+      state.heldEdges.splice(0).forEach(send => send());
+    });
+    await expect.poll(() => extensions.evaluateAll((elements, side) => (elements as SVGPathElement[]).some(path =>
+      side < 0 ? path.getPointAtLength(path.getTotalLength()).x > path.ownerSVGElement!.viewBox.baseVal.width :
+        path.getPointAtLength(0).x < 0), direction)).toBe(true);
+    await expect(cosine).toHaveAttribute("d", originalPath!);
+  }
+  expect(await counts()).toEqual({ scene: initial.scene + 1, edge: 1, batches: 2 });
+  await page.evaluate(() => { (window as unknown as { curveWorkers: Workers }).curveWorkers.holdScene = true; });
+  await page.mouse.up();
+  await expect.poll(async () => (await counts()).scene).toBe(initial.scene + 2);
+  await expect(extensions).toHaveCount(1);
+  await page.evaluate(() => {
+    const state = (window as unknown as { curveWorkers: Workers }).curveWorkers;
+    state.holdScene = false;
+    state.heldScene.splice(0).forEach(send => send());
+  });
+  await expect(status).toBeHidden();
+  await expect(extensions).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(cosine).toHaveAttribute("d", atRest!);
 });
 
 test("GGL10 all ten curated copies render in actual workers with ready-to-use native-neutral controls", async ({ page }, info) => {

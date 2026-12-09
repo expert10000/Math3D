@@ -20,7 +20,7 @@ import {
   analyzeGraph2DPolarMeasurement, isGraph2DPolarMeasurementCurrent,
   GRAPH2D_DEFAULT_VIEWPORT, GRAPH2D_WORKSPACE_CONTRACT,
   GRAPH2D_MAX_OBJECTS,
-  graph2DWorldToScreen, graph2DScreenToWorld, panGraph2DViewport, pickGraph2DProbe,
+  graph2DWorldToScreen, graph2DScreenToWorld, panGraph2DViewport, pickGraph2DProbe, graph2DVisibleCurveDomains,
   evaluateGraph2DParametric, evaluateGraph2DPolar,
   graph2DPhaseSeedAtScreen, graph2DPhaseSeedAction, graph2DPhaseSeedRemovalAction, previewGraph2DPhaseSeed,
   isGraph2DIntegralCurrent, isGraph2DIntervalAnalysisCurrent, isGraph2DCriticalAnalysisCurrent,
@@ -155,7 +155,7 @@ import { Graph2DAuthoringPanel, type Graph2DLeftPalette } from "./Graph2DAuthori
 import { pointTableStore } from "./pointTableStore";
 import { Graph2DPromotionPanel } from "./Graph2DPromotionPanel";
 import { useGraph2DSampling } from "./useGraph2DSampling";
-import { useGraph2DCurveExtensions } from "./useGraph2DCurveExtensions";
+import { useGraph2DCurveExtensions, type Graph2DViewportPreview } from "./useGraph2DCurveExtensions";
 import { useGraph2DPhaseAnalysis } from "./useGraph2DPhaseAnalysis";
 import { useGraph2DVectorFieldAnalysis } from "./useGraph2DVectorFieldAnalysis";
 import { GraphGalleryDialog } from "./GraphGalleryDialog";
@@ -1564,7 +1564,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     workspace?.querySelector<HTMLElement>(".graph2d-right .graph2d-inspector-current")?.focus();
   };
   const [size, setSize] = useState({ width: 800, height: 600 });
-  const [viewportPreview, setViewportPreview] = useState<{ viewport: Graph2DViewport; gesture: "pan" | "wheel" } | null>(null);
+  const [viewportPreview, setViewportPreview] = useState<Graph2DViewportPreview | null>(null);
   const previewRef = useRef<Graph2DViewport | null>(null);
   const dragRef = useRef<{ pointerId: number; x: number; y: number; viewport: Graph2DViewport; moved: boolean } | null>(null);
   const pointDragRef = useRef<{ pointerId: number; id: string; x: number; y: number; start: number;
@@ -1586,7 +1586,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     catch { return parameterDocument; }
   }, [document, parameterPreview, parameterKey, phaseSeedPreview]);
   const wheelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const wheelFrameRef = useRef<number | null>(null);
+  const viewportFrameRef = useRef<number | null>(null);
   const hoverFrameRef = useRef<number | null>(null);
   const wheelHandlerRef = useRef<(event: globalThis.WheelEvent) => void>(() => {});
   const [hoverSelection, setHoverSelection] = useState<Graph2DSelection | null>(null);
@@ -1606,22 +1606,38 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     min: "-1", max: "1" });
   const [intersectionRequest, setIntersectionRequest] = useState<{ firstId: string; secondId: string;
     intervalMode: "visible" | "custom"; min: number; max: number } | null>(null);
-  const setPreview = (viewport: Graph2DViewport | null) => {
+  const queueViewportPreview = (viewport: Graph2DViewport, gesture: Graph2DViewportPreview["gesture"]) => {
     previewRef.current = viewport;
-    setViewportPreview(viewport ? { viewport, gesture: "pan" } : null);
+    if (viewportFrameRef.current !== null) return;
+    viewportFrameRef.current = requestAnimationFrame(() => {
+      viewportFrameRef.current = null;
+      if (previewRef.current) setViewportPreview({ viewport: previewRef.current, gesture });
+    });
+  };
+  const clearPreview = () => {
+    if (viewportFrameRef.current !== null) cancelAnimationFrame(viewportFrameRef.current);
+    viewportFrameRef.current = null;
+    previewRef.current = null;
+    setViewportPreview(null);
+  };
+  const clearNavigationInspection = () => {
+    if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
+    hoverFrameRef.current = null;
+    setHoverSelection(null);
+    setHoverPoint(null);
+    setLockedInspectionPoint(null);
+    setTouchInspectionPoint(null);
   };
   const finishWheel = () => {
     if (wheelTimerRef.current === null) return;
     clearTimeout(wheelTimerRef.current);
     wheelTimerRef.current = null;
-    if (wheelFrameRef.current !== null) cancelAnimationFrame(wheelFrameRef.current);
-    wheelFrameRef.current = null;
     const viewport = previewRef.current;
     if (viewport) onViewportCommit?.(viewport);
-    setPreview(null);
+    clearPreview();
   };
   useEffect(() => () => { if (wheelTimerRef.current) clearTimeout(wheelTimerRef.current);
-    if (wheelFrameRef.current !== null) cancelAnimationFrame(wheelFrameRef.current);
+    if (viewportFrameRef.current !== null) cancelAnimationFrame(viewportFrameRef.current);
     if (galleryFocusFrame.current !== null) cancelAnimationFrame(galleryFocusFrame.current);
     if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current); }, []);
   useEffect(() => {
@@ -1661,10 +1677,11 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const showRight = !presentation && !dockLayout.viewerMaximized && !dockLayout.rightCollapsed;
   const guided = getGraph2DGuidedDocumentGuidance(document);
   const viewport = viewportPreview?.viewport ?? document.display.viewport;
-  const wheelZooming = viewportPreview?.gesture === "wheel";
-  // Keep the sampled geometry stable while the wheel preview changes its projection.
-  const samplingViewport = wheelZooming ? document.display.viewport : viewport;
-  const samplingInteraction = viewportPreview?.gesture === "pan" || phaseSeedPreview !== null;
+  const hasBufferedCurves = useMemo(() => graph2DVisibleCurveDomains(document).length > 0, [document]);
+  // Cartesian curves reuse stable samples during a drag and request only newly exposed edges.
+  const reprojecting = viewportPreview?.gesture === "wheel" || (viewportPreview?.gesture === "pan" && hasBufferedCurves);
+  const samplingViewport = reprojecting ? document.display.viewport : viewport;
+  const samplingInteraction = (!reprojecting && viewportPreview?.gesture === "pan") || phaseSeedPreview !== null;
   const displayAxes = gridPreview ?? document.display.axes;
   const gridWarnings = useMemo(() => !displayAxes.grid ? [] : displayAxes.gridMode === "polar" ?
     (displayAxes.gridOptions ? projectGraph2DPolarGrid(viewport, size, displayAxes.gridOptions).warnings : []) :
@@ -1837,8 +1854,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     projectProfileStates, comparisonProfileStates, spectrumStates, ftleStates, poincareStates,
     parameterStudyStates]);
   const samples = useGraph2DSampling(samplingRequest, parameterPreviewActive || phaseSeedPreview ? document.identity : undefined);
-  const curveExtensions = useGraph2DCurveExtensions(samples.frame, wheelZooming ? viewport : null, size);
-  const sampling = wheelZooming ? { ...samples, ready: false, settled: false, retained: samples.series.length > 0 } : samples;
+  const curveExtensions = useGraph2DCurveExtensions(samples.frame, reprojecting ? viewportPreview : null, size);
+  const sampling = reprojecting ? { ...samples, ready: false, settled: false, retained: samples.series.length > 0 } : samples;
   const pointPreviewDocument = useMemo(() => {
     if (!pointDragPreview || pointDragRef.current?.documentId !== document.identity.id) return null;
     try { return previewGraph2DConstrainedPoint(document, pointDragPreview.id, pointDragPreview.parameter); }
@@ -1988,14 +2005,16 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       return;
     }
     if (drag.pointerId !== event.pointerId) return;
-    setHoverSelection(null);
-    setHoverPoint(null);
     let dx = event.clientX - drag.x;
     let dy = event.clientY - drag.y;
     if (event.shiftKey) { if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0; }
-    if (Math.abs(dx) + Math.abs(dy) < 1) return;
-    drag.moved = true;
-    setPreview(panGraph2DViewport(drag.viewport, size, { x: dx, y: dy }));
+    const displaced = Math.abs(dx) + Math.abs(dy) >= 1;
+    if (!drag.moved) {
+      if (!displaced) return;
+      drag.moved = true;
+      clearNavigationInspection();
+    }
+    queueViewportPreview(displaced ? panGraph2DViewport(drag.viewport, size, { x: dx, y: dy }) : drag.viewport, "pan");
   };
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const pointer = localPoint(event);
@@ -2003,7 +2022,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
       hoverFrameRef.current = null;
       setHoverSelection(null);
-      cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; setPreview(null);
+      cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; clearPreview();
       return;
     }
     const seedDrag = phaseSeedDrag.current;
@@ -2039,7 +2058,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    if (drag.moved && previewRef.current) onViewportCommit?.(previewRef.current);
+    if (drag.moved && previewRef.current && previewRef.current !== drag.viewport) onViewportCommit?.(previewRef.current);
     else if (!drag.moved && !gridOpen && !scalesOpen && !parametersOpen) {
       const point = pointer;
       if (phaseSeedPlacement && onAuthoringCommit && sampling.ready && !parameterPreviewActive && !graph2DHasLogScale(viewport)) {
@@ -2064,7 +2083,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         if (event.shiftKey && selection.probe) pinSelection(selection);
       }
     }
-    setPreview(null);
+    clearPreview();
   };
   const onPlotDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button,summary,details,input,select,textarea,label,form")) return;
@@ -2084,20 +2103,9 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     if (next === current) return;
     if (wheelTimerRef.current === null) {
       cancelParameter();
-      if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
-      hoverFrameRef.current = null;
-      setHoverSelection(null);
-      setHoverPoint(null);
-      setLockedInspectionPoint(null);
-      setTouchInspectionPoint(null);
+      clearNavigationInspection();
     } else clearTimeout(wheelTimerRef.current);
-    previewRef.current = next;
-    if (wheelFrameRef.current === null) {
-      wheelFrameRef.current = requestAnimationFrame(() => {
-        wheelFrameRef.current = null;
-        if (previewRef.current) setViewportPreview({ viewport: previewRef.current, gesture: "wheel" });
-      });
-    }
+    queueViewportPreview(next, "wheel");
     wheelTimerRef.current = setTimeout(finishWheel, 120);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -4655,7 +4663,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
               <div className="graph2d-toolbar-group" role="group" aria-label="Export and presentation">
                 <span>Share</span>
                 <button type="button" data-testid="graph2d-export-open" disabled={status !== "ready" || parameterPreviewActive} onClick={event => {
-                  exportOpener.current = event.currentTarget; finishWheel(); closeGrid(true, false); dragRef.current = null; setExportOpen(true);
+                  exportOpener.current = event.currentTarget; finishWheel(); closeGrid(true, false);
+                  dragRef.current = null; clearPreview(); setExportOpen(true);
                 }}>Export</button>
                 <button type="button" ref={presentationOpener} data-testid="graph2d-presentation-open" onClick={() => {
                   finishWheel(); closeGrid(true, false); cancelParameter(); setParametersOpen(false); setScalesOpen(false); setToolsOpen(false);
@@ -4670,9 +4679,10 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         data-point-dragging={!!pointDragPreview} data-phase-seed-dragging={!!phaseSeedPreview}
         tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onDoubleClick={onPlotDoubleClick}
-        onPointerCancel={() => { cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; setPreview(null); setHoverSelection(null); setTouchInspectionPoint(null); }}
+        onPointerCancel={() => { cancelPointDrag(); cancelPhaseSeedDrag(); dragRef.current = null; clearPreview(); setHoverSelection(null); setTouchInspectionPoint(null); }}
         onLostPointerCapture={event => { if (pointDragRef.current?.pointerId === event.pointerId) cancelPointDrag();
-          if (phaseSeedDrag.current?.pointerId === event.pointerId) cancelPhaseSeedDrag(); }}
+          if (phaseSeedDrag.current?.pointerId === event.pointerId) cancelPhaseSeedDrag();
+          if (dragRef.current?.pointerId === event.pointerId) { dragRef.current = null; clearPreview(); } }}
         onPointerLeave={() => { setHoverSelection(null); setHoverPoint(null); }} onKeyDown={onKeyDown}>
         {presentation && <div className="graph2d-presentation-controls" onPointerDown={event => event.stopPropagation()}>
           <span>Presentation · {document.metadata.title}</span>
