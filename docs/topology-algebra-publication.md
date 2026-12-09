@@ -22,6 +22,27 @@ artifact. The Algebra provenance card displays:
 Every formal result section repeats the current source stamp. Matrix and homology
 controls retain canonical cell IDs and authored source references.
 
+## Repeated analysis and job freshness
+
+Algebra preparation canonicalizes the source once and shares one exact sparse
+boundary artifact with local mod-2 feedback. The view and save path reuse a
+per-workspace reader built on the shared content cache: one entry, at most 4 Mi
+characters for its key plus serialized output. The complete document content is
+the key; a claimed identity or hash cannot hide source edits. Reads return detached
+snapshots, and oversized results bypass retention. Changes, undo/redo, imports,
+and returned-object mutation are covered by `analysisReuse.test.ts`.
+
+Sage freshness checks query only the kernel-owned document identity through
+`TopologyDiagramCommandAdapter.sourceGeneration()`. They do not clone the source
+model or recalculate Algebra. Revision/hash checks and cancellation still reject
+late outputs, including after undo. This is separate from the session cache;
+cached Algebra never authorizes publication for a different source revision.
+
+Legacy realization normalization now uses `analyzeCanonicalTopologyObject`, the
+same analysis stack as normal builds and handoffs. All shipped presets have
+normalization-parity coverage. Full worker-based local analysis remains future
+work; the existing synchronous computation limits still apply.
+
 ## Published integer homology
 
 **Run exact Z homology (Sage)** submits the already-reviewed T08 allowlisted job. A

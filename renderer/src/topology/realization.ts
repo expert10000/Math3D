@@ -1,14 +1,6 @@
 import { matchesTopologyPresetDiagram, TRIANGULATED_TOPOLOGY_PRESETS } from "./presets";
 import type { FundamentalDiagram, OrientationRelation, QuotientBuildResult, QuotientComplex, Realization3D, TopologyRealizationKind, Vec3 } from "./types";
-import {
-  buildExactCellularBoundaryOperators,
-  certifyAndClassifySurface,
-  computeEulerHomologyConsistency,
-  computeExactHomology,
-  createTopologyObjectFromFundamentalDiagram,
-  deriveFundamentalGroupPresentation,
-  validateCanonicalTopologyObject,
-} from "./core";
+import { analyzeCanonicalTopologyObject, createTopologyObjectFromFundamentalDiagram } from "./core";
 
 export const inferLegacyTopologyRealizationKind = (
   realization: Pick<Realization3D, "id" | "name"> & { kind?: TopologyRealizationKind }
@@ -40,61 +32,10 @@ export const normalizeTopologyRealizationKinds = (result: QuotientBuildResult): 
         realizations: normalized.realizations,
         edgeClassBySource: result.edgeClassBySource,
       });
-  const structuralValidation = validateCanonicalTopologyObject(topologyObjectWithoutAnalysis);
-  const topologyObjectWithValidation = {
-    ...topologyObjectWithoutAnalysis,
-    analysis: {
-      ...(topologyObjectWithoutAnalysis.analysis ?? {}),
-      structuralValidation,
-    },
-  };
-  const cellularBoundaryOperators = buildExactCellularBoundaryOperators(
-    topologyObjectWithValidation,
-    structuralValidation
-  );
-  const topologyObjectWithBoundaries = {
-    ...topologyObjectWithValidation,
-    analysis: {
-      ...topologyObjectWithValidation.analysis,
-      cellularBoundaryOperators,
-    },
-  };
-  const homology = computeExactHomology(topologyObjectWithBoundaries, cellularBoundaryOperators);
-  const topologyObjectWithHomology = {
-    ...topologyObjectWithBoundaries,
-    analysis: {
-      ...topologyObjectWithBoundaries.analysis,
-      homology,
-    },
-  };
-  const fundamentalGroup = deriveFundamentalGroupPresentation(topologyObjectWithHomology, structuralValidation, homology);
-  const topologyObjectWithFundamentalGroup = {
-    ...topologyObjectWithHomology,
-    analysis: {
-      ...topologyObjectWithHomology.analysis,
-      fundamentalGroup,
-    },
-  };
-  const algebraicConsistency = computeEulerHomologyConsistency(topologyObjectWithFundamentalGroup, homology);
-  const topologyObjectWithAlgebra = {
-    ...topologyObjectWithFundamentalGroup,
-    analysis: {
-      ...topologyObjectWithFundamentalGroup.analysis,
-      algebraicConsistency,
-    },
-  };
-  const surfaceClassification = certifyAndClassifySurface(
-    topologyObjectWithAlgebra,
-    structuralValidation,
-    algebraicConsistency
-  );
-  const topologyObject = {
-    ...topologyObjectWithAlgebra,
-    analysis: {
-      ...topologyObjectWithAlgebra.analysis,
-      surfaceClassification,
-    },
-  };
+  const {
+    topologyObject, structuralValidation, cellularBoundaryOperators, homology,
+    fundamentalGroup, algebraicConsistency, surfaceClassification,
+  } = analyzeCanonicalTopologyObject(topologyObjectWithoutAnalysis);
   const validationStage = {
     id: "validation" as const,
     label: "Structural Validation",

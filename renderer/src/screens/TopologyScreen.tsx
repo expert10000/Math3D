@@ -36,7 +36,7 @@ import {
   TopologyRealization3DView,
   TopologyDiagramCommandAdapter,
   createSageIntegerHomologyJobAdapter,
-  deriveTopologyAlgebraAuthority,
+  createTopologyAlgebraAuthorityReader,
   prepareTopologyIntegerHomologyJob,
   publishTopologyIntegerHomologyOutcome,
   buildTopologyCountLayers,
@@ -1360,6 +1360,8 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   const integerHomologyServiceRef = useRef<InProcessScientificJobService | null>(null);
   const integerHomologyActiveJobIdRef = useRef<string | null>(null);
   const integerHomologyJobSequenceRef = useRef(0);
+  const topologyAlgebraReaderRef = useRef<ReturnType<typeof createTopologyAlgebraAuthorityReader> | null>(null);
+  if (!topologyAlgebraReaderRef.current) topologyAlgebraReaderRef.current = createTopologyAlgebraAuthorityReader();
   if (!topologyCommandAdapterRef.current) {
     topologyCommandAdapterRef.current = new TopologyDiagramCommandAdapter(diagram);
   }
@@ -1685,8 +1687,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const resolveCurrentTopologySource = (): ScientificSourceGeneration | null => {
-    const authority = deriveTopologyAlgebraAuthority(topologyCommandAdapterRef.current!.document());
-    return authority.status === "exact" ? authority.canonical.source : null;
+    return topologyCommandAdapterRef.current!.sourceGeneration();
   };
 
   const runPublishedIntegerHomology = async () => {
@@ -2089,7 +2090,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   const saveTopologyDocument = async (saveAs = false) => {
     ensureBuilt();
     const activeViewForDocument: TopologyDocumentView = activeView === "compare" ? "realization" : activeView;
-    const authority = deriveTopologyAlgebraAuthority(topologyCommandAdapterRef.current!.document());
+    const authority = topologyAlgebraReaderRef.current!(topologyCommandAdapterRef.current!.document());
     if (!authority.canonical) {
       setDocError("Cannot save replayable v3 data until the authoritative source can be canonicalized.");
       return;
@@ -2896,7 +2897,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
 
   const renderAlgebraView = () => {
     const result = ensureBuilt();
-    const algebraAuthority = deriveTopologyAlgebraAuthority(topologyCommandAdapterRef.current!.document());
+    const algebraAuthority = topologyAlgebraReaderRef.current!(topologyCommandAdapterRef.current!.document());
     const localZ2 = algebraAuthority.localZ2;
     const formalSurface = algebraAuthority.surfaceClassification;
     const exactBoundaries = algebraAuthority.status === "exact" ? algebraAuthority.boundary.payload : null;
