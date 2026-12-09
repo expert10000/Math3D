@@ -64,6 +64,24 @@ describe("Surface curvature worker transport", () => {
     expect(createWorker).not.toHaveBeenCalled();
   });
 
+  it("terminates a worker even when its factory synchronously cancels the request", async () => {
+    const worker = new FakeWorker(), controller = new AbortController();
+    await expect(runSurfaceCurvatureWorker({ requestId: "job", surfaceRevision: 1, source: source(), options: {}, signal: controller.signal,
+      createWorker: () => { controller.abort(); return worker.port(); } })).rejects.toMatchObject({ name: "AbortError" });
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    expect(worker.onmessage).toBeNull();
+  });
+
+  it("does not reattach handlers if reading the source cancels preparation", async () => {
+    const worker = new FakeWorker(), controller = new AbortController(), input = source();
+    Object.defineProperty(input, "parameters", { get: () => { controller.abort(); return new Float64Array(6); } });
+    await expect(runSurfaceCurvatureWorker({ requestId: "job", surfaceRevision: 1, source: input, options: {}, signal: controller.signal,
+      createWorker: () => worker.port() })).rejects.toMatchObject({ name: "AbortError" });
+    expect(worker.terminate).toHaveBeenCalledTimes(1); expect(worker.postMessage).not.toHaveBeenCalled();
+    expect(worker.onmessage).toBeNull(); expect(worker.onerror).toBeNull();
+  });
+
   it.each(["constructor", "post", "decode", "error", "abort"])("cleans up the %s failure route", async route => {
     const worker = new FakeWorker(), controller = new AbortController();
     const remove = vi.spyOn(controller.signal, "removeEventListener");

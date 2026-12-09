@@ -57,8 +57,10 @@ export function runSurfaceCurvatureWorker(args: {
     try {
       const preparedAt = performance.now();
       worker = args.createWorker();
+      if (settled) { worker.terminate(); return; }
       const request: SurfaceAnalysisWorkerRequest = { type: "compute-curvature", requestId: args.requestId,
         surfaceRevision: args.surfaceRevision, source: copySurfaceCurvatureWorkerSource(args.source), options: args.options };
+      if (settled) return;
       const transfer = surfaceWorkerTransferBuffers(request.source);
       const transferredInputBytes = transfer.reduce((sum, buffer) => sum + buffer.byteLength, 0);
       const postedAt = performance.now();
