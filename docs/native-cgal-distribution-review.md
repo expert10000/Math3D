@@ -36,6 +36,10 @@ licensing question.
 
 ## Technical conformance added
 
+For the current pinned Windows rebuild, dependency preflight, and `-Qualify`
+workflow, see [the native build guide](native-cgal-build.md). The supervisor
+requires the worker's declared closed/outward input checks before Boolean work.
+
 `npm run test:cgal-native-release` uses the tracked Fandisk and Spot Cow OBJ
 fixtures directly. It checks nonempty, oriented closed-manifold results and
 volume relationships for intersection and difference; rejects the open

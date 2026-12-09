@@ -167,7 +167,7 @@ int main() {
     const std::string job(reinterpret_cast<const char*>(payload.data()), job_size);
     try {
       if (opcode == 1) write_response(0, opcode, job, {}, "healthy");
-      else if (opcode == 2) write_response(0, opcode, job, {}, "math3d-cgal-worker/1;protocol=1;capabilities=mesh.boolean");
+      else if (opcode == 2) write_response(0, opcode, job, {}, "math3d-cgal-worker/1;protocol=1;capabilities=mesh.boolean;input-checks=closed-outward-v1");
       else if (opcode == 3) {
         if (!a_size || !b_size) throw std::runtime_error("Boolean request requires two M3D meshes");
         auto output = boolean_mesh(payload.data() + job_size, a_size,

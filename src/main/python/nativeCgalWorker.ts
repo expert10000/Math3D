@@ -8,6 +8,7 @@ import { WorkerAdmissionQueue, WorkerRestartBudget } from "./workerRuntimePolicy
 import {
   decodeM3DMesh, decodeNativeCgalResponse, encodeM3DMesh, encodeNativeCgalRequest,
   NATIVE_CGAL_HEADER_BYTES, nativeCgalResponseLength, type NativeCgalOpcode,
+  assertNativeCgalCapabilities,
 } from "./nativeCgalProtocol";
 
 type Pending = {
@@ -95,9 +96,7 @@ class NativeCgalWorker {
       });
       try {
         const version = await this.exchange(2, `startup-${generation}`, undefined, undefined, 5000);
-        if (!version.message.includes("protocol=1;capabilities=mesh.boolean")) {
-          throw new Error("Native CGAL protocol/capability mismatch");
-        }
+        assertNativeCgalCapabilities(version.message);
         const health = await this.exchange(1, `health-${generation}`, undefined, undefined, 5000);
         if (health.message !== "healthy") throw new Error("Native CGAL state check failed");
         mainDebugLog("[native-cgal] ready", { executable: this.executable, version: version.message });
