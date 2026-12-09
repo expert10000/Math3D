@@ -1,7 +1,7 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 import type { GeometryObject } from "./proceduralObjects";
 import {geometryConstructionSurface} from "./constructionAnalysisSource";
-import { getGeometryExactSurfacePreset, type GeometryAnalyticSurfaceDefinition, type ExactSurfaceVec3 } from "./exactSurfaceAnalysis";
+import { getGeometryExactSurfacePreset, type GeometryAnalyticSurfaceDefinition, type GeometryIntrinsicPrimitive, type ExactSurfaceVec3 } from "./exactSurfaceAnalysis";
 
 /** Exact primitive chart in world coordinates, including nonuniform scale. Caps and sharp edges are excluded. */
 export function geometryReportObjectSurface(object: GeometryObject | null, revision = 0): GeometryAnalyticSurfaceDefinition | null {
@@ -11,10 +11,13 @@ export function geometryReportObjectSurface(object: GeometryObject | null, revis
   const number = (key: string, fallback: number) => Number(p[key] ?? fallback);
   const radius = number("radius", 1), tube = number("tube", .35);
   if(!Object.values(p).filter(value=>typeof value==="number").every(Number.isFinite))return null;
-  if ((object.type==="sphere"&&radius<=0)||(object.type==="torus"&&(radius<=tube||tube<=0)))return null;
-  if (object.type === "cylinder" && (number("radiusTop", 1) !== number("radiusBottom", 1) || number("radiusTop", 1) <= 0)) return null;
+  if ((object.type==="sphere"&&(!Number.isFinite(radius)||radius<=0))||(object.type==="torus"&&(!Number.isFinite(radius)||!Number.isFinite(tube)||radius<=tube||tube<=0)))return null;
+  if (object.type === "cylinder" && (!Number.isFinite(number("radiusTop",1)) || number("radiusTop", 1) !== number("radiusBottom", 1) || number("radiusTop", 1) <= 0)) return null;
+  if (object.type === "plane" && (![number("width",2),number("height",2)].every(value=>Number.isFinite(value)&&value>0))) return null;
+  if (object.type === "cylinder" && (!Number.isFinite(number("height",2)) || number("height",2)<=0)) return null;
   const base = getGeometryExactSurfacePreset(object.type);
   const t = object.transform;
+  if (![...Object.values(t.position),...Object.values(t.rotation)].every(Number.isFinite)) return null;
   if (![t.scale.x, t.scale.y, t.scale.z].every(value => Number.isFinite(value) && Math.abs(value) > 1e-10)) return null;
   const matrix = new Matrix4().compose(new Vector3(t.position.x, t.position.y, t.position.z),
     new Quaternion().setFromEuler(new Euler(t.rotation.x*Math.PI/180, t.rotation.y*Math.PI/180, t.rotation.z*Math.PI/180)), new Vector3(t.scale.x, t.scale.y, t.scale.z));
@@ -42,7 +45,12 @@ export function geometryReportObjectSurface(object: GeometryObject | null, revis
     else { const e=matrix.elements; const {x,y,z}=vector; vector.set(e[0]*x+e[4]*y+e[8]*z,e[1]*x+e[5]*y+e[9]*z,e[2]*x+e[6]*y+e[10]*z); }
     return vector.toArray() as [number,number,number];
   };
-  return { ...torus, id: `object:${object.id}`, label: `${object.name} · exact ${object.type} chart`, revision,
+  const [sx,sy,sz]=[Math.abs(t.scale.x),Math.abs(t.scale.y),Math.abs(t.scale.z)];
+  const intrinsicPrimitive: GeometryIntrinsicPrimitive | undefined = object.type === "plane" ? {kind:"plane"}
+    : object.type === "sphere" && sx===sy && sy===sz && Number.isFinite(radius*sx) ? {kind:"sphere",radius:radius*sx}
+    : object.type === "cylinder" && sx===sz && Number.isFinite(number("radiusTop",1)*sx) ? {kind:"cylinder",radius:number("radiusTop",1)*sx,axialScale:sy}
+    : undefined;
+  return { ...torus, intrinsicPrimitive, id: `object:${object.id}`, label: `${object.name} · exact ${object.type} chart`, revision,
     units: {...torus.units, position:"scene-unit"},
     domain: { u: {...base.domain.u, ...(object.type === "plane" ? {min:-number("width",2)/2,max:number("width",2)/2} : {}),
       ...(object.type === "torus" ? {max:number("arc",Math.PI*2)} : {})},

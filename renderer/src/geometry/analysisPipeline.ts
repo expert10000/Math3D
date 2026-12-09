@@ -12,6 +12,7 @@ import {
 } from "./exactSurfaceAnalysis";
 import {
   analyzeIntrinsicGeometry,
+  GEOMETRY_INTRINSIC_SOLVER_VERSION,
   type IntrinsicGeometryResult,
   type IntrinsicParameterPoint,
 } from "./intrinsicGeometry";
@@ -258,7 +259,8 @@ export const createGeometryAnalysisRequest = (input: {
     ...(input.sampling?.sampleCount == null ? {} : { sampleCount: Math.max(1, Math.floor(input.sampling.sampleCount)) }),
     ...(input.sampling?.tolerance == null ? {} : { tolerance: Math.max(0, input.sampling.tolerance) }),
   },
-  parameters: { ...input.parameters, geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION },
+  parameters: { ...input.parameters, geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
+    ...(input.kind === "intrinsic-geometry" ? {intrinsicSolverVersion:GEOMETRY_INTRINSIC_SOLVER_VERSION} : {}) },
   precision: {
     mode: input.precision?.mode ?? "double",
     digits: Math.max(1, Math.floor(input.precision?.digits ?? 12)),
@@ -271,6 +273,7 @@ export const createGeometryAnalysisRequest = (input: {
 export const geometryAnalysisRequestParameters = (request: GeometryAnalysisRequest): AnalysisParameters => ({
   ...request.parameters,
   geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
+  ...(request.kind === "intrinsic-geometry" ? {intrinsicSolverVersion:GEOMETRY_INTRINSIC_SOLVER_VERSION} : {}),
   domain: request.domain,
   sampling: request.sampling as unknown as AnalysisParameterValue,
   precision: request.precision as unknown as AnalysisParameterValue,
@@ -494,11 +497,11 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
       { id: "metric", label: "Metric tensor", kind: "table", columns: ["matrix", "11", "12", "21", "22"], rows: [["g", metric.metric[0][0], metric.metric[0][1], metric.metric[1][0], metric.metric[1][1]]] },
       { id: "christoffel-u", label: "Christoffel Γ^u", kind: "table", columns: ["matrix", "11", "12", "21", "22"], rows: [["Γ^u", metric.christoffel?.[0][0][0] ?? null, metric.christoffel?.[0][0][1] ?? null, metric.christoffel?.[0][1][0] ?? null, metric.christoffel?.[0][1][1] ?? null]] },
       { id: "jacobian", label: "Jacobian magnitude", kind: "scalar", value: metric.jacobianMagnitude },
-      { id: "surface-area", label: "Surface area", kind: "scalar", value: intrinsicGeometry.surfaceArea, unit: "scene-unit²" },
+      { id: "surface-area", label: context.intrinsicGeometry.definition.trims.length ? "Untrimmed chart area (trim area not evaluated)" : "Surface area", kind: "scalar", value: intrinsicGeometry.surfaceArea, unit: `${context.intrinsicGeometry.definition.units.position}²` },
       { id: "engine", label: "Geodesic engine", kind: "summary", value: `${intrinsicGeometry.engine.backend} · ${intrinsicGeometry.engine.algorithm}` },
     ];
-    if (intrinsicGeometry.curveArcLength != null) outputs.push({ id: "arc-length", label: "Geodesic arc length", kind: "scalar", value: intrinsicGeometry.curveArcLength, unit: "scene-unit" });
-    if (intrinsicGeometry.enclosedVolume != null) outputs.push({ id: "volume", label: "Enclosed volume", kind: "scalar", value: intrinsicGeometry.enclosedVolume, unit: "scene-unit³" });
+    if (intrinsicGeometry.curveArcLength != null) outputs.push({ id: "arc-length", label: "Geodesic arc length", kind: "scalar", value: intrinsicGeometry.curveArcLength, unit: context.intrinsicGeometry.definition.units.position });
+    if (intrinsicGeometry.enclosedVolume != null) outputs.push({ id: "volume", label: "Enclosed volume", kind: "scalar", value: intrinsicGeometry.enclosedVolume, unit: `${context.intrinsicGeometry.definition.units.position}³` });
     intrinsicGeometry.warnings.forEach((warning, index) => outputs.push({ id: `warning-${index}`, label: "Intrinsic diagnostic", kind: "warning", value: warning, severity: "warning" }));
     return {
       algorithm: intrinsicGeometry.engine.algorithm,

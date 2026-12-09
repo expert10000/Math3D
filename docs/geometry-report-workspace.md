@@ -42,3 +42,17 @@ Planar concave polygon fills use triangulation that preserves area and winding. 
 The professional acceptance command includes Report, Journey and evidence-layer Electron flows. `measureGeometryProfessionalPerformance` returns explicitly scoped core microbenchmarks; these are not measurements of GPU upload, browser module switching or worker cancellation latency. Those end-to-end performance claims require a separate measured browser/worker run.
 
 Geometry analysis requests and cache keys carry implementation version 2. Restored results and saved Inspector records from earlier implementations become stale while retaining their payloads and history. Recompute is explicit; old results cannot drive the active viewport or supply current report values. Portable historical report snapshots retain their producer-recorded evidence.
+
+## Native primitive geodesics
+
+Intrinsic analysis now uses explicit native chart capabilities, rather than object or preset names. Supported untrimmed charts are:
+
+- Affine planes in XY, XZ or YZ: translations, rotations, reflections and nonuniform scale preserve the straight shortest path inside the finite rectangular chart. Area uses the actual world metric.
+- Spheres with uniform absolute scale on all axes: great-circle paths use the actual world radius, translation, rotation and reflections. Seam crossings take the short arc. Coincident, polar and nearly coincident endpoints are supported. Antipodal distance is available with an explicit non-unique-path warning.
+- Circular cylinder side walls: equal absolute radial X/Z scale and independent axial Y scale are supported. The unwrapped solver compares three windings using world radius and axial scale. Caps are excluded, and no enclosed volume is claimed for the open side-wall chart.
+
+Ellipsoids, elliptic or tapered cylinders, tori, trimmed charts and constructions without a native intrinsic capability retain the unsolved-preview qualification. Unsupported transformations never silently reuse a unit-primitive solver. Trimmed chart area is labeled as untrimmed chart area; trimmed area and enclosed volume are withheld.
+
+Distance contours on supported charts use actual intrinsic distances. Complete contours that would leave a finite chart or cross the cylinder cut locus are withheld rather than clamped to a boundary. Sphere area and volume, cylinder wall area and plane area use native dimensions and the world transform.
+
+Intrinsic requests carry solver version 2, so recomputing cannot reuse the older intrinsic cache. Saved earlier previews remain inspectable under their recorded method. New results retain their native primitive dimensions and source revision in the payload. This does not add a general trimmed-surface or arbitrary-surface geodesic solver.

@@ -1,9 +1,12 @@
+import { intrinsicPrimitiveModel, primitiveGeodesicPaths, primitiveSurfaceMeasures, primitiveDistanceContours } from "./primitiveGeodesics";
 import {
   evaluateExactSurfacePoint,
   type ExactSurfaceMat2,
   type ExactSurfaceVec3,
   type GeometryAnalyticSurfaceDefinition,
 } from "./exactSurfaceAnalysis";
+
+export const GEOMETRY_INTRINSIC_SOLVER_VERSION = 2;
 
 export type IntrinsicParameterPoint = { u: number; v: number };
 export type IntrinsicEndpoint = IntrinsicParameterPoint & {
@@ -35,6 +38,7 @@ export type IntrinsicGeodesicPath = {
   method: "analytic-plane" | "analytic-cylinder-unwrapped" | "analytic-sphere-great-circle" | "numerical-parametric";
   winding: number;
   complete: boolean;
+  nonUnique?: boolean;
 };
 
 export type IntrinsicGeometryResult = {
@@ -44,6 +48,7 @@ export type IntrinsicGeometryResult = {
     revision: number;
     domain: GeometryAnalyticSurfaceDefinition["domain"];
     trims: GeometryAnalyticSurfaceDefinition["trims"];
+    intrinsicPrimitive?: GeometryAnalyticSurfaceDefinition["intrinsicPrimitive"];
   };
   metricPoint: IntrinsicMetricPoint;
   start: IntrinsicEndpoint;
@@ -148,51 +153,13 @@ export const evaluateIntrinsicMetric = (
 };
 
 const endpoint = (definition: GeometryAnalyticSurfaceDefinition, input: IntrinsicParameterPoint, semantic: IntrinsicEndpoint["semantic"]): IntrinsicEndpoint => {
+  if (![input.u,input.v].every(Number.isFinite)) throw new Error("Geodesic endpoints require finite u/v coordinates.");
   const u = normalizeParameter(input.u, definition.domain.u);
   const v = normalizeParameter(input.v, definition.domain.v);
   return { u, v, semantic, surfacePoint: definition.evaluate(u, v) };
 };
 
 const sampledLength = (points: readonly ExactSurfaceVec3[]): number => points.slice(1).reduce((sum, point, index) => sum + magnitude(sub(point, points[index])), 0);
-
-const planePaths = (definition: GeometryAnalyticSurfaceDefinition, start: IntrinsicEndpoint, destination: IntrinsicEndpoint, count: number): IntrinsicGeodesicPath[] => {
-  const parameters = Array.from({ length: count }, (_, i) => ({ u: lerp(start.u, destination.u, i / (count - 1)), v: lerp(start.v, destination.v, i / (count - 1)) }));
-  const points = parameters.map(({ u, v }) => definition.evaluate(u, v));
-  return [{ id: "shortest", parameters, points, length: magnitude(sub(destination.surfacePoint, start.surfacePoint)), method: "analytic-plane", winding: 0, complete: true }];
-};
-
-const cylinderPaths = (definition: GeometryAnalyticSurfaceDefinition, start: IntrinsicEndpoint, destination: IntrinsicEndpoint, count: number): IntrinsicGeodesicPath[] => {
-  const span = definition.domain.u.max - definition.domain.u.min;
-  return [-1, 0, 1].map((winding) => {
-    const destinationU = destination.u + winding * span;
-    const parameters = Array.from({ length: count }, (_, i) => ({ u: lerp(start.u, destinationU, i / (count - 1)), v: lerp(start.v, destination.v, i / (count - 1)) }));
-    const points = parameters.map(({ u, v }) => definition.evaluate(normalizeParameter(u, definition.domain.u), v));
-    return { id: `winding-${winding}`, parameters, points, length: Math.hypot(destinationU - start.u, destination.v - start.v), method: "analytic-cylinder-unwrapped" as const, winding, complete: true };
-  }).sort((a, b) => a.length - b.length);
-};
-
-const sphereParameter = (point: ExactSurfaceVec3): IntrinsicParameterPoint => ({
-  u: Math.atan2(point[1], point[0]) < 0 ? Math.atan2(point[1], point[0]) + Math.PI * 2 : Math.atan2(point[1], point[0]),
-  v: Math.acos(clamp(point[2] / Math.max(1e-15, magnitude(point)), -1, 1)),
-});
-
-const spherePaths = (definition: GeometryAnalyticSurfaceDefinition, start: IntrinsicEndpoint, destination: IntrinsicEndpoint, count: number, tolerance: number): IntrinsicGeodesicPath[] => {
-  const a = normalize(start.surfacePoint);
-  const b = normalize(destination.surfacePoint);
-  const angle = Math.acos(clamp(dot(a, b), -1, 1));
-  if (angle <= tolerance) return planePaths(definition, start, destination, count).map((path) => ({ ...path, method: "analytic-sphere-great-circle", length: 0 }));
-  const sinAngle = Math.sin(angle);
-  const points = Array.from({ length: count }, (_, index) => {
-    const t = index / (count - 1);
-    if (Math.abs(sinAngle) <= tolerance) {
-      const axis: ExactSurfaceVec3 = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
-      const orthogonal = normalize(sub(axis, scale(a, dot(a, axis))));
-      return add(scale(a, Math.cos(Math.PI * t)), scale(orthogonal, Math.sin(Math.PI * t)));
-    }
-    return add(scale(a, Math.sin((1 - t) * angle) / sinAngle), scale(b, Math.sin(t * angle) / sinAngle));
-  });
-  return [{ id: "great-circle-shortest", parameters: points.map(sphereParameter), points, length: angle, method: "analytic-sphere-great-circle", winding: 0, complete: Math.abs(Math.PI - angle) > tolerance }];
-};
 
 const numericalPath = (definition: GeometryAnalyticSurfaceDefinition, start: IntrinsicEndpoint, destination: IntrinsicEndpoint, count: number): IntrinsicGeodesicPath[] => {
   // A stable parametric shooting seed. It is intentionally labeled numerical and carries sampling uncertainty.
@@ -213,17 +180,6 @@ const integrateSurfaceArea = (definition: GeometryAnalyticSurfaceDefinition, res
   return area;
 };
 
-const analyticVolume = (id: string): number | null => id === "sphere" ? 4 * Math.PI / 3 : id === "torus" ? 2 * Math.PI ** 2 * 2 * 0.7 ** 2 : null;
-const analyticArea = (id: string): number | null => id === "plane"
-  ? 16
-  : id === "sphere"
-    ? 4 * Math.PI
-    : id === "cylinder"
-      ? 8 * Math.PI
-      : id === "torus"
-        ? 4 * Math.PI ** 2 * 2 * 0.7
-        : null;
-
 export const analyzeIntrinsicGeometry = (args: {
   definition: GeometryAnalyticSurfaceDefinition;
   start: IntrinsicParameterPoint;
@@ -241,22 +197,22 @@ export const analyzeIntrinsicGeometry = (args: {
   const destination = endpoint(args.definition, args.destination, args.endpointSemantic ?? "parameter");
   const evaluation = args.evaluation ?? args.start;
   const metricPoint = evaluateIntrinsicMetric(args.definition, evaluation.u, evaluation.v, tolerance);
-  const canonical = args.definition.trims.length === 0;
-  const paths = canonical && args.definition.id === "plane"
-    ? planePaths(args.definition, start, destination, count)
-    : canonical && args.definition.id === "cylinder"
-      ? cylinderPaths(args.definition, start, destination, count)
-      : canonical && args.definition.id === "sphere"
-        ? spherePaths(args.definition, start, destination, count, tolerance)
-        : numericalPath(args.definition, start, destination, count);
-  const preferred = [...paths].sort((a, b) => a.length - b.length)[0] ?? null;
-  const exact = canonical && (args.definition.id === "plane" || args.definition.id === "cylinder" || args.definition.id === "sphere");
+  const primitive = intrinsicPrimitiveModel(args.definition);
+  const paths = primitive ? primitiveGeodesicPaths(args.definition, primitive, start, destination, count)
+    : numericalPath(args.definition, start, destination, count);
+  const preferred = [...paths].sort((a,b)=>a.length-b.length)[0] ?? null;
+  const exact = primitive !== null;
+  const measures = primitive ? primitiveSurfaceMeasures(args.definition,primitive) : null;
+  const surfaceArea = measures?.area ?? (args.definition.id==="torus"&&!args.definition.trims.length ? 4*Math.PI**2*2*.7 : integrateSurfaceArea(args.definition,resolution,tolerance));
+  const enclosedVolume = measures ? measures.volume : args.definition.id==="torus"&&!args.definition.trims.length ? 2*Math.PI**2*2*.7**2 : null;
+  if (!Number.isFinite(surfaceArea) || enclosedVolume!==null&&!Number.isFinite(enclosedVolume)) throw new Error("Intrinsic measures exceed the finite numerical range.");
   const warnings: string[] = [];
   if (!exact) warnings.push("No canonical closed-form geodesic is registered; the displayed parametric path is an unsolved preview, not a shortest geodesic. Geodesic length is withheld.");
-  if (args.definition.trims.length) warnings.push("Preview paths are not clipped against trim boundaries and are not certified surface paths.");
+  if (args.definition.trims.length) warnings.push("Preview paths are not clipped against trim boundaries and are not certified surface paths. Area describes the untrimmed parameter chart; trimmed area and enclosed volume are withheld.");
   if (args.definition.domain.u.seam === "identified" || args.definition.domain.v.seam === "identified") warnings.push("Identified parameter seams are respected; equivalent winding paths may be reported separately.");
   if (args.definition.domain.u.singularBoundaries?.length || args.definition.domain.v.singularBoundaries?.length) warnings.push("The parameter domain contains poles or singular boundaries; endpoint direction can be non-unique there.");
-  if (args.definition.id === "sphere" && preferred && !preferred.complete) warnings.push("Antipodal sphere endpoints admit infinitely many shortest geodesics; the displayed path is one representative.");
+  if (primitive?.kind === "sphere" && preferred?.nonUnique) warnings.push("Antipodal sphere endpoints admit infinitely many shortest geodesics; the displayed path is one representative.");
+  if (primitive?.kind === "cylinder" && preferred?.nonUnique) warnings.push("Two cylinder windings have equal shortest length within floating-point precision.");
   const uSpan = args.definition.domain.u.max - args.definition.domain.u.min;
   const vSpan = args.definition.domain.v.max - args.definition.domain.v.min;
   const parameterGrid = Array.from({ length: 9 }, (_, j) => Array.from({ length: 13 }, (_, i) => args.definition.evaluate(args.definition.domain.u.min + uSpan * i / 12, args.definition.domain.v.min + vSpan * j / 8)));
@@ -265,34 +221,26 @@ export const analyzeIntrinsicGeometry = (args: {
     const angle = Math.PI * 2 * index / 48;
     return add(metricPoint.position, add(scale(basis[0], 0.25 * Math.cos(angle) / Math.max(metricPoint.localScale[0], tolerance)), scale(basis[1], 0.25 * Math.sin(angle) / Math.max(metricPoint.localScale[1], tolerance))));
   }) : [];
-  const startMetric = evaluateIntrinsicMetric(args.definition, start.u, start.v, tolerance);
-  const distanceContours = exact && preferred?.complete ? [0.25, 0.5, 0.75].map((fraction) => {
-    const radius = preferred.length * fraction;
-    const points = Array.from({ length: 33 }, (_, index) => {
-      const angle = Math.PI * 2 * index / 32;
-      const u = normalizeParameter(start.u + radius * Math.cos(angle) / Math.max(startMetric.localScale[0], tolerance), args.definition.domain.u);
-      const v = normalizeParameter(start.v + radius * Math.sin(angle) / Math.max(startMetric.localScale[1], tolerance), args.definition.domain.v);
-      return args.definition.evaluate(u, v);
-    });
-    return { distance: radius, points };
-  }) : [];
+  const distanceContours = primitive && preferred?.complete
+    ? primitiveDistanceContours(args.definition,primitive,start,[.25,.5,.75].map(fraction=>preferred.length*fraction)) : [];
+  if (primitive && preferred && preferred.length>0 && distanceContours.length<3) warnings.push("Distance contours crossing finite chart boundaries or the cylinder cut locus are withheld.");
   const fan = basis ? Array.from({ length: 12 }, (_, index) => ({ origin: start.surfacePoint, vector: add(scale(basis[0], Math.cos(index * Math.PI / 6)), scale(basis[1], Math.sin(index * Math.PI / 6))) })) : [];
   const directionField = paths.flatMap((path) => path.points.slice(0, -1).filter((_, index) => index % Math.max(1, Math.floor(path.points.length / 12)) === 0).map((origin, index) => ({ origin, vector: normalize(sub(path.points[Math.min(path.points.length - 1, index * Math.max(1, Math.floor(path.points.length / 12)) + 1)], origin)) })));
   const normalSection = basis ? Array.from({ length: 25 }, (_, index) => add(metricPoint.position, scale(basis[0], (index - 12) / 20))) : [];
   return {
-    definition: { id: args.definition.id, label: args.definition.label, revision: args.definition.revision, domain: args.definition.domain, trims: args.definition.trims },
+    definition: { id: args.definition.id, label: args.definition.label, revision: args.definition.revision, domain: args.definition.domain, trims: args.definition.trims, ...(primitive?{intrinsicPrimitive:primitive}:{}) },
     metricPoint,
     start,
     destination,
     paths,
     preferredPathId: exact && preferred?.complete ? preferred.id : null,
     curveArcLength: exact && preferred?.complete ? preferred.length : null,
-    surfaceArea: analyticArea(args.definition.id) ?? integrateSurfaceArea(args.definition, resolution, tolerance),
-    enclosedVolume: analyticVolume(args.definition.id),
+    surfaceArea,
+    enclosedVolume,
     geodesicCurvature: exact && preferred ? 0 : null,
     normalCurvature: metricPoint.normalCurvature,
     engine: exact
-      ? { backend: "Geometry analytic intrinsic adapter", algorithm: `${args.definition.id}-canonical-geodesic-v1`, exact: true, reusedEngine: "parametric", candidates: [
+      ? { backend: "Geometry analytic intrinsic adapter", algorithm: `${primitive.kind}-native-geodesic-v2`, exact: true, reusedEngine: "parametric", candidates: [
           { engine: "parametric", available: true, reason: "Analytic surface parameterization is available." },
           { engine: "heat", available: false, reason: "Heat geodesics require a tessellated mesh snapshot; use the Mesh adapter." },
           { engine: "CGAL", available: false, reason: "CGAL surface paths require a promoted mesh and mesh token." },
@@ -306,7 +254,7 @@ export const analyzeIntrinsicGeometry = (args: {
     endpointSemantics: `${start.semantic} start and destination on surface revision ${args.definition.revision}; periodic coordinates are canonicalized while winding is preserved per path.`,
     sourceRevision: args.definition.revision,
     tolerance,
-    uncertainty: { length: exact ? tolerance : (preferred?.length ?? 0) / Math.max(1, count - 1), area: uSpan * vSpan / (resolution * resolution), parameter: Math.max(uSpan, vSpan) / Math.max(1, count - 1) },
+    uncertainty: { length: exact ? Math.max(tolerance,32*Number.EPSILON*Math.max(1,preferred?.length??0)) : (preferred?.length ?? 0) / Math.max(1, count - 1), area: measures ? 32*Number.EPSILON*Math.max(1,measures.area) : uSpan * vSpan / (resolution * resolution), parameter: Math.max(uSpan, vSpan) / Math.max(1, count - 1) },
     warnings,
   };
 };

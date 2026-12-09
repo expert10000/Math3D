@@ -15,6 +15,12 @@ export type GeometrySurfaceParameterDomain = {
   singularBoundaries?: readonly ("min" | "max")[];
 };
 
+/** Native chart contract. Changing the evaluator or trimming its domain must requalify this capability. */
+export type GeometryIntrinsicPrimitive =
+  | { kind: "plane" }
+  | { kind: "sphere"; radius: number }
+  | { kind: "cylinder"; radius: number; axialScale: number };
+
 export type GeometryAnalyticSurfaceDefinition = {
   id: string;
   label: string;
@@ -29,6 +35,7 @@ export type GeometryAnalyticSurfaceDefinition = {
   };
   formula: readonly [string, string, string];
   capabilities: GeometrySurfaceDerivativeCapabilities;
+  intrinsicPrimitive?: GeometryIntrinsicPrimitive;
   evaluate: (u: number, v: number) => ExactSurfaceVec3;
   derivativeU: (u: number, v: number) => ExactSurfaceVec3;
   derivativeV: (u: number, v: number) => ExactSurfaceVec3;
@@ -416,6 +423,7 @@ export type GeometryExactSurfacePresetId = "plane" | "sphere" | "cylinder" | "to
 export const GEOMETRY_EXACT_SURFACE_PRESETS: readonly GeometryAnalyticSurfaceDefinition[] = [
   {
     id: "plane",
+    intrinsicPrimitive: { kind: "plane" },
     label: "Exact plane",
     parameters: ["u", "v"],
     domain: { u: bounded(-2, 2), v: bounded(-2, 2) },
@@ -434,6 +442,7 @@ export const GEOMETRY_EXACT_SURFACE_PRESETS: readonly GeometryAnalyticSurfaceDef
   },
   {
     id: "sphere",
+    intrinsicPrimitive: { kind: "sphere", radius: 1 },
     label: "Exact unit sphere",
     parameters: ["u", "v"],
     domain: { u: periodic(0, Math.PI * 2), v: { ...bounded(0, Math.PI), singularBoundaries: ["min", "max"] } },
@@ -452,6 +461,7 @@ export const GEOMETRY_EXACT_SURFACE_PRESETS: readonly GeometryAnalyticSurfaceDef
   },
   {
     id: "cylinder",
+    intrinsicPrimitive: { kind: "cylinder", radius: 1, axialScale: 1 },
     label: "Exact unit cylinder",
     parameters: ["u", "v"],
     domain: { u: periodic(0, Math.PI * 2), v: bounded(-2, 2) },

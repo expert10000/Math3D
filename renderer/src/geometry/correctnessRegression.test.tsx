@@ -85,11 +85,12 @@ describe("Geometry scientific correctness regressions", () => {
     expect(model.results[0].basis).not.toContain("exact chart");
   });
 
-  it("does not certify a long parametric sphere path across the seam", () => {
+  it("does not certify a long parametric ellipsoid path across the seam", () => {
     const options={start:{u:.1,v:Math.PI/2},destination:{u:2*Math.PI-.1,v:Math.PI/2}};
     const canonical=analyzeIntrinsicGeometry({...options,definition:getGeometryExactSurfacePreset("sphere")});
     expect(canonical.curveArcLength).toBeCloseTo(.2,10);
-    const definition=geometryReportObjectSurface(createGeometryObject("sphere","s"),7)!;
+    const ellipsoid=createGeometryObject("sphere","s");ellipsoid.transform.scale.x=2;
+    const definition=geometryReportObjectSurface(ellipsoid,7)!;
     expect(definition.revision).toBe(7);expect(definition.units.position).toBe("scene-unit");
     const object=analyzeIntrinsicGeometry({...options,definition});
     expect(object.paths[0].length).toBeGreaterThan(6);
