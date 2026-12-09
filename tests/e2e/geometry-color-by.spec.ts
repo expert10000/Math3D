@@ -1,0 +1,87 @@
+import {test,expect} from "@playwright/test";
+import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
+
+test("Geometry Color by updates formulas, zero contours, normal/height fields and clicked surface paths",async({},info)=>{
+  test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
+  try{
+    app=await launchSurfaceApp();const page=app.page,errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+    await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    if(await page.getByTestId("geometry-mode-workflow-expand").isVisible())await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByRole("button",{name:"Procedural",exact:true}).first().click();await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd sphere as colored radius=1 widthSegments=32 heightSegments=16 name=ColorSphere\nselect colored");
+    await page.getByRole("button",{name:"Run script → scene",exact:true}).click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
+    const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel"),legend=page.getByTestId("geometry-evidence-legend");
+    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:custom");
+    await expect(layers.getByTestId("geometry-color-details")).toContainText("Contour vertices are refined",{timeout:30000});
+    await expect(legend).toContainText("f(x,y,z)");
+    await layers.getByLabel("Evidence probe vertex").fill("1");await layers.getByLabel("Evidence probe vertex").fill("0");await expect(layers.getByTestId("geometry-evidence-probe")).toContainText("-0.5000000");
+    await report.locator(".geometry-report-body").evaluate(el=>{el.scrollTop=0;});
+    await page.screenshot({path:info.outputPath("sphere-z-half-zero-contour.png"),fullPage:true});
+    await layers.getByLabel("Scalar formula").fill("sqrt(-1)");await expect(layers).toContainText("No qualified display samples",{timeout:30000});
+    await layers.getByLabel("Scalar formula").fill("invalid(");await expect(layers.getByRole("alert")).toBeVisible({timeout:30000});await expect(legend).toHaveCount(0);
+    await layers.getByLabel("Scalar formula").fill("z-0.5");await expect(layers.getByTestId("geometry-color-details")).toContainText("Contour vertices are refined",{timeout:30000});
+    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:normal");await expect(legend).toContainText("Normal direction RGB",{timeout:30000});await expect(layers.getByLabel("Range",{exact:true})).toHaveCount(0);
+    await layers.getByLabel("Normal display").selectOption("angle");await expect(layers).toContainText("degrees",{timeout:30000});
+    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:height");await expect(legend).toContainText("Height along axis",{timeout:30000});
+    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:distortion");await expect(legend).toContainText("Parameter anisotropy",{timeout:30000});
+    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:distance");await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("choose the distance source");
+    const pick=async(index:number)=>{const result=await page.evaluate(i=>(window as any).__MATH3D_E2E_GEOMETRY_PICK__.commitGeometryPick({kind:"vertex",objectId:"colored",vertexIndex:i}),index);expect(result.ok).toBe(true);};
+    await pick(0);await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("second point");
+    await pick(225);await expect(layers.getByTestId("geometry-color-path-length")).toContainText("1.570796",{timeout:30000});
+    await expect(layers.getByTestId("geometry-color-path-length")).toContainText("1.414214");await expect(legend).toContainText("analytic-sphere");
+    await report.locator(".geometry-report-body").evaluate(el=>{el.scrollTop=0;});await page.screenshot({path:info.outputPath("sphere-distance-bands-path.png"),fullPage:true});
+    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:thickness");await expect(legend).toContainText("Inward-normal thickness",{timeout:30000});await expect(layers).toContainText("first opposing boundary");
+    expect(errors).toEqual([]);
+  }finally{await closeSurfaceApp(app);}
+});
+
+test("Geometry reference deviation is selected, marked, persisted and invalidated by reference edits",async({},info)=>{
+  test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
+  try{
+    app=await launchSurfaceApp();const page=app.page;await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
+    await page.getByTestId("workspace-nav-geometry").click();if(await page.getByTestId("geometry-mode-workflow-expand").isVisible())await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByRole("button",{name:"Procedural",exact:true}).first().click();await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd sphere as target radius=1 name=Target\nadd sphere as reference radius=1.2 x=3 name=Reference\nselect target");
+    await page.getByRole("button",{name:"Run script → scene",exact:true}).click();await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
+    const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel");
+    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:deviation");await layers.getByLabel("Deviation reference").selectOption("reference");
+    await expect(layers.getByTestId("geometry-color-details")).toContainText("Largest sampled |deviation| = 2.80000",{timeout:30000});
+    await expect(page.getByTestId("geometry-evidence-legend")).toContainText("Signed reference deviation");
+    await page.screenshot({path:info.outputPath("reference-deviation-maximum.png"),fullPage:true});
+    await report.locator(".geometry-report-source").filter({hasText:"Reference"}).click();
+    await report.getByRole("button",{name:"Close Geometry Report"}).click();await page.getByTestId("geometry-professional-panel-object").click();
+    await page.getByTestId("geometry-object-param-radius").fill("1.5");
+    await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
+    await expect(layers.getByTestId("geometry-color-details")).toContainText("Largest sampled |deviation| = 2.50000",{timeout:30000});
+    await expect(layers.getByTestId("geometry-color-details")).not.toContainText("2.80000");
+    await report.getByRole("button",{name:"Close Geometry Report"}).click();
+    if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
+    await page.getByTestId("projects-toggle").click();const projects=page.getByTestId("project-explorer-panel");
+    await projects.getByTestId("project-new-geometry-mesh").click({timeout:90000});await projects.getByTestId("project-title").fill("Geometry color reference study");await projects.getByTestId("project-save").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Saved",{timeout:30000});
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.project.v1")??"null"));
+    const findStudy=(v:any):any=>{if(v?.schema==="math3d.geometry-study/v1")return v;if(v&&typeof v==="object")for(const child of Object.values(v)){const found=findStudy(child);if(found)return found;}return null;};
+    const study=findStudy(saved);expect(study.layer.colorBy.referenceId).toBe("reference");expect(study.field.coloring.reference.sourceId).toBe("reference");expect(study.field.coloring.markers).toHaveLength(1);
+  }finally{await closeSurfaceApp(app);}
+});
+
+test("Geometry intrinsic report solves and saves a transformed native sphere",async()=>{
+  let app:LaunchedSurfaceApp|null=null;
+  try{
+    app=await launchSurfaceApp();const page=app.page;await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
+    await page.getByTestId("workspace-nav-geometry").click();if(await page.getByTestId("geometry-mode-workflow-expand").isVisible())await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByRole("button",{name:"Procedural",exact:true}).first().click();await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd sphere as native radius=2 sx=3 sy=3 sz=3 x=7 y=-4 z=9 rx=25 ry=40 rz=12 name=NativeSphere\nselect native");
+    await page.getByRole("button",{name:"Run script → scene",exact:true}).click();await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
+    const report=page.getByTestId("geometry-report"),section=report.getByTestId("geometry-report-section-intrinsic");
+    await section.getByRole("button",{name:"Compute",exact:true}).click();
+    await expect(section.locator('.geometry-report-result[data-status="current"]')).toContainText("sphere-native-geodesic-v2",{timeout:30000});
+    await report.locator(".geometry-report-export > summary").click();await report.getByRole("button",{name:"Save",exact:true}).click();
+    const evidence=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.geometry.reports.v1")??"[]")[0]);
+    const result=evidence.results.find((r:any)=>r.kind==="intrinsic-geometry"&&r.status==="current"),output=(id:string)=>result.outputs.find((o:any)=>o.id===id).value;
+    expect(output("surface-area")).toBeCloseTo(144*Math.PI,8);expect(output("volume")).toBeCloseTo(288*Math.PI,8);
+    expect(output("arc-length")).toBeCloseTo(6*Math.acos(Math.sin(.6*Math.PI)*Math.sin(1.4*Math.PI)),8);
+  }finally{await closeSurfaceApp(app);}
+});

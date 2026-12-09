@@ -1,3 +1,4 @@
+import type {SurfaceColorConfig,SurfaceColorReference} from "./surfaceColorTypes";
 import type { GeometryObject } from "./proceduralObjects";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { createGeometryAnalysisSnapshot, evaluateGeometryAnalysisEligibility } from "./analysisBridge";
@@ -15,7 +16,7 @@ export type ReportSection = "measurements"|"curves"|"surfaces"|"topology"|"intri
 export type ReportComputeOptions = { basis:"object"|"preset"|"mesh"; surfacePreset:string; curvePreset:string; u:number; v:number };
 export const DEFAULT_REPORT_OPTIONS: ReportComputeOptions = {basis:"object",surfacePreset:"sphere",curvePreset:"helix",u:.25,v:.5};
 export type ReportComputeInput = { id:string; sourceId:string; sourceName:string; sourceRevision:number;
-  object:GeometryObject|null; mesh:SurfaceMeshData; section:ReportSection; options:ReportComputeOptions; evidenceOnly?:boolean };
+  object:GeometryObject|null; mesh:SurfaceMeshData; section:ReportSection; options:ReportComputeOptions; evidenceOnly?:boolean;colorBy?:SurfaceColorConfig;reference?:SurfaceColorReference|null };
 
 export function computeGeometryReportJob(input:ReportComputeInput) {
   const eligibility=evaluateGeometryAnalysisEligibility(input.mesh);

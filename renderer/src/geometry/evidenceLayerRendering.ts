@@ -3,8 +3,9 @@ import type {GeometryEvidenceField,EvidenceLayerSettings,EvidenceQuantity} from 
 import {EVIDENCE_QUALITY_COLORS} from "./evidenceLayers";
 import type {OverlayMeshGroup,OverlayPolylineGroup} from "../components/SurfaceViewer";
 export const EVIDENCE_GRADIENT="linear-gradient(90deg,#2767a2,#39b6c4,#eef4ce,#f3a43a,#b52e35)";
+export const evidenceValues=(field:GeometryEvidenceField,quantity:EvidenceQuantity)=>(quantity==="color"?field.coloring?.values:quantity==="quality"?[]:field[quantity])??[];
 export function evidenceRange(field:GeometryEvidenceField,settings:EvidenceLayerSettings){
-  const values=settings.quantity==="quality"?[]:field[settings.quantity].filter((v):v is number=>v!==null&&Number.isFinite(v));
+  const values=settings.quantity==="quality"?[]:evidenceValues(field,settings.quantity).filter((v):v is number=>v!==null&&Number.isFinite(v));
   let min=values.length?values.reduce((a,b)=>Math.min(a,b),Infinity):0,max=values.length?values.reduce((a,b)=>Math.max(a,b),-Infinity):1;
   if(settings.rangeMode==="symmetric"){max=Math.max(Math.abs(min),Math.abs(max),1e-12);min=-max;}
   if(settings.rangeMode==="manual"){min=settings.min;max=settings.max;}
@@ -20,9 +21,10 @@ export function renderGeometryEvidence(field:GeometryEvidenceField,settings:Evid
   const glyphPositions:[number[],number[]]=[[],[]],glyphIndices:[number[],number[]]=[[],[]];
   const stride=Math.max(1,Math.ceil(n/70));
   for(let i=0;i<n;i++){
-    const scalar=settings.quantity==="quality"?null:field[settings.quantity][i];
+    const scalar=settings.quantity==="quality"?null:evidenceValues(field,settings.quantity)[i]??null;
     let color=new Color(EVIDENCE_QUALITY_COLORS[field.quality[i]]);
-    if(settings.quantity!=="quality"&&scalar!==null){const t=Math.max(0,Math.min(1,(scalar-range.min)/(range.max-range.min)))*4;const lo=Math.min(3,Math.floor(t));color=ramp[lo].clone().lerp(ramp[lo+1],t-lo);}
+    if(settings.quantity==="color"&&field.coloring?.rgb&&scalar!==null){color.setRGB(...field.coloring.rgb.slice(i*3,i*3+3) as [number,number,number]);}
+    else if(settings.quantity!=="quality"&&scalar!==null){const t=Math.max(0,Math.min(1,(scalar-range.min)/(range.max-range.min)))*4;const lo=Math.min(3,Math.floor(t));color=ramp[lo].clone().lerp(ramp[lo+1],t-lo);}
     colors.push(color.r,color.g,color.b);
     const p=new Vector3().fromArray(field.positions,i*3).addScaledVector(new Vector3().fromArray(field.normals,i*3),offset);positions.push(p.x,p.y,p.z);
     if(settings.directions&&field.directionValid[i]&&i%stride===0)for(const fieldName of ["d1","d2"] as const){
@@ -32,7 +34,15 @@ export function renderGeometryEvidence(field:GeometryEvidenceField,settings:Evid
       for(const point of [a.clone().sub(side),a.clone().add(side),b.clone().add(side),b.clone().sub(side)])glyphPositions[axis].push(...point.addScaledVector(normal,offset*4).toArray());
       glyphIndices[axis].push(base,base+1,base+2,base,base+2,base+3);}
   }
+  const coloring=settings.quantity==="color"?field.coloring:null;
+  const lines:OverlayPolylineGroup[]=coloring?[{zero:false,color:0x17243b,width:1.4},{zero:true,color:0x17243b,width:5},{zero:true,color:0xffffff,width:3}].map(style=>({lines:coloring.contours.filter(c=>(Math.abs(c.level)<1e-12)===style.zero).map(c=>c.points.map(([x,y,z])=>({x,y,z}))),color:style.color,opacity:1,widthPixels:style.width})):[];
+  if(coloring?.path.length)lines.push({lines:[coloring.path.map(([x,y,z])=>({x,y,z}))],color:0xff38d1,widthPixels:4,opacity:1});
+  const markers:OverlayMeshGroup[]=(coloring?.markers??[]).map((marker,index)=>{
+    const p=new Vector3(...marker.point),r=Math.max(length*.22,1e-6),vertices:number[]=[];
+    for(const v of [[r,0,0],[-r,0,0],[0,r,0],[0,-r,0],[0,0,r],[0,0,-r]])vertices.push(...p.clone().add(new Vector3(...v)).toArray());
+    return{positions:vertices,indices:[0,2,4,2,1,4,1,3,4,3,0,4,2,0,5,1,2,5,3,1,5,0,3,5],color:index===0&&coloring?.config.mode==="distance"?0x20ff90:0xff38d1,doubleSided:true,depthTest:false,renderOrder:260};
+  });
   return{mesh:{positions,indices:field.indices,colors,color:0xffffff,doubleSided:true,depthTest:true,depthWrite:true,opacity:1,renderOrder:240},
-    lines:[],glyphs:glyphPositions.map((positions,axis)=>({positions,indices:glyphIndices[axis],color:axis===0?0xffffff:0x10243b,doubleSided:true,depthTest:true,depthWrite:false,opacity:.999,renderOrder:250})),range};
+    lines,glyphs:[...markers,...glyphPositions.map((positions,axis)=>({positions,indices:glyphIndices[axis],color:axis===0?0xffffff:0x10243b,doubleSided:true,depthTest:true,depthWrite:false,opacity:.999,renderOrder:250}))],range};
 }
 export const evidenceQuantityForOutput=(id:string):EvidenceQuantity|null=>({K:"K",H:"H",k1:"k1",k2:"k2"} as Record<string,EvidenceQuantity>)[id]??null;

@@ -1,0 +1,139 @@
+import {describe,it,expect} from "vitest";
+import {BoxGeometry,Vector3} from "three";
+import {createGeometryObject,GEOMETRY_OBJECT_REGISTRY,type GeometryObject} from "./proceduralObjects";
+import {geometryObjectWorldMatrix} from "./constructionAnalysisSource";
+import {geometryReportObjectSurface} from "./reportSurfaceSource";
+import {computeGeometryEvidenceField,DEFAULT_EVIDENCE_LAYER} from "./evidenceLayers";
+import {computeGeometryColorField} from "./surfaceColorFields";
+import {DEFAULT_SURFACE_COLOR,type SurfaceColorConfig} from "./surfaceColorTypes";
+import {SurfaceColorSpatial} from "./surfaceColorSpatial";
+import {renderGeometryEvidence} from "./evidenceLayerRendering";
+import {restoreGeometryStudy,serializeGeometryStudy,DEFAULT_GEOMETRY_STUDY_SETTINGS} from "./geometryStudy";
+import {createGeometryAnalysisResultStore} from "./analysisInfrastructure";
+import {DEFAULT_REPORT_OPTIONS} from "./reportComputation";
+import {evaluateExactSurfacePoint} from "./exactSurfaceAnalysis";
+
+const meshFor=(object:GeometryObject)=>{const g=GEOMETRY_OBJECT_REGISTRY[object.type].build(object.params);g.applyMatrix4(geometryObjectWorldMatrix(object));
+  const mesh={positions:Float32Array.from(g.getAttribute("position").array),indices:g.index?Uint32Array.from(g.index.array):null,normals:Float32Array.from(g.getAttribute("normal").array)};g.dispose();return mesh;};
+const compute=(object:GeometryObject,config:Partial<SurfaceColorConfig>={})=>computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh:meshFor(object),colorBy:{...DEFAULT_SURFACE_COLOR,...config}});
+const finiteValues=(values:(number|null)[])=>values.filter((v):v is number=>v!==null);
+const sphere=()=>createGeometryObject("sphere","sphere");
+describe("Geometry surface Color by",()=>{
+  it("orders signed principal curvatures on a transformed elliptical cylinder",()=>{
+    const object=createGeometryObject("cylinder","ellipse");object.params.heightSegments=8;object.params.radialSegments=64;
+    object.transform.scale={x:2,y:3,z:1};object.transform.rotation={x:10,y:35,z:80};
+    const field=computeGeometryEvidenceField({sourceId:object.id,sourceRevision:0,object,mesh:meshFor(object),basis:"object"});
+    const values=finiteValues(field.k1);expect(values.length).toBeGreaterThan(100);
+    expect(Math.min(...values)).toBeCloseTo(.25,4);expect(Math.max(...values)).toBeCloseTo(2,4);
+    expect(finiteValues(field.k2).every(v=>Math.abs(v)<1e-7)).toBe(true);
+    const d=geometryReportObjectSurface(object)!;const a=evaluateExactSurfacePoint({definition:d,u:.4,v:0}),b=evaluateExactSurfacePoint({definition:{...d,orientation:{...d.orientation,sign:d.orientation.sign===1?-1:1}},u:.4,v:0});
+    expect(b.principalCurvatures.k1).toBeCloseTo(-a.principalCurvatures.k2!,8);expect(b.principalCurvatures.k2).toBeCloseTo(-a.principalCurvatures.k1!,8);
+  });
+  it("colors a sphere by z−0.5 with its actual sphere/plane zero intersection",()=>{
+    const field=compute(sphere()),color=field.coloring!;
+    expect(color.values.every(v=>v!==null)).toBe(true);expect(Math.min(...finiteValues(color.values))).toBeCloseTo(-1.5);expect(Math.max(...finiteValues(color.values))).toBeCloseTo(.5);
+    const zero=color.contours.filter(c=>c.level===0);expect(zero.length).toBeGreaterThan(60);
+    const perimeter=zero.reduce((sum,line)=>sum+new Vector3(...line.points[0]).distanceTo(new Vector3(...line.points[1])),0);expect(perimeter).toBeCloseTo(2*Math.PI*Math.sqrt(3)/2,2);
+    for(const line of zero)for(const p of line.points){expect(p[2]).toBeCloseTo(.5,8);expect(Math.hypot(...p)).toBeCloseTo(1,10);expect(Math.hypot(p[0],p[1])).toBeCloseTo(Math.sqrt(3)/2,8);}
+    const rendering=renderGeometryEvidence(field,{...DEFAULT_EVIDENCE_LAYER,quantity:"color",enabled:true,colorBy:color.config});
+    expect(rendering.lines.find(l=>l.color===0xffffff)?.lines.length).toBe(zero.length);
+  });
+  it("shows both signs and zero contours of torus xy",()=>{
+    const field=compute(createGeometryObject("torus","ring"),{formula:"x*y"});const c=field.coloring!;
+    expect(Math.min(...finiteValues(c.values))).toBeLessThan(0);expect(Math.max(...finiteValues(c.values))).toBeGreaterThan(0);
+    expect(c.contours.some(l=>l.level===0)).toBe(true);for(const l of c.contours.filter(l=>l.level===0))for(const p of l.points)expect(Math.abs(p[0]*p[1])).toBeLessThan(1e-7);
+  });
+  it("supports source u,v and honestly rejects missing charts and invalid formulas",()=>{
+    const plane=createGeometryObject("plane","plane"),field=compute(plane,{formula:"u+v",variables:"uv"});
+    expect(finiteValues(field.coloring!.values)).toHaveLength(field.quality.length);
+    expect(compute(createGeometryObject("box","box"),{formula:"u",variables:"uv"}).coloring!.values.every(v=>v===null)).toBe(true);
+    expect(()=>compute(plane,{formula:"window.alert(1)"})).toThrow();
+    expect(compute(plane,{formula:"sqrt(-1)"}).coloring!.values.every(v=>v===null)).toBe(true);
+    expect(compute(plane,{formula:"1/(x-x)"}).coloring!.values.every(v=>v===null)).toBe(true);
+  });
+  it("keeps height and custom values at open boundaries where curvature is withheld",()=>{
+    const plane=createGeometryObject("plane","sheet");plane.transform.rotation.x=90;plane.transform.position.z=2;
+    const field=compute(plane,{mode:"height",axis:[0,0,5]});
+    expect(finiteValues(field.coloring!.values).sort((a,b)=>a-b)).toEqual([1,1,3,3]);
+    expect(field.coverage.valid).toBe(4);
+    expect(compute(plane,{mode:"height",axis:[0,0,0]}).coloring!.values.every(v=>v===null)).toBe(true);
+  });
+  it("computes RGB normals and normal angles including sphere chart poles",()=>{
+    const object=sphere();object.transform.rotation.z=35;
+    const rgb=compute(object,{mode:"normal"}),angles=compute(object,{mode:"normal",normalMode:"angle",axis:[0,0,1],contours:false});
+    expect(rgb.coloring!.rgb).toHaveLength(rgb.positions.length);expect(rgb.coloring!.values.every(v=>v!==null)).toBe(true);
+    for(let i=0;i<angles.quality.length;i++){const z=angles.positions[i*3+2];expect(angles.coloring!.values[i]).toBeCloseTo(Math.acos(Math.max(-1,Math.min(1,z)))*180/Math.PI,3);}
+    expect(rgb.coloring!.contours).toEqual([]);
+  });
+  it("keeps cylinder cap normals distinct and contours supported cap regions",()=>{
+    const object=createGeometryObject("cylinder","caps"),normal=compute(object,{mode:"normal",contours:false}),mesh=meshFor(object);
+    for(let i=0;i<normal.quality.length;i++)if(Math.abs(mesh.normals[i*3+1])>.9)expect(normal.normals[i*3+1]).toBeCloseTo(mesh.normals[i*3+1],6);
+    const height=compute(object,{mode:"height",axis:[1,0,0]});expect(height.notes.join(" ")).toContain("cylinder caps");
+    expect(height.coloring!.contours.some(c=>c.level===0&&c.points.every(p=>Math.abs(Math.abs(p[1])-1)<1e-8))).toBe(true);
+  });
+  it("shows shrinking longitude stretch and undefined polar distortion",()=>{
+    const object=sphere(),field=compute(object,{mode:"distortion",distortion:"u",contours:false});
+    for(let i=0;i<field.quality.length;i++){const z=field.positions[i*3+2],v=field.coloring!.values[i];if(Math.abs(z)>.999999)expect(v).toBeNull();else expect(v).toBeCloseTo(2*Math.PI*Math.sqrt(1-z*z),4);}
+    const oblique=compute(object,{mode:"distortion",distortion:"obliqueness",contours:false});expect(finiteValues(oblique.coloring!.values).every(v=>v<1e-9)).toBe(true);
+  });
+  it("compares exact sphere arc distance with its chord and draws source/target/path",()=>{
+    const object=sphere();object.params.radius=2;object.transform.position={x:10,y:-4,z:3};
+    const field=compute(object,{mode:"distance",sourcePoint:[12,-4,3],targetPoint:[10,-2,3]});const c=field.coloring!;
+    expect(c.pathLength).toBeCloseTo(Math.PI,10);expect(c.chordLength).toBeCloseTo(Math.sqrt(8),10);expect(c.method).toContain("analytic-sphere");
+    expect(c.path).toHaveLength(129);expect(c.markers).toHaveLength(2);
+    for(const p of c.path)expect(Math.hypot(p[0]-10,p[1]+4,p[2]-3)).toBeCloseTo(2,10);
+    expect(compute(object,{mode:"distance",sourcePoint:null}).coloring!.values.every(v=>v===null)).toBe(true);
+  });
+  it("discloses edge-graph approximation and leaves disconnected components undefined",()=>{
+    const mesh={positions:Float32Array.from([0,0,0,1,0,0,0,1,0, 5,0,0,6,0,0,5,1,0]),indices:Uint32Array.from([0,1,2,3,4,5])};
+    const field=computeGeometryColorField({sourceId:"mesh",sourceRevision:0,object:null,mesh,colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint:[.1,0,0],targetPoint:[0,1,0]}});
+    expect(field.coloring!.values).toEqual([0,1,1,null,null,null]);expect(field.coloring!.pathLength).toBe(1);expect(field.coloring!.method).toContain("edge-graph-approximation");
+    expect(field.notes.join(" ")).toContain("not an exact continuous geodesic");
+  });
+  it("computes oriented exact-sphere reference errors and marks the largest sample",()=>{
+    const object=sphere();object.params.radius=1.1;const reference=sphere();reference.id="reference";
+    const field=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh:meshFor(object),colorBy:{...DEFAULT_SURFACE_COLOR,mode:"deviation",referenceId:reference.id},reference:{sourceId:reference.id,sourceRevision:3,object:reference,mesh:meshFor(reference)}});
+    for(const v of field.coloring!.values)expect(v).toBeCloseTo(.1,6);
+    expect(field.coloring!.markers[0].label).toContain("Largest sampled");expect(field.coloring!.reference).toMatchObject({sourceRevision:3,sourceId:"reference"});
+    object.params.radius=.9;const inner=computeGeometryColorField({sourceId:object.id,sourceRevision:8,object,mesh:meshFor(object),colorBy:{...DEFAULT_SURFACE_COLOR,mode:"deviation"},reference:{sourceId:"reference",sourceRevision:3,object:reference,mesh:meshFor(reference)}});
+    expect(finiteValues(inner.coloring!.values).every(v=>v<0)).toBe(true);
+  });
+  it("does not invent an inside/outside sign for an open triangle reference",()=>{
+    const object=sphere(),reference=createGeometryObject("plane","open");
+    const field=computeGeometryColorField({sourceId:object.id,sourceRevision:0,object,mesh:meshFor(object),colorBy:{...DEFAULT_SURFACE_COLOR,mode:"deviation"},reference:{sourceId:reference.id,sourceRevision:0,object:null,mesh:meshFor(reference)}});
+    expect(field.coloring!.values.every(v=>v===null)).toBe(true);expect(field.notes.join(" ")).toContain("closed");
+  });
+  it("qualifies opposite walls on a sphere and rejects intersecting closed boundaries",()=>{
+    const object=sphere(),field=compute(object,{mode:"thickness",contours:false});
+    expect(finiteValues(field.coloring!.values).length,JSON.stringify(field.notes)).toBeGreaterThan(field.quality.length*.8);
+    for(const v of finiteValues(field.coloring!.values))expect(v).toBeCloseTo(2,1);
+    const a=new BoxGeometry(2,2,2),b=new BoxGeometry(2,2,2);b.translate(.5,.4,.3);
+    const positions=[...a.getAttribute("position").array,...b.getAttribute("position").array],offset=a.getAttribute("position").count;
+    const spatial=new SurfaceColorSpatial({positions:Float32Array.from(positions),indices:Uint32Array.from([...a.index!.array,...Array.from(b.index!.array,i=>i+offset)])});
+    expect(spatial.closedOriented).toBe(false);expect(spatial.reason).toContain("Intersecting");
+    b.translate(1.5,1.6,1.7);const pinched=new SurfaceColorSpatial({positions:Float32Array.from([...a.getAttribute("position").array,...b.getAttribute("position").array]),indices:Uint32Array.from([...a.index!.array,...Array.from(b.index!.array,i=>i+offset)])});
+    expect(pinched.closedOriented).toBe(false);a.dispose();b.dispose();
+  });
+  it("keeps thickness undefined on open surfaces",()=>{
+    const field=compute(createGeometryObject("plane","open"),{mode:"thickness"});expect(field.coloring!.values.every(v=>v===null)).toBe(true);
+  });
+  it("finds the opposite wall of a closed hollow shell and rejects reversed walls",()=>{
+    const outer=new BoxGeometry(4,4,4),inner=new BoxGeometry(3,3,3);
+    const op=Array.from(outer.getAttribute("position").array),ip=Array.from(inner.getAttribute("position").array),oi=Array.from(outer.index!.array),ii=Array.from(inner.index!.array);
+    const reversed=ii.map((_,i)=>ii[Math.floor(i/3)*3+(i%3===1?2:i%3===2?1:0)]+op.length/3);
+    const shell=new SurfaceColorSpatial({positions:Float32Array.from([...op,...ip]),indices:Uint32Array.from([...oi,...reversed])});
+    expect(shell.closedOriented).toBe(true);expect(shell.thickness(new Vector3(2,0,0),new Vector3(1,0,0))).toBeCloseTo(.5,6);
+    expect(shell.thickness(new Vector3(1.5,0,0),new Vector3(-1,0,0))).toBeCloseTo(.5,6);
+    expect(shell.deviation(new Vector3(1.75,0,0))).toBeCloseTo(-.25,6);
+    expect(shell.deviation(new Vector3(0,0,0))).toBeCloseTo(1.5,6);
+    const wrong=new SurfaceColorSpatial({positions:Float32Array.from([...op,...ip]),indices:Uint32Array.from([...oi,...ii.map(i=>i+op.length/3)])});
+    expect(wrong.thickness(new Vector3(2,0,0),new Vector3(1,0,0))).toBeNull();
+    outer.dispose();inner.dispose();
+  });
+  it("round-trips color settings, dependencies and contours and rejects corrupt samples",()=>{
+    const object=sphere(),field=compute(object),layer={...DEFAULT_EVIDENCE_LAYER,enabled:true,sourceId:object.id,quantity:"color" as const,colorBy:field.coloring!.config};
+    const saved=serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:[],options:DEFAULT_REPORT_OPTIONS,settings:DEFAULT_GEOMETRY_STUDY_SETTINGS,layer,field,results:createGeometryAnalysisResultStore(),revisions:{[object.id]:7}});
+    const restored=restoreGeometryStudy(saved)!;expect(restored.field?.coloring).toEqual(field.coloring);expect(restored.layer.colorBy).toEqual(layer.colorBy);
+    saved.field.coloring.values.pop();expect(restoreGeometryStudy(saved)!.field).toBeNull();
+  });
+});

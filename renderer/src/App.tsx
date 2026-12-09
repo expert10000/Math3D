@@ -186,8 +186,9 @@ import { DEFAULT_REPORT_OPTIONS, type ReportComputeOptions } from "./geometry/re
 import { useReportQueue } from "./geometry/useReportQueue";
 import {reportFiguresForSnapshot,addReportFigure,type GeometryReportFigure,type ReportObjectView} from "./geometry/reportFigures";
 import {compactReportViewerImage,reportImageBounds,reportViewDirection,type ReportImageObject} from "./geometry/renderReportObjectView";
+import {normalizeSurfaceColor,surfaceColorKey} from "./geometry/surfaceColorTypes";
 import {DEFAULT_EVIDENCE_LAYER,EVIDENCE_QUALITY_COLORS,geometryEvidenceFingerprint,geometryEvidenceProbe,type GeometryEvidenceField,type EvidenceLayerSettings,type EvidenceQuantity} from "./geometry/evidenceLayers";
-import {renderGeometryEvidence,EVIDENCE_GRADIENT} from "./geometry/evidenceLayerRendering";
+import {renderGeometryEvidence,evidenceValues,EVIDENCE_GRADIENT} from "./geometry/evidenceLayerRendering";
 import {useEvidenceWorker} from "./geometry/useEvidenceWorker";
 import {GeometryEvidenceLayersPanel} from "./components/GeometryEvidenceLayersPanel";
 import {DEFAULT_GEOMETRY_STUDY_SETTINGS,serializeGeometryStudy,restoreGeometryStudy,type GeometryStudySettings} from "./geometry/geometryStudy";
@@ -74044,15 +74045,27 @@ case "mobius":
   };
   const geometryEvidenceMesh=useMemo(()=>geometryEvidenceField?resolveGeometrySceneMeshById(geometryEvidenceField.sourceId)?.mesh??null:null,
     [geometryEvidenceField,resolveGeometrySceneMeshById]);
+  const geometryColorConfig=normalizeSurfaceColor(geometryEvidenceSettings.colorBy);
+  const geometryColorKey=surfaceColorKey(geometryColorConfig);
+  const geometryColorReference=useMemo(()=>{
+    const id=geometryColorConfig.mode==="deviation"?geometryColorConfig.referenceId:null;
+    const source=id?resolveGeometrySceneMeshById(id):null;
+    return id&&source?{sourceId:id,sourceRevision:geometryObjectRevisionById[id]??0,object:geometryObjects.find(o=>o.id===id)??null,mesh:source.mesh}:null;
+  },[geometryColorConfig.mode,geometryColorConfig.referenceId,resolveGeometrySceneMeshById,geometryObjectRevisionById,geometryObjects]);
+  const geometryColorReferenceKey=useMemo(()=>geometryColorReference?`${geometryColorReference.sourceId}:${geometryColorReference.sourceRevision}:${geometryEvidenceFingerprint(geometryColorReference.mesh)}`:"",[geometryColorReference]);
   const geometryEvidenceStale=useMemo(()=>!!geometryEvidenceField&&(!geometryEvidenceMesh||(geometryObjectRevisionById[geometryEvidenceField.sourceId]??0)!==geometryEvidenceField.sourceRevision
-    ||geometryEvidenceFingerprint(geometryEvidenceMesh)!==geometryEvidenceField.fingerprint),[geometryEvidenceField,geometryEvidenceMesh,geometryObjectRevisionById]);
+    ||geometryEvidenceFingerprint(geometryEvidenceMesh)!==geometryEvidenceField.fingerprint
+    ||(geometryEvidenceSettings.quantity==="color"?geometryEvidenceField.coloring?.key!==geometryColorKey:!!geometryEvidenceField.coloring)
+    ||(geometryEvidenceField.coloring?.reference?`${geometryEvidenceField.coloring.reference.sourceId}:${geometryEvidenceField.coloring.reference.sourceRevision}:${geometryEvidenceField.coloring.reference.fingerprint}`:"")!==(geometryEvidenceSettings.quantity==="color"?geometryColorReferenceKey:"")),[geometryEvidenceField,geometryEvidenceMesh,geometryObjectRevisionById,geometryEvidenceSettings.quantity,geometryColorKey,geometryColorReferenceKey]);
   const geometryEvidenceRendering=useMemo(()=>geometryEvidenceField&&geometryEvidenceField.sourceId===geometryEvidenceSettings.sourceId&&!geometryEvidenceStale&&geometryEvidenceSettings.enabled?
     renderGeometryEvidence(geometryEvidenceField,geometryEvidenceSettings):null,[geometryEvidenceField,geometryEvidenceStale,geometryEvidenceSettings]);
   const geometryEvidenceScalarCoverage=useMemo(()=>{
     if(!geometryEvidenceField||geometryEvidenceSettings.quantity==="quality")return{hasValues:false,hasMask:false};
-    const values=geometryEvidenceField[geometryEvidenceSettings.quantity];return{hasValues:values.some(value=>value!==null),hasMask:values.some(value=>value===null)};
+    const values=evidenceValues(geometryEvidenceField,geometryEvidenceSettings.quantity);return{hasValues:values.some(value=>value!==null),hasMask:values.some(value=>value===null)};
   },[geometryEvidenceField,geometryEvidenceSettings.quantity]);
-  const geometryEvidenceOverlayLines=useMemo(()=>[...(geometryProceduralViewerOverlayPolylineGroups??[]),...(geometryEvidenceRendering?.lines??[])],[geometryProceduralViewerOverlayPolylineGroups,geometryEvidenceRendering]);
+  const geometryEvidenceOverlayLines=useMemo(()=>[...(geometryProceduralViewerOverlayPolylineGroups??[]).filter(entry=>!geometryEvidenceRendering||
+    !geometrySelectionHighlightOverlays.polylineGroups.includes(entry)&&!geometryObjectSelectionPolylineGroups?.includes(entry)&&!geometryProceduralSelectionOverlayGroups?.includes(entry)),...(geometryEvidenceRendering?.lines??[])],
+    [geometryProceduralViewerOverlayPolylineGroups,geometryEvidenceRendering,geometrySelectionHighlightOverlays.polylineGroups,geometryObjectSelectionPolylineGroups,geometryProceduralSelectionOverlayGroups]);
   const geometryEvidenceOverlayMeshes=useMemo(()=>[...(geometryProceduralViewerOverlayMeshGroups??[]).filter(entry=>!geometryEvidenceRendering||
     !geometrySelectionHighlightOverlays.meshGroups.includes(entry)&&!geometryProceduralSelectionFaceMeshGroups?.includes(entry)),
     ...(geometryEvidenceRendering?[geometryEvidenceRendering.mesh,...geometryEvidenceRendering.glyphs]:[])],
@@ -74060,6 +74073,9 @@ case "mobius":
   const geometryEvidenceWorker=useEvidenceWorker(field=>{
     const current=resolveGeometrySceneMeshById(field.sourceId);
     if(!current||(geometryObjectRevisionById[field.sourceId]??0)!==field.sourceRevision||geometryEvidenceFingerprint(current.mesh)!==field.fingerprint){setGeometryReportNotice("Source changed during field computation. Refresh the field.");return;}
+    if(field.coloring&&(geometryEvidenceSettings.quantity!=="color"||field.coloring.key!==geometryColorKey))return;
+    if(field.coloring?.reference){const ref=resolveGeometrySceneMeshById(field.coloring.reference.sourceId);
+      if(!ref||(geometryObjectRevisionById[field.coloring.reference.sourceId]??0)!==field.coloring.reference.sourceRevision||geometryEvidenceFingerprint(ref.mesh)!==field.coloring.reference.fingerprint)return;}
     setGeometryEvidenceField(field);setGeometryEvidenceProbeIndex(null);
   });
   const activateGeometryEvidence=(id:string,quantity:EvidenceQuantity)=>{
@@ -74068,23 +74084,57 @@ case "mobius":
     setGeometrySelectedObjectId(id);setGeometryEvidenceSettings(settings=>({...settings,enabled:true,sourceId:id,quantity}));setGeometryEvidenceProbeIndex(null);
     const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];for(let i=0;i<source.mesh.positions.length;i++){min[i%3]=Math.min(min[i%3],source.mesh.positions[i]);max[i%3]=Math.max(max[i%3],source.mesh.positions[i]);}
     setGeometryCameraFitCommand(previous=>({token:(previous?.token??0)+1,center:{x:(min[0]+max[0])/2,y:(min[1]+max[1])/2,z:(min[2]+max[2])/2},radius:Math.hypot(max[0]-min[0],max[1]-min[1],max[2]-min[2])/2,padding:1.5}));
+    if(quantity==="color"){setGeometryEvidenceField(null);return;}
     const field=geometryReportModel.results.find(result=>result.sourceId===id&&result.status==="current"&&result.field&&result.field.fingerprint===geometryEvidenceFingerprint(source.mesh))?.field;
     if(field){setGeometryEvidenceField(field);return;}
     setGeometryEvidenceField(null);
     geometryEvidenceWorker.start({id:makeId(),sourceId:id,sourceName:source.object.name,sourceRevision:geometryObjectRevisionById[id]??0,
       object:geometryObjects.find(object=>object.id===id)??null,mesh:cloneSurfaceMeshData(source.mesh,source.object.name),section:"surfaces",options:{...geometryReportOptions,basis:geometryReportOptions.basis==="mesh"?"mesh":"object"}});
   };
+  const geometryColorStartRef=useRef(()=>{});
+  geometryColorStartRef.current=()=>{
+    const id=geometryEvidenceSettings.sourceId;if(!id)return;
+    const source=resolveGeometrySceneMeshById(id);if(!source)return;
+    geometryEvidenceWorker.start({id:makeId(),sourceId:id,sourceName:source.object.name,sourceRevision:geometryObjectRevisionById[id]??0,
+      object:geometryObjects.find(o=>o.id===id)??null,mesh:cloneSurfaceMeshData(source.mesh,source.object.name),section:"surfaces",options:{...geometryReportOptions,basis:"object"},
+      colorBy:geometryColorConfig,reference:geometryColorReference});
+  };
+  const geometryColorSource=useMemo(()=>geometryEvidenceSettings.sourceId?resolveGeometrySceneMeshById(geometryEvidenceSettings.sourceId):null,[geometryEvidenceSettings.sourceId,resolveGeometrySceneMeshById]);
+  const geometryColorSourceKey=useMemo(()=>geometryColorSource?`${geometryObjectRevisionById[geometryEvidenceSettings.sourceId!]??0}:${geometryEvidenceFingerprint(geometryColorSource.mesh)}`:"",[geometryColorSource,geometryObjectRevisionById,geometryEvidenceSettings.sourceId]);
+  useEffect(()=>{
+    if(geometryEvidenceSettings.quantity!=="color"||!geometryEvidenceSettings.enabled)return;
+    geometryEvidenceWorker.cancel();
+    if(geometryColorConfig.mode==="distance"&&geometryColorConfig.sourcePoint&&geometryEvidenceField?.sourceId===geometryEvidenceSettings.sourceId&&geometryColorSource
+      &&(geometryEvidenceField.sourceRevision!==(geometryObjectRevisionById[geometryEvidenceField.sourceId]??0)||geometryEvidenceField.fingerprint!==geometryEvidenceFingerprint(geometryColorSource.mesh))){
+      setGeometryEvidenceSettings(previous=>({...previous,colorBy:{...normalizeSurfaceColor(previous.colorBy),sourcePoint:null,targetPoint:null}}));return;
+    }
+    const timer=window.setTimeout(()=>geometryColorStartRef.current(),180);
+    return()=>{window.clearTimeout(timer);geometryEvidenceWorker.cancel();};
+  },[geometryEvidenceSettings.quantity,geometryEvidenceSettings.enabled,geometryEvidenceSettings.sourceId,geometryColorKey,geometryColorSourceKey,geometryColorReferenceKey]);
+  const geometryColorConsumedPick=useRef<GeometryProceduralPickInfo|null>(geometryProceduralPick);
+  useEffect(()=>{geometryColorConsumedPick.current=geometryProceduralPick;},[geometryEvidenceSettings.quantity,geometryColorConfig.mode]);
+  useEffect(()=>{
+    if(geometryEvidenceSettings.quantity!=="color"&&geometryEvidenceField?.coloring&&geometryEvidenceSettings.sourceId)
+      activateGeometryEvidence(geometryEvidenceSettings.sourceId,geometryEvidenceSettings.quantity);
+  },[geometryEvidenceSettings.quantity,geometryEvidenceSettings.sourceId]);
   useEffect(()=>{
     const pick=geometryProceduralPick,field=geometryEvidenceField;
+    if(pick&&pick!==geometryColorConsumedPick.current&&geometryEvidenceSettings.quantity==="color"&&geometryColorConfig.mode==="distance"&&pick.meshKey===geometryEvidenceSettings.sourceId){
+      geometryColorConsumedPick.current=pick;
+      const point:[number,number,number]=[pick.point.x,pick.point.y,pick.point.z];
+      setGeometryEvidenceSettings(previous=>{const config=normalizeSurfaceColor(previous.colorBy);return{...previous,colorBy:!config.sourcePoint||config.targetPoint?{...config,sourcePoint:point,targetPoint:null}:{...config,targetPoint:point}};});
+    }
     if(!pick||!field||geometryEvidenceStale||pick.meshKey!==field.sourceId)return;
     let nearest=pick.vertexIndex??-1;
     if(nearest<0){let distance=Infinity;for(let i=0;i<field.quality.length;i++){const d=(field.positions[i*3]-pick.point.x)**2+(field.positions[i*3+1]-pick.point.y)**2+(field.positions[i*3+2]-pick.point.z)**2;if(d<distance){distance=d;nearest=i;}}}
     if(nearest>=0)setGeometryEvidenceProbeIndex(nearest);
   },[geometryProceduralPick,geometryEvidenceField,geometryEvidenceStale]);
   const geometryEvidencePanel=<GeometryEvidenceLayersPanel field={geometryEvidenceField} settings={geometryEvidenceSettings}
-    onChange={setGeometryEvidenceSettings} busy={geometryEvidenceWorker.busy} error={geometryEvidenceWorker.error} stale={geometryEvidenceStale}
+    references={geometryReportModel.sources.map(source=>({id:source.id,name:source.label}))}
+    onChange={settings=>setGeometryEvidenceSettings({...settings,sourceId:settings.sourceId??geometrySelectedObjectId})} busy={geometryEvidenceWorker.busy} error={geometryEvidenceWorker.error} stale={geometryEvidenceStale}
     probeIndex={geometryEvidenceProbeIndex} onProbeIndex={setGeometryEvidenceProbeIndex}
-    onCompute={()=>{if(geometrySelectedObjectId)activateGeometryEvidence(geometrySelectedObjectId,geometryEvidenceSettings.quantity);}}/>;
+    onCompute={()=>{if(geometryEvidenceSettings.quantity==="color"&&geometryEvidenceSettings.sourceId===geometrySelectedObjectId)geometryColorStartRef.current();
+      else if(geometrySelectedObjectId)activateGeometryEvidence(geometrySelectedObjectId,geometryEvidenceSettings.quantity);}}/>;
   const resolveGeometryReportFailure=(id:string,action:"quality"|"tessellation"|"chart"|"diagnostics")=>{
     setGeometrySelectedObjectId(id);
     if(action==="quality"){activateGeometryEvidence(id,"quality");return;}
@@ -110702,11 +110752,11 @@ case "mobius":
                   inspectSelectionMeshKey={geometryMode === "procedural" ? geometrySelectedObjectId : null}
                 />
                   {geometryEvidenceRendering&&geometryEvidenceField&&<div className="geometry-evidence-legend" data-testid="geometry-evidence-legend">
-                    <strong>{geometryEvidenceSettings.quantity==="quality"?"Analysis quality":`${geometryEvidenceSettings.quantity} curvature`}</strong><small>{geometryEvidenceField.basis} · r{geometryEvidenceField.sourceRevision}</small>
-                    {geometryEvidenceSettings.quantity!=="quality"&&geometryEvidenceScalarCoverage.hasValues&&<><div className="geometry-evidence-gradient" style={{background:EVIDENCE_GRADIENT}}/><span>{geometryEvidenceRendering.range.min.toPrecision(4)} → {geometryEvidenceRendering.range.max.toPrecision(4)}</span></>}
+                    <strong>{geometryEvidenceSettings.quantity==="quality"?"Analysis quality":geometryEvidenceSettings.quantity==="color"?geometryEvidenceField.coloring?.label:`${geometryEvidenceSettings.quantity} curvature`}</strong><small>{geometryEvidenceField.basis} · r{geometryEvidenceField.sourceRevision}</small>
+                    {geometryEvidenceSettings.quantity!=="quality"&&!geometryEvidenceField.coloring?.rgb&&geometryEvidenceScalarCoverage.hasValues&&<><div className="geometry-evidence-gradient" style={{background:EVIDENCE_GRADIENT}}/><span>{geometryEvidenceRendering.range.min.toPrecision(4)} → {geometryEvidenceRendering.range.max.toPrecision(4)}</span></>}
                     {geometryEvidenceSettings.quantity!=="quality"&&geometryEvidenceScalarCoverage.hasMask&&<small>{geometryEvidenceScalarCoverage.hasValues?"Quality-mask colours mark withheld values.":"No qualified display samples. Colours show the quality mask."}</small>}
                     {(geometryEvidenceSettings.quantity==="quality"||geometryEvidenceScalarCoverage.hasMask)&&<div className="geometry-evidence-coverage">{Object.entries(geometryEvidenceField.coverage).map(([quality,count])=><span key={quality}><i style={{background:EVIDENCE_QUALITY_COLORS[quality as keyof typeof EVIDENCE_QUALITY_COLORS]}}/>{quality} {(count/geometryEvidenceField.quality.length*100).toFixed(1)}%</span>)}</div>}
-                    <small>Click the object to inspect its nearest display vertex.</small>
+                    <small>{geometryEvidenceSettings.quantity==="color"&&geometryColorConfig.mode==="distance"?"Click source, then destination. Green source · magenta path.":"Click the object to inspect its nearest display vertex."}</small>{geometryEvidenceField.coloring&&<small>{geometryEvidenceField.coloring.unit} · {geometryEvidenceField.coloring.method}</small>}
                     {geometryEvidenceProbeIndex!==null&&<small>Vertex {geometryEvidenceProbeIndex} · {geometryEvidenceProbe(geometryEvidenceField,geometryEvidenceProbeIndex)?.quality}</small>}
                   </div>}
                   </div>

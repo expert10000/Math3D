@@ -1,5 +1,7 @@
 # Analytical surface catalogue
 
+[Try surface Color by fields and examples in Geometry](../foundations/geometry-color-by.md).
+
 All formulas below use $S=-dn$ and the chart normal $n=(X_u\times X_v)/\|X_u\times X_v\|$.
 
 ## Plane

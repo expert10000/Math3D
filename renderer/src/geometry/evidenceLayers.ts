@@ -1,19 +1,20 @@
+import type {SurfaceColorConfig,SurfaceColorData} from "./surfaceColorTypes";
 import {Vector3} from "three";
 import type {GeometryObject} from "./proceduralObjects";
 import type {SurfaceMeshData} from "../mesh/surfaceMesh";
 import {computeMeshDifferentialGeometry,describeMeshCurvatureWarnings} from "../mesh/meshDifferentialGeometry";
 import {evaluateExactSurfacePoint} from "./exactSurfaceAnalysis";
 import {geometryReportObjectSurface} from "./reportSurfaceSource";
-import {geometryObjectWorldMatrix} from "./constructionAnalysisSource";
+import {surfaceColorSampler} from "./surfaceColorSampling";
 import {geometryBoxPlanarSource} from "./boxPlanarSource";
 
-export type EvidenceQuantity="K"|"H"|"k1"|"k2"|"quality";
+export type EvidenceQuantity="K"|"H"|"k1"|"k2"|"quality"|"color";
 export type EvidenceQuality="valid"|"uncertain"|"boundary"|"sharp"|"unsupported";
 export type GeometryEvidenceField={sourceId:string;sourceRevision:number;method:string;basis:string;fingerprint:string;
   positions:number[];indices:number[];K:(number|null)[];H:(number|null)[];k1:(number|null)[];k2:(number|null)[];
   normals:number[];d1:number[];d2:number[];directionValid:number[];quality:EvidenceQuality[];warnings:number[];
-  coverage:Record<EvidenceQuality,number>;notes:string[]};
-export type EvidenceLayerSettings={enabled:boolean;sourceId:string|null;quantity:EvidenceQuantity;directions:boolean;rangeMode:"auto"|"symmetric"|"manual";min:number;max:number};
+  coverage:Record<EvidenceQuality,number>;notes:string[];coloring?:SurfaceColorData};
+export type EvidenceLayerSettings={enabled:boolean;sourceId:string|null;quantity:EvidenceQuantity;directions:boolean;rangeMode:"auto"|"symmetric"|"manual";min:number;max:number;colorBy?:SurfaceColorConfig};
 export const DEFAULT_EVIDENCE_LAYER:EvidenceLayerSettings={enabled:false,sourceId:null,quantity:"K",directions:false,rangeMode:"symmetric",min:-1,max:1};
 export const EVIDENCE_QUALITY_COLORS:Record<EvidenceQuality,string>={valid:"#38b99a",uncertain:"#e9b94e",boundary:"#3388e6",sharp:"#db694a",unsupported:"#788394"};
 export const geometryEvidenceFingerprint=(mesh:SurfaceMeshData)=>{
@@ -22,26 +23,13 @@ export const geometryEvidenceFingerprint=(mesh:SurfaceMeshData)=>{
   return `${mesh.positions.length}:${mesh.indices?.length??0}:${hash>>>0}`;
 };
 
-function surfaceCoordinates(object:GeometryObject,index:number,world:Vector3):[number,number]|null{
-  const local=world.clone().applyMatrix4(geometryObjectWorldMatrix(object).invert());
-  if(object.type==="sphere")return[Math.atan2(local.y,local.x),Math.acos(Math.max(-1,Math.min(1,local.z/Number(object.params.radius??1))))];
-  if(object.type==="torus")return[Math.atan2(local.y,local.x),Math.atan2(local.z,Math.hypot(local.x,local.y)-Number(object.params.radius??1))];
-  if(object.type==="cylinder")return[Math.atan2(-local.z,local.x),local.y];
-  if(object.type==="plane"){const axis=String(object.params.axis??"xy");return axis==="xz"?[local.x,-local.z]:axis==="yz"?[-local.z,local.y]:[local.x,local.y];}
-  if(object.type==="constructed"){
-    const segments=Math.max(8,Math.round(Number(object.params.segments??48)));
-    if(object.params.constructionKind==="surface-sweep"){const radial=Math.max(3,Math.round(Number(object.params.radialSegments??7)));return[Math.floor(index/(radial+1))/segments,(index%(radial+1))/radial];}
-    return[(index%(segments+1))/segments,Math.floor(index/(segments+1))/Math.max(8,Math.round(segments/2))];
-  }
-  return null;
-}
-
 /** Masks use welded position identities only for topology classification; field values retain display vertex identities. */
 export function computeGeometryEvidenceField(input:{sourceId:string;sourceRevision:number;mesh:SurfaceMeshData;object:GeometryObject|null;basis:"object"|"mesh"}):GeometryEvidenceField{
   const {mesh,object}=input,n=Math.floor(mesh.positions.length/3);
   if(n>150000)throw new Error("Evidence layer exceeds 150,000 display vertices. Use a smaller tessellation or Mesh diagnostics.");
   if(!n)throw new Error("Evidence field needs a nonempty display mesh.");
   const definition=input.basis==="object"?geometryReportObjectSurface(object,input.sourceRevision):null;
+  const sourceSampler=surfaceColorSampler(object,input.sourceRevision);
   const boxSource=input.basis==="object"?geometryBoxPlanarSource(object):null;
   const differential=definition||boxSource?null:computeMeshDifferentialGeometry(mesh);
   const indices=mesh.indices?Array.from(mesh.indices):Array.from({length:n},(_,i)=>i);
@@ -67,7 +55,7 @@ export function computeGeometryEvidenceField(input:{sourceId:string;sourceRevisi
   for(let i=0;i<n;i++){
     let K:number|null=null,H:number|null=null,k1:number|null=null,k2:number|null=null,normal=[0,0,1],d1=[0,0,0],d2=[0,0,0],direction=false;
     let quality:EvidenceQuality="unsupported";
-    if(definition&&object){const point=new Vector3().fromArray(mesh.positions,i*3),uv=surfaceCoordinates(object,i,point);
+    if(definition&&object){const point=new Vector3().fromArray(mesh.positions,i*3),uv=sourceSampler.coordinates(point,i);
       if(uv)for(const axis of [0,1] as const){const domain=axis===0?definition.domain.u:definition.domain.v;if(domain.periodic)uv[axis]=domain.min+((uv[axis]-domain.min)%(domain.max-domain.min)+(domain.max-domain.min))%(domain.max-domain.min);}
       if(uv&&uv.every(Number.isFinite)&&new Vector3(...definition.evaluate(...uv)).distanceTo(point)<=tolerance*8){
         // Numerical stencils and singular chart poles do not produce qualified point values.

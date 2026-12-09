@@ -1,0 +1,30 @@
+# Color fields in Geometry
+
+In Geometry, select a surface and open **Analysis → Geometry Report → Evidence Layers**. The **Color by** menu shares the viewport, probe, legend, and Project study persistence. Custom fields update after typing; invalid formulas show an error and withhold the previous overlay. Grey means undefined, never zero.
+
+| Color by | Meaning and example |
+| --- | --- |
+| k1 / k2 | Maximum and minimum signed normal curvatures, ordered k1 ≥ k2. Geometry uses II = −⟨rᵢⱼ,n⟩, so an outward sphere has k1 = k2 = +1/R. Reversing the normal changes (k1,k2) to (−k2,−k1). On a cylinder with elliptical section semiaxes a,b, the nonzero curvature is ab/(a²sin²u+b²cos²u)^(3/2); the axial curvature is zero. Sharp rims and singular chart samples have no qualified smooth curvature. |
+| Normal direction | World normal components map to RGB = (n+1)/2. Alternatively show the angle in degrees to a chosen nonzero direction. A twisting helicoid makes its changing orientation visible. Source orientation or triangle winding determines the normal. |
+| Height along axis | Dot product of world position with the normalized chosen direction. Equal-height lines include the actual zero level when it crosses the surface. A saddle's zero contours separate positive and negative heights. |
+| Geodesic distance | Click once for the source and distance bands, then again for the path. A third click starts a new pair. Native spheres use great circles, finite affine planes use straight paths, and circular cylinder sidewalls use the unwrapped metric. Other surfaces use a vertex-snapped **edge-graph approximation**, not an exact continuous geodesic. Unreachable components are undefined. The path readout compares surface distance with the straight chord; on a radius-R sphere, a quarter-circle has length πR/2 and chord R√2. Antipodal shortest paths are not unique. |
+| Parameter distortion | u/v directional stretch per normalized parameter, singular-value anisotropy, or deviation of the grid angle from 90°. Both source domains are normalized to [0,1] for comparison. Longitude stretch on a sphere shrinks toward its poles; the singular pole chart is undefined. Imported triangle meshes have no source u,v grid. |
+| Thickness | Distance along the inward display normal to the first identifiable opposing wall. Requires a finite closed consistently wound boundary, no detected triangle crossings, and locally verified material/empty-space orientation at both walls. An inner boundary of a hollow shell must point into the cavity. Missing, reversed, ambiguous, open, or unverified walls are undefined. This is a directional wall distance, not the minimum distance between walls. |
+| Signed reference deviation | Select a different reference. Native sphere distances use the exact sphere, positive outside and negative inside. Finite oriented planes give a normal-side sign only within their rectangular footprint; they have no global inside/outside. Other references require a closed consistently oriented triangle boundary and qualified material occupancy. The magenta marker identifies the largest absolute **sampled** error, not a certified continuous maximum. Reference edits invalidate the old field. |
+| Custom scalar field | Enter f(x,y,z) in world coordinates, or f(u,v) on supported source charts. Symmetric range shows negative values in blue, positive in red and zero pale. Contours are equal-value lines; the zero contour is white. Undefined/nonfinite evaluations are grey and do not become contour crossings. |
+
+## Sphere and torus examples
+
+For a unit sphere, choose **Custom scalar field**, world x,y,z, and `z-0.5`. Negative values lie below z = 0.5, positive values above it. The white zero contour is the sphere/plane intersection:
+
+    (x,y,z) = (√3/2 cos t, √3/2 sin t, 0.5).
+
+Contour vertices are root-refined on the actual source surface. They are not points linearly interpolated through the interior of the display sphere. The intervening polyline segments approximate the circle. The panel's **Surface handbook examples** applies this formula or torus `x*y`; on a torus, xy separates the positive and negative quadrants with zero curves in the coordinate planes.
+
+Contours use a sampled source grid, so sufficiently small features or roots with no sampled sign change can be missed. Mesh-only fields interpolate triangles. Native cylinder distance is defined only on the sidewall, not its caps. Curvature keeps its own boundary and sharp-edge masks; a custom field or height may be valid at the same boundary vertex where smooth curvature is undefined.
+
+## Reliability and saved studies
+
+Settings, color values, contours, clicked points, path, reference identity and revision are stored with the Geometry Project study. Source revisions, display fingerprints, formula/options and reference revisions qualify the viewport. Superseded workers are terminated, and late results from changed sources or references are rejected. Invalid saved data is discarded. Computation runs in a worker, with bounded display, contour and boundary-intersection workloads; exceeding a qualification budget shows availability guidance rather than an invented sign or thickness.
+
+The [surface catalogue](../catalogue/index.md) uses the mathematical convention S = −dn and its stated chart normal. Geometry's II = −⟨rᵢⱼ,n⟩ convention has the opposite curvature sign for the same normal. Compare conventions before comparing signed principal or mean curvatures; Gaussian curvature is unchanged.

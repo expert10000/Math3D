@@ -56,3 +56,7 @@ Ellipsoids, elliptic or tapered cylinders, tori, trimmed charts and construction
 Distance contours on supported charts use actual intrinsic distances. Complete contours that would leave a finite chart or cross the cylinder cut locus are withheld rather than clamped to a boundary. Sphere area and volume, cylinder wall area and plane area use native dimensions and the world transform.
 
 Intrinsic requests carry solver version 2, so recomputing cannot reuse the older intrinsic cache. Saved earlier previews remain inspectable under their recorded method. New results retain their native primitive dimensions and source revision in the payload. This does not add a general trimmed-surface or arbitrary-surface geodesic solver.
+
+## Surface Color by
+
+Geometry Evidence Layers now exposes k1/k2, normal RGB or angle, directional height, clicked-source distance and path, parameter distortion, qualified opposite-wall thickness, signed reference deviation with a sampled maximum marker, and live custom xyz/uv scalar fields. See the [Surface handbook guide](surface-handbook/surfaces/foundations/geometry-color-by.md) for formulas, conventions, eligibility, interactions and sampling limits. New color fields use worker cancellation and target/reference revision and display-fingerprint guards, and round-trip with Geometry Project study state.
