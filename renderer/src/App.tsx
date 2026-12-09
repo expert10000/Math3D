@@ -36307,8 +36307,10 @@ const App: React.FC = () => {
     // Complete all fallible validation before changing any source or view state.
     const prepared = prepareCurrentVolumeWorkspaceRestore(document);
     const adapter = document.kernelDocument ? new VolumeDocumentAdapter(document.kernelDocument) : null;
+    const nativeRecipe = adapter?.document().identity.id === document.volume.identity.volumeId &&
+      (prepared.recipe.kind === "analytic-preset" || prepared.recipe.kind === "custom-field");
     volumeHistoryReplayRef.current = true;
-    setRestoredVolumeAdapter(null);
+    setRestoredVolumeAdapter(nativeRecipe ? adapter : null);
     hydrateVolumeRevisionTracker(volumeRevisionTrackerRef.current, document.volume);
     if (adapter) volumeKernelAdaptersRef.current.set(document.volume.identity.volumeId, adapter);
     setVolumeKernelRestoreToken(v => v + 1);
@@ -36317,9 +36319,11 @@ const App: React.FC = () => {
     if (recipe.kind === "analytic-preset" || recipe.kind === "custom-field") {
       volumeRestoredSourceRef.current = null;
       setVolumeDatasetOverride(null);
-      setVolumePresetId(recipe.kind === "custom-field" ? "custom" : recipe.presetId as VolumePresetId);
-      if (recipe.kind === "custom-field") setVolumeCustomExpr(recipe.expression);
-      setVolumeParams(recipe.parameters as VolumePresetParams);
+      if (!nativeRecipe) {
+        setVolumePresetId(recipe.kind === "custom-field" ? "custom" : recipe.presetId as VolumePresetId);
+        if (recipe.kind === "custom-field") setVolumeCustomExpr(recipe.expression);
+        setVolumeParams(recipe.parameters as VolumePresetParams);
+      }
     } else {
       const dataset = prepared.dataset!;
       volumeRestoredSourceRef.current = {dataset,volume:document.volume};

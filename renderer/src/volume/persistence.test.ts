@@ -79,3 +79,11 @@ describe("Volume workspace persistence", () => {
     expect(() => parseVolumeWorkspace(JSON.stringify(raw))).toThrow(/unknown artifact/i);
   });
 });
+
+
+it("accepts native document identity without requiring a legacy Volume alias", () => {
+  const volume = makeVolume(), kernel = volumeDocumentFromLegacyObject(volume);
+  const native = {...volume,identity:{...volume.identity,volumeId:kernel.identity.id,key:`volume:${kernel.identity.id}@1`}};
+  const document = createVolumeWorkspaceDocument({volume:native,kernelDocument:{...kernel,metadata:{...kernel.metadata,legacyVolumeId:null}},view});
+  expect(parseVolumeWorkspace(serializeVolumeWorkspace(document)).volume.identity.volumeId).toBe(kernel.identity.id);
+});
