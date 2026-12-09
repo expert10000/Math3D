@@ -36,6 +36,7 @@ Regenerate thumbnails with Playwright: `npm run test:app:e2e:thumbnails`
 Live links:
 - Web app: https://expert10000.github.io/Math3D/app/
 - Landing page (hosted on GitHub Pages): https://expert10000.github.io/Math3D/landing/
+- [Interactive Surface Atlas](https://expert10000.github.io/math3d-surface-atlas/) — compare curvature and other scalar maps side by side on 3D surfaces.
 
 Requirements:
 - Node.js 24 or newer
