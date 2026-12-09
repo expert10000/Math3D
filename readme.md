@@ -3,9 +3,14 @@
 [![CI](https://github.com/expert10000/Math3D/actions/workflows/ci-build-and-worker-smoke.yml/badge.svg)](https://github.com/expert10000/Math3D/actions/workflows/ci-build-and-worker-smoke.yml) [![Docs](https://github.com/expert10000/Math3D/actions/workflows/docs-pages.yml/badge.svg)](https://github.com/expert10000/Math3D/actions/workflows/docs-pages.yml) [![Latest release](https://img.shields.io/github/v/release/expert10000/Math3D?display_name=tag)](https://github.com/expert10000/Math3D/releases/latest) [![Downloads](https://img.shields.io/github/downloads/expert10000/Math3D/total)](https://github.com/expert10000/Math3D/releases) [![License](https://img.shields.io/github/license/expert10000/Math3D)](https://github.com/expert10000/Math3D/blob/main/LICENSE)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/expert10000/Math3D)
 
+<p align="right">
+  <a href="https://expert10000.github.io/Math3D/app/"><img src="docs/assets/readme/open-web-app.png" width="133" height="32" alt="Open Web App" /></a>
+  <a href="https://expert10000.github.io/math3d-surface-atlas/"><img src="docs/assets/readme/open-surface-atlas.png" width="165" height="32" alt="Open Surface Atlas" /></a>
+</p>
+
 Math3D is an interactive geometry app (Electron + React) with browser mode support.
 
-**[Open Surface Atlas](https://expert10000.github.io/math3d-surface-atlas/)** · [Web app](https://expert10000.github.io/Math3D/app/) · [Project website](https://expert10000.github.io/Math3D/landing/) · [Documentation](https://expert10000.github.io/Math3D/) · [Surface Handbook](https://expert10000.github.io/Math3D/surface-handbook/)
+[Project website](https://expert10000.github.io/Math3D/landing/) · [Documentation](https://expert10000.github.io/Math3D/) · [Surface Handbook](https://expert10000.github.io/Math3D/surface-handbook/)
 
 <p align="center">
   <img src="docs/assets/screenshots/desktop/math3d-desktop-surface-grid.png" width="86%" alt="Math3D surface with three coordinate grids" />
