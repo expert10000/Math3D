@@ -35,6 +35,22 @@ const definition = adaptCurveDefinition({
 });
 
 describe("GK12 Curve scientific job", () => {
+  it("publishes numerical fit evidence with measured tolerance failure and a self-describing artifact", async () => {
+    const adapter = new CurveDocumentAdapter(curveDocumentFromLegacyDefinition(definition));
+    const bridge = new CurveAnalysisKernelBridge(() => adapter), worker = new InlineWorker();
+    const coordinator = new CurveWorkerCoordinator(() => worker, undefined, () => 1), jobs = new CurveScientificJob(bridge, coordinator);
+    const parameters = Float64Array.from({ length: 41 }, (_, i) => i / 40);
+    const positions = Float64Array.from(Array.from(parameters).flatMap(t => [2 * t, 2 * t * (1 - t), 0]));
+    const request = coordinator.createRequest({ definition, operation: "spline-fit", positions, parameterValues: parameters,
+      workload: "1k", tolerance: 1e-6, parameters: { dimension: 2, degree: 1, controlPoints: 2 } });
+    const outcome = await jobs.submit(request).promise;
+    expect(outcome.broker.ok).toBe(true); expect(outcome.result?.status).toBe("numerical");
+    expect(outcome.result?.summary).toMatchObject({ accepted: false, residualReported: true, toleranceValidated: true, controlPoints: 2 });
+    expect(outcome.result?.provenance.operation.algorithm).toContain("least squares");
+    expect(outcome.result?.warnings.join(" ")).toContain("exceeds");
+    jobs.dispose();
+  });
+
   it("discovers the worker backend, publishes a source-bound result, and reuses the cache", async () => {
     const adapter = new CurveDocumentAdapter(curveDocumentFromLegacyDefinition(definition));
     const bridge = new CurveAnalysisKernelBridge(() => adapter);

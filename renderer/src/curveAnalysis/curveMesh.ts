@@ -1,7 +1,7 @@
 import {
   buildSplineCurve,
-  closestPointOnCurve,
-  createSplineDefinition,
+  fitSplineToPoints,
+  type SplineFitResult,
   derivative,
   sampleUniform,
   secondDerivative,
@@ -269,11 +269,11 @@ export const extractMeshCurves = (args: { mesh: SurfaceMeshData; kind: MeshCurve
   return chainEdges(edges).filter((chain) => chain.vertices.length >= 2).map((chain, branch) => ({ id: `${args.mesh.label}:${args.kind}:${branch}`, kind: args.kind, branch, points: chain.vertices.map((vertex) => pointAt(args.mesh, vertex)), sourceMeshLabel: args.mesh.label, sourceVertexIndices: Uint32Array.from(chain.vertices), sourceFaceIndices: new Uint32Array(), fidelity: "polyline-approximation", warnings: ["Extracted Mesh topology is represented as an ordered polyline."] }));
 };
 
-export type FittedMeshSpline = { definition: CanonicalSplineDefinition; curve: AnyCurve; tolerance: number; residuals: Float64Array; maximumResidual: number; accepted: boolean; source: ExtractedMeshCurve };
-export const fitExtractedMeshCurve = (source: ExtractedMeshCurve, options: { tolerance: number; degree?: number }): FittedMeshSpline => {
-  if (source.points.length < 2) throw new Error("Spline fitting requires at least two extracted points.");
-  const degree = Math.max(1, Math.min(options.degree ?? 1, source.points.length - 1));
-  const definition = createSplineDefinition({ id: `${source.id}:spline-fit`, name: `${source.sourceMeshLabel} fitted spline`, kind: "b-spline", dimension: 3, degree, controlPoints: source.points });
-  const curve = buildSplineCurve(definition); const residuals = Float64Array.from(source.points.map((point) => closestPointOnCurve(curve, point, 512).distance ?? Infinity)); let maximumResidual = 0; residuals.forEach((value) => { maximumResidual = Math.max(maximumResidual, value); });
-  return { definition, curve, tolerance: options.tolerance, residuals, maximumResidual, accepted: maximumResidual <= options.tolerance, source };
+export type FittedMeshSpline = SplineFitResult & { curve: AnyCurve; source: ExtractedMeshCurve };
+export const fitExtractedMeshCurve = (source: ExtractedMeshCurve, options: { tolerance: number; degree?: number; controlPoints?: number }): FittedMeshSpline => {
+  const degree = options.degree ?? Math.min(3, source.points.length - 1);
+  const result = fitSplineToPoints(source.points, { id: `${source.id}:spline-fit`, name: `${source.sourceMeshLabel} fitted spline`, dimension: 3,
+    degree, controlPoints: options.controlPoints ?? Math.min(source.points.length, 25_000), tolerance: options.tolerance,
+    closed: source.points.length > 2 && Math.hypot(source.points[0].x - source.points.at(-1)!.x, source.points[0].y - source.points.at(-1)!.y, source.points[0].z - source.points.at(-1)!.z) === 0 });
+  return { ...result, curve: buildSplineCurve(result.definition), source };
 };

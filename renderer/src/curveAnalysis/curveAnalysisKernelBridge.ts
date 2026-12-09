@@ -1,3 +1,4 @@
+import { SPLINE_FIT_ARTIFACT_FORMAT, unpackSplineFitArtifact } from "./splineFitArtifact";
 import {
   createAnalysisResultEnvelope, matchesScientificSourceGeneration, structuralHash,
   type AnalysisResultEnvelope, type CanonicalJsonValue, type ScientificSourceGeneration,
@@ -35,19 +36,20 @@ export class CurveAnalysisKernelBridge {
     const current = this.source();
     if (!current || !matchesScientificSourceGeneration(sourceAtSubmission, current) || artifact.state !== "ready" ||
         artifact.curveId !== request.curveId || artifact.curveRevision !== request.curveRevision) return null;
+    const measuredFit = request.operation === "spline-fit" && artifact.statistics.format === SPLINE_FIT_ARTIFACT_FORMAT ? unpackSplineFitArtifact(artifact) : null;
     const artifactId = `curve-field:${structuralHash({ source: current, operation: request.operation, cacheKey: artifact.cacheKey }).slice(7, 47)}`;
     const handle = { artifactId, kind: "binary" as const, role: `${request.operation}-field` };
-    this.#artifacts.declare({ handle, source: current, ownerId: "curve-analysis", encoding: "math3d.float64-array.v1" });
+    this.#artifacts.declare({ handle, source: current, ownerId: "curve-analysis", encoding: measuredFit ? SPLINE_FIT_ARTIFACT_FORMAT : "math3d.float64-array.v1" });
     this.#artifacts.beginComputation(artifactId, "curve-analysis", current);
     this.#artifacts.publish({ artifactId, ownerId: "curve-analysis", source: current, bytes: new Uint8Array(artifact.output.buffer, artifact.output.byteOffset, artifact.output.byteLength) });
     const result = createAnalysisResultEnvelope({
       resultId: `curve-result:${structuralHash({ source: current, artifactId }).slice(7, 47)}`,
-      status: request.operation === "spline-fit" ? "heuristic" : "numerical",
+      status: request.operation === "spline-fit" && !measuredFit ? "heuristic" : "numerical",
       provenance: {
         source: current,
         operation: {
           type: `curve.analyze.${request.operation}`,
-          algorithm: request.operation,
+          algorithm: measuredFit?.method ?? request.operation,
           algorithmVersion: request.backendVersion,
           parameters: { tolerance: request.tolerance, targetCount: request.targetCount, workload: request.workload, ...(request.parameters ?? {}) } as Record<string, CanonicalJsonValue>,
         },
@@ -55,7 +57,7 @@ export class CurveAnalysisKernelBridge {
         engine: { name: "Math3D Curve Worker", version: request.backendVersion },
         elapsedMs: artifact.runtimeMs,
       },
-      summary: { valueCount: artifact.output.length, backend: request.backendVersion },
+      summary: { valueCount: artifact.output.length, backend: request.backendVersion, ...(measuredFit ? artifact.statistics : {}) },
       warnings: artifact.warnings,
       diagnostics: [],
       artifacts: [handle],

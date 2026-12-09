@@ -257,7 +257,7 @@ New capabilities extend the canonical Curve, result, selection, and dependency g
 
 ## Correctness corrections (2026-12-09)
 
-The canonical schema remains version 1. The spline validation and endpoint constraint qualification in `curves-spline-conventions.md` correct invalid definitions and unsupported claims without changing valid persisted data. The worker backend version is `curve-worker-v2`; legacy job operation identifiers remain readable, with accurate labels and qualification warnings:
+The canonical schema remains version 1. The spline validation and endpoint constraint qualification in `curves-spline-conventions.md` correct invalid definitions and unsupported claims without changing valid persisted data. The initial correction used `curve-worker-v2`; its legacy job identifiers remain readable. The descriptions below record that batch; the measured fitting contract in the following section supersedes its `spline-fit` heuristic:
 
 - `sampling` resamples recorded polyline positions; it does not evaluate a source curve or independently improve geometric accuracy.
 - `differential-field` computes sampled first/second differences on supplied nonuniform parameters, or explicitly on sample indices when parameters are absent.
@@ -270,3 +270,15 @@ Worker cache identity includes recorded positions and parameter values. Current-
 Viewport rendering preserves invalid intervals as gaps and retains original sample indices and parameters for picking. Derived previews do not move the source probe. Imported section picks retain their normalized-distance convention. Probe movement reuses revision-bound sampling and length; the arc-length selector inverts that same table instead of snapping to sparse frame samples. A global arc-length selector is unavailable across invalid sampled gaps.
 
 CurveMesh uses one seam ring for welded closed curves and applies total twist to the untwisted transported frame. Filtered interoperability branches retain their original branch identity and Surface chart correspondence.
+
+## Measured spline fitting (2026-12-09)
+
+The `curve-worker-v3` backend replaces candidate-control selection with endpoint-constrained B-spline least squares. The operation identifier remains `spline-fit`; cache identities change with the backend version, fit settings, positions and parameter values. Degree, control count and tolerance are explicit worker controls. Completed fits report **Measured tolerance met** or **Measured tolerance not met**, together with maximum/RMS residual and the measurement basis. Both are numerical results; failure to meet tolerance is retained visibly and never presented as certified approximation quality.
+
+The self-describing `math3d.bspline-fit.f64.v1` artifact packs control coordinates, knots, sample parameters, residuals and observed positions. Offsets/counts, dimension, method, parameterization, acceptance and summaries are retained in artifact metadata and source-bound kernel results. Decoding checks the layout, canonical definition, finite values and consistency of the residual summaries. This shape check is not independent mathematical certification.
+
+**Download fitted spline and residuals** exports `math3d.spline-fit/v1` JSON with the canonical spline, recorded observations/parameters/residuals, measured summaries, tolerance, method, warnings and source identity. Worker exports retain source revision, fingerprint, dependencies and units. A missing closed-source seam sample is appended explicitly at the supplied domain maximum and recorded in the artifact metadata; periodic smoothness is not inferred.
+
+Mesh extraction uses the same fitter, with an explicit control budget, visible measured acceptance and downloadable evidence. It does not silently replace the extracted polyline. Worker fitting yields during validation, solving, control recovery and measurement so cancellation, deadlines and revision guards continue to apply. Regression profiles now execute actual 25k-control and 100k-sample fitting workloads.
+
+Full asynchronous report generation, fitted-source editing within the scene, rational fitting and periodic smoothness constraints remain follow-up work.

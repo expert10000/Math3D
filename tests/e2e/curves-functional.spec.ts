@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import {
   closeSurfaceApp,
@@ -123,7 +124,7 @@ test.describe("Curves canonical workspace", () => {
     }
   });
 
-  test("runs curve work in a revision-guarded Worker and reuses the dependency cache", async () => {
+  test("runs curve work in a revision-guarded Worker and reuses the dependency cache", async ({}, testInfo) => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {
       ctx = await launchSurfaceApp();
@@ -151,9 +152,24 @@ test.describe("Curves canonical workspace", () => {
       await expect(ctx.page.getByTestId("curve-worker-lifecycle")).toContainText("cached");
       await expect(ctx.page.getByTestId("curve-worker-cache")).toContainText("render 4096 · plots 2048 · glyphs 512");
       await ctx.page.getByTestId("curve-worker-operation").selectOption("spline-fit");
+      await ctx.page.getByLabel("Fit control points", { exact: true }).fill("16");
+      await ctx.page.getByLabel("Fit tolerance", { exact: true }).fill("0.01");
       await ctx.page.getByTestId("curve-worker-run").click();
-      await expect(ctx.page.getByTestId("curve-worker-lifecycle")).toContainText("no spline fit, residual measurement, or tolerance validation");
-      await expect(ctx.page.getByTestId("curve-worker-kernel-publication")).toContainText("heuristic");
+      await expect(ctx.page.getByTestId("curve-worker-fit-result")).toContainText("Measured tolerance met");
+      await expect(ctx.page.getByTestId("curve-worker-fit-result")).toContainText("Maximum residual");
+      await expect(ctx.page.getByTestId("curve-worker-kernel-publication")).toContainText("numerical");
+      const fitPath = testInfo.outputPath("fitted-spline.json");
+      await ctx.app.evaluate(({ session }, target) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target)), fitPath);
+      await ctx.page.getByTestId("curve-worker-fit-download").click();
+      await expect.poll(async () => readFile(fitPath, "utf8").catch(() => "")).toContain('"math3d.spline-fit/v1"');
+      const fitted = JSON.parse(await readFile(fitPath, "utf8"));
+      expect(fitted.definition.kind).toBe("b-spline"); expect(fitted.definition.controlPoints).toHaveLength(16);
+      expect(fitted.samples.length).toBeGreaterThan(16); expect(fitted.samples[0].position).toHaveLength(2);
+      expect(fitted.accepted).toBe(true); expect(fitted.maximumResidual).toBeLessThanOrEqual(0.01);
+      await ctx.page.getByLabel("Fit control points", { exact: true }).fill("4");
+      await ctx.page.getByLabel("Fit tolerance", { exact: true }).fill("0.00000001");
+      await ctx.page.getByTestId("curve-worker-run").click();
+      await expect(ctx.page.getByTestId("curve-worker-fit-result")).toContainText("Measured tolerance not met");
     } finally {
       await closeSurfaceApp(ctx);
     }

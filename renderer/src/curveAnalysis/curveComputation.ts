@@ -1,3 +1,5 @@
+import { fitSplineToPointsSteps } from "@math3d/core/geometry/curve-core/spline/splineFit";
+import { packSplineFitResult } from "./splineFitArtifact";
 import type { CurveDependency } from "./contracts";
 
 export type CurveWorkerOperation = "sampling" | "differential-field" | "diagnostics" | "intersections" | "spline-fit" | "derived-operation";
@@ -5,7 +7,7 @@ export type CurveWorkerOperation = "sampling" | "differential-field" | "diagnost
 export const CURVE_WORKER_OPERATION_LABELS: Record<CurveWorkerOperation, string> = {
   sampling: "Resample recorded polyline", "differential-field": "Sampled first/second differences",
   diagnostics: "Recorded-sample diagnostics", intersections: "3D segment proximity",
-  "spline-fit": "Select candidate control points (heuristic)", "derived-operation": "Translate along Y",
+  "spline-fit": "Fit B-spline with measured residuals", "derived-operation": "Translate along Y",
 };
 export const CURVE_WORKER_INTERSECTION_LIMIT = 4096;
 export type CurveWorkloadClass = "1k" | "10k" | "100k" | "high-curvature" | "many-control-points";
@@ -173,16 +175,37 @@ const intersections = async (request: CurveWorkerRequest, emit: (progress: Curve
   return { output: Float64Array.from(found), statistics: { sampleCount: count, intersections: found.length / 3, method: "3D segment proximity within tolerance" } };
 };
 
-const splineFit = (request: CurveWorkerRequest) => {
-  const count = pointCount(request.positions);
-  const requested = Number(request.parameters?.controlPoints ?? Math.ceil(Math.sqrt(count)));
-  if (!Number.isFinite(requested)) throw new Error("Candidate control count must be finite.");
-  const maximum = Math.min(count, CURVE_PERFORMANCE_BUDGETS[request.workload].maximumControlPoints, Math.max(2, Math.floor(requested)));
-  const values: number[] = [];
-  for (let i = 0; i < maximum; i++) copyPoint(request.positions, Math.round((count - 1) * i / (maximum - 1)), values);
-  return { output: Float64Array.from(values), statistics: { sampleCount: count, controlPoints: maximum,
-    requestedTolerance: request.tolerance, residualReported: false, toleranceValidated: false } };
+const splineFit = async (request: CurveWorkerRequest, emit: (progress: CurveWorkerProgress) => void, cancelled: () => boolean) => {
+  const count = pointCount(request.positions), dimension = Number(request.parameters?.dimension ?? 3);
+  if (dimension !== 2 && dimension !== 3) throw new Error("Fit dimension must be two or three.");
+  const points = Array.from({ length: count }, (_, i) => dimension === 2 ? { x: request.positions[i * 3], y: request.positions[i * 3 + 1] }
+    : { x: request.positions[i * 3], y: request.positions[i * 3 + 1], z: request.positions[i * 3 + 2] });
+  const parameters = request.parameterValues ? Array.from(request.parameterValues) : undefined;
+  const domainMax = Number(request.parameters?.domainMax), closed = request.parameters?.closed === true;
+  let closureSampleAdded = false;
+  if (closed && parameters && Number.isFinite(domainMax) && parameters[parameters.length - 1] < domainMax) {
+    points.push({ ...points[0] }); parameters.push(domainMax); closureSampleAdded = true;
+  } else if (closed && !parameters && Math.hypot(points[0].x - points.at(-1)!.x, points[0].y - points.at(-1)!.y,
+    ("z" in points[0] ? Number(points[0].z) : 0) - ("z" in points.at(-1)! ? Number(points.at(-1)!.z) : 0)) > 0) {
+    points.push({ ...points[0] }); closureSampleAdded = true;
+  }
+  const steps = fitSplineToPointsSteps(points, { id: `${request.curveId}:spline-fit`, name: "Fitted B-spline", dimension,
+    parameters, degree: request.parameters?.degree == null ? undefined : Number(request.parameters.degree),
+    controlPoints: request.parameters?.controlPoints == null ? undefined : Number(request.parameters.controlPoints),
+    tolerance: request.tolerance, closed });
+  let step = steps.next();
+  while (!step.done) {
+    if (cancelled()) throw new DOMException("Cancelled", "AbortError");
+    emit({ type: "progress", requestId: request.requestId, curveRevision: request.curveRevision,
+      fraction: 0.02 + 0.96 * step.value.fraction, phase: step.value.phase });
+    await yieldThread(); step = steps.next();
+  }
+  if (cancelled()) throw new DOMException("Cancelled", "AbortError");
+  const packed = packSplineFitResult(step.value);
+  if (packed.output.byteLength + request.positions.byteLength + (request.parameterValues?.byteLength ?? 0) > Math.min(CURVE_OUTPUT_LIMITS.transferBytes, CURVE_PERFORMANCE_BUDGETS[request.workload].maximumTransferBytes)) throw new Error("Spline fit output exceeds the transfer budget.");
+  return { ...packed, statistics: { ...packed.statistics, originalSampleCount: count, closureSampleAdded } };
 };
+
 const derived = (request: CurveWorkerRequest) => {
   if (request.parameters?.operation && !["translate-y", "offset"].includes(String(request.parameters.operation))) throw new Error("Only Y translation is supported by this sampled operation.");
   const offset = Number(request.parameters?.offset ?? 0.1);
@@ -203,11 +226,11 @@ export const executeCurveWorkerRequest = async (request: CurveWorkerRequest, emi
   if (transferBytes > Math.min(budget.maximumTransferBytes, CURVE_OUTPUT_LIMITS.transferBytes)) throw new Error(`Transfer ${transferBytes} bytes exceeds budget ${budget.maximumTransferBytes}.`);
   const previewCount = Math.min(256, pointCount(request.positions)); const preview = new Float64Array(previewCount * 3); for (let index = 0; index < previewCount; index += 1) { const source = Math.round((pointCount(request.positions) - 1) * index / Math.max(1, previewCount - 1)); preview.set(request.positions.subarray(source * 3, source * 3 + 3), index * 3); }
   emit({ type: "progress", requestId: request.requestId, curveRevision: request.curveRevision, fraction: 0.02, phase: "coarse preview", previewLabel: "coarse-preview", preview });
-  const result = request.operation === "sampling" ? await resample(request, emit, cancelled) : request.operation === "differential-field" ? await differential(request, emit, cancelled) : request.operation === "diagnostics" ? diagnostics(request) : request.operation === "intersections" ? await intersections(request, emit, cancelled) : request.operation === "spline-fit" ? splineFit(request) : derived(request);
+  const result = request.operation === "sampling" ? await resample(request, emit, cancelled) : request.operation === "differential-field" ? await differential(request, emit, cancelled) : request.operation === "diagnostics" ? diagnostics(request) : request.operation === "intersections" ? await intersections(request, emit, cancelled) : request.operation === "spline-fit" ? await splineFit(request, emit, cancelled) : derived(request);
   emit({ type: "progress", requestId: request.requestId, curveRevision: request.curveRevision, fraction: 1, phase: "publishing" });
-  return { type: "result", requestId: request.requestId, curveRevision: request.curveRevision, output: result.output, statistics: result.statistics, warnings: [request.operation === "sampling" ? "Resamples recorded polyline positions; increasing the count does not independently evaluate or refine the source curve."
+  return { type: "result", requestId: request.requestId, curveRevision: request.curveRevision, output: result.output, statistics: result.statistics, warnings: [...("warnings" in result ? result.warnings : []), request.operation === "sampling" ? "Resamples recorded polyline positions; increasing the count does not independently evaluate or refine the source curve."
     : request.operation === "differential-field" ? (request.parameterValues ? "Finite differences of recorded samples; no analytic derivative or error-bound claim." : "Differences are with respect to sample index because source parameters were not provided.")
-    : request.operation === "spline-fit" ? "Candidate control-point selection only: no spline fit, residual measurement, or tolerance validation was performed."
+    : request.operation === "spline-fit" ? "Spline residuals are measured at recorded sample parameters; no global error bound is claimed."
     : request.operation === "derived-operation" ? "Y translation of recorded positions; this is not a geometric normal offset."
     : request.operation === "intersections" ? "Sampled 3D segment proximity candidates within tolerance; finite sampling does not prove source-curve intersections." : "Diagnostics inspect recorded positions only."], runtimeMs: Math.max(0, performance.now() - started) };
 };

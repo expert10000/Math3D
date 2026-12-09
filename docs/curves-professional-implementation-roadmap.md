@@ -771,4 +771,13 @@ The professional baseline is complete only when these paths share canonical Curv
 
 The current correction batch preserves schema version 1 and qualifies the existing contracts in `curves-v1-freeze.md` and `curves-spline-conventions.md`. Regression coverage now checks invalid spline domains and periodic declarations, scaled knot domains and rational weights, analytic spline derivatives, unequal-domain Bezier joins, adaptive/invalid-gap pick correspondence, welded tube topology, resolution-independent twist, skipped Surface branches, 3D segment proximity, nonuniform worker differences, worker qualification, input-sensitive cache reuse, stale cache hits, and startup failure.
 
-The sampled worker's candidate-control selection remains a heuristic; a true fitted spline with measured residuals is a separate future capability. Full asynchronous report computation and incremental WebGL updates remain performance follow-ups requiring measured responsiveness budgets.
+The earlier sampled worker candidate-control heuristic is superseded by the measured least-squares fitting batch below. Full asynchronous report computation and incremental WebGL updates remain performance follow-ups requiring measured responsiveness budgets.
+
+## Measured fitting batch (2026-12-09)
+
+- Shared degree 1–3 endpoint-constrained least squares with banded QR, explicit conditioning errors, chord/provided parameters and canonical residual measurement.
+- Worker progress/cancellation, source-bound numerical result metadata, explicit measured tolerance acceptance and portable fitted-definition/observation/residual export.
+- Mesh extraction fitting uses the same solver and exposes a control budget and measured result download.
+- Regression fixtures cover polynomial truth cases, nonuniform sampling, coordinate scaling, repeated/constant points, unmet tolerance, malformed artifact layouts, closed seam bookkeeping, cancellation, and real 25k-control/100k-sample budgets.
+
+The schema remains version 1; the worker algorithm/backend version is advanced to v3. Next priority is asynchronous report computation with cancellation and measured responsiveness budgets. Fitted-source scene editing and rational/periodic constrained fitting are later extensions.
