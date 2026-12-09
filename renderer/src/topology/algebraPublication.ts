@@ -17,8 +17,9 @@ import {
   type ScientificSourceGeneration,
   type TopologyDocument,
 } from "@math3d/core";
+import { createCanonicalNormalizationCache } from "@math3d/core/canonicalNormalizationCache";
 import { canonicalizeFundamentalDiagramTopologyDocument } from "./canonicalFinite2DAdapter";
-import { computeFundamentalDiagramLocalZ2Feedback } from "./localZ2Feedback";
+import { computeTopologyLocalZ2FeedbackFromBoundary } from "./localZ2Feedback";
 import { createSageUnavailableFallback } from "./sageIntegerHomologyJob";
 
 export type TopologyAlgebraAuthority = Readonly<{
@@ -72,20 +73,43 @@ export const DEFAULT_TOPOLOGY_INTEGER_HOMOLOGY_LIMITS = Object.freeze({
 });
 
 export const deriveTopologyAlgebraAuthority = (document: TopologyDocument): TopologyAlgebraAuthority => {
-  const localZ2 = computeFundamentalDiagramLocalZ2Feedback(document);
   const canonical = canonicalizeFundamentalDiagramTopologyDocument(document);
   if (canonical.status !== "canonicalized") {
+    const status = canonical.status === "unsupported" ? "unsupported" : "failed";
+    const diagnostics = canonical.diagnostics.map(({ code, message }) => ({ code, message }));
     return {
-      status: canonical.status === "unsupported" ? "unsupported" : "failed",
-      diagnostics: canonical.diagnostics.map(({ code, message }) => ({ code, message })),
-      localZ2,
+      status,
+      diagnostics,
+      localZ2: { status, diagnostics },
       surfaceClassification: null,
     };
   }
   const surfaceClassification = classifyCanonicalFinite2DSurface(canonical, document);
   const boundary = constructExactSparseBoundaryMatrices(canonical, document);
+  const localZ2 = computeTopologyLocalZ2FeedbackFromBoundary(boundary, canonical.source);
   if (boundary.status !== "exact") return { ...boundary, document, canonical, localZ2, surfaceClassification };
   return { status: "exact", document, canonical, boundary, localZ2, surfaceClassification };
+};
+
+/**
+ * Per-workspace reuse of pure local analysis, using the existing bounded content cache.
+ * Full document content is the key, not a caller's claimed identity/hash. Each read
+ * returns a detached snapshot; source edits, undo, imports, and tampering cannot
+ * reuse an answer for different content. External job results are never cached here.
+ */
+export const createTopologyAlgebraAuthorityReader = (maxRetainedChars = 4 * 1024 * 1024) => {
+  if (!Number.isSafeInteger(maxRetainedChars) || maxRetainedChars < 0) {
+    throw new TypeError("Topology analysis retention limit must be a non-negative safe integer.");
+  }
+  const read = createCanonicalNormalizationCache<TopologyAlgebraAuthority>(
+    (value) => ({ ok: true, value: structuredClone(deriveTopologyAlgebraAuthority(value as TopologyDocument)) }),
+    maxRetainedChars,
+    1,
+  );
+  return (document: TopologyDocument): TopologyAlgebraAuthority => {
+    const result = read(document);
+    return result.ok ? result.value : deriveTopologyAlgebraAuthority(document);
+  };
 };
 
 export const prepareTopologyIntegerHomologyJob = (args: {
