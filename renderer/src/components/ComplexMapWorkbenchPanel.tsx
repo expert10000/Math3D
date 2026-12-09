@@ -14,7 +14,7 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
     <div className="complex-map-fields">{numberField('Deform real',w.contour.translation.re,n=>w.setContour(c=>({...c,translation:{...c.translation,re:n}})))}{numberField('Deform imaginary',w.contour.translation.im,n=>w.setContour(c=>({...c,translation:{...c.translation,im:n}})))}{numberField('Deform radius factor',w.contour.scale,n=>w.setContour(c=>({...c,scale:n})),.05,10)}</div>
     <label>Deformation · {w.contour.deformation.toFixed(2)}<input aria-label="Contour deformation" type="range" min="0" max="1" step=".01" value={w.contour.deformation} onChange={e=>w.setContour(c=>({...c,deformation:+e.target.value}))}/></label>
   </>;
-  return <div className="complex-map-card" data-testid="complex-map-workbench">
+  return <div className="complex-map-card" data-testid="complex-map-workbench" data-analysis-generation={w.analysisGeneration}>
     <small>Lab controls, algebraic equations and comparison snapshots belong to this workspace session.</small>
     <nav className="complex-map-row" aria-label="Complex map tools">{(['map','contours','series','families','algebraic'] as const).map(tab=><button type="button" key={tab} aria-pressed={w.tab===tab} onClick={()=>{w.setTab(tab);if(tab==='families')w.applyParameter(w.parameter);}}>{({map:'Sampling',contours:'Contours',series:'Series',families:'Families',algebraic:'Algebraic'})[tab]}</button>)}</nav>
     {w.tab==='map'&&<>

@@ -11,8 +11,15 @@ export type ComplexMapFeature = { kind: "zero" | "pole" | "branch"; z: MapValue;
 export type ComplexMapFeatures = { points: ComplexMapFeature[]; cuts: MapValue[][]; notes: string[] };
 const inside = (spec: ComplexMapSweepSpec, z: MapValue) => z.re >= Math.min(spec.uMin, spec.uMax) && z.re <= Math.max(spec.uMin, spec.uMax) && z.im >= Math.min(spec.vMin, spec.vMax) && z.im <= Math.max(spec.vMin, spec.vMax);
 
+export function algebraicComplexMapFeatures(collisions: ReturnType<typeof findAlgebraicDiscriminant>): ComplexMapFeatures {
+  return {
+    points: collisions.map(p => ({ kind: 'branch', z: p.z, evidence: `P=Pw=0 numerical candidate · residual ${p.residual.toExponential(1)}` })),
+    cuts: [], notes: ['Algebraic branch collisions are numerical candidates. Local root patches omit label seams.'],
+  };
+}
+
 export function analyzeComplexMapFeatures(spec: ComplexMapSweepSpec): ComplexMapFeatures {
-  if(spec.algebraicEquation){const model=compileAlgebraicEquation(spec.algebraicEquation).model;return {points:model?findAlgebraicDiscriminant(model,spec).map(p=>({kind:'branch',z:p.z,evidence:`P=Pw=0 numerical candidate · residual ${p.residual.toExponential(1)}`})):[],cuts:[],notes:['Algebraic branch collisions are numerical candidates. Local root patches omit label seams.']};}
+  if(spec.algebraicEquation){const model=compileAlgebraicEquation(spec.algebraicEquation).model;return algebraicComplexMapFeatures(model?findAlgebraicDiscriminant(model,spec):[]);}
   const points: ComplexMapFeature[] = [], cuts: MapValue[][] = [], notes: string[] = [];
   const add = (point: ComplexMapFeature) => {
     if (inside(spec, point.z) && !points.some(p => p.kind === point.kind && Math.hypot(p.z.re - point.z.re, p.z.im - point.z.im) < 1e-5)) points.push(point);

@@ -8,7 +8,8 @@ import "./math/complexExplorerLayout.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
 import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
 import { DEFAULT_COMPLEX_MAP_PRESENTATION, buildComplexMapPhaseColors, type ComplexMapPresentation } from "./math/complexMapPresentation";
-import { analyzeComplexMapFeatures, buildComplexMapFeatureGeometry } from "./math/complexMapFeatures";
+import { buildComplexMapFeatureGeometry } from "./math/complexMapFeatures";
+import { ComplexMapAnalysisCache } from "./math/complexMapAnalysis";
 import { ComplexMapLegend } from "./components/ComplexMapLegend";
 import { CollapsibleWorkspaceHeader, WorkspaceSubmenuChevron } from "./components/CollapsibleWorkspaceHeader";
 import { checkpointProjectFieldExplorerDocument, pinProjectFieldExplorerBaseline } from "@math3d/core";
@@ -38436,7 +38437,10 @@ const App: React.FC = () => {
   const [complexMapPinStatus, setComplexMapPinStatus] = useState("");
   const [complexMapPresentation, setComplexMapPresentation] = useState<ComplexMapPresentation>(DEFAULT_COMPLEX_MAP_PRESENTATION);
   const complexMapInspector = useMemo(() => complexMapBuiltSpec ? createComplexMapInspector(complexMapBuiltSpec) : null, [complexMapBuiltSpec]);
-  const complexMapFeatures = useMemo(() => complexMapBuiltSpec ? analyzeComplexMapFeatures(complexMapBuiltSpec) : null, [complexMapBuiltSpec]);
+  const complexMapAnalysisCache = useRef<ComplexMapAnalysisCache | null>(null);
+  if (!complexMapAnalysisCache.current) complexMapAnalysisCache.current = new ComplexMapAnalysisCache();
+  const complexMapAnalysis = useMemo(() => complexMapAnalysisCache.current!.read(complexMapBuiltSpec), [complexMapBuiltSpec]);
+  const complexMapFeatures = complexMapAnalysis?.features ?? null;
   const complexMapFeatureGeometry = useMemo(() => complexMapBuiltSpec && complexMapFeatures
     ? buildComplexMapFeatureGeometry(complexMapBuiltSpec, complexMapFeatures, complexMapPresentation) : null,
     [complexMapBuiltSpec, complexMapFeatures, complexMapPresentation.showZeros, complexMapPresentation.showPoles, complexMapPresentation.showBranchPoints, complexMapPresentation.showCuts]);
@@ -38520,7 +38524,7 @@ const App: React.FC = () => {
     setComplexMapError(null);
   }, []);
 
-  const complexMapWorkbench = useComplexMapWorkbench(complexMapSpec, complexMapBuiltSpec, complexMapWorkspaceActive, updateComplexMapSpec);
+  const complexMapWorkbench = useComplexMapWorkbench(complexMapSpec, complexMapBuiltSpec, complexMapWorkspaceActive, updateComplexMapSpec, complexMapAnalysis);
 
   const applyComplexMapPreset = useCallback((id: string) => {
     setComplexMapPresetId(id);
