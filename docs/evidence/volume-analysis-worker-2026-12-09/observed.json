@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "5dff2cd40b2b5d03d253ce0a6ed6e234ffa3c34e",
+  "sourceFileByteHashes": {
+    "renderer/src/App.tsx": "4d596426417c1734cb90059125a990e99bd86930cb3950c8276354e5d2899625",
+    "renderer/src/volume/analysis.ts": "700a8639f2f6a3aef5b8187e1177bb6a17cada552b78f3aa93ac57057372c8af",
+    "renderer/src/volume/analysisWorker.ts": "37ea0987109ba3cd805801eb3647131a1f7f56c96ce486b527f01209422e8c0a",
+    "renderer/src/volume/analysisWorkerClient.ts": "2c56e1c0bd4bc7d19b3053ad22628ae56dbd266a7fd757d14d08c134ab936dd0",
+    "renderer/src/workers/volumeAnalysisWorker.ts": "002b0431abea13a2cf9092d997b9d354832299ab971998e71f973cb84e5a4e9c",
+    "tests/e2e/volume-analysis-worker.spec.ts": "1e5f6088c1fec8a8bb86f6ae53ead2324e71fb84c16f9bc62d5d1ae77627957c"
+  },
+  "method": "One local production Electron E2E run. Renderer timers requested 20 ms; full-analysis wall time includes worker startup, publication and test observation. Not a CPU kernel benchmark or RSS measurement. External system load uncontrolled.",
+  "heartbeatDuring128CubedDerivatives": {
+    "samples": [
+      28.90000000037253,
+      27.200000001117587,
+      35.69999999925494,
+      21,
+      26.300000000745058,
+      38.69999999925494,
+      35.40000000037253,
+      35.5
+    ],
+    "maxDelayMs": 38.69999999925494
+  },
+  "full128CubedAnalysis": {
+    "dimensions": [
+      128,
+      128,
+      128
+    ],
+    "finiteCount": 2097152,
+    "wallTimeMs": 72719
+  },
+  "workerLifecycle": [
+    {
+      "event": "created",
+      "at": 1796818153901,
+      "url": "volumeAnalysisWorker-CS-PMbLt.js"
+    },
+    {
+      "event": "closed",
+      "at": 1796818156410,
+      "url": "volumeAnalysisWorker-CS-PMbLt.js"
+    },
+    {
+      "event": "created",
+      "at": 1796818157651,
+      "url": "volumeAnalysisWorker-CS-PMbLt.js"
+    },
+    {
+      "event": "closed",
+      "at": 1796818159891,
+      "url": "volumeAnalysisWorker-CS-PMbLt.js"
+    },
+    {
+      "event": "created",
+      "at": 1796818161134,
+      "url": "volumeAnalysisWorker-CS-PMbLt.js"
+    },
+    {
+      "event": "closed",
+      "at": 1796818233251,
+      "url": "volumeAnalysisWorker-CS-PMbLt.js"
+    },
+    {
+      "event": "created",
+      "at": 1796818235584,
+      "url": "volumeAnalysisWorker-CS-PMbLt.js"
+    },
+    {
+      "event": "closed",
+      "at": 1796818235779,
+      "url": "volumeAnalysisWorker-CS-PMbLt.js"
+    }
+  ],
+  "assertions": [
+    "Explicit cancellation terminated the worker and published no history.",
+    "Settings change terminated the worker and published no stale history.",
+    "Fresh full 128 cubed analysis published five records and 2097152 finite samples.",
+    "A subsequent 16 cubed analysis published 4096 finite samples.",
+    "Every worker terminated, including successful jobs."
+  ],
+  "limits": [
+    "Full 256 cubed analysis refused by estimated 512 MiB allocation budget.",
+    "Full 128 cubed analysis still takes about 73 seconds on this run; no latency improvement is claimed.",
+    "Other Volume execution paths and streaming require separate work."
+  ]
+}
