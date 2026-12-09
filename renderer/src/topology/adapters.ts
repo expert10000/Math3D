@@ -3,6 +3,7 @@ import {
   analyzeCanonicalTopologyObject,
   canonicalizeGeometryTopologySnapshot,
   canonicalizeMeshTopologySnapshot,
+  TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS,
   type CanonicalTopologyAnalysis,
   type GeometryTopologySnapshot,
   type MeshTopologySnapshot,
@@ -26,7 +27,11 @@ export type TopologyAdapterAnalysisResult = SnapshotCanonicalizationResult & {
   analysis?: CanonicalTopologyAnalysis;
 };
 
-export const TOPOLOGY_ADAPTER_EXACT_LIMITS = { vertices: 256, edges: 1_000, faces: 512 } as const;
+export const TOPOLOGY_ADAPTER_EXACT_LIMITS = {
+  vertices: TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxChainDimension,
+  edges: TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxChainDimension,
+  faces: TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxChainDimension,
+} as const;
 
 const overExactBudget = (snapshot: Pick<MeshTopologySnapshot, "vertexIds" | "edges" | "faces">): boolean =>
   snapshot.vertexIds.length > TOPOLOGY_ADAPTER_EXACT_LIMITS.vertices ||

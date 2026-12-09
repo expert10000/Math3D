@@ -18,6 +18,7 @@
   additionally bounded by dimension, operation count, and integer growth; refusal
   publishes `unsupported`, never a partial exact answer. The separate bounded
   sparse mod-2/Sage path remains available within its own limits.
+  Mesh/Geometry handoffs use the same chain-dimension ceiling at admission.
 
 Regression files: `presetCorrectness.test.ts`, `exactAnalysisBudget.test.ts`,
 `canonicalFinite2DComplex.test.ts`, and `topology-preset-correctness.spec.ts`.
