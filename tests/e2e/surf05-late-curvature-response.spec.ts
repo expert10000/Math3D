@@ -12,6 +12,9 @@ test("SURF-05 late curvature response leaves a revised saved Surface ready to co
     await page.getByTestId("projects-toggle").click();
     await page.getByTestId("project-template-open-catenoid-evidence").click();
     await expect(page.getByTestId("document-viewport")).toHaveAttribute("data-workbench", "module");
+    // The Project explorer occupies the left dock after opening a template.
+    await page.getByRole("button", { name: "Close project explorer", exact: true }).click();
+    await expect(page.getByTestId("surfaces-left-tab-analysis")).toBeVisible();
     const editor = page.getByTestId("project-source-editor");
     const oldHash = await editor.getAttribute("data-source-hash");
     await page.evaluate(() => {
