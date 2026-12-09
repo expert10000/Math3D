@@ -647,7 +647,7 @@ export const buildQuotientPipeline = (input: FundamentalDiagram): QuotientBuildR
     quotient,
     warnings,
   } = deriveFundamentalDiagramQuotient(input);
-  const realizations = buildRealizationChoices(quotient, orientationRelations);
+  const realizations = buildRealizationChoices(quotient, orientationRelations, input);
   const topologyObjectWithoutAnalysis = createTopologyObjectFromFundamentalDiagram(input, {
     quotient,
     realizations,

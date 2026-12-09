@@ -50,6 +50,7 @@ import {
   computeVertexStarDisconnectionDiagnostics,
   moveOperationInPlan,
   moveVertexInDiagram,
+  matchesTopologyPresetDiagram,
   migrateTopologyDocument,
   evaluateMeshTopologyHandoffFreshness,
   locateCanonicalMeshSnapshotCell,
@@ -588,22 +589,11 @@ const isKleinBottleStoryDiagram = (candidate: FundamentalDiagram): boolean => {
   return checkedPairs >= 2 && hasMatchPair && hasReversePair;
 };
 
-const isDunceCapStoryDiagram = (candidate: FundamentalDiagram): boolean => {
-  const face = candidate.faces[0];
-  if (!face || candidate.edges.length < 3) return false;
-  const labels = candidate.edges.map((edge) => primaryEdgeLabelToken(candidate.edgeLabels[edge.id]));
-  const allA = labels.every((label) => label === "a");
-  if (!allA) return false;
-  const fullyPaired = candidate.edges.every((edge) => (candidate.edgePairings[edge.id]?.length ?? 0) >= 2);
-  if (!fullyPaired) return false;
-  const word = (candidate.faceBoundaryWords[face.id] ?? "").toLowerCase().replace(/\s+/g, "");
-  return word.includes("aaa") || word.includes("aa^-1a");
-};
-
-const isCylinderStoryDiagram = (candidate: FundamentalDiagram): boolean => candidate.id === "preset/cylinder";
-const isConeStoryDiagram = (candidate: FundamentalDiagram): boolean => candidate.id === "preset/cone";
-const isSuspensionStoryDiagram = (candidate: FundamentalDiagram): boolean => candidate.id === "preset/suspension";
-const isSphereBoundaryStoryDiagram = (candidate: FundamentalDiagram): boolean => candidate.id === "preset/sphere-boundary-contraction";
+const isDunceCapStoryDiagram = (candidate: FundamentalDiagram): boolean => matchesTopologyPresetDiagram(candidate, "dunce_map");
+const isCylinderStoryDiagram = (candidate: FundamentalDiagram): boolean => matchesTopologyPresetDiagram(candidate, "cylinder");
+const isConeStoryDiagram = (candidate: FundamentalDiagram): boolean => matchesTopologyPresetDiagram(candidate, "cone");
+const isSuspensionStoryDiagram = (candidate: FundamentalDiagram): boolean => matchesTopologyPresetDiagram(candidate, "suspension");
+const isSphereBoundaryStoryDiagram = (candidate: FundamentalDiagram): boolean => matchesTopologyPresetDiagram(candidate, "sphere_boundary_contraction");
 
 const buildNarrativeAnimationPlan = (
   sourceDiagram: FundamentalDiagram,
@@ -679,35 +669,6 @@ const buildNarrativeAnimationPlan = (
       groups,
     };
   }
-  if (isConeStoryDiagram(sourceDiagram)) {
-    const order = [...buckets.other, ...buckets.a, ...buckets.b];
-    const groups: Record<string, string> = {};
-    for (const opId of order) groups[opId] = "collapse-boundary-class";
-    return {
-      order: order.length > 0 ? order : fallback.order,
-      groups,
-    };
-  }
-  if (isSuspensionStoryDiagram(sourceDiagram)) {
-    const order = [...buckets.a, ...buckets.b, ...buckets.other];
-    const groups: Record<string, string> = {};
-    for (const opId of buckets.a) groups[opId] = "first-pair";
-    for (const opId of buckets.b) groups[opId] = "second-pair";
-    for (const opId of buckets.other) groups[opId] = "aux-identifications";
-    return {
-      order: order.length > 0 ? order : fallback.order,
-      groups,
-    };
-  }
-  if (isSphereBoundaryStoryDiagram(sourceDiagram)) {
-    const order = [...buckets.other, ...buckets.a, ...buckets.b];
-    const groups: Record<string, string> = {};
-    for (const opId of order) groups[opId] = "contract-boundary";
-    return {
-      order: order.length > 0 ? order : fallback.order,
-      groups,
-    };
-  }
   const order = [...buckets.a, ...buckets.b, ...buckets.other];
   const groups: Record<string, string> = {};
   for (const opId of buckets.a) groups[opId] = "glue-a-sides";
@@ -765,27 +726,27 @@ const CYLINDER_STORY_STAGES = [
 ] as const;
 
 const CONE_STORY_STAGES = [
-  { id: "triangle", label: "S0: triangle", detail: "Start with triangle and boundary class c." },
-  { id: "identify", label: "S1: identify c edges", detail: "Boundary edges are identified into one class." },
-  { id: "apex", label: "S2: apex collapse", detail: "Identifications gather to a cone apex class." },
-  { id: "cone", label: "S3: cone", detail: "Cone-like quotient with boundary loop." },
-  { id: "overlays", label: "S4: overlays", detail: "Show boundary and singular/apex markers." },
+  { id: "circle", label: "S0: boundary circle", detail: "Three edges form the base circle." },
+  { id: "apex", label: "S1: add apex", detail: "A new vertex lies off the boundary." },
+  { id: "join", label: "S2: join to apex", detail: "Three triangular faces cone off the circle." },
+  { id: "cone", label: "S3: cone", detail: "A contractible disk with one boundary component." },
+  { id: "overlays", label: "S4: overlays", detail: "Inspect the actual boundary and face incidences." },
 ] as const;
 
 const SUSPENSION_STORY_STAGES = [
-  { id: "quad", label: "S0: quadrilateral", detail: "Start with suspension placeholder quadrilateral." },
-  { id: "first", label: "S1: first pair", detail: "Apply first opposite-edge identification." },
-  { id: "second", label: "S2: second pair", detail: "Apply second opposite-edge identification." },
-  { id: "quotient", label: "S3: quotient", detail: "Inspect resulting quotient structure." },
-  { id: "model", label: "S4: model", detail: "Use as exploratory placeholder realization." },
+  { id: "circle", label: "S0: equatorial circle", detail: "Begin with a triangle cycle." },
+  { id: "north", label: "S1: upper cone", detail: "Join the equator to the north apex." },
+  { id: "south", label: "S2: lower cone", detail: "Join the same equator to the south apex." },
+  { id: "sphere", label: "S3: suspension sphere", detail: "Six triangles form an orientable closed sphere." },
+  { id: "model", label: "S4: bicone model", detail: "Inspect the triangulated suspension of a circle." },
 ] as const;
 
 const SPHERE_STORY_STAGES = [
-  { id: "disk", label: "S0: disk-triangle", detail: "Start with disk-like triangle boundary model." },
-  { id: "mark", label: "S1: mark boundary class", detail: "Boundary edges all lie in class s." },
-  { id: "contract", label: "S2: contract boundary", detail: "Boundary contracts toward one point class." },
-  { id: "sphere", label: "S3: sphere target", detail: "Intended sphere-style boundary contraction story." },
-  { id: "overlays", label: "S4: overlays", detail: "Inspect collapsed boundary and quotient markers." },
+  { id: "vertices", label: "S0: four vertices", detail: "Start with the vertices of a tetrahedron." },
+  { id: "edges", label: "S1: six edges", detail: "Each pair of vertices determines an edge." },
+  { id: "faces", label: "S2: four faces", detail: "Four oriented triangles close the tetrahedral boundary." },
+  { id: "sphere", label: "S3: sphere", detail: "The boundary has Euler characteristic 2 and H2 = Z." },
+  { id: "overlays", label: "S4: overlays", detail: "Inspect all four faces and their shared edges." },
 ] as const;
 
 const KLEIN_STAGE_CAMERAS: Record<number, { position: [number, number, number]; target: [number, number, number] }> = {
@@ -4141,7 +4102,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
             The quotient complex is authoritative. This rendered shape is non-authoritative. {topologyRealizationExplanation(realization.kind)}
           </div>
         </div>
-        {(torusStoryEnabled || mobiusStoryEnabled) && (
+        {(torusStoryEnabled || mobiusStoryEnabled || kleinStoryEnabled || projectiveStoryEnabled || cylinderStoryEnabled || coneStoryEnabled || suspensionStoryEnabled || sphereStoryEnabled) && (
           <div data-testid="topology-story-formal-certificate" style={{ border: "1px solid #a7f3d0", borderRadius: 8, background: "#f0fdfa", padding: "6px 8px", display: "grid", gap: 4, fontSize: 10 }}>
             <strong>Formal certificate from the canonical complex</strong>
             <div>{result.surfaceClassification.value?.classification?.label ?? "Classification withheld by eligibility checks."}</div>
@@ -4244,13 +4205,13 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
             <div>Cylinder story: one glued side class and two retained boundary circles.</div>
           )}
           {coneStoryEnabled && (
-            <div>Cone story: boundary identifications gather toward an apex class with one boundary loop.</div>
+            <div>Cone construction: three triangles join the boundary circle to an apex.</div>
           )}
           {suspensionStoryEnabled && (
-            <div>Suspension preset is a placeholder quotient model for exploratory identification workflows.</div>
+            <div>Suspension construction: two cones share the equatorial circle and form a sphere.</div>
           )}
           {sphereStoryEnabled && (
-            <div>Sphere boundary-contraction story: boundary class is contracted toward one point class.</div>
+            <div>Sphere construction: four faces form the tetrahedral boundary.</div>
           )}
           <div>
             Edge classes keep consistent colors: a in red, b in blue.
@@ -4369,8 +4330,12 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
     const stageExplanation: StoryExplanation | null = storyStage
       ? STORY_EXPLANATIONS[`${activeStoryKey}/${storyStage.id}`] ?? {
           changed: storyStage.detail,
-          why: "This applies the next quotient operation in the construction pipeline.",
-          effect: "The quotient classes and resulting topology become more explicit.",
+          why: coneStoryEnabled || suspensionStoryEnabled || sphereStoryEnabled
+            ? "This inspects the components of the finite triangulated construction."
+            : "This applies the next quotient operation in the construction pipeline.",
+          effect: coneStoryEnabled || suspensionStoryEnabled || sphereStoryEnabled
+            ? "The source incidence stays fixed while its vertices, edges, and faces are explained."
+            : "The quotient classes and resulting topology become more explicit.",
         }
       : null;
     const storyConstructionGuide =
@@ -4476,9 +4441,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
     const tDunceGather = easeInOutSine(remap01(storyFloat, 0.5, 3.7));
     const tDunceSingular = easeInOutSine(remap01(storyFloat, 3.1, 5.0));
     const tCylinderGlue = easeInOutSine(remap01(storyFloat, 0.8, 3.4));
-    const tConeCollapse = easeInOutSine(remap01(storyFloat, 0.7, 3.6));
-    const tSuspensionMerge = easeInOutSine(remap01(storyFloat, 0.9, 3.7));
-    const tSphereContract = easeInOutSine(remap01(storyFloat, 0.8, 3.6));
     const storyRealization =
       mobiusStoryEnabled
         ? result.realizations.find((entry) => entry.id.endsWith("/realization/mobius-smooth")) ?? realization
@@ -5481,96 +5443,19 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
               );
             })()}
           </svg>
-        ) : coneStoryEnabled ? (
-          <svg width="100%" viewBox="0 0 520 360" style={{ border: "1px solid #dbe4f0", borderRadius: 10, background: "#fff" }}>
-            {(() => {
-              const p0 = { x: lerp(164, 260, tConeCollapse), y: lerp(98, 118, tConeCollapse) };
-              const p1 = { x: lerp(356, 260, tConeCollapse), y: lerp(98, 118, tConeCollapse) };
-              const p2 = { x: lerp(260, 264, tConeCollapse), y: lerp(286, 252, tConeCollapse) };
-              const baseLoop = sampledLoop((t) => ({ x: 260 + 84 * Math.cos(Math.PI * 2 * t), y: 252 + 24 * Math.sin(Math.PI * 2 * t) }), 120);
-              return (
-                <>
-                  <polygon points={`${p0.x},${p0.y} ${p1.x},${p1.y} ${p2.x},${p2.y}`} fill="#fef2f2" stroke="#fecaca" strokeWidth={1.2} opacity={0.45 + 0.3 * (1 - tConeCollapse)} />
-                  <line x1={p0.x} y1={p0.y} x2={p1.x} y2={p1.y} stroke={EDGE_CLASS_COLOR_A} strokeWidth={2.8} />
-                  <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={EDGE_CLASS_COLOR_A} strokeWidth={2.8} />
-                  <line x1={p2.x} y1={p2.y} x2={p0.x} y2={p0.y} stroke={EDGE_CLASS_COLOR_A} strokeWidth={2.8} />
-                  <polyline points={baseLoop} fill="none" stroke="#0ea5e9" strokeWidth={3} opacity={clamp01(0.1 + 0.9 * tConeCollapse)} />
-                  <line x1={260} y1={120} x2={176} y2={252} stroke="#0284c7" strokeWidth={2.3} opacity={clamp01(0.1 + 0.9 * tConeCollapse)} />
-                  <line x1={260} y1={120} x2={344} y2={252} stroke="#0284c7" strokeWidth={2.3} opacity={clamp01(0.1 + 0.9 * tConeCollapse)} />
-                  <circle cx={260} cy={120} r={6} fill="#0f172a" />
-                  <text x={272} y={111} style={{ fontSize: 10, fill: "#0f172a", fontWeight: 700 }}>apex</text>
-                  <text x={260} y={54} textAnchor="middle" style={{ fontSize: 11, fontWeight: 700, fill: "#334155" }}>
-                    {"Triangle -> boundary class collapse -> Cone"}
-                  </text>
-                  <text x={260} y={72} textAnchor="middle" style={{ fontSize: 10, fill: "#475569", opacity: clamp01(0.45 + 0.55 * tConeCollapse) }}>
-                    one boundary component; cone-style quotient story
-                  </text>
-                </>
-              );
-            })()}
-          </svg>
-        ) : suspensionStoryEnabled ? (
-          <svg width="100%" viewBox="0 0 520 360" style={{ border: "1px solid #dbe4f0", borderRadius: 10, background: "#fff" }}>
-            {(() => {
-              const top = { x: 260, y: 84 };
-              const right = { x: lerp(360, 320, tSuspensionMerge), y: 180 };
-              const bottom = { x: 260, y: 276 };
-              const left = { x: lerp(160, 200, tSuspensionMerge), y: 180 };
-              const center = { x: 260, y: 180 };
-              const loopA = sampledLoop((t) => ({ x: center.x + 86 * Math.cos(Math.PI * 2 * t), y: center.y + 34 * Math.sin(Math.PI * 2 * t) }), 120);
-              const loopB = sampledLoop((t) => ({ x: center.x + 34 * Math.cos(Math.PI * 2 * t), y: center.y + 86 * Math.sin(Math.PI * 2 * t) }), 120);
-              return (
-                <>
-                  <polygon points={`${top.x},${top.y} ${right.x},${right.y} ${bottom.x},${bottom.y} ${left.x},${left.y}`} fill="#eef2ff" stroke="#cbd5e1" strokeWidth={1.2} />
-                  <line x1={top.x} y1={top.y} x2={right.x} y2={right.y} stroke={EDGE_CLASS_COLOR_A} strokeWidth={2.7} />
-                  <line x1={bottom.x} y1={bottom.y} x2={left.x} y2={left.y} stroke={EDGE_CLASS_COLOR_A} strokeWidth={2.7} />
-                  <line x1={right.x} y1={right.y} x2={bottom.x} y2={bottom.y} stroke={EDGE_CLASS_COLOR_B} strokeWidth={2.7} />
-                  <line x1={left.x} y1={left.y} x2={top.x} y2={top.y} stroke={EDGE_CLASS_COLOR_B} strokeWidth={2.7} />
-                  <polyline points={loopA} fill="none" stroke={EDGE_CLASS_COLOR_A} strokeWidth={2.8} opacity={clamp01(0.12 + 0.88 * tSuspensionMerge)} />
-                  <polyline points={loopB} fill="none" stroke={EDGE_CLASS_COLOR_B} strokeWidth={2.8} opacity={clamp01(0.12 + 0.88 * tSuspensionMerge)} />
-                  <text x={260} y={54} textAnchor="middle" style={{ fontSize: 11, fontWeight: 700, fill: "#334155" }}>
-                    {"Suspension placeholder quotient flow"}
-                  </text>
-                  <text x={260} y={72} textAnchor="middle" style={{ fontSize: 10, fill: "#475569", opacity: clamp01(0.42 + 0.58 * tSuspensionMerge) }}>
-                    experimental preset for inspecting pair identifications
-                  </text>
-                </>
-              );
-            })()}
-          </svg>
-        ) : sphereStoryEnabled ? (
-          <svg width="100%" viewBox="0 0 520 360" style={{ border: "1px solid #dbe4f0", borderRadius: 10, background: "#fff" }}>
-            {(() => {
-              const p0 = { x: 166, y: 102 };
-              const p1 = { x: 354, y: 102 };
-              const p2 = { x: 264, y: 286 };
-              const boundary = `${p0.x},${p0.y} ${p1.x},${p1.y} ${p2.x},${p2.y}`;
-              const center = { x: 260, y: 186 };
-              const sphereR = lerp(22, 86, tSphereContract);
-              const contractP0 = { x: lerp(p0.x, center.x, tSphereContract), y: lerp(p0.y, center.y, tSphereContract) };
-              const contractP1 = { x: lerp(p1.x, center.x, tSphereContract), y: lerp(p1.y, center.y, tSphereContract) };
-              const contractP2 = { x: lerp(p2.x, center.x, tSphereContract), y: lerp(p2.y, center.y, tSphereContract) };
-              return (
-                <>
-                  <polygon points={boundary} fill="#fefce8" stroke="#fde68a" strokeWidth={1.2} opacity={clamp01(1 - 0.6 * tSphereContract)} />
-                  <line x1={contractP0.x} y1={contractP0.y} x2={contractP1.x} y2={contractP1.y} stroke={EDGE_CLASS_COLOR_A} strokeWidth={2.8} />
-                  <line x1={contractP1.x} y1={contractP1.y} x2={contractP2.x} y2={contractP2.y} stroke={EDGE_CLASS_COLOR_A} strokeWidth={2.8} />
-                  <line x1={contractP2.x} y1={contractP2.y} x2={contractP0.x} y2={contractP0.y} stroke={EDGE_CLASS_COLOR_A} strokeWidth={2.8} />
-                  <circle cx={center.x} cy={center.y} r={sphereR} fill="#dbeafe" opacity={0.25 + 0.45 * tSphereContract} stroke="#3b82f6" strokeWidth={2.4} />
-                  <ellipse cx={center.x} cy={center.y} rx={sphereR} ry={sphereR * 0.48} fill="none" stroke="#60a5fa" strokeWidth={1.4} opacity={0.7 * tSphereContract} />
-                  <circle cx={center.x} cy={center.y} r={5.2} fill="#0f172a" opacity={clamp01(0.2 + 0.8 * tSphereContract)} />
-                  <text x={272} y={177} style={{ fontSize: 10, fill: "#0f172a", fontWeight: 700, opacity: clamp01(0.2 + 0.8 * tSphereContract) }}>
-                    boundary class point
-                  </text>
-                  <text x={260} y={54} textAnchor="middle" style={{ fontSize: 11, fontWeight: 700, fill: "#334155" }}>
-                    {"Disk boundary contraction -> Sphere target"}
-                  </text>
-                  <text x={260} y={72} textAnchor="middle" style={{ fontSize: 10, fill: "#475569", opacity: clamp01(0.45 + 0.55 * tSphereContract) }}>
-                    boundary class contracts to a single point class
-                  </text>
-                </>
-              );
-            })()}
+        ) : coneStoryEnabled || suspensionStoryEnabled || sphereStoryEnabled ? (
+          <svg width="100%" viewBox="0 0 520 360" aria-label="Triangulated construction" style={{ border: "1px solid #dbe4f0", borderRadius: 10, background: "#fff" }}>
+            <text x={260} y={35} textAnchor="middle" style={{ fontSize: 12, fontWeight: 700, fill: "#334155" }}>{diagram.name}</text>
+            {result.normalizedDiagram.faces.map((face, index) => {
+              const points = face.boundary.map(({ edgeId, direction }) => {
+                const edge = result.normalizedDiagram.edges.find((entry) => entry.id === edgeId)!;
+                const vertexId = direction === 1 ? edge.from : edge.to;
+                const vertex = result.normalizedDiagram.vertices.find((entry) => entry.id === vertexId)!;
+                return `${260 + vertex.x * 100},${180 - vertex.y * 100}`;
+              }).join(" ");
+              return <polygon key={face.id} points={points} fill={index % 2 ? "#c4b5fd" : "#bfdbfe"} fillOpacity={0.3 + 0.1 * storyStageIndex} stroke="#475569" strokeWidth={1.5} />;
+            })}
+            <text x={260} y={335} textAnchor="middle" style={{ fontSize: 10, fill: "#475569" }}>Projection of the source triangles; use the 3D view to inspect their attachment.</text>
           </svg>
         ) : (
           <svg width="100%" viewBox="0 0 520 360" style={{ border: "1px solid #dbe4f0", borderRadius: 10, background: "#fff" }}>
