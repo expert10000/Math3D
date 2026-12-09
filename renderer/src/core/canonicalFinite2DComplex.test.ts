@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalizeFinite2DTopologyDocument,
+  classifyCanonicalFinite2DSurface,
   createDocumentIdentity,
   createStableDocumentId,
   createTopologyDocument,
@@ -56,7 +57,60 @@ const cwModel = (reverseCells = false): Record<string, CanonicalJsonValue> => {
   };
 };
 
+const triangleModel = (): Record<string, CanonicalJsonValue> => ({
+  id: "triangle",
+  vertexIds: ["v0", "v1", "v2"],
+  edges: [
+    { id: "a", vertices: ["v0", "v1"] },
+    { id: "b", vertices: ["v1", "v2"] },
+    { id: "c", vertices: ["v2", "v0"] },
+  ],
+  triangles: [{ id: "t0", vertices: ["v0", "v1", "v2"] }],
+});
+
 describe("canonical finite 2D complex", () => {
+  it.each([
+    ["v0", "v1", "v2"], ["v0", "v2", "v1"], ["v1", "v0", "v2"],
+    ["v1", "v2", "v0"], ["v2", "v0", "v1"], ["v2", "v1", "v0"],
+  ])("rejects a duplicate simplex ordered %s,%s,%s instead of certifying a sphere", (...vertices) => {
+    const model = triangleModel();
+    (model.triangles as CanonicalJsonValue[]).push({ id: "t1", vertices });
+    const outcome = canonicalizeFinite2DTopologyDocument(makeDocument("simplicial-complex", model));
+    expect(outcome.status).toBe("invalid-source");
+    if (outcome.status === "invalid-source") {
+      expect(outcome.diagnostics[0]?.message).toContain("'t1' duplicates simplex 't0'");
+    }
+  });
+
+  it("rejects repeated vertices in simplicial edges and triangles", () => {
+    for (const field of ["edges", "triangles"] as const) {
+      const model = triangleModel();
+      model[field] = field === "edges"
+        ? [{ id: "loop", vertices: ["v0", "v0"] }]
+        : [{ id: "degenerate", vertices: ["v0", "v0", "v1"] }];
+      const outcome = canonicalizeFinite2DTopologyDocument(makeDocument("simplicial-complex", model));
+      expect(outcome.status).toBe("invalid-source");
+      if (outcome.status === "invalid-source") expect(outcome.diagnostics[0]?.message).toContain("repeats a vertex");
+    }
+  });
+
+  it("keeps a single simplex a disk and allows two disks attached along a CW boundary", () => {
+    const simplicial = makeDocument("simplicial-complex", triangleModel());
+    const disk = canonicalizeFinite2DTopologyDocument(simplicial);
+    expect(disk.status).toBe("canonicalized");
+    if (disk.status === "canonicalized") {
+      expect(classifyCanonicalFinite2DSurface(disk, simplicial).report?.classification?.label).toContain("Disk");
+    }
+    const model = cwModel();
+    const faces = model.faces as Array<Record<string, CanonicalJsonValue>>;
+    faces.push({ ...faces[0]!, id: "f1" });
+    const document = makeDocument("cw-complex", model);
+    const sphere = canonicalizeFinite2DTopologyDocument(document);
+    expect(sphere.status).toBe("canonicalized");
+    if (sphere.status === "canonicalized") {
+      expect(classifyCanonicalFinite2DSurface(sphere, document).report?.classification?.label).toContain("Sphere");
+    }
+  });
   it("canonicalizes CW cells in stable order with oriented attachment words", () => {
     const first = canonicalizeFinite2DTopologyDocument(makeDocument("cw-complex", cwModel()), 4);
     const reordered = canonicalizeFinite2DTopologyDocument(makeDocument("cw-complex", cwModel(true)), 4);

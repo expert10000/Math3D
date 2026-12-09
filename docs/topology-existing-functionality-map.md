@@ -5,6 +5,14 @@
 **Inspected:** 2026-09-13
 **Product version:** `1.4.9`
 
+> Historical baseline, not the current feature inventory. Exact homology,
+> eligibility-gated classification, replayable v3 persistence, and revisioned
+> Mesh handoffs have since shipped; see [current release gates](topology-v1-release-gates.md).
+> The December 2026 correctness update also replaces the cone, suspension, and
+> sphere placeholders with explicit triangulated constructions. The historical
+> `dunce_cap` selector now correctly names its degree-three Moore space; the
+> contractible dunce cap is the `dunce_map` construction.
+
 ## Module at a glance
 
 ```text

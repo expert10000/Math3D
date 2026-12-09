@@ -16,8 +16,9 @@ test.describe("Topology semantic safety", () => {
       await panel.getByTestId("topology-analyze-current-mesh").click();
       await expect(panel.getByTestId("topology-adapter-result")).toContainText(/Mesh · (ACCEPTED|UNSUPPORTED) · read-only/);
       await expect(panel.getByTestId("topology-adapter-result")).toContainText("exact-incidence");
-      await expect(panel.getByTestId("topology-mesh-snapshot-status")).toContainText("Snapshot CURRENT · result current");
-      await expect(panel.getByTestId("topology-mesh-snapshot-status")).toContainText("Stable IDs:");
+      await expect(panel.getByTestId("topology-mesh-snapshot-status")).toContainText("CURRENT · result current");
+      await expect(panel.getByTestId("topology-mesh-snapshot-status")).toContainText("Snapshot hash: fnv1a32:");
+      await expect(panel.getByTestId("topology-mesh-snapshot-status")).toContainText(/Snapshot mesh elements.*\d+ vertices · \d+ edges · \d+ triangles/);
       const cellSelector = panel.getByTestId("topology-mesh-snapshot-cell");
       if (await cellSelector.count()) {
         await cellSelector.selectOption({ index: 1 });
@@ -27,7 +28,7 @@ test.describe("Topology semantic safety", () => {
         await meshLocate.click();
         await expect(ctx.page.getByTestId("workspace-nav-mesh")).toHaveAttribute("aria-pressed", "true");
         await ctx.page.getByTestId("workspace-nav-topology").click();
-        await expect(ctx.page.getByTestId("topology-mesh-snapshot-status")).toContainText("Snapshot CURRENT");
+        await expect(ctx.page.getByTestId("topology-mesh-snapshot-status")).toContainText("CURRENT · result current");
       }
 
       await ctx.page.getByTestId("workspace-nav-geometry").click();
@@ -59,9 +60,9 @@ test.describe("Topology semantic safety", () => {
       await expect(ctx.page.getByTestId("topology-document-audit")).toContainText("v3 ready");
 
       await expect(ctx.page.getByTestId("topology-count-source")).toContainText("Source diagram cells");
-      await expect(ctx.page.getByTestId("topology-count-refinement")).toContainText("Build refinement cells");
+      await expect(ctx.page.getByTestId("topology-count-refinement")).toContainText("Construction refinement cells (intermediate)");
       await expect(ctx.page.getByTestId("topology-count-canonical")).toContainText("Canonical quotient cells");
-      await expect(ctx.page.getByTestId("topology-count-display")).toContainText("Display geometry only");
+      await expect(ctx.page.getByTestId("topology-count-display")).toContainText("Display geometry (visualization, not canonical cells)");
       await expect(ctx.page.getByTestId("topology-source-provenance")).toContainText("Authoritative source: fundamental-diagram");
       await expect(ctx.page.getByTestId("topology-source-provenance")).toContainText("Source revision: fnv1a32:");
       await expect(ctx.page.getByTestId("topology-canonical-provenance")).toContainText("Derived canonical 2-complex: schema v1");
@@ -92,7 +93,8 @@ test.describe("Topology semantic safety", () => {
       await expect(ctx.page.getByTestId("topology-algebra-provenance")).toContainText("Source structural hash:");
       await expect(ctx.page.getByTestId("topology-algebra-provenance")).toContainText("Canonical complex hash:");
       await expect(ctx.page.getByTestId("topology-algebra-provenance")).toContainText("Matrix artifact:");
-      await expect(ctx.page.getByTestId("topology-algebra-provenance")).toContainText("never from the displayed R³ realization");
+      await expect(ctx.page.getByTestId("topology-algebra-provenance")).toContainText("exact incidences of the canonical finite complex");
+      await expect(ctx.page.getByTestId("topology-algebra-provenance")).toContainText("not triangles from the displayed R³ realization");
       await expect(ctx.page.getByTestId("topology-integer-homology-status")).toContainText("NOT RUN");
       await expect(ctx.page.getByTestId("topology-run-integer-homology")).toBeEnabled();
       await expect(ctx.page.getByTestId("topology-local-z2-feedback")).toContainText("Local finite-field feedback");

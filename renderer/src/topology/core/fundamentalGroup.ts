@@ -1,7 +1,7 @@
 import type { CanonicalTopologyComplex, TopologyDiagnostic, TopologyObject, TopologyResult } from "./contracts";
 import type { TopologyHomologyAnalysis } from "./homology";
 import { createTopologyResult } from "./provenance";
-import { smithNormalForm, type SmithNormalForm } from "./smithNormalForm";
+import { smithNormalForm, TopologyExactAnalysisLimitError, type SmithNormalForm } from "./smithNormalForm";
 import type { TopologyStructuralValidationReport } from "./structuralValidation";
 
 export const TOPOLOGY_FUNDAMENTAL_GROUP_VERSION = "cw-fundamental-group-presentation@1" as const;
@@ -140,14 +140,14 @@ export const deriveFundamentalGroupPresentation = (
   homology: TopologyResult<TopologyHomologyAnalysis>
 ): TopologyResult<FundamentalGroupPresentation> => {
   const diagnostics: TopologyDiagnostic[] = [];
-  if (structuralValidation.status === "failed" || !structuralValidation.value?.canComputeCellularAlgebra || structuralValidation.value.connectedComponents !== 1 || object.canonical.vertices.length === 0) {
+  if (homology.status !== "exact" || structuralValidation.status === "failed" || !structuralValidation.value?.canComputeCellularAlgebra || structuralValidation.value.connectedComponents !== 1 || object.canonical.vertices.length === 0) {
     return createTopologyResult({
       status: "unsupported",
       method: "maximal-tree collapse and cellular attaching-word presentation",
       assumptions: ["finite connected canonical 2D CW complex", "closed contiguous 2-cell attachments"],
       sourceRevision: object.provenance.source.revision,
       algorithmVersion: TOPOLOGY_FUNDAMENTAL_GROUP_VERSION,
-      diagnostics: [{ code: "fundamental-group/unsupported-source", severity: "error", message: "A connected structurally valid canonical 2-complex is required for a single-basepoint presentation." }],
+      diagnostics: [{ code: "fundamental-group/unsupported-source", severity: "error", message: "A connected structurally valid canonical 2-complex with available exact homology is required for a checked single-basepoint presentation." }],
     });
   }
 
@@ -181,7 +181,18 @@ export const deriveFundamentalGroupPresentation = (
   const relationMatrix = generators.map((generator) => relators.map((relator) =>
     relator.freelyReduced.filter((letter) => letter.generatorId === generator.id).reduce((sum, letter) => sum + BigInt(letter.exponent), 0n)
   ));
-  const smith = smithNormalForm(relationMatrix, relators.length);
+  let smith: SmithNormalForm;
+  try {
+    smith = smithNormalForm(relationMatrix, relators.length);
+  } catch (error) {
+    if (!(error instanceof TopologyExactAnalysisLimitError)) throw error;
+    return createTopologyResult({
+      status: "unsupported", method: "maximal-tree collapse and cellular attaching-word presentation",
+      sourceRevision: object.provenance.source.revision,
+      algorithmVersion: TOPOLOGY_FUNDAMENTAL_GROUP_VERSION,
+      diagnostics: [{ code: "fundamental-group/reduction-budget", severity: "warning", message: error.message }],
+    });
+  }
   const diagonal = smith.diagonal.map(BigInt).filter((value) => value !== 0n).map((value) => value < 0n ? -value : value);
   const torsion = diagonal.filter((value) => value > 1n);
   const freeRank = generators.length - smith.rank;

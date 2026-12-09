@@ -2,14 +2,16 @@ import type { TopologyObject, TopologyResult } from "./contracts";
 import type { CellularBoundaryOperators } from "./cellularBoundary";
 import { decodeExactIntegerMatrix } from "./cellularBoundary";
 import { createTopologyResult } from "./provenance";
+import { synchronousExactBudgetDiagnostic } from "./exactAnalysisBudget";
 import {
   decodeBigIntMatrix,
   multiplyBigIntMatrices,
   smithNormalForm,
+  TopologyExactAnalysisLimitError,
   type SmithNormalForm,
 } from "./smithNormalForm";
 
-export const TOPOLOGY_HOMOLOGY_VERSION = "cellular-homology@1" as const;
+export const TOPOLOGY_HOMOLOGY_VERSION = "cellular-homology@2" as const;
 
 export type ExactCellularChain = {
   degree: 0 | 1 | 2;
@@ -156,27 +158,23 @@ const mod2Nullspace = (matrix: number[][], columnCount: number): number[][] => {
 const matrixColumnsMod2 = (matrix: number[][], rows: number, columns: number): number[][] =>
   Array.from({ length: columns }, (_, column) => Array.from({ length: rows }, (_, row) => matrix[row]?.[column] ?? 0));
 
-const rankOfColumnVectors = (vectors: number[][], vectorLength: number): number => {
-  if (vectors.length === 0) return 0;
-  const rowMatrix = Array.from({ length: vectorLength }, (_, row) =>
-    vectors.map((vector) => vector[row] ?? 0)
-  );
-  return reduceMod2(rowMatrix, vectors.length).rank;
-};
-
 const quotientBasisMod2 = (cycles: number[][], boundaries: number[][], vectorLength: number): number[][] => {
-  const span = [...boundaries];
-  let rank = rankOfColumnVectors(span, vectorLength);
-  const representatives: number[][] = [];
-  cycles.forEach((cycle) => {
-    const nextRank = rankOfColumnVectors([...span, cycle], vectorLength);
-    if (nextRank > rank) {
-      span.push(cycle);
-      representatives.push(cycle);
-      rank = nextRank;
+  const basis = new Map<number, number[]>();
+  const extend = (vector: number[]): boolean => {
+    const reduced = Array.from({ length: vectorLength }, (_, index) => (vector[index] ?? 0) & 1);
+    for (let pivot = 0; pivot < vectorLength; pivot += 1) {
+      if (!reduced[pivot]) continue;
+      const existing = basis.get(pivot);
+      if (!existing) {
+        basis.set(pivot, reduced);
+        return true;
+      }
+      for (let index = pivot; index < vectorLength; index += 1) reduced[index] ^= existing[index];
     }
-  });
-  return representatives;
+    return false;
+  };
+  boundaries.forEach(extend);
+  return cycles.filter(extend);
 };
 
 const makeMod2Group = (
@@ -193,7 +191,7 @@ const makeMod2Group = (
   })),
 });
 
-export const computeExactHomology = (
+const computeExactHomologyWithinBudget = (
   object: TopologyObject,
   boundaryResult: TopologyResult<CellularBoundaryOperators>
 ): TopologyResult<TopologyHomologyAnalysis> => {
@@ -214,6 +212,14 @@ export const computeExactHomology = (
   }
 
   const { c0, c1, c2 } = boundary.chainCellIds;
+  const budgetDiagnostic = synchronousExactBudgetDiagnostic(object);
+  if (budgetDiagnostic) {
+    return createTopologyResult({
+      status: "unsupported", method: "cellular homology over Z and Z/2Z",
+      sourceRevision: object.provenance.source.revision,
+      algorithmVersion: TOPOLOGY_HOMOLOGY_VERSION, diagnostics: [budgetDiagnostic],
+    });
+  }
   const d1 = decodeExactIntegerMatrix(boundary.boundary1);
   const d2 = decodeExactIntegerMatrix(boundary.boundary2);
   const snf1 = smithNormalForm(d1, c1.length);
@@ -307,4 +313,21 @@ export const computeExactHomology = (
     sourceRevision: object.provenance.source.revision,
     algorithmVersion: TOPOLOGY_HOMOLOGY_VERSION,
   });
+};
+
+export const computeExactHomology = (
+  object: TopologyObject,
+  boundaryResult: TopologyResult<CellularBoundaryOperators>
+): TopologyResult<TopologyHomologyAnalysis> => {
+  try {
+    return computeExactHomologyWithinBudget(object, boundaryResult);
+  } catch (error) {
+    if (!(error instanceof TopologyExactAnalysisLimitError)) throw error;
+    return createTopologyResult({
+      status: "unsupported", method: "cellular homology over Z and Z/2Z",
+      sourceRevision: object.provenance.source.revision,
+      algorithmVersion: TOPOLOGY_HOMOLOGY_VERSION,
+      diagnostics: [{ code: "homology/reduction-budget", severity: "warning", message: error.message }],
+    });
+  }
 };

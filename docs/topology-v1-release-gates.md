@@ -1,6 +1,31 @@
 # MATH3D Topology v1 release gates
 
-**Gate owner:** Topology module  
+## Post-v1 correctness checks (December 2026)
+
+- Test the shipped starters themselves: cone on a circle has integral homology
+  `(Z, 0, 0)`; suspension of a circle and tetrahedral sphere have `(Z, 0, Z)`.
+  Their 3D meshes retain every source triangle and its oriented edge incidence.
+- The historical `dunce_cap` selector denotes `M(Z/3,1)`, with H1 = Z/3Z;
+  `dunce_map` is the contractible dunce cap and the initial starter.
+- Simplicial imports reject repeated vertices and duplicate simplices in any
+  vertex order. CW complexes can still have distinct cells sharing a boundary.
+- Named cylinder/dunce/cone/sphere/suspension models and stories require a match
+  to the current source construction; an incompatible edit removes them. Layout
+  changes and display renames preserve recognition. Legacy saved sources are
+  recomputed as authored, never replaced with new preset definitions.
+- The synchronous dense engine refuses more than 256 cells in any dimension or
+  4096 attachment occurrences before matrix allocation. Smith reduction is
+  additionally bounded by dimension, operation count, and integer growth; refusal
+  publishes `unsupported`, never a partial exact answer. The separate bounded
+  sparse mod-2/Sage path remains available within its own limits.
+  Mesh/Geometry handoffs use the same chain-dimension ceiling at admission.
+
+Regression files: `presetCorrectness.test.ts`, `exactAnalysisBudget.test.ts`,
+`canonicalFinite2DComplex.test.ts`, and `topology-preset-correctness.spec.ts`.
+
+## Formal v1 baseline
+
+**Gate owner:** Topology module
 **Status:** formal migration closed and passing on 2026-09-15
 **Authoritative command:** `npm run test:topology:v1:acceptance`
 

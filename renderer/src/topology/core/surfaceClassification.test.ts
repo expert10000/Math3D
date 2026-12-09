@@ -29,7 +29,7 @@ describe("finite surface eligibility and classification", () => {
     expect(report.value?.eligibilityChecks.every((check) => check.holds)).toBe(true);
   });
 
-  it.each(["dunce_cap", "dunce_map", "cone", "sphere_boundary_contraction"])(
+  it.each(["dunce_cap", "dunce_map"])(
     "withholds a formal surface name for singular preset %s",
     (presetId) => {
       const result = buildPreset(presetId);

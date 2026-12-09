@@ -93,4 +93,15 @@ describe("Topology read-only module adapters", () => {
     expect(result.diagnostics[0]?.code).toBe("adapter/exact-analysis-budget");
     expect(mesh.positions.length).toBe(beforeLength);
   });
+
+  it("refuses a sparse triangle fan whose edge dimension exceeds the dense engine limit", () => {
+    const mesh = tetrahedron();
+    mesh.positions = new Float32Array(132 * 3);
+    mesh.indices = new Uint32Array(Array.from({ length: 130 }, (_, index) => [0, index + 1, index + 2]).flat());
+    const result = analyzeMeshTopologySnapshot({ mesh, sourceObjectId: "fan", sourceObjectRevision: "1" });
+    expect(result.status).toBe("unsupported");
+    expect(result.diagnostics[0]?.code).toBe("adapter/exact-analysis-budget");
+    expect(result.diagnostics[0]?.message).toContain("E=261");
+    expect(result.diagnostics[0]?.message).toContain("E≤256");
+  });
 });
