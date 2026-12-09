@@ -55,7 +55,9 @@ export const createOpenUniformKnotVector = (controlPointCount: number, degree: n
 
 export const validateSplineDefinition = (definition: CanonicalSplineDefinition): string[] => {
   const errors: string[] = [];
-  if (!definition.id.trim()) errors.push("Spline ID is required.");
+  if (!["bezier", "b-spline", "nurbs"].includes(definition.kind)) errors.push("Unsupported spline kind.");
+  if (definition.dimension !== 2 && definition.dimension !== 3) errors.push("Spline dimension must be two or three.");
+  if (typeof definition.id !== "string" || !definition.id.trim()) errors.push("Spline ID is required.");
   if (!Number.isSafeInteger(definition.revision) || definition.revision < 0) errors.push("Spline revision must be a non-negative integer.");
   if (!Number.isInteger(definition.degree) || definition.degree < 1) errors.push("Spline degree must be a positive integer.");
   if (definition.controlPoints.length <= definition.degree) errors.push("Spline requires at least degree + 1 control points.");
@@ -65,9 +67,23 @@ export const validateSplineDefinition = (definition: CanonicalSplineDefinition):
   if (definition.knotVector.some((knot, index) => index > 0 && knot < definition.knotVector[index - 1])) errors.push("Knot vector must be nondecreasing.");
   if (definition.weights.length !== definition.controlPoints.length) errors.push("Weight count must equal control point count.");
   if (definition.weights.some((weight) => !Number.isFinite(weight) || weight <= 0)) errors.push("Weights must be positive and finite.");
-  if (!(definition.domain.tMax > definition.domain.tMin)) errors.push("Spline parameter domain must have positive extent.");
+  if (![definition.domain.tMin, definition.domain.tMax].every(Number.isFinite) || !(definition.domain.tMax > definition.domain.tMin)) errors.push("Spline parameter domain must have finite positive extent.");
+  if (definition.domain.tMin !== definition.knotVector[definition.degree] || definition.domain.tMax !== definition.knotVector[definition.controlPoints.length]) errors.push("Spline domain must match the active knot interval.");
   if (definition.kind === "bezier" && definition.degree !== definition.controlPoints.length - 1) errors.push("Bezier degree must equal control point count - 1.");
   if (definition.periodic && definition.clamped) errors.push("A spline cannot be both periodic and clamped.");
+  if (definition.clamped || definition.kind === "bezier") {
+    if (definition.knotVector.slice(0, definition.degree + 1).some(knot => knot !== definition.domain.tMin)
+      || definition.knotVector.slice(-definition.degree - 1).some(knot => knot !== definition.domain.tMax)) errors.push("Clamped endpoint knots must have degree + 1 multiplicity.");
+  }
+  if (definition.kind !== "nurbs" && definition.weights.some(weight => weight !== 1)) errors.push("Non-rational splines require unit weights.");
+  if (definition.periodic) {
+    const period = definition.domain.tMax - definition.domain.tMin;
+    const uniqueControls = definition.controlPoints.length - definition.degree;
+    const near = (a: number, b: number) => Math.abs(a - b) <= Number.EPSILON * 64 * Math.max(Math.abs(a), Math.abs(b), Math.abs(period));
+    if (!definition.closed || uniqueControls <= definition.degree
+      || definition.controlPoints.slice(-definition.degree).some((point, index) => distancePoint(point, definition.controlPoints[index]) > 0 || definition.weights[uniqueControls + index] !== definition.weights[index])
+      || definition.knotVector.slice(0, definition.degree * 2 + 1).some((knot, index) => !near(definition.knotVector[index + uniqueControls] - knot, period))) errors.push("Periodic splines require a closed, repeating control/weight sequence and periodic knots.");
+  }
   return errors;
 };
 
@@ -82,7 +98,7 @@ export const createSplineDefinition = (input: SplineDefinitionInput): CanonicalS
     version: 1, id: input.id, revision: input.revision ?? 1, name: input.name, kind: input.kind,
     dimension: input.dimension, degree: input.degree,
     controlPoints: input.controlPoints.map((point) => ({ ...point })), knotVector, weights,
-    closed: input.closed ?? false, periodic: input.periodic ?? false, clamped: input.clamped ?? !input.periodic,
+    closed: input.closed ?? Boolean(input.periodic), periodic: input.periodic ?? false, clamped: input.clamped ?? !input.periodic,
     domain: { ...domain },
   };
   const errors = validateSplineDefinition(definition);
@@ -92,10 +108,13 @@ export const createSplineDefinition = (input: SplineDefinitionInput): CanonicalS
 
 export const findSplineKnotSpan = (definition: CanonicalSplineDefinition, parameter: number): number => {
   const n = definition.controlPoints.length - 1;
+  if (!Number.isFinite(parameter) || definition.domain.tMin !== definition.knotVector[definition.degree]
+    || definition.domain.tMax !== definition.knotVector[n + 1] || !(definition.domain.tMax > definition.domain.tMin)) throw new Error("Invalid spline parameter or active knot domain.");
   const u = Math.min(definition.domain.tMax, Math.max(definition.domain.tMin, parameter));
   if (u >= definition.domain.tMax) return n;
   let low = definition.degree; let high = n + 1; let mid = Math.floor((low + high) / 2);
   while (u < definition.knotVector[mid] || u >= definition.knotVector[mid + 1]) {
+    if (high - low <= 1) throw new Error("Spline knot vector has no valid span for the parameter.");
     if (u < definition.knotVector[mid]) high = mid; else low = mid;
     mid = Math.floor((low + high) / 2);
   }
@@ -111,7 +130,7 @@ export const evaluateSplineBasis = (definition: CanonicalSplineDefinition, param
     left[j] = u - definition.knotVector[span + 1 - j]; right[j] = definition.knotVector[span + j] - u;
     let saved = 0;
     for (let r = 0; r < j; r += 1) {
-      const denominator = right[r + 1] + left[j - r]; const term = Math.abs(denominator) <= EPS ? 0 : local[r] / denominator;
+      const denominator = right[r + 1] + left[j - r]; const term = denominator === 0 ? 0 : local[r] / denominator;
       local[r] = saved + right[r + 1] * term; saved = left[j - r] * term;
     }
     local[j] = saved;
@@ -121,30 +140,59 @@ export const evaluateSplineBasis = (definition: CanonicalSplineDefinition, param
   return basis;
 };
 
-const weightedCoordinates = (definition: CanonicalSplineDefinition): number[][] => definition.controlPoints.map((point, index) => {
-  const weight = definition.kind === "nurbs" ? definition.weights[index] : 1;
+const weightedCoordinates = (definition: CanonicalSplineDefinition, normalizeWeights = false): number[][] => {
+  const weightScale = normalizeWeights && definition.kind === "nurbs" ? definition.weights.reduce((maximum, weight) => Math.max(maximum, weight), 0) : 1;
+  return definition.controlPoints.map((point, index) => {
+  const weight = definition.kind === "nurbs" ? definition.weights[index] / weightScale : 1;
   const values = Array.from({ length: definition.dimension }, (_, axis) => coordinate(point, axis) * weight);
   return [...values, weight];
-});
+  });
+};
 
 export const evaluateSpline = (definition: CanonicalSplineDefinition, parameter: number): CurvePoint => {
   const basis = evaluateSplineBasis(definition, parameter);
   const dimension = definition.dimension;
   const sum = new Array<number>(dimension + 1).fill(0);
-  const homogeneous = weightedCoordinates(definition);
+  const homogeneous = weightedCoordinates(definition, true);
   for (let index = 0; index < basis.length; index += 1) for (let axis = 0; axis <= dimension; axis += 1) sum[axis] += basis[index] * homogeneous[index][axis];
   const divisor = definition.kind === "nurbs" ? sum[dimension] : 1;
-  if (Math.abs(divisor) <= EPS) return pointFrom(new Array(dimension).fill(Number.NaN), dimension);
+  if (!Number.isFinite(divisor) || divisor === 0) return pointFrom(new Array(dimension).fill(Number.NaN), dimension);
   return pointFrom(sum.slice(0, dimension).map((value) => value / divisor), dimension);
 };
 
+// Differentiate the homogeneous control net, then apply the rational quotient rule.
+// Unlike finite differences, this preserves derivatives under parameter rescaling.
 const evaluateDerivativeOrder = (definition: CanonicalSplineDefinition, parameter: number, order: 1 | 2): CurvePoint => {
-  const span = definition.domain.tMax - definition.domain.tMin;
-  const h = Math.max(1e-7, span * 1e-5);
-  const lo = Math.max(definition.domain.tMin, parameter - h); const hi = Math.min(definition.domain.tMax, parameter + h);
-  if (order === 1) return scalePoint(subPoint(evaluateSpline(definition, hi), evaluateSpline(definition, lo)), 1 / Math.max(EPS, hi - lo));
-  const center = Math.min(definition.domain.tMax - h, Math.max(definition.domain.tMin + h, parameter));
-  return scalePoint(addPoint(subPoint(evaluateSpline(definition, center + h), scalePoint(evaluateSpline(definition, center), 2)), evaluateSpline(definition, center - h)), 1 / (h * h));
+  findSplineKnotSpan(definition, parameter); // Reject nonfinite parameters and inconsistent domains.
+  const t = Math.max(definition.domain.tMin, Math.min(definition.domain.tMax, parameter));
+  const evaluateNet = (controls: number[][], knots: number[], degree: number): number[] => {
+    if (!controls.length) return new Array(definition.dimension + 1).fill(0);
+    let lo = degree, hi = controls.length;
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (knots[mid] <= t) lo = mid; else hi = mid; }
+    const span = t === knots[controls.length] ? controls.length - 1 : lo;
+    const levels = controls.slice(span - degree, span + 1).map(point => [...point]);
+    for (let r = 1; r <= degree; r++) for (let j = degree; j >= r; j--) {
+      const i = span - degree + j, denominator = knots[i + degree - r + 1] - knots[i];
+      const alpha = denominator === 0 ? 0 : (t - knots[i]) / denominator;
+      levels[j] = levels[j].map((value, axis) => (1 - alpha) * levels[j - 1][axis] + alpha * value);
+    }
+    return levels[degree];
+  };
+  let controls = weightedCoordinates(definition, true), knots = [...definition.knotVector], degree = definition.degree;
+  const h0 = evaluateNet(controls, knots, degree), derivatives: number[][] = [];
+  for (let k = 1; k <= order; k++) {
+    controls = controls.slice(1).map((point, i) => {
+      const denominator = knots[i + degree + 1] - knots[i + 1];
+      return point.map((value, axis) => denominator === 0 ? 0 : degree * (value - controls[i][axis]) / denominator);
+    });
+    knots = knots.slice(1, -1); degree--;
+    derivatives.push(degree < 0 ? new Array(definition.dimension + 1).fill(0) : evaluateNet(controls, knots, degree));
+  }
+  const weight = h0[definition.dimension], first = derivatives[0], second = derivatives[1];
+  const point = h0.slice(0, definition.dimension).map(value => value / weight);
+  const d1 = point.map((value, axis) => (first[axis] - first[definition.dimension] * value) / weight);
+  return pointFrom(order === 1 ? d1 : point.map((value, axis) =>
+    (second[axis] - 2 * first[definition.dimension] * d1[axis] - second[definition.dimension] * value) / weight), definition.dimension);
 };
 
 export const evaluateSplineDerivative = (definition: CanonicalSplineDefinition, parameter: number, order: 1 | 2 = 1): CurvePoint => evaluateDerivativeOrder(definition, parameter, order);
@@ -181,7 +229,7 @@ export const splineConstructionEvidence = (definition: CanonicalSplineDefinition
     const previous = levels[r - 1]; const next: CurvePoint[] = [];
     for (let j = r; j <= p; j += 1) {
       const index = span - p + j; const denominator = definition.knotVector[index + p + 1 - r] - definition.knotVector[index];
-      const alpha = Math.abs(denominator) <= EPS ? 0 : (parameter - definition.knotVector[index]) / denominator;
+      const alpha = denominator === 0 ? 0 : (parameter - definition.knotVector[index]) / denominator;
       next.push(addPoint(scalePoint(previous[j - r], 1 - alpha), scalePoint(previous[j - r + 1], alpha)));
     }
     levels.push(next);
@@ -244,14 +292,14 @@ export const reduceBezierDegree = (definition: CanonicalSplineDefinition, tolera
 export const insertSplineKnot = (definition: CanonicalSplineDefinition, knot: number): CanonicalSplineDefinition => {
   if (definition.kind === "bezier") throw new Error("Convert a Bezier curve to B-spline form before inserting knots.");
   if (knot < definition.domain.tMin || knot > definition.domain.tMax) throw new Error("Inserted knot must lie inside the valid domain.");
-  const p = definition.degree; const k = findSplineKnotSpan(definition, knot); const multiplicity = definition.knotVector.filter((entry) => Math.abs(entry - knot) <= EPS).length;
+  const p = definition.degree; const k = findSplineKnotSpan(definition, knot); const multiplicity = definition.knotVector.filter((entry) => entry === knot).length;
   if (multiplicity >= p) throw new Error("Knot multiplicity cannot exceed the degree for an interior insertion.");
   const homogeneous = weightedCoordinates(definition); const output: number[][] = new Array(homogeneous.length + 1);
   for (let index = 0; index <= k - p; index += 1) output[index] = [...homogeneous[index]];
   for (let index = k - multiplicity; index < homogeneous.length; index += 1) output[index + 1] = [...homogeneous[index]];
   for (let index = k - p + 1; index <= k - multiplicity; index += 1) {
     const denominator = definition.knotVector[index + p] - definition.knotVector[index];
-    const alpha = Math.abs(denominator) <= EPS ? 0 : (knot - definition.knotVector[index]) / denominator;
+    const alpha = denominator === 0 ? 0 : (knot - definition.knotVector[index]) / denominator;
     output[index] = homogeneous[index - 1].map((value, axis) => (1 - alpha) * value + alpha * homogeneous[index][axis]);
   }
   const controlPoints = output.map((point) => pointFrom(point.slice(0, definition.dimension).map((value) => value / point[definition.dimension]), definition.dimension));
@@ -296,17 +344,27 @@ export const removeSplineKnot = (definition: CanonicalSplineDefinition, knotInde
 
 export const constrainSplineJoin = (left: CanonicalSplineDefinition, right: CanonicalSplineDefinition, continuity: SplineContinuity): CanonicalSplineDefinition => {
   if (left.dimension !== right.dimension) throw new Error("Joined spline dimensions must match.");
-  const points = right.controlPoints.map((point) => ({ ...point })); const leftEnd = left.controlPoints.at(-1)!; points[0] = { ...leftEnd };
-  if (continuity !== "C0" && points.length > 1 && left.controlPoints.length > 1) {
+  if (left.kind !== "bezier" || right.kind !== "bezier") throw new Error("Join constraints currently require two non-rational Bezier curves; B-spline and NURBS endpoint constraints are unavailable.");
+  if ((continuity === "C2" || continuity === "G2") && (left.degree < 2 || right.degree < 2)) throw new Error("Second-order joins require degree at least two on both curves.");
+  const points = right.controlPoints.map(point => ({ ...point }));
+  const receivingHandleLength = distancePoint(points[1], points[0]);
+  const leftEnd = left.controlPoints.at(-1)!; points[0] = { ...leftEnd };
+  const domainRatio = (right.domain.tMax - right.domain.tMin) / (left.domain.tMax - left.domain.tMin);
+  let tangentScale = left.degree / right.degree * domainRatio;
+  if (continuity !== "C0") {
     const leftTangent = subPoint(leftEnd, left.controlPoints.at(-2)!);
     if (continuity === "G1" || continuity === "G2") {
-      const length = lengthPoint(subPoint(points[1], points[0])); const sourceLength = lengthPoint(leftTangent);
-      points[1] = addPoint(points[0], scalePoint(leftTangent, sourceLength <= EPS ? 0 : length / sourceLength));
-    } else points[1] = addPoint(points[0], scalePoint(leftTangent, left.degree / right.degree));
+      const sourceLength = lengthPoint(leftTangent);
+      if (sourceLength === 0 || receivingHandleLength === 0) throw new Error("Geometric joins require nonzero endpoint tangents.");
+      tangentScale = receivingHandleLength / sourceLength;
+    }
+    points[1] = addPoint(points[0], scalePoint(leftTangent, tangentScale));
   }
-  if ((continuity === "C2" || continuity === "G2") && points.length > 2 && left.controlPoints.length > 2) {
+  if (continuity === "C2" || continuity === "G2") {
     const second = addPoint(subPoint(leftEnd, scalePoint(left.controlPoints.at(-2)!, 2)), left.controlPoints.at(-3)!);
-    points[2] = addPoint(scalePoint(points[1], 2), subPoint(scalePoint(second, (left.degree * (left.degree - 1)) / Math.max(1, right.degree * (right.degree - 1))), points[0]));
+    const ratio = continuity === "G2" ? right.degree * tangentScale / left.degree : domainRatio;
+    const secondScale = left.degree * (left.degree - 1) / (right.degree * (right.degree - 1)) * ratio * ratio;
+    points[2] = addPoint(scalePoint(points[1], 2), subPoint(scalePoint(second, secondScale), points[0]));
   }
   return nextRevision(right, { controlPoints: points });
 };

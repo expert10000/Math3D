@@ -71,7 +71,8 @@ export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, 
     constructionLevels: evidence.levels.slice(1).map((level) => level.map(point3)),
     knotPoints: [...new Set(definition.knotVector)].filter((knot) => knot >= definition.domain.tMin && knot <= definition.domain.tMax).map((knot) => point3(evaluateSpline(definition, knot))),
   }), [definition, evidence.levels]);
-  useEffect(() => onChange(definition, buildSplineCurve(definition), visuals), [definition, onChange, visuals]);
+  const editedCurve = useMemo(() => buildSplineCurve(definition), [definition]);
+  useEffect(() => onChange(definition, editedCurve, visuals), [definition, editedCurve, onChange, visuals]);
 
   const apply = (next: CanonicalSplineDefinition | null, success: string, failure = "Edit is not mathematically valid at the current tolerance.") => {
     if (!next) { setMessage(failure); return; }
@@ -101,7 +102,7 @@ export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, 
     <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
       {definition.kind === "bezier" && <><button data-testid="curve-spline-subdivide" type="button" onClick={() => run(() => subdivideBezier(definition, 0.5 * (definition.domain.tMin + definition.domain.tMax))[0], "Selected left subdivision branch")}>Subdivide</button><button data-testid="curve-spline-elevate" type="button" onClick={() => run(() => elevateBezierDegree(definition), "Elevated degree")}>Elevate degree</button><button type="button" onClick={() => run(() => reduceBezierDegree(definition), "Reduced degree")}>Reduce degree</button></>}
       <select aria-label="Join continuity" value={continuity} onChange={(event) => setContinuity(event.target.value as SplineContinuity)}>{["C0", "C1", "C2", "G1", "G2"].map((value) => <option key={value}>{value}</option>)}</select>
-      <button data-testid="curve-spline-join" type="button" onClick={() => run(() => constrainSplineJoin(definition, { ...cloneSplineFixture(definition), id: `${definition.id}:joined` }, continuity), `Applied ${continuity} endpoint constraint`)}>Constrain join</button>
+      <button data-testid="curve-spline-join" type="button" disabled={definition.kind !== "bezier"} title={definition.kind !== "bezier" ? "Endpoint constraints currently require non-rational Bezier curves." : undefined} onClick={() => run(() => constrainSplineJoin(definition, { ...cloneSplineFixture(definition), id: `${definition.id}:joined` }, continuity), `Applied ${continuity} endpoint constraint`)}>Constrain join</button>
     </div>
     <div style={{ display: "flex", gap: 4 }}><button data-testid="curve-spline-undo" type="button" disabled={history.index === 0} onClick={() => navigateHistory(undoSplineHistory(history), "Undo")}>Undo</button><button data-testid="curve-spline-redo" type="button" disabled={history.index >= history.entries.length - 1} onClick={() => navigateHistory(redoSplineHistory(history), "Redo")}>Redo</button></div>
     <div data-testid="curve-spline-evidence">{definition.kind === "bezier" ? "De Casteljau" : "De Boor"} evidence · span {evidence.span} · {evidence.levels.length} levels</div>

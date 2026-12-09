@@ -8,9 +8,10 @@ npm run test:complex:v1:acceptance
 
 It runs the complete Complex parser/AST, platform corpus, command, artifact,
 numerical, exact/Sage, cancellation, persistence/replay, branch continuation, and
-Riemann-surface lineage unit suite; then TypeScript and the production renderer
+Riemann-surface lineage, stable arithmetic, Möbius/sphere, and Graph contour adapter unit suite; then TypeScript and the production renderer
 build; then the focused Electron journeys for lab reachability, preview artifacts,
-numerical/exact results, continuation, lineage, and the integrated v1 workflow.
+numerical/exact results, continuation, lineage, the integrated v1 workflow, and
+Complex map workspace, improvements, and extensions.
 
 The integrated contract is **define → explore → analyze → save → reopen → replay →
 derived handoff**. Every scientific result and large artifact is qualified by the
@@ -35,3 +36,9 @@ an equivalence test first.
 | Branches | adaptive continuation, closure/discriminant checks, qualified monodromy |
 | 3D handoff | revisioned mesh/scalar/seam artifacts, Surfaces/Mesh relations, vertex locate-back |
 | UI | all six labs reachable; preview, result, continuation, and lineage Electron journeys |
+
+The numerical regression suite includes open paths, sparse high-winding contours,
+undefined samples, principal expression cuts, and shifted exact-series centers.
+The shared arithmetic tests cover large/subnormal ratios, logarithms, roots, and
+expressions whose finite exponential intermediates previously overflowed during
+magnitude/division evaluation.

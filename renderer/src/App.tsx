@@ -1,3 +1,4 @@
+import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
 import { buildAdaptiveComplexMap } from './math/complexMapAdaptive';
 import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild } from './math/complexMapSweep';
 import { useComplexMapWorkbench } from './components/useComplexMapWorkbench';
@@ -910,6 +911,7 @@ import {
   evaluateCurve as curveEvaluate,
   frenetFrame as curveFrenetFrame,
   parameterToArcLength as curveParameterToArcLength,
+  invertArcLengthTable as curveInvertArcLengthTable,
   sampleCurveRobust as curveSampleRobust,
   sampleUniform as curveSampleUniform,
   validateCurve as curveValidate,
@@ -11922,18 +11924,20 @@ const App: React.FC = () => {
     }),
     [activeCurveDomain, activeCurveFormulas, activeCurvePreset?.dimension, activeCurvePreset?.id, activeCurvePreset?.kind, activeCurvePreset?.label]
   );
-  const curveRenderState = useMemo(() => {
+  const curveSamplingState = useMemo(() => {
     if (curveImportedSection) {
-      const samplePoints = curveImportedSection.points.filter((point) => isFiniteCurveVec3(point));
-      const probe = curvePolylineProbeAt(samplePoints, curveImportedSection.closed, curveProbeU);
+      const samplePoints = curveImportedSection.points.map(point => ({ ...point }));
+      const probe = null as CurveFrameSample | null;
       return {
         curve: null as CoreAnyCurve | null,
         source: "geometry-section-handoff",
         errors: samplePoints.length < 2 ? ["Imported section has fewer than 2 finite points."] : [],
         samplePoints,
+        sampleParameters: curvePolylineSampleParameters(samplePoints, curveImportedSection.closed),
+        arcLengthTable: null,
         frameSamples: [] as CurveFrameSample[],
         probe,
-        probeT: clamp(curveProbeU, 0, 1),
+        probeT: NaN,
         arcLength:
           Number.isFinite(curveImportedSection.curveLength) && curveImportedSection.curveLength > 0
             ? curveImportedSection.curveLength
@@ -11942,7 +11946,7 @@ const App: React.FC = () => {
           Number.isFinite(curveImportedSection.curveLength) && curveImportedSection.curveLength > 0
             ? curveImportedSection.curveLength
             : curvePolylineLength(samplePoints, curveImportedSection.closed),
-        probeNormalizedArcLength: clamp(curveProbeU, 0, 1),
+        probeNormalizedArcLength: NaN,
         arcLengthTableEntries: samplePoints.length,
         samplingStatistics: null,
         samplingDiagnostics: [] as string[],
@@ -11960,6 +11964,8 @@ const App: React.FC = () => {
         source: built.source,
         errors,
         samplePoints: [] as CurveViewerVec3[],
+        sampleParameters: [] as number[],
+        arcLengthTable: null,
         frameSamples: [] as CurveFrameSample[],
         probe: null as CurveFrameSample | null,
         probeT: NaN,
@@ -12012,9 +12018,8 @@ const App: React.FC = () => {
     }
 
     const samplePoints = sampleRows
-      .map((row) => toCurveViewerVec3(row.point))
-      .filter((point): point is CurveViewerVec3 => isFiniteCurveVec3(point));
-    if (samplePoints.length < 2) {
+      .map((row) => row.valid === false ? { x: NaN, y: NaN, z: NaN } : toCurveViewerVec3(row.point));
+    if (samplePoints.filter(isFiniteCurveVec3).length < 2) {
       errors.push("Sampling produced fewer than 2 finite points.");
     }
     errors.push(...samplingDiagnostics.filter((message) => !message.startsWith("info:")));
@@ -12022,12 +12027,9 @@ const App: React.FC = () => {
     const arcLengthTable = sampledArcLengthTable ?? curveBuildArcLengthTableFromSamples(sampleRows);
 
     const span = Math.max(1e-9, curve.domain.tMax - curve.domain.tMin);
-    const probeT = curve.domain.tMin + clamp(curveProbeU, 0, 1) * span;
-    const probe = buildCurveFrameAt(curve, probeT);
-    const probeArcLength = curveParameterToArcLength(arcLengthTable, probeT);
-    const probeNormalizedArcLength = arcLengthTable.totalLength > 1e-12
-      ? probeArcLength / arcLengthTable.totalLength
-      : 0;
+    const probeT = NaN;
+    const probe = null as CurveFrameSample | null;
+    const probeNormalizedArcLength = NaN;
 
     const frameCountSafe = Math.max(1, Math.min(64, Math.floor(curveFrameCount)));
     const frameSamples: CurveFrameSample[] = [];
@@ -12053,6 +12055,8 @@ const App: React.FC = () => {
       source: built.source,
       errors: Array.from(new Set(errors)),
       samplePoints,
+      sampleParameters: sampleRows.map(row => row.t),
+      arcLengthTable,
       frameSamples,
       probe,
       probeT,
@@ -12073,12 +12077,23 @@ const App: React.FC = () => {
     curveAdaptiveMaxDepth,
     curveAdaptiveTolerance,
     curveFrameCount,
-    curveProbeU,
     curveSampleCount,
     curveSamplingMode,
     curveSplineEditCurve,
     activeCurvePreset?.id,
   ]);
+  const curveRenderState = useMemo(() => {
+    const curve = curveSamplingState.curve;
+    if (!curve) {
+      const probe = curveImportedSection && curveSamplingState.samplePoints.every(isFiniteCurveVec3)
+        ? curvePolylineProbeAt(curveSamplingState.samplePoints, curveImportedSection.closed, curveProbeU) : null;
+      return { ...curveSamplingState, probe, probeT: curveProbeU, probeNormalizedArcLength: curveProbeU };
+    }
+    const probeT = curve.domain.tMin + clamp(curveProbeU, 0, 1) * (curve.domain.tMax - curve.domain.tMin);
+    const table = curveSamplingState.arcLengthTable;
+    const probeNormalizedArcLength = table && table.totalLength > 1e-12 ? curveParameterToArcLength(table, probeT) / table.totalLength : 0;
+    return { ...curveSamplingState, probeT, probe: buildCurveFrameAt(curve, probeT), probeNormalizedArcLength };
+  }, [curveSamplingState, curveImportedSection, curveProbeU]);
   const curveDifferentialField = useMemo(() => {
     const curve = curveRenderState.curve;
     if (!curve) return null;
@@ -12091,11 +12106,12 @@ const App: React.FC = () => {
     parameters.push(curveRenderState.probeT);
     return analyzeCurveDifferentialGeometry(curve, {
       parameters,
+      arcLengthTable: curveSamplingState.arcLengthTable ?? undefined,
       method: curveRenderState.source === "special" ? "spline" : "numerical",
       units: { position: "scene-unit", parameter: "curve parameter" },
       curvatureCombScale: curveFrameScale,
     });
-  }, [curveFrameCount, curveFrameScale, curveRenderState.curve, curveRenderState.probeT, curveRenderState.source]);
+  }, [curveFrameCount, curveFrameScale, curveRenderState.curve, curveRenderState.probeT, curveRenderState.source, curveSamplingState.arcLengthTable]);
   const curveDifferentialFrameSamples = useMemo<CurveFrameSample[]>(() =>
     curveDifferentialField?.points.map((point) => ({
       t: point.t,
@@ -48160,7 +48176,7 @@ const App: React.FC = () => {
   const otherComplexNumericalContour = complexNumericalResult?.summary.contour as Readonly<{
     samples: number;
     validSamples: number;
-    errorEstimate: number;
+    errorEstimate: number | null;
     branchCutCrossings: number;
     nearPole: boolean;
   }> | undefined;
@@ -48181,8 +48197,9 @@ const App: React.FC = () => {
   }, [complexPreviewSession, otherComplexPathMode, otherComplexPathZLoops, otherComplexSelectedPoint]);
   const otherComplexExactSingularities = complexExactResult?.symbolic.summary.singularities as readonly Readonly<{ point: string; classification: string; order: number; residue: string }>[] | undefined;
   const otherComplexExactSeries = complexExactResult?.symbolic.summary.series as readonly Readonly<{ power: number; coefficient: string }>[] | undefined;
+  const otherComplexExactSeriesCenter = complexExactResult?.symbolic.summary.seriesCenter as { re: number; im: number } | undefined;
   const otherComplexAdaptiveContour = complexExactResult?.contour.summary as Readonly<{
-    errorEstimate: number;
+    errorEstimate: number | null;
     samples: number;
     argumentPrinciple: number | null;
     zerosMinusPoles: number | null;
@@ -95394,7 +95411,11 @@ case "mobius":
                         weights={curveHasCurrentAnalysisPreset && curveHasViewportEvidence("control-structure") ? curveCanonicalSplineStructure.weights : curveSplineVisuals.weights}
                         analysisMarkers={activeSceneCurve?.visible === false ? [] : curveShowDiagnostics ? curveAnalysisMarkers : []}
                         tubePreview={activeSceneCurve?.visible !== false && curveAnalysisShowTube ? { radius: Math.max(0.025, curveFrameScale * 0.16) } : null}
-                        onSelectSample={(index) => setLinkedCurveProbe(index / Math.max(1, curveRenderState.samplePoints.length - 1), "viewport")}
+                        onSelectSample={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? undefined : (index) => {
+                          const u = curveSampleNormalizedParameter(curveRenderState.sampleParameters, index, curveRenderState.curve
+                            ? { min: curveRenderState.curve.domain.tMin, max: curveRenderState.curve.domain.tMax } : { min: 0, max: 1 });
+                          if (u != null) setLinkedCurveProbe(u, "viewport");
+                        }}
                         frameScale={curveFrameScale}
                         resetToken={curveViewerResetToken}
                       />
@@ -95449,6 +95470,7 @@ case "mobius":
                       </div>
                       <input
                         data-testid="curve-arc-length-slider"
+                        disabled={curveRenderState.samplePoints.some(point => !isFiniteCurveVec3(point))}
                         type="range"
                         min={0}
                         max={1}
@@ -95456,10 +95478,11 @@ case "mobius":
                         value={activeSemanticCurvePick?.normalizedArcLength ?? curveRenderState.probeNormalizedArcLength}
                         onChange={(event) => {
                           const target = Number(event.target.value);
-                          const nearest = curveDifferentialField?.points.reduce((best, point) =>
-                            Math.abs(point.normalizedArcLength - target) < Math.abs(best.normalizedArcLength - target) ? point : best
-                          );
-                          if (nearest) setLinkedCurveProbe(nearest.normalizedParameter, "arc-length-slider");
+                          const table = curveSamplingState.arcLengthTable, curve = curveRenderState.curve;
+                          if (table && curve) {
+                            const t = curveInvertArcLengthTable(table, target * table.totalLength);
+                            setLinkedCurveProbe((t - curve.domain.tMin) / (curve.domain.tMax - curve.domain.tMin), "arc-length-slider");
+                          } else if (curveImportedSection) setLinkedCurveProbe(target, "arc-length-slider");
                         }}
                         style={{ width: "100%" }}
                       />
@@ -95716,7 +95739,7 @@ case "mobius":
                         <div>{curveRenderState.arcLengthTableEntries} arc-length entries</div>
                         <div>Sampled length: {fmt(curveRenderState.sampledArcLength)}</div>
                         {curveRenderState.samplingStatistics && <div>{curveRenderState.samplingStatistics.evaluationCount}/{curveRenderState.samplingStatistics.evaluationBudget} evaluations · {curveRenderState.samplingStatistics.subdivisionCount} subdivisions</div>}
-                        <CurveWorkerPanel definition={activeCanonicalCurveDefinition} points={curveRenderState.samplePoints} documentAdapter={activeCurveKernelAdapter} />
+                        <CurveWorkerPanel definition={activeCanonicalCurveDefinition} points={curveRenderState.samplePoints} sampleParameters={curveRenderState.sampleParameters} documentAdapter={activeCurveKernelAdapter} />
                       </>
                     )}
                     {curveInspectorTab === "dependencies" && (
@@ -115544,7 +115567,7 @@ case "mobius":
                               <strong>Before analysis · {otherComplexPathMode}{otherComplexContourAnalysis.loopCount > 1 ? ` · ${otherComplexContourAnalysis.loopCount} loops` : ""}</strong>
                               <div>Orientation: {otherComplexContourAnalysis.orientation ?? "undetermined"} · {otherComplexContourAnalysis.closed ? "closed contour" : "open contour"}</div>
                               <div>Branch/cut policy: {otherComplexBranchCutLabel}{otherComplexContourAnalysis.branchCutCrossingWarning ? " · current path crosses cut" : ""}</div>
-                              <div>Numerical publication: centered finite differences + nested trapezoid quadrature · Math3D TypeScript numerical kernel.</div>
+                              <div>Numerical publication: centered finite differences + bounded adaptive Simpson quadrature · Math3D TypeScript numerical kernel.</div>
                               <div>Exact analysis: reviewed symbolic profile + adaptive numerical contour · Math3D exact Complex kernel.</div>
                               <div>Error estimate: calculated after execution for each contour method; neither estimate is an exact proof.</div>
                             </div>
@@ -115559,9 +115582,10 @@ case "mobius":
                                 <div>source revision: r{complexNumericalResult.provenance.source.revision}</div>
                                 <div>method: {complexNumericalResult.provenance.operation.algorithm}</div>
                                 <div>tolerance: {complexNumericalResult.provenance.numericContext?.tolerance?.absolute?.toExponential(2) ?? "n/a"}</div>
-                                <div>error estimate: {otherComplexNumericalContour.errorEstimate.toExponential(3)}</div>
+                                <div>error estimate: {otherComplexNumericalContour.errorEstimate?.toExponential(3) ?? "unavailable"}</div>
                                 <div>samples: {otherComplexNumericalContour.validSamples} / {otherComplexNumericalContour.samples}</div>
                                 <div>branch crossings: {otherComplexNumericalContour.branchCutCrossings}; near pole: {otherComplexNumericalContour.nearPole ? "yes" : "no"}</div>
+                                {complexNumericalResult.warnings.map((warning, i) => <div key={`numerical-warning:${i}`}>{warning}</div>)}
                                 <div>artifacts available: {complexNumericalResult.artifacts.length}</div>
                               </div>
                             )}
@@ -115579,9 +115603,10 @@ case "mobius":
                                 {otherComplexExactSingularities?.map((entry) => (
                                   <div key={`exact-feature:${entry.point}`}>{entry.point}: {entry.classification}, order {entry.order}, residue {entry.residue}</div>
                                 ))}
-                                <div>series: {otherComplexExactSeries?.map((entry) => `${entry.coefficient}·(z-a)^${entry.power}`).join(" + ") || "none"}</div>
-                                <div>adaptive contour: {complexExactResult.contour.status}; error ≤ {otherComplexAdaptiveContour.errorEstimate.toExponential(3)}; {otherComplexAdaptiveContour.samples} samples</div>
+                                <div>series ({String(complexExactResult.symbolic.summary.seriesStatus ?? "legacy")}, a={otherComplexExactSeriesCenter ? cToStr(otherComplexExactSeriesCenter) : "n/a"}): {otherComplexExactSeries?.map((entry) => `${entry.coefficient}·(z-a)^${entry.power}`).join(" + ") || "none"}</div>
+                                <div>adaptive contour: {complexExactResult.contour.status}; estimated error {otherComplexAdaptiveContour.errorEstimate?.toExponential(3) ?? "unavailable"}; {otherComplexAdaptiveContour.samples} samples</div>
                                 <div>argument principle: {otherComplexAdaptiveContour.argumentPrinciple == null ? "n/a" : otherComplexAdaptiveContour.argumentPrinciple.toFixed(6)}; zeros − poles = {otherComplexAdaptiveContour.zerosMinusPoles ?? "unqualified"}</div>
+                                {[...complexExactResult.symbolic.warnings, ...complexExactResult.contour.warnings].map((warning, i) => <div key={`exact-warning:${i}`}>{warning}</div>)}
                                 <div>Sage differential: structured adapter available (C07)</div>
                               </div>
                             )}

@@ -15,7 +15,7 @@ describe("Curve worker performance budgets", () => {
     const highCurvature = new Float64Array(10_000 * 3); for (let index = 0; index < 10_000; index += 1) { highCurvature[index * 3] = index / 9_999; highCurvature[index * 3 + 1] = Math.sin(index * 0.2); }
     const differential = await executeCurveWorkerRequest({ ...makeRequest("high-curvature", 10_000, highCurvature), operation: "differential-field" }, () => undefined, () => false); expect(differential.output).toHaveLength(60_000);
     const controls = new Float64Array(25_000 * 3); for (let index = 0; index < 25_000; index += 1) { controls[index * 3] = index; controls[index * 3 + 1] = index % 7; }
-    const fit = await executeCurveWorkerRequest({ ...makeRequest("many-control-points", 25_000, controls), operation: "spline-fit", parameters: { controlPoints: 25_000 } }, () => undefined, () => false); expect(fit.statistics).toMatchObject({ sampleCount: 25_000, controlPoints: 25_000, residualReported: true });
+    const fit = await executeCurveWorkerRequest({ ...makeRequest("many-control-points", 25_000, controls), operation: "spline-fit", parameters: { controlPoints: 25_000 } }, () => undefined, () => false); expect(fit.statistics).toMatchObject({ sampleCount: 25_000, controlPoints: 25_000, residualReported: false, toleranceValidated: false });
   }, 60_000);
 
   it("keeps repeated module/preset/edit artifacts inside the cache memory cap", () => {

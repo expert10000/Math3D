@@ -1,5 +1,6 @@
 import {
   createAnalysisResultEnvelope,
+  structuralHash,
   normalizeAnalysisResultRecord,
   type AnalysisArtifactHandle,
   type AnalysisResultEnvelope,
@@ -9,11 +10,12 @@ import {
   type LegacyLimitedAnalysisResult,
   type ScientificSourceGeneration,
 } from "@math3d/core";
-import { abs, add, C, mul, scale, sub, type Complex } from "./complex";
+import { abs, add, C, isFiniteC, scale, sub, type Complex } from "./complex";
+import { complexContourPreflight, createComplexContourBudget, integrateComplexPath, estimateComplexPathWinding } from "./complexContourAnalysis";
 import { compileComplexExpressionAstPreview } from "./complexExpr";
 import { inspectRationalFunction } from "./rationalInspector";
 
-export const COMPLEX_NUMERICAL_ALGORITHM_VERSION = "complex-numerical-lab@1" as const;
+export const COMPLEX_NUMERICAL_ALGORITHM_VERSION = "complex-numerical-lab@2" as const;
 
 export type ComplexNumericalAnalysisOptions = Readonly<{
   document: ComplexAnalysisDocument;
@@ -30,91 +32,6 @@ const sourceOf = (document: ComplexAnalysisDocument): ScientificSourceGeneration
   structuralHash: document.identity.structuralHash,
   generation: document.identity.revision,
 });
-
-const closePoints = (points: readonly ComplexPoint[]): ComplexPoint[] => {
-  if (points.length < 2) return [...points];
-  const first = points[0]!;
-  const last = points[points.length - 1]!;
-  return Math.hypot(first.re - last.re, first.im - last.im) <= 1e-12
-    ? [...points]
-    : [...points, first];
-};
-
-const integrate = (
-  points: readonly ComplexPoint[],
-  evaluate: (point: ComplexPoint) => Complex,
-  refine: boolean
-): { value: Complex; validSegments: number; attemptedSegments: number } => {
-  const path = closePoints(points);
-  let value = C();
-  let validSegments = 0;
-  let attemptedSegments = 0;
-  const step = (a: ComplexPoint, b: ComplexPoint) => {
-    attemptedSegments += 1;
-    const fa = evaluate(a);
-    const fb = evaluate(b);
-    if (!finite(fa) || !finite(fb)) return;
-    const dz = C(b.re - a.re, b.im - a.im);
-    value = add(value, mul(scale(add(fa, fb), 0.5), dz));
-    validSegments += 1;
-  };
-  for (let index = 1; index < path.length; index += 1) {
-    const a = path[index - 1]!;
-    const b = path[index]!;
-    if (refine) {
-      const midpoint = { re: (a.re + b.re) / 2, im: (a.im + b.im) / 2 };
-      step(a, midpoint);
-      step(midpoint, b);
-    } else step(a, b);
-  }
-  return { value, validSegments, attemptedSegments };
-};
-
-const winding = (points: readonly ComplexPoint[], center: ComplexPoint): number | null => {
-  const path = closePoints(points);
-  if (path.length < 4) return null;
-  let angle = 0;
-  for (let index = 1; index < path.length; index += 1) {
-    const a = path[index - 1]!;
-    const b = path[index]!;
-    let delta = Math.atan2(b.im - center.im, b.re - center.re) - Math.atan2(a.im - center.im, a.re - center.re);
-    if (delta > Math.PI) delta -= 2 * Math.PI;
-    if (delta < -Math.PI) delta += 2 * Math.PI;
-    angle += delta;
-  }
-  return angle / (2 * Math.PI);
-};
-
-const pointSegmentDistance = (point: ComplexPoint, a: ComplexPoint, b: ComplexPoint): number => {
-  const dx = b.re - a.re;
-  const dy = b.im - a.im;
-  const denominator = dx * dx + dy * dy;
-  const t = denominator <= 1e-20 ? 0 : Math.max(0, Math.min(1, ((point.re - a.re) * dx + (point.im - a.im) * dy) / denominator));
-  return Math.hypot(point.re - (a.re + t * dx), point.im - (a.im + t * dy));
-};
-
-const orientation = (a: ComplexPoint, b: ComplexPoint, c: ComplexPoint) =>
-  (b.re - a.re) * (c.im - a.im) - (b.im - a.im) * (c.re - a.re);
-const intersects = (a: ComplexPoint, b: ComplexPoint, c: ComplexPoint, d: ComplexPoint): boolean => {
-  const eps = 1e-10;
-  const o1 = orientation(a, b, c);
-  const o2 = orientation(a, b, d);
-  const o3 = orientation(c, d, a);
-  const o4 = orientation(c, d, b);
-  return o1 * o2 <= eps && o3 * o4 <= eps &&
-    Math.max(Math.min(a.re, b.re), Math.min(c.re, d.re)) <= Math.min(Math.max(a.re, b.re), Math.max(c.re, d.re)) + eps &&
-    Math.max(Math.min(a.im, b.im), Math.min(c.im, d.im)) <= Math.min(Math.max(a.im, b.im), Math.max(c.im, d.im)) + eps;
-};
-
-const branchSegments = (document: ComplexAnalysisDocument): readonly (readonly [ComplexPoint, ComplexPoint])[] => {
-  const cut = document.branchPolicy.cut;
-  if (cut.points.length >= 2) return cut.points.slice(1).map((point, index) => [cut.points[index]!, point] as const);
-  if (cut.kind === "negative-real-axis" || cut.kind === "principal") {
-    return [[{ re: document.domain.re.min, im: 0 }, { re: 0, im: 0 }]];
-  }
-  if (cut.kind === "positive-real-axis") return [[{ re: 0, im: 0 }, { re: document.domain.re.max, im: 0 }]];
-  return [];
-};
 
 /**
  * Publishes compact F06 evidence for the current C04 source. This deliberately
@@ -137,49 +54,41 @@ export const publishComplexNumericalAnalysis = (options: ComplexNumericalAnalysi
   const inspection = inspectRationalFunction(options.document.function.sourceText);
   const poles = inspection?.error ? [] : inspection?.poles ?? [];
   const contourRecords = options.document.contours;
-  let coarse = C();
-  let refined = C();
-  let samples = 0;
-  let validSamples = 0;
-  let windingValue = 0;
-  let windingCount = 0;
-  let nearPole = false;
-  let branchCrossings = 0;
-  const cutSegments = branchSegments(options.document);
-  for (const contour of contourRecords) {
-    const coarsePart = integrate(contour.points, evaluate, false);
-    const refinedPart = integrate(contour.points, evaluate, true);
-    coarse = add(coarse, coarsePart.value);
-    refined = add(refined, refinedPart.value);
-    samples += refinedPart.attemptedSegments + 1;
-    validSamples += refinedPart.validSegments + 1;
-    const aroundOrigin = winding(contour.points, C());
-    if (aroundOrigin != null) { windingValue += aroundOrigin; windingCount += 1; }
-    const path = closePoints(contour.points);
-    for (let index = 1; index < path.length; index += 1) {
-      const a = path[index - 1]!;
-      const b = path[index]!;
-      if (poles.some((pole) => pointSegmentDistance(pole.point, a, b) <= Math.max(tolerance * 10, 1e-4))) nearPole = true;
-      for (const cut of cutSegments) if (intersects(a, b, cut[0], cut[1])) branchCrossings += 1;
-    }
+  const preflight = complexContourPreflight(options.document);
+  const { nearPole, branchCutCrossings: branchCrossings } = preflight;
+  const budget = createComplexContourBudget();
+  let refined = C(), quadratureError = 0, complete = contourRecords.length > 0;
+  let windingValue = 0, windingCount = 0;
+  for (let i = 0; i < contourRecords.length; i++) {
+    const contour = contourRecords[i]!;
+    const part = integrateComplexPath(preflight.paths[i]!, evaluate, tolerance / contourRecords.length, budget);
+    if (part.value && part.error != null) { refined = add(refined, part.value); quadratureError += part.error; }
+    else complete = false;
+    const aroundOrigin = contour.closed ? estimateComplexPathWinding(preflight.paths[i]!, z => z) : null;
+    if (aroundOrigin != null) { windingValue += aroundOrigin; windingCount++; }
   }
-  const quadratureError = abs(sub(refined, coarse));
+  const finiteAggregate = isFiniteC(refined) && Number.isFinite(quadratureError);
+  const qualified = complete && finiteAggregate && !nearPole && branchCrossings === 0;
+  const samples = budget.evaluations, validSamples = budget.validEvaluations;
   const warnings: string[] = [];
   if (!contourRecords.length) warnings.push("No committed contour is available; contour fields are not computed.");
   if (nearPole) warnings.push("A contour passes near a pole candidate; quadrature may be unstable.");
   if (branchCrossings > 0) warnings.push(`Committed contour crosses the active branch cut ${branchCrossings} time(s).`);
   if (validSamples < samples) warnings.push(`${samples - validSamples} contour samples were non-finite.`);
+  if (budget.limited) warnings.push("Contour integration reached its evaluation or subdivision limit; no complete integral is available.");
+  if (!finiteAggregate) warnings.push("The aggregate contour estimate exceeds the finite numerical range; no complete integral is available.");
+  if (contourRecords.some(contour => !contour.closed)) warnings.push("Open paths are integrated without a closing edge; winding requires a closed contour.");
   const elapsedMs = Math.max(0, (options.now ?? performance.now()) - started);
   return createAnalysisResultEnvelope({
-    resultId: `complex-numerical:${options.document.identity.revision}:${options.document.identity.structuralHash.slice(-12)}`,
+    resultId: `complex-numerical:${options.document.identity.revision}:${options.document.identity.structuralHash.slice(-12)}:${structuralHash({ probe, tolerance }).slice(-12)}`,
     status: "numerical",
     provenance: {
       source: sourceOf(options.document),
       operation: {
         type: "complex.numerical-analysis",
-        algorithm: "centered finite differences and nested trapezoid contour quadrature",
+        algorithm: "centered finite differences and bounded adaptive Simpson contour quadrature",
         algorithmVersion: COMPLEX_NUMERICAL_ALGORITHM_VERSION,
-        parameters: { derivativeStep: step, contourCount: contourRecords.length },
+        parameters: { probe, derivativeStep: step, contourCount: contourRecords.length, maximumEvaluations: budget.maximum },
       },
       numericContext: { precision: { decimalDigits: 15 }, tolerance: { absolute: tolerance, relative: tolerance } },
       engine: { name: "Math3D TypeScript numerical kernel", version: "1.0.0" },
@@ -193,9 +102,10 @@ export const publishComplexNumericalAnalysis = (options: ComplexNumericalAnalysi
         count: contourRecords.length,
         samples,
         validSamples,
-        integral: refined,
-        errorEstimate: quadratureError,
-        windingAroundOrigin: windingCount ? windingValue : null,
+        qualified,
+        integral: qualified ? refined : null,
+        errorEstimate: qualified ? quadratureError : null,
+        windingAroundOrigin: windingCount === contourRecords.length && windingCount > 0 ? windingValue : null,
         branchCutCrossings: branchCrossings,
         nearPole,
       },
@@ -230,5 +140,5 @@ export const contourRecordFromPoints = (
   radius: null,
   innerRadius: null,
   closed: points.length >= 3 && Math.hypot(points[0]!.re - points[points.length - 1]!.re, points[0]!.im - points[points.length - 1]!.im) <= 1e-8,
-  winding: Math.round(winding(points, C()) ?? 0),
+  winding: Math.round(estimateComplexPathWinding(points, z => z) ?? 0),
 });

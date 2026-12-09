@@ -131,6 +131,11 @@ test.describe("Curves canonical workspace", () => {
       await ctx.page.getByRole("button", { name: "Curves", exact: true }).first().click();
       await ctx.page.getByTestId("curve-inspector").getByTestId("shared-inspector-tab-selection").click();
       await ctx.page.getByRole("combobox", { name: "Selection view" }).selectOption("sampling");
+      const arcSlider = ctx.page.getByTestId("curve-arc-length-slider");
+      await arcSlider.focus(); await arcSlider.press("Home"); await arcSlider.press("ArrowRight");
+      await expect.poll(async () => Math.abs(Number(await arcSlider.inputValue()) - 0.001)).toBeLessThan(0.00001);
+      // Probe movement intentionally opens Probe; return to Sampling for worker controls.
+      await ctx.page.getByRole("combobox", { name: "Selection view" }).selectOption("sampling");
       const panel = ctx.page.getByTestId("curve-worker-panel");
       await expect(panel).toBeVisible();
       await ctx.page.getByTestId("curve-worker-operation").selectOption("sampling");
@@ -140,10 +145,15 @@ test.describe("Curves canonical workspace", () => {
       await expect(ctx.page.getByTestId("curve-worker-lifecycle")).toContainText("Progressive result: coarse-preview");
       await expect(ctx.page.getByTestId("curve-worker-lifecycle")).toContainText(/3,?000 values/);
       await expect(ctx.page.getByTestId("curve-worker-kernel-publication")).toContainText("numerical");
+      await expect(ctx.page.getByTestId("curve-worker-lifecycle")).toContainText("does not independently evaluate or refine the source curve");
       await expect(ctx.page.getByTestId("curve-worker-cache")).toContainText("Cache: 1 artifacts");
       await ctx.page.getByTestId("curve-worker-run").click();
       await expect(ctx.page.getByTestId("curve-worker-lifecycle")).toContainText("cached");
       await expect(ctx.page.getByTestId("curve-worker-cache")).toContainText("render 4096 · plots 2048 · glyphs 512");
+      await ctx.page.getByTestId("curve-worker-operation").selectOption("spline-fit");
+      await ctx.page.getByTestId("curve-worker-run").click();
+      await expect(ctx.page.getByTestId("curve-worker-lifecycle")).toContainText("no spline fit, residual measurement, or tolerance validation");
+      await expect(ctx.page.getByTestId("curve-worker-kernel-publication")).toContainText("heuristic");
     } finally {
       await closeSurfaceApp(ctx);
     }

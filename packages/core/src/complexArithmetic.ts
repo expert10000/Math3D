@@ -18,14 +18,23 @@ export const scale = (z: Complex, s: number): Complex =>
 
 export const abs2 = (z: Complex): number => z.re * z.re + z.im * z.im;
 
-export const abs = (z: Complex): number => Math.sqrt(abs2(z));
+export const abs = (z: Complex): number => Math.hypot(z.re, z.im);
 
 export const div = (x: Complex, y: Complex): Complex => {
-  const d = y.re * y.re + y.im * y.im;
-  if (d === 0) return C(NaN, NaN);
+  const magnitude = Math.max(Math.abs(y.re), Math.abs(y.im));
+  if (magnitude === 0 || !isFiniteC(x) || !isFiniteC(y)) return C(NaN, NaN);
+  const re = y.re / magnitude, im = y.im / magnitude;
+  const d = re * re + im * im;
+  // Normalize the divisor before squaring. Divide before adding the numerator
+  // terms, while retaining subnormal ratios such as MIN_VALUE / MIN_VALUE.
+  const normalize = (value: number) => {
+    const ratio = value / magnitude;
+    return Number.isFinite(ratio) ? ratio / d : (value / d) / magnitude;
+  };
+  const a = normalize(x.re), b = normalize(x.im);
   return C(
-    (x.re * y.re + x.im * y.im) / d,
-    (x.im * y.re - x.re * y.im) / d
+    a * re + b * im,
+    b * re - a * im
   );
 };
 
@@ -37,12 +46,17 @@ export const exp = (z: Complex): Complex => {
   return C(ea * Math.cos(z.im), ea * Math.sin(z.im));
 };
 
-export const log = (z: Complex): Complex =>
-  C(Math.log(Math.sqrt(abs2(z))), Math.atan2(z.im, z.re));
+export const log = (z: Complex): Complex => {
+  const maximum = Math.max(Math.abs(z.re), Math.abs(z.im));
+  const minimum = Math.min(Math.abs(z.re), Math.abs(z.im));
+  const modulusLog = maximum === 0 ? -Infinity : Math.log(maximum) + Math.log1p((minimum / maximum) ** 2) / 2;
+  return C(modulusLog, Math.atan2(z.im, z.re));
+};
 
 export const sqrt = (z: Complex): Complex => {
   if (z.re === 0 && z.im === 0) return C(0, 0);
-  const r = Math.sqrt(abs(z));
+  const maximum = Math.max(Math.abs(z.re), Math.abs(z.im));
+  const r = Math.sqrt(maximum) * Math.sqrt(Math.hypot(z.re / maximum, z.im / maximum));
   const theta = Math.atan2(z.im, z.re) * 0.5;
   return C(r * Math.cos(theta), r * Math.sin(theta));
 };
@@ -55,4 +69,11 @@ export const cos = (z: Complex): Complex =>
 
 export const tan = (z: Complex): Complex => div(sin(z), cos(z));
 
-export const powReal = (z: Complex, a: number): Complex => exp(scale(log(z), a));
+export const powReal = (z: Complex, a: number): Complex => {
+  if (!isFiniteC(z) || !Number.isFinite(a)) return C(NaN, NaN);
+  // The constant power and the value of positive powers at zero must not pass
+  // through log(0), whose infinities can create spurious NaNs.
+  if (a === 0) return C(1, 0);
+  if (z.re === 0 && z.im === 0 && a > 0) return C(0, 0);
+  return exp(scale(log(z), a));
+};

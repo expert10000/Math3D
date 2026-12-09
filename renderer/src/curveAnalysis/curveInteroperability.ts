@@ -109,7 +109,7 @@ export const openEvaluatorCurveInCurves = (args: { source: CurveInteroperability
 };
 
 export const openSampledCurvesInCurves = (args: { source: CurveInteroperabilitySource; branches: ReadonlyArray<ReadonlyArray<CurvePoint>>; parameterBranches?: ReadonlyArray<ReadonlyArray<readonly [number, number]>>; closed?: boolean; tolerance: number }): CurveExchangeCollection => {
-  const branches = args.branches.filter((points) => points.length >= 2).map((points, branch) => {
+  const branches = args.branches.map((points, branch) => ({ points, branch })).filter(({ points }) => points.length >= 2).map(({ points, branch }) => {
     const curve = polylineCurve({ id: `${args.source.objectId}:${args.source.kind}:branch-${branch}`, name: `${args.source.label} · branch ${branch + 1} (polyline approximation)`, points, closed: args.closed });
     const chart = args.parameterBranches?.[branch];
     const correspondence: CurveSelectionCorrespondence = chart?.length === points.length
