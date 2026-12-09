@@ -17,6 +17,8 @@ The supported journey is:
 7. Apply an isosurface in **Derived Surfaces**, then send its provenance-linked snapshot to Mesh, Geometry, or Mesh Analysis.
 8. Import/export RAW+JSON, NPY+JSON, or VTI in **Import / Export**. Save compact session state and use revision-aware undo/redo in **History**.
 
+Full Run analysis now executes in a cancellable worker with progress and source/settings admission. See [analysis worker limits and validation](volume-analysis-worker.md); full 256³ analysis is withheld by the allocation budget, while the standalone statistics profile supports that size.
+
 ## UI location guide
 
 | Capability | Location |

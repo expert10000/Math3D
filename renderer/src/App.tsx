@@ -877,6 +877,8 @@ import { VolumeExtractionKernelBridge, locateVolumeExtractionVertex, promoteVolu
 import { VolumeIsosurfaceScientificJob } from "./volume/volumeScientificJob";
 import { publishVolumeAnalysisEvidence } from "./volume/analysisPublication";
 import { createVolumeAnalysisIdentity } from "./volume/analysis";
+import { createBrowserVolumeAnalysisWorker, type VolumeAnalysisHandle } from "./volume/analysisWorkerClient";
+import { installVolumeAnalysis, pruneVolumeAnalysisArrays } from "./volume/analysisWorker";
 import { compareVolumeLabels, type VolumeLabelComparison } from "./volume/comparison";
 import type { IntegerVolumeLabelMap } from "./volume/segmentation";
 import { publishVolumeComparisonEvidence } from "./volume/comparisonPublication";
@@ -1326,7 +1328,6 @@ import {
   isPinnedVolumeProbeStale,
   readVolumeProbe,
   publishVolumeAnalysis,
-  runVolumeAnalysis,
   labelStatistics,
   thresholdVolumeMask,
   updateVolumeLabel,
@@ -35810,21 +35811,56 @@ const App: React.FC = () => {
     canonicalVolumeObject.state === "current"
     ? volumeAnalysisSnapshot.summary
     : null;
-  const handleRunVolumeAnalysis = useCallback(() => {
-    setVolumeAnalysisBusy(true);
-    try {
-      const summary = runVolumeAnalysis({
-        volume: canonicalVolumeObject,
-        grid: volumeDataset.grid,
-        store: volumeStorageStoreRef.current,
-        threshold: volumeAnalysisThreshold,
-        isoValue: volumeIsoValue,
-      });
-      setVolumeAnalysisSnapshot({ identityKey: canonicalVolumeObject.identity.key, threshold: volumeAnalysisThreshold, isoValue: volumeIsoValue, summary });
-      setVolumeAnalysisResultStore((previous) => publishVolumeAnalysis(previous, canonicalVolumeObject, summary));
-    } finally {
-      setVolumeAnalysisBusy(false);
+  const [volumeAnalysisProgress, setVolumeAnalysisProgress] = useState(0);
+  const [volumeAnalysisMessage, setVolumeAnalysisMessage] = useState("");
+  const volumeAnalysisWorkerRef = useRef<ReturnType<typeof createBrowserVolumeAnalysisWorker> | null>(null);
+  const volumeAnalysisHandleRef = useRef<VolumeAnalysisHandle | null>(null);
+  const volumeAnalysisOwnedHandlesRef = useRef(new Set<string>());
+  const volumeAnalysisToken = JSON.stringify([canonicalVolumeObject.identity.key, canonicalVolumeObject.provenance.sampledGridFingerprint,
+    canonicalVolumeObject.state, volumeAnalysisThreshold, volumeIsoValue]);
+  const volumeAnalysisTokenRef = useRef(volumeAnalysisToken);
+  volumeAnalysisTokenRef.current = volumeAnalysisToken;
+  useEffect(() => {
+    if (volumeAnalysisHandleRef.current) {
+      volumeAnalysisHandleRef.current.cancel(); volumeAnalysisHandleRef.current = null;
+      setVolumeAnalysisBusy(false); setVolumeAnalysisMessage("Volume source or analysis settings changed. Analysis cancelled.");
     }
+  }, [volumeAnalysisToken]);
+  useEffect(() => () => {
+    volumeAnalysisWorkerRef.current?.dispose(); volumeAnalysisHandleRef.current = null;
+  }, []);
+  useEffect(() => {
+    pruneVolumeAnalysisArrays(volumeStorageStoreRef.current, volumeAnalysisOwnedHandlesRef.current,
+      [volumeAnalysisSnapshot?.summary.derivatives, volumeAnalysisSnapshot?.summary.region,
+        ...Object.values(volumeAnalysisResultStore.entries).filter(entry => entry.kind === "derivative-fields" || entry.kind === "threshold-region").map(entry => entry.payload)]);
+  }, [volumeAnalysisResultStore, volumeAnalysisSnapshot]);
+  const handleCancelVolumeAnalysis = useCallback(() => {
+    volumeAnalysisHandleRef.current?.cancel();
+  }, []);
+  const handleRunVolumeAnalysis = useCallback(() => {
+    if (canonicalVolumeObject.state !== "current") { setVolumeAnalysisMessage("Resolve the Volume source before running analysis."); return; }
+    setVolumeAnalysisBusy(true); setVolumeAnalysisProgress(0); setVolumeAnalysisMessage("Preparing Volume analysis");
+    const token = volumeAnalysisTokenRef.current;
+    const client = volumeAnalysisWorkerRef.current ??= createBrowserVolumeAnalysisWorker();
+    const handle = client.run({ volume: canonicalVolumeObject, grid: volumeDataset.grid,
+      threshold: volumeAnalysisThreshold, isoValue: volumeIsoValue }, {
+      isCurrent: () => volumeAnalysisTokenRef.current === token,
+      onProgress: (progress, phase) => { setVolumeAnalysisProgress(progress); setVolumeAnalysisMessage(phase); },
+    });
+    volumeAnalysisHandleRef.current = handle;
+    void handle.promise.then(outcome => {
+      if (volumeAnalysisHandleRef.current !== handle) return;
+      try {
+        if (volumeAnalysisTokenRef.current !== token) { setVolumeAnalysisMessage("Volume source or analysis settings changed. Result withheld."); return; }
+        if (outcome.state !== "complete") { setVolumeAnalysisMessage(outcome.message); return; }
+        installVolumeAnalysis(outcome.packet, volumeStorageStoreRef.current, volumeAnalysisOwnedHandlesRef.current);
+        const summary = outcome.packet.summary;
+        setVolumeAnalysisSnapshot({ identityKey: canonicalVolumeObject.identity.key, threshold: volumeAnalysisThreshold, isoValue: volumeIsoValue, summary });
+        setVolumeAnalysisResultStore(previous => publishVolumeAnalysis(previous, canonicalVolumeObject, summary));
+        setVolumeAnalysisProgress(1); setVolumeAnalysisMessage("Volume analysis complete.");
+      } catch (error) { setVolumeAnalysisMessage(`Volume analysis failed: ${error instanceof Error ? error.message : String(error)}`); }
+      finally { volumeAnalysisHandleRef.current = null; setVolumeAnalysisBusy(false); }
+    });
   }, [canonicalVolumeObject, volumeAnalysisThreshold, volumeDataset.grid, volumeIsoValue]);
   const handleExportVolumeAnalysis = useCallback((format: "json" | "csv" | "receipt") => {
     const evidence = publishVolumeAnalysisEvidence(canonicalVolumeObject, volumeAnalysisSnapshot, { threshold: volumeAnalysisThreshold, isoValue: volumeIsoValue });
@@ -94302,6 +94338,9 @@ case "mobius":
                         derivedBusy={volumeComputeRuntime.lifecycle === "queued" || volumeComputeRuntime.lifecycle === "running" || volumeComputeRuntime.lifecycle === "progressive"}
                         analysisSummary={currentVolumeAnalysisSummary}
                         analysisBusy={volumeAnalysisBusy}
+                        analysisProgress={volumeAnalysisProgress}
+                        analysisMessage={volumeAnalysisMessage}
+                        onCancelAnalysis={handleCancelVolumeAnalysis}
                         analysisThreshold={volumeAnalysisThreshold}
                         analysisHistoryCount={volumeAnalysisResultStore.history.length}
                         analysisResultStore={volumeAnalysisResultStore}

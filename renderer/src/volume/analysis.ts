@@ -349,6 +349,7 @@ export const measureThresholdRegion = (
   low: number,
   high = Number.POSITIVE_INFINITY,
   neighborhood: 6 | 18 | 26 = 6,
+  maximumComponents = Number.POSITIVE_INFINITY,
 ): VolumeRegionMeasurements => {
   const [nx, ny, nz] = grid.dims; const count = nx * ny * nz;
   const mask = new Uint8Array(count); const labels = new Uint32Array(count);
@@ -358,6 +359,7 @@ export const measureThresholdRegion = (
   const components: VolumeConnectedRegion[] = []; let label = 0;
   for (let seed = 0; seed < count; seed += 1) {
     if (!mask[seed] || labels[seed]) continue;
+    if (label >= maximumComponents) throw new RangeError("Too many disconnected regions for full Volume analysis. Narrow the threshold or reduce sampling.");
     label += 1; let head = 0; let tail = 0; queue[tail++] = seed; labels[seed] = label;
     let voxels = 0; let sumX = 0; let sumY = 0; let sumZ = 0; let contact = 0; let touches = false;
     const min: [number, number, number] = [Infinity, Infinity, Infinity]; const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
@@ -376,13 +378,17 @@ export const measureThresholdRegion = (
   }
   const voxelCount = components.reduce((sum, component) => sum + component.voxelCount, 0);
   const centroid = voxelCount ? components.reduce<[number,number,number]>((sum,c)=>[sum[0]+c.centroid[0]*c.voxelCount,sum[1]+c.centroid[1]*c.voxelCount,sum[2]+c.centroid[2]*c.voxelCount],[0,0,0]).map(v=>v/voxelCount) as [number,number,number] : null;
-  const bounds = components.length ? { min: [0,1,2].map(axis=>Math.min(...components.map(c=>c.bounds.min[axis]))) as [number,number,number], max: [0,1,2].map(axis=>Math.max(...components.map(c=>c.bounds.max[axis]))) as [number,number,number] } : null;
+  const bounds = components.length ? { min: [Infinity,Infinity,Infinity] as [number,number,number], max: [-Infinity,-Infinity,-Infinity] as [number,number,number] } : null;
+  if (bounds) for (const component of components) for (let axis=0;axis<3;axis++) {
+    bounds.min[axis]=Math.min(bounds.min[axis],component.bounds.min[axis]);
+    bounds.max[axis]=Math.max(bounds.max[axis],component.bounds.max[axis]);
+  }
   return { threshold: { low, high }, neighborhood, voxelCount, physicalVolume: voxelCount*voxelVolume, centroid, bounds, surfaceContactArea: components.reduce((sum,c)=>sum+c.surfaceContactArea,0), components, mask, labels };
 };
 
-export const findVolumeCriticalPoints = (grid: VolumeGrid, derivatives: VolumeDerivativeFields, tolerance: number): VolumeCriticalPoint[] => {
+export const findVolumeCriticalPoints = (grid: VolumeGrid, derivatives: VolumeDerivativeFields, tolerance: number, maximumCandidates = Number.POSITIVE_INFINITY): VolumeCriticalPoint[] => {
   const result: VolumeCriticalPoint[] = []; const [nx,ny,nz]=grid.dims;
-  for(let z=1;z<nz-1;z+=1) for(let y=1;y<ny-1;y+=1) for(let x=1;x<nx-1;x+=1){const i=indexOf(grid.dims,x,y,z);if(!derivatives.validMask[i]||derivatives.gradientMagnitude[i]>tolerance)continue;const h=derivatives.hessian.subarray(i*6,i*6+6);const diagonal=[h[0],h[1],h[2]];const classification=diagonal.every(v=>v>0)?"minimum-candidate":diagonal.every(v=>v<0)?"maximum-candidate":diagonal.some(v=>v>0)&&diagonal.some(v=>v<0)?"saddle-candidate":"degenerate";result.push({voxel:[x,y,z],world:volumeGridIndexToWorld(grid,[x,y,z]),value:grid.scalars[i],gradientMagnitude:derivatives.gradientMagnitude[i],classification});}
+  for(let z=1;z<nz-1;z+=1) for(let y=1;y<ny-1;y+=1) for(let x=1;x<nx-1;x+=1){const i=indexOf(grid.dims,x,y,z);if(!derivatives.validMask[i]||derivatives.gradientMagnitude[i]>tolerance)continue;if(result.length>=maximumCandidates)throw new RangeError("Too many critical-point candidates for full Volume analysis. Reduce sampling or the critical tolerance.");const h=derivatives.hessian.subarray(i*6,i*6+6);const diagonal=[h[0],h[1],h[2]];const classification=diagonal.every(v=>v>0)?"minimum-candidate":diagonal.every(v=>v<0)?"maximum-candidate":diagonal.some(v=>v>0)&&diagonal.some(v=>v<0)?"saddle-candidate":"degenerate";result.push({voxel:[x,y,z],world:volumeGridIndexToWorld(grid,[x,y,z]),value:grid.scalars[i],gradientMagnitude:derivatives.gradientMagnitude[i],classification});}
   return result;
 };
 
@@ -397,11 +403,29 @@ export const createVolumeAnalysisIdentity = (volume: VolumeObject): VolumeAnalys
 export const createVolumeAnalysisResultStore = (): VolumeAnalysisResultStore => createAnalysisResultStore<VolumeAnalysisResultKind, VolumeAnalysisIdentity>();
 export const getVolumeAnalysisResult = <T=VolumeAnalysisSummary>(store: VolumeAnalysisResultStore, identity: VolumeAnalysisIdentity, kind: VolumeAnalysisResultKind, variant="default"): VolumeAnalysisResult<T>|null => getAnalysisResult<T,VolumeAnalysisResultKind,VolumeAnalysisIdentity>(store,identity,kind,variant);
 
-export const runVolumeAnalysis = (args: { volume: VolumeObject; grid: VolumeGrid; store: VolumeTypedArrayStore; threshold?: number; thresholdHigh?: number; isoValue?: number; criticalTolerance?: number; now?: number }): VolumeAnalysisSummary => {
-  const threshold=args.threshold??0; const iso=args.isoValue??threshold; const derivatives=computeVolumeDerivativeFields(args.grid,{positionUnits:args.volume.spatial.positionUnits,valueUnits:args.volume.spatial.valueUnits}); const region=measureThresholdRegion(args.grid,threshold,args.thresholdHigh??Number.POSITIVE_INFINITY,6); const prefix=`volume-analysis:${args.volume.identity.volumeId}@${args.volume.identity.volumeRevision}:${args.volume.identity.sampledGridRevision}:${args.now??Date.now()}`;
-  const bind=(suffix:string,data:ManagedVolumeArray,components:number)=>{const ref=storageRef(`${prefix}:${suffix}`,data,components);args.store.bind(`${prefix}:${suffix}`,ref,data);return ref;};
+export type RunVolumeAnalysisOptions = {
+  volume: VolumeObject; grid: VolumeGrid; store: VolumeTypedArrayStore;
+  threshold?: number; thresholdHigh?: number; isoValue?: number; criticalTolerance?: number; now?: number;
+  maximumComponents?: number; maximumCandidates?: number;
+  onProgress?: (progress: number, phase: string) => void;
+};
+
+export const runVolumeAnalysis = (args: RunVolumeAnalysisOptions): VolumeAnalysisSummary => {
+  const threshold=args.threshold??0, iso=args.isoValue??threshold;
+  args.onProgress?.(0.05,"Computing derivatives");
+  const derivatives=computeVolumeDerivativeFields(args.grid,{positionUnits:args.volume.spatial.positionUnits,valueUnits:args.volume.spatial.valueUnits});
+  args.onProgress?.(0.45,"Measuring threshold regions");
+  const region=measureThresholdRegion(args.grid,threshold,args.thresholdHigh??Number.POSITIVE_INFINITY,6,args.maximumComponents);
+  args.onProgress?.(0.65,"Computing statistics");
+  const statistics=computeVolumeStatistics(args.grid.scalars,{valueUnits:args.volume.spatial.valueUnits});
   const criticalTolerance = args.criticalTolerance ?? Math.max(...(args.grid.spacing ?? [1, 1, 1]).map(Math.abs)) * 1e-3;
-  return { statistics: computeVolumeStatistics(args.grid.scalars,{valueUnits:args.volume.spatial.valueUnits}), derivatives:{gradient:bind("gradient",derivatives.gradient,3),gradientMagnitude:bind("gradient-magnitude",derivatives.gradientMagnitude,1),hessian:bind("hessian",derivatives.hessian,6),laplacian:bind("laplacian",derivatives.laplacian,1),validMask:bind("valid-mask",derivatives.validMask,1),boundaryMask:bind("boundary-mask",derivatives.boundaryMask,1),method:derivatives.method}, region:{...region,mask:bind("region-mask",region.mask,1),labels:bind("region-labels",region.labels,1)},criticalPoints:findVolumeCriticalPoints(args.grid,derivatives,criticalTolerance),iso:computeVolumeIsoStatistics(args.grid,iso),criticalTolerance};
+  args.onProgress?.(0.8,"Finding critical candidates");
+  const criticalPoints=findVolumeCriticalPoints(args.grid,derivatives,criticalTolerance,args.maximumCandidates);
+  args.onProgress?.(0.9,"Measuring iso crossings");
+  const isoStatistics=computeVolumeIsoStatistics(args.grid,iso);
+  const prefix=`volume-analysis:${args.volume.identity.volumeId}@${args.volume.identity.volumeRevision}:${args.volume.identity.sampledGridRevision}:${args.now??Date.now()}`;
+  const bind=(suffix:string,data:ManagedVolumeArray,components:number)=>{const ref=storageRef(`${prefix}:${suffix}`,data,components);args.store.bind(`${prefix}:${suffix}`,ref,data);return ref;};
+  return { statistics, derivatives:{gradient:bind("gradient",derivatives.gradient,3),gradientMagnitude:bind("gradient-magnitude",derivatives.gradientMagnitude,1),hessian:bind("hessian",derivatives.hessian,6),laplacian:bind("laplacian",derivatives.laplacian,1),validMask:bind("valid-mask",derivatives.validMask,1),boundaryMask:bind("boundary-mask",derivatives.boundaryMask,1),method:derivatives.method}, region:{...region,mask:bind("region-mask",region.mask,1),labels:bind("region-labels",region.labels,1)},criticalPoints,iso:isoStatistics,criticalTolerance};
 };
 
 export const publishVolumeAnalysis = (store: VolumeAnalysisResultStore, volume: VolumeObject, summary: VolumeAnalysisSummary, now=Date.now()): VolumeAnalysisResultStore => {

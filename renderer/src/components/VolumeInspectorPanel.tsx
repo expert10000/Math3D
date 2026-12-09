@@ -98,6 +98,9 @@ export type VolumeInspectorPanelProps = {
   derivedBusy: boolean;
   analysisSummary: VolumeAnalysisSummary | null;
   analysisBusy: boolean;
+  analysisProgress?: number;
+  analysisMessage?: string;
+  onCancelAnalysis?: () => void;
   analysisThreshold: number;
   analysisHistoryCount: number;
   analysisResultStore: VolumeAnalysisResultStore;
@@ -299,6 +302,9 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   derivedBusy,
   analysisSummary,
   analysisBusy,
+  analysisProgress = 0,
+  analysisMessage = "",
+  onCancelAnalysis,
   analysisThreshold,
   analysisHistoryCount,
   analysisResultStore,
@@ -731,11 +737,14 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
             <button type="button" data-testid="volume-run-analysis" onClick={onRunAnalysis} disabled={analysisBusy}>
               {analysisBusy ? "Analyzing…" : "Run analysis"}
             </button>
+            {analysisBusy && onCancelAnalysis && <button type="button" data-testid="volume-cancel-analysis" onClick={onCancelAnalysis}>Cancel analysis</button>}
             <button type="button" data-testid="volume-open-reports" onClick={() => setActiveTab("reports")}>Open Reports</button>
             <button type="button" onClick={() => onExportAnalysis("json")} disabled={!analysisSummary}>Export JSON</button>
             <button type="button" onClick={() => onExportAnalysis("csv")} disabled={!analysisSummary}>Export CSV</button>
             <button type="button" onClick={() => onExportAnalysis("receipt")}>Receipt</button>
           </div>
+          {analysisBusy && <progress aria-label="Volume analysis progress" max={1} value={analysisProgress} style={{width:"100%"}} />}
+          {analysisMessage && <div role="status" data-testid="volume-analysis-status" style={{fontSize:11}}>{analysisMessage}</div>}
           {analysisSummary ? (
             <>
               <DetailRow label="Finite / missing" value={`${analysisSummary.statistics.finiteCount.toLocaleString()} / ${analysisSummary.statistics.missingCount.toLocaleString()}`} />
