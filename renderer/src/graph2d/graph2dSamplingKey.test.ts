@@ -15,7 +15,8 @@ it("viewport, style, source ownership, quality and bounded execution changes sti
   const document = scene(), request = { document, viewport: document.display.viewport, width: 800, height: 600, interaction: false };
   const key = graph2DSceneSamplingKey(request);
   for (const next of [{ ...request, viewport: { ...request.viewport, xMin: request.viewport.xMin - 1 } },
-    { ...request, interaction: true }, { ...request, width: 900 }, { ...request, deterministic: true }, { ...request, timeBudgetMs: 100 },
+    { ...request, interaction: true }, { ...request, width: 900 }, { ...request, deterministic: true },
+    { ...request, timeBudgetMs: 100 }, { ...request, bufferCurves: true },
     { ...request, document: { ...document, identity: { ...document.identity, revision: document.identity.revision + 1 } } },
     { ...request, document: { ...document, display: { ...document.display, sampling: { ...document.display.sampling, maxSamples: 512 } } } },
     { ...request, document: { ...document, display: { ...document.display, objects: document.display.objects.map(s => ({ ...s, visible: false })) } } }])

@@ -1813,6 +1813,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const samplingRequest = useMemo(() => ({ document: sampledDocument, viewport: samplingViewport, width: size.width, height: size.height,
     interaction: samplingInteraction,
     separatePhaseAnalysis: true,
+    bufferCurves: !parameterPreviewActive,
     pointTables: Object.fromEntries(document.source.objects.flatMap((object) =>
       object.kind === "point-series" ? [[object.table.id,
         object.projectProfileOrigin && (projectProfileStates[object.id]?.status !== "current" ||
@@ -1831,7 +1832,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           linkedPairVerification.states[linkedVerificationKey(object.linkedOrigin)] !==
             linkedVerified(object.linkedOrigin)) ?
           null : pointTableStore.resolve(object.table)]] : [])),
-  }), [sampledDocument, size, samplingViewport, samplingInteraction, linkedPairVerification,
+  }), [sampledDocument, size, samplingViewport, samplingInteraction, parameterPreviewActive, linkedPairVerification,
     projectProfileStates, comparisonProfileStates, spectrumStates, ftleStates, poincareStates,
     parameterStudyStates]);
   const samples = useGraph2DSampling(samplingRequest, parameterPreviewActive || phaseSeedPreview ? document.identity : undefined);

@@ -119,7 +119,7 @@ test("wheel zoom keeps its plot focal point fixed and suppresses native scrollin
   })).toBe(true);
 });
 
-test("wheel zoom moves the sine and cosine plot before a single settled resample", async ({ page }) => {
+test("wheel zoom reveals buffered sine and cosine curves before a single settled resample", async ({ page }) => {
   await page.addInitScript(() => {
     const NativeWorker = window.Worker;
     window.Worker = class extends NativeWorker {
@@ -149,6 +149,11 @@ test("wheel zoom moves the sine and cosine plot before a single settled resample
   const savedPoint = plot.locator("[data-graph2d-construction]");
   const jobs = () => page.locator("html").getAttribute("data-graph-sampling-jobs").then(Number);
   const axisX = () => axis.getAttribute("x1").then(Number);
+  const fillsPlotWidth = (curve: typeof cosine) => curve.evaluate(element => {
+    const path = element as SVGPathElement;
+    return path.getPointAtLength(0).x <= 0 &&
+      path.getPointAtLength(path.getTotalLength()).x >= path.ownerSVGElement!.viewBox.baseVal.width;
+  });
   await expect(cosine).toHaveAttribute("stroke-dasharray", "8 5");
   await expect(update).toBeHidden();
   await page.getByLabel("Graph functions", { exact: true }).getByRole("button", { name: "Select Cosine" }).click();
@@ -176,7 +181,10 @@ test("wheel zoom moves the sine and cosine plot before a single settled resample
   await wheel(30);
   await expect.poll(axisX).toBeLessThan(zoomedX);
   expect(await axisX()).toBeGreaterThan(initialX);
-  await expect(cosine).toHaveAttribute("d", /[ML]/);
+  await wheel(150);
+  await expect.poll(axisX).toBeLessThan(initialX);
+  await expect.poll(() => fillsPlotWidth(cosine)).toBe(true);
+  await expect.poll(() => fillsPlotWidth(plot.locator('[data-graph2d-path="function_1"]'))).toBe(true);
   await expect(update).toContainText("same-source samples remain visible");
   expect(await jobs()).toBe(initialJobs);
 
@@ -184,9 +192,10 @@ test("wheel zoom moves the sine and cosine plot before a single settled resample
   await expect.poll(jobs).toBe(initialJobs + 1);
   await expect(update).toBeVisible();
   await expect(savedPoint).toBeVisible();
+  await expect.poll(() => fillsPlotWidth(cosine)).toBe(true);
   await page.clock.runFor(300);
   await expect(update).toBeHidden();
-  expect(await axisX()).toBeGreaterThan(initialX);
+  expect(await axisX()).toBeLessThan(initialX);
   await page.keyboard.press("Control+z");
   await expect.poll(axisX).toBeCloseTo(initialX, 6);
 });

@@ -3,6 +3,7 @@ import {
   createGraph2DProjection, graph2DHasLogScale, type Graph2DDisplay, type Graph2DSamplingArtifact,
   clipGraph2DLineOverlay, projectGraph2DConstructionVector, type Graph2DLineOverlay,
   type Graph2DProbe, type Graph2DScreenSize,
+  type Graph2DSampledSeries,
   type Graph2DIntervalAnalysis,
   type Graph2DIntegralAnalysis,
   type Graph2DDerivativeCurve,
@@ -25,12 +26,7 @@ import { projectGraph2DGrid } from "./gridProjection";
 const isPiecewise = (artifact: Graph2DSamplingArtifact): artifact is Graph2DPiecewiseArtifact =>
   "kind" in artifact && artifact.kind === "piecewise";
 
-export type Graph2DPlotSeries = Readonly<{
-  objectId: string;
-  artifact: Graph2DSamplingArtifact;
-  style: Graph2DDisplay["objects"][number];
-  continuation?: Graph2DSamplingArtifact;
-}>;
+export type Graph2DPlotSeries = Graph2DSampledSeries;
 export type Graph2DLinkedRegionHighlight = Readonly<{
   xBounds: readonly [number, number];
   bands?: readonly (readonly [number, number])[];
@@ -75,7 +71,7 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
       <circle cx={screen.x} cy={screen.y} r={2} />
     </g>;
   };
-  const pathFor = (artifact: Graph2DSamplingArtifact): string => artifact.segments.map((segment) => {
+  const pathFor = ({ segments }: Pick<Graph2DSamplingArtifact, "segments">): string => segments.map((segment) => {
     let path = "";
     let drawing = false;
     for (const point of segment.points) {
@@ -225,7 +221,8 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
               item.style.lineStyle === "dotted" ? "2 4" : undefined}
             strokeLinejoin="round" strokeLinecap="round" />) :
           [<path key={item.objectId} data-graph2d-path={item.objectId}
-            d={isPointSeries(item.artifact) && item.artifact.mode === "points" ? "" : pathFor(item.artifact)}
+            d={isPointSeries(item.artifact) && item.artifact.mode === "points" ? "" :
+              pathFor({ segments: item.displaySegments ?? item.artifact.segments })}
             fill="none" stroke={item.style.color} strokeWidth={item.style.lineWidth + (item.objectId === selectedObjectId ? .6 : 0)}
             strokeDasharray={item.style.lineStyle === "dashed" ? "8 5" : item.style.lineStyle === "dotted" ? "2 4" : undefined}
             strokeLinejoin="round" strokeLinecap="round" />])}
