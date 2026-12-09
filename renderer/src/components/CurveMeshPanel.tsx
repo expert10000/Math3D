@@ -1,3 +1,4 @@
+import { downloadSplineFit } from "../curveAnalysis/splineFitArtifact";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { CanonicalJsonValue } from "@math3d/core";
 import { parseCurveMeshState } from "../curveAnalysis/curveMeshPersistence";
@@ -17,6 +18,7 @@ import {
   markCurveMeshStale,
   regenerateCurveMeshRecord,
   type CurveMeshOutputMode,
+  type FittedMeshSpline,
   type CurveMeshSettings,
   type DerivedCurveMeshRecord,
   type ExtractedMeshCurve,
@@ -52,7 +54,10 @@ export const CurveMeshPanel: React.FC<CurveMeshPanelProps> = ({ curve, definitio
   const [record, setRecord] = useState<DerivedCurveMeshRecord | null>(null);
   const [extractionKind, setExtractionKind] = useState<MeshCurveExtractionKind>("boundary-loops");
   const [extracted, setExtracted] = useState<ExtractedMeshCurve | null>(null);
+  const [fitResult, setFitResult] = useState<FittedMeshSpline | null>(null);
+  const [fitControls, setFitControls] = useState(16);
   const [fitTolerance, setFitTolerance] = useState(0.001);
+  useEffect(() => setFitResult(null), [extracted, fitTolerance, fitControls]);
   const [status, setStatus] = useState("Choose a CurveMesh output and generate it.");
   const stateCallback=useRef(onStateChange);stateCallback.current=onStateChange;
   const skipPersistence=useRef(true);
@@ -87,12 +92,16 @@ export const CurveMeshPanel: React.FC<CurveMeshPanelProps> = ({ curve, definitio
     const options = extractionKind === "cross-section" ? { crossSection: { normal: { x: 0, y: 0, z: 1 } } } : extractionKind === "selected-edge-chain" ? { selectedEdges } : {};
     const branches = extractMeshCurves({ mesh, kind: extractionKind, ...options });
     setExtracted(branches[0] ?? null);
+    setFitControls(Math.min(64, branches[0]?.points.length ?? 16));
     setStatus(branches.length ? `Extracted ${branches.length} ${extractionKind} branch${branches.length === 1 ? "" : "es"} as explicit polylines.` : `No ${extractionKind} found in the active Mesh.`);
   };
   const fit = () => {
     if (!extracted) return;
-    const result = fitExtractedMeshCurve(extracted, { tolerance: fitTolerance, degree: Math.min(3, extracted.points.length - 1) });
-    setStatus(`Spline fit ${result.accepted ? "accepted" : "exceeds tolerance"}: max residual ${result.maximumResidual.toPrecision(4)} (tolerance ${result.tolerance}).`);
+    try {
+      const result = fitExtractedMeshCurve(extracted, { tolerance: fitTolerance, degree: Math.min(3, extracted.points.length - 1), controlPoints: fitControls });
+      setFitResult(result);
+      setStatus(`Spline fit ${result.accepted ? "accepted at recorded samples" : "exceeds tolerance"}: max residual ${result.maximumResidual.toPrecision(4)}, RMS ${result.rmsResidual.toPrecision(4)} (tolerance ${result.tolerance}).`);
+    } catch (error) { setFitResult(null); setStatus(String(error)); }
   };
 
   return <div data-testid="curve-mesh-workflow" style={{ display: "grid", gap: 7, fontSize: 11 }}>
@@ -131,7 +140,8 @@ export const CurveMeshPanel: React.FC<CurveMeshPanelProps> = ({ curve, definitio
     </div>
     <strong style={{ borderTop: "1px solid #d6deea", paddingTop: 7 }}>Mesh → Curves</strong>
     <div style={{ display: "flex", gap: 4 }}><select data-testid="mesh-curve-extraction-kind" value={extractionKind} onChange={(event) => setExtractionKind(event.target.value as MeshCurveExtractionKind)} style={{ ...fieldStyle, flex: 1 }}>{EXTRACTIONS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</select><button data-testid="mesh-curve-extract" type="button" disabled={!mesh} onClick={extract}>Extract</button></div>
-    {extracted && <div data-testid="mesh-curve-extracted" style={{ display: "grid", gap: 4 }}><span>{extracted.kind} branch {extracted.branch} · {extracted.points.length} points · polyline approximation</span><button type="button" onClick={() => onOpenExtractedCurve(extracted)}>Open in Curves</button><div style={{ display: "flex", gap: 4 }}><input aria-label="Spline fit tolerance" type="number" min={0} step={0.0001} value={fitTolerance} onChange={(event) => setFitTolerance(Number(event.target.value))} style={{ width: 95 }} /><button data-testid="mesh-curve-fit" type="button" onClick={fit}>Fit spline explicitly</button></div></div>}
+    {extracted && <div data-testid="mesh-curve-extracted" style={{ display: "grid", gap: 4 }}><span>{extracted.kind} branch {extracted.branch} · {extracted.points.length} points · polyline approximation</span><button type="button" onClick={() => onOpenExtractedCurve(extracted)}>Open in Curves</button><div style={{ display: "flex", gap: 4 }}><input aria-label="Spline fit tolerance" type="number" min={0} step={0.0001} value={fitTolerance} onChange={(event) => setFitTolerance(Number(event.target.value))} style={{ width: 95 }} /><input aria-label="Mesh spline control points" type="number" min={Math.min(4, extracted.points.length)} max={Math.min(25000, extracted.points.length)} value={fitControls} onChange={e => setFitControls(Number(e.target.value))} style={{ width: 75 }} /><button data-testid="mesh-curve-fit" type="button" onClick={fit}>Fit spline explicitly</button></div></div>}
+    {fitResult && <div data-testid="mesh-curve-fit-result"><span>{fitResult.definition.controlPoints.length} fitted controls · {fitResult.residuals.length} measured residuals · no global error bound.</span><button type="button" onClick={() => downloadSplineFit(fitResult, { mesh: fitResult.source.sourceMeshLabel, extractionId: fitResult.source.id, branch: fitResult.source.branch })}>Download fitted spline and residuals</button></div>}
     <div data-testid="curve-mesh-status" style={{ color: status.includes("exceeds") || status.startsWith("No ") ? "#9a3412" : "#334155" }}>{status}</div>
   </div>;
 };

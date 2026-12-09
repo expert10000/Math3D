@@ -22,11 +22,11 @@ describe("Curve worker mathematical contracts", () => {
     expect(result.statistics.parameterBasis).toBe("provided parameter");
     await expect(run({ ...input, parameterValues: Float64Array.from([0, 0, 1, 2]) })).rejects.toThrow(/strictly increasing/);
   });
-  it("qualifies control selection and translation without claiming a fit or normal offset", async () => {
+  it("publishes measured spline fitting and qualifies translation without a normal-offset claim", async () => {
     const points = [0,0,0, 0,1,0, 0,2,0];
     const selection = await run(request("spline-fit", points, { controlPoints: 2 }));
-    expect(selection.statistics).toMatchObject({ residualReported: false, toleranceValidated: false });
-    expect(selection.warnings.join(" ")).toContain("no spline fit");
+    expect(selection.statistics).toMatchObject({ residualReported: true, toleranceValidated: true, accepted: true });
+    expect(selection.warnings.join(" ")).toContain("no global error bound");
     const translated = await run(request("derived-operation", points, { operation: "translate-y", offset: 0.1 }));
     expect(translated.statistics.operation).toBe("translate-y");
     expect(translated.warnings.join(" ")).toContain("not a geometric normal offset");

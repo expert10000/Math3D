@@ -121,7 +121,7 @@ export const findSplineKnotSpan = (definition: CanonicalSplineDefinition, parame
   return mid;
 };
 
-export const evaluateSplineBasis = (definition: CanonicalSplineDefinition, parameter: number): number[] => {
+export const evaluateSplineBasisLocal = (definition: CanonicalSplineDefinition, parameter: number): { start: number; values: number[] } => {
   const p = definition.degree; const span = findSplineKnotSpan(definition, parameter);
   const u = Math.min(definition.domain.tMax, Math.max(definition.domain.tMin, parameter));
   const local = new Array<number>(p + 1).fill(0); local[0] = 1;
@@ -135,8 +135,13 @@ export const evaluateSplineBasis = (definition: CanonicalSplineDefinition, param
     }
     local[j] = saved;
   }
+  return { start: span - p, values: local };
+};
+
+export const evaluateSplineBasis = (definition: CanonicalSplineDefinition, parameter: number): number[] => {
+  const local = evaluateSplineBasisLocal(definition, parameter);
   const basis = new Array<number>(definition.controlPoints.length).fill(0);
-  for (let j = 0; j <= p; j += 1) basis[span - p + j] = local[j];
+  local.values.forEach((value, index) => { basis[local.start + index] = value; });
   return basis;
 };
 
@@ -150,14 +155,20 @@ const weightedCoordinates = (definition: CanonicalSplineDefinition, normalizeWei
 };
 
 export const evaluateSpline = (definition: CanonicalSplineDefinition, parameter: number): CurvePoint => {
-  const basis = evaluateSplineBasis(definition, parameter);
-  const dimension = definition.dimension;
-  const sum = new Array<number>(dimension + 1).fill(0);
-  const homogeneous = weightedCoordinates(definition, true);
-  for (let index = 0; index < basis.length; index += 1) for (let axis = 0; axis <= dimension; axis += 1) sum[axis] += basis[index] * homogeneous[index][axis];
-  const divisor = definition.kind === "nurbs" ? sum[dimension] : 1;
+  const { start, values } = evaluateSplineBasisLocal(definition, parameter);
+  const dimension = definition.dimension, sum = new Array<number>(dimension).fill(0);
+  // Only degree + 1 controls contribute. Scaling active rational weights also
+  // avoids underflow caused by an unrelated, very large weight on another span.
+  const weightScale = definition.kind === "nurbs" ? Math.max(...definition.weights.slice(start, start + values.length)) : 1;
+  let divisor = 0;
+  values.forEach((basis, localIndex) => {
+    const index = start + localIndex;
+    const coefficient = basis * (definition.kind === "nurbs" ? definition.weights[index] / weightScale : 1);
+    divisor += coefficient;
+    for (let axis = 0; axis < dimension; axis++) sum[axis] += coefficient * coordinate(definition.controlPoints[index], axis);
+  });
   if (!Number.isFinite(divisor) || divisor === 0) return pointFrom(new Array(dimension).fill(Number.NaN), dimension);
-  return pointFrom(sum.slice(0, dimension).map((value) => value / divisor), dimension);
+  return pointFrom(sum.map(value => value / divisor), dimension);
 };
 
 // Differentiate the homogeneous control net, then apply the rational quotient rule.
