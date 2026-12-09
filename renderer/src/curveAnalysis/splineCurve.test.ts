@@ -8,6 +8,7 @@ import {
   cloneSplineFixture,
   constrainSplineJoin,
   createSplineHistory,
+  createSplineDefinition,
   currentSplineRevision,
   elevateBezierDegree,
   evaluateSpline,
@@ -41,6 +42,50 @@ const sampleDeviation = (a: CanonicalSplineDefinition, b: CanonicalSplineDefinit
 }));
 
 describe("canonical spline curve core", () => {
+  it("rejects inconsistent domains and malformed periodic declarations without entering a span search", () => {
+    const invalid = { ...DEFAULT_BEZIER_CURVE, domain: { tMin: -1, tMax: 2 } };
+    expect(() => createSplineDefinition(invalid)).toThrow(/active knot interval/);
+    expect(() => findSplineKnotSpan(invalid, -0.5)).toThrow(/active knot domain/);
+    expect(() => findSplineKnotSpan(DEFAULT_BEZIER_CURVE, NaN)).toThrow(/parameter/);
+    expect(() => createSplineDefinition({ ...DEFAULT_BSPLINE_CURVE, periodic: true, clamped: false })).toThrow(/Periodic splines/);
+    expect(() => createSplineDefinition({ ...DEFAULT_BEZIER_CURVE, domain: { tMin: 0, tMax: Infinity } })).toThrow();
+  });
+
+  it("accepts a genuine periodic basis and repeating control sequence", () => {
+    const spline = createSplineDefinition({ id: "periodic", name: "periodic", kind: "b-spline", dimension: 2, degree: 2, periodic: true,
+      controlPoints: [{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1},{x:0,y:0},{x:1,y:0}], knotVector: [-2,-1,0,1,2,3,4,5,6] });
+    expect(validateSplineDefinition(spline)).toEqual([]);
+    expect(distance(evaluateSpline(spline, 0), evaluateSpline(spline, 4))).toBeLessThan(1e-12);
+    expect(distance(evaluateSplineDerivative(spline, 0), evaluateSplineDerivative(spline, 4))).toBeLessThan(1e-12);
+  });
+
+  it("preserves position, basis, and derivatives under tiny parameter domains and common weight scales", () => {
+    const tiny = createSplineDefinition({ ...DEFAULT_BEZIER_CURVE, knotVector: undefined, domain: { tMin: 0, tMax: 1e-13 } });
+    for (const u of [0, 0.25, 0.5, 0.9, 1]) {
+      expect(distance(evaluateSpline(tiny, u * 1e-13), evaluateSpline(DEFAULT_BEZIER_CURVE, u))).toBeLessThan(1e-12);
+      expect(evaluateSplineBasis(tiny, u * 1e-13).reduce((sum, value) => sum + value, 0)).toBeCloseTo(1, 12);
+      const d = evaluateSplineDerivative(tiny, u * 1e-13), reference = evaluateSplineDerivative(DEFAULT_BEZIER_CURVE, u);
+      expect(d.x * 1e-13).toBeCloseTo(reference.x, 10);
+      expect(d.y * 1e-13).toBeCloseTo(reference.y, 10);
+    }
+    const scaled = createSplineDefinition({ ...DEFAULT_NURBS_QUARTER_ARC, weights: DEFAULT_NURBS_QUARTER_ARC.weights.map(w => w * 1e-100) });
+    expect(distance(evaluateSpline(scaled, 0.5), evaluateSpline(DEFAULT_NURBS_QUARTER_ARC, 0.5))).toBeLessThan(1e-12);
+    expect(distance(evaluateSplineDerivative(scaled, 0.5), evaluateSplineDerivative(DEFAULT_NURBS_QUARTER_ARC, 0.5))).toBeLessThan(1e-12);
+  });
+
+  it("matches first and second endpoint derivatives for joins with unequal parameter spans", () => {
+    const left = createSplineDefinition({ ...DEFAULT_BEZIER_CURVE, knotVector: undefined, domain: { tMin: 0, tMax: 2 } });
+    const right = createSplineDefinition({ ...DEFAULT_BEZIER_CURVE, knotVector: undefined, domain: { tMin: 2, tMax: 3 } });
+    for (const continuity of ["C1", "C2"] as const) {
+      const joined = constrainSplineJoin(left, right, continuity);
+      expect(distance(evaluateSplineDerivative(left, 2), evaluateSplineDerivative(joined, 2))).toBeLessThan(1e-10);
+      if (continuity === "C2") expect(distance(evaluateSplineDerivative(left, 2, 2), evaluateSplineDerivative(joined, 2, 2))).toBeLessThan(1e-10);
+    }
+    const g1 = constrainSplineJoin(left, right, "G1");
+    expect(distance(g1.controlPoints[0], g1.controlPoints[1])).toBeCloseTo(distance(right.controlPoints[0], right.controlPoints[1]), 12);
+    expect(() => constrainSplineJoin(DEFAULT_BSPLINE_CURVE, DEFAULT_BSPLINE_CURVE, "C1")).toThrow(/unavailable/);
+  });
+
   it("validates canonical definitions and evaluates stable basis, endpoints, derivatives, and rational arcs", () => {
     for (const definition of [DEFAULT_BEZIER_CURVE, DEFAULT_BSPLINE_CURVE, DEFAULT_NURBS_QUARTER_ARC, RATIONAL_NURBS_CIRCLE]) {
       expect(validateSplineDefinition(definition)).toEqual([]);

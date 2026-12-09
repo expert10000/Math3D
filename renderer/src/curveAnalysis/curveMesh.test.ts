@@ -54,6 +54,37 @@ describe("provenance-linked CurveMesh workflows", () => {
     }
   });
 
+  it("keeps total Bishop ribbon twist independent of resolution", () => {
+    const line: Curve3D = { ...helix, domain: { tMin: 0, tMax: 1 }, eval: t => ({ x: 0, y: 0, z: t }),
+      derivative: () => ({ x: 0, y: 0, z: 1 }), secondDerivative: () => ({ x: 0, y: 0, z: 0 }) };
+    const ends = [2, 4, 8, 32].map(longitudinalResolution => {
+      const mesh = createDerivedCurveMesh({ definition, curve: line, settings: { outputMode: "ribbon", longitudinalResolution, twist: Math.PI / 2 } });
+      return Array.from(mesh.geometry.positions.slice(-6, -3));
+    });
+    for (const end of ends) end.forEach((value, axis) => expect(value).toBeCloseTo(ends[0][axis], 7));
+    expect(ends[0][0]).toBeCloseTo(0, 7);
+    expect(Math.abs(ends[0][1])).toBeCloseTo(DEFAULT_CURVE_MESH_SETTINGS.ribbonWidth / 2, 7);
+  });
+
+  it("welds a closed tube without duplicate seam rings or zero-area triangles", () => {
+    const circle: Curve3D = { ...helix, domain: { tMin: 0, tMax: 2 * Math.PI, closed: true }, eval: t => ({ x: Math.cos(t), y: Math.sin(t), z: 0 }),
+      derivative: t => ({ x: -Math.sin(t), y: Math.cos(t), z: 0 }), secondDerivative: t => ({ x: -Math.cos(t), y: -Math.sin(t), z: 0 }) };
+    const mesh = createDerivedCurveMesh({ definition, curve: circle, settings: { longitudinalResolution: 8, radialResolution: 4, seamPolicy: "weld", framePolicy: "frenet" } });
+    expect(mesh.vertexCount).toBe(32); expect(mesh.faceCount).toBe(64);
+    expect(Math.max(...mesh.correspondence.sourceParameters)).toBeLessThan(2 * Math.PI);
+    const positions = mesh.geometry.positions, indices = mesh.geometry.indices!;
+    const edges = new Map<string, number>();
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]].map(j => Array.from(positions.slice(j * 3, j * 3 + 3)));
+      const ab = b.map((v, j) => v - a[j]), ac = c.map((v, j) => v - a[j]);
+      expect(Math.hypot(ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0])).toBeGreaterThan(1e-8);
+      for (const [u, v] of [[indices[i], indices[i + 1]], [indices[i + 1], indices[i + 2]], [indices[i + 2], indices[i]]]) {
+        const key = [u, v].sort((x, y) => x - y).join(":"); edges.set(key, (edges.get(key) ?? 0) + 1);
+      }
+    }
+    expect([...edges.values()].every(count => count === 2)).toBe(true);
+  });
+
   it("honors tube, ribbon, profile, cap, seam, twist, and frame settings", () => {
     const tube = createDerivedCurveMesh({ definition, curve: helix, settings: { outputMode: "tube", longitudinalResolution: 8, radialResolution: 5, tubeRadius: 0.3, caps: false, boundaryPolicy: "open", framePolicy: "frenet", twist: Math.PI } });
     expect(tube.vertexCount).toBe(45);

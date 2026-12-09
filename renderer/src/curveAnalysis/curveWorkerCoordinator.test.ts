@@ -56,6 +56,35 @@ describe("Curve worker coordinator", () => {
     worker.publish({ type: "result", requestId: "newer", curveRevision: 4, output: new Float64Array([2]), statistics: {}, warnings: [], runtimeMs: 1 }); expect((await newer.promise).state).toBe("ready"); coordinator.dispose();
   });
 
+  it("does not reuse cached data for changed input or stale source revisions", async () => {
+    let revision = 4;
+    const worker = new InlineWorker(), coordinator = new CurveWorkerCoordinator(() => worker, new CurveDependencyCache(), () => revision);
+    const request = coordinator.createRequest({ definition, operation: "sampling", positions, targetCount: 20, workload: "1k" });
+    await coordinator.submit(request).promise;
+    const changed = await coordinator.submit({ ...request, requestId: "changed-input", positions: Float64Array.from([0,0,0, 1,0,0, 2,0,0]) }).promise;
+    expect(changed.state).toBe("ready"); expect(worker.runs).toBe(2); expect(changed.output.at(-3)).toBe(2);
+    revision = 5;
+    expect((await coordinator.submit({ ...request, requestId: "old-cache" }).promise).state).toBe("stale-rejected"); coordinator.dispose();
+  });
+
+  it("a newer cache hit supersedes an older pending request", async () => {
+    const worker = new ManualWorker(), coordinator = new CurveWorkerCoordinator(() => worker);
+    const request = coordinator.createRequest({ definition, operation: "sampling", positions, targetCount: 20, workload: "1k" });
+    const seed = coordinator.submit(request);
+    worker.publish({ type: "result", requestId: request.requestId, curveRevision: 4, output: new Float64Array([1]), statistics: {}, warnings: [], runtimeMs: 1 });
+    await seed.promise;
+    const pending = coordinator.submit({ ...request, requestId: "pending", targetCount: 21 });
+    expect((await coordinator.submit({ ...request, requestId: "cache-hit" }).promise).state).toBe("cached");
+    worker.publish({ type: "result", requestId: "pending", curveRevision: 4, output: new Float64Array([2]), statistics: {}, warnings: [], runtimeMs: 1 });
+    expect((await pending.promise).state).toBe("stale-rejected"); coordinator.dispose();
+  });
+
+  it("reports worker startup failure as an actionable result", async () => {
+    const coordinator = new CurveWorkerCoordinator(() => { throw new Error("Worker unavailable"); });
+    const request = coordinator.createRequest({ definition, operation: "sampling", positions, workload: "1k" });
+    expect(await coordinator.submit(request).promise).toMatchObject({ state: "failed", failure: { code: "WORKER_START_FAILED", retryable: true } }); coordinator.dispose();
+  });
+
   it("enforces workload and serialization budgets before transfer", async () => {
     const worker = new InlineWorker(); const coordinator = new CurveWorkerCoordinator(() => worker); const request = coordinator.createRequest({ definition, operation: "sampling", positions, targetCount: 1_001, workload: "1k" });
     expect(await coordinator.submit(request).promise).toMatchObject({ state: "failed", failure: { code: "BUDGET_EXCEEDED", retryable: false } }); expect(worker.runs).toBe(0);

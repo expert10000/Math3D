@@ -103,8 +103,9 @@ const rotateFrame = (normal: V3, binormal: V3, angle: number) => ({ normal: add(
 const hash = (value: unknown) => { const text = JSON.stringify(value); let output = 2166136261; for (let index = 0; index < text.length; index += 1) output = Math.imul(output ^ text.charCodeAt(index), 16777619); return (output >>> 0).toString(36); };
 
 type FrameSample = { t: number; point: V3; tangent: V3; normal: V3; binormal: V3; sampleIndex: number };
-const buildFrames = (curve: AnyCurve, count: number, policy: CurveFramePolicy, twist: number): FrameSample[] => {
-  const rows = sampleUniform(curve, count); const frames: FrameSample[] = []; let previousNormal: V3 | null = null;
+const buildFrames = (curve: AnyCurve, count: number, policy: CurveFramePolicy, twist: number, omitClosedEndpoint = false): FrameSample[] => {
+  const sampled = sampleUniform(curve, omitClosedEndpoint ? count + 1 : count);
+  const rows = omitClosedEndpoint ? sampled.slice(0, -1) : sampled; const frames: FrameSample[] = []; let previousNormal: V3 | null = null;
   rows.forEach((row, sampleIndex) => {
     const tangent = norm(p3(derivative(curve as never, row.t)));
     const second = p3(secondDerivative(curve as never, row.t));
@@ -114,8 +115,10 @@ const buildFrames = (curve: AnyCurve, count: number, policy: CurveFramePolicy, t
       normal = norm(cross(reference, tangent));
     }
     let binormal = norm(cross(tangent, normal)); normal = norm(cross(binormal, tangent));
-    const turned = rotateFrame(normal, binormal, twist * sampleIndex / Math.max(1, rows.length - 1)); normal = turned.normal; binormal = turned.binormal;
-    previousNormal = normal; frames.push({ t: row.t, point: p3(row.point), tangent, normal, binormal, sampleIndex });
+    previousNormal = normal; // Transport the untwisted frame; twist is an absolute angle.
+    const u = (row.t - curve.domain.tMin) / (curve.domain.tMax - curve.domain.tMin);
+    const turned = rotateFrame(normal, binormal, twist * u); normal = turned.normal; binormal = turned.binormal;
+    frames.push({ t: row.t, point: p3(row.point), tangent, normal, binormal, sampleIndex });
   });
   return frames;
 };
@@ -130,7 +133,7 @@ export const createDerivedCurveMesh = (args: { definition: CanonicalCurveDefinit
   settings.radialResolution = Math.max(3, Math.min(256, Math.round(settings.radialResolution)));
   settings.tubeRadius = Math.max(1e-6, settings.tubeRadius); settings.ribbonWidth = Math.max(1e-6, settings.ribbonWidth);
   const frameCount = args.curve.domain.closed && settings.seamPolicy === "weld" ? settings.longitudinalResolution : settings.longitudinalResolution + 1;
-  const frames = buildFrames(args.curve, frameCount, settings.framePolicy, settings.twist);
+  const frames = buildFrames(args.curve, frameCount, settings.framePolicy, settings.twist, Boolean(args.curve.domain.closed) && settings.seamPolicy === "weld");
   const positions: number[] = []; const normals: number[] = []; const indices: number[] = []; const parameters: number[] = []; const samples: number[] = []; const profiles: number[] = [];
   let primitive: CurveMeshPrimitive = "triangles"; const warnings: string[] = [];
   const closed = Boolean(args.curve.domain.closed);

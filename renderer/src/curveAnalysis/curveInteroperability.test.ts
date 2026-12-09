@@ -38,6 +38,15 @@ describe("canonical Geometry and Surface curve interoperability", () => {
     expect(mapCurveLocationToSource(collection.branches[1], 0.9)).toMatchObject({ state: "mapped", sampleIndex: 1, sourceEntityId: "solid-pair" });
   });
 
+  it("preserves original branch identity and chart coordinates when an earlier branch is skipped", () => {
+    const opened = openSampledCurvesInCurves({ source: { ...geometrySource, module: "surfaces", kind: "section" },
+      branches: [[{ x: 9, y: 9 }], [{ x: 0, y: 0 }, { x: 1, y: 0 }]],
+      parameterBranches: [[[90, 90]], [[10, 11], [20, 21]]], tolerance: 0.001 }).branches[0];
+    expect(opened.source.branchId).toBe("branch-1");
+    expect(mapCurveLocationToSource(opened, 0)).toMatchObject({ state: "mapped", chart: [10, 11], sampleIndex: 0 });
+    expect(mapCurveLocationToSource(opened, 1)).toMatchObject({ chart: [20, 21], sampleIndex: 1 });
+  });
+
   it("retains Surface identity, generation settings, chart coordinates, and branch mapping", () => {
     const definition = adaptCurveDefinition({ id: "dummy", revision: 1, label: "dummy", representation: "parametric", dimension: 3, expressions: { x: "u", y: "v", z: "0" }, domain: { parameter: "t", min: 0, max: 1, closed: false, periodic: false } });
     const surfaceIdentity = { ...definition.identity, surfaceId: "torus", surfaceRevision: 7, key: "surface:torus@7", representation: "parametric" as const };

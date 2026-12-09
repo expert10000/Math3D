@@ -766,3 +766,9 @@ Define / construct / receive Curve
 ```
 
 The professional baseline is complete only when these paths share canonical Curve identity, revision-safe results, explicit approximation provenance, semantic selection correspondence, and one maintained acceptance gate.
+
+## Post-freeze correctness qualification (2026-12-09)
+
+The current correction batch preserves schema version 1 and qualifies the existing contracts in `curves-v1-freeze.md` and `curves-spline-conventions.md`. Regression coverage now checks invalid spline domains and periodic declarations, scaled knot domains and rational weights, analytic spline derivatives, unequal-domain Bezier joins, adaptive/invalid-gap pick correspondence, welded tube topology, resolution-independent twist, skipped Surface branches, 3D segment proximity, nonuniform worker differences, worker qualification, input-sensitive cache reuse, stale cache hits, and startup failure.
+
+The sampled worker's candidate-control selection remains a heuristic; a true fitted spline with measured residuals is a separate future capability. Full asynchronous report computation and incremental WebGL updates remain performance follow-ups requiring measured responsiveness budgets.

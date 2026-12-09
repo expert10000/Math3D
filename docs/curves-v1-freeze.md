@@ -254,3 +254,19 @@ Implementation-only improvements may land when the aggregate gate remains green 
 5. refreshed screenshot baselines when layout changes intentionally.
 
 New capabilities extend the canonical Curve, result, selection, and dependency graph. They must not introduce parallel identities, hidden recomputation, unlabeled fallback, or a second result history.
+
+## Correctness corrections (2026-12-09)
+
+The canonical schema remains version 1. The spline validation and endpoint constraint qualification in `curves-spline-conventions.md` correct invalid definitions and unsupported claims without changing valid persisted data. The worker backend version is `curve-worker-v2`; legacy job operation identifiers remain readable, with accurate labels and qualification warnings:
+
+- `sampling` resamples recorded polyline positions; it does not evaluate a source curve or independently improve geometric accuracy.
+- `differential-field` computes sampled first/second differences on supplied nonuniform parameters, or explicitly on sample indices when parameters are absent.
+- `intersections` returns world-space 3D segment proximity candidates within tolerance, not projected XY intersections or proven source-curve intersections. Input is bounded to 4096 segments and output to the transfer budget.
+- `spline-fit` currently selects candidate control points heuristically. It does not claim a spline fit, measured residuals, or validated tolerance.
+- `derived-operation` in this worker supports Y translation, with no geometric normal-offset claim. The canonical Derived workspace remains responsible for actual derived curves.
+
+Worker cache identity includes recorded positions and parameter values. Current-revision checks apply before cache reuse, and a newer cache hit supersedes older pending work. Worker startup failures produce actionable failed results.
+
+Viewport rendering preserves invalid intervals as gaps and retains original sample indices and parameters for picking. Derived previews do not move the source probe. Imported section picks retain their normalized-distance convention. Probe movement reuses revision-bound sampling and length; the arc-length selector inverts that same table instead of snapping to sparse frame samples. A global arc-length selector is unavailable across invalid sampled gaps.
+
+CurveMesh uses one seam ring for welded closed curves and applies total twist to the untwisted transported frame. Filtered interoperability branches retain their original branch identity and Surface chart correspondence.

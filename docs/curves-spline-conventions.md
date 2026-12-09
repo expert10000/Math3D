@@ -27,3 +27,11 @@ Join tools use these meanings:
 ## Serialization
 
 Spline JSON stores the complete version 1 definition, including control points, knots, and weights. Parsing validates the definition and returns an independent copy. Runtime evaluators, construction evidence, display samples, and undo cursor state are rebuilt and are not serialized into the curve definition.
+
+## Correctness qualification (2026-12-09)
+
+Version 1 remains the serialization format. Parsing now rejects inconsistent active domains, invalid clamping, non-unit weights on non-rational splines, and periodic flags without a repeating control/weight sequence and periodic knot extension. These were invalid declarations under the existing contract; no valid-data migration is required. Span lookup rejects nonfinite parameters and cannot loop indefinitely on an inconsistent definition.
+
+First and second derivatives are evaluated by differentiating the homogeneous control net and applying the rational quotient rule. Knot arithmetic uses zero-denominator handling rather than an absolute parameter-size cutoff. Common rational weight scaling does not change evaluation.
+
+The endpoint constraint editor currently supports two non-rational Bezier curves. C1/C2 account for both degree and parameter-domain span; G1 retains the receiving curve's original handle length, and G2 matches the corresponding curvature under tangent scaling. Unsupported B-spline/NURBS joins are unavailable explicitly, rather than applying Bezier endpoint formulas to another basis.

@@ -1,3 +1,4 @@
+import { curveRenderSegments } from "../curveAnalysis/curveRenderSamples";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -181,7 +182,11 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     scene.add(keyLight);
 
     const fitPoints: THREE.Vector3[] = [];
-    const curvePoints = samples.filter(finiteVec).map((point) => vecFrom(point));
+    const sampleSegments = curveRenderSegments(samples);
+    const sampleEntries = sampleSegments.flat();
+    const curveSegments = sampleSegments.map(segment => segment.map(entry => vecFrom(entry.point)));
+    const curvePoints = curveSegments.flat();
+    const completeCurve = samples.length > 1 && sampleEntries.length === samples.length;
     curvePoints.forEach((point) => fitPoints.push(point.clone()));
 
     const visualGroup = new THREE.Group();
@@ -233,27 +238,10 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       new THREE.PointsMaterial({ color: 0xf59e0b, size: Math.max(0.035, frameScale * 0.1), sizeAttenuation: true })
     ));
 
-    if (showCurve && curvePoints.length >= 2) {
-      const curveGeometry = new THREE.BufferGeometry().setFromPoints(curvePoints);
-      const curveLine = new THREE.Line(
-        curveGeometry,
-        new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.95 })
-      );
-      visualGroup.add(curveLine);
-
-      if (closed) {
-        const first = curvePoints[0];
-        const last = curvePoints[curvePoints.length - 1];
-        if (first.distanceToSquared(last) > 1e-8) {
-          const closeGeometry = new THREE.BufferGeometry().setFromPoints([last, first]);
-          visualGroup.add(
-            new THREE.Line(
-              closeGeometry,
-              new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.55 })
-            )
-          );
-        }
-      }
+    if (showCurve) for (const points of curveSegments) {
+      if (points.length < 2) continue;
+      const curveGeometry = new THREE.BufferGeometry().setFromPoints(closed && completeCurve ? [...points, points[0]] : points);
+      visualGroup.add(new THREE.Line(curveGeometry, new THREE.LineBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.95 })));
     }
 
     if (showSamples && curvePoints.length) {
@@ -262,7 +250,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       visualGroup.add(new THREE.Points(sampleGeometry, sampleMaterial));
     }
 
-    if (tubePreview && curvePoints.length >= 2 && Number.isFinite(tubePreview.radius) && tubePreview.radius > 0) {
+    if (tubePreview && completeCurve && curvePoints.length >= 2 && Number.isFinite(tubePreview.radius) && tubePreview.radius > 0) {
       const path = new THREE.CatmullRomCurve3(curvePoints, closed, "centripetal");
       const geometry = new THREE.TubeGeometry(path, Math.min(512, Math.max(16, curvePoints.length * 2)), tubePreview.radius, 8, closed);
       visualGroup.add(new THREE.Mesh(geometry, new THREE.MeshPhongMaterial({ color: tubePreview.color ?? 0x14b8a6, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false })));
@@ -457,7 +445,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
         const x = (projected.x * 0.5 + 0.5) * bounds.width;
         const y = (-projected.y * 0.5 + 0.5) * bounds.height;
         const distance = Math.hypot(x - px, y - py);
-        if (distance < bestDistance) { bestDistance = distance; bestIndex = index; otherId=null; }
+        if (distance < bestDistance) { bestDistance = distance; bestIndex = sampleEntries[index].index; otherId=null; }
       });
       if(otherId&&bestDistance<=18){onSelectCurveRef.current?.(otherId);return;}
       if (bestIndex >= 0 && bestDistance <= 24) onSelectSampleRef.current?.(bestIndex);
