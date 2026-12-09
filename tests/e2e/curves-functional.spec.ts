@@ -134,6 +134,8 @@ test.describe("Curves canonical workspace", () => {
       const arcSlider = ctx.page.getByTestId("curve-arc-length-slider");
       await arcSlider.focus(); await arcSlider.press("Home"); await arcSlider.press("ArrowRight");
       await expect.poll(async () => Math.abs(Number(await arcSlider.inputValue()) - 0.001)).toBeLessThan(0.00001);
+      // Probe movement intentionally opens Probe; return to Sampling for worker controls.
+      await ctx.page.getByRole("combobox", { name: "Selection view" }).selectOption("sampling");
       const panel = ctx.page.getByTestId("curve-worker-panel");
       await expect(panel).toBeVisible();
       await ctx.page.getByTestId("curve-worker-operation").selectOption("sampling");
