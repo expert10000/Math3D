@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import frozenDigests from "../../../tests/fixtures/graph2dProfessionalExports.json";
@@ -22,7 +23,8 @@ it.each(["linear", "log10"] as const)("G2D40 freezes byte-identical %s publicati
   expect(first.analyses).toHaveLength(3); expect(JSON.stringify(document)).toBe(before);
   const digests = Object.fromEntries(GRAPH2D_PUBLICATION_FORMATS.map(format => {
     const bytes = renderGraph2DPublicationArtifact(first, format).bytes;
-    expect(bytes).toEqual(renderGraph2DPublicationArtifact(second, format).bytes);
+    const repeatedBytes = renderGraph2DPublicationArtifact(second, format).bytes;
+    expect(Buffer.compare(bytes, repeatedBytes), `${format} publication bytes`).toBe(0);
     return [format, createHash("sha256").update(bytes).digest("hex")];
   }));
   expect(digests).toEqual(frozenDigests[scale]);

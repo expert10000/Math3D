@@ -190,6 +190,8 @@ jobs:
       - name: Public release metadata
         run: npm run verify:license-compliance
       - name: Graph professional software freeze
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run test:graph2d:professional:acceptance
       - name: Reusable release test pack
         run: node scripts/graph2d-release-test-pack.mjs
