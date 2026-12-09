@@ -1,4 +1,4 @@
-import { parseSagePadicInput, parseSageLocalExtensionInput,
+import { canonicalJsonStringify, parseSagePadicInput, parseSageLocalExtensionInput,
   type Math3DProject, type PadicRational, type ProjectAlgebraEvidence } from "@math3d/core";
 
 export function numberTheoryStudyKind(evidence: ProjectAlgebraEvidence) {
@@ -25,4 +25,23 @@ export function numberTheoryStudyLabel(project: Math3DProject | null, evidence: 
   }
   const { prime, precision } = parseSageLocalExtensionInput(evidence.request.params);
   return `${studyTargetLabel(project, evidence)} · p=${prime} · ${precision} digits`;
+}
+
+export function padicComparisonBaseline(project: Math3DProject | null, study: ProjectAlgebraEvidence,
+  preferredId?: string) {
+  const { precision, ...inputs } = parseSagePadicInput(study.request.params);
+  const signature = canonicalJsonStringify(inputs);
+  let baseline: ProjectAlgebraEvidence | undefined;
+  let bestPrecision = -1;
+  for (const candidate of project?.algebraEvidence ?? []) {
+    if (candidate.request.operation !== study.request.operation) continue;
+    const { precision: candidatePrecision, ...candidateInputs } = parseSagePadicInput(candidate.request.params);
+    if (candidatePrecision >= precision || canonicalJsonStringify(candidateInputs) !== signature) continue;
+    if (candidate.id === preferredId) return candidate;
+    if (candidatePrecision > bestPrecision) {
+      baseline = candidate;
+      bestPrecision = candidatePrecision;
+    }
+  }
+  return baseline;
 }

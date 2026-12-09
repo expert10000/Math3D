@@ -9,8 +9,8 @@ type ProbeState = { probe?: SageRuntimeProbe; error?: string; checkedAt?: number
 const RUNTIMES: readonly { id: SageBackend; label: string; environment: string; action: string }[] = [
   { id: "local", label: "Local WSL", environment: "WSL Ubuntu · bounded local worker",
     action: "Install SageMath in WSL Ubuntu, then run wsl -d Ubuntu --exec /usr/bin/sage --version." },
-  { id: "docker", label: "Docker", environment: "SageMath container service",
-    action: "Start the service with docker compose -f services/sage-worker/docker-compose.yml up --build, then check its URL." },
+  { id: "docker", label: "Sage worker", environment: "SageMath HTTP service",
+    action: "Start your Sage worker and check its URL. For Docker, use docker compose -f services/sage-worker/docker-compose.yml up --build." },
   { id: "private", label: "Private gateway", environment: "Authenticated server-side Sage route",
     action: "Configure MATH3D_SAGE_GATEWAY_URL and MATH3D_SAGE_GATEWAY_TOKEN in the desktop or web server runtime." },
 ];

@@ -1046,31 +1046,39 @@ OPERATIONS = {
     "sage.topology.integer_homology": _topology_integer_homology,
     "sage.complex.analyze": _complex_analysis,
 }
-if _ideal_capability_available("syzygy_module"):
-    OPERATIONS["sage.ideal.syzygies"] = _ideal_operation
-if _ideal_capability_available("is_homogeneous") and _ideal_capability_available("hilbert_series") and \
-        _ideal_capability_available("hilbert_numerator"):
-    OPERATIONS["sage.ideal.hilbertSeries"] = _ideal_operation
-if _ideal_capability_available("radical"):
-    OPERATIONS["sage.ideal.radical"] = _ideal_operation
-if _ideal_capability_available("primary_decomposition") and _ideal_capability_available("is_primary"):
-    OPERATIONS["sage.ideal.primaryDecomposition"] = _ideal_operation
-if _ideal_capability_available("is_homogeneous") and _ideal_capability_available("hilbert_polynomial"):
-    OPERATIONS["sage.ideal.hilbertPolynomial"] = _ideal_operation
-if group_capability_available():
-    OPERATIONS["sage.group.dossier"] = lambda op, params: _success(op, analyze_finite_group(params))
-if group_action_capability_available():
-    OPERATIONS["sage.group.actionCharacters"] = lambda op, params: _success(op, analyze_group_action(params))
+OPTIONAL_OPERATIONS = {
+    "sage.ideal.syzygies": (lambda: _ideal_capability_available("syzygy_module"), _ideal_operation),
+    "sage.ideal.hilbertSeries": (lambda: all(_ideal_capability_available(method) for method in
+        ("is_homogeneous", "hilbert_series", "hilbert_numerator")), _ideal_operation),
+    "sage.ideal.radical": (lambda: _ideal_capability_available("radical"), _ideal_operation),
+    "sage.ideal.primaryDecomposition": (lambda: all(_ideal_capability_available(method) for method in
+        ("primary_decomposition", "is_primary")), _ideal_operation),
+    "sage.ideal.hilbertPolynomial": (lambda: all(_ideal_capability_available(method) for method in
+        ("is_homogeneous", "hilbert_polynomial")), _ideal_operation),
+    "sage.group.dossier": (group_capability_available, lambda op, params: _success(op, analyze_finite_group(params))),
+    "sage.group.actionCharacters": (
+        group_action_capability_available, lambda op, params: _success(op, analyze_group_action(params))),
+}
+
+# The HTTP service advertises all available capabilities. Each job subprocess
+# checks only the optional operation it was launched to run.
+if __name__ != "__main__":
+    OPERATIONS.update({operation: handler for operation, (probe, handler) in OPTIONAL_OPERATIONS.items() if probe()})
 
 
 def run_payload(payload):
     operation = str(payload.get("operation") or "").strip()
-    if operation not in OPERATIONS:
+    handler = OPERATIONS.get(operation)
+    if handler is None and __name__ == "__main__" and operation in OPTIONAL_OPERATIONS:
+        probe, optional_handler = OPTIONAL_OPERATIONS[operation]
+        if probe():
+            handler = optional_handler
+    if handler is None:
         raise SageRequestError(f"Unsupported Sage operation: {operation}")
     params = payload.get("params") or {}
     if not isinstance(params, dict):
         raise SageRequestError("params must be an object.")
-    return OPERATIONS[operation](operation, params)
+    return handler(operation, params)
 
 
 def main(input_path, output_path):

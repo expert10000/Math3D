@@ -1,5 +1,8 @@
 .sage-workspace-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; padding: 0 20px 20px; align-items: start; }
 .sage-workspace-grid-structures { grid-template-columns: minmax(240px, 300px) minmax(320px, 1fr) minmax(280px, 360px); }
+:where([data-testid="number-theory-workspace"]) .sage-workspace-grid-structures {
+  grid-template-columns: minmax(190px, 22%) minmax(0, 1fr) minmax(200px, 24%);
+}
 .sage-workspace-card { min-width: 0; padding: 14px; border: 1px solid #dbe2ea; border-radius: 10px; background: #fff; }
 .sage-workspace-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .sage-workspace-tabs button { white-space: nowrap; }
@@ -25,6 +28,20 @@
 .sage-study-table table { width: 100%; text-align: left; border-collapse: collapse; }
 .sage-study-table td, .sage-study-table th { padding: 7px; border-bottom: 1px solid #dbe2ea; }
 .sage-study-table thead th { background: #f3f7fc; }
+.sage-padic-calculation { cursor: pointer; }
+.sage-padic-calculation[data-selected="true"] { background: #e7f1ff; color: #17406f; font-weight: 700; }
+.sage-padic-calculation[data-selected="true"] > th { box-shadow: inset 3px 0 #20589a; }
+.sage-padic-calculation button[aria-pressed="true"] { background: #20589a; border-color: #20589a; color: #fff; font-weight: 700; }
+.sage-padic-operand { display: block; box-sizing: border-box; width: 11ch; padding: 5px 7px; border: 1px solid #b9cce3; border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+.sage-padic-saved-operand { display: block; margin-top: 3px; font-size: 11px; }
+.sage-padic-refinement label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sage-padic-refinement select { border: 1px solid #b9cce3; border-radius: 6px; padding: 5px; }
+.sage-padic-digits { padding: 12px; background: #f5f8fe; border: 1px solid #cedcf0; border-radius: 8px; }
+.sage-padic-digits .sage-padic-expansion { font-size: 19px; line-height: 1.4; overflow-wrap: anywhere; }
+.sage-padic-digits .sage-study-table th, .sage-padic-digits .sage-study-table td { padding-inline: 5px; white-space: nowrap; text-align: center; }
+.sage-padic-digits td { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 18px; }
+.sage-padic-digits td[data-digit-state="unknown"] { color: #526477; background: #edf1f7; }
+.sage-padic-digits td[data-digit-state="new"], .sage-padic-new-label { background: #d3f0e2; color: #0e583a; }
 .sage-structure-list { display: grid; gap: 6px; max-height: min(45vh, 480px); overflow: auto; }
 .sage-structure-list button { width: 100%; text-align: left; background: #fff; border: 1px solid #dbe2ea; border-radius: 7px; padding: 8px; color: #172b4d; cursor: pointer; }
 .sage-structure-list button strong { font-size: 14px; }

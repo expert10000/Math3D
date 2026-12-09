@@ -56,7 +56,7 @@ const gatewayUrlIsSafe = (() => {
   } catch { return false; }
 })();
 const serviceUnavailableMessage =
-  "SageMath Docker service is unreachable. Start it with: docker compose -f services/sage-worker/docker-compose.yml up --build";
+  "Sage worker is unreachable. Start the Sage HTTP service and check its URL.";
 const dockerJobs = new Map<string, AbortController>();
 const privateJobs = new Map<string, AbortController>();
 const trustedConsoleScopes = new Map<number, Set<string>>();
@@ -160,7 +160,7 @@ export function registerSageServiceIpc(): void {
     if (req?.backend === "local" && req.operation !== "sage.polynomial.factor" &&
         req.operation !== "sage.polynomial.roots_exact" &&
         !LOCAL_SYMBOLIC_OPERATIONS.includes(req.operation as typeof LOCAL_SYMBOLIC_OPERATIONS[number])) {
-      throw new Error("This operation is not available on the local WSL backend. Select Docker SageMath.");
+      throw new Error("Select the Sage worker to run this operation.");
     }
     if (req?.backend !== "docker" && req?.backend !== "private" &&
         (req?.operation === "sage.polynomial.factor" || req?.operation === "sage.polynomial.roots_exact")) {

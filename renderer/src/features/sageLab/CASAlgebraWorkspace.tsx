@@ -141,10 +141,10 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
   const runtimeAvailable = runtimeProbe?.health.available === true;
   const runtimeDiagnostic = runtimeError ?? (runtimeAvailable ? null : runtimeProbe?.health.status);
   const studyRuntimeBlock = (capability: string) => {
-    if (runtimeChecking) return "Checking the Docker Sage service…";
-    if (!runtimeAvailable) return "Connect Docker Sage in Runtime setup, then retry.";
+    if (runtimeChecking) return "Checking the Sage worker…";
+    if (!runtimeAvailable) return "Connect the Sage worker in Runtime setup, then retry.";
     return runtimeProbe?.operations.some((operation) => operation.operationType === capability)
-      ? null : "This operation is unavailable on the connected Docker Sage service.";
+      ? null : "This operation is unavailable on the connected Sage worker.";
   };
   const studies = isNumberTheory ? (project?.algebraEvidence ?? []).filter(numberTheoryStudyKind) : [];
   const selectedStudy = studies.find((study) =>
@@ -686,7 +686,7 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
       <dt>Pinned target</dt><dd>{studyTargetLabel(project, selectedStudy)} · revision {selectedStudy.request.target.revision}</dd>
       <dt>Requested precision</dt><dd>{String(selectedStudy.request.params.precision)} digits</dd>
       {sum && <><dt>Sum precision</dt><dd>{sum.absolutePrecision ?? "∞"} absolute · {sum.relativePrecision} relative</dd></>}
-      <dt>Runtime</dt><dd>SageMath {selectedStudy.runtime.version} · {selectedStudy.runtime.backend}</dd>
+      <dt>Runtime</dt><dd>SageMath {selectedStudy.runtime.version} · {selectedStudy.runtime.backend === "docker" ? "Sage worker" : "Private gateway"}</dd>
     </dl>
     {selectedStudy.runtime.warnings.length > 0 && <ul>
       {selectedStudy.runtime.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
@@ -726,8 +726,8 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
       {isNumberTheory && <section className="sage-study-runtime" aria-label="Number Theory runtime">
         <div className="sage-study-actions">
           <strong role="status" data-testid="number-theory-runtime-status">
-            {runtimeChecking ? "Checking Docker Sage…" : runtimeAvailable
-              ? `Docker Sage ${runtimeProbe?.health.engineVersion ?? ""} ready` : "Docker Sage unavailable"}
+            {runtimeChecking ? "Checking the Sage worker…" : runtimeAvailable
+              ? `Sage worker${runtimeProbe?.health.engineVersion ? ` ${runtimeProbe.health.engineVersion}` : ""} ready` : "Sage worker unavailable"}
           </strong>
           <button type="button" style={action} disabled={runtimeChecking} onClick={() => setRuntimeCheck((value) => value + 1)}>Retry</button>
           <button type="button" style={action} onClick={() => setCommandRightTab({ tab: "runtimes", token: ++commandSequence.current })}>Runtime setup</button>

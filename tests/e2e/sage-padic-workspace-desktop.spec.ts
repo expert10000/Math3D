@@ -7,6 +7,14 @@ import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState,
 const core = require(resolve("packages/core/src/index.ts"));
 const zp = require(resolve("renderer/src/features/sageLab/examples/sage-padic-zp-sage95.json"));
 const qp = require(resolve("tests/fixtures/sage-padic-qp-sage95.json"));
+const refinedZp = { ...zp, precision: 7,
+  entries: Object.fromEntries(Object.entries(zp.entries).map(([key, value]) => {
+    const entry = value as (typeof zp.entries)["a"];
+    return [key, { ...entry, text: entry.text.replace("7^6", "7^7"), absolutePrecision: 7,
+      relativePrecision: entry.relativePrecision + 1, digits: [...entry.digits, 0] }];
+  })),
+  hensel: { ...zp.hensel, rootResidue: "155830", modulus: "823543", absolutePrecision: 7, relativePrecision: 7,
+    text: "3 + 7 + 2*7^2 + 6*7^3 + 7^4 + 2*7^5 + 7^6 + O(7^7)" } };
 
 test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp evidence", async () => {
   test.setTimeout(180_000);
@@ -26,9 +34,11 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
           success: false, latex: "", warnings: [], error: "Example run failed", result: {} }));
         return;
       }
-      const fixture = request.params.domain === "Zp" ? zp : qp;
+      const fixture = request.params.domain === "Qp" ? qp : request.params.precision === 7 ? refinedZp : zp;
+      const entries = request.params.a.numerator === "4" && request.params.b.numerator === "3"
+        ? { ...fixture.entries, a: fixture.entries.b, b: fixture.entries.a } : fixture.entries;
       res.end(JSON.stringify({ engine: "sagemath", engineVersion: "9.5", operation: request.operation,
-        success: true, latex: "", warnings: [], result: { ...fixture,
+        success: true, latex: "", warnings: [], result: { ...fixture, entries,
           target: request.params.target, targetHash: request.params.targetHash } }));
     });
   });
@@ -68,12 +78,13 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
     const studies = numberTheory.getByRole("region", { name: "Saved studies" });
     await expect(numberTheory.getByRole("button", { name: "Switch project" })).toBeVisible();
     await expect(numberTheory.getByText("p-adic studies", { exact: true })).toBeVisible();
-    await expect(runtimeStatus).toHaveText("Docker Sage unavailable");
+    await expect(runtimeStatus).toHaveText("Sage worker unavailable");
     await expect(padic.getByRole("button", { name: "Run and save p-adic study" })).toBeDisabled();
     await numberTheory.getByText("Diagnostics", { exact: true }).click();
     await expect(numberTheory.getByText("test connection diagnostic")).toBeVisible();
     await numberTheory.getByRole("button", { name: "Runtime setup" }).click();
     await expect(numberTheory.getByTestId("number_theory-runtime-view")).toBeVisible();
+    await expect(numberTheory.getByRole("button", { name: "Check Sage worker" })).toBeVisible();
     await padic.getByRole("button", { name: "Create a number field" }).click();
     await expect(numberTheory.getByTestId("cas-new-structure-form").getByLabel("Type")).toHaveValue("number-field");
     await expect(numberTheory.getByRole("button", { name: "Create ℚ base" })).toBeEnabled();
@@ -81,6 +92,11 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
     await padic.getByRole("button", { name: "Try an example" }).click();
     await expect(padic.getByTestId("padic-saved-result")).toContainText("precomputed with SageMath 9.5");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("38181");
+    await padic.getByRole("button", { name: "Product", exact: true }).click();
+    await expect(padic.getByRole("button", { name: "Product", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const productDigits = padic.getByRole("table", { name: "Product digits by power of 7" });
+    await expect(productDigits.getByRole("columnheader").last()).toHaveText("76");
+    await expect(productDigits.locator('td[data-digit-state="unknown"]')).toHaveText("?");
     await expect(studies).toContainText("Run a study to save it here.");
     online = true;
     await numberTheory.getByRole("button", { name: "Retry", exact: true }).click();
@@ -96,21 +112,45 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
     await expect(padic.getByTestId("padic-saved-result")).toContainText("Hensel root");
     await expect(studies.getByRole("button", { name: "ℤ at p=7 · 3 + 4 · 6 digits · Hensel lift" })).toBeVisible();
     const inspector = numberTheory.getByRole("region", { name: "Number Theory Inspector" });
-    await expect(inspector.getByText("SageMath 9.5 · docker")).toBeVisible();
+    await expect(inspector.getByText("SageMath 9.5 · Sage worker")).toBeVisible();
     await expect(inspector.getByText("6 absolute · 5 relative")).toBeVisible();
     await inspector.getByText("Execution details", { exact: true }).click();
     await expect(inspector.getByText("Run ID", { exact: true })).toBeVisible();
+    await padic.getByLabel("Operand a", { exact: true }).fill("99");
+    await padic.getByRole("button", { name: "Rerun at higher precision" }).click();
+    await expect(padic.getByLabel("Precision digits N")).toHaveValue("7");
+    await expect(padic.getByLabel("Operand a", { exact: true })).toHaveValue("3");
+    await expect(productDigits.getByRole("row", { name: /^6 digits/ }).locator('td[data-digit-state="unknown"]').first()).toHaveText("?");
+    await expect(productDigits.getByRole("row", { name: /^7 digits/ }).locator('td[data-digit-state="new"]')).toHaveText("0");
+    await expect(productDigits.getByRole("row", { name: /^7 digits/ }).locator('td[data-digit-state="unknown"]')).toHaveText("?");
+    const inlineA = padic.getByRole("textbox", { name: "Edit operand a in results" });
+    const inlineB = padic.getByRole("textbox", { name: "Edit operand b in results" });
+    const recalculate = padic.getByRole("button", { name: "Recalculate", exact: true });
+    await expect(recalculate).toBeDisabled();
+    await padic.getByLabel("Prime p").fill("11");
+    await inlineA.fill("4");
+    await inlineB.fill("3");
+    await expect(padic.getByText("Saved: 3", { exact: true })).toBeVisible();
+    await recalculate.click();
+    await expect(studies.getByRole("button", { name: "ℤ at p=7 · 4 + 3 · 7 digits · Hensel lift" })).toBeVisible();
+    await expect(padic.getByLabel("Prime p")).toHaveValue("7");
+    await expect(inlineA).toHaveValue("4");
+    await expect(inlineB).toHaveValue("3");
+    await expect(recalculate).toBeDisabled();
     await padic.getByLabel("Domain").selectOption("Qp");
     await padic.getByLabel("Prime p").fill("5");
     await padic.getByLabel("Precision digits N").fill("8");
-    await padic.getByLabel("Operand a").fill("1/5");
-    await padic.getByLabel("Operand b").fill("-1/5");
+    await padic.getByLabel("Operand a", { exact: true }).fill("1/5");
+    await padic.getByLabel("Operand b", { exact: true }).fill("-1/5");
     await padic.getByText("Optional simple-root Hensel lift").click();
     await padic.getByLabel("Polynomial coefficients, constant first").fill("");
     await padic.getByRole("button", { name: "Run and save p-adic study" }).click();
     await expect(padic.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("undetermined");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("5^-1 + O(5^7)");
+    await padic.getByRole("button", { name: "a", exact: true }).click();
+    const operandDigits = padic.getByRole("table", { name: "a digits by power of 5" });
+    await expect(operandDigits.getByRole("columnheader").nth(1)).toHaveText("5-1");
     await ctx.page.getByTestId("number-theory-workspace").getByRole("button", { name: "Back to workspace" }).click();
     await ctx.page.getByTestId("projects-toggle").click();
     await ctx.page.getByTestId("project-explorer-panel").getByTestId("project-save").click();
@@ -122,16 +162,17 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
     await install(exported);
     const reopened = ctx.page.getByTestId("number-theory-padic-workspace");
     const reopenedStudies = ctx.page.getByRole("region", { name: "Saved studies" });
-    await reopenedStudies.getByRole("button", { name: /ℤ at p=7/ }).click();
+    await reopenedStudies.getByRole("button", { name: "ℤ at p=7 · 3 + 4 · 7 digits · Hensel lift" }).click();
     await expect(reopened.getByTestId("padic-saved-result")).toContainText("ℤₚ at p=7");
+    await expect(reopened.getByText("Comparing 6 and 7 requested digits.")).toBeVisible();
     await reopenedStudies.getByRole("button", { name: /ℚ at p=5/ }).click();
     await expect(reopened.getByTestId("padic-saved-result")).toContainText("ℚₚ at p=5");
-    await expect(reopened.getByLabel("Operand a")).toHaveValue("1/5");
+    await expect(reopened.getByLabel("Operand a", { exact: true })).toHaveValue("1/5");
     await expect(reopened.getByLabel("Precision digits N")).toHaveValue("8");
     const imported = core.parseMath3DProject(await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1")));
     expect(imported.algebraObjects.map((item: { revisions: { kind: string }[] }) => item.revisions[0].kind).sort())
       .toEqual(["integer-ring", "rational-field"]);
-    expect(imported.algebraEvidence).toHaveLength(2);
+    expect(imported.algebraEvidence).toHaveLength(4);
     const qpEvidence = imported.algebraEvidence.find((item: { request: { params: { domain: string } } }) =>
       item.request.params.domain === "Qp");
     expect(qpEvidence?.result.entries.sum.zeroStatus).toBe("undetermined");

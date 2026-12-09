@@ -383,7 +383,7 @@ test("Chrome Sage panel explicitly routes shared operations to Docker when selec
   await page.getByTestId("top-compute-center-button").click();
   const runtimes = page.getByTestId("compute-center");
   await runtimes.getByRole("button", { name: "Runtimes", exact: true }).click();
-  await runtimes.getByTestId("sage-runtime-docker").getByRole("button", { name: "Check Docker" }).click();
+  await runtimes.getByTestId("sage-runtime-docker").getByRole("button", { name: "Check Sage worker" }).click();
   await expect(runtimes.getByTestId("sage-runtime-docker")).toContainText("Reported status: ok");
   await runtimes.getByRole("button", { name: "Close", exact: true }).click();
   await panel.getByRole("button", { name: "Run", exact: true }).click();

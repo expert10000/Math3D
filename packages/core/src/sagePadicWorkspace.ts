@@ -7,6 +7,7 @@ import type { ProjectAlgebraObjectEntry } from "./projectAlgebraRegistry";
 
 export const SAGE_PADIC_FORMAT = "math3d.sage-padic-workspace" as const;
 export const SAGE_PADIC_RESULT_FORMAT = "math3d.sage-padic-workspace-result" as const;
+export const MAX_SAGE_PADIC_PRECISION = 16;
 export type PadicRational = Readonly<{ numerator: string; denominator: string }>;
 export type SagePadicInput = Readonly<{ format: typeof SAGE_PADIC_FORMAT; schemaVersion: 1;
   projectId: StableDocumentId; target: AlgebraObjectRef; targetHash: StructuralHash;
@@ -82,8 +83,8 @@ export const parseSagePadicInput = (value: unknown): SagePadicInput => {
     !isStableDocumentId(value.target.objectId) || !Number.isSafeInteger(value.target.revision) ||
     (value.target.revision as number) < 1 || !isStructuralHash(value.targetHash) ||
     (value.domain !== "Zp" && value.domain !== "Qp") || !primes.has(value.prime as number) ||
-    !Number.isSafeInteger(value.precision) || (value.precision as number) < 2 || (value.precision as number) > 16)
-    throw new TypeError("Invalid versioned pinned p-adic workspace input (p ≤ 31, precision 2–16).");
+    !Number.isSafeInteger(value.precision) || (value.precision as number) < 2 || (value.precision as number) > MAX_SAGE_PADIC_PRECISION)
+    throw new TypeError(`Invalid versioned pinned p-adic workspace input (p ≤ 31, precision 2–${MAX_SAGE_PADIC_PRECISION}).`);
   const domain = value.domain as "Zp" | "Qp", prime = value.prime as number;
   const a = rational(value.a, 15, domain === "Zp"), b = rational(value.b, 15, domain === "Zp");
   const hensel = polynomial(value.hensel, prime);

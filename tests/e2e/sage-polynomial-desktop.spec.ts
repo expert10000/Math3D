@@ -116,7 +116,7 @@ test("desktop Sage backend selector sends shared operations to the Docker servic
     await panel.getByRole("button", { name: "Open Compute → Runtimes" }).click();
     const runtimes = page.getByTestId("compute-center");
     await expect(runtimes.getByRole("button", { name: "Runtimes", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await runtimes.getByTestId("sage-runtime-docker").getByRole("button", { name: "Check Docker" }).click();
+    await runtimes.getByTestId("sage-runtime-docker").getByRole("button", { name: "Check Sage worker" }).click();
     await expect(runtimes.getByTestId("sage-runtime-docker")).toContainText("Reported status: ok");
     await expect(runtimes.getByTestId("sage-runtime-version-docker")).toContainText("SageMath 10.6");
     await expect(runtimes.getByTestId("sage-runtime-manifest-docker")).toContainText("Capability manifest: v1");
@@ -125,14 +125,14 @@ test("desktop Sage backend selector sends shared operations to the Docker servic
       .toContainText("sage.algebra.reconstruct: worker-unadvertised");
     await expect(runtimes.getByTestId("sage-runtime-limits-docker")).toContainText("input 64 KiB · output 256 KiB · memory 512 MiB");
     serviceAvailable = false;
-    await runtimes.getByTestId("sage-runtime-docker").getByRole("button", { name: "Check Docker" }).click();
+    await runtimes.getByTestId("sage-runtime-docker").getByRole("button", { name: "Check Sage worker" }).click();
     await expect(runtimes.getByTestId("sage-runtime-docker")).toContainText("service stopped");
     await expect(runtimes.getByTestId("sage-runtime-capabilities-docker"))
       .toContainText("sage.polynomial.factor: runtime-unavailable");
     await expect(runtimes.getByTestId("sage-runtime-docker")).toContainText("Next: Start the service with docker compose");
     await expect(runtimes.getByTestId("sage-runtime-limits-docker")).toContainText("input 64 KiB");
     serviceAvailable = true;
-    await runtimes.getByTestId("sage-runtime-docker").getByRole("button", { name: "Check Docker" }).click();
+    await runtimes.getByTestId("sage-runtime-docker").getByRole("button", { name: "Check Sage worker" }).click();
     await expect(runtimes.getByTestId("sage-runtime-docker")).toContainText("Reported status: ok");
     await runtimes.getByRole("button", { name: "Close", exact: true }).click();
     await expect(panel).toContainText("Backend available for this operation");
@@ -188,7 +188,7 @@ test("desktop Sage backend selector sends shared operations to the Docker servic
         return String(error);
       }
     });
-    expect(localOnlyError).toContain("not available on the local WSL backend");
+    expect(localOnlyError).toContain("Select the Sage worker");
   } finally {
     await app?.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
