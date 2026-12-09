@@ -21,6 +21,7 @@ validation:
     not_found: warn
 nav:
   - Home: index.md
+  - Surface Atlas: https://expert10000.github.io/math3d-surface-atlas/
   - Surface geometry:
       - Overview: surfaces/index.md
       - Representations: surfaces/foundations/representations.md

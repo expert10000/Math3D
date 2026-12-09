@@ -5,6 +5,8 @@
 
 Math3D is an interactive geometry app (Electron + React) with browser mode support.
 
+**[Open Surface Atlas](https://expert10000.github.io/math3d-surface-atlas/)** · [Web app](https://expert10000.github.io/Math3D/app/) · [Project website](https://expert10000.github.io/Math3D/landing/) · [Documentation](https://expert10000.github.io/Math3D/) · [Surface Handbook](https://expert10000.github.io/Math3D/surface-handbook/)
+
 <p align="center">
   <img src="docs/assets/screenshots/desktop/math3d-desktop-surface-grid.png" width="86%" alt="Math3D surface with three coordinate grids" />
 </p>
@@ -33,17 +35,11 @@ Math3D is an interactive geometry app (Electron + React) with browser mode suppo
 Full gallery catalog: [GALLERY.md](GALLERY.md)  
 Regenerate thumbnails with Playwright: `npm run test:app:e2e:thumbnails`
 
-Live links:
-- Web app: https://expert10000.github.io/Math3D/app/
-- Landing page (hosted on GitHub Pages): https://expert10000.github.io/Math3D/landing/
-- [Interactive Surface Atlas](https://expert10000.github.io/math3d-surface-atlas/) — compare curvature and other scalar maps side by side on 3D surfaces.
-
 Requirements:
 - Node.js 24 or newer
 - npm 10 or newer
 
 Documentation:
-- GitHub Pages: https://expert10000.github.io/Math3D/
 - GitHub Wiki: https://github.com/expert10000/Math3D/wiki
 - Developer notes and change log: [dev.md](dev.md)
 - Repository folder guide: [docs/repository-layout.md](docs/repository-layout.md)
