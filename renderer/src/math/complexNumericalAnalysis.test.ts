@@ -34,7 +34,7 @@ describe("C06 numerical Complex result publication", () => {
   });
 
   it("reports branch-cut crossings and near-pole instability without upgrading status", () => {
-    const document = documentFor("1/z");
+    const document = documentFor("log(z)");
     const result = publishComplexNumericalAnalysis({ document, tolerance: 0.01, now: 10 });
     expect(result.status).toBe("numerical");
     expect(result.diagnostics.some((entry) => entry.code === "complex.branch-cut-crossing")).toBe(true);

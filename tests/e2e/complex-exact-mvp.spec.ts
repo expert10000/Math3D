@@ -23,5 +23,22 @@ test.describe.serial("C08 exact residue and contour Analyze layer", () => {
     await expect(inspector).toContainText("0: pole, order 1, residue 1");
     await expect(inspector).toContainText("adaptive contour: numerical");
     await expect(inspector).toContainText("zeros − poles = -1");
+    await expect(inspector).toContainText("series (exact, a=0");
+    await expect(inspector).toContainText("estimated error");
+
+    await page.getByRole("textbox", { name: "Complex function expression" }).fill("log(z)");
+    await expect(inspector).toHaveCount(0);
+    await page.getByTestId("analyze-complex-exact-mvp").click();
+    await expect(inspector).toContainText("adaptive contour: unsupported; estimated error unavailable");
+    await expect(inspector).toContainText("zeros − poles = unqualified");
+    await expect(inspector).toContainText("principal branch cut");
+
+    await page.getByRole("textbox", { name: "Complex function expression" }).fill("exp(z)");
+    await expect(inspector).toHaveCount(0);
+    await page.getByTestId("complex-explorer-dock-content").getByRole("button", { name: "Line segment", exact: true }).first().click();
+    await page.getByTestId("analyze-complex-exact-mvp").click();
+    await expect(inspector).toContainText("adaptive contour: numerical");
+    await expect(inspector).toContainText("Open paths are integrated without a closing edge");
+    await expect(inspector).toContainText("zeros − poles = unqualified");
   });
 });

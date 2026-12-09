@@ -48164,7 +48164,7 @@ const App: React.FC = () => {
   const otherComplexNumericalContour = complexNumericalResult?.summary.contour as Readonly<{
     samples: number;
     validSamples: number;
-    errorEstimate: number;
+    errorEstimate: number | null;
     branchCutCrossings: number;
     nearPole: boolean;
   }> | undefined;
@@ -48185,8 +48185,9 @@ const App: React.FC = () => {
   }, [complexPreviewSession, otherComplexPathMode, otherComplexPathZLoops, otherComplexSelectedPoint]);
   const otherComplexExactSingularities = complexExactResult?.symbolic.summary.singularities as readonly Readonly<{ point: string; classification: string; order: number; residue: string }>[] | undefined;
   const otherComplexExactSeries = complexExactResult?.symbolic.summary.series as readonly Readonly<{ power: number; coefficient: string }>[] | undefined;
+  const otherComplexExactSeriesCenter = complexExactResult?.symbolic.summary.seriesCenter as { re: number; im: number } | undefined;
   const otherComplexAdaptiveContour = complexExactResult?.contour.summary as Readonly<{
-    errorEstimate: number;
+    errorEstimate: number | null;
     samples: number;
     argumentPrinciple: number | null;
     zerosMinusPoles: number | null;
@@ -115553,7 +115554,7 @@ case "mobius":
                               <strong>Before analysis · {otherComplexPathMode}{otherComplexContourAnalysis.loopCount > 1 ? ` · ${otherComplexContourAnalysis.loopCount} loops` : ""}</strong>
                               <div>Orientation: {otherComplexContourAnalysis.orientation ?? "undetermined"} · {otherComplexContourAnalysis.closed ? "closed contour" : "open contour"}</div>
                               <div>Branch/cut policy: {otherComplexBranchCutLabel}{otherComplexContourAnalysis.branchCutCrossingWarning ? " · current path crosses cut" : ""}</div>
-                              <div>Numerical publication: centered finite differences + nested trapezoid quadrature · Math3D TypeScript numerical kernel.</div>
+                              <div>Numerical publication: centered finite differences + bounded adaptive Simpson quadrature · Math3D TypeScript numerical kernel.</div>
                               <div>Exact analysis: reviewed symbolic profile + adaptive numerical contour · Math3D exact Complex kernel.</div>
                               <div>Error estimate: calculated after execution for each contour method; neither estimate is an exact proof.</div>
                             </div>
@@ -115568,9 +115569,10 @@ case "mobius":
                                 <div>source revision: r{complexNumericalResult.provenance.source.revision}</div>
                                 <div>method: {complexNumericalResult.provenance.operation.algorithm}</div>
                                 <div>tolerance: {complexNumericalResult.provenance.numericContext?.tolerance?.absolute?.toExponential(2) ?? "n/a"}</div>
-                                <div>error estimate: {otherComplexNumericalContour.errorEstimate.toExponential(3)}</div>
+                                <div>error estimate: {otherComplexNumericalContour.errorEstimate?.toExponential(3) ?? "unavailable"}</div>
                                 <div>samples: {otherComplexNumericalContour.validSamples} / {otherComplexNumericalContour.samples}</div>
                                 <div>branch crossings: {otherComplexNumericalContour.branchCutCrossings}; near pole: {otherComplexNumericalContour.nearPole ? "yes" : "no"}</div>
+                                {complexNumericalResult.warnings.map((warning, i) => <div key={`numerical-warning:${i}`}>{warning}</div>)}
                                 <div>artifacts available: {complexNumericalResult.artifacts.length}</div>
                               </div>
                             )}
@@ -115588,9 +115590,10 @@ case "mobius":
                                 {otherComplexExactSingularities?.map((entry) => (
                                   <div key={`exact-feature:${entry.point}`}>{entry.point}: {entry.classification}, order {entry.order}, residue {entry.residue}</div>
                                 ))}
-                                <div>series: {otherComplexExactSeries?.map((entry) => `${entry.coefficient}·(z-a)^${entry.power}`).join(" + ") || "none"}</div>
-                                <div>adaptive contour: {complexExactResult.contour.status}; error ≤ {otherComplexAdaptiveContour.errorEstimate.toExponential(3)}; {otherComplexAdaptiveContour.samples} samples</div>
+                                <div>series ({String(complexExactResult.symbolic.summary.seriesStatus ?? "legacy")}, a={otherComplexExactSeriesCenter ? cToStr(otherComplexExactSeriesCenter) : "n/a"}): {otherComplexExactSeries?.map((entry) => `${entry.coefficient}·(z-a)^${entry.power}`).join(" + ") || "none"}</div>
+                                <div>adaptive contour: {complexExactResult.contour.status}; estimated error {otherComplexAdaptiveContour.errorEstimate?.toExponential(3) ?? "unavailable"}; {otherComplexAdaptiveContour.samples} samples</div>
                                 <div>argument principle: {otherComplexAdaptiveContour.argumentPrinciple == null ? "n/a" : otherComplexAdaptiveContour.argumentPrinciple.toFixed(6)}; zeros − poles = {otherComplexAdaptiveContour.zerosMinusPoles ?? "unqualified"}</div>
+                                {[...complexExactResult.symbolic.warnings, ...complexExactResult.contour.warnings].map((warning, i) => <div key={`exact-warning:${i}`}>{warning}</div>)}
                                 <div>Sage differential: structured adapter available (C07)</div>
                               </div>
                             )}

@@ -18,7 +18,7 @@ test.describe.serial("C06 Complex numerical result inspector", () => {
     const preflight = page.getByTestId("complex-contour-preflight");
     await expect(preflight).toContainText("Orientation:");
     await expect(preflight).toContainText("Branch/cut policy:");
-    await expect(preflight).toContainText("nested trapezoid quadrature");
+    await expect(preflight).toContainText("bounded adaptive Simpson quadrature");
     await expect(preflight).toContainText("adaptive numerical contour");
     await expect(preflight).toContainText("Error estimate: calculated after execution");
     await page.getByTestId("publish-complex-numerical-result").click();
@@ -27,6 +27,7 @@ test.describe.serial("C06 Complex numerical result inspector", () => {
     await expect(inspector).toContainText(/source revision: r\d+/);
     await expect(inspector).toContainText("error estimate:");
     await expect(inspector).toContainText("artifacts available:");
+    await expect(inspector).toContainText("branch crossings: 0");
 
     const firstRevision = Number((await inspector.innerText()).match(/source revision: r(\d+)/)?.[1]);
     expect(Number.isInteger(firstRevision)).toBe(true);

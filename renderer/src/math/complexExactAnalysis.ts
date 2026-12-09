@@ -1,15 +1,17 @@
 import {
   createAnalysisResultEnvelope,
+  structuralHash,
   type AnalysisResultEnvelope,
   type ComplexAnalysisDocument,
   type ComplexExpressionAst,
   type ComplexPoint,
   type ScientificSourceGeneration,
 } from "@math3d/core";
-import { abs, add, C, mul, scale, sub, type Complex } from "./complex";
+import { add, C, isFiniteC } from "./complex";
+import { complexContourPreflight, createComplexContourBudget, integrateComplexPath, estimateComplexPathWinding } from "./complexContourAnalysis";
 import { compileComplexExpressionAstPreview } from "./complexExpr";
 
-export const COMPLEX_EXACT_MVP_VERSION = "complex-exact-residue-contour@1" as const;
+export const COMPLEX_EXACT_MVP_VERSION = "complex-exact-residue-contour@2" as const;
 
 export type ExactComplexFeature = Readonly<{
   point: string;
@@ -29,7 +31,6 @@ const sourceOf = (document: ComplexAnalysisDocument): ScientificSourceGeneration
   structuralHash: document.identity.structuralHash,
   generation: document.identity.revision,
 });
-const finite = (value: Complex) => Number.isFinite(value.re) && Number.isFinite(value.im);
 const normalizedSource = (source: string) => source.toLowerCase().replace(/^f\s*\(\s*z\s*\)\s*=\s*/, "").replace(/^w\s*=\s*/, "").replace(/\s+/g, "");
 
 const cloneAst = (ast: ComplexExpressionAst): ComplexExpressionAst => JSON.parse(JSON.stringify(ast)) as ComplexExpressionAst;
@@ -96,55 +97,12 @@ const profileFor = (document: ComplexAnalysisDocument, order: number) => {
   return null;
 };
 
-type AdaptiveAccumulator = { value: Complex; error: number; samples: number; maximumDepthReached: boolean };
-const segmentEstimate = (evaluate: (point: ComplexPoint) => Complex, a: ComplexPoint, b: ComplexPoint): Complex | null => {
-  const fa = evaluate(a); const fb = evaluate(b);
-  if (!finite(fa) || !finite(fb)) return null;
-  return mul(scale(add(fa, fb), 0.5), C(b.re - a.re, b.im - a.im));
-};
-const adaptiveSegment = (
-  evaluate: (point: ComplexPoint) => Complex,
-  a: ComplexPoint,
-  b: ComplexPoint,
-  tolerance: number,
-  depth: number
-): AdaptiveAccumulator => {
-  const midpoint = { re: (a.re + b.re) / 2, im: (a.im + b.im) / 2 };
-  const whole = segmentEstimate(evaluate, a, b);
-  const left = segmentEstimate(evaluate, a, midpoint);
-  const right = segmentEstimate(evaluate, midpoint, b);
-  if (!whole || !left || !right) return { value: C(NaN, NaN), error: Number.MAX_VALUE, samples: 3, maximumDepthReached: false };
-  const split = add(left, right);
-  const error = abs(sub(split, whole));
-  if (error <= tolerance || depth >= 12) return { value: split, error, samples: 3, maximumDepthReached: depth >= 12 && error > tolerance };
-  const first = adaptiveSegment(evaluate, a, midpoint, tolerance / 2, depth + 1);
-  const second = adaptiveSegment(evaluate, midpoint, b, tolerance / 2, depth + 1);
-  return { value: add(first.value, second.value), error: first.error + second.error, samples: first.samples + second.samples, maximumDepthReached: first.maximumDepthReached || second.maximumDepthReached };
-};
-
-const close = (points: readonly ComplexPoint[]): ComplexPoint[] => {
-  if (points.length < 2) return [...points];
-  const a = points[0]!; const b = points[points.length - 1]!;
-  return Math.hypot(a.re - b.re, a.im - b.im) < 1e-12 ? [...points] : [...points, a];
-};
-const valueWinding = (points: readonly ComplexPoint[], evaluate: (point: ComplexPoint) => Complex): number | null => {
-  const path = close(points); let total = 0;
-  if (path.length < 4) return null;
-  for (let index = 1; index < path.length; index += 1) {
-    const a = evaluate(path[index - 1]!); const b = evaluate(path[index]!);
-    if (!finite(a) || !finite(b) || abs(a) < 1e-12 || abs(b) < 1e-12) return null;
-    let delta = Math.atan2(b.im, b.re) - Math.atan2(a.im, a.re);
-    if (delta > Math.PI) delta -= 2 * Math.PI;
-    if (delta < -Math.PI) delta += 2 * Math.PI;
-    total += delta;
-  }
-  return total / (2 * Math.PI);
-};
-
 export const analyzeComplexExactMvp = (args: { document: ComplexAnalysisDocument; expansionPoint?: ComplexPoint; seriesOrder?: number; tolerance?: number; now?: number }): ComplexExactMvpAnalysis => {
   const seriesOrder = Math.max(1, Math.min(8, Math.round(args.seriesOrder ?? 6)));
   const profile = profileFor(args.document, seriesOrder);
   const source = sourceOf(args.document);
+  const expansionPoint = args.expansionPoint ?? { re: 0, im: 0 };
+  const seriesSupported = !!profile && expansionPoint.re === 0 && expansionPoint.im === 0;
   const started = args.now ?? performance.now();
   let derivativeAst: ComplexExpressionAst | null = null;
   let derivativeError: string | null = null;
@@ -152,11 +110,11 @@ export const analyzeComplexExactMvp = (args: { document: ComplexAnalysisDocument
   catch (error) { derivativeError = String((error as Error).message ?? error); }
   const exactStatus = profile && derivativeAst ? "exact" : "unsupported";
   const symbolic = createAnalysisResultEnvelope({
-    resultId: `complex-exact:${args.document.identity.revision}:${args.document.identity.structuralHash.slice(-12)}`,
+    resultId: `complex-exact:${args.document.identity.revision}:${args.document.identity.structuralHash.slice(-12)}:${structuralHash({ expansionPoint, seriesOrder }).slice(-12)}`,
     status: exactStatus,
     provenance: {
       source,
-      operation: { type: "complex.exact-residue-series", algorithm: "normalized AST differentiation with reviewed exact profiles", algorithmVersion: COMPLEX_EXACT_MVP_VERSION, parameters: { expansionPoint: args.expansionPoint ?? { re: 0, im: 0 }, seriesOrder } },
+      operation: { type: "complex.exact-residue-series", algorithm: "normalized AST differentiation with reviewed exact profiles", algorithmVersion: COMPLEX_EXACT_MVP_VERSION, parameters: { expansionPoint, seriesOrder } },
       engine: { name: "Math3D exact Complex kernel", version: "1.0.0" }, elapsedMs: Math.max(0, (args.now ?? performance.now()) - started),
     },
     summary: {
@@ -166,9 +124,14 @@ export const analyzeComplexExactMvp = (args: { document: ComplexAnalysisDocument
       derivative: profile?.derivative ?? "unavailable",
       derivativeAstAvailable: derivativeAst !== null,
       singularities: profile?.features ?? [],
-      series: profile?.series ?? [],
+      seriesCenter: expansionPoint,
+      seriesStatus: seriesSupported ? "exact" : "unsupported",
+      series: seriesSupported ? profile!.series : [],
     },
-    warnings: profile ? [] : ["Exact singularity/residue/series inspection is not available for this expression in the C08 MVP."],
+    warnings: [
+      ...(!profile ? ["Exact singularity/residue/series inspection is not available for this expression in the C08 MVP."] : []),
+      ...(profile && !seriesSupported ? ["Exact local series is supported only at expansion point 0 for the reviewed profiles. Derivative and singularity results remain valid."] : []),
+    ],
     diagnostics: derivativeError ? [{ code: "complex.exact-derivative-unsupported", severity: "warning", message: derivativeError }] : [{ code: "complex.exact-profile", severity: "info", message: "Exact output comes from a reviewed normalized-expression profile." }],
     artifacts: [],
   });
@@ -177,44 +140,52 @@ export const analyzeComplexExactMvp = (args: { document: ComplexAnalysisDocument
   if (!compiled.fn) throw new TypeError(compiled.error?.message ?? "Complex contour evaluator is unavailable.");
   const evaluate = (point: ComplexPoint) => compiled.fn!({ z: C(point.re, point.im), u: point.re, v: point.im });
   const tolerance = args.tolerance ?? Math.max(1e-10, args.document.sampling.tolerance);
-  let integral = C(); let errorEstimate = 0; let samples = 0; let maximumDepthReached = false;
-  let argumentPrinciple = 0; let argumentContours = 0;
-  for (const contour of args.document.contours) {
-    const path = close(contour.points);
-    for (let index = 1; index < path.length; index += 1) {
-      const result = adaptiveSegment(evaluate, path[index - 1]!, path[index]!, tolerance / Math.max(1, path.length - 1), 0);
-      integral = add(integral, result.value); errorEstimate += result.error; samples += result.samples; maximumDepthReached ||= result.maximumDepthReached;
-    }
-    const winding = valueWinding(contour.points, evaluate);
-    if (winding != null) { argumentPrinciple += winding; argumentContours += 1; }
+  const preflight = complexContourPreflight(args.document), budget = createComplexContourBudget();
+  let integral = C(), errorEstimate = 0, complete = args.document.contours.length > 0;
+  let argumentPrinciple = 0, argumentContours = 0;
+  for (let i = 0; i < args.document.contours.length; i++) {
+    const contour = args.document.contours[i]!, path = preflight.paths[i]!;
+    const result = integrateComplexPath(path, evaluate, tolerance / args.document.contours.length, budget);
+    if (result.value && result.error != null) { integral = add(integral, result.value); errorEstimate += result.error; }
+    else complete = false;
+    const winding = contour.closed && preflight.holomorphic && !preflight.branchCutCrossings && !preflight.nearPole ? estimateComplexPathWinding(path, evaluate) : null;
+    if (winding != null) { argumentPrinciple += winding; argumentContours++; }
   }
   const roundedArgument = Math.round(argumentPrinciple);
-  const argumentResidual = argumentContours ? Math.abs(argumentPrinciple - roundedArgument) : Number.MAX_VALUE;
-  const contourStatus = args.document.contours.length && finite(integral) ? "numerical" : "unsupported";
+  const argumentQualified = argumentContours > 0 && argumentContours === args.document.contours.length;
+  const argumentResidual = argumentQualified ? Math.abs(argumentPrinciple - roundedArgument) : null;
+  const finiteAggregate = isFiniteC(integral) && Number.isFinite(errorEstimate);
+  const integralQualified = complete && finiteAggregate && !preflight.branchCutCrossings && !preflight.nearPole;
+  const contourStatus = integralQualified ? "numerical" : "unsupported";
   const contour = createAnalysisResultEnvelope({
-    resultId: `complex-adaptive-contour:${args.document.identity.revision}:${args.document.identity.structuralHash.slice(-12)}`,
+    resultId: `complex-adaptive-contour:${args.document.identity.revision}:${args.document.identity.structuralHash.slice(-12)}:${structuralHash({ tolerance }).slice(-12)}`,
     status: contourStatus,
     provenance: {
       source,
-      operation: { type: "complex.adaptive-contour", algorithm: "adaptive nested trapezoid quadrature and unwrapped argument principle", algorithmVersion: COMPLEX_EXACT_MVP_VERSION, parameters: { contourCount: args.document.contours.length, maximumDepth: 12 } },
+      operation: { type: "complex.adaptive-contour", algorithm: "bounded adaptive Simpson quadrature and refined coarse/fine phase winding", algorithmVersion: COMPLEX_EXACT_MVP_VERSION, parameters: { contourCount: args.document.contours.length, maximumDepth: 12, maximumEvaluations: budget.maximum } },
       numericContext: { precision: { decimalDigits: 15 }, tolerance: { absolute: tolerance, relative: tolerance } },
       engine: { name: "Math3D TypeScript numerical kernel", version: "1.0.0" }, elapsedMs: Math.max(0, (args.now ?? performance.now()) - started),
     },
     summary: {
-      integral,
-      errorEstimate,
-      samples,
-      argumentPrinciple: argumentContours ? argumentPrinciple : null,
-      zerosMinusPoles: argumentContours && argumentResidual <= 0.02 ? roundedArgument : null,
-      argumentResidual: argumentContours ? argumentResidual : null,
+      integral: integralQualified ? integral : null,
+      errorEstimate: integralQualified ? errorEstimate : null,
+      samples: budget.evaluations,
+      qualified: integralQualified,
+      argumentPrinciple: argumentQualified ? argumentPrinciple : null,
+      zerosMinusPoles: argumentQualified ? roundedArgument : null,
+      argumentResidual,
       contourCount: args.document.contours.length,
     },
     warnings: [
       ...(!args.document.contours.length ? ["No committed contour is available."] : []),
-      ...(maximumDepthReached ? ["Adaptive contour integration reached its subdivision limit."] : []),
-      ...(argumentContours && argumentResidual > 0.02 ? ["Argument-principle winding is not sufficiently close to an integer."] : []),
+      ...(budget.limited ? ["Adaptive contour integration reached its evaluation or subdivision limit."] : []),
+      ...(!finiteAggregate ? ["The aggregate contour estimate exceeds the finite numerical range."] : []),
+      ...(preflight.branchCutCrossings ? ["Contour crosses a principal branch cut of the evaluated expression; integral and argument principle are unqualified."] : []),
+      ...(preflight.nearPole ? ["Contour meets or approaches a known pole; integral and argument principle are unqualified."] : []),
+      ...(args.document.contours.some(contour => !contour.closed) ? ["Open paths are integrated without a closing edge; argument principle requires closed contours."] : []),
+      ...(!argumentQualified && args.document.contours.length ? ["Argument principle is unavailable: every contour must be closed, avoid zeros/poles and cuts, and have agreeing coarse/fine holomorphic phase estimates."] : []),
     ],
-    diagnostics: [{ code: "complex.adaptive-contour-status", severity: contourStatus === "numerical" ? "info" : "warning", message: contourStatus === "numerical" ? "Adaptive contour estimate completed with an explicit error bound." : "Adaptive contour analysis needs a committed closed contour." }],
+    diagnostics: [{ code: "complex.adaptive-contour-status", severity: contourStatus === "numerical" ? "info" : "warning", message: contourStatus === "numerical" ? "Adaptive contour estimate completed with a numerical error estimate, not a certified bound." : "A complete contour integral is unavailable; inspect the qualification warnings." }],
     artifacts: [],
   });
   return { symbolic, contour };
