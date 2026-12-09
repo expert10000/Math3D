@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGraph2DDocument, parseGraph2DExpression, sampleGraph2DScene, sampleGraph2DPath,
+import { createGraph2DDocument, parseGraph2DExpression, sampleGraph2DScene, sampleGraph2DCurveExtensions, sampleGraph2DPath,
   sampleGraph2DPiecewise, type Graph2DPiecewiseObject } from "@math3d/core";
 const domain = { min: -1, max: 1, includeMin: true, includeMax: true };
 const ast = parseGraph2DExpression("sin(10000*x)", ["x"]); if (!ast.ok) throw new Error("parse");
@@ -44,6 +44,19 @@ describe("bounded scene sampling", () => {
     expect(segments[0]!.points.at(-1)?.x).toBe(1);
     expect(segments[1]!.points[0]?.x).toBe(1);
     expect(segments[1]!.points.at(-1)?.x).toBe(100);
+  });
+
+  it("samples only the requested edge strips and stops at authored bounds", () => {
+    const parsed = parseGraph2DExpression("x", ["x"]); if (!parsed.ok) throw new Error("parse");
+    const document = createGraph2DDocument({ stableKey: "curve-extensions", source: { objects: [{
+      id: "line", kind: "explicit-cartesian", label: "Line", domain,
+      expression: { source: "x", variable: "x", ast: parsed.ast },
+    }], variables: [], assumptions: [] } });
+    const extensions = sampleGraph2DCurveExtensions({ document, width: 800, height: 600,
+      viewport: { xMin: -.75, xMax: .75, yMin: -2, yMax: 2, aspect: "free" },
+      ranges: [{ objectId: "line", min: -2, max: -.5 }, { objectId: "line", min: .5, max: 2 }] });
+    expect(extensions.map(({ segments }) => [segments[0]?.points[0]?.x, segments[0]?.points.at(-1)?.x]))
+      .toEqual([[-1, -.5], [.5, 1]]);
   });
 
   it("enforces a whole-scene budget and marks skipped work unresolved", () => {

@@ -4,6 +4,7 @@ import {
   clipGraph2DLineOverlay, projectGraph2DConstructionVector, type Graph2DLineOverlay,
   type Graph2DProbe, type Graph2DScreenSize,
   type Graph2DSampledSeries,
+  type Graph2DCurveExtension,
   type Graph2DIntervalAnalysis,
   type Graph2DIntegralAnalysis,
   type Graph2DDerivativeCurve,
@@ -33,6 +34,7 @@ export type Graph2DLinkedRegionHighlight = Readonly<{
   points: readonly Readonly<{ x: number; y: number; series: string; color: string }>[];
 }>;
 type Props = { display: Graph2DDisplay; size: Graph2DScreenSize; series: readonly Graph2DPlotSeries[]; regression?: Graph2DRegression | null;
+  curveExtensions?: readonly Graph2DCurveExtension[];
   constructions?: Graph2DConstructionArtifact | null;
   probeMarkers?: ReturnType<typeof projectGraph2DProbeMarkers>;
   selectedProbe?: Graph2DProbe | null; hoverProbe?: Graph2DProbe | null;
@@ -47,7 +49,7 @@ type Props = { display: Graph2DDisplay; size: Graph2DScreenSize; series: readonl
   selectedObjectId?: string | null;
   unresolvedIntervals?: readonly Graph2DUnresolvedInterval[] };
 
-export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, regression, constructions, selectedProbe, hoverProbe, selectedObjectId, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, criticalPoints, unresolvedIntervals = [], probeMarkers = [] }: Props) {
+export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, curveExtensions, regression, constructions, selectedProbe, hoverProbe, selectedObjectId, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, criticalPoints, unresolvedIntervals = [], probeMarkers = [] }: Props) {
   if (graph2DHasLogScale(display.viewport)) { overlays = []; area = null; intervals = null; }
   const clipId = useId();
   const grid = projectGraph2DGrid(display.viewport, size, display.axes.gridOptions);
@@ -226,6 +228,16 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, re
             fill="none" stroke={item.style.color} strokeWidth={item.style.lineWidth + (item.objectId === selectedObjectId ? .6 : 0)}
             strokeDasharray={item.style.lineStyle === "dashed" ? "8 5" : item.style.lineStyle === "dotted" ? "2 4" : undefined}
             strokeLinejoin="round" strokeLinecap="round" />])}
+        {curveExtensions?.map(extension => {
+          if (extension.max < bounds.xMin || extension.min > bounds.xMax) return null;
+          const style = display.objects.find(item => item.objectId === extension.objectId);
+          if (!style?.visible) return null;
+          return <path key={`${extension.objectId}:${extension.min}:${extension.max}`}
+            data-graph2d-curve-extension={extension.objectId} d={pathFor(extension)}
+            fill="none" stroke={style.color} strokeWidth={style.lineWidth + (extension.objectId === selectedObjectId ? .6 : 0)}
+            strokeDasharray={style.lineStyle === "dashed" ? "8 5" : style.lineStyle === "dotted" ? "2 4" : undefined}
+            strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" aria-hidden="true" />;
+        })}
         {series.filter((item) => item.style.visible && isPiecewise(item.artifact))
           .flatMap((item) => (item.artifact as Graph2DPiecewiseArtifact).endpoints.map((endpoint, index) => {
             const screen = worldToScreen(endpoint);

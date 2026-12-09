@@ -200,6 +200,91 @@ test("wheel zoom reveals buffered sine and cosine curves before a single settled
   await expect.poll(axisX).toBeCloseTo(initialX, 6);
 });
 
+test("a long wheel zoom-out extends both edges without swapping the visible curves", async ({ page }) => {
+  type Workers = { scene: number; edge: number; batches: number; heldEdges: (() => void)[]; heldScene: (() => void)[];
+    holdEdges: boolean; holdScene: boolean };
+  await page.addInitScript(() => {
+    const Native = window.Worker;
+    const state: Workers = { scene: 0, edge: 0, batches: 0, heldEdges: [], heldScene: [], holdEdges: true, holdScene: false };
+    Object.assign(window, { curveWorkers: state });
+    window.Worker = class extends Native {
+      kind: "scene" | "edge" | null;
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        const path = String(url);
+        this.kind = path.includes("graph2dSamplingWorker") ? "scene" : path.includes("graph2dCurveExtensionWorker") ? "edge" : null;
+        if (this.kind) state[this.kind]++;
+      }
+      postMessage(message: unknown) {
+        if (this.kind === "edge") {
+          state.batches++;
+          if (state.holdEdges) { state.heldEdges.push(() => super.postMessage(message)); return; }
+        }
+        if (this.kind === "scene" && state.holdScene) { state.heldScene.push(() => super.postMessage(message)); return; }
+        super.postMessage(message);
+      }
+    };
+  });
+  const counts = () => page.evaluate(() => {
+    const { scene, edge, batches } = (window as unknown as { curveWorkers: Workers }).curveWorkers;
+    return { scene, edge, batches };
+  });
+  await start(page);
+  await page.getByLabel("Quick graph examples").getByRole("button", { name: /Sine and cosine/ }).click();
+  const plot = page.getByTestId("graph2d-plot"), status = page.getByTestId("graph2d-update-status");
+  const cosine = plot.locator('[data-graph2d-path="function_2"]');
+  const extensions = plot.locator('[data-graph2d-curve-extension="function_2"]');
+  await expect(cosine).toHaveAttribute("d", /^M/);
+  await expect(status).toBeHidden();
+  const now = new Date();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+  const wheel = async (deltaY: number) => {
+    await plot.evaluate((element, delta) => {
+      const rect = element.getBoundingClientRect();
+      element.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: delta,
+        clientX: rect.x + rect.width * .5, clientY: rect.y + rect.height * .5 }));
+    }, deltaY);
+    await page.clock.runFor(40);
+  };
+  const initial = await counts();
+  await wheel(-900);
+  await wheel(-900);
+  await page.clock.runFor(180);
+  await expect.poll(async () => (await counts()).scene).toBe(initial.scene + 1);
+  await expect(status).toBeHidden();
+
+  await wheel(1000);
+  await expect.poll(async () => (await counts()).batches).toBe(1);
+  const midZoom = await cosine.getAttribute("d");
+  await wheel(1000);
+  await expect(cosine).not.toHaveAttribute("d", midZoom!);
+  const unextended = await cosine.getAttribute("d");
+  await expect(extensions).toHaveCount(0);
+  await page.evaluate(() => {
+    const state = (window as unknown as { curveWorkers: Workers }).curveWorkers;
+    state.holdEdges = false; state.holdScene = true;
+    state.heldEdges.splice(0).forEach(send => send());
+  });
+  await expect.poll(async () => extensions.evaluateAll(elements => {
+    const paths = elements as SVGPathElement[];
+    return paths.some(path => path.getPointAtLength(0).x < 0) &&
+      paths.some(path => path.getPointAtLength(path.getTotalLength()).x > path.ownerSVGElement!.viewBox.baseVal.width);
+  })).toBe(true);
+  await expect(cosine).toHaveAttribute("d", unextended!);
+  expect(await counts()).toEqual({ scene: initial.scene + 1, edge: 1, batches: 2 });
+  const visibleExtensions = await extensions.count();
+  await page.clock.runFor(180);
+  await expect.poll(async () => (await counts()).scene).toBe(initial.scene + 2);
+  await expect(extensions).toHaveCount(visibleExtensions);
+  await page.evaluate(() => {
+    const state = (window as unknown as { curveWorkers: Workers }).curveWorkers;
+    state.heldScene.splice(0).forEach(send => send());
+  });
+  await expect(status).toBeHidden();
+  await expect(extensions).toHaveCount(0);
+});
+
 test("GGL10 all ten curated copies render in actual workers with ready-to-use native-neutral controls", async ({ page }, info) => {
   await page.addInitScript(() => {
     const Native = window.Worker, state = { count: 0, active: 0 };

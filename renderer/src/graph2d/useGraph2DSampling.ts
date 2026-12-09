@@ -6,6 +6,12 @@ import { Graph2DSamplingJobController, sampleGraph2DScene, resolveGraph2DConstru
 import { startGraph2DSamplingTask, type Graph2DSamplingWorker } from "./graph2dSamplingTask";
 import { graph2DSceneSamplingKey } from "./graph2dSamplingKey";
 
+export type Graph2DSamplingFrame = Readonly<{
+  context: string;
+  request: Graph2DSceneSamplingRequest;
+  series: readonly Graph2DSampledSeries[];
+}>;
+
 /** Every replacement/unmount terminates the worker and releases its generation record. */
 export function useGraph2DSampling(request: Graph2DSceneSamplingRequest, previewBase?: DocumentIdentity) {
   const controller = useRef(new Graph2DSamplingJobController());
@@ -14,7 +20,7 @@ export function useGraph2DSampling(request: Graph2DSceneSamplingRequest, preview
   // sampling request changes, not for every Inspector or Gallery state update.
   const context = useMemo(() => graph2DSamplingPresentationContext(request, previewBase), [request, previewBase]);
   const latest = useRef(key); latest.current = key;
-  const previous = useRef<{ context: string; series: readonly Graph2DSampledSeries[] } | null>(null);
+  const previous = useRef<Graph2DSamplingFrame | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; context: string; series: readonly Graph2DSampledSeries[];
     constructions?: Graph2DConstructionArtifact; error?: string } | null>(null);
@@ -25,7 +31,8 @@ export function useGraph2DSampling(request: Graph2DSceneSamplingRequest, preview
     const publish = (series: readonly Graph2DSampledSeries[], error?: string, constructions?: Graph2DConstructionArtifact) => {
       if (controller.current.settle(handle, key) === "accepted" && latest.current === key) {
         const next = { key, context, series, constructions, error };
-        if (!error) previous.current = { context, series: presentGraph2DSampling(context, key, next, previous.current).series };
+        if (!error) previous.current = { context, request,
+          series: presentGraph2DSampling(context, key, next, previous.current).series };
         setResult(next);
       }
     };
@@ -65,7 +72,7 @@ export function useGraph2DSampling(request: Graph2DSceneSamplingRequest, preview
   const constructions = useMemo(() => result?.constructions &&
     isGraph2DConstructionArtifactCurrent(result.constructions, request.document) ? result.constructions : null,
   [result?.constructions, request.document]);
-  return { key, ...presentation,
+  return { key, ...presentation, frame: previous.current?.context === context ? previous.current : null,
     retry: () => { setResult(null); setAttempt(value => value + 1); },
     constructions };
 }

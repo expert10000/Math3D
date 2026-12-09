@@ -613,7 +613,7 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
   .graph2d-plot-background { fill: Canvas; }
   .graph2d-axis, .graph2d-grid-major, .graph2d-grid-minor, .graph2d-custom-polar g { stroke: CanvasText; opacity: 1; }
   .graph2d-tick-labels, .graph2d-polar-grid text { fill: CanvasText; opacity: 1; }
-  .graph2d-plot [data-graph2d-path], .graph2d-plot [data-graph2d-continuation],
+  .graph2d-plot [data-graph2d-path], .graph2d-plot [data-graph2d-curve-extension], .graph2d-plot [data-graph2d-continuation],
   [data-testid="graph2d-regression-overlay"] path { stroke: CanvasText !important; }
   .graph2d-plot [data-graph2d-continuation] { stroke-opacity: .75; }
   [data-testid="graph2d-regression-overlay"] polygon { fill: Highlight !important; }
@@ -859,6 +859,7 @@ html[data-theme="dark"] .graph2d-legend-item[data-selected="true"] { background:
 html[data-theme="dark"] .graph2d-workspace :is(.graph2d-legend-visibility, .graph2d-toolbar button, .graph2d-toolbar summary) {
   color: #e8eef7; background-color: #172433; border-color: #647b94; }
 html[data-theme="dark"] .graph2d-plot [data-graph2d-path],
+html[data-theme="dark"] .graph2d-plot [data-graph2d-curve-extension],
 html[data-theme="dark"] .graph2d-legend-line { filter: brightness(1.35); }
 @media (max-width: 800px) {
   .graph2d-workspace:not([data-presentation="true"]) { display: block; overflow-x: hidden; overflow-y: auto; }

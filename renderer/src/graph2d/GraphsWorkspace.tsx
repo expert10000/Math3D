@@ -155,6 +155,7 @@ import { Graph2DAuthoringPanel, type Graph2DLeftPalette } from "./Graph2DAuthori
 import { pointTableStore } from "./pointTableStore";
 import { Graph2DPromotionPanel } from "./Graph2DPromotionPanel";
 import { useGraph2DSampling } from "./useGraph2DSampling";
+import { useGraph2DCurveExtensions } from "./useGraph2DCurveExtensions";
 import { useGraph2DPhaseAnalysis } from "./useGraph2DPhaseAnalysis";
 import { useGraph2DVectorFieldAnalysis } from "./useGraph2DVectorFieldAnalysis";
 import { GraphGalleryDialog } from "./GraphGalleryDialog";
@@ -1836,6 +1837,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     projectProfileStates, comparisonProfileStates, spectrumStates, ftleStates, poincareStates,
     parameterStudyStates]);
   const samples = useGraph2DSampling(samplingRequest, parameterPreviewActive || phaseSeedPreview ? document.identity : undefined);
+  const curveExtensions = useGraph2DCurveExtensions(samples.frame, wheelZooming ? viewport : null, size);
   const sampling = wheelZooming ? { ...samples, ready: false, settled: false, retained: samples.series.length > 0 } : samples;
   const pointPreviewDocument = useMemo(() => {
     if (!pointDragPreview || pointDragRef.current?.documentId !== document.identity.id) return null;
@@ -5172,6 +5174,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             {profileCards}{studyPanel}{savedFields}</details>}
         </div>
         {status === "ready" && <Graph2DPlot display={renderedDisplay} size={size} series={phaseSeries}
+          curveExtensions={curveExtensions}
           selectedObjectId={document.selection.objectId}
           criticalPoints={plotLayers.critical && !parameterPreviewActive && criticalPoints &&
             isGraph2DCriticalAnalysisCurrent(criticalPoints, document) ? criticalPoints : null}

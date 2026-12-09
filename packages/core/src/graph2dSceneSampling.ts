@@ -36,6 +36,18 @@ export type Graph2DSampledSeries = Readonly<{ objectId: string; style: Graph2DOb
 type CartesianCurve = Extract<Graph2DGraphObject, { kind: "explicit-cartesian" | "derivative-curve" | "piecewise" }>;
 const isCartesianCurve = (object: Graph2DGraphObject): object is CartesianCurve =>
   object.kind === "explicit-cartesian" || object.kind === "derivative-curve" || object.kind === "piecewise";
+const curveDomain = (object: CartesianCurve) => object.kind === "piecewise" ?
+  { min: object.pieces[0]!.domain.min, max: object.pieces.at(-1)!.domain.max } : object.domain;
+
+export type Graph2DCurveRange = Readonly<{ objectId: string; min: number; max: number }>;
+export type Graph2DCurveExtension = Graph2DCurveRange & Readonly<{ segments: readonly Graph2DSampleSegment[] }>;
+
+export const graph2DVisibleCurveDomains = (document: Graph2DDocument): readonly Graph2DCurveRange[] =>
+  document.source.objects.flatMap((object, index) => {
+    if (!isCartesianCurve(object) || !document.display.objects[index]?.visible) return [];
+    const { min, max } = curveDomain(object);
+    return [{ objectId: object.id, min, max }];
+  });
 
 type CurveSamplingInputs = Omit<Graph2DSamplingRequest, "ast" | "domain" | "variables"> & {
   variables: Readonly<Record<string, number>>;
@@ -45,6 +57,46 @@ const sampleCartesianCurve = (document: Graph2DDocument, object: CartesianCurve,
     object.kind === "piecewise" ? sampleGraph2DPiecewise({ ...input, object }) :
     sampleGraph2DSavedDerivative({ ...input, object, source: document.source.objects.find(entry =>
       entry.kind === "explicit-cartesian" && entry.id === object.sourceObjectId) as Graph2DExplicitObject });
+
+function sampleCurveRange(document: Graph2DDocument, object: CartesianCurve, input: CurveSamplingInputs,
+  min: number, max: number) {
+  const { viewport, width } = input;
+  const axis = (value: number) => graph2DAxisCoordinate(value, viewport.xScale);
+  return sampleCartesianCurve(document, object, { ...input,
+    viewport: { ...viewport, xMin: min, xMax: max, aspect: "free" },
+    width: Math.max(1, width * (axis(max) - axis(min)) / (axis(viewport.xMax) - axis(viewport.xMin))),
+  });
+}
+
+export type Graph2DCurveExtensionRequest = Pick<Graph2DSceneSamplingRequest, "document" | "viewport" | "width" | "height"> &
+  Readonly<{ ranges: readonly Graph2DCurveRange[] }>;
+
+/** Sample only new plot edges. These points have no authority for inspection or analysis. */
+export function sampleGraph2DCurveExtensions(request: Graph2DCurveExtensionRequest): readonly Graph2DCurveExtension[] {
+  const { document, ranges, width, height } = request;
+  const viewport = resolveGraph2DViewport(request.viewport, { width, height });
+  const variables = Object.fromEntries(document.source.variables.map(entry => [entry.name, entry.value]));
+  const objects = new Map(document.source.objects.flatMap((object, index) =>
+    isCartesianCurve(object) && document.display.objects[index]?.visible ? [[object.id, object] as const] : []));
+  const deadlineMs = Date.now() + 55;
+  let remaining = Math.min(4096, document.display.sampling.maxSamples);
+  const rangeBudget = Math.max(32, Math.min(512, Math.floor(remaining / Math.max(1, ranges.length))));
+  const extensions: Graph2DCurveExtension[] = [];
+  for (const range of ranges) {
+    if (remaining < 32 || Date.now() > deadlineMs) break;
+    const object = objects.get(range.objectId);
+    if (!object) continue;
+    const domain = curveDomain(object);
+    const min = Math.max(domain.min, range.min, viewport.xScale === "log10" ? 1e-100 : -Infinity);
+    const max = Math.min(domain.max, range.max, viewport.xScale === "log10" ? 1e100 : Infinity);
+    if (!(min < max) || !Number.isFinite(min) || !Number.isFinite(max)) continue;
+    const artifact = sampleCurveRange(document, object, { variables, viewport, width, height, deadlineMs,
+      policy: { ...document.display.sampling, maxSamples: Math.min(rangeBudget, remaining) } }, min, max);
+    remaining -= artifact.samplesEvaluated;
+    if (artifact.converged && artifact.segments.length) extensions.push({ ...range, segments: artifact.segments });
+  }
+  return extensions;
+}
 
 /** Join only at the artificial viewport seam, keeping gaps and authored endpoints intact. */
 const joinCurveSegments = (left: readonly Graph2DSampleSegment[], right: readonly Graph2DSampleSegment[], seam: number) => {
@@ -61,7 +113,7 @@ function bufferCartesianCurves(document: Graph2DDocument, series: readonly Graph
   const curveCount = document.source.objects.filter((object, index) =>
     isCartesianCurve(object) && document.display.objects[index]?.visible).length;
   if (!curveCount) return series;
-  const { viewport, width } = input;
+  const { viewport } = input;
   const xScale = viewport.xScale;
   const left = graph2DAxisCoordinate(viewport.xMin, xScale), right = graph2DAxisCoordinate(viewport.xMax, xScale);
   const span = right - left;
@@ -73,15 +125,12 @@ function bufferCartesianCurves(document: Graph2DDocument, series: readonly Graph
   return series.map(item => {
     const object = document.source.objects.find(entry => entry.id === item.objectId);
     if (!object || !isCartesianCurve(object)) return item;
-    const domain = object.kind === "piecewise" ?
-      { min: object.pieces[0]!.domain.min, max: object.pieces.at(-1)!.domain.max } : object.domain;
+    const domain = curveDomain(object);
     const sampleSide = (min: number, max: number) => {
       if (!(min < max) || max <= domain.min || min >= domain.max ||
           !Number.isFinite(min) || !Number.isFinite(max) || budget < 32 || Date.now() > deadlineMs) return [];
-      const axisSpan = graph2DAxisCoordinate(max, xScale) - graph2DAxisCoordinate(min, xScale);
-      const artifact = sampleCartesianCurve(document, object, { ...input, deadlineMs,
-        viewport: { ...viewport, xMin: min, xMax: max, aspect: "free" },
-        width: Math.max(1, width * axisSpan / span), policy: { ...input.policy, maxSamples: Math.min(sideBudget, budget) } });
+      const artifact = sampleCurveRange(document, object, { ...input, deadlineMs,
+        policy: { ...input.policy, maxSamples: Math.min(sideBudget, budget) } }, min, max);
       budget -= artifact.samplesEvaluated;
       return artifact.converged ? artifact.segments : [];
     };
