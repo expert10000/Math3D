@@ -34,6 +34,8 @@ export function computePrincipalCurvatureAtUV(opts: {
   umbilicEps?: number;
 }): PrincipalCurvatureResult | null {
   const { paramFunc, u, v, uMin, uMax, vMin, vMax } = opts;
+  if (![u, v, uMin, uMax, vMin, vMax].every(Number.isFinite) ||
+      [opts.du, opts.dv].some(step => step !== undefined && (!Number.isFinite(step) || step <= 0))) return null;
   if (!(uMax > uMin) || !(vMax > vMin) || u < uMin || u > uMax || v < vMin || v > vMax) return null;
   const target = new THREE.Vector3();
   const point = analyzeParametricDifferentialPoint({

@@ -57,5 +57,7 @@ describe("Surface evaluator and tessellation consistency", () => {
       expect(Math.abs(point!.dir1.dot(new Vector3(0, 0, 1)))).toBeLessThan(1e-5);
       expect(Math.abs(point!.dir2.dot(new Vector3(0, 0, 1)))).toBeCloseTo(1, 5);
     }
+    expect(computePrincipalCurvatureAtUV({ paramFunc, u: NaN, v: 0, uMin: 0, uMax: 1, vMin: 0, vMax: 1 })).toBeNull();
+    expect(computePrincipalCurvatureAtUV({ paramFunc, u: 0, v: 0, uMin: 0, uMax: 1, vMin: 0, vMax: 1, du: 0 })).toBeNull();
   });
 });
