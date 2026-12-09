@@ -1,3 +1,4 @@
+import { openSavedQuantumStudy } from "./helpers/quantumStudyNavigation";
 import { expect, test } from "@playwright/test";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -73,11 +74,7 @@ for (const scenario of [
     page = await app.firstWindow();
     await page.getByTestId("projects-toggle").click();
     projects = page.getByTestId("project-explorer-panel");
-    await projects.getByTestId(`project-open-saved-${id}`).click();
-    if (!await projects.getByTestId("project-research-nav-studies").count())
-      await projects.getByTestId("project-gallery-layout-toggle").first().click();
-    await projects.getByRole("button", { name: "Studies", exact: true }).click();
-    await projects.getByTestId(`project-study-open-${studyId}`).click();
+    await openSavedQuantumStudy(projects, id, studyId);
     await expect(projects.getByTestId(`project-study-value-${scenario.value}`)).toContainText(scenario.nodeText, { timeout: 60_000 });
     const file = join(source, scenario.changed), bytes = await readFile(file);
     bytes[0] ^= 1; await writeFile(file, bytes);
