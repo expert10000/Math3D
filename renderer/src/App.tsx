@@ -36374,11 +36374,16 @@ const App: React.FC = () => {
       if (!serialized) throw new Error("No saved Volume workspace is available.");
       const document = parseVolumeWorkspace(serialized);
       const activeHash = volumeDataset.scientific?.externalReference.contentHash ?? null;
-      const restored = restoreVolumeWorkspace(document, (artifact) => ({ exists: artifact.contentHash === activeHash, contentHash: activeHash ?? undefined }));
+      const restored = restoreVolumeWorkspace(document, (artifact) => {
+        const cached = volumeWorkspaceSourcesRef.current.hasArtifact(artifact.id, artifact.contentHash);
+        const extraction = document.extractions.find(record => record.artifactId === artifact.id && record.contentHash === artifact.contentHash);
+        const available = cached || artifact.contentHash === activeHash || !!(extraction && volumeDerivedGeometryRef.current.has(extraction.derivedResultId));
+        return {exists:available,contentHash:available ? artifact.contentHash : undefined};
+      });
       applyVolumeWorkspace(document);
       volumeWorkspaceHistoryRef.current = new VolumeWorkspaceHistory(document);
       setVolumeWorkspaceHistorySummary(volumeWorkspaceHistoryRef.current.summary());
-      setVolumePersistenceStatus(restored.relinkRequired ? `${restored.diagnostics.map((entry) => entry.message).join(" ")} Current view and recipe metadata were restored safely.` : `Restored ${document.volume.identity.label} r${document.volume.identity.volumeRevision}.`);
+      setVolumePersistenceStatus(restored.relinkRequired ? `${restored.diagnostics.map((entry) => entry.message).join(" ")} Source and view were restored; unavailable derived artifacts remain withheld.` : `Restored ${document.volume.identity.label} r${document.volume.identity.volumeRevision}.`);
     } catch (error) {
       setVolumePersistenceStatus(error instanceof Error ? `Restore failed: ${error.message}` : "Restore failed.");
     }

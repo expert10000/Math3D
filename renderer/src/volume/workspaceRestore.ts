@@ -18,7 +18,7 @@ const datasetBytes = (dataset: VolumeDataset) => dataset.grid.scalars.byteLength
 
 /** Bounded session-only snapshots; dense bytes never enter workspace JSON. */
 export class VolumeWorkspaceSourceCache {
-  private readonly entries = new Map<string, {dataset: VolumeDataset; artifacts: Set<string>}>();
+  private readonly entries = new Map<string, {dataset: VolumeDataset; artifacts: Map<string,string>}>();
   private bytes = 0;
   private readonly maximumBytes: number;
   constructor(maximumBytes = 256 * 1024 * 1024) { this.maximumBytes = maximumBytes; }
@@ -37,14 +37,16 @@ export class VolumeWorkspaceSourceCache {
       direction:dataset.grid.direction ? [...dataset.grid.direction] : undefined, scalars:dataset.grid.scalars.slice()},
       scientific:dataset.scientific ? {...dataset.scientific, sourceValues:dataset.scientific.sourceValues?.slice(),
         metadata:dataset.scientific.metadata ? structuredClone(dataset.scientific.metadata) : undefined} : undefined};
-    this.entries.set(key, {dataset:snapshot, artifacts:new Set(document.artifacts.filter(a => a.role === "source-grid").map(a => a.id))});
+    this.entries.set(key, {dataset:snapshot, artifacts:new Map(document.artifacts.filter(a => a.role === "source-grid").map(a => [a.id,a.contentHash]))});
     this.bytes += size;
   }
   resolve(document: VolumeWorkspaceDocument, active?: {volume:VolumeObject; dataset:VolumeDataset}): VolumeDataset | null {
     if (active && sourceKey(active.volume) === sourceKey(document.volume)) return active.dataset;
     return this.entries.get(sourceKey(document.volume))?.dataset ?? null;
   }
-  hasArtifact(id: string): boolean { return [...this.entries.values()].some(entry => entry.artifacts.has(id)); }
+  hasArtifact(id: string, contentHash?: string): boolean {
+    return [...this.entries.values()].some(entry => entry.artifacts.has(id) && (contentHash == null || entry.artifacts.get(id) === contentHash));
+  }
 }
 
 const validateView = (view: VolumeWorkspaceViewState): void => {
