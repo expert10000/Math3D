@@ -62,6 +62,14 @@ export const decodeTetrahedralMeshResource = (bytes: Uint8Array): TetrahedralMes
         [face[1], face[2]] = [face[2]!, face[1]!];
       const id = key(face);
       const group = faces.get(id) ?? [];
+      // Neighbours must induce opposite orientations on their shared face.
+      // Identical orientation means their opposite vertices lie on the same side.
+      if (group.length === 1) {
+        const previous = group[0]!;
+        const offset = previous.indexOf(face[0]!);
+        if (previous[(offset + 1) % 3] === face[1])
+          throw new TypeError("Overlapping tetrahedral cells share a same-sided face.");
+      }
       group.push(face);
       if (group.length > 2) throw new TypeError("Nonmanifold tetrahedral face.");
       faces.set(id, group);
@@ -83,7 +91,11 @@ export const decodeTetrahedralMeshResource = (bytes: Uint8Array): TetrahedralMes
   const boundaryEdges = [...edges.values()].filter(count => count === 1).length;
   const nonManifoldEdges = [...edges.values()].filter(count => count > 2).length;
   if (boundaryEdges || nonManifoldEdges) throw new TypeError("Tetrahedral boundary is open or nonmanifold.");
-  const bounds = [0, 1, 2].flatMap(axis => [Math.min(...points.map(point => point[axis]!)), Math.max(...points.map(point => point[axis]!))]);
+  const bounds = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+  for (const point of points) for (let axis = 0; axis < 3; axis++) {
+    bounds[2 * axis] = Math.min(bounds[2 * axis]!, point[axis]!);
+    bounds[2 * axis + 1] = Math.max(bounds[2 * axis + 1]!, point[axis]!);
+  }
   return { points, cells, boundary, volume, surfaceArea, bounds, boundaryEdges, nonManifoldEdges };
 };
 

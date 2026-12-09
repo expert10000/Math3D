@@ -10,7 +10,7 @@ import {
 } from "../analysis/resultStore";
 import type { VolumeGrid } from "../scene/datasets";
 import type { VolumeObject, VolumeStorageRef } from "./contracts";
-import { volumeGridIndexToWorld } from "./spatial";
+import { volumeGridIndexToWorld, volumeLocalGradientToWorld } from "./spatial";
 import type { ManagedVolumeArray } from "./typedArrayStore";
 import { VolumeTypedArrayStore } from "./typedArrayStore";
 
@@ -208,7 +208,12 @@ export const computeVolumeDerivativeFields = (
   const [nx, ny, nz] = grid.dims;
   const count = nx * ny * nz;
   const spacing = grid.spacing ?? [1, 1, 1];
-  const direction = grid.direction ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  // Columns of D^-T convert physical index-axis derivatives into world axes.
+  const gradientAxes = ([0, 1, 2] as const).map(axis =>
+    volumeLocalGradientToWorld(grid, [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0]));
+  const hessianAxes = [[0, 0], [1, 1], [2, 2], [0, 1], [0, 2], [1, 2]] as const;
+  const hessianWeights = hessianAxes.map(([r, c]) => hessianAxes.map(([a, b]) =>
+    gradientAxes[a][r] * gradientAxes[b][c] + (a === b ? 0 : gradientAxes[b][r] * gradientAxes[a][c])));
   const gradient = new Float32Array(count * 3);
   const magnitude = new Float32Array(count);
   const hessian = new Float32Array(count * 6);
@@ -219,7 +224,7 @@ export const computeVolumeDerivativeFields = (
 
   const sample = (x: number, y: number, z: number): number => grid.scalars[indexOf(grid.dims, x, y, z)];
   const first = (x: number, y: number, z: number, axis: 0 | 1 | 2): number => {
-    const n = grid.dims[axis]; const p = [x, y, z]; const h = Math.abs(spacing[axis]);
+    const n = grid.dims[axis]; const p = [x, y, z]; const h = spacing[axis];
     if (n < 3 || h === 0) return Number.NaN;
     if (p[axis] === 0) { const p1 = [...p]; const p2 = [...p]; p1[axis] = 1; p2[axis] = 2; return (-3 * sample(x, y, z) + 4 * sample(p1[0], p1[1], p1[2]) - sample(p2[0], p2[1], p2[2])) / (2 * h); }
     if (p[axis] === n - 1) { const p1 = [...p]; const p2 = [...p]; p1[axis] = n - 2; p2[axis] = n - 3; return (3 * sample(x, y, z) - 4 * sample(p1[0], p1[1], p1[2]) + sample(p2[0], p2[1], p2[2])) / (2 * h); }
@@ -239,10 +244,19 @@ export const computeVolumeDerivativeFields = (
   };
   const mixed = (x: number, y: number, z: number, a: 0 | 1 | 2, b: 0 | 1 | 2): number => {
     const p = [x, y, z];
-    if (p[a] === 0 || p[a] === grid.dims[a] - 1 || p[b] === 0 || p[b] === grid.dims[b] - 1) return 0;
-    const pp = [...p]; const pm = [...p]; const mp = [...p]; const mm = [...p];
-    pp[a] += 1; pp[b] += 1; pm[a] += 1; pm[b] -= 1; mp[a] -= 1; mp[b] += 1; mm[a] -= 1; mm[b] -= 1;
-    return (sample(pp[0], pp[1], pp[2]) - sample(pm[0], pm[1], pm[2]) - sample(mp[0], mp[1], mp[2]) + sample(mm[0], mm[1], mm[2])) / (4 * Math.abs(spacing[a] * spacing[b]));
+    if (grid.dims[a] < 3 || grid.dims[b] < 3) return Number.NaN;
+    // Tensor product of the same second-order first-derivative stencils,
+    // including one-sided stencils on faces, edges and corners.
+    const stencil = (axis: 0 | 1 | 2): [number, number][] => p[axis] === 0
+      ? [[0, -1.5], [1, 2], [2, -.5]]
+      : p[axis] === grid.dims[axis] - 1
+        ? [[0, 1.5], [-1, -2], [-2, .5]] : [[-1, -.5], [1, .5]];
+    let value = 0;
+    for (const [da, wa] of stencil(a)) for (const [db, wb] of stencil(b)) {
+      const q = [...p]; q[a] += da; q[b] += db;
+      value += wa * wb * sample(q[0], q[1], q[2]);
+    }
+    return value / (spacing[a] * spacing[b]);
   };
 
   for (let z = 0; z < nz; z += 1) for (let y = 0; y < ny; y += 1) for (let x = 0; x < nx; x += 1) {
@@ -253,13 +267,16 @@ export const computeVolumeDerivativeFields = (
     const localHessian = analytic ? [...analytic.hessian] : [second(x, y, z, 0), second(x, y, z, 1), second(x, y, z, 2), mixed(x, y, z, 0, 1), mixed(x, y, z, 0, 2), mixed(x, y, z, 1, 2)];
     const finite = Number.isFinite(sample(x, y, z)) && localGradient.every(Number.isFinite) && localHessian.every(Number.isFinite);
     if (!finite) continue;
-    const gx = direction[0] * localGradient[0] + direction[1] * localGradient[1] + direction[2] * localGradient[2];
-    const gy = direction[3] * localGradient[0] + direction[4] * localGradient[1] + direction[5] * localGradient[2];
-    const gz = direction[6] * localGradient[0] + direction[7] * localGradient[1] + direction[8] * localGradient[2];
-    gradient.set([gx, gy, gz], index * 3);
-    magnitude[index] = Math.hypot(gx, gy, gz);
-    hessian.set(localHessian, index * 6);
-    laplacian[index] = localHessian[0] + localHessian[1] + localHessian[2];
+    // Analytic callbacks already return world derivatives; never rotate them twice.
+    const worldGradient = analytic ? localGradient : [0, 1, 2].map(axis =>
+      gradientAxes.reduce((sum, column, local) => sum + column[axis] * localGradient[local], 0));
+    const worldHessian = analytic ? localHessian : hessianWeights.map(weights =>
+      weights.reduce((sum, weight, local) => sum + weight * localHessian[local], 0));
+    if (![...worldGradient, ...worldHessian].every(Number.isFinite)) continue;
+    gradient.set(worldGradient, index * 3);
+    magnitude[index] = Math.hypot(...worldGradient);
+    hessian.set(worldHessian, index * 6);
+    laplacian[index] = worldHessian[0] + worldHessian[1] + worldHessian[2];
     validMask[index] = 1;
   }
   return {

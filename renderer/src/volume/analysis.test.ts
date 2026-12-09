@@ -13,3 +13,43 @@ describe("volume analysis",()=>{
   it("measures region volume, centroid, bounds, contact, connectivity and iso crossings",()=>{const grid=gridFrom([3,3,3],[2,3,4],(x,y,z)=>(x===2&&y===3&&z===4)||(x===4&&y===3&&z===4)?1:0);const region=measureThresholdRegion(grid,.5,1,6);expect(region.voxelCount).toBe(2);expect(region.physicalVolume).toBe(48);expect(region.components).toHaveLength(1);expect(region.centroid).toEqual([3,3,4]);expect(region.surfaceContactArea).toBe(80);expect(computeVolumeIsoStatistics(grid,.5).crossingEdgeCount).toBeGreaterThan(0);});
   it("keeps dense fields behind managed handles and stales prior revisions in shared history",()=>{const data=gridFrom([5,5,5],[1,1,1],(x,y,z)=>x+y+z);const tracker=new Map();const make=(label:string,now:number)=>adaptDenseGridVolume({id:"analysis-fixture",label,sourceLabel:label,dataset:{kind:"volume",grid:data},grid:data,tracker,now});const buffers=createVolumeTypedArrayStore();let resultStore=createVolumeAnalysisResultStore();const v1=make("v1",1);const summary=runVolumeAnalysis({volume:v1,grid:data,store:buffers,threshold:5,now:2});expect(buffers.has(summary.derivatives.gradient)).toBe(true);resultStore=publishVolumeAnalysis(resultStore,v1,summary,3);expect(getVolumeAnalysisResult(resultStore,createVolumeAnalysisIdentity(v1),"volume-statistics")?.state).toBe("ready");data.scalars[0]=99;const v2=make("v2",4);const summary2=runVolumeAnalysis({volume:v2,grid:data,store:buffers,threshold:5,now:5});resultStore=publishVolumeAnalysis(resultStore,v2,summary2,6);expect(Object.values(resultStore.entries).some(entry=>entry.identity.volumeRevision===1&&entry.state==="stale")).toBe(true);expect(JSON.stringify(resultStore.entries)).not.toContain("gradientMagnitude\":[");});
 });
+
+
+describe("world-space derivative correctness", () => {
+  it("uses one-sided mixed stencils at every boundary voxel", () => {
+    const grid = gridFrom([5,5,5], [.5,2,3], (x,y,z) => x*y + 2*x*z + 3*y*z);
+    const fields = computeVolumeDerivativeFields(grid);
+    for (let i = 0; i < grid.scalars.length; i++) {
+      expect(fields.validMask[i]).toBe(1);
+      expect(Array.from(fields.hessian.slice(i*6+3, i*6+6))).toEqual([1,2,3]);
+    }
+  });
+  it.each([[0,-1,0,1,0,0,0,0,1], [1,.5,0,0,1,0,0,0,1]])("transforms derivatives into world coordinates", (...direction: number[]) => {
+    const grid = gridFrom([5,5,5], [1,1,1], () => 0);
+    grid.direction = direction as NonNullable<VolumeGrid["direction"]>;
+    for(let z=0;z<5;z++) for(let y=0;y<5;y++) for(let x=0;x<5;x++) {
+      const wx = direction[0]*x + direction[1]*y + direction[2]*z;
+      const wy = direction[3]*x + direction[4]*y + direction[5]*z;
+      const wz = direction[6]*x + direction[7]*y + direction[8]*z;
+      grid.scalars[x+5*(y+5*z)] = wx*wx + 2*wy*wy + 3*wz*wz + wx*wy;
+    }
+    const fields = computeVolumeDerivativeFields(grid);
+    for(let i=0;i<125;i++) {
+      expect(fields.validMask[i]).toBe(1);
+      expect(Array.from(fields.hessian.slice(i*6,i*6+6))).toEqual([2,4,6,1,0,0]);
+      expect(fields.laplacian[i]).toBe(12);
+    }
+    const i=62, wx=direction[0]*2+direction[1]*2, wy=direction[3]*2+direction[4]*2;
+    expect(Array.from(fields.gradient.slice(i*3,i*3+3))).toEqual([2*wx+wy,4*wy+wx,12]);
+  });
+  it("retains signed spacing and does not rotate analytic world derivatives twice", () => {
+    const grid = gridFrom([5,5,5], [-1,1,1], (x,y,z) => x*y+z*z);
+    const fields = computeVolumeDerivativeFields(grid);
+    expect(fields.gradient[62*3]).toBe(2);
+    expect(fields.hessian[62*6+3]).toBe(1);
+    grid.direction = [0,-1,0,1,0,0,0,0,1];
+    const exact = computeVolumeDerivativeFields(grid, { analytic: () => ({gradient:[1,2,3],hessian:[2,4,6,1,2,3]}) });
+    expect(Array.from(exact.gradient.slice(0,3))).toEqual([1,2,3]);
+    expect(Array.from(exact.hessian.slice(0,6))).toEqual([2,4,6,1,2,3]);
+  });
+});
