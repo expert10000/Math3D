@@ -66,8 +66,8 @@ test("SAGE-G03 saves inert, ramified and split local models and independently re
     await resetSurfaceAppState(ctx.page);
     await install(core.serializeMath3DProject(project));
     const local = ctx.page.getByTestId("number-theory-local-extensions");
-    await local.locator("summary").click();
-    await expect(local.getByTestId("local-extension-runtime-status")).toContainText("ready");
+    await ctx.page.getByRole("button", { name: "Local extensions", exact: true }).click();
+    await expect(ctx.page.getByTestId("number-theory-runtime-status")).toContainText("ready");
     await expect(local).toContainText("Pinned field: K@1");
     for (const [prime, splitting, ramification] of [["3", "inert", "e=1"],
       ["5", "ramified", "e=2"], ["11", "split", "e=1"]] as const) {
@@ -89,12 +89,12 @@ test("SAGE-G03 saves inert, ramified and split local models and independently re
     await resetSurfaceAppState(ctx.page);
     await install(exported);
     const reopened = ctx.page.getByTestId("number-theory-local-extensions");
-    await reopened.locator("summary").click();
     const imported = core.parseMath3DProject(await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1")));
     const splitStudy = imported.algebraEvidence.find((item: { request: { params: { prime: number } } }) =>
       item.request.params.prime === 11);
     if (!splitStudy) throw new Error("The split p=11 study is missing after import.");
-    await reopened.getByLabel("Saved local studies").selectOption(splitStudy.id);
+    await ctx.page.getByRole("region", { name: "Saved studies" }).getByRole("button", { name: /p=11/ }).click();
+    await expect(reopened.getByLabel("Rational prime p")).toHaveValue("11");
     await expect(reopened.getByTestId("local-extension-saved-result")).toContainText("split");
     await expect(reopened.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
     expect(imported.algebraObjects.find((entry: { id: string }) => entry.id === k.id).revisions[0]).toEqual(k);

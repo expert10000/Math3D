@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { inspectProjectAlgebraFreshness, upsertMath3DProjectAlgebraObject,
+import { createAlgebraObjectRecord, createProjectAlgebraObjectId, inspectProjectAlgebraFreshness, upsertMath3DProjectAlgebraObject,
   analyzeQuadraticNumberField,
   analyzeBiquadraticExtensionFromDefinition,
   type AlgebraObjectRecord, type AlgebraObjectRef, type Math3DProject,
@@ -12,6 +12,7 @@ import { createStructureStarter, describeStructure, structureDisplay,
 
 type Props = {
   project: Math3DProject;
+  initialKind?: StructureStarterKind;
   onCreate: (record: AlgebraObjectRecord) => void | Promise<void>;
   onCreated: (ref: AlgebraObjectRef) => void;
   onCancel: () => void;
@@ -30,8 +31,8 @@ const kinds: readonly { value: StructureStarterKind; label: string }[] = [
   { value: "field-extension", label: "Quadratic extension of a saved number field" },
 ];
 
-export default function SageRingFieldBuilder({ project, onCreate, onCreated, onCancel }: Props) {
-  const [kind, setKind] = useState<StructureStarterKind>("rational-field");
+export default function SageRingFieldBuilder({ project, initialKind = "rational-field", onCreate, onCreated, onCancel }: Props) {
+  const [kind, setKind] = useState<StructureStarterKind>(initialKind);
   const [label, setLabel] = useState("");
   const [modulus, setModulus] = useState("12");
   const [characteristic, setCharacteristic] = useState("7");
@@ -66,6 +67,18 @@ export default function SageRingFieldBuilder({ project, onCreate, onCreated, onC
     .map((entry) => entry.revisions[entry.revisions.length - 1]);
   const parent = parentOptions.find((item) => item.id === parentId);
   const numberFieldParents = parentOptions.filter((item) => item.kind === "rational-field");
+  const saveRationalBase = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const base = createAlgebraObjectRecord({ id: createProjectAlgebraObjectId(project.identity.id, crypto.randomUUID()),
+        label: "QQ", revision: 1, definition: { kind: "rational-field" } });
+      await onCreate(base);
+      setParentId(base.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally { setBusy(false); }
+  };
   const extensionParents = parentOptions.filter((item) => item.kind === "number-field");
   const draft: StructureDraft = { kind, label, modulus, characteristic, degree, generator,
     quadraticConstant, quadraticLinear, towerRadicand,
@@ -112,7 +125,7 @@ export default function SageRingFieldBuilder({ project, onCreate, onCreated, onC
 
   return <div data-testid="cas-ring-field-builder" style={{ display: "grid", gap: 14, maxWidth: 650 }}>
     <div><div style={{ fontSize: 11, color: "#64748b" }}>Structures · Ring and Field Builder</div>
-      <h2 style={{ margin: "3px 0" }}>New exact structure</h2>
+      <h2 style={{ margin: "3px 0" }}>{initialKind === "number-field" ? "Create a quadratic number field" : "New exact structure"}</h2>
       <div style={{ fontSize: 12 }}>Define a Project object, validate it, and inspect its exact parent facts before saving.</div></div>
     <section aria-label="Algebra runtime capabilities" data-testid="cas-algebra-runtime-capabilities" style={{ border: "1px solid #dbe2ea", borderRadius: 8, padding: 10, display: "grid", gap: 5, fontSize: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong>Constructor preview runtimes</strong>
@@ -154,6 +167,9 @@ export default function SageRingFieldBuilder({ project, onCreate, onCreated, onC
           <option value="">Select saved QQ</option>
           {numberFieldParents.map((item) => <option key={item.id} value={item.id}>{item.label}@{item.revision} · QQ</option>)}
         </select></label>
+        {initialKind === "number-field" && !numberFieldParents.length &&
+          <button type="button" style={{ ...action, justifySelf: "start" }} disabled={busy}
+            onClick={() => { void saveRationalBase(); }}>Create ℚ base</button>}
         <label>Generator name<input aria-label="Number field generator" value={generator}
           onChange={(event) => setGenerator(event.target.value)} required /></label>
         <div role="note" style={{ fontSize: 12 }}>D01 saves monic quadratic x² + b·x + c over QQ. Enter canonical integer coefficients from −4096 to 4096; the discriminant must be nonsquare.</div>

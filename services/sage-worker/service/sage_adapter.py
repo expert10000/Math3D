@@ -2,6 +2,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from collections import deque
@@ -174,7 +175,7 @@ def _execute_sage(job: _Job, operation: str, params: dict,
                   timeout_seconds: int, start: float, input_path: Path, output_path: Path,
                   stderr_path: Path, stderr_file) -> dict:
     process = subprocess.Popen(
-        ["sage", "-python", "/app/service/sage_runner.py", str(input_path), str(output_path)],
+        [sys.executable, str(Path(__file__).with_name("sage_runner.py")), str(input_path), str(output_path)],
         text=True, stdout=subprocess.DEVNULL, stderr=stderr_file,
         start_new_session=os.name != "nt",
         env={**os.environ, "MATH3D_SAGE_WORKER_LIMITS": "1",

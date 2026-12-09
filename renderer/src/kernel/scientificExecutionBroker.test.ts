@@ -181,8 +181,11 @@ describe("capability-aware scientific execution broker", () => {
   it("honors caller preference and explicit no-fallback routing", async () => {
     const runtime = new ManualRuntime();
     const invoked: string[] = [];
+    let unrelatedProbe = false;
     const broker = makeBroker(runtime, [
-      backend({ id: "backend:fast", priority: 20, execute: (job) => { invoked.push("fast"); return success(job); } }),
+      backend({ id: "backend:fast", priority: 20,
+        discover: () => { unrelatedProbe = true; return { available: true, operations: [capability()] }; },
+        execute: (job) => { invoked.push("fast"); return success(job); } }),
       backend({ id: "backend:exact", priority: 1, execute: (job) => { invoked.push("exact"); return success(job); } }),
     ]);
     const outcome = await broker.submit(request(runtime), {
@@ -192,6 +195,7 @@ describe("capability-aware scientific execution broker", () => {
 
     expect(outcome).toMatchObject({ ok: true, backend: { backendId: "backend:exact" } });
     expect(invoked).toEqual(["exact"]);
+    expect(unrelatedProbe).toBe(false);
   });
 
   it("rejects unsupported operations and insufficient limits before transport", async () => {

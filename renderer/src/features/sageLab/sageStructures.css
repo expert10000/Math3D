@@ -5,6 +5,26 @@
 .sage-workspace-tabs button { white-space: nowrap; }
 .sage-workspace-tabs button[aria-pressed="true"] { background: #e7f1ff !important; border-color: #4e87ca !important; }
 .sage-workspace-tabs button:disabled { opacity: .55; cursor: not-allowed; }
+.sage-study-project, .sage-study-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sage-study-project { margin-top: 6px; font-size: 12px; }
+.sage-study-runtime { display: grid; gap: 6px; margin: 8px 0 14px; padding: 9px 12px; border: 1px solid #dbe2ea; border-radius: 8px; background: #fff; font-size: 12px; }
+.sage-study-diagnostics { overflow-wrap: anywhere; font-size: 12px; }
+.sage-study-diagnostics summary, .sage-study summary, .sage-study-project summary { cursor: pointer; }
+.sage-study { display: grid; gap: 10px; font-size: 12px; }
+.sage-study h2, .sage-study h3, .sage-study p, .sage-study-note { margin: 0; }
+.sage-study h2 { font-size: 16px; }
+.sage-study h3, .sage-study-list-heading { font-size: 14px; }
+.sage-study-list-heading { margin: 0 0 6px; }
+.sage-study-note { color: #526477; font-size: 12px; }
+.sage-study-fields { border: 0; padding: 0; margin: 0; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); }
+.sage-study details .sage-study-fields { margin: 6px 0; }
+.sage-study button { border-radius: 7px; padding: 6px 10px; border: 1px solid #b9cce3; background: #fff; color: #183b70; }
+.sage-study button.sage-study-primary { background: #20589a; border-color: #20589a; color: #fff; }
+.sage-study button:disabled { opacity: .58; cursor: not-allowed; }
+.sage-study-table { overflow-x: auto; }
+.sage-study-table table { width: 100%; text-align: left; border-collapse: collapse; }
+.sage-study-table td, .sage-study-table th { padding: 7px; border-bottom: 1px solid #dbe2ea; }
+.sage-study-table thead th { background: #f3f7fc; }
 .sage-structure-list { display: grid; gap: 6px; max-height: min(45vh, 480px); overflow: auto; }
 .sage-structure-list button { width: 100%; text-align: left; background: #fff; border: 1px solid #dbe2ea; border-radius: 7px; padding: 8px; color: #172b4d; cursor: pointer; }
 .sage-structure-list button strong { font-size: 14px; }

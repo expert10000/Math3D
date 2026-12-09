@@ -4,7 +4,7 @@ import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOper
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, parseMath3DProject,
   parsePadicRationalText, parseProjectAlgebraEvidence, serializeMath3DProject,
   upsertMath3DProjectAlgebraObject } from "../../packages/core/src/index";
-import zp from "../fixtures/sage-padic-zp-sage95.json";
+import zp from "../../renderer/src/features/sageLab/examples/sage-padic-zp-sage95.json";
 import qp from "../fixtures/sage-padic-qp-sage95.json";
 
 const setup = (kind: "integer-ring" | "rational-field") => {

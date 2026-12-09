@@ -10,7 +10,7 @@ import { analyzeBiquadraticExtensionFromDefinition, analyzeFiniteGroup, analyzeQ
   type ProjectAlgebraLocusReturn, type ProjectAlgebraLocusInspection,
   type SageAlgebraicLocusScene, type SageAlgebraicLocusSample,
   type SageAlgebraicSingularityScene } from "@math3d/core";
-import type { SageGaloisResult, SageModuleInvariantResult, SageChainHomologyResult, SageFiniteFieldResult } from "@math3d/core";
+import type { SageGaloisResult, SageModuleInvariantResult, SageChainHomologyResult, SageFiniteFieldResult, SagePadicResult } from "@math3d/core";
 import SageServicesWorkspace, { type SageServicesWorkspaceProps } from "./SageServicesWorkspace";
 import SageRingFieldBuilder from "./SageRingFieldBuilder";
 import SageFieldTowerViewer from "./SageFieldTowerViewer";
@@ -26,6 +26,7 @@ import SageChainHomologyViewer from "./SageChainHomologyViewer";
 import SageFiniteFieldViewer from "./SageFiniteFieldViewer";
 import SagePadicWorkspace from "./SagePadicWorkspace";
 import SageLocalExtensionWorkspace from "./SageLocalExtensionWorkspace";
+import { numberTheoryStudyKind, numberTheoryStudyLabel, studyTargetLabel } from "./numberTheoryStudy";
 import SageEllipticCurveBuilder from "./SageEllipticCurveBuilder";
 import SageEllipticCurveVisualization from "./SageEllipticCurveVisualization";
 import SageAlgebraicLocusBuilder from "./SageAlgebraicLocusBuilder";
@@ -44,7 +45,7 @@ import SageRecipes from "./SageRecipes";
 import SageAlgebraEvidenceInspector from "./SageAlgebraEvidenceInspector";
 import { algebraEvidenceInspectorModel } from "./algebraEvidenceInspectorModel";
 import type { SageRunResponse } from "../../integrations/sage/sageSchemas";
-import type { SageBackend } from "../../services/sageOperationExecution";
+import { sageExecutionRegistry, type SageBackend, type SageRuntimeProbe } from "../../services/sageOperationExecution";
 import { algebraEvidenceInspectorExportCsv, algebraEvidenceInspectorExportJson,
   algebraEvidencePublication } from "./algebraEvidenceInspectorExport";
 import { createQuotientStarter, describeStructure, resolveStructureSelection, selectedStructure,
@@ -55,7 +56,7 @@ export type CASAlgebraWorkspaceProps = Omit<SageServicesWorkspaceProps, "structu
   workspaceContext?: "cas" | "number_theory";
   project: Math3DProject | null;
   onCreateStructure: (record: AlgebraObjectRecord) => void | Promise<void>;
-  onSaveEvidence: (evidence: ProjectAlgebraEvidence) => void | Promise<void>;
+  onSaveEvidence: (evidence: ProjectAlgebraEvidence, newParent?: AlgebraObjectRecord) => void | Promise<void>;
   onSaveLocusScene?: (scene: SageAlgebraicLocusScene) => void | Promise<void>;
   onSaveLocusSample?: (sample: SageAlgebraicLocusSample) => void | Promise<void>;
   onOpenLocusGeometry?: (documentId: string) => void | Promise<void>;
@@ -85,6 +86,8 @@ const readSavedSelection = (project: Math3DProject | null): unknown => {
   try { const saved = localStorage.getItem(structureSelectionKey(project.identity.id)); return saved ? JSON.parse(saved) : null; }
   catch { return null; }
 };
+type AlgebraBuilder = "ring" | "number-field" | "ideal" | "group" | "module" | "chain" | "curve" | "scheme";
+type NumberTheoryPane = "padic" | "extensions" | "structure";
 
 export default function CASAlgebraWorkspace({ project, onCreateStructure, onSaveEvidence, onSaveRecipe,
   onSaveLocusScene, onSaveLocusSample, onOpenLocusGeometry, onPromoteLocusCurve,
@@ -103,7 +106,13 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
     project?.algebraEvidence?.find((item) => item.request.target.objectId === selection?.objectId)?.id ?? null);
   const [evidenceFocus, setEvidenceFocus] = useState(0);
   const [evidenceExportError, setEvidenceExportError] = useState("");
-  const [builder, setBuilder] = useState<"ring" | "ideal" | "group" | "module" | "chain" | "curve" | "scheme" | null>(null);
+  const [builder, setBuilder] = useState<AlgebraBuilder | null>(null);
+  const [numberTheoryPane, setNumberTheoryPane] = useState<NumberTheoryPane>("padic");
+  const [selectedStudyId, setSelectedStudyId] = useState<string | null>(null);
+  const [studyFocus, setStudyFocus] = useState(0);
+  const [runtimeProbe, setRuntimeProbe] = useState<SageRuntimeProbe | null>(null);
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const [runtimeCheck, setRuntimeCheck] = useState(0);
   const [quotientName, setQuotientName] = useState("");
   const [quotientError, setQuotientError] = useState("");
   const [groupError, setGroupError] = useState("");
@@ -112,6 +121,45 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
   const [commandRightTab, setCommandRightTab] = useState<{ tab: "runtimes"; token: number } | null>(null);
   const [commandOperation, setCommandOperation] = useState<{ id: import("@math3d/core").AlgebraOperationId; token: number } | null>(null);
   const [commandRecipe, setCommandRecipe] = useState<{ id: string | null; token: number } | null>(null);
+  const isNumberTheory = workspaceContext === "number_theory";
+  useEffect(() => {
+    if (!isNumberTheory) return;
+    let active = true;
+    setRuntimeProbe(null);
+    setRuntimeError(null);
+    void sageExecutionRegistry.probeBackend("docker").then((probe) => {
+      if (active) setRuntimeProbe(probe);
+    }).catch((error: unknown) => {
+      if (active) setRuntimeError(error instanceof Error ? error.message : String(error));
+    });
+    return () => { active = false; };
+  }, [isNumberTheory, runtimeCheck]);
+  useEffect(() => {
+    setSelectedStudyId(null);
+  }, [project?.identity.id]);
+  const runtimeChecking = !runtimeProbe && !runtimeError;
+  const runtimeAvailable = runtimeProbe?.health.available === true;
+  const runtimeDiagnostic = runtimeError ?? (runtimeAvailable ? null : runtimeProbe?.health.status);
+  const studyRuntimeBlock = (capability: string) => {
+    if (runtimeChecking) return "Checking the Docker Sage service…";
+    if (!runtimeAvailable) return "Connect Docker Sage in Runtime setup, then retry.";
+    return runtimeProbe?.operations.some((operation) => operation.operationType === capability)
+      ? null : "This operation is unavailable on the connected Docker Sage service.";
+  };
+  const studies = isNumberTheory ? (project?.algebraEvidence ?? []).filter(numberTheoryStudyKind) : [];
+  const selectedStudy = studies.find((study) =>
+    study.id === selectedStudyId && numberTheoryStudyKind(study) === numberTheoryPane) ?? null;
+  const studyPaneActive = isNumberTheory && numberTheoryPane !== "structure";
+  const openBuilder = (next: AlgebraBuilder) => {
+    setNumberTheoryPane("structure");
+    setBuilder(next);
+  };
+  const createNumberField = () => openBuilder("number-field");
+  const openStudy = (study: ProjectAlgebraEvidence, pane: "padic" | "extensions") => {
+    setNumberTheoryPane(pane);
+    setSelectedStudyId(study.id);
+    setStudyFocus((value) => value + 1);
+  };
 
   useEffect(() => {
     setSelection((current) => resolveStructureSelection(project,
@@ -128,6 +176,7 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
     [requestedSelection?.token, project?.identity.id]);
 
   const select = (ref: AlgebraObjectRef) => {
+    setNumberTheoryPane("structure");
     setSelection(ref);
     setComparisonChoice(null);
     setCommandOperation(null);
@@ -236,6 +285,11 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
       return definition?.kind === "finite-group" && definition.source?.evidenceId === selectedEvidence.id; }) : null;
   const inspectEvidence = (id: string) => {
     const evidence = project?.algebraEvidence?.find((item) => item.id === id);
+    if (isNumberTheory && evidence) {
+      const pane = numberTheoryStudyKind(evidence);
+      if (pane) { openStudy(evidence, pane); return; }
+    }
+    if (isNumberTheory) setNumberTheoryPane("structure");
     if (evidence && evidence.request.target.objectId !== selection?.objectId) {
       setSelection(evidence.request.target);
       try { localStorage.setItem(structureSelectionKey(project!.identity.id), JSON.stringify(evidence.request.target)); }
@@ -291,13 +345,13 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
       <h2 style={{ fontSize: 16, margin: 0, whiteSpace: "nowrap" }}>Project structures</h2>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
-        <button type="button" style={action} disabled={!project} onClick={() => setBuilder("ring")}>+ New structure</button>
-        <button type="button" style={action} disabled={!project} onClick={() => setBuilder("ideal")}>+ New ideal</button>
-        <button type="button" style={action} disabled={!project} onClick={() => setBuilder("group")}>+ New group</button>
-        <button type="button" style={action} disabled={!project} onClick={() => setBuilder("module")}>+ New module</button>
-        <button type="button" style={action} disabled={!project} onClick={() => setBuilder("chain")}>+ New chain complex</button>
-        <button type="button" style={action} disabled={!project} onClick={() => setBuilder("curve")}>+ New curve</button>
-        <button type="button" style={action} disabled={!project} onClick={() => setBuilder("scheme")}>+ New scheme</button>
+        <button type="button" style={action} disabled={!project} onClick={() => openBuilder("ring")}>+ New structure</button>
+        <button type="button" style={action} disabled={!project} onClick={() => openBuilder("ideal")}>+ New ideal</button>
+        <button type="button" style={action} disabled={!project} onClick={() => openBuilder("group")}>+ New group</button>
+        <button type="button" style={action} disabled={!project} onClick={() => openBuilder("module")}>+ New module</button>
+        <button type="button" style={action} disabled={!project} onClick={() => openBuilder("chain")}>+ New chain complex</button>
+        <button type="button" style={action} disabled={!project} onClick={() => openBuilder("curve")}>+ New curve</button>
+        <button type="button" style={action} disabled={!project} onClick={() => openBuilder("scheme")}>+ New scheme</button>
       </div>
     </div>
     {!project && <div role="status" style={{ fontSize: 12 }}>Open or create a Project to save algebra structures.
@@ -318,10 +372,18 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
         }) : <div role="status" style={{ fontSize: 12, color: "#64748b" }}>No structures in this Project yet.</div>}
     </div>}
     {project && <SageFieldTowerViewer project={project} selected={selection} onSelect={select} onInspectEvidence={inspectEvidence} />}
+    {isNumberTheory && project && <section aria-label="Saved studies">
+      <h3 className="sage-study-list-heading">Saved studies</h3>
+      {studies.length ? <div className="sage-structure-list">
+        {studies.map((study) => <button key={study.id} type="button" aria-current={study.id === selectedStudy?.id}
+          onClick={() => inspectEvidence(study.id)}>{numberTheoryStudyLabel(project, study)}</button>)}
+      </div> : <p className="sage-study-note">Run a study to save it here.</p>}
+    </section>}
     {onInstallGalleryExample && <SageAlgebraGallery project={project} onInstall={onInstallGalleryExample} onSelect={select} />}
   </div>;
 
-  const dossier = builder === "ring" && project ? <SageRingFieldBuilder key={project.identity.id} project={project}
+  const dossier = (builder === "ring" || builder === "number-field") && project ? <SageRingFieldBuilder key={`${project.identity.id}:${builder}`} project={project}
+    initialKind={builder === "number-field" ? "number-field" : undefined}
     onCreate={onCreateStructure} onCreated={(ref) => { select(ref); setBuilder(null); }} onCancel={() => setBuilder(null)} />
     : builder === "ideal" && project ? <SageIdealBuilder key={project.identity.id} project={project}
       onCreate={onCreateStructure} onCreated={(ref) => { select(ref); setBuilder(null); }} onCancel={() => setBuilder(null)} />
@@ -616,15 +678,62 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
       <dt>Cardinality</dt><dd>{summary.cardinality ?? "Infinite"}</dd><dt>Zero divisors</dt><dd>{summary.zeroDivisors}</dd></>}
   </dl> : <div role="status" style={{ fontSize: 12 }}>Select a structure in the Project explorer.</div>;
 
+  const sum = selectedStudy?.request.operation === "sage.numberTheory.padic"
+    ? (selectedStudy.result as SagePadicResult).entries.sum : null;
+  const studyDetails = selectedStudy ? <>
+    <dl className="sage-structure-facts">
+      <dt>Study</dt><dd>{numberTheoryStudyLabel(project, selectedStudy)}</dd>
+      <dt>Pinned target</dt><dd>{studyTargetLabel(project, selectedStudy)} · revision {selectedStudy.request.target.revision}</dd>
+      <dt>Requested precision</dt><dd>{String(selectedStudy.request.params.precision)} digits</dd>
+      {sum && <><dt>Sum precision</dt><dd>{sum.absolutePrecision ?? "∞"} absolute · {sum.relativePrecision} relative</dd></>}
+      <dt>Runtime</dt><dd>SageMath {selectedStudy.runtime.version} · {selectedStudy.runtime.backend}</dd>
+    </dl>
+    {selectedStudy.runtime.warnings.length > 0 && <ul>
+      {selectedStudy.runtime.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
+    </ul>}
+    <details className="sage-study-diagnostics"><summary>Execution details</summary>
+      <dl className="sage-structure-facts">
+        <dt>Run ID</dt><dd>{selectedStudy.runtime.jobId}</dd>
+        <dt>Target ID</dt><dd>{selectedStudy.request.target.objectId}</dd>
+        <dt>Elapsed</dt><dd>{selectedStudy.runtime.elapsedMs} ms</dd>
+      </dl>
+    </details>
+  </> : <p className="sage-study-note">Run a study or open a saved study to inspect its precision and provenance.</p>;
+  const numberTheoryDossier = <div>
+    <nav aria-label="Number Theory study types" className="sage-workspace-tabs">
+      <button type="button" style={action} aria-pressed={numberTheoryPane === "padic"}
+        onClick={() => setNumberTheoryPane("padic")}>p-adic study</button>
+      <button type="button" style={action} aria-pressed={numberTheoryPane === "extensions"}
+        onClick={() => setNumberTheoryPane("extensions")}>Local extensions</button>
+      {(selection || builder) && <button type="button" style={action} aria-pressed={numberTheoryPane === "structure"}
+        onClick={() => setNumberTheoryPane("structure")}>Structure details</button>}
+    </nav>
+    {numberTheoryPane === "padic" ? <SagePadicWorkspace key={`${project?.identity.id}:${studyFocus}`} project={project}
+      selected={selectedStudy} runtimeBlock={studyRuntimeBlock("number-theory.padic")}
+      onClearStudy={() => setSelectedStudyId(null)} onCreateField={createNumberField} onSaveEvidence={onSaveEvidence}
+      onSaved={setSelectedStudyId} />
+      : numberTheoryPane === "extensions" ? <SageLocalExtensionWorkspace key={`${project?.identity.id}:${studyFocus}`} project={project}
+        selected={selectedStudy} runtimeBlock={studyRuntimeBlock("number-field.local-extensions")}
+        onCreateField={createNumberField} onSaveEvidence={onSaveEvidence} onSaved={setSelectedStudyId} />
+      : dossier}
+  </div>;
   return <SageServicesWorkspace {...props} onOpenProjects={onOpenProjects}
     onResult={(record) => { setSelectedEvidenceId(null); props.onResult(record); }}
     requestedLeftTab={commandLeftTab} requestedRightTab={commandRightTab}
     topPanel={<><SageCommandPalette project={project} target={chosen ? { objectId: chosen.record.id,
       revision: chosen.record.revision } : null}
       locusAvailable={!!(onSaveLocusScene && onSaveLocusSample && onSaveLocusSingularity)} onAction={chooseCommand} />
-      {workspaceContext === "number_theory" && <><SagePadicWorkspace project={project}
-      onCreateStructure={onCreateStructure} onSaveEvidence={onSaveEvidence} />
-      <SageLocalExtensionWorkspace project={project} onSaveEvidence={onSaveEvidence} /></>}</>}
+      {isNumberTheory && <section className="sage-study-runtime" aria-label="Number Theory runtime">
+        <div className="sage-study-actions">
+          <strong role="status" data-testid="number-theory-runtime-status">
+            {runtimeChecking ? "Checking Docker Sage…" : runtimeAvailable
+              ? `Docker Sage ${runtimeProbe?.health.engineVersion ?? ""} ready` : "Docker Sage unavailable"}
+          </strong>
+          <button type="button" style={action} disabled={runtimeChecking} onClick={() => setRuntimeCheck((value) => value + 1)}>Retry</button>
+          <button type="button" style={action} onClick={() => setCommandRightTab({ tab: "runtimes", token: ++commandSequence.current })}>Runtime setup</button>
+        </div>
+        {runtimeDiagnostic && <details className="sage-study-diagnostics"><summary>Diagnostics</summary>{runtimeDiagnostic}</details>}
+      </section>}</>}
     context={workspaceContext} title={workspaceContext === "cas" ? "CAS / Algebra" : "Number Theory"}
     description={workspaceContext === "cas"
       ? "Exact symbolic, polynomial, matrix, algebraic geometry, and number theory operations."
@@ -632,10 +741,11 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
     testId={workspaceContext === "cas" ? "cas-algebra-workspace" : "number-theory-workspace"} structures={{ projectId: project?.identity.id ?? null,
       projectTitle: project?.metadata.title ?? null,
       selectionKey: selection ? `${selection.objectId}@${selection.revision}:${selectionFocus}` : null,
-      explorer, dossier, inspector,
-      comparison: <SageAlgebraComparison project={project} selectedEvidenceId={selectedEvidenceId}
+      explorer, dossier: isNumberTheory ? numberTheoryDossier : dossier, inspector,
+      study: studyPaneActive ? { focusKey: `${numberTheoryPane}:${selectedStudy?.id ?? ""}:${studyFocus}`, details: studyDetails } : undefined,
+      comparison: <SageAlgebraComparison project={project} selectedEvidenceId={selectedStudy?.id ?? selectedEvidenceId}
         onInspectEvidence={inspectEvidence} />,
-      evidence: evidenceModel && selectedEvidence ? {
+      evidence: !studyPaneActive && evidenceModel && selectedEvidence ? {
         focusKey: `${selectedEvidence.id}:${evidenceFocus}`,
         result: <><SageAlgebraEvidenceInspector model={evidenceModel} section="result"
           onExport={evidenceModel.qualification.canUseResult ? exportEvidence : undefined}

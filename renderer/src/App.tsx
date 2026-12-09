@@ -116418,13 +116418,14 @@ case "mobius":
           window.dispatchEvent(new Event("math3d:project-saved-externally"));
           return next;
         }}
-        onSaveEvidence={(evidence) => {
+        onSaveEvidence={(evidence, newParent) => {
           const current = projectForNotePins;
           if (!current || current.identity.id !== evidence.projectId) throw new TypeError("Open the matching Project before saving Sage evidence.");
           const savedBytes = localStorage.getItem(projectPayloadKey(current.identity.id));
           if (!savedBytes || parseMath3DProject(savedBytes).identity.structuralHash !== current.identity.structuralHash)
             throw new TypeError("The saved Project changed during the Sage operation. Reopen it and run again.");
-          const next = addMath3DProjectAlgebraEvidence(current, evidence);
+          const base = newParent ? upsertMath3DProjectAlgebraObject(current, newParent) : current;
+          const next = addMath3DProjectAlgebraEvidence(base, evidence);
           saveLibraryProject(localStorage, next, Date.now(), undefined, { expectedBytes: savedBytes });
           activeNotebookProjectRef.current = next;
           setNotebookProjectVersion((version) => version + 1);

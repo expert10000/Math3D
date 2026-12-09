@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { isLocalSageOperation } from "../../integrations/sage/sageClient";
-import { isBrokeredSageOperation, sageBackendId, sageExecutionRegistry, SAGE_JOB_OPERATIONS, type SageBackend, type SageOperationHandle } from "../../services/sageOperationExecution";
+import { isBrokeredSageOperation, sageExecutionRegistry, SAGE_JOB_OPERATIONS, type SageBackend, type SageOperationHandle } from "../../services/sageOperationExecution";
 import {
   type SageSymbolicOperation,
   type SageRunResponse,
@@ -89,13 +89,12 @@ const SageSymbolicPanel: React.FC<{
   useEffect(() => {
     let active = true;
     setCapability("Checking backend capability…");
-    void sageExecutionRegistry.discoverBackends().then((snapshots) => {
+    void sageExecutionRegistry.probeBackend(backend).then(({ health, operations }) => {
       if (!active) return;
-      const snapshot = snapshots.find((item) => item.backendId === sageBackendId(backend));
       const operationType = isBrokeredSageOperation(operation) ? SAGE_JOB_OPERATIONS[operation].type : null;
-      setCapability(snapshot?.availability === "available" && snapshot.operations.some((item) => item.operationType === operationType)
+      setCapability(health.available && operations.some((item) => item.operationType === operationType)
         ? "Backend available for this operation"
-        : snapshot?.unavailableReason ?? "Operation unavailable on this backend");
+        : health.available ? "Operation unavailable on this backend" : health.status);
     }).catch((error: unknown) => {
       if (active) setCapability(error instanceof Error ? error.message : "Backend capability check failed.");
     });

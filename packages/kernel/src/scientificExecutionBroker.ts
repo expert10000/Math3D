@@ -342,8 +342,12 @@ export class ScientificExecutionBroker {
     this.#runtime = options.runtime ?? DEFAULT_RUNTIME;
   }
 
-  async discoverCapabilities(): Promise<readonly ScientificBackendCapabilitySnapshot[]> {
-    const snapshots = await Promise.all(this.#backends.map(async (backend) => {
+  discoverCapabilities(): Promise<readonly ScientificBackendCapabilitySnapshot[]> {
+    return this.#discoverBackends(this.#backends);
+  }
+
+  async #discoverBackends(backends: readonly ScientificExecutionBackend[]): Promise<readonly ScientificBackendCapabilitySnapshot[]> {
+    const snapshots = await Promise.all(backends.map(async (backend) => {
       try {
         return normalizeDiscovery(backend, await backend.discover());
       } catch (error) {
@@ -419,7 +423,10 @@ export class ScientificExecutionBroker {
     if (!sourceAtStart || !matchesScientificSourceGeneration(request.source, sourceAtStart)) {
       return this.#failure(request.jobId, "stale-source", "Scientific source is unavailable or stale.", attempts, request);
     }
-    const snapshots = await this.discoverCapabilities();
+    const preferred = routeOptions.preferredBackendIds;
+    const backends = routeOptions.allowFallback === false && preferred?.length
+      ? this.#backends.filter((backend) => preferred.includes(backend.backendId)) : this.#backends;
+    const snapshots = await this.#discoverBackends(backends);
     if (active.cancelled) return this.#failure(request.jobId, "cancelled", "Scientific execution was cancelled.", attempts, request);
     if (this.#runtime.now() >= request.limits.deadlineAt) {
       return this.#failure(request.jobId, "deadline-exceeded", "Scientific execution deadline was exceeded.", attempts, request);

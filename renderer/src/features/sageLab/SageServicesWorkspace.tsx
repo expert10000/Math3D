@@ -16,6 +16,7 @@ export type SageStructuresSlot = {
   comparison?: ReactNode;
   operations?: ReactNode;
   recipes?: ReactNode;
+  study?: Readonly<{ focusKey: string; details: ReactNode }>;
   evidence?: Readonly<{ focusKey: string; result: ReactNode; structure: ReactNode;
     verification: ReactNode; execution: ReactNode }>;
 };
@@ -51,6 +52,9 @@ export default function SageServicesWorkspace({ context, title, description, tes
   const [leftTab, setLeftTab] = useState<"structures" | "operations" | "recipes">(structures?.projectId ? "structures" : "operations");
   const [rightTab, setRightTab] = useState<"results" | "structure" | "verification" | "execution" | "compare" | "runtimes">(structures?.projectId ? "structure" : "results");
   const [resultSource, setResultSource] = useState<"evidence" | "freeform">("evidence");
+  const isNumberTheory = context === "number_theory";
+  const projectTitle = structures?.projectTitle;
+  const projectRun = isNumberTheory ? projectTitle?.match(/^(.*?)\s+·\s+(run-[a-z0-9]+)$/i) : null;
   useEffect(() => {
     if (!structures) return;
     setLeftTab(structures.projectId ? "structures" : "operations");
@@ -59,6 +63,7 @@ export default function SageServicesWorkspace({ context, title, description, tes
   useEffect(() => { if (structures?.selectionKey) setRightTab("structure"); }, [structures?.selectionKey]);
   useEffect(() => { if (structures?.evidence?.focusKey) { setResultSource("evidence"); setRightTab("results"); }
   }, [structures?.evidence?.focusKey]);
+  useEffect(() => { if (structures?.study) setRightTab("structure"); }, [structures?.study?.focusKey]);
   useEffect(() => { if (requestedLeftTab) setLeftTab(requestedLeftTab.tab); }, [requestedLeftTab?.token]);
   useEffect(() => { if (requestedRightTab) setRightTab(requestedRightTab.tab); }, [requestedRightTab?.token]);
   return <main data-testid={testId} aria-label={`${title} workspace`}
@@ -68,10 +73,14 @@ export default function SageServicesWorkspace({ context, title, description, tes
         <div style={{ fontSize: 11, color: "#64748b" }}>MATH3D / Scientific workspaces</div>
         <h1 style={{ fontSize: 22, margin: "3px 0" }}>{title}</h1>
         <div style={{ fontSize: 12, color: "#526477" }}>{description}</div>
-        {structures?.projectTitle && <div style={{ fontSize: 12, color: "#183b70", marginTop: 4 }}>Project: {structures.projectTitle}</div>}
+        {projectTitle && (isNumberTheory ? <div className="sage-study-project">
+          <strong>{projectRun?.[1] ?? projectTitle}</strong>
+          {projectRun && <details><summary>Project details</summary>{projectRun[2]}</details>}
+          {onOpenProjects && <button type="button" data-testid="sage-workspace-open-projects" style={button} onClick={onOpenProjects}>Switch project</button>}
+        </div> : <div style={{ fontSize: 12, color: "#183b70", marginTop: 4 }}>Project: {projectTitle}</div>)}
       </div>
       <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-        {onOpenProjects && <button type="button" data-testid="sage-workspace-open-projects" style={button} onClick={onOpenProjects}>Open Projects</button>}
+        {onOpenProjects && !(isNumberTheory && structures?.projectTitle) && <button type="button" data-testid="sage-workspace-open-projects" style={button} onClick={onOpenProjects}>Open Projects</button>}
         {onOpenConsole && <button type="button" style={button} onClick={onOpenConsole}>Open trusted Sage Console</button>}
         <button type="button" style={button} onClick={onOpenWorkbook}>Open Workbook</button>
         <button type="button" style={button} onClick={onClose}>Back to workspace</button>
@@ -95,7 +104,7 @@ export default function SageServicesWorkspace({ context, title, description, tes
           <ScientificServicesPanel context={context} onResult={(result) => { onResult(result); setResultSource("freeform"); setRightTab("results"); }} onOpenRuntimes={onOpenComputeRuntimes} />
         </>}
       </section>
-      {structures && <section aria-label={`${title} structure dossier`} className="sage-workspace-card" data-testid="cas-structure-dossier">
+      {structures && <section aria-label={isNumberTheory ? "Number Theory study and results" : `${title} structure dossier`} className="sage-workspace-card" data-testid="cas-structure-dossier">
         {structures.dossier}
       </section>}
       <section aria-label={`${title} Inspector`} className="sage-workspace-card">
@@ -103,7 +112,7 @@ export default function SageServicesWorkspace({ context, title, description, tes
           <h2 style={{ margin: 0, fontSize: 16 }}>Inspector</h2>
           <nav aria-label={`${title} Inspector sections`} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button type="button" style={button} aria-pressed={rightTab === "results"} onClick={() => setRightTab("results")}>Results</button>
-            {structures && <button type="button" style={button} aria-pressed={rightTab === "structure"} onClick={() => setRightTab("structure")}>Structure</button>}
+            {structures && <button type="button" style={button} aria-pressed={rightTab === "structure"} onClick={() => setRightTab("structure")}>{structures.study ? "Study details" : "Structure"}</button>}
             {structures?.comparison && <button type="button" style={button} aria-pressed={rightTab === "compare"} onClick={() => setRightTab("compare")}>Compare</button>}
             {structures?.evidence && <button type="button" style={button} aria-pressed={rightTab === "verification"} onClick={() => setRightTab("verification")}>Verification</button>}
             {structures?.evidence && <button type="button" style={button} aria-pressed={rightTab === "execution"} onClick={() => setRightTab("execution")}>Execution</button>}
@@ -113,7 +122,7 @@ export default function SageServicesWorkspace({ context, title, description, tes
         {rightTab === "results" ? (resultSource === "evidence" ? structures?.evidence?.result : null) ?? (record
           ? <SageSymbolicAnalysisCard record={record} sourceStatus="unlinked" onSaveWorkbook={() => onSaveWorkbook(record)} />
           : <div role="status" data-testid={`${context}-empty-result`} style={{ color: "#64748b", fontSize: 12 }}>Run a Sage operation to inspect its exact result, warnings, and diagnostics.</div>)
-          : rightTab === "structure" ? structures?.evidence?.structure ?? structures?.inspector
+          : rightTab === "structure" ? structures?.study?.details ?? structures?.evidence?.structure ?? structures?.inspector
           : rightTab === "compare" ? structures?.comparison
           : rightTab === "verification" ? structures?.evidence?.verification
           : rightTab === "execution" ? structures?.evidence?.execution
