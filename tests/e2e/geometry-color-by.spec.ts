@@ -32,6 +32,11 @@ test("Geometry Color by updates formulas, zero contours, normal/height fields an
     await pick(225);await expect(layers.getByTestId("geometry-color-path-length")).toContainText("1.570796",{timeout:30000});
     await expect(layers.getByTestId("geometry-color-path-length")).toContainText("1.414214");await expect(legend).toContainText("analytic-sphere");
     await report.locator(".geometry-report-body").evaluate(el=>{el.scrollTop=0;});await page.screenshot({path:info.outputPath("sphere-distance-bands-path.png"),fullPage:true});
+    await report.getByRole("button",{name:"Close Geometry Report"}).click();await page.getByTestId("geometry-professional-panel-object").click();
+    await page.getByTestId("geometry-object-param-radius").fill("1.2");
+    await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
+    await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("choose the distance source",{timeout:30000});
+    await expect(layers.getByTestId("geometry-color-path-length")).toHaveCount(0);
     await layers.getByLabel("Quantity",{exact:true}).selectOption("color:thickness");await expect(legend).toContainText("Inward-normal thickness",{timeout:30000});await expect(layers).toContainText("first opposing boundary");
     expect(errors).toEqual([]);
   }finally{await closeSurfaceApp(app);}

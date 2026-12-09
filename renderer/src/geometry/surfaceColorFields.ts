@@ -93,20 +93,23 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
   const normals=points.map((p,i)=>{const source=sampler.normal(p,uvs[i]);
     // Caps duplicate rim positions with a different smooth normal than the sidewall.
     return input.object?.type==="cylinder"&&source&&displayNormals[i].dot(source)<.5?displayNormals[i]:source??displayNormals[i];});
+  const capCenters=d&&input.object?.type==="cylinder"?[d.domain.v.min,d.domain.v.max].map(v=>new Vector3(...d.evaluate(0,v)).add(new Vector3(...d.evaluate(Math.PI,v))).multiplyScalar(.5)):null;
+  const cylinderAxis=capCenters?capCenters[1].clone().sub(capCenters[0]).normalize():null;
+  const matchesChart=!!d&&uvs.some(Boolean)&&uvs.every((uv,i)=>!!uv||!!capCenters&&!!cylinderAxis&&Math.abs(displayNormals[i].dot(cylinderAxis))>.99&&capCenters.some(center=>Math.abs(points[i].clone().sub(center).dot(cylinderAxis))<=tolerance));
   const color:SurfaceColorData={version:1,key:surfaceColorKey(config),config,label:"",unit:"",method:"",notes:[],values:[],rgb:null,contours:[],path:[],pathLength:null,chordLength:null,markers:[],reference:null};
-  let scalar:Scalar=()=>null,contourDefinition=d;
+  let scalar:Scalar=()=>null,contourDefinition=matchesChart?d:null;
   if(config.mode==="normal"||config.mode==="height"){
     const axis=new Vector3(...config.axis),valid=axis.toArray().every(Number.isFinite)&&axis.length()>1e-12;axis.normalize();
     if(config.mode==="normal"){
-      color.label=config.normalMode==="rgb"?"Normal direction RGB":"Normal angle";color.unit=config.normalMode==="rgb"?"RGB = (n + 1) / 2":"degrees";
+      color.label=config.normalMode==="rgb"?"Normal direction RGB":`Normal angle to (${axis.toArray().map(v=>v.toPrecision(3)).join(", ")})`;color.unit=config.normalMode==="rgb"?"RGB = (n + 1) / 2":"degrees";
       color.method="oriented-source-or-display-normal";color.notes.push("Normals follow the source orientation or display triangle winding. RGB maps world X, Y, Z to red, green, blue; it has no scalar range.");
       if(config.normalMode==="rgb")color.rgb=normals.flatMap(v=>v.toArray().map(x=>(x+1)/2));
       scalar=(p,uv)=>{const normal=sampler.normal(p,uv);return normal&&valid?Math.acos(Math.max(-1,Math.min(1,normal.dot(axis))))*180/Math.PI:null;};
       color.values=normals.map(v=>v.lengthSq()>.5?(config.normalMode==="rgb"?0:valid?Math.acos(Math.max(-1,Math.min(1,v.dot(axis))))*180/Math.PI:null):null);
-    }else{color.label="Height along axis";color.unit="scene-unit";color.method="world-position-projection";scalar=p=>valid?p.dot(axis):null;}
+    }else{color.label=`Height along axis (${axis.toArray().map(v=>v.toPrecision(3)).join(", ")})`;color.unit="scene-unit";color.method="world-position-projection";scalar=p=>valid?p.dot(axis):null;}
     if(!valid&&(config.mode==="height"||config.normalMode==="angle"))color.notes.push("Choose a finite, nonzero axis direction.");
   }else if(config.mode==="custom"){
-    color.label=`f(${config.variables==="xyz"?"x,y,z":"u,v"})`;color.unit="field value";color.method=d?"source-evaluated-scalar":"display-mesh-scalar";
+    color.label=`f(${config.variables==="xyz"?"x,y,z":"u,v"}) = ${config.formula.length>80?config.formula.slice(0,77)+"…":config.formula}`;color.unit="field value";color.method=matchesChart?"source-evaluated-scalar":"display-mesh-scalar";
     if(config.formula.length>2048)throw new Error("Use a formula of at most 2,048 characters.");
     const compiled=compileExpression(config.formula,config.variables==="xyz"?["x","y","z"]:["u","v"]);
     if(!compiled.fn)throw new Error(compiled.error?.message??"Enter a scalar formula.");
@@ -175,6 +178,7 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     const levels=hi>lo?Array.from({length:7},(_,i)=>lo+(hi-lo)*(i+1)/8):[];
     if(lo<=0&&hi>=0&&!levels.some(v=>Math.abs(v)<1e-12))levels.push(0);
     color.contours=surfaceColorContours({definition:contourDefinition,scalar,positions,indices,values:color.values,levels});
+    if(d&&!matchesChart)color.notes.push("Display vertices do not fully match the source chart. Contours use the display triangle field.");
     if(contourDefinition&&uvs.some(uv=>!uv)){
       const remaining:number[]=[];for(let i=0;i+2<indices.length;i+=3)if(indices.slice(i,i+3).some(id=>!uvs[id]))remaining.push(...indices.slice(i,i+3));
       if(remaining.length){const supplement=surfaceColorContours({definition:null,scalar,positions,indices:remaining,values:color.values,levels});
