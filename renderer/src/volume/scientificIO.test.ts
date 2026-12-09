@@ -1,5 +1,5 @@
 import { describe,expect,it } from "vitest";
-import { importedVolumeGrid, scientificVolumeDataset, scientificDatasetExport } from "./scientificIO";
+import { importedVolumeGrid, scientificVolumeDataset, scientificDatasetExport, scientificVolumeImportWorkingBytes } from "./scientificIO";
 import { adaptDenseGridVolume } from "./infrastructure";
 import { computeVolumeStatistics } from "./analysis";
 import { exportScientificVolume, importScientificVolume, probeScientificVolume, type ScientificVolumeMetadata } from "./scientificIO";
@@ -33,4 +33,10 @@ it("keeps component tuples, integer precision, sentinels and authoritative expor
   expect(() => importedVolumeGrid(imported,2)).toThrow(/component/);
   const resampled = {...dataset, scientific:undefined};
   expect(scientificDatasetExport(resampled,volume).values).toBe(resampled.grid.scalars);
+});
+
+
+it("budgets the decoded source and scalar view before allocating either", () => {
+  expect(scientificVolumeImportWorkingBytes({...metadata,dimensions:[128,128,128],scalarType:"uint8"})).toBe(128**3*6);
+  expect(() => scientificVolumeImportWorkingBytes({...metadata,dimensions:[512,512,512],scalarType:"float64"})).toThrow(/working memory safety limit/);
 });
