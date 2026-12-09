@@ -1,3 +1,5 @@
+import { CurveSceneEvidence } from "./CurveSceneEvidence";
+import { workflowEvidenceHtml } from "../curveAnalysis/curveWorkflowEvidence";
 import { useState } from "react";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { curveFromSceneDefinition, sceneOriginStatus } from "../curveAnalysis/curveScene";
@@ -27,10 +29,10 @@ export function CurveSceneReports({ workspace, onChange }: {
                     throw new Error("Export or remove an older scene study before adding more than 12 studies.");
                 const reports = entries.map(e => {
                     const curve = curveFromSceneDefinition(e.definition), settings = { ...DEFAULT_REPORT_SETTINGS, tolerance: e.definition.sampling.tolerance ?? .001 }, analysis = analyzeCurveReport(e.definition, curve, settings, (e.definition.source.points ?? []).map(p => ({ x: p[0], y: p[1], z: p[2] ?? 0 })));
-                    return createCurveReportSnapshot({ id: crypto.randomUUID(), name: `${name}: ${e.name}`, createdAt: Date.now(), definition: e.definition, analysis, results: [],
+                    return createCurveReportSnapshot({ id: crypto.randomUUID(), name: `${name}: ${e.name}`.slice(0,160), createdAt: Date.now(), definition: e.definition, analysis, results: [],workflows:workspace.sceneEvidence.filter(w=>w.sources.some(s=>s.id===e.id)),
                         reliability: reliability && curve.kind !== "polyline" ? curveReportReliability(e.definition, curve, settings) : null, viewerImage: null, publication: { title: `${name} — ${e.name}`, author: "", notes: `Group: ${e.group || "none"}. Visible: ${e.visible}. Locked: ${e.locked}. Lineage: ${sceneOriginStatus(e, scene)}.`, landscape: false } });
                 });
-                const saved = { id: crypto.randomUUID(), name: name.trim() || "Curve scene study", createdAt: Date.now(), findings: JSON.parse(JSON.stringify(workspace.sceneFindings.filter(f => f.sources.every(s => entries.some(e => e.id === s.id))))), rows: entries.map((e, i) => ({ id: e.id, name: e.name, group: e.group, visible: e.visible, locked: e.locked, reportId: reports[i].id, origin: e.origin ? JSON.stringify(e.origin) : "source" })) };
+                const saved = { id: crypto.randomUUID(), name: name.trim() || "Curve scene study", createdAt: Date.now(), evidence:JSON.parse(JSON.stringify(workspace.sceneEvidence.filter(w=>!w.sources.length||w.sources.some(s=>entries.some(e=>e.id===s.id))))), findings: JSON.parse(JSON.stringify(workspace.sceneFindings.filter(f => f.sources.every(s => entries.some(e => e.id === s.id))))), rows: entries.map((e, i) => ({ id: e.id, name: e.name, group: e.group, visible: e.visible, locked: e.locked, reportId: reports[i].id, origin: e.origin ? JSON.stringify(e.origin) : "source" })) };
                 onChange({ ...workspace, reportSnapshots: [...workspace.reportSnapshots, ...reports], sceneStudies: [...workspace.sceneStudies, saved] });
                 setStudyId(saved.id);
                 setNotice(`Retained ${reports.length} complete reports in the project-owned scene study.`);
@@ -51,7 +53,7 @@ export function CurveSceneReports({ workspace, onChange }: {
         const inventory = `<header><h1>${reportEscape(study.name)}</h1><p>${rows.length} sources · ${new Date(study.createdAt).toISOString()}</p></header><h2>Scene inventory and provenance</h2><table><thead><tr><th>Curve</th><th>Group</th><th>Visible / locked</th><th>Revision / availability</th></tr></thead><tbody>${rows.map(({ row, report }) => `<tr><td>${reportEscape(row.name)}</td><td>${reportEscape(row.group)}</td><td>${row.visible} / ${row.locked}</td><td>${report ? report.definition.identity.curveRevision : "retained report unavailable"}</td></tr>`).join("")}</tbody></table><p>Each curve retains its own units, domain and method. Lengths in different units are not summed or silently converted.</p>`;
         const lineage = `<h2>Recorded source recipes</h2>${rows.map(({ row }) => `<h3>${reportEscape(row.name)}</h3><p style="overflow-wrap:anywhere">${reportEscape(row.origin)}</p>`).join("")}`;
         const findings = (study.findings ?? []).map(f => `<h3>Sampled intersection findings</h3><p>${reportEscape(f.method)}</p><p>Tolerance: ${f.tolerance}. Sources: ${f.sources.map(s => `${reportEscape(s.id)} r${s.revision}`).join(" + ")}. ${f.sources.some(s => !rows.some(r => r.row.id === s.id && r.report?.definition.identity.curveRevision === s.revision)) ? "Historical source generation; this finding does not match every report revision." : "Source revisions match this study."}</p><table><thead><tr><th>t A</th><th>t B</th><th>x</th><th>y</th></tr></thead><tbody>${f.points.map(p => `<tr><td>${n(p.tA)}</td><td>${n(p.tB)}</td><td>${n(p.x)}</td><td>${n(p.y)}</td></tr>`).join("")}</tbody></table>`).join("");
-        return `${head}<body>${inventory}${lineage}${findings}${documents.map(d => `<section style="break-before:page">${d.split("<body>")[1].split("</body>")[0]}</section>`).join("")}</body></html>`;
+        return `${head}<body>${inventory}${lineage}${findings}${(study.evidence??[]).filter(e=>!e.sources.length).map(workflowEvidenceHtml).join("")}${documents.map(d => `<section style="break-before:page">${d.split("<body>")[1].split("</body>")[0]}</section>`).join("")}</body></html>`;
     };
     const pdf = async () => { try {
         setBusy(true);
@@ -82,6 +84,7 @@ export function CurveSceneReports({ workspace, onChange }: {
         catch (e) {
             setNotice(String(e));
         } }}>Export scene HTML</button><button disabled={busy} onClick={() => void pdf()}>Export scene PDF</button><button onClick={() => { onChange({ ...workspace, sceneStudies: workspace.sceneStudies.filter(s => s.id !== study.id) }); setStudyId(""); }}>Remove study reference</button></div><p>Each complete report includes retained geometry, measurements, charts, diagnostics, methods and source provenance. Select it in the report source chooser to inspect the full evidence.</p></>}
+    <CurveSceneEvidence workspace={workspace} onChange={onChange}/>
     <h4>Multi-source findings</h4>{workspace.sceneFindings.map(f => <article key={f.id}><strong>{f.points.length} crossing candidates</strong><p>{f.method}</p><p>{f.sources.map(s => `${scene.entries.find(e => e.id === s.id)?.name ?? s.id} r${s.revision}`).join(" + ")}</p>{f.sources.some(s => scene.entries.find(e => e.id === s.id)?.definition.identity.curveRevision !== s.revision) && <p>Historical finding: a source changed or is missing.</p>}<details><summary>Recorded intersection parameters</summary><pre>{JSON.stringify(f.points, null, 2)}</pre></details></article>)}
   </section>;
 }

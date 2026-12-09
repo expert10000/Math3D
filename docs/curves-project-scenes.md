@@ -1,5 +1,7 @@
 # Project-owned Curve scenes
 
+The subsequent [Curves workflow extensions](curves-workflow-extensions.md) add persistent evaluator recipes, adaptive contacts, distance-based sampling/probes, stronger spline editing, fitting/exchange, and extensive retained workflow evidence.
+
 Open **Curves → Scene** to add the current Gallery curve, duplicate an authored source, or create a new 2D/3D curve. Every scene entry has an independent stable identity and source revision. Formula/domain, polyline vertices, and Bézier/B-spline/NURBS control, knot and weight data are editable. A source edit increments its revision; renaming retains mathematical evidence. Locks protect source and metadata edits, while visibility remains independently adjustable.
 
 The scene list supports ordered selection, naming, groups, visibility and ordering. Visible sources share the viewport; click a curve to activate it. The active source drives Analysis, Reports and CurveMesh. Gallery browsing remains available for adding another source.
@@ -14,7 +16,7 @@ The attachment has a versioned envelope, canonical checksum and 8 MiB bound. Its
 
 ## Real multi-source operations
 
-Select two sources in order to preview a join and commit it as an independent scene curve. Committed derivatives retain their source IDs/revisions, operation, parameters, branch and sampled geometry. Editing an input marks the recipe stale without replacing its recorded geometry. A preview cannot be committed after its input revision changes.
+Select two sources in order to preview a join and commit it as an independent scene curve. New committed derivatives retain evaluator recipes with complete input definitions, source IDs/revisions, operation, parameters and branch; sampled preview geometry is separate. Editing an input marks a live recipe stale without replacing its recorded evaluator. Existing sampled derivatives remain readable and can be upgraded by regeneration. A preview cannot be committed after its input revision changes.
 
 **Inspect selected intersections** records planar segment-crossing candidates using 257 samples per source, with both original parameters. These are sampled findings: tangencies, overlap and crossings between samples are not certified. Units and coordinate systems must match; no implicit conversion is performed.
 

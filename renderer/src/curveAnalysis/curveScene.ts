@@ -1,4 +1,5 @@
-import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, previewDerivedCurve, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
+import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, structuralHash, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, previewDerivedCurve, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
+import { evaluateCurveRecipe, readCurveRecipe, type CurveRecipe } from "./curveRecipe";
 import { compileExpression } from "../math/expression";
 import { createCurveIdentity } from "./infrastructure";
 import { curveDocumentFromLegacyDefinition } from "./curveDocumentAdapter";
@@ -11,7 +12,9 @@ export type CurveSceneOrigin = {
         revision: number;
     }[];
     parameters: CanonicalJsonValue;
-    fidelity: "sampled";
+    fidelity: "sampled" | "recipe";
+    state?: "live" | "frozen" | "detached";
+    history?: {action:string;at:number;revision:number;detail:string}[];
     branch: number;
 };
 export type CurveSceneEntry = {
@@ -21,6 +24,7 @@ export type CurveSceneEntry = {
     locked: boolean;
     group: string;
     definition: CanonicalCurveDefinition;
+    previewPoints?: readonly (readonly number[])[];
     documentId?: string;
     origin?: CurveSceneOrigin;
 };
@@ -48,24 +52,33 @@ export function parseCurveScene(value: unknown): CurveSceneState {
             throw new Error("Invalid Curve scene entry.");
         ids.add(entry.id);
         curveSceneDocument(entry);
+        readCurveRecipe(d);
+        curveFromSceneDefinition(d);
+        if(entry.previewPoints&&(!Array.isArray(entry.previewPoints)||entry.previewPoints.length>8192||entry.previewPoints.some(p=>!Array.isArray(p)||p.length!==d.dimension||!p.every(Number.isFinite))))throw new Error("Invalid Curve preview evidence.");
         if (entry.origin && (!Array.isArray(entry.origin.sources) || typeof entry.origin.operation !== "string"
             || entry.origin.sources.some(source => typeof source.id !== "string" || !Number.isSafeInteger(source.revision))))
             throw new Error("Invalid derived Curve lineage.");
+        if(entry.origin&&(entry.origin.state!==undefined&&!["live","frozen","detached"].includes(entry.origin.state)||entry.origin.history!==undefined&&(!Array.isArray(entry.origin.history)||entry.origin.history.length>32||entry.origin.history.some(h=>typeof h.action!=="string"||typeof h.detail!=="string"||!Number.isFinite(h.at)||!Number.isSafeInteger(h.revision)))))throw new Error("Invalid retained Curve recipe history.");
     }
     if (s.activeId !== null && !ids.has(s.activeId) || s.selectedIds.some(id => !ids.has(id)) || new Set(s.selectedIds).size !== s.selectedIds.length)
         throw new Error("Invalid Curve scene selection.");
+    const done=new Set<string>(),path=new Set<string>(),byId=new Map(s.entries.map(e=>[e.id,e]));
+    const visit=(id:string)=>{if(path.has(id))throw new Error("Cyclic live Curve dependency; the scene was not restored.");if(done.has(id))return;const origin=byId.get(id)?.origin;if(!origin||origin.state==="frozen"||origin.state==="detached"){done.add(id);return;}path.add(id);for(const input of origin.sources)if(byId.has(input.id))visit(input.id);path.delete(id);done.add(id);};
+    s.entries.forEach(entry=>visit(entry.id));
     return JSON.parse(canonicalJsonStringify(s));
 }
 export function identifySceneDefinition(definition: CanonicalCurveDefinition, id: string, name: string, revision: number): CanonicalCurveDefinition {
     const next = { ...definition, identity: createCurveIdentity({ id, revision, label: name, representation: definition.representation, sourceModule: definition.identity.sourceModule }) };
-    return { ...next, fingerprint: canonicalJsonStringify({ id, revision, representation: next.representation, dimension: next.dimension, domain: next.domain, source: next.source,
+    return { ...next, fingerprint: structuralHash({ id, revision, representation: next.representation, dimension: next.dimension, domain: next.domain, source: next.source,
             units: next.units, sampling: next.sampling, orientation: next.orientation, dependencies: next.dependencies }) };
 }
 export function curveSceneDocument(entry: CurveSceneEntry): CurveDocument {
     const base = curveDocumentFromLegacyDefinition({ ...entry.definition, identity: { ...entry.definition.identity, label: entry.name } });
     return createCurveDocument({ ...base, identity: createDocumentIdentity((entry.documentId ?? base.identity.id) as typeof base.identity.id, base.source, entry.definition.identity.curveRevision) });
 }
-export function curveFromSceneDefinition(d: CanonicalCurveDefinition): AnyCurve {
+export function curveFromSceneDefinition(d: CanonicalCurveDefinition, depth = 0): AnyCurve {
+    if(depth>12) throw new Error("Curve recipe nesting exceeds 12 generations. Sample an intermediate curve as a new independent source.");
+    if(readCurveRecipe(d)) return evaluateCurveRecipe(d, input => curveFromSceneDefinition(input, depth+1));
     const domain = { tMin: d.domain.min, tMax: d.domain.max, closed: d.domain.closed, periodic: d.domain.periodic };
     if (["bezier", "b-spline", "nurbs"].includes(d.representation)) {
         const points = (d.source.controlPoints ?? []).map(p => d.dimension === 3 ? { x: p[0], y: p[1], z: p[2] } : { x: p[0], y: p[1] });
@@ -74,10 +87,12 @@ export function curveFromSceneDefinition(d: CanonicalCurveDefinition): AnyCurve 
             closed: d.domain.closed, periodic: d.domain.periodic, domain }));
     }
     if (d.representation === "polyline") {
-        const points = d.source.points ?? [];
+        const vertices = d.source.points ?? [];
+        if(vertices.some(p=>p.length!==d.dimension||!p.every(Number.isFinite)))throw new Error("Polyline vertices must be finite and match the source dimension.");
+        const first=vertices[0],last=vertices.at(-1),points=d.domain.closed&&first&&last&&Math.hypot(...first.map((v,i)=>v-last[i]))>1e-12?[...vertices,first]:vertices;
         if (points.length < 2)
             throw new Error("A stored polyline requires at least two points.");
-        return { id: d.identity.curveId, name: d.identity.label, kind: "polyline", dimension: d.dimension, domain, eval: (t: number) => {
+        return { id: d.identity.curveId, name: d.identity.label, kind: "polyline", dimension: d.dimension, domain:{...domain,breakpoints:points.map((_,i)=>domain.tMin+i/(points.length-1)*(domain.tMax-domain.tMin))}, eval: (t: number) => {
                 const u = Math.max(0, Math.min(1, (t - domain.tMin) / (domain.tMax - domain.tMin))) * (points.length - 1), i = Math.min(points.length - 2, Math.floor(u)), f = u - i;
                 return { x: points[i][0] * (1 - f) + points[i + 1][0] * f, y: points[i][1] * (1 - f) + points[i + 1][1] * f, ...(d.dimension === 3 ? { z: points[i][2] * (1 - f) + points[i + 1][2] * f } : {}) };
             } } as AnyCurve;
@@ -130,32 +145,46 @@ export function editSceneCurve(scene: CurveSceneState, id: string, patch: Partia
             return { ...entry, ...patch, name, definition: d };
         }) });
 }
-export const sceneOriginStatus = (entry: CurveSceneEntry, scene: CurveSceneState) => !entry.origin ? "source" : entry.origin.sources.some(s => !scene.entries.some(e => e.id === s.id)) ? "missing-source"
+export const sceneOriginStatus = (entry: CurveSceneEntry, scene: CurveSceneState) => !entry.origin ? "source" : entry.origin.state === "frozen" ? "frozen" : entry.origin.state === "detached" ? "detached" : entry.origin.sources.some(s => !scene.entries.some(e => e.id === s.id)) ? "missing-source"
     : entry.origin.sources.some(s => scene.entries.find(e => e.id === s.id)?.definition.identity.curveRevision !== s.revision) ? "stale" : "recorded";
-export function commitScenePreview(scene: CurveSceneState, preview: DerivedCurvePreview): CurveSceneState {
-    if (preview.request.sources.some(source => scene.entries.find(entry => entry.id === source.curveId)?.definition.identity.curveRevision !== source.revision))
-        throw new Error("A preview source changed or is missing. Generate a new preview before committing.");
-    let next = scene;
-    for (const branch of preview.branches) {
-        const source = scene.entries.find(e => e.id === preview.request.sources[0]?.curveId)?.definition;
-        if (!source)
-            throw new Error("Add the source Curve to the scene before committing a portable derivative.");
-        const points = sampleUniform(branch, 257).map(r => "z" in r.point ? [r.point.x, r.point.y, r.point.z] : [r.point.x, r.point.y]);
-        if (points.some(p => !p.every(Number.isFinite)))
-            throw new Error("The derivative contains invalid samples and was not committed.");
-        next = addSceneCurve(next, { ...source, representation: "polyline", dimension: branch.dimension, domain: { ...source.domain, min: branch.domain.tMin, max: branch.domain.tMax, closed: !!branch.domain.closed, periodic: !!branch.domain.periodic },
-            source: { familyId: `derived:${preview.request.operation}`, points }, warnings: [...source.warnings, ...preview.warnings.map(w => w.message), "Derived geometry retained as a sampled polyline; the recipe and source revisions are preserved."] }, null, { name: branch.name });
-        next.entries.at(-1)!.origin = { operation: preview.request.operation, sources: preview.request.sources.map(s => ({ id: s.curveId, revision: s.revision })), parameters: curvePlainJson(preview.request.parameters), fidelity: "sampled", branch: next.entries.length - scene.entries.length - 1 };
-    }
-    return parseCurveScene(next);
+export function buildSceneRecipeEntry(scene:CurveSceneState,preview:DerivedCurvePreview,branchIndex:number,options:{id?:string;name?:string;revision?:number}={}):CurveSceneEntry {
+    if(preview.status==="error"||preview.status==="capability-required"||preview.request.sources.some(source=>scene.entries.find(entry=>entry.id===source.curveId)?.definition.identity.curveRevision!==source.revision))throw new Error("A preview source changed or the operation failed. Generate a new preview before committing.");
+    const branch=preview.branches[branchIndex],source=scene.entries.find(e=>e.id===preview.request.sources[0]?.curveId)?.definition;
+    if(!branch||!source)throw new Error("The requested recipe branch or source is missing.");
+    const points=sampleUniform(branch,257).map(r=>"z" in r.point?[r.point.x,r.point.y,r.point.z]:[r.point.x,r.point.y]);
+    if(points.some(p=>!p.every(Number.isFinite)))throw new Error("The derivative contains invalid samples and was not committed.");
+    const recipe:CurveRecipe={version:1,operation:preview.request.operation,branch:branchIndex,parameters:curvePlainJson(preview.request.parameters??{}),inputs:preview.request.sources.map(s=>{
+      const input=JSON.parse(JSON.stringify(scene.entries.find(e=>e.id===s.curveId)!.definition)) as CanonicalCurveDefinition;
+      // Fingerprints are opaque digests. Older scenes used the entire source JSON as
+      // a fingerprint; copying that redundant text into nested recipes grows archives exponentially.
+      if(!/^sha256:[a-f0-9]{64}$/.test(input.fingerprint))input.fingerprint=structuralHash(input.fingerprint);
+      return input;
+    })};
+    const id=options.id??`curve-${crypto.randomUUID()}`,name=options.name??(preview.branches.length>1?`${branch.name} · branch ${branchIndex+1}`:branch.name),revision=options.revision??1;
+    const definition=identifySceneDefinition({...source,representation:"derived",dimension:branch.dimension,domain:{...source.domain,min:branch.domain.tMin,max:branch.domain.tMax,closed:!!branch.domain.closed,periodic:!!branch.domain.periodic},
+      source:{familyId:`derived:${preview.request.operation}`,settings:{recipe:JSON.stringify(recipe)}},derivatives:{position:"provided",first:"sampled",second:"sampled",third:"sampled",arcLength:"quadrature"},
+      dependencies:recipe.inputs.map(d=>({module:"curves" as const,objectId:d.identity.curveId,revision:String(d.identity.curveRevision),relation:preview.request.operation,correspondence:"retained evaluator recipe"})),
+      warnings:[...source.warnings,...preview.warnings.map(w=>w.message),"Evaluator recipe and input definitions retained; sampled geometry is a separate portable evidence preview.",...(recipe.inputs.some(d=>d.representation==="polyline")?["Sampled-polyline inputs: numerical differential estimates are not analytic geometry and are undefined at corners."]:[])]},id,name,revision);
+    curveFromSceneDefinition(definition);
+    return{id,name,visible:true,locked:false,group:"",definition,previewPoints:points,origin:{operation:recipe.operation,sources:recipe.inputs.map(d=>({id:d.identity.curveId,revision:d.identity.curveRevision})),parameters:recipe.parameters,fidelity:recipe.inputs.some(d=>d.representation==="polyline")?"sampled":"recipe",state:"live",branch:branchIndex,history:[{action:"created",at:Date.now(),revision,detail:`${recipe.operation}; ${recipe.inputs.length} retained input definitions`}]}};
+}
+export function commitScenePreview(scene:CurveSceneState,preview:DerivedCurvePreview):CurveSceneState {
+    if(scene.entries.length+preview.branches.length>64)throw new Error("A Curve scene supports up to 64 sources.");
+    if(!preview.branches.length)throw new Error("The operation produced no usable Curve branches.");
+    const entries=[...scene.entries,...preview.branches.map((_,index)=>buildSceneRecipeEntry(scene,preview,index))],activeId=entries.at(-1)!.id;
+    return parseCurveScene({...scene,entries,activeId,selectedIds:[activeId]});
 }
 export function scenePreview(scene: CurveSceneState, operation: DerivedCurveOperation, parameters: Record<string, unknown> = {}): DerivedCurvePreview {
+    if(!parameters||typeof parameters!=="object"||Array.isArray(parameters)||Object.values(parameters).some(v=>typeof v==="number"&&!Number.isFinite(v))||parameters.tolerance!==undefined&&(!(typeof parameters.tolerance==="number")||parameters.tolerance<=0))throw new Error("Recipe parameters require finite numbers and a positive tolerance.");
     const definitions = scene.selectedIds.map(id => scene.entries.find(e => e.id === id)!.definition);
     if (definitions.some(d => d.units.position !== definitions[0].units.position || d.coordinateSystem !== definitions[0].coordinateSystem))
         throw new Error("Source units and coordinate systems must match; no implicit conversion is performed.");
     const sources = scene.selectedIds.map(id => scene.entries.find(e => e.id === id)!).map(e => ({ curveId: e.id, revision: e.definition.identity.curveRevision, curve: curveFromSceneDefinition(e.definition) }));
     if (!sources.length || operation === "join" && sources.length !== 2)
         throw new Error(operation === "join" ? "Select exactly two source curves, in order." : "Select a source curve.");
+    const domain=sources[0].curve.domain;
+    if(operation==="trim"&&parameters.interval!==undefined){const interval=parameters.interval as number[];if(!Array.isArray(interval)||interval.length!==2||!interval.every(Number.isFinite)||interval[0]<domain.tMin||interval[1]>domain.tMax||interval[1]<=interval[0])throw new Error("The trim interval must have positive extent inside the source domain.");}
+    if(operation==="split"&&parameters.parameter!==undefined&&(typeof parameters.parameter!=="number"||parameters.parameter<=domain.tMin||parameters.parameter>=domain.tMax))throw new Error("The split parameter must be strictly inside the source domain.");
     return previewDerivedCurve({ id: `preview-${operation}-${sources.map(s => s.curveId).join("-")}`, name: `${operation} of selected curves`, operation, sources, parameters: { tolerance: 1e-5, ...parameters } });
 }
 export function attachCurveWorkspace(workspace: MixedWorkspaceDocument, state: CurveAnalysisWorkspaceDocument): MixedWorkspaceDocument {

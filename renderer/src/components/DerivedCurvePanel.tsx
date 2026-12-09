@@ -23,9 +23,10 @@ export type DerivedCurvePanelProps = {
   sourceCurve: AnyCurve | null; sourceId: string; sourceRevision: number;
   onPreviewCurve?: (curve: DerivedCurve | null) => void; onOpenSource?: () => void;
   onCommitPreview?: (preview:DerivedCurvePreview)=>void;
+  onOpenSavedRecipes?:()=>void;
 };
 
-export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurve, sourceId, sourceRevision, onPreviewCurve, onOpenSource, onCommitPreview }) => {
+export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurve, sourceId, sourceRevision, onPreviewCurve, onOpenSource, onCommitPreview, onOpenSavedRecipes }) => {
   const [saveError,setSaveError]=useState("");
   const workspaceRef = useRef(new DerivedCurveWorkspace());
   const [operation, setOperation] = useState<DerivedCurveOperation>("offset");
@@ -73,6 +74,7 @@ export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurv
   };
 
   return <div data-testid="curve-derived-workflow" style={{ display: "grid", gap: 8, fontSize: 11 }}>
+    {onOpenSavedRecipes&&<><button onClick={onOpenSavedRecipes}>Edit saved scene recipes</button><p>Committed evaluator recipes are retained in Scene. Edit their parameters, regenerate, freeze or detach them there. The cards below track this preview session.</p></>}
     <label>Operation<select data-testid="curve-derived-operation" value={operation} onChange={(event) => { setOperation(event.target.value as DerivedCurveOperation); setPreview(null); onPreviewCurve?.(null); }} style={{ width: "100%", marginTop: 4 }}>{OPERATIONS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}</select></label>
     <div data-testid="curve-derived-source" style={{ border: "1px solid #d6deea", borderRadius: 7, padding: 7, background: "#fff" }}>Source: <strong>{sourceId}</strong> · revision {sourceRevision} · {sourceCurve?.dimension ?? "-"}D</div>
     {(operation === "offset" || operation === "involute") && <label>Distance / start offset<input data-testid="curve-derived-distance" type="number" value={distance} step={0.05} onChange={(event) => setDistance(Number(event.target.value))} style={{ width: "100%", marginTop: 4 }} /></label>}
@@ -88,7 +90,7 @@ export const DerivedCurvePanel: React.FC<DerivedCurvePanelProps> = ({ sourceCurv
     {saveError&&<p role="status">{saveError}</p>}
     <div data-testid="curve-derived-records" style={{ display: "grid", gap: 5 }}><strong>Committed dependencies ({records.length})</strong>{records.map((record) => <div key={record.id} style={{ border: "1px solid #d6deea", borderRadius: 7, padding: 7, background: "#fff", display: "grid", gap: 4 }}>
       <div><strong>{record.request.operation}</strong> · revision {record.revision} · {record.state}</div><div>{record.result.branches.length} branches · source {record.request.sources.map((entry) => `${entry.curveId}@${entry.revision}`).join(", ")}</div>
-      <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}><button type="button" onClick={() => mutateRecord(record.id, "freeze")}>Freeze</button><button type="button" onClick={() => mutateRecord(record.id, "detach")}>Detach</button><button type="button" onClick={() => mutateRecord(record.id, "regenerate")}>Regenerate</button><button type="button" onClick={onOpenSource}>Open source</button><button type="button" onClick={() => mutateRecord(record.id, "delete")}>Delete</button></div>
+      <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}><button type="button" onClick={() => mutateRecord(record.id, "freeze")}>Freeze preview</button><button type="button" onClick={() => mutateRecord(record.id, "detach")}>Detach preview</button><button type="button" onClick={() => mutateRecord(record.id, "regenerate")}>Regenerate preview</button><button type="button" onClick={onOpenSource}>Open source</button><button type="button" onClick={() => mutateRecord(record.id, "delete")}>Dismiss preview</button></div>
     </div>)}</div>
   </div>;
 };

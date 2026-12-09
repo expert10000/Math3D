@@ -9,6 +9,7 @@ import { parseCurveConstruction, type CurveConstructionRecord } from "./curveCon
 import { normalizeCurveDocument, type CurveDocument } from "@math3d/core";
 import { parseCurveReportSnapshot, type CurveReportSnapshot, MAX_CURVE_REPORT_SNAPSHOTS } from "./curveReportSnapshot";
 import { emptyCurveScene, parseCurveScene, type CurveSceneState, type CurveSceneFinding } from "./curveScene";
+import { parseWorkflowEvidence, type CurveWorkflowEvidence } from "./curveWorkflowEvidence";
 import type { CanonicalJsonValue } from "@math3d/core";
 import { parseCurveMeshState } from "./curveMeshPersistence";
 
@@ -33,7 +34,8 @@ export type CurveAnalysisWorkspaceDocument = {
   scene: CurveSceneState;
   meshStates: Record<string, CanonicalJsonValue>;
   sceneFindings: CurveSceneFinding[];
-  sceneStudies: { id:string; name:string; createdAt:number; findings?:CurveSceneFinding[]; rows:{id:string;name:string;group:string;visible:boolean;locked:boolean;reportId:string;origin:string}[] }[];
+  sceneEvidence: CurveWorkflowEvidence[];
+  sceneStudies: { id:string; name:string; createdAt:number; findings?:CurveSceneFinding[]; evidence?:CurveWorkflowEvidence[]; rows:{id:string;name:string;group:string;visible:boolean;locked:boolean;reportId:string;origin:string}[] }[];
 };
 
 export type CurveAnnotationKind = "distance" | "segment-length" | "point" | "parameter" | "curvature" | "torsion" | "radius" | "tangent" | "frame";
@@ -69,6 +71,7 @@ export const createCurveAnalysisWorkspaceDocument = (
   scene: input?.scene ?? emptyCurveScene(),
   meshStates: {...(input?.meshStates ?? {})},
   sceneFindings: [...(input?.sceneFindings ?? [])],
+  sceneEvidence: [...(input?.sceneEvidence ?? [])],
   sceneStudies: [...(input?.sceneStudies ?? [])],
 });
 
@@ -102,6 +105,9 @@ export const parseCurveAnalysisWorkspace = (serialized: string): CurveAnalysisWo
   if (value.reportSnapshots != null && (!Array.isArray(value.reportSnapshots) || value.reportSnapshots.length > MAX_CURVE_REPORT_SNAPSHOTS)) throw new Error("Invalid saved Curve reports.");
   const reportSnapshots = (value.reportSnapshots ?? []).map(parseCurveReportSnapshot);
   const scene = parseCurveScene(value.scene);
+  if(value.sceneEvidence!==undefined&&(!Array.isArray(value.sceneEvidence)||value.sceneEvidence.length>64))throw new Error("Invalid Curve workflow evidence collection.");
+  const sceneEvidence=(value.sceneEvidence??[]).map(parseWorkflowEvidence);
+  for(const study of value.sceneStudies??[])if(study.evidence) { if(!Array.isArray(study.evidence)||study.evidence.length>64)throw new Error("Invalid saved study evidence.");study.evidence.forEach(parseWorkflowEvidence); }
   if(value.sceneFindings!==undefined&&(!Array.isArray(value.sceneFindings)||value.sceneFindings.length>64||!value.sceneFindings.every(validFinding)))throw new Error("Invalid Curve scene findings.");
   if(value.meshStates!==undefined&&(!value.meshStates||typeof value.meshStates!=="object"||Array.isArray(value.meshStates)||Object.keys(value.meshStates).length>128))throw new Error("Invalid retained CurveMesh states.");
   Object.values(value.meshStates??{}).forEach(parseCurveMeshState);
@@ -112,5 +118,5 @@ export const parseCurveAnalysisWorkspace = (serialized: string): CurveAnalysisWo
     if (!normalized.ok) throw new Error(normalized.errors.join(" "));
     return normalized.value;
   });
-  return createCurveAnalysisWorkspaceDocument({ ...value, savedProbes: value.savedProbes ?? [], annotations: value.annotations ?? [], constructions, kernelDocuments, reportSnapshots, scene });
+  return createCurveAnalysisWorkspaceDocument({ ...value, savedProbes: value.savedProbes ?? [], annotations: value.annotations ?? [], constructions, kernelDocuments, reportSnapshots, scene, sceneEvidence });
 };

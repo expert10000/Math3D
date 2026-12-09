@@ -3,13 +3,14 @@ import type { CanonicalCurveDefinition } from "./contracts";
 import type { CurveReportEntry } from "./curveReport";
 import type { CurveReportAnalysis, CurveReportReliability, ReportQuantity } from "./curveReportAnalysis";
 import { qualifyCurveResult } from "./resultQualification";
+import { parseWorkflowEvidence, type CurveWorkflowEvidence } from "./curveWorkflowEvidence";
 
 export type CurvePublication = { title: string; author: string; notes: string; landscape: boolean;
   chartAxis?: "parameter" | "arc-length"; chartQuantity?: ReportQuantity; extrema?: boolean; probeIndex?: number };
 export type CurveReportSnapshot = { schema: "math3d.curve-report/v1"; id: string; name: string; createdAt: number;
   definition: CanonicalCurveDefinition; analysis: CurveReportAnalysis; results: CurveReportEntry[];
   reliability: CurveReportReliability | null; viewerImage: string | null; publication: CurvePublication; checksum: string;
-  comparison?: CurveReportComparison | null };
+  comparison?: CurveReportComparison | null; workflows?: CurveWorkflowEvidence[] };
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as CanonicalJsonValue;
 const record = (value: unknown): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value);
 const finite = (value: unknown) => typeof value === "number" && Number.isFinite(value);
@@ -24,6 +25,7 @@ export function parseCurveReportSnapshot(value: unknown): CurveReportSnapshot {
   if (new TextEncoder().encode(JSON.stringify(value)).length > 2 * 1024 * 1024) throw new RangeError("A Curve snapshot must fit in 2 MiB. Reduce the sample count or omit the viewer image.");
   const { checksum, ...body } = value;
   if (typeof checksum !== "string" || checksum !== structuralHash(json(body))) throw new TypeError("Curve report checksum mismatch.");
+  if(value.workflows!==undefined){if(!Array.isArray(value.workflows)||value.workflows.length>64)throw new TypeError("Invalid retained workflow studies.");value.workflows.forEach(parseWorkflowEvidence);}
   const d = value.definition, a = value.analysis;
   if (d.version !== 1 || typeof d.fingerprint !== "string" || ![d.identity.curveId, d.identity.label, d.identity.key].every(v => typeof v === "string")
     || !Number.isSafeInteger(d.identity.curveRevision) || !record(d.domain) || ![d.domain.min, d.domain.max].every(finite) || d.domain.max <= d.domain.min

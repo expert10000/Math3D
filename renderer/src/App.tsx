@@ -888,6 +888,7 @@ import { CurveConstructionRealizer, locateCurveConstructionVertex, type CurveCon
 import { curveConstructionSourceStatus, type CurveConstructionRecord } from "./curveAnalysis/curveConstructionKernel";
 import { CurveResultLifecyclePanel } from "./components/CurveResultLifecyclePanel";
 import { CurveReportsPanel } from "./components/CurveReportsPanel";
+import { recordSceneChange } from "./curveAnalysis/curveSceneEvidence";
 import { CurveScenePanel } from "./components/CurveScenePanel";
 import { attachCurveWorkspace, curveFromSceneDefinition, curveSceneDocument, persistSceneDerivative, sceneFromNativeDocuments } from "./curveAnalysis/curveScene";
 import { MeshReportsPanel } from "./components/MeshReportsPanel";
@@ -85322,6 +85323,8 @@ case "mobius":
             </>
           ) : mode === "curves" ? (
             <div style={{ ...styles.group, ...styles.groupWide, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              {activeSceneCurve&&<strong style={{fontSize:12}}>{activeSceneCurve.name}</strong>}
+              {!activeSceneCurve&&<>
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
                 Category
                 <select
@@ -85351,6 +85354,7 @@ case "mobius":
                   ))}
                 </select>
               </label>
+              </>}
               <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
                 Sampling
                 <select value={curveSamplingMode} onChange={(e) => setCurveSamplingMode(e.target.value as "uniform" | "adaptive")}>
@@ -91910,11 +91914,13 @@ case "mobius":
                               const location = locateCurveConstructionVertex(openedCurveConstruction.record, geometry, vertex);
                               const sourceDocument = openedCurveConstruction.record.sourceDocuments[geometry.sourceSlots[vertex]];
                               const curveId = sourceDocument.metadata.legacyCurveId;
+                              const authored=curveAnalysisWorkspaceRef.current.scene.entries.find(e=>e.id===curveId);
+                              if(authored){setCurveAnalysisWorkspaceDocument(state=>({...state,scene:{...state.scene,activeId:authored.id,selectedIds:state.scene.selectedIds.includes(authored.id)?state.scene.selectedIds:[...state.scene.selectedIds,authored.id]}}));setCurveImportedSection(null);setRestoredCurveAdapter(null);}
                               if (curveId && CURVE_PRESET_BY_ID.has(curveId)) setCurvePresetId(curveId);
                               setCurveProbeU(location.sourceParameter == null ? geometry.normalizedParameters[vertex]
                                 : (location.sourceParameter - sourceDocument.source.domain.min) / (sourceDocument.source.domain.max - sourceDocument.source.domain.min));
                               setCurveInspectorTab("dependencies");
-                              setCurveWorkspaceTab("definition");
+                              setCurveWorkspaceTab(authored?"scene":"definition");
                               setMode("curves");
                             }}>Return to source Curve</button>
                             <button type="button" data-testid="curve-construction-open-geometry" onClick={handleDatasetToGeometryScene}>Open Geometry</button>
@@ -95053,7 +95059,7 @@ case "mobius":
                     </div>
                     {(curveWorkspaceTab === "scene" || curveWorkspaceTab === "definition" && activeSceneCurve) && <CurveScenePanel workspace={curveAnalysisWorkspaceDocument} definition={activeCanonicalCurveDefinition} curve={curveRenderState.curve}
                       onChange={next=>{curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);if(next.scene.activeId)setCurveImportedSection(null);}}
-                      onPreview={preview=>setCurveDerivedPreviewCurve(preview as Parameters<typeof setCurveDerivedPreviewCurve>[0])} onReports={()=>{setCurveReportOpen(true);}} />}
+                      onProbe={u=>setLinkedCurveProbe(u,"parameter-slider")} onPreview={preview=>setCurveDerivedPreviewCurve(preview as Parameters<typeof setCurveDerivedPreviewCurve>[0])} onReports={()=>{setCurveReportOpen(true);}} />}
                     {curveWorkspaceTab === "scene" && renderCurveInterop()}
                     {curveWorkspaceTab === "definition" && !activeSceneCurve && (
                       <div style={{ display: "grid", gap: 7, fontSize: 11 }}>
@@ -95105,7 +95111,8 @@ case "mobius":
                     )}
                     {curveWorkspaceTab === "derived" && (
                       <DerivedCurvePanel
-                        onCommitPreview={preview=>{const next=persistSceneDerivative(curveAnalysisWorkspaceRef.current,activeCanonicalCurveDefinition,curveRenderState.curve,preview);curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);}}
+                        onOpenSavedRecipes={()=>setCurveWorkspaceTab("scene")}
+                        onCommitPreview={preview=>{const current=curveAnalysisWorkspaceRef.current,persisted=persistSceneDerivative(current,activeCanonicalCurveDefinition,curveRenderState.curve,preview),next=recordSceneChange(current,persisted.scene,"Committed derived evaluator","recipe",{operation:preview.request.operation,parameters:JSON.stringify(preview.request.parameters??{})});curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);}}
                         sourceCurve={curveRenderState.curve}
                         sourceId={activeCanonicalCurveDefinition.identity.curveId}
                         sourceRevision={activeCanonicalCurveDefinition.identity.curveRevision}
@@ -95165,12 +95172,13 @@ case "mobius":
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "minmax(320px, 460px) minmax(0, 1fr)",
+                    gridTemplateColumns: activeSceneCurve ? "minmax(0, 1fr)" : "minmax(320px, 460px) minmax(0, 1fr)",
                     gap: 10,
                     height: "100%",
                     minHeight: 0,
                   }}
                 >
+                  {!activeSceneCurve && (
                   <div
                     style={{
                       borderRadius: 10,
@@ -95182,15 +95190,15 @@ case "mobius":
                     }}
                   >
                     <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 2 }}>
-                      {activeSceneCurve?.name ?? (curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve preset")}
+                      {curveActiveIsImported ? curveImportedSection?.name ?? "Imported section curve" : activeCurvePreset?.label ?? "Curve preset"}
                     </div>
                     <div style={{ fontSize: 11, color: "#475569", marginBottom: 8 }}>
-                      {activeSceneCurve ? `${activeSceneCurve.definition.representation} | ${activeSceneCurve.definition.dimension}D | revision ${activeSceneCurve.definition.identity.curveRevision}` : curveActiveIsImported
+                      {curveActiveIsImported
                         ? `geometry section handoff | 3D | samples ${curveRenderState.samplePoints.length}`
                         : `${activeCurvePreset?.kind ?? "custom"} | ${activeCurvePreset?.dimension ?? 2}D | samples ${curveSampleCount}`}
                     </div>
                     <div style={{ fontSize: 12, marginBottom: 8 }}>
-                      {activeSceneCurve ? `Project source · ${activeSceneCurve.definition.units.position} · ${activeSceneCurve.group || "No group"}` : curveActiveIsImported
+                      {curveActiveIsImported
                         ? `Imported from ${curveImportedSection?.objectName ?? "geometry object"} section.`
                         : activeCurvePreset?.note ?? "Preset description."}
                     </div>
@@ -95340,6 +95348,7 @@ case "mobius":
                     )}
                   </div>
 
+                  )}
                   <div
                     style={{
                       borderRadius: 10,
@@ -95356,6 +95365,7 @@ case "mobius":
                     }}
                   >
                     <div data-testid="curve-viewport-display-controls" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 11 }}>
+                      {activeSceneCurve&&<strong data-testid="curve-scene-active-caption" style={{flexBasis:"100%"}}>{activeSceneCurve.name} · {activeSceneCurve.definition.representation} · r{activeSceneCurve.definition.identity.curveRevision}</strong>}
                       <button type="button" data-testid="curve-open-reports" aria-haspopup="dialog" onClick={() => setCurveReportOpen(true)}>Reports ↗</button>
                       <strong>Display</strong>
                       {([
@@ -95392,7 +95402,7 @@ case "mobius":
                       <CurveViewer
                         otherCurves={sceneOtherCurves} onSelectCurve={id=>setCurveAnalysisWorkspaceDocument(state=>({...state,scene:{...state.scene,activeId:id,selectedIds:state.scene.selectedIds.includes(id)?state.scene.selectedIds:[...state.scene.selectedIds,id]}}))}
                         samples={activeSceneCurve?.visible === false ? [] : curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveSampleUniform(curveDerivedPreviewCurve, Math.max(32, curveSampleCount)).map((row) => toCurveViewerVec3(row.point)) : curveRenderState.samplePoints}
-                        dimension={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveDerivedPreviewCurve.dimension : curveActiveDimension}
+                        dimension={curveAnalysisWorkspaceDocument.scene.entries.some(e=>e.visible&&e.definition.dimension===3)?3:curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? curveDerivedPreviewCurve.dimension : curveActiveDimension}
                         closed={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? Boolean(curveDerivedPreviewCurve.domain.closed) : curveActiveClosed}
                         frameGlyphs={activeSceneCurve?.visible === false ? [] : curveAnalysisFrameGlyphs}
                         probeGlyph={curveShowAnnotations && activeSceneCurve?.visible !== false ? curveDisplayProbe : null}

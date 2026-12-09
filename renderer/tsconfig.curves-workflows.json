@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": { "tsBuildInfoFile": "../output/curves-workflows.tsbuildinfo" },
+  "include": ["src/global.d.ts", "src/components/CurveScene*.tsx", "src/curveAnalysis/curveScene*.ts", "src/curveAnalysis/curveNumericalWorkflows*.ts", "src/curveAnalysis/curveSplineAuthoring*.ts", "src/curveAnalysis/curveWorkflowEvidence.ts", "src/curveAnalysis/curveFitExchange*.ts"]
+}

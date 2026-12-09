@@ -55,8 +55,8 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
     setTimeout(()=>{
       try{
         const analysis=analyzeCurveReport(definition,curve??null,settings,polyline);
-        const next=createCurveReportSnapshot({id:crypto.randomUUID(),name:`${definition.identity.label} report`,createdAt:Date.now(),definition,analysis,
-          results:entries,reliability:null,viewerImage:onCaptureViewport?.()??null,publication});
+        const next=createCurveReportSnapshot({id:crypto.randomUUID(),name:`${definition.identity.label} report`.slice(0,160),createdAt:Date.now(),definition,analysis,
+          results:entries,workflows:workspace.sceneEvidence.filter(w=>w.sources.some(s=>s.id===definition.identity.curveId)),reliability:null,viewerImage:onCaptureViewport?.()??null,publication});
         if(!mounted.current||generation.current!==token||sourceRef.current!==fingerprint)return;
         setLive(next);setSelectedId("");setProbe(activeParameter==null||!analysis.samples.length?0:analysis.samples.reduce((best,row,index)=>
           Math.abs(row.u-activeParameter)<Math.abs(analysis.samples[best].u-activeParameter)?index:best,0));
@@ -82,7 +82,7 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
     try{
       if(!report)throw new Error("Generate a report first.");
       if(snapshots.length>=MAX_CURVE_REPORT_SNAPSHOTS)throw new Error(`Export or delete a snapshot before saving more than ${MAX_CURVE_REPORT_SNAPSHOTS} reports.`);
-      const snapshot=createCurveReportSnapshot({...report,id:crypto.randomUUID(),name:name.trim()||`${report.definition.identity.label} · ${new Date().toLocaleString()}`,createdAt:Date.now()});
+      const snapshot=createCurveReportSnapshot({...report,id:crypto.randomUUID(),name:(name.trim()||`${report.definition.identity.label} · ${new Date().toLocaleString()}`).slice(0,160),createdAt:Date.now()});
       onWorkspaceChange({...workspace,reportSnapshots:[...snapshots,snapshot]});setSelectedId(snapshot.id);setName("");
       setNotice("Complete snapshot saved: source definition, settings, samples, frames, measurements, figures, and any recorded studies.");
     }catch(error){setNotice(String(error));}

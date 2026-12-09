@@ -6,13 +6,17 @@ import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistenc
 import { addSceneCurve, editSceneCurve, curveFromSceneDefinition, sceneOriginStatus, scenePreview, commitScenePreview, sceneIntersections, type CurveSceneState } from "../curveAnalysis/curveScene";
 import { SplineCurveEditor } from "./SplineCurveEditor";
 import "./curveScene.css";
-export function CurveScenePanel({ workspace, definition, curve, onChange, onPreview, onReports }: {
+import { recordSceneChange } from "../curveAnalysis/curveSceneEvidence";
+import { CurveSceneLab } from "./CurveSceneLab";
+import { CurveSceneRecipesPanel } from "./CurveSceneRecipesPanel";
+export function CurveScenePanel({ workspace, definition, curve, onChange, onPreview, onReports, onProbe }: {
     workspace: CurveAnalysisWorkspaceDocument;
     definition: CanonicalCurveDefinition;
     curve: AnyCurve | null;
     onChange: (workspace: CurveAnalysisWorkspaceDocument) => void;
     onPreview: (curve: AnyCurve | null) => void;
     onReports: () => void;
+    onProbe?: (u:number) => void;
 }) {
     const scene = workspace.scene, active = scene.entries.find(e => e.id === scene.activeId), [notice, setNotice] = useState(""), [group, setGroup] = useState("");
     const [draft, setDraft] = useState({ x: "", y: "", z: "", min: "0", max: "1", points: "" }), [preview, setPreview] = useState<DerivedCurvePreview | null>(null);
@@ -23,14 +27,14 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
         return null;
     } }, [active?.definition]);
     useEffect(() => { const d = active?.definition; if (!d)
-        return; setDraft({ x: d.source.expressions?.x ?? d.domain.parameter, y: d.source.expressions?.y ?? d.source.expressions?.formula ?? "", z: d.source.expressions?.z ?? "0", min: String(d.domain.min), max: String(d.domain.max), points: JSON.stringify(d.source.points ?? [], null, 2) }); }, [active?.definition]);
+        return; setDraft({ x: d.source.expressions?.x ?? d.domain.parameter, y: d.source.expressions?.y ?? d.source.expressions?.formula ?? "", z: d.source.expressions?.z ?? "0", min: String(d.domain.min), max: String(d.domain.max), points: JSON.stringify(d.source.points ?? [], null, 2) }); }, [active?.definition.fingerprint]);
     const run = (action: () => void) => { try {
         action();
     }
     catch (error) {
         setNotice(String(error));
     } };
-    const change = (next: CurveSceneState) => { onChange({ ...workspace, scene: next }); setNotice(""); };
+    const change = (next: CurveSceneState) => { onChange(recordSceneChange(workspace,next,"Scene source change",next.entries.some(e=>e.origin&&!workspace.scene.entries.some(old=>old.id===e.id))?"recipe":"source-edit",{})); setNotice(""); };
     const patch = (id: string, data: Parameters<typeof editSceneCurve>[2]) => run(() => change(editSceneCurve(scene, id, data)));
     const activate = (id: string) => change({ ...scene, activeId: id, selectedIds: scene.selectedIds.includes(id) ? scene.selectedIds : [...scene.selectedIds, id] });
     const fresh = (dimension: 2 | 3) => run(() => {
@@ -62,13 +66,15 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
         <button onClick={() => run(() => { const finding = sceneIntersections(scene); onChange({ ...workspace, sceneFindings: [...workspace.sceneFindings, finding].slice(-64) }); setNotice(`${finding.points.length} sampled crossing candidates. ${finding.method}`); })}>Inspect selected intersections</button></div>
       {preview && <p>{preview.status} · {preview.branches.length} output branches · sources retain IDs and revisions.</p>}
     </>}
+    <CurveSceneRecipesPanel workspace={workspace} onChange={onChange} onPreview={onPreview}/>
+    <CurveSceneLab workspace={workspace} onChange={onChange} onPreview={onPreview} onProbe={onProbe}/>
     {active && <fieldset disabled={active.locked} className="curve-scene-editor"><legend>Edit {active.name}{active.locked ? " (locked)" : ""}</legend>
       {["parametric", "explicit"].includes(active.definition.representation) && <>{(["x", "y", ...(active.definition.dimension === 3 ? ["z"] : [])] as ("x" | "y" | "z")[]).map(axis => <label key={axis}>{axis}({active.definition.domain.parameter})<input aria-label={`Scene curve ${axis} expression`} value={draft[axis]} onChange={event => setDraft({ ...draft, [axis]: event.target.value })}/></label>)}
         <label>Domain minimum<input aria-label="Scene curve domain minimum" value={draft.min} type="number" onChange={event => setDraft({ ...draft, min: event.target.value })}/></label><label>Domain maximum<input aria-label="Scene curve domain maximum" value={draft.max} type="number" onChange={event => setDraft({ ...draft, max: event.target.value })}/></label>
         <button onClick={() => patch(active.id, { definition: { ...active.definition, representation: "parametric", source: { ...active.definition.source, expressions: { x: draft.x, y: draft.y, ...(active.definition.dimension === 3 ? { z: draft.z } : {}) } }, domain: { ...active.definition.domain, min: Number(draft.min), max: Number(draft.max) } } })}>Apply scene definition</button></>}
       {active.definition.representation === "polyline" && <><label>Recorded vertices<textarea aria-label="Scene curve points" value={draft.points} onChange={e => setDraft({ ...draft, points: e.target.value })}/></label><button onClick={() => run(() => { const points = JSON.parse(draft.points); if (!Array.isArray(points) || points.length < 2 || points.length > 8192 || points.some(p => !Array.isArray(p) || p.length !== active.definition.dimension || !p.every(Number.isFinite)))
             throw new Error("Enter between 2 and 8192 finite points with the source dimension."); change(editSceneCurve(scene, active.id, { definition: { ...active.definition, source: { ...active.definition.source, points, pointCount: points.length } } })); })}>Apply scene vertices</button></>}
-      {runtime && "spline" in runtime && <SplineCurveEditor key={active.id} presetId={active.id} initialDefinition={(runtime as SplineCurve).spline} parameter={.5} onChange={() => { }} onCommitDefinition={spline => patch(active.id, { definition: { ...active.definition, source: { ...active.definition.source, controlPoints: spline.controlPoints.map(p => "z" in p ? [p.x, p.y, p.z] : [p.x, p.y]), knots: [...spline.knotVector], weights: [...spline.weights], settings: { ...active.definition.source.settings, degree: spline.degree } }, domain: { ...active.definition.domain, min: spline.domain.tMin, max: spline.domain.tMax, closed: spline.closed, periodic: spline.periodic } } })}/>}
+      {runtime && "spline" in runtime && <SplineCurveEditor showSelfJoin={false} key={active.id} presetId={active.id} initialDefinition={(runtime as SplineCurve).spline} parameter={.5} onChange={() => { }} onCommitDefinition={spline => patch(active.id, { definition: { ...active.definition, source: { ...active.definition.source, controlPoints: spline.controlPoints.map(p => "z" in p ? [p.x, p.y, p.z] : [p.x, p.y]), knots: [...spline.knotVector], weights: [...spline.weights], settings: { ...active.definition.source.settings, degree: spline.degree } }, domain: { ...active.definition.domain, min: spline.domain.tMin, max: spline.domain.tMax, closed: spline.closed, periodic: spline.periodic } } })}/>}
     </fieldset>}
   </section>;
 }

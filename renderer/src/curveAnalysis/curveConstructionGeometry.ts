@@ -7,6 +7,7 @@ import {
 import { createInMemoryArtifactRegistry } from "@math3d/kernel";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { buildCurveFromPreset } from "../math/curvePresetFactory";
+import { curveFromSceneDefinition, sceneFromNativeDocuments } from "./curveScene";
 import { createDerivedCurveMesh } from "./curveMesh";
 import { polylineCurve } from "./curveInteroperability";
 import { locateCurveConstructionSource, type CurveConstructionRecord } from "./curveConstructionKernel";
@@ -31,6 +32,11 @@ const point3 = (point: { x: number; y: number; z?: number }) => [point.x, point.
 /** Rebuild an evaluator from committed Curve source, without relying on transient UI state. */
 export const runtimeCurveFromDocument = (document: CurveDocument): AnyCurve => {
   const { source } = document;
+  if (source.definition.settings?.recipe) {
+    const entry = sceneFromNativeDocuments([document]).entries[0];
+    if (!entry) throw new Error("The retained construction recipe is not evaluable.");
+    return curveFromSceneDefinition(entry.definition);
+  }
   const id = document.metadata.legacyCurveId ?? document.identity.id;
   const name = document.metadata.title;
   if (source.representation === "polyline" && source.definition.points && source.definition.points.length >= 2) {

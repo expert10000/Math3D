@@ -39,12 +39,13 @@ export type SplineCurveEditorProps = {
   onChange: (definition: CanonicalSplineDefinition, curve: SplineCurve, visuals: SplineVisualState) => void;
   onCommitDefinition?: (definition: CanonicalSplineDefinition) => void;
   onCommitControlSelection?: (index: number) => void;
+  showSelfJoin?: boolean;
 };
 
 const point3 = (point: CurvePoint): CurveViewerVec3 => ({ x: point.x, y: point.y, z: "z" in point ? point.z : 0 });
 const fixtureFor = (presetId: string) => cloneSplineFixture(presetId === "bezierCubic" ? DEFAULT_BEZIER_CURVE : presetId === "bSplineDemo" ? DEFAULT_BSPLINE_CURVE : presetId === "nurbs-circle" ? RATIONAL_NURBS_CIRCLE : DEFAULT_NURBS_QUARTER_ARC);
 
-export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, initialDefinition, parameter, onChange, onCommitDefinition, onCommitControlSelection }) => {
+export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, initialDefinition, parameter, onChange, onCommitDefinition, onCommitControlSelection, showSelfJoin=true }) => {
   const [history, setHistory] = useState<SplineHistory>(() => createSplineHistory(initialDefinition ?? fixtureFor(presetId)));
   const [selectionMode, setSelectionMode] = useState<SplineSelectionMode>("control-point");
   const [selectedControl, setSelectedControl] = useState(0);
@@ -55,6 +56,10 @@ export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, 
   const [editWeight, setEditWeight] = useState(1);
   const [message, setMessage] = useState("Ready");
   const definition = currentSplineRevision(history);
+  useEffect(()=>{
+    const shape=(d:CanonicalSplineDefinition)=>JSON.stringify([d.degree,d.controlPoints,d.knotVector,d.weights,d.domain]);
+    if(initialDefinition&&shape(initialDefinition)!==shape(currentSplineRevision(history)))setHistory(createSplineHistory(initialDefinition));
+  },[initialDefinition]);
 
   useEffect(() => { setHistory(createSplineHistory(initialDefinition ?? fixtureFor(presetId))); setSelectedControl(0); setSelectedKnot(0); setEditKnot(0.5); setMessage("Ready"); }, [presetId]);
   useEffect(() => {
@@ -101,8 +106,8 @@ export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, 
     {selectionMode === "knot" && <>{editableKnots.length ? <><select data-testid="curve-spline-knot-index" value={selectedKnot || editableKnots[0].index} onChange={(event) => { const index = Number(event.target.value); setSelectedKnot(index); setEditKnot(definition.knotVector[index]); }}>{editableKnots.map(({ knot, index }) => <option key={index} value={index}>U{index} = {knot}</option>)}</select><label>Knot value<input data-testid="curve-spline-knot-value" type="number" step={0.01} value={editKnot} onChange={(event) => setEditKnot(Number(event.target.value))} style={{ width: "100%" }} /></label><div style={{ display: "flex", gap: 4 }}><button type="button" onClick={() => run(() => insertSplineKnot(definition, 0.5 * (definition.domain.tMin + definition.domain.tMax)), "Inserted knot")}>Insert midpoint knot</button><button type="button" onClick={() => run(() => removeSplineKnot(definition, selectedKnot || editableKnots[0].index, 1e-5), "Removed knot")}>Remove selected knot</button><button type="button" onClick={() => run(() => setSplineKnot(definition, selectedKnot || editableKnots[0].index, editKnot), "Edited knot")}>Apply knot</button></div></> : <div>No editable interior knots.</div>}</>}
     <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
       {definition.kind === "bezier" && <><button data-testid="curve-spline-subdivide" type="button" onClick={() => run(() => subdivideBezier(definition, 0.5 * (definition.domain.tMin + definition.domain.tMax))[0], "Selected left subdivision branch")}>Subdivide</button><button data-testid="curve-spline-elevate" type="button" onClick={() => run(() => elevateBezierDegree(definition), "Elevated degree")}>Elevate degree</button><button type="button" onClick={() => run(() => reduceBezierDegree(definition), "Reduced degree")}>Reduce degree</button></>}
-      <select aria-label="Join continuity" value={continuity} onChange={(event) => setContinuity(event.target.value as SplineContinuity)}>{["C0", "C1", "C2", "G1", "G2"].map((value) => <option key={value}>{value}</option>)}</select>
-      <button data-testid="curve-spline-join" type="button" disabled={definition.kind !== "bezier"} title={definition.kind !== "bezier" ? "Endpoint constraints currently require non-rational Bezier curves." : undefined} onClick={() => run(() => constrainSplineJoin(definition, { ...cloneSplineFixture(definition), id: `${definition.id}:joined` }, continuity), `Applied ${continuity} endpoint constraint`)}>Constrain join</button>
+      {showSelfJoin&&<><select aria-label="Join continuity" value={continuity} onChange={(event) => setContinuity(event.target.value as SplineContinuity)}>{["C0", "C1", "C2", "G1", "G2"].map((value) => <option key={value}>{value}</option>)}</select>
+      <button data-testid="curve-spline-join" type="button" disabled={definition.kind !== "bezier"} title={definition.kind !== "bezier" ? "Demonstration constraints require non-rational Bezier curves; Scene spline tools constrain actual source pairs." : undefined} onClick={() => run(() => constrainSplineJoin(definition, { ...cloneSplineFixture(definition), id: `${definition.id}:joined` }, continuity), `Applied ${continuity} endpoint constraint`)}>Constrain demonstration join</button></>}
     </div>
     <div style={{ display: "flex", gap: 4 }}><button data-testid="curve-spline-undo" type="button" disabled={history.index === 0} onClick={() => navigateHistory(undoSplineHistory(history), "Undo")}>Undo</button><button data-testid="curve-spline-redo" type="button" disabled={history.index >= history.entries.length - 1} onClick={() => navigateHistory(redoSplineHistory(history), "Redo")}>Redo</button></div>
     <div data-testid="curve-spline-evidence">{definition.kind === "bezier" ? "De Casteljau" : "De Boor"} evidence · span {evidence.span} · {evidence.levels.length} levels</div>

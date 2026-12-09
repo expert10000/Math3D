@@ -25,6 +25,19 @@ test("project-native multi-curve scene survives portable export and a fresh prof
     await expect(page.getByTestId("curve-scene-viewer")).toHaveAttribute("data-visible-curves", "2");
     await scene.getByRole("button", { name: "Inspect selected intersections", exact: true }).click();
     await expect(scene.getByRole("status")).toContainText("1 sampled crossing candidates");
+    await scene.getByText("Curve laboratory · contacts, distance, spline, exchange",{exact:true}).click();
+    const lab=scene.getByTestId("curve-scene-laboratory");
+    await lab.getByLabel("contacts sample budget",{exact:true}).fill("256");
+    await lab.getByRole("button",{name:"Analyze and retain contacts",exact:true}).click();
+    await expect(lab.getByRole("status")).toContainText("Retained pair evidence");
+    await lab.getByRole("button",{name:"Distance",exact:true}).click();
+    await lab.getByLabel("distance sample budget",{exact:true}).fill("256");
+    await lab.getByLabel("Equal-distance count",{exact:true}).fill("17");
+    await lab.getByRole("button",{name:"Analyze and retain arc length",exact:true}).click();
+    await expect(lab.getByRole("status")).toContainText("Retained 17 equal-distance samples");
+    await lab.getByLabel("Distance probe",{exact:true}).fill("0.5");
+    await lab.getByRole("button",{name:"Probe retained distance",exact:true}).click();
+    await expect(lab.getByRole("status")).toContainText("Distance 0.5: t=");
     const interop = page.getByTestId("curve-scene-construction");
     await interop.getByLabel("Second scene curve").selectOption({ label: "Ascending" });
     await interop.getByLabel("Scene surface operation").selectOption("loft");
@@ -68,6 +81,8 @@ test("project-native multi-curve scene survives portable export and a fresh prof
     expect(original.constructions).toHaveLength(1);
     expect(new Set(original.constructions[0].request.inputs.map((input: any) => input.curveId)).size).toBe(2);
     expect(original.reportSnapshots).toHaveLength(2);
+    expect(original.sceneEvidence.map((e:any)=>e.kind)).toEqual(expect.arrayContaining(["contacts","arc-length"]));
+    expect(original.reportSnapshots.some((s:any)=>s.workflows.length>0)).toBe(true);
     for (const snapshot of original.reportSnapshots) {
       expect(snapshot.analysis.samples).toHaveLength(257); expect(snapshot.analysis.length).toBeCloseTo(Math.SQRT2, 3);
       expect(snapshot.reliability).toBeTruthy(); expect(snapshot.definition.source.expressions).toBeTruthy();
@@ -103,6 +118,7 @@ test("project-native multi-curve scene survives portable export and a fresh prof
     const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!));
     expect(restored.scene).toEqual(original.scene); expect(restored.reportSnapshots).toEqual(original.reportSnapshots);
     expect(restored.meshStates[activeId]).toEqual(original.meshStates[activeId]);
+    expect(restored.sceneEvidence).toEqual(original.sceneEvidence);
     await page.screenshot({ path: info.outputPath("restored-scene-reports.png") });
   } finally { await closeSurfaceApp(ctx); }
 });
@@ -129,8 +145,8 @@ test("ordered authored sources commit a real join and keep its revision lineage"
     await expect(scene.getByTestId("curve-scene-entry").last()).toContainText("recorded");
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!));
     expect(stored.scene.entries[2].origin.sources.map((s: any) => s.id)).toEqual(stored.scene.entries.slice(0, 2).map((e: any) => e.id));
-    expect(stored.scene.entries[2].definition.source.points[0]).toEqual([0, 0]);
-    expect(stored.scene.entries[2].definition.source.points.at(-1)).toEqual([2, 2]);
+    expect(stored.scene.entries[2].previewPoints[0]).toEqual([0, 0]);
+    expect(stored.scene.entries[2].previewPoints.at(-1)).toEqual([2, 2]);
     await scene.getByRole("button", { name: "Curve 1", exact: true }).click();
     await scene.getByLabel("Scene curve y expression").fill("2*t");
     await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();

@@ -43,11 +43,11 @@ describe("project-owned Curve scene", () => {
         scene = editSceneCurve(scene, "B", { definition: { ...definition("t"), domain: { ...definition().domain, min: 1, max: 2 } } });
         const preview = scenePreview(scene, "join", { tolerance: .001 }), next = commitScenePreview(scene, preview), derived = next.entries.at(-1)!;
         expect(derived.origin?.sources.map(s => s.id)).toEqual(["A", "B"]);
-        expect(derived.definition.source.points?.length).toBe(257);
+        expect(derived.previewPoints?.length).toBe(257);
         expect(sceneOriginStatus(derived, next)).toBe("recorded");
         const changed = editSceneCurve(next, "A", { definition: definition("2*t") });
         expect(sceneOriginStatus(changed.entries.at(-1)!, changed)).toBe("stale");
-        expect(next.entries.at(-1)!.definition.source.points).toEqual(changed.entries.at(-1)!.definition.source.points);
+        expect(next.entries.at(-1)!.previewPoints).toEqual(changed.entries.at(-1)!.previewPoints);
         expect(() => commitScenePreview(changed, preview)).toThrow(/source changed/);
     });
     it("migrates older native Curve generations without changing their document IDs", () => {
