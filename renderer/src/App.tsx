@@ -1065,6 +1065,7 @@ import {
 } from "./mesh/fastPreviewProxy";
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
+import { captureMeshOperationSourceGuard } from "./mesh/meshOperationSourceGuard";
 import {
   computeAdjacency,
   computeMeanEdgeLength,
@@ -63151,6 +63152,18 @@ case "mobius":
     return duplicate;
   }, [getMeshForMeshOperation]);
 
+  const captureMeshOperationSource = useCallback((operation: string) => {
+    const isCurrent = captureMeshOperationSourceGuard(
+      () => meshDocumentAdapterRef.current?.sourceGeneration() ?? null,
+      () => meshDatasetPublishTraceCounterRef.current,
+    );
+    return () => {
+      if (isCurrent()) return true;
+      setMeshOperationError(`Mesh source changed while ${operation} was running. The late result was discarded; run ${operation} again on the current source.`);
+      return false;
+    };
+  }, []);
+
   const applyMeshOperationResultToSurfaceMesh = useCallback(
     (
       labelSuffix: string,
@@ -63390,6 +63403,7 @@ case "mobius":
       return;
     }
     const activeMeshLabel = buildActiveMeshLabel();
+    const sourceIsCurrent = captureMeshOperationSource("Validate");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     try {
@@ -63402,6 +63416,7 @@ case "mobius":
         quality: "robust",
       };
       const res = await runMeshOperation(request, { primaryMesh: mesh });
+      if (!sourceIsCurrent()) return;
       const resultSummary = summarizeMeshOperationResult(res, "preview");
       publishMeshOperationResult(resultSummary, request);
       if (resultSummary.validation) {
@@ -63421,12 +63436,14 @@ case "mobius":
         );
       }
     } catch (err: any) {
+      if (!sourceIsCurrent()) return;
       setMeshOperationError(err?.message ?? "CGAL validation failed.");
     } finally {
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationSource,
     meshOperationBusy,
     buildActiveMeshLabel,
     cgalHealthState,
@@ -63548,6 +63565,7 @@ case "mobius":
       return;
     }
     const activeMeshLabel = buildActiveMeshLabel();
+    const sourceIsCurrent = captureMeshOperationSource("Repair");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     try {
@@ -63567,6 +63585,7 @@ case "mobius":
         quality: "robust",
       };
       const res = await runMeshOperation(request, { primaryMesh: mesh });
+      if (!sourceIsCurrent()) return;
       const resultSummary = summarizeMeshOperationResult(res, meshOperationOutputModeForRequest);
       if (res.status === "error" || !res.resultMesh) {
         publishMeshOperationResult(resultSummary, request);
@@ -63591,12 +63610,14 @@ case "mobius":
         } triangles.`
       );
     } catch (err: any) {
+      if (!sourceIsCurrent()) return;
       setMeshOperationError(err?.message ?? "CGAL repair failed.");
     } finally {
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationSource,
     meshOperationBusy,
     cgalHealthState,
     getMeshForMeshOperation,
@@ -63738,6 +63759,7 @@ case "mobius":
       return;
     }
     const activeMeshLabel = buildActiveMeshLabel();
+    const sourceIsCurrent = captureMeshOperationSource("Repair + validate");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     try {
@@ -63758,6 +63780,7 @@ case "mobius":
         quality: "robust",
       };
       const res = await runMeshOperation(request, { primaryMesh: mesh });
+      if (!sourceIsCurrent()) return;
       const resultSummary = summarizeMeshOperationResult(res, meshOperationOutputModeForRequest);
       if (res.status === "error" || !res.resultMesh) {
         publishMeshOperationResult(resultSummary, request);
@@ -63791,12 +63814,14 @@ case "mobius":
         } triangles.`
       );
     } catch (err: any) {
+      if (!sourceIsCurrent()) return;
       setMeshOperationError(err?.message ?? "CGAL repair + validate failed.");
     } finally {
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationSource,
     meshOperationBusy,
     cgalHealthState,
     getMeshForMeshOperation,
@@ -63855,6 +63880,7 @@ case "mobius":
       return;
     }
     const activeMeshLabel = buildActiveMeshLabel();
+    const sourceIsCurrent = captureMeshOperationSource("Remesh");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     try {
@@ -63873,6 +63899,7 @@ case "mobius":
         quality: "robust",
       };
       const res = await runMeshOperation(request, { primaryMesh: mesh });
+      if (!sourceIsCurrent()) return;
       const resultSummary = summarizeMeshOperationResult(res, meshOperationOutputModeForRequest);
       if (res.status === "error" || !res.resultMesh) {
         publishMeshOperationResult(resultSummary, request);
@@ -63897,12 +63924,14 @@ case "mobius":
         } triangles.`
       );
     } catch (err: any) {
+      if (!sourceIsCurrent()) return;
       setMeshOperationError(err?.message ?? "CGAL remesh failed.");
     } finally {
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationSource,
     meshOperationBusy,
     cgalHealthState,
     getMeshForMeshOperation,
@@ -63927,6 +63956,7 @@ case "mobius":
       setMeshOperationError("Surface mesh not ready yet.");
       return;
     }
+    const sourceIsCurrent = captureMeshOperationSource("Clean");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     try {
@@ -63939,6 +63969,7 @@ case "mobius":
         quality: "balanced",
       };
       const res = await runMeshOperation(request, { primaryMesh: mesh });
+      if (!sourceIsCurrent()) return;
       const resultSummary = summarizeMeshOperationResult(res, meshOperationOutputModeForRequest);
       if (res.status === "error" || !res.resultMesh) {
         publishMeshOperationResult(resultSummary, request);
@@ -63957,12 +63988,14 @@ case "mobius":
         request,
       });
     } catch (err: any) {
+      if (!sourceIsCurrent()) return;
       setMeshOperationError(err?.message ?? "Clean failed.");
     } finally {
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationSource,
     meshOperationBusy,
     cgalHealthState,
     getMeshForMeshOperation,
@@ -63984,6 +64017,7 @@ case "mobius":
       setMeshOperationError("Surface mesh not ready yet.");
       return;
     }
+    const sourceIsCurrent = captureMeshOperationSource("Decimate");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     try {
@@ -64000,6 +64034,7 @@ case "mobius":
         quality: "balanced",
       };
       const res = await runMeshOperation(request, { primaryMesh: mesh });
+      if (!sourceIsCurrent()) return;
       const resultSummary = summarizeMeshOperationResult(res, meshOperationOutputModeForRequest);
       if (res.status === "error" || !res.resultMesh) {
         publishMeshOperationResult(resultSummary, request);
@@ -64021,12 +64056,14 @@ case "mobius":
         request,
       });
     } catch (err: any) {
+      if (!sourceIsCurrent()) return;
       setMeshOperationError(err?.message ?? "Decimate failed.");
     } finally {
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationSource,
     meshOperationBusy,
     cgalHealthState,
     getMeshForMeshOperation,
@@ -64046,7 +64083,7 @@ case "mobius":
       setMeshOperationError("Surface mesh not ready yet.");
       return;
     }
-    const sourceGeneration = meshDocumentAdapterRef.current?.sourceGeneration() ?? null;
+    const sourceIsCurrent = captureMeshOperationSource("Smooth");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     try {
@@ -64063,11 +64100,7 @@ case "mobius":
         quality: "balanced",
       };
       const res = await runMeshOperation(request, { primaryMesh: mesh });
-      if (sourceGeneration && (!meshDocumentAdapterRef.current ||
-        !matchesScientificSourceGeneration(sourceGeneration, meshDocumentAdapterRef.current.sourceGeneration()))) {
-        setMeshOperationError("Mesh source changed while Smooth was running. The late result was discarded; run Smooth again on the current source.");
-        return;
-      }
+      if (!sourceIsCurrent()) return;
       const resultSummary = summarizeMeshOperationResult(res, meshOperationOutputModeForRequest);
       if (res.status === "error" || !res.resultMesh) {
         publishMeshOperationResult(resultSummary, request);
@@ -64086,12 +64119,14 @@ case "mobius":
         request,
       });
     } catch (err: any) {
+      if (!sourceIsCurrent()) return;
       setMeshOperationError(err?.message ?? "Smooth failed.");
     } finally {
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationSource,
     meshOperationBusy,
     getMeshForMeshOperation,
     meshOperationSmoothIterations,
@@ -64112,6 +64147,7 @@ case "mobius":
       return;
     }
     const activeMeshLabel = buildActiveMeshLabel();
+    let sourceIsCurrent = captureMeshOperationSource("Smooth + validate");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     try {
@@ -64128,6 +64164,7 @@ case "mobius":
         quality: "balanced",
       };
       const smoothRes = await runMeshOperation(smoothRequest, { primaryMesh: mesh });
+      if (!sourceIsCurrent()) return;
       const smoothSummary = summarizeMeshOperationResult(smoothRes, meshOperationOutputModeForRequest);
       if (smoothRes.status === "error" || !smoothRes.resultMesh) {
         publishMeshOperationResult(smoothSummary, smoothRequest);
@@ -64146,6 +64183,8 @@ case "mobius":
         request: smoothRequest,
       });
 
+      sourceIsCurrent = captureMeshOperationSource("Smooth + validate");
+
       const smoothedLabel = smoothRes.resultMesh.label ?? `${activeMeshLabel} (Smooth)`;
       const validationMesh: MeshOperationMeshInput = {
         label: smoothedLabel,
@@ -64163,6 +64202,7 @@ case "mobius":
         quality: "robust",
       };
       const validateRes = await runMeshOperation(validateRequest, { primaryMesh: validationMesh });
+      if (!sourceIsCurrent()) return;
       const validateSummary = summarizeMeshOperationResult(validateRes, "preview");
       publishMeshOperationResult(validateSummary, validateRequest);
       if (validateSummary.validation) {
@@ -64187,12 +64227,14 @@ case "mobius":
         );
       }
     } catch (err: any) {
+      if (!sourceIsCurrent()) return;
       setMeshOperationError(err?.message ?? "Smooth + validate failed.");
     } finally {
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationSource,
     applyMeshOperationResultToSurfaceMesh,
     buildActiveMeshLabel,
     focusMeshOperationRow,
