@@ -71,7 +71,8 @@ export const SplineCurveEditor: React.FC<SplineCurveEditorProps> = ({ presetId, 
     constructionLevels: evidence.levels.slice(1).map((level) => level.map(point3)),
     knotPoints: [...new Set(definition.knotVector)].filter((knot) => knot >= definition.domain.tMin && knot <= definition.domain.tMax).map((knot) => point3(evaluateSpline(definition, knot))),
   }), [definition, evidence.levels]);
-  useEffect(() => onChange(definition, buildSplineCurve(definition), visuals), [definition, onChange, visuals]);
+  const editedCurve = useMemo(() => buildSplineCurve(definition), [definition]);
+  useEffect(() => onChange(definition, editedCurve, visuals), [definition, editedCurve, onChange, visuals]);
 
   const apply = (next: CanonicalSplineDefinition | null, success: string, failure = "Edit is not mathematically valid at the current tolerance.") => {
     if (!next) { setMessage(failure); return; }
