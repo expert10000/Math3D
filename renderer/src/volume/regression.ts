@@ -51,8 +51,11 @@ const makeGrid = (
 
 const finiteRange = (grid: VolumeGrid | null) => {
   if (!grid) return {};
-  const values = [...grid.scalars].filter(Number.isFinite);
-  return { finiteCount: values.length, minimum: values.length ? Math.min(...values) : undefined, maximum: values.length ? Math.max(...values) : undefined };
+  let finiteCount = 0, minimum = Infinity, maximum = -Infinity;
+  for (const value of grid.scalars) if (Number.isFinite(value)) {
+    finiteCount++; minimum = Math.min(minimum,value); maximum = Math.max(maximum,value);
+  }
+  return {finiteCount,minimum:finiteCount ? minimum : undefined,maximum:finiteCount ? maximum : undefined};
 };
 
 export const createCanonicalVolumeFixture = (id: VolumeRegressionFixtureId, dimensionOverride?: number): VolumeRegressionFixture => {
@@ -112,13 +115,29 @@ export const hashVolumeValues = (values: ArrayLike<number>): string => {
   return `fnv1a32:${(hash>>>0).toString(16).padStart(8,"0")}`;
 };
 
-export type VolumePerformanceBudget = { fixture: string; hardwareClass: string; backend: string; cache: "cold" | "warm"; medianMs: number; p95Ms: number; peakWorkingSetBytes: number; budgetMs: number; passed: boolean };
-export const profileVolumeOperation = (fixture: string, backend: string, samples: readonly number[], peakWorkingSetBytes: number, budgetMs: number, cache: "cold" | "warm" = "warm"): VolumePerformanceBudget => {
-  if (!samples.length || samples.some((value) => !Number.isFinite(value) || value < 0)) throw new Error("Performance profile requires finite non-negative samples.");
-  const sorted = [...samples].sort((a,b)=>a-b);
-  const percentile = (p:number) => sorted[Math.min(sorted.length-1, Math.max(0, Math.ceil(p*sorted.length)-1))];
-  const middle = Math.floor(sorted.length/2);
+export type VolumePerformanceEvidence = {
+  hardwareClass?: string;
+  memoryMeasurement?: "estimate" | "process-max-rss";
+  memoryBudgetBytes?: number;
+};
+export type VolumePerformanceBudget = {
+  fixture: string; hardwareClass: string; backend: string; cache: "cold" | "warm";
+  medianMs: number; p95Ms: number; peakWorkingSetBytes: number; budgetMs: number;
+  memoryMeasurement: "estimate" | "process-max-rss"; memoryBudgetBytes: number | null; passed: boolean;
+};
+export const profileVolumeOperation = (fixture: string, backend: string, samples: readonly number[], peakWorkingSetBytes: number,
+  budgetMs: number, cache: "cold" | "warm" = "warm", evidence: VolumePerformanceEvidence = {}): VolumePerformanceBudget => {
+  if (!samples.length || samples.some(value => !Number.isFinite(value) || value < 0)) throw new Error("Performance profile requires finite non-negative samples.");
+  if (!Number.isSafeInteger(peakWorkingSetBytes) || peakWorkingSetBytes < 0 || !Number.isFinite(budgetMs) || budgetMs <= 0 ||
+      evidence.memoryBudgetBytes != null && (!Number.isSafeInteger(evidence.memoryBudgetBytes) || evidence.memoryBudgetBytes <= 0))
+    throw new Error("Performance profile requires valid time and memory budgets.");
+  if (evidence.memoryMeasurement === "process-max-rss" && peakWorkingSetBytes === 0)
+    throw new Error("Measured process peak RSS must be available and positive.");
+  const sorted = [...samples].sort((a,b) => a-b), middle = Math.floor(sorted.length/2);
   const medianMs = sorted.length%2 ? sorted[middle] : (sorted[middle-1]+sorted[middle])/2;
-  const p95Ms = percentile(.95);
-  return { fixture, hardwareClass: "reviewed-desktop", backend, cache, medianMs, p95Ms, peakWorkingSetBytes, budgetMs, passed: p95Ms <= budgetMs };
+  const p95Ms = sorted[Math.ceil(.95*sorted.length)-1];
+  const memoryBudgetBytes = evidence.memoryBudgetBytes ?? null;
+  return {fixture,hardwareClass:evidence.hardwareClass ?? "unclassified",backend,cache,medianMs,p95Ms,peakWorkingSetBytes,budgetMs,
+    memoryMeasurement:evidence.memoryMeasurement ?? "estimate",memoryBudgetBytes,
+    passed:p95Ms <= budgetMs && (memoryBudgetBytes == null || peakWorkingSetBytes <= memoryBudgetBytes)};
 };

@@ -44,3 +44,12 @@ describe("Volume v1 canonical regression matrix", () => {
     expect(createCanonicalVolumeFixture("stress-bricked", 12).grid?.scalars.byteLength).toBe(12**3*4);
   });
 });
+
+
+it("constructs the real 128³ fixture without argument spreading or boxed copies",()=>{
+  const fixture=createCanonicalVolumeFixture("stress-128");
+  expect(fixture.grid!.dims).toEqual([128,128,128]);
+  expect(fixture.expected.finiteCount).toBe(128**3);
+  expect(fixture.expected.minimum).toBeLessThan(fixture.expected.maximum!);
+  expect(fixture.grid!.scalars.byteLength).toBe(128**3*4);
+});

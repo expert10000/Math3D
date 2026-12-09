@@ -123,7 +123,7 @@ export type VolumeAnalysisResultStore = AnalysisResultStore<VolumeAnalysisResult
 export type VolumeAnalysisResult<T = VolumeAnalysisSummary> = AnalysisResult<T, VolumeAnalysisResultKind, VolumeAnalysisIdentity>;
 
 const indexOf = (dims: readonly [number, number, number], x: number, y: number, z: number): number => x + dims[0] * (y + dims[1] * z);
-const percentile = (sorted: readonly number[], q: number): number | null => {
+const percentile = (sorted: ArrayLike<number>, q: number): number | null => {
   if (!sorted.length) return null;
   const position = Math.max(0, Math.min(sorted.length - 1, q * (sorted.length - 1)));
   const low = Math.floor(position);
@@ -138,58 +138,102 @@ export const computeVolumeStatistics = (
 ): VolumeStatistics => {
   const components = Math.max(1, Math.floor(options.components ?? 1));
   const tuples = Math.floor(values.length / components);
-  const perComponent: number[][] = Array.from({ length: components }, () => []);
-  for (let tuple = 0; tuple < tuples; tuple += 1) {
-    for (let component = 0; component < components; component += 1) {
-      const value = values[tuple * components + component];
-      if (Number.isFinite(value)) perComponent[component].push(value);
+  const componentFiniteCounts = Array<number>(components).fill(0);
+  let finiteCount = 0, anchor = 0, runningMean = 0, m2 = 0, momentsOverflow = false;
+  let minimum: number | null = null, maximum: number | null = null;
+  for (let tuple = 0; tuple < tuples; tuple++) {
+    const value = values[tuple * components];
+    if (Number.isFinite(value)) {
+      finiteCount++;
+      if (finiteCount === 1) anchor = value;
+      // Center first so a large common Float64 offset cannot erase small
+      // differences while updating moments or component correlations.
+      const centered = value-anchor, delta = centered-runningMean;
+      if (!Number.isFinite(centered) || !Number.isFinite(delta)) momentsOverflow = true;
+      if (!momentsOverflow) {
+        runningMean += delta/finiteCount;
+        m2 += delta*(centered-runningMean);
+      }
+      minimum = minimum == null ? value : Math.min(minimum,value);
+      maximum = maximum == null ? value : Math.max(maximum,value);
     }
+    for (let component = 1; component < components; component++)
+      if (Number.isFinite(values[tuple * components + component])) componentFiniteCounts[component]++;
   }
-  const finite = perComponent[0].slice().sort((a, b) => a - b);
-  let mean: number | null = null;
-  let standardDeviation: number | null = null;
-  if (finite.length) {
-    mean = finite.reduce((sum, value) => sum + value, 0) / finite.length;
-    standardDeviation = Math.sqrt(finite.reduce((sum, value) => sum + (value - mean!) ** 2, 0) / finite.length);
+  componentFiniteCounts[0] = finiteCount;
+  let mean: number | null = finiteCount ? anchor+runningMean : null;
+  if (momentsOverflow) {
+    const scale = Math.max(Math.abs(minimum!),Math.abs(maximum!));
+    let sum = 0, correction = 0;
+    for (let tuple = 0; tuple < tuples; tuple++) {
+      const value = values[tuple*components];
+      if (!Number.isFinite(value)) continue;
+      const normalized = value/scale, next = sum+normalized;
+      correction += Math.abs(sum) >= Math.abs(normalized) ? (sum-next)+normalized : (normalized-next)+sum;
+      sum = next;
+    }
+    mean = ((sum+correction)/finiteCount)*scale;
   }
+  if (mean != null && !Number.isFinite(mean)) mean = null;
+  // Overflow is unavailable, never a fabricated zero variance.
+  const standardDeviation = finiteCount && !momentsOverflow && Number.isFinite(m2) ? Math.sqrt(Math.max(0,m2/finiteCount)) : null;
   const binCount = Math.max(1, Math.min(4096, Math.round(options.histogramBins ?? 64)));
-  const minimum = finite[0] ?? null;
-  const maximum = finite[finite.length - 1] ?? null;
+  const counts = new Uint32Array(binCount);
+  const hasRange = minimum != null && maximum != null && maximum > minimum;
+  // One compact scratch buffer for exact percentiles. Never expand a volume
+  // into boxed numbers or per-voxel correlation pairs. Constant fields need none.
+  const scratchCount = hasRange ? finiteCount : 0;
+  const finite = values instanceof Float32Array ? new Float32Array(scratchCount) : new Float64Array(scratchCount);
+  const width = hasRange ? (maximum! - minimum!) / binCount : 0;
+  const scaledRange = hasRange && (!Number.isFinite(width) || width === 0);
+  const scale = scaledRange ? Math.max(Math.abs(minimum!),Math.abs(maximum!)) : 1;
+  let offset = 0;
+  for (let tuple = 0; tuple < tuples; tuple++) {
+    const value = values[tuple * components];
+    if (!Number.isFinite(value)) continue;
+    if (hasRange) finite[offset++] = value;
+    const bin = !hasRange ? 0 : scaledRange
+      ? Math.floor(((value/scale-minimum!/scale)/(maximum!/scale-minimum!/scale))*binCount)
+      : Math.floor((value-minimum!)/width);
+    counts[Math.min(binCount-1,Math.max(0,bin))]++;
+  }
+  finite.sort();
   const histogram: VolumeHistogramBin[] = [];
-  if (minimum != null && maximum != null) {
-    const width = maximum > minimum ? (maximum - minimum) / binCount : 1;
-    const counts = new Uint32Array(binCount);
-    for (const value of finite) counts[Math.min(binCount - 1, Math.max(0, Math.floor((value - minimum) / width)))] += 1;
-    for (let bin = 0; bin < binCount; bin += 1) histogram.push({
-      min: minimum + bin * width,
-      max: maximum > minimum ? minimum + (bin + 1) * width : maximum,
-      count: counts[bin],
-    });
-  }
-  const correlations = Array.from({ length: components }, () => Array<number>(components).fill(Number.NaN));
-  for (let a = 0; a < components; a += 1) for (let b = a; b < components; b += 1) {
-    const pairs: [number, number][] = [];
-    for (let tuple = 0; tuple < tuples; tuple += 1) {
-      const x = values[tuple * components + a]; const y = values[tuple * components + b];
-      if (Number.isFinite(x) && Number.isFinite(y)) pairs.push([x, y]);
+  if (minimum != null && maximum != null) for (let bin = 0; bin < binCount; bin++) histogram.push({
+    min: !hasRange ? minimum : scaledRange ? minimum*(1-bin/binCount)+maximum*(bin/binCount) : minimum+bin*width,
+    max: !hasRange ? maximum : scaledRange ? minimum*(1-(bin+1)/binCount)+maximum*((bin+1)/binCount) : minimum+(bin+1)*width,
+    count: counts[bin],
+  });
+  const correlations = Array.from({length:components},()=>Array<number>(components).fill(Number.NaN));
+  for (let a = 0; a < components; a++) {
+    if (componentFiniteCounts[a]) correlations[a][a] = 1;
+    for (let b = a+1; b < components; b++) {
+      let count = 0, anchorX = 0, anchorY = 0, mx = 0, my = 0, xx = 0, yy = 0, covariance = 0;
+      for (let tuple = 0; tuple < tuples; tuple++) {
+        const x = values[tuple*components+a], y = values[tuple*components+b];
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        count++;
+        if (count === 1) { anchorX=x; anchorY=y; }
+        const centeredX=x-anchorX, centeredY=y-anchorY;
+        const dx = centeredX-mx, dy = centeredY-my;
+        mx += dx/count; my += dy/count;
+        xx += dx*(centeredX-mx); yy += dy*(centeredY-my); covariance += dx*(centeredY-my);
+      }
+      const correlation = count && xx > 0 && yy > 0
+        ? Math.max(-1,Math.min(1,(covariance/Math.sqrt(xx))/Math.sqrt(yy))) : Number.NaN;
+      correlations[a][b] = correlation; correlations[b][a] = correlation;
     }
-    if (!pairs.length) continue;
-    const mx = pairs.reduce((sum, pair) => sum + pair[0], 0) / pairs.length;
-    const my = pairs.reduce((sum, pair) => sum + pair[1], 0) / pairs.length;
-    let numerator = 0; let xx = 0; let yy = 0;
-    for (const [x, y] of pairs) { numerator += (x - mx) * (y - my); xx += (x - mx) ** 2; yy += (y - my) ** 2; }
-    const correlation = xx === 0 || yy === 0 ? (a === b ? 1 : Number.NaN) : numerator / Math.sqrt(xx * yy);
-    correlations[a][b] = correlation; correlations[b][a] = correlation;
   }
+  const quantile = (q: number) => hasRange ? percentile(finite,q) : minimum;
   return {
     sampleCount: tuples,
-    finiteCount: finite.length,
-    missingCount: tuples - finite.length,
+    finiteCount,
+    missingCount: tuples - finiteCount,
     minimum,
     maximum,
     mean,
     standardDeviation,
-    percentiles: { p01: percentile(finite, 0.01), p05: percentile(finite, 0.05), p25: percentile(finite, 0.25), p50: percentile(finite, 0.5), p75: percentile(finite, 0.75), p95: percentile(finite, 0.95), p99: percentile(finite, 0.99) },
+    percentiles: { p01: quantile(0.01), p05: quantile(0.05), p25: quantile(0.25), p50: quantile(0.5), p75: quantile(0.75), p95: quantile(0.95), p99: quantile(0.99) },
     histogram,
     componentCorrelations: correlations,
     valueUnits: options.valueUnits ?? "unitless",

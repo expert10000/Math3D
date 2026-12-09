@@ -59,7 +59,7 @@ The supported journey is:
 - The main viewer selects the first scalar component; arbitrary component selection is not yet exposed. Original typed samples and all components remain available for scientific export. Integer and Float64 scalar views retain Float64 precision, and sentinel values are masked before analysis.
 - Optional VTK scalar transport is Float32-only. Float64 isosurface previews use a bounded native CPU grid (at most 48 samples per axis); explicit Apply extracts the full source through the native worker. GPU uploads include a separate finite-validity channel.
 - Workspace source Undo/Redo keeps at most 32 revisions and a 256 MiB session-only dense-source cache. Evicted or missing sources block restoration before the current source or view changes; reimport/recover the matching source before retrying.
-- The CI performance test uses a 48³ proxy. The 128³/256³ allocation profiles are estimates, not measured hardware working-set evidence.
+- The fast unit suite uses a labeled 48³ proxy. `npm run profile:volume:v1` separately measures actual 128³/256³ CPU statistics, warm p95 and OS process peak RSS with explicit gates; see [Volume performance evidence](volume-performance.md). It does not qualify renderer/GPU memory or full out-of-core streaming.
 - RAW requires a JSON sidecar. NPY uses a JSON spatial sidecar because NPY itself does not carry Math3D direction/units semantics.
 - VTI support targets deterministic ImageData scalar payloads; compressed/appended variants outside the staged parser report unsupported input.
 - Label maps cannot be interpolated or compared across different grids.

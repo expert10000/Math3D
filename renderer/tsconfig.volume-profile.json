@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {"types": ["vite/client", "node"]},
+  "include": ["src/volume/analysis.ts", "src/volume/regression.ts", "../scripts/volume-profile-child.ts", "src/**/*.d.ts"]
+}

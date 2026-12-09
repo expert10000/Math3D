@@ -53,3 +53,52 @@ describe("world-space derivative correctness", () => {
     expect(Array.from(exact.hessian.slice(0,6))).toEqual([2,4,6,1,2,3]);
   });
 });
+
+
+describe("compact statistics with exact percentiles",()=>{
+  it("preserves Float64 distinctions, input order and population variance",()=>{
+    const base=2**40,values=new Float64Array([base+3,base,NaN,base+2,base+1]);
+    const original=values.slice(),stats=computeVolumeStatistics(values,{histogramBins:3});
+    expect(values).toEqual(original);
+    expect(stats).toMatchObject({sampleCount:5,finiteCount:4,missingCount:1,mean:base+1.5});
+    expect(stats.standardDeviation).toBeCloseTo(Math.sqrt(1.25),12);
+    expect(stats.percentiles.p50).toBe(base+1.5);
+    expect(stats.histogram.reduce((sum,bin)=>sum+bin.count,0)).toBe(4);
+  });
+  it("uses pairwise finite samples and retains undefined constant correlations",()=>{
+    const stats=computeVolumeStatistics(new Float64Array([1,5,7, 2,3,7, 3,1,7, NaN,-1,7, 5,NaN,7]),{components:3});
+    expect(stats.finiteCount).toBe(4);
+    expect(stats.componentCorrelations[0][1]).toBeCloseTo(-1,12);
+    expect(stats.componentCorrelations[1][0]).toBeCloseTo(-1,12);
+    expect(stats.componentCorrelations[0][2]).toBeNaN();
+    expect(stats.componentCorrelations[2][2]).toBe(1);
+  });
+  it("keeps constant and empty histogram ranges valid",()=>{
+    const constant=computeVolumeStatistics(new Float32Array(100).fill(5),{histogramBins:4});
+    expect(constant.percentiles).toEqual({p01:5,p05:5,p25:5,p50:5,p75:5,p95:5,p99:5});
+    expect(constant.histogram.every(bin=>bin.min===5&&bin.max===5)).toBe(true);
+    expect(constant.histogram.reduce((sum,bin)=>sum+bin.count,0)).toBe(100);
+    const empty=computeVolumeStatistics(new Float32Array([NaN,Infinity]));
+    expect(empty).toMatchObject({finiteCount:0,missingCount:2,mean:null,standardDeviation:null,minimum:null,maximum:null,histogram:[]});
+    expect(empty.percentiles.p50).toBeNull();
+  });
+});
+
+
+it("does not turn finite-range arithmetic overflow into zero variance or lost counts",()=>{
+  const huge=computeVolumeStatistics(new Float64Array([1e308,-1e308]),{histogramBins:4});
+  expect(huge.mean).toBe(0);expect(huge.standardDeviation).toBeNull();
+  expect(huge.histogram.reduce((sum,bin)=>sum+bin.count,0)).toBe(2);
+  expect(huge.histogram.every(bin=>Number.isFinite(bin.min)&&Number.isFinite(bin.max)&&bin.min<=bin.max)).toBe(true);
+  const tiny=computeVolumeStatistics(new Float64Array([0,Number.MIN_VALUE]),{histogramBins:4});
+  expect(tiny.histogram.reduce((sum,bin)=>sum+bin.count,0)).toBe(2);
+});
+
+
+it("keeps correlations invariant under large common Float64 offsets",()=>{
+  const samples=[3,5,0,1,2,4,1,2],shifted=samples.map((v,i)=>v+(i%2 ? -(2**41) : 2**40));
+  const reference=computeVolumeStatistics(samples,{components:2});
+  const actual=computeVolumeStatistics(new Float64Array(shifted),{components:2});
+  expect(actual.componentCorrelations[0][1]).toBeCloseTo(reference.componentCorrelations[0][1],12);
+  expect(actual.standardDeviation).toBeCloseTo(reference.standardDeviation!,12);
+});
