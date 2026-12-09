@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-09T11:20:02.844Z",
+  "git": {
+    "revision": "73ee25178c6f08da328e1466da69d485d39b64c8",
+    "dirty": true,
+    "sourceHashes": {
+      "renderer/src/volume/analysis.ts": "e242e3bca394e7b6d0875451b56c7b7eaeee67f0066e4eee432cab5ee0dcef12",
+      "renderer/src/volume/regression.ts": "67dad9363bb9a8038bfb56008d407fcc697fc2aa9ac57620a71ee8ad02641160",
+      "scripts/volume-profile-child.ts": "1b25c61f4ad8352cd60e1cb4d9819a24aa7599f0ed6ec465c17b377fcf162b45"
+    }
+  },
+  "runtime": {
+    "node": "v24.19.0",
+    "v8": "13.6.233.17-node.51",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuModel": "12th Gen Intel(R) Core(TM) i9-12900K",
+    "logicalCpuCount": 24,
+    "totalMemoryBytes": 137167683584
+  },
+  "method": {
+    "backend": "Node CPU; production computeVolumeStatistics",
+    "warmSamples": 3,
+    "heapLimitMiB": 512,
+    "children": "one fresh child process per dimension, run sequentially",
+    "cold": "First statistics invocation after fixture creation; not disk/GPU cold cache",
+    "warm": "Subsequent invocations, GC before each timing",
+    "memory": "OS process lifetime maxRSS in KiB × 1024: includes runtime, fixture, temporary arrays and all passes; not incremental operation/GPU memory",
+    "systemLoad": "Other applications are not controlled"
+  },
+  "cases": [
+    {
+      "fixture": "stress-128",
+      "dimensions": [
+        128,
+        128,
+        128
+      ],
+      "voxelCount": 2097152,
+      "inputBytes": 8388608,
+      "fixtureCreationMs": 44.9819,
+      "coldMs": 725.5092000000001,
+      "warmMs": [
+        737.2037,
+        745.9086000000002,
+        774.9472999999998
+      ],
+      "baselineRssBytes": 50810880,
+      "fixtureRssBytes": 61935616,
+      "profile": {
+        "fixture": "stress-128",
+        "hardwareClass": "observed-local-node-cpu",
+        "backend": "node-cpu-statistics",
+        "cache": "warm",
+        "medianMs": 745.9086000000002,
+        "p95Ms": 774.9472999999998,
+        "peakWorkingSetBytes": 489615360,
+        "budgetMs": 2000,
+        "memoryMeasurement": "process-max-rss",
+        "memoryBudgetBytes": 268435456,
+        "passed": false
+      },
+      "finalMemory": {
+        "rss": 410198016,
+        "heapTotal": 314978304,
+        "heapUsed": 216236496,
+        "external": 10445824,
+        "arrayBuffers": 8526075
+      },
+      "correctness": {
+        "finiteCount": 2097152,
+        "missingCount": 0,
+        "minimum": -2.416076183319092,
+        "maximum": 2.999805450439453,
+        "mean": 0.44780833184899177,
+        "standardDeviation": 1.0300493819220142,
+        "histogramCount": 2097152,
+        "sourceProbesUnchanged": true
+      }
+    }
+  ],
+  "passed": false
+}

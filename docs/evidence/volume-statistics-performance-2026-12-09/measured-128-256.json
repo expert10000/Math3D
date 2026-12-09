@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-09T11:37:34.525Z",
+  "git": {
+    "revision": "d13c9e44b548b981743ac28fdb90f6021c47e5de",
+    "dirty": false,
+    "sourceHashes": {
+      "renderer/src/volume/analysis.ts": "4281cb8e877384f08de26eedfc0ef502058748a05e16ca7479490401076956e8",
+      "renderer/src/volume/regression.ts": "67dad9363bb9a8038bfb56008d407fcc697fc2aa9ac57620a71ee8ad02641160",
+      "scripts/volume-profile-child.ts": "1af5e1ce7feabdb084d9228766fc78aa2af97496210ff8f13e3bf32ff265e5b9",
+      "scripts/profile-volume-v1.mjs": "b692fbc545e51fc4b90af9d439041a425960c6f88062bbd5e54b7ed177608036"
+    }
+  },
+  "runtime": {
+    "node": "v24.19.0",
+    "v8": "13.6.233.17-node.51",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuModel": "12th Gen Intel(R) Core(TM) i9-12900K",
+    "logicalCpuCount": 24,
+    "totalMemoryBytes": 137167683584
+  },
+  "method": {
+    "backend": "Node CPU; production computeVolumeStatistics",
+    "warmSamples": 5,
+    "budgetOverrideMs": null,
+    "heapLimitMiB": 512,
+    "children": "one fresh child process per dimension, run sequentially",
+    "cold": "First statistics invocation after fixture creation; not disk/GPU cold cache",
+    "warm": "Subsequent invocations, GC before each timing",
+    "memory": "OS process lifetime maxRSS in KiB × 1024: includes runtime, fixture, temporary arrays and all passes; not incremental operation/GPU memory",
+    "systemLoad": "Other applications are not controlled"
+  },
+  "cases": [
+    {
+      "fixture": "stress-128",
+      "dimensions": [
+        128,
+        128,
+        128
+      ],
+      "voxelCount": 2097152,
+      "inputBytes": 8388608,
+      "fixtureCreationMs": 46.196799999999996,
+      "coldMs": 232.42880000000002,
+      "warmMs": [
+        234.87599999999998,
+        237.6789,
+        237.9062,
+        239.1472000000001,
+        242.53510000000006
+      ],
+      "baselineRssBytes": 50835456,
+      "fixtureRssBytes": 61939712,
+      "profile": {
+        "fixture": "stress-128",
+        "hardwareClass": "observed-local-node-cpu",
+        "backend": "node-cpu-statistics",
+        "cache": "warm",
+        "medianMs": 237.9062,
+        "p95Ms": 242.53510000000006,
+        "peakWorkingSetBytes": 70856704,
+        "budgetMs": 2000,
+        "memoryMeasurement": "process-max-rss",
+        "memoryBudgetBytes": 268435456,
+        "passed": true
+      },
+      "finalMemory": {
+        "rss": 70672384,
+        "heapTotal": 7593984,
+        "heapUsed": 5657872,
+        "external": 18837303,
+        "arrayBuffers": 16914939
+      },
+      "correctness": {
+        "finiteCount": 2097152,
+        "missingCount": 0,
+        "minimum": -2.416076183319092,
+        "maximum": 2.999805450439453,
+        "mean": 0.4478083318490871,
+        "standardDeviation": 1.0300493819220402,
+        "histogramCount": 2097152,
+        "sourceProbesUnchanged": true
+      }
+    },
+    {
+      "fixture": "stress-256",
+      "dimensions": [
+        256,
+        256,
+        256
+      ],
+      "voxelCount": 16777216,
+      "inputBytes": 67108864,
+      "fixtureCreationMs": 325.118,
+      "coldMs": 2038.8872000000001,
+      "warmMs": [
+        2090.6068999999998,
+        2046.3000999999995,
+        2044.0899000000009,
+        2044.543599999999,
+        2056.3621000000003
+      ],
+      "baselineRssBytes": 50786304,
+      "fixtureRssBytes": 121257984,
+      "profile": {
+        "fixture": "stress-256",
+        "hardwareClass": "observed-local-node-cpu",
+        "backend": "node-cpu-statistics",
+        "cache": "warm",
+        "medianMs": 2046.3000999999995,
+        "p95Ms": 2090.6068999999998,
+        "peakWorkingSetBytes": 189222912,
+        "budgetMs": 12000,
+        "memoryMeasurement": "process-max-rss",
+        "memoryBudgetBytes": 536870912,
+        "passed": true
+      },
+      "finalMemory": {
+        "rss": 189177856,
+        "heapTotal": 7593984,
+        "heapUsed": 4797840,
+        "external": 136275200,
+        "arrayBuffers": 134355451
+      },
+      "correctness": {
+        "finiteCount": 16777216,
+        "missingCount": 0,
+        "minimum": -2.416128396987915,
+        "maximum": 2.999950647354126,
+        "mean": 0.45123788216144467,
+        "standardDeviation": 1.0286624539908849,
+        "histogramCount": 16777216,
+        "sourceProbesUnchanged": true
+      }
+    }
+  ],
+  "passed": true
+}
