@@ -911,6 +911,7 @@ declare global {
       open: () => Promise<VolumeFileOpenResponse>;
       save: (req: VolumeFileSaveRequest) => Promise<VolumeFileSaveResponse>;
     };
+    volumeStream?: import("../../src/shared/volumeStreaming").VolumeStreamApi;
     appCapture?: {
       captureProjectThumbnail?: (rect: { x: number; y: number; width: number; height: number }) => Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }>;
       captureScreenshot: (req: AppCaptureScreenshotRequest) => Promise<AppCaptureScreenshotResponse>;

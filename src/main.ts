@@ -16,6 +16,7 @@ import { registerWorkspaceFileIpc } from "./main/ipc/workspaceFileIpc";
 import { registerGraphReportPdfIpc } from "./main/ipc/graphReportPdfIpc";
 import { registerProjectThumbnailIpc } from "./main/ipc/projectThumbnailIpc";
 import { registerProjectDurabilityIpc } from "./main/ipc/projectDurabilityIpc";
+import { registerVolumeStreamingIpc } from "./main/ipc/volumeStreamingIpc";
 import { runPythonWorkerStartupCheck, stopPythonWorker } from "./main/python/pythonWorker";
 import { stopNativeCgalWorker } from "./main/python/nativeCgalWorker";
 import { recordPythonWorkerStartup, registerPythonWorkerDiagnosticsIpc } from "./main/python/pythonWorkerDiagnostics";
@@ -1035,6 +1036,7 @@ app.whenReady().then(async () => {
   registerGraphReportPdfIpc();
   registerProjectThumbnailIpc();
   registerProjectDurabilityIpc(isE2e);
+  registerVolumeStreamingIpc();
 
   ipcMain.handle("app:capture-screenshot", async (evt, req: AppCaptureRequest): Promise<AppCaptureResponse> => {
     try {
