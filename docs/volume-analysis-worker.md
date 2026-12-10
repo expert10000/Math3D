@@ -23,3 +23,18 @@ npx playwright test tests/e2e/volume-analysis-worker.spec.ts tests/e2e/volume-re
 ```
 
 Field sampling, import, segmentation, and rendering have separate execution paths. Their responsiveness and true out-of-core streaming are further work; this change moves full Run analysis off the UI thread.
+
+## Numerical-kernel profiling
+
+The derivative kernel reuses nine axis stencils and four small work arrays instead of creating coordinate, stencil and transform arrays for every voxel. Indexed reads preserve the previous arithmetic and summation order, second-order boundary stencils, missing-value masks, signed spacing, direction transforms and analytic callback semantics. No output fields are omitted or approximated; allocation admission is unchanged.
+
+`npm run profile:volume:analysis` profiles production `runVolumeAnalysis` on an actual 128³ sampled sphere, including derivatives, region measurements, exact statistics, critical candidates and iso crossings. It records individual phases, all eight field hashes, summary values and lifetime process RSS. The first call is cold; later calls share the same child process with GC before each timing. Input generation, hashing and publication are outside the measured interval. This synchronous Node measurement isolates numerical work; desktop tests separately exercise worker copies, cancellation and publication.
+
+```text
+npm run profile:volume:analysis -- --reference f62f1fede --samples 3 --output output/volume-performance/full-analysis-before.json
+npm run profile:volume:analysis -- --samples 3 --compare output/volume-performance/full-analysis-before.json --output output/volume-performance/full-analysis-after.json
+```
+
+`--reference` loads only `analysis.ts` from the specified commit into the otherwise current module graph without modifying the checkout. The report hashes the analysis source with line endings normalized to LF. `--compare` requires matching input and output field hashes, statistics, region measurements, critical points and iso results, and reports cold and median warm speed ratios. Run comparisons sequentially under similar system load; sparse streaming fixture timings are not substitutes for this full-analysis profile. `derivativeKernel.test.ts` additionally checks byte compatibility with the earlier implementation on deterministic noisy, missing, thin and transformed grids, alongside independent polynomial expectations in `analysis.test.ts`.
+
+Further work includes optimizing region/iso passes and selected-output or brick analysis for 256³ grids. Numerical latency and memory admission remain distinct: a faster 128³ kernel does not admit a full 256³ request.

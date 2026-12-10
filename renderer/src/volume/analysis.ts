@@ -266,59 +266,73 @@ export const computeVolumeDerivativeFields = (
   const boundaryMask = new Uint8Array(count);
   gradient.fill(Number.NaN); magnitude.fill(Number.NaN); hessian.fill(Number.NaN); laplacian.fill(Number.NaN);
 
-  const sample = (x: number, y: number, z: number): number => grid.scalars[indexOf(grid.dims, x, y, z)];
-  const first = (x: number, y: number, z: number, axis: 0 | 1 | 2): number => {
-    const n = grid.dims[axis]; const p = [x, y, z]; const h = spacing[axis];
+  const values = grid.scalars;
+  const strides = [1, nx, nx * ny];
+  // Only three reusable tensor-product stencils per axis: lower boundary,
+  // interior and upper boundary. Scratch stays constant even for thin grids.
+  const mixedStencils = strides.map(stride => [
+    [[0, -1.5], [stride, 2], [2 * stride, -.5]],
+    [[-stride, -.5], [stride, .5]],
+    [[0, 1.5], [-stride, -2], [-2 * stride, .5]],
+  ]);
+  const first = (index: number, p: number, axis: number): number => {
+    const n = grid.dims[axis], h = spacing[axis], stride = strides[axis];
     if (n < 3 || h === 0) return Number.NaN;
-    if (p[axis] === 0) { const p1 = [...p]; const p2 = [...p]; p1[axis] = 1; p2[axis] = 2; return (-3 * sample(x, y, z) + 4 * sample(p1[0], p1[1], p1[2]) - sample(p2[0], p2[1], p2[2])) / (2 * h); }
-    if (p[axis] === n - 1) { const p1 = [...p]; const p2 = [...p]; p1[axis] = n - 2; p2[axis] = n - 3; return (3 * sample(x, y, z) - 4 * sample(p1[0], p1[1], p1[2]) + sample(p2[0], p2[1], p2[2])) / (2 * h); }
-    const lo = [...p]; const hi = [...p]; lo[axis] -= 1; hi[axis] += 1;
-    return (sample(hi[0], hi[1], hi[2]) - sample(lo[0], lo[1], lo[2])) / (2 * h);
+    if (p === 0) return (-3 * values[index] + 4 * values[index + stride] - values[index + 2 * stride]) / (2 * h);
+    if (p === n - 1) return (3 * values[index] - 4 * values[index - stride] + values[index - 2 * stride]) / (2 * h);
+    return (values[index + stride] - values[index - stride]) / (2 * h);
   };
-  const second = (x: number, y: number, z: number, axis: 0 | 1 | 2): number => {
-    const n = grid.dims[axis]; const p = [x, y, z]; const h2 = Math.abs(spacing[axis]) ** 2;
+  const second = (index: number, p: number, axis: number): number => {
+    const n = grid.dims[axis], h2 = Math.abs(spacing[axis]) ** 2, stride = strides[axis];
     if (n < 4 || h2 === 0) return Number.NaN;
-    if (p[axis] === 0 || p[axis] === n - 1) {
-      const sign = p[axis] === 0 ? 1 : -1; const q1 = [...p]; const q2 = [...p]; const q3 = [...p];
-      q1[axis] += sign; q2[axis] += 2 * sign; q3[axis] += 3 * sign;
-      return (2 * sample(x, y, z) - 5 * sample(q1[0], q1[1], q1[2]) + 4 * sample(q2[0], q2[1], q2[2]) - sample(q3[0], q3[1], q3[2])) / h2;
+    if (p === 0 || p === n - 1) {
+      const step = p === 0 ? stride : -stride;
+      return (2 * values[index] - 5 * values[index + step] + 4 * values[index + 2 * step] - values[index + 3 * step]) / h2;
     }
-    const lo = [...p]; const hi = [...p]; lo[axis] -= 1; hi[axis] += 1;
-    return (sample(hi[0], hi[1], hi[2]) - 2 * sample(x, y, z) + sample(lo[0], lo[1], lo[2])) / h2;
+    return (values[index + stride] - 2 * values[index] + values[index - stride]) / h2;
   };
-  const mixed = (x: number, y: number, z: number, a: 0 | 1 | 2, b: 0 | 1 | 2): number => {
-    const p = [x, y, z];
+  const mixed = (index: number, pa: number, pb: number, a: number, b: number): number => {
     if (grid.dims[a] < 3 || grid.dims[b] < 3) return Number.NaN;
-    // Tensor product of the same second-order first-derivative stencils,
-    // including one-sided stencils on faces, edges and corners.
-    const stencil = (axis: 0 | 1 | 2): [number, number][] => p[axis] === 0
-      ? [[0, -1.5], [1, 2], [2, -.5]]
-      : p[axis] === grid.dims[axis] - 1
-        ? [[0, 1.5], [-1, -2], [-2, .5]] : [[-1, -.5], [1, .5]];
+    const sa = mixedStencils[a][pa === 0 ? 0 : pa === grid.dims[a] - 1 ? 2 : 1];
+    const sb = mixedStencils[b][pb === 0 ? 0 : pb === grid.dims[b] - 1 ? 2 : 1];
     let value = 0;
-    for (const [da, wa] of stencil(a)) for (const [db, wb] of stencil(b)) {
-      const q = [...p]; q[a] += da; q[b] += db;
-      value += wa * wb * sample(q[0], q[1], q[2]);
-    }
+    // Preserve the original summation order, including one-sided boundaries.
+    for (let i = 0; i < sa.length; i++) for (let j = 0; j < sb.length; j++)
+      value += sa[i][1] * sb[j][1] * values[index + sa[i][0] + sb[j][0]];
     return value / (spacing[a] * spacing[b]);
   };
-
+  const sampledGradient = [0, 0, 0], sampledHessian = [0, 0, 0, 0, 0, 0];
+  const transformedGradient = [0, 0, 0], transformedHessian = [0, 0, 0, 0, 0, 0];
   for (let z = 0; z < nz; z += 1) for (let y = 0; y < ny; y += 1) for (let x = 0; x < nx; x += 1) {
-    const index = indexOf(grid.dims, x, y, z);
+    const index = x + nx * (y + ny * z);
     boundaryMask[index] = x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1 ? 1 : 0;
     const analytic = options.analytic?.(volumeGridIndexToWorld(grid, [x, y, z]));
-    const localGradient = analytic ? [...analytic.gradient] : [first(x, y, z, 0), first(x, y, z, 1), first(x, y, z, 2)];
-    const localHessian = analytic ? [...analytic.hessian] : [second(x, y, z, 0), second(x, y, z, 1), second(x, y, z, 2), mixed(x, y, z, 0, 1), mixed(x, y, z, 0, 2), mixed(x, y, z, 1, 2)];
-    const finite = Number.isFinite(sample(x, y, z)) && localGradient.every(Number.isFinite) && localHessian.every(Number.isFinite);
-    if (!finite) continue;
-    // Analytic callbacks already return world derivatives; never rotate them twice.
-    const worldGradient = analytic ? localGradient : [0, 1, 2].map(axis =>
-      gradientAxes.reduce((sum, column, local) => sum + column[axis] * localGradient[local], 0));
-    const worldHessian = analytic ? localHessian : hessianWeights.map(weights =>
-      weights.reduce((sum, weight, local) => sum + weight * localHessian[local], 0));
-    if (![...worldGradient, ...worldHessian].every(Number.isFinite)) continue;
+    if (!analytic) {
+      sampledGradient[0] = first(index, x, 0); sampledGradient[1] = first(index, y, 1); sampledGradient[2] = first(index, z, 2);
+      sampledHessian[0] = second(index, x, 0); sampledHessian[1] = second(index, y, 1); sampledHessian[2] = second(index, z, 2);
+      sampledHessian[3] = mixed(index, x, y, 0, 1); sampledHessian[4] = mixed(index, x, z, 0, 2); sampledHessian[5] = mixed(index, y, z, 1, 2);
+    }
+    const localGradient = analytic ? analytic.gradient : sampledGradient;
+    const localHessian = analytic ? analytic.hessian : sampledHessian;
+    if (!Number.isFinite(values[index]) || !localGradient.every(Number.isFinite) || !localHessian.every(Number.isFinite)) continue;
+    // Analytic callbacks already return world derivatives; never rotate twice.
+    if (!analytic) {
+      for (let axis = 0; axis < 3; axis++) {
+        let sum = 0;
+        for (let local = 0; local < 3; local++) sum += gradientAxes[local][axis] * localGradient[local];
+        transformedGradient[axis] = sum;
+      }
+      for (let axis = 0; axis < 6; axis++) {
+        let sum = 0;
+        for (let local = 0; local < 6; local++) sum += hessianWeights[axis][local] * localHessian[local];
+        transformedHessian[axis] = sum;
+      }
+    }
+    const worldGradient = analytic ? localGradient : transformedGradient;
+    const worldHessian = analytic ? localHessian : transformedHessian;
+    if (!worldGradient.every(Number.isFinite) || !worldHessian.every(Number.isFinite)) continue;
     gradient.set(worldGradient, index * 3);
-    magnitude[index] = Math.hypot(...worldGradient);
+    magnitude[index] = Math.hypot(worldGradient[0], worldGradient[1], worldGradient[2]);
     hessian.set(worldHessian, index * 6);
     laplacian[index] = worldHessian[0] + worldHessian[1] + worldHessian[2];
     validMask[index] = 1;
