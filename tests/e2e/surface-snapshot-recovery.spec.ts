@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, selectSurfaceFamily, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { readSurfaceSnapshotFixtures } from "./helpers/surfaceSnapshots";
 
 const workspaceKey = "math3d.surfaceAnalysis.workspace.v1";
 type Saved = { id: string; kind: string; snapshot: string };
@@ -18,7 +19,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     await expect(probe).toBeVisible();
     await page.getByTestId("surface-probe-angle").fill("73");
     await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
-    await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults[0]?.snapshot, workspaceKey)).toBeTruthy();
+    await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults[0]?.snapshotArtifact, workspaceKey)).toBeTruthy();
     // Replace the live default probe while retaining the original saved angle.
     await page.getByTestId("surface-probe-angle").fill("11");
 
@@ -45,8 +46,8 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     await report.getByLabel("Report curvature palette", { exact: true }).selectOption("grayscale");
     await report.getByLabel("Report curvature range", { exact: true }).selectOption("percentile");
     await report.getByRole("button", { name: "Save", exact: true }).click();
-    await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults.filter((item: Saved) => !!item.snapshot).length, workspaceKey)).toBe(4);
-    const saved: Saved[] = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey);
+    await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults.filter((item: { snapshotArtifact?: unknown }) => !!item.snapshotArtifact).length, workspaceKey)).toBe(4);
+    const saved: Saved[] = await readSurfaceSnapshotFixtures(page);
     const body = (kind: string) => JSON.parse(JSON.parse(saved.find(item => item.kind === kind)!.snapshot).body);
     expect(body("surface-probe").result.payload.data.normalCurvature.angleDeg).toBe(73);
     expect(body("surface-curves").result.payload.data.layers).toHaveLength(1);
@@ -70,7 +71,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     if (await tabs.isVisible()) await tabs.click();
     await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
     const identity = await ctx.page.getByTestId("surface-analysis-contract-identity").innerText();
-    const restored: Saved[] = await ctx.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey);
+    const restored: Saved[] = await readSurfaceSnapshotFixtures(ctx.page);
     expect(restored).toEqual(saved);
     await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
     await ctx.page.evaluate(() => {
@@ -85,7 +86,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     });
     for (const reference of saved) {
       const row = ctx.page.getByTestId("surface-saved-result").filter({ hasText: reference.kind });
-      await expect(row).toHaveAttribute("data-status", "snapshot");
+      await expect(row).toHaveAttribute("data-status", "artifact");
       await row.getByRole("button", { name: "Inspect saved result", exact: true }).click();
       const recovered = ctx.page.getByTestId("surface-saved-snapshot");
       await expect(recovered).toBeVisible();
@@ -119,6 +120,7 @@ test("a failed durable snapshot write keeps the previous saved probe and reports
     await expect(probe).toBeVisible();
     await ctx.page.getByTestId("surface-probe-angle").fill("15");
     await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect.poll(() => ctx!.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults.length, workspaceKey)).toBe(1);
     const before = await ctx.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey);
     expect(before).toHaveLength(1);
     await ctx.page.getByTestId("surface-probe-angle").fill("80");
@@ -126,7 +128,7 @@ test("a failed durable snapshot write keeps the previous saved probe and reports
       const original = Storage.prototype.setItem;
       (window as any).restoreSnapshotStorage = () => { Storage.prototype.setItem = original; };
       Storage.prototype.setItem = function (name, value) {
-        if (name === key && JSON.parse(value).savedResults.some((item: Saved) => !!item.snapshot)) throw new DOMException("Injected quota failure", "QuotaExceededError");
+        if (name === key && JSON.parse(value).savedResults.some((item: { snapshotArtifact?: unknown }) => !!item.snapshotArtifact)) throw new DOMException("Injected quota failure", "QuotaExceededError");
         original.call(this, name, value);
       };
     }, workspaceKey);

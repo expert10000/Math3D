@@ -129,9 +129,19 @@ export function captureSavedSurfaceSnapshot(reference: SavedSurfaceResultReferen
     : result;
   const snapshot: SavedSurfaceSnapshot = { version: 1, definition, result: isolated, targetId: reference.targetId, report, reportView };
   validate(snapshot, reference);
-  const body = JSON.stringify(snapshot, encode);
+  const sizeError = () => new Error(`Surface snapshot exceeds the ${maximumCharacters / (1024 * 1024)} MiB encoded-data limit. Reduce the saved report or layer size.`);
+  let minimumCharacters = 0;
+  const body = JSON.stringify(snapshot, (key, value: unknown) => {
+    // Stop oversized arrays before allocating their base64 string. This is a lower
+    // bound; the exact envelope length is checked after serialization as well.
+    if (ArrayBuffer.isView(value) && minimumCharacters + Math.ceil(value.byteLength / 3) * 4 > maximumCharacters) throw sizeError();
+    if (typeof value === "string") minimumCharacters += value.length;
+    else if (value === null || typeof value === "number" || typeof value === "boolean") minimumCharacters += String(value).length;
+    if (minimumCharacters > maximumCharacters) throw sizeError();
+    return encode(key, value);
+  });
   const serialized = JSON.stringify({ version: 1, checksum: checksum(body), body });
-  if (serialized.length > maximumCharacters) throw new Error(`Surface snapshot exceeds the ${maximumCharacters / (1024 * 1024)} MiB encoded-data limit. Reduce the saved report or layer size.`);
+  if (serialized.length > maximumCharacters) throw sizeError();
   // Also reject reserved-tag collisions or unrepresentable application data before committing a reference.
   validate(JSON.parse(body, decode), reference);
   return serialized;

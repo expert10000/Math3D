@@ -1,5 +1,6 @@
 export const MAX_SURFACE_ARTIFACT_BYTES = 64 * 1024 * 1024;
-export const MAX_SURFACE_PORTABLE_FILE_BYTES = 96 * 1024 * 1024;
+// Packages escape the exact inner JSON and repeat small receipt metadata.
+export const MAX_SURFACE_PORTABLE_FILE_BYTES = 192 * 1024 * 1024;
 
 export type SurfaceSnapshotArtifact = Readonly<{
   version: 1;

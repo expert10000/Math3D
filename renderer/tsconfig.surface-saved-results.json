@@ -6,6 +6,7 @@
     "src/surfaceAnalysis/savedSurfaceResults.ts",
     "src/surfaceAnalysis/savedSurfaceSnapshot.ts",
     "src/surfaceAnalysis/surfaceSnapshotArtifacts.ts",
+    "src/surfaceAnalysis/useSurfaceSnapshotArtifacts.ts",
     "src/components/SurfaceSavedResultsPanel.tsx",
     "src/components/SurfaceAnalysisWorkspacePanels.tsx"
   ]
