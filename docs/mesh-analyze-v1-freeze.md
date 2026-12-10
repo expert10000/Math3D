@@ -46,3 +46,12 @@ or cleared result, or a changed active source, discards late values and failures
 before history, validation, or repaired Geometry objects are published. Geometry's
 validation action reports a recorded result only when the validator actually
 completed and retained a validation payload.
+
+Mesh Boolean operations capture both the active Mesh source and the selected
+Geometry operand B. Edits, moves, removal, or reselection invalidate late results
+and failures after input/output fingerprinting and every worker stage, including
+all three Split stages. Auto Union checks source authority after validation and
+tracks its newly created offset copy while React publishes it. Cancellation stops
+publication in both workflows; stale runs clear busy state without adding a
+result or overwriting the review. Unrelated Geometry edits retain operand identity
+and do not invalidate the run.

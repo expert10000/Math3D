@@ -1071,6 +1071,7 @@ import {
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import { captureMeshOperationSourceGuard } from "./mesh/meshOperationSourceGuard";
+import { captureMeshBooleanOperandGuard, type MeshBooleanSceneSnapshot } from "./mesh/meshBooleanOperandGuard";
 import {
   computeAdjacency,
   computeMeanEdgeLength,
@@ -36996,6 +36997,18 @@ const App: React.FC = () => {
   const [meshOperationBooleanOperation, setMeshOperationBooleanOperation] = useState<MeshBooleanOperation>("union");
   const [meshOperationBooleanStrategy, setMeshOperationBooleanStrategy] = useState<MeshBooleanStrategy>("auto");
   const [meshOperationBooleanOperandObjectId, setMeshOperationBooleanOperandObjectId] = useState<string | null>(null);
+  const meshBooleanSceneRef = useRef<MeshBooleanSceneSnapshot>({
+    objects: geometryObjects, datasets: geometryDatasetMeshObjects,
+    selectedId: meshOperationBooleanOperandObjectId, generation: 0,
+  });
+  const previousMeshBooleanScene = meshBooleanSceneRef.current;
+  meshBooleanSceneRef.current = {
+    objects: geometryObjects, datasets: geometryDatasetMeshObjects,
+    selectedId: meshOperationBooleanOperandObjectId,
+    generation: previousMeshBooleanScene.generation + Number(
+      previousMeshBooleanScene.objects !== geometryObjects || previousMeshBooleanScene.datasets !== geometryDatasetMeshObjects
+    ),
+  };
   const meshOperationBooleanDemoOperandsVisible = useMemo(
     () =>
       geometryDatasetMeshObjects.some(
@@ -63245,6 +63258,27 @@ case "mobius":
     };
   }, []);
 
+  const captureMeshBooleanSources = useCallback((operation: string, operandId?: string, pendingObject?: { id: string }) => {
+    const sourceIsCurrent = captureMeshOperationSource(operation);
+    const operandIsCurrent = operandId
+      ? captureMeshBooleanOperandGuard(
+          () => meshBooleanSceneRef.current, operandId,
+          id => geometryObjectRevisionByIdRef.current[id] ?? 0, pendingObject
+        )
+      : () => true;
+    return () => {
+      if (!sourceIsCurrent()) {
+        setMeshOperationBooleanStatus(`${operation} was discarded because its Mesh source changed.`);
+        return false;
+      }
+      if (operandIsCurrent()) return true;
+      const message = `Boolean operand B changed while ${operation} was running. The late result was discarded; run ${operation} again with the current inputs.`;
+      setMeshOperationError(message);
+      setMeshOperationBooleanStatus(message);
+      return false;
+    };
+  }, [captureMeshOperationSource]);
+
   const captureMeshOperationResult = useCallback((operation: string) => {
     const sourceIsCurrent = captureMeshOperationSource(operation);
     const result = meshOperationLastResultMeshRef.current;
@@ -64674,6 +64708,14 @@ case "mobius":
           return seq;
         })();
 
+    const inputsAreCurrent = captureMeshBooleanSources("Boolean", meshOperationBooleanOperandObjectId);
+    const canContinue = () => {
+      if (meshBooleanCancelRequestedRef.current) {
+        setMeshOperationBooleanStatus("Boolean cancelled.");
+        return false;
+      }
+      return inputsAreCurrent();
+    };
     meshBooleanCancelRequestedRef.current = false;
     setMeshBooleanEvidence(null);
     setMeshOperationBusy(true);
@@ -64711,9 +64753,10 @@ case "mobius":
         } catch { return "unavailable"; }
       };
       options.inputA = { label: meshA.label, sha256: await fingerprint(meshA.positions, meshA.indices) };
+      if (!canContinue()) return;
       options.inputB = { label: meshB.label, objectId: resolvedB.object.id, sha256: await fingerprint(meshB.positions, meshB.indices) };
       options.workerContract = "native-cgal-v1";
-      if (meshBooleanCancelRequestedRef.current) { setMeshOperationBooleanStatus("Boolean cancelled."); return; }
+      if (!canContinue()) return;
 
       if (meshOperationBooleanOperation === "split") {
         const aMinusBRequest: MeshOperationRequest = {
@@ -64725,7 +64768,7 @@ case "mobius":
           quality: "robust",
         };
         const aMinusB = await runMeshOperation(aMinusBRequest, { primaryMesh: meshA, secondaryMesh: meshB });
-        if (meshBooleanCancelRequestedRef.current) { setMeshOperationBooleanStatus("Boolean cancelled."); return; }
+        if (!canContinue()) return;
         if (aMinusB.status === "error" || !aMinusB.resultMesh?.indices) {
           publishMeshOperationResult(summarizeMeshOperationResult(aMinusB, outputMode), aMinusBRequest);
           setMeshOperationError(aMinusB.errors[0]?.message ?? "Boolean split failed.");
@@ -64741,7 +64784,7 @@ case "mobius":
           quality: "robust",
         };
         const aIntersectB = await runMeshOperation(aIntersectBRequest, { primaryMesh: meshA, secondaryMesh: meshB });
-        if (meshBooleanCancelRequestedRef.current) { setMeshOperationBooleanStatus("Boolean cancelled."); return; }
+        if (!canContinue()) return;
         if (aIntersectB.status === "error" || !aIntersectB.resultMesh?.indices) {
           publishMeshOperationResult(summarizeMeshOperationResult(aIntersectB, outputMode), aIntersectBRequest);
           setMeshOperationError(aIntersectB.errors[0]?.message ?? "Boolean split failed.");
@@ -64757,7 +64800,7 @@ case "mobius":
           quality: "robust",
         };
         const bMinusA = await runMeshOperation(bMinusARequest, { primaryMesh: meshB, secondaryMesh: meshA });
-        if (meshBooleanCancelRequestedRef.current) { setMeshOperationBooleanStatus("Boolean cancelled."); return; }
+        if (!canContinue()) return;
         if (bMinusA.status === "error" || !bMinusA.resultMesh?.indices) {
           publishMeshOperationResult(summarizeMeshOperationResult(bMinusA, outputMode), bMinusARequest);
           setMeshOperationError(bMinusA.errors[0]?.message ?? "Boolean split failed.");
@@ -64857,7 +64900,7 @@ case "mobius":
         quality: "robust",
       };
       const result = await runMeshOperation(request, { primaryMesh: meshA, secondaryMesh: meshB });
-      if (meshBooleanCancelRequestedRef.current) { setMeshOperationBooleanStatus("Boolean cancelled."); return; }
+      if (!canContinue()) return;
       const resultSummary = summarizeMeshOperationResult(result, meshOperationOutputModeForRequest);
       if (result.status === "error" || !result.resultMesh) {
         publishMeshOperationResult(resultSummary, request);
@@ -64880,7 +64923,7 @@ case "mobius":
         inputBSha256: (options.inputB as { sha256: string }).sha256,
         outputSha256: await fingerprint(result.resultMesh.positions, result.resultMesh.indices ?? new Uint32Array()),
       };
-      if (meshBooleanCancelRequestedRef.current) { setMeshOperationBooleanStatus("Boolean cancelled."); return; }
+      if (!canContinue()) return;
       options.resultEvidence = resultEvidence;
       setMeshBooleanEvidence(resultEvidence);
       startMeshBooleanReview(
@@ -64912,7 +64955,7 @@ case "mobius":
       );
       setMeshOperationBooleanStatus(`${meshOperationBooleanOperation} completed.`);
     } catch (err: any) {
-      if (meshBooleanCancelRequestedRef.current) setMeshOperationBooleanStatus("Boolean cancelled.");
+      if (!canContinue()) return;
       else {
         setMeshOperationError(err?.message ?? "Boolean failed.");
         setMeshOperationBooleanStatus(`${meshOperationBooleanOperation} failed.`);
@@ -64923,6 +64966,7 @@ case "mobius":
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshBooleanSources,
     meshOperationBusy,
     cgalHealthState,
     getMeshForMeshOperation,
@@ -64953,6 +64997,16 @@ case "mobius":
       setMeshOperationError("Load a mesh before running Union.");
       return;
     }
+    let inputsAreCurrent = captureMeshBooleanSources("Auto Union");
+    const canContinue = () => {
+      if (meshBooleanCancelRequestedRef.current) {
+        setMeshOperationBooleanStatus("Auto Union cancelled.");
+        return false;
+      }
+      return inputsAreCurrent();
+    };
+    meshBooleanCancelRequestedRef.current = false;
+    setMeshBooleanEvidence(null);
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     setMeshOperationBooleanStatus("Validating A before Auto Union...");
@@ -64967,6 +65021,7 @@ case "mobius":
         quality: "robust",
       };
       const validationResult = await runMeshOperation(validationRequest, { primaryMesh: meshA });
+      if (!canContinue()) return;
       const validationSummary = summarizeMeshOperationResult(validationResult, "preview");
       publishMeshOperationResult(validationSummary, validationRequest);
       if (validationSummary.validation) {
@@ -64987,6 +65042,7 @@ case "mobius":
 
       const duplicate = handleDuplicateActiveMeshForBoolean();
       if (!duplicate) return;
+      inputsAreCurrent = captureMeshBooleanSources("Auto Union", duplicate.id, duplicate);
       const shift = duplicate.transform.position;
       const positions = Float32Array.from(duplicate.mesh.positions);
       for (let i = 0; i < positions.length; i += 3) {
@@ -65010,6 +65066,7 @@ case "mobius":
         quality: "robust",
       };
       const result = await runMeshOperation(request, { primaryMesh: meshA, secondaryMesh: meshB });
+      if (!canContinue()) return;
       const summary = summarizeMeshOperationResult(result, "new-object");
       if (result.status === "error" || !result.resultMesh) {
         publishMeshOperationResult(summary, request);
@@ -65035,13 +65092,16 @@ case "mobius":
       });
       setMeshOperationBooleanStatus("Auto Union completed. Review A, B, and the result.");
     } catch (err: any) {
+      if (!canContinue()) return;
       setMeshOperationError(err?.message ?? "Auto Union failed.");
       setMeshOperationBooleanStatus("Auto Union failed.");
     } finally {
+      meshBooleanCancelRequestedRef.current = false;
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshBooleanSources,
     meshOperationBusy,
     cgalHealthState,
     getMeshForMeshOperation,
