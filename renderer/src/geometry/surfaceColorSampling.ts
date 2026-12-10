@@ -14,7 +14,7 @@ export function surfaceColorSampler(object:GeometryObject|null,revision=0){
     const p=point.clone().applyMatrix4(inverse);let uv:UV|null=null;
     if(object.type==="sphere")uv=[Math.atan2(p.y,p.x),Math.atan2(Math.hypot(p.x,p.y),p.z)];
     else if(object.type==="cylinder")uv=[Math.atan2(-p.z,p.x),p.y];
-    else if(object.type==="torus")uv=[Math.atan2(p.y,p.x),Math.atan2(p.z,Math.hypot(p.x,p.y)-Number(object.params.radius??1))];
+    else if(object.type==="torus")uv=[(Math.atan2(p.y,p.x)+2*Math.PI)%(2*Math.PI),Math.atan2(p.z,Math.hypot(p.x,p.y)-Number(object.params.radius??1))];
     else if(object.type==="plane"){const axis=String(object.params.axis??"xy");uv=axis==="xz"?[p.x,-p.z]:axis==="yz"?[-p.z,p.y]:[p.x,p.y];}
     else if(object.type==="constructed"&&index!==undefined){
       const s=Math.max(8,Math.round(Number(object.params.segments??48)));
