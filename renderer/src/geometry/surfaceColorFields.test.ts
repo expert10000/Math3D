@@ -41,6 +41,13 @@ describe("Geometry surface Color by",()=>{
     const rendering=renderGeometryEvidence(field,{...DEFAULT_EVIDENCE_LAYER,quantity:"color",enabled:true,colorBy:color.config});
     expect(rendering.lines.find(l=>l.color===0xffffff)?.lines.length).toBe(zero.length);
   });
+  it("finds source zero curves when every coarse display vertex is positive",()=>{
+    const plane=createGeometryObject("plane","coarse");const field=compute(plane,{formula:"(x-0.123)^2+(y-0.234)^2-0.0036"});
+    expect(field.coloring!.values.every(v=>v!==null&&v>0)).toBe(true);
+    const zero=field.coloring!.contours.filter(c=>c.level===0);expect(zero.length).toBeGreaterThan(10);
+    for(const c of zero)for(const [x,y,z] of c.points){expect(Math.hypot(x-.123,y-.234)).toBeCloseTo(.06,7);expect(z).toBe(0);}
+    expect(field.notes.join(" ")).toContain("between display vertices");
+  });
   it("keeps contours on a changed display surface instead of an unmatched source chart",()=>{
     const object=sphere(),mesh=meshFor(object);for(let i=0;i<mesh.positions.length;i+=3)mesh.positions[i]+=3;
     const field=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh,colorBy:{...DEFAULT_SURFACE_COLOR,formula:"z"}});
