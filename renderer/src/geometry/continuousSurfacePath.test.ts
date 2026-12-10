@@ -13,7 +13,7 @@ describe("Geometry continuous triangle-surface paths",()=>{
     p.source.forEach((v,i)=>expect(v).toBeCloseTo(source[i],12));expect(p.request.sources[0].sourceKind).toBe("selected-point");
     const result=completeContinuousSurfacePath(field(square,source,target),p,response(p,[target,source]));
     expect(result.coloring!.pathLength).toBeCloseTo(1,10);expect(result.coloring!.path[0][0]).toBeCloseTo(.1,10);
-    expect(result.coloring!.continuousPath?.status).toBe("ready");expect(result.method).toContain("edge-graph");
+    expect(result.coloring!.continuousPath?.status).toBe("ready");expect(result.method).toContain("graph-approximation");
   });
   it("validates a folded path rather than accepting its straight spatial chord",()=>{
     const mesh={positions:Float32Array.from([0,0,0,1,0,0,0,1,0,0,0,1]),indices:Uint32Array.from([0,1,2,1,0,3])};
@@ -45,6 +45,6 @@ describe("Geometry continuous triangle-surface paths",()=>{
     expect(()=>prepareContinuousSurfacePath({...square,indices:Uint32Array.from([0,1,2,0,3,2])},[0,0,0],[1,1,0])).toThrow("manifold");
     const p=prepareContinuousSurfacePath(square,[0,0,0],[1,1,0]),base=field(square,[0,0,0],[1,1,0]);
     expect(completeContinuousSurfacePath(base,p,{...response(p,[[0,0,0],[1,1,0]]),length:NaN}).coloring!.continuousPath?.status).toBe("unavailable");
-    expect(completeContinuousSurfacePath(base,p,{ok:false,error:"missing helper"}).coloring!.continuousPath?.message).toContain("edge-graph preview");
+    expect(completeContinuousSurfacePath(base,p,{ok:false,error:"missing helper"}).coloring!.continuousPath?.message).toContain("sampled surface-graph preview");
   });
 });

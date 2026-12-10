@@ -5,7 +5,7 @@ import type {SurfaceMeshData} from "../mesh/surfaceMesh";
 type Point=[number,number,number];
 type Request=Omit<GeodesicSurfacePathRequest,"jobId">;
 type Face={triangle:Triangle;normal:Vector3;min:Point;max:Point};
-export type PreparedContinuousPath={request:Request;origin:Point;scale:number;source:Point;target:Point;faces:Face[]};
+export type PreparedContinuousPath={request:Request;origin:Point;scale:number;source:Point;target:Point;faces:Face[];vertexMap:number[]};
 const tuple=(p:Vector3)=>p.toArray() as Point;
 const distance=(a:readonly number[],b:readonly number[])=>Math.hypot(...a.map((v,i)=>v-b[i]));
 
@@ -52,7 +52,7 @@ export function prepareContinuousSurfacePath(mesh:SurfaceMeshData,source:Point,t
     return{location:{face:index,bary:weights.map(v=>v/sum) as Point,sourceKind:"selected-point"},point:tuple(projected).map((v,i)=>origin[i]+v*scale) as Point};
   };
   const a=locate(source),b=locate(target);
-  return{request:{mesh:{V:vertices,F},sources:[a.location],target:b.location},origin,scale,source:a.point,target:b.point,faces};
+  return{request:{mesh:{V:vertices,F},sources:[a.location],target:b.location},origin,scale,source:a.point,target:b.point,faces,vertexMap:map};
 }
 
 function coversSegment(a:Point,b:Point,faces:Face[],budget:{checks:number}){
@@ -77,7 +77,7 @@ function coversSegment(a:Point,b:Point,faces:Face[],budget:{checks:number}){
 export function completeContinuousSurfacePath(field:GeometryEvidenceField,prepared:PreparedContinuousPath,response:GeodesicSurfacePathResponse):GeometryEvidenceField{
   const c=field.coloring!;
   const fail=(status:"unavailable"|"disconnected",message:string)=>({...field,coloring:{...c,...(status==="disconnected"?{path:[],pathLength:null}:{}),continuousPath:{status,message},notes:[...c.notes,message]},notes:[...field.notes,message]});
-  if(!response.ok)return fail(response.disconnected?"disconnected":"unavailable",response.disconnected?"No continuous path connects these surface components.":`Continuous solver unavailable: ${response.error}. The displayed path remains an edge-graph preview.`);
+  if(!response.ok)return fail(response.disconnected?"disconnected":"unavailable",response.disconnected?"No continuous path connects these surface components.":`Continuous solver unavailable: ${response.error}. The displayed path remains an sampled surface-graph preview.`);
   try{
     if(response.method!=="cgal-surface-shortest-path"||response.sourceIndex!==0||!Number.isFinite(response.length)||response.length<0||!Array.isArray(response.polyline)||response.polyline.length<1||response.polyline.length>50000
       ||response.polyline.some(p=>!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)))throw new Error("The continuous solver returned an invalid path.");
@@ -91,8 +91,8 @@ export function completeContinuousSurfacePath(field:GeometryEvidenceField,prepar
     const budget={checks:0};for(let i=1;i<points.length;i++)if(!coversSegment(points[i-1],points[i],prepared.faces,budget))throw new Error("The continuous path leaves the display surface or crosses a missing region.");
     const path=points.map(p=>p.map((v,i)=>prepared.origin[i]+v*prepared.scale) as Point),worldLength=response.length*prepared.scale;
     if(!Number.isFinite(worldLength)||path.some(p=>!p.every(Number.isFinite)))throw new Error("The continuous path exceeds finite scene coordinates.");
-    const message="Continuous shortest path on the actual triangle surface (CGAL, floating point). Trimmed-away faces and holes are respected; this is not an exact smooth-source geodesic. Distance bands remain an edge-graph approximation.";
+    const message="Continuous shortest path on the actual triangle surface (CGAL, floating point). Trimmed-away faces and holes are respected; this is not an exact smooth-source geodesic. Distance bands retain their separately labeled sampled-graph approximation.";
     return{...field,coloring:{...c,path,pathLength:worldLength,chordLength:distance(prepared.source,prepared.target),
       markers:[{point:prepared.source,label:"Source (surface point)"},{point:prepared.target,label:"Destination (surface point)"}],continuousPath:{status:"ready",message},notes:[...c.notes,message]},notes:[...field.notes,message]};
-  }catch(error){return fail("unavailable",`${error instanceof Error?error.message:String(error)} The displayed path remains an edge-graph preview.`);}
+  }catch(error){return fail("unavailable",`${error instanceof Error?error.message:String(error)} The displayed path remains an sampled surface-graph preview.`);}
 }

@@ -16,10 +16,10 @@ self.onmessage=(event:MessageEvent<ReportComputeInput|{type:"continuous-path-res
     if(!input.evidenceOnly){self.postMessage({id:input.id,result:computeGeometryReportJob(input)});return;}
     let field=input.colorBy?computeGeometryColorField(input):computeGeometryEvidenceField({...input,basis:input.options.basis==="mesh"?"mesh":"object"});
     const color=field.coloring,config=color?.config;
-    if(color&&config?.mode==="distance"&&config.distanceSolver!=="edge-graph"&&config.sourcePoint&&config.targetPoint&&color.method.includes("edge-graph")){
+    if(color&&config?.mode==="distance"&&config.distanceSolver!=="edge-graph"&&config.sourcePoint&&config.targetPoint&&color.method.includes("graph-approximation")){
       try{
         const prepared=prepareContinuousSurfacePath(input.mesh,config.sourcePoint,config.targetPoint);
-        field={...field,coloring:{...color,continuousPath:{status:"computing",message:"Computing a continuous triangle-surface path. Distance bands and the temporary path follow display edges."}}};
+        field={...field,coloring:{...color,continuousPath:{status:"computing",message:"Computing a continuous triangle-surface path. The temporary path and distance bands use a sampled surface graph."}}};
         pending={id:input.id,field,prepared};
         self.postMessage({stage:"continuous-path-request",id:input.id,field,request:prepared.request});return;
       }catch(error){
