@@ -20,6 +20,8 @@ Polylines retain adjacent-vertex length and geometry; differential quantities ar
 
 Report analysis and reliability studies run in a dedicated background worker. **Cancel report computation** terminates the active worker immediately and retains the previous report. Selecting a saved snapshot, closing Reports, changing the source, or submitting a newer job prevents an older result from replacing the selected evidence. Progress, failures and a 45-second deadline are visible; retry with a smaller sample budget or simpler source after a timeout.
 
+Scene-wide studies use the same workers in sequence. Progress names the source and computation stage; **Cancel scene study** terminates the active stage and discards the incomplete batch. Complete studies merge into current workspace evidence only after every source succeeds and the storage limits are rechecked.
+
 Workers reconstruct the original preset, stored definition (including retained recipes), or canonical spline evaluator and preserve its derivative policy. Recorded polylines preserve invalid intervals. Arbitrary JavaScript callback curves without a portable source definition cannot be recomputed in this worker; an explicit message is shown, and saved snapshots remain readable. Jobs accept at most 4 MiB of source data and 16 MiB of results; analysis retains at most 8192 samples including knots. Publication formatting and viewport capture still run in the interface.
 
 ## Interactive evidence

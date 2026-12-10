@@ -60,6 +60,5 @@ read-only and can be analyzed on return independently of later live Mesh changes
 Job input/output byte limits are additional bounds, and a result exceeding them is
 reported as a refusal/failure rather than a partial exact answer.
 
-The worker slice currently covers Mesh/Geometry handoffs. Fundamental-diagram
-construction, its immediate integral preview, and Algebra preparation retain their
-existing bounded execution paths.
+Diagram construction, exact local previews, Algebra authority, preset comparisons,
+and file rebuilds also run in workers; see [preview workers](topology-preview-workers.md).

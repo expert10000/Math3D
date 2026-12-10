@@ -1,0 +1,16 @@
+import type { ComplexMapTask } from '../math/complexMapTasks';
+export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/1';
+export type ComplexMapTaskRequest = { version: string; requestId: number; key: string; task: ComplexMapTask };
+
+/** Cheap envelope checks; numerical validation stays inside the worker kernels. */
+export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const data = value as Record<string, any>;
+  switch (kind) {
+    case 'mesh': return data.positions instanceof Float32Array && data.positions.length % 3 === 0 && data.indices instanceof Uint32Array && data.indices.length > 0 && data.indices.length % 3 === 0 && data.uvs instanceof Float32Array && data.uvs.length * 3 === data.positions.length * 2 && data.preparedMesh?.positions === data.positions && data.preparedMesh.indices === data.indices && data.preparedMesh.normals instanceof Float32Array && data.preparedMesh.normals.length === data.positions.length && Array.isArray(data.preparedMesh.adjacency);
+    case 'grid': return Array.isArray(data.zLines) && Array.isArray(data.wLines) && Array.isArray(data.candidates) && Number.isFinite(data.extent) && data.extent > 0;
+    case 'tools': return 'contourResult' in data && 'seriesData' in data && 'continuation' in data && Array.isArray(data.snapshotFeatures) && (data.seriesData === null || (Array.isArray(data.seriesData?.coefficients) && !('evaluate' in data.seriesData)));
+    case 'overlays': return !!data.visuals && ['zLines', 'wLines', 'surfaceLines'].every(key => Array.isArray(data.visuals[key])) && Array.isArray(data.errorTiles);
+    case 'inverse': return Array.isArray(data.solutions) && Number.isFinite(data.tolerance) && data.tolerance > 0;
+  }
+}

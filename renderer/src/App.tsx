@@ -1,6 +1,7 @@
 import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
 import { VolumeWorkspaceSourceCache, prepareVolumeWorkspaceSource } from "./volume/workspaceRestore";
-import { buildAdaptiveComplexMap } from './math/complexMapAdaptive';
+import { ComplexMapTaskWorkerClient } from './math/complexMapTaskWorkerClient';
+import type { ComplexMapTaskResult } from './math/complexMapTasks';
 import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild } from './math/complexMapSweep';
 import { useComplexMapWorkbench } from './components/useComplexMapWorkbench';
 import { ComplexMathInspector } from './components/ComplexMathInspector';
@@ -462,11 +463,13 @@ import {
   resolveSurfaceRevision,
   surfaceAdapterFingerprint,
   type SurfaceRevisionTracker,
+  type SurfaceAnalysisResult,
 } from "./surfaceAnalysis/infrastructure";
 import {
   createSurfaceAnalysisWorkspaceDocument,
   parseSurfaceAnalysisWorkspace,
   serializeSurfaceAnalysisWorkspace,
+  type SavedSurfaceResultReference,
 } from "./surfaceAnalysis/persistence";
 import { SurfaceDocumentAdapter, surfaceDocumentFromLegacyDefinition } from "./surfaceAnalysis/surfaceDocumentAdapter";
 import { SurfaceMeshKernelHandoff } from "./surfaceAnalysis/surfaceMeshKernelHandoff";
@@ -505,6 +508,8 @@ import { createSurfaceProbeEvidence, surfaceProbeEvidenceCsv,
 import { editSurfaceLayerDisplay } from "./surfaceAnalysis/surfaceLayerDisplay";
 import { presentSurfaceAnalysisResult } from "./surfaceAnalysis/surfaceResultPresentation";
 import { qualifySavedSurfaceResult, surfaceResultReceipt } from "./surfaceAnalysis/savedSurfaceResults";
+import { captureSavedSurfaceSnapshot, persistSavedSurfaceReference, readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "./surfaceAnalysis/savedSurfaceSnapshot";
+import { SurfaceSavedResultStatus, type SurfaceSavedResultMessage } from "./components/SurfaceSavedResultsPanel";
 import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceChartEvidence,
   surfaceChartEvidenceCsv } from "./surfaceAnalysis/surfaceChartEvidence";
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
@@ -513,7 +518,7 @@ import { computeSurfaceConvergence, surfaceConvergenceAvailability, type Surface
 import type { SurfaceConvergenceWorkerMessage } from "./workers/surfaceConvergenceWorker";
 import type { SurfaceConvergenceControls } from "./components/SurfaceConvergencePanel";
 import { getSurfaceAnalysisPreset } from "./surfaceAnalysis/presets";
-import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson } from "./surfaceAnalysis/surfaceReport";
+import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson, type SurfaceReportModel } from "./surfaceAnalysis/surfaceReport";
 import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceAnalysis/surfaceReportDifferential";
 import { createSurfaceDifferentialPayload } from "./surfaceAnalysis/differentialGeometry";
 import { SurfaceAnalysisReportPanel, SurfaceReportViewerBar } from "./components/SurfaceAnalysisReport";
@@ -836,7 +841,6 @@ import {
   type CurveScalarPlotDomain,
 } from "./curveAnalysis";
 import {
-  buildComplexMapSweep,
   compileComplexMapExpressions,
   type ComplexMapInputMode,
   type ComplexMapSweepSpec,
@@ -38504,6 +38508,22 @@ const App: React.FC = () => {
   const [complexMapBuiltOptions, setComplexMapBuiltOptions] = useState<ComplexMapMeshOptions | null>(null);
   const [complexMapBuildData, setComplexMapBuildData] = useState<ComplexMapSweepBuild | null>(null);
   const complexMapBuildDataRef = useRef<ComplexMapSweepBuild | null>(null);
+  const complexMapMeshClientRef = useRef<ComplexMapTaskWorkerClient | null>(null);
+  if (!complexMapMeshClientRef.current) complexMapMeshClientRef.current = new ComplexMapTaskWorkerClient();
+  const complexMapMeshEpochRef = useRef(0);
+  const [complexMapMeshState, setComplexMapMeshState] = useState<'idle'|'running'|'ready'|'cancelled'|'error'>('idle');
+  const cancelComplexMapMesh = useCallback(() => {
+    complexMapMeshEpochRef.current++; complexMapMeshClientRef.current!.cancel(); setComplexMapMeshState('cancelled');
+  }, []);
+  const complexMapMeshKey = JSON.stringify([complexMapSpec,complexMapMeshOptions,complexMapWorkspaceActive,activeProjectDocumentId]);
+  const complexMapMeshCurrentKeyRef = useRef(complexMapMeshKey);
+  complexMapMeshCurrentKeyRef.current = complexMapMeshKey;
+  useEffect(() => {
+    complexMapMeshEpochRef.current++; complexMapMeshClientRef.current!.cancel(); setComplexMapMeshState('idle');
+    return () => { complexMapMeshEpochRef.current++; complexMapMeshClientRef.current!.cancel(); };
+  }, [complexMapMeshKey,complexMapWorkspaceActive]);
+  useEffect(() => () => complexMapMeshClientRef.current!.dispose(), []);
+
   const [complexMapShowError, setComplexMapShowError] = useState(false);
   const complexMapFramePendingRef = useRef(true);
   const [complexMapLinkedPoint, setComplexMapLinkedPoint] = useState<ComplexMapLinkedPoint | null>(null);
@@ -44143,6 +44163,8 @@ const App: React.FC = () => {
   const [surfaceMeshKernelHandoff] = useState(() => new SurfaceMeshKernelHandoff(surfaceAnalysisWorkspaceDocument.kernelDocuments, surfaceAnalysisWorkspaceDocument.kernelHandoffs));
   const surfaceAnalysisRegistryRef = useRef(createSurfaceAnalysisRegistry());
   const [surfaceAnalysisResultStore, setSurfaceAnalysisResultStore] = useState(createSurfaceAnalysisResultStore);
+  const [surfaceSavedResultMessage, setSurfaceSavedResultMessage] = useState<SurfaceSavedResultMessage | null>(null);
+  const [surfaceSavedSnapshotId, setSurfaceSavedSnapshotId] = useState<string | null>(null);
   const activeCanonicalSurfaceDefinition = useMemo(() => {
     if (activeSavedSurfaceBinding && activeSavedSurfaceDocument?.format === "math3d.surface-document")
       return savedSurfaceDefinition(activeSavedSurfaceDocument, activeSavedSurfaceBinding, paramResolution);
@@ -51606,6 +51628,22 @@ case "mobius":
     setCameraResetToken((token) => token + 1);
     setSurfaceMeshTopologyStatus(`${classification} region selected: ${indices.length.toLocaleString()} samples; focused sample #${indices[0]}.`);
   }, [activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues, surfaceSampleSet?.samples]);
+  const handleSaveSurfaceSnapshot = useCallback((reference: SavedSurfaceResultReference, result: SurfaceAnalysisResult,
+    report?: SurfaceReportModel, reportView?: SavedSurfaceSnapshot["reportView"]): boolean => {
+    try {
+      const saved = { ...reference, snapshot: captureSavedSurfaceSnapshot(reference, activeCanonicalSurfaceDefinition,
+        result, surfaceAnalysisResultStore, report, reportView) };
+      persistSavedSurfaceReference(surfaceAnalysisWorkspaceDocument, saved, SURFACE_ANALYSIS_WORKSPACE_KEY, localStorage);
+      // Compose any pending definition/mesh updates instead of replacing their document.
+      setSurfaceAnalysisWorkspaceDocument(document => ({ ...document,
+        savedResults: [...document.savedResults.filter(entry => entry.id !== saved.id), saved] }));
+      setSurfaceSavedResultMessage({ kind: "saved", text: "Exact Surface snapshot saved. It can be inspected after restart without recomputing." });
+      return true;
+    } catch (reason) {
+      setSurfaceSavedResultMessage({ kind: "error", text: `Surface snapshot not saved: ${reason instanceof Error ? reason.message : String(reason)}` });
+      return false;
+    }
+  }, [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, surfaceAnalysisWorkspaceDocument]);
   const handleSaveSurfaceCurvature = useCallback(() => {
     if (!activeSurfaceCurvatureResult || !activeSurfaceCurvaturePresentation.canUseCurrentValues) return;
     const identity = activeCanonicalSurfaceDefinition.identity;
@@ -51832,14 +51870,14 @@ case "mobius":
   }, [canonicalSurfaceProbe?.evidence.normalSection, canonicalSurfaceProbe?.evidence.principalAxes]);
   const handlePinSurfaceProbe = useCallback(() => {
     if (!canonicalSurfaceProbe || !activeSurfaceProbeResult || !activeSurfaceProbePresentation.canUseCurrentValues) return;
-    setSurfacePinnedProbes((entries) => [canonicalSurfaceProbe, ...entries.filter((entry) => entry.probeId !== canonicalSurfaceProbe.probeId)].slice(0, 12));
     const identity = activeCanonicalSurfaceDefinition.identity;
-    setSurfaceAnalysisWorkspaceDocument((document) => ({ ...document, savedResults: [...document.savedResults.filter((entry) => entry.id !== `saved:${identity.key}:${canonicalSurfaceProbe.probeId}`), {
+    const saved = handleSaveSurfaceSnapshot({
       id: `saved:${identity.key}:${canonicalSurfaceProbe.probeId}`, resultKey: `${identity.key}:surface-probe:default`, kind: "surface-probe", variant: "default", identity,
       label: `${canonicalSurfaceProbe.probeId} · ${canonicalSurfaceProbe.classification}`, visible: surfaceProbeEvidenceVisible,
       targetId: canonicalSurfaceProbe.probeId, resultReceipt: surfaceResultReceipt(activeSurfaceProbeResult),
-    }] }));
-  }, [activeCanonicalSurfaceDefinition.identity, activeSurfaceProbeResult, activeSurfaceProbePresentation.canUseCurrentValues, canonicalSurfaceProbe, surfaceProbeEvidenceVisible]);
+    }, activeSurfaceProbeResult);
+    if (saved) setSurfacePinnedProbes((entries) => [canonicalSurfaceProbe, ...entries.filter((entry) => entry.probeId !== canonicalSurfaceProbe.probeId)].slice(0, 12));
+  }, [activeCanonicalSurfaceDefinition.identity, activeSurfaceProbeResult, activeSurfaceProbePresentation.canUseCurrentValues, canonicalSurfaceProbe, surfaceProbeEvidenceVisible, handleSaveSurfaceSnapshot]);
   const handleCompareSurfaceProbe = useCallback(() => {
     if (!canonicalSurfaceProbe || !activeSurfaceProbePresentation.canUseCurrentValues) return;
     const baseline = surfaceProbeCompareBaselineRef.current;
@@ -52015,7 +52053,8 @@ case "mobius":
     if (action === "save") {
       if (!activeSurfaceLayerResult) return;
       const identity = activeCanonicalSurfaceDefinition.identity;
-      setSurfaceAnalysisWorkspaceDocument((document) => ({ ...document, savedResults: [...document.savedResults.filter((entry) => entry.id !== `saved:${layer.layerId}`), { id: `saved:${layer.layerId}`, resultKey: `${identity.key}:${resultKind}:default`, kind: resultKind, variant: "default", identity, label: layer.label, visible: layer.visible, targetId: layer.layerId, resultReceipt: surfaceResultReceipt(activeSurfaceLayerResult) }] }));
+      handleSaveSurfaceSnapshot({ id: `saved:${layer.layerId}`, resultKey: `${identity.key}:${resultKind}:default`, kind: resultKind, variant: "default", identity,
+        label: layer.label, visible: layer.visible, targetId: layer.layerId, resultReceipt: surfaceResultReceipt(activeSurfaceLayerResult) }, activeSurfaceLayerResult);
       return;
     }
     if (action === "compare") {
@@ -52066,7 +52105,7 @@ case "mobius":
     if (action === "toggle" || action === "select") {
       setSurfaceAnalysisResultStore((store) => editSurfaceLayerDisplay(store, activeCanonicalSurfaceDefinition.identity, resultKind, layerId, action));
     }
-  }, [activeCanonicalSurfaceDefinition, activeSurfaceLayerPayload, activeSurfaceLayerQualification, activeSurfaceLayerResult, handleCollectSurfaceCurveLayers, handleCollectSurfaceFeatureLayers, publishSurfaceLayerResult, surfaceSampleSet?.samples]);
+  }, [activeCanonicalSurfaceDefinition, activeSurfaceLayerPayload, activeSurfaceLayerQualification, activeSurfaceLayerResult, handleCollectSurfaceCurveLayers, handleCollectSurfaceFeatureLayers, publishSurfaceLayerResult, surfaceSampleSet?.samples, handleSaveSurfaceSnapshot]);
 
   const surfaceChartSamplesCacheRef = useRef<{
     sourceKey: string;
@@ -52283,6 +52322,12 @@ case "mobius":
   const handleInspectSavedSurfaceResult = useCallback((referenceId: string) => {
     const reference = surfaceAnalysisWorkspaceDocument.savedResults.find(entry => entry.id === referenceId);
     if (!reference || !qualifySavedSurfaceResult(reference, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore).canInspect) return;
+    if (readSavedSurfaceSnapshot(reference).snapshot) {
+      setSurfaceSavedSnapshotId(reference.id);
+      setRightPanelTab("inspector");
+      return;
+    }
+    setSurfaceSavedSnapshotId(null);
     handleSelectSurfaceComputation(reference.kind as SurfaceComputationId);
     setRightPanelTab("inspector");
   }, [surfaceAnalysisWorkspaceDocument.savedResults, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, handleSelectSurfaceComputation]);
@@ -52295,8 +52340,16 @@ case "mobius":
   }, [surfaceAnalysisWorkspaceDocument.savedResults, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore,
     handleSelectSurfaceComputation, handleComputeSurfaceCurvature, publishSurfaceChart]);
   const handleForgetSavedSurfaceResult = useCallback((referenceId: string) => {
-    setSurfaceAnalysisWorkspaceDocument(document => ({ ...document, savedResults: document.savedResults.filter(entry => entry.id !== referenceId) }));
-  }, []);
+    try {
+      const next = { ...surfaceAnalysisWorkspaceDocument, savedResults: surfaceAnalysisWorkspaceDocument.savedResults.filter(entry => entry.id !== referenceId) };
+      localStorage.setItem(SURFACE_ANALYSIS_WORKSPACE_KEY, serializeSurfaceAnalysisWorkspace(next));
+      setSurfaceAnalysisWorkspaceDocument(document => ({ ...document, savedResults: document.savedResults.filter(entry => entry.id !== referenceId) }));
+      setSurfaceSavedSnapshotId(id => id === referenceId ? null : id);
+      setSurfaceSavedResultMessage({ kind: "saved", text: "Saved reference and snapshot forgotten; live source and computed results retained." });
+    } catch (reason) {
+      setSurfaceSavedResultMessage({ kind: "error", text: `Saved reference could not be forgotten: ${reason instanceof Error ? reason.message : String(reason)}` });
+    }
+  }, [surfaceAnalysisWorkspaceDocument]);
 
   useMemo(() => {
     const remember = (value: DerivedMeshCandidate | null) => {
@@ -57915,16 +57968,19 @@ case "mobius":
     return sets.length ? sets : null;
   }, [complexMapLinkedPoint, complexMapBuildCurrent, complexMapFeatureGeometry]);
 
-  const handleBuildComplexMapSweep = useCallback(() => {
-    if (![complexMapSpec.uMin, complexMapSpec.uMax, complexMapSpec.vMin, complexMapSpec.vMax].every(Number.isFinite) || complexMapSpec.uMin === complexMapSpec.uMax || complexMapSpec.vMin === complexMapSpec.vMax) {
-      setComplexMapError("Enter finite domain bounds with nonzero width and height."); return;
+  const handleBuildComplexMapSweep = useCallback(async () => {
+    const epoch = ++complexMapMeshEpochRef.current;
+    setComplexMapMeshState('running'); setComplexMapError(null);
+    let build: ComplexMapTaskResult<'mesh'>;
+    try {
+      build = await complexMapMeshClientRef.current!.run({kind:'mesh',spec:complexMapSpec,options:complexMapMeshOptions});
+    } catch (error) {
+      if (epoch === complexMapMeshEpochRef.current && (error as Error).name !== 'AbortError') {
+        setComplexMapMeshState('error'); setComplexMapError((error as Error).message);
+      }
+      return false;
     }
-    const res = complexMapMeshOptions.adaptive || complexMapSpec.algebraicEquation ? buildAdaptiveComplexMap(complexMapSpec, complexMapMeshOptions) : buildComplexMapSweep(complexMapSpec);
-    if (!res.build || res.error) {
-      setComplexMapError(res.error ?? "Failed to build complex map surface.");
-      return;
-    }
-    if (!res.build.indices.length) { setComplexMapError("No finite surface faces in this domain. Adjust the function or domain."); return; }
+    if (epoch !== complexMapMeshEpochRef.current || complexMapMeshCurrentKeyRef.current !== complexMapMeshKey) return false;
     const outputLabel = COMPLEX_MAP_OUTPUT_LABELS[complexMapSpec.outputMode] ?? COMPLEX_MAP_LABEL;
     const riemannSuffix =
       complexMapSpec.outputMode === "sweep"
@@ -57938,18 +57994,11 @@ case "mobius":
             complexMapSheetMode === "single" ? `, sheet ${complexMapSheetIndex + 1}` : ""
           }${riemannSuffix ? `, ${riemannSuffix}` : ""})`
         : outputLabel;
-    const next: SurfaceMeshData = {
-      label,
-      positions: res.build.positions,
-      indices: res.build.indices,
-      uvs: res.build.uvs,
-      source: { kind: "bakedFromParam" },
-    };
-    const prepared = applySurfaceMeshOps(next);
+    const prepared: SurfaceMeshData = { ...build.preparedMesh, label };
     setMeshDataset(prepared, "complex-map:sweep");
     complexMapBuiltMeshRef.current = prepared;
-    complexMapBuildDataRef.current = res.build;
-    setComplexMapBuildData(res.build);
+    complexMapBuildDataRef.current = build;
+    setComplexMapBuildData(build);
     setComplexMapBuiltOptions({ ...complexMapMeshOptions });
     setComplexMapBuiltSpec({ ...complexMapSpec });
     const pin = complexMapPinRef.current;
@@ -57963,9 +58012,12 @@ case "mobius":
     }
     setSurfaceMeshImportError(null);
     setComplexMapError(null);
+    setComplexMapMeshState("ready");
+    return true;
   }, [
     complexMapSpec,
     complexMapMeshOptions,
+    complexMapMeshKey,
     complexMapMode,
     complexMapSheetCount,
     complexMapSheetMode,
@@ -57976,8 +58028,8 @@ case "mobius":
     surfaceViewerKind,
   ]);
 
-  const handleOtherComplexPromoteResultToScene = useCallback(() => {
-    handleBuildComplexMapSweep();
+  const handleOtherComplexPromoteResultToScene = useCallback(async () => {
+    if (!await handleBuildComplexMapSweep()) return;
     setDatasetKind("mesh");
     setSurfaceViewerKind("mesh");
     setMode("surfaces");
@@ -82701,15 +82753,19 @@ case "mobius":
         sections: surfaceReport.sections.map(({ kind, status, method, sourceRevision }) => ({ kind, status, method, sourceRevision })),
         recordedSections: surfaceReport.sections.filter((section) => section.status === "current").length,
         omittedSections: evidence.omissions.length } };
-    setSurfaceAnalysisResultStore((store) => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
-      request, payload, backend: "Surface report assembly" }));
+    const now = Date.now();
+    const recorded = publishSurfaceAnalysisResult({ store: surfaceAnalysisResultStore, registry: surfaceAnalysisRegistryRef.current,
+      request, payload, backend: "Surface report assembly", now });
+    const result = getSurfaceAnalysisResult(recorded, definition.identity, "surface-report")!;
     const identity = definition.identity;
-    setSurfaceAnalysisWorkspaceDocument((document) => ({ ...document, savedResults: [
-      ...document.savedResults.filter((entry) => entry.id !== `saved:${identity.key}:surface-report`),
-      { id: `saved:${identity.key}:surface-report`, resultKey: `${identity.key}:surface-report:default`,
-        kind: "surface-report", variant: "default", identity, label: `Surface report · ${identity.label} · revision ${identity.surfaceRevision}`, visible: true },
-    ] }));
-  }, [activeCanonicalSurfaceDefinition, surfaceReport]);
+    const saved = handleSaveSurfaceSnapshot({ id: `saved:${identity.key}:surface-report`, resultKey: `${identity.key}:surface-report:default`,
+      kind: "surface-report", variant: "default", identity, label: `Surface report · ${identity.label} · revision ${identity.surfaceRevision}`,
+      visible: true, resultReceipt: surfaceResultReceipt(result) }, result, surfaceReport,
+      { field: surfaceCurvatureScalar, palette: colorPalette, rangeMode: surfaceCurvatureRangeMode, range: surfaceReportRange, viewerImage: surfaceReportViewerImage });
+    if (saved) setSurfaceAnalysisResultStore(store => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
+      request, payload, backend: "Surface report assembly", now }));
+  }, [activeCanonicalSurfaceDefinition, surfaceReport, surfaceAnalysisResultStore, handleSaveSurfaceSnapshot, surfaceCurvatureScalar,
+    colorPalette, surfaceCurvatureRangeMode, surfaceReportRange, surfaceReportViewerImage]);
   const handleExportSurfaceReport = useCallback((format: "json" | "csv") => {
     const evidence = createSurfaceReportEvidence(surfaceReport);
     const content = format === "json" ? surfaceReportEvidenceJson(evidence) : surfaceReportEvidenceCsv(evidence);
@@ -82786,7 +82842,7 @@ case "mobius":
     curvatureBusy: surfaceReportCurvatureBusy,
     sourceLabel: `${activeCanonicalSurfaceDefinition.identity.label} · revision ${activeCanonicalSurfaceDefinition.identity.surfaceRevision}`,
   };
-  const renderSurfaceReport = () => <SurfaceAnalysisReportPanel report={surfaceReport} selectedField={surfaceCurvatureScalar}
+  const renderSurfaceReport = () => <><SurfaceSavedResultStatus message={surfaceSavedResultMessage} /><SurfaceAnalysisReportPanel report={surfaceReport} selectedField={surfaceCurvatureScalar}
     selectedSampleIndex={inspectIdx ?? null} viewerImage={surfaceReportViewerImage}
     chartLinked={surfaceReportChartLinked} chartControls={surfaceChartControls} fieldLinked={surfaceReportFieldLinked}
     selectedSamples={selectionMask?.selected.length === surfaceSampleSet?.samples.length ? selectionMask?.selected : null}
@@ -82811,7 +82867,7 @@ case "mobius":
       status: surfaceDerivedMeshStatus, onSelect: setSurfaceDerivedMeshSelectedId,
       onRegenerate: handleRegenerateDerivedSurfaceMesh, onShowLive: handleShowLiveSurfaceMesh,
       onBake: handleBakeSurfaceMeshSnapshot, onOpenAnalysis: handleOpenSelectedDerivedMeshAnalysis }}
-    onSave={handleSaveSurfaceReport} onExport={handleExportSurfaceReport} onPrint={handlePrintSurfaceReport} />;
+    onSave={handleSaveSurfaceReport} onExport={handleExportSurfaceReport} onPrint={handlePrintSurfaceReport} /></>;
 
   const renderNativeSurfaceDisplay = () => activeSurfaceCurvatureField ? (<SurfaceCurvatureDisplayControls
                         field={activeSurfaceCurvatureField}
@@ -83307,7 +83363,8 @@ case "mobius":
                       savedResultCount={surfaceAnalysisWorkspaceDocument.savedResults.length}
                       savedResults={{ references: surfaceAnalysisWorkspaceDocument.savedResults,
                         onInspect: handleInspectSavedSurfaceResult, onRecompute: handleRecomputeSavedSurfaceResult,
-                        onForget: handleForgetSavedSurfaceResult }}
+                        onForget: handleForgetSavedSurfaceResult, selectedReferenceId: surfaceSavedSnapshotId,
+                        onCloseSnapshot: () => setSurfaceSavedSnapshotId(null), message: surfaceSavedResultMessage }}
                       probeRows={probeInfo ? [
                         { label: "Position", value: `(${fmt(probeInfo.point.x)}, ${fmt(probeInfo.point.y)}, ${fmt(probeInfo.point.z)})` },
                         { label: "Normal", value: `(${fmt(probeInfo.normal.x)}, ${fmt(probeInfo.normal.y)}, ${fmt(probeInfo.normal.z)})` },
@@ -86773,6 +86830,7 @@ case "mobius":
                 onPresentation={(patch) => setComplexMapPresentation((previous) => ({ ...previous, ...patch }))}
                 onChange={(patch) => { updateComplexMapSpec(patch); setComplexMapPresetId(COMPLEX_MAP_CUSTOM_ID); }}
                 onLive={setComplexMapLive} onBuild={handleBuildComplexMapSweep}
+                buildState={complexMapMeshState} onCancelBuild={cancelComplexMapMesh}
                 onSelect={handleComplexMapLinkedPick} onUnpin={() => { complexMapPinRef.current = null; setComplexMapPointPinned(false); setComplexMapPinStatus(""); }}
                 onFrame={(view) => frameComplexMap(complexMapBuiltMeshRef.current, view)}
               />}

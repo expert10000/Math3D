@@ -179,11 +179,45 @@ Display-only rebuilds retain the completed analysis and its generation. Only one
 completed source is retained; removing the built source clears it. Numerical
 qualification remains approximate, with no new exact or certified claims.
 
-Mesh and plane-grid generation, per-tool contour/series/continuation calculations,
-snapshot diagnostics and local probes are still synchronous. This worker does not
-make the entire surface-building pipeline asynchronous.
+Mesh generation, plane grids and per-tool work use separate cancellable jobs, as
+specified below. Local point probes still evaluate a single point on the UI thread.
 
 `complexMapAnalysisWorkerClient.test.ts` checks transport parity, cancellation,
 late/mismatched replies, timeout, failure/retry and cleanup. The desktop journey
 `complex-map-analysis-worker.spec.ts` holds real-worker replies to exercise cancel,
 retry, source replacement and stale-result exclusion while controls remain usable.
+
+
+## Background geometry and tool calculations
+
+Uniform/adaptive mesh construction and normals/adjacency/validation preparation, linked-plane grids and their sampled candidates,
+contour integration, Fourier series coefficients, algebraic continuation, snapshot
+diagnostics, inverse searches, and tool overlays/error tiles run in module workers.
+Each calculation owns an interruptible worker, with request identity, complete input
+key, method version, a 30-second deadline, cleanup and explicit failure reporting.
+Replacing inputs, leaving the tool/workspace, or cancelling terminates outstanding
+work. Already queued replies cannot replace newer results. There is no synchronous
+fallback. Failed/cancelled jobs offer retry actions; the mesh uses **Build surface**.
+The last successful surface remains visible while its replacement is computed.
+
+New mesh typed-array buffers are transferred from the worker; input requests never
+contain viewer-owned buffers. Mesh/grid/overlay keys include display settings.
+Mathematical tool keys use the neutral source and tool parameters, so scale, clipping
+and representation edits retain contour/series/continuation results while overlays
+are re-embedded separately. Series replies contain coefficients rather than closures;
+only a small polynomial evaluator is reconstructed for local point inspection.
+Snapshot searches run only in Families. Geometry rejects nonfinite/degenerate domains
+and resolutions outside 2–1000 samples per axis before allocation.
+
+Plane grids are unavailable during computation, cancellation or failure. W-plane
+interaction waits for the current grid; Z-plane coordinate inspection stays available.
+Inverse search alternatives and tool results are hidden while their mathematical
+inputs are being replaced. Preimages survive display-only rebuilds; selecting an
+alternative uses the current embedding, scale and clipping. Rendering, mesh installation, phase-color updates, point probes and the nearest
+sample hover lookup remain on the UI thread. Session/comparison features are outside
+this change and will be reassessed when they reach main.
+
+`complexMapTasks.test.ts` checks numerical parity, cloneability, transfer ownership,
+cut splitting, display re-embedding and worker lifecycle failures. The desktop journey
+`complex-map-calculation-workers.spec.ts` holds real-worker replies to verify
+cancel/retry, input replacement, late-result exclusion and display-only tool reuse.

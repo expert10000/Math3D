@@ -16,6 +16,8 @@ export type SavedSurfaceResultReference = {
   resultReceipt?: { resultVersion: number; updatedAt: number; parameterHash: string };
   /** Probe or layer within a mutable aggregate result slot. */
   targetId?: string;
+  /** Immutable, versioned snapshot; older references remain metadata-only. */
+  snapshot?: string;
 };
 
 export type SurfaceAnalysisWorkspaceDocument = {
@@ -77,7 +79,8 @@ export const parseSurfaceAnalysisWorkspace = (serialized: string): SurfaceAnalys
       throw new Error("Invalid saved Surface result reference.");
     }
     const receipt = reference.resultReceipt;
-    if (savedIds.has(reference.id) || (reference.targetId !== undefined && !isNonemptyString(reference.targetId)) ||
+    if (savedIds.has(reference.id) || (reference.snapshot !== undefined && typeof reference.snapshot !== "string") ||
+        (reference.targetId !== undefined && !isNonemptyString(reference.targetId)) ||
         (receipt !== undefined && (!receipt || !Number.isSafeInteger(receipt.resultVersion) || receipt.resultVersion < 1 ||
           !Number.isFinite(receipt.updatedAt) || receipt.updatedAt < 0 || !isNonemptyString(receipt.parameterHash)))) {
       throw new Error("Invalid saved Surface result reference receipt.");

@@ -119,6 +119,14 @@ export const prepareTopologyIntegerHomologyJob = (args: {
   limits?: Partial<Omit<ScientificJobLimits, "deadlineAt">>;
 }): PreparedTopologyIntegerHomologyJob => {
   const authority = deriveTopologyAlgebraAuthority(args.document);
+  return prepareTopologyIntegerHomologyFromAuthority(authority, args);
+};
+
+/** Reuse the current worker authority without running local algebra in the UI. */
+export const prepareTopologyIntegerHomologyFromAuthority = (
+  authority: TopologyAlgebraAuthority,
+  args: { jobId: string; deadlineAt: number; limits?: Partial<Omit<ScientificJobLimits, "deadlineAt">> },
+): PreparedTopologyIntegerHomologyJob => {
   if (authority.status !== "exact") {
     throw new TypeError(authority.diagnostics.map(({ code, message }) => `${code}: ${message}`).join(" "));
   }

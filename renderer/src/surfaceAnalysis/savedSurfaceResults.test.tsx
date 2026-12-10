@@ -7,6 +7,10 @@ import { adaptSurfaceDefinition, createSurfaceAnalysisRegistry, createSurfaceAna
   getSurfaceAnalysisResult, invalidateSurfaceAnalysisResult, publishSurfaceAnalysisResult } from "./infrastructure";
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
 import { qualifySavedSurfaceResult, surfaceResultReceipt } from "./savedSurfaceResults";
+import { captureSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
+import { createSurfaceLocalProbe } from "./surfaceProbe";
+import { buildSurfaceReport } from "./surfaceReport";
+import { SurfaceSavedSnapshotInspector } from "../components/SurfaceSavedSnapshotInspector";
 
 const definition = adaptSurfaceDefinition({ id: "plane", revision: 7, label: "Plane", representation: "parametric",
   expressions: { x: "u", y: "v", z: "0" }, domain: { kind: "parameter", u: { min: 0, max: 1 }, v: { min: 0, max: 1 } } });
@@ -105,6 +109,37 @@ describe("Saved Surface result qualification", () => {
 });
 
 describe("Saved Surface results UI", () => {
+  it("recovers an exact saved probe after reload or source replacement without using the live slot", () => {
+    const probe = createSurfaceLocalProbe({ probeId: "saved-point", domainCoordinate: { kind: "uv", u: 0.1, v: 0.9 },
+      position: [1, 2, 3], normal: [0, 0, 1], principalCurvatures: [2, -1] }, 73);
+    const { store, result, reference } = fixture("surface-probe", probe);
+    reference.targetId = probe.probeId;
+    reference.snapshot = captureSavedSurfaceSnapshot(reference, definition, result, store);
+    const other = { ...definition, identity: { ...definition.identity, surfaceId: "other", key: "other@1", surfaceRevision: 1 } };
+    expect(qualifySavedSurfaceResult(reference, other, createSurfaceAnalysisResultStore())).toMatchObject({ status: "snapshot", canInspect: true, canRecompute: false });
+    const html = renderToStaticMarkup(<SurfaceSavedResultsPanel definition={other} store={createSurfaceAnalysisResultStore()}
+      references={[reference]} selectedReferenceId={reference.id} onInspect={() => {}} onRecompute={() => {}} onForget={() => {}} />);
+    expect(html).toContain('data-testid="surface-saved-snapshot"');
+    expect(html).toContain("Position: 1, 2, 3");
+    expect(html).toContain("Angle: 73°");
+    expect(html).toContain("Export exact snapshot JSON");
+    expect(html).not.toContain("Pin probe");
+    expect(qualifySavedSurfaceResult({ ...reference, snapshot: "broken" }, definition, store)).toMatchObject({ status: "reference-only", canInspect: false });
+  });
+
+  it("reopens a complete saved report with recorded display settings and disabled live actions", () => {
+    const { store, result, reference } = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1", sections: [], recordedSections: 0, omittedSections: 9 });
+    const report = buildSurfaceReport(definition, store);
+    reference.snapshot = captureSavedSurfaceSnapshot(reference, definition, result, store, report,
+      { field: "H", palette: "grayscale", rangeMode: "percentile", range: null, viewerImage: null });
+    const html = renderToStaticMarkup(<SurfaceSavedSnapshotInspector reference={reference} onClose={() => {}} />);
+    expect(html).toContain('data-testid="surface-analysis-report"');
+    expect(html).toContain('<fieldset disabled=""');
+    expect(html).toContain("Section statuses and display settings below were recorded at save time");
+    expect(html).toContain('<option selected="">H</option>');
+    expect(html).toContain("Complete saved data and provenance");
+  });
+
   it("explains recovery limits and disables unsafe actions while retaining forget", () => {
     const { store, reference } = fixture();
     const html = renderToStaticMarkup(<SurfaceSavedResultsPanel definition={definition} store={store}

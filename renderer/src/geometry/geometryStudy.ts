@@ -19,9 +19,9 @@ export const validColorField=(field:GeometryEvidenceField):boolean=>{
     &&typeof c.label==="string"&&typeof c.unit==="string"&&typeof c.method==="string"&&Array.isArray(c.notes)&&c.notes.every(n=>typeof n==="string")
     &&Array.isArray(c.values)&&c.values.length===n&&c.values.every(v=>v===null||Number.isFinite(v))
     &&(c.rgb===null||Array.isArray(c.rgb)&&c.rgb.length===3*n&&c.rgb.every(v=>Number.isFinite(v)&&v>=0&&v<=1))
-    &&(!c.contourSampling||["adaptive-source","triangle-linear"].includes(c.contourSampling.method)&&["balanced","fine"].includes(c.contourSampling.detail)
+    &&(!c.contourSampling||["adaptive-source","adaptive-triangle","triangle-linear"].includes(c.contourSampling.method)&&["balanced","fine"].includes(c.contourSampling.detail)
       &&[c.contourSampling.evaluations,c.contourSampling.cells,c.contourSampling.maxDepth].every(v=>Number.isInteger(v)&&v>=0)
-      &&c.contourSampling.evaluations<=360000&&c.contourSampling.cells<=1000000&&c.contourSampling.maxDepth<=6
+      &&c.contourSampling.evaluations<=360000&&c.contourSampling.cells<=1000000&&c.contourSampling.maxDepth<=10
       &&[c.contourSampling.depthLimitReached,c.contourSampling.budgetLimited,c.contourSampling.segmentLimitReached].every(v=>typeof v==="boolean")
       &&(c.contourSampling.sampledRange===null||Array.isArray(c.contourSampling.sampledRange)&&c.contourSampling.sampledRange.length===2&&c.contourSampling.sampledRange.every(Number.isFinite)&&c.contourSampling.sampledRange[0]<=c.contourSampling.sampledRange[1]))
     &&Array.isArray(c.contours)&&c.contours.length<=25000&&c.contours.every(line=>!!line&&Number.isFinite(line.level)&&Array.isArray(line.points)&&line.points.length>=2&&line.points.length<=256&&line.points.every(point))

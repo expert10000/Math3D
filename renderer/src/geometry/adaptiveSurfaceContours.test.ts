@@ -64,4 +64,21 @@ describe("Adaptive Geometry source contours",()=>{
     const result=traceSurfaceColorContours(input);expect(result.contours).toHaveLength(1);expect(result.sampling.method).toBe("triangle-linear");expect(result.sampling.evaluations).toBe(0);
     expect(result.contours[0].points).toContainEqual([0,0,0]);
   });
+  it("reevaluates a nonlinear mesh scalar between positive vertices",()=>{
+    const result=traceSurfaceColorContours({...circle(),definition:null,meshScalar:true,detail:"fine"});
+    expect(result.sampling.method).toBe("adaptive-triangle");expect(result.contours.reduce((n,c)=>n+c.points.length-1,0)).toBeGreaterThan(30);
+    expect(result.contours.every(c=>c.points.length<=256)).toBe(true);
+    for(const line of result.contours)for(const p of line.points){expect(Math.hypot(p[0]-.123,p[1]-.234)).toBeCloseTo(.06,7);expect(p[2]).toBe(0);}
+  });
+  it("keeps mesh contours out of a removed strip and never samples an untrimmed chart",()=>{
+    const input={...circle(),definition:{...plane,trims:[{id:"hole",description:"not an evaluator for the trimmed domain"}]},meshScalar:true,
+      positions:[-1,-1,0,0,-1,0,0,1,0,-1,1,0, .4,-1,0,1,-1,0,1,1,0,.4,1,0],indices:[0,1,2,0,2,3,4,5,6,4,6,7],values:Array(8).fill(1),scalar:(p:Vector3)=>p.y};
+    const result=traceSurfaceColorContours(input);expect(result.contours.length).toBeGreaterThan(1);
+    for(const line of result.contours)for(const p of line.points){expect(p[1]).toBeCloseTo(0,9);expect(p[0]<=1e-12||p[0]>=.4-1e-12).toBe(true);}
+  });
+  it("rejects mesh scalar poles and bounds triangle refinement",()=>{
+    expect(traceSurfaceColorContours({...circle(),definition:null,meshScalar:true,scalar:p=>1/(p.x-.123)}).contours).toEqual([]);
+    const result=traceSurfaceColorContours({...circle(),definition:null,meshScalar:true,limits:{evaluations:15}});
+    expect(result.sampling.budgetLimited).toBe(true);expect(result.sampling.evaluations).toBeLessThanOrEqual(15);
+  });
 });

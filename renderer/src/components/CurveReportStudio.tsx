@@ -24,6 +24,7 @@ const download = (name: string, value: BlobPart, type: string) => {
 const image = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 export function CurveReportStudio({ tab, definition, curve, polyline=[], entries, workspace, onWorkspaceChange,
   activeParameter, onProbe, onCaptureViewport, onHtmlChange, onDefinitionChange }: Props) {
+  const active=["overview","analysis","charts","snapshots","compare","reliability","publication"].includes(tab);
   const [settings,setSettings]=useState<ReportSettings>({...DEFAULT_REPORT_SETTINGS,tolerance:definition.sampling.tolerance??.001});
   const [live,setLive]=useState<CurveReportSnapshot|null>(null),[selectedId,setSelectedId]=useState("");
   const [name,setName]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[pdfBusy,setPdfBusy]=useState(false),[pdfUrl,setPdfUrl]=useState("");
@@ -100,11 +101,12 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
   };
   const generate=()=>runComputation("analysis");
   useEffect(()=>{
-    if(curve!==undefined||polyline.length)generate();
+    if(active&&(curve!==undefined||polyline.length)&&(!live||live.definition.fingerprint!==definition.fingerprint))generate();
+    else if(!active)setBusy(false);
     return()=>{generation.current++;activeJob.current?.cancel();activeJob.current=null;};
     // The fingerprint excludes the transient probe; moving a linked probe must not recompute the report.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[definition.fingerprint]);
+  },[definition.fingerprint,active]);
   const choose=(id:string)=>{
     if(activeJob.current)cancelComputation();
     setSelectedId(id);setPdfUrl("");setNotice("");
@@ -153,7 +155,6 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
   };
   const selectProbe=(index:number)=>{setProbe(index);if(sourceCurrent&&report?.analysis.samples[index])onProbe?.(report.analysis.samples[index].u);};
   const a=report?.analysis;
-  const active=["overview","analysis","charts","snapshots","compare","reliability","publication"].includes(tab);
   if(!active)return null;
   return <section className="curve-report-studio" data-testid="curve-report-studio">
     <div className="curve-report-studio-controls">

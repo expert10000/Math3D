@@ -1,0 +1,142 @@
+import { expect, test } from "@playwright/test";
+import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, selectSurfaceFamily, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+
+const workspaceKey = "math3d.surfaceAnalysis.workspace.v1";
+type Saved = { id: string; kind: string; snapshot: string };
+
+test("Surface probes, curve/feature layers and complete reports survive a cold restart exactly", async () => {
+  test.setTimeout(300_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1700, 1050));
+    const page = ctx.page;
+    await openParametricSurface(page);
+    await page.getByTestId("surfaces-left-tab-analysis").click();
+    await page.getByTestId("surface-analysis-preset-local-frame").click();
+    const probe = page.getByTestId("surface-local-probe-result");
+    await expect(probe).toBeVisible();
+    await page.getByTestId("surface-probe-angle").fill("73");
+    await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults[0]?.snapshot, workspaceKey)).toBeTruthy();
+    // Replace the live default probe while retaining the original saved angle.
+    await page.getByTestId("surface-probe-angle").fill("11");
+
+    await page.getByTestId("surface-analysis-preset-principal-flow").click();
+    const curve = page.getByTestId("surface-result-layer-principal-k1");
+    await expect(curve).toBeVisible();
+    const recordedCurveText = await curve.innerText();
+    await curve.getByRole("button", { name: "Save", exact: true }).click();
+    await curve.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(curve).toHaveCount(0);
+
+    await page.getByTestId("surface-analysis-preset-feature-map").click();
+    const feature = page.getByTestId("surface-result-layer-critical-point");
+    await expect(feature).toBeVisible();
+    await feature.getByRole("button", { name: "Save", exact: true }).click();
+    await feature.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(feature).toHaveCount(0);
+
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    await expect(report).toBeVisible();
+    await expect(report.getByTestId("surface-report-overview-H")).not.toContainText("Unavailable");
+    await report.getByTestId("surface-report-overview-H").click();
+    await report.getByLabel("Report curvature palette", { exact: true }).selectOption("grayscale");
+    await report.getByLabel("Report curvature range", { exact: true }).selectOption("percentile");
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults.filter((item: Saved) => !!item.snapshot).length, workspaceKey)).toBe(4);
+    const saved: Saved[] = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey);
+    const body = (kind: string) => JSON.parse(JSON.parse(saved.find(item => item.kind === kind)!.snapshot).body);
+    expect(body("surface-probe").result.payload.data.normalCurvature.angleDeg).toBe(73);
+    expect(body("surface-curves").result.payload.data.layers).toHaveLength(1);
+    const recordedCurve = body("surface-curves").result.payload.data.layers[0];
+    expect(recordedCurveText).toContain(`${recordedCurve.statistics.curveCount} curves · ${recordedCurve.statistics.pointCount} points`);
+    expect(recordedCurve.statistics.pointCount).toBe(recordedCurve.polylines.reduce((count: number, line: unknown[]) => count + line.length, 0));
+    expect(body("surface-features").result.payload.data.layers[0].confidence.$surfaceArray).toBe("Float32Array");
+    const savedReport = body("surface-report");
+    expect(savedReport.report.curvature.gaussianCurvature.$surfaceArray).toBe("Float64Array");
+    expect(savedReport.reportView).toMatchObject({ field: "H", palette: "grayscale", rangeMode: "percentile" });
+    const savedMeanText = (await report.getByTestId("surface-report-overview-H").textContent())!;
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1700, 1050));
+    // Recover while a different source is active; recovery must not switch or recompute it.
+    await selectSurfaceFamily(ctx.page, "implicit");
+    await ctx.page.getByRole("button", { name: /^Edit custom f\(x,y,z\)$/i }).first().click();
+    const tabs = ctx.page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
+    if (await tabs.isVisible()) await tabs.click();
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    const identity = await ctx.page.getByTestId("surface-analysis-contract-identity").innerText();
+    const restored: Saved[] = await ctx.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey);
+    expect(restored).toEqual(saved);
+    await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    await ctx.page.evaluate(() => {
+      const blobs = new Map<string, Blob>();
+      const originalURL = URL.createObjectURL.bind(URL), originalClick = HTMLAnchorElement.prototype.click;
+      URL.createObjectURL = (blob: Blob | MediaSource) => { const url = originalURL(blob); if (blob instanceof Blob) blobs.set(url, blob); return url; };
+      HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+        if (this.download.startsWith("surface-snapshot-")) {
+          void blobs.get(this.href)!.text().then(value => { (window as any).snapshotExport = value; });
+        } else originalClick.call(this);
+      };
+    });
+    for (const reference of saved) {
+      const row = ctx.page.getByTestId("surface-saved-result").filter({ hasText: reference.kind });
+      await expect(row).toHaveAttribute("data-status", "snapshot");
+      await row.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+      const recovered = ctx.page.getByTestId("surface-saved-snapshot");
+      await expect(recovered).toBeVisible();
+      if (reference.kind === "surface-probe") await expect(recovered.getByTestId("surface-saved-probe-values")).toContainText("Angle: 73°");
+      if (reference.kind === "surface-curves" || reference.kind === "surface-features") await expect(recovered.getByTestId("surface-saved-layer-values")).toBeVisible();
+      if (reference.kind === "surface-report") {
+        await expect(recovered.getByLabel("Saved report field", { exact: true })).toHaveValue("H");
+        await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
+        await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+        await expect.poll(() => recovered.getByTestId("surface-report-curvature-overview").locator("button").evaluateAll(cards =>
+          cards.every(card => card.scrollWidth <= card.clientWidth + 1))).toBe(true);
+        await recovered.getByTestId("surface-report-curvature-overview").screenshot({ path: test.info().outputPath("recovered-report.png") });
+      }
+      await recovered.getByRole("button", { name: "Export exact snapshot JSON", exact: true }).click();
+      await expect.poll(() => ctx!.page.evaluate(() => (window as any).snapshotExport)).toBe(reference.snapshot);
+      await expect(ctx.page.getByTestId("surface-analysis-contract-identity")).toHaveText(identity);
+      await recovered.getByRole("button", { name: "Close saved snapshot", exact: true }).click();
+    }
+    await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("a failed durable snapshot write keeps the previous saved probe and reports the error", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    const probe = ctx.page.getByTestId("surface-local-probe-result");
+    await expect(probe).toBeVisible();
+    await ctx.page.getByTestId("surface-probe-angle").fill("15");
+    await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    const before = await ctx.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey);
+    expect(before).toHaveLength(1);
+    await ctx.page.getByTestId("surface-probe-angle").fill("80");
+    await ctx.page.evaluate(key => {
+      const original = Storage.prototype.setItem;
+      (window as any).restoreSnapshotStorage = () => { Storage.prototype.setItem = original; };
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && JSON.parse(value).savedResults.some((item: Saved) => !!item.snapshot)) throw new DOMException("Injected quota failure", "QuotaExceededError");
+        original.call(this, name, value);
+      };
+    }, workspaceKey);
+    await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toHaveText(/not saved: Injected quota failure/);
+    expect(await ctx.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey)).toEqual(before);
+    await ctx.page.evaluate(() => (window as any).restoreSnapshotStorage());
+    await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    await ctx.page.getByTestId("surface-saved-result").getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 15°");
+    await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});

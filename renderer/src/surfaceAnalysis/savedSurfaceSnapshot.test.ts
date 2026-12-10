@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { analysisResultKey } from "../analysis/resultStore";
+import { adaptSurfaceDefinition, createSurfaceAnalysisRegistry, createSurfaceAnalysisRequest, createSurfaceAnalysisResultStore,
+  getSurfaceAnalysisResult, publishSurfaceAnalysisResult } from "./infrastructure";
+import type { SurfaceAnalysisPayload, SurfaceResultKind } from "./contracts";
+import { createSurfaceLocalProbe } from "./surfaceProbe";
+import { createSurfaceCurveLayer, createSurfaceFeatureLayer } from "./surfaceResultLayers";
+import { buildSurfaceReport } from "./surfaceReport";
+import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
+import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
+import { captureSavedSurfaceSnapshot, MAX_SURFACE_SNAPSHOT_CHARACTERS, persistSavedSurfaceReference, readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
+
+const definition = adaptSurfaceDefinition({ id: "snapshot-plane", revision: 3, label: "Plane", representation: "parametric",
+  expressions: { x: "u", y: "v", z: "0" }, domain: { kind: "parameter", u: { min: 0, max: 1 }, v: { min: 0, max: 1 } } });
+const registry = createSurfaceAnalysisRegistry();
+const payload = (data: SurfaceAnalysisPayload["data"]): SurfaceAnalysisPayload => ({ version: 1, surfaceId: definition.identity.surfaceId,
+  surfaceRevision: 3, representation: "parametric", method: "surface-sampling", units: definition.units, orientation: definition.orientation, warnings: [], data });
+const probe = createSurfaceLocalProbe({ probeId: "probe-a", domainCoordinate: { kind: "uv", u: 0.125, v: 0.75 },
+  position: [0.125, 0.75, -0], normal: [0, 0, 1], principalCurvatures: [2, -1],
+  principalDirections: [[1, 0, 0], [0, 1, 0]], firstFundamentalForm: [1, 0, 1], secondFundamentalForm: [2, 0, -1] }, 73);
+function fixture(kind: SurfaceResultKind = "surface-probe", data: SurfaceAnalysisPayload["data"] = probe, targetId: string | undefined = probe.probeId) {
+  let store = publishSurfaceAnalysisResult({ store: createSurfaceAnalysisResultStore(), registry,
+    request: createSurfaceAnalysisRequest({ requestId: "source", kind: "surface-definition", definition, domain: "surface", method: "surface-sampling" }),
+    payload: payload({ kind: "summary", values: {} }), now: 10 });
+  store = publishSurfaceAnalysisResult({ store, registry,
+    request: createSurfaceAnalysisRequest({ requestId: "result", kind, definition, domain: "surface", method: "surface-sampling" }), payload: payload(data), now: 20 });
+  const result = getSurfaceAnalysisResult(store, definition.identity, kind)!;
+  const reference: SavedSurfaceResultReference = { id: "saved", resultKey: analysisResultKey(definition.identity, kind), kind, variant: "default",
+    identity: definition.identity, label: "Saved", visible: true, targetId,
+    resultReceipt: { resultVersion: result.resultVersion, updatedAt: result.updatedAt, parameterHash: result.parameterHash } };
+  return { store, result, reference };
+}
+const archive = (input = fixture()) => ({ ...input.reference,
+  snapshot: captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store) });
+
+describe("Exact saved Surface snapshots", () => {
+  it("round-trips an immutable probe with its original angle, coordinates, source and signed zero", () => {
+    const reference = archive();
+    const restored = parseSurfaceAnalysisWorkspace(serializeSurfaceAnalysisWorkspace(createSurfaceAnalysisWorkspaceDocument({ savedResults: [reference] })));
+    const recovered = readSavedSurfaceSnapshot(restored.savedResults[0]);
+    expect(recovered.error).toBeNull();
+    expect(recovered.snapshot?.result.payload?.data).toEqual(probe);
+    expect(Object.is((recovered.snapshot!.result.payload!.data as typeof probe).position[2], -0)).toBe(true);
+    expect(recovered.snapshot?.definition).toEqual(definition);
+    expect(recovered.snapshot?.result.parameters).toEqual(fixture().result.parameters);
+  });
+
+  it("isolates saved curve geometry and parameters from later changes and sibling layers", () => {
+    const layer = createSurfaceCurveLayer({ definition, layerKind: "geodesic", parameters: { seed: [0.1, 0.7], tolerance: 1e-8 },
+      polylines: [[[0, 0, 0], [1, 2, 3]]], parameterPolylines: [[[0, 0], [1, 1]]] });
+    const other = createSurfaceCurveLayer({ definition, layerKind: "level", polylines: [] });
+    const input = fixture("surface-curves", { kind: "curve-layers", layers: [layer, other] }, layer.layerId);
+    const reference = archive(input);
+    (layer.polylines[0][1] as number[])[0] = 999;
+    const data = readSavedSurfaceSnapshot(reference).snapshot!.result.payload!.data;
+    expect(data.kind).toBe("curve-layers");
+    if (data.kind !== "curve-layers") throw Error("Missing layer");
+    expect(data.layers).toHaveLength(1);
+    expect(data.layers[0].polylines[0][1]).toEqual([1, 2, 3]);
+    expect(data.layers[0].parameters).toEqual({ seed: [0.1, 0.7], tolerance: 1e-8 });
+  });
+
+  it("preserves feature confidence typed arrays and empty layers", () => {
+    for (const points of [[], [[0, 0, 0], [1, 1, 0]]] as const) {
+      const layer = createSurfaceFeatureLayer({ definition, layerKind: "umbilic", points,
+        confidence: points.length ? [0.125, 0.75] : [] });
+      const ref = archive(fixture("surface-features", { kind: "feature-layers", layers: [layer] }, layer.layerId));
+      const data = readSavedSurfaceSnapshot(ref).snapshot!.result.payload!.data;
+      expect(data.kind === "feature-layers" && data.layers[0].confidence).toEqual(layer.confidence);
+    }
+  });
+
+  it("retains the complete report, omissions and exact floating array bytes, including NaNs and subviews", () => {
+    let { store } = fixture();
+    const field = createSurfaceCurvatureField({ sampleCount: 2, K: [1, Number.NaN], H: [-0, Number.NaN], k1: [1, Number.NaN], k2: [1, Number.NaN] });
+    const backing = new Float64Array([999, 0.125, Number.NaN, 888]);
+    field.gaussianCurvature = backing.subarray(1, 3);
+    store = publishSurfaceAnalysisResult({ store, registry,
+      request: createSurfaceAnalysisRequest({ requestId: "field", kind: "curvature-field", definition, domain: "surface", method: "surface-sampling" }),
+      payload: createSurfaceCurvaturePayload({ definition, method: "surface-sampling", field }), now: 30 });
+    const report = buildSurfaceReport(definition, store);
+    const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1", sections: [], recordedSections: 2, omittedSections: 7 }, undefined);
+    const reference = { ...input.reference, snapshot: captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, report) };
+    const snapshot = readSavedSurfaceSnapshot(reference).snapshot!;
+    expect(snapshot.report).toEqual(report);
+    expect(snapshot.report!.curvature!.gaussianCurvature).toBeInstanceOf(Float64Array);
+    expect(Array.from(new Uint8Array(snapshot.report!.curvature!.gaussianCurvature.buffer))).toEqual(Array.from(new Uint8Array(backing.buffer, 8, 16)));
+    expect(snapshot.report!.sections.some(section => section.status === "unavailable")).toBe(true);
+    const reportView = { field: "H", palette: "grayscale", rangeMode: "percentile", range: { min: -2, max: 3 }, viewerImage: null } as const;
+    const withView = captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, report, reportView);
+    expect(readSavedSurfaceSnapshot({ ...input.reference, snapshot: withView }).snapshot?.reportView).toEqual(reportView);
+    expect(() => captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, report,
+      { ...reportView, viewerImage: "https://example.com/image.png" })).toThrow(/inconsistent/i);
+  });
+
+  it("rejects corruption, unsupported schemas and binding a snapshot to another target or revision", () => {
+    const reference = archive();
+    for (const snapshot of ["{", JSON.stringify({ ...JSON.parse(reference.snapshot!), version: 2 }),
+      reference.snapshot!.replace("Plane", "Other"), "x".repeat(MAX_SURFACE_SNAPSHOT_CHARACTERS + 1)]) {
+      expect(readSavedSurfaceSnapshot({ ...reference, snapshot })).toMatchObject({ snapshot: null, error: expect.any(String) });
+    }
+    expect(readSavedSurfaceSnapshot({ ...reference, targetId: "other" }).snapshot).toBeNull();
+    expect(readSavedSurfaceSnapshot({ ...reference, identity: { ...reference.identity, surfaceRevision: 4 } }).snapshot).toBeNull();
+    // A reference object's mutated binding must invalidate the decoded cache too.
+    expect(readSavedSurfaceSnapshot(reference).snapshot).not.toBeNull();
+    reference.targetId = "other";
+    expect(readSavedSurfaceSnapshot(reference).snapshot).toBeNull();
+  });
+
+  it("rejects stale inputs, missing targets and oversized snapshots before saving", () => {
+    const input = fixture();
+    expect(() => captureSavedSurfaceSnapshot(input.reference, definition, { ...input.result, state: "stale" }, input.store)).toThrow(/current/i);
+    expect(() => captureSavedSurfaceSnapshot({ ...input.reference, targetId: "missing" }, definition, input.result, input.store)).toThrow(/inconsistent/i);
+    const large = { ...input.result, backend: "x".repeat(MAX_SURFACE_SNAPSHOT_CHARACTERS) };
+    expect(() => captureSavedSurfaceSnapshot(input.reference, definition, large, input.store)).toThrow(/limit/i);
+    const collision = { ...input.result, parameters: { nested: { $surfaceNumber: "NaN" } } };
+    expect(() => captureSavedSurfaceSnapshot(input.reference, definition, collision, input.store)).toThrow();
+  });
+
+  it("acknowledges storage only after a successful durable write and preserves old references on quota failure", () => {
+    const reference = archive();
+    const document = createSurfaceAnalysisWorkspaceDocument({ savedResults: [{ ...reference, id: "previous" }] });
+    let stored = "";
+    const next = persistSavedSurfaceReference(document, reference, "key", { setItem: (_key, value) => { stored = value; } });
+    expect(parseSurfaceAnalysisWorkspace(stored)).toEqual(next);
+    expect(document.savedResults).toHaveLength(1);
+    expect(() => persistSavedSurfaceReference(document, reference, "key", { setItem: () => { throw new DOMException("Quota exceeded", "QuotaExceededError"); } })).toThrow(/quota/i);
+    expect(document.savedResults[0].id).toBe("previous");
+    expect(readSavedSurfaceSnapshot({ ...reference, snapshot: undefined })).toEqual({ snapshot: null, error: null });
+  });
+});
