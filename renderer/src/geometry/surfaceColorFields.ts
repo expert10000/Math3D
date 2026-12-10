@@ -1,3 +1,5 @@
+import {refineSmoothSourceGeodesic} from "./smoothSourceGeodesic";
+import {smoothPathCoveredByMesh} from "./smoothSourceCoverage";
 import {surfaceDistanceBands} from "./surfaceDistanceBands";
 import {traceSurfaceColorContours,type SurfaceContourInput} from "./adaptiveSurfaceContours";
 import {Vector3} from "three";
@@ -89,7 +91,7 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     if(!d)color.notes.push("Requires a supported parameterized source; imported triangle surfaces have no source u,v grid.");
   }else if(config.mode==="distance"){
     color.label="Surface distance";color.unit="scene-unit";
-    const model=d&&matchesChart&&!d.trims.length&&config.distanceSolver!=="edge-graph"?intrinsicPrimitiveModel(d):null;
+    const model=d&&matchesChart&&!d.trims.length&&config.distanceSolver==="automatic"?intrinsicPrimitiveModel(d):null;
     const endpoint=(point:Point):IntrinsicEndpoint|null=>{const uv=sampler.coordinates(new Vector3(...point));
       // A cylinder cap is outside the analytic sidewall problem, including its ambiguous rim.
       if(model?.kind==="cylinder"&&uv&&d&&(Math.abs(uv[1]-d.domain.v.min)<1e-7||Math.abs(uv[1]-d.domain.v.max)<1e-7))return null;
@@ -118,6 +120,21 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
       color.chordLength=graph.target?new Vector3(...graph.source).distanceTo(new Vector3(...graph.target)):null;
       color.markers.push({point:graph.source,label:interior?"Source (surface point)":"Source (vertex snapped)"});if(graph.target)color.markers.push({point:graph.target,label:interior?"Destination (surface point)":"Destination (vertex snapped)"});
       color.notes.push(interior?"Sampled triangle-interior distance bands start at the picked surface point. Routes cross face interiors through shared edge samples; High detail adds samples. This is a surface-graph approximation, not an exact continuous distance field. Boundaries and disconnected regions are respected.":"Edge-graph approximation, not an exact continuous geodesic. Distance-band samples and the preview path snap to display vertices and follow triangle edges; results depend on tessellation and leave disconnected components undefined.");
+      if(config.distanceSolver==="automatic"&&d&&matchesChart&&config.targetPoint){
+        try{
+          if(!interior)throw new Error("Smooth refinement requires qualified display topology.");
+          const sourceUV=sampler.coordinates(new Vector3(...config.sourcePoint)),targetUV=sampler.coordinates(new Vector3(...config.targetPoint));
+          if(!sourceUV||!targetUV)throw new Error("This source does not provide inverse parameters for picked points.");
+          if(input.object?.type==="cylinder"&&[sourceUV,targetUV].some(uv=>Math.abs(uv[1]-d.domain.v.min)<1e-8||Math.abs(uv[1]-d.domain.v.max)<1e-8))throw new Error("Smooth cylinder refinement applies to sidewall points away from ambiguous cap rims.");
+          const seed=graph.path.map(p=>sampler.coordinates(new Vector3(...p)));
+          const refined=refineSmoothSourceGeodesic(d,sourceUV,targetUV,config.distanceDetail,seed.every(Boolean)?seed as UV[]:undefined);
+          if(!smoothPathCoveredByMesh(refined.parameters,d,uvs,indices))throw new Error("The smooth candidate cannot be qualified inside the represented source region; holes, boundaries or singular chart faces use the triangle solver.");
+          color.path=refined.points;color.pathLength=refined.length;color.chordLength=Math.hypot(...refined.points[0].map((v,i)=>v-refined.points.at(-1)![i]));
+          color.markers=[{point:refined.points[0],label:"Source (smooth source projection)"},{point:refined.points.at(-1)!,label:"Destination (smooth source projection)"}];
+          color.smoothPath={status:"ready",refinementChange:refined.refinementChange,residual:refined.residual,
+            message:`Smooth-source refined path: a local numerical candidate, not a certified global shortest path. Picks are projected to the source chart; curve samples lie on the smooth source. ${input.object?.type==="cylinder"?"This smooth chart covers the sidewall only; caps are excluded. ":""}Estimated length change on refinement: ${refined.refinementChange.toPrecision(3)} scene-unit. Distance bands still approximate the display triangles.`};
+        }catch(error){color.smoothPath={status:"unavailable",message:`${error instanceof Error?error.message:String(error)} A display-surface path is used instead.`,refinementChange:null,residual:null};}
+      }
       contourDefinition=null;
     }else{color.method=model?`analytic-${model.kind}-surface-distance`:"edge-graph-approximation";color.notes.push("Click the surface to set a source. Click a second point for the shortest path; the next click starts a new pair.");}
   }else if(config.mode==="deviation"){

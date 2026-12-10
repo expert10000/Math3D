@@ -241,3 +241,29 @@ sheet selection and linear RGB conversion are unchanged.
 
 `complex-map-phase-colors-worker.spec.ts` exercises real-worker cancellation,
 retry, obsolete replies, failure reporting and solid-color switching.
+
+
+## Indexed and coalesced plane hover
+
+The plane-grid worker builds a balanced spatial index over finite mathematical
+W samples. Exact duplicate values retain the first source sample. The packed
+index buffers transfer with the grid and expire with its input key; no worker is
+started for pointer motion. W hover uses bounding-box pruning rather than scanning
+all samples, preserving Math.hypot distances and earliest-sample ties. This remains
+a sampled approximation; a click still runs the bounded numerical inverse search.
+Worst-case searches can visit the whole index, while constant maps collapse to one
+entry. Tests compare against an independent exhaustive scan, including invalid,
+subnormal and overflowing distances. Dense-plane checks visit fewer than 128 of
+40,000 samples. A local folded-map probe (500 queries, 40,000 samples) visited 37
+candidates on average (maximum 76); timings are host-dependent, with no speed threshold.
+
+Pointer previews retain the 60 ms update budget and coalesce to the latest position,
+including a trailing update after a burst. Pinning, leaving/cancelling the pointer,
+changed bounds/state and unmounting cancel pending previews. Static grid paths,
+features, cuts and tool overlays are memoized independently of linked-point markers;
+hover does not regenerate their SVG paths or restart color/analysis workers.
+`complexMapHover.test.ts` checks index parity, pruning, transfer and scheduling;
+`complex-map-hover-performance.spec.ts` checks final positions, pin safety, drawing
+reuse and worker reuse in the desktop app. Rendering, GPU uploads, local point
+analysis and the legacy inspector's separate plot/probe pipeline remain outside
+this optimization.

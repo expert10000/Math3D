@@ -1,3 +1,4 @@
+import {SphereGeometry} from "three";
 import {describe,it,expect} from "vitest";
 import {surfaceDistanceBands} from "./surfaceDistanceBands";
 import type {SurfaceMeshData} from "../mesh/surfaceMesh";
@@ -30,6 +31,11 @@ describe("Geometry triangle-interior distance bands",()=>{
   it.each([1e-20,1e20])("preserves scale %s",scale=>{
     const mesh=grid(1);mesh.positions=Float32Array.from(mesh.positions,v=>v*scale);
     const result=surfaceDistanceBands(mesh,[0,0,0],[scale,scale,0]);expect(result.length!/scale).toBeCloseTo(Math.SQRT2,6);
+  });
+  it("approximates spherical distance while distinguishing its polyhedral shape error",()=>{
+    const g=new SphereGeometry(1,32,16),mesh={positions:Float32Array.from(g.getAttribute("position").array),indices:Uint32Array.from(g.index!.array)};g.dispose();
+    const source:[number,number,number]=[-1,0,0],index=8*33+8,a=surfaceDistanceBands(mesh,source,null),b=surfaceDistanceBands(mesh,source,null,"fine");
+    expect(Math.abs(b.values[index]!-Math.PI/2)/(Math.PI/2)).toBeLessThan(.02);expect(b.values[index]!).toBeLessThanOrEqual(a.values[index]!+1e-10);
   });
   it("bounds High detail work on larger surfaces",()=>{
     const result=surfaceDistanceBands(grid(80),[0,0,0],null,"fine");expect(result.reduced).toBe(true);expect(result.nodes).toBeLessThan(100000);expect(result.values.at(-1)).toBeCloseTo(Math.hypot(80,80),6);

@@ -1,3 +1,5 @@
+import {TorusGeometry} from "three";
+import {createGeometryObject} from "./proceduralObjects";
 import {afterEach,beforeEach,describe,it,expect,vi} from "vitest";
 import {DEFAULT_REPORT_OPTIONS,type ReportComputeInput} from "./reportComputation";
 import {DEFAULT_SURFACE_COLOR} from "./surfaceColorTypes";
@@ -30,6 +32,12 @@ describe("Geometry continuous-path worker protocol",()=>{
     scope.onmessage!({data:{...input,colorBy:{...input.colorBy,distanceSolver:"edge-graph"}}});expect(scope.postMessage.mock.calls[0][0].stage).toBeUndefined();
     scope.onmessage!({data:input});scope.onmessage!({data:{type:"continuous-path-result",id:input.id,response:{ok:false,error:"helper missing"}}});
     const c=scope.postMessage.mock.calls[2][0].field.coloring;expect(c.continuousPath.status).toBe("unavailable");expect(c.continuousPath.message).toContain("sampled surface-graph preview");
+  });
+  it("returns a smooth-source path directly without a native triangle request",()=>{
+    const object=createGeometryObject("torus","torus");object.params={...object.params,radius:2,tube:.5,radialSegments:16,tubularSegments:32};
+    const g=new TorusGeometry(2,.5,16,32),mesh={positions:Float32Array.from(g.getAttribute("position").array),indices:Uint32Array.from(g.index!.array)};g.dispose();
+    scope.onmessage!({data:{...input,object,mesh,colorBy:{...input.colorBy,sourcePoint:[2.5,0,0],targetPoint:[2.5/Math.SQRT2,2.5/Math.SQRT2,0]}}});
+    const result=scope.postMessage.mock.calls[0][0];expect(result.stage).toBeUndefined();expect(result.field.coloring.smoothPath.status).toBe("ready");expect(validColorField(result.field)).toBe(true);
   });
   it("rejects stale surface locations before dispatching native work",()=>{
     scope.onmessage!({data:{...input,colorBy:{...input.colorBy,sourcePoint:[0,0,1]}}});

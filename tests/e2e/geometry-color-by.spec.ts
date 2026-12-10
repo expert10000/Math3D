@@ -172,3 +172,39 @@ test("Geometry continuous triangle paths retain face-interior picks and persist 
     expect(color.markers.every((m:any)=>m.label.includes("surface point"))).toBe(true);expect(errors).toEqual([]);
   }finally{await closeSurfaceApp(app);}
 });
+
+
+test("Geometry refines and persists a smooth torus path with explicit triangle and edge alternatives",async({},info)=>{
+  test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
+  try{
+    app=await launchSurfaceApp();const page=app.page,errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+    await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    if(await page.getByTestId("geometry-mode-workflow-expand").isVisible())await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByRole("button",{name:"Procedural",exact:true}).first().click();await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd torus as smooth radius=2 tube=0.5 radialSegments=16 tubularSegments=32 name=SmoothTorus\nselect smooth");
+    await page.getByRole("button",{name:"Run script → scene",exact:true}).click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
+    const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel");await layers.getByLabel("Quantity",{exact:true}).selectOption("color:distance");
+    const pick=async(vertexIndex:number)=>{const result=await page.evaluate(i=>(window as any).__MATH3D_E2E_GEOMETRY_PICK__.commitGeometryPick({kind:"vertex",objectId:"smooth",vertexIndex:i}),vertexIndex);expect(result.ok).toBe(true);};
+    await pick(0);await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("second point");await pick(4);
+    await expect(layers.getByTestId("geometry-smooth-path")).toContainText("a local numerical candidate",{timeout:30000});
+    await expect(layers.getByTestId("geometry-color-path-length")).toContainText("1.963495");await expect(layers.getByTestId("geometry-continuous-path")).toHaveCount(0);
+    await layers.getByLabel("Distance path solver").selectOption("edge-graph");await expect(layers.getByTestId("geometry-color-path-length")).toContainText("Edge-graph preview",{timeout:30000});
+    await expect(layers.getByTestId("geometry-smooth-path")).toHaveCount(0);
+    if(process.env.MATH3D_CGAL_GEODESIC_EXE){await layers.getByLabel("Distance path solver").selectOption("triangles");await expect(layers.getByTestId("geometry-continuous-path")).toContainText("Continuous shortest path on the actual triangle surface",{timeout:90000});}
+    await layers.getByLabel("Distance path solver").selectOption("automatic");await layers.getByLabel("Distance detail").selectOption("fine");
+    await expect(layers.getByTestId("geometry-smooth-path")).toContainText("a local numerical candidate",{timeout:30000});
+    await expect(layers.getByTestId("geometry-color-path-length")).toContainText("1.963495");
+    await page.screenshot({path:info.outputPath("geometry-smooth-torus-path.png"),fullPage:true});
+    await report.getByRole("button",{name:"Close Geometry Report"}).click();
+    if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
+    await page.getByTestId("projects-toggle").click({noWaitAfter:true});const projects=page.getByTestId("project-explorer-panel");
+    await projects.getByTestId("project-new-geometry-mesh").click({timeout:90000});await projects.getByTestId("project-title").fill("Smooth source path study");await projects.getByTestId("project-save").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Saved",{timeout:30000});
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.project.v1")??"null"));
+    const find=(v:any):any=>{if(v?.schema==="math3d.geometry-study/v1")return v;if(v&&typeof v==="object")for(const child of Object.values(v)){const result=find(child);if(result)return result;}return null;};
+    const study=find(saved),color=study.field.coloring;expect(study.layer.colorBy.distanceDetail).toBe("fine");expect(color.smoothPath.status).toBe("ready");expect(color.smoothPath.residual).toBeLessThan(.002);
+    expect(color.pathLength).toBeCloseTo(2.5*Math.PI/4,5);for(const [x,y,z]of color.path)expect((Math.hypot(x,y)-2)**2+z*z).toBeCloseTo(.25,9);expect(errors).toEqual([]);
+  }finally{await closeSurfaceApp(app);}
+});

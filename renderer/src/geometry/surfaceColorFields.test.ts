@@ -165,6 +165,33 @@ describe("Geometry surface Color by",()=>{
     const html=renderToStaticMarkup(createElement(GeometryEvidenceLayersPanel,{field,settings:{...DEFAULT_EVIDENCE_LAYER,quantity:"color",colorBy:field.coloring!.config},onChange:()=>{},onCompute:()=>{},busy:true,error:"",stale:true,probeIndex:0,onProbeIndex:()=>{}}));
     expect(html).toContain("Source, settings or reference changed");expect(html).not.toContain("123.456");expect(html).not.toContain('data-testid="geometry-evidence-probe"');expect(html).not.toContain('aria-label="Range"');
   });
+  it("refines a torus path on its smooth source while retaining sampled triangle bands",()=>{
+    const object=createGeometryObject("torus","smooth-torus");object.params={...object.params,radius:2,tube:.5,radialSegments:16,tubularSegments:32};
+    const field=compute(object,{mode:"distance",sourcePoint:[2.5,0,0],targetPoint:[2.5/Math.SQRT2,2.5/Math.SQRT2,0],contours:false}),c=field.coloring!;
+    expect(c.smoothPath?.status).toBe("ready");expect(c.pathLength).toBeCloseTo(2.5*Math.PI/4,4);expect(c.method).toContain("triangle-interior");
+    for(const [x,y,z]of c.path)expect((Math.hypot(x,y)-2)**2+z*z).toBeCloseTo(.25,10);
+    const saved=serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:[],options:DEFAULT_REPORT_OPTIONS,settings:DEFAULT_GEOMETRY_STUDY_SETTINGS,
+      layer:{...DEFAULT_EVIDENCE_LAYER,enabled:true,sourceId:object.id,quantity:"color",colorBy:c.config},field,results:createGeometryAnalysisResultStore(),revisions:{[object.id]:7}});
+    expect(restoreGeometryStudy(saved)?.field?.coloring?.smoothPath).toEqual(c.smoothPath);
+    saved.field.coloring.smoothPath.refinementChange=NaN;expect(restoreGeometryStudy(saved)?.field).toBeNull();
+    const explicit=compute(object,{...c.config,distanceSolver:"triangles"});expect(explicit.coloring?.smoothPath).toBeUndefined();
+  });
+  it("withholds a smooth candidate crossing a removed torus region",()=>{
+    const object=createGeometryObject("torus","trimmed-torus");object.params={...object.params,radius:2,tube:.5,radialSegments:16,tubularSegments:32};
+    const mesh=meshFor(object),indices=Array.from(mesh.indices!),kept:number[]=[];
+    for(let i=0;i<indices.length;i+=3){const face=indices.slice(i,i+3),angles=face.map(id=>(Math.atan2(mesh.positions[id*3+1],mesh.positions[id*3])+2*Math.PI)%(2*Math.PI));
+      if(!angles.every(u=>u>=Math.PI/8-1e-6&&u<=3*Math.PI/8+1e-6))kept.push(...face);}
+    mesh.indices=Uint32Array.from(kept);
+    const c=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh,colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint:[2.5,0,0],targetPoint:[0,2.5,0],contours:false}}).coloring!;
+    expect(c.smoothPath?.status).toBe("unavailable");expect(c.smoothPath?.message).toContain("represented source region");expect(c.pathLength!).toBeGreaterThan(6);
+  });
+  it("keeps partial torus charts open and maps their negative world angles correctly",()=>{
+    const object=createGeometryObject("torus","partial-torus");object.params={...object.params,radius:2,tube:.5,arc:1.5*Math.PI,radialSegments:16,tubularSegments:32};
+    const d=geometryReportObjectSurface(object)!;expect(d.domain.u.periodic).toBe(false);expect(d.domain.u.seam).toBe("none");
+    const c=compute(object,{mode:"distance",sourcePoint:[2.5,0,0],targetPoint:[0,-2.5,0],contours:false}).coloring!;
+    expect(c.smoothPath?.status).toBe("ready");expect(c.pathLength!).toBeGreaterThan(6);
+    expect(c.path.some(([x])=>x<-1)).toBe(true);
+  });
   it("allows explicit graph previews on analytic sources and preserves tiny mesh distances",()=>{
     const analytic=compute(sphere(),{mode:"distance",sourcePoint:[0,0,1],targetPoint:[1,0,0],distanceSolver:"edge-graph",contours:false});
     expect(analytic.method).toContain("edge-graph");

@@ -771,7 +771,7 @@ The professional baseline is complete only when these paths share canonical Curv
 
 The current correction batch preserves schema version 1 and qualifies the existing contracts in `curves-v1-freeze.md` and `curves-spline-conventions.md`. Regression coverage now checks invalid spline domains and periodic declarations, scaled knot domains and rational weights, analytic spline derivatives, unequal-domain Bezier joins, adaptive/invalid-gap pick correspondence, welded tube topology, resolution-independent twist, skipped Surface branches, 3D segment proximity, nonuniform worker differences, worker qualification, input-sensitive cache reuse, stale cache hits, and startup failure.
 
-The earlier sampled worker candidate-control heuristic is superseded by the measured least-squares fitting batch below. Background report computation is covered by the following report batch; publication formatting and incremental WebGL updates remain performance follow-ups requiring measured responsiveness budgets.
+The earlier sampled worker candidate-control heuristic is superseded by the measured least-squares fitting batch below. Background report computation is covered by the following report batch; publication formatting is covered by the later worker batch, while incremental WebGL updates remain a performance follow-up requiring measured responsiveness budgets.
 
 ## Measured fitting batch (2026-12-09)
 
@@ -789,7 +789,7 @@ The schema remains version 1; the worker algorithm/backend version is advanced t
 - Saved snapshot selection and import cancel pending live work. Publication edits made while a worker runs remain current when its report arrives.
 - Numerical parity tests cover reconstructed evaluators and invalid polyline gaps. Coordinator tests cover immutable submissions, late responses, source changes, startup/transfer errors, deadlines and budgets. The desktop journey checks interface heartbeats, cancellation/retry and snapshot selection with a deterministic worker startup gate.
 
-Canonical and report snapshot schemas remain version 1. Arbitrary callback curves without portable evaluator data fail explicitly; archived measurements remain readable. Publication formatting and viewport capture remain on the interface and are the next report performance work if profiling warrants it. Fitted-source scene editing is the next feature priority.
+Canonical and report snapshot schemas remain version 1. Arbitrary callback curves without portable evaluator data fail explicitly; archived measurements remain readable. The later batches cover fitted-source scene editing and publication workers. Viewport capture remains an interface operation.
 
 ## Project scene navigation regression (2026-12-10)
 
@@ -797,8 +797,12 @@ Project navigation now distinguishes authored scene sources from native display 
 
 ## Sequential background scene studies (2026-12-10)
 
-Scene reports reuse worker analysis and reliability stages with named progress, cancellation and source/inventory guards. A complete batch is saved atomically into current evidence; concurrent edits and capacity changes are retained or cause explicit rejection. Worker deadlines, snapshot bounds and the project attachment budget remain enforced. Numerical methods and persisted schema version 1 are unchanged. Publication formatting remains a separate interface task.
+Scene reports reuse worker analysis and reliability stages with named progress, cancellation and source/inventory guards. A complete batch is saved atomically into current evidence; concurrent edits and capacity changes are retained or cause explicit rejection. Worker deadlines, snapshot bounds and the project attachment budget remain enforced. Numerical methods and persisted schema version 1 are unchanged. Publication formatting is covered by the later worker batch.
 
 ## Editable worker fits (2026-12-10)
 
-Measured fit artifacts now create independent authored scene sources through the worker inspector. Creation observations/residuals and original source provenance survive control/knot editing, source exchange and project reopening. An explicit historical-evidence label replaces any current-geometry tolerance claim after edits. Artifact/source identity and interactive/storage bounds are checked before commitment. Existing numerical fitting algorithms and schema version 1 are unchanged. Publication formatting and larger interactive control sets remain future performance work; rational and periodic constrained fitting remain separate numerical extensions.
+Measured fit artifacts now create independent authored scene sources through the worker inspector. Creation observations/residuals and original source provenance survive control/knot editing, source exchange and project reopening. An explicit historical-evidence label replaces any current-geometry tolerance claim after edits. Artifact/source identity and interactive/storage bounds are checked before commitment. Existing numerical fitting algorithms and schema version 1 are unchanged. The next batch covers publication formatting. Larger interactive control sets, rational fitting and periodic constraints remain separate extensions.
+
+## Background publication batch (2026-12-10)
+
+Single-Curve, scene and workflow layout/CSV/JSON/receipt formatting now runs in dedicated, cancellable workers. Complete report HTML is generated on demand; workflow preview markup updates in a worker. Existing formats, qualification rules and schema version 1 remain unchanged. Submission identity, immutable capture, deadlines, size budgets and late-result guards prevent stale exports and PDF handoffs. Native print rendering and dialogs remain host operations. Validation includes exact formatter parity, lifecycle failures, responsive cancellation, current publication options and scene/workflow export journeys.

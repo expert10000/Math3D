@@ -15,6 +15,8 @@ export function geometryReportObjectSurface(object: GeometryObject | null, revis
   if (object.type === "cylinder" && (!Number.isFinite(number("radiusTop",1)) || number("radiusTop", 1) !== number("radiusBottom", 1) || number("radiusTop", 1) <= 0)) return null;
   if (object.type === "plane" && (![number("width",2),number("height",2)].every(value=>Number.isFinite(value)&&value>0))) return null;
   if (object.type === "cylinder" && (!Number.isFinite(number("height",2)) || number("height",2)<=0)) return null;
+  const arc=number("arc",Math.PI*2);
+  if(object.type==="torus"&&(!Number.isFinite(arc)||arc<=0||arc>Math.PI*2))return null;
   const base = getGeometryExactSurfacePreset(object.type);
   const t = object.transform;
   if (![...Object.values(t.position),...Object.values(t.rotation)].every(Number.isFinite)) return null;
@@ -53,7 +55,7 @@ export function geometryReportObjectSurface(object: GeometryObject | null, revis
   return { ...torus, intrinsicPrimitive, id: `object:${object.id}`, label: `${object.name} · exact ${object.type} chart`, revision,
     units: {...torus.units, position:"scene-unit"},
     domain: { u: {...base.domain.u, ...(object.type === "plane" ? {min:-number("width",2)/2,max:number("width",2)/2} : {}),
-      ...(object.type === "torus" ? {max:number("arc",Math.PI*2)} : {})},
+      ...(object.type === "torus" ? {max:arc,periodic:arc===Math.PI*2,seam:arc===Math.PI*2?"identified" as const:"none" as const} : {})},
       v: {...base.domain.v, ...(object.type === "plane" ? {min:-number("height",2)/2,max:number("height",2)/2}
         : object.type === "cylinder" ? {min:-number("height",2)/2,max:number("height",2)/2} : {})} },
     orientation: {sign: (matrix.determinant()<0 ? -base.orientation.sign : base.orientation.sign) as 1|-1,

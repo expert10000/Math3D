@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { VisualCellAuthor } from "../topology/VisualCellAuthor";
 import { OpenSetsExplorer } from "../topology/OpenSetsExplorer";
 import { FiniteSourceEditor } from "../topology/FiniteSourceEditor";
 import { useTopologyPreview, TopologyPreviewStatus, migrateTopologyDocumentInWorker } from "../topology/useTopologyPreview";
@@ -86,7 +87,7 @@ import {
   isTopologyDocument,
 } from "../topology";
 
-type TopologyView = TopologyDocumentView | "compare" | "open-sets";
+type TopologyView = TopologyDocumentView | "compare" | "open-sets" | "author";
 type TopologyBuildMode = "preset" | "editor";
 type DiagramToolMode = "select" | "addVertex" | "addEdge";
 type TopologyTopicTab = "euler" | "constructingPolygon" | "polyhedra" | "klein" | "mobius";
@@ -2068,7 +2069,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   };
 
   const saveTopologyDocument = async (saveAs = false) => {
-    const activeViewForDocument: TopologyDocumentView = activeView === "compare" ? "realization" : activeView === "open-sets" ? "diagram" : activeView;
+    const activeViewForDocument: TopologyDocumentView = activeView === "compare" ? "realization" : activeView === "open-sets" || activeView === "author" ? "diagram" : activeView;
     const authority = previewJob.value?.authority;
     if (!authority || buildStale) { setDocError("Wait for the current preview before saving."); return; }
     if (!authority.canonical) {
@@ -5745,6 +5746,11 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
 
   const renderCenterView = () => {
     if (activeView === "open-sets") return <OpenSetsExplorer />;
+    if (activeView === "author") return <VisualCellAuthor diagram={diagram} history={commandHistoryState} onUndo={handleUndo} onRedo={handleRedo} onAlgebra={() => setActiveView("algebra")} onChange={(next) => {
+      setDiagramAndDraft(next, { pushHistory: true }); setBuildMode("editor");
+      setAnimationPlan(null); setSelectedFaceId(next.faces[0]?.id ?? "");
+      setSelectedVertexId(null); setSelectedEdgeId(null); setPendingEdgeStartId(null); clearDiagnosticsFocus();
+    }} />;
     if (activeView === "diagram") return renderDiagramView();
     if (buildStale) return <TopologyPreviewStatus job={previewJob} />;
     if (activeView === "complex") return renderComplexView();
@@ -6096,7 +6102,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
         )
       : null;
   const resolvedDockLayout = dockLayout ?? recommendedWorkspaceDockLayout("topology");
-  const topologyLeftDockVisible = activeView !== "open-sets" && !resolvedDockLayout.leftCollapsed && !resolvedDockLayout.viewerMaximized;
+  const topologyLeftDockVisible = activeView !== "open-sets" && activeView !== "author" && !resolvedDockLayout.leftCollapsed && !resolvedDockLayout.viewerMaximized;
   const startTopologyLeftDrag = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!onDockLayoutChange) return;
     event.preventDefault();
@@ -6795,11 +6801,11 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
       )}
       <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "grid", gridTemplateRows: "auto minmax(0,1fr)" }}>
         <section aria-label="Topology navigation" data-testid="topology-navigation" style={{ display: "grid", gap: 7, marginBottom: 8 }}>
-          <div data-testid="topology-navigation-source" style={{ fontSize: 11, overflowWrap: "anywhere" }}>
+          <div data-testid="topology-navigation-source" style={{ display: activeView === "author" || activeView === "open-sets" ? "none" : undefined, fontSize: 11, overflowWrap: "anywhere" }}>
             <strong>Topic:</strong> {TOPOLOGY_TOPIC_TABS.find((topic) => topic.id === topicTab)?.label} · <strong>Source:</strong> {diagram.name}
             <span style={{ color: buildStale ? "#b45309" : "#475569" }}> · {buildStale ? "Derived views need rebuild" : "Derived views current"}</span>
           </div>
-          <div role="group" aria-label="Construction guide" aria-describedby="topology-guide-note" style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          <div role="group" aria-label="Construction guide" aria-describedby="topology-guide-note" style={{ display: activeView === "author" || activeView === "open-sets" ? "none" : "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             <strong style={{ width: "100%", fontSize: 11 }}>Construction guide</strong>
             <span id="topology-guide-note" style={{ width: "100%", fontSize: 10, color: "#475569" }}>Highlights follow the view or animation; they do not certify completed checks.</span>
             {CONSTRUCTION_PROGRESS_STEPS.map((step, index) => {
@@ -6846,6 +6852,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
               ["complex", "Complex View"],
               ["algebra", "Algebra View"],
               ["open-sets", "Open Sets & Topologies"],
+              ["author", "Visual Cell Authoring"],
               ["realization", "Realization View"],
               ["animation", "Animation View"],
               ["compare", "Compare View"],
@@ -6869,7 +6876,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                 {label}
               </button>
             ))}
-            <label style={{ marginLeft: "auto", fontSize: 11, display: activeView === "open-sets" ? "none" : "flex", alignItems: "center", gap: 6 }}>
+            <label style={{ marginLeft: "auto", fontSize: 11, display: activeView === "open-sets" || activeView === "author" ? "none" : "flex", alignItems: "center", gap: 6 }}>
               Realization
               <select
                 value={activeRealizationId ?? buildResult.realizations[0]?.id ?? ""}
@@ -6900,7 +6907,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
         </div>
       </div>
 
-      <div style={{ ...styles.panelLeft, width: 330, display: buildStale || activeView === "open-sets" ? "none" : "grid", gap: 10 }}>
+      <div style={{ ...styles.panelLeft, width: 330, display: buildStale || activeView === "open-sets" || activeView === "author" ? "none" : "grid", gap: 10 }}>
         <section>
           <h2 style={styles.h2}>A. Structure</h2>
           <div style={{ fontSize: 11, display: "grid", gap: 4 }}>
