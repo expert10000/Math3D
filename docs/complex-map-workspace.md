@@ -273,3 +273,8 @@ parameter. Restore reapplies the saved domain, sampling, sheet and display
 settings. Snapshot previews break at detected cuts, known poles or branch
 collisions, undefined samples and changes in algebraic root labels. A snapshot
 using both height components shows both in the 3D preview.
+
+Each snapshot lists the affected Im(z) slices and the evidence for their gaps.
+Cut checks and algebraic collision estimates can be approximate. A gap without
+a reliable classification says the cause is uncertain. These notes describe
+the sampled preview and are not a complete list of singularities.

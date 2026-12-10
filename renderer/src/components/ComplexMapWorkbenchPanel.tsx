@@ -2,6 +2,15 @@ import type { ComplexMapWorkbench } from './useComplexMapWorkbench';
 import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild, type ComplexMapSweepSpec } from '../math/complexMapSweep';
 import { complexText, FAMILY_TEMPLATES } from '../math/complexMapScience';
 import { compileAlgebraicEquation } from '../math/complexAlgebraic';
+import type { SnapshotPreviewBreak } from '../math/complexMapTasks';
+
+const snapshotBreakText: Record<SnapshotPreviewBreak, string> = {
+  pole: 'A detected pole lies on or near the slice.',
+  'branch-cut': 'A sampled segment may touch or cross a branch cut.',
+  'branch-collision': 'An estimated algebraic branch collision is near the slice.',
+  'sheet-match': 'Root matching could not confirm the same sheet across a segment.',
+  unresolved: 'A sample or segment could not be drawn reliably. The cause is uncertain.',
+};
 
 export type ComplexMapWorkbenchProps={workbench:ComplexMapWorkbench;spec:ComplexMapSweepSpec;onChange:(patch:Partial<ComplexMapSweepSpec>)=>void;meshOptions:ComplexMapMeshOptions;onMeshOptions:(options:ComplexMapMeshOptions)=>void;mesh:ComplexMapSweepBuild|null;showError:boolean;onShowError:(show:boolean)=>void;current:boolean};
 const numberField=(label:string,value:number,set:(n:number)=>void,min=-1e4,max=1e4,step=.1)=><label>{label}<input type="number" aria-label={label} value={value} min={min} max={max} step={step} onChange={e=>{if(e.target.value.trim()&&Number.isFinite(+e.target.value))set(Math.max(min,Math.min(max,+e.target.value)));}}/></label>;
@@ -56,9 +65,17 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       <small>Real parameter a ∈ [−2,2]. Enable Live update to animate the surface. Animation stops when leaving this tool or changing the function.</small>
       <div data-testid="complex-map-family-snapshots">{w.snapshots.map((snapshot,i)=>{
         const diagnostics=w.snapshotFeatures[i];
-        return <p key={i}>Snapshot {i+1} · {FAMILY_TEMPLATES[snapshot.family].label} · a={snapshot.parameter.toFixed(2)}
+        const gaps=w.overlayJob.value?.snapshotGaps[i];
+        return <div key={i}><p>Snapshot {i+1} · {FAMILY_TEMPLATES[snapshot.family].label} · a={snapshot.parameter.toFixed(2)}
           {diagnostics&&` · ${diagnostics.critical.length} critical points · ${diagnostics.branches.length} branch collisions`}{' '}
-          <button type="button" onClick={()=>w.restoreSnapshot(snapshot)}>Restore snapshot {i+1}</button></p>;
+          <button type="button" onClick={()=>w.restoreSnapshot(snapshot)}>Restore snapshot {i+1}</button></p>
+          {!!gaps?.length && <ul aria-label={`Snapshot ${i+1} preview gaps`} data-testid="complex-map-snapshot-preview-gaps">
+            {gaps.map(gap => <li key={gap.imaginary}>
+              <strong>Gap at Im(z) = {gap.imaginary}.</strong>{' '}
+              {gap.reasons.map(reason => snapshotBreakText[reason]).join(' ')}
+            </li>)}
+          </ul>}
+        </div>;
       })}</div>
       <p>Current critical values: {w.critical.map(p=>complexText(p.w)).join('; ')||'none found'}</p>
       <p>Family zeros: {w.familyFeatures.zeros.map(p=>complexText(p)).join('; ')||'none'} · branch locations: {w.familyFeatures.branches.map(p=>complexText(p)).join('; ')||'none'}</p><small>Dashed trajectories: green zeros in Z, violet branch locations in Z, orange critical values in W. Gray curves compare saved snapshots.</small>
