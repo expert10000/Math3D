@@ -11,6 +11,9 @@ test('Topology Algebra summary and provenance disclosure preserve exact source i
     await page.getByTestId('workspace-nav-topology').click();
     await page.getByTestId('topology-preset-card-torus_square').click();
     const source = page.getByTestId('topology-source-provenance');
+    // Preset analysis runs in a worker; capture identity only after its quotient is current.
+    await expect(page.getByTestId('topology-count-canonical')).toContainText('V 1, E 2, F 1; χ = 0');
+    await expect(source).toBeVisible();
     const sourceHash = await source.locator('[title]').first().getAttribute('title');
     const canonicalHash = await page.getByTestId('topology-canonical-provenance').getAttribute('title');
     expect(sourceHash).toBeTruthy();

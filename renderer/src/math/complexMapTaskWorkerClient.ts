@@ -37,6 +37,7 @@ export class ComplexMapTaskWorkerClient {
           if (message.version !== COMPLEX_MAP_TASK_VERSION) { fail(new Error('Complex calculation worker version mismatch. Retry or reload.')); return; }
           if (message.type === 'error') { fail(new Error(typeof message.error === 'string' ? message.error : 'Complex calculation failed.')); return; }
           if (message.type !== 'result' || message.kind !== task.kind || !validComplexMapTaskResult(task.kind, message.result)) { fail(new Error('Invalid Complex calculation response.')); return; }
+          if (task.kind === 'colors' && message.result.colors.length !== task.uvs.length / 2 * 3) { fail(new Error('Complex colors do not match the mesh vertices.')); return; }
           settled = true; cleanup(); resolve(message.result);
         };
         worker.onerror = event => fail(new Error(event.message || 'Complex calculation worker could not run.'));

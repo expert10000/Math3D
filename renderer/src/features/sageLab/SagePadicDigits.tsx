@@ -1,4 +1,4 @@
-import type { SagePadicEntry } from "@math3d/core";
+import { formatSagePadicEntry, type SagePadicEntry } from "@math3d/core";
 
 type Props = {
   label: string;
@@ -28,7 +28,7 @@ export default function SagePadicDigits({ label, prime, entry, precision, baseli
 
   return <section className="sage-study sage-padic-digits" aria-label={`${label} digits`}>
     <h3>{label} digits</h3>
-    <strong className="sage-padic-expansion">{entry.text}</strong>
+    <strong className="sage-padic-expansion">{formatSagePadicEntry(entry, prime)}</strong>
     {powers.length ? <>
       {baseline && <p>Comparing {baseline.precision} and {precision} requested digits.</p>}
       <div className="sage-study-table">

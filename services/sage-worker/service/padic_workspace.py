@@ -59,7 +59,9 @@ def run_padic_workspace(params):
     a = _rational(params["a"], domain == "Zp")
     b = _rational(params["b"], domain == "Zp")
     hensel = _polynomial(params["hensel"], prime)
-    field = Zp(prime, prec=precision) if domain == "Zp" else Qp(prime, prec=precision)
+    # The independent app verifier propagates this explicit precision model.
+    field = Zp(prime, prec=precision, type="capped-rel") if domain == "Zp" else \
+        Qp(prime, prec=precision, type="capped-rel")
     x, y = field(a), field(b)
 
     def shown(value, exact):

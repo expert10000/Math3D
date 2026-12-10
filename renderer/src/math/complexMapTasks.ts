@@ -8,6 +8,7 @@ import { analyzeContour, computeComplexSeries, findComplexCriticalPoints, parame
 import { findComplexMapPreimages } from './complexMapInverse';
 import { computeAdjacency, computeMeanEdgeLength, computeVertexNormals, validateMesh } from '../mesh/meshOps';
 import type { SurfaceMeshData } from '../mesh/surfaceMesh';
+import { buildComplexMapPhaseColors } from './complexMapPresentation';
 
 export type ComplexMapSnapshot = {spec: ComplexMapSweepSpec; parameter: number; family: number};
 export type ComplexMapToolInput = {source: ComplexMapSweepSpec; tab: 'contours'|'series'|'families'|'algebraic'; contour: ContourConfig; series: SeriesConfig; snapshots: ComplexMapSnapshot[]};
@@ -135,12 +136,14 @@ export function computeComplexMapPlaneGrid(builtSpec: ComplexMapSweepSpec) {
 
 }
 export type ComplexMapTask =
+ | {kind:'colors'; spec:ComplexMapSweepSpec; uvs:Float32Array; vertexSheets?:Uint8Array; errors?:Float32Array; bands:boolean; tolerance:number}
  | {kind:'mesh'; spec:ComplexMapSweepSpec; options:ComplexMapMeshOptions}
  | {kind:'grid'; spec:ComplexMapSweepSpec}
  | {kind:'tools'; input:ComplexMapToolInput}
  | {kind:'overlays'; input:ComplexMapOverlayInput}
  | {kind:'inverse'; spec:ComplexMapSweepSpec; target:MapValue; allSheets:boolean};
 export type ComplexMapTaskResults = {
+ colors: {colors:Float32Array};
  mesh: ReturnType<typeof computeComplexMapMesh> & {preparedMesh:SurfaceMeshData};
  grid: ReturnType<typeof computeComplexMapPlaneGrid>;
  tools: ComplexMapToolData;
@@ -158,6 +161,11 @@ export function computeComplexMapMesh(spec:ComplexMapSweepSpec,options:ComplexMa
 }
 export function computeComplexMapTask(task:ComplexMapTask):ComplexMapTaskResults[ComplexMapTask['kind']] {
  switch(task.kind){
+ case 'colors': {
+   const vertices=task.uvs.length/2;
+   if(!Number.isInteger(vertices)||task.vertexSheets&&task.vertexSheets.length!==vertices||task.errors&&task.errors.length!==vertices)throw new Error('Complex color inputs do not match the mesh vertices.');
+   return {colors:buildComplexMapPhaseColors(task.spec,task.uvs,task.bands,task.vertexSheets,task.errors,task.tolerance)};
+ }
  case 'mesh': {
    const build=computeComplexMapMesh(task.spec,task.options);
    // Match applySurfaceMeshOps without importing its UI module into a worker.

@@ -17,14 +17,15 @@ const refinedZp = { ...zp, precision: 7,
     text: "3 + 7 + 2*7^2 + 6*7^3 + 7^4 + 2*7^5 + 7^6 + O(7^7)" } };
 
 test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp evidence", async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   let online = false;
+  let capabilities = ["sage.numberTheory.gcd", "sage.numberTheory.modInverse"];
   let failRun = true;
   const server = createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/health") { res.end(JSON.stringify({ engine: "sagemath", engineVersion: "9.5",
       available: online, status: online ? "ok" : "test connection diagnostic",
-      operations: online ? ["sage.numberTheory.padic"] : [] })); return; }
+      operations: online ? capabilities : [] })); return; }
     let body = "";
     req.on("data", (chunk) => { body += String(chunk); });
     req.on("end", () => {
@@ -38,7 +39,9 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
       const entries = request.params.a.numerator === "4" && request.params.b.numerator === "3"
         ? { ...fixture.entries, a: fixture.entries.b, b: fixture.entries.a } : fixture.entries;
       res.end(JSON.stringify({ engine: "sagemath", engineVersion: "9.5", operation: request.operation,
-        success: true, latex: "", warnings: [], result: { ...fixture, entries,
+        success: true, latex: "", warnings: [], result: { ...fixture,
+          entries: { ...entries, sum: { ...entries.sum, text: "999 + O(7^100)" } },
+          hensel: fixture.hensel ? { ...fixture.hensel, text: "999 + O(7^100)" } : null,
           target: request.params.target, targetHash: request.params.targetHash } }));
     });
   });
@@ -122,6 +125,11 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
     await expect(studies).toContainText("Run a study to save it here.");
     online = true;
     await numberTheory.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(runtimeStatus).toContainText("study operations unavailable");
+    await expect(numberTheory.getByTestId("number-theory-runtime-recovery")).toContainText("Rebuild and restart");
+    await expect(padic.getByRole("button", { name: "Run and save p-adic study" })).toBeDisabled();
+    capabilities = ["sage.numberTheory.padic"];
+    await numberTheory.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(runtimeStatus).toContainText("ready");
     await expect(padic).toContainText("Saving a study also creates its ℤ parent.");
     await padic.getByRole("button", { name: "Run and save p-adic study" }).click();
@@ -132,6 +140,8 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
     await expect(padic.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("precision lost");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("Hensel root");
+    await expect(padic.getByTestId("padic-saved-result")).toContainText("7 + O(7^6)");
+    await expect(padic.getByTestId("padic-saved-result")).not.toContainText("999");
     await expect(studies.getByRole("button", { name: "ℤ at p=7 · 3 + 4 · 6 digits · Hensel lift" })).toBeVisible();
     const inspector = numberTheory.getByRole("region", { name: "Number Theory Inspector" });
     await expect(inspector.getByText("SageMath 9.5 · Sage worker")).toBeVisible();

@@ -1,6 +1,6 @@
 import { ALGEBRA_OPERATION_REGISTRY, analyzeBiquadraticExtensionFromDefinition,
-  analyzeQuadraticNumberField,
-  type Math3DProject, type ProjectAlgebraEvidence } from "@math3d/core";
+  analyzeQuadraticNumberField, formatSagePadicEntry,
+  type Math3DProject, type ProjectAlgebraEvidence, type SagePadicResult } from "@math3d/core";
 import { qualifyAlgebraEvidence, type AlgebraEvidenceQualification } from "./algebraEvidenceQualification";
 
 export type InspectorFact = Readonly<{ label: string; value: string | readonly string[] | readonly (readonly string[])[] }>;
@@ -149,12 +149,13 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
       break;
     }
     case "sage.numberTheory.padic": {
-      const entries = result.entries as Record<string, Record<string, unknown>>;
+      const padic = evidence.result as SagePadicResult;
+      const entries = padic.entries;
       facts.push(fact("Domain", `${text(result.domain)}(${text(result.prime)})`),
         fact("Requested precision digits", text(result.precision)));
-      for (const key of ["a", "b", "sum", "product"]) {
+      for (const key of ["a", "b", "sum", "product"] as const) {
         const entry = entries[key];
-        facts.push(fact(`${key} display`, text(entry.text)),
+        facts.push(fact(`${key} display`, formatSagePadicEntry(entry, padic.prime)),
           fact(`${key} valuation`, text(entry.valuation)),
           fact(`${key} absolute precision`, entry.absolutePrecision === null ? "∞" : text(entry.absolutePrecision)),
           fact(`${key} relative precision`, text(entry.relativePrecision)),
@@ -168,7 +169,7 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
           fact("Hensel absolute precision", text(root.absolutePrecision)));
       }
       checks.push(check("p-adic precision and congruence", "checked",
-        "Exact rational sources, unit digits, valuations, finite-precision zero labels and any Hensel root congruence are independently checked."));
+        "Exact rational sources, unit digits, valuations, precision propagation, finite-precision zero labels and any Hensel root congruence are independently checked. Displays are derived from checked coefficients."));
       mode = "CHECKED";
       break;
     }

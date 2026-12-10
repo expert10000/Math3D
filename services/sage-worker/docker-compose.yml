@@ -4,5 +4,6 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: math3d-sage-worker
+    restart: unless-stopped
     ports:
       - "127.0.0.1:8767:8767"

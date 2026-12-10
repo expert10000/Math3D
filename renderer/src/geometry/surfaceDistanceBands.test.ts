@@ -1,0 +1,41 @@
+import {describe,it,expect} from "vitest";
+import {surfaceDistanceBands} from "./surfaceDistanceBands";
+import type {SurfaceMeshData} from "../mesh/surfaceMesh";
+const grid=(n:number):SurfaceMeshData=>{
+  const positions:number[]=[],indices:number[]=[];
+  for(let y=0;y<=n;y++)for(let x=0;x<=n;x++)positions.push(x,y,0);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const a=y*(n+1)+x;indices.push(a,a+1,a+n+2,a,a+n+2,a+n+1);}
+  return{positions:Float32Array.from(positions),indices:Uint32Array.from(indices)};
+};
+describe("Geometry triangle-interior distance bands",()=>{
+  it("keeps face-interior sources continuous and exact within their source triangle",()=>{
+    const mesh=grid(1),a=surfaceDistanceBands(mesh,[.2,.1,0],[.8,.1,0]);
+    a.source.forEach((v,i)=>expect(v).toBeCloseTo([.2,.1,0][i],12));expect(a.length).toBeCloseTo(.6,12);
+    expect(a.values[0]).toBeCloseTo(Math.hypot(.2,.1),12);expect(a.values[1]).toBeCloseTo(Math.hypot(.8,.1),12);
+    const moved=surfaceDistanceBands(mesh,[.2001,.1,0],null);expect(Math.abs(moved.values[0]!-a.values[0]!)).toBeLessThan(.00011);
+  });
+  it("reduces edge-direction bias and improves monotonically with edge refinement",()=>{
+    const mesh=grid(6),a=surfaceDistanceBands(mesh,[0,0,0],null),b=surfaceDistanceBands(mesh,[0,0,0],null,"fine");
+    let maxError=0;
+    for(let i=0;i<a.values.length;i++){const x=i%7,y=Math.floor(i/7),exact=Math.hypot(x,y);expect(a.values[i]!).toBeGreaterThanOrEqual(exact-1e-10);expect(b.values[i]!).toBeLessThanOrEqual(a.values[i]!+1e-10);maxError=Math.max(maxError,(b.values[i]!-exact)/Math.max(1,exact));}
+    expect(maxError).toBeLessThan(.025);
+    const edgeOnly=4+2*Math.SQRT2;expect(a.values[2*7+6]!).toBeLessThan(edgeOnly*.98);
+  });
+  it("does not route through a missing region or disconnected component",()=>{
+    const mesh={positions:Float32Array.from([-1,-1,0,1,-1,0,1,1,0,-1,1,0,-.25,-.25,0,.25,-.25,0,.25,.25,0,-.25,.25,0,4,0,0,5,0,0,4,1,0]),
+      indices:Uint32Array.from([0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7,8,9,10])};
+    const a=surfaceDistanceBands(mesh,[-.25,-.25,0],[.25,.25,0],"fine");expect(a.length).toBeCloseTo(1,10);expect(a.values.slice(8)).toEqual([null,null,null]);
+    for(let i=1;i<a.path.length;i++){const mid=a.path[i].map((v,j)=>(v+a.path[i-1][j])/2);expect(Math.abs(mid[0])>=.25-1e-12||Math.abs(mid[1])>=.25-1e-12).toBe(true);}
+  });
+  it.each([1e-20,1e20])("preserves scale %s",scale=>{
+    const mesh=grid(1);mesh.positions=Float32Array.from(mesh.positions,v=>v*scale);
+    const result=surfaceDistanceBands(mesh,[0,0,0],[scale,scale,0]);expect(result.length!/scale).toBeCloseTo(Math.SQRT2,6);
+  });
+  it("bounds High detail work on larger surfaces",()=>{
+    const result=surfaceDistanceBands(grid(80),[0,0,0],null,"fine");expect(result.reduced).toBe(true);expect(result.nodes).toBeLessThan(100000);expect(result.values.at(-1)).toBeCloseTo(Math.hypot(80,80),6);
+  });
+  it("withholds invalid topology and stale picks",()=>{
+    expect(()=>surfaceDistanceBands(grid(1),[0,0,1],null)).toThrow("Pick it again");
+    const mesh=grid(1);mesh.indices=Uint32Array.from([0,1,3,0,2,3]);expect(()=>surfaceDistanceBands(mesh,[0,0,0],null)).toThrow("manifold");
+  });
+});

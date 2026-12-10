@@ -1,5 +1,6 @@
 import { ipcMain } from "electron";
 import { cancelSagePolynomialJob, runSagePolynomialJob } from "../python/sagePolynomialWorker";
+import { fetchSageHttp } from "./sageHttp";
 import { cancelSageSymbolicJob, checkLocalSageHealth, LOCAL_SYMBOLIC_OPERATIONS, runSageSymbolicJob } from "../python/sageSymbolicWorker";
 import { cancelSageConsoleJob, runSageConsoleJob } from "../python/sageConsoleWorker";
 
@@ -73,7 +74,7 @@ async function requestJson(path: string, init?: RequestInit, signal?: AbortSigna
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) controller.abort();
   try {
-    const response = await fetch(`${endpoint}${path}`, {
+    const response = await fetchSageHttp(`${endpoint}${path}`, {
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -81,7 +82,7 @@ async function requestJson(path: string, init?: RequestInit, signal?: AbortSigna
         ...(init?.headers || {}),
       },
       signal: controller.signal,
-    });
+    }, path === "/health" && init?.method === "GET");
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = typeof (payload as any)?.detail === "string" ? (payload as any).detail : null;

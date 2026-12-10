@@ -25,6 +25,8 @@ test("web Number Theory uses shared Sage operations, cancellation, Inspector, an
   await page.goto("/");
   await page.getByTestId("workspace-nav-number_theory").click();
   const workspace = page.getByTestId("number-theory-workspace");
+  await expect(workspace.getByRole("button", { name: "Switch project" })).toBeVisible();
+  await workspace.getByRole("button", { name: "Operations", exact: true }).click();
   const services = workspace.getByTestId("scientific-services-number_theory");
   await expect(services.getByLabel("Services preset")).toHaveValue("Number Theory");
   await expect(services.getByLabel("SageMath backend")).toHaveValue("docker");

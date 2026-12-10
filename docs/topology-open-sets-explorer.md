@@ -19,6 +19,28 @@ topology is {∅}. This is a finite-set construction, independent of the workspa
 CW diagram and geometric realization. The local explorer state persists separately
 across navigation and reload; it is not embedded in diagram save files.
 
+## Import and export
+
+The **Import / export finite topology** panel downloads the current proposed family
+as JSON and accepts a file or pasted JSON. Invalid candidate topologies are preserved
+for teaching and further construction; their axioms are recomputed after import.
+Malformed files leave the current exploration unchanged. Files are limited to 64 KiB.
+
+```json
+{
+  "format": "math3d-finite-topology",
+  "version": 1,
+  "universe": ["a", "b", "c"],
+  "openSets": [[], ["a"], ["a", "b", "c"]]
+}
+```
+
+Universe order is retained. Subsets list their members by label, so no bit-mask
+convention is needed to exchange examples. Unknown members, duplicate labels,
+duplicate subsets (including reordered duplicates), unsupported versions, unknown
+fields, and oversized input are rejected. No imported validity claim or derived
+certificate is trusted; only the finite source family is stored.
+
 The validator is checked exhaustively against the full arbitrary-subfamily
 definition for every family on three elements. Completion is checked against the
 intersection of all valid supersets. The desktop journey exercises both closure

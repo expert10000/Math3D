@@ -22,15 +22,15 @@ export function complexMapPhaseColor(value: MapValue, bands = false) {
 }
 const linear = (channel: number) => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
 export function buildComplexMapPhaseColors(spec: ComplexMapSweepSpec, uvs: ArrayLike<number>, bands = false, vertexSheets?:ArrayLike<number>, errors?:ArrayLike<number>, tolerance=.025) {
-  const inspector = createComplexMapInspector(spec);
+  const inspector = errors ? null : createComplexMapInspector(spec);
   const colors = new Float32Array(Math.floor(uvs.length / 2) * 3);
   const block = Math.max(2, Math.round(spec.nu)) * Math.max(2, Math.round(spec.nv));
   for (let vertex = 0; vertex < colors.length / 3; vertex++) {
-    const sheet = vertexSheets?.[vertex] ?? (spec.mapMode === "riemann" && spec.sheetMode === "all" ? Math.floor(vertex / block) % inspector.count : inspector.activeSheet);
+    const sheet = errors ? 0 : vertexSheets?.[vertex] ?? (spec.mapMode === "riemann" && spec.sheetMode === "all" ? Math.floor(vertex / block) % (inspector?.count ?? 1) : inspector!.activeSheet);
     // Float32 UVs can round a boundary coordinate a fraction outside its domain.
     const u = Math.min(Math.max(spec.uMin, spec.uMax), Math.max(Math.min(spec.uMin, spec.uMax), uvs[vertex * 2]));
     const v = Math.min(Math.max(spec.vMin, spec.vMax), Math.max(Math.min(spec.vMin, spec.vMax), uvs[vertex * 2 + 1]));
-    const sample = inspector.evaluate(u, v, sheet);
+    const sample = inspector?.evaluate(u, v, sheet);
     const color = complexMapPhaseColor(sample?.value ?? { re: NaN, im: NaN }, bands);
     if(errors){const t=Math.max(0,Math.min(1,errors[vertex]/Math.max(1e-8,tolerance)));color.r=t;color.g=.2+.5*(1-Math.abs(2*t-1));color.b=1-t;}
     colors[vertex * 3] = linear(color.r); colors[vertex * 3 + 1] = linear(color.g); colors[vertex * 3 + 2] = linear(color.b);
