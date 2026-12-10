@@ -11,9 +11,15 @@ export function derivativeCase(name: string): VolumeGrid {
     return (seed/2**32-.5)*8;
   });
   const scalars = name === "float32" ? new Float32Array(samples) : Float64Array.from(samples,v=>v+(name === "offset" ? 2**40 : 0));
-  if (name === "missing") { scalars[0]=NaN;scalars[35]=Infinity;scalars[104]=-Infinity;scalars[209]=NaN; }
+  if (name === "missing" || name === "axis-aligned-missing") {
+    scalars[0]=NaN;scalars[35]=Infinity;scalars[104]=-Infinity;scalars[209]=NaN;
+  }
+  if (name === "axis-aligned-zero") scalars.fill(-0);
   return {dims,scalars,origin:[10,-20,30],spacing:name === "zero-spacing" ? [1,0,2] : [-.25,1.3,2.1],
-    direction:name === "rotation" ? [0,-1,0,1,0,0,0,0,1] : name === "singular" ? [1,0,0,0,0,0,0,0,1] : [1,.5,.1,0,1,.25,0,0,1]};
+    direction: name === "axis-aligned-missing" ? undefined
+      : name === "axis-aligned-zero" ? [1,0,0,0,1,0,0,0,1]
+      : name === "rotation" ? [0,-1,0,1,0,0,0,0,1]
+      : name === "singular" ? [1,0,0,0,0,0,0,0,1] : [1,.5,.1,0,1,.25,0,0,1]};
 }
 
 export function derivativeDigest(fields: VolumeDerivativeFields): string {
@@ -23,7 +29,7 @@ export function derivativeDigest(fields: VolumeDerivativeFields): string {
   return hash.digest("hex");
 }
 
-// Byte receipts from the pre-optimization implementation at f62f1fede.
+// Byte receipts from f62f1fede, extended with axis-aligned cases from a0519cea.
 // Independent polynomial/analytic expectations live in analysis.test.ts;
 // these guard summation order, masks and Float64 distinctions on noisy fields.
 const baseline: Record<string,string> = {
@@ -34,7 +40,9 @@ const baseline: Record<string,string> = {
   "singular": "48dc2516b6e1fc6543feea23ef8f7719655c3aeb724bdc601d6516b60c8996c7",
   "zero-spacing": "48dc2516b6e1fc6543feea23ef8f7719655c3aeb724bdc601d6516b60c8996c7",
   "thin": "bad8328323ef0d435509c690c230c3dbf2f312dd558f843cb681f61ab35a06bf",
-  "three-samples": "8c9fc96bac17c756a27b68c72281c46297f3ac8a1b70691be7b7de1da870b253"
+  "three-samples": "8c9fc96bac17c756a27b68c72281c46297f3ac8a1b70691be7b7de1da870b253",
+  "axis-aligned-missing": "6f2d3b4e5fd23b0ae5b6e739cb5366588d6b5ebf8549733db5c46a89d5260d66",
+  "axis-aligned-zero": "7f91ea1cd267da4afd2773fed00540a9dc4dc30a244d570ed253c79972f201b1"
 };
 
 describe("derivative kernel compatibility",()=>{

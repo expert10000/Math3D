@@ -10,7 +10,7 @@ import {
 } from "../analysis/resultStore";
 import type { VolumeGrid } from "../scene/datasets";
 import type { VolumeObject, VolumeStorageRef } from "./contracts";
-import { volumeGridIndexToWorld, volumeLocalGradientToWorld } from "./spatial";
+import { IDENTITY_VOLUME_DIRECTION, volumeGridIndexToWorld, volumeLocalGradientToWorld } from "./spatial";
 import type { ManagedVolumeArray } from "./typedArrayStore";
 import { VolumeTypedArrayStore } from "./typedArrayStore";
 
@@ -252,6 +252,8 @@ export const computeVolumeDerivativeFields = (
   const [nx, ny, nz] = grid.dims;
   const count = nx * ny * nz;
   const spacing = grid.spacing ?? [1, 1, 1];
+  const direction = grid.direction;
+  const axisAligned = !direction || IDENTITY_VOLUME_DIRECTION.every((value, i) => value === direction[i]);
   // Columns of D^-T convert physical index-axis derivatives into world axes.
   const gradientAxes = ([0, 1, 2] as const).map(axis =>
     volumeLocalGradientToWorld(grid, [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0]));
@@ -267,7 +269,14 @@ export const computeVolumeDerivativeFields = (
   gradient.fill(Number.NaN); magnitude.fill(Number.NaN); hessian.fill(Number.NaN); laplacian.fill(Number.NaN);
 
   const values = grid.scalars;
-  const strides = [1, nx, nx * ny];
+  const plane = nx * ny;
+  const strides = [1, nx, plane];
+  const firstDenominators = spacing.map(h => 2 * h);
+  const secondDenominators = spacing.map(h => Math.abs(h) ** 2);
+  const [dx, dy, dz] = firstDenominators;
+  const [dxx, dyy, dzz] = secondDenominators;
+  const dxy = spacing[0] * spacing[1], dxz = spacing[0] * spacing[2], dyz = spacing[1] * spacing[2];
+  const hasCenteredInterior = grid.dims.every(n => n >= 4) && secondDenominators.every(h2 => h2 !== 0);
   // Only three reusable tensor-product stencils per axis: lower boundary,
   // interior and upper boundary. Scratch stays constant even for thin grids.
   const mixedStencils = strides.map(stride => [
@@ -276,14 +285,14 @@ export const computeVolumeDerivativeFields = (
     [[0, 1.5], [-stride, -2], [-2 * stride, .5]],
   ]);
   const first = (index: number, p: number, axis: number): number => {
-    const n = grid.dims[axis], h = spacing[axis], stride = strides[axis];
-    if (n < 3 || h === 0) return Number.NaN;
-    if (p === 0) return (-3 * values[index] + 4 * values[index + stride] - values[index + 2 * stride]) / (2 * h);
-    if (p === n - 1) return (3 * values[index] - 4 * values[index - stride] + values[index - 2 * stride]) / (2 * h);
-    return (values[index + stride] - values[index - stride]) / (2 * h);
+    const n = grid.dims[axis], denominator = firstDenominators[axis], stride = strides[axis];
+    if (n < 3 || denominator === 0) return Number.NaN;
+    if (p === 0) return (-3 * values[index] + 4 * values[index + stride] - values[index + 2 * stride]) / denominator;
+    if (p === n - 1) return (3 * values[index] - 4 * values[index - stride] + values[index - 2 * stride]) / denominator;
+    return (values[index + stride] - values[index - stride]) / denominator;
   };
   const second = (index: number, p: number, axis: number): number => {
-    const n = grid.dims[axis], h2 = Math.abs(spacing[axis]) ** 2, stride = strides[axis];
+    const n = grid.dims[axis], h2 = secondDenominators[axis], stride = strides[axis];
     if (n < 4 || h2 === 0) return Number.NaN;
     if (p === 0 || p === n - 1) {
       const step = p === 0 ? stride : -stride;
@@ -301,22 +310,61 @@ export const computeVolumeDerivativeFields = (
       value += sa[i][1] * sb[j][1] * values[index + sa[i][0] + sb[j][0]];
     return value / (spacing[a] * spacing[b]);
   };
+  const centeredMixed = (index: number, a: number, b: number, denominator: number): number => {
+    // Same four weighted samples in the same order as the general tensor stencil.
+    let value = 0;
+    value += .25 * values[index - a - b];
+    value += -.25 * values[index - a + b];
+    value += -.25 * values[index + a - b];
+    value += .25 * values[index + a + b];
+    return value / denominator;
+  };
   const sampledGradient = [0, 0, 0], sampledHessian = [0, 0, 0, 0, 0, 0];
   const transformedGradient = [0, 0, 0], transformedHessian = [0, 0, 0, 0, 0, 0];
   for (let z = 0; z < nz; z += 1) for (let y = 0; y < ny; y += 1) for (let x = 0; x < nx; x += 1) {
     const index = x + nx * (y + ny * z);
-    boundaryMask[index] = x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1 ? 1 : 0;
+    const boundary = x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1;
+    boundaryMask[index] = boundary ? 1 : 0;
     const analytic = options.analytic?.(volumeGridIndexToWorld(grid, [x, y, z]));
+    const center = values[index];
+    if (!Number.isFinite(center)) continue;
     if (!analytic) {
-      sampledGradient[0] = first(index, x, 0); sampledGradient[1] = first(index, y, 1); sampledGradient[2] = first(index, z, 2);
-      sampledHessian[0] = second(index, x, 0); sampledHessian[1] = second(index, y, 1); sampledHessian[2] = second(index, z, 2);
-      sampledHessian[3] = mixed(index, x, y, 0, 1); sampledHessian[4] = mixed(index, x, z, 0, 2); sampledHessian[5] = mixed(index, y, z, 1, 2);
+      if (hasCenteredInterior && !boundary) {
+        const xLo = values[index - 1], xHi = values[index + 1];
+        const yLo = values[index - nx], yHi = values[index + nx];
+        const zLo = values[index - plane], zHi = values[index + plane];
+        const twiceCenter = 2 * center;
+        sampledGradient[0] = (xHi - xLo) / dx;
+        sampledGradient[1] = (yHi - yLo) / dy;
+        sampledGradient[2] = (zHi - zLo) / dz;
+        sampledHessian[0] = (xHi - twiceCenter + xLo) / dxx;
+        sampledHessian[1] = (yHi - twiceCenter + yLo) / dyy;
+        sampledHessian[2] = (zHi - twiceCenter + zLo) / dzz;
+        sampledHessian[3] = centeredMixed(index, 1, nx, dxy);
+        sampledHessian[4] = centeredMixed(index, 1, plane, dxz);
+        sampledHessian[5] = centeredMixed(index, nx, plane, dyz);
+      } else {
+        sampledGradient[0] = first(index, x, 0);
+        sampledGradient[1] = first(index, y, 1);
+        sampledGradient[2] = first(index, z, 2);
+        sampledHessian[0] = second(index, x, 0);
+        sampledHessian[1] = second(index, y, 1);
+        sampledHessian[2] = second(index, z, 2);
+        sampledHessian[3] = mixed(index, x, y, 0, 1);
+        sampledHessian[4] = mixed(index, x, z, 0, 2);
+        sampledHessian[5] = mixed(index, y, z, 1, 2);
+      }
     }
     const localGradient = analytic ? analytic.gradient : sampledGradient;
     const localHessian = analytic ? analytic.hessian : sampledHessian;
-    if (!Number.isFinite(values[index]) || !localGradient.every(Number.isFinite) || !localHessian.every(Number.isFinite)) continue;
-    // Analytic callbacks already return world derivatives; never rotate twice.
-    if (!analytic) {
+    if (!localGradient.every(Number.isFinite) || !localHessian.every(Number.isFinite)) continue;
+    // Analytic callbacks already return world derivatives.
+    let worldGradient = localGradient, worldHessian = localHessian;
+    if (!analytic && axisAligned) {
+      // The former identity matrix sums started at +0, which normalized -0.
+      for (let axis = 0; axis < 3; axis++) sampledGradient[axis] += 0;
+      for (let axis = 0; axis < 6; axis++) sampledHessian[axis] += 0;
+    } else if (!analytic) {
       for (let axis = 0; axis < 3; axis++) {
         let sum = 0;
         for (let local = 0; local < 3; local++) sum += gradientAxes[local][axis] * localGradient[local];
@@ -327,10 +375,10 @@ export const computeVolumeDerivativeFields = (
         for (let local = 0; local < 6; local++) sum += hessianWeights[axis][local] * localHessian[local];
         transformedHessian[axis] = sum;
       }
+      if (!transformedGradient.every(Number.isFinite) || !transformedHessian.every(Number.isFinite)) continue;
+      worldGradient = transformedGradient;
+      worldHessian = transformedHessian;
     }
-    const worldGradient = analytic ? localGradient : transformedGradient;
-    const worldHessian = analytic ? localHessian : transformedHessian;
-    if (!worldGradient.every(Number.isFinite) || !worldHessian.every(Number.isFinite)) continue;
     gradient.set(worldGradient, index * 3);
     magnitude[index] = Math.hypot(worldGradient[0], worldGradient[1], worldGradient[2]);
     hessian.set(worldHessian, index * 6);
