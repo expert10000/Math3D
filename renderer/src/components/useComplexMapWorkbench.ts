@@ -4,7 +4,10 @@ import type { ComplexMapSourceAnalysisJob } from './useComplexMapSourceAnalysis'
 import { complexMapSourceKey, type MapValue } from '../math/complexMapInspection';
 import { DEFAULT_CONTOUR, DEFAULT_SERIES, parameterFamilySpec, parameterFamilyFeatures } from '../math/complexMapScience';
 import { useComplexMapTask } from './useComplexMapTask';
-import { restoreComplexMapSeries } from '../math/complexMapTasks';
+import { restoreComplexMapSeries, type ComplexMapTaskResult } from '../math/complexMapTasks';
+
+const EMPTY_VISUALS:ComplexMapTaskResult<'overlays'>['visuals']={zLines:[],wLines:[],surfaceLines:[]};
+const EMPTY_ERROR_TILES:ComplexMapTaskResult<'overlays'>['errorTiles']=[];
 
 export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMapSweepSpec|null,active:boolean,onChange:(patch:Partial<ComplexMapSweepSpec>)=>void,analysisJob:ComplexMapSourceAnalysisJob){
   const analysis=analysisJob.analysis;
@@ -38,8 +41,8 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   const snapshotFeatures=toolJob.value?.snapshotFeatures??[];
   const familyFeatures=parameterFamilyFeatures(family,parameter);
   const overlayJob=useComplexMapTask(active&&built&&tab!=='map'&&(toolJob.value||tab==='families')?{kind:'overlays',input:{built,tools:toolJob.value,series,tab,family}}:null,JSON.stringify([built,series,tab,family,toolJob.key,toolJob.state]));
-  const visuals=overlayJob.value?.visuals??{zLines:[],wLines:[],surfaceLines:[]};
-  const errorTiles=overlayJob.value?.errorTiles??[];
+  const visuals=overlayJob.value?.visuals??EMPTY_VISUALS;
+  const errorTiles=overlayJob.value?.errorTiles??EMPTY_ERROR_TILES;
   const planeAction=(z:MapValue)=>{
     if(tab==='series'){setSeries(s=>({...s,center:z}));return true;}
     if((tab==='contours'||tab==='algebraic')&&authoring){setContour(s=>({...s,kind:'polygon',vertices:[...s.vertices,z]}));return true;}

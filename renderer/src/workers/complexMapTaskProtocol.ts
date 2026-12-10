@@ -9,7 +9,10 @@ export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: u
   switch (kind) {
     case 'colors': return data.colors instanceof Float32Array && data.colors.length % 3 === 0;
     case 'mesh': return data.positions instanceof Float32Array && data.positions.length % 3 === 0 && data.indices instanceof Uint32Array && data.indices.length > 0 && data.indices.length % 3 === 0 && data.uvs instanceof Float32Array && data.uvs.length * 3 === data.positions.length * 2 && data.preparedMesh?.positions === data.positions && data.preparedMesh.indices === data.indices && data.preparedMesh.normals instanceof Float32Array && data.preparedMesh.normals.length === data.positions.length && Array.isArray(data.preparedMesh.adjacency);
-    case 'grid': return Array.isArray(data.zLines) && Array.isArray(data.wLines) && Array.isArray(data.candidates) && Number.isFinite(data.extent) && data.extent > 0;
+    case 'grid': {
+      const index=data.hoverIndex;
+      return Array.isArray(data.zLines) && Array.isArray(data.wLines) && Array.isArray(data.candidates) && Number.isFinite(data.extent) && data.extent > 0 && !!index && index.points instanceof Float64Array && index.bounds instanceof Float64Array && index.children instanceof Int32Array && index.samples instanceof Uint32Array && index.points.length===index.samples.length*2 && index.bounds.length===index.samples.length*4 && index.children.length===index.samples.length*2;
+    }
     case 'tools': return 'contourResult' in data && 'seriesData' in data && 'continuation' in data && Array.isArray(data.snapshotFeatures) && (data.seriesData === null || (Array.isArray(data.seriesData?.coefficients) && !('evaluate' in data.seriesData)));
     case 'overlays': return !!data.visuals && ['zLines', 'wLines', 'surfaceLines'].every(key => Array.isArray(data.visuals[key])) && Array.isArray(data.errorTiles);
     case 'inverse': return Array.isArray(data.solutions) && Number.isFinite(data.tolerance) && data.tolerance > 0;

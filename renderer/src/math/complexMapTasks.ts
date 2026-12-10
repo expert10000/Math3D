@@ -9,6 +9,7 @@ import { findComplexMapPreimages } from './complexMapInverse';
 import { computeAdjacency, computeMeanEdgeLength, computeVertexNormals, validateMesh } from '../mesh/meshOps';
 import type { SurfaceMeshData } from '../mesh/surfaceMesh';
 import { buildComplexMapPhaseColors } from './complexMapPresentation';
+import { buildComplexMapHoverIndex } from './complexMapHover';
 
 export type ComplexMapSnapshot = {spec: ComplexMapSweepSpec; parameter: number; family: number};
 export type ComplexMapToolInput = {source: ComplexMapSweepSpec; tab: 'contours'|'series'|'families'|'algebraic'; contour: ContourConfig; series: SeriesConfig; snapshots: ComplexMapSnapshot[]};
@@ -132,7 +133,7 @@ export function computeComplexMapPlaneGrid(builtSpec: ComplexMapSweepSpec) {
     }
     const magnitudes = candidates.map((p) => Math.max(Math.abs(p.value.re), Math.abs(p.value.im))).sort((a, b) => a - b);
     const extent = Math.max(0.1, Math.min(1e8, (magnitudes[Math.floor(magnitudes.length * 0.97)] ?? 3) * 1.15));
-    return { zLines, wLines, candidates, extent };
+    return { zLines, wLines, candidates, extent, hoverIndex:buildComplexMapHoverIndex(candidates) };
 
 }
 export type ComplexMapTask =
