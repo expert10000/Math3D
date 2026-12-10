@@ -1,5 +1,5 @@
 import { C, add, sub, mul, div, abs, type Complex } from './complex';
-import { createComplexMapInspector, embedComplexMapValue, type MapValue, type ComplexMapLinkedPoint } from './complexMapInspection';
+import { createComplexMapInspector, embedComplexMapValue, type MapPoint3, type MapValue, type ComplexMapLinkedPoint } from './complexMapInspection';
 import { buildComplexMapSweep, type ComplexMapSweepSpec, type ComplexMapMeshOptions } from './complexMapSweep';
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
 import { getComplexMapBranches, complexMapTriangleTouchesCut } from './complexMapBranches';
@@ -10,6 +10,7 @@ import { computeAdjacency, computeMeanEdgeLength, computeVertexNormals, validate
 import type { SurfaceMeshData } from '../mesh/surfaceMesh';
 import { buildComplexMapPhaseColors } from './complexMapPresentation';
 import { buildComplexMapHoverIndex } from './complexMapHover';
+import { inspectRationalFunction } from './rationalInspector';
 
 export type ComplexMapSnapshot = {spec: ComplexMapSweepSpec; parameter: number; family: number};
 export type ComplexMapToolInput = {source: ComplexMapSweepSpec; tab: 'contours'|'series'|'families'|'algebraic'; contour: ContourConfig; series: SeriesConfig; snapshots: ComplexMapSnapshot[]};
@@ -38,12 +39,56 @@ export function computeComplexMapTools(input: ComplexMapToolInput) {
 }
 export type ComplexMapToolData = ReturnType<typeof computeComplexMapTools>;
 export type ComplexMapOverlayInput = {built: ComplexMapSweepSpec; tools: ComplexMapToolData|null; series: SeriesConfig; tab: string; family: number};
+type PlaneLine={points:MapValue[];color:string;dashed?:boolean};
+
+/** Use the saved source and embedding. A comparison segment never joins across a detected seam. */
+function appendSnapshotSlices(entry:ComplexMapToolData['snapshotFeatures'][number],wLines:PlaneLine[],surfaceLines:MapPoint3[][]) {
+  const {spec}=entry.snapshot;
+  const inspector=createComplexMapInspector(spec);
+  const base=createComplexMapInspector({...spec,mapMode:'standard'});
+  const cuts=inspector.algebraic?[]:getComplexMapBranches(spec,(u,v)=>base.evaluate(u,v)?.value??null);
+  const poles=spec.inputMode==='fz'&&!inspector.algebraic?inspectRationalFunction(spec.fExpr)?.poles??[]:[];
+  const singularities=[...poles.map(pole=>pole.point),...entry.branches.map(branch=>branch.z)];
+  const components=spec.outputMode==='both'?2:1;
+
+  for(const v of [-.5,0,.5]){
+    let run:ComplexMapLinkedPoint[]=[];
+    let previousRoots:ReturnType<NonNullable<typeof inspector.algebraic>['rootsAt']>|undefined;
+    const flush=()=>{
+      if(run.length>1){
+        wLines.push({points:run.map(sample=>sample.value),color:'#64748b',dashed:true});
+        for(let component=0;component<components;component++)surfaceLines.push(run.map(sample=>sample.points[component]));
+      }
+      run=[];
+    };
+    for(let i=0;i<=64;i++){
+      const u=spec.uMin+(spec.uMax-spec.uMin)*i/64;
+      const sample=inspector.evaluate(u,v);
+      if(!sample||!sample.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z))){flush();previousRoots=undefined;continue;}
+      const currentRoots=inspector.algebraic?.rootsAt({re:u,im:v});
+      const previous=run.at(-1);
+      if(previous){
+        const crossesSingularity=singularities.some(z=>Math.abs(z.im-v)<=1e-8*Math.max(1,Math.abs(v))&&z.re>=Math.min(previous.u,u)&&z.re<=Math.max(previous.u,u));
+        const crossesCut=cuts.some(cut=>{
+          const end=cut.evaluate(u,v);
+          return complexMapTriangleTouchesCut([cut.evaluate(previous.u,v),end,end],cut.angle);
+        });
+        const matching=previousRoots&&currentRoots?matchAlgebraicRoots(previousRoots.roots,currentRoots.roots):null;
+        const switchesRoot=!!inspector.algebraic&&(!matching||matching[previous.sheet]!==sample.sheet);
+        if(crossesSingularity||crossesCut||switchesRoot)flush();
+      }
+      run.push(sample);
+      previousRoots=currentRoots;
+    }
+    flush();
+  }
+}
+
 export function computeComplexMapOverlays(input: ComplexMapOverlayInput) {
   const {built,series,tab,family}=input;
   const {contourResult,seriesData,continuation,snapshotFeatures}=input.tools??{contourResult:null,seriesData:null,continuation:null,snapshotFeatures:[]};
   const inspector=createComplexMapInspector(built);
   const seriesResult=seriesData?restoreComplexMapSeries(seriesData,series):null;
-  type PlaneLine={points:MapValue[];color:string;dashed?:boolean};
   const visuals=(()=>{
     const zLines:PlaneLine[]=[],wLines:PlaneLine[]=[],surfaceLines:{x:number;y:number;z:number}[][]=[];
     const project=(path:MapValue[],mask?:(MapValue|null)[])=>{
@@ -77,14 +122,7 @@ export function computeComplexMapOverlays(input: ComplexMapOverlayInput) {
         for(let i=0;i<=80;i++){const value=parameterFamilyFeatures(family,-2+i/20)[field][branch];if(value&&Math.hypot(value.re,value.im)<1e3)line.push(value);else{if(line.length>1)lines.push({points:line,color:field==='zeros'?'#15803d':field==='branches'?'#7c3aed':'#ea580c',dashed:true});line=[];}}
         if(line.length>1)lines.push({points:line,color:field==='zeros'?'#15803d':field==='branches'?'#7c3aed':'#ea580c',dashed:true});
       }
-      for(const entry of snapshotFeatures){
-        const snapshotInspector=createComplexMapInspector(entry.snapshot.spec);
-        for(const y of [-.5,0,.5]){
-          const line:MapValue[]=[],surface:{x:number;y:number;z:number}[]=[];
-          for(let i=0;i<=64;i++){const u=entry.snapshot.spec.uMin+(entry.snapshot.spec.uMax-entry.snapshot.spec.uMin)*i/64,p=snapshotInspector.evaluate(u,y);if(p){line.push(p.value);surface.push(p.points[0]);}}
-          if(line.length>1)wLines.push({points:line,color:'#64748b',dashed:true});if(surface.length>1)surfaceLines.push(surface);
-        }
-      }
+      for(const entry of snapshotFeatures)appendSnapshotSlices(entry,wLines,surfaceLines);
     }
     return {zLines,wLines,surfaceLines};
   })();
