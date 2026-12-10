@@ -1,4 +1,4 @@
-import {straddlesContour,contourFraction,refineContourRoot} from "./contourRoot";
+import {traceSurfaceColorContours,type SurfaceContourInput} from "./adaptiveSurfaceContours";
 import {Vector3} from "three";
 import {compileExpression} from "../math/expression";
 import {dijkstraDistancesAndPrev,reconstructPath} from "../math/selection/geodesicGraph";
@@ -25,42 +25,8 @@ const metric=(d:GeometryAnalyticSurfaceDefinition,uv:UV,kind:SurfaceColorConfig[
   return kind==="u"?Math.sqrt(E):kind==="v"?Math.sqrt(G):kind==="anisotropy"?Math.sqrt(hi/lo):Math.abs(90-Math.acos(Math.max(-1,Math.min(1,F/Math.sqrt(E*G))))*180/Math.PI);
 };
 
-/** Contour vertices are root-refined on the source chart, never projected mesh chords. */
-export function surfaceColorContours(input:{definition:GeometryAnalyticSurfaceDefinition|null;scalar:Scalar;positions:number[];indices:number[];values:(number|null)[];levels:number[]}):SurfaceColorData["contours"]{
-  const {definition:d,scalar}=input,points:Vector3[]=[],uvs:(UV|null)[]=[],values:(number|null)[]=[],indices:number[]=[];
-  if(d&&!d.trims.length){const resolution=72;
-    for(let j=0;j<=resolution;j++)for(let i=0;i<=resolution;i++){
-      const uv:UV=[d.domain.u.min+i/resolution*(d.domain.u.max-d.domain.u.min),d.domain.v.min+j/resolution*(d.domain.v.max-d.domain.v.min)];
-      const p=new Vector3(...d.evaluate(...uv));points.push(p);uvs.push(uv);values.push(finite(scalar(p,uv)));}
-    for(let j=0;j<resolution;j++)for(let i=0;i<resolution;i++){const a=j*(resolution+1)+i,b=a+1,c=a+resolution+1,e=c+1;indices.push(a,b,e,a,e,c);}
-  }else{for(let i=0;i<input.values.length;i++){points.push(new Vector3().fromArray(input.positions,i*3));uvs.push(null);}values.push(...input.values);indices.push(...input.indices);}
-  const result:SurfaceColorData["contours"]=[];
-  const root=(a:number,b:number,level:number):Point|null=>{
-    const va=values[a],vb=values[b];
-    if(va===null||vb===null||!straddlesContour(va,vb,level))return null;
-    if(d&&uvs[a]&&uvs[b]){
-      const ua=uvs[a]!,ub=uvs[b]!;
-      return refineContourRoot({point:tuple(points[a]),value:va},{point:tuple(points[b]),value:vb},level,t=>{
-        const uv:UV=[ua[0]+t*(ub[0]-ua[0]),ua[1]+t*(ub[1]-ua[1])],p=new Vector3(...d.evaluate(...uv));
-        return{point:tuple(p),value:finite(scalar(p,uv))};
-      });
-    }
-    return tuple(points[a].clone().multiplyScalar(1-contourFraction(va,vb,level)).addScaledVector(points[b],contourFraction(va,vb,level)));
-  };
-  for(const level of input.levels){
-    const edges=new Map<string,Point|null>();
-    for(let t=0;t+2<indices.length;t+=3){const ids=indices.slice(t,t+3);if(ids.some(i=>values[i]===null))continue;
-      // An identically level triangle is an area, not a contour line.
-      if(ids.every(i=>values[i]===level))continue;
-      const roots:Point[]=[];
-      for(let e=0;e<3;e++){const a=ids[e],b=ids[(e+1)%3],key=a<b?`${a}:${b}`:`${b}:${a}`;
-        if(!edges.has(key))edges.set(key,root(a,b,level));const p=edges.get(key);if(p&&!roots.some(q=>Math.hypot(...p.map((x,i)=>x-q[i]))<1e-10))roots.push(p);}
-      if(roots.length===2)result.push({level,points:roots});
-      if(result.length>=25000)return result;
-    }
-  }
-  return result;
-}
+/** Compatibility entry point; qualified contour samples remain on the actual source. */
+export const surfaceColorContours=(input:SurfaceContourInput)=>traceSurfaceColorContours(input).contours;
 
 function graphDistance(positions:number[],indices:number[],start:Vector3,target:Vector3|null){
   const n=positions.length/3,points=Array.from({length:n},(_,i)=>new Vector3().fromArray(positions,i*3)),boxMin=new Vector3(Infinity,Infinity,Infinity),boxMax=new Vector3(-Infinity,-Infinity,-Infinity);
@@ -174,15 +140,19 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     const lo=valid.reduce((a,b)=>Math.min(a,b),Infinity),hi=valid.reduce((a,b)=>Math.max(a,b),-Infinity);
     const levels=hi>lo?Array.from({length:7},(_,i)=>lo+(hi-lo)*(i+1)/8):[];
     if((["custom","height","deviation"].includes(config.mode)||lo<=0&&hi>=0)&&!levels.includes(0))levels.unshift(0);
-    color.contours=surfaceColorContours({definition:contourDefinition,scalar,positions,indices,values:color.values,levels});
+    const traced=traceSurfaceColorContours({definition:contourDefinition,scalar,positions,indices,values:color.values,levels,detail:config.contourDetail});
+    color.contours=traced.contours;color.contourSampling=traced.sampling;
+    if(traced.sampling.budgetLimited||traced.sampling.segmentLimitReached)color.notes.push("Contour workload limit reached: only part of the contours is shown. Simplify the field or use a smaller source region.");
+    else if(traced.sampling.depthLimitReached)color.notes.push("Some contour regions need more detail. Try High detail; very small or tangential features may still be missed.");
     if(color.contours.some(c=>c.level===0)&&!(lo<=0&&hi>=0))color.notes.push("The source has a zero contour between display vertices. Refine tessellation to show the interior scalar colours.");
     if(d&&!matchesChart)color.notes.push("Display vertices do not fully match the source chart. Contours use the display triangle field.");
     if(contourDefinition&&uvs.some(uv=>!uv)){
       const remaining:number[]=[];for(let i=0;i+2<indices.length;i+=3)if(indices.slice(i,i+3).some(id=>!uvs[id]))remaining.push(...indices.slice(i,i+3));
       if(remaining.length){const supplement=surfaceColorContours({definition:null,scalar,positions,indices:remaining,values:color.values,levels});
+        if(supplement.length>25000-color.contours.length){color.contourSampling.segmentLimitReached=true;color.notes.push("Contour workload limit reached: some cap contours are omitted.");}
         color.contours.push(...supplement.slice(0,25000-color.contours.length));color.notes.push("Regions outside the source chart, such as cylinder caps, use triangle-interpolated field contours.");}
     }
-    color.notes.push(contourDefinition?"Contour vertices are refined on the actual source surface; polylines approximate the intervening curves. Zero is drawn in white. Small features may be missed by contour sampling.":"Contours interpolate the triangle field; zero is drawn in white.");
+    color.notes.push(contourDefinition?"Contour vertices are refined on the actual source surface; polylines approximate the intervening curves. Zero is drawn in white. Sampling adapts near level curves and nonlinear regions; it does not certify that every feature has been found.":"Contours interpolate the triangle field; zero is drawn in white.");
   }
   const quality=color.values.map(v=>v===null?"unsupported" as const:"valid" as const),coverage={valid:valid.length,unsupported:n-valid.length,uncertain:0,boundary:0,sharp:0};
   return{sourceId:input.sourceId,sourceRevision:input.sourceRevision,fingerprint:geometryEvidenceFingerprint(mesh),method:color.method,basis:input.object?`${input.object.name} · world surface`:"Display triangle surface",

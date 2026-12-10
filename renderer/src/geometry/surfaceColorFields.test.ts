@@ -153,9 +153,11 @@ describe("Geometry surface Color by",()=>{
     expect(html).toContain("Source, settings or reference changed");expect(html).not.toContain("123.456");expect(html).not.toContain('data-testid="geometry-evidence-probe"');expect(html).not.toContain('aria-label="Range"');
   });
   it("round-trips color settings, dependencies and contours and rejects corrupt samples",()=>{
-    const object=sphere(),field=compute(object),layer={...DEFAULT_EVIDENCE_LAYER,enabled:true,sourceId:object.id,quantity:"color" as const,colorBy:field.coloring!.config};
+    const object=sphere(),field=compute(object,{contourDetail:"fine"}),layer={...DEFAULT_EVIDENCE_LAYER,enabled:true,sourceId:object.id,quantity:"color" as const,colorBy:field.coloring!.config};
     const saved=serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:[],options:DEFAULT_REPORT_OPTIONS,settings:DEFAULT_GEOMETRY_STUDY_SETTINGS,layer,field,results:createGeometryAnalysisResultStore(),revisions:{[object.id]:7}});
     const restored=restoreGeometryStudy(saved)!;expect(restored.field?.coloring).toEqual(field.coloring);expect(restored.layer.colorBy).toEqual(layer.colorBy);
+    expect(restored.field?.coloring?.contourSampling?.detail).toBe("fine");
+    const corrupt=structuredClone(saved);corrupt.field.coloring.contourSampling.evaluations=-1;expect(restoreGeometryStudy(corrupt)!.field).toBeNull();
     saved.field.coloring.values.pop();expect(restoreGeometryStudy(saved)!.field).toBeNull();
   });
 });
