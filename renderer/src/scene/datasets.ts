@@ -65,6 +65,11 @@ export type VolumeDataset = {
   /** Exact canonical samples for a restored native source whose viewer grid is derived. */
   canonicalValues?: ManagedVolumeArray;
   spatialUnits?: {positionUnits: string; valueUnits: string; coordinateSystem: string};
+  streamed?: {
+    source: import("../../../src/shared/volumeStreaming").VolumeStreamSource;
+    origin: [number,number,number]; size: [number,number,number]; component: number;
+    bytesRead: number; maxReadBytes: number;
+  };
   scientific?: {
     format: "raw" | "npy" | "vti";
     scalarType: string;

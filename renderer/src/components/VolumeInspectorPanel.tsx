@@ -5,6 +5,7 @@ import type { VolumeDerivedQualification } from "../volume/derivedQualification"
 import type { VolumeSegmentationQualification } from "../volume/segmentationQualification";
 import type { VolumeAnalysisResultStore } from "../volume/analysis";
 import { VolumeReportsPanel } from "./VolumeReportsPanel";
+import { VolumeStreamingPanel } from "./VolumeStreamingPanel";
 import type { VolumeReportView, VolumeReportViewSettings } from "../volume/volumeReportFeatures";
 import type { ResultPublication } from "../results/resultPublication";
 import type { VolumeReportArrayResolver } from "../volume/volumeScientificReport";
@@ -130,6 +131,7 @@ export type VolumeInspectorPanelProps = {
   onExportSegmentation: (format: "json" | "csv" | "receipt") => void;
   ioStatus: string;
   onImportScientificVolume: () => void;
+  onLoadStreamedRegion?: (dataset: VolumeDataset) => void;
   onChangeScientificComponent?: (component: number) => void;
   onExportScientificVolume: (format: "raw" | "npy" | "vti") => void;
   comparisonAlignment: VolumeAlignmentPolicy;
@@ -335,6 +337,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   onExportSegmentation,
   ioStatus,
   onImportScientificVolume,
+  onLoadStreamedRegion,
   onChangeScientificComponent,
   onExportScientificVolume,
   comparisonAlignment,
@@ -836,6 +839,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
           </div>
           <DetailRow label="Staged formats" value="RAW + JSON · NPY + JSON · VTI" />
           <DetailRow label="Export metadata" value="spacing · origin · direction · units · missing policy" />
+          {dataset.streamed && <DetailRow label="Operation scope" value="Loaded region only" />}
           {dataset.scientific && (
             <>
               <DetailRow label="Imported format" value={dataset.scientific.format.toUpperCase()} />
@@ -858,6 +862,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
         </div>
       )}
 
+      <VolumeStreamingPanel hidden={activeTab !== "io"} dataset={dataset} onLoad={onLoadStreamedRegion} />
       {activeTab === "compare" && (
         <div style={cardStyle} data-testid="volume-comparison-card">
           <div style={{ fontWeight: 850, fontSize: 12 }}>Volume Compare</div>

@@ -35980,6 +35980,14 @@ const App: React.FC = () => {
       setVolumeScientificIoStatus(`Displaying component ${component+1} of ${dataset.scientific!.components}. Slices, rendering and analysis use this component; scientific export retains all original source components.`);
     } catch (error) { setVolumeScientificIoStatus(`Component selection failed: ${error instanceof Error ? error.message : String(error)}`); }
   }, [volumeDataset,qualifiedVolumeSdfPreview]);
+  const handleLoadStreamedVolumeRegion = useCallback((dataset: VolumeDataset) => {
+    volumeRestoredSourceRef.current = null;
+    setRestoredVolumeAdapter(null);
+    setVolumeSdfPreview(null); setVolumeSdfPreviewPin(null);
+    volumeOriginalDatasetRef.current = dataset;
+    setVolumeDatasetOverride(dataset);
+    setVolumeScientificIoStatus("Loaded file-backed region. Analysis and scientific export cover this region only.");
+  }, []);
   const handleExportScientificVolume = useCallback(async (format: VolumeScientificFormat) => {
     try {
       if (qualifiedVolumeSdfPreview) throw new Error("Apply the SDF preview before scientific export.");
@@ -94569,6 +94577,7 @@ case "mobius":
                         onExportSegmentation={handleExportVolumeSegmentation}
                         ioStatus={volumeScientificIoStatus}
                         onImportScientificVolume={() => void handleImportScientificVolume()}
+                        onLoadStreamedRegion={handleLoadStreamedVolumeRegion}
                         onChangeScientificComponent={handleSelectScientificComponent}
                         onExportScientificVolume={(format) => void handleExportScientificVolume(format)}
                         comparisonAlignment={volumeComparisonAlignment}

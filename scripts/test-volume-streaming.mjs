@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {mkdtemp,open,writeFile,mkdir,rm,utimes} from "node:fs/promises";
+import {mkdtemp,open,readFile,writeFile,mkdir,rm,utimes} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {createRequire} from "node:module";
@@ -22,7 +22,8 @@ async function fixture(name,scalarType="float64",byteOrder="little-endian",forma
   }
   const primary=path.join(root,`${name}.${format}`),sidecar=path.join(root,`${name}.json`);
   if(format==="npy") {
-    let header=`{'descr': '${byteOrder==="little-endian"?"<":">"}f8', 'fortran_order': False, 'shape': (3, 4, 5, 3), }`;
+    const dtype=`${width===1?"|":byteOrder==="little-endian"?"<":">"}${scalarType.startsWith("float")?"f":scalarType.startsWith("uint")?"u":"i"}${width}`;
+    let header=`{'descr': '${dtype}', 'fortran_order': False, 'shape': (3, 4, 5, 3), }`;
     header+=" ".repeat((16-((10+header.length+1)%16))%16)+"\n";
     const prefix=Buffer.from([0x93,78,85,77,80,89,1,0,header.length&255,header.length>>8]);await writeFile(primary,Buffer.concat([prefix,Buffer.from(header),bytes]));
   } else await writeFile(primary,bytes);
@@ -44,6 +45,12 @@ try {
     const file=await fixture("npy","float64","big-endian","npy"),store=new VolumeStreamStore();
     try{const source=await store.open(1,[file.primary]);assert.equal(source.format,"npy");assert(Number.isNaN((await store.read(1,request(source))).values[0]));}finally{await store.closeOwner(1);}
   });
+  for(const type of Object.keys(types))for(const order of ["little-endian","big-endian"])await run(`NPY ${type} ${order}`,async()=>{
+    const file=await fixture(`npy-${type}-${order}`,type,order,"npy"),store=new VolumeStreamStore();
+    try {const source=await store.open(1,[file.primary]),region=await store.read(1,request(source));assert(Number.isNaN(region.values[0]));
+      assert.equal(region.values[1],file.values[(2+5*(1+4))*3+1]);assert.equal(region.maxReadBytes,3*3*file.width);
+    } finally {await store.closeOwner(1);}
+  });
   await run("owner isolation, bounds and atomic failed replacement",async()=>{
     const file=await fixture("guards"),store=new VolumeStreamStore();
     try {
@@ -52,6 +59,23 @@ try {
       for(const extra of [{component:3},{component:.5},{origin:[-1,0,0]},{size:[129,1,1]},{origin:[4,0,0],size:[2,1,1]}])await assert.rejects(store.read(1,request(source,extra)),/region/);
       await assert.rejects(store.open(1,[path.join(root,"missing.raw")]));assert.equal((await store.read(1,request(source))).values.length,12);
       await store.close(1,source.id);await assert.rejects(store.read(1,request(source)),/closed/);
+    } finally {await store.closeOwner(1);}
+  });
+  await run("reopening retains generation identity but replaces the window capability",async()=>{
+    const file=await fixture("reopen"),store=new VolumeStreamStore();
+    try {const first=await store.open(1,[file.primary]),second=await store.open(1,[file.primary]);assert.notEqual(first.id,second.id);assert.equal(first.versionToken,second.versionToken);
+      await assert.rejects(store.read(1,request(first)),/closed/);assert.equal((await store.read(1,request(second))).values.length,12);
+    } finally {await store.closeOwner(1);}
+  });
+  await run("unsupported NPY order/dtype and oversized headers rejected before payload allocation",async()=>{
+    const file=await fixture("bad-npy","float64","little-endian","npy"),original=await readFile(file.primary),store=new VolumeStreamStore();
+    try {
+      for(const [from,to] of [["False","True "],["<f8","<i8"],["<f8","|f8"]]) {
+        const changed=Buffer.from(original);const at=changed.indexOf(from);assert(at>=0);changed.write(to,at,"ascii");await writeFile(file.primary,changed);
+        await assert.rejects(store.open(1,[file.primary]),/NPY|C-order/);
+      }
+      const oversized=Buffer.from([0x93,78,85,77,80,89,2,0,0,0,0,0]);oversized.writeUInt32LE(128*1024,8);await writeFile(file.primary,oversized);
+      await assert.rejects(store.open(1,[file.primary]),/64 KiB/);
     } finally {await store.closeOwner(1);}
   });
   await run("cancellation, concurrent-read refusal and retry",async()=>{

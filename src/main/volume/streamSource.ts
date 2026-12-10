@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import type { BigIntStats } from "node:fs";
 import { open, stat, type FileHandle } from "node:fs/promises";
 import { endianness } from "node:os";
 import path from "node:path";
@@ -9,7 +10,7 @@ const MAX_HEADER = 64 * 1024, MAX_SIDECAR = 1024 * 1024;
 const identity = [1,0,0,0,1,0,0,0,1];
 type ActiveRead = { requestId:string; cancelled:boolean; done:Promise<void> };
 type Source = { descriptor:VolumeStreamSource; file:FileHandle; path:string; stamp:string; sidecar:{path:string;stamp:string}|null; offset:number; active:ActiveRead|null; closing:boolean };
-const stamp = (value:Awaited<ReturnType<FileHandle["stat"]>>) => `${value.dev}:${value.ino}:${value.size}:${value.mtimeMs}:${value.ctimeMs}`;
+const stamp = (value:BigIntStats) => `${value.dev}:${value.ino}:${value.size}:${value.mtimeNs}:${value.ctimeNs}`;
 const cancelled = () => Object.assign(new Error("Volume region load cancelled."),{name:"AbortError"});
 
 async function exact(file:FileHandle, buffer:Buffer, position:number):Promise<number> {
@@ -24,16 +25,18 @@ async function exact(file:FileHandle, buffer:Buffer, position:number):Promise<nu
 async function smallJson(filePath:string):Promise<{value:Record<string,unknown>;stamp:string}> {
   const file=await open(filePath,"r");
   try {
-    const before=await file.stat();
-    if(before.size<2 || before.size>MAX_SIDECAR)throw new Error("Volume JSON sidecar exceeds its 1 MiB metadata limit.");
-    const bytes=Buffer.alloc(before.size);await exact(file,bytes,0);
-    if(stamp(before)!==stamp(await file.stat()))throw new Error("Volume metadata changed while opening.");
+    const before=await file.stat({bigint:true});
+    if(before.size<2n || before.size>BigInt(MAX_SIDECAR))throw new Error("Volume JSON sidecar exceeds its 1 MiB metadata limit.");
+    const bytes=Buffer.alloc(Number(before.size));await exact(file,bytes,0);
+    if(stamp(before)!==stamp(await file.stat({bigint:true})))throw new Error("Volume metadata changed while opening.");
     const value:unknown=JSON.parse(bytes.toString("utf8"));
     if(!value || typeof value!=="object" || Array.isArray(value))throw new Error("Volume metadata must be an object.");
     return {value:value as Record<string,unknown>,stamp:stamp(before)};
   } finally {await file.close();}
 }
 function metadata(input:Record<string,unknown>):VolumeStreamMetadata {
+  for(const [key,allowed] of Object.entries({centering:["point","cell"],byteOrder:["little-endian","big-endian"],missingValuePolicy:["none","nan","sentinel"]}))
+    if(input[key]!=null&&!allowed.includes(String(input[key])))throw new Error(`Invalid Volume ${key}.`);
   const tuple=(key:string,count:number,fallback?:number[])=>{
     const value=input[key]??fallback;
     if(!Array.isArray(value)||value.length!==count||!value.every(v=>typeof v==="number"&&Number.isFinite(v)))throw new Error(`Invalid Volume ${key}.`);
@@ -63,7 +66,7 @@ async function npyHeader(file:FileHandle) {
   if(!/['"]fortran_order['"]\s*:\s*False/u.test(text))throw new Error("Only C-order uncompressed NPY volumes can be streamed.");
   const shape=text.match(/['"]shape['"]\s*:\s*\(([^)]*)\)/u)?.[1]?.split(",").map(v=>v.trim()).filter(Boolean).map(Number);
   const types:Record<string,VolumeStreamScalar>={f4:"float32",f8:"float64",i4:"int32",u4:"uint32",i2:"int16",u2:"uint16",i1:"int8",u1:"uint8"};
-  if(!descr||!/^([<>|=])([fiu][1248])$/u.test(descr)||!types[descr.slice(1)]||!shape||![3,4].includes(shape.length)||!shape.every(n=>Number.isSafeInteger(n)&&n>0))throw new Error("Unsupported NPY dtype or shape; use (z,y,x[,components]).");
+  if(!descr||!/^([<>|=])([fiu][1248])$/u.test(descr)||!types[descr.slice(1)]||descr[0]==="|"&&!descr.endsWith("1")||!shape||![3,4].includes(shape.length)||!shape.every(n=>Number.isSafeInteger(n)&&n>0))throw new Error("Unsupported NPY dtype or shape; use (z,y,x[,components]).");
   return {offset:offset+length,core:{dimensions:[shape[2],shape[1],shape[0]],components:shape[3]??1,scalarType:types[descr.slice(1)],
     byteOrder:descr[0]===">"?"big-endian":descr[0]==="="&&endianness()==="BE"?"big-endian":"little-endian"}};
 }
@@ -80,7 +83,7 @@ export class VolumeStreamStore {
     let file:FileHandle|undefined,retained=false;
     try {
       file=await open(primary,"r");
-      const before=await file.stat();if(!before.isFile())throw new Error("Expected a regular Volume file.");
+      const before=await file.stat({bigint:true});if(!before.isFile())throw new Error("Expected a regular Volume file.");
       const format=path.extname(primary).toLowerCase()===".raw"?"raw":"npy";
       const stem=primary.slice(0,-path.extname(primary).length);
       const supplied=files.find(candidate=>[`${stem}.json`,`${primary}.json`].some(expected=>path.resolve(expected).toLowerCase()===path.resolve(candidate).toLowerCase()));
@@ -94,12 +97,15 @@ export class VolumeStreamStore {
       if(format==="raw"&&!sidecar)throw new Error("RAW streaming requires an explicit JSON metadata sidecar.");
       const header=format==="npy"?await npyHeader(file):null;
       if(header&&sidecar)for(const key of ["dimensions","components","scalarType","byteOrder"] as const)
-        if(sidecar[key]!=null&&JSON.stringify(sidecar[key])!==JSON.stringify(header.core[key]))throw new Error(`NPY sidecar ${key} conflicts with its header.`);
+        if(!(key==="byteOrder"&&VOLUME_STREAM_SCALAR_BYTES[header.core.scalarType]===1)&&
+            sidecar[key]!=null&&JSON.stringify(sidecar[key])!==JSON.stringify(header.core[key]))throw new Error(`NPY sidecar ${key} conflicts with its header.`);
       const spatial=metadata({...sidecar,...header?.core});
       const offset=header?.offset??0,expected=spatial.dimensions.reduce((p,n)=>p*n,1)*spatial.components*VOLUME_STREAM_SCALAR_BYTES[spatial.scalarType];
-      if(!Number.isSafeInteger(expected)||!Number.isSafeInteger(offset+expected)||before.size!==offset+expected)throw new Error("Volume payload size does not match its declared layout.");
-      if(stamp(before)!==stamp(await file.stat())||stamp(before)!==stamp(await stat(primary)))throw new Error("Volume source changed while opening.");
-      const descriptor:VolumeStreamSource={id:randomUUID(),fileName:path.basename(primary),format,byteLength:before.size,metadata:spatial};
+      if(!Number.isSafeInteger(expected)||!Number.isSafeInteger(offset+expected)||before.size!==BigInt(offset+expected))throw new Error("Volume payload size does not match its declared layout.");
+      if(stamp(before)!==stamp(await file.stat({bigint:true}))||stamp(before)!==stamp(await stat(primary,{bigint:true})))throw new Error("Volume source changed while opening.");
+      // Stable file-generation identity, not a cryptographic receipt of payload contents.
+      const versionToken=createHash("sha256").update(JSON.stringify([path.basename(primary),format,stamp(before),spatial])).digest("hex");
+      const descriptor:VolumeStreamSource={id:randomUUID(),fileName:path.basename(primary),format,byteLength:Number(before.size),metadata:spatial,versionToken};
       await this.closeOwner(owner);
       this.sources.set(owner,{descriptor,file,path:primary,stamp:stamp(before),sidecar:sidecarIdentity,offset,active:null,closing:false});retained=true;
       return structuredClone(descriptor);
@@ -148,7 +154,7 @@ export class VolumeStreamStore {
     } finally {source.active=null;done();}
   }
   private async verify(source:Source) {
-    if(stamp(await source.file.stat())!==source.stamp||stamp(await stat(source.path))!==source.stamp)throw new Error("Volume source changed or was replaced. Reopen it before reading more regions.");
-    if(source.sidecar&&stamp(await stat(source.sidecar.path))!==source.sidecar.stamp)throw new Error("Volume metadata changed. Reopen the source before reading more regions.");
+    if(stamp(await source.file.stat({bigint:true}))!==source.stamp||stamp(await stat(source.path,{bigint:true}))!==source.stamp)throw new Error("Volume source changed or was replaced. Reopen it before reading more regions.");
+    if(source.sidecar&&stamp(await stat(source.sidecar.path,{bigint:true}))!==source.sidecar.stamp)throw new Error("Volume metadata changed. Reopen the source before reading more regions.");
   }
 }

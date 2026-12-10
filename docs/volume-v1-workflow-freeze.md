@@ -21,6 +21,8 @@ Full Run analysis now executes in a cancellable worker with progress and source/
 
 Multi-component scientific imports expose a scalar component selector in Field and Import / Export. The selected component has source-qualified revisions and workspace restoration; scientific export retains all original tuples. See [component selection and Project limits](volume-components.md).
 
+Desktop RAW/NPY sources also support [file-backed regions](volume-streaming.md): seekable native reads load at most 128³ selected-component samples. Operations and exports are explicitly scoped to that resident region; whole-file streaming algorithms and GPU brick paging remain separate work.
+
 ## UI location guide
 
 | Capability | Location |

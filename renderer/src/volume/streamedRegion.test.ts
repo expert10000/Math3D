@@ -1,0 +1,65 @@
+import { describe,expect,it,vi } from "vitest";
+import { streamedRegionDataset,VolumeRegionLoader } from "./streamedRegion";
+import type { VolumeStreamApi,VolumeStreamRegion,VolumeStreamRequest,VolumeStreamResponse,VolumeStreamSource } from "../../../src/shared/volumeStreaming";
+import { adaptDenseGridVolume } from "./infrastructure";
+import { scientificDatasetExport } from "./scientificIO";
+const source:VolumeStreamSource={id:"capability",versionToken:"generation",fileName:"huge.raw",format:"raw",byteLength:8*1024**3,metadata:{
+  dimensions:[1024,1024,1024],origin:[2,3,4],spacing:[.5,-2,3],direction:[0,-1,0,1,0,0,0,0,1],components:2,scalarType:"float64",centering:"cell",
+  coordinateSystem:"lab",positionUnits:"mm",valueUnits:"K",byteOrder:"little-endian",missingValuePolicy:"nan",missingValueSentinel:null}};
+const request=(requestId="one"):VolumeStreamRequest=>({sourceId:source.id,requestId,origin:[10,20,30],size:[2,3,4],component:1});
+const region=(req=request()):VolumeStreamRegion=>({...req,values:Float64Array.from({length:24},(_,i)=>2**40+i*.25),bytesRead:384,maxReadBytes:32,sourceBytes:source.byteLength});
+
+describe("resident regions of file-backed Volumes",()=>{
+  it("retains precision, signed/rotated placement, component and explicit region-only provenance",()=>{
+    const data=region(),dataset=streamedRegionDataset(source,data);
+    expect(dataset.grid.origin).toEqual([42,8,94]);expect(dataset.grid.dims).toEqual([2,3,4]);expect(dataset.grid.centering).toBe("cell");
+    expect(dataset.grid.scalars).toBe(data.values);expect(dataset.grid.scalars[1]).toBe(2**40+.25);expect(dataset.scientific).toBeUndefined();
+    const volume=adaptDenseGridVolume({id:dataset.sourceId!,label:dataset.label!,dataset,grid:dataset.grid,sourceLabel:dataset.label!,tracker:new Map(),
+      positionUnits:"mm",valueUnits:"K",coordinateSystem:"lab",missingValuePolicy:"nan"});
+    expect(volume.source).toMatchObject({selectedComponent:1,sourceComponents:2,streamedRegion:{dimensions:[1024,1024,1024],origin:[10,20,30],size:[2,3,4]}});
+    expect(volume.storage.byteLength).toBe(192);expect(volume.spatial.dimensions).toEqual([2,3,4]);
+    const exported=scientificDatasetExport(dataset,volume);expect(exported.values).toBe(data.values);
+    expect(exported.metadata).toMatchObject({dimensions:[2,3,4],components:1,scalarType:"float64",origin:[42,8,94],positionUnits:"mm",valueUnits:"K"});
+    expect(streamedRegionDataset({...source,id:"reopened"},region({...request(),sourceId:"reopened"})).sourceId).toBe(dataset.sourceId);
+  });
+  it("rejects wrong-source, truncated and out-of-bounds replies",()=>{
+    for(const bad of [{...region(),sourceId:"other"},{...region(),values:new Float64Array(1)},{...region(),origin:[1024,0,0] as [number,number,number]}])
+      expect(()=>streamedRegionDataset(source,bad)).toThrow(/does not match/);
+  });
+  it("refuses overflowing physical placement before publishing a viewer dataset",()=>{
+    expect(()=>streamedRegionDataset({...source,metadata:{...source.metadata,spacing:[Number.MAX_VALUE,2,3]}},region())).toThrow(/physical coordinates/);
+    const data=region({...request(),origin:[0,0,0]});
+    expect(()=>streamedRegionDataset({...source,metadata:{...source.metadata,origin:[0,0,0],direction:[1,0,0,0,1,0,0,0,1],spacing:[Number.MAX_VALUE,2,3]}},data)).toThrow(/physical coordinates/);
+  });
+});
+
+function controlled(){
+  const pending:{request:VolumeStreamRequest;resolve:(response:VolumeStreamResponse<VolumeStreamRegion>)=>void}[]=[];
+  const api:Pick<VolumeStreamApi,"read"|"cancel">={read:req=>new Promise(resolve=>{pending.push({request:req,resolve});}),cancel:vi.fn(async()=>{})};
+  return {api,pending,loader:new VolumeRegionLoader(api)};
+}
+describe("streamed region request lifecycle",()=>{
+  it("serializes superseding reads and withholds the first late success",async()=>{
+    const {loader,pending,api}=controlled(),first=loader.load(request());await Promise.resolve();await Promise.resolve();
+    const second=loader.load(request("two"));expect(api.cancel).toHaveBeenCalledWith(source.id,"one");expect(pending).toHaveLength(1);
+    pending[0].resolve({ok:true,value:region(pending[0].request)});expect(await first).toMatchObject({ok:false,cancelled:true});
+    await Promise.resolve();await Promise.resolve();expect(pending).toHaveLength(2);
+    pending[1].resolve({ok:true,value:region(pending[1].request)});expect(await second).toMatchObject({ok:true});loader.dispose();
+  });
+  it("cancels a queued read before invoking the native API",async()=>{
+    const {loader,pending}=controlled(),result=loader.load(request());loader.cancel();
+    expect(await result).toMatchObject({ok:false,cancelled:true});expect(pending).toHaveLength(0);loader.dispose();
+  });
+  it("withholds completion on disposal and refuses further loads",async()=>{
+    const {loader,pending}=controlled(),result=loader.load(request());await Promise.resolve();await Promise.resolve();loader.dispose();
+    pending[0].resolve({ok:true,value:region()});expect(await result).toMatchObject({ok:false,cancelled:true});
+    expect(await loader.load(request())).toMatchObject({ok:false,cancelled:true});
+  });
+  it("rejects mismatched echoes and handles native failures without poisoning retry",async()=>{
+    let count=0;const loader=new VolumeRegionLoader({cancel:async()=>{},read:async req=>{
+      if(++count===1)throw new Error("read failed");return {ok:true,value:region({...req,component:0})};
+    }});
+    expect(await loader.load(request())).toMatchObject({ok:false,error:"read failed"});
+    expect(await loader.load(request())).toMatchObject({ok:false,error:expect.stringMatching(/does not match/)});loader.dispose();
+  });
+});

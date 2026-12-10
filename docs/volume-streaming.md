@@ -1,0 +1,26 @@
+# File-backed Volume regions
+
+In desktop Volume, open **Inspector → Provenance → File-backed regions → Open streamed file**. Choose RAW with its JSON spatial sidecar, or an uncompressed C-order NPY file with an optional matching sidecar. Opening reads metadata and pins a native file handle; it does not read the full payload. Choose a zero-based region start, a size from 1 to 128 on each axis, and a source component, then **Load region**.
+
+Only that scalar region enters the viewer. Its label records the original file indices and selected component. Spatial placement includes the original origin, signed spacing, direction matrix and cell/point centering. Float64 and 32-bit integer samples retain their precision; missing-value sentinels become NaN in the working region. File size does not determine the resident scalar allocation: the largest region is 128³ samples, at most 16 MiB, plus native row scratch of at most 64 KiB. IPC, rendering, managed history and analysis have additional allocations.
+
+**Analysis, isosurfaces, native Project resources and scientific exports cover the loaded region only.** Exported dimensions and origin describe that region; source provenance retains the full file dimensions, original indices and component count. Whole-file statistics, contours across region boundaries, automatic GPU brick paging and full-source Project archiving are not implemented. This is a genuine file-backed region workflow, not a fully streamed replacement for every Volume operation. Compressed/Fortran NPY, 64-bit integer NPY, and ASCII/appended/compressed VTI are outside this seekable reader.
+
+Cancel interrupts the native row loop and withholds partial output. Changing region settings or the active Volume also withholds superseded replies. Only one read per window runs at a time; the client serializes replacements. A completed region stays available after **Close file**. Window closure releases its native file handle. Opening a replacement that fails validation leaves the existing session intact.
+
+Native file sessions use window-owned random capabilities; read requests contain no paths. The original source and sidecar file identities, sizes and timestamps are checked before and after a region read. Changed, replaced or truncated sources must be reopened. The stable version token describes this file generation and normalized metadata; it is **not** a cryptographic receipt of the complete payload. Compact workspace history can retain loaded regions in the existing bounded session cache; reopening a file and loading the same region reproduces the same generation identity. The source file itself is never embedded in workspace JSON.
+
+## Validation
+
+```text
+npm run test:volume:streaming-provider
+npm --prefix renderer test -- src/volume/streamedRegion.test.ts
+npm run build:renderer
+npm run test:volume:streaming
+```
+
+The provider checks all eight scalar types in both byte orders, component/sentinel decoding, bounded NPY headers, unsupported formats, owner isolation, region bounds, cancellation/retry, source and metadata changes, and capability replacement. A sparse 8 GiB RAW fixture verifies an 8-byte read beyond the 32-bit offset range without allocating an 8 GiB buffer. On Windows this case is explicitly skipped if the temporary file cannot be marked sparse; it never creates an ordinary 8 GiB allocation as a fallback.
+
+The Electron scenario opens a second real sparse 8 GiB, two-component Float64 source. A 4³ region reads 1,024 bytes in 64-byte rows and holds a 512-byte scalar array. It checks rotated physical placement, cancellation, region-only analysis/export, changed-file refusal and session closure. Sparse fixtures test correctness and bounded reads, not disk-throughput performance. Main-process RSS observations and region read counters are saved under the test output. The scenario is part of `test:volume:v1:e2e`.
+
+Full-analysis numerical speed is a separate follow-up; this change bounds the data supplied to existing analysis rather than accelerating its numerical kernels.

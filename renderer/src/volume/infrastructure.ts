@@ -284,7 +284,10 @@ export const adaptDenseGridVolume = (args: Omit<VolumeAdapterOptions, "source" |
   dataset: VolumeDataset;
 }): VolumeObject => adaptVolumeObject({
   ...args,
-  source: { kind: "dense-grid", sourceLabel: args.sourceLabel, importRef: args.importRef ?? null,
+  source: { kind: "dense-grid", sourceLabel: args.sourceLabel, importRef: args.importRef ?? (args.dataset.streamed ? `stream:${args.dataset.streamed.source.versionToken}` : null),
+    ...(args.dataset.streamed ? {selectedComponent:args.dataset.streamed.component,sourceComponents:args.dataset.streamed.source.metadata.components,
+      streamedRegion:{fileName:args.dataset.streamed.source.fileName,dimensions:args.dataset.streamed.source.metadata.dimensions,
+        origin:args.dataset.streamed.origin,size:args.dataset.streamed.size}} : {}),
     ...(args.dataset.scientific && args.dataset.scientific.components > 1 ? {
       selectedComponent: args.dataset.scientific.selectedComponent ?? 0,
       sourceComponents: args.dataset.scientific.components,

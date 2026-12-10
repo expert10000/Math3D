@@ -124,6 +124,7 @@ export type VolumeSource =
       /** Zero-based component of an authoritative interleaved scientific source. */
       selectedComponent?: number;
       sourceComponents?: number;
+      streamedRegion?: {fileName:string; dimensions:readonly [number,number,number]; origin:readonly [number,number,number]; size:readonly [number,number,number]};
     }
   | {
       kind: "vector-preset";
