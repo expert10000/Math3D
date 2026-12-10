@@ -1,18 +1,17 @@
 import rawDefinition from "../journeys/definitions/geometry-navigation.v2.json";
 import {loadJourneyTreeDefinition, journeyTreePath, type JourneyTreeNode, type JourneyTreeTask} from "../journeys/journeyTreeDefinition";
-import {MODULE_WORKSPACE_FEATURES} from "../components/moduleWorkspaceFeatures";
+import {GEOMETRY_WORKSPACE_FEATURES} from "./geometryWorkspaceFeatures";
 import type {GeometryReportModel} from "./geometryReport";
 import {GEOMETRY_EXACT_SURFACE_PRESETS} from "./exactSurfaceAnalysis";
 import {GEOMETRY_EXACT_CURVE_PRESETS} from "./exactCurveAnalysis";
 import type {GeometryObject,GeometryObjectTransform} from "./proceduralObjects";
 import {DEFAULT_REPORT_OPTIONS,type ReportComputeOptions,type ReportSection} from "./reportComputation";
 
-// Initialize after module evaluation: the registry also references Geometry components.
-// Reading its exports while feature chunks initialize creates a production-only import cycle.
+// Build the expanded journey lazily; metadata is shared directly with the workspace registry.
 let cached: {definition:ReturnType<typeof loadJourneyTreeDefinition>;nodes:Map<string,JourneyTreeNode>;tasks:JourneyTreeTask[]}|undefined;
 export function getGeometryJourney(){
   if(cached)return cached;
-  const features = MODULE_WORKSPACE_FEATURES.geometry;
+  const features = GEOMETRY_WORKSPACE_FEATURES;
   const routes = ["geometry.workspace", "geometry.construct", "geometry.place", "geometry.transform", "geometry.report", "geometry.atlas", "geometry.mesh", "geometry.project", "geometry.feature"];
   const curated = loadJourneyTreeDefinition(rawDefinition, {routes, featureIds: features.map(feature => feature.id)});
   const represented = new Set(curated.nodes.flatMap(node => node.kind === "task" ? [node.featureId] : []));
@@ -115,7 +114,7 @@ export type GeometryJourneyContext = {sourceId:string|null;sourceLabel:string;so
   meshAvailable:boolean;pairAvailable:boolean;model:GeometryReportModel;savedSourceKeys:readonly string[]};
 export type JourneyTaskStatus = {state:"ready"|"needs-source"|"reviewed"|"current"|"stale"|"unavailable";label:string;complete:boolean};
 export function geometryJourneyTaskStatus(task:JourneyTreeTask,state:GeometryJourneyState,context:GeometryJourneyContext):JourneyTaskStatus {
-  const feature=MODULE_WORKSPACE_FEATURES.geometry.find(feature=>feature.id===task.featureId);
+  const feature=GEOMETRY_WORKSPACE_FEATURES.find(feature=>feature.id===task.featureId);
   if(feature?.availability==="registered-only") return {state:"unavailable",label:"Registered; runtime action unavailable",complete:false};
   const needed = task.requirement;
   const missing = needed!=="none" && (!context.sourceId || needed==="curve"&&context.kind!=="curve" || needed==="surface"&&!["surface","solid","mesh"].includes(context.kind)

@@ -165,6 +165,14 @@ describe("Geometry surface Color by",()=>{
     const html=renderToStaticMarkup(createElement(GeometryEvidenceLayersPanel,{field,settings:{...DEFAULT_EVIDENCE_LAYER,quantity:"color",colorBy:field.coloring!.config},onChange:()=>{},onCompute:()=>{},busy:true,error:"",stale:true,probeIndex:0,onProbeIndex:()=>{}}));
     expect(html).toContain("Source, settings or reference changed");expect(html).not.toContain("123.456");expect(html).not.toContain('data-testid="geometry-evidence-probe"');expect(html).not.toContain('aria-label="Range"');
   });
+  it("allows explicit graph previews on analytic sources and preserves tiny mesh distances",()=>{
+    const analytic=compute(sphere(),{mode:"distance",sourcePoint:[0,0,1],targetPoint:[1,0,0],distanceSolver:"edge-graph",contours:false});
+    expect(analytic.method).toContain("edge-graph");
+    const scale=1e-20,mesh={positions:Float32Array.from([0,0,0,scale,0,0,scale,scale,0,0,scale,0]),indices:Uint32Array.from([0,1,2,0,2,3])};
+    const field=computeGeometryColorField({sourceId:"tiny",sourceRevision:1,object:null,mesh,colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint:[0,0,0],targetPoint:[scale,scale,0],contours:false}});
+    expect(field.coloring!.pathLength!/scale).toBeCloseTo(Math.SQRT2,6);
+    expect(new Set(field.coloring!.values).size).toBeGreaterThan(1);
+  });
   it("round-trips color settings, dependencies and contours and rejects corrupt samples",()=>{
     const object=sphere(),field=compute(object,{contourDetail:"fine"}),layer={...DEFAULT_EVIDENCE_LAYER,enabled:true,sourceId:object.id,quantity:"color" as const,colorBy:field.coloring!.config};
     const saved=serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:[],options:DEFAULT_REPORT_OPTIONS,settings:DEFAULT_GEOMETRY_STUDY_SETTINGS,layer,field,results:createGeometryAnalysisResultStore(),revisions:{[object.id]:7}});
