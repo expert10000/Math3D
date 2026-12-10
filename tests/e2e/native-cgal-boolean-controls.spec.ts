@@ -110,7 +110,8 @@ for (const fixture of cases) {
       await card.getByTestId("mesh-workspace-operation-registry-row-cgal-validate").click();
       await card.getByTestId("mesh-workspace-operation-registry-run-cgal-validate").click();
       const lastResult = card.getByTestId("mesh-workspace-operation-registry-last-result");
-      await expect(lastResult).toContainText("Ready for robust operations", { timeout: 90_000 });
+      await expect(lastResult).toContainText("Needs review", { timeout: 90_000 });
+      await expect(lastResult).toContainText("not an exact CGAL intersection predicate");
 
       await card.getByTestId(row).click();
       const robust = card.getByTestId("mesh-workspace-operation-registry-boolean-strategy-robust");
@@ -159,7 +160,8 @@ test("Auto union validates one mesh and its offset duplicate", async () => {
     await card.getByTestId("mesh-workspace-operation-registry-row-cgal-validate").click();
     await card.getByTestId("mesh-workspace-operation-registry-run-cgal-validate").click();
     const lastResult = card.getByTestId("mesh-workspace-operation-registry-last-result");
-    await expect(lastResult).toContainText("Ready for robust operations", { timeout: 90_000 });
+    await expect(lastResult).toContainText("Needs review", { timeout: 90_000 });
+    await expect(lastResult).toContainText("not an exact CGAL intersection predicate");
 
     await card.getByTestId("mesh-workspace-operation-registry-row-boolean-union").click();
     await expect(card.getByTestId("mesh-workspace-operation-registry-boolean-strategy-auto")).toHaveAttribute("aria-pressed", "true");
