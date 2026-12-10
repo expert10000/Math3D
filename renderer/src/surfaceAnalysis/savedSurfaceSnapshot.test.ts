@@ -8,7 +8,9 @@ import { createSurfaceCurveLayer, createSurfaceFeatureLayer } from "./surfaceRes
 import { buildSurfaceReport } from "./surfaceReport";
 import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
-import { captureSavedSurfaceSnapshot, MAX_SURFACE_SNAPSHOT_CHARACTERS, persistSavedSurfaceReference, readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
+import { captureSavedSurfaceSnapshot, exportPortableSurfaceSnapshot, importPortableSurfaceSnapshot,
+  MAX_SURFACE_SNAPSHOT_CHARACTERS, persistSavedSurfaceReference, readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
+import { MAX_SURFACE_ARTIFACT_BYTES } from "./surfaceSnapshotArtifactTypes";
 
 const definition = adaptSurfaceDefinition({ id: "snapshot-plane", revision: 3, label: "Plane", representation: "parametric",
   expressions: { x: "u", y: "v", z: "0" }, domain: { kind: "parameter", u: { min: 0, max: 1 }, v: { min: 0, max: 1 } } });
@@ -34,6 +36,56 @@ const archive = (input = fixture()) => ({ ...input.reference,
   snapshot: captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store) });
 
 describe("Exact saved Surface snapshots", () => {
+  it("imports old exact exports and round-trips portable metadata without changing snapshot bytes", () => {
+    const reference = archive();
+    const legacy = importPortableSurfaceSnapshot(reference.snapshot!);
+    expect(legacy.snapshot).toBe(reference.snapshot);
+    expect(readSavedSurfaceSnapshot(legacy).snapshot?.result.payload?.data).toEqual(probe);
+    const packaged = exportPortableSurfaceSnapshot({ ...reference, label: "Retained label", visible: false });
+    const restored = importPortableSurfaceSnapshot(packaged);
+    expect(restored).toMatchObject({ label: "Retained label", visible: false, snapshot: reference.snapshot });
+    expect(restored.snapshotArtifact).toBeUndefined();
+  });
+
+  it("rejects unsupported, corrupted and misbound portable files before importing", () => {
+    const reference = archive(), packaged = JSON.parse(exportPortableSurfaceSnapshot(reference));
+    for (const data of [{}, { ...packaged, version: 2 }, { ...packaged, snapshot: "broken" },
+      { ...packaged, reference: { ...packaged.reference, label: {} } },
+      { ...packaged, reference: { ...packaged.reference, targetId: "another-probe" } }]) {
+      expect(() => importPortableSurfaceSnapshot(JSON.stringify(data))).toThrow();
+    }
+  });
+
+  it("accepts larger portable artifacts while preserving the original inline-size guard", () => {
+    const input = fixture(), large = { ...input.result, backend: "x".repeat(MAX_SURFACE_SNAPSHOT_CHARACTERS) };
+    expect(() => captureSavedSurfaceSnapshot(input.reference, definition, large, input.store)).toThrow(/limit/i);
+    const snapshot = captureSavedSurfaceSnapshot(input.reference, definition, large, input.store, undefined, undefined, MAX_SURFACE_ARTIFACT_BYTES);
+    expect(snapshot.length).toBeGreaterThan(MAX_SURFACE_SNAPSHOT_CHARACTERS);
+    expect(importPortableSurfaceSnapshot(snapshot).snapshot).toBe(snapshot);
+  });
+
+  it("rejects malformed probe and source fields that would be unsafe to render from a portable file", () => {
+    const input = fixture();
+    for (const data of [{ ...probe, normalCurvature: { ...probe.normalCurvature, angleDeg: {} } },
+      { ...probe, classification: {} }, { ...probe, domainCoordinate: { kind: "uv", u: "invalid", v: 1 } }]) {
+      const result = { ...input.result, payload: { ...input.result.payload!, data } } as unknown as typeof input.result;
+      expect(() => captureSavedSurfaceSnapshot(input.reference, definition, result, input.store)).toThrow(/inconsistent/i);
+    }
+    expect(() => captureSavedSurfaceSnapshot(input.reference, { ...definition, units: { ...definition.units, length: {} } } as any,
+      input.result, input.store)).toThrow(/inconsistent/i);
+  });
+
+  it("persists only artifact descriptors and ignores unverified hydrated data on document load", () => {
+    const reference = archive();
+    const snapshotArtifact = { version: 1, id: `sha256:${"a".repeat(64)}`, byteLength: 9000, encoding: "math3d.surface-snapshot-json.v1" } as const;
+    const document = createSurfaceAnalysisWorkspaceDocument({ savedResults: [{ ...reference, snapshotArtifact }] });
+    const serialized = serializeSurfaceAnalysisWorkspace(document);
+    expect(serialized).not.toContain('"snapshot":');
+    expect(parseSurfaceAnalysisWorkspace(serialized).savedResults[0]).toMatchObject({ snapshotArtifact });
+    expect(parseSurfaceAnalysisWorkspace(JSON.stringify(document)).savedResults[0].snapshot).toBeUndefined();
+    expect(() => parseSurfaceAnalysisWorkspace(JSON.stringify({ ...document, savedResults: [{ ...reference, snapshotArtifact: { ...snapshotArtifact, id: "file:///outside" } }] }))).toThrow(/receipt/i);
+  });
+
   it("round-trips an immutable probe with its original angle, coordinates, source and signed zero", () => {
     const reference = archive();
     const restored = parseSurfaceAnalysisWorkspace(serializeSurfaceAnalysisWorkspace(createSurfaceAnalysisWorkspaceDocument({ savedResults: [reference] })));

@@ -3,6 +3,7 @@ import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
 import { normalizeCommandEnvelope, normalizeDocumentRelation, normalizeMeshDocument, normalizeSurfaceDocument, type SurfaceDocument } from "@math3d/core";
 import type { SurfaceMeshKernelHandoffRecord } from "./surfaceMeshKernelHandoff";
 import type { SurfaceReplayBundle } from "./surfaceDocumentAdapter";
+import { isSurfaceSnapshotArtifact, type SurfaceSnapshotArtifact } from "./surfaceSnapshotArtifactTypes";
 
 export type SavedSurfaceResultReference = {
   id: string;
@@ -18,6 +19,8 @@ export type SavedSurfaceResultReference = {
   targetId?: string;
   /** Immutable, versioned snapshot; older references remain metadata-only. */
   snapshot?: string;
+  /** Durable artifact descriptor; hydrated snapshot strings are never written back to localStorage. */
+  snapshotArtifact?: SurfaceSnapshotArtifact;
 };
 
 export type SurfaceAnalysisWorkspaceDocument = {
@@ -56,7 +59,8 @@ export const createSurfaceAnalysisWorkspaceDocument = (input?: Partial<SurfaceAn
   kernelReplayBundles: [...(input?.kernelReplayBundles ?? [])],
 });
 
-export const serializeSurfaceAnalysisWorkspace = (document: SurfaceAnalysisWorkspaceDocument): string => JSON.stringify(document);
+export const serializeSurfaceAnalysisWorkspace = (document: SurfaceAnalysisWorkspaceDocument): string => JSON.stringify({ ...document,
+  savedResults: document.savedResults.map(reference => reference.snapshotArtifact ? { ...reference, snapshot: undefined } : reference) });
 
 export const parseSurfaceAnalysisWorkspace = (serialized: string): SurfaceAnalysisWorkspaceDocument => {
   const value = JSON.parse(serialized) as Partial<SurfaceAnalysisWorkspaceDocument> | null;
@@ -80,6 +84,7 @@ export const parseSurfaceAnalysisWorkspace = (serialized: string): SurfaceAnalys
     }
     const receipt = reference.resultReceipt;
     if (savedIds.has(reference.id) || (reference.snapshot !== undefined && typeof reference.snapshot !== "string") ||
+        (reference.snapshotArtifact !== undefined && !isSurfaceSnapshotArtifact(reference.snapshotArtifact)) ||
         (reference.targetId !== undefined && !isNonemptyString(reference.targetId)) ||
         (receipt !== undefined && (!receipt || !Number.isSafeInteger(receipt.resultVersion) || receipt.resultVersion < 1 ||
           !Number.isFinite(receipt.updatedAt) || receipt.updatedAt < 0 || !isNonemptyString(receipt.parameterHash)))) {
@@ -113,5 +118,6 @@ export const parseSurfaceAnalysisWorkspace = (serialized: string): SurfaceAnalys
       throw new Error("Invalid Surface command replay transaction.");
     }
   }
-  return createSurfaceAnalysisWorkspaceDocument(value);
+  return createSurfaceAnalysisWorkspaceDocument({ ...value,
+    savedResults: value.savedResults.map(reference => reference.snapshotArtifact ? { ...reference, snapshot: undefined } : reference) });
 };
