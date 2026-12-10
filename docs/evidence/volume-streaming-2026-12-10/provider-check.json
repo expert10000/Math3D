@@ -1,0 +1,174 @@
+{
+  "createdAt": "2026-12-10T12:22:06.036Z",
+  "node": "v24.19.0",
+  "platform": "win32",
+  "checks": [
+    {
+      "name": "float32 little-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "float32 big-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "float64 little-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "float64 big-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "int32 little-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "int32 big-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "uint32 little-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "uint32 big-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "int16 little-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "int16 big-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "uint16 little-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "uint16 big-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "int8 little-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "int8 big-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "uint8 little-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "uint8 big-endian region/component/sentinel",
+      "passed": true
+    },
+    {
+      "name": "NPY bounded header, offset and endian decoding",
+      "passed": true
+    },
+    {
+      "name": "NPY float32 little-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY float32 big-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY float64 little-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY float64 big-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY int32 little-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY int32 big-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY uint32 little-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY uint32 big-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY int16 little-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY int16 big-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY uint16 little-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY uint16 big-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY int8 little-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY int8 big-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY uint8 little-endian",
+      "passed": true
+    },
+    {
+      "name": "NPY uint8 big-endian",
+      "passed": true
+    },
+    {
+      "name": "owner isolation, bounds and atomic failed replacement",
+      "passed": true
+    },
+    {
+      "name": "reopening retains generation identity but replaces the window capability",
+      "passed": true
+    },
+    {
+      "name": "unsupported NPY order/dtype and oversized headers rejected before payload allocation",
+      "passed": true
+    },
+    {
+      "name": "cancellation, concurrent-read refusal and retry",
+      "passed": true
+    },
+    {
+      "name": "source and metadata edits withhold subsequent regions",
+      "passed": true
+    },
+    {
+      "name": "invalid/truncated layouts and oversized metadata refused",
+      "passed": true
+    },
+    {
+      "name": "8 GiB sparse RAW seeks beyond 32-bit offsets with an 8-byte read",
+      "passed": true,
+      "sourceBytes": 8589934592,
+      "bytesRead": 8,
+      "maxReadBytes": 8,
+      "outputBytes": 8,
+      "rssIncreaseBytes": 4096
+    }
+  ],
+  "passed": true,
+  "peakProcessRssBytes": 50413568
+}

@@ -1,0 +1,8 @@
+{
+  "sourceBytes": 8589934592,
+  "bytesRead": 1024,
+  "maxReadBytes": 64,
+  "residentScalarBytes": 512,
+  "mainRssBefore": 155033600,
+  "mainRssAfter": 157241344
+}
