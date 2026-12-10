@@ -30,18 +30,54 @@ export const visualCellLayout = (diagram: FundamentalDiagram) => {
     unproject: (p: CellPoint): CellPoint => ({ x: p.x / scale + cx, y: p.y / scale + cy }) };
 };
 
-export const visualAttachmentPath = (diagram: FundamentalDiagram, attachment: readonly HalfEdge[]) => {
+export type VisualAttachmentGap = {
+  kind: "join" | "closure";
+  after: number;
+  before: number;
+  endVertex: string;
+  startVertex: string;
+};
+
+/** Indices refer to occurrences in the signed word, even when an edge repeats. */
+export const inspectVisualAttachment = (diagram: FundamentalDiagram, attachment: readonly HalfEdge[]) => {
   if (attachment.length > limits.maxAttachmentOccurrences) throw new RangeError("At most 4096 attachment occurrences are supported.");
   const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
-  let start: string | null = null, end: string | null = null;
-  for (const token of attachment) {
+  const invalidOccurrences: number[] = [];
+  const occurrences = attachment.map((token, index) => {
     const edge = edges.get(token.edgeId);
-    if (!edge || (token.direction !== 1 && token.direction !== -1)) throw new TypeError("Choose an existing edge with direction +1 or -1.");
-    const from = token.direction === 1 ? edge.from : edge.to, to = token.direction === 1 ? edge.to : edge.from;
-    if (end !== null && from !== end) throw new TypeError(`The next occurrence must start at '${end}', not '${from}'. Reverse its direction or choose another edge.`);
-    start ??= from; end = to;
+    if (!edge || (token.direction !== 1 && token.direction !== -1)) {
+      invalidOccurrences.push(index);
+      return null;
+    }
+    return token.direction === 1 ? { start: edge.from, end: edge.to } : { start: edge.to, end: edge.from };
+  });
+  const gaps: VisualAttachmentGap[] = [];
+  const recordGap = (kind: VisualAttachmentGap["kind"], after: number, before: number) => {
+    const endVertex = occurrences[after]?.end;
+    const startVertex = occurrences[before]?.start;
+    if (endVertex !== undefined && startVertex !== undefined && endVertex !== startVertex) {
+      gaps.push({ kind, after, before, endVertex, startVertex });
+    }
+  };
+  for (let i = 1; i < occurrences.length; i++) recordGap("join", i - 1, i);
+  if (occurrences.length) recordGap("closure", occurrences.length - 1, 0);
+  return {
+    start: occurrences[0]?.start ?? null,
+    end: occurrences.at(-1)?.end ?? null,
+    closed: occurrences.length > 0 && gaps.length === 0 && invalidOccurrences.length === 0,
+    gaps,
+    invalidOccurrences,
+  };
+};
+
+export const visualAttachmentPath = (diagram: FundamentalDiagram, attachment: readonly HalfEdge[]) => {
+  const { start, end, closed, gaps, invalidOccurrences } = inspectVisualAttachment(diagram, attachment);
+  if (invalidOccurrences.length) throw new TypeError("Choose an existing edge with direction +1 or -1.");
+  const join = gaps.find((gap) => gap.kind === "join");
+  if (join) {
+    throw new TypeError(`The next occurrence must start at '${join.endVertex}', not '${join.startVertex}'. Reverse its direction or choose another edge.`);
   }
-  return { start, end, closed: start !== null && start === end };
+  return { start, end, closed };
 };
 
 const checkLimits = (diagram: FundamentalDiagram) => {

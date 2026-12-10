@@ -1,3 +1,4 @@
+import {hasCompleteNativeDistanceMesh} from "./nativeDistanceCoverage";
 import {refineSmoothSourceGeodesic} from "./smoothSourceGeodesic";
 import {smoothPathCoveredByMesh} from "./smoothSourceCoverage";
 import {surfaceDistanceBands} from "./surfaceDistanceBands";
@@ -92,7 +93,12 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     if(!d)color.notes.push("Requires a supported parameterized source; imported triangle surfaces have no source u,v grid.");
   }else if(config.mode==="distance"){
     color.label="Surface distance";color.unit="scene-unit";
-    const model=d&&matchesChart&&!d.trims.length&&config.distanceSolver==="automatic"?intrinsicPrimitiveModel(d):null;
+    const primitive=d&&config.distanceSolver==="automatic"?intrinsicPrimitiveModel(d):null;
+    const completePrimitive=primitive&&matchesChart&&(!config.sourcePoint||hasCompleteNativeDistanceMesh(input.object,mesh));
+    const model=completePrimitive?primitive:null;
+    if(primitive&&config.sourcePoint&&!completePrimitive){
+      color.notes.push("Analytic distance requires the complete native tessellation. Display triangles define this surface's traversable region.");
+    }
     const endpoint=(point:Point):IntrinsicEndpoint|null=>{const uv=sampler.coordinates(new Vector3(...point));
       // A cylinder cap is outside the analytic sidewall problem, including its ambiguous rim.
       if(model?.kind==="cylinder"&&uv&&d&&(Math.abs(uv[1]-d.domain.v.min)<1e-7||Math.abs(uv[1]-d.domain.v.max)<1e-7))return null;
@@ -121,7 +127,7 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
       color.chordLength=graph.target?new Vector3(...graph.source).distanceTo(new Vector3(...graph.target)):null;
       color.markers.push({point:graph.source,label:interior?"Source (surface point)":"Source (vertex snapped)"});if(graph.target)color.markers.push({point:graph.target,label:interior?"Destination (surface point)":"Destination (vertex snapped)"});
       color.notes.push(interior?"Sampled triangle-interior distance bands start at the picked surface point. Routes cross face interiors through shared edge samples; High detail adds samples. This is a surface-graph approximation, not an exact continuous distance field. Boundaries and disconnected regions are respected.":"Edge-graph approximation, not an exact continuous geodesic. Distance-band samples and the preview path snap to display vertices and follow triangle edges; results depend on tessellation and leave disconnected components undefined.");
-      if(config.distanceSolver==="automatic"&&d&&matchesChart&&config.targetPoint){
+      if(config.distanceSolver==="automatic"&&d&&!primitive&&matchesChart&&config.targetPoint){
         try{
           if(!interior)throw new Error("Smooth refinement requires qualified display topology.");
           const sourceUV=sampler.coordinates(new Vector3(...config.sourcePoint)),targetUV=sampler.coordinates(new Vector3(...config.targetPoint));

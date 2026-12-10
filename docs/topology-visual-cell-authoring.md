@@ -21,6 +21,9 @@ To revise a face, select it and choose **Edit selected face**. Select an occurre
 to move, reverse, or remove it, or reverse the whole walk to change its orientation.
 Choose more edges on the canvas to append occurrences. **Apply face changes**
 requires a closed walk and updates the same face in one undoable edit.
+Broken joins mark both signed occurrences and their endpoints on the canvas. A
+separate closing gap points from the end of the last occurrence to the start of
+the first. The list identifies each pair of occurrence numbers and vertex IDs.
 
 Mouse dragging previews vertex positions locally and commits once on release. Vertex
 coordinates, vertex/edge selection and attachment construction are also keyboard

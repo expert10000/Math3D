@@ -105,26 +105,50 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     expect(three.visuals.wLines).toEqual(one.visuals.wLines);
     expect(three.visuals.surfaceLines[0][0].y).toBeCloseTo(3*one.visuals.surfaceLines[0][0].y,10);
   });
-  it('splits saved family slices at a pole between samples and draws both saved components',()=>{
-    const source={...spec,fExpr:'(z-0.53)/(z+0.53)',outputMode:'both' as const,wScale:3};
-    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:.53,family:2}]});
-    const {visuals}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:2});
+  it.each([.53,.5])('reports and splits a saved family pole at z = -%s',parameter=>{
+    const source={...spec,fExpr:`(z-${parameter})/(z+${parameter})`,outputMode:'both' as const,wScale:3};
+    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter,family:2}]});
+    const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:2});
     const imageSlices=visuals.wLines.filter(line=>line.color==='#64748b');
+    expect(snapshotGaps).toEqual([[{imaginary:0,reasons:['pole']}]]);
     expect(imageSlices).toHaveLength(4);
     expect(visuals.surfaceLines).toHaveLength(8);
     const centerSlices=visuals.surfaceLines.filter(line=>line.every(point=>point.z===0));
     expect(centerSlices).toHaveLength(4);
-    expect(centerSlices.every(line=>line.every(p=>p.x<-.53)||line.every(p=>p.x>-.53))).toBe(true);
+    expect(centerSlices.every(line=>line.every(p=>p.x< -parameter)||line.every(p=>p.x> -parameter))).toBe(true);
     expect(visuals.surfaceLines[0][0].y).toBeCloseTo(3*imageSlices[0].points[0].re,12);
     expect(visuals.surfaceLines[1][0].y).toBeCloseTo(3*imageSlices[0].points[0].im,12);
   });
-  it('keeps saved logarithm slices from connecting the branch cut banks',()=>{
-    const source={...spec,fExpr:'log(z)',branchCutAngle:Math.PI/2,mapMode:'riemann' as const};
-    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:1,family:0}]});
-    const {visuals}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
-    const center=visuals.surfaceLines.filter(line=>line.every(point=>point.x<=0)||line.every(point=>point.x>=0));
-    expect(center.length).toBeGreaterThanOrEqual(2);
-    expect(visuals.wLines.filter(line=>line.color==='#64748b').length).toBeGreaterThan(3);
+  it('reports branch cut evidence for a logarithm and a rotated two-sheet root',()=>{
+    const log={...spec,fExpr:'log(z)',outputMode:'re' as const};
+    const root={...spec,fExpr:'z',branchCutAngle:Math.PI/2,mapMode:'riemann' as const,outputMode:'re' as const};
+    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[log,root].map(source=>({spec:source,parameter:1,family:0}))});
+    const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
+    expect(snapshotGaps[0]).toEqual([{imaginary:0,reasons:expect.arrayContaining(['branch-cut'])}]);
+    expect(snapshotGaps[1]).toEqual([{imaginary:-.5,reasons:['branch-cut']},{imaginary:0,reasons:['branch-cut']}]);
+    const crossedRows=visuals.surfaceLines.filter(line=>line.every(p=>p.z===0||p.z===-.5));
+    expect(crossedRows.filter(line=>line.every(p=>p.x<=0)||line.every(p=>p.x>=0)).length).toBeGreaterThanOrEqual(4);
+  });
+  it('leaves an unclassified sample gap unresolved and skips slices outside the saved domain',()=>{
+    const unknown={...spec,fExpr:'exp(z)/z',outputMode:'re' as const};
+    const narrow={...spec,fExpr:'z',vMin:.25,vMax:.75};
+    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[unknown,narrow].map(source=>({spec:source,parameter:1,family:0}))});
+    const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
+    expect(snapshotGaps).toEqual([[{imaginary:0,reasons:['unresolved']}],[]]);
+    const center=visuals.surfaceLines.filter(line=>line.every(p=>p.z===0));
+    expect(center).toHaveLength(2);
+    expect(center.every(line=>line.every(p=>p.x<0)||line.every(p=>p.x>0))).toBe(true);
+  });
+  it('distinguishes estimated collisions in a saved algebraic family from rational poles',()=>{
+    const source={...spec,uMin:-1.5,algebraicEquation:'w^2-z^2+(0.5)=0',mapMode:'riemann' as const,outputMode:'re' as const};
+    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:.5,family:3}]});
+    const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:3});
+    expect(snapshotGaps[0].find(gap=>gap.imaginary===0)?.reasons).toContain('branch-collision');
+    expect(snapshotGaps[0].flatMap(gap=>gap.reasons)).not.toContain('pole');
+    const center=visuals.surfaceLines.filter(line=>line.every(p=>p.z===0));
+    for (const root of [-Math.sqrt(.5),Math.sqrt(.5)]) {
+      expect(center.some(line=>line.some(p=>p.x<root)&&line.some(p=>p.x>root))).toBe(false);
+    }
   });
 });
 

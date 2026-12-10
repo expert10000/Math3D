@@ -163,6 +163,16 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
     await expect(productDigits.getByRole("row", { name: /^6 digits/ }).locator('td[data-digit-state="unknown"]').first()).toHaveText("?");
     await expect(productDigits.getByRole("row", { name: /^7 digits/ }).locator('td[data-digit-state="new"]')).toHaveText("0");
     await expect(productDigits.getByRole("row", { name: /^7 digits/ }).locator('td[data-digit-state="unknown"]')).toHaveText("?");
+    await expect(productDigits.getByRole("row", { name: /^7 digits/ }).locator('td[data-digit-state="stable"]'))
+      .toHaveText(["5", "1", "0", "0", "0", "0"]);
+    await padic.getByRole("button", { name: "Sum", exact: true }).click();
+    const sumDigits = padic.getByRole("table", { name: "Sum digits by power of 7" });
+    await expect(sumDigits.getByRole("row", { name: /^6 digits/ }).getByRole("cell").nth(0)).toHaveText("6");
+    await expect(sumDigits.getByRole("row", { name: /^6 digits/ }).getByRole("cell").nth(1)).toHaveText("5");
+    await expect(sumDigits.getByRole("row", { name: /^7 digits/ }).getByRole("cell").nth(1)).toHaveText("6");
+    await padic.getByRole("button", { name: "Hensel root", exact: true }).click();
+    await expect(padic.getByRole("table", { name: "Hensel root digits by power of 7" })
+      .locator('td[data-digit-state="new"]')).toHaveText("1");
     await edit.click();
     await expect(operandA).toHaveValue("3");
     await expect(padic.getByLabel("Precision digits N")).toHaveValue("7");
@@ -179,6 +189,7 @@ test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp
     await saveEdit.click();
     await expect(studies.getByRole("button", { name: "ℤ at p=7 · 4 + 3 · 7 digits · Hensel lift" })).toBeVisible();
     await expect(studies.getByRole("button", { name: "ℤ at p=7 · 3 + 4 · 7 digits · Hensel lift" })).toBeVisible();
+    await expect(padic.getByText(/^Comparing /)).toHaveCount(0);
     await expect(operandA).toHaveCount(0);
     await padic.getByRole("button", { name: "New study", exact: true }).click();
     await expect(operandA).toHaveValue("3");

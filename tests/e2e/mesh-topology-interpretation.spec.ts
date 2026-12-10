@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { MeshTopologyComparisonReply, MeshTopologyComparisonRequest } from "../../renderer/src/mesh/meshTopologyComparison";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { freezeControls } from "./helpers/projectFreeze";
 
@@ -22,25 +23,25 @@ async function sourceSnapshot(page: Page): Promise<SourceSnapshot> {
   });
 }
 
+async function openTopologyDiagnostics(page: Page, file: Parameters<Locator["setInputFiles"]>[0]) {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await resetSurfaceAppState(page);
+  await page.getByTestId("workspace-nav-mesh").click();
+  await page.getByRole("button", { name: "Mesh tools", exact: true }).first().click();
+  await page.getByTestId("mesh-workspace-source-summary").getByRole("button", { name: "+ Add" }).click();
+  const importPanel = page.getByTestId("mesh-workspace-open-mesh-file");
+  await importPanel.getByRole("checkbox", { name: "Weld coincident vertices" }).uncheck();
+  await importPanel.locator('input[type="file"]').setInputFiles(file);
+  await page.getByTestId("shared-inspector-tab-diagnostics").click();
+}
+
 test("split-vertex STL comparison is explicit, read-only, and remains historical across weld and Undo", async () => {
   test.setTimeout(150_000);
   let app: LaunchedSurfaceApp | null = null;
   try {
     app = await launchSurfaceApp({ MATH3D_E2E: "1" });
     const page = app.page;
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await resetSurfaceAppState(page);
-    const sectionButtons = page.getByRole("button", { name: "Mesh", exact: true });
-    for (let index = 0; index < await sectionButtons.count(); index += 1) {
-      const button = sectionButtons.nth(index);
-      if (await button.isVisible() && await button.getAttribute("aria-pressed") !== null) { await button.click(); break; }
-    }
-    await page.getByRole("button", { name: "Mesh tools", exact: true }).first().click();
-    await page.getByTestId("mesh-workspace-source-summary").getByRole("button", { name: "+ Add" }).click();
-    await page.getByTestId("mesh-workspace-open-mesh-file").getByRole("checkbox", { name: "Weld coincident vertices" }).uncheck();
-    await page.getByTestId("mesh-workspace-open-mesh-file").locator('input[type="file"]').setInputFiles(resolve("tests/assets/meshes/basic/03_cube_ascii.stl"));
-
-    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await openTopologyDiagnostics(page, resolve("tests/assets/meshes/basic/03_cube_ascii.stl"));
     const source = page.getByTestId("mesh-topology-indexed-source");
     const interpreted = page.getByTestId("mesh-topology-spatial-weld");
     await expect(source).toContainText(/Vertices 36 · Faces 12/);
@@ -133,6 +134,128 @@ test("split-vertex STL comparison is explicit, read-only, and remains historical
     const undoneWeldCommand = undoneEntry?.replay?.payload?.transactions?.flatMap((transaction: any) => transaction.commands)
       .find((command: any) => command.command.type === "mesh.resource.commit" && command.command.payload.parameters.traceOperation === "mesh-op:weld");
     expect(undoneWeldCommand?.command.payload.parameters).toEqual(weldCommand.command.payload.parameters);
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+function nonManifoldPly(tileCount: number) {
+  // Each separated tile has three incident faces on one edge and a fourth
+  // face whose edge joins the same edge only at a positive tolerance.
+  const positions = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, 1 / 32], [1, 0, 1 / 32], [1, 0, 1]];
+  const triangles = [[0, 1, 2], [1, 0, 3], [0, 1, 4], [6, 5, 7]];
+  const header = Buffer.from([
+    "ply", "format binary_little_endian 1.0", `element vertex ${tileCount * positions.length}`,
+    "property float x", "property float y", "property float z", `element face ${tileCount * triangles.length}`,
+    "property list uchar int vertex_indices", "end_header", "",
+  ].join("\n"));
+  const vertices = Buffer.alloc(tileCount * positions.length * 12);
+  const faces = Buffer.alloc(tileCount * triangles.length * 13);
+  let vertexOffset = 0;
+  let faceOffset = 0;
+  for (let tile = 0; tile < tileCount; tile++) {
+    for (const [x, y, z] of positions) {
+      vertexOffset = vertices.writeFloatLE(x + (tile % 120) * 4, vertexOffset);
+      vertexOffset = vertices.writeFloatLE(y + Math.floor(tile / 120) * 4, vertexOffset);
+      vertexOffset = vertices.writeFloatLE(z, vertexOffset);
+    }
+    for (const triangle of triangles) {
+      faceOffset = faces.writeUInt8(3, faceOffset);
+      for (const index of triangle) {
+        faceOffset = faces.writeInt32LE(tile * positions.length + index, faceOffset);
+      }
+    }
+  }
+  return { name: "large-nonmanifold.ply", mimeType: "application/octet-stream", buffer: Buffer.concat([header, vertices, faces]) };
+}
+
+type ObservedComparison = {
+  tolerance: number;
+  vertices: number;
+  faces: number;
+  terminated: boolean;
+  deliver?: () => void;
+};
+type TracedComparisonWindow = Window & { meshComparisonTrace?: ObservedComparison[] };
+
+async function holdComparisonReplies(page: Page) {
+  await page.evaluate(() => {
+    const jobs: ObservedComparison[] = [];
+    (window as TracedComparisonWindow).meshComparisonTrace = jobs;
+    const RealWorker = window.Worker;
+    window.Worker = class extends RealWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (!String(url).includes("meshTopologyComparisonWorker")) return;
+        const post = this.postMessage.bind(this);
+        const terminate = this.terminate.bind(this);
+        this.postMessage = (data: MeshTopologyComparisonRequest, options?: Transferable[] | StructuredSerializeOptions) => {
+          const entry: ObservedComparison = {
+            tolerance: data.tolerance,
+            vertices: data.positions.length / 3,
+            faces: (data.indices?.length ?? data.positions.length / 3) / 3,
+            terminated: false,
+          };
+          jobs.push(entry);
+          const deliverToApp = this.onmessage;
+          this.onmessage = (event: MessageEvent<MeshTopologyComparisonReply>) => {
+            entry.deliver = () => deliverToApp?.call(this, event);
+          };
+          this.terminate = () => { entry.terminated = true; terminate(); };
+          if (Array.isArray(options)) post(data, options);
+          else post(data, options);
+        };
+      }
+    };
+  });
+}
+
+test("rapid tolerance changes cancel full-size nonmanifold comparisons and publish only the latest result", async () => {
+  test.setTimeout(240_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1" });
+  try {
+    const { page } = app;
+    await openTopologyDiagnostics(page, nonManifoldPly(12_000));
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const interpreted = page.getByTestId("mesh-topology-spatial-weld");
+    const compare = page.getByTestId("mesh-topology-request-comparison");
+    const tolerance = page.getByTestId("mesh-topology-comparison-tolerance");
+    await expect(indexed).toContainText("Vertices 96000 · Faces 48000");
+    await expect(indexed).toContainText("Non-manifold edges 12000 · Components 24000");
+    const before = await sourceSnapshot(page);
+    expect(before.indices).toHaveLength(48_000 * 3);
+
+    await holdComparisonReplies(page);
+    const trace = () => page.evaluate(() => (window as TracedComparisonWindow).meshComparisonTrace!.map(
+      ({ tolerance, vertices, faces, terminated, deliver }) => ({ tolerance, vertices, faces, terminated, ready: !!deliver }),
+    ));
+    const deliver = (index: number) => page.evaluate(index =>
+      (window as TracedComparisonWindow).meshComparisonTrace![index].deliver!(), index);
+
+    const tinyTolerance = Number.MIN_VALUE;
+    await tolerance.fill(String(tinyTolerance));
+    await compare.click();
+    // Let a genuine old result finish computing but hold its renderer callback.
+    await expect.poll(async () => (await trace())[0]?.ready, { timeout: 20_000 }).toBe(true);
+    for (const value of ["0.001", "0.01", "0.0625"]) {
+      await tolerance.fill(value);
+      await compare.click();
+    }
+    await expect.poll(async () => (await trace()).map(job => [job.tolerance, job.terminated])).toEqual([
+      [tinyTolerance, true], [0.001, true], [0.01, true], [0.0625, false],
+    ]);
+    expect((await trace()).every(job => job.vertices === 96_000 && job.faces === 48_000)).toBe(true);
+    // A reply already buffered for the renderer must not surface after cancellation.
+    await deliver(0);
+    await expect(interpreted).toContainText("Not computed");
+    await expect.poll(async () => (await trace())[3]?.ready, { timeout: 20_000 }).toBe(true);
+    await deliver(3);
+    await expect(interpreted).toContainText("Method position-distance · tolerance 0.0625");
+    await expect(interpreted).toContainText("Vertices 72000 · Faces 48000");
+    await expect(interpreted).toContainText("Non-manifold edges 12000 · Components 12000");
+    await expect(interpreted).toContainText("Merged vertices 24000 · Collapsed faces 0");
+    await expect.poll(async () => (await trace())[3]?.terminated).toBe(true);
+    expect(await sourceSnapshot(page)).toEqual(before);
   } finally {
     await closeSurfaceApp(app);
   }

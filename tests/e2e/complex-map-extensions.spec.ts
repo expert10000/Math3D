@@ -55,6 +55,7 @@ test('Complex map extensions link adaptive sampling, contours, series, families 
     await expect(lab.getByTestId('complex-map-family-snapshots')).toContainText('a=0.50');
     await expect(lab.getByTestId('complex-map-overlay-status')).toHaveAttribute('data-state','ready',{timeout:30000});
     await expect(panel.getByTestId('complex-map-w-plane').locator('[data-testid="complex-map-w-lab-path"][stroke="#64748b"]')).toHaveCount(3);
+    await expect(lab.getByTestId('complex-map-snapshot-preview-gaps')).toHaveCount(0);
     await lab.getByRole('button',{name:'Play family',exact:true}).click();
     await expect.poll(async()=>Number(await lab.getByLabel('Family parameter',{exact:true}).inputValue())).toBeGreaterThan(.5);
     await lab.getByRole('button',{name:'Stop animation',exact:true}).click();await ready();
@@ -68,6 +69,14 @@ test('Complex map extensions link adaptive sampling, contours, series, families 
     await expect(panel.getByLabel('Re(z) min',{exact:true})).toHaveValue('-1.5');
     await expect(panel.getByLabel('Value scale',{exact:true})).toHaveValue('2');
     await expect(panel.getByLabel('Complex map representation',{exact:true})).toHaveValue('both');
+    await lab.getByLabel('Parameter family',{exact:true}).selectOption('2');await ready();
+    await lab.getByRole('button',{name:'Save comparison snapshot',exact:true}).click();
+    await expect(lab.getByRole('list',{name:'Snapshot 2 preview gaps'})).toContainText('Gap at Im(z) = 0. A detected pole');
+    await expect(lab.getByRole('list',{name:'Snapshot 1 preview gaps'})).toHaveCount(0);
+    await lab.getByLabel('Parameter family',{exact:true}).selectOption('3');await ready();
+    await lab.getByRole('button',{name:'Save comparison snapshot',exact:true}).click();
+    await expect(lab.getByRole('list',{name:'Snapshot 2 preview gaps'})).toContainText('An estimated algebraic branch collision');
+    await expect(lab.getByRole('list',{name:'Snapshot 1 preview gaps'})).toContainText('A detected pole');
     await lab.getByRole('button',{name:'Algebraic',exact:true}).click();
     await lab.getByLabel('Algebraic equation',{exact:true}).fill('w^2-z=0');
     await lab.getByRole('button',{name:'Apply equation',exact:true}).click();await ready();

@@ -8,8 +8,12 @@ export type CurveNumericalRequest = { tolerance: number; budget: number } & (
     { kind: "contacts"; sources: CurveNumericalSource[]; contactMode: "pair" | "self" | "closest"; refine: boolean }
     | { kind: "distance"; source: CurveNumericalSource; count: number }
 );
+type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "coverageB" | "samplesA" | "samplesB" | "samplingLimited"> & {
+    candidates: number;
+    closestDistance: number | null;
+};
 export type CurveNumericalResult = { evidence: CurveWorkflowEvidence; notice: string } & (
-    { kind: "contacts"; study: CurveContactStudy }
+    { kind: "contacts"; study: CurveContactStudy; requested: ContactGridSummary | null }
     | { kind: "distance"; definition: CanonicalCurveDefinition; study: ArcLengthWorkflow }
 );
 export type CurveNumericalMessage =
@@ -40,20 +44,42 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
             ...study.contacts.map(c => ["requested", c] as const),
             ...(fine?.contacts.map(c => ["refined", c] as const) ?? []),
         ];
-        const evidence = makeWorkflowEvidence({ kind: "contacts", label: `${contactMode} contact study: ${sources.map(s => s.name).join(" + ")}`, sources: sources.map(s => workflowSource(s.definition)), settings: { tolerance, budget, mode: contactMode, refinementTolerance: fine ? tolerance / 4 : null }, method: study.method, warnings: [...study.warnings, ...(fine?.warnings ?? [])],
-            summary: { "Requested candidates": study.contacts.length, "Refined candidates": fine?.contacts.length ?? null, "Closest distance": study.closest?.residual ?? null, "Position unit": sources[0].definition.units.position, "Valid coverage A": study.coverageA, "Valid coverage B": study.coverageB, "Samples A": study.samplesA, "Samples B": study.samplesB },
+        const evidence = makeWorkflowEvidence({ kind: "contacts", label: `${contactMode} contact study: ${sources.map(s => s.name).join(" + ")}`, sources: sources.map(s => workflowSource(s.definition)), settings: { tolerance, budget, mode: contactMode, refinementTolerance: fine?.tolerance ?? null }, method: study.method, warnings: [...new Set([...study.warnings, ...(fine?.warnings ?? [])])],
+            summary: {
+                "Requested candidates": study.contacts.length, "Refined candidates": fine?.contacts.length ?? null,
+                "Requested closest distance": study.closest?.residual ?? null, "Refined closest distance": fine?.closest?.residual ?? null,
+                "Requested valid coverage A": study.coverageA, "Requested valid coverage B": study.coverageB,
+                "Refined valid coverage A": fine?.coverageA ?? null, "Refined valid coverage B": fine?.coverageB ?? null,
+                "Requested samples A": study.samplesA, "Requested samples B": study.samplesB,
+                "Refined samples A": fine?.samplesA ?? null, "Refined samples B": fine?.samplesB ?? null,
+                "Requested sampling limited": study.samplingLimited, "Refined sampling limited": fine?.samplingLimited ?? null,
+                "Position unit": sources[0].definition.units.position,
+            },
             columns: ["Study", "Class", "t A", "t B", "x A", "y A", "z A", "x B", "y B", "z B", "Residual", "Interval A", "Interval B"],
             rows: rows.map(([level, c]) => [level, c.kind, c.tA, c.tB, c.a.x, c.a.y, c.a.z, c.b.x, c.b.y, c.b.z, c.residual, c.intervalA?.join(" … ") ?? null, c.intervalB?.join(" … ") ?? null]),
-            series: [{ label: "Refined candidate residuals", xLabel: "candidate index", yLabel: sources[0].definition.units.position, points: (fine ?? study).contacts.map((c, i) => ({ x: i, y: c.residual })) }] });
-        return { kind: "contacts", study: fine ?? study, evidence,
-            notice: `Retained ${contactMode} evidence with ${study.contacts.length} requested-grid and ${fine?.contacts.length ?? 0} refined-grid candidates. Residuals and limitations are recorded.` };
+            series: [{ label: fine ? "Refined candidate residuals" : "Requested candidate residuals", xLabel: "candidate index", yLabel: sources[0].definition.units.position, points: (fine ?? study).contacts.map((c, i) => ({ x: i, y: c.residual })) }] });
+        const requested = fine ? {
+            tolerance: study.tolerance, candidates: study.contacts.length, closestDistance: study.closest?.residual ?? null,
+            coverageA: study.coverageA, coverageB: study.coverageB, samplesA: study.samplesA, samplesB: study.samplesB,
+            samplingLimited: study.samplingLimited,
+        } : null;
+        const comparison = fine ? ` and ${fine.contacts.length} refined-grid` : "";
+        return { kind: "contacts", study: fine ?? study, requested, evidence,
+            notice: `Retained ${contactMode} evidence with ${study.contacts.length} requested-grid${comparison} candidates.` };
     }
     const {definition, name} = request.source;
     const {count} = request;
     progress("Computing arc length and equal-distance samples");
     const study = analyzeArcLengthWorkflow(curveFromSceneDefinition(definition), { tolerance, count, budget: Math.max(128, budget) });
     const evidence = makeWorkflowEvidence({ kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings: { tolerance, count, budget }, method: study.method, warnings: study.warnings,
-        summary: { "Fine length estimate": study.length, "Coarse length estimate": study.coarseLength, "Successive difference": study.difference, "Valid parameter coverage": study.coverage, "Global distance axis available": study.complete, "Closure gap": Number.isFinite(study.seamGap) ? study.seamGap : null, "Maximum interval-spacing residual": study.spacing.max, "RMS interval-spacing residual": study.spacing.rms, "Position unit": definition.units.position },
+        summary: {
+            "Fine length estimate": study.length, "Coarse length estimate": study.coarseLength, "Successive difference": study.difference,
+            "Requested samples": study.coarseSamples, "Refined samples": study.nodes.length, "Same sample grid": study.sameGrid,
+            "Sampling limited": study.samplingLimited, "Requested valid parameter coverage": study.coarseCoverage, "Valid parameter coverage": study.coverage,
+            "Global distance axis available": study.complete, "Closure gap": Number.isFinite(study.seamGap) ? study.seamGap : null,
+            "Maximum interval-spacing residual": study.complete ? study.spacing.max : null,
+            "RMS interval-spacing residual": study.complete ? study.spacing.rms : null, "Position unit": definition.units.position,
+        },
         columns: ["t", "s", "x", "y", "z", "Interval length", "Spacing residual"], rows: study.equalSamples.map(s => [s.t, s.s, s.position.x, s.position.y, s.position.z, s.intervalLength, s.residual]),
         series: [{ label: "Equal-distance spacing residuals", xLabel: `distance (${definition.units.position})`, yLabel: definition.units.position, points: study.equalSamples.slice(1).map(s => ({ x: s.s, y: s.residual })) }] });
     return { kind: "distance", definition, study, evidence,

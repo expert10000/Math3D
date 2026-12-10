@@ -41,47 +41,75 @@ export type ComplexMapToolData = ReturnType<typeof computeComplexMapTools>;
 export type ComplexMapOverlayInput = {built: ComplexMapSweepSpec; tools: ComplexMapToolData|null; series: SeriesConfig; tab: string; family: number};
 type PlaneLine={points:MapValue[];color:string;dashed?:boolean};
 
-/** Use the saved source and embedding. A comparison segment never joins across a detected seam. */
-function appendSnapshotSlices(entry:ComplexMapToolData['snapshotFeatures'][number],wLines:PlaneLine[],surfaceLines:MapPoint3[][]) {
-  const {spec}=entry.snapshot;
-  const inspector=createComplexMapInspector(spec);
-  const base=createComplexMapInspector({...spec,mapMode:'standard'});
-  const cuts=inspector.algebraic?[]:getComplexMapBranches(spec,(u,v)=>base.evaluate(u,v)?.value??null);
-  const poles=spec.inputMode==='fz'&&!inspector.algebraic?inspectRationalFunction(spec.fExpr)?.poles??[]:[];
-  const singularities=[...poles.map(pole=>pole.point),...entry.branches.map(branch=>branch.z)];
-  const components=spec.outputMode==='both'?2:1;
+export type SnapshotPreviewBreak = 'pole' | 'branch-cut' | 'branch-collision' | 'sheet-match' | 'unresolved';
+type SnapshotPreviewGap = { imaginary: number; reasons: SnapshotPreviewBreak[] };
 
-  for(const v of [-.5,0,.5]){
-    let run:ComplexMapLinkedPoint[]=[];
-    let previousRoots:ReturnType<NonNullable<typeof inspector.algebraic>['rootsAt']>|undefined;
-    const flush=()=>{
-      if(run.length>1){
-        wLines.push({points:run.map(sample=>sample.value),color:'#64748b',dashed:true});
-        for(let component=0;component<components;component++)surfaceLines.push(run.map(sample=>sample.points[component]));
-      }
-      run=[];
+/** Draw saved slices and report the evidence that caused each slice to break. */
+function appendSnapshotSlices(entry:ComplexMapToolData['snapshotFeatures'][number],wLines:PlaneLine[],surfaceLines:MapPoint3[][]) {
+  const {spec} = entry.snapshot;
+  const inspector = createComplexMapInspector(spec);
+  const base = createComplexMapInspector({...spec, mapMode:'standard'});
+  const cuts = inspector.algebraic ? [] : getComplexMapBranches(spec, (u,v) => base.evaluate(u,v)?.value ?? null);
+  const poles = spec.inputMode === 'fz' && !inspector.algebraic ? inspectRationalFunction(spec.fExpr)?.poles ?? [] : [];
+  const components = spec.outputMode === 'both' ? 2 : 1;
+  const gaps:SnapshotPreviewGap[] = [];
+
+  for (const v of [-.5, 0, .5]) {
+    if (v < Math.min(spec.vMin, spec.vMax) || v > Math.max(spec.vMin, spec.vMax)) continue;
+    const reasons = new Set<SnapshotPreviewBreak>();
+    const describeSingularities = (start:number, end:number) => {
+      const reaches = (z:MapValue) => Math.abs(z.im-v) <= 1e-8*Math.max(1,Math.abs(v)) && z.re >= Math.min(start,end) && z.re <= Math.max(start,end);
+      const reachesPole = poles.some(pole => reaches(pole.point));
+      const reachesCollision = entry.branches.some(branch => reaches(branch.z));
+      if (reachesPole) reasons.add('pole');
+      if (reachesCollision) reasons.add('branch-collision');
+      return reachesPole || reachesCollision;
     };
-    for(let i=0;i<=64;i++){
-      const u=spec.uMin+(spec.uMax-spec.uMin)*i/64;
-      const sample=inspector.evaluate(u,v);
-      if(!sample||!sample.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z))){flush();previousRoots=undefined;continue;}
-      const currentRoots=inspector.algebraic?.rootsAt({re:u,im:v});
-      const previous=run.at(-1);
-      if(previous){
-        const crossesSingularity=singularities.some(z=>Math.abs(z.im-v)<=1e-8*Math.max(1,Math.abs(v))&&z.re>=Math.min(previous.u,u)&&z.re<=Math.max(previous.u,u));
-        const crossesCut=cuts.some(cut=>{
-          const end=cut.evaluate(u,v);
-          return complexMapTriangleTouchesCut([cut.evaluate(previous.u,v),end,end],cut.angle);
-        });
-        const matching=previousRoots&&currentRoots?matchAlgebraicRoots(previousRoots.roots,currentRoots.roots):null;
-        const switchesRoot=!!inspector.algebraic&&(!matching||matching[previous.sheet]!==sample.sheet);
-        if(crossesSingularity||crossesCut||switchesRoot)flush();
+    let run:ComplexMapLinkedPoint[] = [];
+    let previousRoots:ReturnType<NonNullable<typeof inspector.algebraic>['rootsAt']> | undefined;
+    const flush = () => {
+      if (run.length > 1) {
+        wLines.push({points:run.map(sample => sample.value), color:'#64748b', dashed:true});
+        for (let component=0; component<components; component++) surfaceLines.push(run.map(sample => sample.points[component]));
+      }
+      run = [];
+    };
+    for (let i=0; i<=64; i++) {
+      // Preserve the saved endpoint even when the last interpolation rounds outside the domain.
+      const u = i === 64 ? spec.uMax : spec.uMin+(spec.uMax-spec.uMin)*i/64;
+      const previous = run.at(-1);
+      const sample = inspector.evaluate(u,v);
+      if (!sample || !sample.points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z))) {
+        if (!describeSingularities(previous?.u ?? u,u)) reasons.add('unresolved');
+        flush();
+        previousRoots = undefined;
+        continue;
+      }
+      const currentRoots = inspector.algebraic?.rootsAt({re:u, im:v});
+      if (previous) {
+        const crossesSingularity = describeSingularities(previous.u,u);
+        let touchesCut = false, missingCutValue = false;
+        for (const cut of cuts) {
+          const start = cut.evaluate(previous.u,v), end = cut.evaluate(u,v);
+          if (!start || !end) missingCutValue = true;
+          else if (complexMapTriangleTouchesCut([start,end,end],cut.angle)) touchesCut = true;
+        }
+        if (touchesCut) reasons.add('branch-cut');
+        const matching = previousRoots && currentRoots ? matchAlgebraicRoots(previousRoots.roots,currentRoots.roots) : null;
+        const switchesRoot = !!inspector.algebraic && (!matching || matching[previous.sheet] !== sample.sheet);
+        if (!crossesSingularity && !touchesCut) {
+          if (switchesRoot) reasons.add('sheet-match');
+          if (missingCutValue) reasons.add('unresolved');
+        }
+        if (crossesSingularity || touchesCut || switchesRoot || missingCutValue) flush();
       }
       run.push(sample);
-      previousRoots=currentRoots;
+      previousRoots = currentRoots;
     }
     flush();
+    if (reasons.size) gaps.push({imaginary:v, reasons:[...reasons]});
   }
+  return gaps;
 }
 
 export function computeComplexMapOverlays(input: ComplexMapOverlayInput) {
@@ -89,6 +117,7 @@ export function computeComplexMapOverlays(input: ComplexMapOverlayInput) {
   const {contourResult,seriesData,continuation,snapshotFeatures}=input.tools??{contourResult:null,seriesData:null,continuation:null,snapshotFeatures:[]};
   const inspector=createComplexMapInspector(built);
   const seriesResult=seriesData?restoreComplexMapSeries(seriesData,series):null;
+  const snapshotGaps:SnapshotPreviewGap[][]=[];
   const visuals=(()=>{
     const zLines:PlaneLine[]=[],wLines:PlaneLine[]=[],surfaceLines:{x:number;y:number;z:number}[][]=[];
     const project=(path:MapValue[],mask?:(MapValue|null)[])=>{
@@ -122,7 +151,7 @@ export function computeComplexMapOverlays(input: ComplexMapOverlayInput) {
         for(let i=0;i<=80;i++){const value=parameterFamilyFeatures(family,-2+i/20)[field][branch];if(value&&Math.hypot(value.re,value.im)<1e3)line.push(value);else{if(line.length>1)lines.push({points:line,color:field==='zeros'?'#15803d':field==='branches'?'#7c3aed':'#ea580c',dashed:true});line=[];}}
         if(line.length>1)lines.push({points:line,color:field==='zeros'?'#15803d':field==='branches'?'#7c3aed':'#ea580c',dashed:true});
       }
-      for(const entry of snapshotFeatures)appendSnapshotSlices(entry,wLines,surfaceLines);
+      for(const entry of snapshotFeatures)snapshotGaps.push(appendSnapshotSlices(entry,wLines,surfaceLines));
     }
     return {zLines,wLines,surfaceLines};
   })();
@@ -139,7 +168,7 @@ export function computeComplexMapOverlays(input: ComplexMapOverlayInput) {
     return tiles;
   })();
 
-  return {visuals,errorTiles};
+  return {visuals,errorTiles,snapshotGaps};
 }
 export function computeComplexMapPlaneGrid(builtSpec: ComplexMapSweepSpec) {
   const inspector=createComplexMapInspector(builtSpec);

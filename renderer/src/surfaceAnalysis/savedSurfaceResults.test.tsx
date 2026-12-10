@@ -118,7 +118,7 @@ describe("Saved Surface results UI", () => {
     const other = { ...definition, identity: { ...definition.identity, surfaceId: "other", key: "other@1", surfaceRevision: 1 } };
     expect(qualifySavedSurfaceResult(reference, other, createSurfaceAnalysisResultStore())).toMatchObject({ status: "snapshot", canInspect: true, canRecompute: false });
     const html = renderToStaticMarkup(<SurfaceSavedResultsPanel definition={other} store={createSurfaceAnalysisResultStore()}
-      references={[reference]} selectedReferenceId={reference.id} onInspect={() => {}} onRecompute={() => {}} onForget={() => {}} />);
+      references={[reference]} selectedSnapshot={reference} onInspect={() => {}} onRecompute={() => {}} onForget={() => {}} />);
     expect(html).toContain('data-testid="surface-saved-snapshot"');
     expect(html).toContain("Position: 1, 2, 3");
     expect(html).toContain("Angle: 73°");

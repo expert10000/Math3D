@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyVisualCellEdit as edit, emptyVisualDiagram, visualAttachmentPath, visualCellLayout } from "./visualCellAuthoring";
+import { applyVisualCellEdit as edit, emptyVisualDiagram, inspectVisualAttachment, visualAttachmentPath, visualCellLayout } from "./visualCellAuthoring";
 import { buildQuotientPipeline } from "./quotientBuilder";
 import { buildFiniteSourceDiagram } from "./finiteSourceAuthoring";
 import { TopologyDiagramCommandAdapter } from "./topologyCommandAdapter";
@@ -38,6 +38,25 @@ describe("visual source cell authoring", () => {
     expect(() => visualAttachmentPath(source, [{ edgeId: "e0", direction: 1 }, { edgeId: "e2", direction: 1 }])).toThrow("start at");
     expect(() => visualAttachmentPath(source, [{ edgeId: "missing", direction: 1 }])).toThrow("existing edge");
     expect(JSON.stringify(source)).toBe(before);
+  });
+  it("reports all broken joins and keeps closure separate using signed occurrence order", () => {
+    const source = circle();
+    const inspect = (directions: readonly (1 | -1)[]) => inspectVisualAttachment(source, directions.map((direction, i) => ({ edgeId: `e${i}`, direction })));
+    expect(inspect([1, 1, 1])).toMatchObject({ closed: true, gaps: [] });
+    expect(inspect([1, 1])).toMatchObject({
+      closed: false,
+      gaps: [{ kind: "closure", after: 1, before: 0, endVertex: "v2", startVertex: "v0" }],
+    });
+    expect(inspect([1, -1, 1])).toMatchObject({
+      closed: false,
+      gaps: [
+        { kind: "join", after: 0, before: 1, endVertex: "v1", startVertex: "v2" },
+        { kind: "join", after: 1, before: 2, endVertex: "v1", startVertex: "v2" },
+      ],
+    });
+    expect(inspect([-1, 1, 1]).gaps.map((gap) => gap.kind)).toEqual(["join", "closure"]);
+    expect(inspectVisualAttachment(source, [{ edgeId: "e0", direction: 1 }, { edgeId: "e0", direction: -1 }])).toMatchObject({ closed: true, gaps: [] });
+    expect(inspectVisualAttachment(source, [{ edgeId: "missing", direction: 1 }])).toMatchObject({ closed: false, gaps: [], invalidOccurrences: [0] });
   });
   it("revises a face in place, keeping its identity and rejecting invalid replacements atomically", () => {
     let source = edit(emptyVisualDiagram(), { kind: "vertex", point: { x: 0, y: 0 } });

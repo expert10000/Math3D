@@ -11,6 +11,7 @@ export type MeshTopologyInterpretations = Readonly<{
 }>;
 
 const coordinateKey = (x: number, y: number, z: number): string => `${x},${y},${z}`;
+const MIN_FLOAT32_SPACING = 2 ** -149;
 
 export const computeMeshTopologyInterpretations = (
   mesh: MeshTopologyInput,
@@ -22,6 +23,9 @@ export const computeMeshTopologyInterpretations = (
   if (!indexedSource) throw new TypeError("A non-empty source mesh is required.");
 
   const sourcePositions = mesh.positions;
+  // Distinct Float32 coordinates are at least this far apart. Below that
+  // distance only exact coincidences can match, and spatial cell keys can overflow.
+  const exactOnly = tolerance < MIN_FLOAT32_SPACING;
   const vertexCount = Math.floor(sourcePositions.length / 3);
   const representatives: number[] = [];
   const mapped = new Uint32Array(vertexCount);
@@ -36,7 +40,7 @@ export const computeMeshTopologyInterpretations = (
     const z = sourcePositions[index * 3 + 2]!;
     const finite = Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z);
     let representative = -1;
-    if (finite && tolerance === 0) {
+    if (finite && exactOnly) {
       representative = exact.get(coordinateKey(x, y, z)) ?? -1;
     } else if (finite) {
       const cx = Math.floor(x / tolerance);
@@ -60,10 +64,13 @@ export const computeMeshTopologyInterpretations = (
     if (representative < 0) {
       representative = representatives.length;
       representatives.push(index);
-      if (finite && tolerance === 0) exact.set(coordinateKey(x, y, z), representative);
-      if (finite && tolerance > 0) {
-        const cell = coordinateKey(Math.floor(x / tolerance), Math.floor(y / tolerance), Math.floor(z / tolerance));
-        cells.set(cell, [...(cells.get(cell) ?? []), representative]);
+      if (finite) {
+        if (exactOnly) {
+          exact.set(coordinateKey(x, y, z), representative);
+        } else {
+          const cell = coordinateKey(Math.floor(x / tolerance), Math.floor(y / tolerance), Math.floor(z / tolerance));
+          cells.set(cell, [...(cells.get(cell) ?? []), representative]);
+        }
       }
     }
     mapped[index] = representative;

@@ -86,6 +86,14 @@ test("live Sage studies save correct precision and reopen independently", async 
     await expect(workspace.getByText("Live Number Theory precision", { exact: true })).toBeVisible();
     await expect(workspace.getByTestId("number-theory-runtime-status")).toHaveText(`Sage worker ${health.engineVersion} ready`);
     const padic = workspace.getByTestId("number-theory-padic-workspace");
+    const readEvidence = async () => core.parseMath3DProject(
+      await ctx!.page.evaluate(() => localStorage.getItem("math3d.project.v1"))).algebraEvidence;
+    const studyList = ctx.page.getByRole("region", { name: "Saved studies" });
+    const refineTo = async (precision: number) => {
+      await padic.getByLabel("Higher precision").selectOption(String(precision));
+      await padic.getByRole("button", { name: "Rerun at higher precision" }).click();
+      await expect(padic.getByTestId("padic-saved-result")).toContainText(`requested precision ${precision} digits`);
+    };
     await padic.getByText("Optional simple-root Hensel lift").click();
     await padic.getByLabel("Polynomial coefficients, constant first").fill("-2, 0, 1");
     await padic.getByLabel("Root seed modulo p").fill("3");
@@ -93,8 +101,23 @@ test("live Sage studies save correct precision and reopen independently", async 
     await expect(padic.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("7 + O(7^6)");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("38181");
-    await padic.getByRole("button", { name: "Rerun at higher precision" }).click();
+    const [original] = await readEvidence();
+    await refineTo(7);
     await expect(padic.getByText("Comparing 6 and 7 requested digits.")).toBeVisible();
+    await refineTo(9);
+    await expect(padic.getByText("Comparing 7 and 9 requested digits.")).toBeVisible();
+    const compareWith = padic.getByLabel("Compare with saved precision");
+    await compareWith.selectOption({ label: "6 requested digits" });
+    await expect(padic.getByText("Comparing 6 and 9 requested digits.")).toBeVisible();
+    const sum = padic.getByRole("table", { name: "Sum digits by power of 7" });
+    await expect(sum.locator("tbody tr").first().locator("td"))
+      .toHaveText(["6", "5", "1", "0", "0", "0", "0", "?", "?", "?", "?"]);
+    await expect(sum.locator("tbody tr").last().locator("td").nth(1)).toHaveText("8");
+    await expect(sum.locator("tbody tr").last().locator('[data-digit-state="stable"]')).toHaveCount(5);
+    await expect(sum.locator('[data-digit-state="new"]')).toHaveText(["0", "0", "0"]);
+    await studyList.getByRole("button", { name: "ℤ at p=7 · 3 + 4 · 6 digits · Hensel lift" }).click();
+    await expect(padic.getByTestId("padic-saved-result")).toContainText("7 + O(7^6)");
+    await expect(padic.getByText(/^Comparing /)).toHaveCount(0);
     await padic.getByRole("button", { name: "New study", exact: true }).click();
     await padic.getByLabel("Domain").selectOption("Qp");
     await padic.getByLabel("Prime p").fill("5");
@@ -105,6 +128,26 @@ test("live Sage studies save correct precision and reopen independently", async 
     await expect(padic.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("O(5^7)");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("undetermined");
+    await refineTo(11);
+    const qpSum = padic.getByRole("table", { name: "Sum digits by power of 5" });
+    await expect(qpSum.locator("tbody tr").last().locator("td").nth(0)).toHaveText("10");
+    await expect(qpSum.locator("tbody tr").last().locator("td").nth(1)).toHaveText("0");
+    await expect(qpSum.locator('[data-digit-state="new"]')).toHaveText(["0", "0", "0"]);
+    await padic.getByRole("button", { name: "a", exact: true }).click();
+    const qpOperand = padic.getByRole("table", { name: "a digits by power of 5" });
+    await expect(qpOperand.getByRole("columnheader").nth(3)).toHaveText("5-1");
+    await expect(qpOperand.locator("tbody tr").last().locator('[data-digit-state="stable"]').first()).toHaveText("1");
+
+    await padic.getByRole("button", { name: "New study", exact: true }).click();
+    await padic.getByLabel("Operand a", { exact: true }).fill("0");
+    await padic.getByRole("button", { name: "Run and save p-adic study" }).click();
+    await expect(padic.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
+    await refineTo(7);
+    await padic.getByRole("button", { name: "a", exact: true }).click();
+    const exactZero = padic.getByRole("table", { name: "a digits by power of 7" });
+    await expect(exactZero.getByRole("cell", { name: "Exact (∞)" })).toHaveCount(2);
+    await expect(exactZero.locator('[data-digit-state="new"]')).toHaveCount(0);
+    await expect(padic.getByText("All coefficients are exactly zero.")).toBeVisible();
     await workspace.getByRole("button", { name: "Local extensions", exact: true }).click();
     const local = workspace.getByTestId("number-theory-local-extensions");
     for (const [prime, splitting] of [["3", "inert"], ["5", "ramified"], ["11", "split"]]) {
@@ -116,14 +159,22 @@ test("live Sage studies save correct precision and reopen independently", async 
     const raw = await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1"));
     expect(raw).not.toBeNull();
     const saved = core.parseMath3DProject(raw);
-    expect(saved.algebraEvidence).toHaveLength(6);
-    const qp = saved.algebraEvidence.find((item: any) => item.request.params.domain === "Qp");
+    expect(saved.algebraEvidence).toHaveLength(10);
+    expect(saved.algebraEvidence.find((item: any) => item.id === original.id)).toEqual(original);
+    const qp = saved.algebraEvidence.find((item: any) =>
+      item.request.params.domain === "Qp" && item.request.params.precision === 8);
     expect(qp.result.entries.sum).toMatchObject({ zeroStatus: "undetermined", absolutePrecision: 7 });
     await closeSurfaceApp(ctx); ctx = null;
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
     await resetSurfaceAppState(ctx.page);
     await install(raw!);
-    await ctx.page.getByRole("region", { name: "Saved studies" }).getByRole("button", { name: /ℚ at p=5/ }).click();
+    const reopenedStudies = ctx.page.getByRole("region", { name: "Saved studies" });
+    const reopenedPadic = ctx.page.getByTestId("number-theory-padic-workspace");
+    await reopenedStudies.getByRole("button", { name: "ℤ at p=7 · 3 + 4 · 9 digits · Hensel lift" }).click();
+    await expect(reopenedPadic.getByText("Comparing 7 and 9 requested digits.")).toBeVisible();
+    await reopenedPadic.getByLabel("Compare with saved precision").selectOption({ label: "6 requested digits" });
+    await expect(reopenedPadic.getByText("Comparing 6 and 9 requested digits.")).toBeVisible();
+    await reopenedStudies.getByRole("button", { name: /ℚ at p=5.*8 digits/ }).click();
     await expect(ctx.page.getByTestId("padic-saved-result")).toContainText("O(5^7)");
     await ctx.page.screenshot({ path: test.info().outputPath("number-theory-live-restored.png") });
     await ctx.page.getByRole("region", { name: "Saved studies" }).getByRole("button", { name: /K · p=11/ }).click();

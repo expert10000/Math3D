@@ -67,3 +67,33 @@ took 1.15 s and 1.00 s. With `--jitless`, they took 45.13 s and 35.13 s. The inp
 all eight fields and the scientific summaries matched. This comparison suggests
 where to look for further desktop improvements. The observations do not qualify
 changes to Electron's memory or runtime policy.
+
+### Centered derivative path
+
+The sampled derivative kernel reuses the six axial neighbors at interior voxels
+and evaluates each four-sample mixed stencil directly. Boundary voxels retain the
+one-sided stencils. An identity direction needs no world-coordinate matrix
+multiplication. Rotated and sheared grids still use their full transform.
+
+On Windows with Electron 39.8.10 in JITless mode on a Core i9-12900K, two fresh
+workers per version ran the same 128³ Float32 sphere in one session, ordered
+baseline, optimized, optimized, baseline. Derivative-only times were 16.23 and
+17.06 s at `a0519cea` and 4.87 and 4.88 s with the centered path. This is roughly
+3.4× faster in the paired measurement. All six derivative field hashes matched.
+Input transfer and hashing were outside the timed interval.
+
+Two full desktop workflow runs per version also checked cancellation, stale
+result refusal and publication. Local load varied across these runs. The
+derivative phase took 10.44–11.19 s before and 3.45–11.94 s after, while the
+threshold-region phase took 6.25–7.28 s before and 14.01–18.49 s after. The
+full workflow timings are therefore a record of the tested conditions rather
+than an end-to-end speed estimate.
+
+The JITless Node comparison below checks the full numerical pipeline. Each
+version is run in a separate process with the same fixture. All eight dense
+field hashes and statistics, region, critical-point and iso summaries matched.
+
+```text
+npm run profile:volume:analysis -- --jitless --samples 2 --reference a0519cea --output output/volume-performance/jitless-derivatives-before.json
+npm run profile:volume:analysis -- --jitless --samples 2 --compare output/volume-performance/jitless-derivatives-before.json --output output/volume-performance/jitless-derivatives-after.json
+```
