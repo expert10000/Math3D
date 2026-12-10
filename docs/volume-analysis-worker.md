@@ -38,3 +38,32 @@ npm run profile:volume:analysis -- --samples 3 --compare output/volume-performan
 `--reference` loads only `analysis.ts` from the specified commit into the otherwise current module graph without modifying the checkout. The report hashes the analysis source with line endings normalized to LF. `--compare` requires matching input and output field hashes, statistics, region measurements, critical points and iso results, and reports cold and median warm speed ratios. Run comparisons sequentially under similar system load; sparse streaming fixture timings are not substitutes for this full-analysis profile. `derivativeKernel.test.ts` additionally checks byte compatibility with the earlier implementation on deterministic noisy, missing, thin and transformed grids, alongside independent polynomial expectations in `analysis.test.ts`.
 
 Further work includes optimizing region/iso passes and selected-output or brick analysis for 256³ grids. Numerical latency and memory admission remain distinct: a faster 128³ kernel does not admit a full 256³ request.
+
+The renderer's latest successful analysis is available in DevTools via
+`performance.getEntriesByName("volume-analysis:ready-to-render", "measure").at(-1)`.
+The entry detail measures preparation and worker creation, the worker round trip,
+execution inside the worker by phase, and renderer installation and state scheduling.
+Dispatch and return time is the round trip minus worker execution and includes worker
+startup, transfer and event queue time. Input and output array byte counts describe
+the dense buffers. Timings are kept out of saved reports and history.
+
+The 128³ Electron test also observes when the completion status appears in the DOM.
+Its attached `128-cubed-full-analysis.json` records this render and commit interval
+separately from preparing, computing and transferring results. This measures a
+visible status update in the DOM before paint. Use several runs under comparable
+load when evaluating a speed change.
+
+On one Windows Electron run, the 128³ result appeared in the DOM after 31.94 s
+from the start of analysis. The worker spent 31.53 s executing, including 18.43 s
+on derivatives, 10.15 s on threshold regions, and 2.07 s on iso crossings.
+Preparation took 318 ms, worker dispatch and return took 60 ms, and the renderer
+spent 33 ms committing the queued update. These local observations were made
+under concurrent load.
+
+Windows Electron defaults to V8's JITless mode to avoid a renderer memory spike.
+The numerical profiler accepts `--jitless` to test this variable in isolated Node
+children. On the same Node fixture, one cold and one subsequent call with the JIT
+took 1.15 s and 1.00 s. With `--jitless`, they took 45.13 s and 35.13 s. The input,
+all eight fields and the scientific summaries matched. This comparison suggests
+where to look for further desktop improvements. The observations do not qualify
+changes to Electron's memory or runtime policy.

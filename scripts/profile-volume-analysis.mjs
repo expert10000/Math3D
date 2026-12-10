@@ -11,14 +11,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "renderer/package.json"));
 const { build } = require("esbuild");
 const args = process.argv.slice(2);
-let dimension = 128, samples = 3, reference = null, compare = null, output = path.join(root, "output/volume-performance/full-analysis.json");
+let dimension = 128, samples = 3, reference = null, compare = null, jitless = false;
+let output = path.join(root, "output/volume-performance/full-analysis.json");
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--dimension") dimension = Number(args[++i]);
   else if (args[i] === "--samples") samples = Number(args[++i]);
   else if (args[i] === "--output" && args[i+1]) output = path.resolve(args[++i]);
   else if (args[i] === "--reference" && args[i+1]) reference = args[++i];
   else if (args[i] === "--compare" && args[i+1]) compare = path.resolve(args[++i]);
-  else throw new Error("Use --dimension 32|64|128, --samples 1..10, --output <file.json>, --reference <commit hash>, --compare <baseline.json>.");
+  else if (args[i] === "--jitless") jitless = true;
+  else throw new Error("Use --dimension 32|64|128, --samples 1..10, --output <file.json>, --reference <commit hash>, --compare <baseline.json>, --jitless.");
 }
 assert([32,64,128].includes(dimension) && Number.isInteger(samples) && samples >= 1 && samples <= 10);
 assert(reference == null || /^[0-9a-f]{7,40}$/.test(reference), "Use a commit hash for --reference.");
@@ -73,7 +75,9 @@ try {
       builder.onLoad({filter:/[\\/]volume[\\/]analysis\.ts$/},()=>({contents:analysisSource,loader:"ts",resolveDir:path.join(root,"renderer/src/volume")}));
     }}] });
   const measurement = await new Promise((resolve,reject) => {
-    const child=spawn(process.execPath,["--expose-gc","--max-old-space-size=512",bundle],{cwd:root,windowsHide:true,env:{...process.env,NODE_OPTIONS:""},stdio:["ignore","pipe","pipe"]});
+    const nodeArgs=["--expose-gc","--max-old-space-size=512"];
+    if (jitless) nodeArgs.push("--jitless");
+    const child=spawn(process.execPath,[...nodeArgs,bundle],{cwd:root,windowsHide:true,env:{...process.env,NODE_OPTIONS:""},stdio:["ignore","pipe","pipe"]});
     let stdout="",stderr="";
     const timer=setTimeout(()=>{child.kill();reject(new Error("Full analysis profile exceeded ten minutes."));},600000);
     child.stdout.on("data",data=>{stdout+=data;});child.stderr.on("data",data=>{stderr+=data;});
@@ -83,7 +87,7 @@ try {
   const sourceHashes={[analysisPath]:createHash("sha256").update(analysisSource).digest("hex"),
     "scripts/profile-volume-analysis.mjs":createHash("sha256").update((await readFile(fileURLToPath(import.meta.url),"utf8")).replace(/\r\n/g,"\n")).digest("hex")};
   const report={createdAt:new Date().toISOString(),runtime:{node:process.version,v8:process.versions.v8,platform:process.platform,cpu:os.cpus()[0]?.model},
-    method:{operation:"production runVolumeAnalysis",analysisReference:reference??"working tree",fixture:"sampled Float32 sphere; threshold and iso .5",samples,
+    method:{operation:"production runVolumeAnalysis",analysisReference:reference??"working tree",fixture:"sampled Float32 sphere; threshold and iso .5",samples,jitless,
       cold:"first call in a fresh child process",warm:"subsequent calls; GC before each call",memory:"lifetime process maxRSS; runtime, source, fields and scratch included; not incremental/GPU memory",systemLoad:"uncontrolled"},sourceHashes,...measurement};
   if (compare) {
     const baseline=JSON.parse(await readFile(compare,"utf8"));

@@ -1,6 +1,9 @@
 import { assertVolumeAnalysisMemory, type VolumeAnalysisInput, type VolumeAnalysisMessage, type VolumeAnalysisPacket, type VolumeAnalysisRequest } from "./analysisWorker";
 
-export type VolumeAnalysisOutcome = { state: "complete"; packet: VolumeAnalysisPacket } | { state: "cancelled" | "stale" | "failed"; message: string };
+export const VOLUME_ANALYSIS_MEASURE = "volume-analysis:ready-to-render";
+export type VolumeAnalysisOutcome =
+  | { state: "complete"; packet: VolumeAnalysisPacket; timing: { started: number; dispatched: number; received: number } }
+  | { state: "cancelled" | "stale" | "failed"; message: string };
 export type VolumeAnalysisHandle = { promise: Promise<VolumeAnalysisOutcome>; cancel: () => void };
 export type VolumeAnalysisWorkerLike = {
   onmessage: ((event: MessageEvent<VolumeAnalysisMessage>) => void) | null;
@@ -21,6 +24,7 @@ export class VolumeAnalysisWorkerClient {
   constructor(factory: () => VolumeAnalysisWorkerLike) { this.factory = factory; }
 
   run(input: VolumeAnalysisInput, options: Options): VolumeAnalysisHandle {
+    const started = performance.now();
     this.cancel();
     const requestId = `volume-analysis-worker-${++this.sequence}`;
     let active!: Pending;
@@ -63,15 +67,19 @@ export class VolumeAnalysisWorkerClient {
           }
           if (!current()) return;
           const worker = this.factory(); active.worker = worker;
+          let dispatched: number;
           worker.onmessage = event => {
             if (!current() || event.data.requestId !== requestId) return;
             const message = event.data;
             if (message.type === "progress") options.onProgress?.(message.progress,message.phase);
-            else if (message.type === "result") active.finish({ state: "complete", packet: message.packet });
+            else if (message.type === "result") active.finish({
+              state: "complete", packet: message.packet, timing: { started, dispatched, received: performance.now() },
+            });
             else active.finish({ state: "failed", message: message.message });
           };
           worker.onerror = event => { event.preventDefault?.(); active.finish({ state: "failed", message: event.message || "Volume analysis worker failed." }); };
           worker.onmessageerror = () => active.finish({ state: "failed", message: "Volume analysis worker response could not be read." });
+          dispatched = performance.now();
           worker.postMessage({ requestId, input: { ...input, grid: { ...input.grid, scalars } } },[scalars.buffer]);
         } catch (error) { active.finish({ state: "failed", message: error instanceof Error ? error.message : String(error) }); }
       };

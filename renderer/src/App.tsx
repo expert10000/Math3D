@@ -886,7 +886,7 @@ import { VolumeExtractionKernelBridge, locateVolumeExtractionVertex, promoteVolu
 import { VolumeIsosurfaceScientificJob } from "./volume/volumeScientificJob";
 import { publishVolumeAnalysisEvidence } from "./volume/analysisPublication";
 import { createVolumeAnalysisIdentity } from "./volume/analysis";
-import { createBrowserVolumeAnalysisWorker, type VolumeAnalysisHandle } from "./volume/analysisWorkerClient";
+import { createBrowserVolumeAnalysisWorker, VOLUME_ANALYSIS_MEASURE, type VolumeAnalysisHandle } from "./volume/analysisWorkerClient";
 import { installVolumeAnalysis, pruneVolumeAnalysisArrays } from "./volume/analysisWorker";
 import { compareVolumeLabels, type VolumeLabelComparison } from "./volume/comparison";
 import type { IntegerVolumeLabelMap } from "./volume/segmentation";
@@ -35869,6 +35869,25 @@ const App: React.FC = () => {
         setVolumeAnalysisSnapshot({ identityKey: canonicalVolumeObject.identity.key, threshold: volumeAnalysisThreshold, isoValue: volumeIsoValue, summary });
         setVolumeAnalysisResultStore(previous => publishVolumeAnalysis(previous, canonicalVolumeObject, summary));
         setVolumeAnalysisProgress(1); setVolumeAnalysisMessage("Volume analysis complete.");
+        const { started, dispatched, received } = outcome.timing;
+        const { executionMs, phases } = outcome.packet.timing;
+        const queued = performance.now();
+        performance.clearMeasures(VOLUME_ANALYSIS_MEASURE);
+        performance.measure(VOLUME_ANALYSIS_MEASURE, {
+          start: started, end: queued,
+          detail: {
+            preparationMs: dispatched - started,
+            workerRoundTripMs: received - dispatched,
+            workerExecutionMs: executionMs,
+            // Both durations use monotonic clocks in their own context. The
+            // remainder includes startup, transfer and both event queues.
+            dispatchAndReturnMs: Math.max(0, received - dispatched - executionMs),
+            installAndQueueMs: queued - received,
+            inputBytes: volumeDataset.grid.scalars.byteLength,
+            outputArrayBytes: outcome.packet.arrays.reduce((sum, { data }) => sum + data.byteLength, 0),
+            phases,
+          },
+        });
       } catch (error) { setVolumeAnalysisMessage(`Volume analysis failed: ${error instanceof Error ? error.message : String(error)}`); }
       finally { volumeAnalysisHandleRef.current = null; setVolumeAnalysisBusy(false); }
     });

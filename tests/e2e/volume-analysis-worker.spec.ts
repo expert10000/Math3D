@@ -52,16 +52,49 @@ test("real 128³ Volume analysis keeps the UI responsive, cancels and withholds 
     await expect(status).toContainText("settings changed. Analysis cancelled.");
     await expect.poll(()=>activeWorkers().length,{timeout:10_000}).toBe(0);
     await expect(run).toBeEnabled();await expect(inspector.getByText("0 records",{exact:true})).toBeVisible();
+    const profileName="volume-analysis:ready-to-render";
+    expect(await page.evaluate(name=>performance.getEntriesByName(name).length,profileName)).toBe(0);
+    // Measure visible result publication inside the renderer so check polling
+    // and Playwright click setup do not inflate the renderer timing.
+    await page.evaluate(name=>{
+      const inspector=document.querySelector('[data-testid="volume-inspector"]')!;
+      const observer=new MutationObserver(()=>{
+        if(inspector.querySelector('[data-testid="volume-analysis-status"]')?.textContent!=="Volume analysis complete.")return;
+        const entry=performance.getEntriesByName(name,"measure").at(-1);
+        if(!entry)return;
+        performance.measure("volume-analysis:visible", { start: entry.startTime, end: performance.now() });
+        observer.disconnect();
+      });
+      observer.observe(inspector,{subtree:true,childList:true,characterData:true});
+    },profileName);
     // Finish a real large request after cancellation, then publish a new grid.
     const started=Date.now();await run.click();await expect(status).toHaveText("Volume analysis complete.",{timeout:120_000});
     const finiteMissing=inspector.getByText("Finite / missing",{exact:true}).locator("..").locator("strong");
     await expect.poll(async()=>(await finiteMissing.innerText()).replace(/[^0-9]/g,"")).toBe("20971520");
     await expect(inspector.getByText("5 records",{exact:true})).toBeVisible();
     await expect.poll(()=>activeWorkers().length).toBe(0);
-    await evidence("128-cubed-full-analysis",{dimensions:[128,128,128],finiteCount:2097152,wallTimeMs:Date.now()-started});
+    const profile=await page.evaluate(name=>{
+      const measure=performance.getEntriesByName(name,"measure").at(-1) as PerformanceMeasure;
+      const visible=performance.getEntriesByName("volume-analysis:visible","measure").at(-1)!;
+      const detail=measure.detail as {
+        preparationMs:number; workerRoundTripMs:number; workerExecutionMs:number; dispatchAndReturnMs:number;
+        installAndQueueMs:number; inputBytes:number; outputArrayBytes:number; phases:{phase:string;durationMs:number}[];
+      };
+      return {...detail, readyToRenderMs:measure.duration, visibleMs:visible.duration, renderAndCommitMs:visible.duration-measure.duration};
+    },profileName);
+    expect(profile.inputBytes).toBe(128**3*4);
+    expect(profile.outputArrayBytes).toBe(128**3*51);
+    expect(profile.phases.map(phase=>phase.phase)).toEqual(["Worker setup","Computing derivatives","Measuring threshold regions","Computing statistics","Finding critical candidates","Measuring iso crossings"]);
+    for (const duration of [profile.preparationMs,profile.workerRoundTripMs,profile.workerExecutionMs,profile.dispatchAndReturnMs,
+      profile.installAndQueueMs,profile.renderAndCommitMs,...profile.phases.map(phase=>phase.durationMs)])
+      expect(Number.isFinite(duration)&&duration>=0).toBe(true);
+    expect(profile.preparationMs+profile.workerRoundTripMs+profile.installAndQueueMs).toBeCloseTo(profile.readyToRenderMs,2);
+    expect(profile.phases.reduce((sum,phase)=>sum+phase.durationMs,0)).toBeCloseTo(profile.workerExecutionMs,2);
+    await evidence("128-cubed-full-analysis",{dimensions:[128,128,128],finiteCount:2097152,wallTimeMs:Date.now()-started,profile});
     await sample(16);await run.click();await expect(status).toHaveText("Volume analysis complete.");
     await expect.poll(async()=>(await finiteMissing.innerText()).replace(/[^0-9]/g,"")).toBe("40960");
     await expect(inspector.getByText("10 records",{exact:true})).toBeVisible();
+    expect(await page.evaluate(name=>performance.getEntriesByName(name,"measure").length,profileName)).toBe(1);
   } finally {
     await evidence("analysis-worker-lifecycle",lifecycle);
     await closeSurfaceApp(context);

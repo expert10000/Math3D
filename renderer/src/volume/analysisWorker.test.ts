@@ -35,6 +35,9 @@ describe("full Volume analysis worker",()=>{
     const packet=executeVolumeAnalysis({requestId:"complete",input:args},message=>{if(message.type==="progress")phases.push(message.phase);});
     expect(packet.summary).toEqual(sync);
     expect(phases).toHaveLength(5);
+    expect(packet.timing.phases.map(phase=>phase.phase)).toEqual(["Worker setup",...phases]);
+    expect(packet.timing.phases.every(phase=>phase.durationMs>=0)).toBe(true);
+    expect(packet.timing.phases.reduce((sum,phase)=>sum+phase.durationMs,0)).toBeCloseTo(packet.timing.executionMs,8);
     const owned=new Set<string>(); installVolumeAnalysis(packet,store,owned);
     expect(store.summary().handles).toBe(8);
     for(const {ref,data} of packet.arrays) expect(store.get(ref)).toBe(data);
