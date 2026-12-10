@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { VolumeStreamApi } from "./shared/volumeStreaming";
 import type { QuantumSceneOpenResponse, QuantumSceneRelinkResponse } from "./main/quantumScene/ipcContract";
 import type { FieldSample, FieldSampleRequest, FieldSlice, FieldSliceRequest } from "./main/quantumScene/fieldSlice";
 import type { FieldSurface, FieldSurfaceRequest } from "./main/quantumScene/fieldSurface";
@@ -732,6 +733,12 @@ contextBridge.exposeInMainWorld("volumeFiles", {
   open: (): Promise<VolumeFileOpenResponse> => ipcRenderer.invoke("volumeFiles:open"),
   save: (req: VolumeFileSaveRequest): Promise<VolumeFileSaveResponse> => ipcRenderer.invoke("volumeFiles:save", req),
 });
+contextBridge.exposeInMainWorld("volumeStream", {
+  open: () => ipcRenderer.invoke("volumeStream:open"),
+  read: request => ipcRenderer.invoke("volumeStream:read",request),
+  cancel: (sourceId,requestId) => ipcRenderer.invoke("volumeStream:cancel",sourceId,requestId),
+  close: sourceId => ipcRenderer.invoke("volumeStream:close",sourceId),
+} satisfies VolumeStreamApi);
 
 contextBridge.exposeInMainWorld("meshBenchmarks", {
   list: (): Promise<MeshBenchmarkListResponse> =>
