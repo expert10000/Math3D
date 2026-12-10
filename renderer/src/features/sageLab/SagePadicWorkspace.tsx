@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_SAGE_PADIC_PRECISION, buildAlgebraOperationRequest, createAlgebraObjectRecord, createProjectAlgebraEvidence,
+  formatSagePadicEntry, formatSagePadicHensel,
   createProjectAlgebraObjectId, parsePadicRationalText, parseSagePadicInput, upsertMath3DProjectAlgebraObject,
   type AlgebraObjectRecord, type Math3DProject, type ProjectAlgebraEvidence, type SagePadicResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
@@ -250,7 +251,7 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
                   value={editedOperands[key]} disabled={busy || !canRerun}
                   onChange={(event) => setOperandDraft({ ...editedOperands, [key]: event.target.value })} />
                 {editedOperands[key].trim() !== source && <small className="sage-study-note sage-padic-saved-operand">Saved: {source}</small>}
-              </> : source}</td><td>{item.text}</td>
+              </> : source}</td><td>{formatSagePadicEntry(item, result.prime)}</td>
               <td>{item.zeroStatus === "exact-zero" ? "∞" : item.valuation ?? "unknown"}</td>
               <td>{item.absolutePrecision === null ? "∞" : item.absolutePrecision}</td>
               <td>{item.zeroStatus === "exact-zero" ? "—" : item.relativePrecision}</td>
@@ -272,7 +273,7 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
       <small>O(p<sup>N</sup>) gives the cutoff at power N. Digits at that power and above are unknown.</small>
       {result.hensel && <div>Hensel root of [{result.hensel.coefficients.join(", ")}], seed {result.hensel.seed}:
         residue {result.hensel.rootResidue} modulo {result.hensel.modulus}; absolute precision {result.hensel.absolutePrecision},
-        relative precision {result.hensel.relativePrecision}; {result.hensel.zeroStatus}. {result.hensel.text}</div>}
+        relative precision {result.hensel.relativePrecision}; {result.hensel.zeroStatus}. {formatSagePadicHensel(result.hensel, result.prime)}</div>}
     </section>}
   </section>;
 }

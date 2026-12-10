@@ -1,0 +1,97 @@
+import { expect as baseExpect, test } from "@playwright/test";
+import { resolve } from "node:path";
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState,
+  type LaunchedSurfaceApp } from "../e2e/helpers/surfaceAppHarness";
+
+const core = require(resolve("packages/core/src/index.ts"));
+const expect = baseExpect.configure({ timeout: 30_000 });
+const serviceUrl = process.env.MATH3D_SAGE_SERVICE_URL ?? "http://127.0.0.1:8767";
+
+// Opt-in through playwright.sage-live-desktop.config.ts. No intercepted HTTP responses.
+test("live Sage studies save correct precision and reopen independently", async () => {
+  test.setTimeout(240_000);
+  const healthResponse = await fetch(`${serviceUrl}/health`);
+  expect(healthResponse.ok, "Start a current direct Sage worker before running this gate.").toBe(true);
+  const health = await healthResponse.json() as { engineVersion: string; operations: string[] };
+  expect(health.operations).toEqual(expect.arrayContaining([
+    "sage.numberTheory.padic", "sage.numberField.localExtensions"]));
+  const surface = core.createSurfaceDocument({ stableKey: "number-theory-live-plane", metadata: { title: "Study plane" },
+    source: { representation: "parametric", domain: { kind: "parameter", u: { min: -1, max: 1, periodic: false },
+      v: { min: -1, max: 1, periodic: false } }, units: { length: "unitless" }, orientation: {}, parameters: {},
+      branchPolicy: null, definition: { familyId: "number-theory-live-plane", expressions: { x: "u", y: "v", z: "0" } } } });
+  let project = core.createMath3DProject(core.createMixedWorkspaceDocument({
+    entries: [{ module: "surface", checkpoint: surface, expected: surface.identity, replay: null }],
+    activeDocumentIds: [surface.identity.id],
+    results: [], artifacts: [], relations: [], committedSelection: null, constructions: [] }),
+  { stableKey: "number-theory-live-precision", title: "Live Number Theory precision" });
+  const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+    revision: 1, label: "Q", definition: { kind: "rational-field" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, q);
+  const k = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "K"),
+    revision: 1, label: "K", definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
+      definingPolynomial: ["-5", "0", "1"], generator: "a" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, k);
+  let ctx: LaunchedSurfaceApp | null = null;
+  const install = async (raw: string) => {
+    await ctx!.page.evaluate(({ id, title, raw }) => {
+      localStorage.setItem("math3d.project.v1", raw);
+      localStorage.setItem(`math3d.project.v1.payload.${id}`, raw);
+      localStorage.setItem("math3d.project-library.v1", JSON.stringify({ format: "math3d.project-library", version: 1,
+        entries: [{ id, title, tags: [], favorite: false, savedAt: Date.now(), viewedAt: Date.now() }] }));
+    }, { id: project.identity.id, title: project.metadata.title, raw });
+    await ctx!.page.reload();
+    await ctx!.page.getByTestId("projects-toggle").click();
+    await ctx!.page.getByTestId(`project-open-saved-${project.identity.id}`).click();
+    await ctx!.page.getByTestId("workspace-nav-number_theory").click();
+  };
+  try {
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
+    await resetSurfaceAppState(ctx.page);
+    await install(core.serializeMath3DProject(project));
+    const workspace = ctx.page.getByTestId("number-theory-workspace");
+    await expect(workspace.getByTestId("number-theory-runtime-status")).toHaveText(`Sage worker ${health.engineVersion} ready`);
+    const padic = workspace.getByTestId("number-theory-padic-workspace");
+    await padic.getByText("Optional simple-root Hensel lift").click();
+    await padic.getByLabel("Polynomial coefficients, constant first").fill("-2, 0, 1");
+    await padic.getByLabel("Root seed modulo p").fill("3");
+    await padic.getByRole("button", { name: "Run and save p-adic study" }).click();
+    await expect(padic.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
+    await expect(padic.getByTestId("padic-saved-result")).toContainText("7 + O(7^6)");
+    await expect(padic.getByTestId("padic-saved-result")).toContainText("38181");
+    await padic.getByRole("button", { name: "Rerun at higher precision" }).click();
+    await expect(padic.getByText("Comparing 6 and 7 requested digits.")).toBeVisible();
+    await padic.getByLabel("Domain").selectOption("Qp");
+    await padic.getByLabel("Prime p").fill("5");
+    await padic.getByLabel("Precision digits N").fill("8");
+    await padic.getByLabel("Operand a", { exact: true }).fill("1/5");
+    await padic.getByLabel("Operand b", { exact: true }).fill("-1/5");
+    await padic.getByLabel("Polynomial coefficients, constant first").fill("");
+    await padic.getByRole("button", { name: "Run and save p-adic study" }).click();
+    await expect(padic.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
+    await expect(padic.getByTestId("padic-saved-result")).toContainText("O(5^7)");
+    await expect(padic.getByTestId("padic-saved-result")).toContainText("undetermined");
+    await workspace.getByRole("button", { name: "Local extensions", exact: true }).click();
+    const local = workspace.getByTestId("number-theory-local-extensions");
+    for (const [prime, splitting] of [["3", "inert"], ["5", "ramified"], ["11", "split"]]) {
+      await local.getByLabel("Rational prime p").fill(prime);
+      await local.getByRole("button", { name: "Run and save local extensions" }).click();
+      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence");
+      await expect(local.getByTestId("local-extension-saved-result")).toContainText(splitting);
+    }
+    const raw = await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1"));
+    expect(raw).not.toBeNull();
+    const saved = core.parseMath3DProject(raw);
+    expect(saved.algebraEvidence).toHaveLength(6);
+    const qp = saved.algebraEvidence.find((item: any) => item.request.params.domain === "Qp");
+    expect(qp.result.entries.sum).toMatchObject({ zeroStatus: "undetermined", absolutePrecision: 7 });
+    await closeSurfaceApp(ctx); ctx = null;
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
+    await resetSurfaceAppState(ctx.page);
+    await install(raw!);
+    await ctx.page.getByRole("region", { name: "Saved studies" }).getByRole("button", { name: /ℚ at p=5/ }).click();
+    await expect(ctx.page.getByTestId("padic-saved-result")).toContainText("O(5^7)");
+    await ctx.page.screenshot({ path: test.info().outputPath("number-theory-live-restored.png") });
+    await ctx.page.getByRole("region", { name: "Saved studies" }).getByRole("button", { name: /K · p=11/ }).click();
+    await expect(ctx.page.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
+  } finally { await closeSurfaceApp(ctx); }
+});

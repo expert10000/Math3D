@@ -50,6 +50,21 @@ class PadicWorkspaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_padic_workspace(invalid)
 
+    def test_precision_propagation_at_zero_and_negative_cutoffs(self):
+        zero = run_padic_workspace(request(a=("0", "1"), b=("0", "1")))
+        for entry in zero["entries"].values():
+            self.assertEqual((entry["zeroStatus"], entry["absolutePrecision"]), ("exact-zero", None))
+        nonunits = run_padic_workspace(request(precision=2, a=("49", "1"), b=("-49", "1")))
+        self.assertEqual(nonunits["entries"]["sum"]["absolutePrecision"], 4)
+        self.assertEqual(nonunits["entries"]["sum"]["zeroStatus"], "undetermined")
+        self.assertEqual((nonunits["entries"]["product"]["valuation"],
+            nonunits["entries"]["product"]["absolutePrecision"]), (4, 6))
+        negative = run_padic_workspace(request("Qp", 7, 2, ("1", "49"), ("1", "7")))
+        self.assertEqual((negative["entries"]["sum"]["valuation"],
+            negative["entries"]["sum"]["absolutePrecision"]), (-2, 0))
+        self.assertEqual((negative["entries"]["product"]["valuation"],
+            negative["entries"]["product"]["absolutePrecision"]), (-3, -1))
+
 
 if __name__ == "__main__":
     unittest.main()

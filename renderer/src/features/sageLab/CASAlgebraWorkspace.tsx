@@ -27,6 +27,7 @@ import SageFiniteFieldViewer from "./SageFiniteFieldViewer";
 import SagePadicWorkspace from "./SagePadicWorkspace";
 import SageLocalExtensionWorkspace from "./SageLocalExtensionWorkspace";
 import { numberTheoryStudyKind, numberTheoryStudyLabel, studyTargetLabel } from "./numberTheoryStudy";
+import { numberTheoryRuntimeStatus, PRIVATE_NUMBER_THEORY_ROUTE_NOTE } from "./numberTheoryRuntime";
 import SageEllipticCurveBuilder from "./SageEllipticCurveBuilder";
 import SageEllipticCurveVisualization from "./SageEllipticCurveVisualization";
 import SageAlgebraicLocusBuilder from "./SageAlgebraicLocusBuilder";
@@ -137,15 +138,7 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
   useEffect(() => {
     setSelectedStudyId(null);
   }, [project?.identity.id]);
-  const runtimeChecking = !runtimeProbe && !runtimeError;
-  const runtimeAvailable = runtimeProbe?.health.available === true;
-  const runtimeDiagnostic = runtimeError ?? (runtimeAvailable ? null : runtimeProbe?.health.status);
-  const studyRuntimeBlock = (capability: string) => {
-    if (runtimeChecking) return "Checking the Sage worker…";
-    if (!runtimeAvailable) return "Connect the Sage worker in Runtime setup, then retry.";
-    return runtimeProbe?.operations.some((operation) => operation.operationType === capability)
-      ? null : "This operation is unavailable on the connected Sage worker.";
-  };
+  const runtimeStatus = numberTheoryRuntimeStatus(runtimeProbe, runtimeError);
   const studies = isNumberTheory ? (project?.algebraEvidence ?? []).filter(numberTheoryStudyKind) : [];
   const selectedStudy = studies.find((study) =>
     study.id === selectedStudyId && numberTheoryStudyKind(study) === numberTheoryPane) ?? null;
@@ -709,11 +702,11 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
         onClick={() => setNumberTheoryPane("structure")}>Structure details</button>}
     </nav>
     {numberTheoryPane === "padic" ? <SagePadicWorkspace key={`${project?.identity.id}:${studyFocus}`} project={project}
-      selected={selectedStudy} runtimeBlock={studyRuntimeBlock("number-theory.padic")}
+      selected={selectedStudy} runtimeBlock={runtimeStatus.blockFor("number-theory.padic")}
       onClearStudy={() => setSelectedStudyId(null)} onCreateField={createNumberField} onSaveEvidence={onSaveEvidence}
       onSaved={setSelectedStudyId} />
       : numberTheoryPane === "extensions" ? <SageLocalExtensionWorkspace key={`${project?.identity.id}:${studyFocus}`} project={project}
-        selected={selectedStudy} runtimeBlock={studyRuntimeBlock("number-field.local-extensions")}
+        selected={selectedStudy} runtimeBlock={runtimeStatus.blockFor("number-field.local-extensions")}
         onCreateField={createNumberField} onSaveEvidence={onSaveEvidence} onSaved={setSelectedStudyId} />
       : dossier}
   </div>;
@@ -726,13 +719,14 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
       {isNumberTheory && <section className="sage-study-runtime" aria-label="Number Theory runtime">
         <div className="sage-study-actions">
           <strong role="status" data-testid="number-theory-runtime-status">
-            {runtimeChecking ? "Checking the Sage worker…" : runtimeAvailable
-              ? `Sage worker${runtimeProbe?.health.engineVersion ? ` ${runtimeProbe.health.engineVersion}` : ""} ready` : "Sage worker unavailable"}
+            {runtimeStatus.summary}
           </strong>
-          <button type="button" style={action} disabled={runtimeChecking} onClick={() => setRuntimeCheck((value) => value + 1)}>Retry</button>
+          <button type="button" style={action} disabled={runtimeStatus.checking} onClick={() => setRuntimeCheck((value) => value + 1)}>Retry</button>
           <button type="button" style={action} onClick={() => setCommandRightTab({ tab: "runtimes", token: ++commandSequence.current })}>Runtime setup</button>
         </div>
-        {runtimeDiagnostic && <details className="sage-study-diagnostics"><summary>Diagnostics</summary>{runtimeDiagnostic}</details>}
+        {runtimeStatus.recovery && <p className="sage-study-note" data-testid="number-theory-runtime-recovery">{runtimeStatus.recovery}</p>}
+        <p className="sage-study-note">{PRIVATE_NUMBER_THEORY_ROUTE_NOTE}</p>
+        {runtimeStatus.diagnostic && <details className="sage-study-diagnostics"><summary>Diagnostics</summary>{runtimeStatus.diagnostic}</details>}
       </section>}</>}
     context={workspaceContext} title={workspaceContext === "cas" ? "CAS / Algebra" : "Number Theory"}
     description={workspaceContext === "cas"

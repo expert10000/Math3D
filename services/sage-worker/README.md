@@ -46,6 +46,35 @@ Service URL:
 
 - `http://127.0.0.1:8767`
 
+### Direct Number Theory studies and the private gateway
+
+p-adic studies and quadratic local extensions require this **direct worker**.
+The private gateway on port 8770 intentionally offers only GCD and modular
+inverse. A healthy gateway, or a worker exposing port 8767 only inside Docker,
+does not make the direct worker reachable from the desktop app. The compose
+file above publishes 8767 to localhost and restarts the worker when Docker
+restarts, unless you explicitly stop it.
+
+After updating source, rerun the compose command with `--build`. Check
+`http://127.0.0.1:8767/health` for both `sage.numberTheory.padic` and
+`sage.numberField.localExtensions`, then choose **Retry** in Number Theory.
+A Sage version alone does not establish support: an older worker image can
+report SageMath 10.10 while omitting both operations.
+
+The focused real-worker desktop gate (including save and independent reopen) is:
+
+```powershell
+npx playwright test --config playwright.sage-live-desktop.config.ts tests/sage-live-desktop/numberTheoryStudyAcceptance.spec.ts
+```
+
+The p-adic worker explicitly uses capped relative precision. Project evidence
+validation checks each operand's cutoff and propagates it through addition and
+multiplication; finite cancellation remains undetermined. Displays are generated
+from checked digits and precision. Original Sage text remains in the hashed
+evidence record for diagnostics and compatibility with existing valid Projects.
+Evidence with unsupported precision or exact-zero claims is rejected on import;
+rerun those studies against the current worker.
+
 Run the opt-in browser qualification against the real service:
 
 ```powershell

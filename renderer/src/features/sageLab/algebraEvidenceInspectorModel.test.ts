@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import matrixFixture from "../../../../tests/fixtures/sage-matrix-dossier-singular.json";
 import smithFixture from "../../../../tests/fixtures/sage-integer-matrix-forms-2-6-0.json";
+import padicFixture from "./examples/sage-padic-zp-sage95.json";
 import { addMath3DProjectAlgebraEvidence, buildAlgebraOperationRequest, createAlgebraObjectRecord,
   createMath3DProject, createMixedWorkspaceDocument, createProjectAlgebraEvidence,
   createProjectAlgebraObjectId, upsertMath3DProjectAlgebraObject,
@@ -25,6 +26,25 @@ const provenance = (jobId: string) => ({ engine: "sagemath" as const, version: "
   jobId, elapsedMs: 17, warnings: [] });
 
 describe("SAGE-B06 saved algebra evidence Inspector", () => {
+  it("shows checked p-adic coefficients instead of contradictory worker display text", () => {
+    const { project, record } = withObject(empty(), "Z", { kind: "integer-ring" });
+    const target = { objectId: record.id, revision: 1 };
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker", {
+      prime: 7, precision: 6, a: { numerator: "3", denominator: "1" },
+      b: { numerator: "4", denominator: "1" }, hensel: null });
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request,
+      { ...padicFixture, target, targetHash: record.contentHash, hensel: null,
+        entries: { ...padicFixture.entries, sum: { ...padicFixture.entries.sum, text: "999 + O(7^100)" } } },
+      provenance("padic-worker-text"));
+    const saved = addMath3DProjectAlgebraEvidence(project, evidence);
+    const model = algebraEvidenceInspectorModel(saved, evidence);
+    expect(model.mode).toBe("CHECKED");
+    expect(model.result).toContainEqual({ label: "sum display", value: "7 + O(7^6)" });
+    const markup = renderToStaticMarkup(createElement(SageAlgebraEvidenceInspector, { model, section: "result" }));
+    expect(markup).not.toContain("999");
+    expect(markup).toContain("7 + O(7^6)");
+  });
+
   it("qualifies integrity and pinned revision separately from current lineage", () => {
     const { project, record } = withObject(empty(), "Z", { kind: "integer-ring" });
     const request = buildAlgebraOperationRequest(project, { objectId: record.id, revision: 1 },

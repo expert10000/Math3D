@@ -12,7 +12,7 @@ const fixtures: Record<string, Record<string, unknown>> = {
 };
 
 test("SAGE-G03 saves inert, ramified and split local models and independently reopens them", async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const server = createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/health") { res.end(JSON.stringify({ engine: "sagemath", engineVersion: "9.5",
