@@ -59,9 +59,16 @@ Native production acceptance: **3/3 passed** on source `324b9a2ff132839a8132a941
 This covers chart recovery, saved-reference/derived-mesh reload, exact-generation
 curvature recovery after reload, explicit re-save, and non-destructive forgetting.
 The failing reload case passed after the atomic selection correction. Main and
-renderer production builds passed. Scoped recovery and E2E typechecks passed; a full
-renderer typecheck passed on the initial recovery candidate, with its repeat after
-the final source-selection correction still running at publication.
+renderer production builds passed. Scoped recovery and E2E typechecks passed. The
+full renderer typecheck passed on the initial recovery candidate and its repeat
+also passed after the final Surface source-selection correction.
+
+Publication: persistence correction `8efa3efb1` was pushed and verified immediately
+after its focused checks; recovery correction `c6a354ced` and acceptance receipt
+`a32e7fcf6` were pushed normally through merge `e776eef10`. Fresh-fetch ancestry
+checks confirmed both corrections on remote main. Later Geometry/Topology changes
+were integrated without changing Surface production files; 46 focused checks and
+the scoped recovery typecheck passed after that integration.
 
 Build receipt: [build-identity.json](evidence/surface-saved-results-20261210/build-identity.json).
 Local native evidence is retained under `output/surface-saved-results/native-final`.
