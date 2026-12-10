@@ -121,6 +121,9 @@ export type VolumeSource =
       kind: "dense-grid";
       sourceLabel: string;
       importRef: string | null;
+      /** Zero-based component of an authoritative interleaved scientific source. */
+      selectedComponent?: number;
+      sourceComponents?: number;
     }
   | {
       kind: "vector-preset";

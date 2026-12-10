@@ -1,5 +1,5 @@
 import { describe,expect,it } from "vitest";
-import { importedVolumeGrid, scientificVolumeDataset, scientificDatasetExport, scientificVolumeImportWorkingBytes } from "./scientificIO";
+import { importedVolumeGrid, scientificVolumeDataset, scientificDatasetExport, scientificVolumeImportWorkingBytes, selectScientificVolumeComponent } from "./scientificIO";
 import { adaptDenseGridVolume } from "./infrastructure";
 import { computeVolumeStatistics } from "./analysis";
 import { exportScientificVolume, importScientificVolume, probeScientificVolume, type ScientificVolumeMetadata } from "./scientificIO";
@@ -39,4 +39,47 @@ it("keeps component tuples, integer precision, sentinels and authoritative expor
 it("budgets the decoded source and scalar view before allocating either", () => {
   expect(scientificVolumeImportWorkingBytes({...metadata,dimensions:[128,128,128],scalarType:"uint8"})).toBe(128**3*6);
   expect(() => scientificVolumeImportWorkingBytes({...metadata,dimensions:[512,512,512],scalarType:"float64"})).toThrow(/working memory safety limit/);
+});
+
+describe("scientific component selection",()=>{
+  const tuples=()=>{
+    const samples=new Float64Array([2**40+.25,9,2**40+.5,999,2**40+.75,11,2**40+1,12]);
+    const meta={...metadata,dimensions:[2,2,1] as [number,number,number],components:2,scalarType:"float64" as const,
+      missingValuePolicy:"sentinel" as const,missingValueSentinel:999};
+    return {samples,imported:importScientificVolume(exportScientificVolume("channels","npy",samples,meta))};
+  };
+  it("preserves Float64 tuples, spatial metadata and channel-specific missing values",()=>{
+    const {samples,imported}=tuples(),first=scientificVolumeDataset(imported),second=selectScientificVolumeComponent(first,1);
+    expect(first.grid.scalars[0]).toBe(2**40+.25);
+    expect(Array.from(second.grid.scalars)).toEqual([9,NaN,11,12]);
+    expect(second.grid.scalars).toBeInstanceOf(Float64Array);
+    expect(second.grid).toMatchObject({dims:metadata.dimensions.map((_,i)=>[2,2,1][i]),origin:metadata.origin,spacing:metadata.spacing,direction:metadata.direction});
+    expect(second.scientific?.sourceValues).toBe(first.scientific?.sourceValues);
+    expect(second.scientific?.sourceValues).toEqual(samples);
+    expect(computeVolumeStatistics(second.grid.scalars).missingCount).toBe(1);
+    expect(selectScientificVolumeComponent(second,1)).toBe(second);
+    expect(selectScientificVolumeComponent(second,0).grid.scalars).toEqual(first.grid.scalars);
+    expect(scientificVolumeDataset(imported,1).grid.scalars).toEqual(second.grid.scalars);
+    const volume=adaptDenseGridVolume({id:"channels",label:"Channels",sourceLabel:"channels",dataset:second,grid:second.grid,tracker:new Map()});
+    const exported=scientificDatasetExport(second,volume);
+    expect(importScientificVolume(exportScientificVolume("again","npy",exported.values,exported.metadata)).values).toEqual(samples);
+  });
+  it("changes definition identity even when component values are identical",()=>{
+    const imported=importScientificVolume(exportScientificVolume("same","npy",new Float32Array(24).fill(3),{...metadata,components:2}));
+    const first=scientificVolumeDataset(imported),second=selectScientificVolumeComponent(first,1),tracker=new Map();
+    const adapt=(dataset:typeof first)=>adaptDenseGridVolume({id:"same",label:"Same",sourceLabel:"same",dataset,grid:dataset.grid,tracker});
+    const a=adapt(first),b=adapt(second);
+    expect(b.identity.volumeId).toBe(a.identity.volumeId);
+    expect(b.identity.volumeRevision).toBe(a.identity.volumeRevision+1);
+    expect(b.identity.definitionRevision).toBe(a.identity.definitionRevision+1);
+    expect(b.source).toMatchObject({selectedComponent:1,sourceComponents:2});
+    expect(b.provenance.definitionFingerprint).not.toBe(a.provenance.definitionFingerprint);
+  });
+  it("rejects invalid selection or unavailable source without changing the active dataset",()=>{
+    const dataset=scientificVolumeDataset(tuples().imported),original=dataset.grid.scalars.slice();
+    for(const selected of [-1,2,.5,NaN])expect(()=>selectScientificVolumeComponent(dataset,selected)).toThrow(/component/);
+    expect(()=>selectScientificVolumeComponent({...dataset,scientific:{...dataset.scientific!,sourceValues:undefined}},1)).toThrow(/unavailable/);
+    expect(()=>selectScientificVolumeComponent({...dataset,scientific:{...dataset.scientific!,sourceValues:new Float64Array(2)}},1)).toThrow(/layout/);
+    expect(dataset.grid.scalars).toEqual(original);expect(dataset.scientific?.selectedComponent).toBe(0);
+  });
 });

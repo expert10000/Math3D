@@ -154,11 +154,12 @@ export const exportLabelArtifacts=(base:string,map:IntegerVolumeLabelMap,metadat
 export const exportReportArtifact=(base:string,report:unknown):ScientificVolumeArtifact=>({fileName:`${baseName(base)}.analysis.json`,bytes:textEncoder.encode(JSON.stringify(report,null,2)),mediaType:"application/json"});
 export const exportSliceArtifact=(base:string,image:Image2D):ScientificVolumeArtifact=>({fileName:`${baseName(base)}.slice.json`,bytes:textEncoder.encode(JSON.stringify({width:image.width,height:image.height,format:image.format,data:Array.from(image.data)})),mediaType:"application/json"});
 export const exportIsosurfaceArtifact=(base:string,mesh:SurfaceMesh):ScientificVolumeArtifact=>({fileName:`${baseName(base)}.mesh.json`,bytes:textEncoder.encode(JSON.stringify({positions:Array.from(mesh.positions),indices:mesh.indices?Array.from(mesh.indices):null})),mediaType:"application/json"});
-export const importedVolumeGrid = (value: ScientificVolumeImport, component = 0): VolumeGrid => {
+export const importedVolumeGrid = (value: Pick<ScientificVolumeImport,"metadata"|"values"|"externalReference">, component = 0): VolumeGrid => {
   const metadata = value.metadata;
   if (!Number.isSafeInteger(component) || component < 0 || component >= metadata.components)
     throw new Error("Selected Volume component is out of range.");
   const count = elementCount(metadata) / metadata.components;
+  if (value.values.length !== count * metadata.components) throw new Error("Scientific Volume source payload does not match its component layout.");
   scientificVolumeImportWorkingBytes(metadata, value.externalReference.byteLength);
   // Small integers are exact in Float32; 32-bit integers and Float64 need
   // Float64. Retain original interleaved typed samples for lossless export.
@@ -172,15 +173,15 @@ export const importedVolumeGrid = (value: ScientificVolumeImport, component = 0)
     direction:[...metadata.direction],centering:metadata.centering,scalars};
 };
 
-export const scientificVolumeDataset = (imported: ScientificVolumeImport): VolumeDataset => ({
-  kind: "volume", grid: importedVolumeGrid(imported), label: `Imported: ${imported.fileName}`,
-  note: `${imported.format.toUpperCase()} scientific Volume · component 1 of ${imported.metadata.components}`,
+export const scientificVolumeDataset = (imported: ScientificVolumeImport, component = 0): VolumeDataset => ({
+  kind: "volume", grid: importedVolumeGrid(imported,component), label: `Imported: ${imported.fileName}${imported.metadata.components > 1 ? ` · component ${component+1} of ${imported.metadata.components}` : ""}`,
+  note: `${imported.format.toUpperCase()} scientific Volume · component ${component+1} of ${imported.metadata.components}`,
   sourceId: `import:${imported.externalReference.contentHash}`, sdf: imported.sdf,
   distanceSigned: imported.sdf?.output === "signed-distance",
   scientific: {format: imported.format, scalarType: imported.metadata.scalarType, components: imported.metadata.components,
     positionUnits: imported.metadata.positionUnits, valueUnits: imported.metadata.valueUnits,
     externalReference: imported.externalReference, sourceValues: imported.values,
-    metadata: {...imported.metadata, byteOrder: "little-endian"}, selectedComponent: 0},
+    metadata: {...imported.metadata, byteOrder: "little-endian"}, selectedComponent: component},
 });
 
 /** Resampled/derived grids export their own samples, never the obsolete imported source. */
@@ -188,3 +189,19 @@ export const scientificDatasetExport = (dataset: VolumeDataset, volume: VolumeOb
   values: dataset.scientific?.sourceValues ?? dataset.grid.scalars,
   metadata: dataset.scientific?.metadata ?? scientificMetadataFromVolume(volume),
 });
+
+/** Select a scalar view without modifying or narrowing authoritative source tuples. */
+export const selectScientificVolumeComponent = (dataset: VolumeDataset, component: number): VolumeDataset => {
+  const source = dataset.scientific;
+  if (!source?.sourceValues || !source.metadata) throw new Error("Original scientific Volume samples are unavailable. Reimport the source to select a component.");
+  if (source.components !== source.metadata.components) throw new Error("Scientific Volume component metadata is inconsistent.");
+  // Validate even an unchanged selection; never accept fractional or missing channels.
+  if (!Number.isSafeInteger(component) || component < 0 || component >= source.components)
+    throw new Error("Selected Volume component is out of range.");
+  if (component === (source.selectedComponent ?? 0)) return dataset;
+  const grid = importedVolumeGrid({metadata:source.metadata,values:source.sourceValues,externalReference:source.externalReference},component);
+  return {...dataset, grid, canonicalValues:undefined, fields:undefined, derived:undefined,
+    label:`Imported: ${source.externalReference.fileName} · component ${component+1} of ${source.components}`,
+    note:`${source.format.toUpperCase()} scientific Volume · component ${component+1} of ${source.components}`,
+    scientific:{...source,selectedComponent:component}};
+};
