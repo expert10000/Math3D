@@ -1,3 +1,4 @@
+import {straddlesContour,contourFraction,refineContourRoot} from "./contourRoot";
 import {Vector3} from "three";
 import {compileExpression} from "../math/expression";
 import {dijkstraDistancesAndPrev,reconstructPath} from "../math/selection/geodesicGraph";
@@ -35,20 +36,16 @@ export function surfaceColorContours(input:{definition:GeometryAnalyticSurfaceDe
   }else{for(let i=0;i<input.values.length;i++){points.push(new Vector3().fromArray(input.positions,i*3));uvs.push(null);}values.push(...input.values);indices.push(...input.indices);}
   const result:SurfaceColorData["contours"]=[];
   const root=(a:number,b:number,level:number):Point|null=>{
-    let fa=values[a]!-level,fb=values[b]!-level;
-    if(!Number.isFinite(fa)||!Number.isFinite(fb)||fa*fb>0)return null;
-    if(fa===0)return tuple(points[a]);if(fb===0)return tuple(points[b]);
+    const va=values[a],vb=values[b];
+    if(va===null||vb===null||!straddlesContour(va,vb,level))return null;
     if(d&&uvs[a]&&uvs[b]){
-      let lo=0,hi=1;const ua=uvs[a]!,ub=uvs[b]!;let point=points[a];
-      for(let i=0;i<38;i++){const t=(lo+hi)/2,uv:UV=[ua[0]+t*(ub[0]-ua[0]),ua[1]+t*(ub[1]-ua[1])];point=new Vector3(...d.evaluate(...uv));
-        const v=finite(scalar(point,uv));if(v===null)return null;const f=v-level;
-        if(f===0)return tuple(point);if(fa*f<0){hi=t;fb=f;}else{lo=t;fa=f;}}
-      // Discontinuous or singular expressions do not define a root just because signs differ.
-      const residual=finite(scalar(point,[ua[0]+(lo+hi)/2*(ub[0]-ua[0]),ua[1]+(lo+hi)/2*(ub[1]-ua[1])]));
-      if(residual===null||Math.abs(residual-level)>1e-7*Math.max(1,Math.abs(level),Math.abs(values[a]!),Math.abs(values[b]!)))return null;
-      return tuple(point);
+      const ua=uvs[a]!,ub=uvs[b]!;
+      return refineContourRoot({point:tuple(points[a]),value:va},{point:tuple(points[b]),value:vb},level,t=>{
+        const uv:UV=[ua[0]+t*(ub[0]-ua[0]),ua[1]+t*(ub[1]-ua[1])],p=new Vector3(...d.evaluate(...uv));
+        return{point:tuple(p),value:finite(scalar(p,uv))};
+      });
     }
-    return tuple(points[a].clone().lerp(points[b],fa/(fa-fb)));
+    return tuple(points[a].clone().multiplyScalar(1-contourFraction(va,vb,level)).addScaledVector(points[b],contourFraction(va,vb,level)));
   };
   for(const level of input.levels){
     const edges=new Map<string,Point|null>();
@@ -173,11 +170,12 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
   if(config.mode==="deviation"){let largest=-1,index=-1;color.values.forEach((v,i)=>{if(v!==null&&Math.abs(v)>largest){largest=Math.abs(v);index=i;}});
     if(index>=0)color.markers.push({point:tuple(points[index]),label:`Largest sampled |deviation| = ${largest.toPrecision(6)}`});}
   const valid=color.values.filter((v):v is number=>v!==null);
-  if(config.contours&&valid.length&&!(config.mode==="normal"&&config.normalMode==="rgb")){
+  if(config.contours&&(valid.length||contourDefinition)&&!(config.mode==="normal"&&config.normalMode==="rgb")){
     const lo=valid.reduce((a,b)=>Math.min(a,b),Infinity),hi=valid.reduce((a,b)=>Math.max(a,b),-Infinity);
     const levels=hi>lo?Array.from({length:7},(_,i)=>lo+(hi-lo)*(i+1)/8):[];
-    if(lo<=0&&hi>=0&&!levels.some(v=>Math.abs(v)<1e-12))levels.push(0);
+    if((["custom","height","deviation"].includes(config.mode)||lo<=0&&hi>=0)&&!levels.includes(0))levels.unshift(0);
     color.contours=surfaceColorContours({definition:contourDefinition,scalar,positions,indices,values:color.values,levels});
+    if(color.contours.some(c=>c.level===0)&&!(lo<=0&&hi>=0))color.notes.push("The source has a zero contour between display vertices. Refine tessellation to show the interior scalar colours.");
     if(d&&!matchesChart)color.notes.push("Display vertices do not fully match the source chart. Contours use the display triangle field.");
     if(contourDefinition&&uvs.some(uv=>!uv)){
       const remaining:number[]=[];for(let i=0;i+2<indices.length;i+=3)if(indices.slice(i,i+3).some(id=>!uvs[id]))remaining.push(...indices.slice(i,i+3));
