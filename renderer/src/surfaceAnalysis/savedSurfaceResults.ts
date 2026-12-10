@@ -4,13 +4,14 @@ import type { SurfaceAnalysisResult, SurfaceAnalysisResultStore } from "./infras
 import type { SavedSurfaceResultReference } from "./persistence";
 import { presentSurfaceAnalysisResult } from "./surfaceResultPresentation";
 import { qualifySurfaceLayerResult } from "./surfaceLayerQualification";
+import { readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
 
 export const surfaceResultReceipt = (result: SurfaceAnalysisResult): NonNullable<SavedSurfaceResultReference["resultReceipt"]> => ({
   resultVersion: result.resultVersion, updatedAt: result.updatedAt, parameterHash: result.parameterHash,
 });
 
 export type SavedSurfaceResultQualification = Readonly<{
-  status: "current" | "historical" | "reference-only" | "different-surface";
+  status: "current" | "historical" | "reference-only" | "different-surface" | "snapshot";
   reason: string;
   canInspect: boolean;
   canRecompute: boolean;
@@ -27,6 +28,12 @@ export const qualifySavedSurfaceResult = (
 ): SavedSurfaceResultQualification => {
   const unavailable = (status: SavedSurfaceResultQualification["status"], reason: string, canRecompute = false): SavedSurfaceResultQualification =>
     ({ status, reason, canInspect: false, canRecompute });
+  if (reference.snapshot !== undefined) {
+    const recovered = readSavedSurfaceSnapshot(reference);
+    if (!recovered.snapshot) return unavailable("reference-only", recovered.error ?? "The saved snapshot is unavailable.");
+    return { status: "snapshot", reason: "Exact saved data and source definition are available as a read-only snapshot; live analysis is unchanged.",
+      canInspect: true, canRecompute: false };
+  }
   if (reference.identity.surfaceId !== definition.identity.surfaceId) return unavailable("different-surface", "Select the recorded Surface to recover this reference.");
   if (!sameIdentity(reference.identity, definition.identity)) return unavailable("historical", "The recorded Surface generation is no longer active. Numerical values are withheld.");
   if (reference.resultKey !== analysisResultKey(reference.identity, reference.kind, reference.variant)) return unavailable("reference-only", "The recorded result key is inconsistent.");

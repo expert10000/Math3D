@@ -6,6 +6,9 @@ import { parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace,
 import { presentSurfaceAnalysisResult } from "./surfaceResultPresentation";
 import { qualifySurfaceLayerResult } from "./surfaceLayerQualification";
 import type { SurfaceReportModel } from "./surfaceReport";
+import type { ColorPalette } from "@math3d/core";
+import type { SurfaceCurvatureScalar } from "../components/SurfaceAnalysisWorkspacePanels";
+import type { ReportRangeMode } from "./surfaceReportInteraction";
 
 export const MAX_SURFACE_SNAPSHOT_CHARACTERS = 4 * 1024 * 1024;
 const ARRAY_TAG = "$surfaceArray";
@@ -19,6 +22,8 @@ export type SavedSurfaceSnapshot = Readonly<{
   result: SurfaceAnalysisResult;
   targetId?: string;
   report?: SurfaceReportModel;
+  reportView?: { field: SurfaceCurvatureScalar; palette: ColorPalette; rangeMode: ReportRangeMode;
+    range: { min: number; max: number } | null; viewerImage: string | null };
 }>;
 
 const sameIdentity = (a: SurfaceIdentity, b: SurfaceIdentity) => a.key === b.key && a.surfaceId === b.surfaceId &&
@@ -96,12 +101,18 @@ function validate(snapshot: SavedSurfaceSnapshot, reference: SavedSurfaceResultR
         !Array.isArray(report.featureLayers) || !Array.isArray(report.derivedMeshes) ||
         !report.curveLayers.every(layer => layerShape(layer, reference.identity, false)) ||
         !report.featureLayers.every(layer => layerShape(layer, reference.identity, true)) || (report.probe !== null && !probeShape(report.probe))) fail();
+    const view = snapshot.reportView;
+    if (view && (!["K", "H", "k1", "k2", "shapeIndex", "curvedness"].includes(view.field) ||
+        !["blueRed", "rainbow", "grayscale", "redYellow"].includes(view.palette) ||
+        !["automatic", "percentile", "symmetric"].includes(view.rangeMode) ||
+        (view.range !== null && (!Number.isFinite(view.range?.min) || !Number.isFinite(view.range?.max) || view.range.min > view.range.max)) ||
+        (view.viewerImage !== null && (typeof view.viewerImage !== "string" || !/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(view.viewerImage))))) fail();
   } else fail();
 }
 
 /** Freeze exactly the requested target. Do not retain siblings occupying a mutable default slot. */
 export function captureSavedSurfaceSnapshot(reference: SavedSurfaceResultReference, definition: CanonicalSurfaceDefinition,
-  result: SurfaceAnalysisResult, store: SurfaceAnalysisResultStore, report?: SurfaceReportModel): string {
+  result: SurfaceAnalysisResult, store: SurfaceAnalysisResultStore, report?: SurfaceReportModel, reportView?: SavedSurfaceSnapshot["reportView"]): string {
   if (!presentSurfaceAnalysisResult(definition, result, store).canUseCurrentValues ||
       ((reference.kind === "surface-curves" || reference.kind === "surface-features") && !qualifySurfaceLayerResult(definition, result, store).canUseCurrentActions)) {
     throw new Error("Only a current qualified Surface result can be saved as a snapshot.");
@@ -110,7 +121,7 @@ export function captureSavedSurfaceSnapshot(reference: SavedSurfaceResultReferen
   const isolated = data.kind === "curve-layers" || data.kind === "feature-layers"
     ? { ...result, payload: { ...result.payload!, data: { ...data, layers: data.layers.filter(layer => layer.layerId === reference.targetId) } } } as SurfaceAnalysisResult
     : result;
-  const snapshot: SavedSurfaceSnapshot = { version: 1, definition, result: isolated, targetId: reference.targetId, report };
+  const snapshot: SavedSurfaceSnapshot = { version: 1, definition, result: isolated, targetId: reference.targetId, report, reportView };
   validate(snapshot, reference);
   const body = JSON.stringify(snapshot, encode);
   const serialized = JSON.stringify({ version: 1, checksum: checksum(body), body });

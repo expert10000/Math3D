@@ -2,19 +2,29 @@ import type { CanonicalSurfaceDefinition } from "../surfaceAnalysis/contracts";
 import type { SurfaceAnalysisResultStore } from "../surfaceAnalysis/infrastructure";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
 import { qualifySavedSurfaceResult } from "../surfaceAnalysis/savedSurfaceResults";
+import { SurfaceSavedSnapshotInspector } from "./SurfaceSavedSnapshotInspector";
+
+export type SurfaceSavedResultMessage = { kind: "saved" | "error"; text: string };
+export function SurfaceSavedResultStatus({ message }: { message?: SurfaceSavedResultMessage | null }) {
+  return message ? <div data-testid="surface-saved-result-message" role={message.kind === "error" ? "alert" : "status"}>{message.text}</div> : null;
+}
 
 export type SurfaceSavedResultsControls = {
   references: readonly SavedSurfaceResultReference[];
   onInspect: (referenceId: string) => void;
   onRecompute: (referenceId: string) => void;
   onForget: (referenceId: string) => void;
+  selectedReferenceId?: string | null;
+  onCloseSnapshot?: () => void;
+  message?: SurfaceSavedResultMessage | null;
 };
 
-export function SurfaceSavedResultsPanel({ definition, store, references, onInspect, onRecompute, onForget }:
+export function SurfaceSavedResultsPanel({ definition, store, references, onInspect, onRecompute, onForget, selectedReferenceId, onCloseSnapshot, message }:
   SurfaceSavedResultsControls & { definition: CanonicalSurfaceDefinition; store: SurfaceAnalysisResultStore }) {
-  return <details data-testid="surface-saved-results">
+  const selected = references.find(reference => reference.id === selectedReferenceId);
+  return <><SurfaceSavedResultStatus message={message} /><details data-testid="surface-saved-results">
     <summary>Saved results ({references.length})</summary>
-    <p>References retain provenance. Numerical arrays are available only for computations still in this session.</p>
+    <p>Saved snapshots retain exact data and source definitions across reloads. Older references without snapshots may contain only metadata.</p>
     {!references.length && <div>No saved result references.</div>}
     <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
       {references.map(reference => {
@@ -32,5 +42,7 @@ export function SurfaceSavedResultsPanel({ definition, store, references, onInsp
         </li>;
       })}
     </ul>
-  </details>;
+  </details>
+    {selected && <SurfaceSavedSnapshotInspector key={selected.id} reference={selected} onClose={onCloseSnapshot ?? (() => {})} />}
+  </>;
 }

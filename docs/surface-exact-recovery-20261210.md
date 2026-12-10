@@ -28,5 +28,53 @@ bytes/omissions, malformed data/source/target, size limits and simulated quota f
 Commands use Vitest `--maxWorkers=1 --no-cache --configLoader runner` and
 `tsc -p renderer/tsconfig.surface-saved-results.json --noEmit`.
 
-This first correction supplies storage primitives. Application save/recovery wiring
-and native cold-restart acceptance follow in the next correction in this batch.
+Storage correction `47ee08e90` was pushed immediately after these checks and verified
+on freshly fetched remote main through merge `bcd642263` (which also integrates the
+concurrent Volume streaming work).
+
+## Save and recovery workflow
+
+Pin probe, Save layer and Save report now commit durable snapshots. Report snapshots
+include all qualified fields, masks, chart/integral/convergence data, layers, omissions,
+and the selected scalar, palette/range and any existing captured viewer image. Saving
+uses the recorded computation; it does not approximate or recompute missing values.
+Quota/size failures are visible and keep the previous save. Forgetting also writes
+durably before removing a reference from the UI.
+
+Saved rows distinguish snapshots from session-only and legacy metadata references.
+Inspect opens a read-only snapshot even with a different Surface active. It never
+publishes archived values into the mutable live result store. Probe values and layer
+metadata are shown with a bounded, expandable complete-data inspector. Reports reuse
+the existing report view with live actions disabled; statuses are explicitly labeled
+as recorded at save time. Exact snapshot JSON export retains the same saved bytes.
+
+Validation for this correction:
+
+- **221 tests passed in 34 files**, including snapshot/persistence/report tests,
+  source wiring, result qualification, Inspector withholding and workspace binding.
+- **64 focused checks passed** for snapshots, saved-result UI, persistence, reports
+  and Inspector qualification. Scoped recovery, full renderer and E2E typechecks passed.
+- Plain **`npm run build:core` passed**, using the shared 8 GiB renderer build policy.
+  [Build receipt](evidence/surface-exact-recovery-20261210/build-identity.json) records
+  the frozen working source on `bcd642263` used by the native runs.
+- Three source-built native scenarios passed across focused runs: existing curvature
+  reference recovery; injected quota failure preserving the earlier probe; and a full
+  Electron cold restart recovering probe, curve/feature and report snapshots on another
+  active source, followed by byte-identical exports. The last scenario also verifies
+  the original angle, full report field data/settings, disabled live actions and unchanged
+  active source identity. Native fixture layers may be empty; their actual published
+  geometry/statistics are compared, and nonempty geometry/confidence is covered by units.
+  Earlier native failures were test assumptions (nonempty preset geometry and comparing
+  `innerText` against `textContent`); these were corrected without changing production data.
+
+Native artifacts remain under `output/surface-exact-recovery/native` and
+`output/surface-exact-recovery/native-cold-final`. This is scoped source-built acceptance,
+not an installed-app or whole-project release qualification.
+
+## Limits and next steps
+
+Existing references without snapshots remain metadata-only; lost data is not invented.
+Each new snapshot has a 4 MiB encoded-data limit and browser storage quota still applies;
+failures are explicit. Snapshots are recovered for inspection/export, with live replay
+disabled. Next priorities are portable snapshot import, larger durable artifact storage,
+and optional application of archived geometry to a verified matching source.

@@ -1,0 +1,89 @@
+import { Component, useState, type ReactNode } from "react";
+import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
+import { readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
+import { SurfaceAnalysisReportPanel } from "./SurfaceAnalysisReport";
+
+const noop = () => {};
+const format = (value: unknown) => typeof value === "number" && Object.is(value, -0) ? "-0" : String(value);
+
+/** Expand bounded portions of the original data without constructing a giant DOM tree. */
+function SnapshotValues({ value, label }: { value: unknown; label: string }) {
+  const [open, setOpen] = useState(false), [count, setCount] = useState(50);
+  if (value === null || typeof value !== "object") return <div><strong>{label}:</strong> {format(value)}</div>;
+  const typed = ArrayBuffer.isView(value);
+  const keys = typed ? null : Object.keys(value);
+  const length = typed ? (value as unknown as ArrayLike<number>).length : keys!.length;
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{label} · {typed ? value.constructor.name : Array.isArray(value) ? "Array" : "Object"} ({length})</summary>
+    {open && <div style={{ paddingLeft: 10, overflowWrap: "anywhere" }}>
+      {Array.from({ length: Math.min(count, length) }, (_, index) => {
+        const key = typed ? String(index) : keys![index];
+        return <SnapshotValues key={key} label={key} value={(value as Record<string, unknown>)[key]} />;
+      })}
+      {count < length && <button type="button" onClick={() => setCount(count + 50)}>Show next {Math.min(50, length - count)}</button>}
+    </div>}
+  </details>;
+}
+
+class SnapshotReportBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? <div role="alert">The saved report preview is unavailable. Inspect or export the recorded data below.</div> : this.props.children; }
+}
+
+function SavedReport({ snapshot }: { snapshot: SavedSurfaceSnapshot }) {
+  const view = snapshot.reportView;
+  const [field, setField] = useState(view?.field ?? "K");
+  if (!snapshot.report) return null;
+  return <>
+    <label>Saved report field <select aria-label="Saved report field" value={field} onChange={event => setField(event.target.value as typeof field)}>
+      {["K", "H", "k1", "k2", "shapeIndex", "curvedness"].map(value => <option key={value}>{value}</option>)}
+    </select></label>
+    <p>Section statuses and display settings below were recorded at save time. Live computation and viewer actions are disabled.</p>
+    <fieldset disabled style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }} aria-label="Read-only saved report">
+      <SurfaceAnalysisReportPanel report={snapshot.report} selectedField={field} selectedSampleIndex={null}
+        viewerImage={view?.viewerImage ?? null} chartLinked={false} fieldLinked={false}
+        chartControls={{ field: "metricDeterminant", onChangeField: noop, visible: [], onToggle: noop, curvature: snapshot.report.curvature,
+          palette: view?.palette ?? "blueRed", selectedSampleIndex: null, sourceLabel: "Recorded snapshot" }}
+        range={view?.range} palette={view?.palette} rangeMode={view?.rangeMode}
+        onSelectField={noop} onSelectRegion={noop} onSelectChartRegion={noop} onToggleLayer={noop}
+        onProbe={noop} onComputeCurvature={noop} onComputeChart={noop} onCollectFeatures={noop}
+        onSave={noop} onExport={noop} onPrint={noop} />
+    </fieldset>
+  </>;
+}
+
+export function SurfaceSavedSnapshotInspector({ reference, onClose }: { reference: SavedSurfaceResultReference; onClose: () => void }) {
+  const { snapshot, error } = readSavedSurfaceSnapshot(reference);
+  if (!snapshot) return <div role="alert">{error ?? "No saved numerical snapshot is available."}</div>;
+  const data = snapshot.result.payload!.data;
+  const exportSnapshot = () => {
+    const url = URL.createObjectURL(new Blob([reference.snapshot!], { type: "application/json" }));
+    const anchor = document.createElement("a"); anchor.href = url;
+    anchor.download = `surface-snapshot-${reference.kind}-r${reference.identity.surfaceRevision}.json`;
+    anchor.click(); URL.revokeObjectURL(url);
+  };
+  return <section data-testid="surface-saved-snapshot" data-reference-id={reference.id} style={{ display: "grid", gap: 6, marginTop: 8 }}>
+    <strong>{reference.label} · saved snapshot</strong>
+    <div role="status">Read-only recorded data · {reference.identity.surfaceId}@{reference.identity.surfaceRevision}. The active Surface and its live results are unchanged.</div>
+    <div>Method: {snapshot.result.payload!.method} · backend: {snapshot.result.backend} · result version {snapshot.result.resultVersion}</div>
+    <div>Units: {snapshot.definition.units.length} · orientation: {snapshot.definition.orientation.convention} ({snapshot.definition.orientation.sign})</div>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+      <button type="button" onClick={exportSnapshot}>Export exact snapshot JSON</button>
+      <button type="button" onClick={onClose}>Close saved snapshot</button>
+    </div>
+    {data.kind === "local-probe" && <div data-testid="surface-saved-probe-values">
+      <div>Probe: {data.probeId}</div><div>Position: {data.position.map(format).join(", ")}</div>
+      <div>Angle: {data.normalCurvature.angleDeg}° · K: {format(data.gaussianCurvature)} · H: {format(data.meanCurvature)}</div>
+      <div>Classification: {data.classification} · normal curvature: {format(data.normalCurvature.value)}</div>
+    </div>}
+    {(data.kind === "curve-layers" || data.kind === "feature-layers") && <div data-testid="surface-saved-layer-values">
+      {data.layers.map(layer => <div key={layer.layerId}><strong>{layer.label}</strong> · {layer.state} · {layer.layerKind}
+        <div>Geometry: {layer.polylines.length} polylines{"points" in layer ? ` · ${layer.points.length} points` : ""}</div>
+        <SnapshotValues label="Statistics" value={layer.statistics} /><SnapshotValues label="Parameters" value={layer.parameters} />
+      </div>)}
+    </div>}
+    {snapshot.report && <SnapshotReportBoundary key={`${snapshot.result.resultVersion}:${snapshot.result.updatedAt}`}><SavedReport snapshot={snapshot} /></SnapshotReportBoundary>}
+    <SnapshotValues label="Complete saved data and provenance" value={snapshot} />
+  </section>;
+}

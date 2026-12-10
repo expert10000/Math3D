@@ -86,6 +86,11 @@ describe("Exact saved Surface snapshots", () => {
     expect(snapshot.report!.curvature!.gaussianCurvature).toBeInstanceOf(Float64Array);
     expect(Array.from(new Uint8Array(snapshot.report!.curvature!.gaussianCurvature.buffer))).toEqual(Array.from(new Uint8Array(backing.buffer, 8, 16)));
     expect(snapshot.report!.sections.some(section => section.status === "unavailable")).toBe(true);
+    const reportView = { field: "H", palette: "grayscale", rangeMode: "percentile", range: { min: -2, max: 3 }, viewerImage: null } as const;
+    const withView = captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, report, reportView);
+    expect(readSavedSurfaceSnapshot({ ...input.reference, snapshot: withView }).snapshot?.reportView).toEqual(reportView);
+    expect(() => captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, report,
+      { ...reportView, viewerImage: "https://example.com/image.png" })).toThrow(/inconsistent/i);
   });
 
   it("rejects corruption, unsupported schemas and binding a snapshot to another target or revision", () => {
