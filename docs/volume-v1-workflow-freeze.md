@@ -19,6 +19,8 @@ The supported journey is:
 
 Full Run analysis now executes in a cancellable worker with progress and source/settings admission. See [analysis worker limits and validation](volume-analysis-worker.md); full 256³ analysis is withheld by the allocation budget, while the standalone statistics profile supports that size.
 
+Multi-component scientific imports expose a scalar component selector in Field and Import / Export. The selected component has source-qualified revisions and workspace restoration; scientific export retains all original tuples. See [component selection and Project limits](volume-components.md).
+
 ## UI location guide
 
 | Capability | Location |

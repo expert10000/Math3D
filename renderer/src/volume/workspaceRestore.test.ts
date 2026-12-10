@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildVolumeGridFromPreset } from "../scene/volume/volumePresets";
 import { adaptCustomFieldVolume, adaptDenseGridVolume, hydrateVolumeRevisionTracker, type VolumeRevisionTracker } from "./infrastructure";
-import { createVolumeWorkspaceDocument, VolumeWorkspaceHistory, type VolumeWorkspaceViewState } from "./persistence";
+import { createVolumeWorkspaceDocument, parseVolumeWorkspace, VolumeWorkspaceHistory, type VolumeWorkspaceViewState } from "./persistence";
+import { exportScientificVolume, importScientificVolume, scientificVolumeDataset, selectScientificVolumeComponent, type ScientificVolumeMetadata } from "./scientificIO";
+import { volumeDocumentFromLegacyObject } from "./volumeDocumentAdapter";
 import { getVolumeTransferPreset } from "./transferFunction";
 import { prepareVolumeWorkspaceSource, VolumeWorkspaceSourceCache } from "./workspaceRestore";
 const view: VolumeWorkspaceViewState = {layout:"quad",viewMode:"slices",paneIndices:{x:0,y:0,z:0},crosshair:null,
@@ -79,4 +81,41 @@ it("preserves definition high-water marks through intervening grid-only edits", 
   dataset.grid.scalars[0] = 999;
   adaptDenseGridVolume({...args,sourceLabel:"test"});
   expect(adaptDenseGridVolume({...args,sourceLabel:"branch"}).identity.definitionRevision).toBe(3);
+});
+
+describe("selected scientific component restoration",()=>{
+  const fixture=()=>{
+    const metadata:ScientificVolumeMetadata={dimensions:[2,2,2],origin:[1,2,3],spacing:[1,2,3],direction:[1,0,0,0,1,0,0,0,1],
+      scalarType:"float64",components:2,centering:"cell",coordinateSystem:"lab",positionUnits:"mm",valueUnits:"K",missingValuePolicy:"nan",missingValueSentinel:null,byteOrder:"little-endian"};
+    const imported=importScientificVolume(exportScientificVolume("components","npy",Float64Array.from({length:16},(_,i)=>100+i),metadata));
+    const dataset=scientificVolumeDataset(imported),tracker=new Map();
+    const adapt=(data:typeof dataset)=>adaptDenseGridVolume({id:`import:${imported.externalReference.contentHash}`,label:data.label!,sourceLabel:imported.fileName,
+      importRef:`content:${imported.externalReference.contentHash}`,dataset:data,grid:data.grid,tracker,positionUnits:"mm",valueUnits:"K",coordinateSystem:"lab",missingValuePolicy:"nan"});
+    const active={dataset,volume:adapt(dataset)},selected=selectScientificVolumeComponent(dataset,1),volume=adapt(selected);
+    return {active,selected,document:createVolumeWorkspaceDocument({volume,kernelDocument:volumeDocumentFromLegacyObject(volume),view})};
+  };
+  it("restores the chosen component from the loaded original after snapshot eviction or reimport",()=>{
+    const {active,selected,document}=fixture(),cache=new VolumeWorkspaceSourceCache(1);
+    cache.remember(document,selected);
+    const parsed=parseVolumeWorkspace(JSON.stringify(document));
+    const restored=prepareVolumeWorkspaceSource(parsed,cache,active).dataset!;
+    expect(restored.scientific?.selectedComponent).toBe(1);
+    expect(restored.grid.scalars).toEqual(selected.grid.scalars);
+    expect(restored.scientific?.sourceValues).toBe(active.dataset.scientific?.sourceValues);
+    expect(parsed.sourceRecipe).toMatchObject({selectedComponent:1,sourceComponents:2});
+    expect(JSON.stringify(parsed)).not.toContain('"sourceValues"');
+  });
+  it("withholds changed samples and unit metadata before touching the active selection",()=>{
+    const {active,document}=fixture(),cache=new VolumeWorkspaceSourceCache(1);
+    active.dataset.scientific!.sourceValues![1]=999;
+    expect(()=>prepareVolumeWorkspaceSource(document,cache,active)).toThrow(/payload is unavailable/);
+    expect(active.dataset.scientific?.selectedComponent).toBe(0);
+    const clean=fixture();clean.active.dataset.scientific!.positionUnits="cm";
+    expect(()=>prepareVolumeWorkspaceSource(clean.document,cache,clean.active)).toThrow(/payload is unavailable/);
+  });
+  it("rejects a forged recipe that names another component despite an unchanged canonical source",()=>{
+    const {document}=fixture();
+    const forged={...document,sourceRecipe:{...document.sourceRecipe,selectedComponent:0}};
+    expect(()=>parseVolumeWorkspace(JSON.stringify(forged))).toThrow(/recipe does not match/);
+  });
 });

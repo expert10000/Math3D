@@ -1,5 +1,5 @@
 import type { SerializedVolumeObject, VolumeDerivedResult, VolumeObject, VolumeSource } from "./contracts";
-import { normalizeVolumeDocument, type VolumeDocument } from "@math3d/core";
+import { canonicalJsonStringify, normalizeVolumeDocument, type VolumeDocument } from "@math3d/core";
 import { parseVolumeExtraction, type VolumeExtractionRecord } from "./volumeExtractionKernel";
 import { restoreVolumeObject, serializeVolumeObject } from "./infrastructure";
 import type { PinnedVolumeProbe, VolumeOrientationConvention } from "./probes";
@@ -166,7 +166,7 @@ export const parseVolumeWorkspace = (serialized: string): VolumeWorkspaceDocumen
   const kernelDocument = value.kernelDocument == null ? null : normalizeVolumeDocument(value.kernelDocument);
   if (kernelDocument && !kernelDocument.ok) throw new Error(kernelDocument.errors.join(" "));
   if (kernelDocument && kernelDocument.value.identity.id !== value.volume.identity.volumeId && kernelDocument.value.metadata.legacyVolumeId !== value.volume.identity.volumeId) throw new Error("Volume kernel document belongs to another source.");
-  if (value.volume.source.kind !== value.sourceRecipe.kind) throw new Error("Volume source recipe does not match the canonical object.");
+  if (canonicalJsonStringify(value.volume.source) !== canonicalJsonStringify(value.sourceRecipe)) throw new Error("Volume source recipe does not match the canonical object.");
   if (!value.artifacts.every(isArtifactReference)) throw new Error("Invalid Volume artifact reference.");
   const ids = new Set<string>();
   for (const artifact of value.artifacts) {

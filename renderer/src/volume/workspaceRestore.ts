@@ -4,6 +4,8 @@ import { buildVolumeGridFromPreset, VOLUME_PRESETS, type VolumePresetId } from "
 import { samplingFromBounds, type VolumeSampling } from "../scene/volume/volumeSampling";
 import type { VolumeObject, VolumeSpatialMetadata } from "./contracts";
 import type { VolumeWorkspaceDocument, VolumeWorkspaceViewState } from "./persistence";
+import { adaptDenseGridVolume } from "./infrastructure";
+import { selectScientificVolumeComponent } from "./scientificIO";
 
 /** Sampling.extents are half spans; cell origins are sample centers. */
 export const samplingFromVolumeSpatial = (spatial: VolumeSpatialMetadata): VolumeSampling => {
@@ -42,7 +44,22 @@ export class VolumeWorkspaceSourceCache {
   }
   resolve(document: VolumeWorkspaceDocument, active?: {volume:VolumeObject; dataset:VolumeDataset}): VolumeDataset | null {
     if (active && sourceKey(active.volume) === sourceKey(document.volume)) return active.dataset;
-    return this.entries.get(sourceKey(document.volume))?.dataset ?? null;
+    const cached = this.entries.get(sourceKey(document.volume))?.dataset;
+    if (cached) return cached;
+    // A different component of the loaded original is sufficient even after a
+    // large session snapshot was evicted. Qualify samples AND spatial metadata.
+    const recipe = document.sourceRecipe, source = active?.dataset.scientific;
+    if (recipe.kind !== "dense-grid" || recipe.selectedComponent == null || !active || !source ||
+        recipe.importRef !== `content:${source.externalReference.contentHash}`) return null;
+    try {
+      const dataset = selectScientificVolumeComponent(active.dataset,recipe.selectedComponent);
+      const qualified = adaptDenseGridVolume({id:document.volume.identity.volumeId,label:document.volume.identity.label,
+        sourceLabel:recipe.sourceLabel,importRef:recipe.importRef,dataset,grid:dataset.grid,tracker:new Map(),
+        positionUnits:source.positionUnits,valueUnits:source.valueUnits,coordinateSystem:source.metadata?.coordinateSystem,missingValuePolicy:"nan"});
+      if (qualified.provenance.definitionFingerprint !== document.volume.provenance.definitionFingerprint ||
+          qualified.provenance.sampledGridFingerprint !== document.volume.provenance.sampledGridFingerprint) return null;
+      return dataset;
+    } catch { return null; }
   }
   hasArtifact(id: string, contentHash?: string): boolean {
     return [...this.entries.values()].some(entry => entry.artifacts.has(id) && (contentHash == null || entry.artifacts.get(id) === contentHash));

@@ -1336,6 +1336,7 @@ import {
   exportScientificVolume,
   importScientificVolume,
   scientificVolumeDataset,
+  selectScientificVolumeComponent,
   scientificDatasetExport,
   publishVolumeComparison,
   reconcileVolumeDerivedResult,
@@ -35964,6 +35965,19 @@ const App: React.FC = () => {
       setVolumeScientificIoStatus(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }, []);
+  const handleSelectScientificComponent = useCallback((component: number) => {
+    try {
+      if (qualifiedVolumeSdfPreview) throw new Error("Apply or cancel the SDF preview before changing components.");
+      const dataset = selectScientificVolumeComponent(volumeDataset,component);
+      if (dataset === volumeDataset) return;
+      volumeRestoredSourceRef.current = null;
+      setRestoredVolumeAdapter(null);
+      setVolumeSdfPreview(null); setVolumeSdfPreviewPin(null);
+      volumeOriginalDatasetRef.current = dataset;
+      setVolumeDatasetOverride(dataset);
+      setVolumeScientificIoStatus(`Displaying component ${component+1} of ${dataset.scientific!.components}. Slices, rendering and analysis use this component; scientific export retains all original source components.`);
+    } catch (error) { setVolumeScientificIoStatus(`Component selection failed: ${error instanceof Error ? error.message : String(error)}`); }
+  }, [volumeDataset,qualifiedVolumeSdfPreview]);
   const handleExportScientificVolume = useCallback(async (format: VolumeScientificFormat) => {
     try {
       if (qualifiedVolumeSdfPreview) throw new Error("Apply the SDF preview before scientific export.");
@@ -94438,6 +94452,7 @@ case "mobius":
                         onExportSegmentation={handleExportVolumeSegmentation}
                         ioStatus={volumeScientificIoStatus}
                         onImportScientificVolume={() => void handleImportScientificVolume()}
+                        onChangeScientificComponent={handleSelectScientificComponent}
                         onExportScientificVolume={(format) => void handleExportScientificVolume(format)}
                         comparisonAlignment={volumeComparisonAlignment}
                         comparisonView={volumeComparisonView}
