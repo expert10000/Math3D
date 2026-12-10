@@ -4,10 +4,12 @@ import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import type { CurveAnalysisResultStore } from "../curveAnalysis/infrastructure";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { qualifyCurveResult } from "../curveAnalysis/resultQualification";
-import { curveResultPublication, curveResultToCsv, curveResultToJson, curveResultToSvg, deriveCurveResultCards,
+import { curveResultPublication, curveResultToSvg, deriveCurveResultCards,
   saveCurveResultReference, type CurveResultLifecycleState } from "../curveAnalysis/resultLifecycle";
 import { ResultPublicationActions } from "../results/ResultPublicationActions";
-import { curveReportEntries, curveReportHtml, curveReportNumber as formatValue } from "../curveAnalysis/curveReport";
+import { curveReportEntries, curveReportNumber as formatValue } from "../curveAnalysis/curveReport";
+import type { CurvePublicationSnapshot } from "../curveAnalysis/curvePublicationProtocol";
+import { useCurvePublication,CurvePublicationStatus,downloadCurvePublication } from "./useCurvePublication";
 import "./curveReports.css";
 import { CurveReportStudio } from "./CurveReportStudio";
 import { CurveSceneReports } from "./CurveSceneReports";
@@ -43,35 +45,32 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
   const [tab, setTab] = useState(initialTab??"overview");
   const [reportedDefinition, setReportedDefinition] = useState<CanonicalCurveDefinition | null>(null);
   const sourceDefinition = reportedDefinition ?? definition;
-  const fullHtmlRef = useRef<string | null>(null);
-  const onHtmlChange = useCallback((html: string | null) => { fullHtmlRef.current = html; }, []);
+  const [fullPublication,setFullPublication]=useState<CurvePublicationSnapshot|null>(null);
+  const onPublicationChange=useCallback((report:CurvePublicationSnapshot|null)=>setFullPublication(report),[]);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState<"all" | "saved">("all");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const cards = useMemo(() => deriveCurveResultCards(store, definition, lifecycle),
     [store, definition, lifecycle]);
-  const allEntries = curveReportEntries(definition, cards, workspace.savedResults);
-  const entries = allEntries.filter(entry => (filter === "all" || entry.saved)
-    && `${entry.label} ${entry.card?.method ?? ""} ${entry.identity.curveRevision}`.toLowerCase().includes(query.toLowerCase()));
+  const allEntries = useMemo(()=>curveReportEntries(definition, cards, workspace.savedResults),[definition,cards,workspace.savedResults]);
+  const entries = useMemo(()=>allEntries.filter(entry => (filter === "all" || entry.saved)
+    && `${entry.label} ${entry.card?.method ?? ""} ${entry.identity.curveRevision}`.toLowerCase().includes(query.toLowerCase())),[allEntries,filter,query]);
   const savedKeys = new Set(allEntries.filter(entry => entry.saved).map(entry => entry.key));
   const currentCount = allEntries.filter(entry => entry.card && qualifyCurveResult(entry.card, definition).canPublish).length;
   const warningCount = cards.reduce((sum, card) => sum + card.warnings.length, definition.warnings.length);
   const selected = entries.find(entry => entry.key === selectedKey) ?? entries[0];
   const card = selected?.card;
   const qualification = card ? qualifyCurveResult(card, definition) : null;
-  const exportResult = (format: "json" | "csv") => {
+  const publicationScope=useMemo(()=>({fullPublication,definition,entries,card,tab}),[fullPublication,definition,entries,card,tab]),publicationJob=useCurvePublication(publicationScope);
+  const selectedPublication=useMemo(()=>card?curveResultPublication(card,definition):null,[card,definition]);
+  const exportResult = async (format: "json" | "csv" | "receipt") => {
     if (!card) return;
-    const contents = format === "json" ? curveResultToJson(card, definition) : curveResultToCsv(card, definition);
-    const url = URL.createObjectURL(new Blob([contents], {
-      type: format === "json" ? "application/json;charset=utf-8" : "text/csv;charset=utf-8",
-    }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `curve-${card.identity.curveId}-r${card.identity.curveRevision}-${card.variant}`
-      .replace(/[^a-zA-Z0-9_-]/g, "-") + `.report.${format}`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const contents=await publicationJob.run({kind:format==="receipt"?"receipt":"result",card,definition},format==="receipt"?"json":format);
+    if(contents===null)return;
+    const name=format==="receipt"?`result-${selectedPublication!.resultId.replace(/[^A-Za-z0-9_-]/g,"-").slice(0,80)}.publication.json`
+      :`curve-${card.identity.curveId}-r${card.identity.curveRevision}-${card.variant}`.replace(/[^a-zA-Z0-9_-]/g,"-")+`.report.${format}`;
+    downloadCurvePublication(name,contents,format==="csv"?"text/csv;charset=utf-8":"application/json;charset=utf-8");
   };
 
   useEffect(() => {
@@ -109,14 +108,10 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
     };
   }, []);
 
-  const exportDocument = () => {
-    const url = URL.createObjectURL(new Blob([fullHtmlRef.current ?? curveReportHtml(definition, entries)], { type: "text/html;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `curve-${definition.identity.curveId}-r${definition.identity.curveRevision}`
-      .replace(/[^a-zA-Z0-9_-]/g, "-") + ".report.html";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const exportDocument = async () => {
+    const text=await publicationJob.run(fullPublication?{kind:"snapshot",snapshot:fullPublication}:{kind:"results",definition,entries},"html");
+    if(text===null)return;
+    downloadCurvePublication(`curve-${definition.identity.curveId}-r${definition.identity.curveRevision}`.replace(/[^a-zA-Z0-9_-]/g,"-")+".report.html",text,"text/html;charset=utf-8");
     setNotice(`Exported ${entries.length} result records in a printable HTML report.`);
   };
 
@@ -138,7 +133,7 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
     {tab==="scene"&&<CurveSceneReports workspace={workspace} onChange={onWorkspaceChange}/>}
     <CurveReportStudio tab={tab} definition={definition} curve={curve} polyline={polyline} entries={allEntries}
       workspace={workspace} onWorkspaceChange={onWorkspaceChange} activeParameter={activeParameter} onProbe={onProbe}
-      onCaptureViewport={onCaptureViewport} onHtmlChange={onHtmlChange} onDefinitionChange={setReportedDefinition} />
+      onCaptureViewport={onCaptureViewport} onPublicationChange={onPublicationChange} onDefinitionChange={setReportedDefinition} />
     {tab === "overview" && <>
       <div className="curve-report-metrics" data-testid="curve-report-overview">
         <div><strong>{allEntries.length}</strong><span>Result records</span></div>
@@ -212,7 +207,7 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
           onClick={() => onWorkspaceChange(saveCurveResultReference(workspace, card))}>
           {savedKeys.has(card.resultKey) ? "Reference saved" : "Save result reference"}
         </button>
-        <ResultPublicationActions publication={curveResultPublication(card, definition)} onExport={exportResult}
+        <ResultPublicationActions publication={selectedPublication!} onExport={exportResult} exportDisabled={publicationJob.busy} onExportReceipt={()=>void exportResult("receipt")}
           jsonLabel="Export report JSON" csvLabel="Export report CSV" />
       </>}
     </article>}
@@ -240,7 +235,8 @@ export function CurveReportsPanel({ definition, store, lifecycle, workspace,
     </div>}
     </div>
     <footer className="curve-report-footer">
-      <div><button type="button" className="curve-report-primary" onClick={exportDocument}>Export report HTML</button>
+      <CurvePublicationStatus job={publicationJob} testId="curve-results-publication-status"/>
+      <div><button type="button" className="curve-report-primary" disabled={publicationJob.busy} onClick={()=>void exportDocument()}>Export report HTML</button>
         <button type="button" onClick={onOpenAnalysis}>Open Analysis</button></div>
       <small>Complete snapshots retain measurements, samples, frames, source settings and figures. Use Publication for PDF and combined data exports.</small>
       {notice && <p role="status">{notice}</p>}

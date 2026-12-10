@@ -22,7 +22,7 @@ Report analysis and reliability studies run in a dedicated background worker. **
 
 Scene-wide studies use the same workers in sequence. Progress names the source and computation stage; **Cancel scene study** terminates the active stage and discards the incomplete batch. Complete studies merge into current workspace evidence only after every source succeeds and the storage limits are rechecked.
 
-Workers reconstruct the original preset, stored definition (including retained recipes), or canonical spline evaluator and preserve its derivative policy. Recorded polylines preserve invalid intervals. Arbitrary JavaScript callback curves without a portable source definition cannot be recomputed in this worker; an explicit message is shown, and saved snapshots remain readable. Jobs accept at most 4 MiB of source data and 16 MiB of results; analysis retains at most 8192 samples including knots. Publication formatting and viewport capture still run in the interface.
+Workers reconstruct the original preset, stored definition (including retained recipes), or canonical spline evaluator and preserve its derivative policy. Recorded polylines preserve invalid intervals. Arbitrary JavaScript callback curves without a portable source definition cannot be recomputed in this worker; an explicit message is shown, and saved snapshots remain readable. Jobs accept at most 4 MiB of source data and 16 MiB of results; analysis retains at most 8192 samples including knots. Publication formatting uses the worker contract below; viewport capture remains in the interface.
 
 ## Interactive evidence
 
@@ -38,13 +38,17 @@ Workers reconstruct the original preset, stored definition (including retained r
 
 **Publication** sets a title, author, notes and A4 orientation. Direct desktop **Export PDF** and **Preview PDF pages** use the same standalone layout, with numbered pages, repeated table headers, a captured curve view, vector source illustration and charts, moving-frame samples, measurement tables, methodology, diagnostics, provenance, comparisons and recorded reliability studies. Combined JSON retains all recorded samples and frame vectors; combined CSV provides the scalar series and comparison differences. HTML is portable and can be printed in a browser when desktop PDF export is unavailable.
 
-The host PDF renderer accepts bounded HTML, disables JavaScript, and blocks non-data resources. Snapshot checksums detect accidental corruption and do not independently verify mathematical claims.
+Single-Curve, scene and workflow publications are formatted in dedicated background workers, including HTML, combined CSV/JSON, saved-snapshot JSON, selected-result exports and common receipts. Workflow evidence previews also use a worker. Probe movement and publication-field edits do not automatically regenerate the complete standalone report; it is formatted when requested. Publication edits receive a current snapshot checksum in the worker.
+
+**Cancel publication formatting** terminates the worker before a download or PDF handoff. Changing the selected evidence, publication options, or closing its view discards obsolete output. Worker failures and the 45-second deadline are explicit and retryable. Structured-clone input is bounded to 32 MiB / 250,000 objects, and formatted output to 16 MiB. PDF layouts are checked against the desktop host's existing 4 MiB limit before handoff; export HTML or select fewer sources when that limit is exceeded.
+
+Native PDF rendering, preview display, save dialogs and viewport capture remain host/interface operations. Once PDF rendering has been handed to the host, formatting cancellation cannot recall that request. The host PDF renderer accepts bounded HTML, disables JavaScript, and blocks non-data resources. Snapshot checksums detect accidental corruption and do not independently verify mathematical claims.
 
 ## Verification
 
 - `npm --prefix renderer test -- src/curveAnalysis/curveReportAnalysis.test.ts src/components/CurveReportsPanel.test.tsx src/curveAnalysis/persistence.test.ts src/curveAnalysis/resultQualification.test.ts src/curveAnalysis/resultLifecycle.test.ts`
 - `npx tsc -p renderer/tsconfig.app.json --noEmit`
 - `npm run build:core`
-- `npx playwright test tests/e2e/curve-reports.spec.ts --reporter=list`
+- `npx playwright test tests/e2e/curve-reports.spec.ts tests/e2e/curve-publication-worker.spec.ts --reporter=list`
 
 Numerical fixtures include circles, helices, a straight line, a cusp and invalid evaluations. Worker fixtures compare complete numerical results with the existing synchronous routines for presets, edited splines, stored definitions and recipes, and cover cancellation, supersession, stale sources, timeouts and transfer budgets. App coverage exercises cancellation/retry, snapshot selection during pending work, chart probes, complete snapshot restart recovery, comparison, reliability, import validation, JSON/CSV/HTML/PDF exports and narrow layouts.

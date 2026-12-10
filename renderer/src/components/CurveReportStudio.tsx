@@ -9,21 +9,20 @@ import { DEFAULT_REPORT_SETTINGS, reportSettings,
   type ReportSettings, type ReportQuantity, type ReportVector } from "../curveAnalysis/curveReportAnalysis";
 import { compareCurveReportSnapshots, createCurveReportSnapshot, parseCurveReportSnapshot, MAX_CURVE_REPORT_SNAPSHOTS,
   type CurveReportSnapshot, type CurvePublication } from "../curveAnalysis/curveReportSnapshot";
-import { curveReportPublicationHtml, curveReportPublicationCsv, curveReportComparisonSvg } from "../curveAnalysis/curveReportPublication";
+import { curveReportComparisonSvg } from "../curveAnalysis/curveReportPublication";
+import type { CurvePublicationSnapshot } from "../curveAnalysis/curvePublicationProtocol";
+import { useCurvePublication,CurvePublicationStatus,downloadCurvePublication } from "./useCurvePublication";
 import { curveReportSourceSvg, type ReportChartAxis } from "../curveAnalysis/curveReportChart";
 import { curveReportNumber as n, type CurveReportEntry } from "../curveAnalysis/curveReport";
 import { CurveReportEvidenceChart } from "./CurveReportEvidenceChart";
 
 type Props = { tab: string; definition: CanonicalCurveDefinition; curve?: AnyCurve | null; polyline?: readonly ReportVector[];
   entries: CurveReportEntry[]; workspace: CurveAnalysisWorkspaceDocument; onWorkspaceChange: (workspace: CurveAnalysisWorkspaceDocument) => void;
-  activeParameter?: number; onProbe?: (u: number) => void; onCaptureViewport?: () => string | null; onHtmlChange: (html: string | null) => void;
+  activeParameter?: number; onProbe?: (u: number) => void; onCaptureViewport?: () => string | null; onPublicationChange: (report: CurvePublicationSnapshot | null) => void;
   onDefinitionChange: (definition: CanonicalCurveDefinition | null) => void };
-const download = (name: string, value: BlobPart, type: string) => {
-  const url=URL.createObjectURL(new Blob([value],{type})),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-};
 const image = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 export function CurveReportStudio({ tab, definition, curve, polyline=[], entries, workspace, onWorkspaceChange,
-  activeParameter, onProbe, onCaptureViewport, onHtmlChange, onDefinitionChange }: Props) {
+  activeParameter, onProbe, onCaptureViewport, onPublicationChange, onDefinitionChange }: Props) {
   const active=["overview","analysis","charts","snapshots","compare","reliability","publication"].includes(tab);
   const [settings,setSettings]=useState<ReportSettings>({...DEFAULT_REPORT_SETTINGS,tolerance:definition.sampling.tolerance??.001});
   const [live,setLive]=useState<CurveReportSnapshot|null>(null),[selectedId,setSelectedId]=useState("");
@@ -36,9 +35,10 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
   const before=snapshots.find(s=>s.id===beforeId),after=afterId==="live"?live:snapshots.find(s=>s.id===afterId);
   const pairComparison=useMemo(()=>before&&after?compareCurveReportSnapshots(before,after):null,[before,after]);
   const comparison=pairComparison??selected?.comparison??null;
-  const report=useMemo(()=>source?createCurveReportSnapshot({ ...source, results:selected?source.results:entries,
+  const report=useMemo(()=>source?({ ...source, results:selected?source.results:entries,
     publication:{...publication,chartAxis:axis,chartQuantity:quantity,extrema,probeIndex:probe},comparison:comparison??source.comparison??null }):null,
     [source,selected,entries,publication,axis,quantity,extrema,probe,comparison]);
+  const publicationScope=useMemo(()=>({report,snapshots,active,fingerprint:definition.fingerprint}),[report,snapshots,active,definition.fingerprint]),publicationJob=useCurvePublication(publicationScope);
   const sourceRef=useRef(definition.fingerprint);sourceRef.current=definition.fingerprint;
   const lastActiveParameter=useRef(activeParameter);
   const mounted=useRef(true),generation=useRef(0);
@@ -50,7 +50,7 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
   const [jobState,setJobState]=useState("idle"),[jobProgress,setJobProgress]=useState("");
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;coordinator.current?.dispose();};},[]);
   useEffect(()=>()=>{if(pdfUrl)URL.revokeObjectURL(pdfUrl);},[pdfUrl]);
-  useEffect(()=>{onHtmlChange(report?curveReportPublicationHtml(report):null);},[report,onHtmlChange]);
+  useEffect(()=>{onPublicationChange(report);setPdfUrl("");},[report,onPublicationChange]);
   useEffect(()=>{onDefinitionChange(source?.definition??null);},[source?.definition,onDefinitionChange]);
   useEffect(()=>{
     const changed=activeParameter!==lastActiveParameter.current;lastActiveParameter.current=activeParameter;
@@ -138,20 +138,22 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
     if(!live||!curve||curve.kind==="polyline"||live.definition.fingerprint!==definition.fingerprint)return;
     runComputation("reliability");
   };
-  const exportPublication=(format:"json"|"csv"|"html")=>{
-    if(!report)return;download(`curve-report-${report.definition.identity.curveId.replace(/[^\w-]/g,"-")}.${format}`,
-      format==="json"?JSON.stringify(report,null,2):format==="csv"?curveReportPublicationCsv(report):curveReportPublicationHtml(report),
+  const exportPublication=async(format:"json"|"csv"|"html")=>{
+    if(!report)return;setNotice("");const text=await publicationJob.run({kind:"snapshot",snapshot:report},format);
+    if(text!==null)downloadCurvePublication(`curve-report-${report.definition.identity.curveId.replace(/[^\w-]/g,"-")}.${format}`,text,
       format==="json"?"application/json":format==="csv"?"text/csv":"text/html");
   };
+  const exportSnapshot=async(snapshot:CurveReportSnapshot)=>{const text=await publicationJob.run({kind:"snapshot",snapshot},"json");if(text!==null)downloadCurvePublication(`curve-snapshot-${snapshot.id}.json`,text,"application/json");};
   const renderPdf=async(saveFile:boolean)=>{
     if(!report)return;
-    setPdfBusy(true);setNotice("");
+    setPdfBusy(true);setNotice("");const key=publicationJob.key;
     try{if(!window.curveReportPdf)throw new Error("Direct PDF export requires Math3D desktop. Export publication HTML and use the browser's Print / Save as PDF.");
-      const output=await window.curveReportPdf.render(curveReportPublicationHtml(report),saveFile);
-      if(!mounted.current)return;
+      const html=await publicationJob.run({kind:"snapshot",snapshot:report},"pdf");if(html===null||!publicationJob.isCurrent(key))return;
+      const output=await window.curveReportPdf.render(html,saveFile);
+      if(!publicationJob.isCurrent(key))return;
       if(!saveFile){setPdfUrl(URL.createObjectURL(new Blob([new Uint8Array(output.bytes)],{type:"application/pdf"})));setNotice("PDF preview rendered from this report's complete publication layout.");}
       else setNotice(output.cancelled?"PDF save cancelled.":"PDF saved.");
-    }catch(error){if(mounted.current)setNotice(String(error));}finally{if(mounted.current)setPdfBusy(false);}
+    }catch(error){if(publicationJob.isCurrent(key))setNotice(String(error));}finally{if(mounted.current)setPdfBusy(false);}
   };
   const selectProbe=(index:number)=>{setProbe(index);if(sourceCurrent&&report?.analysis.samples[index])onProbe?.(report.analysis.samples[index].u);};
   const a=report?.analysis;
@@ -165,6 +167,7 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
     </div>
     {busy&&<button type="button" onClick={cancelComputation} data-testid="curve-report-cancel">Cancel report computation</button>}
     <div data-testid="curve-report-job-state" data-state={jobState} aria-live="polite">Background report: {jobState}{jobProgress?` · ${jobProgress}`:""}</div>
+    <CurvePublicationStatus job={publicationJob} testId="curve-report-publication-status"/>
     {selected&&<p className="curve-report-basis" data-testid="curve-report-snapshot-status">Saved snapshot: {selected.name} · {selected.definition.identity.label} r{selected.definition.identity.curveRevision}.
       All retained values are readable without recomputation. {sourceCurrent?"The linked viewer matches this source.":"The linked viewer shows the active source; use the recorded illustration below for this snapshot."}</p>}
     {!selected&&live&&!sourceCurrent&&<p>Source changed. Generate a new report to describe the current revision.</p>}
@@ -177,7 +180,7 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
       {snapshots.map(s=><article key={s.id} data-testid="curve-report-saved-snapshot"><h4>{s.name}</h4><p>{s.definition.identity.label} · revision {s.definition.identity.curveRevision} · {new Date(s.createdAt).toLocaleString()}</p>
         <p>{s.analysis.samples.length} samples · length {n(s.analysis.length)} {s.definition.units.position} · {s.results.length} retained results</p>
         <div className="curve-report-studio-controls"><button type="button" onClick={()=>choose(s.id)}>Read snapshot</button>
-          <button type="button" onClick={()=>download(`curve-snapshot-${s.id}.json`,JSON.stringify(s,null,2),"application/json")}>Export snapshot JSON</button>
+          <button type="button" disabled={publicationJob.busy} onClick={()=>void exportSnapshot(s)}>Export snapshot JSON</button>
           <button type="button" onClick={()=>{onWorkspaceChange({...workspace,reportSnapshots:snapshots.filter(item=>item.id!==s.id)});if(selectedId===s.id)setSelectedId("");}}>Delete snapshot</button></div></article>)}
     </>}
     {(tab==="overview"||tab==="analysis")&&a&&<>
@@ -234,11 +237,11 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
       <label>Author<input aria-label="Curve report author" value={publication.author} maxLength={160} onChange={event=>setPublication({...publication,author:event.target.value})}/></label>
       <label>Notes<textarea aria-label="Curve report notes" value={publication.notes} maxLength={4000} onChange={event=>setPublication({...publication,notes:event.target.value})}/></label>
       <label><input type="checkbox" checked={publication.landscape} onChange={event=>setPublication({...publication,landscape:event.target.checked})}/>Landscape A4</label>
-      <div className="curve-report-studio-controls"><button type="button" disabled={!report||pdfBusy} onClick={()=>void renderPdf(true)}>Export PDF</button>
-        <button type="button" disabled={!report||pdfBusy} onClick={()=>void renderPdf(false)}>{pdfBusy?"Rendering PDF…":"Preview PDF pages"}</button>
-        <button type="button" disabled={!report} onClick={()=>exportPublication("html")}>Export publication HTML</button>
-        <button type="button" disabled={!report} onClick={()=>exportPublication("json")}>Export combined JSON</button>
-        <button type="button" disabled={!report} onClick={()=>exportPublication("csv")}>Export combined CSV</button></div>
+      <div className="curve-report-studio-controls"><button type="button" disabled={!report||pdfBusy||publicationJob.busy} onClick={()=>void renderPdf(true)}>Export PDF</button>
+        <button type="button" disabled={!report||pdfBusy||publicationJob.busy} onClick={()=>void renderPdf(false)}>{pdfBusy?"Rendering PDF…":"Preview PDF pages"}</button>
+        <button type="button" disabled={!report||pdfBusy||publicationJob.busy} onClick={()=>void exportPublication("html")}>Export publication HTML</button>
+        <button type="button" disabled={!report||pdfBusy||publicationJob.busy} onClick={()=>void exportPublication("json")}>Export combined JSON</button>
+        <button type="button" disabled={!report||pdfBusy||publicationJob.busy} onClick={()=>void exportPublication("csv")}>Export combined CSV</button></div>
       <p>PDF includes the retained curve view, vector charts, measurements, methods, diagnostics, provenance, and any recorded comparison or reliability study.</p>
       {pdfUrl&&<iframe className="curve-report-pdf-preview" title="Curve PDF page preview" src={pdfUrl}/>}
     </>}

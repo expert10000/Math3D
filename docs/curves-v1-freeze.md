@@ -287,7 +287,7 @@ Fitted-source editing within the scene, rational fitting and periodic smoothness
 
 Comprehensive numerical analysis and reliability studies now use dedicated workers with immediate termination on cancellation, supersession, source changes or unmount. Request identity and source fingerprint checks prevent late results from replacing current evidence. Selecting or importing a snapshot cancels pending live work. Worker startup, transfer and computation errors are explicit; a 45-second deadline and 4 MiB input / 16 MiB output budgets bound each job. Analysis retains at most 8192 samples including knots.
 
-The worker reconstructs the original preset or stored definition evaluator, including recipes and edited canonical splines. Numerical algorithms and derivative conventions are unchanged; parity fixtures compare full outputs. Opaque JavaScript callbacks without portable evaluator data fail explicitly instead of being silently replaced by sampled or numerically differentiated curves. Existing saved reports remain readable. Canonical and complete-snapshot schemas remain version 1; no persistence migration is required. Publication formatting and viewport capture remain interface work.
+The worker reconstructs the original preset or stored definition evaluator, including recipes and edited canonical splines. Numerical algorithms and derivative conventions are unchanged; parity fixtures compare full outputs. Opaque JavaScript callbacks without portable evaluator data fail explicitly instead of being silently replaced by sampled or numerically differentiated curves. Existing saved reports remain readable. Canonical and complete-snapshot schemas remain version 1; no persistence migration is required. Publication formatting follows the worker contract below; viewport capture remains interface work.
 
 ## Authored scene navigation correction (2026-12-10)
 
@@ -295,8 +295,14 @@ Authored scene sources retain their scene editor, active selection and attached 
 
 ## Background scene studies (2026-12-10)
 
-Scene study analysis and reliability reuse the dedicated report workers sequentially. Settings, source generations and scene inventory are captured before work; cancellation, source/settings changes, saved-study selection and unmount terminate pending work. No partial study is stored. Final publication merges into the latest workspace and rechecks source identity, capacity and the exact 8 MiB Curve attachment envelope. Numerical routines and schema version 1 remain unchanged. HTML/PDF layout remains interface work.
+Scene study analysis and reliability reuse the dedicated report workers sequentially. Settings, source generations and scene inventory are captured before work; cancellation, source/settings changes, saved-study selection and unmount terminate pending work. No partial study is stored. Final publication merges into the latest workspace and rechecks source identity, capacity and the exact 8 MiB Curve attachment envelope. Numerical routines and schema version 1 remain unchanged. HTML/PDF layout formatting follows the worker contract below.
 
 ## Worker-fitted source editing (2026-12-10)
 
 Measured worker fits can create independent authored scene sources with retained creation observations, parameters, residuals, source identity and numerical acceptance. Source/artifact identity and cache key are checked before creation. Control/knot edits use existing revision, lock and persistence contracts. Creation residuals remain historical and are explicitly qualified after geometry changes; they never certify edited geometry. Interactive creation is bounded to 256 controls / 8192 observations, with the original large-fit download retained. Fit evidence and the exact Curve project attachment budget are checked before publication. Schema version 1 remains unchanged.
+
+## Background publication formatting (2026-12-10)
+
+Standalone single-Curve, scene and workflow HTML/PDF layouts, CSV/JSON exports, saved-snapshot JSON, selected-result exports and common receipts now use dedicated formatting workers. Workflow preview markup is also worker-generated. Existing formatters and scientific qualification rules are reused without numerical recomputation. Publication drafts are sealed in the worker, avoiding repeated snapshot serialization and HTML generation on probe or publication edits. Stored schemas remain version 1.
+
+Input capture, request/selection identity, supersession, termination, startup/transfer failure and deadlines protect each job. Cancelled or stale formatting never triggers a download or PDF handoff. Budgets are 32 MiB of clone input / 250,000 objects, 16 MiB of formatted output, 4 MiB of PDF HTML, and 45 seconds. Native PDF printing/save dialogs remain host work; an already-handed-off host request cannot be recalled by formatting cancellation. Regression coverage compares exact output and exercises current options, cancellation, stale selection and host handoff guards.
