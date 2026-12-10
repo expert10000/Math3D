@@ -1,5 +1,4 @@
-import type { SurfaceMeshData } from "./surfaceMesh";
-import { computeMeshTopologyInspector, type MeshTopologyInspectorDetails, type MeshTopologyInspectorOptions } from "./topologyInspector";
+import { computeMeshTopologyInspector, type MeshTopologyInput, type MeshTopologyInspectorDetails, type MeshTopologyInspectorOptions } from "./topologyInspector";
 
 /** A read-only comparison. The spatial result is an interpretation, not an edit to the source mesh. */
 export type MeshTopologyInterpretations = Readonly<{
@@ -14,7 +13,7 @@ export type MeshTopologyInterpretations = Readonly<{
 const coordinateKey = (x: number, y: number, z: number): string => `${x},${y},${z}`;
 
 export const computeMeshTopologyInterpretations = (
-  mesh: SurfaceMeshData,
+  mesh: MeshTopologyInput,
   tolerance: number,
   options: MeshTopologyInspectorOptions = {}
 ): MeshTopologyInterpretations => {
@@ -78,7 +77,7 @@ export const computeMeshTopologyInterpretations = (
     ? mesh.indices
     : Uint32Array.from({ length: vertexCount }, (_, index) => index);
   const indices = Uint32Array.from(sourceIndices, (sourceIndex) => sourceIndex < vertexCount ? mapped[sourceIndex]! : 0xffffffff);
-  const spatialWeld = computeMeshTopologyInspector({ label: mesh.label, source: mesh.source, positions, indices }, options);
+  const spatialWeld = computeMeshTopologyInspector({ positions, indices }, options);
   if (!spatialWeld) throw new TypeError("Spatial-weld interpretation could not be computed.");
 
   return {

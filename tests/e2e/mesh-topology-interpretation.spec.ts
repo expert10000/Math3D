@@ -48,7 +48,46 @@ test("split-vertex STL comparison is explicit, read-only, and remains historical
     await expect(interpreted).toContainText("Not computed");
     const before = await sourceSnapshot(page);
 
-    await page.getByTestId("mesh-topology-request-comparison").click();
+    // Keep comparison requests in flight to exercise cancellation deterministically.
+    // A real worker is still created, and every other worker runs unchanged.
+    await page.evaluate(() => {
+      const state = document.documentElement.dataset;
+      const RealWorker = window.Worker;
+      window.Worker = class extends RealWorker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          if (!String(url).includes("meshTopologyComparisonWorker")) return;
+          if (!state.meshComparisonPaused) return;
+          this.postMessage = () => {};
+          const terminate = this.terminate.bind(this);
+          this.terminate = () => {
+            state.meshComparisonTerminations = String(Number(state.meshComparisonTerminations ?? 0) + 1);
+            terminate();
+          };
+        }
+      };
+      state.meshComparisonPaused = "true";
+    });
+    const compare = page.getByTestId("mesh-topology-request-comparison");
+    const tolerance = page.getByTestId("mesh-topology-comparison-tolerance");
+    const panel = page.getByTestId("mesh-topology-interpretations");
+    const terminations = () => page.locator("html").getAttribute("data-mesh-comparison-terminations");
+    await compare.click();
+    await expect(panel.getByRole("status")).toHaveText("Comparing topology…");
+    await panel.getByRole("button", { name: "Cancel comparison" }).click();
+    await expect(panel.getByRole("status")).toHaveText("Comparison cancelled.");
+    await expect.poll(terminations).toBe("1");
+    await expect(interpreted).toContainText("Not computed");
+
+    await compare.click();
+    await tolerance.fill("0");
+    await expect(compare).toBeEnabled();
+    await expect.poll(terminations).toBe("2");
+    await expect(interpreted).toContainText("Not computed");
+    expect(await sourceSnapshot(page)).toEqual(before);
+    await page.evaluate(() => { delete document.documentElement.dataset.meshComparisonPaused; });
+    await tolerance.fill("0.000001");
+    await compare.click();
     await expect(interpreted).toContainText("Method position-distance · tolerance 0.000001");
     await expect(interpreted).toContainText(/Vertices 8 · Faces 12/);
     await expect(interpreted).toContainText("Boundary edges 0");
