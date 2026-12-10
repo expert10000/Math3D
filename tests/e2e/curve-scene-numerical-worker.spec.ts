@@ -63,10 +63,21 @@ test("Curve laboratory cancels pending studies and only retains results for curr
         await lab.getByLabel("Equal-distance count").fill("17");
         await lab.getByRole("button", { name: "Analyze and retain arc length", exact: true }).click();
         await expect(lab.getByRole("status")).toContainText("Retained 17 equal-distance samples");
+        await expect(lab.getByText(/^Requested length/)).toBeVisible();
+        await expect(lab.getByText(/^Refined length/)).toBeVisible();
         expect(await studies()).toMatchObject([{ kind: "arc-length", settings: { count: 17 } }]);
         await lab.getByLabel("Distance probe").fill("0.5");
         await lab.getByRole("button", { name: "Probe retained distance", exact: true }).click();
         await expect(lab.getByRole("status")).toContainText("Distance 0.5: t=");
+
+        await lab.getByRole("button", { name: "Contacts", exact: true }).click();
+        await contacts.click();
+        await expect(lab.getByText(/^Requested tolerance/)).toBeVisible();
+        await expect(lab.getByText(/^Refined tolerance/)).toBeVisible();
+        await expect.poll(studies).toContainEqual(expect.objectContaining({
+            kind: "contacts",
+            summary: expect.objectContaining({ "Requested samples A": expect.any(Number), "Refined samples A": expect.any(Number) }),
+        }));
     } finally {
         await closeSurfaceApp(app);
     }

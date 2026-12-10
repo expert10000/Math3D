@@ -8,6 +8,7 @@ import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClie
 
 const generation = ({ definition }: CurveNumericalSource) =>
     [definition.identity.curveId, definition.identity.curveRevision, definition.fingerprint];
+const percent = (coverage: number) => `${(100 * coverage).toFixed(1)}%`;
 
 export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visible }: {
     workspace: CurveAnalysisWorkspaceDocument;
@@ -87,6 +88,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
         }
     };
     const contacts = retained?.result.kind === "contacts" ? retained.result.study : null;
+    const requestedContacts = retained?.result.kind === "contacts" ? retained.result.requested : null;
     const arc = retained?.result.kind === "distance" ? retained.result : null;
     const canProbe = !!(active && arc?.study.complete
         && active.id === arc.definition.identity.curveId
@@ -97,9 +99,23 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
     <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>
     {mode === "contacts" ? <><label>Contact analysis<select aria-label="Contact analysis mode" value={contactMode} onChange={e => setContactMode(e.target.value as typeof contactMode)}><option value="pair">Pair intersections / tangencies / overlaps</option><option value="self">Active curve self-intersections</option><option value="closest">3D closest points</option></select></label>
       <label><input type="checkbox" checked={refine} onChange={e => setRefine(e.target.checked)}/>Compare with tolerance/4</label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain contacts</button>
-      {contacts && <><p>{contacts.contacts.length} candidates · closest distance {contacts.closest?.residual.toPrecision(7) ?? "unavailable"} · coverage {(100 * contacts.coverageA).toFixed(1)}% / {(100 * contacts.coverageB).toFixed(1)}%</p><div className="curve-report-table-scroll"><table><thead><tr><th>Class</th><th>t A / t B</th><th>Residual</th></tr></thead><tbody>{contacts.contacts.slice(0, 32).map((c, i) => <tr key={i}><td>{c.kind}</td><td>{c.tA.toPrecision(6)} / {c.tB.toPrecision(6)}</td><td>{c.residual.toPrecision(5)}</td></tr>)}</tbody></table></div></>}</> : <>
+      {contacts && <>
+        {requestedContacts && <p>Requested tolerance {requestedContacts.tolerance.toPrecision(3)} · {requestedContacts.candidates} candidates
+          {" · "}closest distance {requestedContacts.closestDistance?.toPrecision(7) ?? "unavailable"}
+          {" · "}coverage {percent(requestedContacts.coverageA)} / {percent(requestedContacts.coverageB)}
+          {" · "}samples {requestedContacts.samplesA} / {requestedContacts.samplesB}{requestedContacts.samplingLimited && " · sampling limited"}</p>}
+        <p>{requestedContacts ? "Refined" : "Requested"} tolerance {contacts.tolerance.toPrecision(3)} · {contacts.contacts.length} candidates
+          {" · "}closest distance {contacts.closest?.residual.toPrecision(7) ?? "unavailable"}
+          {" · "}coverage {percent(contacts.coverageA)} / {percent(contacts.coverageB)}
+          {" · "}samples {contacts.samplesA} / {contacts.samplesB}{contacts.samplingLimited && " · sampling limited"}</p>
+        <div className="curve-report-table-scroll"><table><thead><tr><th>Class</th><th>t A / t B</th><th>Residual</th></tr></thead><tbody>{contacts.contacts.slice(0, 32).map((c, i) => <tr key={i}><td>{c.kind}</td><td>{c.tA.toPrecision(6)} / {c.tB.toPrecision(6)}</td><td>{c.residual.toPrecision(5)}</td></tr>)}</tbody></table></div>
+      </>}</> : <>
       <label>Equal-distance count<input aria-label="Equal-distance count" type="number" min="2" max="512" value={count} onChange={e => setCount(Number(e.target.value))}/></label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain arc length</button>
-      {arc && <><p>Length {arc.study.length.toPrecision(8)} {arc.definition.units.position} · empirical difference {arc.study.difference.toPrecision(5)} · coverage {(100 * arc.study.coverage).toFixed(1)}%</p>
+      {arc && <>
+        <p>Requested length {arc.study.coarseLength.toPrecision(8)} {arc.definition.units.position} · {arc.study.coarseSamples} samples · coverage {percent(arc.study.coarseCoverage)}</p>
+        <p>Refined length {arc.study.length.toPrecision(8)} {arc.definition.units.position} · {arc.study.nodes.length} samples · coverage {percent(arc.study.coverage)}</p>
+        <p>Empirical difference {arc.study.difference?.toPrecision(5) ?? "unavailable"}{arc.study.samplingLimited && " · sampling limited"}</p>
+        {arc.study.sameGrid && <p>Both tolerances used the same sample grid. A zero difference does not establish accuracy.</p>}
         <label>Distance from start ({arc.definition.units.position})<input aria-label="Distance probe" type="number" min="0" max={arc.study.length} step="0.01" value={distance} onChange={e => setDistance(Number(e.target.value))}/></label>
         <button disabled={!canProbe} onClick={() => { try {
                 if (!canProbe)

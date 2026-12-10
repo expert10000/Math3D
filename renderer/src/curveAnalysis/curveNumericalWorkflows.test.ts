@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { AnyCurve } from "@math3d/core";
+import { buildSplineCurve, createSplineDefinition, type AnyCurve } from "@math3d/core";
 import { analyzeCurveContacts, analyzeArcLengthWorkflow, invertWorkflowDistance } from "./curveNumericalWorkflows";
 const curve = (evalFn: (t: number) => {
     x: number;
@@ -27,6 +27,16 @@ describe("adaptive contact evidence", () => {
         expect(hits.length).toBeGreaterThan(0);
         expect(Math.min(...hits.map(h => Math.abs(h.tA - .3333)))).toBeLessThan(1e-4);
     });
+    it("resolves a shallow transverse crossing at both contact tolerances", () => {
+        const line = curve(t => ({ x: t, y: 0 }));
+        const shallow = curve(t => ({ x: t, y: .001 * (t - .3333) }));
+        for (const tolerance of [1e-5, 2.5e-6]) {
+            const result = analyzeCurveContacts(line, shallow, { tolerance });
+            const hit = result.contacts.find(c => c.kind === "crossing");
+            expect(hit?.tA).toBeCloseTo(.3333, 8);
+            expect(hit?.residual).toBeLessThan(1e-10);
+        }
+    });
     it("retains overlap intervals instead of inventing isolated intersections", () => {
         const a = curve(t => ({ x: t, y: 0 })), b = curve(t => ({ x: .25 + t * .5, y: 0 }));
         const result = analyzeCurveContacts(a, b, { tolerance: 1e-6 });
@@ -52,6 +62,32 @@ describe("adaptive contact evidence", () => {
     });
 });
 describe("distance-based Curve workflows", () => {
+    it("retains the exact endpoint when equal-distance arithmetic would exceed the total", () => {
+        const result = analyzeArcLengthWorkflow(curve(t => ({ x: 1.7 * t, y: 0 })), { count: 42 });
+        expect(result.equalSamples.at(-1)).toMatchObject({ t: 1, s: result.length });
+    });
+
+    it("measures a long linear spline across every knot even with few output samples", () => {
+        const spanCount = 202;
+        const spline = buildSplineCurve(createSplineDefinition({
+            id: "zigzag", name: "Zigzag", kind: "b-spline", dimension: 2, degree: 1,
+            controlPoints: Array.from({ length: spanCount + 1 }, (_, x) => ({ x, y: x % 2 })),
+        }));
+        const result = analyzeArcLengthWorkflow(spline, { budget: 256, tolerance: .01, count: 3 });
+        const expected = spanCount * Math.SQRT2;
+        expect(result.length).toBeCloseTo(expected, 8);
+        expect(result.equalSamples[1].position.x).toBeCloseTo(spanCount / 2, 8);
+        expect(result.equalSamples[1].intervalLength).toBeCloseTo(expected / 2, 8);
+        expect(result.spacing.max).toBeLessThan(1e-8);
+        expect(result.nodes.length).toBeLessThanOrEqual(256);
+        expect(result).toMatchObject({ difference: 0, sameGrid: true, samplingLimited: false });
+
+        const limited = analyzeArcLengthWorkflow(spline, { budget: 128, tolerance: .01, count: 3 });
+        expect(limited.nodes.length).toBeLessThanOrEqual(128);
+        expect(limited.samplingLimited).toBe(true);
+        expect(limited.warnings).toContain("The 128-sample budget could not retain all 201 interior breakpoints or spline knots.");
+    });
+
     it("inverts nonlinear parameter speed to equal distance samples", () => {
         const c = curve(t => ({ x: t ** 3, y: 0 })), r = analyzeArcLengthWorkflow(c, { count: 17, tolerance: 1e-5 });
         expect(r.complete).toBe(true);
@@ -71,9 +107,17 @@ describe("distance-based Curve workflows", () => {
         const g = analyzeArcLengthWorkflow(curve(t => ({ x: t, y: t > .3 && t < .6 ? NaN : 0 })), { budget: 256 });
         expect(g.complete).toBe(false);
         expect(g.equalSamples).toHaveLength(0);
+        expect(g.difference).toBeNull();
         const z = analyzeArcLengthWorkflow(curve(() => ({ x: 0, y: 0 })));
         expect(z.complete).toBe(false);
         expect(z.equalSamples).toHaveLength(0);
+    });
+    it("withholds the distance axis when only a tiny part of the domain is invalid", () => {
+        const base = curve(t => ({ x: t, y: t === .5 ? NaN : 0 }));
+        const narrowGap = { ...base, domain: { ...base.domain, breakpoints: [.5 - 1e-12, .5 + 1e-12] } };
+        const result = analyzeArcLengthWorkflow(narrowGap, { budget: 128 });
+        expect(result.coverage).toBeGreaterThan(.999999999);
+        expect(result).toMatchObject({ complete: false, difference: null, equalSamples: [] });
     });
     it("preserves a closed seam and diagnoses a false closure declaration", () => {
         const c = analyzeArcLengthWorkflow(curve(t => ({ x: Math.cos(t * 2 * Math.PI), y: Math.sin(t * 2 * Math.PI) }), 2, true), { count: 17, tolerance: 1e-3 });

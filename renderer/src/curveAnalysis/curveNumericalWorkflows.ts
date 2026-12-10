@@ -1,4 +1,4 @@
-import { sampleCurveRobust, type AnyCurve } from "@math3d/core";
+import { sampleCurveRobust, type AnyCurve, type SplineCurve } from "@math3d/core";
 export type Point3 = {
     x: number;
     y: number;
@@ -32,16 +32,44 @@ export function workflowSamples(curve: AnyCurve, tolerance: number, budget = 204
     nodes: CurveNode[];
     coverage: number;
     warnings: string[];
+    samplingLimited: boolean;
+    hasInvalidEvaluations: boolean;
 } {
     if (!Number.isFinite(tolerance) || tolerance <= 0)
         throw new Error("Enter a positive finite geometric tolerance.");
-    const result = sampleCurveRobust(curve, { mode: "hybrid", tolerance, minimumSamples: 65, maximumSamples: budget, maximumEvaluations: Math.min(100000, budget * 24), maxDepth: 20, breakpoints: curve.domain.breakpoints });
-    const nodes = result.samples.map(s => ({ t: s.t, p: point3(s.point), valid: s.valid !== false && finitePoint(point3(s.point)) }));
+    const { tMin, tMax, breakpoints = [] } = curve.domain;
+    const knots = (curve as Partial<SplineCurve>).spline?.knotVector ?? [];
+    const boundaries = [...new Set([...breakpoints, ...knots].filter(t => t > tMin && t < tMax))].sort((a, b) => a - b);
+    const omitBoundaries = boundaries.length + 2 > budget;
+    // Keep room for adaptive refinement when the knots alone exceed the budget.
+    const boundaryCount = omitBoundaries ? Math.floor(budget * .75) : boundaries.length;
+    const retainedBoundaries = omitBoundaries
+        ? Array.from({ length: boundaryCount }, (_, i) => boundaries[Math.floor((i + .5) * boundaries.length / boundaryCount)])
+        : boundaries;
+    const result = sampleCurveRobust(curve, {
+        mode: "hybrid", tolerance, minimumSamples: Math.min(65, budget - retainedBoundaries.length),
+        maximumSamples: budget, maximumEvaluations: Math.min(100000, budget * 24), maxDepth: 20,
+        breakpoints: retainedBoundaries,
+    });
+    const nodes = result.samples.map(s => {
+        const p = point3(s.point);
+        return { t: s.t, p, valid: s.valid !== false && finitePoint(p) };
+    });
     let validSpan = 0;
     for (let i = 1; i < nodes.length; i++)
         if (nodes[i - 1].valid && nodes[i].valid)
             validSpan += nodes[i].t - nodes[i - 1].t;
-    return { nodes, coverage: validSpan / (curve.domain.tMax - curve.domain.tMin), warnings: result.diagnostics.map(d => d.message) };
+    return {
+        nodes,
+        coverage: validSpan / (tMax - tMin),
+        warnings: [
+            ...(omitBoundaries ? [`The ${budget}-sample budget could not retain all ${boundaries.length} interior breakpoints or spline knots.`] : []),
+            ...new Set(result.diagnostics.map(d => d.message)),
+        ],
+        samplingLimited: omitBoundaries || result.diagnostics.some(d =>
+            d.code === "maximum-depth" || d.code === "maximum-samples" || d.code === "maximum-evaluations"),
+        hasInvalidEvaluations: result.diagnostics.some(d => d.code === "invalid-evaluation"),
+    };
 }
 type Segment = {
     a: CurveNode;
@@ -129,6 +157,7 @@ export type CurveContactStudy = {
     coverageB: number;
     samplesA: number;
     samplesB: number;
+    samplingLimited: boolean;
     method: string;
     warnings: string[];
 };
@@ -180,8 +209,17 @@ export function analyzeCurveContacts(a: AnyCurve, b: AnyCurve, options: {
             const hit = refineClosest(a, b, sa.a.t + seed.s * (sa.b.t - sa.a.t), sb.a.t + seed.t * (sb.b.t - sb.a.t), sa, sb);
             if (!Number.isFinite(hit.residual) || hit.residual > tolerance)
                 continue;
-            const ta = tangent(a, hit.tA), tb = tangent(b, hit.tB), cos = Math.abs(dot(ta, tb) / Math.max(1e-30, norm(ta) * norm(tb)));
-            const kind = hit.residual > tolerance * .001 ? "near-contact" : Math.min(norm(ta), norm(tb)) < 1e-10 ? "singular-contact" : cos > 1 - 1e-5 ? "tangent" : "crossing";
+            const ta = tangent(a, hit.tA), tb = tangent(b, hit.tB);
+            const speedA = norm(ta), speedB = norm(tb);
+            let kind: CurveContact["kind"] = "near-contact";
+            if (hit.residual <= tolerance * .001) {
+                if (Math.min(speedA, speedB) < 1e-10) kind = "singular-contact";
+                else {
+                    // Compare unit directions directly, also allowing antiparallel tangents.
+                    const directionGap = norm(sub(scale(ta, 1 / speedA), scale(tb, (dot(ta, tb) < 0 ? -1 : 1) / speedB)));
+                    kind = directionGap < 1e-6 ? "tangent" : "crossing";
+                }
+            }
             const previous = contacts.find(r => distance(r.a, hit.a) < tolerance * 4 && distance(r.b, hit.b) < tolerance * 4);
             if (previous) {
                 if (hit.residual < previous.residual)
@@ -193,8 +231,8 @@ export function analyzeCurveContacts(a: AnyCurve, b: AnyCurve, options: {
     const overlaps = overlapIntervals.sort((x, y) => x.tA - y.tA).slice(0, 256);
     const filtered = contacts.filter(c => !overlaps.some(o => c.tA >= o.intervalA![0] - 1e-9 && c.tA <= o.intervalA![1] + 1e-9));
     const closest = best ? { ...refineClosest(a, b, best.a.a.t + best.s * (best.a.b.t - best.a.a.t), best.b.a.t + best.t * (best.b.b.t - best.b.a.t), best.a, best.b), kind: "closest" as const } : null;
-    return { mode, tolerance, contacts: mode === "closest" ? closest ? [closest] : [] : [...overlaps, ...filtered].slice(0, 256), closest, coverageA: as.coverage, coverageB: bs.coverage, samplesA: as.nodes.length, samplesB: bs.nodes.length,
-        method: "Adaptive geometric/tangent sampling; segment bounds and closest-point seeds; bounded two-parameter numerical refinement. Residuals are evaluated on the original curves. Overlaps are sampled collinear-span candidates, not a proof of analytic coincidence.",
+    return { mode, tolerance, contacts: mode === "closest" ? closest ? [closest] : [] : [...overlaps, ...filtered].slice(0, 256), closest, coverageA: as.coverage, coverageB: bs.coverage, samplesA: as.nodes.length, samplesB: bs.nodes.length, samplingLimited: as.samplingLimited || bs.samplingLimited,
+        method: "Adaptive geometric/tangent sampling with retained spline knots; segment bounds and closest-point seeds; bounded two-parameter refinement on the original curves. Tangency uses a 1e-6 threshold on the gap between normalized tangent directions, allowing opposite orientation. Overlap candidates come from sampled collinear spans.",
         warnings: [...as.warnings, ...(as === bs ? [] : bs.warnings), "Finite sampling cannot certify completeness, exact contact, or a global minimum. Near-contact rows are distinguished from refined crossings/tangencies.", ...(contacts.some(c => c.kind === "singular-contact") ? ["A contact has a stationary source tangent; no regular crossing/tangency classification is claimed there."] : []), ...(contacts.length >= 256 || overlapIntervals.length > 256 ? ["The 256 candidate limit was reached; refine or restrict the domains."] : [])] };
 }
 export type ArcLengthWorkflow = {
@@ -203,8 +241,12 @@ export type ArcLengthWorkflow = {
     nodes: CurveNode[];
     length: number;
     coarseLength: number;
-    difference: number;
+    difference: number | null;
     coverage: number;
+    coarseCoverage: number;
+    coarseSamples: number;
+    sameGrid: boolean;
+    samplingLimited: boolean;
     complete: boolean;
     seamGap: number;
     spacing: {
@@ -221,41 +263,63 @@ export type ArcLengthWorkflow = {
     warnings: string[];
     method: string;
 };
-function chordLength(nodes: CurveNode[]) { let length = 0; for (let i = 1; i < nodes.length; i++)
-    if (nodes[i - 1].valid && nodes[i].valid)
-        length += distance(nodes[i].p, nodes[i - 1].p); return length; }
-function localLength(curve: AnyCurve, a: number, b: number) { let total = 0, p = safeEval(curve, a); for (let i = 1; i <= 8; i++) {
-    const q = safeEval(curve, a + (b - a) * i / 8);
-    if (!finitePoint(q) || !finitePoint(p))
-        return NaN;
-    total += distance(p, q);
-    p = q;
-} return total; }
-export function invertWorkflowDistance(curve: AnyCurve, nodes: CurveNode[], s: number): {
-    t: number;
-    position: Point3;
-} {
+function chordDistances(nodes: CurveNode[]): number[] {
     const cumulative = [0];
-    for (let i = 1; i < nodes.length; i++)
-        cumulative.push(cumulative[i - 1] + distance(nodes[i - 1].p, nodes[i].p));
+    for (let i = 1; i < nodes.length; i++) {
+        const a = nodes[i - 1], b = nodes[i];
+        cumulative.push(cumulative[i - 1] + (a.valid && b.valid ? distance(a.p, b.p) : 0));
+    }
+    return cumulative;
+}
+
+function localLength(curve: AnyCurve, a: number, b: number) {
+    let total = 0, p = safeEval(curve, a);
+    for (let i = 1; i <= 8; i++) {
+        const q = safeEval(curve, i === 8 ? b : a + (b - a) * (i / 8));
+        if (!finitePoint(q) || !finitePoint(p)) return NaN;
+        total += distance(p, q);
+        p = q;
+    }
+    return total;
+}
+
+function invertRetainedDistance(curve: AnyCurve, nodes: CurveNode[], cumulative: number[], s: number) {
     const total = cumulative.at(-1)!;
-    if (nodes.length < 2 || total <= 1e-14 || nodes.some(n => !n.valid) || !Number.isFinite(s) || s < 0 || s > total)
-        throw new Error("A distance probe needs a complete valid path and a distance inside its retained length.");
-    let i = 1;
-    while (i < cumulative.length - 1 && cumulative[i] < s)
-        i++;
-    const base = nodes[i - 1].t, target = s - cumulative[i - 1], right = nodes[i].t, localTotal = localLength(curve, base, right), desired = localTotal * (target / Math.max(1e-30, cumulative[i] - cumulative[i - 1]));
+    let low = 1, high = cumulative.length - 1;
+    while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (cumulative[mid] < s) low = mid + 1;
+        else high = mid;
+    }
+    const node = s === 0 ? nodes[0] : s === total ? nodes.at(-1)! : s === cumulative[low] ? nodes[low] : null;
+    if (node) return { t: node.t, position: node.p };
+    const base = nodes[low - 1].t, right = nodes[low].t;
+    const ratio = (s - cumulative[low - 1]) / (cumulative[low] - cumulative[low - 1]);
+    const desired = localLength(curve, base, right) * ratio;
+    if (!Number.isFinite(desired)) return null;
     let lo = base, hi = right;
     for (let k = 0; k < 36; k++) {
-        const mid = (lo + hi) / 2;
-        if (localLength(curve, base, mid) < desired)
-            lo = mid;
-        else
-            hi = mid;
+        const mid = lo + (hi - lo) / 2;
+        const length = localLength(curve, base, mid);
+        if (!Number.isFinite(length)) return null;
+        if (length < desired) lo = mid;
+        else hi = mid;
     }
-    const t = s === 0 ? nodes[0].t : s === total ? nodes.at(-1)!.t : (lo + hi) / 2;
-    return { t, position: safeEval(curve, t) };
+    const t = lo + (hi - lo) / 2;
+    const position = safeEval(curve, t);
+    return finitePoint(position) ? { t, position } : null;
 }
+
+export function invertWorkflowDistance(curve: AnyCurve, nodes: CurveNode[], s: number) {
+    const cumulative = chordDistances(nodes);
+    const total = cumulative.at(-1)!;
+    if (nodes.length < 2 || !Number.isFinite(total) || total <= 1e-14 || nodes.some(n => !n.valid) || !Number.isFinite(s) || s < 0 || s > total)
+        throw new Error("A distance probe needs a complete valid path and a distance inside its retained length.");
+    const result = invertRetainedDistance(curve, nodes, cumulative, s);
+    if (!result) throw new Error("A curve evaluation failed while refining the distance probe.");
+    return result;
+}
+
 export function analyzeArcLengthWorkflow(curve: AnyCurve, options: {
     tolerance?: number;
     count?: number;
@@ -264,16 +328,53 @@ export function analyzeArcLengthWorkflow(curve: AnyCurve, options: {
     if (options.count !== undefined && (!Number.isInteger(options.count) || options.count < 2 || options.count > 512) || options.budget !== undefined && (!Number.isInteger(options.budget) || options.budget < 128 || options.budget > 8192))
         throw new Error("Distance sampling needs an integer count of 2–512 and an integer budget of 128–8192.");
     const tolerance = options.tolerance ?? 1e-4, count = Math.max(2, Math.min(512, Math.floor(options.count ?? 65))), budget = Math.max(128, Math.min(8192, Math.floor(options.budget ?? 4096)));
-    const coarse = workflowSamples(curve, tolerance, budget), fine = workflowSamples(curve, tolerance / 4, budget), length = chordLength(fine.nodes), coarseLength = chordLength(coarse.nodes), complete = fine.coverage > .999999999 && length > 1e-14;
+    const coarse = workflowSamples(curve, tolerance, budget), fine = workflowSamples(curve, tolerance / 4, budget);
+    const cumulative = chordDistances(fine.nodes);
+    const length = cumulative.at(-1)!, coarseLength = chordDistances(coarse.nodes).at(-1)!;
+    const coversPath = (grid: typeof fine) => !grid.hasInvalidEvaluations
+        && grid.nodes[0]?.t === curve.domain.tMin && grid.nodes.at(-1)?.t === curve.domain.tMax
+        && grid.nodes.every(n => n.valid);
+    let complete = coversPath(fine) && Number.isFinite(length) && length > 1e-14;
     const ideal = length / (count - 1), equalSamples: ArcLengthWorkflow["equalSamples"] = [];
-    if (complete)
+    if (complete) {
+        let nextNode = 1;
         for (let i = 0; i < count; i++) {
-            const s = i * length / (count - 1), p = invertWorkflowDistance(curve, fine.nodes, s), previous = equalSamples.at(-1), intervalLength = previous ? localLength(curve, previous.t, p.t) : 0;
+            const s = length * (i / (count - 1));
+            const p = invertRetainedDistance(curve, fine.nodes, cumulative, s);
+            const previous = equalSamples.at(-1);
+            let intervalLength = 0;
+            if (previous && p) {
+                // Measure each output interval on the original curve without cutting across retained knots.
+                let start = previous.t;
+                while (nextNode < fine.nodes.length && fine.nodes[nextNode].t < p.t) {
+                    const end = fine.nodes[nextNode++].t;
+                    intervalLength += localLength(curve, start, end);
+                    start = end;
+                }
+                if (start < p.t) intervalLength += localLength(curve, start, p.t);
+                if (fine.nodes[nextNode]?.t === p.t) nextNode++;
+            }
+            if (!p || !Number.isFinite(intervalLength)) {
+                complete = false;
+                equalSamples.length = 0;
+                break;
+            }
             equalSamples.push({ ...p, s, intervalLength, residual: previous ? intervalLength - ideal : 0 });
         }
+    }
+    const sameGrid = coarse.nodes.length === fine.nodes.length && coarse.nodes.every((node, i) => node.t === fine.nodes[i].t);
+    const difference = coversPath(coarse) && coversPath(fine) && Number.isFinite(length) && Number.isFinite(coarseLength)
+        ? Math.abs(length - coarseLength) : null;
     const residuals = equalSamples.slice(1).map(s => s.residual), seamGap = distance(safeEval(curve, curve.domain.tMin), safeEval(curve, curve.domain.tMax));
-    return { tolerance, count, nodes: fine.nodes, length, coarseLength, difference: Math.abs(length - coarseLength), coverage: fine.coverage, complete, seamGap,
-        spacing: { max: residuals.length ? Math.max(...residuals.map(Math.abs)) : 0, rms: residuals.length ? Math.sqrt(residuals.reduce((sum, v) => sum + v * v, 0) / residuals.length) : 0 }, equalSamples,
-        warnings: [...coarse.warnings, ...fine.warnings, ...(!complete ? ["A global arc-length axis and distance probes are withheld because the path has invalid gaps or zero measurable length."] : []), ...(curve.domain.closed && seamGap > tolerance ? ["Declared closure does not meet the geometric tolerance; no fictitious closing segment was added."] : []), "Successive chord estimates and spacing residuals are empirical numerical diagnostics, not proven error bounds."],
-        method: "Two adaptive sample studies (requested tolerance and tolerance/4); chord-length accumulation; bracketed distance inversion using eight-chord local quadrature, followed by independent interval-spacing residual measurements." };
+    return { tolerance, count, nodes: fine.nodes, length, coarseLength, difference, coverage: fine.coverage, coarseCoverage: coarse.coverage,
+        coarseSamples: coarse.nodes.length, sameGrid, samplingLimited: coarse.samplingLimited || fine.samplingLimited, complete, seamGap,
+        spacing: { max: residuals.length ? Math.max(...residuals.map(Math.abs)) : 0, rms: residuals.length ? Math.hypot(...residuals) / Math.sqrt(residuals.length) : 0 }, equalSamples,
+        warnings: [
+            ...new Set([...coarse.warnings, ...fine.warnings]),
+            ...(!complete ? ["A global arc-length axis and distance probes require a complete valid path with finite, nonzero measurable length."] : []),
+            ...(sameGrid ? ["Both tolerances produced the same sample grid. A zero difference does not establish accuracy."] : []),
+            ...(curve.domain.closed && seamGap > tolerance ? ["Declared closure does not meet the geometric tolerance. Length follows the original parameter domain."] : []),
+            "Successive chord estimates and spacing residuals are empirical numerical diagnostics.",
+        ],
+        method: "Adaptive sampling at the requested tolerance and tolerance/4 with retained spline knots; cumulative chord lengths; bracketed distance inversion with eight-chord local quadrature. Spacing residuals use separate eight-chord measurements split at retained sample boundaries." };
 }

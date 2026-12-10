@@ -34,8 +34,60 @@ describe("Curve laboratory worker", () => {
         const input = source("Parabola", "t*t");
         const settings = { tolerance: .0001, budget: 256, count: 17 };
         const output = executeCurveNumericalStudy({ kind: "distance", source: input, ...settings });
+        if (output.kind !== "distance") throw new Error("Expected distance study.");
         expect(output.study).toEqual(analyzeArcLengthWorkflow(curveFromSceneDefinition(input.definition), settings));
-        expect(parseWorkflowEvidence(output.evidence).rows).toHaveLength(17);
+        const evidence = parseWorkflowEvidence(output.evidence);
+        expect(evidence.rows).toHaveLength(17);
+        expect(evidence.summary).toMatchObject({
+            "Requested samples": output.study.coarseSamples,
+            "Refined samples": output.study.nodes.length,
+            "Same sample grid": output.study.sameGrid,
+        });
+    });
+
+    it("reports a near miss that qualifies only at the requested tolerance", () => {
+        const gap = .00005;
+        const output = executeCurveNumericalStudy({
+            kind: "contacts", contactMode: "pair", refine: true, tolerance: .0001, budget: 1024,
+            sources: [source("Line", "0"), source("Offset parabola", `(t - 0.375)^2 + ${gap}`)],
+        });
+        expect(output.kind).toBe("contacts");
+        if (output.kind !== "contacts") throw new Error("Expected contact study.");
+        expect(output.requested?.candidates).toBeGreaterThan(0);
+        expect(output.requested?.closestDistance).toBeCloseTo(gap, 10);
+        expect(output.study.contacts).toHaveLength(0);
+        expect(output.study.closest?.residual).toBeCloseTo(gap, 10);
+        const evidence = parseWorkflowEvidence(output.evidence);
+        expect(evidence.rows.every(row => row[0] === "requested" && row[1] === "near-contact")).toBe(true);
+        expect(evidence.summary).toMatchObject({
+            "Refined candidates": 0, "Requested samples A": output.requested?.samplesA,
+            "Refined samples B": output.study.samplesB, "Refined closest distance": output.study.closest?.residual,
+        });
+    });
+
+    it("reduces reference error with refinement on a long quadratic scene spline", () => {
+        const spanCount = 80;
+        const definition = adaptCurveDefinition({
+            id: "arches", label: "Arches", revision: 1, representation: "b-spline", dimension: 2, degree: 2,
+            domain: { parameter: "t", min: 0, max: spanCount, closed: false, periodic: false },
+            units: { position: "m", parameter: "s", angle: "rad" },
+            knots: [0, ...Array.from({ length: spanCount + 1 }, (_, x) => [x, x]).flat(), spanCount],
+            controlPoints: Array.from({ length: 2 * spanCount + 1 }, (_, i) => [i / 2, (i % 2) / 2]),
+        });
+        const output = executeCurveNumericalStudy({
+            kind: "distance", source: { name: "Arches", definition }, budget: 8192, tolerance: .02, count: 17,
+        });
+        if (output.kind !== "distance") throw new Error("Expected distance study.");
+        const { study } = output;
+        // Each span is x = u, y = u(1 - u), translated along x.
+        const expected = spanCount * (Math.SQRT2 + Math.asinh(1)) / 2;
+        expect(study).toMatchObject({ sameGrid: false, samplingLimited: false, complete: true });
+        expect(study.length).toBeGreaterThan(study.coarseLength);
+        expect(expected - study.length).toBeGreaterThanOrEqual(0);
+        expect((expected - study.length) / expected).toBeLessThan(.0002);
+        expect(study.equalSamples[8].position.x).toBeCloseTo(spanCount / 2, 5);
+        expect(study.spacing.max).toBeLessThan(.002);
+        expect(output.evidence.summary["Successive difference"]).toBe(study.length - study.coarseLength);
     });
 
     it("rejects mismatched units and missing contact sources before analysis", () => {
