@@ -230,6 +230,7 @@
     "test:volume:v1:e2e": "playwright test tests/e2e/volume-v1-acceptance.spec.ts tests/e2e/volume-analysis-worker.spec.ts tests/e2e/volume-components.spec.ts tests/e2e/volume-streaming.spec.ts tests/e2e/workspace-navigation.spec.ts --grep Volume --reporter=list",
     "verify:volume:v1:backends": "npm --prefix renderer test -- src/volume/infrastructure.test.ts src/volume/computation.test.ts src/volume/transferFunction.test.ts && node -e \"console.log('[volume] Native worker and reviewed CPU/render fallbacks verified; optional VTK path is capability-gated.')\"",
     "profile:volume:v1": "node scripts/profile-volume-v1.mjs",
+    "profile:volume:analysis": "node scripts/profile-volume-analysis.mjs",
     "test:volume:streaming-provider": "npm run build:main && node scripts/test-volume-streaming.mjs",
     "test:volume:streaming": "playwright test tests/e2e/volume-streaming.spec.ts --reporter=list",
     "test:volume:components": "playwright test tests/e2e/volume-components.spec.ts --reporter=list",
