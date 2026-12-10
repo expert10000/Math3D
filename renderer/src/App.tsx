@@ -1,3 +1,4 @@
+import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
 import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
 import { VolumeWorkspaceSourceCache, prepareVolumeWorkspaceSource } from "./volume/workspaceRestore";
 import { ComplexMapTaskWorkerClient } from './math/complexMapTaskWorkerClient';
@@ -8,7 +9,7 @@ import { ComplexMathInspector } from './components/ComplexMathInspector';
 import "./math/complexExplorerLayout.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
 import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
-import { DEFAULT_COMPLEX_MAP_PRESENTATION, buildComplexMapPhaseColors, type ComplexMapPresentation } from "./math/complexMapPresentation";
+import { DEFAULT_COMPLEX_MAP_PRESENTATION, type ComplexMapPresentation } from "./math/complexMapPresentation";
 import { buildComplexMapFeatureGeometry } from "./math/complexMapFeatures";
 import { useComplexMapSourceAnalysis } from "./components/useComplexMapSourceAnalysis";
 import { ComplexMapLegend } from "./components/ComplexMapLegend";
@@ -38538,9 +38539,8 @@ const App: React.FC = () => {
   const complexMapFeatureGeometry = useMemo(() => complexMapBuiltSpec && complexMapFeatures
     ? buildComplexMapFeatureGeometry(complexMapBuiltSpec, complexMapFeatures, complexMapPresentation) : null,
     [complexMapBuiltSpec, complexMapFeatures, complexMapPresentation.showZeros, complexMapPresentation.showPoles, complexMapPresentation.showBranchPoints, complexMapPresentation.showCuts]);
-  const complexMapPhaseColors = useMemo(() => complexMapBuiltSpec && complexMapBuiltMeshRef.current?.uvs && complexMapPresentation.coloring === "phase"
-    ? buildComplexMapPhaseColors(complexMapBuiltSpec, complexMapBuiltMeshRef.current.uvs, complexMapPresentation.magnitudeBands, complexMapBuildData?.vertexSheets, complexMapShowError ? complexMapBuildData?.errors : undefined, complexMapMeshOptions.tolerance) : null,
-    [complexMapBuiltSpec, complexMapPresentation.coloring, complexMapPresentation.magnitudeBands, complexMapBuildData, complexMapShowError, complexMapMeshOptions.tolerance]);
+  const complexMapColorJob = useComplexMapPhaseColors(complexMapBuiltSpec,complexMapBuildData,complexMapWorkspaceActive&&complexMapPresentation.coloring==='phase',complexMapPresentation.magnitudeBands,complexMapShowError,complexMapMeshOptions.tolerance);
+  const complexMapPhaseColors = complexMapColorJob.value?.colors ?? null;
   const complexMapBuildCurrent = complexMapBuiltSpec != null && JSON.stringify(complexMapBuiltSpec) === JSON.stringify(complexMapSpec) && JSON.stringify(complexMapBuiltOptions) === JSON.stringify(complexMapMeshOptions);
   const complexMapMathKey = complexMapSourceKey(complexMapSpec);
   useEffect(() => {
@@ -86831,7 +86831,7 @@ case "mobius":
                 onPresentation={(patch) => setComplexMapPresentation((previous) => ({ ...previous, ...patch }))}
                 onChange={(patch) => { updateComplexMapSpec(patch); setComplexMapPresetId(COMPLEX_MAP_CUSTOM_ID); }}
                 onLive={setComplexMapLive} onBuild={handleBuildComplexMapSweep}
-                buildState={complexMapMeshState} onCancelBuild={cancelComplexMapMesh}
+                buildState={complexMapMeshState} onCancelBuild={cancelComplexMapMesh} colorJob={complexMapColorJob}
                 onSelect={handleComplexMapLinkedPick} onUnpin={() => { complexMapPinRef.current = null; setComplexMapPointPinned(false); setComplexMapPinStatus(""); }}
                 onFrame={(view) => frameComplexMap(complexMapBuiltMeshRef.current, view)}
               />}

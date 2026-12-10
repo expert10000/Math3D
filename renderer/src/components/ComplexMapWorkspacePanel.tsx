@@ -7,6 +7,7 @@ import { COMPLEX_MAP_FEATURE_COLORS, type ComplexMapPresentation } from "../math
 import type { ComplexMapFeatures, buildComplexMapFeatureGeometry } from "../math/complexMapFeatures";
 import { ComplexMapLegend } from "./ComplexMapLegend";
 import { useComplexMapTask } from "./useComplexMapTask";
+import type { useComplexMapPhaseColors } from "./useComplexMapPhaseColors";
 import "./complexMapWorkspace.css";
 import { ComplexMapWorkbenchPanel, type ComplexMapWorkbenchProps } from './ComplexMapWorkbenchPanel';
 
@@ -18,6 +19,7 @@ type Props = {
   onChange: (patch: Partial<ComplexMapSweepSpec>) => void;
   onLive: (value: boolean) => void; onBuild: () => void;
   buildState: string; onCancelBuild: () => void;
+  colorJob: ReturnType<typeof useComplexMapPhaseColors>;
   onSelect: (point: ComplexMapLinkedPoint | null, pin: boolean) => void;
   onUnpin: () => void; onFrame: (view: "fit" | "iso" | "top" | "front") => void;
   pinStatus: string; presentation: ComplexMapPresentation;
@@ -169,6 +171,11 @@ export function ComplexMapWorkspacePanel(props: Props) {
     <ComplexMapWorkbenchPanel {...props.workbenchProps}/>
     <div className="complex-map-card" data-testid="complex-map-appearance">
       <div className="complex-map-row"><strong>Color & mathematical overlays</strong><select aria-label="Complex map coloring" value={props.presentation.coloring} onChange={(e) => props.onPresentation({ coloring: e.target.value as "phase" | "solid" })}><option value="phase">Phase · arg(w)</option><option value="solid">Solid</option></select></div>
+      {props.presentation.coloring==='phase'&&<div role="status" data-testid="complex-map-color-status" data-state={props.colorJob.state}>Phase colors: {props.colorJob.state}
+        {props.colorJob.state==='running'&&<button type="button" onClick={props.colorJob.cancel}>Cancel phase colors</button>}
+        {['error','cancelled'].includes(props.colorJob.state)&&<button type="button" onClick={props.colorJob.retry}>Retry phase colors</button>}
+        {props.colorJob.error&&<p>{props.colorJob.error}</p>}
+      </div>}
       <label className="complex-map-check"><input aria-label="Magnitude bands" type="checkbox" checked={props.presentation.magnitudeBands} disabled={props.presentation.coloring !== "phase"} onChange={(e) => props.onPresentation({ magnitudeBands: e.target.checked })} />Magnitude bands · |w| = 2ᵏ</label>
       {props.presentation.coloring === "phase" && <ComplexMapLegend bands={props.presentation.magnitudeBands} />}
       <div className="complex-map-row">{([['showZeros', 'Zeros'], ['showPoles', 'Poles'], ['showBranchPoints', 'Branch points'], ['showCuts', 'Branch cuts']] as const).map(([key, label]) => <label className="complex-map-check" key={key}><input aria-label={`Show ${label.toLowerCase()}`} type="checkbox" checked={props.presentation[key]} onChange={(e) => props.onPresentation({ [key]: e.target.checked })} />{label}</label>)}</div>

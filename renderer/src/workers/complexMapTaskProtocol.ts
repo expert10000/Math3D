@@ -7,6 +7,7 @@ export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: u
   if (!value || typeof value !== 'object') return false;
   const data = value as Record<string, any>;
   switch (kind) {
+    case 'colors': return data.colors instanceof Float32Array && data.colors.length % 3 === 0;
     case 'mesh': return data.positions instanceof Float32Array && data.positions.length % 3 === 0 && data.indices instanceof Uint32Array && data.indices.length > 0 && data.indices.length % 3 === 0 && data.uvs instanceof Float32Array && data.uvs.length * 3 === data.positions.length * 2 && data.preparedMesh?.positions === data.positions && data.preparedMesh.indices === data.indices && data.preparedMesh.normals instanceof Float32Array && data.preparedMesh.normals.length === data.positions.length && Array.isArray(data.preparedMesh.adjacency);
     case 'grid': return Array.isArray(data.zLines) && Array.isArray(data.wLines) && Array.isArray(data.candidates) && Number.isFinite(data.extent) && data.extent > 0;
     case 'tools': return 'contourResult' in data && 'seriesData' in data && 'continuation' in data && Array.isArray(data.snapshotFeatures) && (data.seriesData === null || (Array.isArray(data.seriesData?.coefficients) && !('evaluate' in data.seriesData)));

@@ -221,3 +221,23 @@ this change and will be reassessed when they reach main.
 cut splitting, display re-embedding and worker lifecycle failures. The desktop journey
 `complex-map-calculation-workers.spec.ts` holds real-worker replies to verify
 cancel/retry, input replacement, late-result exclusion and display-only tool reuse.
+
+
+## Background phase coloring
+
+Phase/magnitude and interpolation-error colors run in a cancellable worker job.
+The controls show color status with cancel/retry actions. New mesh identities,
+color settings and source changes invalidate previous colors immediately; failed
+or cancelled work has no stale color buffer. Leaving the workspace or selecting
+Solid terminates the job. A 30-second deadline and response length checks share
+the calculation-worker lifecycle. The viewer stays usable while colors compute.
+
+Viewer-owned UV/sheet/error arrays are cloned by postMessage, never transferred
+or detached. Only the newly generated color buffer is transferred back. Input keys
+use the immutable mesh build identity rather than serializing vertex arrays on
+render. Point/hover updates do not restart coloring. Error-only coloring skips
+function evaluation and algebraic root solving. Numerical phase, zero handling,
+sheet selection and linear RGB conversion are unchanged.
+
+`complex-map-phase-colors-worker.spec.ts` exercises real-worker cancellation,
+retry, obsolete replies, failure reporting and solid-color switching.
