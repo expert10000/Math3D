@@ -8,11 +8,12 @@
   <a href="https://github.com/expert10000/Math3D/releases"><img src="docs/assets/readme/downloads.png" width="124" height="34" alt="Downloads" /></a>
   <a href="https://expert10000.github.io/Math3D/"><img src="docs/assets/readme/documentation.png" width="80" height="34" alt="Docs" /></a>
   <a href="https://expert10000.github.io/Math3D/surface-handbook/surfaces/catalogue/"><img src="docs/assets/readme/surface-handbook.png" width="177" height="34" alt="Surface Handbook" /></a>
+  <a href="https://expert10000.github.io/math3d-surface-atlas/"><img src="docs/assets/readme/open-surface-atlas.png" width="175" height="34" alt="Open Surface Atlas" /></a>
 </p>
 
 Math3D is an interactive geometry app (Electron + React) with browser mode support.
 
-[Project website](https://expert10000.github.io/Math3D/landing/) · [Surface Atlas](https://expert10000.github.io/math3d-surface-atlas/)
+[Project website](https://expert10000.github.io/Math3D/landing/) · [Web app](https://app.math3dlab.com/)
 
 <p align="center">
   <img src="docs/assets/screenshots/desktop/math3d-desktop-surface-grid.png" width="86%" alt="Math3D surface with three coordinate grids" />
