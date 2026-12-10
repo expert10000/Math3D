@@ -92,12 +92,21 @@ computed SHA-256 and exact UTF-8 byte length after export and cold restart, and 
 workspace JSON below 250,000 characters with no inline payload. The synthetic fixture
 tests storage, not a mathematical feature classification. The full probe/layer/report
 cold-restart scenario retains exact original bytes and report display settings.
+It also exports and imports all four result families into a separate fresh profile,
+compares every durable snapshot byte, and checks the imported complete report's
+selected field, mean value and disabled live-save action. The expanded four-scenario
+run passed again (7.6 min under concurrent local validation); E2E types passed first.
 
 A real IndexedDB request is forced to succeed and then abort its transaction: no new
 reference or success acknowledgment is published, and the previous probe still opens.
 A separate forced metadata quota failure likewise retains the previous saved probe.
 Both native screenshots were inspected; the saved large-layer Inspector remains
 readable. Local screenshots/profiles remain under the untracked output directory.
+
+After integrating main `86970d7e1` at `7e63fde76`, the 230 tests and scoped/E2E types
+passed again. Incoming changes did not overlap the frozen Surface production code;
+the expanded native run used the same recorded production build. Main CI is still
+running, so UI publication remains held under the user's feature-push instruction.
 
 ## Limits and follow-up
 

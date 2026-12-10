@@ -84,6 +84,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         } else originalClick.call(this);
       };
     });
+    const portable: Array<{ kind: string; text: string; snapshot: string }> = [];
     for (const reference of saved) {
       const row = ctx.page.getByTestId("surface-saved-result").filter({ hasText: reference.kind });
       await expect(row).toHaveAttribute("data-status", "artifact");
@@ -102,9 +103,47 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
       }
       await recovered.getByRole("button", { name: "Export exact snapshot JSON", exact: true }).click();
       await expect.poll(() => ctx!.page.evaluate(() => (window as any).snapshotExport)).toBe(reference.snapshot);
+      await ctx.page.evaluate(() => { (window as any).snapshotExport = null; });
+      await recovered.getByRole("button", { name: "Export portable snapshot", exact: true }).click();
+      await expect.poll(() => ctx!.page.evaluate(() => (window as any).snapshotExport)).toBeTruthy();
+      const text = await ctx.page.evaluate(() => (window as any).snapshotExport as string);
+      expect(JSON.parse(text).snapshot).toBe(reference.snapshot);
+      portable.push({ kind: reference.kind, text, snapshot: reference.snapshot });
       await expect(ctx.page.getByTestId("surface-analysis-contract-identity")).toHaveText(identity);
       await recovered.getByRole("button", { name: "Close saved snapshot", exact: true }).click();
     }
+    await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
+
+    // The full report and both layer families must also transfer to another profile,
+    // rather than merely remaining readable from the original profile's database.
+    await closeSurfaceApp(ctx); ctx = null;
+    ctx = await launchSurfaceApp();
+    await selectSurfaceFamily(ctx.page, "implicit");
+    await ctx.page.getByRole("button", { name: /^Edit custom f\(x,y,z\)$/i }).first().click();
+    const freshTabs = ctx.page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
+    if (await freshTabs.isVisible()) await freshTabs.click();
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    expect(await readSurfaceSnapshotFixtures(ctx.page)).toHaveLength(0);
+    const importedIdentity = await ctx.page.getByTestId("surface-analysis-contract-identity").innerText();
+    for (const packet of portable) {
+      await ctx.page.getByLabel("Import Surface snapshot", { exact: true }).setInputFiles({
+        name: `${packet.kind}.json`, mimeType: "application/json", buffer: Buffer.from(packet.text, "utf8"),
+      });
+      await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("Portable Surface snapshot imported");
+      await expect(ctx.page.getByTestId("surface-snapshot-storage-busy")).toHaveCount(0);
+      const recovered = ctx.page.getByTestId("surface-saved-snapshot");
+      await expect(recovered).toBeVisible();
+      if (packet.kind === "surface-report") {
+        await expect(recovered.getByLabel("Saved report field", { exact: true })).toHaveValue("H");
+        await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
+        await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+      }
+      await expect(ctx.page.getByTestId("surface-analysis-contract-identity")).toHaveText(importedIdentity);
+    }
+    const imported = await readSurfaceSnapshotFixtures(ctx.page);
+    expect(imported).toHaveLength(saved.length);
+    for (const original of saved) expect(imported.find(entry => entry.kind === original.kind)!.snapshot).toBe(original.snapshot);
     await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
   } finally { await closeSurfaceApp(ctx); }
 });
