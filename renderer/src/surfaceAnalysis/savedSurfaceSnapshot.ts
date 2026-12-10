@@ -9,6 +9,9 @@ import type { SurfaceReportModel } from "./surfaceReport";
 import type { ColorPalette } from "@math3d/core";
 import type { SurfaceCurvatureScalar } from "../components/SurfaceAnalysisWorkspacePanels";
 import type { ReportRangeMode } from "./surfaceReportInteraction";
+import { MAX_SURFACE_ARTIFACT_BYTES, MAX_SURFACE_PORTABLE_FILE_BYTES } from "./surfaceSnapshotArtifactTypes";
+import { surfaceSnapshotDefinitionShape, surfaceSnapshotLayerShape, surfaceSnapshotProbeShape,
+  surfaceSnapshotReportShape, surfaceSnapshotResultShape } from "./surfaceSnapshotValidation";
 
 export const MAX_SURFACE_SNAPSHOT_CHARACTERS = 4 * 1024 * 1024;
 const ARRAY_TAG = "$surfaceArray";
@@ -66,10 +69,9 @@ const decode = (_key: string, value: any): unknown => {
   return new ctor(bytes.buffer);
 };
 const vector = (value: unknown) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
-const probeShape = (data: any) => data?.kind === "local-probe" && typeof data.probeId === "string" && vector(data.position) &&
-  data.domainCoordinate && data.mapping && data.evidence && data.missing && data.normalCurvature && typeof data.valid === "boolean";
+const probeShape = surfaceSnapshotProbeShape;
 const layerShape = (layer: any, identity: SurfaceIdentity, feature: boolean) => layer && sameIdentity(layer.identity ?? {}, identity) &&
-  typeof layer.layerId === "string" && typeof layer.label === "string" && Array.isArray(layer.polylines) &&
+  surfaceSnapshotLayerShape(layer, feature) && typeof layer.layerId === "string" && typeof layer.label === "string" && Array.isArray(layer.polylines) &&
   layer.polylines.every((line: any) => Array.isArray(line) && line.every(vector)) && layer.statistics &&
   layer.parameters && layer.selectionSource && layer.policy && Array.isArray(layer.warnings) &&
   (!feature || (Array.isArray(layer.points) && layer.points.every(vector) && layer.confidence instanceof Float32Array));
@@ -84,6 +86,7 @@ function validate(snapshot: SavedSurfaceSnapshot, reference: SavedSurfaceResultR
       snapshot.targetId !== reference.targetId) fail();
   // Reuse the version-1 identity/metadata checks without recursively interpreting the snapshot.
   parseSurfaceAnalysisWorkspace(JSON.stringify({ version: 1, definitions: [definition], savedResults: [{ ...reference, snapshot: undefined }] }));
+  if (!surfaceSnapshotDefinitionShape(definition) || !surfaceSnapshotResultShape(result)) fail();
   const payload = result.payload!;
   if (payload.version !== 1 || payload.surfaceId !== reference.identity.surfaceId || payload.surfaceRevision !== reference.identity.surfaceRevision ||
       payload.representation !== reference.identity.representation || !Array.isArray(result.dependencies) ||
@@ -96,7 +99,8 @@ function validate(snapshot: SavedSurfaceSnapshot, reference: SavedSurfaceResultR
     if (data.kind !== (feature ? "feature-layers" : "curve-layers") || !("layers" in data) || data.layers.length !== 1 ||
         data.layers[0].layerId !== reference.targetId || !layerShape(data.layers[0], reference.identity, feature)) fail();
   } else if (reference.kind === "surface-report") {
-    if (data.kind !== "report" || !report || report.sourceStatus !== "current" || !sameIdentity(report.definition?.identity ?? {} as SurfaceIdentity, reference.identity) ||
+    if (data.kind !== "report" || data.schema !== "math3d.surface-report/v1" || !report || !surfaceSnapshotReportShape(report) ||
+        !surfaceSnapshotDefinitionShape(report.definition) || report.sourceStatus !== "current" || !sameIdentity(report.definition?.identity ?? {} as SurfaceIdentity, reference.identity) ||
         report.definition.fingerprint !== definition.fingerprint || !Array.isArray(report.sections) || !Array.isArray(report.curveLayers) ||
         !Array.isArray(report.featureLayers) || !Array.isArray(report.derivedMeshes) ||
         !report.curveLayers.every(layer => layerShape(layer, reference.identity, false)) ||
@@ -112,7 +116,9 @@ function validate(snapshot: SavedSurfaceSnapshot, reference: SavedSurfaceResultR
 
 /** Freeze exactly the requested target. Do not retain siblings occupying a mutable default slot. */
 export function captureSavedSurfaceSnapshot(reference: SavedSurfaceResultReference, definition: CanonicalSurfaceDefinition,
-  result: SurfaceAnalysisResult, store: SurfaceAnalysisResultStore, report?: SurfaceReportModel, reportView?: SavedSurfaceSnapshot["reportView"]): string {
+  result: SurfaceAnalysisResult, store: SurfaceAnalysisResultStore, report?: SurfaceReportModel, reportView?: SavedSurfaceSnapshot["reportView"],
+  maximumCharacters = MAX_SURFACE_SNAPSHOT_CHARACTERS): string {
+  if (!Number.isSafeInteger(maximumCharacters) || maximumCharacters < 1 || maximumCharacters > MAX_SURFACE_ARTIFACT_BYTES) fail();
   if (!presentSurfaceAnalysisResult(definition, result, store).canUseCurrentValues ||
       ((reference.kind === "surface-curves" || reference.kind === "surface-features") && !qualifySurfaceLayerResult(definition, result, store).canUseCurrentActions)) {
     throw new Error("Only a current qualified Surface result can be saved as a snapshot.");
@@ -125,28 +131,72 @@ export function captureSavedSurfaceSnapshot(reference: SavedSurfaceResultReferen
   validate(snapshot, reference);
   const body = JSON.stringify(snapshot, encode);
   const serialized = JSON.stringify({ version: 1, checksum: checksum(body), body });
-  if (serialized.length > MAX_SURFACE_SNAPSHOT_CHARACTERS) throw new Error("Surface snapshot exceeds the 4 MiB encoded-data limit. Reduce the saved report or layer size.");
+  if (serialized.length > maximumCharacters) throw new Error(`Surface snapshot exceeds the ${maximumCharacters / (1024 * 1024)} MiB encoded-data limit. Reduce the saved report or layer size.`);
   // Also reject reserved-tag collisions or unrepresentable application data before committing a reference.
   validate(JSON.parse(body, decode), reference);
   return serialized;
 }
 
+function parseSnapshot(serialized: string, maximumCharacters: number): SavedSurfaceSnapshot {
+  if (serialized.length > maximumCharacters) throw new Error("Saved Surface snapshot exceeds the supported size limit.");
+  const envelope = JSON.parse(serialized);
+  if (envelope?.version !== 1 || typeof envelope.body !== "string" || envelope.checksum !== checksum(envelope.body)) fail();
+  return JSON.parse(envelope.body, decode);
+}
+
 const cache = new WeakMap<SavedSurfaceResultReference, { serialized: string | undefined; binding: string; snapshot: SavedSurfaceSnapshot | null; error: string | null }>();
-export function readSavedSurfaceSnapshot(reference: SavedSurfaceResultReference): { snapshot: SavedSurfaceSnapshot | null; error: string | null } {
+export function readSavedSurfaceSnapshot(reference: SavedSurfaceResultReference,
+  maximumCharacters = reference.snapshotArtifact ? MAX_SURFACE_ARTIFACT_BYTES : MAX_SURFACE_SNAPSHOT_CHARACTERS): { snapshot: SavedSurfaceSnapshot | null; error: string | null } {
   const cached = cache.get(reference);
-  const binding = JSON.stringify({ ...reference, snapshot: undefined });
+  const binding = JSON.stringify({ ...reference, snapshot: undefined, maximumCharacters });
   if (cached && cached.serialized === reference.snapshot && cached.binding === binding) return { snapshot: cached.snapshot, error: cached.error };
   let snapshot: SavedSurfaceSnapshot | null = null, error: string | null = null;
   if (reference.snapshot !== undefined) try {
-    if (reference.snapshot.length > MAX_SURFACE_SNAPSHOT_CHARACTERS) throw new Error("Saved Surface snapshot exceeds the supported size limit.");
-    const envelope = JSON.parse(reference.snapshot);
-    if (envelope?.version !== 1 || typeof envelope.body !== "string" || envelope.checksum !== checksum(envelope.body)) fail();
-    snapshot = JSON.parse(envelope.body, decode);
+    snapshot = parseSnapshot(reference.snapshot, maximumCharacters);
     validate(snapshot!, reference);
   } catch (reason) { snapshot = null; error = reason instanceof Error ? reason.message : "Saved Surface snapshot is unavailable."; }
   const entry = { serialized: reference.snapshot, binding, snapshot, error };
   cache.set(reference, entry);
   return { snapshot, error };
+}
+
+const portableMetadata = (reference: SavedSurfaceResultReference): SavedSurfaceResultReference => ({ id: reference.id,
+  resultKey: reference.resultKey, kind: reference.kind, variant: reference.variant, identity: reference.identity, label: reference.label,
+  visible: reference.visible, targetId: reference.targetId, resultReceipt: reference.resultReceipt });
+
+/** Self-contained portable package. The inner snapshot bytes are retained exactly. */
+export function exportPortableSurfaceSnapshot(reference: SavedSurfaceResultReference): string {
+  const recovered = readSavedSurfaceSnapshot(reference, MAX_SURFACE_ARTIFACT_BYTES);
+  if (!recovered.snapshot || !reference.snapshot) throw new Error(recovered.error ?? "Load the saved Surface snapshot before exporting it.");
+  return JSON.stringify({ format: "math3d.surface-snapshot-package", version: 1, reference: portableMetadata(reference), snapshot: reference.snapshot });
+}
+
+/** Read both the portable package and the original exact-snapshot JSON export. No source is activated. */
+export function importPortableSurfaceSnapshot(serialized: string): SavedSurfaceResultReference {
+  if (serialized.length > MAX_SURFACE_PORTABLE_FILE_BYTES) throw new Error("Surface snapshot import exceeds the supported file size limit.");
+  const envelope = JSON.parse(serialized);
+  let reference: SavedSurfaceResultReference, snapshot: string;
+  if (envelope?.format === "math3d.surface-snapshot-package") {
+    if (envelope.version !== 1 || !envelope.reference || typeof envelope.snapshot !== "string") throw new Error("Unsupported portable Surface snapshot package.");
+    reference = portableMetadata(envelope.reference);
+    snapshot = envelope.snapshot;
+  } else {
+    const restored = parseSnapshot(serialized, MAX_SURFACE_ARTIFACT_BYTES);
+    const result = restored?.result;
+    if (!result?.identity || !restored.definition) fail();
+    const data = result.payload?.data;
+    const label = data?.kind === "local-probe" ? `${data.probeId} · ${restored.definition.identity.label}`
+      : data?.kind === "curve-layers" || data?.kind === "feature-layers" ? data.layers?.[0]?.label : `Surface report · ${restored.definition.identity.label}`;
+    reference = { id: "imported-snapshot", resultKey: analysisResultKey(result.identity, result.kind, result.variant), kind: result.kind,
+      variant: result.variant, identity: result.identity, label: label ?? result.kind, visible: false, targetId: restored.targetId,
+      resultReceipt: { resultVersion: result.resultVersion, updatedAt: result.updatedAt, parameterHash: result.parameterHash } };
+    snapshot = serialized;
+  }
+  reference = { ...reference, snapshot };
+  parseSurfaceAnalysisWorkspace(JSON.stringify({ version: 1, definitions: [], savedResults: [portableMetadata(reference)] }));
+  const recovered = readSavedSurfaceSnapshot(reference, MAX_SURFACE_ARTIFACT_BYTES);
+  if (!recovered.snapshot) throw new Error(recovered.error ?? "Invalid portable Surface snapshot.");
+  return reference;
 }
 
 /** Commit to durable storage before acknowledging a saved snapshot in the workspace UI. */

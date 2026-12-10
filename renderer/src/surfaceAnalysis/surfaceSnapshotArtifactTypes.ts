@@ -1,0 +1,17 @@
+export const MAX_SURFACE_ARTIFACT_BYTES = 64 * 1024 * 1024;
+export const MAX_SURFACE_PORTABLE_FILE_BYTES = 96 * 1024 * 1024;
+
+export type SurfaceSnapshotArtifact = Readonly<{
+  version: 1;
+  id: string;
+  byteLength: number;
+  encoding: "math3d.surface-snapshot-json.v1";
+}>;
+
+export const isSurfaceSnapshotArtifact = (value: unknown): value is SurfaceSnapshotArtifact => {
+  if (!value || typeof value !== "object") return false;
+  const artifact = value as SurfaceSnapshotArtifact;
+  return artifact.version === 1 && /^sha256:[0-9a-f]{64}$/.test(artifact.id) &&
+    Number.isSafeInteger(artifact.byteLength) && artifact.byteLength > 0 && artifact.byteLength <= MAX_SURFACE_ARTIFACT_BYTES &&
+    artifact.encoding === "math3d.surface-snapshot-json.v1";
+};
