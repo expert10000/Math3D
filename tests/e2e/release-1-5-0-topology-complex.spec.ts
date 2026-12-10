@@ -271,11 +271,14 @@ async function runTopologyArea(
   const results: ActionResult[] = [];
   await selectSection(page, "Topology");
   await expect(page.getByRole("heading", { name: "Topology Module" })).toBeVisible({ timeout: 15_000 });
-  await firstVisible(page.getByRole("button", { name: "Preset mode", exact: true })).then((button) => button?.click());
+  await page.getByRole("button", { name: "Preset mode", exact: true }).click();
 
   for (let index = 0; index < actions; index += 1) {
-    const cards = await collectTopologyCards(page);
-    if (!cards.length) throw new Error("No visible Topology preset cards found.");
+    let cards: CardCandidate[] = [];
+    await expect.poll(async () => {
+      cards = await collectTopologyCards(page);
+      return cards.length;
+    }, { message: "Topology preset cards are ready", timeout: sceneLoadTimeoutMs }).toBeGreaterThan(0);
     const card = cards[index % cards.length];
     const locator = page.getByTestId(card.testId).first();
     await locator.scrollIntoViewIfNeeded();

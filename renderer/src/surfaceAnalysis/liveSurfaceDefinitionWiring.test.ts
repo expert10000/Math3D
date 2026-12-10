@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
+import { Script } from "node:vm";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { captureSurfaceEvaluatorSettings, graphSurfaceDomain } from "./liveSurfaceDefinition";
@@ -7,19 +7,33 @@ import { adaptSurfaceDefinition, resolveSurfaceRevision, surfaceAdapterFingerpri
 
 const appSource = ts.createSourceFile("App.tsx", readFileSync(new URL("../App.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
+function appInitializer(name: string) {
+  const visit = (node: ts.Node): ts.Expression | undefined => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name) {
+      return node.initializer;
+    }
+    return ts.forEachChild(node, visit);
+  };
+  const initializer = visit(appSource);
+  if (!initializer) throw new Error(`Missing App initializer ${name}`);
+  return initializer;
+}
+
+const compile = (source: string) => new Script(ts.transpileModule(source, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 },
+}).outputText);
+const memo = appInitializer("activeCanonicalSurfaceDefinition");
+if (!ts.isCallExpression(memo) || !ts.isArrayLiteralExpression(memo.arguments[1])) {
+  throw new Error("Expected the canonical Surface memo and its dependency array");
+}
+const dependencies = memo.arguments[1];
+const memoScript = compile(memo.getText(appSource));
+const selectTorusScript = compile(`(${appInitializer("handlePickParamSurface").getText(appSource)})("torus")`);
+
 /** Exercise the real memo boundary without mounting the entire multi-workspace application. */
 function canonicalSurfaceRender() {
-  const file = appSource;
-  let memo: ts.CallExpression | undefined;
-  const visit = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && node.name.getText(file) === "activeCanonicalSurfaceDefinition") memo = node.initializer as ts.CallExpression;
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
-  if (!memo) throw new Error("Missing canonical Surface memo");
-  const dependencies = memo.arguments[1] as ts.ArrayLiteralExpression;
   const context: Record<string, any> = {};
-  for (const dependency of dependencies.elements) context[dependency.getText(file).split(/[.?]/)[0]] = null;
+  for (const dependency of dependencies.elements) context[dependency.getText(appSource).split(/[.?]/)[0]] = null;
   let previous: unknown[] | undefined, value: unknown;
   Object.assign(context, { adaptSurfaceDefinition, resolveSurfaceRevision, surfaceAdapterFingerprint, captureSurfaceEvaluatorSettings, graphSurfaceDomain,
     useMemo: (compute: () => unknown, next: unknown[]) => {
@@ -35,26 +49,16 @@ function canonicalSurfaceRender() {
     rmfRibbonTwistEnabled: false, rmfRibbonTwistTurns: 1, surfaceRevisionTrackerRef: { current: new Map() },
     weierstrassGExpr: "z", weierstrassPhiExpr: "1", weierstrassResolution: 20, weierstrassRecenter: false,
   });
-  const code = ts.transpileModule(memo.getText(file), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-  return { context, render: () => runInNewContext(code, context) as ReturnType<typeof adaptSurfaceDefinition> };
+  return { context, render: () => memoScript.runInNewContext(context) as ReturnType<typeof adaptSurfaceDefinition> };
 }
 
 describe("Live canonical Surface memo wiring", () => {
   it("applies the Torus sampling guard atomically when selecting the source", () => {
-    const file = appSource;
-    let handler: ts.Expression | undefined;
-    const visit = (node: ts.Node) => {
-      if (ts.isVariableDeclaration(node) && node.name.getText(file) === "handlePickParamSurface") handler = node.initializer;
-      ts.forEachChild(node, visit);
-    };
-    visit(file);
-    if (!handler) throw new Error("Missing parametric Surface selection handler");
     const context = { resolution: 160, selected: "plane", compareEnabled: false,
       leaveProjectDocumentView: () => {}, setDatasetKind: () => {}, setSurfaceViewerKind: () => {},
       setParamSurfaceId: (id: string) => { context.selected = id; },
       setParamResolution: (update: (value: number) => number) => { context.resolution = update(context.resolution); } };
-    const code = ts.transpileModule(`(${handler.getText(file)})("torus")`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-    runInNewContext(code, context);
+    selectTorusScript.runInNewContext(context);
     expect(context).toMatchObject({ selected: "torus", resolution: 40 });
     const { render, context: memoContext } = canonicalSurfaceRender();
     Object.assign(memoContext, { paramSurfaceId: "torus", paramResolution: context.resolution });
