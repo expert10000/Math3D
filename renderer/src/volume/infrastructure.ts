@@ -284,7 +284,12 @@ export const adaptDenseGridVolume = (args: Omit<VolumeAdapterOptions, "source" |
   dataset: VolumeDataset;
 }): VolumeObject => adaptVolumeObject({
   ...args,
-  source: { kind: "dense-grid", sourceLabel: args.sourceLabel, importRef: args.importRef ?? null },
+  source: { kind: "dense-grid", sourceLabel: args.sourceLabel, importRef: args.importRef ?? null,
+    ...(args.dataset.scientific && args.dataset.scientific.components > 1 ? {
+      selectedComponent: args.dataset.scientific.selectedComponent ?? 0,
+      sourceComponents: args.dataset.scientific.components,
+    } : {}),
+  },
   representation: "dense-scalar-grid",
   values: args.dataset.grid.scalars,
   grid: args.dataset.grid,
@@ -488,5 +493,6 @@ export const describeVolumeDefinition = (source: VolumeSource): string => {
   if (source.kind === "sdf-operation") return `${source.operation}(${source.sourceObjectIds.map((id, index) => `${id}@${source.sourceObjectRevisions[index] ?? 1}`).join(", ")})`;
   if (source.kind === "segmentation") return `${source.operation}(${source.sourceObjectId}@${source.sourceObjectRevision})`;
   if (source.kind === "vector-preset") return source.presetId;
-  return source.importRef ?? source.sourceLabel;
+  const reference = source.importRef ?? source.sourceLabel;
+  return source.selectedComponent == null ? reference : `${reference} · component ${source.selectedComponent + 1} of ${source.sourceComponents}`;
 };
