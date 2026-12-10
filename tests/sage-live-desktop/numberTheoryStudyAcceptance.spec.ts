@@ -95,12 +95,12 @@ test("live Sage studies save correct precision and reopen independently", async 
     await expect(padic.getByTestId("padic-saved-result")).toContainText("38181");
     await padic.getByRole("button", { name: "Rerun at higher precision" }).click();
     await expect(padic.getByText("Comparing 6 and 7 requested digits.")).toBeVisible();
+    await padic.getByRole("button", { name: "New study", exact: true }).click();
     await padic.getByLabel("Domain").selectOption("Qp");
     await padic.getByLabel("Prime p").fill("5");
     await padic.getByLabel("Precision digits N").fill("8");
     await padic.getByLabel("Operand a", { exact: true }).fill("1/5");
     await padic.getByLabel("Operand b", { exact: true }).fill("-1/5");
-    await padic.getByLabel("Polynomial coefficients, constant first").fill("");
     await padic.getByRole("button", { name: "Run and save p-adic study" }).click();
     await expect(padic.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
     await expect(padic.getByTestId("padic-saved-result")).toContainText("O(5^7)");
