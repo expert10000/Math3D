@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { OpenSetsExplorer } from "../topology/OpenSetsExplorer";
 import { useTopologyPreview, TopologyPreviewStatus, migrateTopologyDocumentInWorker } from "../topology/useTopologyPreview";
 import type { TopologyPreview } from "../topology/previewOperation";
 import { prepareTopologyIntegerHomologyFromAuthority } from "../topology/algebraPublication";
@@ -84,7 +85,7 @@ import {
   isTopologyDocument,
 } from "../topology";
 
-type TopologyView = TopologyDocumentView | "compare";
+type TopologyView = TopologyDocumentView | "compare" | "open-sets";
 type TopologyBuildMode = "preset" | "editor";
 type DiagramToolMode = "select" | "addVertex" | "addEdge";
 type TopologyTopicTab = "euler" | "constructingPolygon" | "polyhedra" | "klein" | "mobius";
@@ -1248,8 +1249,13 @@ const DunceMapReference3D: React.FC = () => {
 export const TopologyScreen: React.FC<TopologyScreenProps> = (props) => {
   const [adapter] = useState(() => props.commandAdapter ?? new TopologyDiagramCommandAdapter(initialDiagram()));
   const [document] = useState(() => adapter.document());
+  const [exploreOpenSets, setExploreOpenSets] = useState(false);
   const job = useTopologyPreview(document);
-  if (!job.value) return <div style={{ padding: 16 }}><h2>Topology Module</h2><TopologyPreviewStatus job={job} /></div>;
+  if (!job.value || exploreOpenSets) return <div style={{ padding: 16, overflow: "auto", flex: 1 }}>
+    <h2>Topology Module</h2>
+    <button type="button" onClick={() => setExploreOpenSets((value) => !value)}>{exploreOpenSets ? "Diagram View" : "Open Sets & Topologies"}</button>
+    {exploreOpenSets ? <OpenSetsExplorer /> : <TopologyPreviewStatus job={job} />}
+  </div>;
   return <TopologyWorkspace {...props} previewAdapter={adapter} initialPreview={job.value} />;
 };
 
@@ -2061,7 +2067,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   };
 
   const saveTopologyDocument = async (saveAs = false) => {
-    const activeViewForDocument: TopologyDocumentView = activeView === "compare" ? "realization" : activeView;
+    const activeViewForDocument: TopologyDocumentView = activeView === "compare" ? "realization" : activeView === "open-sets" ? "diagram" : activeView;
     const authority = previewJob.value?.authority;
     if (!authority || buildStale) { setDocError("Wait for the current preview before saving."); return; }
     if (!authority.canonical) {
@@ -5737,6 +5743,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   };
 
   const renderCenterView = () => {
+    if (activeView === "open-sets") return <OpenSetsExplorer />;
     if (activeView === "diagram") return renderDiagramView();
     if (buildStale) return <TopologyPreviewStatus job={previewJob} />;
     if (activeView === "complex") return renderComplexView();
@@ -6088,7 +6095,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
         )
       : null;
   const resolvedDockLayout = dockLayout ?? recommendedWorkspaceDockLayout("topology");
-  const topologyLeftDockVisible = !resolvedDockLayout.leftCollapsed && !resolvedDockLayout.viewerMaximized;
+  const topologyLeftDockVisible = activeView !== "open-sets" && !resolvedDockLayout.leftCollapsed && !resolvedDockLayout.viewerMaximized;
   const startTopologyLeftDrag = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!onDockLayoutChange) return;
     event.preventDefault();
@@ -6828,6 +6835,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
               ["quotient", "Quotient Structure View"],
               ["complex", "Complex View"],
               ["algebra", "Algebra View"],
+              ["open-sets", "Open Sets & Topologies"],
               ["realization", "Realization View"],
               ["animation", "Animation View"],
               ["compare", "Compare View"],
@@ -6851,7 +6859,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                 {label}
               </button>
             ))}
-            <label style={{ marginLeft: "auto", fontSize: 11, display: "flex", alignItems: "center", gap: 6 }}>
+            <label style={{ marginLeft: "auto", fontSize: 11, display: activeView === "open-sets" ? "none" : "flex", alignItems: "center", gap: 6 }}>
               Realization
               <select
                 value={activeRealizationId ?? buildResult.realizations[0]?.id ?? ""}
@@ -6882,7 +6890,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
         </div>
       </div>
 
-      <div style={{ ...styles.panelLeft, width: 330, display: buildStale ? "none" : "grid", gap: 10 }}>
+      <div style={{ ...styles.panelLeft, width: 330, display: buildStale || activeView === "open-sets" ? "none" : "grid", gap: 10 }}>
         <section>
           <h2 style={styles.h2}>A. Structure</h2>
           <div style={{ fontSize: 11, display: "grid", gap: 4 }}>

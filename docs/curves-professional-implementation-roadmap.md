@@ -794,3 +794,7 @@ Canonical and report snapshot schemas remain version 1. Arbitrary callback curve
 ## Project scene navigation regression (2026-12-10)
 
 Project navigation now distinguishes authored scene sources from native display copies using the existing retained `documentId` link. Authored sources keep their scene selection and CurveMesh settings; synthesized copies continue to open the native replay editor. Canonical identity and persistence schemas remain unchanged. Validation covers both a portable authored scene with reports/CurveMesh and independent native Curve/Surface editing with undo/redo and restart.
+
+## Sequential background scene studies (2026-12-10)
+
+Scene reports reuse worker analysis and reliability stages with named progress, cancellation and source/inventory guards. A complete batch is saved atomically into current evidence; concurrent edits and capacity changes are retained or cause explicit rejection. Worker deadlines, snapshot bounds and the project attachment budget remain enforced. Numerical methods and persisted schema version 1 are unchanged. Publication formatting remains a separate interface task.

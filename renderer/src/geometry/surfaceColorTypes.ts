@@ -8,7 +8,7 @@ export type SurfaceColorConfig={mode:SurfaceColorMode;formula:string;variables:"
 export const DEFAULT_SURFACE_COLOR:SurfaceColorConfig={mode:"custom",formula:"z-0.5",variables:"xyz",axis:[0,0,1],
   normalMode:"rgb",distortion:"anisotropy",referenceId:null,sourcePoint:null,targetPoint:null,contours:true,contourDetail:"balanced"};
 export type SurfaceColorReference={sourceId:string;sourceRevision:number;object:GeometryObject|null;mesh:SurfaceMeshData};
-export type SurfaceContourSampling={method:"adaptive-source"|"triangle-linear";detail:"balanced"|"fine";evaluations:number;cells:number;maxDepth:number;
+export type SurfaceContourSampling={method:"adaptive-source"|"adaptive-triangle"|"triangle-linear";detail:"balanced"|"fine";evaluations:number;cells:number;maxDepth:number;
   depthLimitReached:boolean;budgetLimited:boolean;segmentLimitReached:boolean;sampledRange:[number,number]|null};
 export type SurfaceColorData={version:1;key:string;config:SurfaceColorConfig;label:string;unit:string;method:string;notes:string[];
   values:(number|null)[];rgb:number[]|null;contours:Array<{level:number;points:[number,number,number][]}>;
@@ -28,5 +28,5 @@ export function normalizeSurfaceColor(value:Partial<SurfaceColorConfig>|null|und
   if(typeof next.referenceId!=="string")next.referenceId=null;
   return next;
 }
-export const GEOMETRY_SURFACE_COLOR_IMPLEMENTATION_VERSION=2;
+export const GEOMETRY_SURFACE_COLOR_IMPLEMENTATION_VERSION=3;
 export const surfaceColorKey=(value:SurfaceColorConfig)=>JSON.stringify({implementationVersion:GEOMETRY_SURFACE_COLOR_IMPLEMENTATION_VERSION,config:normalizeSurfaceColor(value)});

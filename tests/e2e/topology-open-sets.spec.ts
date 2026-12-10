@@ -1,0 +1,53 @@
+import { expect, test } from "@playwright/test";
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
+
+test("constructs finite topologies, exposes witnesses, and preserves exploration", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    await resetSurfaceAppState(ctx.page);
+    await ctx.page.getByTestId("workspace-nav-topology").click();
+    const openExplorer = () => ctx.page.getByRole("button", { name: "Open Sets & Topologies", exact: true }).click();
+    await openExplorer();
+    const explorer = ctx.page.getByTestId("topology-open-sets-explorer"), verdict = explorer.getByTestId("topology-open-sets-verdict");
+    await expect(verdict).toContainText("Valid topology");
+    await expect(verdict).toContainText("8 of 8");
+    await ctx.page.screenshot({ path: test.info().outputPath("open-sets.png") });
+    await explorer.getByTestId("topology-open-subset-3").click();
+    await expect(verdict).toContainText("Not a topology");
+    const union = explorer.getByTestId("topology-open-sets-union");
+    await expect(union).toContainText("{a} ∪ {b} = {a, b} ∉ T");
+    await union.getByRole("button", { name: "Show counterexample" }).click();
+    await expect(explorer.getByTestId("topology-open-sets-focus")).toContainText("red missing result = {a, b}");
+    await union.getByRole("button", { name: "Add missing set" }).click();
+    await expect(verdict).toContainText("Valid topology");
+    await explorer.getByTestId("topology-open-subset-1").click();
+    await expect(explorer.getByTestId("topology-open-sets-intersection")).toContainText("{a, b} ∩ {a, c} = {a} ∉ T");
+    await explorer.getByRole("button", { name: "Complete to smallest topology" }).click();
+    await expect(verdict).toContainText("Valid topology");
+    await explorer.getByRole("button", { name: "Indiscrete", exact: true }).click();
+    await expect(verdict).toContainText("2 of 8");
+    await explorer.getByRole("button", { name: "Example", exact: true }).click();
+    await expect(verdict).toContainText("4 of 8");
+    await expect(verdict).toContainText("Valid topology");
+    await ctx.page.getByRole("button", { name: "Diagram View", exact: true }).click();
+    await openExplorer();
+    await expect(verdict).toContainText("4 of 8");
+    await explorer.getByLabel("Universe elements", { exact: true }).fill("a, a");
+    await explorer.getByRole("button", { name: "Apply universe", exact: true }).click();
+    await expect(explorer.getByRole("alert")).toContainText("distinct");
+    await expect(explorer.getByTestId("topology-open-sets-universe")).toContainText("{a, b, c}");
+    await explorer.getByLabel("Universe elements", { exact: true }).fill("");
+    await explorer.getByRole("button", { name: "Apply universe", exact: true }).click();
+    await expect(verdict).toContainText("Valid topology");
+    await expect(verdict).toContainText("1 of 1");
+    await explorer.getByRole("button", { name: "Clear family", exact: true }).click();
+    await expect(verdict).toContainText("Not a topology");
+    const node = explorer.getByRole("button", { name: "Toggle ∅ = X", exact: true });
+    await node.focus(); await node.press("Enter");
+    await expect(verdict).toContainText("Valid topology");
+    await ctx.page.getByTestId("workspace-nav-mesh").click();
+    await ctx.page.getByTestId("workspace-nav-topology").click();
+    await openExplorer();
+    await expect(verdict).toContainText("1 of 1");
+  } finally { await closeSurfaceApp(ctx); }
+});
