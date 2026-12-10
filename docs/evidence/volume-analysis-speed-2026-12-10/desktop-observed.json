@@ -1,0 +1,66 @@
+{
+  "fullAnalysis": {
+    "dimensions": [
+      128,
+      128,
+      128
+    ],
+    "finiteCount": 2097152,
+    "wallTimeMs": 21530
+  },
+  "heartbeat": {
+    "samples": [
+      72.40000000037253,
+      20.5,
+      48,
+      34.90000000037253,
+      39.30000000074506,
+      42.29999999888241,
+      33.30000000074506,
+      36.69999999925494
+    ],
+    "maxDelayMs": 72.40000000037253
+  },
+  "lifecycle": [
+    {
+      "event": "created",
+      "at": 1796906547260,
+      "url": "volumeAnalysisWorker-DSttagi5.js"
+    },
+    {
+      "event": "closed",
+      "at": 1796906549797,
+      "url": "volumeAnalysisWorker-DSttagi5.js"
+    },
+    {
+      "event": "created",
+      "at": 1796906550074,
+      "url": "volumeAnalysisWorker-DSttagi5.js"
+    },
+    {
+      "event": "closed",
+      "at": 1796906552245,
+      "url": "volumeAnalysisWorker-DSttagi5.js"
+    },
+    {
+      "event": "created",
+      "at": 1796906553511,
+      "url": "volumeAnalysisWorker-DSttagi5.js"
+    },
+    {
+      "event": "closed",
+      "at": 1796906574567,
+      "url": "volumeAnalysisWorker-DSttagi5.js"
+    },
+    {
+      "event": "created",
+      "at": 1796906576317,
+      "url": "volumeAnalysisWorker-DSttagi5.js"
+    },
+    {
+      "event": "closed",
+      "at": 1796906576378,
+      "url": "volumeAnalysisWorker-DSttagi5.js"
+    }
+  ]
+}
