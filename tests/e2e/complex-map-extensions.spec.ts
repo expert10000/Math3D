@@ -10,7 +10,7 @@ test('Complex map extensions link adaptive sampling, contours, series, families 
     await page.getByTestId('workspace-nav-complex_analysis').click();
     await page.getByRole('banner').getByRole('button',{name:'Complex map',exact:true}).click();
     const panel=page.getByTestId('complex-map-controls'),lab=panel.getByTestId('complex-map-workbench');
-    const ready=async()=>{await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls',{timeout:30000});await expect(panel.getByTestId('complex-map-analysis-status')).toHaveAttribute('data-state','ready',{timeout:30000});};
+    const ready=async()=>{await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls',{timeout:30000});await expect(panel.getByTestId('complex-map-analysis-status')).toHaveAttribute('data-state','ready',{timeout:30000}); await expect(panel.getByTestId('complex-map-grid-status')).toHaveAttribute('data-state','ready',{timeout:30000});};
     await panel.getByRole('button',{name:'z^2',exact:true}).click();await ready();
     await expect(page.getByTestId('complex-math-inspector')).toBeVisible();
     await panel.getByLabel('Adaptive sampling',{exact:true}).check();await ready();
@@ -50,6 +50,8 @@ test('Complex map extensions link adaptive sampling, contours, series, families 
     await lab.getByLabel('Family parameter',{exact:true}).fill('0.5');await ready();
     await lab.getByRole('button',{name:'Save comparison snapshot',exact:true}).click();
     await expect(lab.getByTestId('complex-map-family-snapshots')).toContainText('a=0.50');
+    await expect(lab.getByTestId('complex-map-overlay-status')).toHaveAttribute('data-state','ready',{timeout:30000});
+    await expect(panel.getByTestId('complex-map-w-plane').locator('[data-testid="complex-map-w-lab-path"][stroke="#64748b"]')).toHaveCount(3);
     await lab.getByRole('button',{name:'Play family',exact:true}).click();
     await expect.poll(async()=>Number(await lab.getByLabel('Family parameter',{exact:true}).inputValue())).toBeGreaterThan(.5);
     await lab.getByRole('button',{name:'Stop animation',exact:true}).click();await ready();

@@ -23,6 +23,16 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       {['cancelled','error'].includes(w.analysisState)&&<button type="button" onClick={w.retrySourceAnalysis}>Retry source analysis</button>}
       {w.analysisError&&<p>{w.analysisError}</p>}
     </div>
+    {w.tab!=='map'&&<div role="status" data-testid="complex-map-tool-status" data-state={w.toolJob.state}>Tool calculation: {w.toolJob.state}
+      {w.toolJob.state==='running'&&<button type="button" onClick={w.toolJob.cancel}>Cancel tool calculation</button>}
+      {['error','cancelled'].includes(w.toolJob.state)&&<button type="button" onClick={w.toolJob.retry}>Retry tool calculation</button>}
+      {w.toolJob.error&&<p>{w.toolJob.error}</p>}
+    </div>}
+    {w.tab!=='map'&&<div role="status" data-testid="complex-map-overlay-status" data-state={w.overlayJob.state}>Tool overlays: {w.overlayJob.state}
+      {w.overlayJob.state==='running'&&<button type="button" onClick={w.overlayJob.cancel}>Cancel tool overlays</button>}
+      {['error','cancelled'].includes(w.overlayJob.state)&&<button type="button" onClick={w.overlayJob.retry}>Retry tool overlays</button>}
+      {w.overlayJob.error&&<p>{w.overlayJob.error}</p>}
+    </div>}
     {w.tab==='map'&&<>
       <h3>Adaptive surface sampling</h3>
       <label className="complex-map-check"><input aria-label="Adaptive sampling" type="checkbox" checked={o.adaptive} onChange={e=>set({...o,adaptive:e.target.checked})}/>Refine by interpolation error and phase</label>

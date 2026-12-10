@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { ComplexMapSweepSpec } from "../math/complexMapSweep";
-import { complexMapSourceKey, createComplexMapInspector, type ComplexMapInspector, type ComplexMapLinkedPoint, type MapValue } from "../math/complexMapInspection";
-import { findComplexMapPreimages, type ComplexMapInverseResult } from "../math/complexMapInverse";
+import { type ComplexMapInspector, type ComplexMapLinkedPoint, type MapValue } from "../math/complexMapInspection";
+import { complexMapAnalysisKey, complexMapAnalysisSource } from '../math/complexMapAnalysis';
+
 import { COMPLEX_MAP_FEATURE_COLORS, type ComplexMapPresentation } from "../math/complexMapPresentation";
 import type { ComplexMapFeatures, buildComplexMapFeatureGeometry } from "../math/complexMapFeatures";
 import { ComplexMapLegend } from "./ComplexMapLegend";
-import { getComplexMapBranches, complexMapTriangleTouchesCut } from "../math/complexMapBranches";
-import { matchAlgebraicRoots } from '../math/complexAlgebraic';
+import { useComplexMapTask } from "./useComplexMapTask";
 import "./complexMapWorkspace.css";
 import { ComplexMapWorkbenchPanel, type ComplexMapWorkbenchProps } from './ComplexMapWorkbenchPanel';
 
@@ -17,6 +17,7 @@ type Props = {
   point: ComplexMapLinkedPoint | null; pinned: boolean; current: boolean;
   onChange: (patch: Partial<ComplexMapSweepSpec>) => void;
   onLive: (value: boolean) => void; onBuild: () => void;
+  buildState: string; onCancelBuild: () => void;
   onSelect: (point: ComplexMapLinkedPoint | null, pin: boolean) => void;
   onUnpin: () => void; onFrame: (view: "fit" | "iso" | "top" | "front") => void;
   pinStatus: string; presentation: ComplexMapPresentation;
@@ -93,46 +94,30 @@ export function ComplexMapWorkspacePanel(props: Props) {
   const [probeMessage, setProbeMessage] = useState("");
   const [targetRe, setTargetRe] = useState("1"), [targetIm, setTargetIm] = useState("0");
   const [allSheets, setAllSheets] = useState(true);
-  const [inverse, setInverse] = useState<ComplexMapInverseResult | null>(null);
-  const mathKey = complexMapSourceKey(spec);
-  useEffect(() => { setInverse(null); setProbeMessage(""); }, [mathKey, spec.sheetMode]);
-  useEffect(() => { if (point) setProbeMessage(""); }, [point]);
-  const grid = useMemo(() => {
-    const zLines: MapValue[][] = [], wLines: MapValue[][] = [], candidates: ComplexMapLinkedPoint[] = [];
-    if (!builtSpec || !inspector) return { zLines, wLines, candidates, extent: 3 };
-    const branchBase = createComplexMapInspector({ ...builtSpec, mapMode: "standard" });
-    const branches = builtSpec.algebraicEquation ? [] : getComplexMapBranches(builtSpec, (u, v) => branchBase.evaluate(u, v)?.value ?? null);
-    for (let k = 0; k < 9; k++) for (const axis of ["u", "v"] as const) {
-      const zLine: MapValue[] = [], wLine: MapValue[] = [];
-      for (let j = 0; j <= 64; j++) {
-        const u = builtSpec.uMin + (builtSpec.uMax - builtSpec.uMin) * (axis === "u" ? k / 8 : j / 64);
-        const v = builtSpec.vMin + (builtSpec.vMax - builtSpec.vMin) * (axis === "v" ? k / 8 : j / 64);
-        const previous = zLine.at(-1);
-        if(previous&&inspector.algebraic){const matching=matchAlgebraicRoots(inspector.algebraic.rootsAt(previous).roots,inspector.algebraic.rootsAt({re:u,im:v}).roots);if(!matching||matching.some((v,i)=>v!==i))wLine.push({re:NaN,im:NaN});}
-        if (previous && branches.some(branch => complexMapTriangleTouchesCut([
-          branch.evaluate(previous.re, previous.im), branch.evaluate(u, v), branch.evaluate(u, v)
-        ], branch.angle))) wLine.push({ re: NaN, im: NaN });
-        zLine.push({ re: u, im: v });
-        const sample = inspector.evaluate(u, v);
-        wLine.push(sample?.value ?? { re: NaN, im: NaN });
-      }
-      zLines.push(zLine); wLines.push(wLine);
-    }
-    const nu = Math.max(2, Math.round(builtSpec.nu)), nv = Math.max(2, Math.round(builtSpec.nv));
-    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
-      const sample = inspector.evaluate(builtSpec.uMin + (builtSpec.uMax - builtSpec.uMin) * i / (nu - 1), builtSpec.vMin + (builtSpec.vMax - builtSpec.vMin) * j / (nv - 1));
-      if (sample) candidates.push(sample);
-    }
-    const magnitudes = candidates.map((p) => Math.max(Math.abs(p.value.re), Math.abs(p.value.im))).sort((a, b) => a - b);
-    const extent = Math.max(0.1, Math.min(1e8, (magnitudes[Math.floor(magnitudes.length * 0.97)] ?? 3) * 1.15));
-    return { zLines, wLines, candidates, extent };
-  }, [builtSpec, inspector]);
-  const chooseZ = (value: MapValue, pin: boolean) => { if(pin&&props.workbenchProps.workbench.planeAction(value))return; setInverse(null); onSelect(inspector?.evaluate(value.re, value.im) ?? null, pin); };
+  const [inverseTarget, setInverseTarget] = useState<MapValue|null>(null);
+  const mathKey = complexMapAnalysisKey(spec);
+  const inverseSource=builtSpec?{...complexMapAnalysisSource(builtSpec),sheetMode:builtSpec.sheetMode}:null;
+  const inverseCurrent=builtSpec&&mathKey===complexMapAnalysisKey(builtSpec)&&spec.sheetMode===builtSpec.sheetMode;
+  const inverseJob=useComplexMapTask(inverseCurrent&&inverseSource&&inverseTarget?{kind:'inverse',spec:inverseSource,target:inverseTarget,allSheets}:null);
+  const inverse=inverseJob.value;
+  const appliedInverse=useRef<typeof inverse>(null);
+  useEffect(()=>{
+    if(!inverse){appliedInverse.current=null;return;}
+    if(!current||appliedInverse.current===inverse)return;
+    appliedInverse.current=inverse;
+    const candidate=inverse.solutions[0];
+    const selected=candidate?inspector?.evaluate(candidate.u,candidate.v,candidate.sheet,'w'):null;
+    onSelect(selected?{...selected,inverse:candidate.inverse}:null,true);
+  },[inverse,current,inspector,onSelect]);
+  useEffect(() => { setInverseTarget(null); setProbeMessage(""); }, [mathKey, spec.sheetMode, allSheets]);
+  useEffect(() => { if (point) { setProbeMessage(""); if (point.source === 'surface') setInverseTarget(null); } }, [point]);
+  const gridJob=useComplexMapTask(current&&builtSpec?{kind:'grid',spec:builtSpec}:null);
+  const grid=gridJob.value??{zLines:[],wLines:[],candidates:[],extent:3};
+  const chooseZ = (value: MapValue, pin: boolean) => { if(pin&&props.workbenchProps.workbench.planeAction(value))return; setInverseTarget(null); onSelect(inspector?.evaluate(value.re, value.im) ?? null, pin); };
   const solveW = (target: MapValue) => {
     if (!builtSpec || !current || ![target.re, target.im].every(Number.isFinite)) return;
-    const result = findComplexMapPreimages(builtSpec, target, { allVisibleSheets: allSheets });
-    setInverse(result); setTargetRe(String(target.re)); setTargetIm(String(target.im));
-    onSelect(result.solutions[0] ?? null, true);
+    if (inverseTarget?.re === target.re && inverseTarget.im === target.im) inverseJob.retry();
+    setInverseTarget(target); setTargetRe(String(target.re)); setTargetIm(String(target.im));
   };
   const selectInverseCandidate = (candidate: ComplexMapLinkedPoint | null) => {
     if (!candidate) return;
@@ -142,7 +127,7 @@ export function ComplexMapWorkspacePanel(props: Props) {
   const chooseW = (target: MapValue, pin: boolean) => {
     if (!inspector || !builtSpec) return;
     if (pin) { solveW(target); return; }
-    setInverse(null);
+    setInverseTarget(null);
     let best: ComplexMapLinkedPoint | null = null, distance = Infinity;
     for (const sample of grid.candidates) {
       const d = Math.hypot(sample.value.re - target.re, sample.value.im - target.im);
@@ -176,6 +161,8 @@ export function ComplexMapWorkspacePanel(props: Props) {
       <div className="complex-map-row">{["z^2", "1/z", "exp(z)", "sin(z)"].map((expr) => <button key={expr} type="button" onClick={() => onChange({ algebraicEquation:undefined, inputMode: "fz", fExpr: expr, mapMode: "standard" })}>{expr}</button>)}</div>
       <div className="complex-map-fields">{numeric("uMin", "Re(z) min")}{numeric("uMax", "Re(z) max")}{numeric("vMin", "Im(z) min")}{numeric("vMax", "Im(z) max")}</div>
       <div className="complex-map-row"><button type="button" onClick={props.onBuild}>Build surface</button><label className="complex-map-check"><input type="checkbox" checked={props.live} onChange={(e) => props.onLive(e.target.checked)} />Live update</label></div>
+      {props.buildState==='running'&&<p role="status" data-testid="complex-map-mesh-job">Building surface… <button type="button" onClick={props.onCancelBuild}>Cancel surface build</button></p>}
+      {props.buildState==='cancelled'&&<p role="status">Surface build cancelled. Use Build surface to retry.</p>}
       {props.error && <p role="alert" className="complex-map-error">{props.error}</p>}
       <p data-testid="complex-map-build-status" role="status">{current ? "Surface matches controls" : "Controls changed · rebuild required"}</p>
     </div>
@@ -194,15 +181,20 @@ export function ComplexMapWorkspacePanel(props: Props) {
     </div>
     <div className="complex-map-card" data-testid="complex-map-linked-inspector">
       <div className="complex-map-row"><strong>Linked point</strong><span>{pinned ? "Pinned" : "Hover to inspect"}</span><button type="button" onClick={props.onUnpin} disabled={!pinned}>Unpin point</button><button type="button" onClick={() => onSelect(null, false)}>Clear point</button></div>
+      <div role="status" data-testid="complex-map-grid-status" data-state={gridJob.state}>Plane grids: {gridJob.state}
+        {gridJob.state==='running'&&<button type="button" onClick={gridJob.cancel}>Cancel plane grids</button>}
+        {['error','cancelled'].includes(gridJob.state)&&<button type="button" onClick={gridJob.retry}>Retry plane grids</button>}
+        {gridJob.error&&<p>{gridJob.error}</p>}
+      </div>
       <small>Plane grids show sheet {inspector ? inspector.activeSheet + 1 : 1}. Hover to preview; click to pin. A W-plane click refines inverse candidates and lists alternatives.</small>
       {props.pinStatus && <small role="status" data-testid="complex-map-pin-status">{props.pinStatus}</small>}
       <div className="complex-map-plane-pair">
         <LinkedPlane name="Z" extras={props.workbenchProps.workbench.visuals.zLines} tiles={props.workbenchProps.workbench.errorTiles} bounds={[zCenterU - zHalf, zCenterU + zHalf, zCenterV - zHalf, zCenterV + zHalf]} lines={grid.zLines} point={point ? { re: point.u, im: point.v } : null} enabled={current} pinned={pinned} onPick={chooseZ} features={zFeatures} cuts={props.presentation.showCuts ? props.features?.cuts ?? [] : []} />
-        <LinkedPlane name="W" extras={props.workbenchProps.workbench.visuals.wLines} bounds={[-grid.extent, grid.extent, -grid.extent, grid.extent]} lines={grid.wLines} point={point?.value ?? null} enabled={current} pinned={pinned} onPick={chooseW} features={wFeatures} cuts={props.featureGeometry?.wCuts ?? []} target={inverse?.target} />
+        <LinkedPlane name="W" extras={props.workbenchProps.workbench.visuals.wLines} bounds={[-grid.extent, grid.extent, -grid.extent, grid.extent]} lines={grid.wLines} point={point?.value ?? null} enabled={current&&gridJob.state==='ready'} pinned={pinned} onPick={chooseW} features={wFeatures} cuts={props.featureGeometry?.wCuts ?? []} target={inverseTarget} />
       </div>
       <div className="complex-map-fields"><label>Probe Re(z)<input aria-label="Probe real coordinate" type="number" value={probeU} onChange={(e) => setProbeU(e.target.value)} /></label><label>Probe Im(z)<input aria-label="Probe imaginary coordinate" type="number" value={probeV} onChange={(e) => setProbeV(e.target.value)} /></label></div>
       <button type="button" disabled={!current} onClick={() => {
-        setInverse(null); const next = probeU.trim() && probeV.trim() ? inspector?.evaluate(Number(probeU), Number(probeV)) : null;
+        setInverseTarget(null); const next = probeU.trim() && probeV.trim() ? inspector?.evaluate(Number(probeU), Number(probeV)) : null;
         setProbeMessage(next ? "" : "Choose a finite point inside the domain, away from poles."); onSelect(next || null, true);
       }}>Inspect coordinates</button>
       {probeMessage && <p role="status">{probeMessage}</p>}
@@ -210,10 +202,15 @@ export function ComplexMapWorkspacePanel(props: Props) {
         <dt>z</dt><dd>{complex({ re: point.u, im: point.v })}</dd><dt>w</dt><dd>{complex(point.value)}</dd><dt>|w| · arg(w)</dt><dd>{fmt(Math.hypot(point.value.re, point.value.im))} · {Math.hypot(point.value.re, point.value.im) === 0 ? "undefined at zero" : `${fmt(Math.atan2(point.value.im, point.value.re))} rad`}</dd><dt>Sheet</dt><dd>{point.sheet + 1}{inspector ? ` / ${inspector.count}` : ""}</dd><dt>3D display w</dt><dd>{complex(point.displayed)}{point.clipped ? " · clipped" : ""}</dd><dt>Selected in</dt><dd>{point.source === "surface" ? "3D surface" : `${point.source.toUpperCase()}-plane`}{point.source === "w" ? point.inverse?.converged ? " · refined numerical preimage" : " · sampled preimage" : ""}</dd>
         {point.inverse && <><dt>Inverse residual</dt><dd data-testid="complex-map-inverse-residual">{point.inverse.residual.toExponential(3)} · {point.inverse.converged ? "converged" : "approximate"}</dd></>}
       </dl> : <p>No point selected.</p>}
-      <details open={inverse != null}><summary>Find preimages of w</summary>
+      <details open={inverseTarget != null || inverse != null}><summary>Find preimages of w</summary>
         <div className="complex-map-fields"><label>Target Re(w)<input aria-label="Inverse target real" type="number" value={targetRe} onChange={(e) => setTargetRe(e.target.value)} /></label><label>Target Im(w)<input aria-label="Inverse target imaginary" type="number" value={targetIm} onChange={(e) => setTargetIm(e.target.value)} /></label></div>
         <label className="complex-map-check"><input type="checkbox" checked={allSheets} onChange={(e) => setAllSheets(e.target.checked)} />Search all visible sheets</label>
         <button type="button" disabled={!current || !targetRe.trim() || !targetIm.trim()} onClick={() => solveW({ re: Number(targetRe), im: Number(targetIm) })}>Find preimages</button>
+        <div role="status" data-testid="complex-map-inverse-status" data-state={inverseJob.state}>Preimage search: {inverseJob.state}
+          {inverseJob.state==='running'&&<button type="button" onClick={inverseJob.cancel}>Cancel preimage search</button>}
+          {['error','cancelled'].includes(inverseJob.state)&&<button type="button" onClick={inverseJob.retry}>Retry preimage search</button>}
+          {inverseJob.error&&<p>{inverseJob.error}</p>}
+        </div>
         {inverse && <div data-testid="complex-map-inverse-results">
           <p>{inverse.solutions.length ? `${inverse.solutions.length} converged numerical candidates` : "No converged preimage found"}{inverse.limited ? " · search budget reached" : ""}</p>
           <small>Bounded search in this domain · tolerance {inverse.tolerance.toExponential(1)} · not guaranteed exhaustive.</small>

@@ -1,0 +1,137 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildComplexMapSweep, DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapSweepSpec } from './complexMapSweep';
+import { buildAdaptiveComplexMap } from './complexMapAdaptive';
+import { analyzeContour, computeComplexSeries, DEFAULT_CONTOUR, DEFAULT_SERIES } from './complexMapScience';
+import { complexMapAnalysisSource } from './complexMapAnalysis';
+import { computeComplexMapTask, computeComplexMapMesh, computeComplexMapPlaneGrid, computeComplexMapTools, computeComplexMapOverlays, complexMapTaskTransferBuffers, restoreComplexMapSeries, type ComplexMapTask } from './complexMapTasks';
+import { ComplexMapTaskWorkerClient, type ComplexMapTaskPort } from './complexMapTaskWorkerClient';
+import { COMPLEX_MAP_TASK_VERSION, type ComplexMapTaskRequest } from '../workers/complexMapTaskProtocol';
+
+const spec: ComplexMapSweepSpec = {
+  inputMode:'fz', fExpr:'z^2', reExpr:'u', imExpr:'v', uMin:-2,uMax:2,vMin:-2,vMax:2,nu:12,nv:12,
+  sweepAxis:'u',outputMode:'sweep',wScale:1,clampAbs:null,showIsolines:false,isolinesCountU:7,isolinesCountV:7,
+  mapMode:'standard',sheetCount:2,sheetMode:'all',sheetIndex:0,branchCutAngle:0,
+};
+const mesh: ComplexMapTask = {kind:'mesh',spec,options:DEFAULT_COMPLEX_MAP_MESH_OPTIONS};
+const toolInput={source:complexMapAnalysisSource(spec),tab:'series' as const,contour:DEFAULT_CONTOUR,series:DEFAULT_SERIES,snapshots:[]};
+
+class Port {
+  onmessage: Worker['onmessage']=null; onerror: Worker['onerror']=null; onmessageerror: Worker['onmessageerror']=null;
+  request: ComplexMapTaskRequest|undefined;
+  terminate=vi.fn();
+  postMessage=vi.fn((request:ComplexMapTaskRequest)=>{this.request=structuredClone(request);});
+  response(){const r=this.request!;return {...r,kind:r.task.kind,type:'result',result:structuredClone(computeComplexMapTask(r.task))};}
+  send(message:unknown=this.response()){this.onmessage?.call(this as unknown as Worker,new MessageEvent('message',{data:message}));}
+}
+const clients:ComplexMapTaskWorkerClient[]=[];
+function fixture(timeoutMs=30000){const ports:Port[]=[];const client=new ComplexMapTaskWorkerClient({timeoutMs,createWorker:()=>{const p=new Port();ports.push(p);return p as unknown as ComplexMapTaskPort;}});clients.push(client);return {client,ports};}
+afterEach(()=>{clients.splice(0).forEach(c=>c.dispose());vi.useRealTimers();vi.unstubAllGlobals();});
+
+describe('Complex calculations across a data-only worker boundary',()=>{
+  it('preserves uniform and adaptive mesh kernels and transfers each new buffer once',()=>{
+    expect(computeComplexMapMesh(spec,DEFAULT_COMPLEX_MAP_MESH_OPTIONS)).toEqual(buildComplexMapSweep(spec).build);
+    const options={...DEFAULT_COMPLEX_MAP_MESH_OPTIONS,adaptive:true,maximumDepth:1};
+    const result=computeComplexMapMesh(spec,options);
+    expect(result).toEqual(buildAdaptiveComplexMap(spec,options).build);
+    const buffers=complexMapTaskTransferBuffers(result);
+    expect(new Set(buffers).size).toBe(buffers.length);
+    const originalPositions=Array.from(result.positions);
+    const received=structuredClone(result,{transfer:buffers});
+    expect(result.positions.byteLength).toBe(0);
+    expect(Array.from(received.positions)).toEqual(originalPositions);
+    expect(received.indices.length).toBeGreaterThan(0);
+    expect(spec.nu).toBe(12);
+  });
+  it.each([{...spec,uMin:NaN},{...spec,vMax:spec.vMin},{...spec,nu:Infinity},{...spec,nv:1001}])('rejects invalid or unbounded geometry input',source=>{
+    expect(()=>computeComplexMapMesh(source,DEFAULT_COMPLEX_MAP_MESH_OPTIONS)).toThrow();
+  });
+  it('keeps plane lines split at logarithmic cuts and returns exact mathematical candidates',()=>{
+    const grid=computeComplexMapPlaneGrid({...spec,fExpr:'log(z)',vMin:-1.9,vMax:2.1});
+    expect(grid.zLines).toHaveLength(18);expect(grid.wLines).toHaveLength(18);
+    expect(grid.wLines.some(line=>line.some(z=>!Number.isFinite(z.re)))).toBe(true);
+    expect(grid.extent).toBeGreaterThan(0);
+    for(const p of grid.candidates){expect(p.value.re).toBeCloseTo(Math.log(Math.hypot(p.u,p.v)),10);expect(p.value.im).toBeCloseTo(Math.atan2(p.v,p.u),10);}
+  });
+  it('preserves contour qualification, coefficients and local series evaluation without cloning functions',()=>{
+    const series=computeComplexMapTools(toolInput);
+    expect(()=>structuredClone(series)).not.toThrow();
+    expect(series.seriesData).not.toHaveProperty('evaluate');
+    const restored=restoreComplexMapSeries(series.seriesData!,DEFAULT_SERIES);
+    const direct=computeComplexSeries(toolInput.source,DEFAULT_SERIES);
+    expect(restored.coefficients).toEqual(direct.coefficients);
+    expect(restored.evaluate({re:.3,im:.2})).toEqual(direct.evaluate({re:.3,im:.2}));
+    const input={...toolInput,source:{...toolInput.source,fExpr:'1/z'},tab:'contours' as const};
+    expect(computeComplexMapTools(input).contourResult).toEqual(analyzeContour(input.source,DEFAULT_CONTOUR));
+    const failed=computeComplexMapTools({...toolInput,series:{...DEFAULT_SERIES,radius:0}}).seriesData!;
+    expect(restoreComplexMapSeries(failed,DEFAULT_SERIES).evaluate({re:0,im:0})).toBeNull();
+  });
+  it('continues algebraic roots and calculates snapshots only for the active tool',()=>{
+    const source={...spec,algebraicEquation:'w^2-z=0',mapMode:'riemann' as const};
+    const input={...toolInput,source,tab:'algebraic' as const,snapshots:[{spec:source,parameter:1,family:0}]};
+    const result=computeComplexMapTools(input);
+    expect(result.continuation?.permutation).toEqual([1,0]);
+    expect(result.snapshotFeatures).toEqual([]);
+    const snapshots=computeComplexMapTools({...input,tab:'families'}).snapshotFeatures;
+    expect(snapshots).toHaveLength(1);expect(snapshots[0].branches).toHaveLength(1);
+    expect(()=>structuredClone(snapshots)).not.toThrow();
+  });
+  it('re-embeds the same tool result for display edits and calculates error tiles off-thread',()=>{
+    const tools=computeComplexMapTools(toolInput);
+    const input={built:spec,tools,series:DEFAULT_SERIES,tab:'series',family:0};
+    const one=computeComplexMapOverlays(input);
+    const three=computeComplexMapOverlays({...input,built:{...spec,wScale:3}});
+    expect(one.errorTiles.length).toBeGreaterThan(0);
+    expect(three.errorTiles).toEqual(one.errorTiles);
+    expect(three.visuals.wLines).toEqual(one.visuals.wLines);
+    expect(three.visuals.surfaceLines[0][0].y).toBeCloseTo(3*one.visuals.surfaceLines[0][0].y,10);
+  });
+});
+
+describe('Complex calculation worker lifecycle',()=>{
+  const tasks:ComplexMapTask[]=[mesh,{kind:'grid',spec},{kind:'tools',input:toolInput},{kind:'overlays',input:{built:spec,tools:null,series:DEFAULT_SERIES,tab:'families',family:0}},{kind:'inverse',spec,target:{re:1,im:0},allSheets:true}];
+  it.each(tasks)('round-trips $kind results and releases the owned worker',async task=>{
+    const {client,ports}=fixture();const pending=client.run(task),response=ports[0].response();ports[0].send(response);
+    expect(await pending).toEqual(response.result);expect(ports[0].terminate).toHaveBeenCalledOnce();expect(ports[0].onmessage).toBeNull();
+  });
+  it('interrupts old geometry and ignores saved late callbacks',async()=>{
+    const {client,ports}=fixture();const old=client.run(mesh).catch(e=>e.name),reply=ports[0].response(),saved=ports[0].onmessage!;
+    const latest=client.run({...mesh,spec:{...spec,wScale:3}});
+    expect(await old).toBe('AbortError');saved.call(ports[0] as unknown as Worker,new MessageEvent('message',{data:reply}));
+    ports[1].send();expect(await latest).toEqual(computeComplexMapTask({...mesh,spec:{...spec,wScale:3}}));
+  });
+  it('requires matching request identity, kind, version and result shape',async()=>{
+    const {client,ports}=fixture();const promise=client.run(mesh),reply=ports[0].response();let settled=false;void promise.then(()=>{settled=true;});
+    ports[0].send({...reply,key:'stale'});ports[0].send({...reply,requestId:99});await Promise.resolve();expect(settled).toBe(false);
+    ports[0].send(reply);await promise;
+    for(const patch of [{version:'old'},{kind:'tools'},{result:{}},{type:'unknown'}]){
+      const request=client.run(mesh);ports.at(-1)!.send({...ports.at(-1)!.response(),...patch});await expect(request).rejects.toThrow();
+    }
+  });
+  it('reports calculation, worker-load and decoding failures and can retry',async()=>{
+    const {client,ports}=fixture();let pending=client.run(mesh);
+    ports[0].send({...ports[0].response(),type:'error',error:'singular mesh'});await expect(pending).rejects.toThrow('singular mesh');
+    pending=client.run(mesh);ports[1].onerror!.call(ports[1] as unknown as Worker,{message:'load failed'} as ErrorEvent);await expect(pending).rejects.toThrow('load failed');
+    pending=client.run(mesh);ports[2].onmessageerror!.call(ports[2] as unknown as Worker,new MessageEvent('messageerror'));await expect(pending).rejects.toThrow('decoded');
+    pending=client.run(mesh);ports[3].send();await expect(pending).resolves.toHaveProperty('positions');
+  });
+  it('cancels explicitly, disposes, and rejects deadlines without leaking workers',async()=>{
+    vi.useFakeTimers();const {client,ports}=fixture(25);let pending=client.run(mesh);client.cancel();await expect(pending).rejects.toHaveProperty('name','AbortError');
+    pending=client.run(mesh);client.dispose();await expect(pending).rejects.toHaveProperty('name','AbortError');
+    pending=client.run(mesh);const rejection=expect(pending).rejects.toHaveProperty('name','TimeoutError');await vi.advanceTimersByTimeAsync(26);await rejection;
+    expect(ports.every(p=>p.terminate.mock.calls.length===1)).toBe(true);expect(vi.getTimerCount()).toBe(0);
+  });
+  it('cleans up construction and postMessage errors',async()=>{
+    const client=new ComplexMapTaskWorkerClient({createWorker:()=>{throw new Error('construct');}});await expect(client.run(mesh)).rejects.toThrow('construct');
+    const port=new Port();port.postMessage.mockImplementation(()=>{throw new Error('post');});
+    const posting=new ComplexMapTaskWorkerClient({createWorker:()=>port as unknown as ComplexMapTaskPort});await expect(posting.run(mesh)).rejects.toThrow('post');expect(port.terminate).toHaveBeenCalledOnce();
+  });
+  it('runs the actual worker entry point with transferable arrays and error envelopes',async()=>{
+    const postMessage=vi.fn();const scope={onmessage:null as ((event:MessageEvent)=>void)|null,postMessage};vi.stubGlobal('self',scope);
+    await import('../workers/complexMapTaskWorker');
+    const request={requestId:1,key:'mesh:1',version:COMPLEX_MAP_TASK_VERSION,task:mesh};
+    scope.onmessage!(new MessageEvent('message',{data:request}));
+    const [reply,buffers]=postMessage.mock.calls[0];expect(reply.type).toBe('result');expect(buffers).toContain(reply.result.positions.buffer);
+    expect(structuredClone(reply,{transfer:buffers}).result.indices.length).toBeGreaterThan(0);
+    scope.onmessage!(new MessageEvent('message',{data:{...request,version:'old'}}));expect(postMessage.mock.calls[1][0]).toMatchObject({type:'error',requestId:1,key:request.key});
+  });
+});

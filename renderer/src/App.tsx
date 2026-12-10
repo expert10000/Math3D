@@ -1,6 +1,7 @@
 import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
 import { VolumeWorkspaceSourceCache, prepareVolumeWorkspaceSource } from "./volume/workspaceRestore";
-import { buildAdaptiveComplexMap } from './math/complexMapAdaptive';
+import { ComplexMapTaskWorkerClient } from './math/complexMapTaskWorkerClient';
+import type { ComplexMapTaskResult } from './math/complexMapTasks';
 import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild } from './math/complexMapSweep';
 import { useComplexMapWorkbench } from './components/useComplexMapWorkbench';
 import { ComplexMathInspector } from './components/ComplexMathInspector';
@@ -840,7 +841,6 @@ import {
   type CurveScalarPlotDomain,
 } from "./curveAnalysis";
 import {
-  buildComplexMapSweep,
   compileComplexMapExpressions,
   type ComplexMapInputMode,
   type ComplexMapSweepSpec,
@@ -38500,6 +38500,22 @@ const App: React.FC = () => {
   const [complexMapBuiltOptions, setComplexMapBuiltOptions] = useState<ComplexMapMeshOptions | null>(null);
   const [complexMapBuildData, setComplexMapBuildData] = useState<ComplexMapSweepBuild | null>(null);
   const complexMapBuildDataRef = useRef<ComplexMapSweepBuild | null>(null);
+  const complexMapMeshClientRef = useRef<ComplexMapTaskWorkerClient | null>(null);
+  if (!complexMapMeshClientRef.current) complexMapMeshClientRef.current = new ComplexMapTaskWorkerClient();
+  const complexMapMeshEpochRef = useRef(0);
+  const [complexMapMeshState, setComplexMapMeshState] = useState<'idle'|'running'|'ready'|'cancelled'|'error'>('idle');
+  const cancelComplexMapMesh = useCallback(() => {
+    complexMapMeshEpochRef.current++; complexMapMeshClientRef.current!.cancel(); setComplexMapMeshState('cancelled');
+  }, []);
+  const complexMapMeshKey = JSON.stringify([complexMapSpec,complexMapMeshOptions,complexMapWorkspaceActive,activeProjectDocumentId]);
+  const complexMapMeshCurrentKeyRef = useRef(complexMapMeshKey);
+  complexMapMeshCurrentKeyRef.current = complexMapMeshKey;
+  useEffect(() => {
+    complexMapMeshEpochRef.current++; complexMapMeshClientRef.current!.cancel(); setComplexMapMeshState('idle');
+    return () => { complexMapMeshEpochRef.current++; complexMapMeshClientRef.current!.cancel(); };
+  }, [complexMapMeshKey,complexMapWorkspaceActive]);
+  useEffect(() => () => complexMapMeshClientRef.current!.dispose(), []);
+
   const [complexMapShowError, setComplexMapShowError] = useState(false);
   const complexMapFramePendingRef = useRef(true);
   const [complexMapLinkedPoint, setComplexMapLinkedPoint] = useState<ComplexMapLinkedPoint | null>(null);
@@ -57944,16 +57960,19 @@ case "mobius":
     return sets.length ? sets : null;
   }, [complexMapLinkedPoint, complexMapBuildCurrent, complexMapFeatureGeometry]);
 
-  const handleBuildComplexMapSweep = useCallback(() => {
-    if (![complexMapSpec.uMin, complexMapSpec.uMax, complexMapSpec.vMin, complexMapSpec.vMax].every(Number.isFinite) || complexMapSpec.uMin === complexMapSpec.uMax || complexMapSpec.vMin === complexMapSpec.vMax) {
-      setComplexMapError("Enter finite domain bounds with nonzero width and height."); return;
+  const handleBuildComplexMapSweep = useCallback(async () => {
+    const epoch = ++complexMapMeshEpochRef.current;
+    setComplexMapMeshState('running'); setComplexMapError(null);
+    let build: ComplexMapTaskResult<'mesh'>;
+    try {
+      build = await complexMapMeshClientRef.current!.run({kind:'mesh',spec:complexMapSpec,options:complexMapMeshOptions});
+    } catch (error) {
+      if (epoch === complexMapMeshEpochRef.current && (error as Error).name !== 'AbortError') {
+        setComplexMapMeshState('error'); setComplexMapError((error as Error).message);
+      }
+      return false;
     }
-    const res = complexMapMeshOptions.adaptive || complexMapSpec.algebraicEquation ? buildAdaptiveComplexMap(complexMapSpec, complexMapMeshOptions) : buildComplexMapSweep(complexMapSpec);
-    if (!res.build || res.error) {
-      setComplexMapError(res.error ?? "Failed to build complex map surface.");
-      return;
-    }
-    if (!res.build.indices.length) { setComplexMapError("No finite surface faces in this domain. Adjust the function or domain."); return; }
+    if (epoch !== complexMapMeshEpochRef.current || complexMapMeshCurrentKeyRef.current !== complexMapMeshKey) return false;
     const outputLabel = COMPLEX_MAP_OUTPUT_LABELS[complexMapSpec.outputMode] ?? COMPLEX_MAP_LABEL;
     const riemannSuffix =
       complexMapSpec.outputMode === "sweep"
@@ -57967,18 +57986,11 @@ case "mobius":
             complexMapSheetMode === "single" ? `, sheet ${complexMapSheetIndex + 1}` : ""
           }${riemannSuffix ? `, ${riemannSuffix}` : ""})`
         : outputLabel;
-    const next: SurfaceMeshData = {
-      label,
-      positions: res.build.positions,
-      indices: res.build.indices,
-      uvs: res.build.uvs,
-      source: { kind: "bakedFromParam" },
-    };
-    const prepared = applySurfaceMeshOps(next);
+    const prepared: SurfaceMeshData = { ...build.preparedMesh, label };
     setMeshDataset(prepared, "complex-map:sweep");
     complexMapBuiltMeshRef.current = prepared;
-    complexMapBuildDataRef.current = res.build;
-    setComplexMapBuildData(res.build);
+    complexMapBuildDataRef.current = build;
+    setComplexMapBuildData(build);
     setComplexMapBuiltOptions({ ...complexMapMeshOptions });
     setComplexMapBuiltSpec({ ...complexMapSpec });
     const pin = complexMapPinRef.current;
@@ -57992,9 +58004,12 @@ case "mobius":
     }
     setSurfaceMeshImportError(null);
     setComplexMapError(null);
+    setComplexMapMeshState("ready");
+    return true;
   }, [
     complexMapSpec,
     complexMapMeshOptions,
+    complexMapMeshKey,
     complexMapMode,
     complexMapSheetCount,
     complexMapSheetMode,
@@ -58005,8 +58020,8 @@ case "mobius":
     surfaceViewerKind,
   ]);
 
-  const handleOtherComplexPromoteResultToScene = useCallback(() => {
-    handleBuildComplexMapSweep();
+  const handleOtherComplexPromoteResultToScene = useCallback(async () => {
+    if (!await handleBuildComplexMapSweep()) return;
     setDatasetKind("mesh");
     setSurfaceViewerKind("mesh");
     setMode("surfaces");
@@ -86807,6 +86822,7 @@ case "mobius":
                 onPresentation={(patch) => setComplexMapPresentation((previous) => ({ ...previous, ...patch }))}
                 onChange={(patch) => { updateComplexMapSpec(patch); setComplexMapPresetId(COMPLEX_MAP_CUSTOM_ID); }}
                 onLive={setComplexMapLive} onBuild={handleBuildComplexMapSweep}
+                buildState={complexMapMeshState} onCancelBuild={cancelComplexMapMesh}
                 onSelect={handleComplexMapLinkedPick} onUnpin={() => { complexMapPinRef.current = null; setComplexMapPointPinned(false); setComplexMapPinStatus(""); }}
                 onFrame={(view) => frameComplexMap(complexMapBuiltMeshRef.current, view)}
               />}
