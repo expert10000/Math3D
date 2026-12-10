@@ -226,13 +226,18 @@ export const formatSagePadicEntry = (entry: Pick<SagePadicEntry,
   return [...terms, `O(${prime}^${entry.absolutePrecision})`].join(" + ");
 };
 
-/** Hensel residues have a checked absolute cutoff, including a finite zero residue. */
-export const formatSagePadicHensel = (root: NonNullable<SagePadicResult["hensel"]>, prime: number): string => {
+export const sagePadicHenselEntry = (root: NonNullable<SagePadicResult["hensel"]>, prime: number) => {
+  const { zeroStatus, absolutePrecision, relativePrecision } = root;
+  const valuation = zeroStatus === "known-nonzero" ? absolutePrecision - relativePrecision : null;
   let residue = BigInt(root.rootResidue);
   const p = BigInt(prime);
-  const digits = Array.from({ length: root.absolutePrecision }, () => {
+  if (valuation !== null) residue /= p ** BigInt(valuation);
+  const digits = Array.from({ length: relativePrecision }, () => {
     const digit = Number(residue % p); residue /= p; return digit;
   });
-  return formatSagePadicEntry({ zeroStatus: root.zeroStatus, valuation: 0,
-    absolutePrecision: root.absolutePrecision, digits }, prime);
+  return { zeroStatus, valuation, absolutePrecision, relativePrecision, digits };
 };
+
+/** Hensel residues have a checked absolute cutoff, including a finite zero residue. */
+export const formatSagePadicHensel = (root: NonNullable<SagePadicResult["hensel"]>, prime: number): string =>
+  formatSagePadicEntry(sagePadicHenselEntry(root, prime), prime);

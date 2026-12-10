@@ -27,21 +27,16 @@ export function numberTheoryStudyLabel(project: Math3DProject | null, evidence: 
   return `${studyTargetLabel(project, evidence)} · p=${prime} · ${precision} digits`;
 }
 
-export function padicComparisonBaseline(project: Math3DProject | null, study: ProjectAlgebraEvidence,
+export function padicComparisonBaselines(project: Math3DProject | null, study: ProjectAlgebraEvidence,
   preferredId?: string) {
   const { precision, ...inputs } = parseSagePadicInput(study.request.params);
   const signature = canonicalJsonStringify(inputs);
-  let baseline: ProjectAlgebraEvidence | undefined;
-  let bestPrecision = -1;
+  const baselines = new Map<number, ProjectAlgebraEvidence>();
   for (const candidate of project?.algebraEvidence ?? []) {
     if (candidate.request.operation !== study.request.operation) continue;
     const { precision: candidatePrecision, ...candidateInputs } = parseSagePadicInput(candidate.request.params);
     if (candidatePrecision >= precision || canonicalJsonStringify(candidateInputs) !== signature) continue;
-    if (candidate.id === preferredId) return candidate;
-    if (candidatePrecision > bestPrecision) {
-      baseline = candidate;
-      bestPrecision = candidatePrecision;
-    }
+    if (!baselines.has(candidatePrecision) || candidate.id === preferredId) baselines.set(candidatePrecision, candidate);
   }
-  return baseline;
+  return [...baselines].sort(([left], [right]) => right - left);
 }

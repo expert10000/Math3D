@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_SAGE_PADIC_PRECISION, buildAlgebraOperationRequest, createAlgebraObjectRecord, createProjectAlgebraEvidence,
-  formatSagePadicEntry, formatSagePadicHensel,
+  formatSagePadicEntry, formatSagePadicHensel, sagePadicHenselEntry,
   createProjectAlgebraObjectId, parsePadicRationalText, parseSagePadicInput, upsertMath3DProjectAlgebraObject,
   type AlgebraObjectRecord, type Math3DProject, type ProjectAlgebraEvidence, type SagePadicResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
-import { exactFraction, padicComparisonBaseline } from "./numberTheoryStudy";
+import { exactFraction, padicComparisonBaselines } from "./numberTheoryStudy";
 import SagePadicDigits from "./SagePadicDigits";
 import { padicExamples, type PadicExampleId } from "./examples/padicExamples";
 
@@ -17,7 +17,7 @@ type Props = {
   onSaveEvidence: (evidence: ProjectAlgebraEvidence, newParent?: AlgebraObjectRecord) => void | Promise<void>;
   onSaved: (id: string) => void;
 };
-const calculationLabels = { a: "a", b: "b", sum: "Sum", product: "Product" } as const;
+const calculationLabels = { a: "a", b: "b", sum: "Sum", product: "Product", hensel: "Hensel root" } as const;
 const calculations = ["a", "b", "sum", "product"] as const;
 const initialDraft = { domain: "Zp" as "Zp" | "Qp", prime: "7", precision: "6",
   a: "3", b: "4", polynomial: "", seed: "" };
@@ -30,7 +30,7 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
   const [message, setMessage] = useState("");
   const [exampleChoice, setExampleChoice] = useState<PadicExampleId>("hensel");
   const [loadedExample, setLoadedExample] = useState<PadicExampleId | null>(null);
-  const [calculation, setCalculation] = useState<(typeof calculations)[number]>("sum");
+  const [calculation, setCalculation] = useState<keyof typeof calculationLabels>("sum");
   const [rerunPrecision, setRerunPrecision] = useState<number | null>(null);
   const [comparison, setComparison] = useState<{ studyId: string; baselineId: string } | null>(null);
   const active = useRef<SageOperationHandle | null>(null);
@@ -63,9 +63,16 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
   const sample = loadedExample ? padicExamples[loadedExample] : null;
   const result = selected ? selected.result as SagePadicResult : sample?.result ?? null;
   const runBlock = project ? runtimeBlock : "Open or create a project to run and save a study.";
-  const priorStudy = selected ? padicComparisonBaseline(project, selected,
-    comparison?.studyId === selected.id ? comparison.baselineId : undefined) : undefined;
+  const baselineId = comparison?.studyId === selected?.id ? comparison?.baselineId : undefined;
+  const baselines = selected ? padicComparisonBaselines(project, selected, baselineId) : [];
+  const priorStudy = (baselines.find(([, study]) => study.id === baselineId) ?? baselines[0])?.[1];
   const prior = priorStudy?.result as SagePadicResult | undefined;
+  const activeCalculation = calculation === "hensel" && !result?.hensel ? "sum" : calculation;
+  const digitEntry = (study: SagePadicResult | undefined | null) => study && (activeCalculation === "hensel"
+    ? study.hensel && sagePadicHenselEntry(study.hensel, study.prime)
+    : study.entries[activeCalculation]);
+  const entry = digitEntry(result);
+  const priorEntry = digitEntry(prior);
   const higherPrecisions = selected && result
     ? Array.from({ length: MAX_SAGE_PADIC_PRECISION - result.precision }, (_, index) => result.precision + index + 1)
     : [];
@@ -250,9 +257,9 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
           {calculations.map((key) => {
             const item = result.entries[key];
             const source = exactFraction(item.source);
-            return <tr key={key} className="sage-padic-calculation" data-selected={calculation === key}
+            return <tr key={key} className="sage-padic-calculation" data-selected={activeCalculation === key}
               onClick={() => setCalculation(key)}>
-              <th scope="row"><button type="button" aria-pressed={calculation === key}>{calculationLabels[key]}</button></th>
+              <th scope="row"><button type="button" aria-pressed={activeCalculation === key}>{calculationLabels[key]}</button></th>
               <td>{source}</td><td>{formatSagePadicEntry(item, result.prime)}</td>
               <td>{item.zeroStatus === "exact-zero" ? "∞" : item.valuation ?? "unknown"}</td>
               <td>{item.absolutePrecision === null ? "∞" : item.absolutePrecision}</td>
@@ -261,13 +268,25 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
             </tr>;
           })}
       </tbody></table></div>
-      <SagePadicDigits label={calculationLabels[calculation]} prime={result.prime}
-        entry={result.entries[calculation]} precision={result.precision}
-        baseline={prior && { entry: prior.entries[calculation], precision: prior.precision }} />
+      {result.hensel && <div>
+        <button type="button" aria-pressed={activeCalculation === "hensel"}
+          onClick={() => setCalculation("hensel")}>Hensel root</button>{" "}
+        of [{result.hensel.coefficients.join(", ")}], seed {result.hensel.seed},
+        residue {result.hensel.rootResidue} modulo {result.hensel.modulus}. Absolute precision {result.hensel.absolutePrecision},
+        relative precision {result.hensel.relativePrecision}. {result.hensel.zeroStatus}. {formatSagePadicHensel(result.hensel, result.prime)}
+      </div>}
+      {selected && baselines.length > 1 && <div className="sage-study-actions sage-padic-refinement">
+        <label>Compare with saved precision
+          <select value={priorStudy?.id} disabled={busy}
+            onChange={(event) => setComparison({ studyId: selected.id, baselineId: event.target.value })}>
+            {baselines.map(([precision, study]) => <option key={study.id} value={study.id}>{precision} requested digits</option>)}
+          </select>
+        </label>
+      </div>}
+      {entry && <SagePadicDigits label={calculationLabels[activeCalculation]} prime={result.prime}
+        entry={entry} precision={result.precision}
+        baseline={prior && priorEntry ? { entry: priorEntry, precision: prior.precision } : undefined} />}
       <small>The exponent in O(p<sup>k</sup>) is the absolute cutoff. Digits at that power and above are unknown.</small>
-      {result.hensel && <div>Hensel root of [{result.hensel.coefficients.join(", ")}], seed {result.hensel.seed}:
-        residue {result.hensel.rootResidue} modulo {result.hensel.modulus}; absolute precision {result.hensel.absolutePrecision},
-        relative precision {result.hensel.relativePrecision}; {result.hensel.zeroStatus}. {formatSagePadicHensel(result.hensel, result.prime)}</div>}
     </section>}
   </section>;
 }

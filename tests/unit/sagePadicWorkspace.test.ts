@@ -3,7 +3,7 @@ import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOper
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, parseMath3DProject,
   formatSagePadicEntry, formatSagePadicHensel, parsePadicRationalText, parseProjectAlgebraEvidence,
-  serializeMath3DProject, structuralHash,
+  sagePadicHenselEntry, serializeMath3DProject, structuralHash,
   upsertMath3DProjectAlgebraObject, type SagePadicEntry } from "../../packages/core/src/index";
 import zp from "../../renderer/src/features/sageLab/examples/sage-padic-zp-sage95.json";
 import examples from "../../renderer/src/features/sageLab/examples/sage-padic-examples-sage109.json";
@@ -160,5 +160,13 @@ describe("SAGE-G02 precision-explicit p-adic studies", () => {
     expect(formatSagePadicEntry(examples["exact-zero"].entries.a as SagePadicEntry, 7)).toBe("0");
     expect(formatSagePadicHensel({ ...zp.hensel, rootResidue: "0", zeroStatus: "undetermined",
       relativePrecision: 0 }, 7)).toBe("O(7^6)");
+  });
+
+  it("extracts a non-unit Hensel root with digits aligned to its valuation", () => {
+    const root = { ...zp.hensel, coefficients: ["-1519", "1"], seed: 0, rootResidue: "1519",
+      relativePrecision: 4, zeroStatus: "known-nonzero" as const };
+    expect(sagePadicHenselEntry(root, 7)).toEqual({ zeroStatus: "known-nonzero", valuation: 2,
+      absolutePrecision: 6, relativePrecision: 4, digits: [3, 4, 0, 0] });
+    expect(formatSagePadicHensel(root, 7)).toBe("3*7^2 + 4*7^3 + O(7^6)");
   });
 });
