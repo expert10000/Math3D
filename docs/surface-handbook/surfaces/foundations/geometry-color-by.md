@@ -37,7 +37,7 @@ A source zero curve is searched even when every coarse display vertex has the sa
 
 High detail allows deeper local refinement and up to 360,000 scalar evaluations; Balanced allows 120,000. Both modes cap output at 25,000 segments. A workload limit is shown as **incomplete**, and unresolved detail has an explicit warning. These are bounded sampled approximations, not proofs that all roots or tangencies have been found. Root refinement rejects nonfinite samples and sign jumps that do not approach the requested scalar level. Field rescaling does not intentionally change the zero contour.
 
-Vertex-only fields, including sampled distance bands, retain triangle interpolation. World-coordinate scalar fields refine within the actual triangles, as described below. Trimmed charts are not filled by sampling their untrimmed parameter rectangle. General continuous paths use the represented triangle surface; exact smooth trimmed-source geodesics remain outside this solver.
+Vertex-only fields retain triangle interpolation. Sampled distance contours also use interior graph samples. World-coordinate scalar fields refine within the actual triangles, as described below. Trimmed charts are not filled by sampling their untrimmed parameter rectangle. General continuous paths use the represented triangle surface; exact smooth trimmed-source geodesics remain outside this solver.
 
 Signed color ranges normalize before interpolation, so rescaling a finite field does not intentionally wash out its signs or overflow the palette. White contour strokes denote level exactly zero, rather than all levels smaller than a fixed scene-independent threshold.
 
@@ -45,7 +45,7 @@ Signed color ranges normalize before interpolation, so rescaling a finite field 
 
 World-coordinate custom fields, height and reference deviation now reevaluate their scalar within the actual mesh triangles. Balanced/High detail works on these mesh-only surfaces as well as native charts. A curved zero set between positive corner samples can therefore appear without adding display vertices. The fill still uses display-vertex colors; refine display tessellation to show its interior signs.
 
-This adapts scalar sampling, not the underlying shape: each point stays on an existing triangle. Holes, disconnected pieces and trimmed-away faces remain absent; no untrimmed chart rectangle is filled. Nonfinite evaluations and unresolved detail retain the same masks and bounded-work diagnostics. Normal-angle samples and sampled distance bands still use their vertex-field interpolation because they have no arbitrary-point scalar oracle.
+This adapts scalar sampling, not the underlying shape: each point stays on an existing triangle. Holes, disconnected pieces and trimmed-away faces remain absent; no untrimmed chart rectangle is filled. Nonfinite evaluations and unresolved detail retain the same masks and bounded-work diagnostics. Normal-angle contours still interpolate the vertex field. Sampled distance contours interpolate a subdivision of the display triangles.
 
 ## Continuous paths on general and trimmed triangle surfaces
 
@@ -55,7 +55,7 @@ The path status identifies the continuous result separately from the distance ba
 
 ## Distance-band resolution
 
-Automatic distance bands start at the actual picked point on the display surface and follow a graph of valid segments through triangle interiors. Shared edge samples and face centers reduce the directional bias of edge-only routing. **Distance detail → High detail** adds quarter-edge samples to the Balanced midpoint samples, so its graph contains the Balanced routes. This improves the approximation without claiming a continuous distance solution. Contours still interpolate the computed vertex distances, and the surface shape still follows its display triangulation. **Display edge graph preview** keeps the original cheaper vertex-snapped mode.
+Automatic distance bands start at the actual picked point on the display surface and follow a graph of valid segments through triangle interiors. Shared edge samples and face centers reduce the directional bias of edge-only routing. **Distance detail → High detail** adds quarter-edge samples to the Balanced midpoint samples, so its graph contains the Balanced routes. This improves the approximation without claiming a continuous distance solution. Contours interpolate the computed distances at shared edge samples, face interiors and the source. This can show rings inside a coarse face before any display vertex is reached. Surface colors and probes use display vertices. Picking the destination leaves the distance field and contours unchanged. **Display edge graph preview** keeps the original cheaper vertex-snapped mode.
 
 The sampled route graph retains boundaries, removed faces and disconnected components. It supports the same finite, consistently oriented manifold surfaces as continuous triangle paths. High detail uses Balanced sampling above 12,000 faces and says so; surfaces above the qualification limit fall back to explicitly labeled edge routing. The source position, resolution, approximate bands and separately qualified continuous path persist in Geometry studies.
 

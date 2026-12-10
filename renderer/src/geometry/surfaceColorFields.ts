@@ -63,6 +63,7 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
   const cylinderAxis=capCenters?capCenters[1].clone().sub(capCenters[0]).normalize():null;
   const matchesChart=!!d&&uvs.some(Boolean)&&uvs.every((uv,i)=>!!uv||!!capCenters&&!!cylinderAxis&&Math.abs(displayNormals[i].dot(cylinderAxis))>.99&&capCenters.some(center=>Math.abs(points[i].clone().sub(center).dot(cylinderAxis))<=tolerance));
   const color:SurfaceColorData={version:1,key:surfaceColorKey(config),config,label:"",unit:"",method:"",notes:[],values:[],rgb:null,contours:[],path:[],pathLength:null,chordLength:null,markers:[],reference:null};
+  let distanceContourMesh:ReturnType<typeof surfaceDistanceBands>["contourMesh"]=null;
   let scalar:Scalar=()=>null,contourDefinition=matchesChart?d:null;
   if(config.mode==="normal"||config.mode==="height"){
     const axis=new Vector3(...config.axis),valid=axis.toArray().every(Number.isFinite)&&axis.length()>1e-12;axis.normalize();
@@ -111,7 +112,7 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     }else if(config.sourcePoint){
       let graph:ReturnType<typeof graphDistance>|undefined,interior=false;
       if(config.distanceSolver!=="edge-graph"){
-        try{const improved=surfaceDistanceBands(mesh,config.sourcePoint,config.targetPoint,config.distanceDetail);graph=improved;interior=true;
+        try{const improved=surfaceDistanceBands(mesh,config.sourcePoint,config.targetPoint,config.distanceDetail,config.contours);graph=improved;interior=true;distanceContourMesh=improved.contourMesh;
           if(improved.reduced)color.notes.push("High distance detail exceeded the surface workload limit; Balanced sampling is used.");
         }catch(error){color.notes.push(`${error instanceof Error?error.message:String(error)} Distance bands use the edge-graph fallback.`);}
       }
@@ -161,11 +162,11 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     if(index>=0)color.markers.push({point:tuple(points[index]),label:`Largest sampled |deviation| = ${largest.toPrecision(6)}`});}
   const valid=color.values.filter((v):v is number=>v!==null);
   if(config.contours&&(valid.length||contourDefinition)&&!(config.mode==="normal"&&config.normalMode==="rgb")){
-    const lo=valid.reduce((a,b)=>Math.min(a,b),Infinity),hi=valid.reduce((a,b)=>Math.max(a,b),-Infinity);
+    const lo=distanceContourMesh?0:valid.reduce((a,b)=>Math.min(a,b),Infinity),hi=valid.reduce((a,b)=>Math.max(a,b),-Infinity);
     const levels=hi>lo?Array.from({length:7},(_,i)=>lo*(1-(i+1)/8)+hi*((i+1)/8)):[];
     if((["custom","height","deviation"].includes(config.mode)||lo<=0&&hi>=0)&&!levels.includes(0))levels.unshift(0);
     const meshScalar=config.mode==="height"||config.mode==="deviation"||config.mode==="custom"&&config.variables==="xyz";
-    const traced=traceSurfaceColorContours({definition:contourDefinition,scalar,positions,indices,values:color.values,levels,detail:config.contourDetail,meshScalar});
+    const traced=traceSurfaceColorContours({definition:contourDefinition,scalar,positions,indices,values:color.values,...distanceContourMesh,levels,detail:config.contourDetail,meshScalar,joinTriangleSegments:!!distanceContourMesh});
     color.contours=traced.contours;color.contourSampling=traced.sampling;
     if(traced.sampling.budgetLimited||traced.sampling.segmentLimitReached)color.notes.push("Contour workload limit reached: only part of the contours is shown. Simplify the field or use a smaller source region.");
     else if(traced.sampling.depthLimitReached)color.notes.push("Some contour regions need more detail. Try High detail; very small or tangential features may still be missed.");
@@ -181,7 +182,7 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
         color.notes.push(meshScalar?"Regions outside the source chart, such as cylinder caps, reevaluate the scalar on the actual triangles.":"Regions outside the source chart, such as cylinder caps, use triangle-interpolated field contours.");}
 
     }
-    color.notes.push(contourDefinition?"Contour vertices are refined on the actual source surface; polylines approximate the intervening curves. Zero is drawn in white. Sampling adapts near level curves and nonlinear regions; it does not certify that every feature has been found.":meshScalar?"Contours reevaluate the scalar inside the actual display triangles. The mesh shape still depends on tessellation; zero is drawn in white.":"Contours interpolate the triangle field; zero is drawn in white.");
+    color.notes.push(distanceContourMesh?"Distance contours use the sampled face interiors and the picked source. Surface colors and probes still use display vertices.":contourDefinition?"Contour vertices are refined on the actual source surface; polylines approximate the intervening curves. Zero is drawn in white. Sampling adapts near level curves and nonlinear regions; it does not certify that every feature has been found.":meshScalar?"Contours reevaluate the scalar inside the actual display triangles. The mesh shape still depends on tessellation; zero is drawn in white.":"Contours interpolate the triangle field; zero is drawn in white.");
   }
   const quality=color.values.map(v=>v===null?"unsupported" as const:"valid" as const),coverage={valid:valid.length,unsupported:n-valid.length,uncertain:0,boundary:0,sharp:0};
   return{sourceId:input.sourceId,sourceRevision:input.sourceRevision,fingerprint:geometryEvidenceFingerprint(mesh),method:color.method,basis:input.object?`${input.object.name} · world surface`:"Display triangle surface",

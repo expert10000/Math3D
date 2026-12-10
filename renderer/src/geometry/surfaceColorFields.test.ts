@@ -120,6 +120,31 @@ describe("Geometry surface Color by",()=>{
     [.1,.9,Math.hypot(.1,1)].forEach((v,i)=>expect(field.coloring!.values[i]).toBeCloseTo(v,12));expect(field.coloring!.values.slice(3)).toEqual([null,null,null]);expect(field.coloring!.pathLength).toBeCloseTo(Math.hypot(.1,1),10);expect(field.coloring!.method).toContain("triangle-interior-graph-approximation");
     expect(field.notes.join(" ")).toContain("not an exact continuous distance field");
   });
+  it("draws low distance contours around an interior source before reaching a display vertex",()=>{
+    const mesh={positions:Float32Array.from([-1,-1,0,1,-1,0,0,1,0, 5,0,0,6,0,0,5,1,0]),indices:Uint32Array.from([0,1,2,3,4,5])};
+    const computeDistance=(targetPoint:[number,number,number]|null)=>computeGeometryColorField({sourceId:"mesh",sourceRevision:1,object:null,mesh,
+      colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint:[0,0,0],targetPoint}});
+    const field=computeDistance(null),color=field.coloring!;
+    const low=color.contours.filter(line=>Math.abs(line.level-Math.SQRT2/8)<1e-12);
+    expect(low).toHaveLength(1);expect(low[0].points[0]).toEqual(low[0].points.at(-1));
+    expect(low[0].points.length).toBeGreaterThan(4);
+    for(const [x,y,z] of low[0].points){expect(Math.hypot(x,y)).toBeCloseTo(low[0].level,12);expect(z).toBe(0);}
+    expect(computeDistance([.2,.1,0]).coloring!.contours).toEqual(color.contours);
+    expect(color.contours.every(line=>line.points.every(p=>p[0]<2))).toBe(true);
+    const rendering=renderGeometryEvidence(field,{...DEFAULT_EVIDENCE_LAYER,quantity:"color",rangeMode:"auto"});
+    expect(rendering.range.min).toBe(0);expect(rendering.mesh.positions).toHaveLength(mesh.positions.length);
+  });
+  it("joins the first distance ring across an edge pick shared by folded faces",()=>{
+    const mesh={positions:Float32Array.from([0,0,0,1,0,0,0,1,0,0,0,1]),indices:Uint32Array.from([0,1,2,1,0,3])};
+    const color=computeGeometryColorField({sourceId:"fold",sourceRevision:1,object:null,mesh,
+      colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint:[.4,0,0]}}).coloring!;
+    const firstLevel=Math.hypot(.4,1)/8;
+    const ring=color.contours.filter(line=>Math.abs(line.level-firstLevel)<1e-12);
+    expect(ring).toHaveLength(1);expect(ring[0].points[0]).toEqual(ring[0].points.at(-1));
+    expect(ring[0].points.some(([,y])=>y>0)).toBe(true);
+    expect(ring[0].points.some(([,,z])=>z>0)).toBe(true);
+    for(const [,y,z] of ring[0].points)expect(Math.min(y,z)).toBeCloseTo(0,12);
+  });
   it("computes oriented exact-sphere reference errors and marks the largest sample",()=>{
     const object=sphere();object.params.radius=1.1;const reference=sphere();reference.id="reference";
     const field=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh:meshFor(object),colorBy:{...DEFAULT_SURFACE_COLOR,mode:"deviation",referenceId:reference.id},reference:{sourceId:reference.id,sourceRevision:3,object:reference,mesh:meshFor(reference)}});

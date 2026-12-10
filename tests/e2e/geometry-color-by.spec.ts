@@ -149,7 +149,8 @@ test("Geometry continuous triangle paths retain face-interior picks and persist 
     await layers.getByLabel("Quantity",{exact:true}).selectOption("color:distance");
     await layers.getByLabel("Distance detail").selectOption("fine");
     const pick=async(faceIndex:number)=>{const result=await page.evaluate(i=>(window as any).__MATH3D_E2E_GEOMETRY_PICK__.commitGeometryPick({kind:"face",objectId:"paths",faceIndex:i}),faceIndex);expect(result.ok).toBe(true);};
-    await pick(0);await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("second point");await pick(1);
+    await pick(0);await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("second point");
+    await expect(layers.getByTestId("geometry-contour-sampling")).toContainText("sampled face interiors");await pick(1);
     await expect(layers.getByTestId("geometry-continuous-path")).toContainText("Continuous shortest path on the actual triangle surface",{timeout:90000});
     await expect(layers.getByTestId("geometry-color-path-length")).toContainText("0.9428090");
     await expect(page.getByTestId("geometry-evidence-legend")).toContainText("triangle-interior-graph");
