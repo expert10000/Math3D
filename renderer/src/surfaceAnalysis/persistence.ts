@@ -12,6 +12,10 @@ export type SavedSurfaceResultReference = {
   identity: SurfaceIdentity;
   label: string;
   visible: boolean;
+  /** Exact in-memory computation receipt; payload arrays are not persisted. */
+  resultReceipt?: { resultVersion: number; updatedAt: number; parameterHash: string };
+  /** Probe or layer within a mutable aggregate result slot. */
+  targetId?: string;
 };
 
 export type SurfaceAnalysisWorkspaceDocument = {
@@ -65,12 +69,20 @@ export const parseSurfaceAnalysisWorkspace = (serialized: string): SurfaceAnalys
       throw new Error("Invalid Surface identity.");
     }
   }
+  const savedIds = new Set<string>();
   for (const reference of value.savedResults) {
     if (!reference || !isNonemptyString(reference.id) || !isNonemptyString(reference.resultKey) ||
         !isSurfaceIdentity(reference.identity) || !isNonemptyString(reference.kind) ||
         !isNonemptyString(reference.variant) || !isNonemptyString(reference.label) || typeof reference.visible !== "boolean") {
       throw new Error("Invalid saved Surface result reference.");
     }
+    const receipt = reference.resultReceipt;
+    if (savedIds.has(reference.id) || (reference.targetId !== undefined && !isNonemptyString(reference.targetId)) ||
+        (receipt !== undefined && (!receipt || !Number.isSafeInteger(receipt.resultVersion) || receipt.resultVersion < 1 ||
+          !Number.isFinite(receipt.updatedAt) || receipt.updatedAt < 0 || !isNonemptyString(receipt.parameterHash)))) {
+      throw new Error("Invalid saved Surface result reference receipt.");
+    }
+    savedIds.add(reference.id);
   }
   for (const mesh of value.derivedMeshes ?? []) {
     if (mesh?.version !== 1 || !mesh.identity?.meshId || mesh.identity.version !== 1 || !mesh.identity.source?.surfaceId || !Array.isArray(mesh.history)) {

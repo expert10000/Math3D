@@ -28,6 +28,7 @@ import type { SurfaceIntegralPayload } from "../surfaceAnalysis/contracts";
 import { SurfaceIntegralSummary } from "./SurfaceIntegralSummary";
 import { SurfaceConvergencePanel, type SurfaceConvergenceControls } from "./SurfaceConvergencePanel";
 import { SurfaceParameterChart, type SurfaceChartControls } from "./SurfaceParameterChart";
+import { SurfaceSavedResultsPanel, type SurfaceSavedResultsControls } from "./SurfaceSavedResultsPanel";
 
 export type SurfaceComputationId =
   | "differential-geometry"
@@ -448,6 +449,7 @@ export function SurfaceAnalysisInspectorPanel({
   preferredTab,
   historyCount,
   savedResultCount,
+  savedResults,
   probeRows,
   curvatureActions,
   probeActions,
@@ -461,6 +463,7 @@ export function SurfaceAnalysisInspectorPanel({
   preferredTab?: "result" | "probe";
   historyCount: number;
   savedResultCount: number;
+  savedResults?: SurfaceSavedResultsControls;
   probeRows: ReadonlyArray<{ label: string; value: string }>;
   curvatureActions?: {
     selectedField: SurfaceCurvatureScalar;
@@ -535,7 +538,7 @@ export function SurfaceAnalysisInspectorPanel({
             <div><strong>Result:</strong> {result?.kind ?? "surface-definition"} · {payloadKind}</div>
             <div><strong>Method:</strong> {result?.payload?.method ?? "source-defined"}</div>
             <div><strong>Backend:</strong> {result?.backend ?? "pending"}</div>
-            <div><strong>Saved:</strong> {savedResultCount ? `${savedResultCount} result reference${savedResultCount === 1 ? "" : "s"}` : "not saved"}</div>
+            <div><strong>Workspace saved references:</strong> {savedResultCount}</div>
             {result?.computeTimeMs != null && <div><strong>Compute time:</strong> {result.computeTimeMs.toFixed(1)} ms</div>}
             {!presentation.canUseCurrentValues && result?.payload?.data.kind === "curvature" &&
               <div data-testid="surface-curvature-withheld" role="status">Curvature values are withheld until this Surface result is current.</div>}
@@ -615,6 +618,7 @@ export function SurfaceAnalysisInspectorPanel({
             <div><strong>{savedResultCount}</strong> saved result {savedResultCount === 1 ? "reference" : "references"} in the Surface workspace.</div>
           </div>
         </details>
+        {savedResults && <SurfaceSavedResultsPanel definition={definition} store={store} {...savedResults} />}
       </div>
     </section>
   );

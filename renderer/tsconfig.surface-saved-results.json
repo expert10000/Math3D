@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.app.json",
+  "include": [
+    "src/surfaceAnalysis/persistence.ts",
+    "src/surfaceAnalysis/savedSurfaceResults.ts",
+    "src/components/SurfaceSavedResultsPanel.tsx",
+    "src/components/SurfaceAnalysisWorkspacePanels.tsx"
+  ]
+}

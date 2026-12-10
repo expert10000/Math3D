@@ -5,9 +5,11 @@ import { describe, expect, it } from "vitest";
 import { captureSurfaceEvaluatorSettings, graphSurfaceDomain } from "./liveSurfaceDefinition";
 import { adaptSurfaceDefinition, resolveSurfaceRevision, surfaceAdapterFingerprint } from "./infrastructure";
 
+const appSource = ts.createSourceFile("App.tsx", readFileSync(new URL("../App.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+
 /** Exercise the real memo boundary without mounting the entire multi-workspace application. */
 function canonicalSurfaceRender() {
-  const file = ts.createSourceFile("App.tsx", readFileSync(new URL("../App.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const file = appSource;
   let memo: ts.CallExpression | undefined;
   const visit = (node: ts.Node) => {
     if (ts.isVariableDeclaration(node) && node.name.getText(file) === "activeCanonicalSurfaceDefinition") memo = node.initializer as ts.CallExpression;
@@ -38,6 +40,33 @@ function canonicalSurfaceRender() {
 }
 
 describe("Live canonical Surface memo wiring", () => {
+  it("applies the Torus sampling guard atomically when selecting the source", () => {
+    const file = appSource;
+    let handler: ts.Expression | undefined;
+    const visit = (node: ts.Node) => {
+      if (ts.isVariableDeclaration(node) && node.name.getText(file) === "handlePickParamSurface") handler = node.initializer;
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    if (!handler) throw new Error("Missing parametric Surface selection handler");
+    const context = { resolution: 160, selected: "plane", compareEnabled: false,
+      leaveProjectDocumentView: () => {}, setDatasetKind: () => {}, setSurfaceViewerKind: () => {},
+      setParamSurfaceId: (id: string) => { context.selected = id; },
+      setParamResolution: (update: (value: number) => number) => { context.resolution = update(context.resolution); } };
+    const code = ts.transpileModule(`(${handler.getText(file)})("torus")`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+    runInNewContext(code, context);
+    expect(context).toMatchObject({ selected: "torus", resolution: 40 });
+    const { render, context: memoContext } = canonicalSurfaceRender();
+    Object.assign(memoContext, { paramSurfaceId: "torus", paramResolution: context.resolution });
+    const selected = render();
+    // Reopening the same guarded source must reuse its recorded revision.
+    const reopened = canonicalSurfaceRender();
+    Object.assign(reopened.context, { paramSurfaceId: "torus", paramResolution: 40,
+      surfaceRevisionTrackerRef: { current: new Map([[selected.identity.surfaceId,
+        { fingerprint: selected.fingerprint, revision: selected.identity.surfaceRevision }]]) } });
+    expect(reopened.render().identity.key).toBe(selected.identity.key);
+  });
+
   it("responds immediately to profile and axis edits in the actual App memo", () => {
     const { context, render } = canonicalSurfaceRender();
     const before = render(); context.rotationalProfileRExpr = "2";

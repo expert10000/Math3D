@@ -7,6 +7,7 @@ import {
   launchSurfaceApp,
   openSurfaceGenerator,
   openParametricSurface,
+  selectSurfaceFamily,
   readWorkerStatusText,
   setSurfaceExpression,
   setSimpleSurfaceExpression,
@@ -274,6 +275,17 @@ test.describe("Surface functional flow", () => {
       expect(recordCount).toBeDefined();
       await expect(ctx.page.getByTestId("surface-analysis-contract")).toContainText(`Shared result history: ${recordCount}`);
       await chart.getByRole("button", { name: "Save", exact: true }).click();
+      const savedList = ctx.page.getByTestId("surface-saved-results");
+      await savedList.locator("summary").click();
+      const savedChart = savedList.getByTestId("surface-saved-result");
+      await expect(savedChart).toHaveAttribute("data-status", "current");
+      await savedChart.getByRole("button", { name: "Recompute current", exact: true }).click();
+      await expect(savedChart).toHaveAttribute("data-status", "reference-only");
+      await chart.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(savedChart).toHaveAttribute("data-status", "current");
+      await savedChart.getByRole("button", { name: "Forget reference", exact: true }).click();
+      await expect(savedChart).toHaveCount(0);
+      await expect(chart).toBeVisible();
       await chart.getByRole("button", { name: "Recompute", exact: true }).click();
       await expect(ctx.page.getByTestId("surface-analysis-contract-state")).toHaveText("ready");
       await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
@@ -422,6 +434,64 @@ test.describe("Surface functional flow", () => {
         };
       });
       expect(restored).toEqual({ savedCurvature: true, frozenMesh: true });
+    } finally {
+      await closeSurfaceApp(ctx);
+    }
+  });
+
+  test("saved Surface references recover safely after reload and forget only metadata", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1700, 1050));
+      await openParametricSurface(ctx.page);
+      await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+      await ctx.page.getByTestId("surface-computation-curvature-field").click();
+      await ctx.page.getByTestId("surface-curvature-compute-button").click();
+      const result = ctx.page.getByTestId("surface-curvature-result");
+      await expect(result).toBeVisible();
+      await result.getByRole("button", { name: "Save", exact: true }).click();
+      const list = ctx.page.getByTestId("surface-saved-results");
+      await list.locator("summary").click();
+      const row = list.getByTestId("surface-saved-result");
+      await expect(row).toHaveAttribute("data-status", "current");
+      await ctx.page.getByTestId("surface-computation-chart-diagnostics").click();
+      await row.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+      await expect(ctx.page.getByTestId("surface-computation-curvature-field")).toHaveAttribute("aria-pressed", "true");
+      await expect(result).toBeVisible();
+      const saved = await ctx.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.surfaceAnalysis.workspace.v1")!).savedResults[0]);
+      expect(saved.resultReceipt.resultVersion).toBeGreaterThan(0);
+
+      await ctx.page.reload();
+      await ctx.page.waitForLoadState("domcontentloaded");
+      // Select the source without clearing the saved workspace/profile.
+      await selectSurfaceFamily(ctx.page, "parametric");
+      await ctx.page.getByRole("button", { name: "Torus", exact: true }).first().click();
+      const showTabs = ctx.page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
+      if (await showTabs.isVisible()) await showTabs.click();
+      await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+      await list.locator("summary").click();
+      await expect(row).toHaveAttribute("data-status", "reference-only");
+      await expect(row.getByRole("button", { name: "Inspect saved result", exact: true })).toBeDisabled();
+      await row.getByRole("button", { name: "Recompute current", exact: true }).click();
+      await expect(result).toBeVisible();
+      // Recompute must not silently replace the earlier saved receipt.
+      await expect(row).toHaveAttribute("data-status", "reference-only");
+      const savedAfterCompute = await ctx.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.surfaceAnalysis.workspace.v1")!).savedResults[0]);
+      expect(savedAfterCompute).toEqual(saved);
+      await result.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(row).toHaveAttribute("data-status", "current");
+      const definitions = await ctx.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.surfaceAnalysis.workspace.v1")!).definitions);
+      await row.scrollIntoViewIfNeeded();
+      await ctx.page.screenshot({ path: test.info().outputPath("saved-result-recovery.png") });
+      await row.getByRole("button", { name: "Forget reference", exact: true }).click();
+      await expect(row).toHaveCount(0);
+      await expect(result).toBeVisible();
+      await expect.poll(() => ctx!.page.evaluate(() => {
+        const workspace = JSON.parse(localStorage.getItem("math3d.surfaceAnalysis.workspace.v1")!);
+        return { savedResults: workspace.savedResults, definitions: workspace.definitions };
+      })).toEqual({ savedResults: [], definitions });
+      await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
     } finally {
       await closeSurfaceApp(ctx);
     }

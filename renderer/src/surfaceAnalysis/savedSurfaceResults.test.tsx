@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { analysisResultKey } from "../analysis/resultStore";
+import { SurfaceSavedResultsPanel } from "../components/SurfaceSavedResultsPanel";
+import type { SurfaceAnalysisPayload, SurfaceResultKind } from "./contracts";
+import { adaptSurfaceDefinition, createSurfaceAnalysisRegistry, createSurfaceAnalysisRequest, createSurfaceAnalysisResultStore,
+  getSurfaceAnalysisResult, invalidateSurfaceAnalysisResult, publishSurfaceAnalysisResult } from "./infrastructure";
+import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
+import { qualifySavedSurfaceResult, surfaceResultReceipt } from "./savedSurfaceResults";
+
+const definition = adaptSurfaceDefinition({ id: "plane", revision: 7, label: "Plane", representation: "parametric",
+  expressions: { x: "u", y: "v", z: "0" }, domain: { kind: "parameter", u: { min: 0, max: 1 }, v: { min: 0, max: 1 } } });
+const registry = createSurfaceAnalysisRegistry();
+const payload = (data: object) => ({ version: 1, surfaceId: definition.identity.surfaceId, surfaceRevision: 7,
+  representation: definition.representation, method: "surface-sampling", units: definition.units,
+  orientation: definition.orientation, warnings: [], data }) as SurfaceAnalysisPayload;
+const fixture = (kind: SurfaceResultKind = "curvature-field", data = { kind: "curvature" } as object) => {
+  let store = publishSurfaceAnalysisResult({ store: createSurfaceAnalysisResultStore(), registry,
+    request: createSurfaceAnalysisRequest({ requestId: "source", kind: "surface-definition", definition, domain: "surface", method: "surface-sampling" }),
+    payload: payload({ kind: "summary", values: {} }), now: 10 });
+  store = publishSurfaceAnalysisResult({ store, registry,
+    request: createSurfaceAnalysisRequest({ requestId: "result", kind, definition,
+      domain: kind === "surface-probe" ? "point" : kind === "chart-diagnostics" ? "chart" : kind === "surface-curves" ? "curve" : "surface", method: "surface-sampling" }),
+    payload: payload(data), now: 20 });
+  const result = getSurfaceAnalysisResult(store, definition.identity, kind)!;
+  const reference: SavedSurfaceResultReference = { id: "saved", kind, variant: "default", identity: definition.identity,
+    resultKey: analysisResultKey(definition.identity, kind), label: "Saved Plane", visible: true, resultReceipt: surfaceResultReceipt(result) };
+  return { store, result, reference };
+};
+
+describe("Saved Surface result qualification", () => {
+  it.each(["curvature-field", "chart-diagnostics"])("offers inspection only for exact saved %s computations with current dependencies", kind => {
+    const { store, reference } = fixture(kind, { kind: kind === "chart-diagnostics" ? "chart" : "curvature" });
+    expect(qualifySavedSurfaceResult(reference, definition, store)).toMatchObject({ status: "current", canInspect: true, canRecompute: true });
+    const invalidated = invalidateSurfaceAnalysisResult(store, definition.identity, "surface-definition", "default", 30);
+    expect(qualifySavedSurfaceResult(reference, definition, invalidated)).toMatchObject({ canInspect: false, canRecompute: true });
+  });
+
+  it("keeps cold-reloaded and legacy references as metadata", () => {
+    const { store, reference } = fixture();
+    const legacy = { ...reference, resultReceipt: undefined };
+    for (const [saved, results] of [[reference, createSurfaceAnalysisResultStore()], [legacy, store]] as const) {
+      expect(qualifySavedSurfaceResult(saved, definition, results)).toMatchObject({ status: "reference-only", canInspect: false, canRecompute: true });
+    }
+  });
+
+  it.each(["resultVersion", "updatedAt", "parameterHash"] as const)("does not substitute a changed %s in the same result slot", field => {
+    const { store, reference, result } = fixture();
+    const changed = { ...store, entries: { ...store.entries, [reference.resultKey]: { ...result,
+      [field]: field === "parameterHash" ? "different-settings" : result[field] as number + 1 } } };
+    expect(qualifySavedSurfaceResult(reference, definition, changed)).toMatchObject({ status: "reference-only", canInspect: false });
+  });
+
+  it("does not act on another Surface or revision, or inconsistent result keys/identities", () => {
+    const { store, reference } = fixture();
+    for (const identity of [{ ...reference.identity, surfaceId: "other" }, { ...reference.identity, surfaceRevision: 8 },
+      { ...reference.identity, representation: "explicit" as const }, { ...reference.identity, key: "another-key" }]) {
+      expect(qualifySavedSurfaceResult({ ...reference, identity }, definition, store)).toMatchObject({ canInspect: false, canRecompute: false });
+    }
+    expect(qualifySavedSurfaceResult({ ...reference, resultKey: "wrong" }, definition, store)).toMatchObject({ canInspect: false, canRecompute: false });
+  });
+
+  it("requires the exact saved probe target even when the default slot and receipt match", () => {
+    const { store, reference } = fixture("surface-probe", { kind: "local-probe", probeId: "probe-new" });
+    expect(qualifySavedSurfaceResult({ ...reference, targetId: "probe-new" }, definition, store)).toMatchObject({ canInspect: true, canRecompute: false });
+    for (const targetId of [undefined, "probe-old"]) {
+      expect(qualifySavedSurfaceResult({ ...reference, targetId }, definition, store)).toMatchObject({ canInspect: false, canRecompute: false });
+    }
+  });
+
+  it("requires the saved layer to remain present and qualified", () => {
+    const { store, reference } = fixture("surface-curves", { kind: "curve-layers", layers: [{ layerId: "layer-new", identity: definition.identity }] });
+    expect(qualifySavedSurfaceResult({ ...reference, targetId: "layer-new" }, definition, store)).toMatchObject({ canInspect: true });
+    expect(qualifySavedSurfaceResult({ ...reference, targetId: "layer-old" }, definition, store)).toMatchObject({ canInspect: false });
+  });
+
+  it("does not offer default recovery for unknown variants or unsupported payload views", () => {
+    const { store, reference } = fixture();
+    const variant = { ...reference, variant: "custom", resultKey: analysisResultKey(reference.identity, reference.kind, "custom") };
+    expect(qualifySavedSurfaceResult(variant, definition, store)).toMatchObject({ canInspect: false, canRecompute: false });
+    const report = fixture("surface-report", { kind: "report" });
+    expect(qualifySavedSurfaceResult(report.reference, definition, report.store)).toMatchObject({ canInspect: false, canRecompute: false });
+  });
+
+  it("round-trips compact receipts and targets without storing numerical arrays", () => {
+    const { reference } = fixture();
+    const document = createSurfaceAnalysisWorkspaceDocument({ savedResults: [{ ...reference, targetId: "target" }] });
+    expect(parseSurfaceAnalysisWorkspace(serializeSurfaceAnalysisWorkspace(document))).toEqual(document);
+  });
+
+  it.each([{ resultVersion: 0 }, { resultVersion: 1.5 }, { updatedAt: null }, { updatedAt: -1 }, { parameterHash: {} }])(
+    "rejects malformed optional computation receipts: %j", patch => {
+      const { reference } = fixture();
+      expect(() => parseSurfaceAnalysisWorkspace(JSON.stringify({ version: 1, definitions: [],
+        savedResults: [{ ...reference, resultReceipt: { ...reference.resultReceipt, ...patch } }] }))).toThrow(/receipt/i);
+    },
+  );
+
+  it("rejects ambiguous duplicate IDs and malformed optional targets", () => {
+    const { reference } = fixture();
+    for (const savedResults of [[reference, reference], [{ ...reference, targetId: {} }]]) {
+      expect(() => parseSurfaceAnalysisWorkspace(JSON.stringify({ version: 1, definitions: [], savedResults }))).toThrow(/receipt/i);
+    }
+  });
+});
+
+describe("Saved Surface results UI", () => {
+  it("explains recovery limits and disables unsafe actions while retaining forget", () => {
+    const { store, reference } = fixture();
+    const html = renderToStaticMarkup(<SurfaceSavedResultsPanel definition={definition} store={store}
+      references={[reference, { ...reference, id: "old", resultReceipt: undefined },
+        { ...reference, id: "foreign", identity: { ...reference.identity, surfaceId: "other" } }]}
+      onInspect={() => {}} onRecompute={() => {}} onForget={() => {}} />);
+    expect(html).toContain("Saved results (3)");
+    expect(html).toContain('data-status="current"');
+    expect(html).toContain('data-status="reference-only"');
+    expect(html).toContain('data-status="different-surface"');
+    expect(html.match(/disabled=""/g)).toHaveLength(3);
+    expect(html.match(/>Forget reference</g)).toHaveLength(3);
+    expect(html).toContain("save again to update the reference");
+  });
+});

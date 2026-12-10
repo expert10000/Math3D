@@ -504,6 +504,7 @@ import { createSurfaceProbeEvidence, surfaceProbeEvidenceCsv,
   surfaceProbeEvidenceJson } from "./surfaceAnalysis/surfaceProbeEvidence";
 import { editSurfaceLayerDisplay } from "./surfaceAnalysis/surfaceLayerDisplay";
 import { presentSurfaceAnalysisResult } from "./surfaceAnalysis/surfaceResultPresentation";
+import { qualifySavedSurfaceResult, surfaceResultReceipt } from "./surfaceAnalysis/savedSurfaceResults";
 import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceChartEvidence,
   surfaceChartEvidenceCsv } from "./surfaceAnalysis/surfaceChartEvidence";
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
@@ -51586,6 +51587,7 @@ case "mobius":
         identity,
         label: `Curvature · ${identity.label} · revision ${identity.surfaceRevision}`,
         visible: surfaceCurvatureVisible,
+        resultReceipt: surfaceResultReceipt(activeSurfaceCurvatureResult),
       }],
     }));
   }, [activeCanonicalSurfaceDefinition.identity, activeSurfaceCurvatureResult, activeSurfaceCurvaturePresentation.canUseCurrentValues, surfaceCurvatureVisible]);
@@ -51796,14 +51798,15 @@ case "mobius":
     });
   }, [canonicalSurfaceProbe?.evidence.normalSection, canonicalSurfaceProbe?.evidence.principalAxes]);
   const handlePinSurfaceProbe = useCallback(() => {
-    if (!canonicalSurfaceProbe || !activeSurfaceProbePresentation.canUseCurrentValues) return;
+    if (!canonicalSurfaceProbe || !activeSurfaceProbeResult || !activeSurfaceProbePresentation.canUseCurrentValues) return;
     setSurfacePinnedProbes((entries) => [canonicalSurfaceProbe, ...entries.filter((entry) => entry.probeId !== canonicalSurfaceProbe.probeId)].slice(0, 12));
     const identity = activeCanonicalSurfaceDefinition.identity;
     setSurfaceAnalysisWorkspaceDocument((document) => ({ ...document, savedResults: [...document.savedResults.filter((entry) => entry.id !== `saved:${identity.key}:${canonicalSurfaceProbe.probeId}`), {
       id: `saved:${identity.key}:${canonicalSurfaceProbe.probeId}`, resultKey: `${identity.key}:surface-probe:default`, kind: "surface-probe", variant: "default", identity,
       label: `${canonicalSurfaceProbe.probeId} · ${canonicalSurfaceProbe.classification}`, visible: surfaceProbeEvidenceVisible,
+      targetId: canonicalSurfaceProbe.probeId, resultReceipt: surfaceResultReceipt(activeSurfaceProbeResult),
     }] }));
-  }, [activeCanonicalSurfaceDefinition.identity, activeSurfaceProbePresentation.canUseCurrentValues, canonicalSurfaceProbe, surfaceProbeEvidenceVisible]);
+  }, [activeCanonicalSurfaceDefinition.identity, activeSurfaceProbeResult, activeSurfaceProbePresentation.canUseCurrentValues, canonicalSurfaceProbe, surfaceProbeEvidenceVisible]);
   const handleCompareSurfaceProbe = useCallback(() => {
     if (!canonicalSurfaceProbe || !activeSurfaceProbePresentation.canUseCurrentValues) return;
     const baseline = surfaceProbeCompareBaselineRef.current;
@@ -51977,8 +51980,9 @@ case "mobius":
       return;
     }
     if (action === "save") {
+      if (!activeSurfaceLayerResult) return;
       const identity = activeCanonicalSurfaceDefinition.identity;
-      setSurfaceAnalysisWorkspaceDocument((document) => ({ ...document, savedResults: [...document.savedResults.filter((entry) => entry.id !== `saved:${layer.layerId}`), { id: `saved:${layer.layerId}`, resultKey: `${identity.key}:${resultKind}:default`, kind: resultKind, variant: "default", identity, label: layer.label, visible: layer.visible }] }));
+      setSurfaceAnalysisWorkspaceDocument((document) => ({ ...document, savedResults: [...document.savedResults.filter((entry) => entry.id !== `saved:${layer.layerId}`), { id: `saved:${layer.layerId}`, resultKey: `${identity.key}:${resultKind}:default`, kind: resultKind, variant: "default", identity, label: layer.label, visible: layer.visible, targetId: layer.layerId, resultReceipt: surfaceResultReceipt(activeSurfaceLayerResult) }] }));
       return;
     }
     if (action === "compare") {
@@ -52230,7 +52234,7 @@ case "mobius":
     if (!activeSurfaceChartResult || !activeSurfaceChartPresentation.canUseCurrentValues) return;
     const identity = activeCanonicalSurfaceDefinition.identity;
     const id = `saved:${identity.key}:chart-diagnostics`;
-    setSurfaceAnalysisWorkspaceDocument((document) => ({ ...document, savedResults: [...document.savedResults.filter((entry) => entry.id !== id), { id, resultKey: `${identity.key}:chart-diagnostics:default`, kind: "chart-diagnostics", variant: "default", identity, label: `Chart diagnostics · ${identity.label}`, visible: true }] }));
+    setSurfaceAnalysisWorkspaceDocument((document) => ({ ...document, savedResults: [...document.savedResults.filter((entry) => entry.id !== id), { id, resultKey: `${identity.key}:chart-diagnostics:default`, kind: "chart-diagnostics", variant: "default", identity, label: `Chart diagnostics · ${identity.label}`, visible: true, resultReceipt: surfaceResultReceipt(activeSurfaceChartResult) }] }));
   }, [activeCanonicalSurfaceDefinition.identity, activeSurfaceChartPresentation.canUseCurrentValues, activeSurfaceChartResult]);
   const handleExportSurfaceChart = useCallback((format: "json" | "csv") => {
     if (!activeSurfaceChartEvidence || !activeSurfaceChartResult || !activeSurfaceChartPresentation.canUseCurrentValues) return;
@@ -52242,6 +52246,24 @@ case "mobius":
     anchor.download = `surface-chart-r${activeSurfaceChartResult.identity.surfaceRevision}-v${activeSurfaceChartResult.resultVersion}.${format}`;
     anchor.click(); URL.revokeObjectURL(url);
   }, [activeSurfaceChartEvidence, activeSurfaceChartPresentation.canUseCurrentValues, activeSurfaceChartResult]);
+
+  const handleInspectSavedSurfaceResult = useCallback((referenceId: string) => {
+    const reference = surfaceAnalysisWorkspaceDocument.savedResults.find(entry => entry.id === referenceId);
+    if (!reference || !qualifySavedSurfaceResult(reference, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore).canInspect) return;
+    handleSelectSurfaceComputation(reference.kind as SurfaceComputationId);
+    setRightPanelTab("inspector");
+  }, [surfaceAnalysisWorkspaceDocument.savedResults, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, handleSelectSurfaceComputation]);
+  const handleRecomputeSavedSurfaceResult = useCallback((referenceId: string) => {
+    const reference = surfaceAnalysisWorkspaceDocument.savedResults.find(entry => entry.id === referenceId);
+    if (!reference || !qualifySavedSurfaceResult(reference, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore).canRecompute) return;
+    handleSelectSurfaceComputation(reference.kind as SurfaceComputationId);
+    if (reference.kind === "curvature-field") void handleComputeSurfaceCurvature();
+    else if (reference.kind === "chart-diagnostics") publishSurfaceChart();
+  }, [surfaceAnalysisWorkspaceDocument.savedResults, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore,
+    handleSelectSurfaceComputation, handleComputeSurfaceCurvature, publishSurfaceChart]);
+  const handleForgetSavedSurfaceResult = useCallback((referenceId: string) => {
+    setSurfaceAnalysisWorkspaceDocument(document => ({ ...document, savedResults: document.savedResults.filter(entry => entry.id !== referenceId) }));
+  }, []);
 
   useMemo(() => {
     const remember = (value: DerivedMeshCandidate | null) => {
@@ -53440,6 +53462,8 @@ case "mobius":
     setDatasetKind("surface");
     setSurfaceViewerKind("param");
     setParamSurfaceId(id);
+    // Publish the guarded Torus sampling in the same render as its source selection.
+    if (id === "torus") setParamResolution(resolution => Math.min(resolution, 40));
     if (compareEnabled) setCompareUseSnapshotA(false);
   };
 
@@ -83169,6 +83193,9 @@ case "mobius":
                             : activeSurfaceAnalysisResult}
                       historyCount={surfaceAnalysisResultStore.history.length}
                       savedResultCount={surfaceAnalysisWorkspaceDocument.savedResults.length}
+                      savedResults={{ references: surfaceAnalysisWorkspaceDocument.savedResults,
+                        onInspect: handleInspectSavedSurfaceResult, onRecompute: handleRecomputeSavedSurfaceResult,
+                        onForget: handleForgetSavedSurfaceResult }}
                       probeRows={probeInfo ? [
                         { label: "Position", value: `(${fmt(probeInfo.point.x)}, ${fmt(probeInfo.point.y)}, ${fmt(probeInfo.point.z)})` },
                         { label: "Normal", value: `(${fmt(probeInfo.normal.x)}, ${fmt(probeInfo.normal.y)}, ${fmt(probeInfo.normal.z)})` },
