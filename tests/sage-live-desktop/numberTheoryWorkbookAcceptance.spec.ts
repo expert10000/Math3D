@@ -45,6 +45,8 @@ test("live Docker Number Theory Workbook retains exact successes and failed inve
     for (const [index, item] of cases.entries()) {
       await page.getByTestId("workspace-nav-number_theory").click();
       const workspace = page.getByTestId("number-theory-workspace");
+      await expect(workspace.getByRole("button", { name: "Switch project" })).toBeVisible();
+      await workspace.getByRole("button", { name: "Operations", exact: true }).click();
       const services = workspace.getByTestId("scientific-services-number_theory");
       await services.getByLabel("Operation").selectOption(item.operation);
       await expect(services.getByLabel("SageMath backend")).toHaveValue("docker");

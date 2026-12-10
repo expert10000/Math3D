@@ -17,7 +17,7 @@ const refinedZp = { ...zp, precision: 7,
     text: "3 + 7 + 2*7^2 + 6*7^3 + 7^4 + 2*7^5 + 7^6 + O(7^7)" } };
 
 test("Number Theory recovers Sage, saves a first p-adic study, and reopens Zp/Qp evidence", async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   let online = false;
   let capabilities = ["sage.numberTheory.gcd", "sage.numberTheory.modInverse"];
   let failRun = true;

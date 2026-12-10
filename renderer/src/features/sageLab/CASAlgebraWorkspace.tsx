@@ -56,6 +56,7 @@ export type CASAlgebraWorkspaceProps = Omit<SageServicesWorkspaceProps, "structu
   onOpenConsole: () => void;
   workspaceContext?: "cas" | "number_theory";
   project: Math3DProject | null;
+  projectSetup?: { error: string; retry: () => void };
   onCreateStructure: (record: AlgebraObjectRecord) => void | Promise<void>;
   onSaveEvidence: (evidence: ProjectAlgebraEvidence, newParent?: AlgebraObjectRecord) => void | Promise<void>;
   onSaveLocusScene?: (scene: SageAlgebraicLocusScene) => void | Promise<void>;
@@ -93,7 +94,7 @@ type NumberTheoryPane = "padic" | "extensions" | "structure";
 export default function CASAlgebraWorkspace({ project, onCreateStructure, onSaveEvidence, onSaveRecipe,
   onSaveLocusScene, onSaveLocusSample, onOpenLocusGeometry, onPromoteLocusCurve,
   onSaveLocusSingularity, onSaveLocusSageEvidence, onAppendRecipeEvidence, onOpenProjects,
-  onInstallGalleryExample, requestedSelection, workspaceContext = "cas", ...props }: CASAlgebraWorkspaceProps) {
+  onInstallGalleryExample, requestedSelection, projectSetup, workspaceContext = "cas", ...props }: CASAlgebraWorkspaceProps) {
   const [selection, setSelection] = useState<AlgebraObjectRef | null>(() =>
     resolveStructureSelection(project, requestedSelection && requestedSelection.projectId === project?.identity.id
       ? requestedSelection.target : readSavedSelection(project)));
@@ -717,6 +718,11 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
       revision: chosen.record.revision } : null}
       locusAvailable={!!(onSaveLocusScene && onSaveLocusSample && onSaveLocusSingularity)} onAction={chooseCommand} />
       {isNumberTheory && <section className="sage-study-runtime" aria-label="Number Theory runtime">
+        {projectSetup && <div role="alert" data-testid="number-theory-project-error">
+          <p>{projectSetup.error}</p>
+          <button type="button" style={action} onClick={projectSetup.retry}>Retry project setup</button>
+          <button type="button" style={action} onClick={onOpenProjects}>Open Projects</button>
+        </div>}
         <div className="sage-study-actions">
           <strong role="status" data-testid="number-theory-runtime-status">
             {runtimeStatus.summary}

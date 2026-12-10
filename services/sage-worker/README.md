@@ -49,6 +49,10 @@ Service URL:
 ### Direct Number Theory studies and the private gateway
 
 p-adic studies and quadratic local extensions require this **direct worker**.
+Number Theory uses the active Project automatically. With no active Project,
+it creates and opens a saved **Number Theory** project, so a connected worker
+is enough to enable Run on first entry. Reopening the workspace reuses that
+project and its saved studies. Use **Switch project** to choose another one.
 The private gateway on port 8770 intentionally offers only GCD and modular
 inverse. A healthy gateway, or a worker exposing port 8767 only inside Docker,
 does not make the direct worker reachable from the desktop app. The compose

@@ -7,6 +7,40 @@ const core = require(resolve("packages/core/src/index.ts"));
 const expect = baseExpect.configure({ timeout: 30_000 });
 const serviceUrl = process.env.MATH3D_SAGE_SERVICE_URL ?? "http://127.0.0.1:8767";
 
+test("first entry opens a reusable Number Theory project and enables Run", async () => {
+  test.setTimeout(180_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
+    await resetSurfaceAppState(ctx.page);
+    expect(await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1"))).toBeNull();
+    await ctx.page.getByTestId("workspace-nav-number_theory").click();
+    const workspace = ctx.page.getByTestId("number-theory-workspace");
+    const run = workspace.getByRole("button", { name: "Run and save p-adic study" });
+    await expect(workspace.getByRole("button", { name: "Switch project" })).toBeVisible();
+    await expect(run).toBeEnabled();
+    const readProject = async () => core.parseMath3DProject(await ctx!.page.evaluate(() => localStorage.getItem("math3d.project.v1")));
+    const initial = await readProject();
+    expect(initial.metadata.title).toBe("Number Theory");
+    expect(initial.workspace.entries).toEqual([]);
+    await run.click();
+    await expect(workspace.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
+    const saved = await readProject();
+    expect(saved.identity.id).toBe(initial.identity.id);
+    expect(saved.algebraEvidence).toHaveLength(1);
+    await ctx.page.reload();
+    await ctx.page.getByTestId("workspace-nav-number_theory").click();
+    await expect(workspace.getByRole("button", { name: "Switch project" })).toBeVisible();
+    await expect(run).toBeEnabled();
+    const reopened = await readProject();
+    expect(reopened.identity.id).toBe(initial.identity.id);
+    expect(reopened.algebraEvidence).toHaveLength(1);
+    const count = await ctx.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project-library.v1")!).entries.length);
+    expect(count).toBe(1);
+    await ctx.page.screenshot({ path: test.info().outputPath("number-theory-default-project.png") });
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 // Opt-in through playwright.sage-live-desktop.config.ts. No intercepted HTTP responses.
 test("live Sage studies save correct precision and reopen independently", async () => {
   test.setTimeout(240_000);
@@ -49,6 +83,7 @@ test("live Sage studies save correct precision and reopen independently", async 
     await resetSurfaceAppState(ctx.page);
     await install(core.serializeMath3DProject(project));
     const workspace = ctx.page.getByTestId("number-theory-workspace");
+    await expect(workspace.getByText("Live Number Theory precision", { exact: true })).toBeVisible();
     await expect(workspace.getByTestId("number-theory-runtime-status")).toHaveText(`Sage worker ${health.engineVersion} ready`);
     const padic = workspace.getByTestId("number-theory-padic-workspace");
     await padic.getByText("Optional simple-root Hensel lift").click();
