@@ -56,6 +56,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
   }, [setDocument]);
 
   const save = useCallback(async (capture: () => SavedSurfaceResultReference): Promise<boolean> => {
+    setMessage(null);
     setPending(count => count + 1);
     try {
       const reference = capture(); // Freeze current inputs before any asynchronous work.
@@ -70,6 +71,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
   }, [clearView, commit, error, queue, store]);
 
   const inspect = useCallback(async (referenceId: string): Promise<"snapshot" | "session" | "error"> => {
+    setMessage(null);
     const token = ++generation.current;
     const reference = documentRef.current.savedResults.find(entry => entry.id === referenceId);
     if (!reference) return "error";
@@ -86,6 +88,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
   }, [clearView, error, show, store]);
 
   const importFile = useCallback(async (file: File): Promise<void> => {
+    setMessage(null);
     const token = ++generation.current;
     setPending(count => count + 1);
     try {
@@ -106,6 +109,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
   }, [commit, error, queue, show, store]);
 
   const forget = useCallback(async (referenceId: string): Promise<void> => {
+    setMessage(null);
     generation.current++;
     setPending(count => count + 1);
     try {

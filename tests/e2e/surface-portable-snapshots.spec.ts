@@ -244,6 +244,13 @@ test("an IndexedDB abort after request success does not acknowledge or replace a
     const before = await references(ctx.page);
     await ctx.page.getByTestId("surface-probe-angle").fill("73");
     await ctx.page.evaluate(() => {
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      (window as any).restoreSnapshotDigest = () => { crypto.subtle.digest = digest; };
+      (crypto.subtle as any).digest = async (...args: any[]) => {
+        (window as any).snapshotDigestWaiting = true;
+        await new Promise<void>(resolve => { (window as any).releaseSnapshotDigest = resolve; });
+        return (digest as any)(...args);
+      };
       const put = IDBObjectStore.prototype.put;
       (window as any).restoreSnapshotPut = () => { IDBObjectStore.prototype.put = put; };
       IDBObjectStore.prototype.put = function (value, key) {
@@ -253,6 +260,11 @@ test("an IndexedDB abort after request success does not acknowledge or replace a
       };
     });
     await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect.poll(() => ctx!.page.evaluate(() => !!(window as any).snapshotDigestWaiting)).toBe(true);
+    // Saving must remain visible while the Saved results disclosure is collapsed.
+    await expect(ctx.page.getByTestId("surface-snapshot-storage-busy")).toBeVisible();
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toHaveCount(0);
+    await ctx.page.evaluate(() => { (window as any).restoreSnapshotDigest(); (window as any).releaseSnapshotDigest(); });
     await expect(ctx.page.getByTestId("surface-saved-result-message")).toHaveText(/not saved:.*abort/i);
     expect(await ctx.page.evaluate(() => (window as any).snapshotWriteReachedSuccess)).toBe(true);
     expect(await references(ctx.page)).toEqual(before);

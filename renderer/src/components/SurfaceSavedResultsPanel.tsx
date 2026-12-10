@@ -24,12 +24,13 @@ export type SurfaceSavedResultsControls = {
 export function SurfaceSavedResultsPanel({ definition, store, references, onInspect, onRecompute, onForget, selectedReferenceId, onCloseSnapshot, message, busy, onImport }:
   SurfaceSavedResultsControls & { definition: CanonicalSurfaceDefinition; store: SurfaceAnalysisResultStore }) {
   const selected = references.find(reference => reference.id === selectedReferenceId);
-  return <><SurfaceSavedResultStatus message={message} /><details data-testid="surface-saved-results">
+  return <><SurfaceSavedResultStatus message={message} />
+    {busy && <div role="status" data-testid="surface-snapshot-storage-busy">Working with saved snapshots…</div>}
+    <details data-testid="surface-saved-results">
     <summary>Saved results ({references.length})</summary>
     <p>Saved snapshots retain exact data and source definitions across reloads. Older references without snapshots may contain only metadata.</p>
     {onImport && <label>Import snapshot JSON <input type="file" accept=".json,application/json" aria-label="Import Surface snapshot" disabled={busy}
       onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void onImport(file); }} /></label>}
-    {busy && <div role="status" data-testid="surface-snapshot-storage-busy">Working with saved snapshots…</div>}
     {!references.length && <div>No saved result references.</div>}
     <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 8 }}>
       {references.map(reference => {

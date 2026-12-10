@@ -137,6 +137,17 @@ The final combined native run, including the 8 MiB typed-array case and the expl
 save-completion boundary, passed **all five scenarios** in 1.0 min. E2E types passed
 immediately before that run. No retry or arbitrary sleep was used.
 
+## Pending-save feedback
+
+The storage indicator now remains visible when the Saved results disclosure is
+collapsed, and starting save/open/import/forget clears previous feedback. A delayed
+hash in the real transaction-abort native scenario proves that an in-progress save
+is visible while the disclosure is closed and the preceding success message is gone.
+The original saved reference remains intact when the subsequent transaction aborts.
+After this correction, all **231 tests**, scoped/E2E types, `build:core`, and all **five
+native scenarios** passed again. Its source-built receipt is
+`pending-status-build-identity.json` (`4eb742a92` plus the frozen feedback correction).
+
 ## Limits and follow-up
 
 The 64 MiB limit applies to each encoded UTF-8 snapshot, not an unlimited storage quota;
