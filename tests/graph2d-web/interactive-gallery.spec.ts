@@ -398,14 +398,29 @@ test("GGL10 all ten curated copies render in actual workers with ready-to-use na
     }
     const parameter = saved.source.variables.find((p: { name: string }) => p.name === guidance.animation.parameter);
     const index = ["line-comparison", "circle-ellipse", "translated-quadratic"].includes(original.id) ? 1 : 0;
-    const curve = page.locator(`[data-graph2d-path="${saved.source.objects[index].id}"]`).first(), baseline = await curve.getAttribute("d");
+    const curve = page.locator(`[data-graph2d-path="${saved.source.objects[index].id}"]`).first();
+    const baseline = await curve.getAttribute("d");
+    // The committed plot buffers extra samples outside the viewport for navigation.
+    const visibleSamples = () => curve.evaluate(node => {
+      const path = node as unknown as SVGPathElement;
+      const width = path.ownerSVGElement!.viewBox.baseVal.width;
+      return [...(path.getAttribute("d") ?? "").matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)]
+        .map(([, x, y]) => [Number(x), Number(y)])
+        .filter(([x]) => x >= 0 && x <= width);
+    });
+    const initialSamples = await visibleSamples();
+    expect(initialSamples.length).toBeGreaterThan(1);
     await panel.getByLabel(`${parameter.name} preview value`, { exact: true }).fill(String(parameter.control.max));
-    await expect.poll(() => curve.getAttribute("d")).not.toBe(baseline); await expect.poll(async () => (await workers()).active).toBe(0);
+    await expect.poll(visibleSamples).not.toEqual(initialSamples);
+    await expect.poll(async () => (await workers()).active).toBe(0);
     await expect(curve).toHaveAttribute("d", /[ML]/); expect(await curve.getAttribute("d")).not.toMatch(/NaN|Infinity/);
     expect((await checkpoint(page)).source).toEqual(saved.source);
     await panel.getByRole("button", { name: "Preview default " + parameter.name, exact: true }).click();
-    await expect.poll(async () => (await workers()).active).toBe(0); await expect(curve).toHaveAttribute("d", baseline!);
-    await panel.getByRole("button", { name: "Cancel preview", exact: true }).click(); await panel.getByRole("button", { name: "Close parameters", exact: true }).click();
+    await expect.poll(async () => (await workers()).active).toBe(0);
+    await expect.poll(visibleSamples).toEqual(initialSamples);
+    await panel.getByRole("button", { name: "Cancel preview", exact: true }).click();
+    await expect(curve).toHaveAttribute("d", baseline!);
+    await panel.getByRole("button", { name: "Close parameters", exact: true }).click();
     await page.getByTestId("main-viewer").screenshot({ path: info.outputPath(`${original.id}.png`) });
   }
 });
