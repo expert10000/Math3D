@@ -1,3 +1,4 @@
+import {surfaceDistanceBands} from "./surfaceDistanceBands";
 import {traceSurfaceColorContours,type SurfaceContourInput} from "./adaptiveSurfaceContours";
 import {Vector3} from "three";
 import {compileExpression} from "../math/expression";
@@ -106,11 +107,17 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
         color.markers.push({point:[...destination.surfacePoint],label:"Destination"});if(path.nonUnique)color.notes.push("Several shortest paths have the same length; one representative is shown.");}
       color.notes.push("Analytic shortest distance on the native primitive. The clicked display point is projected to its source chart. Cylinder distance applies to its sidewall; caps are undefined.");
     }else if(config.sourcePoint){
-      const graph=graphDistance(positions,indices,new Vector3(...config.sourcePoint),config.targetPoint?new Vector3(...config.targetPoint):null);
-      color.method="welded-display-edge-graph-approximation";color.values=graph.values;color.path=graph.path;color.pathLength=graph.length;
+      let graph:ReturnType<typeof graphDistance>|undefined,interior=false;
+      if(config.distanceSolver!=="edge-graph"){
+        try{const improved=surfaceDistanceBands(mesh,config.sourcePoint,config.targetPoint,config.distanceDetail);graph=improved;interior=true;
+          if(improved.reduced)color.notes.push("High distance detail exceeded the surface workload limit; Balanced sampling is used.");
+        }catch(error){color.notes.push(`${error instanceof Error?error.message:String(error)} Distance bands use the edge-graph fallback.`);}
+      }
+      graph ??= graphDistance(positions,indices,new Vector3(...config.sourcePoint),config.targetPoint?new Vector3(...config.targetPoint):null);
+      color.method=interior?"triangle-interior-graph-approximation":"welded-display-edge-graph-approximation";color.values=graph.values;color.path=graph.path;color.pathLength=graph.length;
       color.chordLength=graph.target?new Vector3(...graph.source).distanceTo(new Vector3(...graph.target)):null;
-      color.markers.push({point:graph.source,label:"Source (vertex snapped)"});if(graph.target)color.markers.push({point:graph.target,label:"Destination (vertex snapped)"});
-      color.notes.push("Edge-graph approximation, not an exact continuous geodesic. Distance-band samples and the preview path snap to display vertices and follow triangle edges; results depend on tessellation and leave disconnected components undefined.");
+      color.markers.push({point:graph.source,label:interior?"Source (surface point)":"Source (vertex snapped)"});if(graph.target)color.markers.push({point:graph.target,label:interior?"Destination (surface point)":"Destination (vertex snapped)"});
+      color.notes.push(interior?"Sampled triangle-interior distance bands start at the picked surface point. Routes cross face interiors through shared edge samples; High detail adds samples. This is a surface-graph approximation, not an exact continuous distance field. Boundaries and disconnected regions are respected.":"Edge-graph approximation, not an exact continuous geodesic. Distance-band samples and the preview path snap to display vertices and follow triangle edges; results depend on tessellation and leave disconnected components undefined.");
       contourDefinition=null;
     }else{color.method=model?`analytic-${model.kind}-surface-distance`:"edge-graph-approximation";color.notes.push("Click the surface to set a source. Click a second point for the shortest path; the next click starts a new pair.");}
   }else if(config.mode==="deviation"){

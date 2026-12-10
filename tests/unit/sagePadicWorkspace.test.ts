@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, parseMath3DProject,
-  parsePadicRationalText, parseProjectAlgebraEvidence, serializeMath3DProject,
-  upsertMath3DProjectAlgebraObject } from "../../packages/core/src/index";
+  formatSagePadicEntry, formatSagePadicHensel, parsePadicRationalText, parseProjectAlgebraEvidence,
+  serializeMath3DProject, structuralHash,
+  upsertMath3DProjectAlgebraObject, type SagePadicEntry } from "../../packages/core/src/index";
 import zp from "../../renderer/src/features/sageLab/examples/sage-padic-zp-sage95.json";
 import examples from "../../renderer/src/features/sageLab/examples/sage-padic-examples-sage109.json";
 import qp from "../fixtures/sage-padic-qp-sage95.json";
@@ -89,5 +90,75 @@ describe("SAGE-G02 precision-explicit p-adic studies", () => {
       operations: ["number-theory.gcd"] }]).find((item) => item.definition.id === "sage.numberTheory.padic")!;
     expect(gate.readyBackend).toBeNull();
     expect(gate.runtimeReason).toContain("number-theory.padic");
+  });
+
+  it("rejects a consistent-looking extra digit after addition loses precision", () => {
+    const { project, record, target } = setup("integer-ring");
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker", {
+      prime: 7, precision: 6, a: parsePadicRationalText("3"), b: parsePadicRationalText("4"), hensel: null });
+    const result = { ...zp, target, targetHash: record.contentHash, hensel: null,
+      entries: { ...zp.entries, sum: { ...zp.entries.sum, absolutePrecision: 7, relativePrecision: 6,
+        digits: [1, 0, 0, 0, 0, 0], precisionLost: false, text: "7 + O(7^7)" } } };
+    expect(() => createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.10", backend: "docker", jobId: "inflated-sum",
+        elapsedMs: 1, warnings: [] })).toThrow(/precision propagation/);
+  });
+
+  it("rejects exact-zero and inflated cutoff claims for finite cancellation on import", () => {
+    const { project, record, target } = setup("rational-field");
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker", {
+      prime: 5, precision: 8, a: parsePadicRationalText("1/5"), b: parsePadicRationalText("-1/5"), hensel: null });
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request,
+      { ...qp, target, targetHash: record.contentHash }, { engine: "sagemath", version: "10.10",
+        backend: "docker", jobId: "cancelled-sum", elapsedMs: 1, warnings: [] });
+    for (const patch of [
+      { zeroStatus: "exact-zero", absolutePrecision: null, relativePrecision: 0,
+        digits: [], valuation: null, precisionLost: false, text: "0" },
+      { absolutePrecision: 8, text: "O(5^8)" },
+    ]) {
+      const saved = addMath3DProjectAlgebraEvidence(project, evidence);
+      const forged = JSON.parse(serializeMath3DProject(saved));
+      const item = forged.algebraEvidence[0];
+      Object.assign(item.result.entries.sum, patch);
+      item.resultHash = structuralHash(item.result);
+      delete item.certificate; // Legacy evidence still needs the mathematical checks.
+      expect(() => parseProjectAlgebraEvidence(item, project.identity.id, project.algebraObjects!))
+        .toThrow(/precision propagation/);
+      expect(() => parseMath3DProject(JSON.stringify(forged))).toThrow();
+    }
+  });
+
+  it("does not accept an arbitrarily reduced precision for an exact operand", () => {
+    const { project, record, target } = setup("integer-ring");
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker", {
+      prime: 7, precision: 6, a: parsePadicRationalText("3"), b: parsePadicRationalText("4"), hensel: null });
+    const result = { ...zp, target, targetHash: record.contentHash, hensel: null,
+      entries: { ...zp.entries, a: { ...zp.entries.a, absolutePrecision: 5, relativePrecision: 5,
+        digits: [3, 0, 0, 0, 0], precisionLost: true } } };
+    expect(() => createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.10", backend: "docker", jobId: "truncated-operand",
+        elapsedMs: 1, warnings: [] })).toThrow(/precision propagation/);
+  });
+
+  it("derives displays from checked digits and preserves untrusted worker text as evidence", () => {
+    const { project, record, target } = setup("integer-ring");
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker", {
+      prime: 7, precision: 6, a: parsePadicRationalText("3"), b: parsePadicRationalText("4"),
+      hensel: { coefficients: ["-2", "0", "1"], seed: 3 } });
+    const result = { ...zp, target, targetHash: record.contentHash,
+      entries: { ...zp.entries, sum: { ...zp.entries.sum, text: "999 + O(7^100)" } },
+      hensel: { ...zp.hensel, text: "999 + O(7^100)" } };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.10", backend: "docker", jobId: "display-text",
+        elapsedMs: 1, warnings: [] });
+    const saved = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
+    expect(saved.algebraEvidence![0].result).toEqual(result);
+    expect(formatSagePadicEntry(result.entries.sum, 7)).toBe("7 + O(7^6)");
+    expect(formatSagePadicHensel(result.hensel, 7)).toBe(zp.hensel.text);
+    expect(formatSagePadicEntry(qp.entries.a as SagePadicEntry, 5)).toBe("5^-1 + O(5^7)");
+    expect(formatSagePadicEntry(qp.entries.sum as SagePadicEntry, 5)).toBe("O(5^7)");
+    expect(formatSagePadicEntry(examples["exact-zero"].entries.a as SagePadicEntry, 7)).toBe("0");
+    expect(formatSagePadicHensel({ ...zp.hensel, rootResidue: "0", zeroStatus: "undetermined",
+      relativePrecision: 0 }, 7)).toBe("O(7^6)");
   });
 });

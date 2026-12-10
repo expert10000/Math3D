@@ -56,6 +56,8 @@ test("web Number Theory runs GCD and modular inverse through live Docker", async
   await page.goto("/");
   await page.getByTestId("workspace-nav-number_theory").click();
   const workspace = page.getByTestId("number-theory-workspace");
+  await expect(workspace.getByRole("button", { name: "Switch project" })).toBeVisible();
+  await workspace.getByRole("button", { name: "Operations", exact: true }).click();
   const services = workspace.getByTestId("scientific-services-number_theory");
   await expect(services.getByLabel("SageMath backend")).toHaveValue("docker");
   await expect(services).toContainText("Backend available for this operation");

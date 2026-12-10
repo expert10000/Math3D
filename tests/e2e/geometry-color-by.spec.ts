@@ -147,11 +147,12 @@ test("Geometry continuous triangle paths retain face-interior picks and persist 
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel");
     await layers.getByLabel("Quantity",{exact:true}).selectOption("color:distance");
+    await layers.getByLabel("Distance detail").selectOption("fine");
     const pick=async(faceIndex:number)=>{const result=await page.evaluate(i=>(window as any).__MATH3D_E2E_GEOMETRY_PICK__.commitGeometryPick({kind:"face",objectId:"paths",faceIndex:i}),faceIndex);expect(result.ok).toBe(true);};
     await pick(0);await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("second point");await pick(1);
     await expect(layers.getByTestId("geometry-continuous-path")).toContainText("Continuous shortest path on the actual triangle surface",{timeout:90000});
     await expect(layers.getByTestId("geometry-color-path-length")).toContainText("0.9428090");
-    await expect(page.getByTestId("geometry-evidence-legend")).toContainText("edge-graph");
+    await expect(page.getByTestId("geometry-evidence-legend")).toContainText("triangle-interior-graph");
     await layers.getByLabel("Distance path solver").selectOption("edge-graph");
     await expect(layers.getByTestId("geometry-color-path-length")).toContainText("Edge-graph preview",{timeout:30000});
     await expect(layers.getByTestId("geometry-continuous-path")).toHaveCount(0);
@@ -166,7 +167,7 @@ test("Geometry continuous triangle paths retain face-interior picks and persist 
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.project.v1")??"null"));
     const find=(v:any):any=>{if(v?.schema==="math3d.geometry-study/v1")return v;if(v&&typeof v==="object")for(const child of Object.values(v)){const result=find(child);if(result)return result;}return null;};
     const study=find(saved),color=study.field.coloring;
-    expect(study.layer.colorBy.distanceSolver).toBe("automatic");expect(color.continuousPath.status).toBe("ready");
+    expect(study.layer.colorBy.distanceSolver).toBe("automatic");expect(study.layer.colorBy.distanceDetail).toBe("fine");expect(color.continuousPath.status).toBe("ready");
     expect(color.pathLength).toBeCloseTo(Math.sqrt(8)/3,7);expect(color.chordLength).toBeCloseTo(color.pathLength,9);
     expect(color.markers.every((m:any)=>m.label.includes("surface point"))).toBe(true);expect(errors).toEqual([]);
   }finally{await closeSurfaceApp(app);}

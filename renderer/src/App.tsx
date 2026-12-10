@@ -1,3 +1,4 @@
+import { useComplexMapPhaseColors } from './components/useComplexMapPhaseColors';
 import { curveSampleNormalizedParameter, curvePolylineSampleParameters } from "./curveAnalysis/curveRenderSamples";
 import { VolumeWorkspaceSourceCache, prepareVolumeWorkspaceSource } from "./volume/workspaceRestore";
 import { ComplexMapTaskWorkerClient } from './math/complexMapTaskWorkerClient';
@@ -8,7 +9,7 @@ import { ComplexMathInspector } from './components/ComplexMathInspector';
 import "./math/complexExplorerLayout.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
 import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
-import { DEFAULT_COMPLEX_MAP_PRESENTATION, buildComplexMapPhaseColors, type ComplexMapPresentation } from "./math/complexMapPresentation";
+import { DEFAULT_COMPLEX_MAP_PRESENTATION, type ComplexMapPresentation } from "./math/complexMapPresentation";
 import { buildComplexMapFeatureGeometry } from "./math/complexMapFeatures";
 import { useComplexMapSourceAnalysis } from "./components/useComplexMapSourceAnalysis";
 import { ComplexMapLegend } from "./components/ComplexMapLegend";
@@ -161,6 +162,7 @@ import { CatenoidJourneyWorkflow, CatenoidMeshReviewFlow, CatenoidSurfaceSubflow
 import { ProjectWorkbookMiddleView } from "./components/ProjectWorkbookMiddleView";
 import { ProjectDetailMiddleView } from "./components/ProjectDetailMiddleView";
 import { PROJECT_STORAGE_KEY, projectPayloadKey, saveLibraryProject } from "./projects/projectLibrary";
+import { ensureNumberTheoryProject } from "./projects/numberTheoryProject";
 import type { ResearchCommand } from "./projects/researchCommands";
 import { saveSavedMeshComparisonObservation } from "./projects/saveSavedMeshComparisonObservation";
 import { projectNoteRenderedBody } from "./projects/projectNoteValues";
@@ -38538,9 +38540,8 @@ const App: React.FC = () => {
   const complexMapFeatureGeometry = useMemo(() => complexMapBuiltSpec && complexMapFeatures
     ? buildComplexMapFeatureGeometry(complexMapBuiltSpec, complexMapFeatures, complexMapPresentation) : null,
     [complexMapBuiltSpec, complexMapFeatures, complexMapPresentation.showZeros, complexMapPresentation.showPoles, complexMapPresentation.showBranchPoints, complexMapPresentation.showCuts]);
-  const complexMapPhaseColors = useMemo(() => complexMapBuiltSpec && complexMapBuiltMeshRef.current?.uvs && complexMapPresentation.coloring === "phase"
-    ? buildComplexMapPhaseColors(complexMapBuiltSpec, complexMapBuiltMeshRef.current.uvs, complexMapPresentation.magnitudeBands, complexMapBuildData?.vertexSheets, complexMapShowError ? complexMapBuildData?.errors : undefined, complexMapMeshOptions.tolerance) : null,
-    [complexMapBuiltSpec, complexMapPresentation.coloring, complexMapPresentation.magnitudeBands, complexMapBuildData, complexMapShowError, complexMapMeshOptions.tolerance]);
+  const complexMapColorJob = useComplexMapPhaseColors(complexMapBuiltSpec,complexMapBuildData,complexMapWorkspaceActive&&complexMapPresentation.coloring==='phase',complexMapPresentation.magnitudeBands,complexMapShowError,complexMapMeshOptions.tolerance);
+  const complexMapPhaseColors = complexMapColorJob.value?.colors ?? null;
   const complexMapBuildCurrent = complexMapBuiltSpec != null && JSON.stringify(complexMapBuiltSpec) === JSON.stringify(complexMapSpec) && JSON.stringify(complexMapBuiltOptions) === JSON.stringify(complexMapMeshOptions);
   const complexMapMathKey = complexMapSourceKey(complexMapSpec);
   useEffect(() => {
@@ -42990,6 +42991,8 @@ const App: React.FC = () => {
     contentHash: string; evidence: ProjectAlgebraLocusReturn | null; token: number } | null>(null);
   const [casAnalysisRecord, setCasAnalysisRecord] = useState<SymbolicResultRecord | null>(null);
   const [numberTheoryWorkspaceOpen, setNumberTheoryWorkspaceOpen] = useState(false);
+  const [numberTheoryProjectError, setNumberTheoryProjectError] = useState<string | null>(null);
+  const [numberTheoryProjectAttempt, setNumberTheoryProjectAttempt] = useState(0);
   const [numberTheoryAnalysisRecord, setNumberTheoryAnalysisRecord] = useState<SymbolicResultRecord | null>(null);
   const [sageConsoleOpen, setSageConsoleOpen] = useState(false);
   const [computeCenterInitialTab, setComputeCenterInitialTab] = useState<"overview" | "runtimes">("overview");
@@ -80433,6 +80436,19 @@ case "mobius":
       return activeNotebookProjectRef.current?.identity.id === saved.identity.id ? activeNotebookProjectRef.current : saved;
     } catch { return null; }
   }, [notebookProjectVersion]);
+  useEffect(() => {
+    if (!numberTheoryWorkspaceOpen) return;
+    if (projectForNotePins) { setNumberTheoryProjectError(null); return; }
+    try {
+      const project = ensureNumberTheoryProject(localStorage);
+      activeNotebookProjectRef.current = project;
+      setNumberTheoryProjectError(null);
+      setNotebookProjectVersion(version => version + 1);
+      window.dispatchEvent(new Event("math3d:project-saved-externally"));
+    } catch (error) {
+      setNumberTheoryProjectError(`Could not open the Number Theory project: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, [numberTheoryWorkspaceOpen, projectForNotePins, numberTheoryProjectAttempt]);
   const geometryNotePins = useMemo(() =>
     mode === "geometry" && geometryMode === "procedural" && activeKernelDocument?.format === "math3d.geometry-document"
       ? resolveGeometryProjectNotePins(projectForNotePins, activeKernelDocument, geometryObjects)
@@ -86831,7 +86847,7 @@ case "mobius":
                 onPresentation={(patch) => setComplexMapPresentation((previous) => ({ ...previous, ...patch }))}
                 onChange={(patch) => { updateComplexMapSpec(patch); setComplexMapPresetId(COMPLEX_MAP_CUSTOM_ID); }}
                 onLive={setComplexMapLive} onBuild={handleBuildComplexMapSweep}
-                buildState={complexMapMeshState} onCancelBuild={cancelComplexMapMesh}
+                buildState={complexMapMeshState} onCancelBuild={cancelComplexMapMesh} colorJob={complexMapColorJob}
                 onSelect={handleComplexMapLinkedPick} onUnpin={() => { complexMapPinRef.current = null; setComplexMapPointPinned(false); setComplexMapPinStatus(""); }}
                 onFrame={(view) => frameComplexMap(complexMapBuiltMeshRef.current, view)}
               />}
@@ -116600,6 +116616,8 @@ case "mobius":
         onClose={() => setCasWorkspaceOpen(false)} />}
       {numberTheoryWorkspaceOpen && <NumberTheoryWorkspace record={numberTheoryAnalysisRecord}
         project={projectForNotePins}
+        projectSetup={numberTheoryProjectError ? { error: numberTheoryProjectError,
+          retry: () => setNumberTheoryProjectAttempt(value => value + 1) } : undefined}
         onSaveRecipe={(recipe) => {
           const current = projectForNotePins;
           if (!current || current.identity.id !== recipe.projectId) throw new TypeError("Open the matching Project before saving an algebra recipe.");

@@ -6,6 +6,7 @@ import { complexMapAnalysisSource } from './complexMapAnalysis';
 import { computeComplexMapTask, computeComplexMapMesh, computeComplexMapPlaneGrid, computeComplexMapTools, computeComplexMapOverlays, complexMapTaskTransferBuffers, restoreComplexMapSeries, type ComplexMapTask } from './complexMapTasks';
 import { ComplexMapTaskWorkerClient, type ComplexMapTaskPort } from './complexMapTaskWorkerClient';
 import { COMPLEX_MAP_TASK_VERSION, type ComplexMapTaskRequest } from '../workers/complexMapTaskProtocol';
+import { buildComplexMapPhaseColors } from './complexMapPresentation';
 
 const spec: ComplexMapSweepSpec = {
   inputMode:'fz', fExpr:'z^2', reExpr:'u', imExpr:'v', uMin:-2,uMax:2,vMin:-2,vMax:2,nu:12,nv:12,
@@ -28,6 +29,25 @@ function fixture(timeoutMs=30000){const ports:Port[]=[];const client=new Complex
 afterEach(()=>{clients.splice(0).forEach(c=>c.dispose());vi.useRealTimers();vi.unstubAllGlobals();});
 
 describe('Complex calculations across a data-only worker boundary',()=>{
+  it('preserves phase, sheet and error colors and leaves viewer input buffers attached',()=>{
+    for(const source of [spec,{...spec,mapMode:'riemann' as const,algebraicEquation:'w^2-z=0'}]){
+      const uvs=new Float32Array([.5,.5,1,1]),vertexSheets=new Uint8Array([0,1]);
+      for(const errors of [undefined,new Float32Array([0,.025])]){
+        const task={kind:'colors' as const,spec:source,uvs,vertexSheets,errors,bands:true,tolerance:.025};
+        const result=computeComplexMapTask(structuredClone(task)) as {colors:Float32Array};
+        expect(result.colors).toEqual(buildComplexMapPhaseColors(source,uvs,true,vertexSheets,errors,.025));
+        expect(structuredClone(result,{transfer:complexMapTaskTransferBuffers(result)}).colors).toHaveLength(6);
+        expect(uvs.byteLength).toBe(16);expect(vertexSheets.byteLength).toBe(2);if(errors)expect(errors.byteLength).toBe(8);
+      }
+    }
+    const errors=buildComplexMapPhaseColors({...spec,fExpr:'invalid('},new Float32Array([0,0]),false,undefined,new Float32Array([.025]));
+    expect(Array.from(errors).every(Number.isFinite)).toBe(true);
+    expect(errors[0]).toBe(1);expect(errors[2]).toBe(0);
+  });
+  it('rejects color arrays that cannot describe the mesh',()=>{
+    expect(()=>computeComplexMapTask({kind:'colors',spec,uvs:new Float32Array(3),bands:false,tolerance:.025})).toThrow('vertices');
+    expect(()=>computeComplexMapTask({kind:'colors',spec,uvs:new Float32Array(4),errors:new Float32Array(1),bands:false,tolerance:.025})).toThrow('vertices');
+  });
   it('preserves uniform and adaptive mesh kernels and transfers each new buffer once',()=>{
     expect(computeComplexMapMesh(spec,DEFAULT_COMPLEX_MAP_MESH_OPTIONS)).toEqual(buildComplexMapSweep(spec).build);
     const options={...DEFAULT_COMPLEX_MAP_MESH_OPTIONS,adaptive:true,maximumDepth:1};
@@ -88,7 +108,7 @@ describe('Complex calculations across a data-only worker boundary',()=>{
 });
 
 describe('Complex calculation worker lifecycle',()=>{
-  const tasks:ComplexMapTask[]=[mesh,{kind:'grid',spec},{kind:'tools',input:toolInput},{kind:'overlays',input:{built:spec,tools:null,series:DEFAULT_SERIES,tab:'families',family:0}},{kind:'inverse',spec,target:{re:1,im:0},allSheets:true}];
+  const tasks:ComplexMapTask[]=[{kind:'colors',spec,uvs:new Float32Array([0,0,1,1]),bands:false,tolerance:.025},mesh,{kind:'grid',spec},{kind:'tools',input:toolInput},{kind:'overlays',input:{built:spec,tools:null,series:DEFAULT_SERIES,tab:'families',family:0}},{kind:'inverse',spec,target:{re:1,im:0},allSheets:true}];
   it.each(tasks)('round-trips $kind results and releases the owned worker',async task=>{
     const {client,ports}=fixture();const pending=client.run(task),response=ports[0].response();ports[0].send(response);
     expect(await pending).toEqual(response.result);expect(ports[0].terminate).toHaveBeenCalledOnce();expect(ports[0].onmessage).toBeNull();

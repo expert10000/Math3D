@@ -134,7 +134,8 @@ describe("Saved Surface results UI", () => {
       { field: "H", palette: "grayscale", rangeMode: "percentile", range: null, viewerImage: null });
     const html = renderToStaticMarkup(<SurfaceSavedSnapshotInspector reference={reference} onClose={() => {}} />);
     expect(html).toContain('data-testid="surface-analysis-report"');
-    expect(html).toMatch(/<fieldset\b[^>]*\bdisabled=""/);
+    const savedReportFieldset = html.match(/<fieldset\b[^>]*aria-label="Read-only saved report"[^>]*>/)?.[0];
+    expect(savedReportFieldset).toContain('disabled=""');
     expect(html).toContain("Section statuses and display settings below were recorded at save time");
     expect(html).toContain('<option selected="">H</option>');
     expect(html).toContain("Complete saved data and provenance");

@@ -138,6 +138,14 @@ export const parseSagePadicResult = (value: unknown, rawInput: SagePadicInput): 
     !object(value.entries) || !exact(value.entries, ["a", "b", "sum", "product"]))
     throw new TypeError("p-adic result does not match its pinned request.");
   const expected = { a: input.a, b: input.b, sum: add(input.a, input.b), product: multiply(input.a, input.b) };
+  const sourceValuation = (source: PadicRational) => source.numerator === "0" ? Infinity
+    : valuation(BigInt(source.numerator), p) - valuation(BigInt(source.denominator), p);
+  const va = sourceValuation(input.a), vb = sourceValuation(input.b);
+  // Zp/Qp use capped relative precision. Addition keeps the smaller absolute
+  // cutoff; multiplication adds valuations and keeps N relative digits.
+  // Only an exact zero operand (or the sum of two exact zeros) gives exact zero.
+  const cutoffs = { a: va + n, b: vb + n, sum: Math.min(va, vb) + n,
+    product: va + vb + n };
   for (const key of ["a", "b", "sum", "product"] as const) {
     const entry = value.entries[key], source = expected[key];
     if (!object(entry) || !exact(entry, ["source", "text", "zeroStatus", "valuation", "absolutePrecision",
@@ -151,6 +159,13 @@ export const parseSagePadicResult = (value: unknown, rawInput: SagePadicInput): 
     const numerator = BigInt(source.numerator), denominator = BigInt(source.denominator);
     const exactValuation = numerator === 0n ? null : valuation(numerator, p) - valuation(denominator, p);
     const relative = entry.relativePrecision as number, digits = entry.digits as number[];
+    const cutoff = cutoffs[key], sourceOrder = sourceValuation(source);
+    const status = cutoff === Infinity ? "exact-zero" : sourceOrder >= cutoff ? "undetermined" : "known-nonzero";
+    const expectedRelative = status === "known-nonzero" ? cutoff - sourceOrder : 0;
+    if (entry.zeroStatus !== status || entry.absolutePrecision !== (cutoff === Infinity ? null : cutoff) ||
+        relative !== expectedRelative || entry.precisionLost !== (status === "undetermined" ||
+          status === "known-nonzero" && expectedRelative < n))
+      throw new TypeError(`p-adic ${key} precision labels disagree with operand precision propagation.`);
     if (entry.zeroStatus === "known-nonzero") {
       if (exactValuation === null || entry.valuation !== exactValuation || relative < 1 ||
           entry.absolutePrecision !== exactValuation + relative || digits.length !== relative || digits[0] === 0 ||
@@ -196,4 +211,28 @@ export const parseSagePadicResult = (value: unknown, rawInput: SagePadicInput): 
       throw new TypeError("Hensel root or precision labels do not satisfy the exact lifting conditions.");
   }
   return JSON.parse(canonicalJsonStringify(value)) as SagePadicResult;
+};
+
+/** Authoritative expansion from validated coefficients; worker text is diagnostic only. */
+export const formatSagePadicEntry = (entry: Pick<SagePadicEntry,
+  "zeroStatus" | "valuation" | "absolutePrecision" | "digits">, prime: number): string => {
+  if (entry.zeroStatus === "exact-zero") return "0";
+  const terms = entry.digits.flatMap((digit, index) => {
+    if (digit === 0) return [];
+    const power = entry.valuation! + index;
+    const monomial = power === 1 ? String(prime) : `${prime}^${power}`;
+    return [power === 0 ? String(digit) : digit === 1 ? monomial : `${digit}*${monomial}`];
+  });
+  return [...terms, `O(${prime}^${entry.absolutePrecision})`].join(" + ");
+};
+
+/** Hensel residues have a checked absolute cutoff, including a finite zero residue. */
+export const formatSagePadicHensel = (root: NonNullable<SagePadicResult["hensel"]>, prime: number): string => {
+  let residue = BigInt(root.rootResidue);
+  const p = BigInt(prime);
+  const digits = Array.from({ length: root.absolutePrecision }, () => {
+    const digit = Number(residue % p); residue /= p; return digit;
+  });
+  return formatSagePadicEntry({ zeroStatus: root.zeroStatus, valuation: 0,
+    absolutePrecision: root.absolutePrecision, digits }, prime);
 };

@@ -3,14 +3,15 @@ import { SAGE_CONSOLE_OPERATION, sageExecutionRegistry, type SageBackend, type S
 import { checkSageWebSession, connectSageWebSession, disconnectSageWebSession,
   type SageWebSession } from "../../integrations/sage/sageClient";
 import { describeAlgebraRuntime } from "../sageLab/sageAlgebraRuntime";
+import { DIRECT_SAGE_WORKER_RECOVERY, PRIVATE_NUMBER_THEORY_ROUTE_NOTE } from "../sageLab/numberTheoryRuntime";
 
 type ProbeState = { probe?: SageRuntimeProbe; error?: string; checkedAt?: number; checking: boolean };
 
 const RUNTIMES: readonly { id: SageBackend; label: string; environment: string; action: string }[] = [
   { id: "local", label: "Local WSL", environment: "WSL Ubuntu · bounded local worker",
     action: "Install SageMath in WSL Ubuntu, then run wsl -d Ubuntu --exec /usr/bin/sage --version." },
-  { id: "docker", label: "Sage worker", environment: "SageMath HTTP service",
-    action: "Start your Sage worker and check its URL. For Docker, use docker compose -f services/sage-worker/docker-compose.yml up --build." },
+  { id: "docker", label: "Sage worker", environment: "Direct SageMath HTTP service · default localhost:8767",
+    action: `${DIRECT_SAGE_WORKER_RECOVERY} For Docker, run docker compose -f services/sage-worker/docker-compose.yml up -d --build. The container port must be published to localhost, not only exposed inside Docker.` },
   { id: "private", label: "Private gateway", environment: "Authenticated server-side Sage route",
     action: "Configure MATH3D_SAGE_GATEWAY_URL and MATH3D_SAGE_GATEWAY_TOKEN in the desktop or web server runtime." },
 ];
@@ -101,6 +102,7 @@ export default function SageRuntimeInspector() {
             <span role="status" style={{ color: problem ? "#b42318" : available ? "#16803e" : "#64748b" }}>{status}</span>
           </div>
           <div style={{ color: "#64748b" }}>Environment: {environment}</div>
+          {id === "private" && <div>{PRIVATE_NUMBER_THEORY_ROUTE_NOTE}</div>}
           {probe && <>
             <div data-testid={`sage-runtime-version-${id}`}><strong>Version:</strong> {probe.health.engineVersion ? `SageMath ${probe.health.engineVersion}` : "Not reported"} · adapter v{probe.backendVersion}</div>
             <div><strong>Route:</strong> {probe.backendId} · {probe.transport}</div>

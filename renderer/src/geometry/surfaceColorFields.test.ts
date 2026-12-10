@@ -114,11 +114,11 @@ describe("Geometry surface Color by",()=>{
     for(const p of c.path)expect(Math.hypot(p[0]-10,p[1]+4,p[2]-3)).toBeCloseTo(2,10);
     expect(compute(object,{mode:"distance",sourcePoint:null}).coloring!.values.every(v=>v===null)).toBe(true);
   });
-  it("discloses edge-graph approximation and leaves disconnected components undefined",()=>{
+  it("discloses sampled surface-graph approximation and leaves disconnected components undefined",()=>{
     const mesh={positions:Float32Array.from([0,0,0,1,0,0,0,1,0, 5,0,0,6,0,0,5,1,0]),indices:Uint32Array.from([0,1,2,3,4,5])};
     const field=computeGeometryColorField({sourceId:"mesh",sourceRevision:0,object:null,mesh,colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint:[.1,0,0],targetPoint:[0,1,0]}});
-    expect(field.coloring!.values).toEqual([0,1,1,null,null,null]);expect(field.coloring!.pathLength).toBe(1);expect(field.coloring!.method).toContain("edge-graph-approximation");
-    expect(field.notes.join(" ")).toContain("not an exact continuous geodesic");
+    [.1,.9,Math.hypot(.1,1)].forEach((v,i)=>expect(field.coloring!.values[i]).toBeCloseTo(v,12));expect(field.coloring!.values.slice(3)).toEqual([null,null,null]);expect(field.coloring!.pathLength).toBeCloseTo(Math.hypot(.1,1),10);expect(field.coloring!.method).toContain("triangle-interior-graph-approximation");
+    expect(field.notes.join(" ")).toContain("not an exact continuous distance field");
   });
   it("computes oriented exact-sphere reference errors and marks the largest sample",()=>{
     const object=sphere();object.params.radius=1.1;const reference=sphere();reference.id="reference";
