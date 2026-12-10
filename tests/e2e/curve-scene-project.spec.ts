@@ -93,6 +93,7 @@ test("project-native multi-curve scene survives portable export and a fresh prof
 
     // A genuinely new Electron profile has no Curves cache, report snapshots or project library.
     ctx = await launchSurfaceApp(); page = ctx.page; await resetSurfaceAppState(page); await resizeSurfaceAppWindow(ctx, 1440, 1000);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
     await page.getByTestId("projects-toggle").click();
     const incoming = page.getByTestId("project-explorer-panel");
     await incoming.getByTestId("project-import-file").setInputFiles(projectPath);

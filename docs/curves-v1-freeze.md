@@ -292,3 +292,7 @@ The worker reconstructs the original preset or stored definition evaluator, incl
 ## Authored scene navigation correction (2026-12-10)
 
 Authored scene sources retain their scene editor, active selection and attached CurveMesh state when reopened through a Project, even if a native document adapter also exists. Display copies synthesized from independent native sources retain their `documentId` link and defer to the native replay editor. This restores the existing ownership distinction without a schema migration. Regression coverage checks authored project transfer and native Curve undo/redo after reopening.
+
+## Background scene studies (2026-12-10)
+
+Scene study analysis and reliability reuse the dedicated report workers sequentially. Settings, source generations and scene inventory are captured before work; cancellation, source/settings changes, saved-study selection and unmount terminate pending work. No partial study is stored. Final publication merges into the latest workspace and rechecks source identity, capacity and the exact 8 MiB Curve attachment envelope. Numerical routines and schema version 1 remain unchanged. HTML/PDF layout remains interface work.
