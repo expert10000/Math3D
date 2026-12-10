@@ -4,7 +4,8 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/expert10000/Math3D)
 
 <p align="right">
-  <a href="https://expert10000.github.io/Math3D/app/"><img src="docs/assets/readme/open-web-app.png" width="151" height="34" alt="Open Web App" /></a>
+  <a href="https://app.math3dlab.com/"><img src="docs/assets/readme/open-web-app.png" width="151" height="34" alt="Open Web App" /></a>
+  <a href="https://math3dlab.com/"><img src="docs/assets/readme/math3d-website.png" width="156" height="34" alt="Math3D Website" /></a>
   <a href="https://github.com/expert10000/Math3D/releases"><img src="docs/assets/readme/downloads.png" width="124" height="34" alt="Downloads" /></a>
   <a href="https://expert10000.github.io/Math3D/"><img src="docs/assets/readme/documentation.png" width="80" height="34" alt="Docs" /></a>
   <a href="https://expert10000.github.io/Math3D/surface-handbook/surfaces/catalogue/"><img src="docs/assets/readme/surface-handbook.png" width="177" height="34" alt="Surface Handbook" /></a>
