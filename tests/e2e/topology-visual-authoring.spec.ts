@@ -72,5 +72,36 @@ test("draws cells, attaches faces, drags in one undo step, and computes loop tor
     await tool("Finish CW face").click(); await expect(counts).toContainText("1 vertices · 1 edges · 1 faces");
     await canvas.scrollIntoViewIfNeeded(); await ctx.page.screenshot({ path: test.info().outputPath("visual-cells.png") });
     await tool("Analyze authored cells").click(); await expect(h1).toHaveText("H1(X; Z) ≅ Z/3Z");
+
+    await open();
+    await tool("Select face f0").click();
+    await tool("Edit selected face").click();
+    const attachment = author.getByTestId("topology-visual-attachment");
+    await expect(attachment).toContainText("e0 e0 e0");
+    await tool("Reverse entire walk").click();
+    await expect(attachment).toContainText("e0^-1 e0^-1 e0^-1");
+    await tool("Remove occurrence").click();
+    await tool("Remove occurrence").click();
+    await tool("Remove occurrence").click();
+    await expect(tool("Apply face changes")).toBeDisabled();
+    await tool("Cancel face edit").click();
+    await tool("Analyze authored cells").click();
+    await expect(h1).toHaveText("H1(X; Z) ≅ Z/3Z");
+
+    await open();
+    await tool("Select face f0").click();
+    await tool("Edit selected face").click();
+    await tool("Reverse occurrence").click();
+    await tool("Move later").click();
+    await expect(attachment).toContainText("e0 e0^-1 e0");
+    await author.getByLabel("Face name", { exact: true }).fill("Revised loop attachment");
+    await tool("Apply face changes").click();
+    await expect(counts).toContainText("1 faces");
+    await tool("Analyze authored cells").click();
+    await expect(h1).toHaveText("H1(X; Z) ≅ 0");
+    await open();
+    await tool("Undo cell edit").click();
+    await tool("Analyze authored cells").click();
+    await expect(h1).toHaveText("H1(X; Z) ≅ Z/3Z");
   } finally { await closeSurfaceApp(ctx); }
 });

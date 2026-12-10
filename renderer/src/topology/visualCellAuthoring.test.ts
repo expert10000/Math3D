@@ -39,6 +39,27 @@ describe("visual source cell authoring", () => {
     expect(() => visualAttachmentPath(source, [{ edgeId: "missing", direction: 1 }])).toThrow("existing edge");
     expect(JSON.stringify(source)).toBe(before);
   });
+  it("revises a face in place, keeping its identity and rejecting invalid replacements atomically", () => {
+    let source = edit(emptyVisualDiagram(), { kind: "vertex", point: { x: 0, y: 0 } });
+    source = edit(source, { kind: "edge", from: "v0", to: "v0" });
+    const word = [{ edgeId: "e0", direction: 1 }] as const;
+    source = edit(source, { kind: "face", name: "Original", attachment: [...word, ...word, ...word] });
+    expect(() => edit(source, { kind: "face", faceId: "missing", name: "Missing", attachment: word })).toThrow("Unknown source face");
+    expect(() => edit(source, { kind: "face", faceId: "f0", name: "Empty", attachment: [] })).toThrow("closed");
+    expect(source.faces[0]?.name).toBe("Original");
+    expect(homology(source)).toEqual(["Z", "Z/3Z", "0"]);
+
+    const revised = edit(source, { kind: "face", faceId: "f0", name: "Revised", attachment: word });
+    expect(revised.faces).toEqual([{ id: "f0", name: "Revised", boundary: word }]);
+    expect(revised.faceBoundaryWords).toEqual({ f0: "e0" });
+    expect(homology(revised)).toEqual(["Z", "0", "0"]);
+
+    const adapter = new TopologyDiagramCommandAdapter(source);
+    adapter.commit(revised);
+    expect(adapter.historyState().undoCount).toBe(1);
+    expect(adapter.undo()).toEqual(source);
+    expect(adapter.redo()).toEqual(revised);
+  });
   it("requires explicit edge choices for parallel edges and never glues a new edge by label", () => {
     let source = triangleVertices(); source = edit(source, { kind: "edge", from: "v0", to: "v1" });
     source = edit(source, { kind: "edge", from: "v1", to: "v0" });
