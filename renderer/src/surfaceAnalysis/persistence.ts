@@ -28,6 +28,18 @@ const REPRESENTATIONS: ReadonlySet<SurfaceRepresentation> = new Set([
   "explicit", "implicit", "parametric", "spline", "constructed", "weierstrass", "mesh-backed",
 ]);
 
+const isNonemptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+
+const isSurfaceIdentity = (value: unknown): value is SurfaceIdentity => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const identity = value as Partial<SurfaceIdentity>;
+  return isNonemptyString(identity.surfaceId) && identity.surfaceId === identity.surfaceId.trim() &&
+    Number.isSafeInteger(identity.surfaceRevision) && identity.surfaceRevision! >= 0 &&
+    identity.revision === String(identity.surfaceRevision) &&
+    REPRESENTATIONS.has(identity.representation!) && isNonemptyString(identity.key) &&
+    isNonemptyString(identity.label) && isNonemptyString(identity.sourceLabel);
+};
+
 export const createSurfaceAnalysisWorkspaceDocument = (input?: Partial<SurfaceAnalysisWorkspaceDocument>): SurfaceAnalysisWorkspaceDocument => ({
   version: 1,
   definitions: [...(input?.definitions ?? [])],
@@ -46,15 +58,17 @@ export const parseSurfaceAnalysisWorkspace = (serialized: string): SurfaceAnalys
     throw new Error("Unsupported Surface Analysis workspace document.");
   }
   for (const definition of value.definitions) {
-    if (definition?.version !== 1 || !definition.fingerprint || !definition.identity || !REPRESENTATIONS.has(definition.representation)) {
+    if (definition?.version !== 1 || !isNonemptyString(definition.fingerprint) || !REPRESENTATIONS.has(definition.representation)) {
       throw new Error("Invalid canonical Surface definition.");
     }
-    if (definition.identity.surfaceId !== definition.identity.surfaceId.trim() || definition.identity.surfaceRevision < 0) {
+    if (!isSurfaceIdentity(definition.identity) || definition.identity.representation !== definition.representation) {
       throw new Error("Invalid Surface identity.");
     }
   }
   for (const reference of value.savedResults) {
-    if (!reference?.id || !reference.resultKey || !reference.identity || !reference.kind || !reference.variant) {
+    if (!reference || !isNonemptyString(reference.id) || !isNonemptyString(reference.resultKey) ||
+        !isSurfaceIdentity(reference.identity) || !isNonemptyString(reference.kind) ||
+        !isNonemptyString(reference.variant) || !isNonemptyString(reference.label) || typeof reference.visible !== "boolean") {
       throw new Error("Invalid saved Surface result reference.");
     }
   }

@@ -44,6 +44,39 @@ describe("Surface Analysis persistence", () => {
     expect(() => parseSurfaceAnalysisWorkspace('{"version":1,"definitions":[{}],"savedResults":[]}')).toThrow(/definition/i);
   });
 
+  it.each([
+    { surfaceId: "" }, { surfaceId: 12 }, { surfaceId: " surface-a" },
+    { surfaceRevision: null }, { surfaceRevision: 1.5 }, { surfaceRevision: -1 },
+    { surfaceRevision: Number.MAX_SAFE_INTEGER + 1 }, { revision: "3" },
+    { key: {} }, { label: {} }, { sourceLabel: null }, { representation: "unknown" },
+  ])("rejects malformed canonical and saved identities: %j", (patch) => {
+    const identity = { ...definition.identity, ...patch };
+    expect(() => parseSurfaceAnalysisWorkspace(JSON.stringify({ version: 1,
+      definitions: [{ ...definition, identity }], savedResults: [] }))).toThrow(/identity/i);
+    expect(() => parseSurfaceAnalysisWorkspace(JSON.stringify({ version: 1, definitions: [],
+      savedResults: [{ id: "saved", resultKey: "result", kind: "curvature-field", variant: "default",
+        identity, label: "Curvature", visible: true }] }))).toThrow(/reference/i);
+  });
+
+  it.each([{ id: {} }, { resultKey: [] }, { kind: 1 }, { variant: " " }, { label: {} }, { visible: "true" }])(
+    "rejects malformed saved presentation fields: %j", (patch) => {
+      expect(() => parseSurfaceAnalysisWorkspace(JSON.stringify({ version: 1, definitions: [],
+        savedResults: [{ id: "saved", resultKey: "result", kind: "curvature-field", variant: "default",
+          identity: definition.identity, label: "Curvature", visible: true, ...patch }] }))).toThrow(/reference/i);
+    },
+  );
+
+  it("rejects a definition whose representation disagrees with its identity", () => {
+    expect(() => parseSurfaceAnalysisWorkspace(JSON.stringify({ version: 1,
+      definitions: [{ ...definition, representation: "parametric" }], savedResults: [] }))).toThrow(/identity/i);
+  });
+
+  it("retains orphaned references, future result kinds, and structural identity key suffixes", () => {
+    const reference = { id: "saved", resultKey: "result", kind: "future-result", variant: "future-variant",
+      identity: { ...definition.identity, key: `${definition.identity.key}:structural-hash` }, label: "Future", visible: false };
+    expect(parseSurfaceAnalysisWorkspace(JSON.stringify({ version: 1, definitions: [], savedResults: [reference] })).savedResults).toEqual([reference]);
+  });
+
   it("persists compact derived-mesh provenance without geometry arrays", () => {
     const payload = createDerivedSurfaceMeshPayload({ definition, label: "Paraboloid live", vertexCount: 4, faceCount: 2, method: "native-grid", settings: { resolution: 40 }, backend: { id: "threejs-native" }, createdAt: 10, correspondence: { parameterCoordinates: [0, 0, 1, 0, 0, 1, 1, 1], sourceSampleIndices: [0, 1, 2, 3] } });
     const document = createSurfaceAnalysisWorkspaceDocument({ definitions: [definition], derivedMeshes: [compactDerivedSurfaceMesh(payload, "Paraboloid live")] });
