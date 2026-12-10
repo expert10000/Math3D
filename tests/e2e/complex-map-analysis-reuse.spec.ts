@@ -11,7 +11,7 @@ test('Complex map reuses mathematical diagnostics while rebuilding display geome
     await page.getByTestId('workspace-nav-complex_analysis').click();
     await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
     const panel = page.getByTestId('complex-map-controls'), lab = panel.getByTestId('complex-map-workbench');
-    const ready = () => expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 });
+    const ready = async () => { await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 }); await expect(panel.getByTestId('complex-map-analysis-status')).toHaveAttribute('data-state', 'ready', { timeout: 30000 }); };
     await panel.getByRole('button', { name: 'z^2', exact: true }).click();
     await ready();
     const first = await lab.getAttribute('data-analysis-generation');

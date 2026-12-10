@@ -9,7 +9,7 @@ test("Complex map colors the actual geometry, retains display pins and refines i
     await page.getByTestId("workspace-nav-complex_analysis").click();
     await page.getByRole("banner").getByRole("button", { name: "Complex map", exact: true }).click();
     const panel = page.getByTestId("complex-map-controls"), viewer = page.getByTestId("surface-primary-viewer");
-    const ready = () => expect(panel.getByTestId("complex-map-build-status")).toHaveText("Surface matches controls");
+    const ready = async () => { await expect(panel.getByTestId("complex-map-build-status")).toHaveText("Surface matches controls"); await expect(panel.getByTestId("complex-map-analysis-status")).toHaveAttribute("data-state", "ready", { timeout: 30000 }); };
     await panel.getByLabel("Map input", { exact: true }).selectOption("fz");
     await panel.getByLabel("Complex map function", { exact: true }).fill("z^2");
     await ready();
@@ -72,7 +72,7 @@ test("Complex map shows poles and branch cuts and respects inverse sheet visibil
     await page.getByTestId("workspace-nav-complex_analysis").click();
     await page.getByRole("banner").getByRole("button", { name: "Complex map", exact: true }).click();
     const panel = page.getByTestId("complex-map-controls");
-    const ready = () => expect(panel.getByTestId("complex-map-build-status")).toHaveText("Surface matches controls");
+    const ready = async () => { await expect(panel.getByTestId("complex-map-build-status")).toHaveText("Surface matches controls"); await expect(panel.getByTestId("complex-map-analysis-status")).toHaveAttribute("data-state", "ready", { timeout: 30000 }); };
     await panel.getByLabel("Map input", { exact: true }).selectOption("fz");
     await panel.getByLabel("Complex map function", { exact: true }).fill("1/z"); await ready();
     const zFeatures = panel.getByTestId("complex-map-z-features");

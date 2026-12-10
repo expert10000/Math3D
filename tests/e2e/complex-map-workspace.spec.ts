@@ -16,6 +16,7 @@ test("Complex map links plane and surface picks, pins points, and preserves fram
     await panel.getByLabel("Complex map function", { exact: true }).fill("z+1");
     await panel.getByLabel("Complex map representation", { exact: true }).selectOption("re");
     await expect(panel.getByTestId("complex-map-build-status")).toHaveText("Surface matches controls");
+    await expect(panel.getByTestId("complex-map-analysis-status")).toHaveAttribute("data-state", "ready", { timeout: 30000 });
     await panel.getByRole("button", { name: "Isometric", exact: true }).click();
     const viewer = page.getByTestId("surface-primary-viewer");
     await expect(viewer).toHaveAttribute("data-complex-map-camera", /position/);
@@ -60,6 +61,7 @@ test("Complex map links plane and surface picks, pins points, and preserves fram
     const before = await camera();
     await panel.getByLabel("Complex map function", { exact: true }).fill("z+2");
     await expect(panel.getByTestId("complex-map-build-status")).toHaveText("Surface matches controls");
+    await expect(panel.getByTestId("complex-map-analysis-status")).toHaveAttribute("data-state", "ready", { timeout: 30000 });
     await expect(values).toHaveCount(0);
     const after = await camera();
     expect(after.position).toEqual(before.position); expect(after.target).toEqual(before.target);
@@ -80,6 +82,7 @@ test("Complex map prevents stale picks and reports invalid builds", async () => 
     await page.getByRole("banner").getByRole("button", { name: "Complex map", exact: true }).click();
     const panel = page.getByTestId("complex-map-controls");
     await expect(panel.getByTestId("complex-map-build-status")).toHaveText("Surface matches controls");
+    await expect(panel.getByTestId("complex-map-analysis-status")).toHaveAttribute("data-state", "ready", { timeout: 30000 });
     await panel.getByLabel("Live update", { exact: true }).uncheck();
     await panel.getByLabel("Map input", { exact: true }).selectOption("fz");
     await panel.getByLabel("Complex map function", { exact: true }).fill("sin(");
@@ -88,6 +91,7 @@ test("Complex map prevents stale picks and reports invalid builds", async () => 
     await panel.getByLabel("Complex map function", { exact: true }).fill("z");
     await panel.getByRole("button", { name: "Build surface", exact: true }).click();
     await expect(panel.getByTestId("complex-map-build-status")).toHaveText("Surface matches controls");
+    await expect(panel.getByTestId("complex-map-analysis-status")).toHaveAttribute("data-state", "ready", { timeout: 30000 });
     await panel.getByLabel("Re(z) min", { exact: true }).fill("2");
     await panel.getByRole("button", { name: "Build surface", exact: true }).click();
     await expect(panel.getByRole("alert")).toContainText("nonzero width and height");

@@ -155,5 +155,35 @@ npm --prefix renderer run bench:complex-map-analysis
 
 The benchmark uses a degree-six algebraic equation; timings depend on the host and
 are diagnostic, with no timing threshold in the correctness suite. Full geometry
-sampling and inverse searches remain separate work; reuse does not make a new
-mathematical source asynchronous.
+sampling and inverse searches remain separate work. This benchmark measures the
+kernel and cache lookup; it excludes worker startup and message transport.
+
+
+## Cancellable source analysis
+
+Global zero/pole/cut searches, critical-point searches and algebraic collision
+searches run in a module worker after a successfully built mathematical source
+changes. The mesh stays visible and local point inspection remains available.
+The controls show computing/ready/cancelled/error status, with **Cancel source
+analysis** and **Retry source analysis** actions. Changing source or leaving the
+workspace terminates outstanding work; a 30-second deadline also bounds stalled
+workers. A worker failure is explicit, with no blocking UI-thread fallback.
+
+Requests and data-only replies carry a source key, request generation and method
+version. Replaced, cancelled or malformed results cannot publish old candidates
+under the new function. Pending/cancelled/failed analysis has no global candidates;
+the inspector states that they are unavailable. Compiled evaluators are rebuilt
+from the validated source on the UI thread, without repeating numerical searches.
+
+Display-only rebuilds retain the completed analysis and its generation. Only one
+completed source is retained; removing the built source clears it. Numerical
+qualification remains approximate, with no new exact or certified claims.
+
+Mesh and plane-grid generation, per-tool contour/series/continuation calculations,
+snapshot diagnostics and local probes are still synchronous. This worker does not
+make the entire surface-building pipeline asynchronous.
+
+`complexMapAnalysisWorkerClient.test.ts` checks transport parity, cancellation,
+late/mismatched replies, timeout, failure/retry and cleanup. The desktop journey
+`complex-map-analysis-worker.spec.ts` holds real-worker replies to exercise cancel,
+retry, source replacement and stale-result exclusion while controls remain usable.

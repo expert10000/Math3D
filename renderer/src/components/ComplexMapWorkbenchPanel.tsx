@@ -17,6 +17,12 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
   return <div className="complex-map-card" data-testid="complex-map-workbench" data-analysis-generation={w.analysisGeneration}>
     <small>Lab controls, algebraic equations and comparison snapshots belong to this workspace session.</small>
     <nav className="complex-map-row" aria-label="Complex map tools">{(['map','contours','series','families','algebraic'] as const).map(tab=><button type="button" key={tab} aria-pressed={w.tab===tab} onClick={()=>{w.setTab(tab);if(tab==='families')w.applyParameter(w.parameter);}}>{({map:'Sampling',contours:'Contours',series:'Series',families:'Families',algebraic:'Algebraic'})[tab]}</button>)}</nav>
+    <div role="status" data-testid="complex-map-analysis-status" data-state={w.analysisState}>
+      Mathematical analysis: {w.analysisState==='running'?'computing':w.analysisState}
+      {w.analysisState==='running'&&<button type="button" onClick={w.cancelSourceAnalysis}>Cancel source analysis</button>}
+      {['cancelled','error'].includes(w.analysisState)&&<button type="button" onClick={w.retrySourceAnalysis}>Retry source analysis</button>}
+      {w.analysisError&&<p>{w.analysisError}</p>}
+    </div>
     {w.tab==='map'&&<>
       <h3>Adaptive surface sampling</h3>
       <label className="complex-map-check"><input aria-label="Adaptive sampling" type="checkbox" checked={o.adaptive} onChange={e=>set({...o,adaptive:e.target.checked})}/>Refine by interpolation error and phase</label>

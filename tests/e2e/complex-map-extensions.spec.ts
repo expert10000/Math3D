@@ -10,7 +10,7 @@ test('Complex map extensions link adaptive sampling, contours, series, families 
     await page.getByTestId('workspace-nav-complex_analysis').click();
     await page.getByRole('banner').getByRole('button',{name:'Complex map',exact:true}).click();
     const panel=page.getByTestId('complex-map-controls'),lab=panel.getByTestId('complex-map-workbench');
-    const ready=()=>expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls',{timeout:30000});
+    const ready=async()=>{await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls',{timeout:30000});await expect(panel.getByTestId('complex-map-analysis-status')).toHaveAttribute('data-state','ready',{timeout:30000});};
     await panel.getByRole('button',{name:'z^2',exact:true}).click();await ready();
     await expect(page.getByTestId('complex-math-inspector')).toBeVisible();
     await panel.getByLabel('Adaptive sampling',{exact:true}).check();await ready();

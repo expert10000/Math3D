@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComplexMapSweepSpec } from '../math/complexMapSweep';
-import type { ComplexMapAnalysis } from '../math/complexMapAnalysis';
+import type { ComplexMapSourceAnalysisJob } from './useComplexMapSourceAnalysis';
 import { createComplexMapInspector, complexMapSourceKey, embedComplexMapValue, type MapValue } from '../math/complexMapInspection';
 import { analyzeContour, computeComplexSeries, DEFAULT_CONTOUR, DEFAULT_SERIES, findComplexCriticalPoints, parameterFamilySpec, parameterFamilyFeatures } from '../math/complexMapScience';
 import { continueAlgebraicPath, findAlgebraicDiscriminant } from '../math/complexAlgebraic';
 
-export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMapSweepSpec|null,active:boolean,onChange:(patch:Partial<ComplexMapSweepSpec>)=>void,analysis:ComplexMapAnalysis|null){
+export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMapSweepSpec|null,active:boolean,onChange:(patch:Partial<ComplexMapSweepSpec>)=>void,analysisJob:ComplexMapSourceAnalysisJob){
+  const analysis=analysisJob.analysis;
   const [tab,setTab]=useState<'map'|'contours'|'series'|'families'|'algebraic'>('map');
   const [contour,setContour]=useState(DEFAULT_CONTOUR),[series,setSeries]=useState(DEFAULT_SERIES);
   const [family,setFamily]=useState(0),[parameter,setParameter]=useState(1),[playing,setPlaying]=useState(false);
@@ -101,6 +102,6 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     if((tab==='contours'||tab==='algebraic')&&authoring){setContour(s=>({...s,kind:'polygon',vertices:[...s.vertices,z]}));return true;}
     return false;
   };
-  return {analysisGeneration:analysis?.generation??0,tab,setTab,contour,setContour,series,setSeries,family,setFamily,parameter,applyParameter,playing,setPlaying,snapshots,setSnapshots,snapshotFeatures,familyFeatures,equation,setEquation,authoring,setAuthoring,sessionMessage,setSessionMessage,contourResult,seriesResult,critical,discriminant,continuation,visuals,errorTiles,planeAction};
+  return {analysisState:analysisJob.state,analysisError:analysisJob.error,cancelSourceAnalysis:analysisJob.cancel,retrySourceAnalysis:analysisJob.retry,analysisGeneration:analysis?.generation??0,tab,setTab,contour,setContour,series,setSeries,family,setFamily,parameter,applyParameter,playing,setPlaying,snapshots,setSnapshots,snapshotFeatures,familyFeatures,equation,setEquation,authoring,setAuthoring,sessionMessage,setSessionMessage,contourResult,seriesResult,critical,discriminant,continuation,visuals,errorTiles,planeAction};
 }
 export type ComplexMapWorkbench=ReturnType<typeof useComplexMapWorkbench>;
