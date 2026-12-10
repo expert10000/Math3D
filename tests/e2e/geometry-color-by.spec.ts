@@ -9,7 +9,7 @@ test("Geometry adaptively finds a source zero loop between positive display vert
     await page.getByTestId("workspace-nav-geometry").click();
     if(await page.getByTestId("geometry-mode-workflow-expand").isVisible())await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByRole("button",{name:"Procedural",exact:true}).first().click();await page.getByTestId("geometry-professional-action-more").click();
-    await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd plane as contour width=2 height=2 name=ContourSheet\nselect contour");
+    await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd box as contour width=2 height=2 depth=0.2 name=ContourSheet\nselect contour");
     await page.getByRole("button",{name:"Run script → scene",exact:true}).click();
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel");
@@ -22,12 +22,13 @@ test("Geometry adaptively finds a source zero loop between positive display vert
     await layers.getByLabel("Contour detail",{exact:true}).selectOption("fine");
     await layers.getByLabel("Contour detail",{exact:true}).selectOption("balanced");
     await layers.getByLabel("Contour detail",{exact:true}).selectOption("fine");
-    await expect(layers.getByTestId("geometry-contour-sampling")).toContainText("Adaptive source contours · High detail",{timeout:30000});
+    await expect(layers.getByTestId("geometry-contour-sampling")).toContainText("Adaptive triangle-surface contours · High detail",{timeout:30000});
     await expect(layers.getByTestId("geometry-color-details")).toContainText("between display vertices");
     await page.screenshot({path:info.outputPath("geometry-adaptive-source-zero-loop.png"),fullPage:true});
     await report.getByRole("button",{name:"Close Geometry Report"}).click();
     if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
-    await page.getByTestId("projects-toggle").click();const projects=page.getByTestId("project-explorer-panel");
+    await page.getByTestId("projects-toggle").click({noWaitAfter:true});const projects=page.getByTestId("project-explorer-panel");
+    await expect(projects).toBeVisible();
     await projects.getByTestId("project-new-geometry-mesh").click({timeout:90000});await projects.getByTestId("project-title").fill("Adaptive contour study");await projects.getByTestId("project-save").click();
     await expect(projects.getByTestId("project-message")).toContainText("Saved",{timeout:30000});
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.project.v1")??"null"));
@@ -35,8 +36,8 @@ test("Geometry adaptively finds a source zero loop between positive display vert
     const study=find(saved),color=study.field.coloring;
     expect(study.layer.colorBy.contourDetail).toBe("fine");expect(color.contourSampling.detail).toBe("fine");
     expect(color.values.every((v:number)=>v>0)).toBe(true);
-    const zero=color.contours.filter((line:any)=>line.level===0);expect(zero.length).toBeGreaterThan(12);
-    for(const line of zero)for(const [x,y,z] of line.points){expect(Math.hypot(x-.123,y-.234)).toBeCloseTo(.02,7);expect(z).toBe(0);}
+    const zero=color.contours.filter((line:any)=>line.level===0);expect(zero.reduce((n:number,line:any)=>n+line.points.length-1,0)).toBeGreaterThan(12);
+    for(const line of zero)for(const [x,y,z] of line.points){expect(Math.hypot(x-.123,y-.234)).toBeCloseTo(.02,7);expect(Math.abs(z)).toBeCloseTo(.1,6);}
     expect(errors).toEqual([]);
   }finally{await closeSurfaceApp(app);}
 });

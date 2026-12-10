@@ -40,3 +40,9 @@ High detail allows deeper local refinement and up to 360,000 scalar evaluations;
 Triangle-only fields, including imported meshes and edge-graph distance bands, retain triangle interpolation; their detail follows the display tessellation. Trimmed charts are not filled by sampling their untrimmed parameter rectangle. General continuous and trimmed-surface geodesics remain a separate follow-up; the edge-graph approximation disclosure still applies.
 
 Signed color ranges normalize before interpolation, so rescaling a finite field does not intentionally wash out its signs or overflow the palette. White contour strokes denote level exactly zero, rather than all levels smaller than a fixed scene-independent threshold.
+
+## Adaptive contours on triangle surfaces
+
+World-coordinate custom fields, height and reference deviation now reevaluate their scalar within the actual mesh triangles. Balanced/High detail works on these mesh-only surfaces as well as native charts. A curved zero set between positive corner samples can therefore appear without adding display vertices. The fill still uses display-vertex colors; refine display tessellation to show its interior signs.
+
+This adapts scalar sampling, not the underlying shape: each point stays on an existing triangle. Holes, disconnected pieces and trimmed-away faces remain absent; no untrimmed chart rectangle is filled. Nonfinite evaluations and unresolved detail retain the same masks and bounded-work diagnostics. Normal-angle samples and edge-graph distance bands still use their vertex-field interpolation because they have no arbitrary-point scalar oracle.

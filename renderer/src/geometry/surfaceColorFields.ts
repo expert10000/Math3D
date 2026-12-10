@@ -140,7 +140,8 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     const lo=valid.reduce((a,b)=>Math.min(a,b),Infinity),hi=valid.reduce((a,b)=>Math.max(a,b),-Infinity);
     const levels=hi>lo?Array.from({length:7},(_,i)=>lo*(1-(i+1)/8)+hi*((i+1)/8)):[];
     if((["custom","height","deviation"].includes(config.mode)||lo<=0&&hi>=0)&&!levels.includes(0))levels.unshift(0);
-    const traced=traceSurfaceColorContours({definition:contourDefinition,scalar,positions,indices,values:color.values,levels,detail:config.contourDetail});
+    const meshScalar=config.mode==="height"||config.mode==="deviation"||config.mode==="custom"&&config.variables==="xyz";
+    const traced=traceSurfaceColorContours({definition:contourDefinition,scalar,positions,indices,values:color.values,levels,detail:config.contourDetail,meshScalar});
     color.contours=traced.contours;color.contourSampling=traced.sampling;
     if(traced.sampling.budgetLimited||traced.sampling.segmentLimitReached)color.notes.push("Contour workload limit reached: only part of the contours is shown. Simplify the field or use a smaller source region.");
     else if(traced.sampling.depthLimitReached)color.notes.push("Some contour regions need more detail. Try High detail; very small or tangential features may still be missed.");
@@ -148,11 +149,15 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     if(d&&!matchesChart)color.notes.push("Display vertices do not fully match the source chart. Contours use the display triangle field.");
     if(contourDefinition&&uvs.some(uv=>!uv)){
       const remaining:number[]=[];for(let i=0;i+2<indices.length;i+=3)if(indices.slice(i,i+3).some(id=>!uvs[id]))remaining.push(...indices.slice(i,i+3));
-      if(remaining.length){const supplement=surfaceColorContours({definition:null,scalar,positions,indices:remaining,values:color.values,levels});
-        if(supplement.length>25000-color.contours.length){color.contourSampling.segmentLimitReached=true;color.notes.push("Contour workload limit reached: some cap contours are omitted.");}
-        color.contours.push(...supplement.slice(0,25000-color.contours.length));color.notes.push("Regions outside the source chart, such as cylinder caps, use triangle-interpolated field contours.");}
+      if(remaining.length){const extra=traceSurfaceColorContours({definition:null,scalar,positions,indices:remaining,values:color.values,levels,detail:config.contourDetail,meshScalar,
+        limits:{evaluations:(config.contourDetail==="fine"?360000:120000)-traced.sampling.evaluations,segments:25000-color.contours.length}});
+        color.contours.push(...extra.contours);
+        for(const flag of ["budgetLimited","segmentLimitReached","depthLimitReached"] as const)traced.sampling[flag] ||= extra.sampling[flag];
+        traced.sampling.evaluations+=extra.sampling.evaluations;traced.sampling.cells+=extra.sampling.cells;traced.sampling.maxDepth=Math.max(traced.sampling.maxDepth,extra.sampling.maxDepth);
+        color.notes.push(meshScalar?"Regions outside the source chart, such as cylinder caps, reevaluate the scalar on the actual triangles.":"Regions outside the source chart, such as cylinder caps, use triangle-interpolated field contours.");}
+
     }
-    color.notes.push(contourDefinition?"Contour vertices are refined on the actual source surface; polylines approximate the intervening curves. Zero is drawn in white. Sampling adapts near level curves and nonlinear regions; it does not certify that every feature has been found.":"Contours interpolate the triangle field; zero is drawn in white.");
+    color.notes.push(contourDefinition?"Contour vertices are refined on the actual source surface; polylines approximate the intervening curves. Zero is drawn in white. Sampling adapts near level curves and nonlinear regions; it does not certify that every feature has been found.":meshScalar?"Contours reevaluate the scalar inside the actual display triangles. The mesh shape still depends on tessellation; zero is drawn in white.":"Contours interpolate the triangle field; zero is drawn in white.");
   }
   const quality=color.values.map(v=>v===null?"unsupported" as const:"valid" as const),coverage={valid:valid.length,unsupported:n-valid.length,uncertain:0,boundary:0,sharp:0};
   return{sourceId:input.sourceId,sourceRevision:input.sourceRevision,fingerprint:geometryEvidenceFingerprint(mesh),method:color.method,basis:input.object?`${input.object.name} · world surface`:"Display triangle surface",

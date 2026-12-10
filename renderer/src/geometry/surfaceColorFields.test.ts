@@ -54,6 +54,13 @@ describe("Geometry surface Color by",()=>{
     expect(Array.from(levels).every(Number.isFinite)).toBe(true);
     expect(renderGeometryEvidence(field,{...DEFAULT_EVIDENCE_LAYER,quantity:"color"}).mesh.colors!.every(Number.isFinite)).toBe(true);
   });
+  it("finds nonlinear zero loops on mesh-only box faces",()=>{
+    const object=createGeometryObject("box","mesh-only");object.params.width=2;object.params.height=2;object.params.depth=.2;
+    const field=compute(object,{formula:"(x-0.123)^2+(y-0.234)^2-0.0004",contourDetail:"fine"}),c=field.coloring!;
+    expect(c.values.every(v=>v!==null&&v>0)).toBe(true);expect(c.contourSampling?.method).toBe("adaptive-triangle");
+    const zero=c.contours.filter(line=>line.level===0);expect(zero.reduce((n,c)=>n+c.points.length-1,0)).toBeGreaterThan(20);
+    for(const line of zero)for(const p of line.points){expect(Math.hypot(p[0]-.123,p[1]-.234)).toBeCloseTo(.02,7);expect(Math.abs(p[2])).toBeCloseTo(.1,6);}
+  });
   it("keeps contours on a changed display surface instead of an unmatched source chart",()=>{
     const object=sphere(),mesh=meshFor(object);for(let i=0;i<mesh.positions.length;i+=3)mesh.positions[i]+=3;
     const field=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh,colorBy:{...DEFAULT_SURFACE_COLOR,formula:"z"}});
