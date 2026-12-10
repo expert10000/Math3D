@@ -471,6 +471,9 @@ test.describe("Surface functional flow", () => {
       if (await showTabs.isVisible()) await showTabs.click();
       await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
       await list.locator("summary").click();
+      await test.info().attach("surface-recovery-generations", { contentType: "application/json",
+        body: JSON.stringify({ saved, definitions: await ctx.page.evaluate(() =>
+          JSON.parse(localStorage.getItem("math3d.surfaceAnalysis.workspace.v1")!).definitions) }, null, 2) });
       await expect(row).toHaveAttribute("data-status", "reference-only");
       await expect(row.getByRole("button", { name: "Inspect saved result", exact: true })).toBeDisabled();
       await row.getByRole("button", { name: "Recompute current", exact: true }).click();
