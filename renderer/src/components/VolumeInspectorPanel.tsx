@@ -130,6 +130,7 @@ export type VolumeInspectorPanelProps = {
   onExportSegmentation: (format: "json" | "csv" | "receipt") => void;
   ioStatus: string;
   onImportScientificVolume: () => void;
+  onChangeScientificComponent?: (component: number) => void;
   onExportScientificVolume: (format: "raw" | "npy" | "vti") => void;
   comparisonAlignment: VolumeAlignmentPolicy;
   comparisonView: VolumeComparisonView;
@@ -334,6 +335,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   onExportSegmentation,
   ioStatus,
   onImportScientificVolume,
+  onChangeScientificComponent,
   onExportScientificVolume,
   comparisonAlignment,
   comparisonView,
@@ -510,6 +512,14 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
           <DetailRow label="Maximum" value={formatNumber(valueRange.max)} />
           <DetailRow label="Finite samples" value={`${finiteCount.toLocaleString()} / ${sampleCount.toLocaleString()}`} />
           <DetailRow label="Gradient sampling" value="Available" />
+          {dataset.scientific && dataset.scientific.components > 1 && <label style={{display:"grid",gap:4,fontSize:11}}>
+            Scalar component
+            <select aria-label="Volume scalar component" value={dataset.scientific.selectedComponent ?? 0}
+              disabled={!onChangeScientificComponent || !dataset.scientific.sourceValues || !dataset.scientific.metadata}
+              onChange={event=>onChangeScientificComponent?.(Number(event.target.value))}>
+              {Array.from({length:dataset.scientific.components},(_,index)=><option key={index} value={index}>Component {index+1} of {dataset.scientific!.components}</option>)}
+            </select>
+          </label>}
         </div>
       )}
 
@@ -830,6 +840,15 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
             <>
               <DetailRow label="Imported format" value={dataset.scientific.format.toUpperCase()} />
               <DetailRow label="Source scalar layout" value={`${dataset.scientific.scalarType} × ${dataset.scientific.components}`} />
+              {dataset.scientific.components > 1 && <label style={{display:"grid",gap:4,fontSize:11}}>
+                Scalar component
+                <select aria-label="Volume scalar component" value={dataset.scientific.selectedComponent ?? 0}
+                  disabled={!onChangeScientificComponent || !dataset.scientific.sourceValues || !dataset.scientific.metadata}
+                  onChange={event=>onChangeScientificComponent?.(Number(event.target.value))}>
+                  {Array.from({length:dataset.scientific.components},(_,index)=><option key={index} value={index}>Component {index+1} of {dataset.scientific!.components}</option>)}
+                </select>
+              </label>}
+              <DetailRow label="Scientific export" value={`All ${dataset.scientific.components} original source component${dataset.scientific.components === 1 ? "" : "s"}`} />
               <DetailRow label="External artifact" value={`${dataset.scientific.externalReference.fileName} · ${formatBytes(dataset.scientific.externalReference.byteLength)}`} />
               <DetailRow label="Content reference" value={dataset.scientific.externalReference.contentHash} />
             </>
