@@ -26,5 +26,29 @@ metadata/byte preservation, malformed files, larger encoded snapshots, strict in
 limits and descriptor-only workspace serialization. The previous report-fieldset test
 now checks its disabled attribute independently of HTML attribute order.
 
-This first correction supplies the portable/validation primitives. Transactional
-artifact storage and asynchronous application import/save/recovery follow in this batch.
+Portable/validation correction `d2a1859e9` was pushed and verified on remote main after
+integration. A concurrent main fix to the same fieldset test was retained during merge.
+
+## Artifact store primitives
+
+Surface sidecars use a dedicated IndexedDB database with strict write durability and
+content-addressed SHA-256 keys. Up to **64 MiB of UTF-8 encoded snapshot data** can be
+stored per artifact, independently of localStorage's smaller quota. Reads verify the
+stored byte count, SHA-256 and UTF-8 encoding before decoding numerical data.
+
+Artifacts become durable before workspace references are linked. A failed data write
+never links a pointer; a failed metadata write keeps the prior reference and artifact.
+Immutable, unlinked data may remain after a metadata failure and can be reused by retry;
+automatic deletion/garbage collection is deliberately separate from forgetting a
+reference, so shared references and backups are not broken.
+
+Import planning preserves distinct content, deduplicates matching artifacts, can move
+matching legacy inline data to sidecars, and allocates another ID if an unrelated one
+is occupied. A serial commit queue prevents overlapping asynchronous operations from
+overtaking one another and remains usable after a failed operation.
+
+Artifact-helper validation: **41 tests passed** across snapshot/artifact and persistence
+suites, plus the scoped typecheck. Tests exercise UTF-8/checksum corruption, missing
+data, durability-before-link ordering, data/metadata failures, collision/deduplication
+planning and queue recovery. Unit tests use an injected store for orchestration;
+real IndexedDB and application cold-restart acceptance follow with the UI integration.

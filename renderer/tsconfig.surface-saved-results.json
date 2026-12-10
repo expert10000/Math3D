@@ -5,6 +5,7 @@
     "src/surfaceAnalysis/persistence.ts",
     "src/surfaceAnalysis/savedSurfaceResults.ts",
     "src/surfaceAnalysis/savedSurfaceSnapshot.ts",
+    "src/surfaceAnalysis/surfaceSnapshotArtifacts.ts",
     "src/components/SurfaceSavedResultsPanel.tsx",
     "src/components/SurfaceAnalysisWorkspacePanels.tsx"
   ]

@@ -11,6 +11,9 @@ import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, 
 import { captureSavedSurfaceSnapshot, exportPortableSurfaceSnapshot, importPortableSurfaceSnapshot,
   MAX_SURFACE_SNAPSHOT_CHARACTERS, persistSavedSurfaceReference, readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
 import { MAX_SURFACE_ARTIFACT_BYTES } from "./surfaceSnapshotArtifactTypes";
+import { IndexedDBSurfaceSnapshotArtifacts, loadSurfaceSnapshotReference, persistSurfaceSnapshotArtifact,
+  planSurfaceSnapshotImport, SurfaceSnapshotCommitQueue, surfaceSnapshotArtifactBytes, verifySurfaceSnapshotArtifact,
+  type SurfaceSnapshotArtifactStore } from "./surfaceSnapshotArtifacts";
 
 const definition = adaptSurfaceDefinition({ id: "snapshot-plane", revision: 3, label: "Plane", representation: "parametric",
   expressions: { x: "u", y: "v", z: "0" }, domain: { kind: "parameter", u: { min: 0, max: 1 }, v: { min: 0, max: 1 } } });
@@ -36,6 +39,70 @@ const archive = (input = fixture()) => ({ ...input.reference,
   snapshot: captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store) });
 
 describe("Exact saved Surface snapshots", () => {
+  it("verifies UTF-8 artifact bytes and rejects missing, truncated or changed content", async () => {
+    const text = "Exact Ω snapshot", { bytes, artifact } = await surfaceSnapshotArtifactBytes(text);
+    expect(artifact.byteLength).toBe(new TextEncoder().encode(text).length);
+    expect(await verifySurfaceSnapshotArtifact(bytes, artifact)).toBe(text);
+    expect((await surfaceSnapshotArtifactBytes(text)).artifact).toEqual(artifact);
+    await expect(verifySurfaceSnapshotArtifact(undefined, artifact)).rejects.toThrow(/missing or corrupted/i);
+    await expect(verifySurfaceSnapshotArtifact(bytes.subarray(1), artifact)).rejects.toThrow(/corrupted/i);
+    const changed = bytes.slice(); changed[0] ^= 1;
+    await expect(verifySurfaceSnapshotArtifact(changed, artifact)).rejects.toThrow(/corrupted/i);
+    await expect(new IndexedDBSurfaceSnapshotArtifacts().put("snapshot")).rejects.toThrow(/unavailable/i);
+  });
+
+  it("links references only after artifact durability and preserves the previous save when either stage fails", async () => {
+    const reference = archive(), { artifact } = await surfaceSnapshotArtifactBytes(reference.snapshot!);
+    const events: string[] = [];
+    let finish!: () => void;
+    const store: SurfaceSnapshotArtifactStore = { put: async () => { events.push("write"); await new Promise<void>(resolve => { finish = resolve; }); events.push("durable"); return artifact; }, load: async () => reference.snapshot! };
+    let saved: SavedSurfaceResultReference | null = null;
+    const pending = persistSurfaceSnapshotArtifact(reference, store, stored => { events.push("linked"); saved = stored; });
+    expect(events).toEqual(["write"]);
+    expect(saved).toBeNull();
+    finish();
+    const linked = await pending;
+    expect(events).toEqual(["write", "durable", "linked"]);
+    expect(linked.snapshot).toBeUndefined();
+    expect(linked.snapshotArtifact).toEqual(artifact);
+    expect((await loadSurfaceSnapshotReference(linked, store)).snapshot).toBe(reference.snapshot);
+    const previous = saved;
+    await expect(persistSurfaceSnapshotArtifact(reference, { ...store, put: async () => { throw Error("disk quota"); } }, stored => { saved = stored; })).rejects.toThrow(/quota/);
+    expect(saved).toBe(previous);
+    await expect(persistSurfaceSnapshotArtifact(reference, { ...store, put: async () => artifact }, () => { throw Error("metadata quota"); })).rejects.toThrow(/metadata/);
+    expect(saved).toBe(previous);
+    await expect(loadSurfaceSnapshotReference(linked, { ...store, load: async () => { throw Error("missing data"); } })).rejects.toThrow(/missing/);
+  });
+
+  it("deduplicates imports, migrates matching inline snapshots and keeps unrelated occupied IDs", async () => {
+    const inline = archive(), { artifact } = await surfaceSnapshotArtifactBytes(inline.snapshot!);
+    const candidate = { ...inline, snapshot: undefined, snapshotArtifact: artifact };
+    const plan = planSurfaceSnapshotImport([], candidate, inline.snapshot!);
+    expect(plan.alreadyPresent).toBe(false);
+    expect(plan.reference.id).toBe(`import:${artifact.id}`);
+    expect(planSurfaceSnapshotImport([plan.reference], candidate, inline.snapshot!)).toMatchObject({ alreadyPresent: true, reference: { id: plan.reference.id } });
+    const migrated = planSurfaceSnapshotImport([inline], candidate, inline.snapshot!);
+    expect(migrated).toMatchObject({ alreadyPresent: true, reference: { id: inline.id, snapshotArtifact: artifact } });
+    expect(migrated.reference.snapshot).toBeUndefined();
+    const occupied = { ...inline, id: plan.reference.id, snapshot: undefined, targetId: "unrelated" };
+    const kept = planSurfaceSnapshotImport([occupied], candidate, inline.snapshot!);
+    expect(kept.reference.id).toBe(`${plan.reference.id}:2`);
+    expect(occupied.targetId).toBe("unrelated");
+  });
+
+  it("serializes concurrent commits and recovers after a failed queued operation", async () => {
+    const queue = new SurfaceSnapshotCommitQueue(), events: string[] = [];
+    let finish!: () => void;
+    const first = queue.run(async () => { events.push("first"); await new Promise<void>(resolve => { finish = resolve; }); throw Error("first failed"); });
+    const second = queue.run(() => { events.push("second"); return "saved"; });
+    await Promise.resolve();
+    expect(events).toEqual(["first"]);
+    finish();
+    await expect(first).rejects.toThrow(/first failed/);
+    await expect(second).resolves.toBe("saved");
+    expect(events).toEqual(["first", "second"]);
+  });
+
   it("imports old exact exports and round-trips portable metadata without changing snapshot bytes", () => {
     const reference = archive();
     const legacy = importPortableSurfaceSnapshot(reference.snapshot!);
