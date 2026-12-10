@@ -790,3 +790,7 @@ The schema remains version 1; the worker algorithm/backend version is advanced t
 - Numerical parity tests cover reconstructed evaluators and invalid polyline gaps. Coordinator tests cover immutable submissions, late responses, source changes, startup/transfer errors, deadlines and budgets. The desktop journey checks interface heartbeats, cancellation/retry and snapshot selection with a deterministic worker startup gate.
 
 Canonical and report snapshot schemas remain version 1. Arbitrary callback curves without portable evaluator data fail explicitly; archived measurements remain readable. Publication formatting and viewport capture remain on the interface and are the next report performance work if profiling warrants it. Fitted-source scene editing is the next feature priority.
+
+## Project scene navigation regression (2026-12-10)
+
+Project navigation now distinguishes authored scene sources from native display copies using the existing retained `documentId` link. Authored sources keep their scene selection and CurveMesh settings; synthesized copies continue to open the native replay editor. Canonical identity and persistence schemas remain unchanged. Validation covers both a portable authored scene with reports/CurveMesh and independent native Curve/Surface editing with undo/redo and restart.

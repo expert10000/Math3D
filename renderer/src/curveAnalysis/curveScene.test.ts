@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createMixedWorkspaceDocument, createMath3DProject, serializeMath3DProject, parseMath3DProject, renameMath3DProject, replaceMath3DProjectWorkspace, normalizeMixedWorkspaceDocument } from "@math3d/core";
 import { adaptCurveDefinition } from "./infrastructure";
-import { addSceneCurve, emptyCurveScene, editSceneCurve, curveFromSceneDefinition, curveSceneDocument, attachCurveWorkspace, scenePreview, commitScenePreview, sceneOriginStatus, sceneIntersections, curvePlainJson, sceneFromNativeDocuments } from "./curveScene";
+import { addSceneCurve, emptyCurveScene, editSceneCurve, curveFromSceneDefinition, curveSceneDocument, curveSceneNavigationTarget, attachCurveWorkspace, scenePreview, commitScenePreview, sceneOriginStatus, sceneIntersections, curvePlainJson, sceneFromNativeDocuments } from "./curveScene";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace, serializeCurveAnalysisWorkspace } from "./persistence";
 import { DEFAULT_CURVE_MESH_SETTINGS, createDerivedCurveMesh, createCurveMeshRecord } from "./curveMesh";
 import { CurveDocumentAdapter } from "./curveDocumentAdapter";
@@ -11,6 +11,16 @@ const definition = (y = "t") => adaptCurveDefinition({ id: "draft", revision: 1,
 const pair = () => { let scene = addSceneCurve(emptyCurveScene(), definition(), null, { id: "A", name: "Ascending" }); scene = addSceneCurve(scene, definition("1-t"), null, { id: "B", name: "Descending" }); return { ...scene, selectedIds: ["A", "B"] }; };
 const empty = () => createMixedWorkspaceDocument({ entries: [], activeDocumentIds: [], results: [], artifacts: [], relations: [], committedSelection: null, constructions: [] });
 describe("project-owned Curve scene", () => {
+    it("restores authored scene ownership while native display copies defer to replay editors", () => {
+        const scene = pair(), document = curveSceneDocument(scene.entries[1]);
+        const restored = parseCurveAnalysisWorkspace(serializeCurveAnalysisWorkspace(createCurveAnalysisWorkspaceDocument({ scene })));
+        expect(curveSceneNavigationTarget(restored.scene, document.identity.id, true)).toEqual(scene.entries[1]);
+        const nativeDisplay = sceneFromNativeDocuments([document]);
+        expect(nativeDisplay.entries[0].documentId).toBe(document.identity.id);
+        expect(curveSceneNavigationTarget(nativeDisplay, document.identity.id, true)).toBeNull();
+        expect(curveSceneNavigationTarget(nativeDisplay, document.identity.id, false)).toEqual(nativeDisplay.entries[0]);
+        expect(curveSceneNavigationTarget(scene, "missing", true)).toBeNull();
+    });
     it("keeps independent source identities and evaluates portable definitions", () => {
         const scene = pair();
         expect(scene.entries.map(e => e.id)).toEqual(["A", "B"]);

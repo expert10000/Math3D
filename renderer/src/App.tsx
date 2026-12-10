@@ -897,7 +897,7 @@ import { CurveResultLifecyclePanel } from "./components/CurveResultLifecyclePane
 import { CurveReportsPanel } from "./components/CurveReportsPanel";
 import { recordSceneChange } from "./curveAnalysis/curveSceneEvidence";
 import { CurveScenePanel } from "./components/CurveScenePanel";
-import { attachCurveWorkspace, curveFromSceneDefinition, curveSceneDocument, persistSceneDerivative, sceneFromNativeDocuments } from "./curveAnalysis/curveScene";
+import { attachCurveWorkspace, curveFromSceneDefinition, curveSceneDocument, curveSceneNavigationTarget, persistSceneDerivative, sceneFromNativeDocuments } from "./curveAnalysis/curveScene";
 import { MeshReportsPanel } from "./components/MeshReportsPanel";
 import { qualifyCurveResult } from "./curveAnalysis/resultQualification";
 import {
@@ -81843,7 +81843,7 @@ case "mobius":
     // Native Project curves have their own replay adapters. The scene entries
     // synthesized from them are for display and must not intercept navigation.
     const savedCurve = restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.additional.has(id);
-    const authored = module === "curve" && !savedCurve ? curveAnalysisWorkspaceRef.current.scene.entries.find(entry => curveSceneDocument(entry).identity.id === id) : null;
+    const authored = module === "curve" ? curveSceneNavigationTarget(curveAnalysisWorkspaceRef.current.scene, id, !!savedCurve) : null;
     if (authored) { const state=curveAnalysisWorkspaceRef.current;const next={...state,scene:{...state.scene,activeId:authored.id,selectedIds:state.scene.selectedIds.includes(authored.id)?state.scene.selectedIds:[...state.scene.selectedIds,authored.id]}};curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);setCurveImportedSection(null);setAdditionalActiveId(null);setRestoredCurveAdapter(null);setCurveWorkspaceTab("scene");setMode("curves");return true; }
     const currentProject = activeNotebookProjectRef.current;
     if (module === "mesh" && activeProjectDocumentId && currentProject?.metadata.tags?.includes("catenoid-evidence") &&

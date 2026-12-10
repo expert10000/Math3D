@@ -106,6 +106,8 @@ test("project-native multi-curve scene survives portable export and a fresh prof
     await expect(scene.getByLabel("Lock Ascending", { exact: true })).toBeChecked();
     await expect(scene.getByLabel("Visible Ascending", { exact: true })).not.toBeChecked();
     await expect(scene.getByText("Crossing pair", { exact: false }).first()).toBeVisible();
+    const restoredSelection = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!).scene.activeId);
+    expect(restoredSelection).toBe(activeId);
     await page.getByTestId("curve-panel-curvemesh").click();
     await expect(page.getByLabel("Tube radius", { exact: true })).toHaveValue("0.15");
     await expect(page.getByTestId("curve-mesh-result")).toContainText("tube");

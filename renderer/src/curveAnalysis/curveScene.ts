@@ -36,6 +36,11 @@ export type CurveSceneState = {
     selectedIds: string[];
 };
 export const emptyCurveScene = (): CurveSceneState => ({ version: 1, entries: [], activeId: null, selectedIds: [] });
+/** Authored scene entries own their editing and CurveMesh state. Synthesized
+ * native display copies retain documentId and defer to an existing replay editor. */
+export function curveSceneNavigationTarget(scene: CurveSceneState, documentId: string, hasNativeEditor: boolean): CurveSceneEntry | null {
+    return scene.entries.find(entry => (!hasNativeEditor || !entry.documentId) && curveSceneDocument(entry).identity.id === documentId) ?? null;
+}
 export const curvePlainJson = (value: unknown): CanonicalJsonValue => JSON.parse(JSON.stringify(value, (_key, v) => ArrayBuffer.isView(v) ? Array.from(v as unknown as ArrayLike<number>) : v));
 export function parseCurveScene(value: unknown): CurveSceneState {
     if (value === undefined)

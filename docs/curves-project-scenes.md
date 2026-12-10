@@ -12,6 +12,8 @@ Use **Projects → Save project** to retain the scene alongside the other module
 
 The attachment has a versioned envelope, canonical checksum and 8 MiB bound. Its bytes participate in normal project serialization and integrity checking. Scene sources are also saved as native `math3d.curve-document` entries with matching generations so the Project tree and downstream constructions use actual sources. Supported older native Curve documents migrate into a scene using their saved document IDs and replay-resolved generations. Unsupported source types remain intact in the Project tree.
 
+Reopening an authored scene source keeps its scene identity, active selection and attached CurveMesh state, even when the project also retains its native document adapter. A scene display copy synthesized from a native source defers to that source's replay editor, preserving native undo/redo. The retained `documentId` link distinguishes those display copies; no schema migration is needed.
+
 **Download project JSON** includes Curves data. Use **Download with resources** when other project modules need binary Mesh or scientific-data sidecars to reopen on another computer. The portable package includes those resources. Global Curves local storage provides working-session recovery; an explicitly opened project restores its own attachment without relying on that cache. CurveMesh typed arrays are reconstructed from the retained data, rather than generated again.
 
 ## Real multi-source operations
