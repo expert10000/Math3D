@@ -164,6 +164,15 @@ def main() -> int:
         raise AssertionError(f"disconnected endpoint test failed: {disconnected}")
     print("PASS disconnected endpoints")
 
+    # A missing central region is an actual boundary, not a chart description.
+    ring_v = np.asarray([(-1,-1,0),(1,-1,0),(1,1,0),(-1,1,0),(-.25,-.25,0),(.25,-.25,0),(.25,.25,0),(-.25,.25,0)], dtype=float)
+    ring_f = np.asarray([(0,1,5),(0,5,4),(1,2,6),(1,6,5),(2,3,7),(2,7,6),(3,0,4),(3,4,7)], dtype=np.int64)
+    ring = run_path(ring_v, ring_f, 4, 6)
+    assert ring["ok"]
+    assert_close("trimmed square hole", ring["length"], 1.0, 1e-10)
+    for point in ring["polyline"]:
+        assert abs(point[0]) >= .25 - 1e-10 or abs(point[1]) >= .25 - 1e-10
+
     large_v, large_f = grid(75, 75)
     large = run_path(large_v, large_f, 0, len(large_v) - 1)
     assert large["ok"] and len(large["polyline"]) >= 2

@@ -296,3 +296,7 @@ Authored scene sources retain their scene editor, active selection and attached 
 ## Background scene studies (2026-12-10)
 
 Scene study analysis and reliability reuse the dedicated report workers sequentially. Settings, source generations and scene inventory are captured before work; cancellation, source/settings changes, saved-study selection and unmount terminate pending work. No partial study is stored. Final publication merges into the latest workspace and rechecks source identity, capacity and the exact 8 MiB Curve attachment envelope. Numerical routines and schema version 1 remain unchanged. HTML/PDF layout remains interface work.
+
+## Worker-fitted source editing (2026-12-10)
+
+Measured worker fits can create independent authored scene sources with retained creation observations, parameters, residuals, source identity and numerical acceptance. Source/artifact identity and cache key are checked before creation. Control/knot edits use existing revision, lock and persistence contracts. Creation residuals remain historical and are explicitly qualified after geometry changes; they never certify edited geometry. Interactive creation is bounded to 256 controls / 8192 observations, with the original large-fit download retained. Fit evidence and the exact Curve project attachment budget are checked before publication. Schema version 1 remains unchanged.

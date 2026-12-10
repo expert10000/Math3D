@@ -30,8 +30,8 @@ export const surfaceColorContours=(input:SurfaceContourInput)=>traceSurfaceColor
 
 function graphDistance(positions:number[],indices:number[],start:Vector3,target:Vector3|null){
   const n=positions.length/3,points=Array.from({length:n},(_,i)=>new Vector3().fromArray(positions,i*3)),boxMin=new Vector3(Infinity,Infinity,Infinity),boxMax=new Vector3(-Infinity,-Infinity,-Infinity);
-  points.forEach(p=>{boxMin.min(p);boxMax.max(p);});const epsilon=Math.max(1e-12,boxMin.distanceTo(boxMax)*1e-9);
-  const map=new Map<string,number>(),representatives:number[]=[],merged=points.map((p,i)=>{const key=p.toArray().map(x=>Math.round(x/epsilon)).join(":");if(!map.has(key)){map.set(key,representatives.length);representatives.push(i);}return map.get(key)!;});
+  points.forEach(p=>{boxMin.min(p);boxMax.max(p);});const epsilon=Math.max(Number.MIN_VALUE,Math.hypot(...boxMax.clone().sub(boxMin).toArray())*1e-9,...boxMin.toArray().map(v=>Math.abs(v)*Number.EPSILON*8),...boxMax.toArray().map(v=>Math.abs(v)*Number.EPSILON*8));
+  const map=new Map<string,number>(),representatives:number[]=[],merged=points.map((p,i)=>{const key=p.toArray().map((x,j)=>Math.round((x-boxMin.getComponent(j))/epsilon)).join(":");if(!map.has(key)){map.set(key,representatives.length);representatives.push(i);}return map.get(key)!;});
   const neighbors=representatives.map(()=>new Map<number,number>());
   for(let t=0;t+2<indices.length;t+=3)for(let e=0;e<3;e++){const a=indices[t+e],b=indices[t+(e+1)%3],ma=merged[a],mb=merged[b];if(ma===mb)continue;
     const length=points[a].distanceTo(points[b]);neighbors[ma].set(mb,length);neighbors[mb].set(ma,length);}
@@ -88,7 +88,7 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     if(!d)color.notes.push("Requires a supported parameterized source; imported triangle surfaces have no source u,v grid.");
   }else if(config.mode==="distance"){
     color.label="Surface distance";color.unit="scene-unit";
-    const model=d?intrinsicPrimitiveModel(d):null;
+    const model=d&&matchesChart&&!d.trims.length&&config.distanceSolver!=="edge-graph"?intrinsicPrimitiveModel(d):null;
     const endpoint=(point:Point):IntrinsicEndpoint|null=>{const uv=sampler.coordinates(new Vector3(...point));
       // A cylinder cap is outside the analytic sidewall problem, including its ambiguous rim.
       if(model?.kind==="cylinder"&&uv&&d&&(Math.abs(uv[1]-d.domain.v.min)<1e-7||Math.abs(uv[1]-d.domain.v.max)<1e-7))return null;
@@ -110,7 +110,7 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
       color.method="welded-display-edge-graph-approximation";color.values=graph.values;color.path=graph.path;color.pathLength=graph.length;
       color.chordLength=graph.target?new Vector3(...graph.source).distanceTo(new Vector3(...graph.target)):null;
       color.markers.push({point:graph.source,label:"Source (vertex snapped)"});if(graph.target)color.markers.push({point:graph.target,label:"Destination (vertex snapped)"});
-      color.notes.push("Edge-graph approximation, not an exact continuous geodesic. Clicks snap to display vertices; distance follows triangle edges, depends on tessellation, and leaves disconnected components undefined.");
+      color.notes.push("Edge-graph approximation, not an exact continuous geodesic. Distance-band samples and the preview path snap to display vertices and follow triangle edges; results depend on tessellation and leave disconnected components undefined.");
       contourDefinition=null;
     }else{color.method=model?`analytic-${model.kind}-surface-distance`:"edge-graph-approximation";color.notes.push("Click the surface to set a source. Click a second point for the shortest path; the next click starts a new pair.");}
   }else if(config.mode==="deviation"){

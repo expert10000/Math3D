@@ -873,6 +873,7 @@ import { CurveInteroperabilityPanel } from "./components/CurveInteroperabilityPa
 import { CurveMeshPanel } from "./components/CurveMeshPanel";
 import { CurveBackendPanel } from "./components/CurveBackendPanel";
 import { CurveWorkerPanel } from "./components/CurveWorkerPanel";
+import { retainWorkerFittedSpline } from "./curveAnalysis/splineFitScene";
 import { CurveDocumentAdapter, curveDocumentFromLegacyDefinition, splineDefinitionFromCurveDocument } from "./curveAnalysis/curveDocumentAdapter";
 import { curveParameterCursorDraft, projectCurveParameterCursor, projectRestoredCurveParameterCursor,
   restoredCurveParameterCursorDraft } from "./curveAnalysis/curveCursor";
@@ -96138,7 +96139,12 @@ case "mobius":
                         <div>{curveRenderState.arcLengthTableEntries} arc-length entries</div>
                         <div>Sampled length: {fmt(curveRenderState.sampledArcLength)}</div>
                         {curveRenderState.samplingStatistics && <div>{curveRenderState.samplingStatistics.evaluationCount}/{curveRenderState.samplingStatistics.evaluationBudget} evaluations · {curveRenderState.samplingStatistics.subdivisionCount} subdivisions</div>}
-                        <CurveWorkerPanel definition={activeCanonicalCurveDefinition} points={curveRenderState.samplePoints} sampleParameters={curveRenderState.sampleParameters} documentAdapter={activeCurveKernelAdapter} />
+                        <CurveWorkerPanel definition={activeCanonicalCurveDefinition} points={curveRenderState.samplePoints} sampleParameters={curveRenderState.sampleParameters} documentAdapter={activeCurveKernelAdapter}
+                          onEditFittedSpline={(artifact,request)=>{
+                            const next=retainWorkerFittedSpline(curveAnalysisWorkspaceRef.current,artifact,request,activeCanonicalCurveDefinition);
+                            curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);
+                            setCurveImportedSection(null);setRestoredCurveAdapter(null);setAdditionalActiveId(null);setCurveDerivedPreviewCurve(null);setCurveWorkspaceTab("scene");
+                          }}/>
                       </>
                     )}
                     {curveInspectorTab === "dependencies" && (

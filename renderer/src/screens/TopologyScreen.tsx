@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OpenSetsExplorer } from "../topology/OpenSetsExplorer";
+import { FiniteSourceEditor } from "../topology/FiniteSourceEditor";
 import { useTopologyPreview, TopologyPreviewStatus, migrateTopologyDocumentInWorker } from "../topology/useTopologyPreview";
 import type { TopologyPreview } from "../topology/previewOperation";
 import { prepareTopologyIntegerHomologyFromAuthority } from "../topology/algebraPublication";
@@ -6466,6 +6467,15 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
           )}
           {buildMode === "editor" && (
             <div style={{ display: "grid", gap: 8 }}>
+              <FiniteSourceEditor onApply={(next) => {
+                setDiagramAndDraft(next, { pushHistory: true });
+                setAnimationPlan(null);
+                setSelectedFaceId(next.faces[0]?.id ?? "");
+                setSelectedVertexId(null); setSelectedEdgeId(null); setPendingEdgeStartId(null);
+                setAuthoringError(null); clearDiagnosticsFocus();
+                setActiveView("algebra");
+                setDocStatus(`Applied '${next.name}' as one undoable finite incidence source. Computing its exact preview…`);
+              }} />
               <div
                 data-testid="topology-guided-word-authoring"
                 style={{ border: "1px solid #bfdbfe", borderRadius: 8, background: "#f8fbff", padding: 8, display: "grid", gap: 6 }}

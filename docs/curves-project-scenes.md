@@ -14,6 +14,12 @@ The attachment has a versioned envelope, canonical checksum and 8 MiB bound. Its
 
 Reopening an authored scene source keeps its scene identity, active selection and attached CurveMesh state, even when the project also retains its native document adapter. A scene display copy synthesized from a native source defers to that source's replay editor, preserving native undo/redo. The retained `documentId` link distinguishes those display copies; no schema migration is needed.
 
+## Editing worker-fitted splines
+
+In **Inspector → Selection → Sampling**, run **Fit B-spline with measured residuals**, then choose **Create editable fitted Curve**. This creates a separate authored scene source and opens the existing control and knot editor. Original source identity/revision, units, parameterization, observations, parameters, residuals, fit settings and measured acceptance remain in the source and retained fit evidence. The original source is preserved. Fits outside tolerance remain explicitly labelled editable candidates.
+
+The editor compares the current spline definition with its creation definition. After a control or knot edit it states that the recorded creation residuals have not been remeasured for the current source; it does not silently recompute or claim tolerance acceptance. This qualification also covers shape-preserving knot insertion. Locks, source revisions, source JSON exchange and native project save/restart use the existing scene contracts. Interactive creation is bounded to 256 controls and 8192 observations; larger numerical fits remain available through the complete fit/residual download. Fit evidence tables and plots may display a labelled subset including the maximum residual; all original observations are retained in source data. Source identity, artifact/cache identity and storage budgets are checked before adding a source.
+
 **Download project JSON** includes Curves data. Use **Download with resources** when other project modules need binary Mesh or scientific-data sidecars to reopen on another computer. The portable package includes those resources. Global Curves local storage provides working-session recovery; an explicitly opened project restores its own attachment without relying on that cache. CurveMesh typed arrays are reconstructed from the retained data, rather than generated again.
 
 ## Real multi-source operations

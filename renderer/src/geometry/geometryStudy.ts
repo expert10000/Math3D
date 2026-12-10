@@ -25,6 +25,8 @@ export const validColorField=(field:GeometryEvidenceField):boolean=>{
       &&[c.contourSampling.depthLimitReached,c.contourSampling.budgetLimited,c.contourSampling.segmentLimitReached].every(v=>typeof v==="boolean")
       &&(c.contourSampling.sampledRange===null||Array.isArray(c.contourSampling.sampledRange)&&c.contourSampling.sampledRange.length===2&&c.contourSampling.sampledRange.every(Number.isFinite)&&c.contourSampling.sampledRange[0]<=c.contourSampling.sampledRange[1]))
     &&Array.isArray(c.contours)&&c.contours.length<=25000&&c.contours.every(line=>!!line&&Number.isFinite(line.level)&&Array.isArray(line.points)&&line.points.length>=2&&line.points.length<=256&&line.points.every(point))
+    &&(!c.continuousPath||["computing","ready","unavailable","ineligible","disconnected"].includes(c.continuousPath.status)&&typeof c.continuousPath.message==="string"
+      &&(c.continuousPath.status!=="ready"||Array.isArray(c.path)&&c.path.length>=2&&c.pathLength!==null))
     &&Array.isArray(c.path)&&c.path.length<=150000&&c.path.every(point)
     &&[c.pathLength,c.chordLength].every(v=>v===null||Number.isFinite(v)&&v>=0)
     &&Array.isArray(c.markers)&&c.markers.length<=4&&c.markers.every(m=>!!m&&point(m.point)&&typeof m.label==="string")

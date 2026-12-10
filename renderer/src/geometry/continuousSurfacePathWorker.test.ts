@@ -1,0 +1,38 @@
+import {afterEach,beforeEach,describe,it,expect,vi} from "vitest";
+import {DEFAULT_REPORT_OPTIONS,type ReportComputeInput} from "./reportComputation";
+import {DEFAULT_SURFACE_COLOR} from "./surfaceColorTypes";
+import {validColorField,serializeGeometryStudy,restoreGeometryStudy,DEFAULT_GEOMETRY_STUDY_SETTINGS} from "./geometryStudy";
+import {DEFAULT_EVIDENCE_LAYER} from "./evidenceLayers";
+import {createGeometryAnalysisResultStore} from "./analysisInfrastructure";
+const input:ReportComputeInput={id:"one",sourceId:"sheet",sourceName:"Sheet",sourceRevision:1,object:null,
+  mesh:{positions:Float32Array.from([0,0,0,1,0,0,1,1,0,0,1,0]),indices:Uint32Array.from([0,1,2,0,2,3])},section:"surfaces",options:DEFAULT_REPORT_OPTIONS,evidenceOnly:true,
+  colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint:[.1,.8,0],targetPoint:[.9,.2,0],contours:false}};
+describe("Geometry continuous-path worker protocol",()=>{
+  let scope:{onmessage:((event:{data:unknown})=>void)|null;postMessage:ReturnType<typeof vi.fn>};
+  beforeEach(async()=>{vi.resetModules();scope={onmessage:null,postMessage:vi.fn()};vi.stubGlobal("self",scope);await import("./reportComputationWorker");});
+  afterEach(()=>vi.unstubAllGlobals());
+  it("publishes a preview then validates the native response without losing graph band qualification",()=>{
+    scope.onmessage!({data:input});const task=scope.postMessage.mock.calls[0][0];
+    expect(task.stage).toBe("continuous-path-request");expect(task.field.coloring.continuousPath.status).toBe("computing");
+    scope.onmessage!({data:{type:"continuous-path-result",id:"old",response:{ok:false,error:"stale"}}});expect(scope.postMessage).toHaveBeenCalledTimes(1);
+    const request=task.request,point=(loc:any)=>request.mesh.F[loc.face].reduce((sum:number[],id:number,i:number)=>sum.map((v,j)=>v+loc.bary[i]*request.mesh.V[id][j]),[0,0,0]);
+    const a=point(request.sources[0]),b=point(request.target),length=Math.hypot(...a.map((v:number,i:number)=>v-b[i]));
+    scope.onmessage!({data:{type:"continuous-path-result",id:input.id,response:{ok:true,method:"cgal-surface-shortest-path",sourceIndex:0,source:request.sources[0],target:request.target,polyline:[b,a],length}}});
+    const field=scope.postMessage.mock.calls[1][0].field;expect(field.coloring.continuousPath.status).toBe("ready");expect(field.coloring.pathLength).toBeCloseTo(1,10);
+    expect(field.method).toContain("edge-graph");expect(validColorField(field)).toBe(true);
+    const study=serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:[],options:DEFAULT_REPORT_OPTIONS,settings:DEFAULT_GEOMETRY_STUDY_SETTINGS,
+      layer:{...DEFAULT_EVIDENCE_LAYER,quantity:"color",enabled:true,sourceId:field.sourceId,colorBy:field.coloring.config},field,results:createGeometryAnalysisResultStore(),revisions:{[field.sourceId]:1}});
+    expect(restoreGeometryStudy(study)?.field?.coloring?.continuousPath?.status).toBe("ready");
+    expect(restoreGeometryStudy(study)?.field?.coloring?.path).toEqual(field.coloring.path);
+    field.coloring.continuousPath.status="invalid";expect(validColorField(field)).toBe(false);
+  });
+  it("honors graph-only choice and reports unavailable native support honestly",()=>{
+    scope.onmessage!({data:{...input,colorBy:{...input.colorBy,distanceSolver:"edge-graph"}}});expect(scope.postMessage.mock.calls[0][0].stage).toBeUndefined();
+    scope.onmessage!({data:input});scope.onmessage!({data:{type:"continuous-path-result",id:input.id,response:{ok:false,error:"helper missing"}}});
+    const c=scope.postMessage.mock.calls[2][0].field.coloring;expect(c.continuousPath.status).toBe("unavailable");expect(c.continuousPath.message).toContain("edge-graph preview");
+  });
+  it("rejects stale surface locations before dispatching native work",()=>{
+    scope.onmessage!({data:{...input,colorBy:{...input.colorBy,sourcePoint:[0,0,1]}}});
+    const result=scope.postMessage.mock.calls[0][0];expect(result.stage).toBeUndefined();expect(result.field.coloring.continuousPath.status).toBe("ineligible");expect(result.field.coloring.continuousPath.message).toContain("Pick it again");
+  });
+});
