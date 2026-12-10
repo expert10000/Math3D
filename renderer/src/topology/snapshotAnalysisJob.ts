@@ -17,8 +17,15 @@ export const createTopologySnapshotJobRequest = (jobId: string, source: Scientif
 
 export const createTopologySnapshotJobAdapter = (
   createWorker: () => TopologySnapshotWorker = () => new Worker(new URL("../workers/topologySnapshotWorker.ts", import.meta.url), { type: "module" }),
+): InProcessScientificJobAdapter => createTopologyWorkerJobAdapter(TOPOLOGY_SNAPSHOT_OPERATION, createWorker, isTopologySnapshotOutput);
+
+/** Shared lifecycle for Topology's worker operations; no blocking fallback. */
+export const createTopologyWorkerJobAdapter = (
+  operationType: string,
+  createWorker: () => TopologySnapshotWorker,
+  isOutput: (value: unknown) => boolean,
 ): InProcessScientificJobAdapter => ({
-  operationType: TOPOLOGY_SNAPSHOT_OPERATION,
+  operationType,
   execute: (input, context) => new Promise<CanonicalJsonValue>((resolve, reject) => {
     let worker: TopologySnapshotWorker | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -44,7 +51,7 @@ export const createTopologySnapshotJobAdapter = (
           throw new TypeError("Topology worker returned a different request/source.");
         }
         if (message.type === "error") throw new Error(message.message || "Topology worker failed.");
-        if (message.type !== "result" || !isTopologySnapshotOutput(message.output)) throw new TypeError("Malformed Topology worker result.");
+        if (message.type !== "result" || !isOutput(message.output)) throw new TypeError("Malformed Topology worker result.");
         context.reportProgress({ completed: 2, total: 2, message: "Verified snapshot analysis" });
         finish(undefined, message.output as CanonicalJsonValue);
       } catch (error) { finish(error); }

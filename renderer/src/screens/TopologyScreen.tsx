@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { useTopologyPreview, TopologyPreviewStatus, migrateTopologyDocumentInWorker } from "../topology/useTopologyPreview";
+import type { TopologyPreview } from "../topology/previewOperation";
+import { prepareTopologyIntegerHomologyFromAuthority } from "../topology/algebraPublication";
 import { useTopologySnapshotAnalysis } from "../topology/useTopologySnapshotAnalysis";
 import {
   decodeExactSparseIntegerMatrix,
@@ -35,11 +38,9 @@ import {
   TopologyRealization3DView,
   TopologyDiagramCommandAdapter,
   createSageIntegerHomologyJobAdapter,
-  createTopologyAlgebraAuthorityReader,
   prepareTopologyIntegerHomologyJob,
   publishTopologyIntegerHomologyOutcome,
   buildTopologyCountLayers,
-  buildQuotientPipeline,
   cloneFundamentalDiagram,
   compareTopologyBuildResults,
   createReplayableTopologyDocument,
@@ -49,10 +50,8 @@ import {
   moveOperationInPlan,
   moveVertexInDiagram,
   matchesTopologyPresetDiagram,
-  migrateTopologyDocument,
   evaluateMeshTopologyHandoffFreshness,
   locateCanonicalMeshSnapshotCell,
-  normalizeTopologyRealizationKinds,
   normalizeAnimationPlan,
   regenerateBoundaryWordsInPlace,
   removeFaceFromDiagram,
@@ -1246,7 +1245,17 @@ const DunceMapReference3D: React.FC = () => {
   );
 };
 
-export const TopologyScreen: React.FC<TopologyScreenProps> = ({
+export const TopologyScreen: React.FC<TopologyScreenProps> = (props) => {
+  const [adapter] = useState(() => props.commandAdapter ?? new TopologyDiagramCommandAdapter(initialDiagram()));
+  const [document] = useState(() => adapter.document());
+  const job = useTopologyPreview(document);
+  if (!job.value) return <div style={{ padding: 16 }}><h2>Topology Module</h2><TopologyPreviewStatus job={job} /></div>;
+  return <TopologyWorkspace {...props} previewAdapter={adapter} initialPreview={job.value} />;
+};
+
+const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: TopologyDiagramCommandAdapter; initialPreview: TopologyPreview }> = ({
+  previewAdapter,
+  initialPreview,
   commandAdapter,
   onKernelDocumentChange,
   onKernelReplayChange,
@@ -1259,17 +1268,12 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   dockLayout,
   onDockLayoutChange,
 }) => {
-  const [diagram, setDiagram] = useState<FundamentalDiagram>(() => {
-    if (commandAdapter) return commandAdapter.current();
-    const next = initialDiagram();
-    regenerateBoundaryWordsInPlace(next);
-    return next;
-  });
+  const [diagram, setDiagram] = useState<FundamentalDiagram>(() => previewAdapter.current());
   const [buildMode, setBuildMode] = useState<TopologyBuildMode>(commandAdapter ? "editor" : "preset");
   const [toolMode, setToolMode] = useState<DiagramToolMode>("select");
   const [topicTab, setTopicTab] = useState<TopologyTopicTab>("euler");
   const [presetId, setPresetId] = useState(DEFAULT_TOPOLOGY_PRESET_ID);
-  const [buildResult, setBuildResult] = useState<QuotientBuildResult>(() => buildQuotientPipeline(diagram));
+  const [buildResult, setBuildResult] = useState<QuotientBuildResult>(() => initialPreview.build);
   const [builtSignature, setBuiltSignature] = useState(() => JSON.stringify(diagram));
   const [savedSignature, setSavedSignature] = useState(() => JSON.stringify(diagram));
   const [commandHistoryState, setCommandHistoryState] = useState(() => commandAdapter?.historyState() ?? { undoCount: 0, redoCount: 0 });
@@ -1352,15 +1356,25 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   const draggingVertexIdRef = useRef<string | null>(null);
   const draggingStartDiagramRef = useRef<FundamentalDiagram | null>(null);
   const draggingChangedRef = useRef(false);
-  const topologyCommandAdapterRef = useRef<TopologyDiagramCommandAdapter | null>(commandAdapter ?? null);
+  const topologyCommandAdapterRef = useRef<TopologyDiagramCommandAdapter | null>(previewAdapter);
   const integerHomologyServiceRef = useRef<InProcessScientificJobService | null>(null);
   const integerHomologyActiveJobIdRef = useRef<string | null>(null);
   const integerHomologyJobSequenceRef = useRef(0);
-  const topologyAlgebraReaderRef = useRef<ReturnType<typeof createTopologyAlgebraAuthorityReader> | null>(null);
-  if (!topologyAlgebraReaderRef.current) topologyAlgebraReaderRef.current = createTopologyAlgebraAuthorityReader();
-  if (!topologyCommandAdapterRef.current) {
-    topologyCommandAdapterRef.current = new TopologyDiagramCommandAdapter(diagram);
-  }
+  const previewDocument = useMemo(() => topologyCommandAdapterRef.current!.document(), [diagram, commandHistoryState]);
+  const previewJob = useTopologyPreview(previewDocument, initialPreview);
+  const migrationController = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController(); migrationController.current = controller;
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    if (!previewJob.value) return;
+    const built = previewJob.value.build;
+    setBuildResult(built);
+    setBuiltSignature(JSON.stringify(built.topologyObject.source.value));
+    setActiveRealizationId((id) => built.realizations.some((entry) => entry.id === id) ? id : built.realizations[0]?.id ?? null);
+    setAnimationPlan((plan) => plan ? normalizeAnimationPlan(built.orientationRelations, plan) : buildNarrativeAnimationPlan(built.normalizedDiagram, built));
+  }, [previewJob.value]);
   useEffect(() => {
     onKernelDocumentChange?.(topologyCommandAdapterRef.current!.document());
     onKernelReplayChange?.(topologyCommandAdapterRef.current!.exportReplay());
@@ -1378,7 +1392,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
 
   const diagramSignature = useMemo(() => JSON.stringify(diagram), [diagram]);
   const guidedWordReview = useMemo(() => reviewPolygonWord(guidedWordDraft), [guidedWordDraft]);
-  const buildStale = diagramSignature !== builtSignature;
+  const buildStale = diagramSignature !== builtSignature || !previewJob.value;
   const dirty = diagramSignature !== savedSignature;
   const edgeById = useMemo(() => edgeByIdMap(diagram), [diagram]);
   const highlightEdges = useMemo(() => edgePeerSet(diagram, hoverEdgeId), [diagram, hoverEdgeId]);
@@ -1430,14 +1444,12 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
       faces: buildResult.quotient.faces.length,
     };
   }, [buildResult]);
-  const compareLeftPresetResult = useMemo(() => {
-    const preset = TOPOLOGY_PRESET_BY_ID.get(compareLeftPresetId) ?? TOPOLOGY_PRESETS[0];
-    return preset ? buildQuotientPipeline(preset.buildDiagram()) : null;
-  }, [compareLeftPresetId]);
-  const compareRightPresetResult = useMemo(() => {
-    const preset = TOPOLOGY_PRESET_BY_ID.get(compareRightPresetId) ?? TOPOLOGY_PRESETS[1] ?? TOPOLOGY_PRESETS[0];
-    return preset ? buildQuotientPipeline(preset.buildDiagram()) : null;
-  }, [compareRightPresetId]);
+  const compareLeftDocument = useMemo(() => activeView === "compare" ? new TopologyDiagramCommandAdapter((TOPOLOGY_PRESET_BY_ID.get(compareLeftPresetId) ?? TOPOLOGY_PRESETS[0])!.buildDiagram()).document() : null, [activeView, compareLeftPresetId]);
+  const compareRightDocument = useMemo(() => activeView === "compare" ? new TopologyDiagramCommandAdapter((TOPOLOGY_PRESET_BY_ID.get(compareRightPresetId) ?? TOPOLOGY_PRESETS[0])!.buildDiagram()).document() : null, [activeView, compareRightPresetId]);
+  const compareLeftJob = useTopologyPreview(compareLeftDocument);
+  const compareRightJob = useTopologyPreview(compareRightDocument);
+  const compareLeftPresetResult = compareLeftJob.value?.build ?? null;
+  const compareRightPresetResult = compareRightJob.value?.build ?? null;
   const compareLeftResult = compareLeftOverride?.result ?? compareLeftPresetResult;
   const compareRightResult = compareRightOverride?.result ?? compareRightPresetResult;
   const comparisonReport = useMemo(
@@ -1616,18 +1628,14 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
     if (!preset) return;
     const nextDiagram = preset.buildDiagram();
     regenerateBoundaryWordsInPlace(nextDiagram);
-    const nextResult = buildQuotientPipeline(nextDiagram);
     setBuildMode("preset");
     setPresetId(nextPresetId);
     setDiagramAndDraft(nextDiagram, { markSaved: true, source: "session" });
     resetHistory();
-    setBuildResult(nextResult);
-    setBuiltSignature(JSON.stringify(nextDiagram));
-    setActiveRealizationId(nextResult.realizations[0]?.id ?? null);
     setActiveView("diagram");
     setTimelinePosition(0);
     setTimelinePlaying(false);
-    setAnimationPlan(buildNarrativeAnimationPlan(nextDiagram, nextResult));
+    setAnimationPlan(null);
     applyDiagramNarrativeDefaults(nextDiagram);
     setSelectedVertexId(null);
     setSelectedEdgeId(null);
@@ -1642,18 +1650,14 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   const applyRegularPolygonTemplate = (sides: number, label: string) => {
     const nextDiagram = buildRegularPolygonTemplate(sides, label);
     regenerateBoundaryWordsInPlace(nextDiagram);
-    const nextResult = buildQuotientPipeline(nextDiagram);
     setBuildMode("editor");
     setPresetId(`polygon_${Math.max(3, Math.floor(sides))}`);
     setDiagramAndDraft(nextDiagram, { markSaved: true, source: "session" });
     resetHistory();
-    setBuildResult(nextResult);
-    setBuiltSignature(JSON.stringify(nextDiagram));
-    setActiveRealizationId(nextResult.realizations[0]?.id ?? null);
     setActiveView("diagram");
     setTimelinePosition(0);
     setTimelinePlaying(false);
-    setAnimationPlan(buildNarrativeAnimationPlan(nextDiagram, nextResult));
+    setAnimationPlan(null);
     applyDiagramNarrativeDefaults(nextDiagram);
     setSelectedVertexId(null);
     setSelectedEdgeId(null);
@@ -1666,22 +1670,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
     clearDiagnosticsFocus();
   };
 
-  const ensureBuilt = () => {
-    if (!buildStale) return buildResult;
-    const nextResult = buildQuotientPipeline(diagram);
-    setBuildResult(nextResult);
-    setBuiltSignature(diagramSignature);
-    setAnimationPlan((prev) =>
-      prev
-        ? normalizeAnimationPlan(nextResult.orientationRelations, prev)
-        : buildNarrativeAnimationPlan(diagram, nextResult)
-    );
-    if (!nextResult.realizations.some((entry) => entry.id === activeRealizationId)) {
-      setActiveRealizationId(nextResult.realizations[0]?.id ?? null);
-    }
-    return nextResult;
-  };
-
   const resolveCurrentTopologySource = (): ScientificSourceGeneration | null => {
     return topologyCommandAdapterRef.current!.sourceGeneration();
   };
@@ -1691,8 +1679,8 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
     const jobId = `topology-integer-${Date.now()}-${integerHomologyJobSequenceRef.current}`;
     let prepared: ReturnType<typeof prepareTopologyIntegerHomologyJob>;
     try {
-      prepared = prepareTopologyIntegerHomologyJob({
-        document: topologyCommandAdapterRef.current!.document(),
+      if (!previewJob.value || buildStale) throw new Error("Wait for the current Algebra preview.");
+      prepared = prepareTopologyIntegerHomologyFromAuthority(previewJob.value.authority, {
         jobId,
         deadlineAt: Date.now() + 20_000,
       });
@@ -1740,7 +1728,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const handleBuild = () => {
-    ensureBuilt();
+    previewJob.retry();
     setActiveView("quotient");
   };
 
@@ -1853,13 +1841,9 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
     );
     next.faces[0]!.name = "Fundamental face";
     setDiagramAndDraft(next, { pushHistory: true });
-    const built = buildQuotientPipeline(next);
-    setBuildResult(built);
-    setBuiltSignature(JSON.stringify(next));
     setBuildMode("editor");
     setSelectedFaceId(next.faces[0]?.id ?? "");
-    setActiveRealizationId(built.realizations[0]?.id ?? null);
-    setAnimationPlan(buildNarrativeAnimationPlan(next, built));
+    setAnimationPlan(null);
     setAuthoringError(null);
     setDocStatus(`Built reviewed word '${guidedWordReview.normalized}'.`);
   };
@@ -1878,9 +1862,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const validateAndFocusAuthoredComplex = () => {
-    const built = buildQuotientPipeline(diagram);
-    setBuildResult(built);
-    setBuiltSignature(diagramSignature);
     setActiveView("complex");
     setDocStatus(`Validated ${diagram.vertices.length} vertices, ${diagram.edges.length} edges, and ${diagram.faces.length} faces.`);
   };
@@ -1997,9 +1978,9 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
     quotientVertexById,
   ]);
 
-  const applyLoadedTopologyPayload = (raw: unknown, sourceLabel: string, sourcePath: string | null) => {
+  const applyLoadedTopologyPayload = async (raw: unknown, sourceLabel: string, sourcePath: string | null) => {
     if (isTopologyDocument(raw)) {
-      const loaded = migrateTopologyDocument(raw);
+      const loaded = await migrateTopologyDocumentInWorker(raw, migrationController.current?.signal);
       if (!loaded) return false;
       let loadedDiagram = loaded.diagram;
       if (loaded.persistence) {
@@ -2021,7 +2002,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
       setSavedSignature(loadedSignature);
       syncCommandHistoryState();
       setBuildMode("editor");
-      const compatibleBuildResult = normalizeTopologyRealizationKinds(loaded.buildResult);
+      const compatibleBuildResult = loaded.buildResult;
       setBuildResult(compatibleBuildResult);
       setBuiltSignature(JSON.stringify(loadedDiagram));
       setActiveView(loaded.document.payload.viewState.activeView ?? "diagram");
@@ -2063,13 +2044,9 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
       regenerateBoundaryWordsInPlace(loadedDiagram);
       setDiagramAndDraft(loadedDiagram, { markSaved: true, source: "import" });
       resetHistory();
-      const built = buildQuotientPipeline(loadedDiagram);
-      setBuildResult(built);
-      setBuiltSignature(JSON.stringify(loadedDiagram));
       setBuildMode("editor");
       setActiveView("diagram");
-      setActiveRealizationId(built.realizations[0]?.id ?? null);
-      setAnimationPlan(buildNarrativeAnimationPlan(loadedDiagram, built));
+      setAnimationPlan(null);
       applyDiagramNarrativeDefaults(loadedDiagram);
       setTimelinePosition(0);
       setTimelinePlaying(false);
@@ -2084,9 +2061,9 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const saveTopologyDocument = async (saveAs = false) => {
-    ensureBuilt();
     const activeViewForDocument: TopologyDocumentView = activeView === "compare" ? "realization" : activeView;
-    const authority = topologyAlgebraReaderRef.current!(topologyCommandAdapterRef.current!.document());
+    const authority = previewJob.value?.authority;
+    if (!authority || buildStale) { setDocError("Wait for the current preview before saving."); return; }
     if (!authority.canonical) {
       setDocError("Cannot save replayable v3 data until the authoritative source can be canonicalized.");
       return;
@@ -2156,7 +2133,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
       if (result.ok) {
         try {
           const raw = JSON.parse(result.content);
-          const applied = applyLoadedTopologyPayload(raw, result.path, result.path);
+          const applied = await applyLoadedTopologyPayload(raw, result.path, result.path);
           if (!applied) {
             setDocError("Unsupported topology document format.");
             setDocStatus(null);
@@ -2183,11 +2160,11 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
         setDocError("Failed to read the selected file.");
         setDocStatus(null);
       };
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
           const text = String(reader.result ?? "");
           const raw = JSON.parse(text);
-          const applied = applyLoadedTopologyPayload(raw, file.name, null);
+          const applied = await applyLoadedTopologyPayload(raw, file.name, null);
           if (!applied) {
             setDocError("Unsupported topology document format.");
             setDocStatus(null);
@@ -2203,7 +2180,8 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const useCurrentWorkspaceForCompare = (side: "A" | "B") => {
-    const currentResult = ensureBuilt();
+    if (buildStale) { setDocError("Wait for the current preview before comparing."); return; }
+    const currentResult = buildResult;
     const source: CompareSourceOverride = {
       label: `Current workspace: ${diagram.name}`,
       result: currentResult,
@@ -2224,7 +2202,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
       return;
     }
     try {
-      const loaded = migrateTopologyDocument(JSON.parse(opened.content));
+      const loaded = await migrateTopologyDocumentInWorker(JSON.parse(opened.content), migrationController.current?.signal);
       if (!loaded) {
         setDocError("Unsupported topology document selected for comparison.");
         return;
@@ -2435,7 +2413,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const renderQuotientView = () => {
-    const result = ensureBuilt();
+    const result = buildResult;
     const quotient = result.quotient;
     const positions: Record<string, { x: number; y: number }> = {};
     const count = quotient.vertices.length;
@@ -2572,7 +2550,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const renderComplexView = () => {
-    const result = ensureBuilt();
+    const result = buildResult;
     const complex = result.topologyObject.canonical;
     const validation = result.structuralValidation;
     const boundaryOperators = result.cellularBoundaryOperators;
@@ -2892,8 +2870,8 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const renderAlgebraView = () => {
-    const result = ensureBuilt();
-    const algebraAuthority = topologyAlgebraReaderRef.current!(topologyCommandAdapterRef.current!.document());
+    const result = buildResult;
+    const algebraAuthority = previewJob.value!.authority;
     const localZ2 = algebraAuthority.localZ2;
     const formalSurface = algebraAuthority.surfaceClassification;
     const exactBoundaries = algebraAuthority.status === "exact" ? algebraAuthority.boundary.payload : null;
@@ -3545,7 +3523,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const renderRealizationView = () => {
-    const result = ensureBuilt();
+    const result = buildResult;
     const selectedRealization =
       result.realizations.find((entry) => entry.id === activeRealizationId) ??
       result.realizations[0];
@@ -4219,7 +4197,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   };
 
   const renderAnimationView = () => {
-    const result = ensureBuilt();
+    const result = buildResult;
     const realization =
       result.realizations.find((entry) => entry.id === activeRealizationId) ??
       result.realizations[0];
@@ -5650,7 +5628,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
     const pickRealization = (result: QuotientBuildResult) =>
       result.realizations.find((entry) => entry.id.includes("smooth") || entry.id.includes("immersed")) ?? result.realizations[0];
     if (!compareLeftResult || !compareRightResult || !comparisonReport) {
-      return <div style={{ fontSize: 12 }}>Compare presets are not available.</div>;
+      return <div style={{ fontSize: 12 }}><TopologyPreviewStatus job={!compareLeftResult ? compareLeftJob : compareRightJob} /></div>;
     }
     const leftRealization = pickRealization(compareLeftResult);
     const rightRealization = pickRealization(compareRightResult);
@@ -5760,6 +5738,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
 
   const renderCenterView = () => {
     if (activeView === "diagram") return renderDiagramView();
+    if (buildStale) return <TopologyPreviewStatus job={previewJob} />;
     if (activeView === "complex") return renderComplexView();
     if (activeView === "algebra") return renderAlgebraView();
     if (activeView === "quotient") return renderQuotientView();
@@ -6183,7 +6162,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
                     }
                     return;
                   }
-                  ensureBuilt();
                   setActiveView("quotient");
                 }}
                 style={{
@@ -6202,7 +6180,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
           {topicTab === "euler" && (
             <div style={{ display: "grid", gap: 5, fontSize: 11 }}>
               <div>
-                chi = V - E + F = {buildResult.quotient.invariants?.eulerCharacteristic ?? "?"} for{" "}
+                chi = V - E + F = {buildStale ? "computing…" : buildResult.quotient.invariants?.eulerCharacteristic ?? "?"} for{" "}
                 <strong>{activePresetLabel}</strong>.
               </div>
               <div style={{ color: "#475569" }}>
@@ -6365,6 +6343,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
         </section>
         <section>
           <h2 style={styles.h2}>Topology Module</h2>
+          {buildStale && <TopologyPreviewStatus job={previewJob} />}
           <div style={{ fontSize: 11, color: "#475569", marginBottom: 8 }}>
             Pipeline: Fundamental Diagram → Canonical Complex → Exact Algebra → Surface Certificate → Realization.
           </div>
@@ -6420,7 +6399,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
                   word: {selectedPresetBoundaryWord}
                 </div>
                 <div style={{ fontSize: 10, color: "#334155" }}>
-                  <strong>Construction quotient cells (before canonical reduction):</strong> V={buildResult.quotient.vertices.length}, E={buildResult.quotient.edges.length}, F={buildResult.quotient.faces.length}, χ={buildResult.quotient.invariants?.eulerCharacteristic ?? "?"}
+                  <strong>Construction quotient cells (before canonical reduction):</strong> {buildStale ? "computing…" : `V=${buildResult.quotient.vertices.length}, E=${buildResult.quotient.edges.length}, F=${buildResult.quotient.faces.length}, χ=${buildResult.quotient.invariants?.eulerCharacteristic ?? "?"}`}
                 </div>
                 <div style={{ fontSize: 10, color: "#334155" }}>
                   Recognized teaching hints: orientable=
@@ -6715,7 +6694,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
             <button
               type="button"
               onClick={() => {
-                ensureBuilt();
                 setActiveView("quotient");
               }}
             >
@@ -6724,7 +6702,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
             <button
               type="button"
               onClick={() => {
-                ensureBuilt();
                 setActiveView("realization");
               }}
             >
@@ -6733,7 +6710,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
             <button
               type="button"
               onClick={() => {
-                ensureBuilt();
                 setActiveView("animation");
               }}
             >
@@ -6748,10 +6724,10 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
         <section data-testid="topology-document-persistence" style={{ borderTop: "1px solid #e2e8f0", paddingTop: 8, display: "grid", gap: 6 }}>
           <div style={{ fontSize: 11, fontWeight: 700 }}>Topology document</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-            <button type="button" onClick={() => void saveTopologyDocument(false)}>
+            <button type="button" disabled={buildStale} onClick={() => void saveTopologyDocument(false)}>
               Save .math3d-topology
             </button>
-            <button type="button" onClick={() => void saveTopologyDocument(true)}>
+            <button type="button" disabled={buildStale} onClick={() => void saveTopologyDocument(true)}>
               Save As...
             </button>
             <button type="button" onClick={() => void loadTopologyDocument()}>
@@ -6822,16 +6798,13 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
                       return;
                     }
                     if (index <= 2) {
-                      ensureBuilt();
                       setActiveView("animation");
                       return;
                     }
                     if (index === 3) {
-                      ensureBuilt();
                       setActiveView("quotient");
                       return;
                     }
-                    ensureBuilt();
                     setActiveView("realization");
                   }}
                   style={{
@@ -6864,7 +6837,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
                 aria-pressed={activeView === id}
                 type="button"
                 onClick={() => {
-                  if (id !== "diagram") ensureBuilt();
                   setActiveView(id);
                 }}
                 style={{
@@ -6910,7 +6882,7 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
         </div>
       </div>
 
-      <div style={{ ...styles.panelLeft, width: 330, display: "grid", gap: 10 }}>
+      <div style={{ ...styles.panelLeft, width: 330, display: buildStale ? "none" : "grid", gap: 10 }}>
         <section>
           <h2 style={styles.h2}>A. Structure</h2>
           <div style={{ fontSize: 11, display: "grid", gap: 4 }}>
