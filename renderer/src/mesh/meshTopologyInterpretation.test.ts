@@ -54,4 +54,17 @@ describe("MESH-04 indexed source and spatial-weld interpretation", () => {
     expect(() => computeMeshTopologyInterpretations(source, -1)).toThrow(RangeError);
     expect(() => computeMeshTopologyInterpretations(source, Number.NaN)).toThrow(RangeError);
   });
+
+  it("uses exact coincidences below Float32 spacing and joins nearest distinct coordinates at the boundary", () => {
+    const minSpacing = 2 ** -149;
+    const positions = new Float32Array([
+      0, 0, 0, 0, 1, 0, 1, 0, 0,
+      minSpacing, 0, 0, minSpacing, 1, 0, 1, 0, 0,
+    ]);
+    const mesh = { positions, indices: null };
+    const belowSpacing = computeMeshTopologyInterpretations(mesh, Number.MIN_VALUE);
+    expect(belowSpacing.tolerance).toBe(Number.MIN_VALUE);
+    expect(belowSpacing.mergedVertexCount).toBe(1);
+    expect(computeMeshTopologyInterpretations(mesh, minSpacing).mergedVertexCount).toBe(3);
+  });
 });
