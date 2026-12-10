@@ -13,8 +13,9 @@ export function CurveSceneLab({ workspace, onChange, onPreview, onProbe }: {
     onProbe?: (u: number) => void;
 }) {
     const [tab, setTab] = useState("contacts");
-    return <details className="curve-scene-lab"><summary>Curve laboratory · contacts, distance, spline, exchange</summary><section data-testid="curve-scene-laboratory"><nav aria-label="Curve laboratory tools" className="curve-scene-actions">{[["contacts", "Contacts"], ["distance", "Distance"], ["spline", "Spline tools"], ["exchange", "Fit & exchange"], ["evidence", "Evidence"]].map(([id, label]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
-    {(tab === "contacts" || tab === "distance") && <CurveSceneNumerics key={tab} mode={tab} workspace={workspace} onEvidence={e => onChange(appendWorkflowEvidence(workspace, e))} onProbe={onProbe}/>}
+    const [expanded, setExpanded] = useState(false);
+    return <details className="curve-scene-lab" onToggle={event => setExpanded(event.currentTarget.open)}><summary>Curve laboratory · contacts, distance, spline, exchange</summary><section data-testid="curve-scene-laboratory"><nav aria-label="Curve laboratory tools" className="curve-scene-actions">{[["contacts", "Contacts"], ["distance", "Distance"], ["spline", "Spline tools"], ["exchange", "Fit & exchange"], ["evidence", "Evidence"]].map(([id, label]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
+    {(tab === "contacts" || tab === "distance") && <CurveSceneNumerics key={tab} mode={tab} visible={expanded} workspace={workspace} onEvidence={e => onChange(appendWorkflowEvidence(workspace, e))} onProbe={onProbe}/>}
     {tab === "spline" && <CurveSceneSplineTools workspace={workspace} onChange={onChange}/>}
     {tab === "exchange" && <CurveSceneExchange workspace={workspace} onChange={onChange} onEvidence={e => onChange(appendWorkflowEvidence(workspace, e))} onPreview={onPreview}/>}
     {tab === "evidence" && <CurveSceneEvidence workspace={workspace} onChange={onChange}/>}
