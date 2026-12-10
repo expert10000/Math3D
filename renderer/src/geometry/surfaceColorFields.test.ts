@@ -114,6 +114,71 @@ describe("Geometry surface Color by",()=>{
     for(const p of c.path)expect(Math.hypot(p[0]-10,p[1]+4,p[2]-3)).toBeCloseTo(2,10);
     expect(compute(object,{mode:"distance",sourcePoint:null}).coloring!.values.every(v=>v===null)).toBe(true);
   });
+  it.each(["plane","sphere"] as const)("measures %s distance bands and path against an analytic reference",kind=>{
+    const object=createGeometryObject(kind,`accuracy-${kind}`);
+    Object.assign(object.params,kind==="plane"?{width:4,height:4,widthSegments:8,heightSegments:8}:{widthSegments:32,heightSegments:16});
+    const mesh=meshFor(object);
+    const vertices=Array.from({length:mesh.positions.length/3},(_,i)=>new Vector3().fromArray(mesh.positions,i*3));
+    const nearest=(target:Vector3)=>vertices.reduce((a,b)=>a.distanceToSquared(target)<=b.distanceToSquared(target)?a:b);
+    const source=kind==="plane"?new Vector3(-1.71,-1.23,0):nearest(new Vector3(.9,.2,.4).normalize());
+    const target=kind==="plane"?new Vector3(1.73,1.16,0):nearest(new Vector3(-.2,.8,-.5).normalize());
+    const reference=(point:Vector3)=>kind==="plane"?source.distanceTo(point):Math.atan2(source.clone().cross(point).length(),source.dot(point));
+    const referenceLength=reference(target);
+    const planeNormal=source.clone().cross(target).normalize(),direction=target.clone().sub(source).normalize();
+    const run=(distanceSolver:"automatic"|"triangles"|"edge-graph",distanceDetail:"balanced"|"fine")=>{
+      const color=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh,colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",
+        sourcePoint:source.toArray(),targetPoint:target.toArray(),contours:false,distanceSolver,distanceDetail}}).coloring!;
+      expect(color.values.every(v=>v!==null)).toBe(true);
+      const errors=color.values.map((value,i)=>Math.abs(value!-reference(vertices[i])));
+      const points=color.path.map(p=>new Vector3(...p));
+      const sampleDeviation=points.map(p=>kind==="sphere"?Math.abs(p.dot(planeNormal)):p.clone().sub(source).cross(direction).length());
+      const stats={maxBand:Math.max(...errors),rmsBand:Math.sqrt(errors.reduce((sum,e)=>sum+e*e,0)/errors.length),
+        lengthError:Math.abs(color.pathLength!-referenceLength),pathDeviation:Math.max(...sampleDeviation)};
+      return {color,stats};
+    };
+    const analytic=run("automatic","balanced"),edge=run("edge-graph","balanced"),balanced=run("triangles","balanced"),fine=run("triangles","fine");
+    expect(analytic.color.method).toBe(`analytic-${kind}-surface-distance`);
+    expect(analytic.stats.maxBand).toBeLessThan(1e-12);
+    expect(analytic.stats.lengthError).toBeLessThan(1e-12);
+    expect(analytic.stats.pathDeviation).toBeLessThan(1e-12);
+    expect(fine.stats.maxBand).toBeLessThan(balanced.stats.maxBand);
+    expect(fine.stats.rmsBand).toBeLessThan(edge.stats.rmsBand);
+    expect(fine.stats.lengthError/referenceLength).toBeLessThan(.02);
+    expect(fine.stats.pathDeviation).toBeLessThan(.1);
+  });
+  it("routes around a trimmed hole even when all display vertices match a native plane",()=>{
+    const object=createGeometryObject("plane","trimmed-plane");
+    const mesh={positions:Float32Array.from([-1,-1,0,1,-1,0,1,1,0,-1,1,0,-.25,-.25,0,.25,-.25,0,.25,.25,0,-.25,.25,0]),
+      indices:Uint32Array.from([0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7])};
+    const sourcePoint:[number,number,number]=[-.75,0,0],targetPoint:[number,number,number]=[.75,0,0];
+    const c=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh,
+      colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint,targetPoint,contours:false}}).coloring!;
+    const exact=.5+Math.sqrt(1.25);
+    expect(c.method).toBe("triangle-interior-graph-approximation");
+    // The preview may overestimate a path that crosses edges between graph samples.
+    expect(c.pathLength!).toBeGreaterThanOrEqual(exact-1e-10);
+    expect(c.pathLength!).toBeLessThan(exact*1.16);
+    expect(c.pathLength!).toBeGreaterThan(c.chordLength!);
+    for(let i=1;i<c.path.length;i++)for(let j=0;j<=16;j++){
+      const a=c.path[i-1],b=c.path[i],t=j/16,x=(1-t)*a[0]+t*b[0],y=(1-t)*a[1]+t*b[1];
+      expect(Math.max(Math.abs(x),Math.abs(y))).toBeGreaterThanOrEqual(.25-1e-12);
+    }
+  });
+  it("falls back to display distances when triangles have been removed from a native sphere",()=>{
+    const object=sphere(),mesh=meshFor(object);
+    mesh.indices=mesh.indices!.slice(3);
+    const c=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh,
+      colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint:[-1,0,0],contours:false}}).coloring!;
+    expect(c.method).toBe("triangle-interior-graph-approximation");
+    expect(c.notes.join(" ")).toContain("requires the complete native tessellation");
+  });
+  it("retains analytic sidewall distances for a complete native cylinder",()=>{
+    const object=createGeometryObject("cylinder","complete-cylinder");
+    object.params.heightSegments=4;object.params.radialSegments=32;
+    const c=compute(object,{mode:"distance",sourcePoint:[1,-.5,0],targetPoint:[0,.5,-1],contours:false}).coloring!;
+    expect(c.method).toBe("analytic-cylinder-surface-distance");
+    expect(c.pathLength).toBeCloseTo(Math.hypot(Math.PI/2,1),12);
+  });
   it("discloses sampled surface-graph approximation and leaves disconnected components undefined",()=>{
     const mesh={positions:Float32Array.from([0,0,0,1,0,0,0,1,0, 5,0,0,6,0,0,5,1,0]),indices:Uint32Array.from([0,1,2,3,4,5])};
     const field=computeGeometryColorField({sourceId:"mesh",sourceRevision:0,object:null,mesh,colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint:[.1,0,0],targetPoint:[0,1,0]}});

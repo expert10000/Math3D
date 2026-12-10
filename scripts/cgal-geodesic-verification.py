@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Numerical verification for Commit 6's CGAL surface shortest-path helper."""
+"""Verify native continuous path lengths and geometry against analytic references."""
 
 from __future__ import annotations
 
@@ -128,11 +128,49 @@ def assert_close(label: str, actual: float, expected: float, rel: float) -> None
     print(f"PASS {label}: {actual:.8g} (expected {expected:.8g}, error {error:.2%})")
 
 
+def has_endpoints(points: np.ndarray, start: np.ndarray, target: np.ndarray) -> bool:
+    def near(a: np.ndarray, b: np.ndarray) -> bool:
+        return bool(np.linalg.norm(a - b) < 1e-10)
+
+    return len(points) >= 2 and (
+        (near(points[0], start) and near(points[-1], target))
+        or (near(points[0], target) and near(points[-1], start))
+    )
+
+
+def crosses_square_hole(a: np.ndarray, b: np.ndarray, half_width: float) -> bool:
+    """Test the whole segment against the open square, allowing numerical error on its boundary."""
+    bound = half_width - 1e-10
+    enter, leave = 0.0, 1.0
+    for coordinate, delta in zip(a[:2], (b - a)[:2]):
+        if abs(delta) < 1e-14:
+            if abs(coordinate) >= bound:
+                return False
+        else:
+            low, high = sorted(((-bound - coordinate) / delta, (bound - coordinate) / delta))
+            enter, leave = max(enter, low), min(leave, high)
+    return enter < leave
+
+
 def main() -> int:
     plane_v, plane_f = grid(8, 8)
     plane = run_path(plane_v, plane_f, 0, len(plane_v) - 1)
     assert plane["ok"]
     assert_close("plane", plane["length"], math.sqrt(128.0), 1e-10)
+
+    start = {"face": 0, "bary": [.37, .31, .32], "sourceKind": "selected-point"}
+    target = {"face": 118, "bary": [.21, .53, .26]}
+    p = np.asarray(start["bary"]) @ plane_v[plane_f[start["face"]]]
+    q = np.asarray(target["bary"]) @ plane_v[plane_f[target["face"]]]
+    plane_interior = cgal_surface_shortest_path(plane_v, plane_f, [start], target)
+    assert plane_interior["ok"], plane_interior
+    direction = (q - p) / np.linalg.norm(q - p)
+    points = np.asarray(plane_interior["polyline"])
+    assert has_endpoints(points, p, q)
+    plane_deviation = max(np.linalg.norm(np.cross(point - p, direction)) for point in points)
+    assert_close("plane interior length", plane_interior["length"], float(np.linalg.norm(q - p)), 1e-10)
+    assert plane_deviation < 1e-10
+    print(f"PASS plane interior line deviation: {plane_deviation:.3g}")
 
     cyl_v, cyl_f = cylinder()
     stride = 73
@@ -148,6 +186,18 @@ def main() -> int:
     sphere_result = run_path(sphere_v, sphere_f, equator_ring, equator_ring + 16)
     assert sphere_result["ok"]
     assert_close("sphere", sphere_result["length"], math.pi / 2.0, 0.03)
+
+    a, b = 1 + 11 * 64 + 3, 1 + 19 * 64 + 23
+    p, q = sphere_v[a], sphere_v[b]
+    normal = np.cross(p, q)
+    reference = math.atan2(np.linalg.norm(normal), np.dot(p, q))
+    sphere_off_axis = run_path(sphere_v, sphere_f, a, b)
+    assert sphere_off_axis["ok"], sphere_off_axis
+    points = np.asarray(sphere_off_axis["polyline"])
+    great_circle_deviation = float(np.max(np.abs(points @ (normal / np.linalg.norm(normal)))))
+    assert_close("sphere off-axis length", sphere_off_axis["length"], reference, .005)
+    assert great_circle_deviation < .01
+    print(f"PASS sphere off-axis great-circle plane deviation: {great_circle_deviation:.4g}")
 
     difference_v, difference_f = grid(1, 1)
     surface_result = run_path(difference_v, difference_f, 1, 2)
@@ -170,8 +220,17 @@ def main() -> int:
     ring = run_path(ring_v, ring_f, 4, 6)
     assert ring["ok"]
     assert_close("trimmed square hole", ring["length"], 1.0, 1e-10)
-    for point in ring["polyline"]:
-        assert abs(point[0]) >= .25 - 1e-10 or abs(point[1]) >= .25 - 1e-10
+    ring_start = {"face": 6, "bary": [3 / 8, 7 / 24, 1 / 3], "sourceKind": "selected-point"}
+    ring_target = {"face": 2, "bary": [3 / 8, 7 / 24, 1 / 3]}
+    ring_interior = cgal_surface_shortest_path(ring_v, ring_f, [ring_start], ring_target)
+    assert ring_interior["ok"], ring_interior
+    assert_close("trimmed square hole with interior picks", ring_interior["length"], .5 + math.sqrt(1.25), 1e-10)
+    p, q = np.array([-.75, 0, 0]), np.array([.75, 0, 0])
+    assert has_endpoints(np.asarray(ring_interior["polyline"]), p, q)
+    assert crosses_square_hole(p, q, .25)
+    for result in (ring, ring_interior):
+        points = np.asarray(result["polyline"])
+        assert len(points) >= 2 and not any(crosses_square_hole(a, b, .25) for a, b in zip(points, points[1:]))
 
     large_v, large_f = grid(75, 75)
     large = run_path(large_v, large_f, 0, len(large_v) - 1)
