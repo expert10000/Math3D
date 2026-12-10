@@ -13,7 +13,7 @@
 
 Math3D is an interactive geometry app (Electron + React) with browser mode support.
 
-[Project website](https://expert10000.github.io/Math3D/landing/) · [Web app](https://app.math3dlab.com/)
+[Math3D website](https://math3dlab.com/) · [Web app](https://app.math3dlab.com/)
 
 <p align="center">
   <img src="docs/assets/screenshots/desktop/math3d-desktop-surface-grid.png" width="86%" alt="Math3D surface with three coordinate grids" />
