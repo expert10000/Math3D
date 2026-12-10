@@ -1,8 +1,27 @@
 import { expect, test } from "@playwright/test";
+import type { ElectronApplication, Locator } from "playwright";
 import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
-import { readFileSync, existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 const { getGraph2DPresetCatalog, instantiateGraph2DPreset } = require(resolve("packages/core/src/index.ts"));
+
+const downloadPublication = async (app: ElectronApplication, button: Locator, path: string) => {
+  const download = await app.evaluateHandle(({ session }, target) => ({
+    finished: new Promise<string>(resolve => {
+      session.defaultSession.once("will-download", (_event, item) => {
+        item.setSavePath(target);
+        item.once("done", (_doneEvent, state) => resolve(state));
+      });
+    }),
+  }), path);
+  try {
+    await button.click();
+    expect(await download.evaluate(item => item.finished)).toBe("completed");
+    return await readFile(path);
+  } finally {
+    await download.dispose();
+  }
+};
 
 test("G2D36 Electron saves all publication formats without changing its Graph checkpoint", async ({}, info) => {
   const app = await launchSurfaceApp();
@@ -17,11 +36,10 @@ test("G2D36 Electron saves all publication formats without changing its Graph ch
     const snapshot = await dialog.locator("code").textContent();
     for (const format of ["svg", "png", "csv", "html"]) {
       const path = resolve(info.outputPath(`publication.${format}`));
-      await app.app.evaluate(({ session }, path) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(path)), path);
-      await dialog.getByRole("button", { name: format === "html" ? "Export HTML report" : `Export ${format.toUpperCase()}`, exact: true }).click();
-      await expect.poll(() => existsSync(path) && readFileSync(path).length > 0).toBe(true);
-      if (format === "png") expect([...readFileSync(path).subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-      else expect(readFileSync(path, "utf8")).toContain(snapshot!);
+      const button = dialog.getByRole("button", { name: format === "html" ? "Export HTML report" : `Export ${format.toUpperCase()}`, exact: true });
+      const bytes = await downloadPublication(app.app, button, path);
+      if (format === "png") expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+      else expect(bytes.toString("utf8")).toContain(snapshot!);
     }
     await page.screenshot({ path: info.outputPath("export-dialog.png") });
     expect(await page.evaluate(() => localStorage.getItem("math3d.mixed-workspace.v1"))).toBe(before);
@@ -48,11 +66,9 @@ test("GGL14 presentation exits accessibly and capture recipe matches publication
     await page.getByTestId("graph2d-export-open").click();
     const dialog=page.getByTestId("graph2d-export");
     await expect(dialog.getByRole("button",{name:"Export capture recipe JSON"})).toBeEnabled();
-    const path=resolve(info.outputPath("capture.json"));
-    await app.app.evaluate(({session},path)=>session.defaultSession.once("will-download",(_event,item)=>item.setSavePath(path)),path);
-    await dialog.getByRole("button",{name:"Export capture recipe JSON"}).click();
-    await expect.poll(()=>existsSync(path)).toBe(true);
-    const recipe=JSON.parse(readFileSync(path,"utf8"));
+    const bytes = await downloadPublication(app.app, dialog.getByRole("button", { name: "Export capture recipe JSON" }),
+      resolve(info.outputPath("capture.json")));
+    const recipe = JSON.parse(bytes.toString("utf8"));
     expect(recipe.format).toBe("math3d.graph2d-capture-recipe");
     expect(recipe.snapshotId).toBe(await dialog.locator("code").textContent());
     expect(recipe.view.publicationTheme).toBe("light");
