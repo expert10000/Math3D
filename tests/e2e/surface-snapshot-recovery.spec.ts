@@ -153,7 +153,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
   } finally { await closeSurfaceApp(ctx); }
 });
 
-test("a failed durable snapshot write keeps the previous saved probe and reports the error", async () => {
+test("an interrupted snapshot index commit preserves the last acknowledged save after restart", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
     ctx = await launchSurfaceApp();
@@ -164,25 +164,40 @@ test("a failed durable snapshot write keeps the previous saved probe and reports
     await expect(probe).toBeVisible();
     await ctx.page.getByTestId("surface-probe-angle").fill("15");
     await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
-    await expect.poll(() => ctx!.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults.length, workspaceKey)).toBe(1);
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
     const before = await ctx.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey);
     expect(before).toHaveLength(1);
     await ctx.page.getByTestId("surface-probe-angle").fill("80");
-    await ctx.page.evaluate(key => {
-      const original = Storage.prototype.setItem;
-      (window as any).restoreSnapshotStorage = () => { Storage.prototype.setItem = original; };
-      Storage.prototype.setItem = function (name, value) {
-        if (name === key && JSON.parse(value).savedResults.some((item: { snapshotArtifact?: unknown }) => !!item.snapshotArtifact)) throw new DOMException("Injected quota failure", "QuotaExceededError");
-        original.call(this, name, value);
+    await ctx.page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, key) {
+        const request = key === undefined ? put.call(this, value) : put.call(this, value, key);
+        if (this.name === "snapshots") {
+          request.transaction!.addEventListener("complete", () => { (window as any).newSurfaceBytesCommitted = true; }, { once: true });
+        }
+        if (this.name === "references") {
+          request.addEventListener("success", () => request.transaction!.abort(), { once: true });
+        }
+        return request;
       };
-    }, workspaceKey);
+    });
     await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
-    await expect(ctx.page.getByTestId("surface-saved-result-message")).toHaveText(/not saved: Injected quota failure/);
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toHaveText(/not saved:.*index.*aborted/i);
+    expect(await ctx.page.evaluate(() => (window as any).newSurfaceBytesCommitted)).toBe(true);
     expect(await ctx.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey)).toEqual(before);
-    await ctx.page.evaluate(() => (window as any).restoreSnapshotStorage());
+    await ctx.page.evaluate(key => localStorage.removeItem(key), workspaceKey);
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    await selectSurfaceFamily(ctx.page, "implicit");
+    await ctx.page.getByRole("button", { name: /^Edit custom f\(x,y,z\)$/i }).first().click();
+    const tabs = ctx.page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
+    if (await tabs.isVisible()) await tabs.click();
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
     await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
     await ctx.page.getByTestId("surface-saved-result").getByRole("button", { name: "Inspect saved result", exact: true }).click();
     await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 15°");
+    expect(await ctx.page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults, workspaceKey)).toEqual(before);
     await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
   } finally { await closeSurfaceApp(ctx); }
 });

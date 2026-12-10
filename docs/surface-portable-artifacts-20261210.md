@@ -156,3 +156,36 @@ no recoverable numerical payload. Project archives do not yet bundle this dedica
 artifact database: use explicit portable snapshot exports for transfer/backups. Forget
 removes the reference; automatic artifact garbage collection remains separate work.
 These are scoped source-built checks, not installed-app or broad CI qualification.
+
+## Recovery after an interrupted save or damaged artifact
+
+On main `a0519cea`, removing the localStorage saved-results list after a successful
+save left the artifact bytes in IndexedDB but removed the only path to reopen them.
+The native test reproduced the missing row on a cold launch. This reproduces one
+way to lose the index; the cause of the earlier intermittent loss remains unknown.
+
+IndexedDB schema v2 adds a small durable save index. It seeds existing artifact
+references from the workspace cache. Each new save acknowledges success after both
+the artifact and the index transactions commit. A newer durable index overrides
+older workspace cache entries, and durable forget markers prevent deleted rows
+from returning. Inline and metadata-only legacy references still load from the
+workspace. The portable file format is unchanged.
+
+A replacement retains one verified previous snapshot. If the latest artifact is
+missing or fails its integrity check, the Inspector opens the previous save and
+identifies it as such. The latest pointer remains available for portable repair.
+If neither version passes verification, opening the row reports an error. Orphaned
+bytes from interrupted saves do not appear in the index. This cannot recover an
+older artifact whose index was already lost before upgrade.
+
+The source build used `a0519cea3cf7236fa4ee05188a00115b4489821a` plus this change.
+Its renderer hash was `b34b2fb8b537b5b191690b6d05cd8a81d9ecda07596871fed8b05908ff7fab4e`.
+`npm run build:core`, scoped recovery types and the E2E typecheck passed. The focused
+Vitest invocation above passed **231 tests in 34 files**. The two native specs above
+passed **all seven scenarios** with one worker and no retries. The interrupted-index
+scenario independently observed the new artifact transaction complete, aborted the
+subsequent index transaction and recovered the older probe after a cold launch with
+no workspace cache. The corruption scenario flipped one byte without changing the
+artifact length, checked the exact fallback export and repaired the newer artifact
+from a portable file.
+Both restart scenarios also passed three consecutive repetitions each without retries.

@@ -34,6 +34,103 @@ async function implicitAnalysis(page: Page) {
   await page.getByTestId("surfaces-left-tab-analysis").click();
   await page.getByTestId("surface-saved-results").locator("summary").click();
 }
+
+test("Surface recovers an acknowledged snapshot after the workspace metadata is lost", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    await ctx.page.getByTestId("surface-probe-angle").fill("31");
+    await ctx.page.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    await expect.poll(async () => (await references(ctx!.page))[0]?.snapshotArtifact?.id).toBeTruthy();
+    const [saved] = await readSurfaceSnapshotFixtures(ctx.page);
+    // Simulate the workspace index rolling back independently of the durable artifact database.
+    await ctx.page.evaluate(key => {
+      const current = JSON.parse(localStorage.getItem(key)!);
+      localStorage.setItem(key, JSON.stringify({ ...current, savedResults: [] }));
+    }, SURFACE_WORKSPACE_KEY);
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    await implicitAnalysis(ctx.page);
+    const row = ctx.page.getByTestId("surface-saved-result");
+    await expect(row).toHaveAttribute("data-reference-id", saved.id);
+    await row.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 31°");
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Surface opens the last verified save after corruption and accepts a portable repair", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    const probe = ctx.page.getByTestId("surface-local-probe-result");
+    const save = async (angle: string) => {
+      await ctx!.page.getByTestId("surface-probe-angle").fill(angle);
+      await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+      await expect(ctx!.page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    };
+    await save("31");
+    const [previous] = await readSurfaceSnapshotFixtures(ctx.page);
+    await save("63");
+    const [latest] = await readSurfaceSnapshotFixtures(ctx.page);
+    expect(latest.id).toBe(previous.id);
+    expect(latest.snapshotArtifact!.id).not.toBe(previous.snapshotArtifact!.id);
+    const cachedBeforeForget = await ctx.page.evaluate(key => localStorage.getItem(key)!, SURFACE_WORKSPACE_KEY);
+    await ctx.page.evaluate(async id => {
+      const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1");
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = db.transaction("snapshots", "readwrite");
+          const artifacts = transaction.objectStore("snapshots");
+          const artifact = artifacts.get(id);
+          artifact.onsuccess = () => {
+            const record = artifact.result;
+            record.bytes[0] ^= 1; // Preserve byte length so recovery must check SHA-256.
+            artifacts.put(record);
+          };
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error);
+        });
+      } finally { db.close(); }
+    }, latest.snapshotArtifact!.id);
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    await implicitAnalysis(ctx.page);
+    const row = ctx.page.getByTestId("surface-saved-result");
+    await row.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("Opened the previous verified save");
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 31°");
+    await exportsOn(ctx.page);
+    expect(digest(await exported(ctx.page, false))).toBe(digest(previous.snapshot));
+    // Keep the latest identity so importing its exact bytes repairs that same save.
+    expect((await references(ctx.page))[0].snapshotArtifact!.id).toBe(latest.snapshotArtifact!.id);
+    await importFile(ctx.page, latest.snapshot);
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 63°");
+    await expect(row).toHaveCount(1);
+    await row.getByRole("button", { name: "Forget reference", exact: true }).click();
+    await expect(row).toHaveCount(0);
+    await ctx.page.evaluate(({ key, value }) => localStorage.setItem(key, value),
+      { key: SURFACE_WORKSPACE_KEY, value: cachedBeforeForget });
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    await implicitAnalysis(ctx.page);
+    await expect(ctx.page.getByTestId("surface-saved-results").locator("summary")).toHaveText("Saved results (0)");
+    expect(await references(ctx.page)).toHaveLength(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 function exactEnvelope(body: unknown): string {
   const text = JSON.stringify(body);
   let checksum = 2166136261;
@@ -176,7 +273,7 @@ test("portable Surface imports keep distinct snapshots, repair missing artifacts
     await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("could not be imported");
     expect(await references(ctx.page)).toEqual(kept);
     await ctx.page.evaluate(async id => {
-      const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1", 1);
+      const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1");
       const db = await new Promise<IDBDatabase>((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
       try { await new Promise<void>((resolve, reject) => { const transaction = db.transaction("snapshots", "readwrite"); transaction.objectStore("snapshots").delete(id); transaction.oncomplete = () => resolve(); transaction.onabort = () => reject(transaction.error); }); }
       finally { db.close(); }

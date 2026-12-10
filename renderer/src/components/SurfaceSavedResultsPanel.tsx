@@ -4,7 +4,7 @@ import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence
 import { qualifySavedSurfaceResult } from "../surfaceAnalysis/savedSurfaceResults";
 import { SurfaceSavedSnapshotInspector } from "./SurfaceSavedSnapshotInspector";
 
-export type SurfaceSavedResultMessage = { kind: "saved" | "error"; text: string };
+export type SurfaceSavedResultMessage = { kind: "saved" | "status" | "error"; text: string };
 export function SurfaceSavedResultStatus({ message }: { message?: SurfaceSavedResultMessage | null }) {
   return message ? <div data-testid="surface-saved-result-message" role={message.kind === "error" ? "alert" : "status"}>{message.text}</div> : null;
 }
@@ -14,16 +14,15 @@ export type SurfaceSavedResultsControls = {
   onInspect: (referenceId: string) => void;
   onRecompute: (referenceId: string) => void;
   onForget: (referenceId: string) => void;
-  selectedReferenceId?: string | null;
+  selectedSnapshot?: SavedSurfaceResultReference | null;
   onCloseSnapshot?: () => void;
   message?: SurfaceSavedResultMessage | null;
   busy?: boolean;
   onImport?: (file: File) => void | Promise<void>;
 };
 
-export function SurfaceSavedResultsPanel({ definition, store, references, onInspect, onRecompute, onForget, selectedReferenceId, onCloseSnapshot, message, busy, onImport }:
+export function SurfaceSavedResultsPanel({ definition, store, references, onInspect, onRecompute, onForget, selectedSnapshot, onCloseSnapshot, message, busy, onImport }:
   SurfaceSavedResultsControls & { definition: CanonicalSurfaceDefinition; store: SurfaceAnalysisResultStore }) {
-  const selected = references.find(reference => reference.id === selectedReferenceId);
   return <><SurfaceSavedResultStatus message={message} />
     {busy && <div role="status" data-testid="surface-snapshot-storage-busy">Working with saved snapshots…</div>}
     <details data-testid="surface-saved-results">
@@ -49,6 +48,7 @@ export function SurfaceSavedResultsPanel({ definition, store, references, onInsp
       })}
     </ul>
   </details>
-    {selected && <SurfaceSavedSnapshotInspector key={selected.id} reference={selected} onClose={onCloseSnapshot ?? (() => {})} />}
+    {selectedSnapshot && <SurfaceSavedSnapshotInspector key={selectedSnapshot.snapshotArtifact?.id ?? selectedSnapshot.id}
+      reference={selectedSnapshot} onClose={onCloseSnapshot ?? (() => {})} />}
   </>;
 }

@@ -5,6 +5,28 @@ import { isSurfaceSnapshotArtifact, MAX_SURFACE_ARTIFACT_BYTES, type SurfaceSnap
 
 export const SURFACE_SNAPSHOT_DATABASE = "math3d.surface-snapshot-artifacts.v1";
 export const SURFACE_SNAPSHOT_STORE = "snapshots";
+const CHECKPOINTS = "references";
+
+type SurfaceSnapshotCheckpoint = {
+  id: string;
+  current: SavedSurfaceResultReference | null;
+  previous?: SavedSurfaceResultReference;
+};
+
+class SurfaceSnapshotIntegrityError extends Error {}
+
+function exactReference(reference: SavedSurfaceResultReference): SavedSurfaceResultReference {
+  return reference.snapshotArtifact ? { ...reference, snapshot: undefined } : reference;
+}
+
+export function mergeSurfaceSnapshotCheckpoints(cached: readonly SavedSurfaceResultReference[], checkpoints: readonly SurfaceSnapshotCheckpoint[]) {
+  const merged = new Map(cached.map(reference => [reference.id, reference]));
+  for (const { id, current } of checkpoints) {
+    if (current) merged.set(id, current);
+    else merged.delete(id);
+  }
+  return [...merged.values()];
+}
 export interface SurfaceSnapshotArtifactStore {
   put(serialized: string): Promise<SurfaceSnapshotArtifact>;
   load(artifact: SurfaceSnapshotArtifact): Promise<string>;
@@ -25,8 +47,9 @@ export async function surfaceSnapshotArtifactBytes(serialized: string): Promise<
 
 export async function verifySurfaceSnapshotArtifact(bytes: unknown, artifact: SurfaceSnapshotArtifact): Promise<string> {
   if (!isSurfaceSnapshotArtifact(artifact) || !(bytes instanceof Uint8Array) || bytes.byteLength !== artifact.byteLength ||
-      await hash(bytes) !== artifact.id) throw new Error("Saved Surface artifact is missing or corrupted. Import a portable backup to recover it.");
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      await hash(bytes) !== artifact.id) throw new SurfaceSnapshotIntegrityError("Saved Surface artifact is missing or corrupted. Import a portable backup to recover it.");
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { throw new SurfaceSnapshotIntegrityError("Saved Surface artifact has invalid UTF-8. Import a portable backup to recover it."); }
 }
 
 /** Dedicated immutable sidecars follow the Project-resource IDB pattern, outside localStorage's JSON quota. */
@@ -37,8 +60,11 @@ export class IndexedDBSurfaceSnapshotArtifacts implements SurfaceSnapshotArtifac
     return new Promise((resolve, reject) => {
       if (!this.factory) { reject(new Error("Surface artifact storage is unavailable in this environment.")); return; }
       let blocked = false;
-      const request = this.factory.open(SURFACE_SNAPSHOT_DATABASE, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(SURFACE_SNAPSHOT_STORE, { keyPath: "id" });
+      const request = this.factory.open(SURFACE_SNAPSHOT_DATABASE, 2);
+      request.onupgradeneeded = event => {
+        if (event.oldVersion === 0) request.result.createObjectStore(SURFACE_SNAPSHOT_STORE, { keyPath: "id" });
+        request.result.createObjectStore(CHECKPOINTS, { keyPath: "id" });
+      };
       request.onblocked = () => { blocked = true; reject(new Error("Surface artifact storage is blocked by another window. Close the other window and retry.")); };
       request.onerror = () => reject(request.error ?? new Error("Surface artifact storage could not be opened."));
       request.onsuccess = () => {
@@ -83,6 +109,102 @@ export class IndexedDBSurfaceSnapshotArtifacts implements SurfaceSnapshotArtifac
     } finally { db.close(); }
     return verifySurfaceSnapshotArtifact(record?.bytes, artifact);
   }
+
+  private async checkpointTransaction<T>(mode: "readonly" | "readwrite",
+    operation: (store: IDBObjectStore, result: (value: T) => void, fail: (reason: unknown) => void) => void): Promise<T> {
+    const db = await this.open();
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        const transaction = db.transaction(CHECKPOINTS, mode, { durability: "strict" });
+        let value: T, finished = false, failure: unknown;
+        transaction.oncomplete = () => finished ? resolve(value) : reject(new Error("Surface save index did not complete."));
+        transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("Surface save index transaction was aborted."));
+        const fail = (reason: unknown) => { failure = reason; transaction.abort(); };
+        try {
+          operation(transaction.objectStore(CHECKPOINTS), result => { value = result; finished = true; }, fail);
+        } catch (reason) { fail(reason); }
+      });
+    } finally { db.close(); }
+  }
+
+  /** Existing inline and metadata-only references still work. For v1 sidecars, seed only absent index entries. */
+  async restoreReferences(cached: readonly SavedSurfaceResultReference[]): Promise<SurfaceSnapshotCheckpoint[]> {
+    const legacy = cached.filter(reference => reference.snapshotArtifact);
+    return this.checkpointTransaction<SurfaceSnapshotCheckpoint[]>(legacy.length ? "readwrite" : "readonly", (store, result) => {
+      const request = store.getAll();
+      request.onsuccess = () => {
+        const entries: SurfaceSnapshotCheckpoint[] = request.result;
+        const knownIds = new Set(entries.map(entry => entry.id));
+        for (const reference of legacy) {
+          if (knownIds.has(reference.id)) continue;
+          const entry = { id: reference.id, current: exactReference(reference) };
+          store.add(entry);
+          entries.push(entry);
+        }
+        result(entries);
+      };
+    });
+  }
+
+  private checkpoint(id: string): Promise<SurfaceSnapshotCheckpoint | undefined> {
+    return this.checkpointTransaction("readonly", (store, result) => {
+      const request = store.get(id);
+      request.onsuccess = () => result(request.result);
+    });
+  }
+
+  private writeCheckpoint(entry: SurfaceSnapshotCheckpoint, expected: SurfaceSnapshotCheckpoint | undefined): Promise<void> {
+    return this.checkpointTransaction("readwrite", (store, result, fail) => {
+      const request = store.get(entry.id);
+      request.onsuccess = () => {
+        const actual: SurfaceSnapshotCheckpoint | undefined = request.result;
+        if (!!actual !== !!expected || actual?.current?.snapshotArtifact?.id !== expected?.current?.snapshotArtifact?.id) {
+          fail(new Error("This Surface save changed in another window. Reopen the workspace and retry."));
+          return;
+        }
+        const write = store.put(entry);
+        write.onsuccess = () => result(undefined);
+      };
+    });
+  }
+
+  /** The artifact has already committed. Keep one verified predecessor for a same-ID replacement. */
+  async commitReference(reference: SavedSurfaceResultReference, cached?: SavedSurfaceResultReference): Promise<void> {
+    const entry = await this.checkpoint(reference.id);
+    const prior = entry ? entry.current : cached;
+    let previous = entry?.previous;
+    if (prior && prior.snapshotArtifact?.id !== reference.snapshotArtifact?.id && (prior.snapshotArtifact || prior.snapshot)) {
+      try {
+        await loadSurfaceSnapshotReference(prior, this);
+        previous = exactReference(prior);
+      } catch (reason) {
+        if (!(reason instanceof SurfaceSnapshotIntegrityError)) throw reason;
+      }
+    }
+    await this.writeCheckpoint({ id: reference.id, current: exactReference(reference), previous }, entry);
+  }
+
+  /** A durable tombstone prevents older localStorage metadata from resurrecting a forgotten snapshot. */
+  async forgetReference(id: string): Promise<void> {
+    const entry = await this.checkpoint(id);
+    await this.writeCheckpoint({ id, current: null }, entry);
+  }
+
+  async inspectReference(reference: SavedSurfaceResultReference): Promise<{ loaded: SavedSurfaceResultReference; recovered: boolean }> {
+    try {
+      return { loaded: await loadSurfaceSnapshotReference(reference, this), recovered: false };
+    } catch (reason) {
+      if (!(reason instanceof SurfaceSnapshotIntegrityError)) throw reason;
+      const entry = await this.checkpoint(reference.id);
+      if (!entry?.previous || entry.current?.snapshotArtifact?.id !== reference.snapshotArtifact?.id) throw reason;
+      try {
+        return { loaded: await loadSurfaceSnapshotReference(entry.previous, this), recovered: true };
+      } catch (fallbackError) {
+        if (!(fallbackError instanceof SurfaceSnapshotIntegrityError)) throw fallbackError;
+        throw reason;
+      }
+    }
+  }
 }
 
 /** Bytes commit first. A failed metadata link never overwrites the previous content-addressed artifact. */
@@ -100,7 +222,7 @@ export async function persistSurfaceSnapshotArtifact(reference: SavedSurfaceResu
 export async function loadSurfaceSnapshotReference(reference: SavedSurfaceResultReference, store: SurfaceSnapshotArtifactStore): Promise<SavedSurfaceResultReference> {
   const loaded = reference.snapshotArtifact ? { ...reference, snapshot: await store.load(reference.snapshotArtifact) } : reference;
   const recovered = readSavedSurfaceSnapshot(loaded);
-  if (!recovered.snapshot) throw new Error(recovered.error ?? "This Surface reference has no saved numerical snapshot.");
+  if (!recovered.snapshot) throw new SurfaceSnapshotIntegrityError(recovered.error ?? "This Surface reference has no saved numerical snapshot.");
   return loaded;
 }
 

@@ -13,7 +13,7 @@ export async function readSurfaceSnapshotFixtures(page: Page): Promise<SavedSurf
       if (typeof reference.snapshot === "string") { snapshots.push(reference); continue; }
       if (!reference.snapshotArtifact) continue;
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1", 1);
+        const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1");
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });

@@ -44188,7 +44188,7 @@ const App: React.FC = () => {
   const [surfaceMeshKernelHandoff] = useState(() => new SurfaceMeshKernelHandoff(surfaceAnalysisWorkspaceDocument.kernelDocuments, surfaceAnalysisWorkspaceDocument.kernelHandoffs));
   const surfaceAnalysisRegistryRef = useRef(createSurfaceAnalysisRegistry());
   const [surfaceAnalysisResultStore, setSurfaceAnalysisResultStore] = useState(createSurfaceAnalysisResultStore);
-  const { message: surfaceSavedResultMessage, selectedReferenceId: surfaceSavedSnapshotId, busy: surfaceSnapshotBusy,
+  const { message: surfaceSavedResultMessage, selectedSnapshot: surfaceSavedSnapshot, busy: surfaceSnapshotBusy,
     save: saveSurfaceSnapshotArtifact, inspect: inspectSurfaceSnapshotArtifact, importFile: handleImportSurfaceSnapshot,
     forget: handleForgetSavedSurfaceResult, close: closeSurfaceSavedSnapshot } = useSurfaceSnapshotArtifacts(
       surfaceAnalysisWorkspaceDocument, setSurfaceAnalysisWorkspaceDocument, SURFACE_ANALYSIS_WORKSPACE_KEY);
@@ -83385,7 +83385,7 @@ case "mobius":
                       savedResultCount={surfaceAnalysisWorkspaceDocument.savedResults.length}
                       savedResults={{ references: surfaceAnalysisWorkspaceDocument.savedResults,
                         onInspect: handleInspectSavedSurfaceResult, onRecompute: handleRecomputeSavedSurfaceResult,
-                        onForget: handleForgetSavedSurfaceResult, selectedReferenceId: surfaceSavedSnapshotId,
+                        onForget: handleForgetSavedSurfaceResult, selectedSnapshot: surfaceSavedSnapshot,
                         onCloseSnapshot: closeSurfaceSavedSnapshot, message: surfaceSavedResultMessage,
                         busy: surfaceSnapshotBusy, onImport: handleImportSurfaceSnapshot }}
                       probeRows={probeInfo ? [
