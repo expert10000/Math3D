@@ -40,3 +40,9 @@ Changes after this freeze must preserve result semantics, layout responsibilitie
 - Active-mesh Validate, Repair, Repair + validate, Remesh, Clean, Decimate, Smooth, and Smooth + validate capture source authority before awaiting worker work. Switching or editing the source discards late values and errors before they can replace geometry or publish active result/validation history. Native documents use exact source generations; sampled meshes without a document use the dataset publication counter. Smooth + validate captures the newly published smoothed generation before its validation stage. A discarded run clears its busy state and reports that the source changed so the operation can be rerun.
 
 Focused worker regression command: `python -B -m unittest python.tests.test_mesh_integrity -v`.
+
+Latest-result Validate and Repair also capture the exact result object. A replaced
+or cleared result, or a changed active source, discards late values and failures
+before history, validation, or repaired Geometry objects are published. Geometry's
+validation action reports a recorded result only when the validator actually
+completed and retained a validation payload.

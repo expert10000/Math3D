@@ -1,33 +1,9 @@
-import { readFileSync } from "node:fs";
-import vm from "node:vm";
-import ts from "typescript";
+import { meshAppCallback as callback } from "../../../tests/helpers/meshAppCallbacks";
 import { describe, expect, it, vi } from "vitest";
 import { selectMeshExportSource } from "./meshExport";
 import { captureMeshOperationSourceGuard } from "./meshOperationSourceGuard";
 import type { SurfaceMeshData } from "./surfaceMesh";
 
-// Exercise the production callbacks without booting unrelated App workspaces.
-const filename = new URL("../App.tsx", import.meta.url);
-const source = readFileSync(filename, "utf8");
-const ast = ts.createSourceFile("App.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const callbacks = new Map<string, ts.CallExpression>();
-function visit(node: ts.Node) {
-  if (ts.isVariableDeclaration(node) && node.initializer && ts.isCallExpression(node.initializer)) {
-    callbacks.set(node.name.getText(ast), node.initializer);
-  }
-  ts.forEachChild(node, visit);
-}
-visit(ast);
-function callback(name: string, overrides: Record<string, unknown>) {
-  const call = callbacks.get(name)!;
-  const defaults = Object.fromEntries((call.arguments[1] as ts.ArrayLiteralExpression).elements.map(node => [node.getText(ast), vi.fn()]));
-  const context = { ...defaults, useCallback: (fn: unknown) => fn, useScopedCallback: (fn: unknown) => fn, ...overrides };
-  const code = ts.transpileModule(`globalThis.callback = ${call.getText(ast)}`, {
-    fileName: "callback.tsx", compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  vm.runInNewContext(code, context);
-  return (context as typeof context & { callback: (...args: unknown[]) => unknown }).callback;
-}
 const preview: SurfaceMeshData = { label: "Preview", source: { kind: "proceduralObjects" }, positions: new Float32Array(9) };
 const full: SurfaceMeshData = { ...preview, label: "Full", positions: new Float32Array(90) };
 
@@ -64,6 +40,93 @@ function operationHarness(operation: string) {
   const switchSource = () => { sourceRef.current = { sourceGeneration: () => ({ ...sourceA, documentId: "mesh:b" }) }; };
   return { run, stages, result, switchSource, sourceRef, publicationRef, apply, publish, validation, error, busy, worker };
 }
+
+function latestResultHarness(operation: "Validate" | "Repair") {
+  const mesh = { ...full, indices: Uint32Array.from([0, 1, 2]) };
+  const latest: { current: typeof mesh | null } = { current: mesh };
+  const source = { current: { sourceGeneration: () => ({ documentId: "mesh:a", revision: 1, structuralHash: "a", generation: 1 }) } };
+  const error = vi.fn(), status = vi.fn(), busy = vi.fn(), publish = vi.fn(), validation = vi.fn(), objects = vi.fn();
+  let finish!: (value: unknown) => void, fail!: (error: Error) => void;
+  const captureSource = (label: string) => callback("captureMeshOperationSource", {
+    captureMeshOperationSourceGuard, meshDocumentAdapterRef: source,
+    meshDatasetPublishTraceCounterRef: { current: 1 }, setMeshOperationError: error,
+  })(label);
+  const captureResult = (label: string) => callback("captureMeshOperationResult", {
+    captureMeshOperationSource: captureSource, meshOperationLastResultMeshRef: latest,
+    setMeshOperationError: error, setGeometryBooleanPreviewStatus: status,
+  })(label);
+  const run = callback(`handle${operation}LastMeshOperationResult`, {
+    meshOperationBusy: false, cgalHealthState: { ok: true }, meshOperationLastResultMeshRef: latest,
+    captureMeshOperationResult: captureResult, setMeshOperationBusy: busy, setMeshOperationError: error,
+    setGeometryBooleanPreviewStatus: status, setSurfaceMeshTopologyStatus: vi.fn(),
+    runMeshOperation: () => new Promise((resolve, reject) => { finish = resolve; fail = reject; }),
+    summarizeMeshOperationResult: (result: { status: string }) => ({ status: result.status,
+      validation: result.status === "error" ? null : {}, repairValidation: { after: {} }, timestamp: 1, beforeFaces: 1, afterFaces: 1 }),
+    publishMeshOperationResult: publish, setMeshOperationLastValidation: validation,
+    meshOperationAnalysisKey: () => "mesh-key", makeId: () => "repaired-object",
+    applySurfaceMeshOps: (value: unknown) => value, cloneSurfaceMeshData: (value: object, label: string) => ({ ...value, label }),
+    toDetachedMeshData: (value: unknown) => value, setGeometryDatasetMeshObjects: objects,
+    setGeometrySelectedObjectId: vi.fn(), setGeometryBooleanComposerReview: vi.fn(),
+  });
+  return { mesh, latest, source, error, status, busy, publish, validation, objects, run,
+    finish: (resultStatus = "success") => finish({ status: resultStatus, resultMesh: mesh, warnings: [], errors: [{ message: "Worker failed" }] }),
+    fail: () => fail(new Error("Worker failed")) };
+}
+
+describe("Mesh latest-result publication", () => {
+  it.each(["Validate", "Repair"] as const)("discards %s when its captured result is replaced, cleared, or its source changes", async operation => {
+    for (const change of ["replace", "clear", "source"]) {
+      const f = latestResultHarness(operation);
+      const pending = f.run();
+      if (change === "replace") f.latest.current = { ...f.mesh, positions: f.mesh.positions.slice() };
+      if (change === "clear") f.latest.current = null;
+      if (change === "source") f.source.current = { sourceGeneration: () => ({ documentId: "mesh:b", revision: 1, structuralHash: "b", generation: 1 }) };
+      const expected = f.latest.current;
+      f.finish();
+      await pending;
+      expect(f.publish).not.toHaveBeenCalled();
+      expect(f.validation).not.toHaveBeenCalled();
+      expect(f.objects).not.toHaveBeenCalled();
+      expect(f.latest.current).toBe(expected);
+      expect(f.error.mock.calls.at(-1)?.[0]).toMatch(/changed/i);
+      expect(f.busy.mock.calls.at(-1)).toEqual([false]);
+    }
+  });
+  it.each(["Validate", "Repair"] as const)("discards late %s failures for another latest result", async operation => {
+    const f = latestResultHarness(operation);
+    const pending = f.run();
+    f.latest.current = { ...f.mesh };
+    f.fail();
+    await pending;
+    expect(f.publish).not.toHaveBeenCalled();
+    expect(f.error.mock.calls.at(-1)?.[0]).toMatch(/changed/i);
+    expect(f.busy.mock.calls.at(-1)).toEqual([false]);
+  });
+  it.each(["Validate", "Repair"] as const)("retains %s results on their unchanged source", async operation => {
+    const f = latestResultHarness(operation);
+    const pending = f.run(); f.finish(); const recorded = await pending;
+    expect(f.publish).toHaveBeenCalledTimes(1);
+    expect(f.validation).toHaveBeenCalledTimes(1);
+    expect(f.objects).toHaveBeenCalledTimes(operation === "Repair" ? 1 : 0);
+    if (operation === "Validate") expect(recorded).toBe(true);
+    expect(f.busy.mock.calls.at(-1)).toEqual([false]);
+  });
+  it.each([true, false])("only announces recorded Geometry validation when the validator returns %s", async recorded => {
+    const status = vi.fn();
+    await callback("handleValidateGeometryBooleanResult", { geometryBooleanComposerReview: { resultId: "result-a" },
+      setGeometryBooleanPreviewStatus: status, handleValidateLastMeshOperationResult: async () => recorded })();
+    expect(status.mock.calls.at(-1)?.[0]).toMatch(recorded ? /^Boolean result validation recorded/ : /not recorded/i);
+  });
+  it.each(["error", "throw"])("does not report a current failed validation as recorded: %s", async outcome => {
+    const f = latestResultHarness("Validate");
+    const pending = f.run();
+    if (outcome === "throw") f.fail(); else f.finish("error");
+    expect(await pending).toBe(false);
+    expect(f.validation).not.toHaveBeenCalled();
+    expect(f.error.mock.calls.at(-1)).toEqual(["Worker failed"]);
+    expect(f.busy.mock.calls.at(-1)).toEqual([false]);
+  });
+});
 
 describe("Mesh workspace callback integration", () => {
   it.each([...singleStageOperations, "SmoothValidateCurrentMesh"])("discards late %s results after switching Mesh source", async operation => {

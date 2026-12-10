@@ -63221,6 +63221,22 @@ case "mobius":
     };
   }, []);
 
+  const captureMeshOperationResult = useCallback((operation: string) => {
+    const sourceIsCurrent = captureMeshOperationSource(operation);
+    const result = meshOperationLastResultMeshRef.current;
+    return () => {
+      if (!sourceIsCurrent()) {
+        setGeometryBooleanPreviewStatus(`${operation} was discarded because its Mesh source changed.`);
+        return false;
+      }
+      if (result && meshOperationLastResultMeshRef.current === result) return true;
+      const message = `The operation result changed while ${operation} was running. The late result was discarded; run ${operation} again on the current result.`;
+      setMeshOperationError(message);
+      setGeometryBooleanPreviewStatus(message);
+      return false;
+    };
+  }, [captureMeshOperationSource]);
+
   const applyMeshOperationResultToSurfaceMesh = useCallback(
     (
       labelSuffix: string,
@@ -63510,16 +63526,17 @@ case "mobius":
   ]);
 
   const handleValidateLastMeshOperationResult = useScopedCallback(async () => {
-    if (meshOperationBusy) return;
+    if (meshOperationBusy) return false;
     if (cgalHealthState?.ok === false) {
       setMeshOperationError(cgalHealthState.error ?? "Python worker unavailable.");
-      return;
+      return false;
     }
     const mesh = meshOperationLastResultMeshRef.current;
     if (!mesh?.positions.length || !mesh.indices.length) {
       setMeshOperationError("No operation result mesh is available to validate.");
-      return;
+      return false;
     }
+    const resultIsCurrent = captureMeshOperationResult("Validate operation result");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     focusMeshOperationRow("cgal-validate");
@@ -63533,6 +63550,7 @@ case "mobius":
         quality: "robust",
       };
       const res = await runMeshOperation(request, { primaryMesh: mesh });
+      if (!resultIsCurrent()) return false;
       const resultSummary = summarizeMeshOperationResult(res, "preview");
       resultSummary.validationContext = "boolean-result";
       publishMeshOperationResult(resultSummary, request);
@@ -63545,8 +63563,9 @@ case "mobius":
           timestamp: resultSummary.timestamp,
         });
       }
-      if (res.status === "error") {
-        setMeshOperationError(res.errors[0]?.message ?? "CGAL validation failed.");
+      if (res.status === "error" || !resultSummary.validation) {
+        setMeshOperationError(res.errors[0]?.message ?? "No completed validation was returned.");
+        return false;
       } else {
         setSurfaceMeshTopologyStatus(
           `Validated operation result ${mesh.label}: ${
@@ -63554,13 +63573,17 @@ case "mobius":
           }`
         );
       }
+      return true;
     } catch (err: any) {
+      if (!resultIsCurrent()) return false;
       setMeshOperationError(err?.message ?? "CGAL validation failed.");
+      return false;
     } finally {
       setMeshOperationBusy(false);
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationResult,
     meshOperationBusy,
     cgalHealthState,
     focusMeshOperationRow,
@@ -63568,14 +63591,18 @@ case "mobius":
     refreshCgalHealthAfterWorkerAction,
   ]);
 
+  const handleValidateLastMeshOperationResultAction = useScopedCallback(async () => {
+    await handleValidateLastMeshOperationResult();
+  }, [handleValidateLastMeshOperationResult]);
+
   const handleValidateGeometryBooleanResult = useCallback(async () => {
     if (!geometryBooleanComposerReview?.resultId) {
       setGeometryBooleanPreviewStatus("Apply a Boolean operation before validating the result.");
       return;
     }
     setGeometryBooleanPreviewStatus("Validating Boolean result...");
-    await handleValidateLastMeshOperationResult();
-    setGeometryBooleanPreviewStatus("Boolean result validation recorded below and in Mesh Operations history.");
+    const recorded = await handleValidateLastMeshOperationResult();
+    setGeometryBooleanPreviewStatus(recorded ? "Boolean result validation recorded below and in Mesh Operations history." : "Boolean result validation was not recorded. Check Mesh Operations for details.");
   }, [geometryBooleanComposerReview?.resultId, handleValidateLastMeshOperationResult]);
 
   const openBooleanResultInMeshReview = useCallback(
@@ -63702,6 +63729,7 @@ case "mobius":
       setMeshOperationError("No operation result mesh is available to repair.");
       return;
     }
+    let resultIsCurrent = captureMeshOperationResult("Repair operation result");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
     setGeometryBooleanPreviewStatus("Repairing Boolean result...");
@@ -63724,6 +63752,7 @@ case "mobius":
         quality: "robust",
       };
       const res = await runMeshOperation(request, { primaryMesh: mesh });
+      if (!resultIsCurrent()) return;
       const resultSummary = summarizeMeshOperationResult(res, "new-object");
       publishMeshOperationResult(resultSummary, request);
       if (res.status === "error" || !res.resultMesh) {
@@ -63741,6 +63770,7 @@ case "mobius":
         normals: repairedMesh.normals ?? null,
         source: repairedMesh.source,
       };
+      resultIsCurrent = captureMeshOperationResult("Repair operation result");
       if (resultSummary.repairValidation?.after) {
         setMeshOperationLastValidation({
           meshLabel: repairedMesh.label ?? repairedLabel,
@@ -63784,6 +63814,7 @@ case "mobius":
         } faces.`
       );
     } catch (err: any) {
+      if (!resultIsCurrent()) return;
       const message = err?.message ?? "CGAL repair of the operation result failed.";
       setMeshOperationError(message);
       setGeometryBooleanPreviewStatus(message);
@@ -63792,6 +63823,7 @@ case "mobius":
       refreshCgalHealthAfterWorkerAction();
     }
   }, [
+    captureMeshOperationResult,
     meshOperationBusy,
     cgalHealthState,
     meshOperationRepairOrientFaces,
@@ -83361,7 +83393,7 @@ case "mobius":
                       meshOperationError={meshOperationError}
                       onValidateActiveMesh={handleMeshOperationValidate}
                       onShowMeshHealthProblems={handleShowMeshHealthProblems}
-                      onValidateLastMeshOperationResult={handleValidateLastMeshOperationResult}
+                      onValidateLastMeshOperationResult={handleValidateLastMeshOperationResultAction}
                       onPreviewMeshOperationHistoryEntry={previewMeshOperationHistoryEntry}
                       onRestoreMeshOperationHistoryEntry={restoreMeshOperationHistoryEntry}
                       onPreviewSurfaceMeshTopologyHistoryEntry={previewSurfaceMeshTopologyHistoryEntry}
@@ -87504,7 +87536,7 @@ case "mobius":
                           cleanComputeNormals={meshOperationCleanComputeNormals}
                           onChangeCleanComputeNormals={setMeshOperationCleanComputeNormals}
                           onValidate={handleMeshOperationValidate}
-                          onValidateResult={handleValidateLastMeshOperationResult}
+                          onValidateResult={handleValidateLastMeshOperationResultAction}
                           repairOrientFaces={meshOperationRepairOrientFaces}
                           onChangeRepairOrientFaces={setMeshOperationRepairOrientFaces}
                           repairRemoveDegenerateFaces={meshOperationRepairRemoveDegenerateFaces}
