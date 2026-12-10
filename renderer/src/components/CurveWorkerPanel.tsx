@@ -7,11 +7,12 @@ import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import { CURVE_OUTPUT_LIMITS, CURVE_PERFORMANCE_BUDGETS, CURVE_WORKER_OPERATION_LABELS, type CurveComputationArtifact, type CurveWorkerOperation, type CurveWorkerProgress, type CurveWorkerRequest, type CurveWorkloadClass } from "../curveAnalysis/curveComputation";
 import { createBrowserCurveWorkerCoordinator } from "../curveAnalysis/curveWorkerCoordinator";
 
-export type CurveWorkerPanelProps = { definition: CanonicalCurveDefinition; points: readonly { x: number; y: number; z: number }[]; sampleParameters?: readonly number[]; documentAdapter?: CurveDocumentAdapter };
+export type CurveWorkerPanelProps = { definition: CanonicalCurveDefinition; points: readonly { x: number; y: number; z: number }[]; sampleParameters?: readonly number[]; documentAdapter?: CurveDocumentAdapter;
+  onEditFittedSpline?: (artifact: CurveComputationArtifact, request: CurveWorkerRequest) => void };
 const OPERATIONS: CurveWorkerOperation[] = ["sampling", "differential-field", "diagnostics", "intersections", "spline-fit", "derived-operation"];
 const WORKLOADS: CurveWorkloadClass[] = ["1k", "10k", "100k", "high-curvature", "many-control-points"];
 
-export const CurveWorkerPanel: React.FC<CurveWorkerPanelProps> = ({ definition, points, sampleParameters, documentAdapter }) => {
+export const CurveWorkerPanel: React.FC<CurveWorkerPanelProps> = ({ definition, points, sampleParameters, documentAdapter, onEditFittedSpline }) => {
   const fallbackAdapter = useMemo(() => new CurveDocumentAdapter(curveDocumentFromLegacyDefinition(definition)), [definition.fingerprint]);
   const activeDocumentAdapter = documentAdapter ?? fallbackAdapter;
   const adapterRef = useRef(activeDocumentAdapter); adapterRef.current = activeDocumentAdapter;
@@ -27,6 +28,7 @@ export const CurveWorkerPanel: React.FC<CurveWorkerPanelProps> = ({ definition, 
   const [fitControls, setFitControls] = useState(16);
   const [fitDegree, setFitDegree] = useState(3);
   const [fitTolerance, setFitTolerance] = useState(0.001);
+  const [fitNotice,setFitNotice]=useState("");
   const fitView = useMemo(() => {
     if (!artifact || artifact.operation !== "spline-fit" || !["ready", "cached"].includes(artifact.state)) return { fit: null, error: null };
     try { return { fit: unpackSplineFitArtifact(artifact), error: null }; }
@@ -36,7 +38,7 @@ export const CurveWorkerPanel: React.FC<CurveWorkerPanelProps> = ({ definition, 
   useEffect(() => { bridgeRef.current?.invalidate(); setKernelPublication(null); setArtifact(null); setLastRequest(null); }, [activeDocumentAdapter, definition.fingerprint]);
   useEffect(() => () => scientificJobRef.current?.dispose(), []);
   const runHandle = (handle: CurveScientificHandle) => {
-    setActive(handle); setArtifact(null); setKernelPublication(null);
+    setActive(handle); setArtifact(null); setKernelPublication(null);setFitNotice("");
     void handle.promise.then(({ artifact: value, result, broker }) => {
       setArtifact(value); setActive(null);
       setKernelPublication(result ? `${result.status} · ${result.artifacts[0].artifactId} · ${broker.ok ? broker.backend.backendId : broker.code}` : broker.ok ? "stale result rejected" : broker.code);
@@ -75,6 +77,10 @@ export const CurveWorkerPanel: React.FC<CurveWorkerPanelProps> = ({ definition, 
         <span>Maximum residual {fitView.fit.maximumResidual.toPrecision(6)} · RMS {fitView.fit.rmsResidual.toPrecision(6)} · requested {fitView.fit.tolerance}</span>
         <span>{fitView.fit.residualBasis}; no global error bound.</span>
         <button data-testid="curve-worker-fit-download" type="button" onClick={() => downloadSplineFit(fitView.fit!, { curveId: artifact!.curveId, curveRevision: artifact!.curveRevision, cacheKey: artifact!.cacheKey, fingerprint: lastRequest?.curveFingerprint, dependencies: lastRequest?.dependencies, units: { position: lastRequest?.parameters?.positionUnit, parameter: lastRequest?.parameters?.parameterUnit } })}>Download fitted spline and residuals</button>
+        {onEditFittedSpline&&<><button data-testid="curve-worker-fit-edit" type="button" disabled={!!active||!lastRequest||lastRequest.curveFingerprint!==definition.fingerprint||artifact?.curveId!==definition.identity.curveId||artifact?.curveRevision!==definition.identity.curveRevision}
+          onClick={()=>{try{if(artifact&&lastRequest)onEditFittedSpline(artifact,lastRequest);}catch(error){setFitNotice(String(error));}}}>Create editable fitted Curve</button>
+          <span>Creates a separate scene source with creation residuals retained. Later control or knot edits do not recertify its tolerance. Interactive editing: up to 256 controls and 8192 observations.</span></>}
+        {fitNotice&&<p role="status">{fitNotice}</p>}
       </div>}
       {kernelPublication && <span data-testid="curve-worker-kernel-publication">Kernel result: {kernelPublication}</span>}
     </div>

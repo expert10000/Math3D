@@ -798,3 +798,7 @@ Project navigation now distinguishes authored scene sources from native display 
 ## Sequential background scene studies (2026-12-10)
 
 Scene reports reuse worker analysis and reliability stages with named progress, cancellation and source/inventory guards. A complete batch is saved atomically into current evidence; concurrent edits and capacity changes are retained or cause explicit rejection. Worker deadlines, snapshot bounds and the project attachment budget remain enforced. Numerical methods and persisted schema version 1 are unchanged. Publication formatting remains a separate interface task.
+
+## Editable worker fits (2026-12-10)
+
+Measured fit artifacts now create independent authored scene sources through the worker inspector. Creation observations/residuals and original source provenance survive control/knot editing, source exchange and project reopening. An explicit historical-evidence label replaces any current-geometry tolerance claim after edits. Artifact/source identity and interactive/storage bounds are checked before commitment. Existing numerical fitting algorithms and schema version 1 are unchanged. Publication formatting and larger interactive control sets remain future performance work; rational and periodic constrained fitting remain separate numerical extensions.
