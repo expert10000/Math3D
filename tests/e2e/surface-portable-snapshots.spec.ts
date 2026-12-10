@@ -1,0 +1,277 @@
+import { createHash } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, selectSurfaceFamily, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { readSurfaceSnapshotFixtures, SURFACE_WORKSPACE_KEY } from "./helpers/surfaceSnapshots";
+
+const digest = (text: string) => `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`;
+const references = (page: Page) => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults as Array<{
+  id: string; kind: string; label: string; snapshot?: string; snapshotArtifact?: { id: string; byteLength: number } }>, SURFACE_WORKSPACE_KEY);
+async function exportsOn(page: Page) {
+  await page.evaluate(() => {
+    const blobs = new Map<string, Blob>(), create = URL.createObjectURL.bind(URL), click = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = (blob: Blob | MediaSource) => { const url = create(blob); if (blob instanceof Blob) blobs.set(url, blob); return url; };
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      if (this.download.startsWith("surface-snapshot-")) void blobs.get(this.href)!.text().then(text => { (window as any).snapshotExport = { text, name: this.download }; });
+      else click.call(this);
+    };
+  });
+}
+async function exported(page: Page, portable: boolean) {
+  await page.evaluate(() => { (window as any).snapshotExport = null; });
+  await page.getByTestId("surface-saved-snapshot").getByRole("button", { name: portable ? "Export portable snapshot" : "Export exact snapshot JSON", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).snapshotExport?.text?.length ?? 0)).toBeGreaterThan(0);
+  return page.evaluate(() => (window as any).snapshotExport.text as string);
+}
+async function importFile(page: Page, text: string, name = "snapshot.json") {
+  await page.getByLabel("Import Surface snapshot", { exact: true }).setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(text, "utf8") });
+  await expect(page.getByTestId("surface-snapshot-storage-busy")).toHaveCount(0);
+}
+async function implicitAnalysis(page: Page) {
+  await selectSurfaceFamily(page, "implicit");
+  await page.getByRole("button", { name: /^Edit custom f\(x,y,z\)$/i }).first().click();
+  const tabs = page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
+  if (await tabs.isVisible()) await tabs.click();
+  await page.getByTestId("surfaces-left-tab-analysis").click();
+  await page.getByTestId("surface-saved-results").locator("summary").click();
+}
+function exactEnvelope(body: unknown): string {
+  const text = JSON.stringify(body);
+  let checksum = 2166136261;
+  for (let i = 0; i < text.length; i++) checksum = Math.imul(checksum ^ text.charCodeAt(i), 16777619);
+  return JSON.stringify({ version: 1, checksum: (checksum >>> 0).toString(16).padStart(8, "0"), body: text });
+}
+function largeFeaturePackage(portable: string, count = 80_000): string {
+  const packet = JSON.parse(portable), body = JSON.parse(JSON.parse(packet.snapshot).body);
+  const identity = body.definition.identity, domain = body.definition.domain;
+  const confidence = new Float32Array(count).fill(0.5);
+  const points = Array.from({ length: count }, (_, i) => {
+    const u = domain.u.min + (domain.u.max - domain.u.min) * (i % 400) / 399;
+    const v = domain.v.min + (domain.v.max - domain.v.min) * Math.floor(i / 400) / (Math.ceil(count / 400) - 1);
+    return [(1.4 + 0.5 * Math.cos(v)) * Math.cos(u), (1.4 + 0.5 * Math.cos(v)) * Math.sin(u), 0.5 * Math.sin(v)];
+  });
+  const layerId = `${identity.key}:feature:large-storage-fixture`;
+  const layer = { layerId, identity, label: "Large portable feature fixture", layerKind: "critical-point", state: "ready", visible: true, selected: false,
+    method: "surface-sampling", parameters: { fixture: "large artifact roundtrip" }, selectionSource: { kind: "automatic", references: [] },
+    policy: { confidenceMinimum: 0, stopping: "Recorded fixture", branchPolicy: "Recorded fixture", periodicDomain: true, boundaryBehavior: "Recorded fixture", singularBehavior: "Recorded fixture" },
+    points, polylines: [], confidence: { $surfaceArray: "Float32Array", bytes: Buffer.from(confidence.buffer).toString("base64"), endian: "LE" },
+    statistics: { pointCount: count, curveCount: 0, curvePointCount: 0, meanConfidence: 0.5 },
+    warnings: ["Synthetic storage fixture; no feature classification is independently verified."] };
+  body.targetId = layerId;
+  body.result = { ...body.result, kind: "surface-features", resultVersion: 1, updatedAt: body.result.updatedAt + 1000,
+    backend: "Synthetic storage fixture", parameters: { fixture: "large artifact roundtrip" }, parameterHash: '{"fixture":"large artifact roundtrip"}',
+    payload: { ...body.result.payload, method: "surface-sampling", data: { kind: "feature-layers", layers: [layer] } } };
+  packet.snapshot = exactEnvelope(body);
+  packet.reference = { ...packet.reference, kind: "surface-features", resultKey: `${identity.key}:surface-features:default`, label: layer.label,
+    targetId: layerId, resultReceipt: { resultVersion: body.result.resultVersion, updatedAt: body.result.updatedAt, parameterHash: body.result.parameterHash } };
+  return JSON.stringify(packet);
+}
+
+function largeArrayReportPackage(snapshot: string): string {
+  const body = JSON.parse(JSON.parse(snapshot).body), identity = body.definition.identity;
+  const weights = new Float64Array(1024 * 1024).fill(0.125);
+  const reason = "Synthetic storage fixture; no integral is mathematically verified.";
+  const unavailable = { value: null, coveredArea: 0, status: "unavailable", reason };
+  delete body.targetId;
+  body.result = { ...body.result, kind: "surface-report", backend: "Large typed-array storage fixture",
+    payload: { ...body.result.payload, method: "composite", warnings: [reason],
+      data: { kind: "report", schema: "math3d.surface-report/v1", sections: [], recordedSections: 0, omittedSections: 9 } } };
+  body.report = { definition: body.definition, sourceStatus: "current", sourceReason: reason, sections: [],
+    curvature: null, differential: null, probe: null, chart: null, convergence: null, preset: null,
+    curveLayers: [], featureLayers: [], derivedMeshes: [], validCount: 0, uncertainCount: 0, directionCount: 0,
+    integrals: { kind: "integrals", sampleCount: weights.length, cellCount: 0, coveredCellCount: 0,
+      areaWeights: { $surfaceArray: "Float64Array", bytes: Buffer.from(weights.buffer).toString("base64"), endian: "LE" },
+      area: unavailable, gaussian: unavailable, mean: unavailable, selected: null,
+      gaussBonnet: { status: "unavailable", eulerCharacteristic: null, expected: null, residual: null, reason }, qualification: reason } };
+  body.reportView = { field: "H", palette: "grayscale", rangeMode: "percentile", range: null, viewerImage: null };
+  return JSON.stringify({ format: "math3d.surface-snapshot-package", version: 1, snapshot: exactEnvelope(body), reference: {
+    id: "large-array-fixture", resultKey: `${identity.key}:surface-report:default`, kind: "surface-report", variant: "default", identity,
+    label: "Large typed-array storage fixture", visible: true, resultReceipt: { resultVersion: body.result.resultVersion,
+      updatedAt: body.result.updatedAt, parameterHash: body.result.parameterHash } } });
+}
+
+test("an eight-MiB typed array imports, exports and cold reloads without overflowing the native decoder", async () => {
+  test.setTimeout(300_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(); await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    const probe = ctx.page.getByTestId("surface-local-probe-result");
+    await expect(probe).toBeVisible();
+    await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect.poll(async () => (await references(ctx!.page))[0]?.snapshotArtifact?.id).toBeTruthy();
+    const [original] = await readSurfaceSnapshotFixtures(ctx.page);
+    const packet = largeArrayReportPackage(original.snapshot), expected = JSON.parse(packet).snapshot as string;
+    await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    await importFile(ctx.page, packet, "eight-mib-typed-array.json");
+    await expect(ctx.page.getByTestId("surface-saved-snapshot")).toContainText("Large typed-array storage fixture");
+    const stored = (await references(ctx.page)).find(reference => reference.kind === "surface-report")!;
+    expect(stored.snapshotArtifact!.id).toBe(digest(expected));
+    const profile = ctx.profileDir;
+    await ctx.app.close(); ctx = await launchSurfaceApp({}, profile);
+    await implicitAnalysis(ctx.page);
+    await ctx.page.getByTestId("surface-saved-result").filter({ hasText: "surface-report" })
+      .getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const recovered = ctx.page.getByTestId("surface-saved-snapshot");
+    await expect(recovered).toContainText("Large typed-array storage fixture");
+    await expect(recovered.getByRole("alert")).toHaveCount(0);
+    await expect(recovered.getByLabel("Saved report field", { exact: true })).toHaveValue("H");
+    await exportsOn(ctx.page);
+    expect(digest(await exported(ctx.page, false))).toBe(digest(expected));
+    expect(digest((await readSurfaceSnapshotFixtures(ctx.page)).find(reference => reference.id === stored.id)!.snapshot)).toBe(digest(expected));
+    await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("portable Surface imports keep distinct snapshots, repair missing artifacts, and recover large data in a fresh profile", async () => {
+  test.setTimeout(300_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    const probe = ctx.page.getByTestId("surface-local-probe-result");
+    await expect(probe).toBeVisible();
+    await ctx.page.getByTestId("surface-probe-angle").fill("31");
+    await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect.poll(async () => (await references(ctx!.page))[0]?.snapshotArtifact?.id).toBeTruthy();
+    await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    await exportsOn(ctx.page);
+    await ctx.page.getByTestId("surface-saved-result").getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 31°");
+    const first = await exported(ctx.page, true), firstPacket = JSON.parse(first);
+    const firstArtifact = (await references(ctx.page))[0].snapshotArtifact!.id;
+    expect(firstArtifact).toBe(digest(firstPacket.snapshot));
+    await ctx.page.getByTestId("surface-probe-angle").fill("63");
+    await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect.poll(async () => (await references(ctx!.page))[0]?.snapshotArtifact?.id).not.toBe(firstArtifact);
+    await ctx.page.getByTestId("surface-saved-result").getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 63°");
+    const secondPacket = JSON.parse(await exported(ctx.page, true));
+    secondPacket.reference.id = firstPacket.reference.id; // Portable files may reuse another workspace's IDs.
+    const second = JSON.stringify(secondPacket);
+    await closeSurfaceApp(ctx); ctx = null;
+
+    ctx = await launchSurfaceApp();
+    await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1700, 1050));
+    await implicitAnalysis(ctx.page);
+    const identity = await ctx.page.getByTestId("surface-analysis-contract-identity").textContent();
+    expect(await references(ctx.page)).toHaveLength(0);
+    await exportsOn(ctx.page);
+    await importFile(ctx.page, first);
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 31°");
+    expect((await references(ctx.page))[0].label).toBe(firstPacket.reference.label);
+    await importFile(ctx.page, firstPacket.snapshot, "old-exact-export.json");
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("already present");
+    expect(await references(ctx.page)).toHaveLength(1);
+    await importFile(ctx.page, second);
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 63°");
+    const kept = await references(ctx.page);
+    expect(kept).toHaveLength(2);
+    expect(new Set(kept.map(reference => reference.id)).size).toBe(2);
+    const firstReference = kept.find(reference => reference.snapshotArtifact?.id === firstArtifact)!;
+    const bad = JSON.stringify({ ...firstPacket, reference: { ...firstPacket.reference, label: {} } });
+    await importFile(ctx.page, bad);
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("could not be imported");
+    expect(await references(ctx.page)).toEqual(kept);
+    await ctx.page.evaluate(async id => {
+      const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1", 1);
+      const db = await new Promise<IDBDatabase>((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+      try { await new Promise<void>((resolve, reject) => { const transaction = db.transaction("snapshots", "readwrite"); transaction.objectStore("snapshots").delete(id); transaction.oncomplete = () => resolve(); transaction.onabort = () => reject(transaction.error); }); }
+      finally { db.close(); }
+    }, firstArtifact);
+    const row = (id: string) => ctx!.page.locator(`[data-testid="surface-saved-result"][data-reference-id=${JSON.stringify(id)}]`);
+    await row(firstReference.id).getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("missing or corrupted");
+    await expect(ctx.page.getByTestId("surface-saved-snapshot")).toHaveCount(0);
+    await importFile(ctx.page, first);
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 31°");
+    expect(await references(ctx.page)).toHaveLength(2);
+
+    const large = largeFeaturePackage(first), largeSnapshot = JSON.parse(large).snapshot as string;
+    expect(Buffer.byteLength(largeSnapshot, "utf8")).toBeGreaterThan(4 * 1024 * 1024);
+    await importFile(ctx.page, large, "large-feature.json");
+    await expect(ctx.page.getByTestId("surface-saved-layer-values")).toContainText("80000 points");
+    const stored = await references(ctx.page), largeReference = stored.find(reference => reference.kind === "surface-features")!;
+    expect(stored).toHaveLength(3);
+    expect(largeReference.snapshotArtifact!.id).toBe(digest(largeSnapshot));
+    expect(largeReference.snapshotArtifact!.byteLength).toBe(Buffer.byteLength(largeSnapshot, "utf8"));
+    expect(stored.every(reference => reference.snapshot === undefined)).toBe(true);
+    expect(await ctx.page.evaluate(key => localStorage.getItem(key)!.length, SURFACE_WORKSPACE_KEY)).toBeLessThan(250_000);
+    expect(digest(await exported(ctx.page, false))).toBe(digest(largeSnapshot));
+    await expect(ctx.page.getByTestId("surface-analysis-contract-identity")).toHaveText(identity!);
+    await ctx.page.getByTestId("surface-saved-snapshot").screenshot({ path: test.info().outputPath("large-imported-snapshot.png") });
+    const profile = ctx.profileDir;
+    await ctx.app.close(); ctx = await launchSurfaceApp({}, profile);
+    await implicitAnalysis(ctx.page);
+    expect(await references(ctx.page)).toEqual(stored);
+    await row(largeReference.id).getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-layer-values")).toContainText("80000 points");
+    const durable = await readSurfaceSnapshotFixtures(ctx.page);
+    expect(digest(durable.find(reference => reference.id === largeReference.id)!.snapshot)).toBe(digest(largeSnapshot));
+    // Close during a delayed integrity read: completion must not reopen an old selection.
+    await ctx.page.evaluate(() => {
+      const original = crypto.subtle.digest.bind(crypto.subtle);
+      (crypto.subtle as any).digest = async (...args: any[]) => {
+        (window as any).snapshotDigestWaiting = true;
+        await new Promise<void>(resolve => { (window as any).releaseSnapshotDigest = resolve; });
+        return (original as any)(...args);
+      };
+      (window as any).restoreSnapshotDigest = () => { crypto.subtle.digest = original; };
+    });
+    await row(largeReference.id).getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect.poll(() => ctx!.page.evaluate(() => !!(window as any).snapshotDigestWaiting)).toBe(true);
+    await ctx.page.getByRole("button", { name: "Close saved snapshot", exact: true }).click();
+    await ctx.page.evaluate(() => { (window as any).restoreSnapshotDigest(); (window as any).releaseSnapshotDigest(); });
+    await expect(ctx.page.getByTestId("surface-snapshot-storage-busy")).toHaveCount(0);
+    await expect(ctx.page.getByTestId("surface-saved-snapshot")).toHaveCount(0);
+    await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("an IndexedDB abort after request success does not acknowledge or replace a saved Surface snapshot", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(); await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    const probe = ctx.page.getByTestId("surface-local-probe-result");
+    await expect(probe).toBeVisible();
+    await ctx.page.getByTestId("surface-probe-angle").fill("15");
+    await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect.poll(async () => (await references(ctx!.page))[0]?.snapshotArtifact).toBeTruthy();
+    const before = await references(ctx.page);
+    await ctx.page.getByTestId("surface-probe-angle").fill("73");
+    await ctx.page.evaluate(() => {
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      (window as any).restoreSnapshotDigest = () => { crypto.subtle.digest = digest; };
+      (crypto.subtle as any).digest = async (...args: any[]) => {
+        (window as any).snapshotDigestWaiting = true;
+        await new Promise<void>(resolve => { (window as any).releaseSnapshotDigest = resolve; });
+        return (digest as any)(...args);
+      };
+      const put = IDBObjectStore.prototype.put;
+      (window as any).restoreSnapshotPut = () => { IDBObjectStore.prototype.put = put; };
+      IDBObjectStore.prototype.put = function (value, key) {
+        const request = key === undefined ? put.call(this, value) : put.call(this, value, key);
+        if (this.name === "snapshots") request.addEventListener("success", () => { (window as any).snapshotWriteReachedSuccess = true; request.transaction!.abort(); }, { once: true });
+        return request;
+      };
+    });
+    await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect.poll(() => ctx!.page.evaluate(() => !!(window as any).snapshotDigestWaiting)).toBe(true);
+    // Saving must remain visible while the Saved results disclosure is collapsed.
+    await expect(ctx.page.getByTestId("surface-snapshot-storage-busy")).toBeVisible();
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toHaveCount(0);
+    await ctx.page.evaluate(() => { (window as any).restoreSnapshotDigest(); (window as any).releaseSnapshotDigest(); });
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toHaveText(/not saved:.*abort/i);
+    expect(await ctx.page.evaluate(() => (window as any).snapshotWriteReachedSuccess)).toBe(true);
+    expect(await references(ctx.page)).toEqual(before);
+    await ctx.page.evaluate(() => (window as any).restoreSnapshotPut());
+    await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    await ctx.page.getByTestId("surface-saved-result").getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 15°");
+    await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});

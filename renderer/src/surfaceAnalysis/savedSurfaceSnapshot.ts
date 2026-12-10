@@ -50,6 +50,18 @@ const encode = (_key: string, value: unknown): unknown => {
   if (value && typeof value === "object" && (Object.hasOwn(value, ARRAY_TAG) || Object.hasOwn(value, NUMBER_TAG))) return fail();
   return value;
 };
+const base64 = (value: string): boolean => {
+  if (value.length % 4) return false;
+  const end = value.length - (value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0);
+  // Repeated regex groups exhaust V8's backtracking stack on multi-MiB arrays.
+  // Scan the alphabet and terminal padding in constant auxiliary space instead.
+  for (let index = 0; index < end; index++) {
+    const code = value.charCodeAt(index);
+    if (!((code >= 65 && code <= 90) || (code >= 97 && code <= 122) ||
+        (code >= 48 && code <= 57) || code === 43 || code === 47)) return false;
+  }
+  return true;
+};
 const decode = (_key: string, value: any): unknown => {
   if (!value || typeof value !== "object") return value;
   if (Object.hasOwn(value, NUMBER_TAG)) {
@@ -58,7 +70,7 @@ const decode = (_key: string, value: any): unknown => {
   }
   if (!Object.hasOwn(value, ARRAY_TAG)) return value;
   if (Object.keys(value).length !== 3 || !Object.hasOwn(arrays, value[ARRAY_TAG]) || typeof value.bytes !== "string" ||
-      !["LE", "BE"].includes(value.endian) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value.bytes)) return fail();
+      !["LE", "BE"].includes(value.endian) || !base64(value.bytes)) return fail();
   const ctor = arrays[value[ARRAY_TAG] as keyof typeof arrays];
   const binary = atob(value.bytes);
   if (binary.length % ctor.BYTES_PER_ELEMENT) return fail();
@@ -129,9 +141,19 @@ export function captureSavedSurfaceSnapshot(reference: SavedSurfaceResultReferen
     : result;
   const snapshot: SavedSurfaceSnapshot = { version: 1, definition, result: isolated, targetId: reference.targetId, report, reportView };
   validate(snapshot, reference);
-  const body = JSON.stringify(snapshot, encode);
+  const sizeError = () => new Error(`Surface snapshot exceeds the ${maximumCharacters / (1024 * 1024)} MiB encoded-data limit. Reduce the saved report or layer size.`);
+  let minimumCharacters = 0;
+  const body = JSON.stringify(snapshot, (key, value: unknown) => {
+    // Stop oversized arrays before allocating their base64 string. This is a lower
+    // bound; the exact envelope length is checked after serialization as well.
+    if (ArrayBuffer.isView(value) && minimumCharacters + Math.ceil(value.byteLength / 3) * 4 > maximumCharacters) throw sizeError();
+    if (typeof value === "string") minimumCharacters += value.length;
+    else if (value === null || typeof value === "number" || typeof value === "boolean") minimumCharacters += String(value).length;
+    if (minimumCharacters > maximumCharacters) throw sizeError();
+    return encode(key, value);
+  });
   const serialized = JSON.stringify({ version: 1, checksum: checksum(body), body });
-  if (serialized.length > maximumCharacters) throw new Error(`Surface snapshot exceeds the ${maximumCharacters / (1024 * 1024)} MiB encoded-data limit. Reduce the saved report or layer size.`);
+  if (serialized.length > maximumCharacters) throw sizeError();
   // Also reject reserved-tag collisions or unrepresentable application data before committing a reference.
   validate(JSON.parse(body, decode), reference);
   return serialized;

@@ -15,6 +15,14 @@ describe("Geometry triangle-interior distance bands",()=>{
     expect(a.values[0]).toBeCloseTo(Math.hypot(.2,.1),12);expect(a.values[1]).toBeCloseTo(Math.hypot(.8,.1),12);
     const moved=surfaceDistanceBands(mesh,[.2001,.1,0],null);expect(Math.abs(moved.values[0]!-a.values[0]!)).toBeLessThan(.00011);
   });
+  it("keeps the source field independent of the destination",()=>{
+    const mesh=grid(1),source:[number,number,number]=[.8,.4,0];
+    const sourceOnly=surfaceDistanceBands(mesh,source,null);
+    const withTarget=surfaceDistanceBands(mesh,source,[4/7,4/7,0]);
+    expect(withTarget.values).toEqual(sourceOnly.values);
+    expect(withTarget.path[0]).toEqual(withTarget.source);
+    expect(withTarget.path.at(-1)).toEqual(withTarget.target);
+  });
   it("reduces edge-direction bias and improves monotonically with edge refinement",()=>{
     const mesh=grid(6),a=surfaceDistanceBands(mesh,[0,0,0],null),b=surfaceDistanceBands(mesh,[0,0,0],null,"fine");
     let maxError=0;

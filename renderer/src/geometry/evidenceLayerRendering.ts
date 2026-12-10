@@ -7,6 +7,7 @@ export const evidenceValues=(field:GeometryEvidenceField,quantity:EvidenceQuanti
 export function evidenceRange(field:GeometryEvidenceField,settings:EvidenceLayerSettings){
   const values=settings.quantity==="quality"?[]:evidenceValues(field,settings.quantity).filter((v):v is number=>v!==null&&Number.isFinite(v));
   let min=values.length?values.reduce((a,b)=>Math.min(a,b),Infinity):0,max=values.length?values.reduce((a,b)=>Math.max(a,b),-Infinity):1;
+  if(settings.quantity==="color"&&field.coloring?.method==="triangle-interior-graph-approximation"&&values.length)min=0;
   if(settings.rangeMode==="symmetric"){max=Math.max(Math.abs(min),Math.abs(max))||1;min=-max;}
   if(settings.rangeMode==="manual"){min=settings.min;max=settings.max;}
   if(!Number.isFinite(min)||!Number.isFinite(max)||min>=max){const center=Number.isFinite(min)?min:0;

@@ -1,6 +1,8 @@
 import type { SurfaceMeshData } from "./surfaceMesh";
 import { isManifoldVertexLink } from "./vertexLink";
 
+export type MeshTopologyInput = Pick<SurfaceMeshData, "positions" | "indices">;
+
 export type MeshTopologyListRow = {
   readonly label: string;
   readonly detail: string;
@@ -74,7 +76,7 @@ const formatIndexList = (prefix: string, values: readonly number[], limit: numbe
   return `${listed.join(", ")}${suffix}`;
 };
 
-const readTriangles = (mesh: SurfaceMeshData): Tri[] => {
+const readTriangles = (mesh: MeshTopologyInput): Tri[] => {
   const vertexCount = Math.floor(mesh.positions.length / 3);
   const triangles: Tri[] = [];
   if (mesh.indices && mesh.indices.length >= 3) {
@@ -259,7 +261,7 @@ const computeBoundaryLoops = (
 };
 
 export const computeMeshTopologyInspector = (
-  mesh: SurfaceMeshData | null,
+  mesh: MeshTopologyInput | null,
   options: MeshTopologyInspectorOptions = {}
 ): MeshTopologyInspectorDetails | null => {
   if (!mesh?.positions?.length) return null;

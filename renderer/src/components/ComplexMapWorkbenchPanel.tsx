@@ -51,9 +51,15 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
     {w.tab==='families'&&<>
       <h3>Parameter families</h3><label>Family<select aria-label="Parameter family" value={w.family} onChange={e=>{const index=+e.target.value;w.setFamily(index);w.applyParameter(w.parameter,index);}}>{FAMILY_TEMPLATES.map((f,i)=><option key={i} value={i}>{f.label}</option>)}</select></label>
       <label>a = {w.parameter.toFixed(2)}<input aria-label="Family parameter" type="range" min="-2" max="2" step=".05" value={w.parameter} onChange={e=>w.applyParameter(+e.target.value)}/></label>
-      <div className="complex-map-row"><button type="button" onClick={()=>{if(!w.playing)w.applyParameter(w.parameter);w.setPlaying(!w.playing);}}>{w.playing?'Stop animation':'Play family'}</button><button type="button" disabled={!props.current} onClick={()=>w.setSnapshots(s=>[...s.slice(-1),{spec:{...props.spec},parameter:w.parameter,family:w.family}])}>Save comparison snapshot</button><button type="button" onClick={()=>w.setSnapshots([])}>Clear snapshots</button></div>
+      <div className="complex-map-row"><button type="button" onClick={()=>{if(!w.playing)w.applyParameter(w.parameter);w.setPlaying(!w.playing);}}>{w.playing?'Stop animation':'Play family'}</button><button type="button" disabled={!props.current||!w.canSaveSnapshot} onClick={w.saveSnapshot}>Save comparison snapshot</button><button type="button" onClick={()=>w.setSnapshots([])}>Clear snapshots</button></div>
+      {!w.canSaveSnapshot&&<small>Adjust the family parameter to reapply its function before saving a family snapshot.</small>}
       <small>Real parameter a ∈ [−2,2]. Enable Live update to animate the surface. Animation stops when leaving this tool or changing the function.</small>
-      <div data-testid="complex-map-family-snapshots">{w.snapshotFeatures.map((entry,i)=><p key={i}>Snapshot {i+1} · {FAMILY_TEMPLATES[entry.snapshot.family].label} · a={entry.snapshot.parameter.toFixed(2)} · {entry.critical.length} critical points · {entry.branches.length} branch collisions <button type="button" onClick={()=>{w.setPlaying(false);w.setFamily(entry.snapshot.family);w.applyParameter(entry.snapshot.parameter,entry.snapshot.family);}}>Restore snapshot {i+1}</button></p>)}</div>
+      <div data-testid="complex-map-family-snapshots">{w.snapshots.map((snapshot,i)=>{
+        const diagnostics=w.snapshotFeatures[i];
+        return <p key={i}>Snapshot {i+1} · {FAMILY_TEMPLATES[snapshot.family].label} · a={snapshot.parameter.toFixed(2)}
+          {diagnostics&&` · ${diagnostics.critical.length} critical points · ${diagnostics.branches.length} branch collisions`}{' '}
+          <button type="button" onClick={()=>w.restoreSnapshot(snapshot)}>Restore snapshot {i+1}</button></p>;
+      })}</div>
       <p>Current critical values: {w.critical.map(p=>complexText(p.w)).join('; ')||'none found'}</p>
       <p>Family zeros: {w.familyFeatures.zeros.map(p=>complexText(p)).join('; ')||'none'} · branch locations: {w.familyFeatures.branches.map(p=>complexText(p)).join('; ')||'none'}</p><small>Dashed trajectories: green zeros in Z, violet branch locations in Z, orange critical values in W. Gray curves compare saved snapshots.</small>
     </>}

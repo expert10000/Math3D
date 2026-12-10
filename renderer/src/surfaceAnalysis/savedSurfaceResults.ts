@@ -11,7 +11,7 @@ export const surfaceResultReceipt = (result: SurfaceAnalysisResult): NonNullable
 });
 
 export type SavedSurfaceResultQualification = Readonly<{
-  status: "current" | "historical" | "reference-only" | "different-surface" | "snapshot";
+  status: "current" | "historical" | "reference-only" | "different-surface" | "snapshot" | "artifact";
   reason: string;
   canInspect: boolean;
   canRecompute: boolean;
@@ -28,6 +28,8 @@ export const qualifySavedSurfaceResult = (
 ): SavedSurfaceResultQualification => {
   const unavailable = (status: SavedSurfaceResultQualification["status"], reason: string, canRecompute = false): SavedSurfaceResultQualification =>
     ({ status, reason, canInspect: false, canRecompute });
+  if (reference.snapshotArtifact && reference.snapshot === undefined) return { status: "artifact",
+    reason: "Saved data is stored separately. Open it to verify and inspect the recorded snapshot.", canInspect: true, canRecompute: false };
   if (reference.snapshot !== undefined) {
     const recovered = readSavedSurfaceSnapshot(reference);
     if (!recovered.snapshot) return unavailable("reference-only", recovered.error ?? "The saved snapshot is unavailable.");

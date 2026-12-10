@@ -9,7 +9,7 @@ export type VisualCellEdit =
   | { kind: "vertex"; point: CellPoint }
   | { kind: "edge"; from: string; to: string }
   | { kind: "triangle"; vertices: string[] }
-  | { kind: "face"; attachment: HalfEdge[]; name: string }
+  | { kind: "face"; attachment: readonly HalfEdge[]; name: string; faceId?: string }
   | { kind: "move"; vertexId: string; point: CellPoint }
   | { kind: "delete"; cell: CellSelection }
   | { kind: "fit" };
@@ -59,10 +59,18 @@ export const applyVisualCellEdit = (diagram: FundamentalDiagram, edit: VisualCel
     next.edges.push({ id, from, to }); next.edgeLabels[id] = ""; next.edgeOrientations[id] = 1; next.edgePairings[id] = [];
     return next.edges[next.edges.length - 1]!;
   };
-  const addFace = (attachment: HalfEdge[], name: string) => {
+  const writeFace = (attachment: readonly HalfEdge[], name: string, faceId?: string) => {
     if (!visualAttachmentPath(next, attachment).closed) throw new TypeError("Finish a nonempty closed source-edge walk before attaching a face.");
-    const id = nextDiagramId("f", next.faces.map((face) => face.id));
-    next.faces.push({ id, name: name.trim() || id, boundary: attachment.map((token) => ({ ...token })) });
+    const boundary = attachment.map((token) => ({ ...token }));
+    if (faceId === undefined) {
+      const id = nextDiagramId("f", next.faces.map((face) => face.id));
+      next.faces.push({ id, name: name.trim() || id, boundary });
+      return;
+    }
+    const face = next.faces.find((entry) => entry.id === faceId);
+    if (!face) throw new TypeError(`Unknown source face '${faceId}'.`);
+    face.name = name.trim() || face.id;
+    face.boundary = boundary;
   };
   if (edit.kind === "vertex" || edit.kind === "move") {
     if (![edit.point.x, edit.point.y].every(Number.isFinite)) throw new TypeError("Vertex positions must be finite.");
@@ -70,7 +78,7 @@ export const applyVisualCellEdit = (diagram: FundamentalDiagram, edit: VisualCel
       const id = nextDiagramId("v", next.vertices.map((v) => v.id)); next.vertices.push({ id, ...edit.point }); next.vertexLabels[id] = id;
     } else { vertex(edit.vertexId); Object.assign(next.vertices.find((v) => v.id === edit.vertexId)!, edit.point); }
   } else if (edit.kind === "edge") addEdge(edit.from, edit.to);
-  else if (edit.kind === "face") addFace(edit.attachment, edit.name);
+  else if (edit.kind === "face") writeFace(edit.attachment, edit.name, edit.faceId);
   else if (edit.kind === "triangle") {
     if (edit.vertices.length !== 3 || new Set(edit.vertices).size !== 3) throw new TypeError("A triangular face needs three distinct source vertices.");
     edit.vertices.forEach(vertex);
@@ -86,7 +94,7 @@ export const applyVisualCellEdit = (diagram: FundamentalDiagram, edit: VisualCel
       const edge = candidates[0] ?? addEdge(from, to);
       return { edgeId: edge.id, direction: (edge.from === from ? 1 : -1) as 1 | -1 };
     });
-    addFace(attachment, "Triangle");
+    writeFace(attachment, "Triangle");
   } else if (edit.kind === "delete") {
     const { dimension, id } = edit.cell;
     if (dimension === 0) {

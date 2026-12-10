@@ -1,6 +1,6 @@
 import { Component, useState, type ReactNode } from "react";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
-import { readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
+import { exportPortableSurfaceSnapshot, readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
 import { SurfaceAnalysisReportPanel } from "./SurfaceAnalysisReport";
 import "./surfaceSavedSnapshot.css";
 
@@ -58,10 +58,10 @@ export function SurfaceSavedSnapshotInspector({ reference, onClose }: { referenc
   const { snapshot, error } = readSavedSurfaceSnapshot(reference);
   if (!snapshot) return <div role="alert">{error ?? "No saved numerical snapshot is available."}</div>;
   const data = snapshot.result.payload!.data;
-  const exportSnapshot = () => {
-    const url = URL.createObjectURL(new Blob([reference.snapshot!], { type: "application/json" }));
+  const exportSnapshot = (portable = false) => {
+    const url = URL.createObjectURL(new Blob([portable ? exportPortableSurfaceSnapshot(reference) : reference.snapshot!], { type: "application/json" }));
     const anchor = document.createElement("a"); anchor.href = url;
-    anchor.download = `surface-snapshot-${reference.kind}-r${reference.identity.surfaceRevision}.json`;
+    anchor.download = `surface-snapshot-${portable ? "portable-" : ""}${reference.kind}-r${reference.identity.surfaceRevision}.json`;
     anchor.click(); URL.revokeObjectURL(url);
   };
   return <section data-testid="surface-saved-snapshot" data-reference-id={reference.id} style={{ display: "grid", gap: 6, marginTop: 8 }}>
@@ -70,7 +70,8 @@ export function SurfaceSavedSnapshotInspector({ reference, onClose }: { referenc
     <div>Method: {snapshot.result.payload!.method} · backend: {snapshot.result.backend} · result version {snapshot.result.resultVersion}</div>
     <div>Units: {snapshot.definition.units.length} · orientation: {snapshot.definition.orientation.convention} ({snapshot.definition.orientation.sign})</div>
     <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-      <button type="button" onClick={exportSnapshot}>Export exact snapshot JSON</button>
+      <button type="button" onClick={() => exportSnapshot()}>Export exact snapshot JSON</button>
+      <button type="button" onClick={() => exportSnapshot(true)}>Export portable snapshot</button>
       <button type="button" onClick={onClose}>Close saved snapshot</button>
     </div>
     {data.kind === "local-probe" && <div data-testid="surface-saved-probe-values">

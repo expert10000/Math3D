@@ -51,4 +51,108 @@ Artifact-helper validation: **41 tests passed** across snapshot/artifact and per
 suites, plus the scoped typecheck. Tests exercise UTF-8/checksum corruption, missing
 data, durability-before-link ordering, data/metadata failures, collision/deduplication
 planning and queue recovery. Unit tests use an injected store for orchestration;
-real IndexedDB and application cold-restart acceptance follow with the UI integration.
+real IndexedDB and application cold-restart acceptance are recorded below.
+
+## Application integration and acceptance
+
+New probe, layer and report saves now capture their exact data synchronously, then
+await a durable artifact transaction before publishing the small workspace reference.
+Opening a sidecar verifies its bytes and binding before rendering; a missing or corrupt
+artifact reports an error instead of opening a live default result. Closing an Inspector
+cancels a delayed selection, and late saves cannot publish into another active source.
+Only the selected artifact is hydrated in memory; workspace serialization omits it.
+
+Saved results now accepts portable packages and previous exact-snapshot exports.
+Portable export retains the existing exact export unchanged. Imports are bounded to
+192 MiB files, validate UTF-8/shape/identity/receipt, preserve existing labels when
+deduplicating, and allocate separate IDs for distinct content. Importing the same
+backup can repair a missing artifact. The active source and live results are unchanged.
+Serialization also rejects oversized typed arrays before allocating their base64 data.
+
+Source-built local validation on `9e6ab5667` plus this frozen integration:
+
+- **230 tests in 34 files passed**: `node node_modules/vitest/vitest.mjs run
+  src/surfaceAnalysis src/components/SurfaceAnalysisInspectorPanel.test.tsx
+  src/workspace/surfaceDocumentBinding.test.ts --maxWorkers=1 --no-cache
+  --configLoader runner --reporter=dot` (renderer directory).
+- Scoped recovery, full renderer and E2E TypeScript no-emit checks passed. Full/E2E
+  incremental state was written only beneath `output/surface-portable-artifacts`.
+- `npm run build:core` passed. Its dirty-tree build identity is committed beside this
+  receipt; it describes the tested frozen source, not a clean release qualification.
+- **4 native Electron scenarios passed** in 50.6 s: `node
+  node_modules/@playwright/test/cli.js test tests/e2e/surface-portable-snapshots.spec.ts
+  tests/e2e/surface-snapshot-recovery.spec.ts --workers=1 --retries=0 --reporter=list
+  --output output/surface-portable-artifacts/native`.
+
+The native scenarios export from one profile and import into a fresh profile on a
+different active source, exercise legacy import, duplicate/colliding IDs, malformed
+metadata, missing-artifact repair and close-during-read cancellation. An 80,000-point
+synthetic feature snapshot exceeds the old 4 MiB limit, retains its independently
+computed SHA-256 and exact UTF-8 byte length after export and cold restart, and leaves
+workspace JSON below 250,000 characters with no inline payload. The synthetic fixture
+tests storage, not a mathematical feature classification. The full probe/layer/report
+cold-restart scenario retains exact original bytes and report display settings.
+It also exports and imports all four result families into a separate fresh profile,
+compares every durable snapshot byte, and checks the imported complete report's
+selected field, mean value and disabled live-save action. The expanded four-scenario
+run passed again (7.6 min under concurrent local validation); E2E types passed first.
+
+A real IndexedDB request is forced to succeed and then abort its transaction: no new
+reference or success acknowledgment is published, and the previous probe still opens.
+A separate forced metadata quota failure likewise retains the previous saved probe.
+Both native screenshots were inspected; the saved large-layer Inspector remains
+readable. Local screenshots/profiles remain under the untracked output directory.
+
+After integrating main `86970d7e1` at `7e63fde76`, the 230 tests and scoped/E2E types
+passed again. Incoming changes did not overlap the frozen Surface production code;
+the expanded native run used the same recorded production build. Main CI is still
+running, so UI publication remains held under the user's feature-push instruction.
+
+## Large typed-array decoder correction
+
+A focused V8 check found that the existing repeated-group base64 regex overflowed
+its backtracking stack at 8 MiB of base64 text (and at 16/32/64 MiB). A real report
+regression with an 8 MiB `Float64Array` failed in `captureSavedSurfaceSnapshot` at
+that regex. The validator now scans the alphabet and terminal padding in constant
+auxiliary space. Valid wire bytes are unchanged. Empty and all three padding cases
+remain covered by actual feature-confidence array round trips.
+
+The new report regression passed after the fix; **231 Surface tests** and scoped
+types passed, followed by all 17 snapshot tests after expanding padding coverage.
+The previously recorded full renderer typecheck also passed on the integrated main.
+`npm run build:core` passed again on `86c8af66f` plus this decoder correction; its
+separate dirty-tree identity is `large-array-build-identity.json`. Native acceptance
+also imports, exports and cold reloads the actual 8 MiB typed array through IndexedDB,
+verifying an independent SHA-256 and a working saved report preview.
+
+One initial native restart attempt, which asserted localStorage reference presence
+without asserting the save-completion UI, restored only two of four references.
+Instrumented repeats did not reproduce the loss; their metadata writes were monotonic.
+Ten direct localStorage shutdown-control iterations also retained their last writes.
+The cold-restart acceptance test now explicitly waits for the visible save acknowledgment
+and no pending storage operation; **five consecutive complete-report transfer/restart
+repetitions passed**. No production persistence fix or root cause is claimed for that
+unclassified attempt. Shutdown during an uncompleted save is not qualified by these tests.
+The final combined native run, including the 8 MiB typed-array case and the explicit
+save-completion boundary, passed **all five scenarios** in 1.0 min. E2E types passed
+immediately before that run. No retry or arbitrary sleep was used.
+
+## Pending-save feedback
+
+The storage indicator now remains visible when the Saved results disclosure is
+collapsed, and starting save/open/import/forget clears previous feedback. A delayed
+hash in the real transaction-abort native scenario proves that an in-progress save
+is visible while the disclosure is closed and the preceding success message is gone.
+The original saved reference remains intact when the subsequent transaction aborts.
+After this correction, all **231 tests**, scoped/E2E types, `build:core`, and all **five
+native scenarios** passed again. Its source-built receipt is
+`pending-status-build-identity.json` (`4eb742a92` plus the frozen feedback correction).
+
+## Limits and follow-up
+
+The 64 MiB limit applies to each encoded UTF-8 snapshot, not an unlimited storage quota;
+browser quota and available memory still apply. Legacy metadata-only references have
+no recoverable numerical payload. Project archives do not yet bundle this dedicated
+artifact database: use explicit portable snapshot exports for transfer/backups. Forget
+removes the reference; automatic artifact garbage collection remains separate work.
+These are scoped source-built checks, not installed-app or broad CI qualification.

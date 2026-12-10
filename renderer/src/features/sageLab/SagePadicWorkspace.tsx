@@ -19,22 +19,15 @@ type Props = {
 };
 const calculationLabels = { a: "a", b: "b", sum: "Sum", product: "Product" } as const;
 const calculations = ["a", "b", "sum", "product"] as const;
-type OperandDraft = { a: string; b: string };
-type SavedStudyRun = { study: ProjectAlgebraEvidence } & ({ precision: number } | { operands: OperandDraft });
+const initialDraft = { domain: "Zp" as "Zp" | "Qp", prime: "7", precision: "6",
+  a: "3", b: "4", polynomial: "", seed: "" };
 
 export default function SagePadicWorkspace({ project, selected, runtimeBlock, onCreateField, onClearStudy,
   onSaveEvidence, onSaved }: Props) {
-  const [domain, setDomain] = useState<"Zp" | "Qp">("Zp");
-  const [prime, setPrime] = useState("7");
-  const [precision, setPrecision] = useState("6");
-  const [a, setA] = useState("3");
-  const [b, setB] = useState("4");
-  const [polynomial, setPolynomial] = useState("");
-  const [seed, setSeed] = useState("");
+  const [draft, setDraft] = useState(initialDraft);
+  const [editingStudy, setEditingStudy] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [tableRun, setTableRun] = useState(false);
-  const [operandDraft, setOperandDraft] = useState<OperandDraft | null>(null);
   const [exampleChoice, setExampleChoice] = useState<PadicExampleId>("hensel");
   const [loadedExample, setLoadedExample] = useState<PadicExampleId | null>(null);
   const [calculation, setCalculation] = useState<(typeof calculations)[number]>("sum");
@@ -54,27 +47,19 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
     setMessage("p-adic operation cancelled.");
   };
   useEffect(() => cancel, []);
-  useEffect(() => {
-    if (!selected) return;
-    cancel();
-    setBusy(false);
-    const input = parseSagePadicInput(selected.request.params);
-    setDomain(input.domain);
-    setPrime(String(input.prime));
-    setPrecision(String(input.precision));
-    setA(exactFraction(input.a));
-    setB(exactFraction(input.b));
-    setPolynomial(input.hensel?.coefficients.join(", ") ?? "");
-    setSeed(input.hensel ? String(input.hensel.seed) : "");
-    setLoadedExample(null);
-    setRerunPrecision(null);
-    setOperandDraft(null);
-  }, [selected?.id]);
 
+  const { domain, prime, precision, a, b, polynomial, seed } = draft;
+  const editing = !!selected && editingStudy === selected.id;
+  const showDraft = !selected || editing;
+  const savedInput = selected ? parseSagePadicInput(selected.request.params) : null;
   const kind = domain === "Zp" ? "integer-ring" : "rational-field";
   const parentLabel = domain === "Zp" ? "ℤ" : "ℚ";
-  const parent = project?.algebraObjects?.find((entry) => !entry.archived &&
-    entry.revisions.at(-1)?.kind === kind)?.revisions.at(-1);
+  const savedParent = savedInput && project?.algebraObjects?.find((entry) => entry.id === savedInput.target.objectId);
+  const canRerun = !!(savedInput && savedParent && !savedParent.archived &&
+    savedParent.revisions.at(-1)?.revision === savedInput.target.revision);
+  const parent = editing && savedInput?.domain === domain && canRerun ? savedParent?.revisions.at(-1)
+    : project?.algebraObjects?.find((entry) => !entry.archived &&
+      entry.revisions.at(-1)?.kind === kind)?.revisions.at(-1);
   const sample = loadedExample ? padicExamples[loadedExample] : null;
   const result = selected ? selected.result as SagePadicResult : sample?.result ?? null;
   const runBlock = project ? runtimeBlock : "Open or create a project to run and save a study.";
@@ -84,52 +69,55 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
   const higherPrecisions = selected && result
     ? Array.from({ length: MAX_SAGE_PADIC_PRECISION - result.precision }, (_, index) => result.precision + index + 1)
     : [];
-  const savedParent = selected && project?.algebraObjects?.find((entry) => entry.id === selected.request.target.objectId);
-  const canRerun = savedParent && !savedParent.archived && savedParent.revisions.length === selected?.request.target.revision;
-  const savedOperands = selected && result
-    ? { a: exactFraction(result.entries.a.source), b: exactFraction(result.entries.b.source) }
-    : null;
-  const editedOperands = operandDraft ?? savedOperands;
-  const operandsChanged = !!(editedOperands && savedOperands &&
-    (editedOperands.a.trim() !== savedOperands.a || editedOperands.b.trim() !== savedOperands.b));
-  const canRecalculate = !!(selected && canRerun && !runBlock && !busy && operandsChanged);
   const runStatus = message && <div role="status" data-testid="padic-run-status">{message}</div>;
 
+  const updateDraft = <K extends keyof typeof initialDraft>(key: K, value: (typeof initialDraft)[K]) => {
+    setDraft(current => ({ ...current, [key]: value }));
+    setLoadedExample(null);
+    setMessage("");
+  };
+  const startNewStudy = () => {
+    onClearStudy();
+    setEditingStudy(null);
+    setDraft(initialDraft);
+    setLoadedExample(null);
+    setCalculation("sum");
+    setMessage("");
+  };
+  const editSavedStudy = () => {
+    if (!selected || !savedInput) return;
+    setDraft({ domain: savedInput.domain, prime: String(savedInput.prime), precision: String(savedInput.precision),
+      a: exactFraction(savedInput.a), b: exactFraction(savedInput.b),
+      polynomial: savedInput.hensel?.coefficients.join(", ") ?? "",
+      seed: savedInput.hensel ? String(savedInput.hensel.seed) : "" });
+    setEditingStudy(selected.id);
+    setMessage("");
+  };
   const loadExample = () => {
     const preset = padicExamples[exampleChoice];
     const { domain, prime, precision, entries, hensel } = preset.result;
-    onClearStudy();
-    setDomain(domain);
-    setPrime(String(prime));
-    setPrecision(String(precision));
-    setA(exactFraction(entries.a.source));
-    setB(exactFraction(entries.b.source));
-    setPolynomial(hensel?.coefficients.join(", ") ?? "");
-    setSeed(hensel ? String(hensel.seed) : "");
+    setDraft({ domain, prime: String(prime), precision: String(precision), a: exactFraction(entries.a.source),
+      b: exactFraction(entries.b.source), polynomial: hensel?.coefficients.join(", ") ?? "",
+      seed: hensel ? String(hensel.seed) : "" });
     setCalculation(preset.calculation);
     setLoadedExample(exampleChoice);
     setMessage("");
-    setOperandDraft(null);
   };
 
-  const run = async (savedRun?: SavedStudyRun) => {
-    if (!project || runtimeBlock || busy) return;
+  const run = async (higherPrecision?: number) => {
+    if (!project || runtimeBlock || busy ||
+        (higherPrecision === undefined ? !showDraft : showDraft || !savedInput || !canRerun)) return;
     const token = ++generation.current;
-    const newOperands = savedRun && "operands" in savedRun ? savedRun.operands : null;
-    const refinement = savedRun && "precision" in savedRun ? savedRun : null;
-    setTableRun(!!newOperands);
     setMessage("");
     setBusy(true);
     try {
       let working = project;
       let newParent: AlgebraObjectRecord | undefined;
       let request;
-      if (savedRun) {
-        const input = parseSagePadicInput(savedRun.study.request.params);
-        request = buildAlgebraOperationRequest(project, input.target, "sage.numberTheory.padic", "docker", {
-          prime: input.prime, precision: refinement?.precision ?? input.precision, hensel: input.hensel,
-          a: newOperands ? parsePadicRationalText(newOperands.a) : input.a,
-          b: newOperands ? parsePadicRationalText(newOperands.b) : input.b,
+      if (higherPrecision !== undefined && savedInput) {
+        request = buildAlgebraOperationRequest(project, savedInput.target, "sage.numberTheory.padic", "docker", {
+          prime: savedInput.prime, precision: higherPrecision, hensel: savedInput.hensel,
+          a: savedInput.a, b: savedInput.b,
         });
       } else {
         if (!/^[0-9]+$/.test(prime.trim()) || !/^[0-9]+$/.test(precision.trim()))
@@ -166,7 +154,9 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
           jobId: handle.jobId, elapsedMs: response.elapsedMs ?? 0, warnings: response.warnings });
       await onSaveEvidence(saved, newParent);
       if (token === generation.current) {
-        setComparison(refinement ? { studyId: saved.id, baselineId: refinement.study.id } : null);
+        setComparison(higherPrecision !== undefined && selected ? { studyId: saved.id, baselineId: selected.id } : null);
+        setRerunPrecision(null);
+        setEditingStudy(null);
         onSaved(saved.id);
         setLoadedExample(null);
         setMessage("Saved precision-explicit p-adic evidence to Project.");
@@ -181,63 +171,80 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
   return <section data-testid="number-theory-padic-workspace" aria-label="p-adic workspace" className="sage-study">
     <div className="sage-study-actions">
       <h2>p-adic workspace</h2>
-      <label className="sage-padic-example">Example <select value={exampleChoice} disabled={busy}
-        onChange={(event) => setExampleChoice(event.target.value as PadicExampleId)}>
-        {Object.entries(padicExamples).map(([id, example]) => <option key={id} value={id}>{example.label}</option>)}
-      </select></label>
-      <button type="button" disabled={busy} onClick={loadExample}>Try an example</button>
+      {!selected && <>
+        <label className="sage-padic-example">Example <select value={exampleChoice} disabled={busy}
+          onChange={(event) => setExampleChoice(event.target.value as PadicExampleId)}>
+          {Object.entries(padicExamples).map(([id, example]) => <option key={id} value={id}>{example.label}</option>)}
+        </select></label>
+        <button type="button" disabled={busy} onClick={loadExample}>Try an example</button>
+      </>}
+      {selected && !editing && <>
+        <button type="button" disabled={busy} onClick={startNewStudy}>New study</button>
+        <button type="button" disabled={busy} onClick={editSavedStudy}>Edit as new study</button>
+      </>}
       {project && !project.algebraObjects?.some((entry) => !entry.archived && entry.revisions.at(-1)?.kind === "number-field") &&
         <button type="button" disabled={busy} onClick={onCreateField}>Create a number field</button>}
     </div>
-    <fieldset className="sage-structure-grid sage-study-fields" disabled={busy} aria-label="p-adic study inputs">
-      <label>Domain<select value={domain} onChange={(event) => setDomain(event.target.value as "Zp" | "Qp")}>
-        <option value="Zp">ℤₚ · p-adic integers</option><option value="Qp">ℚₚ · p-adic field</option>
-      </select></label>
-      <label>Prime p<input inputMode="numeric" value={prime} onChange={(event) => setPrime(event.target.value)} /></label>
-      <label>Precision digits N<input inputMode="numeric" value={precision}
-        onChange={(event) => setPrecision(event.target.value)} /></label>
-      <label>Operand a<input value={a} onChange={(event) => setA(event.target.value)} /></label>
-      <label>Operand b<input value={b} onChange={(event) => setB(event.target.value)} /></label>
-    </fieldset>
-    <small>{domain === "Zp" ? "Enter exact integers." : "Enter exact reduced fractions such as 1/5."}
-      {parent ? ` Pinned parent: ${parent.label}@${parent.revision}.` : project ? ` Saving a study also creates its ${parentLabel} parent.` : ""}</small>
-    <details>
-      <summary>Optional simple-root Hensel lift</summary>
-      <fieldset className="sage-structure-grid sage-study-fields" disabled={busy} aria-label="Hensel lift inputs">
-        <label>Polynomial coefficients, constant first<input value={polynomial}
-          onChange={(event) => setPolynomial(event.target.value)} /></label>
-        <label>Root seed modulo p<input inputMode="numeric" value={seed} onChange={(event) => setSeed(event.target.value)} /></label>
+    {showDraft && <form className="sage-study" onSubmit={(event) => { event.preventDefault(); void run(); }}>
+      <h3>{editing ? "Edit study inputs" : "New study inputs"}</h3>
+      {editing && <p className="sage-study-note">Run these inputs to save a separate study.</p>}
+      <fieldset className="sage-structure-grid sage-study-fields" disabled={busy} aria-label="p-adic study inputs">
+        <label>Domain<select value={domain} onChange={(event) => updateDraft("domain", event.target.value as "Zp" | "Qp")}>
+          <option value="Zp">ℤₚ · p-adic integers</option><option value="Qp">ℚₚ · p-adic field</option>
+        </select></label>
+        <label>Prime p<input inputMode="numeric" value={prime} aria-describedby="padic-bounds"
+          onChange={(event) => updateDraft("prime", event.target.value)} /></label>
+        <label>Precision digits N<input inputMode="numeric" value={precision} aria-describedby="padic-bounds"
+          onChange={(event) => updateDraft("precision", event.target.value)} /></label>
+        <label>Operand a<input value={a} aria-describedby="padic-operand-hint"
+          onChange={(event) => updateDraft("a", event.target.value)} /></label>
+        <label>Operand b<input value={b} aria-describedby="padic-operand-hint"
+          onChange={(event) => updateDraft("b", event.target.value)} /></label>
       </fieldset>
-      <small>Enter a polynomial and a simple root modulo p, or clear the coefficients to run arithmetic only.</small>
-    </details>
-    <div className="sage-study-actions">
-      <button type="button" className="sage-study-primary" disabled={!!runBlock || busy}
-        aria-describedby={runBlock ? "sage-padic-run-block" : undefined} onClick={() => { void run(); }}>
-        {busy ? "Running…" : "Run and save p-adic study"}</button>
-      {busy && !tableRun && <button type="button" onClick={cancelRun}>Cancel</button>}
-    </div>
+      <p className="sage-study-note" id="padic-bounds">Use a prime from 2 to 31 and 2–{MAX_SAGE_PADIC_PRECISION} relative digits.</p>
+      <p className="sage-study-note" id="padic-operand-hint">{domain === "Zp" ? "Enter exact integers up to 15 digits."
+        : "Enter integers or reduced fractions such as 1/5, up to 15 digits per numerator and denominator."}</p>
+      {project && <p className="sage-study-note">{parent ? `Pinned parent: ${parent.label}@${parent.revision}.`
+        : `Saving a study also creates its ${parentLabel} parent.`}</p>}
+      <details open={editing && !!savedInput?.hensel}>
+        <summary>Optional simple-root Hensel lift</summary>
+        <fieldset className="sage-structure-grid sage-study-fields" disabled={busy} aria-label="Hensel lift inputs">
+          <label>Polynomial coefficients, constant first<input value={polynomial} aria-describedby="padic-hensel-hint"
+            onChange={(event) => updateDraft("polynomial", event.target.value)} /></label>
+          <label>Root seed modulo p<input inputMode="numeric" value={seed} aria-describedby="padic-hensel-hint"
+            onChange={(event) => updateDraft("seed", event.target.value)} /></label>
+        </fieldset>
+        <small id="padic-hensel-hint">Use 2–5 comma-separated integer coefficients, up to 6 digits each, and a simple root from 0 to p − 1. Leave the coefficients blank for arithmetic only.</small>
+      </details>
+      <div className="sage-study-actions">
+        <button type="submit" className="sage-study-primary" disabled={!!runBlock || busy}
+          aria-describedby={runBlock ? "sage-padic-run-block" : undefined}>
+          {busy ? "Running…" : editing ? "Run and save as new study" : "Run and save p-adic study"}</button>
+        {editing && <button type="button" disabled={busy} onClick={() => {
+          setEditingStudy(null);
+          setMessage("");
+        }}>Discard changes</button>}
+        {busy && <button type="button" onClick={cancelRun}>Cancel</button>}
+      </div>
+    </form>}
     {runBlock && <p id="sage-padic-run-block" className="sage-study-note">{runBlock}</p>}
-    {!tableRun && runStatus}
+    {runStatus}
     {result && <section data-testid="padic-saved-result" aria-label="p-adic result" className="sage-study">
       <h3>{selected ? "Saved result" : `Example result · precomputed with SageMath ${sample?.sageVersion}`}</h3>
       {!selected && sample && <p>{sample.detail}</p>}
       <strong>{result.domain === "Zp" ? "ℤ" : "ℚ"}ₚ at p={result.prime} · requested precision {result.precision} digits</strong>
-      {selected && (higherPrecisions.length ? <div className="sage-study-actions sage-padic-refinement">
+      {selected && !editing && (higherPrecisions.length ? <div className="sage-study-actions sage-padic-refinement">
         <label>Higher precision <select value={rerunPrecision ?? higherPrecisions[0]}
           disabled={busy || !!runBlock || !canRerun} onChange={(event) => setRerunPrecision(Number(event.target.value))}>
           {higherPrecisions.map((value) => <option value={value} key={value}>{value} digits</option>)}
         </select></label>
         <button type="button" disabled={busy || !!runBlock || !canRerun}
-          onClick={() => { void run({ study: selected, precision: rerunPrecision ?? higherPrecisions[0] }); }}>
-          Rerun at higher precision</button>
+          onClick={() => { void run(rerunPrecision ?? higherPrecisions[0]); }}>
+          {busy ? "Running…" : "Rerun at higher precision"}</button>
+        {busy && <button type="button" onClick={cancelRun}>Cancel</button>}
         {!canRerun && <p className="sage-study-note">Rerunning requires an active parent at the saved revision.</p>}
       </div> : <p className="sage-study-note">Maximum requested precision reached ({MAX_SAGE_PADIC_PRECISION} digits).</p>)}
-      <form className="sage-study" onSubmit={(event) => {
-        event.preventDefault();
-        if (canRecalculate && selected && editedOperands)
-          void run({ study: selected, operands: editedOperands });
-      }}>
-        <div className="sage-study-table"><table><thead><tr><th>Value</th><th>Exact source</th>
+      <div className="sage-study-table"><table><thead><tr><th>Value</th><th>Exact source</th>
           <th>p-adic display</th><th>Valuation</th><th>Absolute precision</th>
           <th>Relative precision</th><th>Zero status</th></tr></thead><tbody>
           {calculations.map((key) => {
@@ -246,31 +253,18 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
             return <tr key={key} className="sage-padic-calculation" data-selected={calculation === key}
               onClick={() => setCalculation(key)}>
               <th scope="row"><button type="button" aria-pressed={calculation === key}>{calculationLabels[key]}</button></th>
-              <td>{editedOperands && (key === "a" || key === "b") ? <>
-                <input className="sage-padic-operand" aria-label={`Edit operand ${key} in results`}
-                  value={editedOperands[key]} disabled={busy || !canRerun}
-                  onChange={(event) => setOperandDraft({ ...editedOperands, [key]: event.target.value })} />
-                {editedOperands[key].trim() !== source && <small className="sage-study-note sage-padic-saved-operand">Saved: {source}</small>}
-              </> : source}</td><td>{formatSagePadicEntry(item, result.prime)}</td>
+              <td>{source}</td><td>{formatSagePadicEntry(item, result.prime)}</td>
               <td>{item.zeroStatus === "exact-zero" ? "∞" : item.valuation ?? "unknown"}</td>
               <td>{item.absolutePrecision === null ? "∞" : item.absolutePrecision}</td>
               <td>{item.zeroStatus === "exact-zero" ? "—" : item.relativePrecision}</td>
               <td>{item.zeroStatus}{item.precisionLost ? " · precision lost" : ""}</td>
             </tr>;
           })}
-        </tbody></table></div>
-        {selected && <div className="sage-study-actions">
-          <button type="submit" className="sage-study-primary" disabled={!canRecalculate}>
-            {busy && tableRun ? "Recalculating…" : "Recalculate"}</button>
-          {busy && tableRun && <button type="button" onClick={cancelRun}>Cancel</button>}
-          {operandsChanged && <p className="sage-study-note">Recalculate to save the edited operands with this study’s settings.</p>}
-        </div>}
-        {tableRun && runStatus}
-      </form>
+      </tbody></table></div>
       <SagePadicDigits label={calculationLabels[calculation]} prime={result.prime}
         entry={result.entries[calculation]} precision={result.precision}
         baseline={prior && { entry: prior.entries[calculation], precision: prior.precision }} />
-      <small>O(p<sup>N</sup>) gives the cutoff at power N. Digits at that power and above are unknown.</small>
+      <small>The exponent in O(p<sup>k</sup>) is the absolute cutoff. Digits at that power and above are unknown.</small>
       {result.hensel && <div>Hensel root of [{result.hensel.coefficients.join(", ")}], seed {result.hensel.seed}:
         residue {result.hensel.rootResidue} modulo {result.hensel.modulus}; absolute precision {result.hensel.absolutePrecision},
         relative precision {result.hensel.relativePrecision}; {result.hensel.zeroStatus}. {formatSagePadicHensel(result.hensel, result.prime)}</div>}

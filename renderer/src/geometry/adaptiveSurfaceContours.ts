@@ -9,6 +9,7 @@ export type SurfaceContourInput={definition:GeometryAnalyticSurfaceDefinition|nu
   positions:number[];indices:number[];values:(number|null)[];levels:number[];detail?:"balanced"|"fine";
   /** Reevaluate a continuous world-coordinate scalar on the actual triangle surface. */
   meshScalar?:boolean;
+  joinTriangleSegments?:boolean;
   /** Test/embedding limits may only reduce the standard workload budget. */
   limits?:{evaluations?:number;segments?:number}};
 
@@ -60,17 +61,16 @@ export function traceSurfaceColorContours(input:SurfaceContourInput):{contours:S
     return{point,value};
   };
   const root=(a:Sample,b:Sample,level:number):ContourPoint|null=>{
+    if(a.value===null||b.value===null||!straddlesContour(a.value,b.value,level))return null;
     const key=`${level}:${a.id<b.id?`${a.id}|${b.id}`:`${b.id}|${a.id}`}`;
     if(edges.has(key))return edges.get(key)!;
-    let point:ContourPoint|null=null;
-    if(a.value!==null&&b.value!==null&&straddlesContour(a.value,b.value,level)){
-      if(d&&a.uv&&b.uv)point=refineContourRoot(a,b,level,t=>{
-        const uv:UV=[a.uv![0]*(1-t)+b.uv![0]*t,a.uv![1]*(1-t)+b.uv![1]*t];
-        return evaluate(uv)??{point:[NaN,NaN,NaN],value:null};
-      });
-      else if(input.meshScalar)point=refineContourRoot(a,b,level,t=>evaluatePoint(a.point.map((v,i)=>(1-t)*v+t*b.point[i]) as ContourPoint)??{point:[NaN,NaN,NaN],value:null});
-      else{const t=contourFraction(a.value,b.value,level);point=a.point.map((v,i)=>(1-t)*v+t*b.point[i]) as ContourPoint;}
-    }
+    let point:ContourPoint|null;
+    if(d&&a.uv&&b.uv)point=refineContourRoot(a,b,level,t=>{
+      const uv:UV=[a.uv![0]*(1-t)+b.uv![0]*t,a.uv![1]*(1-t)+b.uv![1]*t];
+      return evaluate(uv)??{point:[NaN,NaN,NaN],value:null};
+    });
+    else if(input.meshScalar)point=refineContourRoot(a,b,level,t=>evaluatePoint(a.point.map((v,i)=>(1-t)*v+t*b.point[i]) as ContourPoint)??{point:[NaN,NaN,NaN],value:null});
+    else{const t=contourFraction(a.value,b.value,level);point=a.point.map((v,i)=>(1-t)*v+t*b.point[i]) as ContourPoint;}
     edges.set(key,point);return point;
   };
   const emit=(triangle:Sample[],level:number)=>{
@@ -128,8 +128,8 @@ export function traceSurfaceColorContours(input:SurfaceContourInput):{contours:S
       return finishMesh();
     }
     const samples=input.values.map((value,i):Sample=>({id:String(i),uv:null,point:input.positions.slice(3*i,3*i+3) as ContourPoint,value:value!==null&&Number.isFinite(value)?value:null}));
-    for(const level of levels)for(let i=0;i+2<input.indices.length;i+=3){emit(input.indices.slice(i,i+3).map(id=>samples[id]),level);if(sampling.segmentLimitReached)return{contours,sampling};}
-    return{contours,sampling};
+    for(const level of levels)for(let i=0;i+2<input.indices.length;i+=3){emit(input.indices.slice(i,i+3).map(id=>samples[id]),level);if(sampling.segmentLimitReached)return input.joinTriangleSegments?finishMesh():{contours,sampling};}
+    return input.joinTriangleSegments?finishMesh():{contours,sampling};
   }
   if(![d.domain.u.min,d.domain.u.max,d.domain.v.min,d.domain.v.max].every(Number.isFinite)||d.domain.u.max<=d.domain.u.min||d.domain.v.max<=d.domain.v.min)
     throw new Error("Contour sampling needs finite, increasing source parameter domains.");

@@ -4,7 +4,12 @@ import { VolumeTypedArrayStore, type ManagedVolumeArray } from "./typedArrayStor
 
 export type VolumeAnalysisInput = Omit<RunVolumeAnalysisOptions, "store" | "onProgress" | "maximumComponents" | "maximumCandidates">;
 export type VolumeAnalysisRequest = { requestId: string; input: VolumeAnalysisInput };
-export type VolumeAnalysisPacket = { summary: VolumeAnalysisSummary; arrays: { ref: VolumeStorageRef; data: ManagedVolumeArray }[] };
+type VolumeAnalysisPhaseTiming = { phase: string; durationMs: number };
+export type VolumeAnalysisPacket = {
+  summary: VolumeAnalysisSummary;
+  arrays: { ref: VolumeStorageRef; data: ManagedVolumeArray }[];
+  timing: { executionMs: number; phases: VolumeAnalysisPhaseTiming[] };
+};
 export type VolumeAnalysisMessage =
   | { type: "progress"; requestId: string; progress: number; phase: string }
   | { type: "result"; requestId: string; packet: VolumeAnalysisPacket }
@@ -35,13 +40,27 @@ export function volumeAnalysisRefs(summary: VolumeAnalysisSummary): VolumeStorag
 }
 
 export function executeVolumeAnalysis(request: VolumeAnalysisRequest, send: (message: VolumeAnalysisMessage) => void): VolumeAnalysisPacket {
+  const started = performance.now();
   assertVolumeAnalysisMemory(request.input);
   const store = new VolumeTypedArrayStore();
+  const phases: VolumeAnalysisPhaseTiming[] = [];
+  let phase = "Worker setup", phaseStarted = started;
+  const recordPhase = (now: number) => phases.push({ phase, durationMs: now - phaseStarted });
   const summary = runVolumeAnalysis({ ...request.input, store,
     maximumComponents: VOLUME_ANALYSIS_METADATA_LIMIT, maximumCandidates: VOLUME_ANALYSIS_METADATA_LIMIT,
-    onProgress: (progress, phase) => send({ type: "progress", requestId: request.requestId, progress, phase }),
+    onProgress: (progress, nextPhase) => {
+      const now = performance.now();
+      recordPhase(now);
+      phase = nextPhase;
+      phaseStarted = now;
+      send({ type: "progress", requestId: request.requestId, progress, phase });
+    },
   });
-  return { summary, arrays: volumeAnalysisRefs(summary).map(ref => ({ ref, data: store.get(ref)! })) };
+  const arrays = volumeAnalysisRefs(summary).map(ref => ({ ref, data: store.get(ref)! }));
+  const ended = performance.now();
+  // The final phase contains iso crossings and binding the result fields.
+  recordPhase(ended);
+  return { summary, arrays, timing: { executionMs: ended - started, phases } };
 }
 
 /** Validate the entire packet before binding any worker-owned arrays. */

@@ -267,3 +267,9 @@ hover does not regenerate their SVG paths or restart color/analysis workers.
 reuse and worker reuse in the desktop app. Rendering, GPU uploads, local point
 analysis and the legacy inspector's separate plot/probe pipeline remain outside
 this optimization.
+
+Families snapshots capture the built map settings for the selected family and
+parameter. Restore reapplies the saved domain, sampling, sheet and display
+settings. Snapshot previews break at detected cuts, known poles or branch
+collisions, undefined samples and changes in algebraic root labels. A snapshot
+using both height components shows both in the 3D preview.

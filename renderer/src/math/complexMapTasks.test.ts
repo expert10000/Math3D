@@ -105,6 +105,27 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     expect(three.visuals.wLines).toEqual(one.visuals.wLines);
     expect(three.visuals.surfaceLines[0][0].y).toBeCloseTo(3*one.visuals.surfaceLines[0][0].y,10);
   });
+  it('splits saved family slices at a pole between samples and draws both saved components',()=>{
+    const source={...spec,fExpr:'(z-0.53)/(z+0.53)',outputMode:'both' as const,wScale:3};
+    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:.53,family:2}]});
+    const {visuals}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:2});
+    const imageSlices=visuals.wLines.filter(line=>line.color==='#64748b');
+    expect(imageSlices).toHaveLength(4);
+    expect(visuals.surfaceLines).toHaveLength(8);
+    const centerSlices=visuals.surfaceLines.filter(line=>line.every(point=>point.z===0));
+    expect(centerSlices).toHaveLength(4);
+    expect(centerSlices.every(line=>line.every(p=>p.x<-.53)||line.every(p=>p.x>-.53))).toBe(true);
+    expect(visuals.surfaceLines[0][0].y).toBeCloseTo(3*imageSlices[0].points[0].re,12);
+    expect(visuals.surfaceLines[1][0].y).toBeCloseTo(3*imageSlices[0].points[0].im,12);
+  });
+  it('keeps saved logarithm slices from connecting the branch cut banks',()=>{
+    const source={...spec,fExpr:'log(z)',branchCutAngle:Math.PI/2,mapMode:'riemann' as const};
+    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:1,family:0}]});
+    const {visuals}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
+    const center=visuals.surfaceLines.filter(line=>line.every(point=>point.x<=0)||line.every(point=>point.x>=0));
+    expect(center.length).toBeGreaterThanOrEqual(2);
+    expect(visuals.wLines.filter(line=>line.color==='#64748b').length).toBeGreaterThan(3);
+  });
 });
 
 describe('Complex calculation worker lifecycle',()=>{

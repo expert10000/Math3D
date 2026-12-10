@@ -510,8 +510,10 @@ import { createSurfaceProbeEvidence, surfaceProbeEvidenceCsv,
 import { editSurfaceLayerDisplay } from "./surfaceAnalysis/surfaceLayerDisplay";
 import { presentSurfaceAnalysisResult } from "./surfaceAnalysis/surfaceResultPresentation";
 import { qualifySavedSurfaceResult, surfaceResultReceipt } from "./surfaceAnalysis/savedSurfaceResults";
-import { captureSavedSurfaceSnapshot, persistSavedSurfaceReference, readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "./surfaceAnalysis/savedSurfaceSnapshot";
-import { SurfaceSavedResultStatus, type SurfaceSavedResultMessage } from "./components/SurfaceSavedResultsPanel";
+import { captureSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "./surfaceAnalysis/savedSurfaceSnapshot";
+import { MAX_SURFACE_ARTIFACT_BYTES } from "./surfaceAnalysis/surfaceSnapshotArtifactTypes";
+import { useSurfaceSnapshotArtifacts } from "./surfaceAnalysis/useSurfaceSnapshotArtifacts";
+import { SurfaceSavedResultStatus } from "./components/SurfaceSavedResultsPanel";
 import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceChartEvidence,
   surfaceChartEvidenceCsv } from "./surfaceAnalysis/surfaceChartEvidence";
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
@@ -886,7 +888,7 @@ import { VolumeExtractionKernelBridge, locateVolumeExtractionVertex, promoteVolu
 import { VolumeIsosurfaceScientificJob } from "./volume/volumeScientificJob";
 import { publishVolumeAnalysisEvidence } from "./volume/analysisPublication";
 import { createVolumeAnalysisIdentity } from "./volume/analysis";
-import { createBrowserVolumeAnalysisWorker, type VolumeAnalysisHandle } from "./volume/analysisWorkerClient";
+import { createBrowserVolumeAnalysisWorker, VOLUME_ANALYSIS_MEASURE, type VolumeAnalysisHandle } from "./volume/analysisWorkerClient";
 import { installVolumeAnalysis, pruneVolumeAnalysisArrays } from "./volume/analysisWorker";
 import { compareVolumeLabels, type VolumeLabelComparison } from "./volume/comparison";
 import type { IntegerVolumeLabelMap } from "./volume/segmentation";
@@ -35869,6 +35871,25 @@ const App: React.FC = () => {
         setVolumeAnalysisSnapshot({ identityKey: canonicalVolumeObject.identity.key, threshold: volumeAnalysisThreshold, isoValue: volumeIsoValue, summary });
         setVolumeAnalysisResultStore(previous => publishVolumeAnalysis(previous, canonicalVolumeObject, summary));
         setVolumeAnalysisProgress(1); setVolumeAnalysisMessage("Volume analysis complete.");
+        const { started, dispatched, received } = outcome.timing;
+        const { executionMs, phases } = outcome.packet.timing;
+        const queued = performance.now();
+        performance.clearMeasures(VOLUME_ANALYSIS_MEASURE);
+        performance.measure(VOLUME_ANALYSIS_MEASURE, {
+          start: started, end: queued,
+          detail: {
+            preparationMs: dispatched - started,
+            workerRoundTripMs: received - dispatched,
+            workerExecutionMs: executionMs,
+            // Both durations use monotonic clocks in their own context. The
+            // remainder includes startup, transfer and both event queues.
+            dispatchAndReturnMs: Math.max(0, received - dispatched - executionMs),
+            installAndQueueMs: queued - received,
+            inputBytes: volumeDataset.grid.scalars.byteLength,
+            outputArrayBytes: outcome.packet.arrays.reduce((sum, { data }) => sum + data.byteLength, 0),
+            phases,
+          },
+        });
       } catch (error) { setVolumeAnalysisMessage(`Volume analysis failed: ${error instanceof Error ? error.message : String(error)}`); }
       finally { volumeAnalysisHandleRef.current = null; setVolumeAnalysisBusy(false); }
     });
@@ -44167,8 +44188,10 @@ const App: React.FC = () => {
   const [surfaceMeshKernelHandoff] = useState(() => new SurfaceMeshKernelHandoff(surfaceAnalysisWorkspaceDocument.kernelDocuments, surfaceAnalysisWorkspaceDocument.kernelHandoffs));
   const surfaceAnalysisRegistryRef = useRef(createSurfaceAnalysisRegistry());
   const [surfaceAnalysisResultStore, setSurfaceAnalysisResultStore] = useState(createSurfaceAnalysisResultStore);
-  const [surfaceSavedResultMessage, setSurfaceSavedResultMessage] = useState<SurfaceSavedResultMessage | null>(null);
-  const [surfaceSavedSnapshotId, setSurfaceSavedSnapshotId] = useState<string | null>(null);
+  const { message: surfaceSavedResultMessage, selectedReferenceId: surfaceSavedSnapshotId, busy: surfaceSnapshotBusy,
+    save: saveSurfaceSnapshotArtifact, inspect: inspectSurfaceSnapshotArtifact, importFile: handleImportSurfaceSnapshot,
+    forget: handleForgetSavedSurfaceResult, close: closeSurfaceSavedSnapshot } = useSurfaceSnapshotArtifacts(
+      surfaceAnalysisWorkspaceDocument, setSurfaceAnalysisWorkspaceDocument, SURFACE_ANALYSIS_WORKSPACE_KEY);
   const activeCanonicalSurfaceDefinition = useMemo(() => {
     if (activeSavedSurfaceBinding && activeSavedSurfaceDocument?.format === "math3d.surface-document")
       return savedSurfaceDefinition(activeSavedSurfaceDocument, activeSavedSurfaceBinding, paramResolution);
@@ -44351,6 +44374,8 @@ const App: React.FC = () => {
     if (!activeSavedSurfaceBinding) return;
     setProbeInfo(null); setParamProbeCurv(null); setParamProbeUV(null);
   }, [activeSavedSurfaceBinding?.generation.structuralHash]);
+  const surfaceSnapshotSourceKeyRef = useRef(activeCanonicalSurfaceDefinition.identity.key);
+  surfaceSnapshotSourceKeyRef.current = activeCanonicalSurfaceDefinition.identity.key;
   const activeSurfaceDefinitionMethod: SurfaceAnalysisMethod = activeCanonicalSurfaceDefinition.representation === "mesh-backed"
     ? "mesh-approximation"
     : activeCanonicalSurfaceDefinition.representation === "explicit" || activeCanonicalSurfaceDefinition.representation === "implicit"
@@ -51633,21 +51658,10 @@ case "mobius":
     setSurfaceMeshTopologyStatus(`${classification} region selected: ${indices.length.toLocaleString()} samples; focused sample #${indices[0]}.`);
   }, [activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues, surfaceSampleSet?.samples]);
   const handleSaveSurfaceSnapshot = useCallback((reference: SavedSurfaceResultReference, result: SurfaceAnalysisResult,
-    report?: SurfaceReportModel, reportView?: SavedSurfaceSnapshot["reportView"]): boolean => {
-    try {
-      const saved = { ...reference, snapshot: captureSavedSurfaceSnapshot(reference, activeCanonicalSurfaceDefinition,
-        result, surfaceAnalysisResultStore, report, reportView) };
-      persistSavedSurfaceReference(surfaceAnalysisWorkspaceDocument, saved, SURFACE_ANALYSIS_WORKSPACE_KEY, localStorage);
-      // Compose any pending definition/mesh updates instead of replacing their document.
-      setSurfaceAnalysisWorkspaceDocument(document => ({ ...document,
-        savedResults: [...document.savedResults.filter(entry => entry.id !== saved.id), saved] }));
-      setSurfaceSavedResultMessage({ kind: "saved", text: "Exact Surface snapshot saved. It can be inspected after restart without recomputing." });
-      return true;
-    } catch (reason) {
-      setSurfaceSavedResultMessage({ kind: "error", text: `Surface snapshot not saved: ${reason instanceof Error ? reason.message : String(reason)}` });
-      return false;
-    }
-  }, [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, surfaceAnalysisWorkspaceDocument]);
+    report?: SurfaceReportModel, reportView?: SavedSurfaceSnapshot["reportView"]): Promise<boolean> => saveSurfaceSnapshotArtifact(() => ({
+      ...reference, snapshot: captureSavedSurfaceSnapshot(reference, activeCanonicalSurfaceDefinition, result,
+        surfaceAnalysisResultStore, report, reportView, MAX_SURFACE_ARTIFACT_BYTES),
+    })), [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, saveSurfaceSnapshotArtifact]);
   const handleSaveSurfaceCurvature = useCallback(() => {
     if (!activeSurfaceCurvatureResult || !activeSurfaceCurvaturePresentation.canUseCurrentValues) return;
     const identity = activeCanonicalSurfaceDefinition.identity;
@@ -51872,15 +51886,15 @@ case "mobius":
       return next;
     });
   }, [canonicalSurfaceProbe?.evidence.normalSection, canonicalSurfaceProbe?.evidence.principalAxes]);
-  const handlePinSurfaceProbe = useCallback(() => {
+  const handlePinSurfaceProbe = useCallback(async () => {
     if (!canonicalSurfaceProbe || !activeSurfaceProbeResult || !activeSurfaceProbePresentation.canUseCurrentValues) return;
     const identity = activeCanonicalSurfaceDefinition.identity;
-    const saved = handleSaveSurfaceSnapshot({
+    const saved = await handleSaveSurfaceSnapshot({
       id: `saved:${identity.key}:${canonicalSurfaceProbe.probeId}`, resultKey: `${identity.key}:surface-probe:default`, kind: "surface-probe", variant: "default", identity,
       label: `${canonicalSurfaceProbe.probeId} · ${canonicalSurfaceProbe.classification}`, visible: surfaceProbeEvidenceVisible,
       targetId: canonicalSurfaceProbe.probeId, resultReceipt: surfaceResultReceipt(activeSurfaceProbeResult),
     }, activeSurfaceProbeResult);
-    if (saved) setSurfacePinnedProbes((entries) => [canonicalSurfaceProbe, ...entries.filter((entry) => entry.probeId !== canonicalSurfaceProbe.probeId)].slice(0, 12));
+    if (saved && surfaceSnapshotSourceKeyRef.current === identity.key) setSurfacePinnedProbes((entries) => [canonicalSurfaceProbe, ...entries.filter((entry) => entry.probeId !== canonicalSurfaceProbe.probeId)].slice(0, 12));
   }, [activeCanonicalSurfaceDefinition.identity, activeSurfaceProbeResult, activeSurfaceProbePresentation.canUseCurrentValues, canonicalSurfaceProbe, surfaceProbeEvidenceVisible, handleSaveSurfaceSnapshot]);
   const handleCompareSurfaceProbe = useCallback(() => {
     if (!canonicalSurfaceProbe || !activeSurfaceProbePresentation.canUseCurrentValues) return;
@@ -52057,7 +52071,7 @@ case "mobius":
     if (action === "save") {
       if (!activeSurfaceLayerResult) return;
       const identity = activeCanonicalSurfaceDefinition.identity;
-      handleSaveSurfaceSnapshot({ id: `saved:${layer.layerId}`, resultKey: `${identity.key}:${resultKind}:default`, kind: resultKind, variant: "default", identity,
+      void handleSaveSurfaceSnapshot({ id: `saved:${layer.layerId}`, resultKey: `${identity.key}:${resultKind}:default`, kind: resultKind, variant: "default", identity,
         label: layer.label, visible: layer.visible, targetId: layer.layerId, resultReceipt: surfaceResultReceipt(activeSurfaceLayerResult) }, activeSurfaceLayerResult);
       return;
     }
@@ -52323,18 +52337,20 @@ case "mobius":
     anchor.click(); URL.revokeObjectURL(url);
   }, [activeSurfaceChartEvidence, activeSurfaceChartPresentation.canUseCurrentValues, activeSurfaceChartResult]);
 
-  const handleInspectSavedSurfaceResult = useCallback((referenceId: string) => {
+  const handleInspectSavedSurfaceResult = useCallback(async (referenceId: string) => {
     const reference = surfaceAnalysisWorkspaceDocument.savedResults.find(entry => entry.id === referenceId);
     if (!reference || !qualifySavedSurfaceResult(reference, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore).canInspect) return;
-    if (readSavedSurfaceSnapshot(reference).snapshot) {
-      setSurfaceSavedSnapshotId(reference.id);
+    const disposition = await inspectSurfaceSnapshotArtifact(referenceId);
+    if (disposition === "snapshot") {
       setRightPanelTab("inspector");
       return;
     }
-    setSurfaceSavedSnapshotId(null);
+    if (disposition === "error" || surfaceSnapshotSourceKeyRef.current !== activeCanonicalSurfaceDefinition.identity.key) return;
+    closeSurfaceSavedSnapshot();
     handleSelectSurfaceComputation(reference.kind as SurfaceComputationId);
     setRightPanelTab("inspector");
-  }, [surfaceAnalysisWorkspaceDocument.savedResults, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, handleSelectSurfaceComputation]);
+  }, [surfaceAnalysisWorkspaceDocument.savedResults, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, handleSelectSurfaceComputation,
+    closeSurfaceSavedSnapshot, inspectSurfaceSnapshotArtifact]);
   const handleRecomputeSavedSurfaceResult = useCallback((referenceId: string) => {
     const reference = surfaceAnalysisWorkspaceDocument.savedResults.find(entry => entry.id === referenceId);
     if (!reference || !qualifySavedSurfaceResult(reference, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore).canRecompute) return;
@@ -52343,17 +52359,6 @@ case "mobius":
     else if (reference.kind === "chart-diagnostics") publishSurfaceChart();
   }, [surfaceAnalysisWorkspaceDocument.savedResults, activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore,
     handleSelectSurfaceComputation, handleComputeSurfaceCurvature, publishSurfaceChart]);
-  const handleForgetSavedSurfaceResult = useCallback((referenceId: string) => {
-    try {
-      const next = { ...surfaceAnalysisWorkspaceDocument, savedResults: surfaceAnalysisWorkspaceDocument.savedResults.filter(entry => entry.id !== referenceId) };
-      localStorage.setItem(SURFACE_ANALYSIS_WORKSPACE_KEY, serializeSurfaceAnalysisWorkspace(next));
-      setSurfaceAnalysisWorkspaceDocument(document => ({ ...document, savedResults: document.savedResults.filter(entry => entry.id !== referenceId) }));
-      setSurfaceSavedSnapshotId(id => id === referenceId ? null : id);
-      setSurfaceSavedResultMessage({ kind: "saved", text: "Saved reference and snapshot forgotten; live source and computed results retained." });
-    } catch (reason) {
-      setSurfaceSavedResultMessage({ kind: "error", text: `Saved reference could not be forgotten: ${reason instanceof Error ? reason.message : String(reason)}` });
-    }
-  }, [surfaceAnalysisWorkspaceDocument]);
 
   useMemo(() => {
     const remember = (value: DerivedMeshCandidate | null) => {
@@ -82755,7 +82760,7 @@ case "mobius":
   useEffect(() => {
     if (surfaceReportOpen && !surfaceReport.curvature) setCalculusHeatmapEnabled(false);
   }, [surfaceReportOpen, surfaceReport.curvature]);
-  const handleSaveSurfaceReport = useCallback(() => {
+  const handleSaveSurfaceReport = useCallback(async () => {
     if (surfaceReport.sourceStatus !== "current") return;
     const definition = activeCanonicalSurfaceDefinition;
     const evidence = createSurfaceReportEvidence(surfaceReport);
@@ -82775,11 +82780,11 @@ case "mobius":
       request, payload, backend: "Surface report assembly", now });
     const result = getSurfaceAnalysisResult(recorded, definition.identity, "surface-report")!;
     const identity = definition.identity;
-    const saved = handleSaveSurfaceSnapshot({ id: `saved:${identity.key}:surface-report`, resultKey: `${identity.key}:surface-report:default`,
+    const saved = await handleSaveSurfaceSnapshot({ id: `saved:${identity.key}:surface-report`, resultKey: `${identity.key}:surface-report:default`,
       kind: "surface-report", variant: "default", identity, label: `Surface report · ${identity.label} · revision ${identity.surfaceRevision}`,
       visible: true, resultReceipt: surfaceResultReceipt(result) }, result, surfaceReport,
       { field: surfaceCurvatureScalar, palette: colorPalette, rangeMode: surfaceCurvatureRangeMode, range: surfaceReportRange, viewerImage: surfaceReportViewerImage });
-    if (saved) setSurfaceAnalysisResultStore(store => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
+    if (saved && surfaceSnapshotSourceKeyRef.current === identity.key) setSurfaceAnalysisResultStore(store => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
       request, payload, backend: "Surface report assembly", now }));
   }, [activeCanonicalSurfaceDefinition, surfaceReport, surfaceAnalysisResultStore, handleSaveSurfaceSnapshot, surfaceCurvatureScalar,
     colorPalette, surfaceCurvatureRangeMode, surfaceReportRange, surfaceReportViewerImage]);
@@ -83381,7 +83386,8 @@ case "mobius":
                       savedResults={{ references: surfaceAnalysisWorkspaceDocument.savedResults,
                         onInspect: handleInspectSavedSurfaceResult, onRecompute: handleRecomputeSavedSurfaceResult,
                         onForget: handleForgetSavedSurfaceResult, selectedReferenceId: surfaceSavedSnapshotId,
-                        onCloseSnapshot: () => setSurfaceSavedSnapshotId(null), message: surfaceSavedResultMessage }}
+                        onCloseSnapshot: closeSurfaceSavedSnapshot, message: surfaceSavedResultMessage,
+                        busy: surfaceSnapshotBusy, onImport: handleImportSurfaceSnapshot }}
                       probeRows={probeInfo ? [
                         { label: "Position", value: `(${fmt(probeInfo.point.x)}, ${fmt(probeInfo.point.y)}, ${fmt(probeInfo.point.z)})` },
                         { label: "Normal", value: `(${fmt(probeInfo.normal.x)}, ${fmt(probeInfo.normal.y)}, ${fmt(probeInfo.normal.z)})` },

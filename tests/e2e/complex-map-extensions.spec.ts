@@ -47,7 +47,10 @@ test('Complex map extensions link adaptive sampling, contours, series, families 
     await zPlane.click({position:{x:box.width*.55,y:box.height*.45}});
     await expect(lab.getByLabel('Series center real',{exact:true})).not.toHaveValue('0');
     await lab.getByRole('button',{name:'Families',exact:true}).click();
-    await lab.getByLabel('Family parameter',{exact:true}).fill('0.5');await ready();
+    await lab.getByLabel('Family parameter',{exact:true}).fill('0.5');
+    await panel.getByLabel('Re(z) min',{exact:true}).fill('-1.5');
+    await panel.getByLabel('Value scale',{exact:true}).fill('2');
+    await panel.getByLabel('Complex map representation',{exact:true}).selectOption('both');await ready();
     await lab.getByRole('button',{name:'Save comparison snapshot',exact:true}).click();
     await expect(lab.getByTestId('complex-map-family-snapshots')).toContainText('a=0.50');
     await expect(lab.getByTestId('complex-map-overlay-status')).toHaveAttribute('data-state','ready',{timeout:30000});
@@ -55,8 +58,16 @@ test('Complex map extensions link adaptive sampling, contours, series, families 
     await lab.getByRole('button',{name:'Play family',exact:true}).click();
     await expect.poll(async()=>Number(await lab.getByLabel('Family parameter',{exact:true}).inputValue())).toBeGreaterThan(.5);
     await lab.getByRole('button',{name:'Stop animation',exact:true}).click();await ready();
+    await panel.getByLabel('Re(z) min',{exact:true}).fill('-2');
+    await panel.getByLabel('Value scale',{exact:true}).fill('1');
+    await panel.getByLabel('Complex map representation',{exact:true}).selectOption('re');
+    await panel.getByRole('button',{name:'exp(z)',exact:true}).click();await ready();
+    await expect(lab.getByRole('button',{name:'Save comparison snapshot',exact:true})).toBeDisabled();
     await lab.getByRole('button',{name:'Restore snapshot 1',exact:true}).click();await ready();
     await expect(lab.getByLabel('Family parameter',{exact:true})).toHaveValue('0.5');
+    await expect(panel.getByLabel('Re(z) min',{exact:true})).toHaveValue('-1.5');
+    await expect(panel.getByLabel('Value scale',{exact:true})).toHaveValue('2');
+    await expect(panel.getByLabel('Complex map representation',{exact:true})).toHaveValue('both');
     await lab.getByRole('button',{name:'Algebraic',exact:true}).click();
     await lab.getByLabel('Algebraic equation',{exact:true}).fill('w^2-z=0');
     await lab.getByRole('button',{name:'Apply equation',exact:true}).click();await ready();
