@@ -191,3 +191,79 @@ test("complete Curve snapshots survive restart with charts, studies, comparisons
     await report.getByRole("button",{name:"Close Curves Reports",exact:true}).click();
   }finally{await closeSurfaceApp(ctx);}
 });
+
+
+test("background Curve reports cancel, retry, and retain selected snapshots", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(); const page = ctx.page;
+    await resetSurfaceAppState(page);
+    // A deterministic startup gate lets this test exercise pending-job actions
+    // even on machines where the ordinary report completes in a few milliseconds.
+    await page.evaluate(() => {
+      const trace = { started: 0, terminated: 0, heartbeats: 0, hold: true };
+      const pending = new Map<Worker, { message: unknown; options?: StructuredSerializeOptions | Transferable[] }>();
+      const post = Worker.prototype.postMessage, terminate = Worker.prototype.terminate;
+      Object.assign(window, { __curveReportTrace: trace, __releaseCurveReports: () => {
+        trace.hold = false;
+        for (const [worker, value] of pending) {
+          pending.delete(worker); trace.started++; Reflect.apply(post, worker, [value.message, value.options ?? []]);
+        }
+      } });
+      Worker.prototype.postMessage = function(message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
+        if ((message as { requestId?: string })?.requestId?.startsWith("curve-report:")) {
+          if (trace.hold) pending.set(this, { message, options });
+          else { trace.started++; Reflect.apply(post, this, [message, options ?? []]); }
+        } else Reflect.apply(post, this, [message, options ?? []]);
+      };
+      Worker.prototype.terminate = function() {
+        if (pending.delete(this)) trace.terminated++;
+        Reflect.apply(terminate, this, []);
+      };
+      setInterval(() => { trace.heartbeats++; }, 20);
+    });
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("curve-panel-reports").click();
+    const report = page.getByTestId("curve-reports"), state = report.getByTestId("curve-report-job-state");
+    await expect(state).toHaveAttribute("data-state", "running");
+    await report.getByTestId("curve-report-cancel").click();
+    await expect(state).toHaveAttribute("data-state", "cancelled");
+    await expect(report.getByRole("button", { name: "Generate comprehensive report", exact: true })).toBeEnabled();
+    await page.waitForTimeout(100);
+    const trace = () => page.evaluate(() => (window as unknown as { __curveReportTrace: { started: number; terminated: number; heartbeats: number } }).__curveReportTrace);
+    expect((await trace()).started).toBe(0); expect((await trace()).terminated).toBeGreaterThan(0); expect((await trace()).heartbeats).toBeGreaterThan(3);
+    await expect(report.getByTestId("curve-report-comprehensive-measurements")).toHaveCount(0);
+    await report.getByRole("button", { name: "Generate comprehensive report", exact: true }).click();
+    await page.evaluate(() => (window as unknown as { __releaseCurveReports: () => void }).__releaseCurveReports());
+    await expect(state).toHaveAttribute("data-state", "ready");
+    await expect(report.getByTestId("curve-report-comprehensive-measurements")).toContainText("6.283");
+    await report.getByLabel("Curve snapshot name").fill("Worker baseline");
+    await report.getByRole("button", { name: "Save complete snapshot", exact: true }).click();
+    const id = await report.getByLabel("Curve report source").inputValue();
+    expect(id).not.toBe("");
+    await report.getByLabel("Curve report source").selectOption("");
+    const before = (await trace()).started;
+    await page.evaluate(() => { (window as unknown as { __curveReportTrace: { hold: boolean } }).__curveReportTrace.hold = true; });
+    await report.getByRole("button", { name: "Generate comprehensive report", exact: true }).click();
+    await report.getByLabel("Curve report source").selectOption(id);
+    await expect(state).toHaveAttribute("data-state", "cancelled");
+    await page.waitForTimeout(100);
+    expect((await trace()).started).toBe(before);
+    await expect(report.getByTestId("curve-report-snapshot-status")).toContainText("Worker baseline");
+    await expect(report.getByLabel("Curve report source")).toHaveValue(id);
+    await report.getByLabel("Curve report source").selectOption("");
+    await report.getByRole("button", { name: "Reliability", exact: true }).click();
+    await report.getByRole("button", { name: "Run convergence and tolerance study", exact: true }).click();
+    await report.getByTestId("curve-report-cancel").click();
+    await expect(state).toHaveAttribute("data-state", "cancelled");
+    await expect(report.getByTestId("curve-report-reliability")).toHaveCount(0);
+    await report.getByRole("button", { name: "Run convergence and tolerance study", exact: true }).click();
+    await page.evaluate(() => (window as unknown as { __releaseCurveReports: () => void }).__releaseCurveReports());
+    await expect(state).toHaveAttribute("data-state", "ready");
+    await expect(report.getByTestId("curve-report-reliability")).toContainText("Successive sample grids");
+    await page.evaluate(() => { (window as unknown as { __curveReportTrace: { hold: boolean } }).__curveReportTrace.hold = true; });
+    await report.getByRole("button", { name: "Generate comprehensive report", exact: true }).click();
+    await report.getByRole("button", { name: "Close Curves Reports", exact: true }).click();
+    await expect(page.getByTestId("curve-reports")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});

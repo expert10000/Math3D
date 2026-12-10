@@ -1,3 +1,4 @@
+import { registerCurveReportSource } from "../curveAnalysis/curveReportSource";
 import type { AnyCurve, Curve2D, Curve3D, CurveDomain, CurveKind, Vec3 } from "@math3d/core";
 import {
   DEFAULT_BEZIER_CURVE,
@@ -224,7 +225,7 @@ export const buildCurveFromPreset = (preset: CurvePresetInput): CurveFactoryResu
   const domain = domainResult.domain;
 
   const specialCurve = buildSpecialCurve(preset, domain);
-  if (specialCurve) return { curve: specialCurve, errors: [], source: "special" };
+  if (specialCurve) return { curve: registerCurveReportSource(specialCurve, { kind: "preset", input: preset }), errors: [], source: "special" };
 
   const xAxis = compileAxis(preset.formulas.x);
   const yAxis = compileAxis(preset.formulas.y);
@@ -250,7 +251,7 @@ export const buildCurveFromPreset = (preset: CurvePresetInput): CurveFactoryResu
         return hasFinitePoint(point) ? point : { x: NaN, y: NaN };
       },
     };
-    return { curve, errors: [], source: "formula" };
+    return { curve: registerCurveReportSource(curve, { kind: "preset", input: preset }), errors: [], source: "formula" };
   }
 
   const curve: Curve3D = {
@@ -272,5 +273,5 @@ export const buildCurveFromPreset = (preset: CurvePresetInput): CurveFactoryResu
       return hasFinitePoint(point) ? point : { x: NaN, y: NaN, z: NaN };
     },
   };
-  return { curve, errors: [], source: "formula" };
+  return { curve: registerCurveReportSource(curve, { kind: "preset", input: preset }), errors: [], source: "formula" };
 };

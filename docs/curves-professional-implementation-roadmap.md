@@ -771,7 +771,7 @@ The professional baseline is complete only when these paths share canonical Curv
 
 The current correction batch preserves schema version 1 and qualifies the existing contracts in `curves-v1-freeze.md` and `curves-spline-conventions.md`. Regression coverage now checks invalid spline domains and periodic declarations, scaled knot domains and rational weights, analytic spline derivatives, unequal-domain Bezier joins, adaptive/invalid-gap pick correspondence, welded tube topology, resolution-independent twist, skipped Surface branches, 3D segment proximity, nonuniform worker differences, worker qualification, input-sensitive cache reuse, stale cache hits, and startup failure.
 
-The earlier sampled worker candidate-control heuristic is superseded by the measured least-squares fitting batch below. Full asynchronous report computation and incremental WebGL updates remain performance follow-ups requiring measured responsiveness budgets.
+The earlier sampled worker candidate-control heuristic is superseded by the measured least-squares fitting batch below. Background report computation is covered by the following report batch; publication formatting and incremental WebGL updates remain performance follow-ups requiring measured responsiveness budgets.
 
 ## Measured fitting batch (2026-12-09)
 
@@ -780,4 +780,13 @@ The earlier sampled worker candidate-control heuristic is superseded by the meas
 - Mesh extraction fitting uses the same solver and exposes a control budget and measured result download.
 - Regression fixtures cover polynomial truth cases, nonuniform sampling, coordinate scaling, repeated/constant points, unmet tolerance, malformed artifact layouts, closed seam bookkeeping, cancellation, and real 25k-control/100k-sample budgets.
 
-The schema remains version 1; the worker algorithm/backend version is advanced to v3. Next priority is asynchronous report computation with cancellation and measured responsiveness budgets. Fitted-source scene editing and rational/periodic constrained fitting are later extensions.
+The schema remains version 1; the worker algorithm/backend version is advanced to v3. Fitted-source scene editing and rational/periodic constrained fitting are later extensions.
+
+## Cancellable report computation (2026-12-10)
+
+- Dedicated workers execute unchanged comprehensive analysis and six-stage reliability mathematics using portable preset, scene/recipe, spline or recorded-polyline source data.
+- Immediate worker termination supports cancellation, supersession, unmount and source changes. Deadline, transfer budgets, explicit failure/retry states and fingerprint checks protect current evidence.
+- Saved snapshot selection and import cancel pending live work. Publication edits made while a worker runs remain current when its report arrives.
+- Numerical parity tests cover reconstructed evaluators and invalid polyline gaps. Coordinator tests cover immutable submissions, late responses, source changes, startup/transfer errors, deadlines and budgets. The desktop journey checks interface heartbeats, cancellation/retry and snapshot selection with a deterministic worker startup gate.
+
+Canonical and report snapshot schemas remain version 1. Arbitrary callback curves without portable evaluator data fail explicitly; archived measurements remain readable. Publication formatting and viewport capture remain on the interface and are the next report performance work if profiling warrants it. Fitted-source scene editing is the next feature priority.

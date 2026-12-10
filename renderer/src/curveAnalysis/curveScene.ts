@@ -1,3 +1,4 @@
+import { registerCurveReportSource } from "./curveReportSource";
 import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, structuralHash, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, previewDerivedCurve, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
 import { evaluateCurveRecipe, readCurveRecipe, type CurveRecipe } from "./curveRecipe";
 import { compileExpression } from "../math/expression";
@@ -77,6 +78,9 @@ export function curveSceneDocument(entry: CurveSceneEntry): CurveDocument {
     return createCurveDocument({ ...base, identity: createDocumentIdentity((entry.documentId ?? base.identity.id) as typeof base.identity.id, base.source, entry.definition.identity.curveRevision) });
 }
 export function curveFromSceneDefinition(d: CanonicalCurveDefinition, depth = 0): AnyCurve {
+    return registerCurveReportSource(evaluateSceneCurveDefinition(d, depth), { kind: "definition", definition: d });
+}
+function evaluateSceneCurveDefinition(d: CanonicalCurveDefinition, depth: number): AnyCurve {
     if(depth>12) throw new Error("Curve recipe nesting exceeds 12 generations. Sample an intermediate curve as a new independent source.");
     if(readCurveRecipe(d)) return evaluateCurveRecipe(d, input => curveFromSceneDefinition(input, depth+1));
     const domain = { tMin: d.domain.min, tMax: d.domain.max, closed: d.domain.closed, periodic: d.domain.periodic };

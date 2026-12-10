@@ -102,18 +102,20 @@ export function analyzeCurveReport(definition: CanonicalCurveDefinition, curve: 
 
 export type CurveReportReliability = { sourceFingerprint: string; convergence: { samples: number; length: number | null; delta: number | null; coverage: number; curvatureMean: number | null }[];
   tolerance: { tolerance: number; samples: number; length: number; valid: number; warnings: string[] }[]; note: string };
-export function curveReportReliability(definition: CanonicalCurveDefinition, curve: AnyCurve | null, settings: ReportSettings): CurveReportReliability {
+export function curveReportReliability(definition: CanonicalCurveDefinition, curve: AnyCurve | null, settings: ReportSettings, progress?: (completed: number, total: number, phase: string) => void): CurveReportReliability {
   if (!curve || curve.kind === "polyline") throw new Error("Reliability studies require an evaluable curve; resampling a recorded polyline would not provide independent evidence.");
   const counts = [65, 129, 257].map(n => Math.min(2049, (n - 1) * Math.max(1, Math.floor((settings.samples - 1) / 256)) + 1));
   const convergence: CurveReportReliability["convergence"] = [];
   for (const samples of counts) {
+    progress?.(convergence.length, 6, `Sample-grid study ${convergence.length + 1} of 3`);
     const report = analyzeCurveReport(definition, curve, { ...settings, samples });
     const previous = convergence.at(-1)?.length;
     convergence.push({ samples: report.samples.length, length: report.length,
       delta: report.length != null && previous != null ? report.length - previous : null,
       coverage: report.lengthCoverage, curvatureMean: report.distributions.find(d => d.quantity === "curvature")?.mean ?? null });
   }
-  const tolerance = [4, 1, .25].map(scale => {
+  const tolerance = [4, 1, .25].map((scale, index) => {
+    progress?.(3 + index, 6, `Tolerance study ${index + 1} of 3`);
     const value = settings.tolerance * scale;
     const sampled = sampleCurveRobust(curve, { mode: "geometric", tolerance: value, minimumSamples: 17, maximumSamples: 2049, maximumEvaluations: 20000, maxDepth: 14 });
     let length = 0;
@@ -127,6 +129,7 @@ export function curveReportReliability(definition: CanonicalCurveDefinition, cur
     return { tolerance: value, samples: sampled.samples.length, length, valid: sampled.statistics.validSampleCount,
       warnings: sampled.diagnostics.map(d => d.message) };
   });
+  progress?.(6, 6, "Reliability study complete");
   return { sourceFingerprint: definition.fingerprint, convergence, tolerance,
     note: "Successive-grid differences and tolerance sensitivity are empirical estimates, not proven error bounds or independent mathematical verification. Extrema and singularities are sampled candidates." };
 }

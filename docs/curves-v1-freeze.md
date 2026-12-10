@@ -281,4 +281,10 @@ The self-describing `math3d.bspline-fit.f64.v1` artifact packs control coordinat
 
 Mesh extraction uses the same fitter, with an explicit control budget, visible measured acceptance and downloadable evidence. It does not silently replace the extracted polyline. Worker fitting yields during validation, solving, control recovery and measurement so cancellation, deadlines and revision guards continue to apply. Regression profiles now execute actual 25k-control and 100k-sample fitting workloads.
 
-Full asynchronous report generation, fitted-source editing within the scene, rational fitting and periodic smoothness constraints remain follow-up work.
+Fitted-source editing within the scene, rational fitting and periodic smoothness constraints remain follow-up work.
+
+## Background report execution (2026-12-10)
+
+Comprehensive numerical analysis and reliability studies now use dedicated workers with immediate termination on cancellation, supersession, source changes or unmount. Request identity and source fingerprint checks prevent late results from replacing current evidence. Selecting or importing a snapshot cancels pending live work. Worker startup, transfer and computation errors are explicit; a 45-second deadline and 4 MiB input / 16 MiB output budgets bound each job. Analysis retains at most 8192 samples including knots.
+
+The worker reconstructs the original preset or stored definition evaluator, including recipes and edited canonical splines. Numerical algorithms and derivative conventions are unchanged; parity fixtures compare full outputs. Opaque JavaScript callbacks without portable evaluator data fail explicitly instead of being silently replaced by sampled or numerically differentiated curves. Existing saved reports remain readable. Canonical and complete-snapshot schemas remain version 1; no persistence migration is required. Publication formatting and viewport capture remain interface work.

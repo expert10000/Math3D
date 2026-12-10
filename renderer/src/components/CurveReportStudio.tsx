@@ -1,8 +1,11 @@
+import { createBrowserCurveReportCoordinator, type CurveReportJobHandle } from "../curveAnalysis/curveReportCoordinator";
+import { captureCurveReportSource } from "../curveAnalysis/curveReportSource";
+import type { CurveReportOperation } from "../curveAnalysis/curveReportExecution";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AnyCurve } from "@math3d/core";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
-import { analyzeCurveReport, curveReportReliability, DEFAULT_REPORT_SETTINGS, reportSettings,
+import { DEFAULT_REPORT_SETTINGS, reportSettings,
   type ReportSettings, type ReportQuantity, type ReportVector } from "../curveAnalysis/curveReportAnalysis";
 import { compareCurveReportSnapshots, createCurveReportSnapshot, parseCurveReportSnapshot, MAX_CURVE_REPORT_SNAPSHOTS,
   type CurveReportSnapshot, type CurvePublication } from "../curveAnalysis/curveReportSnapshot";
@@ -38,7 +41,13 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
   const sourceRef=useRef(definition.fingerprint);sourceRef.current=definition.fingerprint;
   const lastActiveParameter=useRef(activeParameter);
   const mounted=useRef(true),generation=useRef(0);
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;};},[]);
+  const latest=useRef({entries,workspace,publication,activeParameter,onCaptureViewport});
+  latest.current={entries,workspace,publication,activeParameter,onCaptureViewport};
+  const coordinator=useRef<ReturnType<typeof createBrowserCurveReportCoordinator>|null>(null);
+  if(!coordinator.current)coordinator.current=createBrowserCurveReportCoordinator(()=>sourceRef.current);
+  const activeJob=useRef<CurveReportJobHandle|null>(null);
+  const [jobState,setJobState]=useState("idle"),[jobProgress,setJobProgress]=useState("");
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;coordinator.current?.dispose();};},[]);
   useEffect(()=>()=>{if(pdfUrl)URL.revokeObjectURL(pdfUrl);},[pdfUrl]);
   useEffect(()=>{onHtmlChange(report?curveReportPublicationHtml(report):null);},[report,onHtmlChange]);
   useEffect(()=>{onDefinitionChange(source?.definition??null);},[source?.definition,onDefinitionChange]);
@@ -49,29 +58,55 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
     const rows=source.analysis.samples;
     setProbe(rows.reduce((best,row,index)=>Math.abs(row.u-activeParameter)<Math.abs(rows[best].u-activeParameter)?index:best,0));
   },[activeParameter,sourceCurrent,source?.analysis]);
-  const generate=()=>{
-    const token=++generation.current,fingerprint=definition.fingerprint;
-    setBusy(true);setNotice("");
-    setTimeout(()=>{
-      try{
-        const analysis=analyzeCurveReport(definition,curve??null,settings,polyline);
-        const next=createCurveReportSnapshot({id:crypto.randomUUID(),name:`${definition.identity.label} report`.slice(0,160),createdAt:Date.now(),definition,analysis,
-          results:entries,workflows:workspace.sceneEvidence.filter(w=>w.sources.some(s=>s.id===definition.identity.curveId)),reliability:null,viewerImage:onCaptureViewport?.()??null,publication});
-        if(!mounted.current||generation.current!==token||sourceRef.current!==fingerprint)return;
-        setLive(next);setSelectedId("");setProbe(activeParameter==null||!analysis.samples.length?0:analysis.samples.reduce((best,row,index)=>
-          Math.abs(row.u-activeParameter)<Math.abs(analysis.samples[best].u-activeParameter)?index:best,0));
-        setNotice("Comprehensive report generated. Save a snapshot to retain all measurements and figures.");
-      }catch(error){if(mounted.current)setNotice(String(error));}
-      finally{if(mounted.current&&generation.current===token)setBusy(false);}
-    },0);
+  const cancelComputation=()=>{
+    generation.current++;activeJob.current?.cancel();activeJob.current=null;
+    setBusy(false);setJobState("cancelled");setJobProgress("");setNotice("Report computation cancelled. The previous report is retained.");
   };
+  const runComputation=(operation:CurveReportOperation)=>{
+    const token=++generation.current,fingerprint=definition.fingerprint;
+    activeJob.current?.cancel();activeJob.current=null;
+    const liveAtSubmission=live;
+    setBusy(true);setJobState("running");setJobProgress("Preparing background report");setNotice("");
+    try{
+      const source=captureCurveReportSource(curve??null,polyline);
+      const handle=coordinator.current!.submit({operation,fingerprint,definition,source,
+        settings:operation==="reliability"&&liveAtSubmission?liveAtSubmission.analysis.settings:settings},
+        {onProgress:progress=>{if(mounted.current&&generation.current===token&&sourceRef.current===fingerprint)setJobProgress(progress.phase);}});
+      activeJob.current=handle;
+      void handle.promise.then(outcome=>{
+        if(!mounted.current||generation.current!==token||sourceRef.current!==fingerprint)return;
+        try{
+          if(outcome.state!=="ready"){setJobState(outcome.state);setNotice(outcome.message);return;}
+          const current=latest.current;
+          if(outcome.operation==="analysis"){
+            const analysis=outcome.analysis;
+            const next=createCurveReportSnapshot({id:crypto.randomUUID(),name:`${definition.identity.label} report`.slice(0,160),createdAt:Date.now(),definition,analysis,
+              results:current.entries,workflows:current.workspace.sceneEvidence.filter(w=>w.sources.some(s=>s.id===definition.identity.curveId)),
+              reliability:null,viewerImage:current.onCaptureViewport?.()??null,publication:current.publication});
+            setLive(next);setSelectedId("");
+            const parameter=current.activeParameter;
+            setProbe(parameter==null||!analysis.samples.length?0:analysis.samples.reduce((best,row,index)=>
+              Math.abs(row.u-parameter)<Math.abs(analysis.samples[best].u-parameter)?index:best,0));
+            setNotice(`Comprehensive report generated in a background worker (${outcome.runtimeMs.toFixed(0)} ms). Save a snapshot to retain measurements and figures.`);
+          }else if(liveAtSubmission){
+            setLive(createCurveReportSnapshot({...liveAtSubmission,reliability:outcome.reliability}));setSelectedId("");
+            setNotice(`Convergence and tolerance studies recorded in a background worker (${outcome.runtimeMs.toFixed(0)} ms).`);
+          }
+          setJobState("ready");
+        }catch(error){setJobState("failed");setNotice(String(error));}
+        finally{if(mounted.current&&generation.current===token){activeJob.current=null;setBusy(false);setJobProgress("");}}
+      });
+    }catch(error){setBusy(false);setJobState("failed");setJobProgress("");setNotice(String(error));}
+  };
+  const generate=()=>runComputation("analysis");
   useEffect(()=>{
     if(curve!==undefined||polyline.length)generate();
-    return()=>{generation.current++;};
+    return()=>{generation.current++;activeJob.current?.cancel();activeJob.current=null;};
     // The fingerprint excludes the transient probe; moving a linked probe must not recompute the report.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[definition.fingerprint]);
   const choose=(id:string)=>{
+    if(activeJob.current)cancelComputation();
     setSelectedId(id);setPdfUrl("");setNotice("");
     const snapshot=snapshots.find(s=>s.id===id)??live;
     if(snapshot){setPublication(snapshot.publication);setAxis(snapshot.publication.chartAxis??"parameter");setQuantity(snapshot.publication.chartQuantity??"curvature");
@@ -90,17 +125,16 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
   const importSnapshot=async(file:File|undefined)=>{
     try{if(!file)return;if(file.size>2*1024*1024)throw new Error("Snapshot exceeds 2 MiB.");
       const snapshot=parseCurveReportSnapshot(JSON.parse(await file.text()));
-      if(snapshots.some(s=>s.id===snapshot.id)){choose(snapshot.id);setNotice("This snapshot is already saved.");return;}
-      if(snapshots.length>=MAX_CURVE_REPORT_SNAPSHOTS)throw new Error("Export or delete a snapshot before importing another.");
-      onWorkspaceChange({...workspace,reportSnapshots:[...snapshots,snapshot]});setSelectedId(snapshot.id);setPublication(snapshot.publication);setNotice("Snapshot imported and checksum verified.");
+      const current=latest.current.workspace,retained=current.reportSnapshots??[];
+      if(retained.some(s=>s.id===snapshot.id)){choose(snapshot.id);setNotice("This snapshot is already saved.");return;}
+      if(retained.length>=MAX_CURVE_REPORT_SNAPSHOTS)throw new Error("Export or delete a snapshot before importing another.");
+      if(activeJob.current)cancelComputation();
+      onWorkspaceChange({...current,reportSnapshots:[...retained,snapshot]});setSelectedId(snapshot.id);setPublication(snapshot.publication);setNotice("Snapshot imported and checksum verified.");
     }catch(error){setNotice(String(error));}
   };
   const study=()=>{
-    if(!live||!curve||live.definition.fingerprint!==definition.fingerprint)return;
-    const fingerprint=definition.fingerprint;setBusy(true);setNotice("");
-    setTimeout(()=>{try{const reliability=curveReportReliability(definition,curve,live.analysis.settings);
-      if(mounted.current&&sourceRef.current===fingerprint){setLive(createCurveReportSnapshot({...live,reliability}));setSelectedId("");setNotice("Convergence and tolerance studies recorded for the live report.");}}
-      catch(error){if(mounted.current)setNotice(String(error));}finally{if(mounted.current)setBusy(false);}},0);
+    if(!live||!curve||curve.kind==="polyline"||live.definition.fingerprint!==definition.fingerprint)return;
+    runComputation("reliability");
   };
   const exportPublication=(format:"json"|"csv"|"html")=>{
     if(!report)return;download(`curve-report-${report.definition.identity.curveId.replace(/[^\w-]/g,"-")}.${format}`,
@@ -128,6 +162,8 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
       </select></label>
       <button type="button" disabled={busy||curve===undefined&&!polyline.length} onClick={generate}>{busy?"Computing…":"Generate comprehensive report"}</button>
     </div>
+    {busy&&<button type="button" onClick={cancelComputation} data-testid="curve-report-cancel">Cancel report computation</button>}
+    <div data-testid="curve-report-job-state" data-state={jobState} aria-live="polite">Background report: {jobState}{jobProgress?` · ${jobProgress}`:""}</div>
     {selected&&<p className="curve-report-basis" data-testid="curve-report-snapshot-status">Saved snapshot: {selected.name} · {selected.definition.identity.label} r{selected.definition.identity.curveRevision}.
       All retained values are readable without recomputation. {sourceCurrent?"The linked viewer matches this source.":"The linked viewer shows the active source; use the recorded illustration below for this snapshot."}</p>}
     {!selected&&live&&!sourceCurrent&&<p>Source changed. Generate a new report to describe the current revision.</p>}
@@ -184,7 +220,7 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
       </>}</div>}
     </>}
     {tab==="reliability"&&<><h3>Numerical reliability</h3><p>Run successive sample grids and geometric tolerance studies on the active source.</p>
-      <button type="button" disabled={busy||!live||!curve||live.definition.fingerprint!==definition.fingerprint} onClick={study}>Run convergence and tolerance study</button>
+      <button type="button" disabled={busy||!live||!curve||curve.kind==="polyline"||live.definition.fingerprint!==definition.fingerprint} onClick={study}>Run convergence and tolerance study</button>
       {report?.reliability&&<div data-testid="curve-report-reliability"><h4>Successive sample grids</h4><table><thead><tr><th>Samples</th><th>Length estimate</th><th>Difference</th><th>Coverage</th></tr></thead><tbody>{report.reliability.convergence.map((r,i)=><tr key={i}><td>{r.samples}</td><td>{n(r.length)}</td><td>{n(r.delta)}</td><td>{(r.coverage*100).toFixed(1)}%</td></tr>)}</tbody></table>
         <h4>Geometric tolerance sensitivity</h4><table><thead><tr><th>Tolerance</th><th>Samples</th><th>Chord length</th><th>Valid</th></tr></thead><tbody>{report.reliability.tolerance.map((r,i)=><tr key={i}><td>{n(r.tolerance)}</td><td>{r.samples}</td><td>{n(r.length)}</td><td>{r.valid}</td></tr>)}</tbody></table>
         <p>{report.reliability.note}</p><ul>{report.reliability.tolerance.flatMap((r,i)=>r.warnings.map((w,j)=><li key={`${i}:${j}`}>{w}</li>))}</ul></div>}

@@ -18,6 +18,10 @@ Computation uses Curve Core with a uniform parameter grid augmented by geometric
 
 Polylines retain adjacent-vertex length and geometry; differential quantities are unavailable rather than fabricated. Spline knot multiplicity provides conditional continuity bounds; nonpositive rational weights receive a denominator warning. Finite samples cannot prove global continuity or locate every singularity or extremum.
 
+Report analysis and reliability studies run in a dedicated background worker. **Cancel report computation** terminates the active worker immediately and retains the previous report. Selecting a saved snapshot, closing Reports, changing the source, or submitting a newer job prevents an older result from replacing the selected evidence. Progress, failures and a 45-second deadline are visible; retry with a smaller sample budget or simpler source after a timeout.
+
+Workers reconstruct the original preset, stored definition (including retained recipes), or canonical spline evaluator and preserve its derivative policy. Recorded polylines preserve invalid intervals. Arbitrary JavaScript callback curves without a portable source definition cannot be recomputed in this worker; an explicit message is shown, and saved snapshots remain readable. Jobs accept at most 4 MiB of source data and 16 MiB of results; analysis retains at most 8192 samples including knots. Publication formatting and viewport capture still run in the interface.
+
 ## Interactive evidence
 
 **Charts** switches between scalar fields and parameter or sampled arc-length axes. Clicking a chart or using the sample slider selects a recorded probe and, when its source fingerprint matches the active curve, moves the linked viewport probe. Invalid values break chart paths. Blue/red markers show sampled minimum/maximum candidates. The probe exposes retained tangent, normal, binormal and Bishop frame vectors. Archived snapshots from a different source show their own geometry illustration and do not move the live source's probe.
@@ -41,4 +45,4 @@ The host PDF renderer accepts bounded HTML, disables JavaScript, and blocks non-
 - `npm run build:core`
 - `npx playwright test tests/e2e/curve-reports.spec.ts --reporter=list`
 
-Numerical fixtures include circles, helices, a straight line, a cusp and invalid evaluations. App coverage exercises chart probes, complete snapshot restart recovery, comparison, reliability, import validation, JSON/CSV/HTML/PDF exports and narrow layouts.
+Numerical fixtures include circles, helices, a straight line, a cusp and invalid evaluations. Worker fixtures compare complete numerical results with the existing synchronous routines for presets, edited splines, stored definitions and recipes, and cover cancellation, supersession, stale sources, timeouts and transfer budgets. App coverage exercises cancellation/retry, snapshot selection during pending work, chart probes, complete snapshot restart recovery, comparison, reliability, import validation, JSON/CSV/HTML/PDF exports and narrow layouts.
