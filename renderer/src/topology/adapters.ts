@@ -39,7 +39,7 @@ const overExactBudget = (snapshot: Pick<MeshTopologySnapshot, "vertexIds" | "edg
   snapshot.faces.length > TOPOLOGY_ADAPTER_EXACT_LIMITS.faces;
 
 const budgetResult = (
-  counts: { vertices: number; edges: number; faces: number },
+  counts: { vertices: number; edges: number | null; faces: number },
   method: string,
   fidelity: "exact-incidence" | "tessellated-approximation",
   correspondence: "complete" | "partial" | "none"
@@ -52,9 +52,24 @@ const budgetResult = (
   diagnostics: [{
     code: "adapter/exact-analysis-budget",
     severity: "warning",
-    message: `Snapshot V=${counts.vertices}, E=${counts.edges}, F=${counts.faces} exceeds the interactive exact-analysis limit V≤${TOPOLOGY_ADAPTER_EXACT_LIMITS.vertices}, E≤${TOPOLOGY_ADAPTER_EXACT_LIMITS.edges}, F≤${TOPOLOGY_ADAPTER_EXACT_LIMITS.faces}. Use a coarser explicit snapshot; the source was not changed.`,
+    message: `Snapshot V=${counts.vertices}, E=${counts.edges ?? "not constructed"}, F=${counts.faces} exceeds the interactive exact-analysis limit V≤${TOPOLOGY_ADAPTER_EXACT_LIMITS.vertices}, E≤${TOPOLOGY_ADAPTER_EXACT_LIMITS.edges}, F≤${TOPOLOGY_ADAPTER_EXACT_LIMITS.faces}. Use a coarser explicit snapshot; the source was not changed.`,
   }],
 });
+
+/** Checks array lengths before copying indices or constructing source maps. */
+export const preflightTopologySnapshotInput = (
+  input: TopologyMeshAdapterInput | TopologyGeometryAdapterInput
+): TopologyAdapterAnalysisResult | null => {
+  const counts = {
+    vertices: Math.floor(input.mesh.positions.length / 3),
+    edges: null,
+    faces: Math.floor((input.mesh.indices?.length ?? 0) / 3),
+  };
+  if (counts.vertices <= TOPOLOGY_ADAPTER_EXACT_LIMITS.vertices && counts.faces <= TOPOLOGY_ADAPTER_EXACT_LIMITS.faces) return null;
+  return "conversionMethod" in input
+    ? budgetResult(counts, input.conversionMethod, input.fidelity, input.correspondence)
+    : budgetResult(counts, "Mesh indexed triangle snapshot", "exact-incidence", "complete");
+};
 
 const indexedSnapshotCells = (mesh: SurfaceMeshData) => {
   const vertexCount = Math.floor(mesh.positions.length / 3);
@@ -101,7 +116,7 @@ export const createGeometryTopologySnapshot = (input: TopologyGeometryAdapterInp
     method: input.conversionMethod,
     fidelity: input.fidelity,
     correspondence: input.correspondence,
-    unresolvedTrims: input.unresolvedTrims,
+    ...(input.unresolvedTrims === undefined ? {} : { unresolvedTrims: input.unresolvedTrims }),
   },
 });
 
@@ -111,28 +126,16 @@ const withAnalysis = (result: SnapshotCanonicalizationResult): TopologyAdapterAn
     : result;
 
 export const analyzeMeshTopologySnapshot = (input: TopologyMeshAdapterInput): TopologyAdapterAnalysisResult => {
-  const preflight = {
-    vertices: Math.floor(input.mesh.positions.length / 3),
-    edges: Math.floor((input.mesh.indices?.length ?? 0)),
-    faces: Math.floor((input.mesh.indices?.length ?? 0) / 3),
-  };
-  if (preflight.vertices > TOPOLOGY_ADAPTER_EXACT_LIMITS.vertices || preflight.faces > TOPOLOGY_ADAPTER_EXACT_LIMITS.faces) {
-    return budgetResult(preflight, "Mesh indexed triangle snapshot", "exact-incidence", "complete");
-  }
+  const refused = preflightTopologySnapshotInput(input);
+  if (refused) return refused;
   const snapshot = createMeshTopologySnapshot(input);
   if (overExactBudget(snapshot)) return budgetResult({ vertices: snapshot.vertexIds.length, edges: snapshot.edges.length, faces: snapshot.faces.length }, "Mesh indexed triangle snapshot", "exact-incidence", "complete");
   return withAnalysis(canonicalizeMeshTopologySnapshot(snapshot));
 };
 
 export const analyzeGeometryTopologySnapshot = (input: TopologyGeometryAdapterInput): TopologyAdapterAnalysisResult => {
-  const preflight = {
-    vertices: Math.floor(input.mesh.positions.length / 3),
-    edges: Math.floor((input.mesh.indices?.length ?? 0)),
-    faces: Math.floor((input.mesh.indices?.length ?? 0) / 3),
-  };
-  if (preflight.vertices > TOPOLOGY_ADAPTER_EXACT_LIMITS.vertices || preflight.faces > TOPOLOGY_ADAPTER_EXACT_LIMITS.faces) {
-    return budgetResult(preflight, input.conversionMethod, input.fidelity, input.correspondence);
-  }
+  const refused = preflightTopologySnapshotInput(input);
+  if (refused) return refused;
   const snapshot = createGeometryTopologySnapshot(input);
   if (overExactBudget(snapshot)) return budgetResult({ vertices: snapshot.vertexIds.length, edges: snapshot.edges.length, faces: snapshot.faces.length }, input.conversionMethod, input.fidelity, input.correspondence);
   return withAnalysis(canonicalizeGeometryTopologySnapshot(snapshot));

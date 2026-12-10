@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { useTopologySnapshotAnalysis } from "../topology/useTopologySnapshotAnalysis";
 import {
   decodeExactSparseIntegerMatrix,
   locateExactSparseMatrixCoordinate,
@@ -23,8 +24,6 @@ import {
   addEdgeToDiagram,
   addFaceFromAttachmentWord,
   addVertexToDiagram,
-  analyzeGeometryTopologySnapshot,
-  analyzeRevisionedMeshTopologyHandoff,
   buildDiagramFromPolygonWord,
   buildPlannedOperations,
   buildPlannedSteps,
@@ -44,7 +43,6 @@ import {
   cloneFundamentalDiagram,
   compareTopologyBuildResults,
   createReplayableTopologyDocument,
-  createRevisionedMeshTopologyHandoff,
   computeInvalidBoundaryCycleDiagnostics,
   computeNonManifoldEdgeDiagnostics,
   computeVertexStarDisconnectionDiagnostics,
@@ -1341,13 +1339,11 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   const [currentDocumentPath, setCurrentDocumentPath] = useState<string | null>(null);
   const [docStatus, setDocStatus] = useState<string | null>(null);
   const [docError, setDocError] = useState<string | null>(null);
-  const [adapterResult, setAdapterResult] = useState<{
-    source: "Mesh" | "Geometry";
-    result: TopologyAdapterAnalysisResult;
-    meshHandoff?: TopologyMeshSnapshotHandoff;
-  } | null>(null);
+  const { result: adapterResult, busy: adapterBusy, notice: adapterNotice,
+    runMesh: runMeshAdapter, runGeometry: runGeometryAdapter, cancel: cancelAdapterAnalysis } = useTopologySnapshotAnalysis({
+    mesh: meshAdapterSource, geometry: geometryAdapterSource, handoff: meshSnapshotHandoff, onHandoff: onMeshSnapshotHandoffChange,
+  });
   const [adapterLocateKey, setAdapterLocateKey] = useState<string | null>(null);
-  const [adapterBusy, setAdapterBusy] = useState<"Mesh" | "Geometry" | null>(null);
   const [documentAudit, setDocumentAudit] = useState("v3 ready · shared source authority · replayable save");
   const [persistedTopologySession, setPersistedTopologySession] = useState<TopologyPersistenceRecord | null>(null);
   const [integerHomologyState, setIntegerHomologyState] = useState<TopologyIntegerHomologyUiState>({ status: "idle" });
@@ -6080,24 +6076,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
             ? 4
             : 5;
 
-  const runMeshAdapter = useCallback(() => {
-    if (!meshAdapterSource) return;
-    setAdapterBusy("Mesh");
-    window.setTimeout(() => {
-      const handoff = createRevisionedMeshTopologyHandoff(meshAdapterSource);
-      setAdapterResult({ source: "Mesh", result: analyzeRevisionedMeshTopologyHandoff(handoff), meshHandoff: handoff });
-      onMeshSnapshotHandoffChange?.(handoff);
-      setAdapterBusy(null);
-    }, 0);
-  }, [meshAdapterSource, onMeshSnapshotHandoffChange]);
-  const runGeometryAdapter = useCallback(() => {
-    if (!geometryAdapterSource) return;
-    setAdapterBusy("Geometry");
-    window.setTimeout(() => {
-      setAdapterResult({ source: "Geometry", result: analyzeGeometryTopologySnapshot(geometryAdapterSource) });
-      setAdapterBusy(null);
-    }, 0);
-  }, [geometryAdapterSource]);
   const adapterCounts = adapterResult?.result.status === "accepted"
     ? adapterResult.result.analysis?.topologyObject.canonical
     : null;
@@ -6107,14 +6085,6 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
   const adapterFirstFaceId = adapterResult?.result.status === "accepted"
     ? adapterResult.result.analysis?.topologyObject.canonical.faces[0]?.sourceRefs[0]?.cellId ?? null
     : null;
-  useEffect(() => {
-    if (!meshSnapshotHandoff || adapterResult) return;
-    setAdapterResult({
-      source: "Mesh",
-      result: analyzeRevisionedMeshTopologyHandoff(meshSnapshotHandoff),
-      meshHandoff: meshSnapshotHandoff,
-    });
-  }, [adapterResult, meshSnapshotHandoff]);
   const adapterMeshFreshness = adapterResult?.source === "Mesh" && adapterResult.meshHandoff
     ? evaluateMeshTopologyHandoffFreshness(adapterResult.meshHandoff, meshAdapterSource)
     : null;
@@ -6324,6 +6294,8 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = ({
           <button type="button" data-testid="topology-analyze-current-geometry" disabled={!geometryAdapterSource || adapterBusy !== null} onClick={runGeometryAdapter}>
             {adapterBusy === "Geometry" ? "Analyzing Geometry…" : geometryAdapterSource ? `Analyze selected Geometry · ${geometryAdapterSource.mesh.label} · ${Math.floor(geometryAdapterSource.mesh.positions.length / 3)} V / ${Math.floor((geometryAdapterSource.mesh.indices?.length ?? 0) / 3)} F` : "No Geometry tessellation selected"}
           </button>
+          {adapterBusy && <div data-testid="topology-adapter-progress" role="status">Analyzing {adapterBusy} snapshot in a worker… <button type="button" data-testid="topology-cancel-snapshot-analysis" onClick={cancelAdapterAnalysis}>Cancel analysis</button></div>}
+          {adapterNotice && <div data-testid="topology-adapter-job-notice" role="status">{adapterNotice}</div>}
           {adapterResult && (
             <div
               data-testid="topology-adapter-result"

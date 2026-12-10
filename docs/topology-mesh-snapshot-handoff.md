@@ -42,3 +42,24 @@ counts, and current/stale state. Choose any canonical vertex, edge, or face and 
 The application retains the captured handoff across Topology ↔ Mesh workspace
 navigation. Returning after a Mesh mutation exposes the stale state instead of
 reanalyzing or replacing the snapshot automatically.
+
+## Worker execution
+
+Mesh and Geometry handoff analysis now uses a module worker through the shared
+scientific job service. Snapshot construction, canonicalization, exact boundaries,
+homology, and surface qualification run outside the UI thread. The view exposes
+progress and cancellation; cancellation, deadlines and source changes terminate
+the worker and discard late output. Unmounting the workspace also cancels active
+work. There is no synchronous fallback when a worker cannot start.
+
+Array-length admission happens before copying indices or constructing locate-back
+maps. Requests transfer vertex counts and bounded triangle indices, without copying
+position buffers. The existing 256-cell limits remain in place; a refused source
+does not produce a newly captured handoff. Existing captured handoffs remain
+read-only and can be analyzed on return independently of later live Mesh changes.
+Job input/output byte limits are additional bounds, and a result exceeding them is
+reported as a refusal/failure rather than a partial exact answer.
+
+The worker slice currently covers Mesh/Geometry handoffs. Fundamental-diagram
+construction, its immediate integral preview, and Algebra preparation retain their
+existing bounded execution paths.
