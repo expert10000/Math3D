@@ -28,3 +28,13 @@ Contours use a sampled source grid, so sufficiently small features or roots with
 Settings, color values, contours, clicked points, path, reference identity and revision are stored with the Geometry Project study. Source revisions, display fingerprints, formula/options and reference revisions qualify the viewport. Superseded workers are terminated, and late results from changed sources or references are rejected. Invalid saved data is discarded. Computation runs in a worker, with bounded display, contour and boundary-intersection workloads; exceeding a qualification budget shows availability guidance rather than an invented sign or thickness.
 
 The [surface catalogue](../catalogue/index.md) uses the mathematical convention S = −dn and its stated chart normal. Geometry's II = −⟨rᵢⱼ,n⟩ convention has the opposite curvature sign for the same normal. Compare conventions before comparing signed principal or mean curvatures; Gaussian curvature is unchanged.
+
+## Adaptive contour detail
+
+Source-chart contours now refine near level curves, changing surface geometry and nonlinear scalar regions. **Contour detail → Balanced / High detail** trades sampling work for finer curves. The chosen detail and sampling diagnostics round-trip in Geometry Projects. Older cached color fields refresh because their sampling settings no longer match the current field key.
+
+A source zero curve is searched even when every coarse display vertex has the same sign. For example, a plane colored by `(x-0.123)^2+(y-0.234)^2-0.0036` has a small circular zero contour between its corner vertices. The white source contour is available while the coarse fill still uses corner values; refine the display tessellation to show the interior negative colors.
+
+High detail allows deeper local refinement and up to 360,000 scalar evaluations; Balanced allows 120,000. Both modes cap output at 25,000 segments. A workload limit is shown as **incomplete**, and unresolved detail has an explicit warning. These are bounded sampled approximations, not proofs that all roots or tangencies have been found. Root refinement rejects nonfinite samples and sign jumps that do not approach the requested scalar level. Field rescaling does not intentionally change the zero contour.
+
+Triangle-only fields, including imported meshes and edge-graph distance bands, retain triangle interpolation; their detail follows the display tessellation. Trimmed charts are not filled by sampling their untrimmed parameter rectangle. General continuous and trimmed-surface geodesics remain a separate follow-up; the edge-graph approximation disclosure still applies.

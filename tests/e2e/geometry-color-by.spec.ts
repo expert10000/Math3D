@@ -1,6 +1,42 @@
 import {test,expect} from "@playwright/test";
 import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
 
+test("Geometry adaptively finds a source zero loop between positive display vertices and saves its detail",async({},info)=>{
+  test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
+  try{
+    app=await launchSurfaceApp();const page=app.page,errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
+    await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    if(await page.getByTestId("geometry-mode-workflow-expand").isVisible())await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByRole("button",{name:"Procedural",exact:true}).first().click();await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd plane as contour width=2 height=2 name=ContourSheet\nselect contour");
+    await page.getByRole("button",{name:"Run script → scene",exact:true}).click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
+    const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel");
+    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:custom");
+    await layers.getByLabel("Scalar formula").fill("(x-0.123)^2+(y-0.234)^2-0.0004");
+    await layers.getByLabel("Contour detail",{exact:true}).selectOption("fine");
+    await layers.getByLabel("Contour detail",{exact:true}).selectOption("balanced");
+    await layers.getByLabel("Contour detail",{exact:true}).selectOption("fine");
+    await expect(layers.getByTestId("geometry-contour-sampling")).toContainText("Adaptive source contours · High detail",{timeout:30000});
+    await expect(layers.getByTestId("geometry-color-details")).toContainText("between display vertices");
+    await page.screenshot({path:info.outputPath("geometry-adaptive-source-zero-loop.png"),fullPage:true});
+    await report.getByRole("button",{name:"Close Geometry Report"}).click();
+    if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
+    await page.getByTestId("projects-toggle").click();const projects=page.getByTestId("project-explorer-panel");
+    await projects.getByTestId("project-new-geometry-mesh").click({timeout:90000});await projects.getByTestId("project-title").fill("Adaptive contour study");await projects.getByTestId("project-save").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Saved",{timeout:30000});
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.project.v1")??"null"));
+    const find=(v:any):any=>{if(v?.schema==="math3d.geometry-study/v1")return v;if(v&&typeof v==="object")for(const child of Object.values(v)){const result=find(child);if(result)return result;}return null;};
+    const study=find(saved),color=study.field.coloring;
+    expect(study.layer.colorBy.contourDetail).toBe("fine");expect(color.contourSampling.detail).toBe("fine");
+    expect(color.values.every((v:number)=>v>0)).toBe(true);
+    const zero=color.contours.filter((line:any)=>line.level===0);expect(zero.length).toBeGreaterThan(12);
+    for(const line of zero)for(const [x,y,z] of line.points){expect(Math.hypot(x-.123,y-.234)).toBeCloseTo(.02,7);expect(z).toBe(0);}
+    expect(errors).toEqual([]);
+  }finally{await closeSurfaceApp(app);}
+});
+
 test("Geometry Color by updates formulas, zero contours, normal/height fields and clicked surface paths",async({},info)=>{
   test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
   try{

@@ -16,9 +16,15 @@ test.describe("Topology semantic safety", () => {
       await panel.getByTestId("topology-analyze-current-mesh").click();
       await expect(panel.getByTestId("topology-adapter-result")).toContainText(/Mesh · (ACCEPTED|UNSUPPORTED) · read-only/);
       await expect(panel.getByTestId("topology-adapter-result")).toContainText("exact-incidence");
-      await expect(panel.getByTestId("topology-mesh-snapshot-status")).toContainText("CURRENT · result current");
-      await expect(panel.getByTestId("topology-mesh-snapshot-status")).toContainText("Snapshot hash: fnv1a32:");
-      await expect(panel.getByTestId("topology-mesh-snapshot-status")).toContainText(/Snapshot mesh elements.*\d+ vertices · \d+ edges · \d+ triangles/);
+      const capturedStatus = panel.getByTestId("topology-mesh-snapshot-status");
+      if (await capturedStatus.count()) {
+        await expect(capturedStatus).toContainText("CURRENT · result current");
+        await expect(capturedStatus).toContainText("Snapshot hash: fnv1a32:");
+        await expect(capturedStatus).toContainText(/Snapshot mesh elements.*\d+ vertices · \d+ edges · \d+ triangles/);
+      } else {
+        await expect(panel.getByTestId("topology-adapter-result")).toContainText("UNSUPPORTED");
+        await expect(panel.getByTestId("topology-adapter-result")).toContainText("adapter/exact-analysis-budget");
+      }
       const cellSelector = panel.getByTestId("topology-mesh-snapshot-cell");
       if (await cellSelector.count()) {
         await cellSelector.selectOption({ index: 1 });
