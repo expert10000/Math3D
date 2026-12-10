@@ -138,7 +138,7 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
   const valid=color.values.filter((v):v is number=>v!==null);
   if(config.contours&&(valid.length||contourDefinition)&&!(config.mode==="normal"&&config.normalMode==="rgb")){
     const lo=valid.reduce((a,b)=>Math.min(a,b),Infinity),hi=valid.reduce((a,b)=>Math.max(a,b),-Infinity);
-    const levels=hi>lo?Array.from({length:7},(_,i)=>lo+(hi-lo)*(i+1)/8):[];
+    const levels=hi>lo?Array.from({length:7},(_,i)=>lo*(1-(i+1)/8)+hi*((i+1)/8)):[];
     if((["custom","height","deviation"].includes(config.mode)||lo<=0&&hi>=0)&&!levels.includes(0))levels.unshift(0);
     const traced=traceSurfaceColorContours({definition:contourDefinition,scalar,positions,indices,values:color.values,levels,detail:config.contourDetail});
     color.contours=traced.contours;color.contourSampling=traced.sampling;

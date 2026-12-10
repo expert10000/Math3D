@@ -28,4 +28,5 @@ export function normalizeSurfaceColor(value:Partial<SurfaceColorConfig>|null|und
   if(typeof next.referenceId!=="string")next.referenceId=null;
   return next;
 }
-export const surfaceColorKey=(value:SurfaceColorConfig)=>JSON.stringify(normalizeSurfaceColor(value));
+export const GEOMETRY_SURFACE_COLOR_IMPLEMENTATION_VERSION=2;
+export const surfaceColorKey=(value:SurfaceColorConfig)=>JSON.stringify({implementationVersion:GEOMETRY_SURFACE_COLOR_IMPLEMENTATION_VERSION,config:normalizeSurfaceColor(value)});

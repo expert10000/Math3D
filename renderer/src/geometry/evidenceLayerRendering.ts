@@ -7,9 +7,11 @@ export const evidenceValues=(field:GeometryEvidenceField,quantity:EvidenceQuanti
 export function evidenceRange(field:GeometryEvidenceField,settings:EvidenceLayerSettings){
   const values=settings.quantity==="quality"?[]:evidenceValues(field,settings.quantity).filter((v):v is number=>v!==null&&Number.isFinite(v));
   let min=values.length?values.reduce((a,b)=>Math.min(a,b),Infinity):0,max=values.length?values.reduce((a,b)=>Math.max(a,b),-Infinity):1;
-  if(settings.rangeMode==="symmetric"){max=Math.max(Math.abs(min),Math.abs(max),1e-12);min=-max;}
+  if(settings.rangeMode==="symmetric"){max=Math.max(Math.abs(min),Math.abs(max))||1;min=-max;}
   if(settings.rangeMode==="manual"){min=settings.min;max=settings.max;}
-  if(!Number.isFinite(min)||!Number.isFinite(max)||min>=max){const center=Number.isFinite(min)?min:0;min=center-1e-9;max=center+1e-9;}
+  if(!Number.isFinite(min)||!Number.isFinite(max)||min>=max){const center=Number.isFinite(min)?min:0;
+    const padding=center===0?1e-9:Math.max(Math.abs(center)*Number.EPSILON*8,Number.MIN_VALUE*8);
+    const lower=center-padding,upper=center+padding;min=Number.isFinite(lower)?lower:center;max=Number.isFinite(upper)?upper:center;}
   return{min,max};
 }
 const ramp=["#2767a2","#39b6c4","#eef4ce","#f3a43a","#b52e35"].map(hex=>new Color(hex));
@@ -24,7 +26,9 @@ export function renderGeometryEvidence(field:GeometryEvidenceField,settings:Evid
     const scalar=settings.quantity==="quality"?null:evidenceValues(field,settings.quantity)[i]??null;
     let color=new Color(EVIDENCE_QUALITY_COLORS[field.quality[i]]);
     if(settings.quantity==="color"&&field.coloring?.rgb&&scalar!==null){color.setRGB(...field.coloring.rgb.slice(i*3,i*3+3) as [number,number,number]);}
-    else if(settings.quantity!=="quality"&&scalar!==null){const t=Math.max(0,Math.min(1,(scalar-range.min)/(range.max-range.min)))*4;const lo=Math.min(3,Math.floor(t));color=ramp[lo].clone().lerp(ramp[lo+1],t-lo);}
+    else if(settings.quantity!=="quality"&&scalar!==null&&Number.isFinite(scalar)){const scale=Math.max(Math.abs(range.min),Math.abs(range.max));
+      const fraction=(scalar/scale-range.min/scale)/(range.max/scale-range.min/scale);
+      const t=Math.max(0,Math.min(1,fraction))*4;const lo=Math.min(3,Math.floor(t));color=ramp[lo].clone().lerp(ramp[lo+1],t-lo);}
     colors.push(color.r,color.g,color.b);
     const p=new Vector3().fromArray(field.positions,i*3).addScaledVector(new Vector3().fromArray(field.normals,i*3),offset);positions.push(p.x,p.y,p.z);
     if(settings.directions&&field.directionValid[i]&&i%stride===0)for(const fieldName of ["d1","d2"] as const){
@@ -35,7 +39,7 @@ export function renderGeometryEvidence(field:GeometryEvidenceField,settings:Evid
       glyphIndices[axis].push(base,base+1,base+2,base,base+2,base+3);}
   }
   const coloring=settings.quantity==="color"?field.coloring:null;
-  const lines:OverlayPolylineGroup[]=coloring?[{zero:false,color:0x17243b,width:1.4},{zero:true,color:0x17243b,width:5},{zero:true,color:0xffffff,width:3}].map(style=>({lines:coloring.contours.filter(c=>(Math.abs(c.level)<1e-12)===style.zero).map(c=>c.points.map(([x,y,z])=>({x,y,z}))),color:style.color,opacity:1,widthPixels:style.width})):[];
+  const lines:OverlayPolylineGroup[]=coloring?[{zero:false,color:0x17243b,width:1.4},{zero:true,color:0x17243b,width:5},{zero:true,color:0xffffff,width:3}].map(style=>({lines:coloring.contours.filter(c=>(c.level===0)===style.zero).map(c=>c.points.map(([x,y,z])=>({x,y,z}))),color:style.color,opacity:1,widthPixels:style.width})):[];
   if(coloring?.path.length)lines.push({lines:[coloring.path.map(([x,y,z])=>({x,y,z}))],color:0xff38d1,widthPixels:4,opacity:1});
   const markers:OverlayMeshGroup[]=(coloring?.markers??[]).map((marker,index)=>{
     const p=new Vector3(...marker.point),r=Math.max(length*.22,1e-6),vertices:number[]=[];

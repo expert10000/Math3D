@@ -48,6 +48,12 @@ describe("Geometry surface Color by",()=>{
     for(const c of zero)for(const [x,y,z] of c.points){expect(Math.hypot(x-.123,y-.234)).toBeCloseTo(.06,7);expect(z).toBe(0);}
     expect(field.notes.join(" ")).toContain("between display vertices");
   });
+  it("keeps nonzero contour levels finite across an extreme signed field range",()=>{
+    const plane=createGeometryObject("plane","scaled"),field=compute(plane,{formula:"10^308*x"});
+    const levels=new Set(field.coloring!.contours.map(line=>line.level));expect(levels.size).toBeGreaterThan(3);
+    expect(Array.from(levels).every(Number.isFinite)).toBe(true);
+    expect(renderGeometryEvidence(field,{...DEFAULT_EVIDENCE_LAYER,quantity:"color"}).mesh.colors!.every(Number.isFinite)).toBe(true);
+  });
   it("keeps contours on a changed display surface instead of an unmatched source chart",()=>{
     const object=sphere(),mesh=meshFor(object);for(let i=0;i<mesh.positions.length;i+=3)mesh.positions[i]+=3;
     const field=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh,colorBy:{...DEFAULT_SURFACE_COLOR,formula:"z"}});
@@ -158,6 +164,8 @@ describe("Geometry surface Color by",()=>{
     const restored=restoreGeometryStudy(saved)!;expect(restored.field?.coloring).toEqual(field.coloring);expect(restored.layer.colorBy).toEqual(layer.colorBy);
     expect(restored.field?.coloring?.contourSampling?.detail).toBe("fine");
     const corrupt=structuredClone(saved);corrupt.field.coloring.contourSampling.evaluations=-1;expect(restoreGeometryStudy(corrupt)!.field).toBeNull();
+    const legacy=structuredClone(saved);legacy.field.coloring.key=JSON.stringify(legacy.field.coloring.config);
+    expect(restoreGeometryStudy(legacy)!.field).toBeNull();expect(restoreGeometryStudy(legacy)!.layer.colorBy?.contourDetail).toBe("fine");
     saved.field.coloring.values.pop();expect(restoreGeometryStudy(saved)!.field).toBeNull();
   });
 });

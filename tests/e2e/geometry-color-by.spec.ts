@@ -14,6 +14,10 @@ test("Geometry adaptively finds a source zero loop between positive display vert
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel");
     await layers.getByLabel("Quantity",{exact:true}).selectOption("color:custom");
+    await layers.getByLabel("Scalar formula").fill("10^308*x");
+    await expect(page.getByTestId("geometry-evidence-legend")).toContainText("1.000e+308",{timeout:30000});
+    await layers.getByLabel("Scalar formula").fill("10^(-300)*x");
+    await expect(page.getByTestId("geometry-evidence-legend")).toContainText("1.000e-300",{timeout:30000});
     await layers.getByLabel("Scalar formula").fill("(x-0.123)^2+(y-0.234)^2-0.0004");
     await layers.getByLabel("Contour detail",{exact:true}).selectOption("fine");
     await layers.getByLabel("Contour detail",{exact:true}).selectOption("balanced");
