@@ -1,0 +1,12 @@
+.surface-snapshot-report .surface-report-curvature-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+
+.surface-snapshot-report .surface-report-curvature-grid button > span {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.surface-snapshot-report .surface-report-curvature-grid strong {
+  overflow-wrap: anywhere;
+}

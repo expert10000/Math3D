@@ -71,6 +71,24 @@ Native artifacts remain under `output/surface-exact-recovery/native` and
 `output/surface-exact-recovery/native-cold-final`. This is scoped source-built acceptance,
 not an installed-app or whole-project release qualification.
 
+Recovery correction `a69939dee` was pushed normally and verified as an ancestor of
+freshly fetched remote main through `e46467a06`. After the concurrent Topology merge,
+the 64 focused checks and scoped recovery/E2E typechecks passed again.
+
+## Narrow report layout correction
+
+Visual inspection found inherited three-column report cards clipping labels inside
+the narrower saved-result Inspector. Saved reports now use their own responsive grid
+and wrapping labels/values; global live-report styles are unchanged. The native cold
+restart/export scenario passed again on the rebuilt renderer, with an added assertion
+that every curvature card's scroll width fits its client width. The resulting screenshot
+was inspected. Scoped recovery/E2E types and the renderer production build passed.
+
+The final native run is retained under `output/surface-exact-recovery/native-layout-final`;
+its [build receipt](evidence/surface-exact-recovery-20261210/build-identity-layout.json)
+records the frozen layout correction on `2f5c21919` plus working changes. No numerical
+payload or source-owner changes were made by the layout correction.
+
 ## Limits and next steps
 
 Existing references without snapshots remain metadata-only; lost data is not invented.

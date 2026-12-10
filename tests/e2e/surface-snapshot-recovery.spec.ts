@@ -95,6 +95,8 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         await expect(recovered.getByLabel("Saved report field", { exact: true })).toHaveValue("H");
         await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
         await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+        await expect.poll(() => recovered.getByTestId("surface-report-curvature-overview").locator("button").evaluateAll(cards =>
+          cards.every(card => card.scrollWidth <= card.clientWidth + 1))).toBe(true);
         await recovered.getByTestId("surface-report-curvature-overview").screenshot({ path: test.info().outputPath("recovered-report.png") });
       }
       await recovered.getByRole("button", { name: "Export exact snapshot JSON", exact: true }).click();

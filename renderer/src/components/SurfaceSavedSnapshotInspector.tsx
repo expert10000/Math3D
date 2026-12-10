@@ -2,6 +2,7 @@ import { Component, useState, type ReactNode } from "react";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
 import { readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
 import { SurfaceAnalysisReportPanel } from "./SurfaceAnalysisReport";
+import "./surfaceSavedSnapshot.css";
 
 const noop = () => {};
 const format = (value: unknown) => typeof value === "number" && Object.is(value, -0) ? "-0" : String(value);
@@ -40,7 +41,7 @@ function SavedReport({ snapshot }: { snapshot: SavedSurfaceSnapshot }) {
       {["K", "H", "k1", "k2", "shapeIndex", "curvedness"].map(value => <option key={value}>{value}</option>)}
     </select></label>
     <p>Section statuses and display settings below were recorded at save time. Live computation and viewer actions are disabled.</p>
-    <fieldset disabled style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }} aria-label="Read-only saved report">
+    <fieldset className="surface-snapshot-report" disabled style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }} aria-label="Read-only saved report">
       <SurfaceAnalysisReportPanel report={snapshot.report} selectedField={field} selectedSampleIndex={null}
         viewerImage={view?.viewerImage ?? null} chartLinked={false} fieldLinked={false}
         chartControls={{ field: "metricDeterminant", onChangeField: noop, visible: [], onToggle: noop, curvature: snapshot.report.curvature,
