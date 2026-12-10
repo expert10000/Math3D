@@ -50,6 +50,18 @@ const encode = (_key: string, value: unknown): unknown => {
   if (value && typeof value === "object" && (Object.hasOwn(value, ARRAY_TAG) || Object.hasOwn(value, NUMBER_TAG))) return fail();
   return value;
 };
+const base64 = (value: string): boolean => {
+  if (value.length % 4) return false;
+  const end = value.length - (value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0);
+  // Repeated regex groups exhaust V8's backtracking stack on multi-MiB arrays.
+  // Scan the alphabet and terminal padding in constant auxiliary space instead.
+  for (let index = 0; index < end; index++) {
+    const code = value.charCodeAt(index);
+    if (!((code >= 65 && code <= 90) || (code >= 97 && code <= 122) ||
+        (code >= 48 && code <= 57) || code === 43 || code === 47)) return false;
+  }
+  return true;
+};
 const decode = (_key: string, value: any): unknown => {
   if (!value || typeof value !== "object") return value;
   if (Object.hasOwn(value, NUMBER_TAG)) {
@@ -58,7 +70,7 @@ const decode = (_key: string, value: any): unknown => {
   }
   if (!Object.hasOwn(value, ARRAY_TAG)) return value;
   if (Object.keys(value).length !== 3 || !Object.hasOwn(arrays, value[ARRAY_TAG]) || typeof value.bytes !== "string" ||
-      !["LE", "BE"].includes(value.endian) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value.bytes)) return fail();
+      !["LE", "BE"].includes(value.endian) || !base64(value.bytes)) return fail();
   const ctor = arrays[value[ARRAY_TAG] as keyof typeof arrays];
   const binary = atob(value.bytes);
   if (binary.length % ctor.BYTES_PER_ELEMENT) return fail();

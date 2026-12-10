@@ -108,6 +108,35 @@ passed again. Incoming changes did not overlap the frozen Surface production cod
 the expanded native run used the same recorded production build. Main CI is still
 running, so UI publication remains held under the user's feature-push instruction.
 
+## Large typed-array decoder correction
+
+A focused V8 check found that the existing repeated-group base64 regex overflowed
+its backtracking stack at 8 MiB of base64 text (and at 16/32/64 MiB). A real report
+regression with an 8 MiB `Float64Array` failed in `captureSavedSurfaceSnapshot` at
+that regex. The validator now scans the alphabet and terminal padding in constant
+auxiliary space. Valid wire bytes are unchanged. Empty and all three padding cases
+remain covered by actual feature-confidence array round trips.
+
+The new report regression passed after the fix; **231 Surface tests** and scoped
+types passed, followed by all 17 snapshot tests after expanding padding coverage.
+The previously recorded full renderer typecheck also passed on the integrated main.
+`npm run build:core` passed again on `86c8af66f` plus this decoder correction; its
+separate dirty-tree identity is `large-array-build-identity.json`. Native acceptance
+also imports, exports and cold reloads the actual 8 MiB typed array through IndexedDB,
+verifying an independent SHA-256 and a working saved report preview.
+
+One initial native restart attempt, which asserted localStorage reference presence
+without asserting the save-completion UI, restored only two of four references.
+Instrumented repeats did not reproduce the loss; their metadata writes were monotonic.
+Ten direct localStorage shutdown-control iterations also retained their last writes.
+The cold-restart acceptance test now explicitly waits for the visible save acknowledgment
+and no pending storage operation; **five consecutive complete-report transfer/restart
+repetitions passed**. No production persistence fix or root cause is claimed for that
+unclassified attempt. Shutdown during an uncompleted save is not qualified by these tests.
+The final combined native run, including the 8 MiB typed-array case and the explicit
+save-completion boundary, passed **all five scenarios** in 1.0 min. E2E types passed
+immediately before that run. No retry or arbitrary sleep was used.
+
 ## Limits and follow-up
 
 The 64 MiB limit applies to each encoded UTF-8 snapshot, not an unlimited storage quota;

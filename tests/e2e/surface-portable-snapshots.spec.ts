@@ -34,6 +34,12 @@ async function implicitAnalysis(page: Page) {
   await page.getByTestId("surfaces-left-tab-analysis").click();
   await page.getByTestId("surface-saved-results").locator("summary").click();
 }
+function exactEnvelope(body: unknown): string {
+  const text = JSON.stringify(body);
+  let checksum = 2166136261;
+  for (let i = 0; i < text.length; i++) checksum = Math.imul(checksum ^ text.charCodeAt(i), 16777619);
+  return JSON.stringify({ version: 1, checksum: (checksum >>> 0).toString(16).padStart(8, "0"), body: text });
+}
 function largeFeaturePackage(portable: string, count = 80_000): string {
   const packet = JSON.parse(portable), body = JSON.parse(JSON.parse(packet.snapshot).body);
   const identity = body.definition.identity, domain = body.definition.domain;
@@ -54,14 +60,68 @@ function largeFeaturePackage(portable: string, count = 80_000): string {
   body.result = { ...body.result, kind: "surface-features", resultVersion: 1, updatedAt: body.result.updatedAt + 1000,
     backend: "Synthetic storage fixture", parameters: { fixture: "large artifact roundtrip" }, parameterHash: '{"fixture":"large artifact roundtrip"}',
     payload: { ...body.result.payload, method: "surface-sampling", data: { kind: "feature-layers", layers: [layer] } } };
-  const text = JSON.stringify(body);
-  let checksum = 2166136261;
-  for (let i = 0; i < text.length; i++) checksum = Math.imul(checksum ^ text.charCodeAt(i), 16777619);
-  packet.snapshot = JSON.stringify({ version: 1, checksum: (checksum >>> 0).toString(16).padStart(8, "0"), body: text });
+  packet.snapshot = exactEnvelope(body);
   packet.reference = { ...packet.reference, kind: "surface-features", resultKey: `${identity.key}:surface-features:default`, label: layer.label,
     targetId: layerId, resultReceipt: { resultVersion: body.result.resultVersion, updatedAt: body.result.updatedAt, parameterHash: body.result.parameterHash } };
   return JSON.stringify(packet);
 }
+
+function largeArrayReportPackage(snapshot: string): string {
+  const body = JSON.parse(JSON.parse(snapshot).body), identity = body.definition.identity;
+  const weights = new Float64Array(1024 * 1024).fill(0.125);
+  const reason = "Synthetic storage fixture; no integral is mathematically verified.";
+  const unavailable = { value: null, coveredArea: 0, status: "unavailable", reason };
+  delete body.targetId;
+  body.result = { ...body.result, kind: "surface-report", backend: "Large typed-array storage fixture",
+    payload: { ...body.result.payload, method: "composite", warnings: [reason],
+      data: { kind: "report", schema: "math3d.surface-report/v1", sections: [], recordedSections: 0, omittedSections: 9 } } };
+  body.report = { definition: body.definition, sourceStatus: "current", sourceReason: reason, sections: [],
+    curvature: null, differential: null, probe: null, chart: null, convergence: null, preset: null,
+    curveLayers: [], featureLayers: [], derivedMeshes: [], validCount: 0, uncertainCount: 0, directionCount: 0,
+    integrals: { kind: "integrals", sampleCount: weights.length, cellCount: 0, coveredCellCount: 0,
+      areaWeights: { $surfaceArray: "Float64Array", bytes: Buffer.from(weights.buffer).toString("base64"), endian: "LE" },
+      area: unavailable, gaussian: unavailable, mean: unavailable, selected: null,
+      gaussBonnet: { status: "unavailable", eulerCharacteristic: null, expected: null, residual: null, reason }, qualification: reason } };
+  body.reportView = { field: "H", palette: "grayscale", rangeMode: "percentile", range: null, viewerImage: null };
+  return JSON.stringify({ format: "math3d.surface-snapshot-package", version: 1, snapshot: exactEnvelope(body), reference: {
+    id: "large-array-fixture", resultKey: `${identity.key}:surface-report:default`, kind: "surface-report", variant: "default", identity,
+    label: "Large typed-array storage fixture", visible: true, resultReceipt: { resultVersion: body.result.resultVersion,
+      updatedAt: body.result.updatedAt, parameterHash: body.result.parameterHash } } });
+}
+
+test("an eight-MiB typed array imports, exports and cold reloads without overflowing the native decoder", async () => {
+  test.setTimeout(300_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(); await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    const probe = ctx.page.getByTestId("surface-local-probe-result");
+    await expect(probe).toBeVisible();
+    await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+    await expect.poll(async () => (await references(ctx!.page))[0]?.snapshotArtifact?.id).toBeTruthy();
+    const [original] = await readSurfaceSnapshotFixtures(ctx.page);
+    const packet = largeArrayReportPackage(original.snapshot), expected = JSON.parse(packet).snapshot as string;
+    await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    await importFile(ctx.page, packet, "eight-mib-typed-array.json");
+    await expect(ctx.page.getByTestId("surface-saved-snapshot")).toContainText("Large typed-array storage fixture");
+    const stored = (await references(ctx.page)).find(reference => reference.kind === "surface-report")!;
+    expect(stored.snapshotArtifact!.id).toBe(digest(expected));
+    const profile = ctx.profileDir;
+    await ctx.app.close(); ctx = await launchSurfaceApp({}, profile);
+    await implicitAnalysis(ctx.page);
+    await ctx.page.getByTestId("surface-saved-result").filter({ hasText: "surface-report" })
+      .getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const recovered = ctx.page.getByTestId("surface-saved-snapshot");
+    await expect(recovered).toContainText("Large typed-array storage fixture");
+    await expect(recovered.getByRole("alert")).toHaveCount(0);
+    await expect(recovered.getByLabel("Saved report field", { exact: true })).toHaveValue("H");
+    await exportsOn(ctx.page);
+    expect(digest(await exported(ctx.page, false))).toBe(digest(expected));
+    expect(digest((await readSurfaceSnapshotFixtures(ctx.page)).find(reference => reference.id === stored.id)!.snapshot)).toBe(digest(expected));
+    await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
 
 test("portable Surface imports keep distinct snapshots, repair missing artifacts, and recover large data in a fresh profile", async () => {
   test.setTimeout(300_000);

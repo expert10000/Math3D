@@ -6,6 +6,7 @@ import type { SurfaceAnalysisPayload, SurfaceResultKind } from "./contracts";
 import { createSurfaceLocalProbe } from "./surfaceProbe";
 import { createSurfaceCurveLayer, createSurfaceFeatureLayer } from "./surfaceResultLayers";
 import { buildSurfaceReport } from "./surfaceReport";
+import { computeSurfaceIntegrals } from "./surfaceIntegrals";
 import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
 import { captureSavedSurfaceSnapshot, exportPortableSurfaceSnapshot, importPortableSurfaceSnapshot,
@@ -131,6 +132,22 @@ describe("Exact saved Surface snapshots", () => {
     expect(importPortableSurfaceSnapshot(snapshot).snapshot).toBe(snapshot);
   });
 
+  it("round-trips an eight-MiB typed array through a portable report without overflowing the decoder stack", () => {
+    const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1", sections: [], recordedSections: 1, omittedSections: 8 }, undefined);
+    const areaWeights = new Float64Array(1024 * 1024).fill(0.125);
+    const report = { ...buildSurfaceReport(definition, input.store), integrals: {
+      ...computeSurfaceIntegrals({ definition, chart: null }), sampleCount: areaWeights.length, areaWeights,
+    } };
+    const snapshot = captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store,
+      report, undefined, MAX_SURFACE_ARTIFACT_BYTES);
+    const imported = importPortableSurfaceSnapshot(exportPortableSurfaceSnapshot({ ...input.reference, snapshot }));
+    const recovered = readSavedSurfaceSnapshot(imported, MAX_SURFACE_ARTIFACT_BYTES).snapshot!.report!.integrals!.areaWeights;
+    expect(recovered).toBeInstanceOf(Float64Array);
+    expect(recovered.length).toBe(areaWeights.length);
+    expect(recovered.every(value => Object.is(value, 0.125))).toBe(true);
+    expect(imported.snapshot).toBe(snapshot);
+  }, 30_000);
+
   it("rejects malformed probe and source fields that would be unsafe to render from a portable file", () => {
     const input = fixture();
     for (const data of [{ ...probe, normalCurvature: { ...probe.normalCurvature, angleDeg: {} } },
@@ -180,9 +197,11 @@ describe("Exact saved Surface snapshots", () => {
   });
 
   it("preserves feature confidence typed arrays and empty layers", () => {
-    for (const points of [[], [[0, 0, 0], [1, 1, 0]]] as const) {
+    // Float32 byte counts exercise empty, double, single and absent base64 padding.
+    for (const count of [0, 1, 2, 3]) {
+      const points = Array.from({ length: count }, (_, index) => [index, index, 0] as const);
       const layer = createSurfaceFeatureLayer({ definition, layerKind: "umbilic", points,
-        confidence: points.length ? [0.125, 0.75] : [] });
+        confidence: points.map((_, index) => 0.125 * (index + 1)) });
       const ref = archive(fixture("surface-features", { kind: "feature-layers", layers: [layer] }, layer.layerId));
       const data = readSavedSurfaceSnapshot(ref).snapshot!.result.payload!.data;
       expect(data.kind === "feature-layers" && data.layers[0].confidence).toEqual(layer.confidence);

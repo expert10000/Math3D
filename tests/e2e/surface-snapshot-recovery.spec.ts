@@ -47,6 +47,10 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     await report.getByLabel("Report curvature range", { exact: true }).selectOption("percentile");
     await report.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).savedResults.filter((item: { snapshotArtifact?: unknown }) => !!item.snapshotArtifact).length, workspaceKey)).toBe(4);
+    // Metadata can become observable before the asynchronous save finishes publishing.
+    // A cold-restart acceptance run must close only after the user-facing completion.
+    await expect(page.getByTestId("surface-saved-result-message")).toHaveText(/^Exact Surface snapshot saved in artifact storage: Surface report/);
+    await expect(page.getByTestId("surface-snapshot-storage-busy")).toHaveCount(0);
     const saved: Saved[] = await readSurfaceSnapshotFixtures(page);
     const body = (kind: string) => JSON.parse(JSON.parse(saved.find(item => item.kind === kind)!.snapshot).body);
     expect(body("surface-probe").result.payload.data.normalCurvature.angleDeg).toBe(73);
@@ -72,7 +76,8 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
     const identity = await ctx.page.getByTestId("surface-analysis-contract-identity").innerText();
     const restored: Saved[] = await readSurfaceSnapshotFixtures(ctx.page);
-    expect(restored).toEqual(saved);
+    expect(restored.map(reference => reference.id)).toEqual(saved.map(reference => reference.id));
+    for (const reference of saved) expect(restored.find(entry => entry.id === reference.id)).toEqual(reference);
     await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
     await ctx.page.evaluate(() => {
       const blobs = new Map<string, Blob>();
