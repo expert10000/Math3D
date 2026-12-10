@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { FiniteTopologyTransfer } from "./FiniteTopologyTransfer";
 import { finiteSubsetCount, finiteSubsetLattice, formatFiniteSubset, generateFiniteTopology, normalizeFiniteFamily, parseFiniteUniverse, validateFiniteTopology, type ClosureWitness } from "./finiteTopology";
 
 const STORAGE_KEY = "math3d.topology.openSets.v1";
@@ -83,6 +84,10 @@ export const OpenSetsExplorer = () => {
         }}>Complete to smallest topology</button>
       </div>
     </section>
+    <FiniteTopologyTransfer state={state} onImport={(next) => {
+      setState(next); setDraft(next.elements.join(", ")); setError(null); setFocus(null);
+      setNotice("Imported the proposed family; its topology axioms were checked again.");
+    }} />
     <section role="status" aria-live="polite" data-testid="topology-open-sets-verdict" style={{ ...card, background: validation.valid ? "#ecfdf5" : "#fff7ed" }}>
       <strong>{validation.valid ? "Valid topology" : "Not a topology"}</strong> · {family.length} of {count} subsets selected.
       <div>{validation.valid ? "All three axioms hold. This finite family defines a topology on X." : "Inspect a failed axiom below for an explicit counterexample."}</div>
