@@ -1930,7 +1930,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       const object = document.source.objects.find(item => item.id === objectId);
       const style = document.display.objects.find(item => item.objectId === objectId);
       if (object?.kind === "phase-portrait" && style?.visible && Number.isInteger(index) && object.seeds[index]) {
-        finishWheel(); setHoverSelection(null); setSelectedPhaseSeed({ objectId, index });
+        finishWheel(); clearNavigationInspection(); setSelectedPhaseSeed({ objectId, index });
         phaseSeedDrag.current = { pointerId: event.pointerId, objectId, index, x: event.clientX, y: event.clientY,
           start: object.seeds[index], point: object.seeds[index], moved: false,
           sourceHash: document.identity.structuralHash, documentId: document.identity.id };
@@ -1991,6 +1991,11 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     const drag = dragRef.current;
     if (!drag) {
       if (wheelTimerRef.current !== null || lockedInspectionPoint) return;
+      // The inspection overlay can cover a seed between hover and pointer down.
+      if (phaseSeedPlacement || (event.target as Element).closest("[data-graph2d-phase-seed]")) {
+        clearNavigationInspection();
+        return;
+      }
       const point = pointer;
       if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current);
       hoverFrameRef.current = requestAnimationFrame(() => { hoverFrameRef.current = null;
@@ -4417,7 +4422,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             disabled={!onAuthoringCommit || !sampling.ready || !selectedSeries?.style.visible || selectedObject.seeds.length >= 8 ||
               parameterPreviewActive || graph2DHasLogScale(viewport)}
             aria-pressed={phaseSeedPlacement === selectedObject.id}
-            onClick={() => { setPhaseSeedPlacement(current => current === selectedObject.id ? null : selectedObject.id); setToolHint(""); }}>
+            onClick={() => { clearNavigationInspection(); setPhaseSeedPlacement(current => current === selectedObject.id ? null : selectedObject.id); setToolHint(""); }}>
             {phaseSeedPlacement === selectedObject.id ? "Cancel placement" : "Place initial point"}</button>
             <span> Drag a marked initial point to update its orbit. Release saves one undo step.</span></dd>
           {phaseArtifact && <>
@@ -4579,7 +4584,13 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
               selectionForGraph2DObject(document, series, objectId, document.selection.probe?.x)))}
           onToggle={onAuthoringCommit ? objectId => onAuthoringCommit({ type: "visibility", objectId }) : undefined} />
         </>}
-        <div className="graph2d-toolbar" ref={toolbarRef} onPointerDown={(event) => event.stopPropagation()}>
+        <div className="graph2d-toolbar" ref={toolbarRef} onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={event => {
+            if (event.key !== "Escape" || !gridOpen) return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeGrid();
+          }}>
           <div className="graph2d-toolbar-primary" role="group" aria-label="Graph view essentials">
             <button type="button" ref={reportOpener} data-testid="graph2d-report-open" onClick={() => setReportOpen(true)}>Graph Report</button>
             <button type="button" disabled={!sampling.ready || !selectedSeries?.artifact.segments.length || parameterPreviewActive}
