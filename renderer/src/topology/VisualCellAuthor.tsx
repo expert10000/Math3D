@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { applyVisualCellEdit, emptyVisualDiagram, visualAttachmentPath, visualCellLayout, type CellPoint, type CellSelection, type VisualCellEdit } from "./visualCellAuthoring";
+import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge } from "./types";
+
+type Props = { diagram: FundamentalDiagram; onChange: (diagram: FundamentalDiagram) => void; onUndo: () => void; onRedo: () => void; history: { undoCount: number; redoCount: number }; onAlgebra: () => void };
+type Mode = "move" | "vertex" | "edge" | "triangle" | "face";
+const toPixel = (p: CellPoint) => ({ x: 250 + p.x * 155, y: 180 - p.y * 145 });
+
+export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, onAlgebra }: Props) => {
+  const [mode, setMode] = useState<Mode>("move");
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [selected, setSelected] = useState<CellSelection | null>(null);
+  const [attachmentDraft, setAttachment] = useState<FundamentalDiagramBoundaryHalfEdge[]>([]);
+  const attachmentSource = useRef(diagram);
+  const attachment = attachmentSource.current === diagram ? attachmentDraft : [];
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [faceName, setFaceName] = useState("Face");
+  const [coordinates, setCoordinates] = useState({ x: "0", y: "0" });
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dragPoint, setDragPoint] = useState<{ id: string; point: CellPoint } | null>(null);
+  const drag = useRef<{ id: string; original: CellPoint; point: CellPoint } | null>(null);
+  const svg = useRef<SVGSVGElement | null>(null);
+  const layout = visualCellLayout(diagram);
+  useEffect(() => { attachmentSource.current = diagram; setChosen([]); setAttachment([]); setSelected(null); setError(null); drag.current = null; setDragPoint(null); }, [diagram]);
+  const fail = (reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason));
+  const commit = (edit: VisualCellEdit) => {
+    try { onChange(applyVisualCellEdit(diagram, edit)); setError(null); setNotice("Source updated in one undoable edit. Its exact preview is being recomputed."); }
+    catch (reason) { fail(reason); }
+  };
+  const pointFor = (id: string) => {
+    const v = diagram.vertices.find((entry) => entry.id === id)!;
+    return toPixel(layout.project(dragPoint?.id === id ? dragPoint.point : v));
+  };
+  const sourcePoint = (clientX: number, clientY: number) => {
+    const matrix = svg.current?.getScreenCTM();
+    if (!matrix) return null;
+    const p = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
+    if (!drag.current && (p.x < 14 || p.x > 506 || p.y < 14 || p.y > 346)) return null;
+    return layout.unproject({ x: (Math.max(14, Math.min(506, p.x)) - 250) / 155, y: (180 - Math.max(14, Math.min(346, p.y))) / 145 });
+  };
+  const selectVertex = (id: string) => {
+    setError(null);
+    if (mode === "edge") {
+      if (!chosen.length) setChosen([id]); else commit({ kind: "edge", from: chosen[0]!, to: id });
+    } else if (mode === "triangle") {
+      if (chosen.includes(id)) { setError("Choose three distinct source vertices."); return; }
+      const next = [...chosen, id];
+      if (next.length === 3) commit({ kind: "triangle", vertices: next }); else setChosen(next);
+    } else {
+      setSelected({ dimension: 0, id }); const point = diagram.vertices.find((v) => v.id === id)!;
+      setCoordinates({ x: String(point.x), y: String(point.y) });
+    }
+  };
+  const selectEdge = (id: string) => {
+    if (mode !== "face") { setSelected({ dimension: 1, id }); return; }
+    try { const next = [...attachment, { edgeId: id, direction }]; visualAttachmentPath(diagram, next); setAttachment(next); setError(null); }
+    catch (reason) { fail(reason); }
+  };
+  const finishDrag = () => {
+    const value = drag.current; drag.current = null; setDragPoint(null);
+    if (value && Math.hypot(value.point.x - value.original.x, value.point.y - value.original.y) > 1e-8) commit({ kind: "move", vertexId: value.id, point: value.point });
+  };
+  const keyActivate = (event: KeyboardEvent, action: () => void) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); action(); } };
+  const path = visualAttachmentPath(diagram, attachment);
+  return <div data-testid="topology-visual-author" style={{ display: "grid", gap: 8, fontSize: 13 }}>
+    <h2 style={{ margin: 0 }}>Visual cell authoring</h2>
+    <div>Place source vertices, draw directed edges (including loops), and attach 2-cells. Positions are schematic; existing identifications still apply.</div>
+    <div role="toolbar" aria-label="Visual cell tools" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      {([["move", "Select / move"], ["vertex", "Place vertex"], ["edge", "Draw edge"], ["triangle", "Triangular face"], ["face", "Attach CW face"]] as const).map(([id, label]) =>
+        <button key={id} type="button" aria-pressed={mode === id} onClick={() => { setMode(id); setChosen([]); setAttachment([]); setError(null); }}>{label}</button>)}
+      <button type="button" disabled={!history.undoCount} onClick={onUndo}>Undo cell edit</button>
+      <button type="button" disabled={!history.redoCount} onClick={onRedo}>Redo cell edit</button>
+      <button type="button" onClick={onAlgebra}>Analyze authored cells</button>
+    </div>
+    <div data-testid="topology-visual-counts">Source cells: {diagram.vertices.length} vertices · {diagram.edges.length} edges · {diagram.faces.length} faces.</div>
+    <div role="status" data-testid="topology-visual-instruction">{mode === "vertex" ? "Click inside the canvas to place a vertex, or enter coordinates below." : mode === "edge" ? "Choose a start and end vertex. Choosing the same vertex twice creates a loop." : mode === "triangle" ? "Choose three vertices in orientation order. Missing boundary edges are created automatically." : mode === "face" ? "Choose source edges in walk order, using Forward or Reverse for each occurrence; then finish the closed attachment." : "Select a cell, or drag a vertex. Dragging commits once when released."} {chosen.length ? `Chosen: ${chosen.join(" → ")}` : ""}</div>
+    {(chosen.length > 0 || attachment.length > 0) && <button type="button" onClick={() => { setChosen([]); setAttachment([]); setError(null); }}>Cancel pending cell</button>}
+    {mode === "face" && <div style={{ display: "grid", gap: 6 }}>
+      <label>Next edge direction <select aria-label="Next edge direction" value={direction} onChange={(e) => setDirection(Number(e.target.value) as 1 | -1)}><option value={1}>Forward (source arrow)</option><option value={-1}>Reverse</option></select></label>
+      <label>New face name <input value={faceName} maxLength={100} onChange={(e) => setFaceName(e.target.value)} /></label>
+      <div data-testid="topology-visual-attachment">Attachment: {attachment.map((token) => `${token.edgeId}${token.direction === -1 ? "^-1" : ""}`).join(" ") || "(empty)"} · {path.start === null ? "choose the first edge" : `${path.start} → ${path.end} · ${path.closed ? "closed" : "not closed"}`}</div>
+      <div><button type="button" disabled={!attachment.length} onClick={() => setAttachment((old) => old.slice(0, -1))}>Remove last occurrence</button> <button type="button" disabled={!attachment.length} onClick={() => commit({ kind: "face", attachment, name: faceName })}>Finish CW face</button></div>
+    </div>}
+    {(mode === "vertex" || mode === "move" && selected?.dimension === 0) && <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      <label>X <input aria-label="Cell vertex X" type="number" step="0.1" value={coordinates.x} onChange={(e) => setCoordinates((p) => ({ ...p, x: e.target.value }))} style={{ width: 90 }} /></label>
+      <label>Y <input aria-label="Cell vertex Y" type="number" step="0.1" value={coordinates.y} onChange={(e) => setCoordinates((p) => ({ ...p, y: e.target.value }))} style={{ width: 90 }} /></label>
+      <button type="button" onClick={() => { if (!coordinates.x.trim() || !coordinates.y.trim()) { setError("Enter both coordinates."); return; } const point = { x: Number(coordinates.x), y: Number(coordinates.y) }; commit(mode === "vertex" ? { kind: "vertex", point } : { kind: "move", vertexId: selected!.id, point }); }}>{mode === "vertex" ? "Add vertex at coordinates" : "Move selected vertex"}</button>
+    </div>}
+    {error && <div role="alert" data-testid="topology-visual-error" style={{ color: "#b91c1c" }}>{error} The source was not changed.</div>}
+    <svg ref={svg} data-testid="topology-visual-canvas" aria-label="Visual source cell canvas" viewBox="0 0 520 360" style={{ width: "100%", maxHeight: 450, border: "1px solid #cbd5e1", background: "#fff" }}
+      onClick={(event) => { if (mode === "vertex") { const point = sourcePoint(event.clientX, event.clientY); if (point) commit({ kind: "vertex", point }); } }}
+      onPointerMove={(event) => { if (!drag.current) return; const point = sourcePoint(event.clientX, event.clientY); if (point) { drag.current.point = point; setDragPoint({ id: drag.current.id, point }); } }}
+      onPointerUp={finishDrag} onPointerCancel={() => { drag.current = null; setDragPoint(null); }}>
+      <defs><marker id="visualCellArrow" markerWidth={7} markerHeight={7} refX={8} refY={3.5} orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#334155" /></marker></defs>
+      <rect x={14} y={14} width={492} height={332} rx={8} fill="#f8fbff" stroke="#e2e8f0" />
+      {diagram.faces.map((face) => {
+        const starts = face.boundary.map((token) => { const edge = diagram.edges.find((e) => e.id === token.edgeId); return edge ? token.direction === 1 ? edge.from : edge.to : null; });
+        if (starts.some((id) => !id || !diagram.vertices.some((v) => v.id === id)) || new Set(starts).size < 3) return null;
+        return <polygon key={face.id} points={starts.map((id) => { const p = pointFor(id!); return `${p.x},${p.y}`; }).join(" ")} fill={selected?.dimension === 2 && selected.id === face.id ? "#99f6e4" : "#dbeafe"} fillOpacity={0.55} stroke="#94a3b8" style={{ pointerEvents: mode === "move" ? "auto" : "none" }} onClick={(e) => { e.stopPropagation(); setSelected({ dimension: 2, id: face.id }); }} />;
+      })}
+      {diagram.edges.map((edge) => {
+        if (!diagram.vertices.some((v) => v.id === edge.from) || !diagram.vertices.some((v) => v.id === edge.to)) return null;
+        const a = pointFor(edge.from), b = pointFor(edge.to);
+        const peers = diagram.edges.filter((e) => e.from === edge.from && e.to === edge.to || e.from === edge.to && e.to === edge.from), rank = peers.findIndex((e) => e.id === edge.id);
+        const loop = edge.from === edge.to, radius = Math.min(85, 32 + rank * 13);
+        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1, offset = Math.max(-85, Math.min(85, (rank - (peers.length - 1) / 2) * 28));
+        const canonicalDirection = edge.from < edge.to ? 1 : -1;
+        const c = { x: (a.x + b.x) / 2 - (b.y - a.y) / length * offset * canonicalDirection, y: (a.y + b.y) / 2 + (b.x - a.x) / length * offset * canonicalDirection };
+        const d = loop ? `M${a.x - 6},${a.y - 5} C${a.x - radius * 2},${a.y - radius * 2} ${a.x + radius * 2},${a.y - radius * 2} ${a.x + 6},${a.y - 5}` : `M${a.x},${a.y} Q${c.x},${c.y} ${b.x},${b.y}`;
+        const mid = loop ? { x: a.x, y: a.y - radius * 1.5 } : { x: (a.x + 2 * c.x + b.x) / 4, y: (a.y + 2 * c.y + b.y) / 4 };
+        const active = selected?.dimension === 1 && selected.id === edge.id || attachment.some((token) => token.edgeId === edge.id);
+        return <g key={edge.id} role="button" tabIndex={0} aria-label={`Edge ${edge.id}: ${edge.from} to ${edge.to}`} data-testid={`topology-visual-edge-${edge.id}`} onClick={(e) => { e.stopPropagation(); selectEdge(edge.id); }} onKeyDown={(e) => keyActivate(e, () => selectEdge(edge.id))} style={{ cursor: "pointer" }}>
+          <title>{edge.id}: {edge.from} → {edge.to}</title><path d={d} fill="none" stroke="transparent" strokeWidth={16} /><path d={d} fill="none" stroke={active ? "#0f766e" : "#334155"} strokeWidth={active ? 3 : 1.7} markerEnd="url(#visualCellArrow)" style={{ pointerEvents: "none" }} />
+          <text x={mid.x} y={mid.y - 5} textAnchor="middle" fontSize={10}>{edge.id}</text>
+        </g>;
+      })}
+      {diagram.vertices.map((v) => { const p = pointFor(v.id), active = selected?.dimension === 0 && selected.id === v.id || chosen.includes(v.id); return <g key={v.id} role="button" tabIndex={0} aria-label={`Vertex ${v.id}`} data-testid={`topology-visual-vertex-${v.id}`} onKeyDown={(e) => keyActivate(e, () => selectVertex(v.id))}
+        onClick={(e) => { e.stopPropagation(); selectVertex(v.id); }} onPointerDown={(event) => { if (mode !== "move") return; event.stopPropagation(); selectVertex(v.id); svg.current?.setPointerCapture(event.pointerId); drag.current = { id: v.id, original: { x: v.x, y: v.y }, point: { x: v.x, y: v.y } }; }} style={{ cursor: mode === "move" ? "grab" : "pointer" }}>
+        <circle cx={p.x} cy={p.y} r={8} fill={active ? "#0f766e" : "#fff"} stroke="#0f172a" strokeWidth={2} /><text x={p.x + 12} y={p.y + 4} fontSize={11}>{v.id}</text>
+      </g>; })}
+    </svg>
+    <div>Arrows give the positive source-edge direction. Triangle order and CW occurrence signs determine attachments; this picture is not an embedding certificate.</div>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <button type="button" onClick={() => commit({ kind: "fit" })}>Fit source layout</button>
+      <button type="button" disabled={!selected} onClick={() => selected && commit({ kind: "delete", cell: selected })}>Delete selected cell</button>
+      <button type="button" onClick={() => { onChange(emptyVisualDiagram()); setNotice("Started an empty complex. Undo restores the previous source."); }}>Start empty complex</button>
+    </div>
+    <div>Selected: {selected ? `${selected.dimension}-cell ${selected.id}` : "none"}. Remove attached faces before edges, and incident edges before vertices.</div>
+    {diagram.faces.length > 0 && <div role="group" aria-label="Source faces" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{diagram.faces.map((face) => <button key={face.id} type="button" onClick={() => setSelected({ dimension: 2, id: face.id })}>Select face {face.id}</button>)}</div>}
+    {layout.fitted && <div>Legacy coordinates are fitted for this view. Fit source layout stores normalized positions as one undoable layout edit.</div>}
+    {notice && <div role="status">{notice}</div>}
+    <div>Limits remain 256 cells per dimension and 4096 attachment occurrences. Undo/redo, replay, and diagram saves include these edits.</div>
+  </div>;
+};

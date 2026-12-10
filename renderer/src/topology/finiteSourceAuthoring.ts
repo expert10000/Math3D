@@ -85,7 +85,7 @@ export const buildFiniteSourceDiagram = (draft: FiniteSourceDraft): FundamentalD
   if (faces.reduce((sum, face) => sum + face.boundary.length, 0) > TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxAttachmentOccurrences) throw new RangeError("At most 4096 face attachment occurrences are supported.");
   return {
     id: `custom/finite-${draft.kind}`, name: draft.name.trim() || `Finite ${draft.kind === "cw" ? "CW" : "simplicial"} complex`,
-    vertices: vertexIds.map((id, i) => ({ id, x: vertexIds.length === 1 ? 250 : 250 + 120 * Math.cos(2 * Math.PI * i / vertexIds.length), y: vertexIds.length === 1 ? 170 : 170 + 120 * Math.sin(2 * Math.PI * i / vertexIds.length) })),
+    vertices: vertexIds.map((id, i) => ({ id, x: vertexIds.length === 1 ? 0 : 1.1 * Math.cos(2 * Math.PI * i / vertexIds.length), y: vertexIds.length === 1 ? 0 : 1.1 * Math.sin(2 * Math.PI * i / vertexIds.length) })),
     edges, faces,
     vertexLabels: Object.fromEntries(vertexIds.map((id) => [id, id])),
     edgeLabels: Object.fromEntries(edges.map((edge) => [edge.id, edge.id])),
