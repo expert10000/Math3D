@@ -1,0 +1,43 @@
+.scientific-computation-card { margin: 0 0 16px; }
+
+.scientific-computation-preview {
+  box-sizing: border-box;
+  width: min(1100px, calc(100% - 24px));
+  height: min(920px, calc(100dvh - 24px));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid light-dark(#cbd5e1, #344a59);
+  border-radius: 12px;
+  background: light-dark(#fff, #19242d);
+  color: light-dark(#183a5c, #e5eef4);
+  font: 14px/1.5 system-ui, sans-serif;
+  color-scheme: light dark;
+}
+
+.scientific-computation-preview[open] { display: flex; flex-direction: column; }
+.scientific-computation-preview::backdrop { background: rgb(15 23 42 / 45%); }
+.scientific-computation-preview > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid light-dark(#e2e8f0, #344a59);
+}
+
+.scientific-computation-preview > header button {
+  padding: 6px 10px;
+  border: 1px solid light-dark(#cbd5e1, #526a78);
+  border-radius: 7px;
+  background: light-dark(#f8fafc, #203e49);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.scientific-computation-preview > iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}

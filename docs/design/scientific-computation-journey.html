@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Scientific Computation Journey</title>
+  <style>html { color-scheme: light dark; } body { margin: 0; }</style>
+</head>
+<body>
+<div id="scientific-computation-design" aria-label="Scientific Computation journey design">
+  <style>
+    #scientific-computation-design { --tj-bg:light-dark(#f4f7f9,#111a20); --tj-panel:light-dark(#ffffff,#19242d); --tj-ink:light-dark(#173343,#e5eef4); --tj-muted:light-dark(#526a78,#a5b8c6); --tj-line:light-dark(#cfdee6,#344a59); --tj-accent:light-dark(#126879,#7dd3dd); --tj-selected:light-dark(#e1f1f4,#203e49); --tj-button:light-dark(#126879,#7dd3dd); --tj-button-text:light-dark(#ffffff,#102a34); --tj-positive:light-dark(#12827e,#5dc9bc); --tj-negative:light-dark(#ba6841,#e5a57e); font:14px/1.5 system-ui,sans-serif; color:var(--tj-ink); color-scheme:light dark; }
+    #scientific-computation-design * { box-sizing:border-box; }
+    #scientific-computation-design button,#scientific-computation-design input { font:inherit; }
+    #scientific-computation-design select { font:inherit; color:var(--tj-ink); background:var(--tj-panel); border:1px solid var(--tj-line); padding:8px 10px; border-radius:7px; max-width:100%; min-width:0; }
+    #scientific-computation-design .recipe-picker { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin:0 0 16px; }
+    #scientific-computation-design .recipe-picker label { font-size:12px; color:var(--tj-muted); }
+    #scientific-computation-design .recipe-picker .sub { margin-left:auto; }
+    #scientific-computation-design .heading>.row { padding-right:65px; }
+    #scientific-computation-design button { cursor:var(--cursor-interaction,pointer); color:var(--tj-ink); background:var(--tj-panel); border:1px solid var(--tj-line); border-radius:7px; padding:7px 11px; min-height:36px; }
+    #scientific-computation-design button:hover { background:var(--tj-selected); }
+    #scientific-computation-design button[aria-pressed=true] { background:var(--tj-selected); border-color:var(--tj-accent); }
+    #scientific-computation-design button.primary { background:var(--tj-button); border-color:var(--tj-button); color:var(--tj-button-text); }
+    #scientific-computation-design .app { background:var(--tj-bg); border:1px solid var(--tj-line); border-radius:12px; overflow:hidden; }
+    #scientific-computation-design .brand { font-weight:500; letter-spacing:-.4px; }
+    #scientific-computation-design .muted { color:var(--tj-muted); }
+    #scientific-computation-design .preview { margin-left:auto; font-size:12px; padding-right:76px; }
+    #scientific-computation-design .journey { background:var(--tj-panel); padding:19px 20px 16px; border-bottom:1px solid var(--tj-line); }
+    #scientific-computation-design .heading { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:18px; }
+    #scientific-computation-design h2 { font-size:21px; line-height:1.25; font-weight:500; margin:0 0 5px; letter-spacing:-.4px; }
+    #scientific-computation-design h3 { font-size:15px; font-weight:500; margin:0; }
+    #scientific-computation-design p { margin:0; }
+    #scientific-computation-design .sub { color:var(--tj-muted); font-size:12px; }
+    #scientific-computation-design .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    #scientific-computation-design .flow { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; }
+    #scientific-computation-design .flow button { text-align:left; padding:10px 12px; background:var(--tj-bg); border-color:transparent; display:flex; gap:10px; align-items:center; }
+    #scientific-computation-design .flow button[aria-current=step] { background:var(--tj-selected); border-color:var(--tj-accent); }
+    #scientific-computation-design .number { display:grid; place-items:center; width:25px; height:25px; flex:0 0 25px; border-radius:50%; color:var(--tj-muted); background:var(--tj-panel); }
+    #scientific-computation-design .flow [aria-current=step] .number { background:var(--tj-button); color:var(--tj-button-text); }
+    #scientific-computation-design .flow small { display:block; color:var(--tj-muted); font-size:11px; margin-top:2px; }
+    #scientific-computation-design .context { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:14px 0 0; font-size:12px; }
+    #scientific-computation-design .context .divider { width:1px; height:15px; background:var(--tj-line); }
+    #scientific-computation-design .workspace { display:grid; grid-template-columns:minmax(0,1fr) 274px; min-height:380px; }
+    #scientific-computation-design .main { min-width:0; padding:19px 20px; }
+    #scientific-computation-design .modulebar { display:flex; gap:7px; align-items:center; flex-wrap:wrap; margin-bottom:18px; }
+    #scientific-computation-design .modulebar>span { margin-right:4px; font-size:12px; color:var(--tj-muted); }
+    #scientific-computation-design .modulebar button { font-size:12px; min-height:31px; padding:5px 10px; }
+    #scientific-computation-design .canvas { position:relative; min-height:275px; display:flex; flex-direction:column; background:var(--tj-panel); border:1px solid var(--tj-line); border-radius:8px; padding:13px 15px; }
+    #scientific-computation-design .scene-top { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; }
+    #scientific-computation-design .scene { width:100%; height:220px; display:block; }
+    #scientific-computation-design .legend { display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; font-size:11px; color:var(--tj-muted); }
+    #scientific-computation-design .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; background:var(--tj-positive); }
+    #scientific-computation-design .dot.negative { background:var(--tj-negative); }
+    #scientific-computation-design .footer { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:14px; }
+    #scientific-computation-design .inspector { background:var(--tj-panel); border-left:1px solid var(--tj-line); padding:20px 18px; display:flex; flex-direction:column; gap:17px; }
+    #scientific-computation-design .eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--tj-muted); margin-bottom:4px; }
+    #scientific-computation-design .tasklist { display:flex; flex-direction:column; gap:8px; }
+    #scientific-computation-design .tasklist button { text-align:left; font-size:12px; }
+    #scientific-computation-design .tasklist button[aria-pressed=true] { border-color:var(--tj-line); box-shadow:inset 3px 0 var(--tj-accent); }
+    #scientific-computation-design .details { border-top:1px solid var(--tj-line); padding-top:14px; display:flex; flex-direction:column; gap:7px; }
+    #scientific-computation-design .kv { display:flex; gap:10px; justify-content:space-between; font-size:12px; }
+    #scientific-computation-design .formula { background:var(--tj-bg); padding:12px; border-radius:7px; font:15px/1.6 Georgia,serif; overflow-wrap:anywhere; }
+    #scientific-computation-design .inspector .primary { width:100%; }
+    #scientific-computation-design .notice { min-height:36px; font-size:12px; color:var(--tj-muted); }
+    #scientific-computation-design .sample { display:none; flex:1; padding:23px 8px; }
+    #scientific-computation-design .sample table { width:100%; border-collapse:collapse; font-size:12px; }
+    #scientific-computation-design .sample td { padding:10px 4px; border-bottom:1px solid var(--tj-line); }
+    #scientific-computation-design .sample input { min-width:0; width:85px; border:1px solid var(--tj-line); background:var(--tj-panel); color:var(--tj-ink); padding:5px 7px; border-radius:5px; }
+    #scientific-computation-design .tabular { font-variant-numeric:tabular-nums; }
+    #scientific-computation-design .evidence { display:none; }
+    #scientific-computation-design details summary { cursor:var(--cursor-interaction,pointer); font-size:12px; }
+    #scientific-computation-design details p { margin-top:8px; font-size:12px; color:var(--tj-muted); }
+    @media(max-width:740px) { #scientific-computation-design .workspace { grid-template-columns:minmax(0,1fr); } #scientific-computation-design .inspector { border-left:0; border-top:1px solid var(--tj-line); } #scientific-computation-design .flow { grid-template-columns:repeat(3,minmax(0,1fr)); } #scientific-computation-design .preview { padding-right:0; } }
+    @media(max-width:440px) { #scientific-computation-design .journey,#scientific-computation-design .main,#scientific-computation-design .inspector { padding:14px 12px; } #scientific-computation-design .flow { grid-template-columns:repeat(2,minmax(0,1fr)); } #scientific-computation-design .flow button { padding:8px; } #scientific-computation-design .flow small { display:none; } #scientific-computation-design .chrome { gap:9px; padding:10px 12px; } }
+  </style>
+  <div class="app">
+    <header class="journey">
+      <div class="heading"><div><h2>Scientific Computation</h2><p class="sub">Set up a problem. Compute, inspect, verify and keep the result.</p></div><div class="row"><button type="button" data-action="overview">Journey overview</button></div></div>
+      <div class="recipe-picker"><label for="computation-recipe">Operation template</label><select id="computation-recipe" data-recipe><option value="torus">Torus curvature · first example</option><option value="matrix">Matrix eigenproblem · future example</option><option value="ode">ODE solution · future example</option></select><span class="sub" data-recipe-status>First delivery example</span></div>
+      <nav class="flow" aria-label="Scientific Computation dedicated flow">
+        <button type="button" data-stage="0"><span class="number">1</span><span>Set up<small>Inputs & assumptions</small></span></button>
+        <button type="button" data-stage="1"><span class="number">2</span><span>Compute<small>Operation & execution</small></span></button>
+        <button type="button" data-stage="2" aria-current="step"><span class="number">3</span><span>Explore<small>Results & views</small></span></button>
+        <button type="button" data-stage="3"><span class="number">4</span><span>Verify<small>Compare evidence</small></span></button>
+        <button type="button" data-stage="4"><span class="number">5</span><span>Record<small>Workbook & project</small></span></button>
+      </nav>
+      <div class="context"><span data-source>Torus 01</span><span class="divider"></span><span class="muted tabular" data-source-summary>R = 3 · r = 1</span><span class="divider"></span><span class="muted" data-context>Explore / Surface</span></div>
+    </header>
+    <div class="workspace">
+      <main class="main">
+        <nav class="modulebar" aria-label="Tools within this journey"><span>Open tools in</span><button type="button" data-module="Geometry">Geometry</button><button type="button" data-module="Surface" aria-pressed="true">Surface</button><button type="button" data-module="Mesh">Mesh</button></nav>
+        <div class="canvas">
+          <div class="scene-top"><h3 data-view-title>Gaussian curvature</h3><span class="sub" data-view-tag>Surface · example field</span></div>
+          <svg class="scene" role="img" aria-label="Torus colored by Gaussian curvature, positive on its outside and negative on its inside" viewBox="0 0 540 265" preserveAspectRatio="xMidYMid meet"><g data-torus></g></svg>
+          <div class="legend"><span><i class="dot negative"></i>Negative K · inner ring</span><span><i class="dot"></i>Positive K · outer ring</span></div>
+          <div class="sample" data-sample></div>
+        </div>
+        <div class="footer"><span class="sub" data-caption>Same investigation · native Surface tools</span><div class="row"><button type="button" data-action="back">Previous</button><button type="button" data-action="next">Next step →</button></div></div>
+      </main>
+      <aside class="inspector" aria-label="Current journey task">
+        <div><div class="eyebrow" data-step-label>Step 3 · Explore</div><h3 data-task-title>Inspect the curvature field</h3></div>
+        <div class="tasklist" aria-label="Tasks in current flow step"></div>
+        <div class="details"><div class="kv"><span class="muted">Source</span><span data-inspector-source>Torus 01</span></div><div class="kv"><span class="muted">Requirements</span><span data-requirements>Exact · real domain</span></div><div class="kv"><span class="muted">Result</span><span data-result-label>Illustrative snapshot</span></div></div>
+        <div class="formula" data-formula>K(v) = cos(v) / (3 + cos(v))</div>
+        <button type="button" class="primary" data-action="primary">Show mean curvature</button>
+        <div class="notice" aria-live="polite" data-notice></div>
+        <details><summary>Execution & provenance</summary><p data-provenance>Example view · Wolfram exact derivation · native field display. This design preview runs no engine.</p></details>
+      </aside>
+    </div>
+  </div>
+  <script>
+(() => {
+  const root = document.getElementById('scientific-computation-design');
+  const q = selector => root.querySelector(selector);
+  const phaseNames = ['Set up','Compute','Explore','Verify','Record'];
+  const recordRows = [['Inputs, assumptions & source revisions','Retained'],['Typed results & output artifacts','Retained'],['Checks, requirements & provenance','Retained'],['Journey position & run history','Retained'],['Open saved results without the engine','Read-only snapshot']];
+  const templates = {
+    torus: {
+      label:'Torus curvature',status:'First delivery example',source:'Torus 01',summary:'R = 3 · r = 1',requirements:'Exact · real domain',
+      modules:['Geometry','Surface','Mesh'],suggested:['Geometry','Surface','Surface','Surface','Workbook'],
+      titles:['Set up the surface problem','Compute exact geometry','Inspect the curvature field','Check the scientific result','Keep the computation'],
+      tasks:[['Parameters & domain','Orientation & assumptions'],['Fundamental forms','Gaussian & mean curvature'],['Gaussian curvature','Mean curvature','Mesh representation'],['Analytic reference','Sampling convergence','Mesh validity'],['Formulas & evidence','Project snapshot']],
+      views:['Surface definition','Exact differential geometry','Gaussian curvature','Expected reference checks','Computation record'],
+      formulas:['R = 3, r = 1;  R > r > 0','K(v) = cos(v) / (3 + cos(v))','K(v) = cos(v) / (3 + cos(v))','K(0) = 1/4;  K(π) = −1/2','A = 12π²;  V = 6π²;  χ = 0'],
+      setup:[['Major radius R','3'],['Minor radius r','1'],['Parameter domain','u, v ∈ [0, 2π)'],['Orientation','Outward normal']],
+      compute:[['First fundamental form','diag((3 + cos v)², 1)'],['Gaussian curvature K','cos v / (3 + cos v)'],['Mean curvature H','(3 + 2 cos v) / (2(3 + cos v))']],
+      verify:[['Outer equator · expected K(0)','1/4'],['Inner equator · expected K(π)','−1/2'],['Expected integrated Gaussian curvature','0'],['Expected Euler characteristic','0']],
+      provenance:'Torus recipe · exact Wolfram derivation first · native Surface/Mesh views. Illustrative data only; no engine is running.'
+    },
+    matrix: {
+      label:'Matrix eigenproblem',status:'Future template · design example',source:'Matrix A',summary:'2 × 2 · diagonal · exact',requirements:'Exact · real matrix',
+      modules:['CAS','Workbook'],suggested:['CAS','CAS','CAS','CAS','Workbook'],
+      titles:['Set up the matrix problem','Compute an eigensystem','Inspect eigenvalues & vectors','Verify the eigenpairs','Keep the computation'],
+      tasks:[['Matrix & coefficient domain','Requested output'],['Eigenvalues & eigenvectors'],['Eigenvalues','Eigenvectors'],['Eigenpair residuals','Reconstruction'],['Result table & evidence','Project snapshot']],
+      views:['Matrix definition','Exact eigensystem','Eigenvalues','Expected eigenpair checks','Computation record'],
+      formulas:['A = diag(2, 3)','λ = {2, 3}','λ = {2, 3}','A v − λv = 0','Exact eigensystem · input and evidence retained'],
+      setup:[['Matrix A','[[2, 0], [0, 3]]'],['Coefficient domain','Real, exact integers'],['Requested output','Eigenvalues & right eigenvectors']],
+      compute:[['Eigenvalue λ₁','2'],['Eigenvalue λ₂','3'],['Eigenvector v₁','(1, 0)'],['Eigenvector v₂','(0, 1)']],
+      explore:[['λ₁','2'],['λ₂','3']],vectors:[['v₁ · eigenvalue 2','(1, 0)'],['v₂ · eigenvalue 3','(0, 1)']],
+      verify:[['Expected residual A v₁ − 2v₁','(0, 0)'],['Expected residual A v₂ − 3v₂','(0, 0)'],['Expected reconstruction VΛV⁻¹','A']],
+      provenance:'Future matrix recipe · exact values and residual validators · table renderer. Design example only; availability is not claimed.'
+    },
+    ode: {
+      label:'ODE solution',status:'Future template · design example',source:'Decay initial-value problem',summary:'y′ = −y · y(0) = 1',requirements:'Exact · t ≥ 0',
+      modules:['CAS','Graphs','Workbook'],suggested:['CAS','CAS','Graphs','Graphs','Workbook'],
+      titles:['Set up the differential equation','Compute the solution','Inspect the solution','Verify equation & initial value','Keep the computation'],
+      tasks:[['Equation & initial value','Domain & arithmetic'],['Symbolic solution'],['Exact solution','Sample values'],['Equation residual','Initial condition'],['Solution & evidence','Project snapshot']],
+      views:['Initial-value problem','Exact ODE solution','Solution values','Expected solution checks','Computation record'],
+      formulas:['y′ = −y;  y(0) = 1','y(t) = exp(−t)','y(t) = exp(−t)','y′ + y = 0;  y(0) − 1 = 0','Exact solution · conditions and evidence retained'],
+      setup:[['Differential equation','y′(t) = −y(t)'],['Initial condition','y(0) = 1'],['Inspection interval','0 ≤ t ≤ 5'],['Arithmetic','Exact solution; numerical display samples']],
+      compute:[['Exact solution','y(t) = exp(−t)'],['Condition','t ≥ 0']],
+      explore:[['Solution','exp(−t)'],['Initial value','y(0) = 1']],values:[['t = 0','1'],['t = 1','0.367879…'],['t = 2','0.135335…'],['t = 5','0.006738…']],
+      verify:[['Expected equation residual y′ + y','0'],['Expected initial-condition residual','0']],
+      provenance:'Future ODE recipe · exact symbolic output · Graphs display adapter · residual and initial-value checks. Design example only.'
+    }
+  };
+  const state = {recipe:'torus',runs:{torus:{stage:2,module:'Surface',task:0},matrix:{stage:0,module:'CAS',task:0},ode:{stage:0,module:'CAS',task:0}},notice:''};
+  const current = () => state.runs[state.recipe];
+  const recipe = () => templates[state.recipe];
+  const escape = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const table = rows => '<table><tbody>'+rows.map(([a,b])=>'<tr><td>'+escape(a)+'</td><td class="tabular">'+escape(b)+'</td></tr>').join('')+'</tbody></table>';
+  function drawTorus(mesh,mean) {
+    const faces=[],nu=44,nv=20;
+    const point=(u,v)=>{const x=(3+Math.cos(v))*Math.cos(u),y=(3+Math.cos(v))*Math.sin(u),z=Math.sin(v),xx=.87*x-.5*y,yy=.5*x+.87*y;return [270+xx*53,140+yy*19-z*51,yy*.77+z*.4];};
+    for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){const u=i*2*Math.PI/nu,v=j*2*Math.PI/nv,du=2*Math.PI/nu,dv=2*Math.PI/nv,ps=[point(u,v),point(u+du,v),point(u+du,v+dv),point(u,v+dv)];faces.push({ps,z:ps.reduce((a,p)=>a+p[2],0)/4,positive:Math.cos(v+dv/2)>0});}
+    faces.sort((a,b)=>a.z-b.z);
+    q('[data-torus]').innerHTML=faces.map(f=>'<polygon points="'+f.ps.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')+'" fill="'+(mesh?'var(--tj-bg)':mean||f.positive?'var(--tj-positive)':'var(--tj-negative)')+'" fill-opacity="'+(mean&&!f.positive?'.58':'1')+'" stroke="'+(mesh?'var(--tj-muted)':'var(--tj-panel)')+'" stroke-width="'+(mesh?'.6':'.25')+'"/>').join('');
+  }
+  function render() {
+    const t=recipe(),r=current(),isTorus=state.recipe==='torus',mesh=isTorus&&(r.module==='Mesh'||(r.stage===2&&r.task===2)),mean=isTorus&&r.stage===2&&r.task===1;
+    q('[data-recipe]').value=state.recipe;
+    q('[data-recipe-status]').textContent=t.status;
+    q('[data-source]').textContent=t.source;q('[data-inspector-source]').textContent=t.source;
+    q('[data-source-summary]').textContent=t.summary;q('[data-requirements]').textContent=t.requirements;
+    q('[data-context]').textContent=phaseNames[r.stage]+' / '+r.module;
+    q('[data-step-label]').textContent='Step '+(r.stage+1)+' · '+phaseNames[r.stage];
+    q('[data-task-title]').textContent=t.titles[r.stage];
+    root.querySelectorAll('[data-stage]').forEach(b=>{if(+b.dataset.stage===r.stage)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
+    const modules=[...t.modules];if(!modules.includes(r.module))modules.push(r.module);
+    q('.modulebar').innerHTML='<span>Open tools in</span>'+modules.map(m=>'<button type="button" data-module="'+escape(m)+'" aria-pressed="'+(m===r.module)+'">'+escape(m)+'</button>').join('');
+    q('.tasklist').innerHTML=t.tasks[r.stage].map((task,i)=>'<button type="button" data-task="'+i+'" aria-pressed="'+(i===r.task)+'">'+escape(task)+'</button>').join('');
+    let title=t.views[r.stage];
+    if(r.stage===2){if(mesh)title='Derived torus mesh';else if(mean)title='Mean curvature';else if(!isTorus&&r.task===1)title=state.recipe==='matrix'?'Eigenvectors':'Sample values';}
+    q('[data-view-title]').textContent=title;
+    q('[data-view-tag]').textContent=r.module+' · '+(state.recipe==='torus'?'example data':'future template preview');
+    q('[data-caption]').textContent=t.label+' · context retained across tools';
+    q('[data-formula]').textContent=mean?'H(v) = (3 + 2 cos(v)) / (2(3 + cos(v)))':t.formulas[r.stage];
+    q('[data-provenance]').textContent=t.provenance;
+    q('[data-result-label]').textContent='Illustrative snapshot';
+    const actions=['Preview inputs','Run example preview',isTorus?(mean?'Show Gaussian curvature':'Show mean curvature'):state.recipe==='matrix'?'Show eigenvectors':'Show sample values','Preview expected checks','Preview saved record'];
+    q('[data-action=primary]').textContent=actions[r.stage];
+    q('[data-notice]').textContent=state.notice;
+    q('[data-action=back]').disabled=r.stage===0;q('[data-action=next]').disabled=r.stage===4;
+    const showScene=isTorus&&r.stage===2,sample=q('[data-sample]');
+    q('.scene').style.display=showScene?'block':'none';q('.legend').style.display=showScene?'flex':'none';sample.style.display=showScene?'none':'block';
+    const rows=r.stage===0?t.setup:r.stage===1?t.compute:r.stage===3?t.verify:recordRows;
+    if(r.stage!==2)sample.innerHTML=table(rows);
+    else if(!isTorus)sample.innerHTML=table(r.task===1?(t.vectors||t.values):t.explore);
+    else sample.innerHTML='';
+    q('.legend').innerHTML=mesh?'<span>Source-linked derived mesh</span>':mean?'<span>Positive outward-convex H across the torus</span>':'<span><i class="dot negative"></i>Negative K · inner ring</span><span><i class="dot"></i>Positive K · outer ring</span>';
+    q('.scene').setAttribute('aria-label',mesh?'Source-linked torus mesh':mean?'Positive outward-convex mean curvature':'Gaussian curvature, positive outside and negative inside');
+    if(showScene)drawTorus(mesh,mean);else q('[data-torus]').innerHTML='';
+  }
+  function setStage(i){const r=current();r.stage=Math.max(0,Math.min(4,i));r.module=recipe().suggested[r.stage];r.task=0;state.notice='';render();}
+  root.addEventListener('change',event=>{if(event.target.matches('[data-recipe]')&&templates[event.target.value]){state.recipe=event.target.value;state.notice='Operation-specific inputs, tasks, views and checks loaded.';render();}});
+  root.addEventListener('click',event=>{
+    const b=event.target.closest('button');if(!b||!root.contains(b))return;
+    const r=current(),t=recipe();
+    if(b.dataset.stage!==undefined){setStage(+b.dataset.stage);return;}
+    if(b.dataset.module){r.module=b.dataset.module;state.notice='Scientific Computation flow, source and step retained.';render();return;}
+    if(b.dataset.task!==undefined){r.task=+b.dataset.task;r.module=state.recipe==='torus'&&r.stage===2&&r.task===2?'Mesh':t.suggested[r.stage];state.notice='';render();return;}
+    if(b.dataset.action==='back'){setStage(r.stage-1);return;}
+    if(b.dataset.action==='next'){setStage(r.stage+1);return;}
+    if(b.dataset.action==='overview'){state.notice='Set up → Compute → Explore → Verify → Record. Tasks and tools follow the chosen operation.';render();return;}
+    if(b.dataset.action==='primary'){
+      if(r.stage===2){r.task=r.task===1?0:1;r.module=t.suggested[r.stage];}
+      state.notice=r.stage===4?'Saved-record preview only. No project files were written.':'Illustrative preview only. No engine or validator was executed.';
+      render();
+    }
+  });
+  render();
+})();
+
+  </script>
+</div>
+</body>
+</html>
