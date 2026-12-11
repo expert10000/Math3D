@@ -73,9 +73,23 @@ npm run profile:volume:analysis -- --samples 3 --compare output/volume-performan
 
 `--reference` loads only `analysis.ts` from the specified commit into the otherwise current module graph without modifying the checkout. The report hashes the analysis source with line endings normalized to LF. `--compare` requires matching input and output field hashes, statistics, region measurements, critical points and iso results, and reports cold and median warm speed ratios. Run comparisons sequentially under similar system load; sparse streaming fixture timings are not substitutes for this full-analysis profile. `derivativeKernel.test.ts` additionally checks byte compatibility with the earlier implementation on deterministic noisy, missing, thin and transformed grids, alongside independent polynomial expectations in `analysis.test.ts`.
 
-Further work includes optimizing the iso pass and computing the full set of
-fields on 256³ grids with bounded bricks. The summary path admits that grid
-size while full analysis still uses the dense field budget.
+The iso pass visits the positive x, y and z neighbors by flat-array stride,
+counting each grid edge once. A crossing requires two finite endpoints on
+strictly opposite sides of the level. Direct comparisons preserve crossings
+for tiny Float64 inputs even when the product of their offsets underflows.
+The coordinate-based tests in `isoStatistics.test.ts` cover thin grids,
+missing values, exact-level plateaus, and extreme Float64 values.
+
+On Windows with Node 24.19.0 in JITless mode on a Core i9-12900K, four
+interleaved runs per revision measured the iso kernel alone on the same
+128³ Float32 sphere. Compared with `461eefd2`, median thread CPU time fell
+from 3,016 ms to 195 ms (15.5×), and all runs returned 33,264 crossing edges
+with identical sample classifications. Other workloads were active during
+the benchmark. These timings cover the iso pass only.
+
+Computing the full set of fields on 256³ grids still requires a bounded-brick
+workflow. The summary path admits that grid size while Full Analysis uses
+the dense field budget.
 
 The renderer's latest successful analysis is available in DevTools via
 `performance.getEntriesByName("volume-analysis:ready-to-render", "measure").at(-1)`.

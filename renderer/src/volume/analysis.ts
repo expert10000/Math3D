@@ -510,9 +510,42 @@ export const findVolumeCriticalPoints = (grid: VolumeGrid, derivatives: VolumeDe
 };
 
 export const computeVolumeIsoStatistics = (grid: VolumeGrid, isoValue: number): VolumeIsoStatistics => {
-  let belowCount=0,equalCount=0,aboveCount=0,crossingEdgeCount=0,finiteCount=0; const [nx,ny,nz]=grid.dims;
-  for(let z=0;z<nz;z+=1) for(let y=0;y<ny;y+=1) for(let x=0;x<nx;x+=1){const value=grid.scalars[indexOf(grid.dims,x,y,z)];if(!Number.isFinite(value))continue;finiteCount+=1;if(value<isoValue)belowCount+=1;else if(value>isoValue)aboveCount+=1;else equalCount+=1;for(const [dx,dy,dz] of [[1,0,0],[0,1,0],[0,0,1]] as const){if(x+dx>=nx||y+dy>=ny||z+dz>=nz)continue;const next=grid.scalars[indexOf(grid.dims,x+dx,y+dy,z+dz)];if(Number.isFinite(next)&&(value-isoValue)*(next-isoValue)<0)crossingEdgeCount+=1;}}
-  return {isoValue,belowCount,equalCount,aboveCount,crossingEdgeCount,finiteCount};
+  const [nx, ny, nz] = grid.dims;
+  const scalars = grid.scalars, plane = nx * ny;
+  let belowCount = 0, equalCount = 0, aboveCount = 0, crossingEdgeCount = 0, index = 0;
+  for (let z = 0; z < nz; z++) {
+    const hasNextPlane = z + 1 < nz;
+    for (let y = 0; y < ny; y++) {
+      const hasNextRow = y + 1 < ny;
+      for (let x = 0; x < nx; x++, index++) {
+        const value = scalars[index];
+        if (!Number.isFinite(value)) continue;
+        const below = value < isoValue;
+        if (below) belowCount++;
+        else if (value > isoValue) aboveCount++;
+        else {
+          equalCount++;
+          continue;
+        }
+
+        // Count each undirected edge once. Direct comparisons keep strict
+        // crossings even when multiplying the two offsets would yield -0.
+        if (x + 1 < nx) {
+          const next = scalars[index + 1];
+          if ((below ? next > isoValue : next < isoValue) && Number.isFinite(next)) crossingEdgeCount++;
+        }
+        if (hasNextRow) {
+          const next = scalars[index + nx];
+          if ((below ? next > isoValue : next < isoValue) && Number.isFinite(next)) crossingEdgeCount++;
+        }
+        if (hasNextPlane) {
+          const next = scalars[index + plane];
+          if ((below ? next > isoValue : next < isoValue) && Number.isFinite(next)) crossingEdgeCount++;
+        }
+      }
+    }
+  }
+  return { isoValue, belowCount, equalCount, aboveCount, crossingEdgeCount, finiteCount: belowCount + equalCount + aboveCount };
 };
 
 const storageRef = (handle: string, data: ManagedVolumeArray, components: number): VolumeStorageRef => ({ handle, byteLength: data.byteLength, elementCount: data.length, scalarType: data instanceof Uint32Array ? "uint32" : data instanceof Uint8Array ? "uint8" : "float32", components, ownership: "managed-memory" });
