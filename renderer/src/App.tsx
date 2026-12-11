@@ -190,7 +190,7 @@ import { useReportQueue } from "./geometry/useReportQueue";
 import {reportFiguresForSnapshot,addReportFigure,type GeometryReportFigure,type ReportObjectView} from "./geometry/reportFigures";
 import {compactReportViewerImage,reportImageBounds,reportViewDirection,type ReportImageObject} from "./geometry/renderReportObjectView";
 import {distanceBandKey,keepsDistanceSource,normalizeSurfaceColor,surfaceColorKey} from "./geometry/surfaceColorTypes";
-import {retainDistanceBands} from "./geometry/distanceSourceSession";
+import {pinDistanceRoute,retainDistanceBands,type PinnedDistanceRoute} from "./geometry/distanceSourceSession";
 import {DEFAULT_EVIDENCE_LAYER,EVIDENCE_QUALITY_COLORS,geometryEvidenceFingerprint,geometryEvidenceProbe,type GeometryEvidenceField,type EvidenceLayerSettings,type EvidenceQuantity} from "./geometry/evidenceLayers";
 import {renderGeometryEvidence,evidenceValues,EVIDENCE_GRADIENT} from "./geometry/evidenceLayerRendering";
 import {useEvidenceWorker} from "./geometry/useEvidenceWorker";
@@ -13135,6 +13135,7 @@ const App: React.FC = () => {
   useEffect(()=>{if(!IS_REPLAY_MODE)try{localStorage.setItem("math3d.geometryJourney.v1",JSON.stringify(geometryJourneyState));}catch{/* Project persistence remains available. */}},[geometryJourneyState]);
   const [geometryEvidenceSettings,setGeometryEvidenceSettings]=useState<EvidenceLayerSettings>(DEFAULT_EVIDENCE_LAYER);
   const [geometryEvidenceField,setGeometryEvidenceField]=useState<GeometryEvidenceField|null>(null);
+  const [geometryRouteComparison,setGeometryRouteComparison]=useState<{sourceKey:string;route:PinnedDistanceRoute}|null>(null);
   const [geometryEvidenceProbeIndex,setGeometryEvidenceProbeIndex]=useState<number|null>(null);
   const [geometryResolutionPreview,setGeometryResolutionPreview]=useState<{sourceId:string;revision:number;params:string;changes:Record<string,number>;affected:number}|null>(null);
   const [geometryReportExpanded, setGeometryReportExpanded] = useState(false);
@@ -74352,8 +74353,15 @@ case "mobius":
       ||geometryEvidenceFingerprint(geometryEvidenceMesh)!==geometryEvidenceField.fingerprint)return null;
     return retainDistanceBands(geometryEvidenceField,geometryColorConfig);
   },[geometryEvidenceField,geometryEvidenceSettings.sourceId,geometryEvidenceSettings.quantity,geometryEvidenceStale,geometryEvidenceMesh,geometryObjectRevisionById,geometryColorKey]);
+  const geometryColorSource=useMemo(()=>geometryEvidenceSettings.sourceId?resolveGeometrySceneMeshById(geometryEvidenceSettings.sourceId):null,[geometryEvidenceSettings.sourceId,resolveGeometrySceneMeshById]);
+  const geometryColorSourceKey=useMemo(()=>geometryColorSource?`${geometryObjectRevisionById[geometryEvidenceSettings.sourceId!]??0}:${geometryEvidenceFingerprint(geometryColorSource.mesh)}`:"",[geometryColorSource,geometryObjectRevisionById,geometryEvidenceSettings.sourceId]);
+  const geometryDistanceSourceKey=geometryColorSource&&geometryColorConfig.sourcePoint&&keepsDistanceSource(geometryColorConfig)
+    ?JSON.stringify([geometryEvidenceSettings.sourceId,geometryColorSourceKey,distanceBandKey(geometryColorConfig)]):null;
+  const geometryComparisonKey=geometryEvidenceSettings.enabled&&geometryEvidenceSettings.quantity==="color"?geometryDistanceSourceKey:null;
+  const geometryPinnedRoute=geometryRouteComparison?.sourceKey===geometryComparisonKey?geometryRouteComparison.route:null;
+  useEffect(()=>{setGeometryRouteComparison(previous=>previous?.sourceKey===geometryComparisonKey?previous:null);},[geometryComparisonKey]);
   const geometryEvidenceRendering=useMemo(()=>geometryEvidenceVisibleField&&geometryEvidenceSettings.enabled?
-    renderGeometryEvidence(geometryEvidenceVisibleField,geometryEvidenceSettings):null,[geometryEvidenceVisibleField,geometryEvidenceSettings]);
+    renderGeometryEvidence(geometryEvidenceVisibleField,geometryEvidenceSettings,geometryPinnedRoute):null,[geometryEvidenceVisibleField,geometryEvidenceSettings,geometryPinnedRoute]);
   const geometryEvidenceScalarCoverage=useMemo(()=>{
     if(!geometryEvidenceField||geometryEvidenceSettings.quantity==="quality")return{hasValues:false,hasMask:false};
     const values=evidenceValues(geometryEvidenceField,geometryEvidenceSettings.quantity);return{hasValues:values.some(value=>value!==null),hasMask:values.some(value=>value===null)};
@@ -74386,10 +74394,6 @@ case "mobius":
     geometryEvidenceWorker.start({id:makeId(),sourceId:id,sourceName:source.object.name,sourceRevision:geometryObjectRevisionById[id]??0,
       object:geometryObjects.find(object=>object.id===id)??null,mesh:cloneSurfaceMeshData(source.mesh,source.object.name),section:"surfaces",options:{...geometryReportOptions,basis:geometryReportOptions.basis==="mesh"?"mesh":"object"}});
   };
-  const geometryColorSource=useMemo(()=>geometryEvidenceSettings.sourceId?resolveGeometrySceneMeshById(geometryEvidenceSettings.sourceId):null,[geometryEvidenceSettings.sourceId,resolveGeometrySceneMeshById]);
-  const geometryColorSourceKey=useMemo(()=>geometryColorSource?`${geometryObjectRevisionById[geometryEvidenceSettings.sourceId!]??0}:${geometryEvidenceFingerprint(geometryColorSource.mesh)}`:"",[geometryColorSource,geometryObjectRevisionById,geometryEvidenceSettings.sourceId]);
-  const geometryDistanceSourceKey=geometryColorSource&&geometryColorConfig.sourcePoint&&keepsDistanceSource(geometryColorConfig)
-    ?JSON.stringify([geometryEvidenceSettings.sourceId,geometryColorSourceKey,distanceBandKey(geometryColorConfig)]):null;
   const geometryColorStartRef=useRef((_force?:boolean)=>{});
   geometryColorStartRef.current=(force=false)=>{
     const id=geometryEvidenceSettings.sourceId;if(!id)return;
@@ -74440,6 +74444,9 @@ case "mobius":
     if(nearest>=0)setGeometryEvidenceProbeIndex(nearest);
   },[geometryProceduralPick,geometryEvidenceField,geometryEvidenceStale]);
   const geometryEvidencePanel=<GeometryEvidenceLayersPanel field={geometryEvidenceVisibleField} settings={geometryEvidenceSettings}
+    pinnedRoute={geometryPinnedRoute} onClearPinnedRoute={()=>setGeometryRouteComparison(null)}
+    onPinRoute={()=>{const route=pinDistanceRoute(geometryEvidenceVisibleField?.coloring);
+      if(route&&geometryComparisonKey&&!geometryEvidenceStale)setGeometryRouteComparison({sourceKey:geometryComparisonKey,route});}}
     references={geometryReportModel.sources.map(source=>({id:source.id,name:source.label}))}
     onChange={settings=>setGeometryEvidenceSettings({...settings,sourceId:settings.sourceId??geometrySelectedObjectId})} busy={geometryEvidenceWorker.busy} error={geometryEvidenceWorker.error} stale={geometryEvidenceStale&&!geometryEvidenceVisibleField}
     probeIndex={geometryEvidenceProbeIndex} onProbeIndex={setGeometryEvidenceProbeIndex}
@@ -82226,7 +82233,7 @@ case "mobius":
     if (geometry) {
       const document = geometry.document(), seed = restoredGeometryEditorSeed(document);
       const study=restoreGeometryStudy(document.display.study);
-      geometryReportQueue.cancel();geometryEvidenceWorker.cancel();
+      geometryReportQueue.cancel();geometryEvidenceWorker.cancel();setGeometryRouteComparison(null);
       setGeometrySavedReportSnapshots(study?.reports??[]);setGeometryReportOptions(study?.options??DEFAULT_REPORT_OPTIONS);
       setGeometryReportFigures(study?.figures??[]);setGeometryReportFigurePreviews([]);
       geometryReportCaptureGenerationRef.current++;geometryReportCaptureHandledRef.current=true;setGeometryReportCaptureToken(0);setGeometryReportCameraOverride(null);
@@ -111111,7 +111118,7 @@ case "mobius":
                     {geometryEvidenceSettings.quantity!=="quality"&&!geometryEvidenceField.coloring?.rgb&&geometryEvidenceScalarCoverage.hasValues&&<><div className="geometry-evidence-gradient" style={{background:EVIDENCE_GRADIENT}}/><span>{geometryEvidenceRendering.range.min.toPrecision(4)} → {geometryEvidenceRendering.range.max.toPrecision(4)}</span></>}
                     {geometryEvidenceSettings.quantity!=="quality"&&geometryEvidenceScalarCoverage.hasMask&&<small>{geometryEvidenceScalarCoverage.hasValues?"Quality-mask colours mark withheld values.":"No qualified display samples. Colours show the quality mask."}</small>}
                     {(geometryEvidenceSettings.quantity==="quality"||geometryEvidenceScalarCoverage.hasMask)&&<div className="geometry-evidence-coverage">{Object.entries(geometryEvidenceField.coverage).map(([quality,count])=><span key={quality}><i style={{background:EVIDENCE_QUALITY_COLORS[quality as keyof typeof EVIDENCE_QUALITY_COLORS]}}/>{quality} {(count/geometryEvidenceField.quality.length*100).toFixed(1)}%</span>)}</div>}
-                    <small>{geometryEvidenceSettings.quantity==="color"&&geometryColorConfig.mode==="distance"?"Click source, then destination. Green source · magenta path.":"Click the object to inspect its nearest display vertex."}</small>{geometryEvidenceField.coloring&&<small>{geometryEvidenceField.coloring.unit} · {geometryEvidenceField.coloring.method}</small>}
+                    <small>{geometryEvidenceSettings.quantity==="color"&&geometryColorConfig.mode==="distance"?(geometryPinnedRoute?"Green source · blue A · magenta B.":"Click source, then destination. Green source · magenta path."):"Click the object to inspect its nearest display vertex."}</small>{geometryEvidenceField.coloring&&<small>{geometryEvidenceField.coloring.unit} · {geometryEvidenceField.coloring.method}</small>}
                     {geometryEvidenceProbeIndex!==null&&<small>Vertex {geometryEvidenceProbeIndex} · {geometryEvidenceProbe(geometryEvidenceField,geometryEvidenceProbeIndex)?.quality}</small>}
                   </div>}
                   </div>

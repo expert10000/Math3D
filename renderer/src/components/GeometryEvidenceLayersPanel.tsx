@@ -2,10 +2,18 @@ import type {GeometryEvidenceField,EvidenceLayerSettings,EvidenceQuantity} from 
 import {EVIDENCE_QUALITY_COLORS,geometryEvidenceProbe} from "../geometry/evidenceLayers";
 import {evidenceRange,evidenceValues,EVIDENCE_GRADIENT} from "../geometry/evidenceLayerRendering";
 import {keepsDistanceSource,normalizeSurfaceColor,type SurfaceColorConfig,type SurfaceColorMode} from "../geometry/surfaceColorTypes";
+import {distanceRouteMeasurements,isPinnedDistanceTarget,pinDistanceRoute,type DistanceRouteMeasurements,type PinnedDistanceRoute} from "../geometry/distanceSourceSession";
 import "./geometryEvidenceLayers.css";
-export function GeometryEvidenceLayersPanel({field:recordedField,settings,onChange,onCompute,busy,error,stale,probeIndex,onProbeIndex,references=[]}:{
+
+function DistanceRouteCells({measurements}:{measurements:DistanceRouteMeasurements}) {
+  return <><td>{measurements.length.toPrecision(7)}</td><td>{measurements.chord.toPrecision(7)}</td><td>{measurements.detour.toPrecision(7)}</td></>;
+}
+
+export function GeometryEvidenceLayersPanel({field:recordedField,settings,onChange,onCompute,busy,error,stale,probeIndex,onProbeIndex,pinnedRoute,onPinRoute,onClearPinnedRoute,references=[]}:{
   field:GeometryEvidenceField|null;settings:EvidenceLayerSettings;onChange:(settings:EvidenceLayerSettings)=>void;onCompute:()=>void;
-  busy:boolean;error:string;stale:boolean;probeIndex:number|null;onProbeIndex:(index:number)=>void;references?:{id:string;name:string}[]}){
+  busy:boolean;error:string;stale:boolean;probeIndex:number|null;onProbeIndex:(index:number)=>void;references?:{id:string;name:string}[];
+  pinnedRoute:PinnedDistanceRoute|null;onPinRoute:()=>void;onClearPinnedRoute:()=>void;
+}){
   const field=stale?null:recordedField;
   const probe=field&&probeIndex!==null?geometryEvidenceProbe(field,probeIndex):null;
   const range=field?evidenceRange(field,settings):{min:settings.min,max:settings.max};
@@ -13,6 +21,8 @@ export function GeometryEvidenceLayersPanel({field:recordedField,settings,onChan
   const changeColor=(patch:Partial<SurfaceColorConfig>)=>onChange({...settings,colorBy:{...config,...patch}});
   const hasValues=field&&settings.quantity!=="quality"&&evidenceValues(field,settings.quantity).some(value=>value!==null);
   const rgb=isColor&&config.mode==="normal"&&config.normalMode==="rgb";
+  const hasRouteB=!!pinnedRoute&&!!config.targetPoint&&!isPinnedDistanceTarget(pinnedRoute,config.targetPoint);
+  const routeB=hasRouteB?distanceRouteMeasurements(color):null;
   const modes:[SurfaceColorMode,string][]=[["normal","Normal direction"],["height","Height along axis"],["distance","Geodesic distance"],["distortion","Parameter distortion"],["thickness","Thickness"],["deviation","Signed reference deviation"],["custom","Custom scalar field"]];
   return <section className="geometry-evidence-panel" data-testid="geometry-evidence-panel" aria-label="Geometry Evidence Layers">
     <header><strong>Color by · Evidence Layers</strong><label><input type="checkbox" checked={settings.enabled} onChange={event=>onChange({...settings,enabled:event.target.checked})}/> Visible</label></header>
@@ -57,7 +67,20 @@ export function GeometryEvidenceLayersPanel({field:recordedField,settings,onChan
         {color.contourSampling&&<p data-testid="geometry-contour-sampling">{color.contourSampling.method==="adaptive-source"?`Adaptive source contours · ${color.contourSampling.detail==="fine"?"High detail":"Balanced"}`:color.contourSampling.method==="adaptive-triangle"?`Adaptive triangle-surface contours · ${color.contourSampling.detail==="fine"?"High detail":"Balanced"}`:color.method==="triangle-interior-graph-approximation"?"Distance contours · sampled face interiors":"Triangle contours · detail follows display tessellation"}{color.contourSampling.budgetLimited||color.contourSampling.segmentLimitReached?" · incomplete: workload limit":color.contourSampling.depthLimitReached?" · unresolved fine detail":""}</p>}
         {color.smoothPath&&<p data-testid="geometry-smooth-path" role="status">{color.smoothPath.message}</p>}
         {color.continuousPath&&<p data-testid="geometry-continuous-path" role="status">{color.continuousPath.message}</p>}
-        {color.pathLength!==null&&<p data-testid="geometry-color-path-length">{color.smoothPath?.status==="ready"?"Smooth-source refined path":color.continuousPath?.status==="ready"?"Continuous triangle-surface path":color.method.includes("graph-approximation")?(color.method.includes("triangle-interior")?"Triangle-interior preview path":"Edge-graph preview path"):"Surface path"} {color.pathLength.toPrecision(7)} scene-unit · straight chord {color.chordLength?.toPrecision(7)}</p>}
+        {!pinnedRoute&&color.pathLength!==null&&<p data-testid="geometry-color-path-length">{color.smoothPath?.status==="ready"?"Smooth-source refined path":color.continuousPath?.status==="ready"?"Continuous triangle-surface path":color.method.includes("graph-approximation")?(color.method.includes("triangle-interior")?"Triangle-interior preview path":"Edge-graph preview path"):"Surface path"} {color.pathLength.toPrecision(7)} scene-unit · straight chord {color.chordLength?.toPrecision(7)}</p>}
+        {!pinnedRoute&&settings.enabled&&pinDistanceRoute(color)&&<button type="button" onClick={onPinRoute}>Pin as A</button>}
+        {pinnedRoute&&<div data-testid="geometry-distance-comparison">
+          <table className="geometry-distance-comparison" aria-label="Route comparison in scene units">
+            <thead><tr><th scope="col">Route</th><th scope="col">Length</th><th scope="col">Chord</th><th scope="col">Detour</th></tr></thead>
+            <tbody>
+              <tr data-testid="geometry-distance-route-a"><th scope="row">A · blue</th><DistanceRouteCells measurements={pinnedRoute}/></tr>
+              <tr data-testid="geometry-distance-route-b"><th scope="row">B · magenta{routeB&&color.continuousPath?.status!=="ready"&&<small>Preview</small>}</th>
+                {routeB?<DistanceRouteCells measurements={routeB}/>:<td colSpan={3}>{!hasRouteB?"Pick a different destination":color.continuousPath?.status==="disconnected"?"Disconnected":busy||(!error&&!color.continuousPath)?"Computing…":"Unavailable"}</td>}
+              </tr>
+            </tbody>
+          </table>
+          <button type="button" onClick={onClearPinnedRoute}>Remove A</button>
+        </div>}
         {color.markers.map(marker=><p key={marker.label}>{marker.label}{marker.label.startsWith("Largest")?" · magenta marker":""}</p>)}</div>}
       {field.notes.filter(note=>note.startsWith("Box face interiors")).map(note=><p key={note}>{note}</p>)}
       <label>Probe vertex<input aria-label="Evidence probe vertex" type="number" min={0} max={field.quality.length-1} value={probeIndex??0} onChange={event=>onProbeIndex(Math.max(0,Math.min(field.quality.length-1,Math.floor(Number(event.target.value)||0))))}/></label>
