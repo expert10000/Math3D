@@ -80,7 +80,34 @@ type Segment = {
     b: CurveNode;
     index: number;
 };
+type BracketedContact = {
+    contact: CurveContact;
+    spanA: Segment;
+    spanB: Segment;
+};
 const segments = (nodes: CurveNode[]) => nodes.slice(1).flatMap((b, i) => nodes[i].valid && b.valid ? [{ a: nodes[i], b, index: i }] : []);
+const parameterRoundoff = (a: number, b: number) => 4 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
+const nearSpanEndpoint = (t: number, endpoint: number, span: Segment) =>
+    Math.abs(t - endpoint) <= Math.max((span.b.t - span.a.t) * 1e-6, parameterRoundoff(t, endpoint));
+
+function sameContactParameter(t: number, span: Segment, otherT: number, otherSpan: Segment, domain: AnyCurve["domain"]) {
+    if (span.index === otherSpan.index) return true;
+    const ordered = span.index < otherSpan.index;
+    const earlier = ordered ? span : otherSpan, later = ordered ? otherSpan : span;
+    const earlierT = ordered ? t : otherT, laterT = ordered ? otherT : t;
+    // Both refinements must reach the same boundary. Adjacent spans can contain separate visits.
+    if (earlier.b.t === later.a.t)
+        return nearSpanEndpoint(earlierT, earlier.b.t, earlier) && nearSpanEndpoint(laterT, later.a.t, later);
+    return !!domain.closed && earlier.a.t === domain.tMin && later.b.t === domain.tMax
+        && nearSpanEndpoint(earlierT, earlier.a.t, earlier) && nearSpanEndpoint(laterT, later.b.t, later);
+}
+
+function includesOverlapParameter(t: number, [start, end]: [number, number]) {
+    const lo = Math.min(start, end), hi = Math.max(start, end);
+    const slack = Math.max((hi - lo) * 1e-9, parameterRoundoff(lo, hi));
+    return t >= lo - slack && t <= hi + slack;
+}
+
 function segmentClosest(a: Segment, b: Segment) {
     const u = sub(a.b.p, a.a.p), v = sub(b.b.p, b.a.p), w = sub(a.a.p, b.a.p), aa = dot(u, u), bb = dot(u, v), cc = dot(v, v), dd = dot(u, w), ee = dot(v, w), den = aa * cc - bb * bb;
     let s = aa < 1e-28 ? 0 : clamp(den > 1e-28 ? (bb * ee - cc * dd) / den : -dd / aa), t = cc < 1e-28 ? 0 : clamp((bb * s + ee) / cc);
@@ -173,7 +200,8 @@ export function analyzeCurveContacts(a: AnyCurve, b: AnyCurve, options: {
     if (options.budget !== undefined && (!Number.isInteger(options.budget) || options.budget < 65 || options.budget > 4096))
         throw new Error("Contact sample budget must be an integer between 65 and 4096.");
     const tolerance = options.tolerance ?? 1e-5, mode = options.mode ?? "pair", budget = Math.max(65, Math.min(4096, Math.floor(options.budget ?? 1024)));
-    const as = workflowSamples(a, tolerance / 8, budget), bs = mode === "self" ? as : workflowSamples(b, tolerance / 8, budget), aseg = segments(as.nodes), bseg = segments(bs.nodes), contacts: CurveContact[] = [];
+    const as = workflowSamples(a, tolerance / 8, budget), bs = mode === "self" ? as : workflowSamples(b, tolerance / 8, budget), aseg = segments(as.nodes), bseg = segments(bs.nodes);
+    const contacts: BracketedContact[] = [];
     let best: {
         a: Segment;
         b: Segment;
@@ -224,20 +252,23 @@ export function analyzeCurveContacts(a: AnyCurve, b: AnyCurve, options: {
                     kind = directionGap < 1e-6 ? "tangent" : "crossing";
                 }
             }
-            const previous = contacts.find(r => distance(r.a, hit.a) < tolerance * 4 && distance(r.b, hit.b) < tolerance * 4);
-            if (previous) {
-                if (hit.residual < previous.residual)
-                    Object.assign(previous, { ...hit, kind });
-            }
-            else if (contacts.length < 256)
-                contacts.push({ ...hit, kind });
+            const previous = contacts.findIndex(({ contact, spanA, spanB }) =>
+                sameContactParameter(hit.tA, sa, contact.tA, spanA, a.domain)
+                && sameContactParameter(hit.tB, sb, contact.tB, spanB, b.domain)
+                && distance(contact.a, hit.a) < tolerance * 4 && distance(contact.b, hit.b) < tolerance * 4);
+            if (previous < 0 && contacts.length < 256)
+                contacts.push({ contact: { ...hit, kind }, spanA: sa, spanB: sb });
+            else if (previous >= 0 && hit.residual < contacts[previous].contact.residual)
+                contacts[previous] = { contact: { ...hit, kind }, spanA: sa, spanB: sb };
         }
     const overlaps = overlapIntervals.sort((x, y) => x.tA - y.tA).slice(0, 256);
-    const filtered = contacts.filter(c => !overlaps.some(o => c.tA >= o.intervalA![0] - 1e-9 && c.tA <= o.intervalA![1] + 1e-9));
+    const filtered = contacts.map(({ contact }) => contact).filter(contact => !overlaps.some(overlap =>
+        overlap.intervalA && overlap.intervalB && includesOverlapParameter(contact.tA, overlap.intervalA)
+        && includesOverlapParameter(contact.tB, overlap.intervalB)));
     const closest = best ? { ...refineClosest(a, b, best.a.a.t + best.s * (best.a.b.t - best.a.a.t), best.b.a.t + best.t * (best.b.b.t - best.b.a.t), best.a, best.b), kind: "closest" as const } : null;
     return { mode, tolerance, contacts: mode === "closest" ? closest ? [closest] : [] : [...overlaps, ...filtered].slice(0, 256), closest, coverageA: as.coverage, coverageB: bs.coverage, samplesA: as.nodes.length, samplesB: bs.nodes.length, samplingLimited: as.samplingLimited || bs.samplingLimited,
-        method: "Adaptive geometric/tangent sampling with retained spline knots; segment bounds and closest-point seeds; bounded two-parameter refinement on the original curves. Tangency uses a 1e-6 threshold on the gap between normalized tangent directions, allowing opposite orientation. Overlap candidates come from sampled collinear spans.",
-        warnings: [...as.warnings, ...(as === bs ? [] : bs.warnings), "Finite sampling cannot certify completeness, exact contact, or a global minimum. Near-contact rows are distinguished from refined crossings/tangencies.", ...(contacts.some(c => c.kind === "singular-contact") ? ["A contact has a stationary source tangent; no regular crossing/tangency classification is claimed there."] : []), ...(contacts.length >= 256 || overlapIntervals.length > 256 ? ["The 256 candidate limit was reached; refine or restrict the domains."] : [])] };
+        method: "Adaptive geometric/tangent sampling with retained spline knots; segment bounds and closest-point seeds; bounded two-parameter refinement on the original curves. Duplicate and overlap checks use both source parameters. Tangency uses a 1e-6 threshold on the gap between normalized tangent directions, allowing opposite orientation. Overlap candidates come from sampled collinear spans.",
+        warnings: [...as.warnings, ...(as === bs ? [] : bs.warnings), "Finite sampling cannot certify completeness, exact contact, or a global minimum. Near-contact rows are distinguished from refined crossings/tangencies.", ...(contacts.some(({ contact }) => contact.kind === "singular-contact") ? ["A contact has a stationary source tangent; no regular crossing/tangency classification is claimed there."] : []), ...(contacts.length >= 256 || overlapIntervals.length > 256 ? ["The 256 candidate limit was reached; refine or restrict the domains."] : [])] };
 }
 export type ArcLengthWorkflow = {
     tolerance: number;

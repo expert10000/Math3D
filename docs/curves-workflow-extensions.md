@@ -18,6 +18,8 @@ Each retained row includes both original parameters, both 3D positions, residual
 
 Use **Contact run** to inspect candidates from either tolerance. **Inspect** marks the stored points A and B and draws their gap in the viewport. The overlay clears when an input changes, a source is edited or hidden, or Contacts closes. The saved study remains available in Evidence.
 
+Separate passes through the same position retain their own parameter pairs. A sampled overlap suppresses a duplicate point only when both parameters fall inside the recorded overlap intervals.
+
 Finite sampling does not certify completeness, exact tangency/coincidence or a global distance minimum. Near contacts are explicitly labelled; overlap intervals describe sampled collinear spans, rather than analytic identity. Stationary tangents do not receive a regular crossing/tangency claim.
 
 The laboratory runs contact and distance studies in background workers. **Cancel study** stops the current calculation. Changing its inputs, closing the laboratory, or switching tools discards pending work. A completed study is added to the journal only if its inputs still match. If a study reaches the 45-second deadline, reduce the sample budget and retry.
