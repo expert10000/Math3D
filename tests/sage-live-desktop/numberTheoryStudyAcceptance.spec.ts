@@ -268,6 +268,82 @@ test("live Sage saves and reopens shifted ramified local models", async () => {
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("live Sage saves and reopens squarefree inert local models", async () => {
+  test.setTimeout(180_000);
+  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("squarefree-field-plane"),
+    { stableKey: "squarefree-local-models", title: "Squarefree inert local models" });
+  const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+    revision: 1, label: "Q", definition: { kind: "rational-field" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, q);
+  const addField = (label: string, generator: string, polynomial: string[]) => {
+    const record = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, generator),
+      revision: 1, label, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
+        definingPolynomial: polynomial, generator } });
+    project = core.upsertMath3DProjectAlgebraObject(project, record);
+    return record;
+  };
+  const examples = [
+    { field: addField("Scaled generator", "a", ["-45", "0", "1"]), relation: "a = 3θ", offset: "0" },
+    { field: addField("Affine generator", "b", ["-44", "-2", "1"]), relation: "b = 1 + 3θ", offset: "1" },
+  ];
+  const split = addField("Blocked split model", "c", ["-605", "0", "1"]);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
+    await resetSurfaceAppState(ctx.page);
+    await openNumberTheoryProject(ctx, project, core.serializeMath3DProject(project));
+    const openLocal = async () => {
+      await ctx!.page.getByRole("button", { name: "Local extensions", exact: true }).click();
+      return ctx!.page.getByTestId("number-theory-local-extensions");
+    };
+    const local = await openLocal();
+    const table = local.getByRole("table", { name: "Quadratic prime splitting" });
+    const run = local.getByRole("button", { name: "Run and save local extensions", exact: true });
+    await local.getByLabel("Saved quadratic field").selectOption(split.id);
+    const blocked = table.getByRole("row", { name: /^11 / });
+    await expect(blocked).toContainText("split");
+    await expect(blocked).toContainText("Prime divides the defining power-basis index");
+    await expect(blocked.getByRole("button")).toHaveCount(0);
+    await local.getByLabel("Rational prime p").fill("11");
+    await expect(run).toBeDisabled();
+
+    for (const { field, relation } of examples) {
+      await local.getByLabel("Saved quadratic field").selectOption(field.id);
+      await expect(table.getByRole("row", { name: /^3 / })).toContainText("Uses a squarefree generator");
+      await table.getByRole("button", { name: "Use prime 3", exact: true }).click();
+      await run.click();
+      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence");
+      await expect(local.getByTestId("local-extension-saved-result")).toContainText(`Original generator ${relation}.`);
+    }
+
+    const raw = await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1"));
+    expect(raw).not.toBeNull();
+    const saved = core.parseMath3DProject(raw);
+    expect(saved.algebraEvidence).toHaveLength(2);
+    for (const { field, offset } of examples) {
+      expect(saved.algebraObjects.find((entry: { id: string }) => entry.id === field.id).revisions[0]).toEqual(field);
+      const { result } = saved.algebraEvidence.find((item: any) => item.request.target.objectId === field.id);
+      expect(result.inertGenerator).toEqual({ radicand: "5", multiplier: "3", offset, denominator: 1 });
+      expect(result.branches).toHaveLength(1);
+      expect(result.branches[0]).toMatchObject({ ramificationIndex: 1, residueDegree: 2, idealNorm: "9" });
+    }
+    await closeSurfaceApp(ctx); ctx = null;
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
+    await resetSurfaceAppState(ctx.page);
+    await openNumberTheoryProject(ctx, project, raw!);
+    const reopened = await openLocal();
+    for (const { field, relation } of examples) {
+      await reopened.getByLabel("Saved quadratic field").selectOption(field.id);
+      await reopened.getByRole("table", { name: "Quadratic prime splitting" })
+        .getByRole("button", { name: "Open saved study for prime 3", exact: true }).click();
+      const model = reopened.getByTestId("local-extension-saved-result");
+      await expect(model).toContainText(`${field.label}@1 at p=3 · inert`);
+      await expect(model).toContainText("Local generator θ satisfies θ² = 5.");
+      await expect(model).toContainText(`Original generator ${relation}.`);
+    }
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Sage desktop explains repeated roots, certified branches and bounded searches from saved runs", async () => {
   test.setTimeout(240_000);
   let ctx: LaunchedSurfaceApp | null = null;

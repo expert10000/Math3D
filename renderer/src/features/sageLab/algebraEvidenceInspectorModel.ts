@@ -1,7 +1,8 @@
 import { ALGEBRA_OPERATION_REGISTRY, analyzeBiquadraticExtensionFromDefinition,
   analyzeQuadraticNumberField, formatSagePadicEntry,
-  type Math3DProject, type ProjectAlgebraEvidence, type SagePadicResult } from "@math3d/core";
+  type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult, type SagePadicResult } from "@math3d/core";
 import { qualifyAlgebraEvidence, type AlgebraEvidenceQualification } from "./algebraEvidenceQualification";
+import { formatInertGeneratorImage } from "./numberTheoryStudy";
 
 export type InspectorFact = Readonly<{ label: string; value: string | readonly string[] | readonly (readonly string[])[] }>;
 export type InspectorCheck = Readonly<{ label: string; status: "checked" | "reported" | "unavailable" | "failed";
@@ -145,8 +146,11 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
         fact("Uniformizers", branches.map((branch) => text(branch.uniformizer))));
       if (typeof result.generatorShift === "number")
         facts.push(fact("Ramified uniformizer", `Original generator − ${result.generatorShift}`));
+      const { inertGenerator } = evidence.result as SageLocalExtensionResult;
+      if (inertGenerator) facts.push(fact("Squarefree local relation",
+        `θ² = ${inertGenerator.radicand}. Original generator = ${formatInertGeneratorImage(inertGenerator)}.`));
       checks.push(check("Quadratic local data", "checked",
-        "The pinned field discriminant determines split, inert or ramified behavior. Checks cover e·f, ideal norms, residue orders, base-prime valuations, split roots and any ramified generator shift."));
+        "The pinned field discriminant determines split, inert or ramified behavior. Checks cover e·f, ideal norms, residue orders, base-prime valuations, split roots and any change of generator."));
       mode = "CHECKED";
       break;
     }

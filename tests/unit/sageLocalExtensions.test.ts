@@ -41,14 +41,46 @@ describe("SAGE-G03 quadratic local extensions", () => {
     });
   });
 
-  it("keeps exact splitting when a prime divides the defining power-basis index", () => {
+  it("offers the squarefree model for an inert prime dividing the index and keeps split and ramified primes blocked", () => {
     const { project, target } = setup("-45");
     const summary = summarizeSageLocalExtensionPrimes(project, target);
     expect(summary.fieldDiscriminant).toBe("5");
-    expect(summary.rows[0]).toEqual({ prime: 3, splitting: "inert", branchDegrees: [[1, 2]], localModelAvailable: false });
+    expect(summary.rows[0]).toEqual({ prime: 3, splitting: "inert", branchDegrees: [[1, 2]],
+      localModelAvailable: true, usesSquarefreeGenerator: true });
     expect(summary.rows.find(({ prime }) => prime === 11)).toMatchObject({ splitting: "split", localModelAvailable: true });
-    expect(() => buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
-      { prime: 3, precision: 8 })).toThrow(/power-basis index/);
+    for (const [constant, prime, splitting] of [["-605", 11, "split"], ["-125", 5, "ramified"]] as const) {
+      const { project: blockedProject, target: blockedTarget } = setup(constant);
+      expect(summarizeSageLocalExtensionPrimes(blockedProject, blockedTarget).rows.find((row) => row.prime === prime))
+        .toMatchObject({ splitting, localModelAvailable: false });
+      expect(() => buildAlgebraOperationRequest(blockedProject, blockedTarget, "sage.numberField.localExtensions", "docker",
+        { prime, precision: 8 })).toThrow(/power-basis index/);
+    }
+  });
+
+  it.each([
+    { polynomial: ["-45", "0", "1"], offset: "0", denominator: 1, residue: "0" },
+    { polynomial: ["-44", "-2", "1"], offset: "1", denominator: 1, residue: "1" },
+    { polynomial: ["-11", "-1", "1"], offset: "1", denominator: 2, residue: "2" },
+  ] as const)("checks and reopens the squarefree local relation for $polynomial", ({ polynomial, offset, denominator, residue }) => {
+    const { project, k, target } = setup(polynomial[0], polynomial[1]);
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
+      { prime: 3, precision: 8 });
+    const inertGenerator = { radicand: "5", multiplier: "3", offset, denominator };
+    const result = { ...inert, target, targetHash: k.contentHash, polynomial, inertGenerator,
+      branches: [{ ...inert.branches[0], generatorResidue: residue }] };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.10", backend: "docker", jobId: `sage-g03-squarefree-${residue}`,
+        elapsedMs: 1, warnings: [] });
+    const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
+    expect(reopened.algebraObjects?.find(({ id }) => id === k.id)?.revisions[0]).toEqual(k);
+    expect(reopened.algebraEvidence?.[0].result).toEqual(result);
+    const { inertGenerator: _omitted, ...withoutRelation } = result;
+    for (const forged of [withoutRelation, { ...result, inertGenerator: { ...inertGenerator, multiplier: "4" } },
+      { ...result, inertGenerator: { ...inertGenerator, radicand: "2" } },
+      { ...result, branches: [{ ...result.branches[0], generatorResidue: "3" }] }]) {
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
+        project.identity.id, project.algebraObjects!)).toThrow(/Inert generator relation/);
+    }
   });
 
   it.each([
@@ -115,9 +147,6 @@ describe("SAGE-G03 quadratic local extensions", () => {
     for (const prime of [2, 9, 37])
       expect(() => buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
         { prime, precision: 8 })).toThrow(/odd prime/);
-    const indexed = setup("-45");
-    expect(() => buildAlgebraOperationRequest(indexed.project, indexed.target,
-      "sage.numberField.localExtensions", "docker", { prime: 3, precision: 8 })).toThrow();
     const gate = algebraOperationsFor(project, target, [{ backend: "docker", available: true,
       operations: ["number-field.prime-decomposition"] }])
       .find((item) => item.definition.id === "sage.numberField.localExtensions")!;

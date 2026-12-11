@@ -1,5 +1,7 @@
 """Quadratic global prime decomposition and bounded finite-precision Qp local models."""
 
+from math import isqrt
+
 from sage.all import Qp, PolynomialRing, ZZ
 
 if __package__:
@@ -10,6 +12,16 @@ else:
 
 FORMAT = "math3d.sage-local-extension"
 RESULT_FORMAT = "math3d.sage-local-extension-result"
+
+
+def _squarefree_generator(linear_coefficient, polynomial_discriminant, field_discriminant):
+    radicand = field_discriminant if field_discriminant % 4 == 1 else field_discriminant // 4
+    scale = isqrt(polynomial_discriminant // radicand)
+    if scale == 0 or scale * scale * radicand != polynomial_discriminant:
+        raise ValueError("Invalid squarefree generator for the pinned field.")
+    divisor = 2 if scale % 2 == 0 and linear_coefficient % 2 == 0 else 1
+    return {"radicand": str(radicand), "multiplier": str(scale // divisor),
+        "offset": str((-linear_coefficient) // divisor), "denominator": 2 // divisor}
 
 
 def run_local_extension(params):
@@ -33,16 +45,21 @@ def run_local_extension(params):
     coefficients = [int(item) for item in definition["definingPolynomial"]]
     polynomial_discriminant = coefficients[1] ** 2 - 4 * coefficients[0]
     field_discriminant = int(global_field.discriminant())
-    if field_discriminant == 0 or polynomial_discriminant % field_discriminant or \
-            (polynomial_discriminant // field_discriminant) % prime == 0:
-        raise ValueError("Local model requires a prime away from the defining power-basis index.")
-    base = Qp(prime, prec=precision)
-    ring = PolynomialRing(base, "t")
-    polynomial = ring(coefficients)
+    if field_discriminant == 0 or polynomial_discriminant % field_discriminant:
+        raise ValueError("Polynomial and field discriminants do not determine a power-basis index.")
+    index_divides = (polynomial_discriminant // field_discriminant) % prime == 0
     ideals = list(global_field.primes_above(prime))
     if not 1 <= len(ideals) <= 2:
         raise ValueError("Unexpected quadratic prime-ideal decomposition.")
     split = len(ideals) == 2
+    ramified = field_discriminant % prime == 0
+    if index_divides and (split or ramified):
+        raise ValueError("Split and ramified local models require a prime away from the defining power-basis index.")
+    inert_generator = _squarefree_generator(coefficients[1], polynomial_discriminant, field_discriminant) \
+        if index_divides else None
+    base = Qp(prime, prec=precision)
+    ring = PolynomialRing(base, "t")
+    polynomial = ring([-int(inert_generator["radicand"]), 0, 1]) if inert_generator else ring(coefficients)
     roots = {}
     generator_shift = 0
     if split:
@@ -53,7 +70,7 @@ def run_local_extension(params):
         if len(roots) != 2:
             raise ValueError("Sage did not determine both split Qp roots to the requested precision.")
     else:
-        if field_discriminant % prime == 0:
+        if ramified:
             # Move the repeated residue to zero. The index check above ensures
             # the translated quadratic is Eisenstein at this odd ramified prime.
             c, b, _ = coefficients
@@ -62,7 +79,8 @@ def run_local_extension(params):
                 r = generator_shift
                 polynomial = ring([r * r + b * r + c, 2 * r + b, 1])
         try:
-            extension = base.extension(polynomial, names="pi" if generator_shift else definition["generator"])
+            local_name = "pi" if generator_shift else "theta" if inert_generator else definition["generator"]
+            extension = base.extension(polynomial, names=local_name)
         except (ValueError, NotImplementedError, TypeError) as error:
             raise ValueError(f"Sage cannot construct this bounded local model: {error}") from error
         if extension.degree() != 2:
@@ -70,7 +88,8 @@ def run_local_extension(params):
     branches = []
     for ideal in ideals:
         e, f = int(ideal.ramification_index()), int(ideal.residue_class_degree())
-        generator_residue = ideal.residue_field()(global_field.gen())
+        residue_field = ideal.residue_field()
+        generator_residue = residue_field(global_field.gen())
         if split:
             residue = int(generator_residue)
             root = roots.get(residue)
@@ -85,6 +104,10 @@ def run_local_extension(params):
             root_precision = None
         if generator_shift and int(generator_residue) != generator_shift:
             raise ValueError("Ramified generator shift does not match the prime-ideal residue map.")
+        if inert_generator:
+            expected_residue = residue_field(int(inert_generator["offset"])) / residue_field(inert_generator["denominator"])
+            if generator_residue != expected_residue:
+                raise ValueError("Inert generator relation does not match the prime-ideal residue map.")
         uniformizer = local.gen() if generator_shift else local.uniformizer()
         if int(local.ramification_index()) != e or int(local.residue_field().cardinality()) != prime ** f or \
                 int(uniformizer.valuation()) != 1 or int(local(prime).valuation()) != e:
@@ -107,4 +130,6 @@ def run_local_extension(params):
         "branches": branches, "degreeCheck": 2}
     if generator_shift:
         result["generatorShift"] = generator_shift
+    if inert_generator:
+        result["inertGenerator"] = inert_generator
     return result
