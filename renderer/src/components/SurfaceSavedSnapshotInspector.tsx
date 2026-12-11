@@ -2,6 +2,7 @@ import { Component, useState, type ReactNode } from "react";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
 import { readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
 import { SurfaceAnalysisReportPanel } from "./SurfaceAnalysisReport";
+import { SurfaceConvergenceEvidence } from "./SurfaceConvergencePanel";
 import { downloadSurfaceSnapshot } from "./surfaceSnapshotDownload";
 import "./surfaceSavedSnapshot.css";
 
@@ -37,11 +38,25 @@ function SavedReport({ snapshot }: { snapshot: SavedSurfaceSnapshot }) {
   const view = snapshot.reportView;
   const [field, setField] = useState(view?.field ?? "K");
   if (!snapshot.report) return null;
+  const { convergence, definition, sections } = snapshot.report;
+  const warnings = convergence
+    ? [...new Set(sections.find(section => section.kind === "surface-convergence")?.warnings)]
+      .filter(warning => !convergence.notes.includes(warning))
+    : [];
   return <>
     <label>Saved report field <select aria-label="Saved report field" value={field} onChange={event => setField(event.target.value as typeof field)}>
       {["K", "H", "k1", "k2", "shapeIndex", "curvedness"].map(value => <option key={value}>{value}</option>)}
     </select></label>
     <p>Section statuses and display settings below were recorded at save time. Live computation and viewer actions are disabled.</p>
+    <details className="surface-snapshot-convergence" data-testid="surface-saved-convergence">
+      <summary>Recorded convergence</summary>
+      {convergence ? <div className="surface-convergence">
+        <SurfaceConvergenceEvidence result={convergence} lengthUnit={definition.units.length} />
+        {warnings.length > 0 && <ul aria-label="Recorded convergence warnings">
+          {warnings.map(warning => <li key={warning}>{warning}</li>)}
+        </ul>}
+      </div> : <p>No convergence study recorded.</p>}
+    </details>
     <fieldset className="surface-snapshot-report" disabled style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }} aria-label="Read-only saved report">
       <SurfaceAnalysisReportPanel report={snapshot.report} selectedField={field} selectedSampleIndex={null}
         viewerImage={view?.viewerImage ?? null} chartLinked={false} fieldLinked={false}

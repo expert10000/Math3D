@@ -1,9 +1,36 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, selectSurfaceFamily, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { readSurfaceSnapshotFixtures } from "./helpers/surfaceSnapshots";
 
 const workspaceKey = "math3d.surfaceAnalysis.workspace.v1";
 type Saved = { id: string; kind: string; snapshot: string };
+
+async function countConvergenceStarts(page: Page) {
+  await page.evaluate(() => {
+    const count = { starts: 0 };
+    Object.assign(window, { savedConvergenceJobs: count });
+    window.Worker = new Proxy(window.Worker, {
+      construct(target, args, newTarget) {
+        if (/surfaceConvergenceWorker/.test(String(args[0]))) count.starts++;
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+  });
+  return () => page.evaluate(() => (window as Window & { savedConvergenceJobs?: { starts: number } }).savedConvergenceJobs!.starts);
+}
+
+async function expectRecordedConvergence(snapshot: Locator, expected: { scope: string; table: string; notes: string[]; warnings: string[] }) {
+  const recorded = snapshot.getByTestId("surface-saved-convergence");
+  await recorded.locator("summary").focus();
+  await recorded.locator("summary").press("Enter");
+  await expect(recorded).toHaveAttribute("open", "");
+  await expect(recorded.getByTestId("surface-convergence-scope")).toHaveText(expected.scope, { useInnerText: true });
+  const table = recorded.getByRole("table", { name: "Surface convergence by resolution" });
+  await expect(table).toHaveText(expected.table, { useInnerText: true });
+  await expect(table.getByRole("columnheader")).toHaveText(["Intervals / axis", "16", "32", "64"]);
+  for (const note of [...expected.notes, ...expected.warnings]) await expect(recorded).toContainText(note);
+  await expect(recorded.getByRole("button", { name: /^Compare|Cancel$/ })).toHaveCount(0);
+}
 
 test("Surface probes, curve/feature layers and complete reports survive a cold restart exactly", async () => {
   test.setTimeout(300_000);
@@ -41,6 +68,15 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     await page.getByTestId("surface-analysis-open-report").click();
     const report = page.getByTestId("surface-analysis-report");
     await expect(report).toBeVisible();
+    const liveStarts = await countConvergenceStarts(page);
+    await report.getByTestId("surface-report-overview-K").click();
+    await report.getByRole("group", { name: "K sampled distribution" }).getByRole("button", { disabled: false }).last().click();
+    const liveConvergence = report.getByTestId("surface-convergence");
+    await liveConvergence.getByRole("button", { name: "Compare selected region", exact: true }).click();
+    await expect(liveConvergence.getByTestId("surface-convergence-scope")).toContainText("Selected region snapshot");
+    expect(await liveStarts()).toBe(1);
+    const liveScope = await liveConvergence.getByTestId("surface-convergence-scope").innerText();
+    const liveTable = await liveConvergence.getByRole("table", { name: "Surface convergence by resolution" }).innerText();
     await expect(report.getByTestId("surface-report-overview-H")).not.toContainText("Unavailable");
     await report.getByTestId("surface-report-overview-H").click();
     await report.getByLabel("Report curvature palette", { exact: true }).selectOption("grayscale");
@@ -62,6 +98,15 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     const savedReport = body("surface-report");
     expect(savedReport.report.curvature.gaussianCurvature.$surfaceArray).toBe("Float64Array");
     expect(savedReport.reportView).toMatchObject({ field: "H", palette: "grayscale", rangeMode: "percentile" });
+    expect(savedReport.report.convergence).toMatchObject({ scope: "selection", method: "chart-midpoint" });
+    expect(savedReport.report.convergence.rows.map((row: { resolution: number }) => row.resolution)).toEqual([16, 32, 64]);
+    const recordedConvergence = {
+      scope: liveScope,
+      table: liveTable,
+      notes: savedReport.report.convergence.notes as string[],
+      warnings: savedReport.report.sections.find((entry: { kind: string }) => entry.kind === "surface-convergence").warnings as string[],
+    };
+    expect(recordedConvergence.notes.length).toBeGreaterThan(0);
     const savedMeanText = (await report.getByTestId("surface-report-overview-H").textContent())!;
 
     const profile = ctx.profileDir;
@@ -74,6 +119,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     const tabs = ctx.page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
     if (await tabs.isVisible()) await tabs.click();
     await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    const coldStarts = await countConvergenceStarts(ctx.page);
     const identity = await ctx.page.getByTestId("surface-analysis-contract-identity").innerText();
     const restored: Saved[] = await readSurfaceSnapshotFixtures(ctx.page);
     expect(restored.map(reference => reference.id)).toEqual(saved.map(reference => reference.id));
@@ -102,6 +148,9 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         await expect(recovered.getByLabel("Saved report field", { exact: true })).toHaveValue("H");
         await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
         await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+        await expectRecordedConvergence(recovered, recordedConvergence);
+        expect(await coldStarts()).toBe(0);
+        await recovered.getByTestId("surface-saved-convergence").screenshot({ path: test.info().outputPath("recorded-convergence.png") });
         await expect.poll(() => recovered.getByTestId("surface-report-curvature-overview").locator("button").evaluateAll(cards =>
           cards.every(card => card.scrollWidth <= card.clientWidth + 1))).toBe(true);
         await recovered.getByTestId("surface-report-curvature-overview").screenshot({ path: test.info().outputPath("recovered-report.png") });
@@ -129,6 +178,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     if (await freshTabs.isVisible()) await freshTabs.click();
     await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
     await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    const importStarts = await countConvergenceStarts(ctx.page);
     expect(await readSurfaceSnapshotFixtures(ctx.page)).toHaveLength(0);
     const importedIdentity = await ctx.page.getByTestId("surface-analysis-contract-identity").innerText();
     for (const packet of portable) {
@@ -143,6 +193,8 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         await expect(recovered.getByLabel("Saved report field", { exact: true })).toHaveValue("H");
         await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
         await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+        await expectRecordedConvergence(recovered, recordedConvergence);
+        expect(await importStarts()).toBe(0);
       }
       await expect(ctx.page.getByTestId("surface-analysis-contract-identity")).toHaveText(importedIdentity);
     }

@@ -1,3 +1,19 @@
+.surface-snapshot-convergence {
+  min-inline-size: 0;
+  padding: 8px;
+  border: 1px solid #c8dce2;
+  border-radius: 7px;
+}
+
+.surface-snapshot-convergence > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.surface-snapshot-convergence .surface-convergence-table {
+  max-inline-size: 100%;
+}
+
 .surface-snapshot-report .surface-report-curvature-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
 }

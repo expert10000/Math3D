@@ -245,3 +245,37 @@ renderer hash is `05f56e85ece18a0aba7a1bbed59f1219761be14289c90561e23d19e23a42a3
 All 231 focused unit tests, the scoped and E2E typechecks, and `npm run build:core`
 passed. The two native snapshot specs passed all nine scenarios with one worker
 and no retries (6.0 min during concurrent module validation).
+
+## Reading convergence studies in saved reports
+
+The saved Inspector now has a keyboard-accessible **Recorded convergence**
+disclosure. It shares the live report's table and labels and reads the stored
+scope, footprint count, method, resolutions, quantities, units, coverage,
+reference values and notes. It includes recorded section warnings and shows
+**No convergence study recorded** for snapshots without a study. The table
+scrolls inside the Inspector when space is tight.
+
+The saved view receives no compute controls. Snapshot schema and download
+formats stay the same. A comparison between two separate studies remains a
+separate feature.
+
+On clean `2ca2a506`, the native check ran a selected-region Torus study and
+confirmed that the saved snapshot contained its convergence evidence. The check
+failed at cold inspection because the recorded disclosure was absent. The
+regression compares the full displayed table and scope with the live report,
+then checks the recorded notes and warnings after cold restart and portable
+import. A worker-constructor counter is checked against the live study and used
+to detect convergence work during both recovery paths.
+
+The rebuilt app passed the comparison for the stored 16/32/64 study of 225
+original Torus samples. The live run started one convergence worker. Cold
+inspection and portable import each started zero. The snapshot bytes and
+active source identity were checked in both recovery paths. The local
+`recorded-convergence.png` screenshot shows the narrow Inspector and the
+scrolling table.
+
+All 232 focused unit tests, the scoped and E2E TypeScript checks, and
+`npm run build:core` passed. The two native snapshot specs passed all nine
+scenarios with one worker and no retries in 3.6 min. The source build used
+`2ca2a506986ada2d27cfc355a60fb77b05dc8838` plus this change. Its renderer hash
+was `c26490605d895d45db8689850924c38376665535d78dbc2a738eecd2d70c8836`.

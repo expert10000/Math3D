@@ -10,6 +10,7 @@ import { qualifySavedSurfaceResult, surfaceResultReceipt } from "./savedSurfaceR
 import { captureSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
 import { createSurfaceLocalProbe } from "./surfaceProbe";
 import { buildSurfaceReport } from "./surfaceReport";
+import { computeSurfaceConvergence } from "./surfaceConvergence";
 import { SurfaceSavedSnapshotInspector } from "../components/SurfaceSavedSnapshotInspector";
 
 const definition = adaptSurfaceDefinition({ id: "plane", revision: 7, label: "Plane", representation: "parametric",
@@ -138,7 +139,28 @@ describe("Saved Surface results UI", () => {
     expect(savedReportFieldset).toContain('disabled=""');
     expect(html).toContain("Section statuses and display settings below were recorded at save time");
     expect(html).toContain('<option selected="">H</option>');
+    expect(html).toContain("No convergence study recorded.");
+    expect(html).not.toContain("Surface convergence by resolution");
     expect(html).toContain("Complete saved data and provenance");
+  });
+
+  it("shows recorded convergence evidence and warnings without live controls", () => {
+    const { store, result, reference } = fixture("surface-report", {
+      kind: "report", schema: "math3d.surface-report/v1", sections: [], recordedSections: 1, omittedSections: 8,
+    });
+    const convergence = computeSurfaceConvergence({ definition, footprint: null });
+    const updated = publishSurfaceAnalysisResult({ store, registry,
+      request: createSurfaceAnalysisRequest({ requestId: "convergence", kind: "surface-convergence", definition, domain: "surface", method: "composite" }),
+      payload: { ...payload(convergence), method: "composite", warnings: ["Recorded convergence warning."] }, now: 30 });
+    const report = buildSurfaceReport(definition, updated);
+    reference.snapshot = captureSavedSurfaceSnapshot(reference, definition, result, updated, report);
+    const html = renderToStaticMarkup(<SurfaceSavedSnapshotInspector reference={reference} onClose={() => {}} />);
+    expect(html).toContain("<summary>Recorded convergence</summary>");
+    expect(html).toContain("Surface convergence by resolution");
+    expect(html).toContain("Whole recorded domain");
+    expect(html).toContain('<ul aria-label="Recorded convergence warnings"><li>Recorded convergence warning.</li></ul>');
+    expect(html).not.toContain("Compare resolutions");
+    expect(html).not.toContain("Compare selected region");
   });
 
   it("explains recovery limits and disables unsafe actions while retaining forget", () => {
