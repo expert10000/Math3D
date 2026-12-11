@@ -72,6 +72,7 @@ test('Complex map extensions link adaptive sampling, contours, series, families 
     await lab.getByLabel('Parameter family',{exact:true}).selectOption('2');await ready();
     await lab.getByRole('button',{name:'Save comparison snapshot',exact:true}).click();
     await expect(lab.getByRole('list',{name:'Snapshot 2 preview gaps'})).toContainText('Gap at Im(z) = 0. A detected pole');
+    await expect(lab.getByRole('list',{name:'Snapshot 2 preview gaps'})).toContainText(/Sampled Re\(z\) range \[-0\.5\d+, -0\.[45]\d+\]/);
     await expect(lab.getByRole('list',{name:'Snapshot 1 preview gaps'})).toHaveCount(0);
     await lab.getByLabel('Parameter family',{exact:true}).selectOption('3');await ready();
     await lab.getByRole('button',{name:'Save comparison snapshot',exact:true}).click();
