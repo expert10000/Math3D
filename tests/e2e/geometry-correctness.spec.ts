@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { PNG } from "pngjs";
+import { readFile } from "node:fs/promises";
 import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 test("Geometry withholds open-sheet volume in the Inspector, worker report and saved evidence", async ({}, info) => {
@@ -90,5 +91,84 @@ test("Geometry cross-section measures and fills a torus ring while leaving its c
     await page.screenshot({ path: info.outputPath("geometry-section-ring-cap.png"), fullPage: true });
 
     expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+test("Geometry sends all section boundaries to Curves and reopens them as a Project", async ({}, info) => {
+  test.setTimeout(180000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    let page = app.page;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("curve-panel-scene").click();
+    const beforeScene = page.getByTestId("curve-scene-panel");
+    await beforeScene.getByRole("button", { name: "New 2D Curve", exact: true }).click();
+    const rename = beforeScene.getByLabel("Rename Curve 1", { exact: true });
+    await rename.fill("Existing curve");
+    await rename.press("Tab");
+    await expect(beforeScene.getByRole("button", { name: "Existing curve", exact: true })).toBeVisible();
+
+    await page.getByTestId("workspace-nav-geometry").click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
+    await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd torus as ring radius=2 tube=0.5 radialSegments=12 tubularSegments=48 name=Ring\nselect ring");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();
+    await page.getByRole("button", { name: "Send section boundaries to Curves", exact: true }).click();
+
+    const outerName = "Ring section · Outer boundary 1", holeName = "Ring section · Hole boundary 1";
+    const view = (p: typeof page, name: string) => p.getByTestId("curve-scene-entry").filter({ has: p.getByRole("button", { name, exact: true }) });
+    const checkBoundary = async (p: typeof page, name: string, radius: number) => {
+      const row = view(p, name);
+      await expect(row).toContainText("polyline · Ring section · scene-unit");
+      const summary = row.getByTestId("geometry-section-curve-summary");
+      await expect(summary).toContainText("48 segments · Closed");
+      await expect(summary).toContainText("Geometry r1");
+      const length = Number((await summary.textContent())?.match(/Length ([\d.e+-]+)/)?.[1]);
+      expect(length).toBeCloseTo(96 * radius * Math.sin(Math.PI / 48), 4);
+    };
+    await expect(page.getByTestId("curve-scene-viewer")).toHaveAttribute("data-visible-curves", "3");
+    await expect(view(page, "Existing curve")).toBeVisible();
+    await checkBoundary(page, outerName, 2.5);
+    await checkBoundary(page, holeName, 1.5);
+    await expect(view(page, outerName)).toHaveAttribute("data-active", "true");
+    await view(page, holeName).getByRole("button", { name: holeName, exact: true }).click();
+    await expect(view(page, holeName)).toHaveAttribute("data-active", "true");
+
+    await page.getByTestId("projects-toggle").click();
+    const projectPanel = page.getByTestId("project-explorer-panel");
+    await projectPanel.getByTestId("project-title").fill("Section boundaries");
+    await projectPanel.getByTestId("project-save").click();
+    await expect(projectPanel.getByTestId("project-message")).toContainText("Saved “Section boundaries”");
+    const path = info.outputPath("section-boundaries.math3d.project-package.json");
+    await app.app.evaluate(({ session }, target) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target)), path);
+    await projectPanel.getByTestId("project-export-resources").click();
+    await expect.poll(() => readFile(path, "utf8").catch(() => "")).toContain("section-boundary");
+    const exported = JSON.parse(await readFile(path, "utf8")).project.workspace.curveWorkspace.payload.scene;
+    expect(exported.entries.filter((entry: { group: string }) => entry.group === "Ring section")).toHaveLength(2);
+
+    await closeSurfaceApp(app); app = null;
+    app = await launchSurfaceApp(); page = app.page;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("projects-toggle").click();
+    const incoming = page.getByTestId("project-explorer-panel");
+    await incoming.getByTestId("project-import-file").setInputFiles(path);
+    await expect(incoming.getByTestId("project-import-open")).toBeEnabled();
+    await incoming.getByTestId("project-import-open").click();
+    await page.getByTestId("projects-toggle").click();
+    await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+    await page.getByTestId("curve-panel-scene").click();
+    await expect(page.getByTestId("curve-scene-viewer")).toHaveAttribute("data-visible-curves", "3");
+    await checkBoundary(page, outerName, 2.5);
+    await checkBoundary(page, holeName, 1.5);
+    await expect(view(page, holeName)).toHaveAttribute("data-active", "true");
+    const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!).scene);
+    expect(restored).toEqual(exported);
   } finally { await closeSurfaceApp(app); }
 });

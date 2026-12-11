@@ -35,6 +35,7 @@ export type CurveSceneState = {
     activeId: string | null;
     selectedIds: string[];
 };
+export const CURVE_SCENE_SOURCE_LIMIT = 64;
 export const emptyCurveScene = (): CurveSceneState => ({ version: 1, entries: [], activeId: null, selectedIds: [] });
 /** Authored scene entries own their editing and CurveMesh state. Synthesized
  * native display copies retain documentId and defer to an existing replay editor. */
@@ -46,7 +47,7 @@ export function parseCurveScene(value: unknown): CurveSceneState {
     if (value === undefined)
         return emptyCurveScene();
     const s = value as CurveSceneState;
-    if (!s || s.version !== 1 || !Array.isArray(s.entries) || s.entries.length > 64 || !Array.isArray(s.selectedIds))
+    if (!s || s.version !== 1 || !Array.isArray(s.entries) || s.entries.length > CURVE_SCENE_SOURCE_LIMIT || !Array.isArray(s.selectedIds))
         throw new Error("Invalid Curve scene.");
     const ids = new Set<string>();
     for (const entry of s.entries) {
@@ -118,8 +119,8 @@ export function addSceneCurve(scene: CurveSceneState, definition: CanonicalCurve
     id?: string;
     name?: string;
 } = {}): CurveSceneState {
-    if (scene.entries.length >= 64)
-        throw new Error("A Curve scene supports up to 64 sources.");
+    if (scene.entries.length >= CURVE_SCENE_SOURCE_LIMIT)
+        throw new Error(`A Curve scene supports up to ${CURVE_SCENE_SOURCE_LIMIT} sources.`);
     const id = options.id ?? `curve-${crypto.randomUUID()}`, name = options.name?.trim() || definition.identity.label;
     let saved = identifySceneDefinition(JSON.parse(JSON.stringify(definition)), id, name, 1);
     try {

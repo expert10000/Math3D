@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createMath3DProject, createMixedWorkspaceDocument, parseMath3DProject, serializeMath3DProject } from "@math3d/core";
+import { attachCurveWorkspace, CURVE_SCENE_SOURCE_LIMIT, curveFromSceneDefinition, emptyCurveScene, identifySceneDefinition, type CurveSceneState } from "../curveAnalysis/curveScene";
+import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace } from "../curveAnalysis/persistence";
+import { appendSectionToCurveScene, geometrySectionCurveVertices } from "../curveAnalysis/geometrySectionHandoff";
 import { computeMeshSection, sectionPlaneNormalFromPreset } from "./meshSection";
 import { triangulateSectionCap } from "./meshSectionRegions";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
@@ -37,6 +41,86 @@ function rectangularSolids(rectangles: [number, number, number][], holeRadius?: 
   }
   return mkMesh(positions, indices);
 }
+
+describe("Geometry section handoff to Curves", () => {
+  const source = { id: "tube-id", name: "Square tube", revision: 7 };
+  const plane = { ...centerCut, preset: "xy" as const, offset: 0 };
+
+  it("transfers both square-tube boundaries and round-trips the native Project", () => {
+    const cut = computeMeshSection(rectangularSolids([[0, 0, 2]], 1), plane);
+    const scene = appendSectionToCurveScene(emptyCurveScene(), cut, source, plane);
+    const [outer, hole] = scene.entries;
+    expect(scene.entries).toHaveLength(2);
+    expect(scene.activeId).toBe(outer.id);
+    expect(scene.selectedIds).toEqual([outer.id, hole.id]);
+    expect(outer.name).toBe("Square tube section · Outer boundary 1");
+    expect(hole.name).toBe("Square tube section · Hole boundary 1");
+    for (const [index, entry] of scene.entries.entries()) {
+      expect(entry.group).toBe("Square tube section");
+      expect(geometrySectionCurveVertices(entry.definition)).toEqual(cut.polylines[index].points);
+      expect(entry.definition).toMatchObject({
+        identity: { sourceModule: "geometry" },
+        representation: "polyline", domain: { closed: true },
+        dependencies: [{ module: "geometry", objectId: "tube-id", revision: "7", relation: "section-boundary" }],
+        source: { settings: { sectionSegmentCount: 8, sectionPlane: "xy", sectionPlaneOffset: 0 } },
+      });
+      const curve = curveFromSceneDefinition(entry.definition);
+      expect(curve.eval(0)).toEqual(curve.eval(1));
+    }
+    expect(outer.definition.source.settings).toMatchObject({ sectionRole: "outer", sectionLength: 16 });
+    expect(hole.definition.source.settings).toMatchObject({ sectionRole: "hole", sectionLength: 8 });
+
+    const emptyWorkspace = createMixedWorkspaceDocument({ entries: [], activeDocumentIds: [], results: [],
+      artifacts: [], relations: [], committedSelection: null, constructions: [] });
+    const project = createMath3DProject(attachCurveWorkspace(emptyWorkspace, createCurveAnalysisWorkspaceDocument({ scene })),
+      { stableKey: "square-tube-section" });
+    const reopened = parseMath3DProject(serializeMath3DProject(project));
+    expect(reopened.workspace.entries).toHaveLength(2);
+    const restored = parseCurveAnalysisWorkspace(JSON.stringify(reopened.workspace.curveWorkspace!.payload));
+    expect(restored.scene).toEqual(scene);
+  });
+
+  it("keeps disconnected components separate and leaves open endpoints open", () => {
+    const cut = computeMeshSection(rectangularSolids([[0, 0, 1], [4, 0, .5]]), plane);
+    const disjoint = appendSectionToCurveScene(emptyCurveScene(), cut, source, plane);
+    expect(disjoint.entries.map(entry => entry.definition.source.settings)).toEqual([
+      expect.objectContaining({ sectionRole: "outer", sectionLength: 8 }),
+      expect.objectContaining({ sectionRole: "outer", sectionLength: 4 }),
+    ]);
+    const open = computeMeshSection(mkMesh([-1,-1,-1, 1,-1,1, 0,1,1], [0,1,2]), plane);
+    const after = appendSectionToCurveScene(disjoint, open, source, plane);
+    expect(after.entries.slice(0, 2)).toEqual(disjoint.entries);
+    const boundary = after.entries[2];
+    expect(boundary.group).toBe("Square tube section (2)");
+    expect(boundary.name).toContain("Open boundary 1");
+    expect(boundary.definition.domain.closed).toBe(false);
+    expect(boundary.definition.source.settings).toMatchObject({ sectionRole: "open", sectionSegmentCount: 1 });
+    const curve = curveFromSceneDefinition(boundary.definition);
+    expect(curve.eval(0)).toEqual(open.polylines[0].points[0]);
+    expect(curve.eval(1)).toEqual(open.polylines[0].points.at(-1));
+  });
+
+  it("reports capacity before adding any boundary", () => {
+    const cut = computeMeshSection(rectangularSolids([[0, 0, 2]], 1), plane);
+    const initial = appendSectionToCurveScene(emptyCurveScene(), cut, source, plane);
+    const candidate = initial.entries[0];
+    const scene: CurveSceneState = {
+      ...initial, activeId: candidate.id, selectedIds: [candidate.id],
+      entries: Array.from({ length: CURVE_SCENE_SOURCE_LIMIT - 1 }, (_, index) => {
+        if (index === 0) return candidate;
+        const id = `existing-${index}`;
+        return { ...candidate, id, definition: identifySceneDefinition(candidate.definition, id, candidate.name, 1) };
+      }),
+    };
+    const before = structuredClone(scene);
+    expect(() => appendSectionToCurveScene(scene, cut, source, plane)).toThrow("The section needs 2 slots. The Curves scene has 1 available.");
+    expect(scene).toEqual(before);
+    const withTwoSlots = { ...scene, entries: scene.entries.slice(0, -1) };
+    const exactFit = appendSectionToCurveScene(withTwoSlots, cut, source, plane);
+    expect(exactFit.entries).toHaveLength(CURVE_SCENE_SOURCE_LIMIT);
+    expect(exactFit.entries.slice(0, -2)).toEqual(withTwoSlots.entries);
+  });
+});
 
 describe("meshSection", () => {
   it("subtracts the hole in a square tube and triangulates only material with either plane normal", () => {
