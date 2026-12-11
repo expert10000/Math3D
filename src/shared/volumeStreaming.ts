@@ -10,14 +10,35 @@ export type VolumeStreamMetadata = {
 };
 export type VolumeStreamSource = { id: string; fileName: string; format: "raw" | "npy";
   byteLength: number; metadata: VolumeStreamMetadata; versionToken:string };
-export type VolumeStreamRequest = { sourceId: string; requestId: string; component: number;
-  origin: VolumeStreamTriple; size: VolumeStreamTriple };
+export type VolumeStreamOperation = { sourceId: string; requestId: string; component: number };
+export type VolumeStreamRequest = VolumeStreamOperation & { origin: VolumeStreamTriple; size: VolumeStreamTriple };
 export type VolumeStreamRegion = VolumeStreamRequest & { values: Float32Array | Float64Array;
   bytesRead: number; maxReadBytes: number; sourceBytes: number };
+export type VolumeStreamScanRequest = VolumeStreamOperation & { threshold: number };
+export type VolumeStreamScanProgress = {
+  sourceId: string;
+  requestId: string;
+  bytesRead: number;
+  payloadBytes: number;
+};
+export type VolumeStreamScan = VolumeStreamScanRequest & {
+  versionToken: string;
+  finiteCount: number;
+  missingCount: number;
+  minimum: number | null;
+  maximum: number | null;
+  belowCount: number;
+  equalCount: number;
+  aboveCount: number;
+  bytesRead: number;
+  maxReadBytes: number;
+};
 export type VolumeStreamResponse<T> = {ok:true; value:T} | {ok:false; error:string; cancelled?:boolean};
 export type VolumeStreamApi = {
   open: () => Promise<VolumeStreamResponse<VolumeStreamSource>>;
   read: (request: VolumeStreamRequest) => Promise<VolumeStreamResponse<VolumeStreamRegion>>;
+  scan: (request: VolumeStreamScanRequest) => Promise<VolumeStreamResponse<VolumeStreamScan>>;
+  onScanProgress: (listener: (progress: VolumeStreamScanProgress) => void) => () => void;
   cancel: (sourceId: string, requestId: string) => Promise<void>;
   close: (sourceId: string) => Promise<void>;
 };
