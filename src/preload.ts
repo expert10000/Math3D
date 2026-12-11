@@ -791,6 +791,12 @@ contextBridge.exposeInMainWorld("sageConsole", {
   cancel: (jobId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("sage:console:cancel", jobId),
 });
 
+contextBridge.exposeInMainWorld("wolframTorus", Object.freeze({
+  status: () => ipcRenderer.invoke("wolfram:torus-status"),
+  run: (jobId: string) => ipcRenderer.invoke("wolfram:torus-run", jobId),
+  cancel: (jobId: string) => ipcRenderer.invoke("wolfram:torus-cancel", jobId),
+}));
+
 contextBridge.exposeInMainWorld("computeEngines", {
   getStatus: (): Promise<unknown> =>
     ipcRenderer.invoke("compute-engines:get-status"),

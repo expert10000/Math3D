@@ -1,6 +1,8 @@
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { WOLFRAM_TORUS_INPUT } from "../../../src/shared/wolframTorusContract";
 
-export const TORUS_RADII = { major: 3, minor: 1 } as const;
+export const TORUS_RADII = { major: WOLFRAM_TORUS_INPUT.major, minor: WOLFRAM_TORUS_INPUT.minor } as const;
+export const TORUS_MAJOR_SEGMENTS = 48;
 export const TORUS_PARAMETER_DOMAIN = { uMin: 0, uMax: 2 * Math.PI, vMin: 0, vMax: 2 * Math.PI };
 
 const radialExpression = `(${TORUS_RADII.major} + ${TORUS_RADII.minor}*cos(v))`;
@@ -11,8 +13,8 @@ export const TORUS_EXPRESSIONS = {
 };
 
 export function sampleScientificComputationTorus(): SurfaceMeshData {
-  const majorSegments = 48;
-  const minorSegments = 24;
+  const majorSegments = TORUS_MAJOR_SEGMENTS;
+  const minorSegments = WOLFRAM_TORUS_INPUT.sampleCount;
   const positions: number[] = [];
   const indices: number[] = [];
   const vertex = (u: number, v: number) => (v % minorSegments) * majorSegments + (u % majorSegments);
