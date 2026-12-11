@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { VolumeStreamApi } from "./shared/volumeStreaming";
+import type { VolumeStreamApi, VolumeStreamScanProgress } from "./shared/volumeStreaming";
 import type { QuantumSceneOpenResponse, QuantumSceneRelinkResponse } from "./main/quantumScene/ipcContract";
 import type { FieldSample, FieldSampleRequest, FieldSlice, FieldSliceRequest } from "./main/quantumScene/fieldSlice";
 import type { FieldSurface, FieldSurfaceRequest } from "./main/quantumScene/fieldSurface";
@@ -736,6 +736,12 @@ contextBridge.exposeInMainWorld("volumeFiles", {
 contextBridge.exposeInMainWorld("volumeStream", {
   open: () => ipcRenderer.invoke("volumeStream:open"),
   read: request => ipcRenderer.invoke("volumeStream:read",request),
+  scan: request => ipcRenderer.invoke("volumeStream:scan", request),
+  onScanProgress: handler => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: VolumeStreamScanProgress) => handler(progress);
+    ipcRenderer.on("volumeStream:scanProgress", listener);
+    return () => { ipcRenderer.removeListener("volumeStream:scanProgress", listener); };
+  },
   cancel: (sourceId,requestId) => ipcRenderer.invoke("volumeStream:cancel",sourceId,requestId),
   close: sourceId => ipcRenderer.invoke("volumeStream:close",sourceId),
 } satisfies VolumeStreamApi);

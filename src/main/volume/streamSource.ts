@@ -4,14 +4,30 @@ import { open, stat, type FileHandle } from "node:fs/promises";
 import { endianness } from "node:os";
 import path from "node:path";
 import { VOLUME_STREAM_REGION_EDGE, VOLUME_STREAM_SCALAR_BYTES, type VolumeStreamMetadata, type VolumeStreamRequest,
-  type VolumeStreamRegion, type VolumeStreamSource, type VolumeStreamScalar } from "../../shared/volumeStreaming";
+  type VolumeStreamRegion, type VolumeStreamSource, type VolumeStreamScalar, type VolumeStreamOperation,
+  type VolumeStreamScan, type VolumeStreamScanProgress, type VolumeStreamScanRequest } from "../../shared/volumeStreaming";
 
 const MAX_HEADER = 64 * 1024, MAX_SIDECAR = 1024 * 1024;
+const MAX_SCAN_CHUNK_BYTES = 1024 * 1024;
 const identity = [1,0,0,0,1,0,0,0,1];
 type ActiveRead = { requestId:string; cancelled:boolean; done:Promise<void> };
 type Source = { descriptor:VolumeStreamSource; file:FileHandle; path:string; stamp:string; sidecar:{path:string;stamp:string}|null; offset:number; active:ActiveRead|null; closing:boolean };
 const stamp = (value:BigIntStats) => `${value.dev}:${value.ino}:${value.size}:${value.mtimeNs}:${value.ctimeNs}`;
-const cancelled = () => Object.assign(new Error("Volume region load cancelled."),{name:"AbortError"});
+
+function scalarReader(buffer: Buffer, metadata: VolumeStreamMetadata): (offset: number) => number {
+  const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+  const little = metadata.byteOrder === "little-endian";
+  switch (metadata.scalarType) {
+    case "float64": return offset => view.getFloat64(offset, little);
+    case "float32": return offset => view.getFloat32(offset, little);
+    case "int32": return offset => view.getInt32(offset, little);
+    case "uint32": return offset => view.getUint32(offset, little);
+    case "int16": return offset => view.getInt16(offset, little);
+    case "uint16": return offset => view.getUint16(offset, little);
+    case "int8": return offset => view.getInt8(offset);
+    case "uint8": return offset => view.getUint8(offset);
+  }
+}
 
 async function exact(file:FileHandle, buffer:Buffer, position:number):Promise<number> {
   let offset=0;
@@ -127,31 +143,97 @@ export class VolumeStreamStore {
     if(this.sources.get(owner)===source)this.sources.delete(owner);
     await source.file.close();
   }
+  private validOperation(request: VolumeStreamOperation, metadata: VolumeStreamMetadata): boolean {
+    return typeof request.requestId === "string" && request.requestId.length > 0 && request.requestId.length <= 128 &&
+      Number.isSafeInteger(request.component) && request.component >= 0 && request.component < metadata.components;
+  }
+  private async runRead<T>(source: Source, requestId: string, operation: string, read: (checkpoint: () => void) => Promise<T>): Promise<T> {
+    if (source.active) throw new Error("A Volume file operation is already running in this window.");
+    let done!: () => void;
+    const active: ActiveRead = { requestId, cancelled: false, done: new Promise<void>(resolve => { done = resolve; }) };
+    source.active = active;
+    const checkpoint = () => {
+      if (active.cancelled || source.closing) throw Object.assign(new Error(`${operation} cancelled.`), { name: "AbortError" });
+    };
+    try {
+      await this.verify(source);
+      checkpoint();
+      const result = await read(checkpoint);
+      checkpoint();
+      await this.verify(source);
+      checkpoint();
+      return result;
+    } finally {
+      source.active = null;
+      done();
+    }
+  }
+
   async read(owner:number,request:VolumeStreamRequest):Promise<VolumeStreamRegion> {
     const source=this.source(owner,request.sourceId),m=source.descriptor.metadata;
-    if(source.active)throw new Error("A Volume region read is already running in this window.");
-    if(!request.requestId||request.requestId.length>128||!Number.isSafeInteger(request.component)||request.component<0||request.component>=m.components||
-        !Array.isArray(request.origin)||!Array.isArray(request.size)||request.origin.length!==3||request.size.length!==3||
+    if(!this.validOperation(request, m) || !Array.isArray(request.origin)||!Array.isArray(request.size)||request.origin.length!==3||request.size.length!==3||
         !request.size.every((n,i)=>Number.isSafeInteger(n)&&n>0&&n<=VOLUME_STREAM_REGION_EDGE&&Number.isSafeInteger(request.origin[i])&&request.origin[i]>=0&&request.origin[i]+n<=m.dimensions[i]))
       throw new Error("Volume region must fit the source and be at most 128 samples per axis.");
-    let done!:()=>void;const active:ActiveRead={requestId:request.requestId,cancelled:false,done:new Promise<void>(resolve=>{done=resolve;})};source.active=active;
-    const checkpoint=()=>{if(active.cancelled||source.closing)throw cancelled();};
-    try {
-      checkpoint();await this.verify(source);checkpoint();
+    return this.runRead(source, request.requestId, "Volume region load", async checkpoint => {
       const [sx,sy,sz]=request.size,[ox,oy,oz]=request.origin,[nx,ny]=m.dimensions,bpe=VOLUME_STREAM_SCALAR_BYTES[m.scalarType];
       const values=["float64","uint32","int32"].includes(m.scalarType)?new Float64Array(sx*sy*sz):new Float32Array(sx*sy*sz);
-      const row=Buffer.alloc(sx*m.components*bpe),view=new DataView(row.buffer,row.byteOffset,row.byteLength),little=m.byteOrder==="little-endian";
+      const row=Buffer.alloc(sx*m.components*bpe),sample=scalarReader(row,m);
       let bytesRead=0,index=0;
-      const sample=(p:number)=>m.scalarType==="float64"?view.getFloat64(p,little):m.scalarType==="float32"?view.getFloat32(p,little):m.scalarType==="int32"?view.getInt32(p,little):
-        m.scalarType==="uint32"?view.getUint32(p,little):m.scalarType==="int16"?view.getInt16(p,little):m.scalarType==="uint16"?view.getUint16(p,little):m.scalarType==="int8"?view.getInt8(p):view.getUint8(p);
       for(let z=0;z<sz;z++)for(let y=0;y<sy;y++) {
         checkpoint();const position=source.offset+((ox+nx*((oy+y)+ny*(oz+z)))*m.components*bpe);
         bytesRead+=await exact(source.file,row,position);checkpoint();
         for(let x=0;x<sx;x++){const value=sample((x*m.components+request.component)*bpe);values[index++]=m.missingValuePolicy==="sentinel"&&value===m.missingValueSentinel?NaN:value;}
       }
-      await this.verify(source);checkpoint();
       return {...request,origin:[...request.origin],size:[...request.size],values,bytesRead,maxReadBytes:row.byteLength,sourceBytes:source.descriptor.byteLength};
-    } finally {source.active=null;done();}
+    });
+  }
+
+  async scan(owner: number, request: VolumeStreamScanRequest, onProgress?: (progress: VolumeStreamScanProgress) => void): Promise<VolumeStreamScan> {
+    const { sourceId, requestId, component, threshold } = request;
+    const source = this.source(owner, sourceId);
+    const { metadata, versionToken, byteLength } = source.descriptor;
+    if (!this.validOperation(request, metadata)) throw new Error("Invalid Volume scan request or source component.");
+    if (!Number.isFinite(threshold)) throw new Error("Whole-file Volume scan requires a finite threshold.");
+    return this.runRead(source, requestId, "Whole-file Volume scan", async checkpoint => {
+      const scalarBytes = VOLUME_STREAM_SCALAR_BYTES[metadata.scalarType];
+      const tupleBytes = metadata.components * scalarBytes, componentOffset = component * scalarBytes;
+      const payloadBytes = byteLength - source.offset;
+      const maxReadBytes = Math.min(payloadBytes, Math.floor(MAX_SCAN_CHUNK_BYTES / tupleBytes) * tupleBytes);
+      const buffer = Buffer.alloc(maxReadBytes), sample = scalarReader(buffer, metadata);
+      const sentinel = metadata.missingValuePolicy === "sentinel" ? metadata.missingValueSentinel : null;
+      let bytesRead = 0, lastProgress = -Infinity;
+      let missingCount = 0, belowCount = 0, equalCount = 0, aboveCount = 0;
+      let minimum = Infinity, maximum = -Infinity;
+      while (bytesRead < payloadBytes) {
+        checkpoint();
+        const chunkBytes = Math.min(maxReadBytes, payloadBytes - bytesRead);
+        await exact(source.file, buffer.subarray(0, chunkBytes), source.offset + bytesRead);
+        checkpoint();
+        for (let offset = componentOffset; offset < chunkBytes; offset += tupleBytes) {
+          const value = sample(offset);
+          if (!Number.isFinite(value) || value === sentinel) {
+            missingCount++;
+            continue;
+          }
+          minimum = Math.min(minimum, value);
+          maximum = Math.max(maximum, value);
+          if (value < threshold) belowCount++;
+          else if (value > threshold) aboveCount++;
+          else equalCount++;
+        }
+        bytesRead += chunkBytes;
+        if (onProgress && performance.now() - lastProgress >= 100 && bytesRead < payloadBytes) {
+          lastProgress = performance.now();
+          onProgress({ sourceId, requestId, bytesRead, payloadBytes });
+        }
+      }
+      const finiteCount = belowCount + equalCount + aboveCount;
+      return {
+        sourceId, requestId, component, threshold, versionToken, finiteCount, missingCount,
+        minimum: finiteCount ? minimum : null, maximum: finiteCount ? maximum : null,
+        belowCount, equalCount, aboveCount, bytesRead, maxReadBytes,
+      };
+    });
   }
   private async verify(source:Source) {
     if(stamp(await source.file.stat({bigint:true}))!==source.stamp||stamp(await stat(source.path,{bigint:true}))!==source.stamp)throw new Error("Volume source changed or was replaced. Reopen it before reading more regions.");

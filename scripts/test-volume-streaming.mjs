@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
+import {utimesSync} from "node:fs";
 import {mkdtemp,open,readFile,writeFile,mkdir,rm,utimes} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +12,7 @@ const types={float32:[4,"setFloat32"],float64:[8,"setFloat64"],int32:[4,"setInt3
 const spatial={dimensions:[5,4,3],origin:[2,3,4],spacing:[.5,2,3],direction:[0,-1,0,1,0,0,0,0,1],components:3,
   centering:"cell",coordinateSystem:"lab",positionUnits:"mm",valueUnits:"K",missingValuePolicy:"sentinel",byteOrder:"little-endian"};
 const request=(source,extra={})=>({sourceId:source.id,requestId:"test",origin:[1,1,1],size:[3,2,2],component:1,...extra});
+const scanRequest=(source,extra={})=>({sourceId:source.id,requestId:"scan",component:1,threshold:0,...extra});
 const run=async(name,fn)=>{try{const details=await fn();checks.push({name,passed:true,...details});console.log(`PASS ${name}`);}catch(error){checks.push({name,passed:false,error:String(error)});console.error(`FAIL ${name}: ${error.stack}`);}};
 async function fixture(name,scalarType="float64",byteOrder="little-endian",format="raw") {
   const [width,setter]=types[scalarType],sentinel=scalarType.startsWith("u")?255:-99;
@@ -29,6 +31,42 @@ async function fixture(name,scalarType="float64",byteOrder="little-endian",forma
   } else await writeFile(primary,bytes);
   await writeFile(sidecar,JSON.stringify(metadata));return {primary,sidecar,values,metadata,width};
 }
+async function verifyFixtureScan(store, source, file) {
+  const threshold = file.values[16];
+  const values = file.values.filter((value,index) => index%3 === 1 && value !== file.metadata.missingValueSentinel);
+  const result = await store.scan(1, scanRequest(source, {threshold}));
+  assert.equal(result.versionToken, source.versionToken);
+  assert.deepEqual([result.finiteCount,result.missingCount,result.minimum,result.maximum],
+    [values.length,60-values.length,Math.min(...values),Math.max(...values)]);
+  assert.deepEqual([result.belowCount,result.equalCount,result.aboveCount],
+    [values.filter(value=>value<threshold).length,values.filter(value=>value===threshold).length,values.filter(value=>value>threshold).length]);
+  assert.equal(result.bytesRead, 60*3*file.width);
+  assert(!Object.values(result).some(ArrayBuffer.isView));
+}
+
+async function scanFixture() {
+  const primary = path.join(root,"whole.raw"), sidecar = path.join(root,"whole.json");
+  const dimensions = [257,128,128], count = dimensions.reduce((a,b)=>a*b,1), base = 2**40;
+  const chunkTuples = 65536, tupleBytes = 16, chunk = Buffer.alloc(chunkTuples*tupleBytes);
+  const file = await open(primary,"w");
+  try {
+    for(let i=0;i<chunkTuples;i++){
+      chunk.writeDoubleBE(2*base, i*tupleBytes);
+      chunk.writeDoubleBE([base-.5,base,base+.75,-99][i%4], i*tupleBytes+8);
+    }
+    for (let offset=0;offset<count;offset+=chunkTuples) {
+      await file.writeFile(chunk.subarray(0,Math.min(chunkTuples,count-offset)*tupleBytes));
+    }
+    const value=Buffer.alloc(8);
+    value.writeDoubleBE(Number.POSITIVE_INFINITY);
+    await file.write(value,0,8,chunkTuples*tupleBytes+8);
+    value.writeDoubleBE(base+99.5);
+    await file.write(value,0,8,count*tupleBytes-8);
+  } finally { await file.close(); }
+  await writeFile(sidecar,JSON.stringify({...spatial,dimensions,scalarType:"float64",components:2,byteOrder:"big-endian",missingValueSentinel:-99}));
+  return {primary,sidecar,count,base,bytes:count*tupleBytes};
+}
+
 try {
   for(const type of Object.keys(types))for(const order of ["little-endian","big-endian"])await run(`${type} ${order} region/component/sentinel`,async()=>{
     const file=await fixture(`${type}-${order}`,type,order),store=new VolumeStreamStore();
@@ -39,6 +77,7 @@ try {
       }
       assert.equal(region.maxReadBytes,3*3*file.width);assert.equal(region.bytesRead,3*2*2*3*file.width);
       assert.deepEqual(source.metadata.origin,[2,3,4]);assert(!JSON.stringify(source).includes(root));
+      await verifyFixtureScan(store, source, file);
     } finally {await store.closeOwner(1);}
   });
   await run("NPY bounded header, offset and endian decoding",async()=>{
@@ -49,6 +88,7 @@ try {
     const file=await fixture(`npy-${type}-${order}`,type,order,"npy"),store=new VolumeStreamStore();
     try {const source=await store.open(1,[file.primary]),region=await store.read(1,request(source));assert(Number.isNaN(region.values[0]));
       assert.equal(region.values[1],file.values[(2+5*(1+4))*3+1]);assert.equal(region.maxReadBytes,3*3*file.width);
+      await verifyFixtureScan(store, source, file);
     } finally {await store.closeOwner(1);}
   });
   await run("owner isolation, bounds and atomic failed replacement",async()=>{
@@ -92,6 +132,75 @@ try {
       const file=await fixture(`changed-${which}`),store=new VolumeStreamStore();
       try {const source=await store.open(1,[file.primary]);await utimes(file[which],new Date(),new Date(Date.now()+2000));await assert.rejects(store.read(1,request(source)),/changed/);}finally{await store.closeOwner(1);}
     }
+  });
+  const whole = await scanFixture();
+  await run("64 MiB whole-file scan matches selected component, sentinel and final chunk", async () => {
+    const store = new VolumeStreamStore();
+    try {
+      const source = await store.open(1,[whole.primary]), progress=[];
+      const result = await store.scan(1,scanRequest(source,{threshold:whole.base}),value=>progress.push(value));
+      const group = whole.count/4;
+      assert.equal(result.bytesRead,whole.bytes);
+      assert.equal(result.maxReadBytes,1024*1024);
+      assert.equal(result.versionToken,source.versionToken);
+      assert.deepEqual([result.finiteCount,result.missingCount],[3*group,group]);
+      assert.deepEqual([result.minimum,result.maximum],[whole.base-.5,whole.base+99.5]);
+      assert.deepEqual([result.belowCount,result.equalCount,result.aboveCount],[group-1,group,group+1]);
+      assert(progress.length>0);
+      assert(progress.every((value,index)=>value.bytesRead>0 && value.bytesRead<whole.bytes &&
+        value.payloadBytes===whole.bytes && value.requestId==="scan" && value.sourceId===source.id &&
+        (index===0 || value.bytesRead>progress[index-1].bytesRead)));
+      assert(!Object.values(result).some(ArrayBuffer.isView));
+      return {payloadBytes:result.bytesRead,maxReadBytes:result.maxReadBytes,voxelBytesReturned:0,finiteCount:result.finiteCount,missingCount:result.missingCount};
+    } finally { await store.closeOwner(1); }
+  });
+  await run("scan guards, active cancellation, retry and close",async()=>{
+    const store=new VolumeStreamStore();
+    try {
+      const source=await store.open(1,[whole.primary]);
+      await assert.rejects(store.scan(2,scanRequest(source)),/another window/);
+      for(const threshold of [NaN,Infinity,"0"])await assert.rejects(store.scan(1,scanRequest(source,{threshold})),/finite threshold/);
+      await assert.rejects(store.scan(1,scanRequest(source,{component:3})),/source component/);
+      let cancelledAt=0;
+      const pending=store.scan(1,scanRequest(source),progress=>{
+        cancelledAt=progress.bytesRead;store.cancel(1,source.id,progress.requestId);
+      });
+      await assert.rejects(store.read(1,request(source)),/already running/);
+      await assert.rejects(store.scan(1,scanRequest(source,{requestId:"duplicate"})),/already running/);
+      await assert.rejects(pending,{name:"AbortError"});
+      assert(cancelledAt>0&&cancelledAt<whole.bytes);
+      assert.equal((await store.read(1,request(source))).values.length,12);
+      let closing;
+      await assert.rejects(store.scan(1,scanRequest(source),()=>{closing=store.close(1,source.id);}),{name:"AbortError"});
+      await closing;
+      await assert.rejects(store.scan(1,scanRequest(source)),/closed/);
+    } finally {await store.closeOwner(1);}
+  });
+  await run("mid-scan source or metadata changes withhold the result", async () => {
+    const store=new VolumeStreamStore();
+    try {
+      for(const which of ["primary","sidecar"]){
+        const source=await store.open(1,[whole.primary]);
+        let modified=false;
+        await assert.rejects(store.scan(1,scanRequest(source),()=>{
+          if(modified)return;
+          modified=true;
+          utimesSync(whole[which],new Date(),new Date(Date.now()+2000));
+        }), /changed/);
+        assert(modified);
+      }
+    } finally {await store.closeOwner(1);}
+  });
+  await run("an entirely missing component has no finite range", async () => {
+    const file = await fixture("missing-scan"), store = new VolumeStreamStore();
+    const bytes = Buffer.alloc(60 * 3 * 8);
+    for (let i = 0; i < 60; i++) bytes.writeDoubleLE(i % 2 ? NaN : -99, (i * 3 + 1) * 8);
+    await writeFile(file.primary, bytes);
+    try {
+      const source = await store.open(1, [file.primary]);
+      const { finiteCount, missingCount, minimum, maximum, belowCount, equalCount, aboveCount } = await store.scan(1, scanRequest(source));
+      assert.deepEqual([finiteCount, missingCount, minimum, maximum, belowCount, equalCount, aboveCount], [0, 60, null, null, 0, 0, 0]);
+    } finally { await store.closeOwner(1); }
   });
   await run("invalid/truncated layouts and oversized metadata refused",async()=>{
     const file=await fixture("invalid"),store=new VolumeStreamStore();

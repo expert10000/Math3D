@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp,open,readFile,rm,utimes,writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join,resolve,dirname,basename } from "node:path";
+import type { VolumeStreamApi } from "../../src/shared/volumeStreaming";
 import { closeSurfaceApp,launchSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 test("Volume streams a bounded region from an 8 GiB file, cancels and exports only resident samples",async()=>{
@@ -81,4 +82,102 @@ test("Volume streams a bounded region from an 8 GiB file, cancels and exports on
     const target=resolve(directory);if(dirname(target)!==resolve(tmpdir())||!basename(target).startsWith("math3d-volume-stream-e2e-"))throw new Error("Unsafe streamed Volume fixture cleanup.");
     await rm(target,{recursive:true,force:true});
   }
+});
+
+test("Volume scans a whole file while the loaded region stays visible", async () => {
+  test.setTimeout(180_000);
+  let context: LaunchedSurfaceApp | null = null;
+  try {
+    context = await launchSurfaceApp();
+    const { page, app, profileDir } = context;
+    const raw = join(profileDir, "scan.raw"), sidecar = join(profileDir, "scan.json");
+    const dimensions = [256, 128, 128], count = 256 * 128 * 128, base = 2 ** 40;
+    const chunk = Buffer.alloc(1024 * 1024), tuples = chunk.byteLength / 16;
+    for (let i = 0; i < tuples; i++) {
+      chunk.writeDoubleLE(2 * base, i * 16);
+      chunk.writeDoubleLE([base - .5, base, base + .75, -99][i % 4], i * 16 + 8);
+    }
+    const file = await open(raw, "w");
+    try {
+      for (let offset = 0; offset < count; offset += tuples) await file.writeFile(chunk);
+      const tail = Buffer.alloc(8);
+      tail.writeDoubleLE(base + 99.5);
+      await file.write(tail, 0, 8, count * 16 - 8);
+    } finally { await file.close(); }
+    await writeFile(sidecar, JSON.stringify({
+      dimensions, scalarType: "float64", components: 2, byteOrder: "little-endian", valueUnits: "K",
+      missingValuePolicy: "sentinel", missingValueSentinel: -99,
+    }));
+    await app.evaluate(({ dialog }, files) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files }); }, [raw, sidecar]);
+    await resizeSurfaceAppWindow(context, 1680, 1050);
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-volume").click();
+    await page.getByTestId("shared-inspector-tab-provenance").click();
+    const panel = page.getByTestId("volume-streaming-panel"), heading = page.getByTestId("volume-view-switcher");
+    const component = panel.getByLabel("Streamed Volume component");
+    const scan = panel.getByTestId("volume-stream-scan"), status = panel.getByTestId("volume-stream-scan-status");
+    const result = panel.getByTestId("volume-stream-scan-result");
+    await panel.getByTestId("volume-stream-open").click();
+    await expect(panel.getByTestId("volume-stream-source")).toContainText("256 × 128 × 128");
+    await component.selectOption("1");
+    for (const axis of ["X", "Y", "Z"]) await panel.getByLabel(`Stream region size ${axis}`).fill("4");
+    await panel.getByTestId("volume-stream-load").click();
+    await expect(panel.getByTestId("volume-stream-status")).toContainText("Loaded 4 × 4 × 4 region");
+    const displayedRegion = await heading.innerText();
+    await panel.getByLabel("Whole-file scan threshold").fill(String(base));
+
+    // Interact on the first actual native progress event so the outcome does
+    // not depend on how quickly Playwright can click on a fast disk.
+    const interrupt = async (action: "cancel" | "component" | "close") => {
+      await page.evaluate(action => {
+        const api = (window as Window & { volumeStream: VolumeStreamApi }).volumeStream;
+        const panel = document.querySelector<HTMLElement>('[data-testid="volume-streaming-panel"]')!;
+        const stop = api.onScanProgress(() => {
+          stop();
+          panel.dataset.scanInterrupted = action;
+          if (action === "component") {
+            const select = panel.querySelector<HTMLSelectElement>('select[aria-label="Streamed Volume component"]')!;
+            select.value = "0";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+          } else {
+            const button = action === "cancel"
+              ? panel.querySelector<HTMLButtonElement>('[data-testid="volume-stream-scan-cancel"]')
+              : Array.from(panel.querySelectorAll("button")).find(button => button.textContent === "Close file");
+            button?.click();
+          }
+        });
+      }, action);
+      await scan.click();
+      await expect(panel).toHaveAttribute("data-scan-interrupted", action);
+    };
+    await interrupt("cancel");
+    await expect(status).toContainText("cancelled");
+    await expect(scan).toBeEnabled();
+    await expect(result).toHaveCount(0);
+    await interrupt("component");
+    await expect(component).toHaveValue("0");
+    await expect(status).toContainText("Source component changed");
+    await expect(scan).toBeEnabled();
+    await expect(result).toHaveCount(0);
+
+    await component.selectOption("1");
+    await scan.click();
+    await expect(status).toHaveText("Whole-file scan complete.");
+    await expect(result).toContainText("Whole-file result");
+    await expect(result).toContainText("Component 2 of 2");
+    await expect(result).toContainText(`Range: ${base - .5} to ${base + 99.5} K`);
+    const numericRow = async (label: string) => (await result.getByText(label, { exact: false }).textContent())!
+      .split(": ")[1].split(" / ").map(value => Number(value.replace(/[^0-9]/g, "")));
+    const group = count / 4;
+    expect(await numericRow("Finite / missing")).toEqual([3 * group + 1, group - 1]);
+    expect(await numericRow("Below / equal / above")).toEqual([group, group, group + 1]);
+    await result.getByText("Scan provenance", { exact: true }).click();
+    await expect(result).toContainText("Read 67108864 bytes · largest read 1048576 bytes · voxel bytes returned 0");
+    await expect.poll(() => heading.innerText()).toBe(displayedRegion);
+
+    await interrupt("close");
+    await expect(panel.getByTestId("volume-stream-status")).toContainText("File closed");
+    await expect(result).toHaveCount(0);
+    await expect.poll(() => heading.innerText()).toBe(displayedRegion);
+  } finally { await closeSurfaceApp(context); }
 });

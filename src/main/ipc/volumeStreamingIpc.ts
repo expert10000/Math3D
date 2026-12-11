@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { VolumeStreamStore } from "../volume/streamSource";
-import type { VolumeStreamRequest, VolumeStreamResponse } from "../../shared/volumeStreaming";
+import type { VolumeStreamRequest, VolumeStreamResponse, VolumeStreamScanRequest } from "../../shared/volumeStreaming";
 
 export function registerVolumeStreamingIpc() {
   const store=new VolumeStreamStore(),watched=new Set<number>(),opening=new Set<number>();
@@ -28,6 +28,16 @@ export function registerVolumeStreamingIpc() {
   });
   ipcMain.handle("volumeStream:read",async(event,request:VolumeStreamRequest)=>{
     try {trusted(event);return {ok:true,value:await store.read(event.sender.id,request)};} catch(error){return failure(error);}
+  });
+  ipcMain.handle("volumeStream:scan", async (event, request: VolumeStreamScanRequest) => {
+    try {
+      trusted(event);
+      const frame = event.senderFrame;
+      const value = await store.scan(event.sender.id, request, progress => {
+        if (!event.sender.isDestroyed() && frame === event.sender.mainFrame) frame?.send("volumeStream:scanProgress", progress);
+      });
+      return { ok: true, value };
+    } catch (error) { return failure(error); }
   });
   ipcMain.handle("volumeStream:cancel",(event,sourceId:string,requestId:string)=>{try{trusted(event);store.cancel(event.sender.id,sourceId,requestId);}catch{/* Already closed. */}});
   ipcMain.handle("volumeStream:close",async(event,sourceId:string)=>{try{trusted(event);await store.close(event.sender.id,sourceId);}catch{/* Already closed. */}});
