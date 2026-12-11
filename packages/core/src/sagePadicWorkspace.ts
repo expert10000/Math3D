@@ -8,23 +8,27 @@ import type { ProjectAlgebraObjectEntry } from "./projectAlgebraRegistry";
 export const SAGE_PADIC_FORMAT = "math3d.sage-padic-workspace" as const;
 export const SAGE_PADIC_RESULT_FORMAT = "math3d.sage-padic-workspace-result" as const;
 export const MAX_SAGE_PADIC_PRECISION = 16;
+export const MAX_SAGE_HENSEL_RESIDUES = 64;
 export type PadicRational = Readonly<{ numerator: string; denominator: string }>;
+type HenselInput = Readonly<{ coefficients: readonly string[]; seed: number }>;
 export type SagePadicInput = Readonly<{ format: typeof SAGE_PADIC_FORMAT; schemaVersion: 1;
   projectId: StableDocumentId; target: AlgebraObjectRef; targetHash: StructuralHash;
   domain: "Zp" | "Qp"; prime: number; precision: number;
   a: PadicRational; b: PadicRational;
-  hensel: Readonly<{ coefficients: readonly string[]; seed: number }> | null }>;
+  hensel: HenselInput | null }>;
 export type SagePadicEntry = Readonly<{ source: PadicRational; text: string;
   zeroStatus: "known-nonzero" | "undetermined" | "exact-zero";
   valuation: number | null; absolutePrecision: number | null; relativePrecision: number;
   digits: readonly number[]; precisionLost: boolean }>;
+export type SagePadicSimpleRoot = Readonly<HenselInput & { rootResidue: string; modulus: string;
+  absolutePrecision: number; relativePrecision: number; zeroStatus: "known-nonzero" | "undetermined"; text: string }>;
+export type SagePadicSingularRoots = Readonly<HenselInput & { kind: "singular"; checkedPrecision: number;
+  modulus: string; rootResidues: readonly string[] }>;
 export type SagePadicResult = Readonly<{ format: typeof SAGE_PADIC_RESULT_FORMAT; schemaVersion: 1;
   target: AlgebraObjectRef; targetHash: StructuralHash; domain: "Zp" | "Qp";
   prime: number; precision: number;
   entries: Readonly<{ a: SagePadicEntry; b: SagePadicEntry; sum: SagePadicEntry; product: SagePadicEntry }>;
-  hensel: Readonly<{ coefficients: readonly string[]; seed: number; rootResidue: string; modulus: string;
-    absolutePrecision: number; relativePrecision: number; zeroStatus: "known-nonzero" | "undetermined";
-    text: string }> | null }>;
+  hensel: SagePadicSimpleRoot | SagePadicSingularRoots | null }>;
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const exact = (value: Record<string, unknown>, keys: readonly string[]) =>
@@ -52,6 +56,10 @@ const rational = (value: unknown, digits: number, integral = false): PadicRation
   return checked;
 };
 const primes = new Set([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31]);
+const evaluatePolynomial = (coefficients: readonly bigint[], x: bigint) =>
+  coefficients.reduceRight((value, coefficient) => value * x + coefficient, 0n);
+const derivativeCoefficients = (coefficients: readonly bigint[]) =>
+  coefficients.slice(1).map((coefficient, index) => coefficient * BigInt(index + 1));
 const polynomial = (value: unknown, p: number) => {
   if (value === null) return null;
   if (!object(value) || !exact(value, ["coefficients", "seed"]) ||
@@ -61,11 +69,8 @@ const polynomial = (value: unknown, p: number) => {
     throw new TypeError("Hensel input requires a bounded polynomial and residue seed.");
   const coefficients = value.coefficients.map((item: string) => BigInt(item));
   const seed = BigInt(value.seed as number), prime = BigInt(p);
-  const evaluate = (derivative: boolean) => coefficients.reduce((total: bigint, item: bigint, index: number) =>
-    total + (derivative ? index === 0 ? 0n : BigInt(index) * item * seed ** BigInt(index - 1)
-      : item * seed ** BigInt(index)), 0n);
-  if (evaluate(false) % prime !== 0n || evaluate(true) % prime === 0n)
-    throw new TypeError("Hensel seed must be a simple root modulo p.");
+  if (evaluatePolynomial(coefficients, seed) % prime !== 0n)
+    throw new TypeError("Hensel seed must be a root modulo p.");
   return { coefficients: [...value.coefficients] as string[], seed: value.seed as number };
 };
 
@@ -128,6 +133,87 @@ const inverse = (value: bigint, modulus: bigint) => { let a = modulo(value, modu
   return modulo(x, modulus);
 };
 
+/** Keep only complete levels. An empty level proves all finer candidate sets are empty. */
+function singularHenselRoots(input: HenselInput, coefficients: readonly bigint[], p: bigint,
+  precision: number): SagePadicSingularRoots {
+  let residues = [BigInt(input.seed)], modulus = p, checkedPrecision = 1;
+  for (; checkedPrecision < precision && residues.length; checkedPrecision += 1) {
+    const nextModulus = modulus * p;
+    const next: bigint[] = [];
+    for (let digit = 0n; digit < p; digit += 1n) {
+      for (const residue of residues) {
+        const child = residue + digit * modulus;
+        if (evaluatePolynomial(coefficients, child) % nextModulus !== 0n) continue;
+        if (next.length === MAX_SAGE_HENSEL_RESIDUES)
+          return { ...input, kind: "singular", checkedPrecision, modulus: String(modulus), rootResidues: residues.map(String) };
+        next.push(child);
+      }
+    }
+    residues = next;
+    modulus = nextModulus;
+  }
+  return { ...input, kind: "singular", checkedPrecision: precision, modulus: String(p ** BigInt(precision)),
+    rootResidues: residues.map(String) };
+}
+
+/** Compare complete levels from the same seed and polynomial. A continuation is
+ * certified only when all descendants identify one root that agrees at the earlier cutoff. */
+export function compareSingularHenselRoots(earlier: SagePadicSingularRoots, later: SagePadicSingularRoots, prime: number) {
+  const p = BigInt(prime), earlierModulus = BigInt(earlier.modulus);
+  const derivative = derivativeCoefficients(later.coefficients.map(BigInt));
+  const candidates = later.rootResidues.map((residue) => {
+    const r = BigInt(residue), derivativeValue = evaluatePolynomial(derivative, r);
+    const order = valuation(derivativeValue, p);
+    // The result validator checked f(r) ≡ 0 mod p^N. If N > 2v(f′(r)), a unique
+    // root in r mod p^(v(f′(r))+1) agrees with r at least through p^(N-v(f′(r))).
+    const certified = derivativeValue !== 0n && later.checkedPrecision > 2 * order &&
+      later.checkedPrecision - order >= earlier.checkedPrecision;
+    return { residue, earlierResidue: String(r % earlierModulus),
+      ball: certified ? `${order}:${r % (p ** BigInt(order + 1))}` : null };
+  });
+  return earlier.rootResidues.map((residue) => {
+    const matches = candidates.filter((candidate) => candidate.earlierResidue === residue);
+    const ball = matches[0]?.ball;
+    const status = !matches.length ? "none" as const
+      : ball && matches.every((match) => match.ball === ball) ? "certified" as const : "ambiguous" as const;
+    return { residue, status, matches: matches.map((match) => match.residue) };
+  });
+}
+
+function validateHenselResult(lifted: unknown, input: HenselInput | null, p: bigint, n: number) {
+  if (input === null) {
+    if (lifted !== null) throw new TypeError("Unexpected Hensel result.");
+    return;
+  }
+  const coefficients = input.coefficients.map(BigInt);
+  if (evaluatePolynomial(derivativeCoefficients(coefficients), BigInt(input.seed)) % p === 0n) {
+    const expected = singularHenselRoots(input, coefficients, p, n);
+    if (!object(lifted) || !exact(lifted, Object.keys(expected)) || !Array.isArray(lifted.rootResidues) ||
+        lifted.rootResidues.length !== expected.rootResidues.length ||
+        !lifted.rootResidues.every((residue, index) => residue === expected.rootResidues[index]) ||
+        !same(lifted.coefficients, expected.coefficients) || lifted.seed !== expected.seed ||
+        lifted.kind !== expected.kind || lifted.checkedPrecision !== expected.checkedPrecision || lifted.modulus !== expected.modulus)
+      throw new TypeError("Singular Hensel candidate residues disagree with the checked complete levels.");
+    return;
+  }
+  const modulus = p ** BigInt(n);
+  if (!object(lifted) || !exact(lifted, ["coefficients", "seed", "rootResidue", "modulus",
+    "absolutePrecision", "relativePrecision", "zeroStatus", "text"]) ||
+    !same(lifted.coefficients, input.coefficients) || lifted.seed !== input.seed ||
+    lifted.modulus !== String(modulus) || !positive(lifted.rootResidue, 32) && lifted.rootResidue !== "0" ||
+    lifted.absolutePrecision !== n || !Number.isSafeInteger(lifted.relativePrecision) ||
+    (lifted.relativePrecision as number) < 0 || (lifted.relativePrecision as number) > n ||
+    typeof lifted.text !== "string" || !lifted.text || lifted.text.length > 512)
+    throw new TypeError("Invalid precision-explicit Hensel result.");
+  const root = BigInt(lifted.rootResidue as string);
+  const rootValuation = root === 0n ? n : valuation(root, p);
+  if (root < 0n || root >= modulus || modulo(root, p) !== BigInt(input.seed) ||
+      modulo(evaluatePolynomial(coefficients, root), modulus) !== 0n ||
+      lifted.relativePrecision !== (root === 0n ? 0 : n - rootValuation) ||
+      lifted.zeroStatus !== (root === 0n ? "undetermined" : "known-nonzero"))
+    throw new TypeError("Hensel root or precision labels do not satisfy the exact lifting conditions.");
+}
+
 /** Recomputes exact rational sources, unit digits and Hensel congruence on Project import. */
 export const parseSagePadicResult = (value: unknown, rawInput: SagePadicInput): SagePadicResult => {
   const input = parseSagePadicInput(rawInput), p = BigInt(input.prime), n = input.precision;
@@ -189,27 +275,7 @@ export const parseSagePadicResult = (value: unknown, rawInput: SagePadicInput): 
         throw new TypeError(`p-adic ${key} exact-zero label is unsupported.`);
     } else throw new TypeError(`Unknown p-adic ${key} zero status.`);
   }
-  const lifted = value.hensel;
-  if (input.hensel === null) { if (lifted !== null) throw new TypeError("Unexpected Hensel result."); }
-  else {
-    if (!object(lifted) || !exact(lifted, ["coefficients", "seed", "rootResidue", "modulus",
-      "absolutePrecision", "relativePrecision", "zeroStatus", "text"]) ||
-      !same(lifted.coefficients, input.hensel.coefficients) || lifted.seed !== input.hensel.seed ||
-      lifted.modulus !== String(p ** BigInt(n)) || !positive(lifted.rootResidue, 32) && lifted.rootResidue !== "0" ||
-      lifted.absolutePrecision !== n || !Number.isSafeInteger(lifted.relativePrecision) ||
-      (lifted.relativePrecision as number) < 0 || (lifted.relativePrecision as number) > n ||
-      typeof lifted.text !== "string" || !lifted.text || lifted.text.length > 512)
-      throw new TypeError("Invalid precision-explicit Hensel result.");
-    const root = BigInt(lifted.rootResidue as string), modulus = p ** BigInt(n);
-    const rootValuation = root === 0n ? n : valuation(root, p);
-    const polynomialValue = input.hensel.coefficients.reduce((total, item, index) =>
-      total + BigInt(item) * root ** BigInt(index), 0n);
-    if (root < 0n || root >= modulus || modulo(root, p) !== BigInt(input.hensel.seed) ||
-        modulo(polynomialValue, modulus) !== 0n ||
-        lifted.relativePrecision !== (root === 0n ? 0 : n - rootValuation) ||
-        lifted.zeroStatus !== (root === 0n ? "undetermined" : "known-nonzero"))
-      throw new TypeError("Hensel root or precision labels do not satisfy the exact lifting conditions.");
-  }
+  validateHenselResult(value.hensel, input.hensel, p, n);
   return JSON.parse(canonicalJsonStringify(value)) as SagePadicResult;
 };
 
@@ -226,7 +292,7 @@ export const formatSagePadicEntry = (entry: Pick<SagePadicEntry,
   return [...terms, `O(${prime}^${entry.absolutePrecision})`].join(" + ");
 };
 
-export const sagePadicHenselEntry = (root: NonNullable<SagePadicResult["hensel"]>, prime: number) => {
+export const sagePadicHenselEntry = (root: SagePadicSimpleRoot, prime: number) => {
   const { zeroStatus, absolutePrecision, relativePrecision } = root;
   const valuation = zeroStatus === "known-nonzero" ? absolutePrecision - relativePrecision : null;
   let residue = BigInt(root.rootResidue);
@@ -239,5 +305,5 @@ export const sagePadicHenselEntry = (root: NonNullable<SagePadicResult["hensel"]
 };
 
 /** Hensel residues have a checked absolute cutoff, including a finite zero residue. */
-export const formatSagePadicHensel = (root: NonNullable<SagePadicResult["hensel"]>, prime: number): string =>
+export const formatSagePadicHensel = (root: SagePadicSimpleRoot, prime: number): string =>
   formatSagePadicEntry(sagePadicHenselEntry(root, prime), prime);

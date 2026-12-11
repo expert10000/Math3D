@@ -1,4 +1,4 @@
-"""Bounded precision-explicit Qp/Zp arithmetic and simple-root Hensel lifting."""
+"""Bounded Qp/Zp arithmetic, simple Hensel lifts and singular residue candidates."""
 
 import re
 
@@ -7,6 +7,7 @@ from sage.all import QQ, Qp, Zp, PolynomialRing, Infinity, is_prime
 
 FORMAT = "math3d.sage-padic-workspace"
 RESULT_FORMAT = "math3d.sage-padic-workspace-result"
+MAX_HENSEL_RESIDUES = 64
 
 
 def _rational(value, integral):
@@ -37,9 +38,51 @@ def _polynomial(data, prime):
     seed = data["seed"]
     value = sum(item * seed ** index for index, item in enumerate(coefficients))
     derivative = sum(index * item * seed ** (index - 1) for index, item in enumerate(coefficients[1:], 1))
-    if value % prime or derivative % prime == 0:
-        raise ValueError("Hensel seed must be a simple root modulo p.")
-    return coefficients, seed
+    if value % prime:
+        raise ValueError("Hensel seed must be a root modulo p.")
+    return coefficients, seed, derivative % prime == 0
+
+
+def _singular_candidates(coefficients, seed, prime, precision):
+    def vanishes(residue, modulus):
+        value = 0
+        for coefficient in reversed(coefficients):
+            value = (value * residue + coefficient) % modulus
+        return value == 0
+
+    residues, modulus = [seed], prime
+    checked = 1
+    while checked < precision and residues:
+        next_modulus = modulus * prime
+        next_residues = []
+        for digit in range(prime):
+            for residue in residues:
+                child = residue + digit * modulus
+                if vanishes(child, next_modulus):
+                    next_residues.append(child)
+                    if len(next_residues) > MAX_HENSEL_RESIDUES:
+                        return {"checkedPrecision": checked, "modulus": str(modulus),
+                            "rootResidues": list(map(str, residues))}
+        residues, modulus = next_residues, next_modulus
+        checked += 1
+    return {"checkedPrecision": precision, "modulus": str(prime ** precision),
+        "rootResidues": list(map(str, residues))}
+
+
+def _lift_hensel(coefficients, seed, singular, prime, precision):
+    common = {"coefficients": [str(item) for item in coefficients], "seed": seed}
+    if singular:
+        return {**common, "kind": "singular", **_singular_candidates(coefficients, seed, prime, precision)}
+    ring = PolynomialRing(Zp(prime, prec=precision), "t")
+    roots = [root for root, multiplicity in ring(coefficients).roots() if multiplicity == 1 and
+        int(root.lift()) % prime == seed]
+    if len(roots) != 1 or int(roots[0].precision_absolute()) < precision:
+        raise ValueError("Sage did not determine the requested simple p-adic root to the chosen precision.")
+    root = roots[0]
+    modulus = prime ** precision
+    return {**common, "rootResidue": str(int(root.lift()) % modulus), "modulus": str(modulus),
+        "absolutePrecision": precision, "relativePrecision": int(root.precision_relative()),
+        "zeroStatus": "undetermined" if root.is_zero() else "known-nonzero", "text": str(root)}
 
 
 def run_padic_workspace(params):
@@ -82,21 +125,7 @@ def run_padic_workspace(params):
             "digits": digits, "precisionLost": status == "undetermined" or \
                 (status == "known-nonzero" and relative < precision)}
 
-    lifted = None
-    if hensel is not None:
-        coefficients, seed = hensel
-        ring = PolynomialRing(Zp(prime, prec=precision), "t")
-        polynomial = ring(coefficients)
-        roots = [root for root, multiplicity in polynomial.roots() if multiplicity == 1 and
-            int(root.lift()) % prime == seed]
-        if len(roots) != 1 or int(roots[0].precision_absolute()) < precision:
-            raise ValueError("Sage did not determine the requested simple p-adic root to the chosen precision.")
-        modulus = prime ** precision
-        lifted = {"coefficients": [str(item) for item in coefficients], "seed": seed,
-            "rootResidue": str(int(roots[0].lift()) % modulus), "modulus": str(modulus),
-            "absolutePrecision": precision, "relativePrecision": int(roots[0].precision_relative()),
-            "zeroStatus": "undetermined" if roots[0].is_zero() else "known-nonzero",
-            "text": str(roots[0])}
+    lifted = None if hensel is None else _lift_hensel(*hensel, prime, precision)
     return {"format": RESULT_FORMAT, "schemaVersion": 1,
         "target": params["target"], "targetHash": params["targetHash"],
         "domain": domain, "prime": prime, "precision": precision,

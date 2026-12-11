@@ -6,6 +6,7 @@ import { MAX_SAGE_PADIC_PRECISION, buildAlgebraOperationRequest, createAlgebraOb
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { exactFraction, padicComparisonBaselines } from "./numberTheoryStudy";
 import SagePadicDigits from "./SagePadicDigits";
+import SageSingularHenselResult from "./SageSingularHenselResult";
 import { padicExamples, type PadicExampleId } from "./examples/padicExamples";
 
 type Props = {
@@ -67,9 +68,14 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
   const baselines = selected ? padicComparisonBaselines(project, selected, baselineId) : [];
   const priorStudy = (baselines.find(([, study]) => study.id === baselineId) ?? baselines[0])?.[1];
   const prior = priorStudy?.result as SagePadicResult | undefined;
+  const root = result?.hensel;
+  const previousRoot = prior?.hensel;
+  const simpleMatch = root && "rootResidue" in root && previousRoot && "rootResidue" in previousRoot
+    ? BigInt(root.rootResidue) % BigInt(previousRoot.modulus) === BigInt(previousRoot.rootResidue)
+    : null;
   const activeCalculation = calculation === "hensel" && !result?.hensel ? "sum" : calculation;
   const digitEntry = (study: SagePadicResult | undefined | null) => study && (activeCalculation === "hensel"
-    ? study.hensel && sagePadicHenselEntry(study.hensel, study.prime)
+    ? study.hensel && "rootResidue" in study.hensel && sagePadicHenselEntry(study.hensel, study.prime)
     : study.entries[activeCalculation]);
   const entry = digitEntry(result);
   const priorEntry = digitEntry(prior);
@@ -153,7 +159,11 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
       active.current = handle;
       const { response, broker } = await handle.promise;
       if (token !== generation.current) return;
-      if (!broker.ok || !response.success) throw new Error(response.error ?? "Sage p-adic operation failed.");
+      if (!broker.ok || !response.success) {
+        if (response.error?.includes("Hensel seed must be a simple root modulo p."))
+          throw new Error("This Sage worker only supports simple seeds. Rebuild and restart the direct Sage worker for singular seeds.");
+        throw new Error(response.error ?? "Sage p-adic operation failed.");
+      }
       if (response.engine !== "sagemath" || response.operation !== request.operation || !response.engineVersion)
         throw new Error("Sage response lacks matching operation and version provenance.");
       const saved = createProjectAlgebraEvidence(project.identity.id, working.algebraObjects ?? [], request,
@@ -214,14 +224,15 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
       {project && <p className="sage-study-note">{parent ? `Pinned parent: ${parent.label}@${parent.revision}.`
         : `Saving a study also creates its ${parentLabel} parent.`}</p>}
       <details open={editing && !!savedInput?.hensel}>
-        <summary>Optional simple-root Hensel lift</summary>
+        <summary>Optional Hensel lift</summary>
         <fieldset className="sage-structure-grid sage-study-fields" disabled={busy} aria-label="Hensel lift inputs">
           <label>Polynomial coefficients, constant first<input value={polynomial} aria-describedby="padic-hensel-hint"
             onChange={(event) => updateDraft("polynomial", event.target.value)} /></label>
           <label>Root seed modulo p<input inputMode="numeric" value={seed} aria-describedby="padic-hensel-hint"
             onChange={(event) => updateDraft("seed", event.target.value)} /></label>
         </fieldset>
-        <small id="padic-hensel-hint">Use 2–5 comma-separated integer coefficients, up to 6 digits each, and a simple root from 0 to p − 1. Leave the coefficients blank for arithmetic only.</small>
+        <small id="padic-hensel-hint">Use 2–5 comma-separated integer coefficients, up to 6 digits each, and a root from 0 to p − 1.
+          Singular seeds give candidate residues. Leave the coefficients blank for arithmetic only.</small>
       </details>
       <div className="sage-study-actions">
         <button type="submit" className="sage-study-primary" disabled={!!runBlock || busy}
@@ -268,12 +279,13 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
             </tr>;
           })}
       </tbody></table></div>
-      {result.hensel && <div>
+      {root && <div>
         <button type="button" aria-pressed={activeCalculation === "hensel"}
-          onClick={() => setCalculation("hensel")}>Hensel root</button>{" "}
-        of [{result.hensel.coefficients.join(", ")}], seed {result.hensel.seed},
-        residue {result.hensel.rootResidue} modulo {result.hensel.modulus}. Absolute precision {result.hensel.absolutePrecision},
-        relative precision {result.hensel.relativePrecision}. {result.hensel.zeroStatus}. {formatSagePadicHensel(result.hensel, result.prime)}
+          onClick={() => setCalculation("hensel")}>{"kind" in root ? "Hensel candidates" : "Hensel root"}</button>{" "}
+        of [{root.coefficients.join(", ")}], seed {root.seed}.{" "}
+        {"kind" in root ? <span>{root.rootResidues.length} candidate residues modulo {root.modulus}.</span>
+          : <span>Residue {root.rootResidue} modulo {root.modulus}. Absolute precision {root.absolutePrecision},
+            relative precision {root.relativePrecision}. {root.zeroStatus}. {formatSagePadicHensel(root, result.prime)}</span>}
       </div>}
       {selected && baselines.length > 1 && <div className="sage-study-actions sage-padic-refinement">
         <label>Compare with saved precision
@@ -283,9 +295,18 @@ export default function SagePadicWorkspace({ project, selected, runtimeBlock, on
           </select>
         </label>
       </div>}
+      {activeCalculation === "hensel" && simpleMatch !== null && <p>
+        {simpleMatch ? "Certified continuation. The higher residue extends the same simple root."
+          : "The higher residue does not match the earlier root at its cutoff."}
+      </p>}
+      {activeCalculation === "hensel" && root && "kind" in root && <SageSingularHenselResult prime={result.prime}
+        current={{ roots: root, requested: result.precision }}
+        earlier={prior && previousRoot && "kind" in previousRoot
+          ? { roots: previousRoot, requested: prior.precision } : undefined} />}
       {entry && <SagePadicDigits label={calculationLabels[activeCalculation]} prime={result.prime}
         entry={entry} precision={result.precision}
-        baseline={prior && priorEntry ? { entry: priorEntry, precision: prior.precision } : undefined} />}
+        baseline={prior && priorEntry && (activeCalculation !== "hensel" || simpleMatch)
+          ? { entry: priorEntry, precision: prior.precision } : undefined} />}
       <small>The exponent in O(p<sup>k</sup>) is the absolute cutoff. Digits at that power and above are unknown.</small>
     </section>}
   </section>;

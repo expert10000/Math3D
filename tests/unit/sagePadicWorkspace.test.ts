@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest,
+import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest, compareSingularHenselRoots,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, parseMath3DProject,
   formatSagePadicEntry, formatSagePadicHensel, parsePadicRationalText, parseProjectAlgebraEvidence,
   sagePadicHenselEntry, serializeMath3DProject, structuralHash,
-  upsertMath3DProjectAlgebraObject, type SagePadicEntry } from "../../packages/core/src/index";
+  upsertMath3DProjectAlgebraObject, type SagePadicEntry, type SagePadicSingularRoots } from "../../packages/core/src/index";
 import zp from "../../renderer/src/features/sageLab/examples/sage-padic-zp-sage95.json";
 import examples from "../../renderer/src/features/sageLab/examples/sage-padic-examples-sage109.json";
 import qp from "../fixtures/sage-padic-qp-sage95.json";
@@ -84,7 +84,7 @@ describe("SAGE-G02 precision-explicit p-adic studies", () => {
     expect(() => buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker",
       { ...args, a: parsePadicRationalText("1/7") })).toThrow(/integral/);
     expect(() => buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker",
-      { ...args, hensel: { coefficients: ["-2", "0", "1"], seed: 2 } })).toThrow(/simple root/);
+      { ...args, hensel: { coefficients: ["-2", "0", "1"], seed: 2 } })).toThrow(/root modulo p/);
     expect(() => parsePadicRationalText("2/4")).toThrow(/reduced/);
     const gate = algebraOperationsFor(project, target, [{ backend: "docker", available: true,
       operations: ["number-theory.gcd"] }]).find((item) => item.definition.id === "sage.numberTheory.padic")!;
@@ -168,5 +168,44 @@ describe("SAGE-G02 precision-explicit p-adic studies", () => {
     expect(sagePadicHenselEntry(root, 7)).toEqual({ zeroStatus: "known-nonzero", valuation: 2,
       absolutePrecision: 6, relativePrecision: 4, digits: [3, 4, 0, 0] });
     expect(formatSagePadicHensel(root, 7)).toBe("3*7^2 + 4*7^3 + O(7^6)");
+  });
+
+  it("preserves a complete singular residue level and rejects omitted candidates", () => {
+    const { project, record, target } = setup("integer-ring");
+    const coefficients = ["0", "0", "0", "0", "1"];
+    const zero = examples["exact-zero"].entries.a;
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberTheory.padic", "docker", {
+      prime: 31, precision: 6, a: zero.source, b: zero.source, hensel: { coefficients, seed: 0 },
+    });
+    const hensel = { kind: "singular", coefficients, seed: 0, checkedPrecision: 2, modulus: "961",
+      rootResidues: Array.from({ length: 31 }, (_, index) => String(index * 31)) };
+    const result = { ...zp, target, targetHash: record.contentHash, prime: 31,
+      entries: { a: zero, b: zero, sum: zero, product: zero }, hensel };
+    const runtime = { engine: "sagemath" as const, version: "10.10", backend: "docker" as const,
+      jobId: "singular-level", elapsedMs: 1, warnings: [] };
+    const save = (root: unknown) => createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!,
+      request, { ...result, hensel: root }, runtime);
+    const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, save(hensel))));
+    expect(reopened.algebraEvidence?.[0].result).toEqual(result);
+    for (const forged of [{ ...hensel, rootResidues: hensel.rootResidues.slice(1) },
+      { ...hensel, checkedPrecision: 6 }, { ...hensel, modulus: "31" }]) {
+      expect(() => save(forged)).toThrow(/checked complete levels/);
+    }
+  });
+
+  it.each([
+    { constant: "0", precision: 4, residues: [0, 9, 18, 27, 36, 45, 54, 63, 72],
+      statuses: ["ambiguous", "none", "none"] },
+    { constant: "-9", precision: 4, residues: [3, 24, 30, 51, 57, 78],
+      statuses: ["none", "certified", "certified"] },
+    { constant: "-81", precision: 5, residues: Array.from({ length: 9 }, (_, index) =>
+      [9 + index * 27, 18 + index * 27]).flat(), statuses: ["ambiguous", "none", "none"] },
+    { constant: "-18", precision: 3, residues: [], statuses: ["none", "none", "none"] },
+  ])("compares the singular seed of the quadratic with constant $constant", ({ constant, precision, residues, statuses }) => {
+    const earlier: SagePadicSingularRoots = { kind: "singular", coefficients: [constant, "0", "1"], seed: 0,
+      checkedPrecision: 2, modulus: "9", rootResidues: ["0", "3", "6"] };
+    const later: SagePadicSingularRoots = { ...earlier, checkedPrecision: precision, modulus: String(3 ** precision),
+      rootResidues: residues.map(String) };
+    expect(compareSingularHenselRoots(earlier, later, 3).map((row) => row.status)).toEqual(statuses);
   });
 });

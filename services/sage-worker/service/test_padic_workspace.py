@@ -65,6 +65,27 @@ class PadicWorkspaceTests(unittest.TestCase):
         self.assertEqual((negative["entries"]["product"]["valuation"],
             negative["entries"]["product"]["absolutePrecision"]), (-3, -1))
 
+    def test_repeated_and_singular_residue_levels(self):
+        fixtures = [
+            ("0", 2, ["0", "3", "6"]),
+            ("0", 4, list(map(str, range(0, 81, 9)))),
+            ("-9", 4, ["3", "24", "30", "51", "57", "78"]),
+            ("-18", 4, []),
+        ]
+        for constant, precision, residues in fixtures:
+            with self.subTest(constant=constant, precision=precision):
+                coefficients = [constant, "0", "1"]
+                result = run_padic_workspace(request(prime=3, precision=precision,
+                    hensel={"coefficients": coefficients, "seed": 0}))["hensel"]
+                self.assertEqual(result, {"kind": "singular", "coefficients": coefficients, "seed": 0,
+                    "checkedPrecision": precision, "modulus": str(3 ** precision), "rootResidues": residues})
+
+    def test_singular_limit_preserves_only_the_last_complete_level(self):
+        result = run_padic_workspace(request(prime=31, precision=16,
+            hensel={"coefficients": ["0", "0", "0", "0", "1"], "seed": 0}))["hensel"]
+        self.assertEqual((result["checkedPrecision"], result["modulus"]), (2, "961"))
+        self.assertEqual(result["rootResidues"], list(map(str, range(0, 961, 31))))
+
 
 if __name__ == "__main__":
     unittest.main()
