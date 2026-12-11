@@ -3,7 +3,6 @@ import { nextDiagramId, regenerateBoundaryWordsInPlace } from "./editorTools";
 import { TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS as limits } from "./core/exactAnalysisBudget";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge as HalfEdge } from "./types";
 
-export type CellSelection = { dimension: 0 | 1 | 2; id: string };
 export type CellPoint = { x: number; y: number };
 export type VisualCellEdit =
   | { kind: "vertex"; point: CellPoint }
@@ -11,7 +10,6 @@ export type VisualCellEdit =
   | { kind: "triangle"; vertices: string[] }
   | { kind: "face"; attachment: readonly HalfEdge[]; name: string; faceId?: string }
   | { kind: "move"; vertexId: string; point: CellPoint }
-  | { kind: "delete"; cell: CellSelection }
   | { kind: "fit" };
 
 export const emptyVisualDiagram = (): FundamentalDiagram => ({ id: "custom/visual-cells", name: "Visual finite complex", vertices: [], edges: [], faces: [],
@@ -131,25 +129,10 @@ export const applyVisualCellEdit = (diagram: FundamentalDiagram, edit: VisualCel
       return { edgeId: edge.id, direction: (edge.from === from ? 1 : -1) as 1 | -1 };
     });
     writeFace(attachment, "Triangle");
-  } else if (edit.kind === "delete") {
-    const { dimension, id } = edit.cell;
-    if (dimension === 0) {
-      vertex(id);
-      if (next.edges.some((edge) => edge.from === id || edge.to === id)) throw new TypeError("Remove incident edges before deleting this vertex.");
-      next.vertices = next.vertices.filter((v) => v.id !== id); delete next.vertexLabels[id];
-    } else if (dimension === 1) {
-      if (!next.edges.some((edge) => edge.id === id)) throw new TypeError("Unknown source edge.");
-      if (next.faces.some((face) => face.boundary.some((token) => token.edgeId === id))) throw new TypeError("Remove attached faces before deleting this edge.");
-      next.edges = next.edges.filter((edge) => edge.id !== id); delete next.edgeLabels[id]; delete next.edgeOrientations[id]; delete next.edgePairings[id];
-      for (const key of Object.keys(next.edgePairings)) next.edgePairings[key] = next.edgePairings[key]!.filter((peer) => peer !== id);
-    } else {
-      if (!next.faces.some((face) => face.id === id)) throw new TypeError("Unknown source face.");
-      next.faces = next.faces.filter((face) => face.id !== id); delete next.faceBoundaryWords[id];
-    }
   } else if (edit.kind === "fit") {
     const layout = visualCellLayout(next); next.vertices = next.vertices.map((v) => ({ ...v, ...layout.project(v) }));
   }
-  if (edit.kind !== "delete" && edit.kind !== "move" && edit.kind !== "fit") checkLimits(next);
+  if (edit.kind !== "move" && edit.kind !== "fit") checkLimits(next);
   regenerateBoundaryWordsInPlace(next);
   return next;
 };

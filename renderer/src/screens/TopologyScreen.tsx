@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { VisualCellAuthor } from "../topology/VisualCellAuthor";
+import { DiagramCellDeletionDialog } from "../topology/DiagramCellDeletionDialog";
 import { OpenSetsExplorer } from "../topology/OpenSetsExplorer";
 import { FiniteSourceEditor } from "../topology/FiniteSourceEditor";
 import { useTopologyPreview, TopologyPreviewStatus, migrateTopologyDocumentInWorker } from "../topology/useTopologyPreview";
@@ -30,6 +31,7 @@ import {
   addEdgeToDiagram,
   addFaceFromAttachmentWord,
   addVertexToDiagram,
+  applyDiagramCellDeletion,
   buildDiagramFromPolygonWord,
   buildPlannedOperations,
   buildPlannedSteps,
@@ -57,9 +59,7 @@ import {
   locateCanonicalMeshSnapshotCell,
   normalizeAnimationPlan,
   regenerateBoundaryWordsInPlace,
-  removeFaceFromDiagram,
-  removeEdgeFromDiagram,
-  removeVertexFromDiagram,
+  planDiagramCellDeletion,
   renameDiagramCell,
   reverseFaceAttachment,
   reviewPolygonWord,
@@ -67,6 +67,8 @@ import {
   setOperationGroupInPlan,
   subdivideFaceByDiagonal,
   type InvalidBoundaryCycleDiagnostic,
+  type CellSelection,
+  type DiagramCellDeletion,
   type ExactIntegerMatrix,
   type FundamentalDiagram,
   type FundamentalDiagramEdge,
@@ -1286,6 +1288,10 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   const [savedSignature, setSavedSignature] = useState(() => JSON.stringify(diagram));
   const [commandHistoryState, setCommandHistoryState] = useState(() => commandAdapter?.historyState() ?? { undoCount: 0, redoCount: 0 });
   const [activeView, setActiveView] = useState<TopologyView>("diagram");
+  const [pendingDeletion, setPendingDeletion] = useState<{ plan: DiagramCellDeletion; view: TopologyView } | null>(null);
+  const deletionPreview = pendingDeletion?.view === activeView && pendingDeletion.plan.source === diagram
+    ? pendingDeletion.plan : null;
+  useEffect(() => setPendingDeletion(null), [diagram, activeView]);
   const [selectedCanonicalCell, setSelectedCanonicalCell] = useState<CanonicalCellSelection | null>(null);
   const [hoverEdgeId, setHoverEdgeId] = useState<string | null>(null);
   const [selectedVertexId, setSelectedVertexId] = useState<string | null>(null);
@@ -1819,19 +1825,27 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
     setSelectedVertexId(null);
   };
 
-  const handleRemoveSelectedVertex = () => {
-    if (!selectedVertexId) return;
-    const next = removeVertexFromDiagram(diagram, selectedVertexId);
+  const commitCellDeletion = (plan: DiagramCellDeletion) => {
+    const next = applyDiagramCellDeletion(diagram, plan);
     setDiagramAndDraft(next, { pushHistory: true });
+    if (activeView === "author") setBuildMode("editor");
+    setAnimationPlan(null);
+    if (plan.faces.includes(selectedFaceId)) setSelectedFaceId(next.faces[0]?.id ?? "");
     setSelectedVertexId(null);
     setSelectedEdgeId(null);
+    setPendingEdgeStartId(null);
+    setAuthoringError(null);
+    clearDiagnosticsFocus();
   };
 
-  const handleRemoveSelectedEdge = () => {
-    if (!selectedEdgeId) return;
-    const next = removeEdgeFromDiagram(diagram, selectedEdgeId);
-    setDiagramAndDraft(next, { pushHistory: true });
-    setSelectedEdgeId(null);
+  const requestCellDeletion = (target: CellSelection) => {
+    const plan = planDiagramCellDeletion(diagram, target);
+    if (!plan) return;
+    if (plan.vertices.length + plan.edges.length + plan.faces.length > 1) {
+      setPendingDeletion({ plan, view: activeView });
+    } else {
+      commitCellDeletion(plan);
+    }
   };
 
   const applyGuidedPolygonWord = () => {
@@ -1898,6 +1912,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (deletionPreview) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
         return;
@@ -1917,7 +1932,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [diagram, commandHistoryState.undoCount, commandHistoryState.redoCount]);
+  }, [diagram, commandHistoryState.undoCount, commandHistoryState.redoCount, deletionPreview]);
 
   useEffect(() => {
     const face = diagram.faces.find((entry) => entry.id === selectedFaceId) ?? diagram.faces[0];
@@ -2278,10 +2293,10 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
           </div>
           <div role="group" aria-label="Diagram edit actions" style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
             <span style={{ fontSize: 10, fontWeight: 700, color: "#475569" }}>Edit</span>
-            <button type="button" onClick={handleRemoveSelectedVertex} disabled={!selectedVertexId} title={selectedVertexId ? `Remove selected vertex ${selectedVertexId}` : "Select a vertex first"}>
+            <button type="button" onClick={() => selectedVertexId && requestCellDeletion({ dimension: 0, id: selectedVertexId })} disabled={!selectedVertexId} title={selectedVertexId ? `Remove selected vertex ${selectedVertexId}` : "Select a vertex first"}>
               Remove Vertex
             </button>
-            <button type="button" onClick={handleRemoveSelectedEdge} disabled={!selectedEdgeId} title={selectedEdgeId ? `Remove selected edge ${selectedEdgeId}` : "Select an edge first"}>
+            <button type="button" onClick={() => selectedEdgeId && requestCellDeletion({ dimension: 1, id: selectedEdgeId })} disabled={!selectedEdgeId} title={selectedEdgeId ? `Remove selected edge ${selectedEdgeId}` : "Select an edge first"}>
               Remove Edge
             </button>
           </div>
@@ -2340,6 +2355,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
             return (
               <g key={`diagram-edge-${edge.id}`} onMouseEnter={() => setHoverEdgeId(edge.id)} style={{ cursor: "pointer" }}>
                 <line
+                  data-testid={`topology-diagram-edge-${edge.id}`}
                   x1={arrowStart.x}
                   y1={arrowStart.y}
                   x2={arrowEnd.x}
@@ -5746,7 +5762,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
 
   const renderCenterView = () => {
     if (activeView === "open-sets") return <OpenSetsExplorer />;
-    if (activeView === "author") return <VisualCellAuthor diagram={diagram} history={commandHistoryState} onUndo={handleUndo} onRedo={handleRedo} onAlgebra={() => setActiveView("algebra")} onChange={(next) => {
+    if (activeView === "author") return <VisualCellAuthor diagram={diagram} history={commandHistoryState} onUndo={handleUndo} onRedo={handleRedo} onAlgebra={() => setActiveView("algebra")} onDelete={requestCellDeletion} onChange={(next) => {
       setDiagramAndDraft(next, { pushHistory: true }); setBuildMode("editor");
       setAnimationPlan(null); setSelectedFaceId(next.faces[0]?.id ?? "");
       setSelectedVertexId(null); setSelectedEdgeId(null); setPendingEdgeStartId(null); clearDiagnosticsFocus();
@@ -6130,6 +6146,11 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "row", alignItems: "stretch", gap: 10 }}>
+      {deletionPreview && <DiagramCellDeletionDialog plan={deletionPreview}
+        onCancel={() => setPendingDeletion(null)} onConfirm={() => {
+          setPendingDeletion(null);
+          commitCellDeletion(deletionPreview);
+        }} />}
       <div data-testid="topology-left-panel" style={{ ...styles.panelLeft, width: resolvedDockLayout.left, display: topologyLeftDockVisible ? "grid" : "none", gap: 10 }}>
         <section
           style={{
@@ -6660,10 +6681,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                     setAuthoringError(null);
                   }}>Subdivide by diagonal</button>
                   <button type="button" disabled={!selectedFaceId || diagram.faces.length <= 1} onClick={() => {
-                    const next = removeFaceFromDiagram(diagram, selectedFaceId);
-                    setDiagramAndDraft(next, { pushHistory: true });
-                    setSelectedFaceId(next.faces[0]?.id ?? "");
-                    setAuthoringError(null);
+                    requestCellDeletion({ dimension: 2, id: selectedFaceId });
                   }}>Delete face</button>
                   <button type="button" onClick={validateAndFocusAuthoredComplex}>Validate + focus diagnostics</button>
                 </div>

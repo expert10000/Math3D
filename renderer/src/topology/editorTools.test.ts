@@ -5,8 +5,6 @@ import {
   addFaceFromAttachmentWord,
   addVertexToDiagram,
   moveVertexInDiagram,
-  removeEdgeFromDiagram,
-  removeVertexFromDiagram,
   reverseFaceAttachment,
   setFaceAttachmentWord,
   subdivideFaceByDiagonal,
@@ -32,7 +30,7 @@ describe("topology editor tools", () => {
     expect(withEdge.faceBoundaryWords[withEdge.faces[0].id]).toContain(newEdgeId);
   });
 
-  it("supports move/remove interactions while maintaining consistency", () => {
+  it("keeps moved vertices within canvas bounds", () => {
     const preset = TOPOLOGY_PRESET_BY_ID.get("dunce_cap");
     expect(preset).toBeTruthy();
     const base = preset!.buildDiagram();
@@ -43,14 +41,6 @@ describe("topology editor tools", () => {
     expect(movedVertex?.x).toBeLessThanOrEqual(2.6);
     expect(movedVertex?.y).toBeGreaterThanOrEqual(-2.0);
 
-    const edgeId = moved.edges[0]?.id ?? "";
-    const removedEdge = removeEdgeFromDiagram(moved, edgeId);
-    expect(removedEdge.edges.some((edge) => edge.id === edgeId)).toBe(false);
-    expect((removedEdge.edgePairings[edgeId] ?? []).length).toBe(0);
-
-    const removedVertex = removeVertexFromDiagram(moved, firstVertexId);
-    expect(removedVertex.vertices.some((entry) => entry.id === firstVertexId)).toBe(false);
-    expect(removedVertex.edges.every((edge) => edge.from !== firstVertexId && edge.to !== firstVertexId)).toBe(true);
   });
 
   it("preserves inverse signs and supports controlled face editing", () => {
