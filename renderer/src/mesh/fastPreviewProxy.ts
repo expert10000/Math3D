@@ -1,4 +1,13 @@
+import type { SurfaceMeshData } from "./surfaceMesh";
+
 export type FastPreviewProxyAlgorithm = "triangle-sample" | "connected-cluster";
+
+export function retainedFullMeshForFastPreview(
+  mesh: SurfaceMeshData | null,
+  retained: { previewMesh: SurfaceMeshData; fullMesh: SurfaceMeshData } | null,
+): SurfaceMeshData | null {
+  return retained && mesh === retained.previewMesh && mesh !== retained.fullMesh ? retained.fullMesh : null;
+}
 
 export type FastPreviewProxyInput = {
   positions: ArrayLike<number>;

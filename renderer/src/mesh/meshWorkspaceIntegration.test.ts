@@ -1,5 +1,6 @@
 import { meshAppCallback as callback } from "../../../tests/helpers/meshAppCallbacks";
 import { describe, expect, it, vi } from "vitest";
+import { retainedFullMeshForFastPreview } from "./fastPreviewProxy";
 import { selectMeshExportSource } from "./meshExport";
 import { captureMeshOperationSourceGuard } from "./meshOperationSourceGuard";
 import type { SurfaceMeshData } from "./surfaceMesh";
@@ -129,6 +130,29 @@ describe("Mesh latest-result publication", () => {
 });
 
 describe("Mesh workspace callback integration", () => {
+  it("blocks destructive Weld on the fast preview even when called outside the disabled control", () => {
+    const retained = { previewMesh: preview, fullMesh: full };
+    const largeSurfaceMeshResolutionCacheRef = { current: retained };
+    const weld = vi.fn();
+    const publish = vi.fn();
+    const error = vi.fn();
+
+    callback("handleWeldSurfaceMesh", {
+      surfaceMeshData: preview,
+      surfaceMeshWeldBusy: false,
+      retainedFullMeshForFastPreview,
+      largeSurfaceMeshResolutionCacheRef,
+      weldSurfaceMeshVertices: weld,
+      setMeshDataset: publish,
+      setSurfaceMeshWeldError: error,
+    })();
+
+    expect(error).toHaveBeenCalledWith("Open the full mesh source before welding.");
+    expect(weld).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect(largeSurfaceMeshResolutionCacheRef.current).toBe(retained);
+  });
+
   it.each([...singleStageOperations, "SmoothValidateCurrentMesh"])("discards late %s results after switching Mesh source", async operation => {
     const f = operationHarness(operation);
     const pending = f.run();

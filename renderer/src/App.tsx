@@ -1078,6 +1078,7 @@ import {
 } from "./mesh/fullMeshPreviewBufferStore";
 import {
   buildFastPreviewProxy,
+  retainedFullMeshForFastPreview,
   type FastPreviewProxyAlgorithm,
 } from "./mesh/fastPreviewProxy";
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
@@ -62974,10 +62975,18 @@ case "mobius":
     suppressGeometryHistoryCapture,
   ]);
 
+  const retainedFullMesh = retainedFullMeshForFastPreview(surfaceMeshData, largeSurfaceMeshResolutionCacheRef.current);
+  const surfaceMeshWeldPreviewNotice = surfaceMeshData && retainedFullMesh
+    ? `Weld is disabled on this ${surfaceMeshTriangleCount(surfaceMeshData).toLocaleString()}-face fast preview. Use Save full mesh copy in Mesh Diagnostics, then open the ${surfaceMeshTriangleCount(retainedFullMesh).toLocaleString()}-face copy from Projects to weld it.`
+    : null;
   const handleWeldSurfaceMesh = useCallback(() => {
     if (surfaceMeshWeldBusy) return;
     if (!surfaceMeshData?.positions?.length) {
       setSurfaceMeshWeldError("Surface mesh not ready yet.");
+      return;
+    }
+    if (retainedFullMeshForFastPreview(surfaceMeshData, largeSurfaceMeshResolutionCacheRef.current)) {
+      setSurfaceMeshWeldError("Open the full mesh source before welding.");
       return;
     }
     const sourceDocument = meshDocumentAdapterRef.current?.document();
@@ -67767,13 +67776,10 @@ case "mobius":
     };
   }, [activeCgalMesh]);
   const surfaceInspectorTopologyMesh = surfaceViewerKind === "implicit" ? activeCgalMeshData : surfaceMeshData;
-  const inspectorMeshCache = largeSurfaceMeshResolutionCacheRef.current;
-  const surfaceInspectorTopologyFastPreview = surfaceViewerKind === "mesh" &&
-    inspectorMeshCache && surfaceMeshData === inspectorMeshCache.previewMesh &&
-    surfaceMeshData !== inspectorMeshCache.fullMesh
+  const surfaceInspectorTopologyFastPreview = surfaceViewerKind === "mesh" && surfaceMeshData && retainedFullMesh
     // The clustering builder falls back to an unindexed triangle sample
     // when no faces survive, so describe the buffers actually used.
-    ? { fullMesh: inspectorMeshCache.fullMesh, algorithm: surfaceMeshData.indices
+    ? { fullMesh: retainedFullMesh, algorithm: surfaceMeshData.indices
         ? "connected-cluster" as const : "triangle-sample" as const }
     : null;
   const topologyInspectionMesh = surfaceInspectorTopologyFastPreview?.fullMesh ?? null;
@@ -81340,6 +81346,7 @@ case "mobius":
                   onExportSurfaceMeshPly={handleExportSurfaceMeshPly}
                   onExportSurfaceMeshGlb={handleExportSurfaceMeshGlb}
                   onChangeSurfaceMeshWeldTolerance={setSurfaceMeshWeldTolerance}
+                  surfaceMeshWeldPreviewNotice={surfaceMeshWeldPreviewNotice}
                   onWeldSurfaceMesh={handleWeldSurfaceMesh}
                   onUndoWeldSurfaceMesh={handleUndoWeldSurfaceMesh}
                   canUndoWeldSurfaceMesh={canUndoWeldSurfaceMesh}
@@ -87938,9 +87945,12 @@ case "mobius":
                               const value = Number(event.target.value);
                               if (Number.isFinite(value)) setSurfaceMeshWeldTolerance(Math.max(1e-6, Math.min(0.1, value)));
                             }} style={{ width: 100, marginLeft: 4 }} /></label>
-                            <button type="button" onClick={handleWeldSurfaceMesh} disabled={surfaceMeshWeldBusy || !surfaceMeshData?.positions.length}>Weld and replace active mesh</button>
+                            <button type="button" onClick={handleWeldSurfaceMesh}
+                              aria-describedby={surfaceMeshWeldPreviewNotice ? "mesh-workspace-weld-preview-note" : undefined}
+                              disabled={surfaceMeshWeldBusy || !surfaceMeshData?.positions.length || !!surfaceMeshWeldPreviewNotice}>Weld and replace active mesh</button>
                             <button data-testid="mesh-undo-weld" type="button" onClick={handleUndoWeldSurfaceMesh} disabled={!canUndoWeldSurfaceMesh}>Undo weld</button>
                           </div>
+                          {surfaceMeshWeldPreviewNotice && <div id="mesh-workspace-weld-preview-note">{surfaceMeshWeldPreviewNotice}</div>}
                           {surfaceMeshWeldError && <div role="alert">{surfaceMeshWeldError}</div>}
                         </div>
                         {cgalHealthState?.errorCategory === "access-required" && (

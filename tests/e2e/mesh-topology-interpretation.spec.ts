@@ -7,8 +7,8 @@ import type { MeshTopologyComparisonReply, MeshTopologyComparisonRequest } from 
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { freezeControls } from "./helpers/projectFreeze";
 
-test("full mesh copy preserves the fast preview and transfers exact 52,000-face buffers", async () => {
-  test.setTimeout(240_000);
+test("full mesh copy protects the fast preview and supports Weld and Undo on exact 52,000-face buffers", async () => {
+  test.setTimeout(360_000);
   const env = { MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
   let app: LaunchedSurfaceApp | null = null;
   try {
@@ -18,6 +18,16 @@ test("full mesh copy preserves the fast preview and transfers exact 52,000-face 
     const indexed = page.getByTestId("mesh-topology-indexed-source");
     await expect(indexed).toContainText("Vertices 3000 · Faces 1000");
     const preview = await sourceSnapshot(page);
+    await page.getByTestId("mesh-workspace-left-tab-operations").click();
+    const previewWeld = page.getByTestId("mesh-workspace-weld");
+    const faceCounts = await page.evaluate(() => [1_000, 52_000].map(count => count.toLocaleString()));
+    await expect(previewWeld.getByRole("button", { name: "Weld and replace active mesh" })).toBeDisabled();
+    await expect(previewWeld).toContainText(`${faceCounts[0]}-face fast preview`);
+    await expect(previewWeld).toContainText("Save full mesh copy in Mesh Diagnostics");
+    await expect(previewWeld).toContainText(`${faceCounts[1]}-face copy from Projects`);
+    await page.getByTestId("mesh-topology-request-full-comparison").click();
+    await expect(page.getByTestId("mesh-topology-full-indexed-source")).toContainText("Vertices 52004 · Faces 52000", { timeout: 45_000 });
+    expect(await sourceSnapshot(page)).toEqual(preview);
 
     const saveCopy = page.getByTestId("mesh-topology-save-full-copy");
     const saveStatus = page.getByTestId("mesh-topology-full-copy-status");
@@ -68,6 +78,7 @@ test("full mesh copy preserves the fast preview and transfers exact 52,000-face 
     app = await launchSurfaceApp(env);
     expect(app.profileDir).not.toBe(profileDir);
     const fresh = app.page;
+    await fresh.setViewportSize({ width: 1920, height: 1080 });
     await resetSurfaceAppState(fresh);
     const opened = freezeControls(fresh);
     await opened.show();
@@ -94,6 +105,37 @@ test("full mesh copy preserves the fast preview and transfers exact 52,000-face 
     const fullIndexed = fresh.getByTestId("mesh-topology-indexed-source");
     await expect(fullIndexed).toContainText("Vertices 52004 · Faces 52000", { timeout: 45_000 });
     await expect(fullIndexed).toContainText("Non-manifold edges 1 ·");
+
+    await fresh.getByTestId("mesh-panel-tools").click();
+    const fullWeld = fresh.getByTestId("mesh-workspace-weld");
+    const weldButton = fullWeld.getByRole("button", { name: "Weld and replace active mesh" });
+    await expect(weldButton).toBeEnabled();
+    await weldButton.click();
+    const undoWeld = fullWeld.getByTestId("mesh-undo-weld");
+    await expect(undoWeld).toBeEnabled();
+    const welded = await sourceSnapshot(fresh);
+    expect(welded.id).toBe(beforeTransfer.id);
+    expect(welded.revision).toBeGreaterThan(beforeTransfer.revision);
+    expect(welded.history.undoDepth).toBe(beforeTransfer.history.undoDepth + 1);
+    expect(welded.indices).toHaveLength(52_000 * 3);
+
+    const savedWeld = await opened.save();
+    const weldedEntry = savedWeld.workspace.entries.find((entry: any) => entry.expected.id === full.expected.id);
+    const weldCommand = weldedEntry?.replay?.payload?.transactions?.flatMap((transaction: any) => transaction.commands)
+      .find((command: any) => command.command.type === "mesh.resource.commit" && command.command.payload.parameters.traceOperation === "mesh-op:weld");
+    expect(weldCommand?.command.payload.parameters.source).toMatchObject({
+      documentId: beforeTransfer.id, revision: beforeTransfer.revision, resourceChecksum: reference.checksum,
+    });
+    await opened.hide();
+    await undoWeld.click();
+    await expect(undoWeld).toBeDisabled();
+    const undone = await sourceSnapshot(fresh);
+    expect(undone).toMatchObject({
+      id: beforeTransfer.id, checksum: reference.checksum,
+      positions: beforeTransfer.positions, indices: beforeTransfer.indices, selection: beforeTransfer.selection,
+    });
+    expect(undone.revision).toBeGreaterThan(welded.revision);
+    expect(undone.history.redoDepth).toBe(1);
   } finally {
     await closeSurfaceApp(app);
   }

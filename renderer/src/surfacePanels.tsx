@@ -688,6 +688,7 @@ export type SurfacesLeftPanelProps = {
   onExportSurfaceMeshPly: () => void;
   onExportSurfaceMeshGlb: () => void;
   onChangeSurfaceMeshWeldTolerance: (v: number) => void;
+  surfaceMeshWeldPreviewNotice: string | null;
   onWeldSurfaceMesh: () => void;
   onUndoWeldSurfaceMesh: () => void;
   canUndoWeldSurfaceMesh: boolean;
@@ -1495,6 +1496,7 @@ export const SurfacesLeftPanel: React.FC<SurfacesLeftPanelProps> = ({
   onExportSurfaceMeshPly,
   onExportSurfaceMeshGlb,
   onChangeSurfaceMeshWeldTolerance,
+  surfaceMeshWeldPreviewNotice,
   onWeldSurfaceMesh,
   onUndoWeldSurfaceMesh,
   canUndoWeldSurfaceMesh,
@@ -5522,12 +5524,15 @@ onChangeImplicitExpr,
                   style={{ width: 90, marginLeft: 6 }}
                 />
               </label>
-              <button type="button" onClick={onWeldSurfaceMesh} disabled={surfaceMeshWeldBusy || !meshReady}>
+              <button type="button" onClick={onWeldSurfaceMesh}
+                aria-describedby={surfaceMeshWeldPreviewNotice ? "surface-mesh-weld-preview-note" : undefined}
+                disabled={surfaceMeshWeldBusy || !meshReady || !!surfaceMeshWeldPreviewNotice}>
                 {surfaceMeshWeldBusy ? "Welding..." : "Weld and replace active mesh"}
               </button>
               <button data-testid="mesh-undo-weld" type="button" onClick={onUndoWeldSurfaceMesh} disabled={!canUndoWeldSurfaceMesh}>Undo weld</button>
             </div>
             <div style={{ fontSize: 11, color: "#475467", marginTop: 4 }}>Weld creates a revision of the active Mesh document and preserves normal/UV seams. Undo weld restores the indexed source.</div>
+            {surfaceMeshWeldPreviewNotice && <div id="surface-mesh-weld-preview-note" style={{ fontSize: 11, marginTop: 4 }}>{surfaceMeshWeldPreviewNotice}</div>}
             {surfaceMeshWeldError && (
               <div style={{ fontSize: 11, color: "#b42318", marginTop: 6 }}>{surfaceMeshWeldError}</div>
             )}
