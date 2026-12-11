@@ -51,3 +51,61 @@ test("constructs finite topologies, exposes witnesses, and preserves exploration
     await expect(verdict).toContainText("1 of 1");
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("shows minimal neighborhoods and highlights one without editing the open family", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    await page.getByRole("button", { name: "Open Sets & Topologies", exact: true }).click();
+    const explorer = page.getByTestId("topology-open-sets-explorer");
+    const analysis = explorer.getByRole("region", { name: "Minimal open neighborhoods", exact: true });
+    const transfer = explorer.getByTestId("topology-finite-transfer");
+    const diagram = explorer.getByTestId("topology-open-sets-lattice");
+    const wholeSpace = diagram.getByRole("button", { name: "Toggle X = {a, b, c}", exact: true });
+    const example = {
+      format: "math3d-finite-topology", version: 1, universe: ["a", "b", "c"], openSets: [[], ["a"], ["a", "b", "c"]],
+    };
+    const importFamily = async (family: typeof example) => {
+      await transfer.getByLabel("Finite-topology import JSON", { exact: true }).fill(JSON.stringify(family));
+      await transfer.getByRole("button", { name: "Import JSON", exact: true }).click();
+    };
+
+    await expect(analysis.getByRole("rowheader")).toHaveText(["{a}", "{b}", "{c}"]);
+    await expect(analysis.getByRole("button", { name: "Show neighborhood {b}", exact: true })).toBeVisible();
+    await expect(analysis).toContainText("Every pair of distinct points can be distinguished");
+    await transfer.getByText("Import / export finite topology", { exact: true }).click();
+    await importFamily(example);
+    await expect(analysis).toContainText("Not T₀");
+    const row = analysis.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "{b, c}", exact: true }) });
+    await expect(analysis.getByRole("rowheader")).toHaveText(["{a}", "{b, c}"]);
+    await expect(analysis.getByRole("button", { name: "Show neighborhood {a}", exact: true })).toBeVisible();
+    const show = row.getByRole("button", { name: "Show neighborhood X = {a, b, c}", exact: true });
+    const currentTopology = transfer.getByLabel("Current finite-topology JSON", { exact: true });
+    const before = await currentTopology.inputValue();
+    await show.focus();
+    await page.keyboard.press("Enter");
+    await expect(show).toBeFocused();
+    await expect(show).toHaveAttribute("aria-pressed", "true");
+    await expect(analysis.getByRole("status")).toHaveText("Highlighted X = {a, b, c} in the subset diagram.");
+    await expect(wholeSpace.locator("rect")).toHaveAttribute("stroke-dasharray", "5 2");
+    await expect(wholeSpace).toHaveAttribute("aria-pressed", "true");
+    await expect(currentTopology).toHaveValue(before);
+    await page.keyboard.press("Space");
+    await expect(show).toHaveAttribute("aria-pressed", "false");
+    await expect(wholeSpace.locator("rect")).not.toHaveAttribute("stroke-dasharray", "5 2");
+
+    await show.press("Enter");
+    await importFamily(example);
+    await expect(show).toHaveAttribute("aria-pressed", "false");
+    await show.press("Enter");
+    await explorer.getByTestId("topology-open-subset-3").click();
+    await expect(analysis).toContainText("Every pair of distinct points can be distinguished");
+    await expect(wholeSpace.locator("rect")).not.toHaveAttribute("stroke-dasharray", "5 2");
+
+    await importFamily({ ...example, openSets: [[], ["a"], ["b"], ["a", "b", "c"]] });
+    await expect(analysis).toHaveCount(0);
+    await expect(explorer.getByTestId("topology-open-sets-union")).toContainText("{a} ∪ {b} = {a, b} ∉ T");
+  } finally { await closeSurfaceApp(ctx); }
+});

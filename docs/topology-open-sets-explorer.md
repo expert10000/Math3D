@@ -19,6 +19,15 @@ topology is {∅}. This is a finite-set construction, independent of the workspa
 CW diagram and geometric realization. The local explorer state persists separately
 across navigation and reload; it is not embedded in diagram save files.
 
+## Minimal open neighborhoods
+
+For a valid topology, intersecting all open sets containing a point gives its
+smallest open neighborhood. The explorer groups points with the same smallest
+neighborhood, since exactly the same open sets contain those points. A space is
+(T_0) when every group is a singleton. The distinct neighborhoods form a basis.
+Use **Show neighborhood** to highlight a set in the subset diagram while keeping
+the current family. Changing the family or importing an example clears the highlight.
+
 ## Import and export
 
 The **Import / export finite topology** panel downloads the current proposed family

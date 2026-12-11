@@ -41,8 +41,42 @@ describe("finite topology axioms", () => {
       expect(validateFiniteTopology(3, closure).valid).toBe(true);
     }
   });
+  it("finds minimal neighborhoods and the exact indistinguishability classes in all 29 three-point topologies", () => {
+    let analyzedCount = 0;
+    for (let bits = 0; bits < 256; bits++) {
+      const family = familyFor(bits, 8);
+      const { minimalNeighborhoods } = validateFiniteTopology(3, family);
+      if (!definitionHolds(family, 7)) {
+        expect(minimalNeighborhoods).toBeNull();
+        continue;
+      }
+
+      analyzedCount++;
+      const { groups, isT0 } = minimalNeighborhoods!;
+      let allPointsDistinguished = true;
+      for (const point of [1, 2, 4]) {
+        const matchingGroups = groups.filter(({ points }) => points & point);
+        expect(matchingGroups).toHaveLength(1);
+        const { points, neighborhood } = matchingGroups[0]!;
+        expect(family).toContain(neighborhood);
+        expect(neighborhood & point).toBe(point);
+        for (const open of family.filter((set) => set & point)) expect(open & neighborhood).toBe(neighborhood);
+        for (const other of [1, 2, 4]) {
+          const indistinguishable = family.every((set) => Boolean(set & point) === Boolean(set & other));
+          expect(Boolean(points & other)).toBe(indistinguishable);
+          if (other !== point && indistinguishable) allPointsDistinguished = false;
+        }
+      }
+      expect(isT0).toBe(allPointsDistinguished);
+      for (const open of family) {
+        const reconstructed = groups.filter(({ points }) => points & open).reduce((union, group) => union | group.neighborhood, 0);
+        expect(reconstructed).toBe(open);
+      }
+    }
+    expect(analyzedCount).toBe(29);
+  });
   it("treats the empty universe and empty operations correctly", () => {
-    expect(validateFiniteTopology(0, [0]).valid).toBe(true);
+    expect(validateFiniteTopology(0, [0]).minimalNeighborhoods).toEqual({ groups: [], isT0: true });
     expect(validateFiniteTopology(0, []).missingRequired).toEqual([0]);
     expect(generateFiniteTopology(0, [])).toEqual([0]);
     expect(validateFiniteTopology(3, [0, 7]).valid).toBe(true);
