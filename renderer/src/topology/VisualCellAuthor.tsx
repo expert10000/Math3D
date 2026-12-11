@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { applyVisualCellEdit, emptyVisualDiagram, inspectVisualAttachment, visualAttachmentPath, visualCellLayout, type CellPoint, type CellSelection, type VisualAttachmentGap, type VisualCellEdit } from "./visualCellAuthoring";
 import { VisualFaceOccurrences } from "./VisualFaceOccurrences";
+import { VisualAttachmentRepairPanel } from "./VisualAttachmentRepairPanel";
+import { attachmentWithVisualRepair, suggestVisualAttachmentRepairs, type VisualAttachmentRepair } from "./visualAttachmentRepairs";
 import { TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS } from "./core/exactAnalysisBudget";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge } from "./types";
 
@@ -36,9 +38,12 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
   const attachment = attachmentSource.current === diagram ? attachmentDraft : emptyAttachment;
   const [gapFocus, setGapFocus] = useState<{ gap: VisualAttachmentGap; attachment: FundamentalDiagramBoundaryHalfEdge[] } | null>(null);
   const focusedGap = gapFocus?.attachment === attachment ? gapFocus.gap : null;
+  const [previewRepair, setPreviewRepair] = useState<VisualAttachmentRepair | null>(null);
   const canvasId = useId();
   const canvasFocus = useRef<HTMLDivElement>(null);
   const warningButton = useRef<HTMLButtonElement>(null);
+  const applyAttachmentButton = useRef<HTMLButtonElement>(null);
+  const focusApplyAfterStage = useRef(false);
   const [editedFaceId, setEditedFaceId] = useState<string>();
   const [direction, setDirection] = useState<1 | -1>(1);
   const [faceName, setFaceName] = useState("Face");
@@ -54,17 +59,20 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
   }, [gapFocus, focusedGap]);
   const returnToWarning = () => {
     setGapFocus(null);
+    setPreviewRepair(null);
     warningButton.current?.focus();
   };
   const replaceAttachment = (next: FundamentalDiagramBoundaryHalfEdge[]) => {
     setAttachment(next);
     setGapFocus(null);
+    setPreviewRepair(null);
   };
   useEffect(() => {
     attachmentSource.current = diagram;
     setChosen([]);
     setAttachment([]);
     setGapFocus(null);
+    setPreviewRepair(null);
     setEditedFaceId(undefined);
     setFaceName("Face");
     setSelected(null);
@@ -131,11 +139,24 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
     catch (reason) { return { path: null, error: reason instanceof Error ? reason.message : String(reason) }; }
   }, [diagram, attachment]);
   const { path } = validation;
-  const gaps = focusedGap ? [focusedGap] : path?.gaps ?? [];
-  const focusedOccurrences = focusedGap ? [...new Set([focusedGap.after, focusedGap.before])].map((index) => ({
+  const repairs = useMemo(() => focusedGap ? suggestVisualAttachmentRepairs(diagram, attachment, focusedGap, editedFaceId) : [],
+    [diagram, attachment, focusedGap, editedFaceId]);
+  const repairPreview = useMemo(() => {
+    if (!previewRepair || !repairs.includes(previewRepair)) return null;
+    const proposed = attachmentWithVisualRepair(attachment, previewRepair);
+    return inspectVisualAttachment(diagram, proposed).closed ? { repair: previewRepair, attachment: proposed } : null;
+  }, [diagram, attachment, repairs, previewRepair]);
+  const gaps = repairPreview ? [] : focusedGap ? [focusedGap] : path?.gaps ?? [];
+  const focusedOccurrences = repairPreview ? [{ index: repairPreview.repair.index, token: repairPreview.repair }] :
+    focusedGap ? [...new Set([focusedGap.after, focusedGap.before])].map((index) => ({
     index,
     token: attachment[index]!,
   })) : [];
+  useEffect(() => {
+    if (!path?.closed || !focusApplyAfterStage.current) return;
+    focusApplyAfterStage.current = false;
+    applyAttachmentButton.current?.focus();
+  }, [path]);
   const markedOccurrences = new Set(path?.invalidOccurrences);
   for (const gap of path?.gaps ?? []) {
     markedOccurrences.add(gap.after);
@@ -190,6 +211,7 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
                 style={{ textAlign: "left", color: kind === "join" ? "#991b1b" : "#854d0e" }}
                 onClick={(event) => {
                   warningButton.current = event.currentTarget;
+                  setPreviewRepair(null);
                   setGapFocus({ gap, attachment });
                 }}>
                 <strong>{kind === "join" ? "Broken join" : "Closing gap"} {after + 1} → {before + 1}</strong>{" · "}
@@ -203,7 +225,7 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
         replaceAttachment(next);
         setError(null);
       }} />
-      <button type="button" disabled={!path?.closed} onClick={() => commit({ kind: "face", attachment, name: faceName, faceId: editedFaceId })}>
+      <button type="button" ref={applyAttachmentButton} disabled={!path?.closed} onClick={() => commit({ kind: "face", attachment, name: faceName, faceId: editedFaceId })}>
         {editedFaceId === undefined ? "Finish CW face" : "Apply face changes"}
       </button>
     </div>}
@@ -228,6 +250,12 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
       {occurrenceLabel(focusedGap.before, attachment[focusedGap.before]!)} starts at {focusedGap.startVertex}.{" "}
       <button type="button" onClick={returnToWarning}>Return to warning</button>
     </p>}
+    {focusedGap && <VisualAttachmentRepairPanel key={`${focusedGap.kind}-${focusedGap.after}`} repairs={repairs}
+      preview={repairPreview} onPreview={setPreviewRepair} onStage={() => {
+        if (!repairPreview) return;
+        focusApplyAfterStage.current = true;
+        replaceAttachment(repairPreview.attachment);
+      }} />}
     <svg ref={svg} data-testid="topology-visual-canvas" aria-label="Visual source cell canvas" viewBox="0 0 520 360" style={{ width: "100%", maxHeight: 450, border: "1px solid #cbd5e1", background: "#fff" }}
       onClick={(event) => { if (mode === "vertex") { const point = sourcePoint(event.clientX, event.clientY); if (point) commit({ kind: "vertex", point }); } }}
       onPointerMove={(event) => { if (!drag.current) return; const point = sourcePoint(event.clientX, event.clientY); if (point) { drag.current.point = point; setDragPoint({ id: drag.current.id, point }); } }}

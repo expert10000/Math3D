@@ -28,6 +28,11 @@ Activate a warning to focus the canvas and see the two numbered traversal arrows
 Repeated uses of the same edge have separate markers. Press Escape or use
 **Return to warning** to go back to the list.
 
+**Repair option** lists signed reversals and single existing edges that close the
+entire draft. Parallel edges appear by their own IDs. **Preview repair** shows
+the proposed signed word and traversal arrow. **Stage repair in draft** copies
+the preview into the draft. **Apply face changes** commits it as one undoable edit.
+
 Mouse dragging previews vertex positions locally and commits once on release. Vertex
 coordinates, vertex/edge selection and attachment construction are also keyboard
 accessible. Deleting a cell requires first removing its incident higher-dimensional
