@@ -10,10 +10,10 @@ const tuple=(p:Vector3)=>p.toArray() as Point;
 const distance=(a:readonly number[],b:readonly number[])=>Math.hypot(...a.map((v,i)=>v-b[i]));
 
 /** Prepare the actual display triangles, including boundary holes. Work happens in the evidence worker. */
-export function prepareContinuousSurfacePath(mesh:SurfaceMeshData,source:Point,target:Point):PreparedContinuousPath{
+export function prepareContinuousSurfaceSource(mesh:SurfaceMeshData,source:Point){
   const count=mesh.positions.length/3,raw=mesh.indices?Array.from(mesh.indices):Array.from({length:count},(_,i)=>i);
   if(!Number.isInteger(count)||!count||raw.length%3||raw.length>75000)throw new Error("Continuous paths support up to 25,000 display triangles. Use a smaller analysis tessellation.");
-  if(![...source,...target,...mesh.positions].every(Number.isFinite)||raw.some(i=>!Number.isInteger(i)||i<0||i>=count))throw new Error("Continuous paths require finite points and valid triangles.");
+  if(!source.every(Number.isFinite)||!mesh.positions.every(Number.isFinite)||raw.some(i=>!Number.isInteger(i)||i<0||i>=count))throw new Error("Continuous paths require finite points and valid triangles.");
   const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
   for(let i=0;i<count;i++)for(let a=0;a<3;a++){min[a]=Math.min(min[a],mesh.positions[i*3+a]);max[a]=Math.max(max[a],mesh.positions[i*3+a]);}
   const scale=distance(min,max),origin=min.map((v,i)=>v/2+max[i]/2) as Point;
@@ -44,6 +44,7 @@ export function prepareContinuousSurfacePath(mesh:SurfaceMeshData,source:Point,t
     if(visited.size!==adjacent.size)throw new Error("Continuous paths cannot cross disconnected vertex neighborhoods.");
   }
   const locate=(point:Point):{location:GeodesicSurfaceLocation;point:Point}=>{
+    if(!point.every(Number.isFinite))throw new Error("Continuous paths require finite points and valid triangles.");
     const p=new Vector3(...normalize(point)),closest=new Vector3();let best=Infinity,index=-1,projected=new Vector3();
     faces.forEach((face,i)=>{face.triangle.closestPointToPoint(p,closest);const dist=closest.distanceToSquared(p);if(dist<best){best=dist;index=i;projected=closest.clone();}});
     if(index<0||Math.sqrt(best)>2e-6)throw new Error("A selected point no longer lies on this display surface. Pick it again.");
@@ -51,8 +52,18 @@ export function prepareContinuousSurfacePath(mesh:SurfaceMeshData,source:Point,t
     const weights=bary.toArray().map(v=>Math.max(0,v)),sum=weights.reduce((a,b)=>a+b,0);
     return{location:{face:index,bary:weights.map(v=>v/sum) as Point,sourceKind:"selected-point"},point:tuple(projected).map((v,i)=>origin[i]+v*scale) as Point};
   };
-  const a=locate(source),b=locate(target);
-  return{request:{mesh:{V:vertices,F},sources:[a.location],target:b.location},origin,scale,source:a.point,target:b.point,faces,vertexMap:map};
+  const start=locate(source);
+  const preparedMesh={V:vertices,F};
+  return {mesh:preparedMesh,origin,scale,source:start.point,location:start.location,vertexMap:map,
+    target(point:Point):PreparedContinuousPath {
+      const end=locate(point);
+      return {request:{mesh:preparedMesh,sources:[start.location],target:end.location},origin,scale,
+        source:start.point,target:end.point,faces,vertexMap:map};
+    }};
+}
+
+export function prepareContinuousSurfacePath(mesh:SurfaceMeshData,source:Point,target:Point):PreparedContinuousPath{
+  return prepareContinuousSurfaceSource(mesh,source).target(target);
 }
 
 function coversSegment(a:Point,b:Point,faces:Face[],budget:{checks:number}){
@@ -77,7 +88,7 @@ function coversSegment(a:Point,b:Point,faces:Face[],budget:{checks:number}){
 export function completeContinuousSurfacePath(field:GeometryEvidenceField,prepared:PreparedContinuousPath,response:GeodesicSurfacePathResponse):GeometryEvidenceField{
   const c=field.coloring!;
   const fail=(status:"unavailable"|"disconnected",message:string)=>({...field,coloring:{...c,...(status==="disconnected"?{path:[],pathLength:null}:{}),continuousPath:{status,message},notes:[...c.notes,message]},notes:[...field.notes,message]});
-  if(!response.ok)return fail(response.disconnected?"disconnected":"unavailable",response.disconnected?"No continuous path connects these surface components.":`Continuous solver unavailable: ${response.error}. The displayed path remains an sampled surface-graph preview.`);
+  if(!response.ok)return fail(response.disconnected?"disconnected":"unavailable",response.disconnected?"No continuous path connects these surface components.":`Continuous solver unavailable: ${response.error}. The displayed path remains a sampled surface-graph preview.`);
   try{
     if(response.method!=="cgal-surface-shortest-path"||response.sourceIndex!==0||!Number.isFinite(response.length)||response.length<0||!Array.isArray(response.polyline)||response.polyline.length<1||response.polyline.length>50000
       ||response.polyline.some(p=>!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)))throw new Error("The continuous solver returned an invalid path.");
@@ -94,5 +105,5 @@ export function completeContinuousSurfacePath(field:GeometryEvidenceField,prepar
     const message="Continuous shortest path on the actual triangle surface (CGAL, floating point). Trimmed-away faces and holes are respected; this is not an exact smooth-source geodesic. Distance bands retain their separately labeled sampled-graph approximation.";
     return{...field,coloring:{...c,path,pathLength:worldLength,chordLength:distance(prepared.source,prepared.target),
       markers:[{point:prepared.source,label:"Source (surface point)"},{point:prepared.target,label:"Destination (surface point)"}],continuousPath:{status:"ready",message},notes:[...c.notes,message]},notes:[...field.notes,message]};
-  }catch(error){return fail("unavailable",`${error instanceof Error?error.message:String(error)} The displayed path remains an sampled surface-graph preview.`);}
+  }catch(error){return fail("unavailable",`${error instanceof Error?error.message:String(error)} The displayed path remains a sampled surface-graph preview.`);}
 }

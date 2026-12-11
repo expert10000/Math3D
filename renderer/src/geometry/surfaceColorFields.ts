@@ -1,7 +1,7 @@
 import {hasCompleteNativeDistanceMesh} from "./nativeDistanceCoverage";
 import {refineSmoothSourceGeodesic} from "./smoothSourceGeodesic";
 import {smoothPathCoveredByMesh} from "./smoothSourceCoverage";
-import {surfaceDistanceBands} from "./surfaceDistanceBands";
+import {prepareSurfaceDistanceBands,surfaceDistanceBands} from "./surfaceDistanceBands";
 import {traceSurfaceColorContours,type SurfaceContourInput} from "./adaptiveSurfaceContours";
 import {Vector3} from "three";
 import {compileExpression} from "../math/expression";
@@ -47,7 +47,7 @@ function graphDistance(positions:number[],indices:number[],start:Vector3,target:
     length:destination!==null?finite(dist[merged[destination]]):null};
 }
 
-export function computeGeometryColorField(input:{sourceId:string;sourceRevision:number;mesh:SurfaceMeshData;object:GeometryObject|null;colorBy?:SurfaceColorConfig;reference?:SurfaceColorReference|null}):GeometryEvidenceField{
+export function computeGeometryColorField(input:{sourceId:string;sourceRevision:number;mesh:SurfaceMeshData;object:GeometryObject|null;colorBy?:SurfaceColorConfig;reference?:SurfaceColorReference|null;preparedDistanceBands?:ReturnType<typeof prepareSurfaceDistanceBands>["bands"]}):GeometryEvidenceField{
   const config=normalizeSurfaceColor(input.colorBy??DEFAULT_SURFACE_COLOR),mesh=input.mesh,n=mesh.positions.length/3;
   if(!Number.isInteger(n)||!n||n>150000||!Array.from(mesh.positions).every(Number.isFinite))throw new Error("Color by needs a finite surface with 1–150,000 display vertices.");
   const indices=mesh.indices?Array.from(mesh.indices):Array.from({length:n},(_,i)=>i);
@@ -118,7 +118,10 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
     }else if(config.sourcePoint){
       let graph:ReturnType<typeof graphDistance>|undefined,interior=false;
       if(config.distanceSolver!=="edge-graph"){
-        try{const improved=surfaceDistanceBands(mesh,config.sourcePoint,config.targetPoint,config.distanceDetail,config.contours);graph=improved;interior=true;distanceContourMesh=improved.contourMesh;
+        try{const improved=input.preparedDistanceBands
+            ?{...input.preparedDistanceBands,target:null,path:[],length:null}
+            :surfaceDistanceBands(mesh,config.sourcePoint,config.targetPoint,config.distanceDetail,config.contours);
+          graph=improved;interior=true;distanceContourMesh=improved.contourMesh;
           if(improved.reduced)color.notes.push("High distance detail exceeded the surface workload limit; Balanced sampling is used.");
           else if(improved.crossingsLimited)color.notes.push("The crossing budget was reached. High detail prioritizes longer edges.");
         }catch(error){color.notes.push(`${error instanceof Error?error.message:String(error)} Distance bands use the edge-graph fallback.`);}

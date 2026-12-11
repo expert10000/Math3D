@@ -1,4 +1,4 @@
-import {prepareContinuousSurfacePath} from "./continuousSurfacePath";
+import {prepareContinuousSurfaceSource,type PreparedContinuousPath} from "./continuousSurfacePath";
 import {dijkstraDistancesAndPrev,reconstructPath} from "../math/selection/geodesicGraph";
 import type {SurfaceMeshData} from "../mesh/surfaceMesh";
 
@@ -11,13 +11,13 @@ const barycentricTolerance = Number.EPSILON * 32;
 const distance = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** Sampled valid routes through face interiors. Not an exact continuous distance field. */
-export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, target: Point | null,
+export function prepareSurfaceDistanceBands(mesh: SurfaceMeshData, source: Point,
   detail: "balanced" | "fine" = "balanced", includeContourMesh = false, sampling: "adaptive" | "uniform" = "adaptive") {
-  const prepared = prepareContinuousSurfacePath(mesh, source, target ?? source);
-  const {V, F} = prepared.request.mesh;
+  const prepared = prepareContinuousSurfaceSource(mesh, source);
+  const {V, F} = prepared.mesh;
   const reduced = detail === "fine" && F.length > 12000;
   const steps = detail === "fine" && !reduced ? 4 : 2;
-  const points = V.slice();
+  const points: number[][] = V.slice();
   const adaptive = steps === 4 && sampling === "adaptive";
   const edgeNodes = new Map<string, EdgeSamples>();
   const faceNodes = F.map((face, faceIndex) => {
@@ -46,23 +46,18 @@ export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, targe
   const toWorld = (point: number[]) => point.map((v, i) => prepared.origin[i] + v * prepared.scale) as Point;
   const start = points.length;
   points.push(normalize(prepared.source));
-  const end = target ? points.length : null;
-  if (end !== null) points.push(normalize(prepared.target));
   const neighbors = points.map(() => [] as number[]), weights = points.map(() => [] as number[]);
   let links = 0;
-  const connect = (a: number, b: number, reverse = true, length = distance(points[a], points[b])) => {
-    links += reverse ? 2 : 1;
+  const connect = (a: number, b: number, length = distance(points[a], points[b])) => {
+    links += 2;
     neighbors[a].push(b);
     weights[a].push(length);
-    if (reverse) {
-      neighbors[b].push(a);
-      weights[b].push(length);
-    }
+    neighbors[b].push(a);
+    weights[b].push(length);
   };
-  const sourceLocation = prepared.request.sources[0];
-  const targetLocation = prepared.request.target;
+  const sourceLocation = prepared.location;
   const support = (location: typeof sourceLocation) => F[location.face].filter((_, i) => location.bary[i] > barycentricTolerance);
-  const sourceSupport = support(sourceLocation), targetSupport = support(targetLocation);
+  const sourceSupport = support(sourceLocation);
   const sourceWeights = new Map(F[sourceLocation.face].map((id, i) => [id, sourceLocation.bary[i]]));
   const contourIndices: number[] = [];
   // A corner belongs to both incident sides. The center belongs to none.
@@ -71,7 +66,6 @@ export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, targe
     const side = Math.floor(index / steps);
     return (1 << side) | (index % steps === 0 ? 1 << ((side + 2) % 3) : 0);
   });
-  let sharesFace = false;
   faceNodes.forEach(({perimeter, center, duplicateSides}, faceIndex) => {
     const nodes = [...perimeter, center];
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
@@ -81,11 +75,7 @@ export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, targe
     }
     const face = F[faceIndex];
     const containsSource = sourceSupport.every(vertex => face.includes(vertex));
-    const containsTarget = end !== null && targetSupport.every(vertex => face.includes(vertex));
     if (containsSource) for (const node of nodes) connect(start, node);
-    // The destination is a sink. Visiting it can extend the preview path, but cannot change the source field.
-    if (containsTarget) for (const node of nodes) connect(node, end, false);
-    sharesFace ||= containsSource && containsTarget;
     if (!includeContourMesh) return;
 
     const fanCenter = containsSource && sourceSupport.length === 3 ? start : center;
@@ -101,7 +91,6 @@ export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, targe
     }
     for (let i = 0; i < boundary.length; i++) contourIndices.push(fanCenter, boundary[i], boundary[(i + 1) % boundary.length]);
   });
-  if (sharesFace && end !== null) connect(start, end, false);
   const crossings = new Map<string, Crossing>();
   let crossingChecks = 0, crossingsLimited = false;
   const interiorEdges = adaptive ? [...edgeNodes.values()].filter(edge => edge.faces.length === 2) : [];
@@ -135,33 +124,66 @@ export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, targe
       }
     }
   }
-  for (const crossing of crossings.values()) connect(crossing.from,crossing.to,true,crossing.length);
+  for (const crossing of crossings.values()) connect(crossing.from,crossing.to,crossing.length);
   const {dist, prev} = dijkstraDistancesAndPrev({seedIndex: start, neighbors, weights});
   const finite = (value: number) => Number.isFinite(value * prepared.scale) ? value * prepared.scale : null;
-  const route = end === null ? [] : reconstructPath(prev, start, end);
-  const path: Point[] = [];
-  route.forEach((id,i) => {
-    if (i > 0) {
-      const crossing = crossings.get(edgeKey(route[i-1],id));
-      if (crossing) {
-        const {edgeStart,edgeEnd,fraction} = crossing;
-        path.push(toWorld(points[edgeStart].map((v,k) => v*(1-fraction)+points[edgeEnd][k]*fraction)));
-      }
-    }
-    path.push(toWorld(points[id]));
-  });
-  if (path.length === 1) path.push([...path[0]]);
   // The target is never included in the contour mesh or its range.
   const contourMesh = includeContourMesh ? {
     positions: points.slice(0, start + 1).flatMap(toWorld),
     values: Array.from(dist.subarray(0, start + 1), finite),
     indices: contourIndices,
   } : null;
-  return {
+  const bands = {
     values: prepared.vertexMap.map(id => finite(dist[id])), source: prepared.source,
-    target: target ? prepared.target : null, path, length: end === null ? null : finite(dist[end]),
     reduced, nodes: points.length, links, crossings: crossings.size, crossingChecks, crossingsLimited, contourMesh,
   };
+  return {
+    bands,
+    query(point: Point) {
+      const native = prepared.target(point);
+      return {native, ...queryPreparedTarget(native)};
+    },
+  };
+
+  // A target is a sink. Extend the saved shortest paths to the sink through its incident faces.
+  function queryPreparedTarget(native: PreparedContinuousPath) {
+    const target = normalize(native.target), targetSupport = support(native.request.target);
+    let parent = -1, best = Infinity, attachedLinks = 0, sharesFace = false;
+    const attach = (node: number) => {
+      attachedLinks++;
+      const candidate = dist[node] + distance(points[node], target);
+      if (candidate < best) { best = candidate; parent = node; }
+    };
+    for (let faceIndex = 0; faceIndex < F.length; faceIndex++) {
+      const face = F[faceIndex];
+      if (!targetSupport.every(vertex => face.includes(vertex))) continue;
+      const {perimeter,center} = faceNodes[faceIndex];
+      for (const node of perimeter) attach(node);
+      attach(center);
+      sharesFace ||= sourceSupport.every(vertex => face.includes(vertex));
+    }
+    if (sharesFace) attach(start);
+    const route = parent < 0 ? [] : reconstructPath(prev,start,parent);
+    const path: Point[] = [];
+    route.forEach((id,i) => {
+      const crossing = i > 0 ? crossings.get(edgeKey(route[i-1],id)) : undefined;
+      if (crossing) {
+        const {edgeStart,edgeEnd,fraction} = crossing;
+        path.push(toWorld(points[edgeStart].map((v,k) => v*(1-fraction)+points[edgeEnd][k]*fraction)));
+      }
+      path.push(toWorld(points[id]));
+    });
+    if (path.length) path.push(native.target);
+    return {target:native.target,path,length:finite(best),attachedLinks};
+  }
+}
+
+export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, target: Point | null,
+  detail: "balanced" | "fine" = "balanced", includeContourMesh = false, sampling: "adaptive" | "uniform" = "adaptive") {
+  const prepared = prepareSurfaceDistanceBands(mesh,source,detail,includeContourMesh,sampling);
+  const query = target ? prepared.query(target) : null;
+  return {...prepared.bands,target:query?.target??null,path:query?.path??[],length:query?.length??null,
+    nodes:prepared.bands.nodes+(query ? 1 : 0),links:prepared.bands.links+(query?.attachedLinks??0)};
 }
 
 /** In the developed two-face plane, insert an exact edge crossing when a route would otherwise detour via a sample. */
