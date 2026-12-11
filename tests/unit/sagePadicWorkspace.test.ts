@@ -206,6 +206,41 @@ describe("SAGE-G02 precision-explicit p-adic studies", () => {
       checkedPrecision: 2, modulus: "9", rootResidues: ["0", "3", "6"] };
     const later: SagePadicSingularRoots = { ...earlier, checkedPrecision: precision, modulus: String(3 ** precision),
       rootResidues: residues.map(String) };
-    expect(compareSingularHenselRoots(earlier, later, 3).map((row) => row.status)).toEqual(statuses);
+    const matches = compareSingularHenselRoots(earlier, later, 3);
+    expect(matches.map((row) => row.status)).toEqual(statuses);
+    for (const row of matches) {
+      expect([...row.groups.flatMap((group) => group.residues), ...row.unresolved.map(({ residue }) => residue)].sort())
+        .toEqual([...row.matches].sort());
+    }
+    if (constant === "-81") {
+      expect(matches[0].groups).toEqual(["9", "18"].map((residue) => ({
+        derivativeOrder: 2, classResidue: residue, classPrecision: 3, agreementResidue: residue, agreementPrecision: 3,
+        residues: Array.from({ length: 9 }, (_, index) => String(Number(residue) + 27 * index)),
+      })));
+      expect(matches[0].unresolved).toEqual([]);
+    }
+    if (constant === "-9") {
+      expect(matches[1].groups[0]).toMatchObject({ classResidue: "3", classPrecision: 2,
+        agreementResidue: "3", agreementPrecision: 3, residues: ["3", "30", "57"] });
+    }
+    if (constant === "0") {
+      expect(matches[0].groups).toEqual([]);
+      expect(matches[0].unresolved).toHaveLength(9);
+      expect(matches[0].unresolved).toEqual(expect.arrayContaining([
+        { residue: "0", reason: "zero-derivative" },
+        { residue: "9", reason: "low-precision", derivativeOrder: 2, requiredPrecision: 5 },
+      ]));
+    }
+  });
+
+  it("leaves certified roots unresolved for an earlier class finer than the guaranteed agreement", () => {
+    const earlier: SagePadicSingularRoots = { kind: "singular", coefficients: ["-81", "0", "1"], seed: 0,
+      checkedPrecision: 4, modulus: "81", rootResidues: Array.from({ length: 9 }, (_, index) => String(index * 9)) };
+    const later: SagePadicSingularRoots = { ...earlier, checkedPrecision: 5, modulus: "243",
+      rootResidues: Array.from({ length: 9 }, (_, index) => [9 + index * 27, 18 + index * 27]).flat().map(String) };
+    const row = compareSingularHenselRoots(earlier, later, 3).find((match) => match.residue === "9");
+    expect(row).toMatchObject({ status: "ambiguous", groups: [], unresolved: [9, 90, 171].map((residue) => ({
+      residue: String(residue), reason: "short-agreement", agreementPrecision: 3,
+    })) });
   });
 });

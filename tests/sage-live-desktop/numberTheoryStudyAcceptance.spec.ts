@@ -1,4 +1,5 @@
 import { expect as baseExpect, test } from "@playwright/test";
+import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState,
   type LaunchedSurfaceApp } from "../e2e/helpers/surfaceAppHarness";
@@ -185,16 +186,41 @@ test("live Sage studies save correct precision and reopen independently", async 
   } finally { await closeSurfaceApp(ctx); }
 });
 
-test("Sage desktop distinguishes repeated roots, certified singular continuations and bounded searches", async () => {
+test("Sage desktop explains repeated roots, certified branches and bounded searches from saved runs", async () => {
   test.setTimeout(240_000);
   let ctx: LaunchedSurfaceApp | null = null;
+  let sageRuns = 0;
+  const proxy = createServer(async (request, response) => {
+    if (request.method === "POST" && request.url === "/run") sageRuns += 1;
+    try {
+      const body: Buffer[] = [];
+      for await (const chunk of request) body.push(Buffer.from(chunk));
+      const upstream = await fetch(serviceUrl.replace(/\/$/, "") + (request.url ?? "/"), {
+        method: request.method, body: body.length ? Buffer.concat(body) : undefined,
+        headers: { "content-type": request.headers["content-type"] ?? "application/json" },
+      });
+      response.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "application/json" });
+      response.end(Buffer.from(await upstream.arrayBuffer()));
+    } catch (error) {
+      response.writeHead(502);
+      response.end(String(error));
+    }
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
   try {
-    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
+    const address = proxy.address();
+    if (!address || typeof address === "string") throw new Error("Sage test proxy did not bind.");
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` });
     await resetSurfaceAppState(ctx.page);
     const padic = ctx.page.getByTestId("number-theory-padic-workspace");
     const studies = ctx.page.getByRole("region", { name: "Saved studies" });
     const candidates = padic.getByRole("region", { name: "Singular Hensel candidates" });
     const matches = candidates.getByRole("table", { name: "Singular Hensel root matching" });
+    const explanationLabel = (residue: string) => `Why this match? Earlier residue ${residue}`;
+    const explain = (residue: string) => matches.getByLabel(explanationLabel(residue), { exact: true });
+    const details = (residue: string) => matches.locator("details").filter({
+      has: ctx!.page.getByLabel(explanationLabel(residue), { exact: true }),
+    });
     const readEvidence = async () => core.parseMath3DProject(
       await ctx!.page.evaluate(() => localStorage.getItem("math3d.project.v1"))).algebraEvidence;
     const startAtTwo = async (coefficients: string, prime = "3") => {
@@ -219,9 +245,20 @@ test("Sage desktop distinguishes repeated roots, certified singular continuation
     expect(original.result.hensel.rootResidues).toEqual(["0", "3", "6"]);
     await refine("4");
     await expect(matches.getByRole("row", { name: /^0 / })).toContainText("Ambiguous match");
-    await expect(matches.getByRole("cell", { name: "No continuation", exact: true })).toHaveCount(2);
-    await expect(matches.getByRole("cell", { name: "Certified continuation", exact: true })).toHaveCount(0);
+    await expect(matches.getByText("No continuation", { exact: true })).toHaveCount(2);
+    await expect(matches.getByText("Certified continuation", { exact: true })).toHaveCount(0);
     await expect(padic.getByRole("table", { name: "Hensel root digits by power of 3" })).toHaveCount(0);
+    expect(sageRuns).toBe(2);
+    const repeated = await readEvidence();
+    await explain("0").click();
+    await expect(details("0").getByRole("heading", { name: "0 certified branches" })).toBeVisible();
+    await expect(details("0").getByRole("heading", { name: "9 unresolved candidates" })).toBeVisible();
+    await expect(details("0").getByText("The derivative at these residues is zero.")).toBeVisible();
+    await expect(details("0").getByText(/Derivative valuation 2 requires checked precision 5/)).toBeVisible();
+    await explain("3").click();
+    await expect(details("3").getByText("No residue at checked cutoff 4 reduces to 3 modulo 9.")).toBeVisible();
+    expect(sageRuns).toBe(2);
+    expect(await readEvidence()).toEqual(repeated);
 
     await padic.getByRole("button", { name: "New study", exact: true }).click();
     await startAtTwo("-9, 0, 1");
@@ -231,6 +268,23 @@ test("Sage desktop distinguishes repeated roots, certified singular continuation
     await expect(matches.getByRole("row", { name: /^0 / })).toContainText("No continuation");
 
     await padic.getByRole("button", { name: "New study", exact: true }).click();
+    await startAtTwo("-81, 0, 1");
+    await refine("5");
+    const checkTwoBranches = async () => {
+      await explain("0").click();
+      const evidence = details("0");
+      await expect(evidence.getByRole("heading", { name: "2 certified branches" })).toBeVisible();
+      await expect(evidence.getByRole("heading", { name: "0 unresolved candidates" })).toBeVisible();
+      for (const residue of ["9", "18"]) {
+        await expect(evidence.getByText(new RegExp(`^Class ${residue} mod 3`)).locator("sup")).toHaveText("3");
+        await expect(evidence.getByText(new RegExp(`^Guaranteed root agreement ${residue} mod 3`)).locator("sup")).toHaveText("3");
+      }
+      await expect(evidence.getByText(/^9 matching residues/)).toHaveCount(2);
+    };
+    await checkTwoBranches();
+    expect(sageRuns).toBe(6);
+
+    await padic.getByRole("button", { name: "New study", exact: true }).click();
     await startAtTwo("0, 0, 0, 0, 1", "31");
     await refine("6");
     await expect(candidates).toContainText("2 of 6 requested powers checked");
@@ -238,12 +292,18 @@ test("Sage desktop distinguishes repeated roots, certified singular continuation
     await expect(matches).toHaveCount(0);
 
     const saved = await readEvidence();
-    expect(saved).toHaveLength(6);
+    expect(saved).toHaveLength(8);
+    expect(sageRuns).toBe(8);
     expect(saved.find((study: typeof original) => study.id === original.id)).toEqual(original);
     await ctx.page.reload();
     await ctx.page.getByTestId("workspace-nav-number_theory").click();
-    await studies.getByRole("button", { name: /4 digits · Hensel candidates \[0, 0, 1\]/ }).click();
+    await studies.getByRole("button", { name: /5 digits · Hensel candidates \[-81, 0, 1\]/ }).click();
     await padic.getByRole("button", { name: "Hensel candidates", exact: true }).click();
-    await expect(matches.getByRole("cell", { name: "Ambiguous match", exact: true })).toHaveCount(1);
-  } finally { await closeSurfaceApp(ctx); }
+    await checkTwoBranches();
+    expect(await readEvidence()).toEqual(saved);
+    expect(sageRuns).toBe(8);
+  } finally {
+    await closeSurfaceApp(ctx);
+    await new Promise<void>((resolve) => proxy.close(() => resolve()));
+  }
 });
