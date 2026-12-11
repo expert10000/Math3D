@@ -1,6 +1,6 @@
 import { sha256Checksum } from "@math3d/core";
 import type { SavedSurfaceResultReference } from "./persistence";
-import { readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
+import { MAX_SURFACE_SNAPSHOT_CHARACTERS, readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
 import { isSurfaceSnapshotArtifact, MAX_SURFACE_ARTIFACT_BYTES, surfaceSnapshotFingerprint, type SurfaceSnapshotArtifact } from "./surfaceSnapshotArtifactTypes";
 
 export const SURFACE_SNAPSHOT_DATABASE = "math3d.surface-snapshot-artifacts.v1";
@@ -16,6 +16,12 @@ type SurfaceSnapshotCheckpoint = {
 export type SurfaceSnapshotRepairTarget = {
   version: "latest" | "previous";
   reference: SavedSurfaceResultReference & { snapshotArtifact: SurfaceSnapshotArtifact };
+};
+
+export type SurfaceSnapshotBackupVersion = {
+  version: "latest" | "previous";
+  reference: SavedSurfaceResultReference;
+  backupId?: string;
 };
 
 type SurfaceSnapshotInspection = { repairTargets: SurfaceSnapshotRepairTarget[] } & (
@@ -240,6 +246,26 @@ export class IndexedDBSurfaceSnapshotArtifacts implements SurfaceSnapshotArtifac
   async forgetReference(id: string): Promise<void> {
     const entry = await this.checkpoint(id);
     await this.writeCheckpoint({ id, current: null }, entry);
+  }
+
+  /** List retained versions without loading their artifact payloads. */
+  async backupVersions(reference: SavedSurfaceResultReference): Promise<SurfaceSnapshotBackupVersion[]> {
+    const entry = reference.snapshotArtifact ? await this.checkpoint(reference.id) : undefined;
+    if (entry && entry.current?.snapshotArtifact?.id !== reference.snapshotArtifact?.id) {
+      throw new Error("The saved versions changed. Reopen the workspace and try again.");
+    }
+    const latest = entry?.current ?? reference;
+    const describe = async (version: SurfaceSnapshotBackupVersion["version"], retained: SavedSurfaceResultReference) => {
+      // Legacy inline saves do not have a recorded artifact descriptor. Give
+      // their export the same content-based ID as a newly stored snapshot.
+      const inline = retained.snapshot;
+      const artifact = retained.snapshotArtifact ??
+        (inline && inline.length <= MAX_SURFACE_SNAPSHOT_CHARACTERS ? (await surfaceSnapshotArtifactBytes(inline)).artifact : undefined);
+      return { version, reference: retained, backupId: artifact ? surfaceSnapshotFingerprint(artifact) : undefined };
+    };
+    const versions = [await describe("latest", latest)];
+    if (entry?.previous) versions.push(await describe("previous", entry.previous));
+    return versions;
   }
 
   async inspectReference(reference: SavedSurfaceResultReference): Promise<SurfaceSnapshotInspection> {
