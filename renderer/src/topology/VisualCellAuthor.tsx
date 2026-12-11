@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { applyVisualCellEdit, emptyVisualDiagram, inspectVisualAttachment, visualAttachmentPath, visualCellLayout, type CellPoint, type CellSelection, type VisualCellEdit } from "./visualCellAuthoring";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { applyVisualCellEdit, emptyVisualDiagram, inspectVisualAttachment, visualAttachmentPath, visualCellLayout, type CellPoint, type CellSelection, type VisualAttachmentGap, type VisualCellEdit } from "./visualCellAuthoring";
 import { VisualFaceOccurrences } from "./VisualFaceOccurrences";
 import { TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS } from "./core/exactAnalysisBudget";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge } from "./types";
@@ -13,6 +13,20 @@ const gapStyles = [
   { kind: "closure", color: "#a16207", dash: "2 4", radius: 16 },
 ] as const;
 
+const pointOnCurve = (points: readonly CellPoint[], t: number): CellPoint => {
+  let level = points;
+  while (level.length > 1) {
+    level = level.slice(1).map((end, i) => {
+      const start = level[i]!;
+      return { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t };
+    });
+  }
+  return level[0]!;
+};
+
+const occurrenceLabel = (index: number, token: FundamentalDiagramBoundaryHalfEdge) =>
+  `#${index + 1} ${token.edgeId} (${token.direction === 1 ? "forward" : "reverse"})`;
+
 export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, onAlgebra }: Props) => {
   const [mode, setMode] = useState<Mode>("move");
   const [chosen, setChosen] = useState<string[]>([]);
@@ -20,6 +34,11 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
   const [attachmentDraft, setAttachment] = useState<FundamentalDiagramBoundaryHalfEdge[]>([]);
   const attachmentSource = useRef(diagram);
   const attachment = attachmentSource.current === diagram ? attachmentDraft : emptyAttachment;
+  const [gapFocus, setGapFocus] = useState<{ gap: VisualAttachmentGap; attachment: FundamentalDiagramBoundaryHalfEdge[] } | null>(null);
+  const focusedGap = gapFocus?.attachment === attachment ? gapFocus.gap : null;
+  const canvasId = useId();
+  const canvasFocus = useRef<HTMLDivElement>(null);
+  const warningButton = useRef<HTMLButtonElement>(null);
   const [editedFaceId, setEditedFaceId] = useState<string>();
   const [direction, setDirection] = useState<1 | -1>(1);
   const [faceName, setFaceName] = useState("Face");
@@ -31,9 +50,21 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
   const svg = useRef<SVGSVGElement | null>(null);
   const layout = visualCellLayout(diagram);
   useEffect(() => {
+    if (focusedGap) canvasFocus.current?.focus();
+  }, [gapFocus, focusedGap]);
+  const returnToWarning = () => {
+    setGapFocus(null);
+    warningButton.current?.focus();
+  };
+  const replaceAttachment = (next: FundamentalDiagramBoundaryHalfEdge[]) => {
+    setAttachment(next);
+    setGapFocus(null);
+  };
+  useEffect(() => {
     attachmentSource.current = diagram;
     setChosen([]);
     setAttachment([]);
+    setGapFocus(null);
     setEditedFaceId(undefined);
     setFaceName("Face");
     setSelected(null);
@@ -43,7 +74,7 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
   }, [diagram]);
   const clearPendingCell = () => {
     setChosen([]);
-    setAttachment([]);
+    replaceAttachment([]);
     setEditedFaceId(undefined);
     setDirection(1);
     setFaceName("Face");
@@ -85,7 +116,7 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
       if (editedFaceId === undefined || next.length > TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxAttachmentOccurrences) {
         visualAttachmentPath(diagram, next);
       }
-      setAttachment(next);
+      replaceAttachment(next);
       setError(null);
     }
     catch (reason) { fail(reason); }
@@ -100,6 +131,11 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
     catch (reason) { return { path: null, error: reason instanceof Error ? reason.message : String(reason) }; }
   }, [diagram, attachment]);
   const { path } = validation;
+  const gaps = focusedGap ? [focusedGap] : path?.gaps ?? [];
+  const focusedOccurrences = focusedGap ? [...new Set([focusedGap.after, focusedGap.before])].map((index) => ({
+    index,
+    token: attachment[index]!,
+  })) : [];
   const markedOccurrences = new Set(path?.invalidOccurrences);
   for (const gap of path?.gaps ?? []) {
     markedOccurrences.add(gap.after);
@@ -112,7 +148,7 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
     setMode("face");
     setEditedFaceId(selectedFace.id);
     setFaceName(selectedFace.name ?? selectedFace.id);
-    setAttachment(selectedFace.boundary.map((token) => ({ ...token })));
+    replaceAttachment(selectedFace.boundary.map((token) => ({ ...token })));
     setNotice(null);
   };
   return <div data-testid="topology-visual-author" style={{ display: "grid", gap: 8, fontSize: 13 }}>
@@ -147,14 +183,24 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
       <div aria-live="polite">
         {!!(path?.gaps.length || path?.invalidOccurrences.length) && <ul data-testid="topology-visual-attachment-gaps" style={{ margin: 0, paddingInlineStart: 24, maxHeight: 140, overflowY: "auto" }}>
           {path.invalidOccurrences.map((index) => <li key={`invalid-${index}`}>Occurrence {index + 1} needs an existing edge with direction +1 or −1.</li>)}
-          {path.gaps.map(({ kind, after, before, endVertex, startVertex }) => <li key={`${kind}-${after}`} style={{ color: kind === "join" ? "#b91c1c" : "#854d0e" }}>
-            <strong>{kind === "join" ? "Broken join" : "Closing gap"} {after + 1} → {before + 1}</strong>{" · "}
-            ends at {endVertex}, starts at {startVertex}.
-          </li>)}
+          {path.gaps.map((gap) => {
+            const { kind, after, before, endVertex, startVertex } = gap;
+            return <li key={`${kind}-${after}`}>
+              <button type="button" aria-pressed={focusedGap === gap} aria-controls={canvasId}
+                style={{ textAlign: "left", color: kind === "join" ? "#991b1b" : "#854d0e" }}
+                onClick={(event) => {
+                  warningButton.current = event.currentTarget;
+                  setGapFocus({ gap, attachment });
+                }}>
+                <strong>{kind === "join" ? "Broken join" : "Closing gap"} {after + 1} → {before + 1}</strong>{" · "}
+                ends at {endVertex}, starts at {startVertex}.
+              </button>
+            </li>;
+          })}
         </ul>}
       </div>
       <VisualFaceOccurrences key={editedFaceId ?? "new-face"} attachment={attachment} markedOccurrences={markedOccurrences} onChange={(next) => {
-        setAttachment(next);
+        replaceAttachment(next);
         setError(null);
       }} />
       <button type="button" disabled={!path?.closed} onClick={() => commit({ kind: "face", attachment, name: faceName, faceId: editedFaceId })}>
@@ -167,6 +213,21 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
       <button type="button" onClick={() => { if (!coordinates.x.trim() || !coordinates.y.trim()) { setError("Enter both coordinates."); return; } const point = { x: Number(coordinates.x), y: Number(coordinates.y) }; commit(mode === "vertex" ? { kind: "vertex", point } : { kind: "move", vertexId: selected!.id, point }); }}>{mode === "vertex" ? "Add vertex at coordinates" : "Move selected vertex"}</button>
     </div>}
     {error && <div role="alert" data-testid="topology-visual-error" style={{ color: "#b91c1c" }}>{error} The source was not changed.</div>}
+    <div id={canvasId} ref={canvasFocus} tabIndex={-1} role="group" aria-label="Source cell canvas"
+      aria-describedby={focusedGap ? `${canvasId}-description` : undefined}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && focusedGap) {
+          event.preventDefault();
+          event.stopPropagation();
+          returnToWarning();
+        }
+      }}>
+    {focusedGap && <p id={`${canvasId}-description`} data-testid="topology-visual-focused-gap">
+      <strong>{focusedGap.kind === "join" ? "Broken join" : "Closing gap"} {focusedGap.after + 1} → {focusedGap.before + 1}</strong>{" · "}
+      {occurrenceLabel(focusedGap.after, attachment[focusedGap.after]!)} ends at {focusedGap.endVertex}.{" "}
+      {occurrenceLabel(focusedGap.before, attachment[focusedGap.before]!)} starts at {focusedGap.startVertex}.{" "}
+      <button type="button" onClick={returnToWarning}>Return to warning</button>
+    </p>}
     <svg ref={svg} data-testid="topology-visual-canvas" aria-label="Visual source cell canvas" viewBox="0 0 520 360" style={{ width: "100%", maxHeight: 450, border: "1px solid #cbd5e1", background: "#fff" }}
       onClick={(event) => { if (mode === "vertex") { const point = sourcePoint(event.clientX, event.clientY); if (point) commit({ kind: "vertex", point }); } }}
       onPointerMove={(event) => { if (!drag.current) return; const point = sourcePoint(event.clientX, event.clientY); if (point) { drag.current.point = point; setDragPoint({ id: drag.current.id, point }); } }}
@@ -186,12 +247,35 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
         const length = Math.hypot(b.x - a.x, b.y - a.y) || 1, offset = Math.max(-85, Math.min(85, (rank - (peers.length - 1) / 2) * 28));
         const canonicalDirection = edge.from < edge.to ? 1 : -1;
         const c = { x: (a.x + b.x) / 2 - (b.y - a.y) / length * offset * canonicalDirection, y: (a.y + b.y) / 2 + (b.x - a.x) / length * offset * canonicalDirection };
-        const d = loop ? `M${a.x - 6},${a.y - 5} C${a.x - radius * 2},${a.y - radius * 2} ${a.x + radius * 2},${a.y - radius * 2} ${a.x + 6},${a.y - 5}` : `M${a.x},${a.y} Q${c.x},${c.y} ${b.x},${b.y}`;
+        const curve = loop ? [
+          { x: a.x - 6, y: a.y - 5 },
+          { x: a.x - radius * 2, y: a.y - radius * 2 },
+          { x: a.x + radius * 2, y: a.y - radius * 2 },
+          { x: a.x + 6, y: a.y - 5 },
+        ] : [a, c, b];
+        const [origin, ...controls] = curve;
+        const d = `M${origin!.x},${origin!.y} ${loop ? "C" : "Q"}${controls.map(({ x, y }) => `${x},${y}`).join(" ")}`;
         const mid = loop ? { x: a.x, y: a.y - radius * 1.5 } : { x: (a.x + 2 * c.x + b.x) / 4, y: (a.y + 2 * c.y + b.y) / 4 };
+        const focusOnEdge = focusedOccurrences.filter(({ token }) => token.edgeId === edge.id);
         const active = selected?.dimension === 1 && selected.id === edge.id || attachment.some((token) => token.edgeId === edge.id);
         return <g key={edge.id} role="button" tabIndex={0} aria-label={`Edge ${edge.id}: ${edge.from} to ${edge.to}`} data-testid={`topology-visual-edge-${edge.id}`} onClick={(e) => { e.stopPropagation(); selectEdge(edge.id); }} onKeyDown={(e) => keyActivate(e, () => selectEdge(edge.id))} style={{ cursor: "pointer" }}>
-          <title>{edge.id}: {edge.from} → {edge.to}</title><path d={d} fill="none" stroke="transparent" strokeWidth={16} /><path d={d} fill="none" stroke={active ? "#0f766e" : "#334155"} strokeWidth={active ? 3 : 1.7} markerEnd="url(#visualCellArrow)" style={{ pointerEvents: "none" }} />
+          <title>{edge.id}: {edge.from} → {edge.to}</title><path d={d} fill="none" stroke="transparent" strokeWidth={16} /><path d={d} fill="none" stroke={focusOnEdge.length ? "#1d4ed8" : active ? "#0f766e" : "#334155"} strokeWidth={focusOnEdge.length ? 4 : active ? 3 : 1.7} markerEnd="url(#visualCellArrow)" style={{ pointerEvents: "none" }} />
           <text x={mid.x} y={mid.y - 5} textAnchor="middle" fontSize={10}>{edge.id}</text>
+          {focusOnEdge.map(({ index, token }, i) => {
+            const t = focusOnEdge.length === 1 ? 0.5 : (i + 1) / 3;
+            const start = pointOnCurve(curve, t - 0.02 * token.direction);
+            const end = pointOnCurve(curve, t + 0.02 * token.direction);
+            const point = pointOnCurve(curve, t);
+            const angle = Math.atan2(end.y - start.y, end.x - start.x) * 180 / Math.PI;
+            return <g key={index} aria-hidden="true" pointerEvents="none" data-testid="topology-visual-focused-occurrence"
+              data-occurrence={index + 1} data-direction={token.direction} transform={`translate(${point.x},${point.y})`}>
+              <path d="M-10,0 H10 M4,-5 L10,0 L4,5" fill="none" stroke="#fff" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" transform={`rotate(${angle})`} />
+              <path d="M-10,0 H10 M4,-5 L10,0 L4,5" fill="none" stroke="#1d4ed8" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" transform={`rotate(${angle})`} />
+              <text x={0} y={i === 0 ? -12 : 20} textAnchor="middle" fontSize={12} fontWeight={700} fill="#1e3a8a" stroke="#fff" strokeWidth={3} paintOrder="stroke">
+                #{index + 1}{token.direction === -1 ? " −" : " +"}
+              </text>
+            </g>;
+          })}
         </g>;
       })}
       {diagram.vertices.map((v) => { const p = pointFor(v.id), active = selected?.dimension === 0 && selected.id === v.id || chosen.includes(v.id); return <g key={v.id} role="button" tabIndex={0} aria-label={`Vertex ${v.id}`} data-testid={`topology-visual-vertex-${v.id}`} onKeyDown={(e) => keyActivate(e, () => selectVertex(v.id))}
@@ -202,7 +286,7 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
         const segments = new Set<string>();
         const endpoints = new Set<string>();
         const vertexIds = new Set(diagram.vertices.map((vertex) => vertex.id));
-        for (const gap of path?.gaps ?? []) {
+        for (const gap of gaps) {
           if (gap.kind !== kind || !vertexIds.has(gap.endVertex) || !vertexIds.has(gap.startVertex)) continue;
           const end = pointFor(gap.endVertex);
           const start = pointFor(gap.startVertex);
@@ -220,6 +304,7 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
         </g>;
       })}
     </svg>
+    </div>
     <div>Arrows give the positive source-edge direction. Triangle order and CW occurrence signs determine attachments; this picture is not an embedding certificate.</div>
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
       <button type="button" onClick={() => commit({ kind: "fit" })}>Fit source layout</button>
