@@ -161,22 +161,48 @@ function singularHenselRoots(input: HenselInput, coefficients: readonly bigint[]
 export function compareSingularHenselRoots(earlier: SagePadicSingularRoots, later: SagePadicSingularRoots, prime: number) {
   const p = BigInt(prime), earlierModulus = BigInt(earlier.modulus);
   const derivative = derivativeCoefficients(later.coefficients.map(BigInt));
+  const evidenceFor = (r: bigint) => {
+    const derivativeValue = evaluatePolynomial(derivative, r);
+    if (derivativeValue === 0n) return { reason: "zero-derivative" as const };
+    const derivativeOrder = valuation(derivativeValue, p);
+    const requiredPrecision = 2 * derivativeOrder + 1;
+    if (later.checkedPrecision < requiredPrecision)
+      return { reason: "low-precision" as const, derivativeOrder, requiredPrecision };
+    const agreementPrecision = later.checkedPrecision - derivativeOrder;
+    if (agreementPrecision < earlier.checkedPrecision)
+      return { reason: "short-agreement" as const, agreementPrecision };
+    // f(r) ≡ 0 mod p^N and N > 2v(f′(r)). The uniqueness class and the
+    // guaranteed agreement with r can have different cutoffs.
+    const classPrecision = derivativeOrder + 1;
+    return { derivativeOrder, classPrecision, classResidue: String(r % (p ** BigInt(classPrecision))),
+      agreementPrecision, agreementResidue: String(r % (p ** BigInt(agreementPrecision))) };
+  };
+  type CandidateEvidence = ReturnType<typeof evidenceFor>;
+  type CertifiedGroup = Exclude<CandidateEvidence, { reason: string }> & { residues: string[] };
+  type UnresolvedCandidate = Extract<CandidateEvidence, { reason: string }> & { residue: string };
+
   const candidates = later.rootResidues.map((residue) => {
-    const r = BigInt(residue), derivativeValue = evaluatePolynomial(derivative, r);
-    const order = valuation(derivativeValue, p);
-    // The result validator checked f(r) ≡ 0 mod p^N. If N > 2v(f′(r)), a unique
-    // root in r mod p^(v(f′(r))+1) agrees with r at least through p^(N-v(f′(r))).
-    const certified = derivativeValue !== 0n && later.checkedPrecision > 2 * order &&
-      later.checkedPrecision - order >= earlier.checkedPrecision;
-    return { residue, earlierResidue: String(r % earlierModulus),
-      ball: certified ? `${order}:${r % (p ** BigInt(order + 1))}` : null };
+    const r = BigInt(residue);
+    return { residue, earlierResidue: String(r % earlierModulus), evidence: evidenceFor(r) };
   });
   return earlier.rootResidues.map((residue) => {
     const matches = candidates.filter((candidate) => candidate.earlierResidue === residue);
-    const ball = matches[0]?.ball;
+    const groups = new Map<string, CertifiedGroup>();
+    const unresolved: UnresolvedCandidate[] = [];
+    for (const match of matches) {
+      const { evidence } = match;
+      if (evidence.reason) {
+        unresolved.push({ ...evidence, residue: match.residue });
+        continue;
+      }
+      const key = `${evidence.classPrecision}:${evidence.classResidue}`;
+      const group = groups.get(key);
+      if (group) group.residues.push(match.residue);
+      else groups.set(key, { ...evidence, residues: [match.residue] });
+    }
     const status = !matches.length ? "none" as const
-      : ball && matches.every((match) => match.ball === ball) ? "certified" as const : "ambiguous" as const;
-    return { residue, status, matches: matches.map((match) => match.residue) };
+      : groups.size === 1 && !unresolved.length ? "certified" as const : "ambiguous" as const;
+    return { residue, status, matches: matches.map((match) => match.residue), groups: [...groups.values()], unresolved };
   });
 }
 
