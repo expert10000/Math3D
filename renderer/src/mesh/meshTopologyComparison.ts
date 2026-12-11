@@ -6,9 +6,12 @@ export type MeshTopologyComparisonCounts = Pick<MeshTopologyInspectorDetails,
   "nonManifoldEdgeCount" | "nonManifoldVertexCount" | "connectedComponentCount" |
   "manifold" | "closed" | "watertight">;
 
+export type MeshTopologyComparisonSummary = MeshTopologyComparisonCounts & { boundaryLoopCount: number };
+
 export type MeshTopologyComparison = Pick<MeshTopologyInterpretations,
   "method" | "tolerance" | "mergedVertexCount" | "collapsedFaceCount"> & {
-  spatialWeld: MeshTopologyComparisonCounts & { boundaryLoopCount: number };
+  indexedSource: MeshTopologyComparisonSummary;
+  spatialWeld: MeshTopologyComparisonSummary;
 };
 
 export type MeshTopologyComparisonRequest = MeshTopologyInput & { tolerance: number };

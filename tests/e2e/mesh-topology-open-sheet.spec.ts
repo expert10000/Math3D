@@ -28,7 +28,7 @@ test("M4.2 distinguishes open and non-manifold topology from triangle validity",
     const health = page.getByTestId("mesh-inspector-canonical-health");
     await expect(source).toContainText(/Vertices 8 · Faces 10/);
     await expect(source).toContainText(/Boundary edges 4 · Boundary loops 1 · Non-manifold edges 0/);
-    await expect(source).toContainText("Manifold yes · Closed no · Watertight no");
+    await expect(source).toContainText("Manifold yes · Non-manifold vertices 0 · Closed no · Watertight no");
     await expect(suitability).toContainText("Closed-solid suitability: no — open boundary");
     await expect(suitability).toContainText("Triangle validity: valid");
     await expect(suitability).toContainText(/Self-intersections: (not checked|\d+ suspected pairs? \(sampled)/);
@@ -40,7 +40,7 @@ test("M4.2 distinguishes open and non-manifold topology from triangle validity",
     await expect(source).toContainText("Boundary edges 6");
     await expect(source).toContainText(/Boundary loops \d+/);
     await expect(source).toContainText("Non-manifold edges 1");
-    await expect(source).toContainText("Manifold no · Closed no · Watertight no");
+    await expect(source).toContainText("Manifold no · Non-manifold vertices 2 · Closed no · Watertight no");
     await expect(suitability).toContainText("Closed-solid suitability: no — non-manifold topology");
     await expect(suitability).toContainText("Triangle validity: valid");
     await expect(suitability).toContainText("Self-intersections:");

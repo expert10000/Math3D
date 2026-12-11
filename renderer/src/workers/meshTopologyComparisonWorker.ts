@@ -1,14 +1,28 @@
 /// <reference lib="webworker" />
 
 import { computeMeshTopologyInterpretations } from "../mesh/meshTopologyInterpretation";
-import type { MeshTopologyComparisonReply, MeshTopologyComparisonRequest } from "../mesh/meshTopologyComparison";
+import type { MeshTopologyInspectorDetails } from "../mesh/topologyInspector";
+import type { MeshTopologyComparisonReply, MeshTopologyComparisonRequest, MeshTopologyComparisonSummary } from "../mesh/meshTopologyComparison";
+
+const summarize = (details: MeshTopologyInspectorDetails): MeshTopologyComparisonSummary => ({
+  vertexCount: details.vertexCount,
+  faceCount: details.faceCount,
+  edgeCount: details.edgeCount,
+  boundaryEdgeCount: details.boundaryEdgeCount,
+  boundaryLoopCount: details.boundaryLoops.length,
+  nonManifoldEdgeCount: details.nonManifoldEdgeCount,
+  nonManifoldVertexCount: details.nonManifoldVertexCount,
+  connectedComponentCount: details.connectedComponentCount,
+  manifold: details.manifold,
+  closed: details.closed,
+  watertight: details.watertight,
+});
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 scope.onmessage = ({ data }: MessageEvent<MeshTopologyComparisonRequest>) => {
   let reply: MeshTopologyComparisonReply;
   try {
     const result = computeMeshTopologyInterpretations(data, data.tolerance);
-    const { spatialWeld } = result;
     reply = {
       ok: true,
       comparison: {
@@ -16,19 +30,8 @@ scope.onmessage = ({ data }: MessageEvent<MeshTopologyComparisonRequest>) => {
         tolerance: result.tolerance,
         mergedVertexCount: result.mergedVertexCount,
         collapsedFaceCount: result.collapsedFaceCount,
-        spatialWeld: {
-          vertexCount: spatialWeld.vertexCount,
-          faceCount: spatialWeld.faceCount,
-          edgeCount: spatialWeld.edgeCount,
-          boundaryEdgeCount: spatialWeld.boundaryEdgeCount,
-          boundaryLoopCount: spatialWeld.boundaryLoops.length,
-          nonManifoldEdgeCount: spatialWeld.nonManifoldEdgeCount,
-          nonManifoldVertexCount: spatialWeld.nonManifoldVertexCount,
-          connectedComponentCount: spatialWeld.connectedComponentCount,
-          manifold: spatialWeld.manifold,
-          closed: spatialWeld.closed,
-          watertight: spatialWeld.watertight,
-        },
+        indexedSource: summarize(result.indexedSource),
+        spatialWeld: summarize(result.spatialWeld),
       },
     };
   } catch (error) {

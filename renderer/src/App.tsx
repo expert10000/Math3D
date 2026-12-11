@@ -67722,6 +67722,15 @@ case "mobius":
     };
   }, [activeCgalMesh]);
   const surfaceInspectorTopologyMesh = surfaceViewerKind === "implicit" ? activeCgalMeshData : surfaceMeshData;
+  const inspectorMeshCache = largeSurfaceMeshResolutionCacheRef.current;
+  const surfaceInspectorTopologyFastPreview = surfaceViewerKind === "mesh" &&
+    inspectorMeshCache && surfaceMeshData === inspectorMeshCache.previewMesh &&
+    surfaceMeshData !== inspectorMeshCache.fullMesh
+    // The clustering builder falls back to an unindexed triangle sample
+    // when no faces survive, so describe the buffers actually used.
+    ? { fullMesh: inspectorMeshCache.fullMesh, algorithm: surfaceMeshData.indices
+        ? "connected-cluster" as const : "triangle-sample" as const }
+    : null;
   const surfaceInspectorTopologyDeferred =
     surfaceViewerKind !== "implicit" && shouldDeferLargeSurfaceMeshAnalysis(surfaceInspectorTopologyMesh);
   const surfaceInspectorTopologyDetails = useMemo(
@@ -83642,6 +83651,7 @@ case "mobius":
                       onPrepareDeferredSurfaceAnalysisData={handlePrepareDeferredSurfaceAnalysisData}
                       meshTopologyDetails={surfaceInspectorTopologyDetails}
                       meshTopologySourceMesh={surfaceViewerKind === "mesh" ? surfaceInspectorTopologyMesh : null}
+                      meshTopologyFastPreview={surfaceInspectorTopologyFastPreview}
                       meshAnalyzeDiagnostics={surfaceMeshAnalyzeDiagnostics}
                       meshBenchmarkVerification={activeSurfaceMeshBenchmarkVerification}
                       onHighlightMeshAnalyzeBoundary={handleHighlightMeshAnalyzeBoundary}
