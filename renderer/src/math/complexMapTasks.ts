@@ -11,6 +11,7 @@ import type { SurfaceMeshData } from '../mesh/surfaceMesh';
 import { buildComplexMapPhaseColors } from './complexMapPresentation';
 import { buildComplexMapHoverIndex } from './complexMapHover';
 import { inspectRationalFunction } from './rationalInspector';
+import { appendSnapshotGap, type SnapshotPreviewBreak, type SnapshotPreviewGap, type SnapshotPreviewInterval } from './complexMapSnapshotGaps';
 
 export type ComplexMapSnapshot = {spec: ComplexMapSweepSpec; parameter: number; family: number};
 export type ComplexMapToolInput = {source: ComplexMapSweepSpec; tab: 'contours'|'series'|'families'|'algebraic'; contour: ContourConfig; series: SeriesConfig; snapshots: ComplexMapSnapshot[]};
@@ -41,10 +42,6 @@ export type ComplexMapToolData = ReturnType<typeof computeComplexMapTools>;
 export type ComplexMapOverlayInput = {built: ComplexMapSweepSpec; tools: ComplexMapToolData|null; series: SeriesConfig; tab: string; family: number};
 type PlaneLine={points:MapValue[];color:string;dashed?:boolean};
 
-export type SnapshotPreviewBreak = 'pole' | 'branch-cut' | 'branch-collision' | 'sheet-match' | 'unresolved';
-type SnapshotPreviewInterval = { start: number; end: number };
-type SnapshotPreviewGap = { imaginary: number; reasons: SnapshotPreviewBreak[]; intervals: SnapshotPreviewInterval[] };
-
 const SNAPSHOT_STEPS = 64;
 const SNAPSHOT_REFINEMENT_DEPTH = 5;
 const SNAPSHOT_EXTRA_SAMPLES_PER_SLICE = 256;
@@ -72,7 +69,6 @@ function appendSnapshotSlices(entry:ComplexMapToolData['snapshotFeatures'][numbe
 
   for (const v of [-.5,0,.5]) {
     if (v < Math.min(spec.vMin,spec.vMax) || v > Math.max(spec.vMin,spec.vMax)) continue;
-    const reasons = new Set<SnapshotPreviewBreak>();
     const intervals:SnapshotPreviewInterval[] = [];
     let extraSamples = SNAPSHOT_EXTRA_SAMPLES_PER_SLICE;
     let run:ComplexMapLinkedPoint[] = [];
@@ -114,10 +110,7 @@ function appendSnapshotSlices(entry:ComplexMapToolData['snapshotFeatures'][numbe
     };
     const emit = (left:Sample,right:Sample,breaks:SnapshotPreviewBreak[]) => {
       if (breaks.length) {
-        for (const reason of breaks) reasons.add(reason);
-        const previous = intervals.at(-1);
-        if (previous?.end === left.u) previous.end = right.u;
-        else intervals.push({start:left.u,end:right.u});
+        appendSnapshotGap(intervals,left.u,right.u,breaks);
         flush();
       }
       if (right.point && run.at(-1)?.u !== right.u) run.push(right.point);
@@ -170,7 +163,7 @@ function appendSnapshotSlices(entry:ComplexMapToolData['snapshotFeatures'][numbe
       left = right;
     }
     flush();
-    if (reasons.size) gaps.push({imaginary:v,reasons:[...reasons],intervals:intervals.map(({start,end}) => ({start:Math.min(start,end),end:Math.max(start,end)}))});
+    if (intervals.length) gaps.push({imaginary:v,intervals});
   }
   return gaps;
 }

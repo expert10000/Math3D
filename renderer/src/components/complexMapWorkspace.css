@@ -32,6 +32,14 @@
 [data-testid="complex-map-inverse-candidate"] { text-align: left; }
 
 .complex-map-workspace h3 { margin: 0; font-size: 13px; }
+.complex-map-gap-evidence { margin-block: 4px 8px; }
+.complex-map-gap-comparison { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border, #dbe4f0); border-radius: 6px; }
+.complex-map-gap-axis { display: flex; justify-content: space-between; gap: 6px; font-variant-numeric: tabular-nums; }
+.complex-map-gap-track { position: relative; height: 14px; margin-block: 2px; border: 1px solid var(--border, #dbe4f0); border-radius: 3px; }
+.complex-map-gap-domain { position: absolute; inset-block: 5px; background: var(--muted, #64748b); opacity: .5; }
+.complex-map-gap-band { position: absolute; inset-block: 2px; min-width: 2px; background: #0369a1; }
+.complex-map-gap-band[data-snapshot="2"] { background: #a21caf; }
+.complex-map-gap-band[data-selected=true] { outline: 1px solid currentColor; outline-offset: 1px; }
 .complex-map-workspace button[aria-pressed=true] { color: #075985; background: #e0f2fe; border-color: #0284c7; }
 .complex-math-inspector { padding: 12px; }
 .complex-math-inspector > details { border-top: 1px solid var(--border, #dbe4f0); padding-top: 12px; }
