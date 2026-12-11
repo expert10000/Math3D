@@ -13,18 +13,21 @@ Native file sessions use window-owned random capabilities; read requests contain
 ## Scan a whole file for range and threshold counts
 
 After opening a streamed file, select a source component and enter a finite
-**Threshold** under **Whole-file scan**, then choose **Scan whole file**. The
-result reports finite and missing counts, minimum and maximum, and how many
-finite samples are below, equal to, or above the threshold. Nonfinite values
+**Threshold** under **Whole-file scan**, then choose **Scan whole file**.
+Use **Add threshold** to compare up to 16 distinct values in the same scan.
+The result reports one set of finite and missing counts and extrema, and how
+many finite samples are below, equal to, or above each threshold. The table
+follows the order of the inputs. Nonfinite values
 and a declared missing-value sentinel count as missing. An empty finite range
 is shown as unavailable. The result identifies the file dimensions, component,
-threshold, units and source version. The displayed region remains available.
+thresholds, units and source version. The displayed region remains available.
 
 The native process reads the payload sequentially in chunks aligned to complete
 interleaved samples. Input scratch is at most **1 MiB** and the renderer receives
-progress and scalar summary values. Duration depends on file size, storage speed
-and the interleaved component count. There is one active file operation per
-window. Cancel, close, component or threshold edits, and detected source or
+progress and scalar summary values. All thresholds share one payload pass.
+Duration depends on file size, storage speed, interleaved component count, and
+the number of thresholds. There is one active file operation per window.
+Cancel, close, component or threshold edits, and detected source or
 sidecar changes withhold a pending result. Percentiles, iso edge counts, and
 whole-file scan export are deferred.
 
@@ -43,9 +46,12 @@ The Electron region scenario opens a real sparse 8 GiB, two-component Float64
 source. A 4³ region reads 1,024 bytes in 64-byte rows and holds a 512-byte scalar
 array. It checks rotated physical placement, cancellation, region analysis and
 export, changed-file refusal and session closure. The separate 64 MiB scan
-scenario checks reference counts, the final sample, cancellation and component
-changes after progress starts, and retention of the viewed region. The native
-checks cover both byte orders and RAW/NPY encodings, a partial final chunk, and
-mid-scan file and sidecar changes. Both scenarios are part of `test:volume:v1:e2e`.
+scenario checks single and multiple thresholds, the final sample, cancellation,
+component and threshold edits after progress starts, and retention of the
+viewed region. The native checks cover both byte orders and RAW/NPY encodings,
+a partial final chunk, and mid-scan file and sidecar changes. On a 64.25 MiB
+fixture, the three-threshold batch matched three single scans and read
+67,371,008 payload bytes instead of 202,113,024 across the three single scans.
+Both desktop scenarios are part of `test:volume:v1:e2e`.
 
 Full-analysis numerical speed is a separate follow-up; this change bounds the data supplied to existing analysis rather than accelerating its numerical kernels.

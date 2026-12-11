@@ -3,7 +3,7 @@ import type { BigIntStats } from "node:fs";
 import { open, stat, type FileHandle } from "node:fs/promises";
 import { endianness } from "node:os";
 import path from "node:path";
-import { VOLUME_STREAM_REGION_EDGE, VOLUME_STREAM_SCALAR_BYTES, type VolumeStreamMetadata, type VolumeStreamRequest,
+import { VOLUME_STREAM_MAX_THRESHOLDS, VOLUME_STREAM_REGION_EDGE, VOLUME_STREAM_SCALAR_BYTES, type VolumeStreamMetadata, type VolumeStreamRequest,
   type VolumeStreamRegion, type VolumeStreamSource, type VolumeStreamScalar, type VolumeStreamOperation,
   type VolumeStreamScan, type VolumeStreamScanProgress, type VolumeStreamScanRequest } from "../../shared/volumeStreaming";
 
@@ -189,11 +189,15 @@ export class VolumeStreamStore {
   }
 
   async scan(owner: number, request: VolumeStreamScanRequest, onProgress?: (progress: VolumeStreamScanProgress) => void): Promise<VolumeStreamScan> {
-    const { sourceId, requestId, component, threshold } = request;
+    const { sourceId, requestId, component, thresholds } = request;
     const source = this.source(owner, sourceId);
     const { metadata, versionToken, byteLength } = source.descriptor;
     if (!this.validOperation(request, metadata)) throw new Error("Invalid Volume scan request or source component.");
-    if (!Number.isFinite(threshold)) throw new Error("Whole-file Volume scan requires a finite threshold.");
+    if (!Array.isArray(thresholds) || thresholds.length < 1 || thresholds.length > VOLUME_STREAM_MAX_THRESHOLDS ||
+        !Array.from(thresholds).every(Number.isFinite) || new Set(thresholds).size !== thresholds.length)
+      throw new Error(`Whole-file Volume scan requires 1–${VOLUME_STREAM_MAX_THRESHOLDS} distinct finite thresholds.`);
+    const ordered = thresholds.map((threshold, index) => ({ threshold, index })).sort((a, b) => a.threshold - b.threshold);
+    const levels = ordered.map(({ threshold }) => threshold);
     return this.runRead(source, requestId, "Whole-file Volume scan", async checkpoint => {
       const scalarBytes = VOLUME_STREAM_SCALAR_BYTES[metadata.scalarType];
       const tupleBytes = metadata.components * scalarBytes, componentOffset = component * scalarBytes;
@@ -202,7 +206,9 @@ export class VolumeStreamStore {
       const buffer = Buffer.alloc(maxReadBytes), sample = scalarReader(buffer, metadata);
       const sentinel = metadata.missingValuePolicy === "sentinel" ? metadata.missingValueSentinel : null;
       let bytesRead = 0, lastProgress = -Infinity;
-      let missingCount = 0, belowCount = 0, equalCount = 0, aboveCount = 0;
+      let missingCount = 0, finiteCount = 0;
+      // Use Number counters so a file can contain more than 2^32 samples.
+      const between = new Float64Array(levels.length + 1), equal = new Float64Array(levels.length);
       let minimum = Infinity, maximum = -Infinity;
       while (bytesRead < payloadBytes) {
         checkpoint();
@@ -217,9 +223,16 @@ export class VolumeStreamStore {
           }
           minimum = Math.min(minimum, value);
           maximum = Math.max(maximum, value);
-          if (value < threshold) belowCount++;
-          else if (value > threshold) aboveCount++;
-          else equalCount++;
+          finiteCount++;
+          // Each value adds to exactly one equality or interval bucket.
+          let lo = 0, hi = levels.length;
+          while (lo < hi) {
+            const mid = (lo + hi) >>> 1;
+            if (levels[mid] < value) lo = mid + 1;
+            else hi = mid;
+          }
+          if (levels[lo] === value) equal[lo]++;
+          else between[lo]++;
         }
         bytesRead += chunkBytes;
         if (onProgress && performance.now() - lastProgress >= 100 && bytesRead < payloadBytes) {
@@ -227,11 +240,20 @@ export class VolumeStreamStore {
           onProgress({ sourceId, requestId, bytesRead, payloadBytes });
         }
       }
-      const finiteCount = belowCount + equalCount + aboveCount;
+      // Recover the strict counts and keep the order entered in the inspector.
+      const counts: VolumeStreamScan["counts"] = [];
+      let belowCount = 0;
+      for (let i = 0; i < ordered.length; i++) {
+        belowCount += between[i];
+        const { threshold, index } = ordered[i];
+        const equalCount = equal[i];
+        counts[index] = { threshold, belowCount, equalCount, aboveCount: finiteCount - belowCount - equalCount };
+        belowCount += equalCount;
+      }
       return {
-        sourceId, requestId, component, threshold, versionToken, finiteCount, missingCount,
+        sourceId, requestId, component, versionToken, finiteCount, missingCount,
         minimum: finiteCount ? minimum : null, maximum: finiteCount ? maximum : null,
-        belowCount, equalCount, aboveCount, bytesRead, maxReadBytes,
+        counts, bytesRead, maxReadBytes,
       };
     });
   }

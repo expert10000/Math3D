@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { VolumeDataset } from "../scene/datasets";
-import type { VolumeStreamScan, VolumeStreamScanRequest, VolumeStreamSource, VolumeStreamTriple } from "../../../src/shared/volumeStreaming";
+import {
+  VOLUME_STREAM_MAX_THRESHOLDS, type VolumeStreamScan, type VolumeStreamScanRequest,
+  type VolumeStreamSource, type VolumeStreamTriple,
+} from "../../../src/shared/volumeStreaming";
 import { streamedRegionDataset, VolumeRegionLoader } from "../volume/streamedRegion";
 
 const bytes=(count:number)=>`${(count/1024/1024).toLocaleString(undefined,{maximumFractionDigits:2})} MiB`;
@@ -10,7 +13,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const [source,setSource]=useState<VolumeStreamSource|null>(null),[opening,setOpening]=useState(false),[busy,setBusy]=useState(false);
   const [origin,setOrigin]=useState<VolumeStreamTriple>([0,0,0]),[size,setSize]=useState<VolumeStreamTriple>([64,64,64]),[component,setComponent]=useState(0);
   const [message,setMessage]=useState("Open a RAW or NPY file, then load a bounded region.");
-  const [thresholdText, setThresholdText] = useState("0");
+  const [thresholdTexts, setThresholdTexts] = useState(["0"]);
   const [scanMessage, setScanMessage] = useState("");
   const [scanProgress, setScanProgress] = useState(0);
   const [scanBusy, setScanBusy] = useState(false);
@@ -60,11 +63,19 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
     if(current)await window.volumeStream?.close(current.id);
     if(token===generation.current)setMessage("File closed. The loaded region remains available.");
   };
-  const threshold = thresholdText.trim() ? Number(thresholdText) : NaN;
+  const changeThresholds = (values: string[]) => {
+    if (pendingScanRef.current) cancelScan("Thresholds changed. Whole-file scan cancelled.");
+    else setScanMessage("");
+    setScanResult(null);
+    setThresholdTexts(values);
+  };
+  const thresholds = thresholdTexts.map(text => text.trim() ? Number(text) : NaN);
+  const thresholdError = !thresholds.every(Number.isFinite) ? "Enter a finite value for each threshold."
+    : new Set(thresholds).size !== thresholds.length ? "Threshold values must be distinct." : "";
   const scan = async () => {
     const api = window.volumeStream, current = sourceRef.current;
-    if (!api || !current || pendingScanRef.current || pendingRef.current || !Number.isFinite(threshold)) return;
-    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, threshold };
+    if (!api || !current || pendingScanRef.current || pendingRef.current || thresholdError) return;
+    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds };
     const pending: PendingScan = { request, invalidated: false };
     pendingScanRef.current = pending;
     setScanResult(null);setScanProgress(0);setScanBusy(true);setScanMessage("Scanning whole file…");
@@ -75,7 +86,8 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
       if (!response.ok) { setScanMessage(response.error); return; }
       const result = response.value;
       if (result.sourceId !== request.sourceId || result.requestId !== request.requestId ||
-          result.component !== request.component || result.threshold !== request.threshold ||
+          result.component !== request.component || result.counts.length !== request.thresholds.length ||
+          !result.counts.every((row, index) => row.threshold === request.thresholds[index]) ||
           result.versionToken !== current.versionToken) {
         setScanMessage("Whole-file scan result did not match the source or settings.");
         return;
@@ -130,23 +142,44 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
       <button type="button" data-testid="volume-stream-load" disabled={!valid||busy||scanBusy||opening||!onLoad} onClick={()=>void load()}>Load region</button>
       <strong style={{fontSize:11}}>The Analysis inspector, isosurfaces and exports use the loaded region.</strong>
       <section aria-label="Whole-file scan" style={{display:"grid",gap:6,borderTop:"1px solid #d8e2ef",paddingTop:8,fontSize:11}}>
-        <label>Threshold ({source.metadata.valueUnits}){" "}
-          <input type="number" step="any" aria-label="Whole-file scan threshold" value={thresholdText} onChange={event=>{
-            cancelScan("Threshold changed. Whole-file scan cancelled.");setScanResult(null);setThresholdText(event.target.value);
-          }} />
-        </label>
+        {thresholdTexts.map((value, index) => (
+          <div key={index} style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+            <label>Threshold{thresholdTexts.length > 1 ? ` ${index + 1}` : ""} ({source.metadata.valueUnits}){" "}
+              <input type="number" step="any" aria-label={index === 0 ? "Whole-file scan threshold" : `Whole-file scan threshold ${index + 1}`}
+                value={value} onChange={event=>changeThresholds(thresholdTexts.map((previous, i) => i === index ? event.target.value : previous))} />
+            </label>
+            {index > 0 && <button type="button" aria-label={`Remove threshold ${index + 1}`}
+              onClick={()=>changeThresholds(thresholdTexts.filter((_, i) => i !== index))}>Remove</button>}
+          </div>
+        ))}
+        {thresholdError && <span>{thresholdError}</span>}
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          <button type="button" data-testid="volume-stream-scan" disabled={busy||scanBusy||opening||!Number.isFinite(threshold)} onClick={()=>void scan()}>Scan whole file</button>
+          <button type="button" disabled={thresholdTexts.length >= VOLUME_STREAM_MAX_THRESHOLDS}
+            onClick={()=>changeThresholds([...thresholdTexts, ""])}>Add threshold</button>
+          <button type="button" data-testid="volume-stream-scan" disabled={busy||scanBusy||opening||!!thresholdError} onClick={()=>void scan()}>Scan whole file</button>
           {scanBusy && <button type="button" data-testid="volume-stream-scan-cancel" onClick={()=>cancelScan("Whole-file scan cancelled.")}>Cancel scan</button>}
         </div>
         {scanBusy && <progress aria-label="Whole-file scan progress" max={1} value={scanProgress} style={{width:"100%"}} />}
         <div role="status" data-testid="volume-stream-scan-status">{scanMessage}</div>
         {scanResult && <div data-testid="volume-stream-scan-result">
           <div><strong>Whole-file result</strong> · {source.fileName} · Component {scanResult.component + 1} of {source.metadata.components}</div>
-          <div>{source.metadata.dimensions.join(" × ")} · Threshold {String(scanResult.threshold)} {source.metadata.valueUnits}</div>
+          <div>{source.metadata.dimensions.join(" × ")}{scanResult.counts.length === 1 &&
+            ` · Threshold ${scanResult.counts[0].threshold} ${source.metadata.valueUnits}`}</div>
           <div>Finite / missing: {scanResult.finiteCount.toLocaleString()} / {scanResult.missingCount.toLocaleString()}</div>
           <div>Range: {scanResult.minimum === null ? "No finite samples" : `${scanResult.minimum} to ${scanResult.maximum} ${source.metadata.valueUnits}`}</div>
-          <div>Below / equal / above: {scanResult.belowCount.toLocaleString()} / {scanResult.equalCount.toLocaleString()} / {scanResult.aboveCount.toLocaleString()}</div>
+          {scanResult.counts.length === 1
+            ? <div>Below / equal / above: {scanResult.counts[0].belowCount.toLocaleString()} / {scanResult.counts[0].equalCount.toLocaleString()} / {scanResult.counts[0].aboveCount.toLocaleString()}</div>
+            : <div style={{overflowX:"auto"}}>
+              <table aria-label="Whole-file threshold counts" style={{width:"100%",textAlign:"right"}}>
+                <thead><tr><th scope="col">Threshold ({source.metadata.valueUnits})</th><th scope="col">Below</th><th scope="col">Equal</th><th scope="col">Above</th></tr></thead>
+                <tbody>{scanResult.counts.map(row => (
+                  <tr key={row.threshold}>
+                    <th scope="row">{String(row.threshold)}</th>
+                    <td>{row.belowCount.toLocaleString()}</td><td>{row.equalCount.toLocaleString()}</td><td>{row.aboveCount.toLocaleString()}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>}
           <details><summary>Scan provenance</summary>
             <div style={{overflowWrap:"anywhere"}}>Source version: {scanResult.versionToken}</div>
             <div>Read {scanResult.bytesRead} bytes · largest read {scanResult.maxReadBytes} bytes · voxel bytes returned 0</div>

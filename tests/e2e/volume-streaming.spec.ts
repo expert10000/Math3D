@@ -84,7 +84,7 @@ test("Volume streams a bounded region from an 8 GiB file, cancels and exports on
   }
 });
 
-test("Volume scans a whole file while the loaded region stays visible", async () => {
+test("Volume compares whole-file thresholds while the loaded region stays visible", async () => {
   test.setTimeout(180_000);
   let context: LaunchedSurfaceApp | null = null;
   try {
@@ -128,7 +128,7 @@ test("Volume scans a whole file while the loaded region stays visible", async ()
 
     // Interact on the first actual native progress event so the outcome does
     // not depend on how quickly Playwright can click on a fast disk.
-    const interrupt = async (action: "cancel" | "component" | "close") => {
+    const interrupt = async (action: "cancel" | "component" | "threshold" | "close") => {
       await page.evaluate(action => {
         const api = (window as Window & { volumeStream: VolumeStreamApi }).volumeStream;
         const panel = document.querySelector<HTMLElement>('[data-testid="volume-streaming-panel"]')!;
@@ -139,6 +139,11 @@ test("Volume scans a whole file while the loaded region stays visible", async ()
             const select = panel.querySelector<HTMLSelectElement>('select[aria-label="Streamed Volume component"]')!;
             select.value = "0";
             select.dispatchEvent(new Event("change", { bubbles: true }));
+          } else if (action === "threshold") {
+            const input = panel.querySelector<HTMLInputElement>('input[aria-label="Whole-file scan threshold 2"]')!;
+            const setInputValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+            setInputValue.call(input, "0");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
           } else {
             const button = action === "cancel"
               ? panel.querySelector<HTMLButtonElement>('[data-testid="volume-stream-scan-cancel"]')
@@ -171,6 +176,38 @@ test("Volume scans a whole file while the loaded region stays visible", async ()
     const group = count / 4;
     expect(await numericRow("Finite / missing")).toEqual([3 * group + 1, group - 1]);
     expect(await numericRow("Below / equal / above")).toEqual([group, group, group + 1]);
+    await result.getByText("Scan provenance", { exact: true }).click();
+    await expect(result).toContainText("Read 67108864 bytes · largest read 1048576 bytes · voxel bytes returned 0");
+    await expect.poll(() => heading.innerText()).toBe(displayedRegion);
+
+    const add = panel.getByRole("button", { name: "Add threshold" });
+    await add.click();
+    await expect(result).toHaveCount(0);
+    await expect(scan).toBeDisabled();
+    const second = panel.getByLabel("Whole-file scan threshold 2");
+    await second.fill(String(base));
+    await expect(panel.getByText("Threshold values must be distinct.")).toBeVisible();
+    await expect(scan).toBeDisabled();
+    await second.fill(String(base + .75));
+    await add.click();
+    await panel.getByLabel("Whole-file scan threshold 3").fill(String(base - .5));
+    await interrupt("threshold");
+    await expect(second).toHaveValue("0");
+    await expect(status).toContainText("Thresholds changed");
+    await expect(scan).toBeEnabled();
+    await expect(result).toHaveCount(0);
+
+    await second.fill(String(base + .75));
+    await scan.click();
+    await expect(status).toHaveText("Whole-file scan complete.");
+    const table = result.getByRole("table", { name: "Whole-file threshold counts" });
+    const rows = table.locator("tbody tr");
+    const cells = await rows.evaluateAll(items => items.map(row => Array.from(row.querySelectorAll("th, td"), cell => cell.textContent ?? "")));
+    expect(cells.map(([level, ...counts]) => [Number(level), ...counts.map(value => Number(value.replace(/[^0-9]/g, "")))])).toEqual([
+      [base, group, group, group + 1],
+      [base + .75, 2 * group, group, 1],
+      [base - .5, 0, group, 2 * group + 1],
+    ]);
     await result.getByText("Scan provenance", { exact: true }).click();
     await expect(result).toContainText("Read 67108864 bytes · largest read 1048576 bytes · voxel bytes returned 0");
     await expect.poll(() => heading.innerText()).toBe(displayedRegion);

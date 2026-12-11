@@ -12,7 +12,7 @@ const types={float32:[4,"setFloat32"],float64:[8,"setFloat64"],int32:[4,"setInt3
 const spatial={dimensions:[5,4,3],origin:[2,3,4],spacing:[.5,2,3],direction:[0,-1,0,1,0,0,0,0,1],components:3,
   centering:"cell",coordinateSystem:"lab",positionUnits:"mm",valueUnits:"K",missingValuePolicy:"sentinel",byteOrder:"little-endian"};
 const request=(source,extra={})=>({sourceId:source.id,requestId:"test",origin:[1,1,1],size:[3,2,2],component:1,...extra});
-const scanRequest=(source,extra={})=>({sourceId:source.id,requestId:"scan",component:1,threshold:0,...extra});
+const scanRequest=(source,extra={})=>({sourceId:source.id,requestId:"scan",component:1,thresholds:[0],...extra});
 const run=async(name,fn)=>{try{const details=await fn();checks.push({name,passed:true,...details});console.log(`PASS ${name}`);}catch(error){checks.push({name,passed:false,error:String(error)});console.error(`FAIL ${name}: ${error.stack}`);}};
 async function fixture(name,scalarType="float64",byteOrder="little-endian",format="raw") {
   const [width,setter]=types[scalarType],sentinel=scalarType.startsWith("u")?255:-99;
@@ -32,14 +32,18 @@ async function fixture(name,scalarType="float64",byteOrder="little-endian",forma
   await writeFile(sidecar,JSON.stringify(metadata));return {primary,sidecar,values,metadata,width};
 }
 async function verifyFixtureScan(store, source, file) {
-  const threshold = file.values[16];
   const values = file.values.filter((value,index) => index%3 === 1 && value !== file.metadata.missingValueSentinel);
-  const result = await store.scan(1, scanRequest(source, {threshold}));
+  const thresholds = [file.values[16], Math.min(...values) - 1, Math.max(...values) + 1];
+  const result = await store.scan(1, scanRequest(source, {thresholds}));
   assert.equal(result.versionToken, source.versionToken);
   assert.deepEqual([result.finiteCount,result.missingCount,result.minimum,result.maximum],
     [values.length,60-values.length,Math.min(...values),Math.max(...values)]);
-  assert.deepEqual([result.belowCount,result.equalCount,result.aboveCount],
-    [values.filter(value=>value<threshold).length,values.filter(value=>value===threshold).length,values.filter(value=>value>threshold).length]);
+  assert.deepEqual(result.counts, thresholds.map(threshold => ({
+    threshold,
+    belowCount: values.filter(value => value < threshold).length,
+    equalCount: values.filter(value => value === threshold).length,
+    aboveCount: values.filter(value => value > threshold).length,
+  })));
   assert.equal(result.bytesRead, 60*3*file.width);
   assert(!Object.values(result).some(ArrayBuffer.isView));
 }
@@ -134,24 +138,41 @@ try {
     }
   });
   const whole = await scanFixture();
-  await run("64 MiB whole-file scan matches selected component, sentinel and final chunk", async () => {
+  await run("64 MiB batch matches three single scans with one payload pass", async () => {
     const store = new VolumeStreamStore();
     try {
       const source = await store.open(1,[whole.primary]), progress=[];
-      const result = await store.scan(1,scanRequest(source,{threshold:whole.base}),value=>progress.push(value));
+      const thresholds = [whole.base + .75, whole.base - .5, whole.base];
+      const started = performance.now();
+      const result = await store.scan(1,scanRequest(source,{thresholds}),value=>progress.push(value));
+      const batchDurationMs = performance.now() - started;
       const group = whole.count/4;
       assert.equal(result.bytesRead,whole.bytes);
       assert.equal(result.maxReadBytes,1024*1024);
       assert.equal(result.versionToken,source.versionToken);
       assert.deepEqual([result.finiteCount,result.missingCount],[3*group,group]);
       assert.deepEqual([result.minimum,result.maximum],[whole.base-.5,whole.base+99.5]);
-      assert.deepEqual([result.belowCount,result.equalCount,result.aboveCount],[group-1,group,group+1]);
+      assert.deepEqual(result.counts, [
+        {threshold: thresholds[0], belowCount: 2*group-1, equalCount: group, aboveCount: 1},
+        {threshold: thresholds[1], belowCount: 0, equalCount: group-1, aboveCount: 2*group+1},
+        {threshold: thresholds[2], belowCount: group-1, equalCount: group, aboveCount: group+1},
+      ]);
+      const singleStarted = performance.now();
+      let singleBytes = 0;
+      for (const [index, threshold] of thresholds.entries()) {
+        const single = await store.scan(1,scanRequest(source,{thresholds:[threshold]}));
+        assert.deepEqual(single.counts, [result.counts[index]]);
+        singleBytes += single.bytesRead;
+      }
+      const singlesDurationMs = performance.now() - singleStarted;
+      assert.equal(singleBytes, 3 * result.bytesRead);
       assert(progress.length>0);
       assert(progress.every((value,index)=>value.bytesRead>0 && value.bytesRead<whole.bytes &&
         value.payloadBytes===whole.bytes && value.requestId==="scan" && value.sourceId===source.id &&
         (index===0 || value.bytesRead>progress[index-1].bytesRead)));
       assert(!Object.values(result).some(ArrayBuffer.isView));
-      return {payloadBytes:result.bytesRead,maxReadBytes:result.maxReadBytes,voxelBytesReturned:0,finiteCount:result.finiteCount,missingCount:result.missingCount};
+      return {payloadBytes:result.bytesRead,singleBytes,maxReadBytes:result.maxReadBytes,voxelBytesReturned:0,
+        batchDurationMs,singlesDurationMs,finiteCount:result.finiteCount,missingCount:result.missingCount};
     } finally { await store.closeOwner(1); }
   });
   await run("scan guards, active cancellation, retry and close",async()=>{
@@ -159,10 +180,12 @@ try {
     try {
       const source=await store.open(1,[whole.primary]);
       await assert.rejects(store.scan(2,scanRequest(source)),/another window/);
-      for(const threshold of [NaN,Infinity,"0"])await assert.rejects(store.scan(1,scanRequest(source,{threshold})),/finite threshold/);
+      for(const thresholds of [[],[NaN],[Infinity],["0"],[0,-0],new Array(1),Array.from({length:17},(_,i)=>i)]) {
+        await assert.rejects(store.scan(1,scanRequest(source,{thresholds})),/distinct finite thresholds/);
+      }
       await assert.rejects(store.scan(1,scanRequest(source,{component:3})),/source component/);
       let cancelledAt=0;
-      const pending=store.scan(1,scanRequest(source),progress=>{
+      const pending=store.scan(1,scanRequest(source,{thresholds:[0,1,2]}),progress=>{
         cancelledAt=progress.bytesRead;store.cancel(1,source.id,progress.requestId);
       });
       await assert.rejects(store.read(1,request(source)),/already running/);
@@ -182,7 +205,7 @@ try {
       for(const which of ["primary","sidecar"]){
         const source=await store.open(1,[whole.primary]);
         let modified=false;
-        await assert.rejects(store.scan(1,scanRequest(source),()=>{
+        await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1,2]}),()=>{
           if(modified)return;
           modified=true;
           utimesSync(whole[which],new Date(),new Date(Date.now()+2000));
@@ -198,8 +221,10 @@ try {
     await writeFile(file.primary, bytes);
     try {
       const source = await store.open(1, [file.primary]);
-      const { finiteCount, missingCount, minimum, maximum, belowCount, equalCount, aboveCount } = await store.scan(1, scanRequest(source));
-      assert.deepEqual([finiteCount, missingCount, minimum, maximum, belowCount, equalCount, aboveCount], [0, 60, null, null, 0, 0, 0]);
+      const thresholds = Array.from({length:16},(_,i)=>16-i);
+      const { finiteCount, missingCount, minimum, maximum, counts } = await store.scan(1, scanRequest(source,{thresholds}));
+      assert.deepEqual([finiteCount, missingCount, minimum, maximum], [0, 60, null, null]);
+      assert.deepEqual(counts, thresholds.map(threshold => ({threshold,belowCount:0,equalCount:0,aboveCount:0})));
     } finally { await store.closeOwner(1); }
   });
   await run("invalid/truncated layouts and oversized metadata refused",async()=>{

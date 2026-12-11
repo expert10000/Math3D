@@ -14,22 +14,26 @@ export type VolumeStreamOperation = { sourceId: string; requestId: string; compo
 export type VolumeStreamRequest = VolumeStreamOperation & { origin: VolumeStreamTriple; size: VolumeStreamTriple };
 export type VolumeStreamRegion = VolumeStreamRequest & { values: Float32Array | Float64Array;
   bytesRead: number; maxReadBytes: number; sourceBytes: number };
-export type VolumeStreamScanRequest = VolumeStreamOperation & { threshold: number };
+export type VolumeStreamScanRequest = VolumeStreamOperation & { thresholds: number[] };
 export type VolumeStreamScanProgress = {
   sourceId: string;
   requestId: string;
   bytesRead: number;
   payloadBytes: number;
 };
-export type VolumeStreamScan = VolumeStreamScanRequest & {
+export type VolumeThresholdCounts = {
+  threshold: number;
+  belowCount: number;
+  equalCount: number;
+  aboveCount: number;
+};
+export type VolumeStreamScan = VolumeStreamOperation & {
   versionToken: string;
   finiteCount: number;
   missingCount: number;
   minimum: number | null;
   maximum: number | null;
-  belowCount: number;
-  equalCount: number;
-  aboveCount: number;
+  counts: VolumeThresholdCounts[];
   bytesRead: number;
   maxReadBytes: number;
 };
@@ -43,6 +47,7 @@ export type VolumeStreamApi = {
   close: (sourceId: string) => Promise<void>;
 };
 export const VOLUME_STREAM_REGION_EDGE = 128;
+export const VOLUME_STREAM_MAX_THRESHOLDS = 16;
 export const VOLUME_STREAM_SCALAR_BYTES: Readonly<Record<VolumeStreamScalar,number>> = {
   float32:4,float64:8,int32:4,uint32:4,int16:2,uint16:2,int8:1,uint8:1,
 };
