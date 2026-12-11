@@ -7,8 +7,18 @@ import { ComplexMapFamilyExchange } from './ComplexMapFamilyExchange';
 
 export type ComplexMapWorkbenchProps={workbench:ComplexMapWorkbench;spec:ComplexMapSweepSpec;onChange:(patch:Partial<ComplexMapSweepSpec>)=>void;meshOptions:ComplexMapMeshOptions;onMeshOptions:(options:ComplexMapMeshOptions)=>void;mesh:ComplexMapSweepBuild|null;showError:boolean;onShowError:(show:boolean)=>void;current:boolean};
 const numberField=(label:string,value:number,set:(n:number)=>void,min=-1e4,max=1e4,step=.1)=><label>{label}<input type="number" aria-label={label} value={value} min={min} max={max} step={step} onChange={e=>{if(e.target.value.trim()&&Number.isFinite(+e.target.value))set(Math.max(min,Math.min(max,+e.target.value)));}}/></label>;
+const windingExplanations = {
+  open:'A polygon needs at least three vertices.',
+  algebraic:'Use root continuation for algebraic contours.',
+  pole:'The contour meets a known pole.',
+  cut:'Sampling detected a possible branch-cut crossing.',
+  undefined:'The map is undefined at a sample or the contour leaves the domain.',
+  'near-zero':'The mapped contour passes through or close to zero at a sample.',
+  'phase-budget':'Phase sampling did not support a stable winding within the refinement limit.',
+};
 export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
   const {workbench:w,meshOptions:o,onMeshOptions:set}=props;
+  const contourResult=w.contourResult;
   const contourControls=<>
     <label>Contour shape<select aria-label="Contour shape" value={w.contour.kind} onChange={e=>w.setContour(c=>({...c,kind:e.target.value as typeof c.kind}))}><option value="circle">Circle</option><option value="rectangle">Rectangle</option><option value="polygon">Polygon · click vertices</option></select></label>
     <div className="complex-map-fields">{numberField('Contour center real',w.contour.center.re,n=>w.setContour(c=>({...c,center:{...c.center,re:n}})))}{numberField('Contour center imaginary',w.contour.center.im,n=>w.setContour(c=>({...c,center:{...c.center,im:n}})))}{numberField('Contour radius',w.contour.radius,n=>w.setContour(c=>({...c,radius:n})),.001,100)}</div>
@@ -43,7 +53,18 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       {props.mesh?.quality&&<p data-testid="complex-map-sampling-quality">{props.mesh.quality.cells} cells · {props.mesh.quality.vertices} vertices · {props.mesh.quality.excludedCells} excluded cells · max sampled error {props.mesh.quality.maximumError.toExponential(2)}{props.mesh.quality.budgetLimited?' · depth or budget reached':''}</p>}
       <small>Relative midpoint and edge estimates, not a certified global bound. Uniform sampling uses the Samples u/v controls. Algebraic surfaces always use adaptive patches.</small>
     </>}
-    {w.tab==='contours'&&<><h3>Contour deformation</h3>{contourControls}{w.contourResult&&<div data-testid="complex-map-contour-result"><p>∮ f(z) dz {w.contourResult.integral.qualified?`≈ ${complexText(w.contourResult.integral.value)}`:'unavailable · unqualified contour'}</p><small>Estimated quadrature error {w.contourResult.integral.error.toExponential(2)} · {w.contourResult.integral.evaluations} evaluations</small><p>Image winding about 0: {w.contourResult.winding??'unresolved'}</p><small>{w.contourResult.notes}</small>{w.contourResult.residuePrediction&&<p>2πi Σ winding × residue ≈ {complexText(w.contourResult.residuePrediction)} · difference {Math.hypot(w.contourResult.residuePrediction.re-w.contourResult.integral.value.re,w.contourResult.residuePrediction.im-w.contourResult.integral.value.im).toExponential(2)}<small>Residues estimated using separate small circles around supported rational poles.</small></p>}{w.contourResult.argumentPrediction!=null&&<p>Rational zeros − poles inside: {w.contourResult.argumentPrediction} (multiplicity and winding weighted)</p>}{w.contourResult.events.map((event,i)=><p key={i}>Known pole encounter near t={event.at.toFixed(4)} · z={complexText(event.z)}</p>)}</div>}</>}
+    {w.tab==='contours'&&<><h3>Contour deformation</h3>{contourControls}{contourResult&&<div data-testid="complex-map-contour-result">
+      <p>∮ f(z) dz {contourResult.integral.qualified?`≈ ${complexText(contourResult.integral.value)}`:'unavailable · unqualified contour'}</p>
+      <small>Estimated quadrature error {contourResult.integral.error.toExponential(2)} · {contourResult.integral.evaluations} evaluations</small>
+      <p data-testid="complex-map-contour-winding">Image winding about 0: {contourResult.winding??'unresolved'}</p>
+      <small>{contourResult.windingIssue?windingExplanations[contourResult.windingIssue]:'Numerical phase estimate.'}
+        {contourResult.windingSamples>0&&` · ${contourResult.windingSamples} winding samples`}
+      </small>
+      <p><small>{contourResult.notes}</small></p>
+      {contourResult.residuePrediction&&<p>2πi Σ winding × residue ≈ {complexText(contourResult.residuePrediction)} · difference {Math.hypot(contourResult.residuePrediction.re-contourResult.integral.value.re,contourResult.residuePrediction.im-contourResult.integral.value.im).toExponential(2)}<small>Residues estimated using separate small circles around supported rational poles.</small></p>}
+      {contourResult.argumentPrediction!=null&&<p>Rational zeros − poles inside: {contourResult.argumentPrediction} (multiplicity and winding weighted)</p>}
+      {contourResult.events.map((event,i)=><p key={i}>Known pole encounter near t={event.at.toFixed(4)} · z={complexText(event.z)}</p>)}
+    </div>}</>}
     {w.tab==='series'&&<>
       <h3>Taylor / Laurent approximation</h3><label>Expansion<select aria-label="Series type" value={w.series.kind} onChange={e=>w.setSeries(s=>({...s,kind:e.target.value as typeof s.kind}))}><option value="taylor">Taylor</option><option value="laurent">Laurent</option></select></label>
       <div className="complex-map-fields">{numberField('Series center real',w.series.center.re,n=>w.setSeries(s=>({...s,center:{...s.center,re:n}})))}{numberField('Series center imaginary',w.series.center.im,n=>w.setSeries(s=>({...s,center:{...s.center,im:n}})))}{numberField('Series order',w.series.order,n=>w.setSeries(s=>({...s,order:Math.round(n)})),1,16,1)}{numberField('Coefficient circle radius',w.series.radius,n=>w.setSeries(s=>({...s,radius:n})),.001,100)}</div>

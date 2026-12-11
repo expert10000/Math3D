@@ -47,9 +47,46 @@ describe('complex analysis workbench calculations',()=>{
     expect(result.residuePrediction!.im).toBeCloseTo(2*Math.PI,6);expect(result.argumentPrediction).toBe(-1);
     expect(result.events.some(e=>Math.abs(e.at-.5)<.002)).toBe(true);
     const crossed=analyzeContour({...spec,fExpr:'1/z'},{...DEFAULT_CONTOUR,translation:C(2),deformation:.5});expect(crossed.integral.qualified).toBe(false);
+    expect(crossed).toMatchObject({winding:null,windingIssue:'pole'});
   });
-  it('refuses contour results across a branch cut',()=>{
-    const result=analyzeContour({...spec,fExpr:'log(z)'},DEFAULT_CONTOUR);expect(result.crossesCut).toBe(true);expect(result.integral.qualified).toBe(false);
+  it('keeps winding, argument count, and residue prediction for two ordinary poles',()=>{
+    const result=analyzeContour({...spec,fExpr:'(z-1.6)/(z*(z-0.25))'},DEFAULT_CONTOUR);
+    expect(result).toMatchObject({winding:-2,windingIssue:null,argumentPrediction:-2,integral:{qualified:true}});
+    expect(result.integral.value.im).toBeCloseTo(2*Math.PI,6);
+    expect(result.residuePrediction?.im).toBeCloseTo(2*Math.PI,6);
+  });
+  it.each([['z^256',256],['z^257',257],['1/z^256',-256]] as const)(
+    'recovers the signed winding for %s on a unit circle independently of quadrature',
+    (fExpr,winding)=>{
+      const result=analyzeContour({...spec,fExpr},DEFAULT_CONTOUR);
+      expect(result).toMatchObject({winding,windingIssue:null,integral:{qualified:false}});
+      expect(result.windingSamples).toBeGreaterThan(257);
+      expect(result.windingSamples).toBeLessThanOrEqual(32768);
+      expect(result.mapped).toHaveLength(129);
+    },
+  );
+  it.each(['z^4096','z^16512'])('leaves %s unresolved within the phase sampling budget',fExpr=>{
+    const result=analyzeContour({...spec,fExpr},DEFAULT_CONTOUR);
+    expect(result).toMatchObject({winding:null,windingIssue:'phase-budget'});
+    expect(result.windingSamples).toBeGreaterThan(257);
+    expect(result.windingSamples).toBeLessThanOrEqual(32768);
+  });
+  it.each(['rectangle','polygon'] as const)('preserves the orientation of a %s with independently sampled edges',kind=>{
+    const vertices=[...DEFAULT_CONTOUR.vertices].reverse();
+    const result=analyzeContour({...spec,fExpr:'z^2'},{...DEFAULT_CONTOUR,kind,vertices});
+    expect(result).toMatchObject({winding:kind==='rectangle'?2:-2,windingIssue:null});
+  });
+  it('leaves winding unresolved at zero, outside the domain, and across a branch cut',()=>{
+    expect(analyzeContour({...spec,fExpr:'z-1'},DEFAULT_CONTOUR)).toMatchObject({
+      winding:null,windingIssue:'near-zero',integral:{qualified:true},
+    });
+    expect(analyzeContour({...spec,uMax:.5},DEFAULT_CONTOUR)).toMatchObject({winding:null,windingIssue:'undefined'});
+    expect(analyzeContour({...spec,fExpr:'log(z)'},DEFAULT_CONTOUR)).toMatchObject({
+      winding:null,windingIssue:'cut',crossesCut:true,integral:{qualified:false},
+    });
+    const narrowCut=analyzeContour({...spec,fExpr:'sqrt(z^128+0.5)'},DEFAULT_CONTOUR);
+    expect(narrowCut).toMatchObject({winding:null,windingIssue:'cut',crossesCut:false});
+    expect(narrowCut.windingSamples).toBeGreaterThan(128);
   });
   it('recovers Taylor coefficients, Laurent residue, and convergence annuli',()=>{
     const taylor=computeComplexSeries({...spec,fExpr:'exp(z)'},DEFAULT_SERIES);expect(taylor.error).toBeNull();expect(taylor.coefficients[2].value.re).toBeCloseTo(.5,8);
