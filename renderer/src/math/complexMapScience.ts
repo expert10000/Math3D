@@ -138,13 +138,13 @@ export function computeComplexSeries(spec:ComplexMapSweepSpec,config:SeriesConfi
   return {coefficients:fine,evaluate,error:null,agreement,inner,outer,knownBounds};
 }
 export const FAMILY_TEMPLATES = [
-  {label:'z² − a',expression:'z^2-($a)',algebraic:false},
-  {label:'exp(a z)',expression:'exp(($a)*z)',algebraic:false},
-  {label:'(z−a)/(z+a)',expression:'(z-($a))/(z+($a))',algebraic:false},
-  {label:'w² = z² − a',expression:'w^2-z^2+($a)=0',algebraic:true},
-  {label:'w³ − w = a z',expression:'w^3-w-($a)*z=0',algebraic:true},
+  {id:'quadratic-shift',label:'z² − a',expression:'z^2-($a)',algebraic:false},
+  {id:'exponential',label:'exp(a z)',expression:'exp(($a)*z)',algebraic:false},
+  {id:'moving-pole',label:'(z−a)/(z+a)',expression:'(z-($a))/(z+($a))',algebraic:false},
+  {id:'quadratic-cover',label:'w² = z² − a',expression:'w^2-z^2+($a)=0',algebraic:true},
+  {id:'cubic-cover',label:'w³ − w = a z',expression:'w^3-w-($a)*z=0',algebraic:true},
 ] as const;
-export function parameterFamilySpec(template:number,parameter:number):Partial<ComplexMapSweepSpec>{
+export function parameterFamilySpec(template:number,parameter:number):Pick<ComplexMapSweepSpec,'inputMode'|'fExpr'|'mapMode'|'sheetMode'|'sheetIndex'|'sheetCount'|'algebraicEquation'>{
   const family=FAMILY_TEMPLATES[template];if(!family||!Number.isFinite(parameter))throw new TypeError('Choose a finite family parameter.');
   const expression=family.expression.replace(/\$a/g,parameter.toPrecision(12));
   return {inputMode:'fz',fExpr:family.algebraic?'z':expression,mapMode:family.algebraic?'riemann':'standard',sheetMode:'all',sheetIndex:0,sheetCount:template===4?3:2,algebraicEquation:family.algebraic?expression:undefined};
