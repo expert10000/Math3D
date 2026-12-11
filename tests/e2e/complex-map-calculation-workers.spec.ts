@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow } from './helpers/surfaceAppHarness';
 
-type WindingTestControl = {held: {winding:number; deliver:()=>void}[]};
+type WindingTestControl = {held: {winding:number; deliver:()=>void}[]; heldSourceAnalyses: number};
 
 test('Contour winding refines high turns, reports its limit and ignores superseded replies', async ({},testInfo) => {
   test.setTimeout(180_000);
@@ -13,11 +13,18 @@ test('Contour winding refines high turns, reports its limit and ignores supersed
     page.on('crash',()=>rendererErrors.push('Electron renderer crashed.'));
     await page.addInitScript(()=>{
       const NativeWorker=window.Worker;
-      const control:WindingTestControl={held:[]};
+      const control:WindingTestControl={held:[],heldSourceAnalyses:0};
       Object.assign(window,{windingTestControl:control});
       class TestWorker extends NativeWorker {
         constructor(url:string|URL,options?:WorkerOptions) {
           super(url,options);
+          if(String(url).includes('complexMapAnalysisWorker')) {
+            const post=this.postMessage.bind(this);
+            this.postMessage=((message: {source?: {fExpr?: string}},...rest: unknown[])=>{
+              if(message.source?.fExpr==='z^256') { control.heldSourceAnalyses++; return; }
+              Reflect.apply(post,this,[message,...rest]);
+            }) as typeof this.postMessage;
+          }
           if(!String(url).includes('complexMapTaskWorker'))return;
           this.addEventListener('message',event=>{
             const winding=event.data.result?.contourResult?.winding;
@@ -48,13 +55,15 @@ test('Contour winding refines high turns, reports its limit and ignores supersed
     await lab.getByRole('button',{name:'Contours',exact:true}).click();
     await expect(winding).toHaveText('Image winding about 0: 2',{timeout:30000});
     for (const axis of ['Re','Im']) {
-      await panel.getByLabel(`${axis}(z) min`,{exact:true}).fill('-1');
-      await panel.getByLabel(`${axis}(z) max`,{exact:true}).fill('1');
+      await expect(panel.getByLabel(`${axis}(z) min`,{exact:true})).toHaveValue('-2');
+      await expect(panel.getByLabel(`${axis}(z) max`,{exact:true})).toHaveValue('2');
     }
     await panel.getByText('Sheets, sampling & clipping',{exact:true}).click();
     await panel.getByRole('checkbox',{name:'Clip displayed |w|',exact:true}).check();
     await setExpression('z^256');
     await expect(winding).toHaveText('Image winding about 0: 256',{timeout:30000});
+    expect(await page.evaluate(()=>(window as unknown as {windingTestControl:WindingTestControl}).windingTestControl.heldSourceAnalyses)).toBeGreaterThan(0);
+    await expect(lab.getByRole('button',{name:'Cancel source analysis'})).toBeVisible();
     await expect(result).toContainText('unqualified contour');
 
     await setExpression('z^257');

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComplexMapSweepSpec } from '../math/complexMapSweep';
 import type { ComplexMapSourceAnalysisJob } from './useComplexMapSourceAnalysis';
+import { complexMapAnalysisKey, complexMapAnalysisSource } from '../math/complexMapAnalysis';
 import { complexMapSourceKey, type MapValue } from '../math/complexMapInspection';
 import { DEFAULT_CONTOUR, DEFAULT_SERIES, parameterFamilySpec, parameterFamilyFeatures } from '../math/complexMapScience';
 import { useComplexMapTask } from './useComplexMapTask';
@@ -50,9 +51,13 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   },[playing,active,tab,parameter,family,spec,onChange]);
   // Family previews use the saved inputs, even if the live map's analysis was cancelled.
   const familySource=snapshots[0]?.spec??built;
-  const source=tab==='families'?familySource:analysis?.source??null;
+  // Contours only need the built map and path. Global feature discovery can finish independently.
+  const contourSource=useMemo(()=>built?complexMapAnalysisSource(built):null,[built]);
+  const source=tab==='families'?familySource:tab==='contours'?contourSource:analysis?.source??null;
   const toolTask:Extract<ComplexMapTask,{kind:'tools'}>|null=active&&source&&tab!=='map'?{kind:'tools',input:{source,tab,contour,series,snapshots:tab==='families'?snapshots:[]}}:null;
-  const toolJob=useComplexMapTask(toolTask,toolTask&&tab==='families'?JSON.stringify([comparisonGeneration,toolTask]):undefined);
+  const toolKey=toolTask&&tab==='families'?JSON.stringify([comparisonGeneration,toolTask])
+    :toolTask&&tab==='contours'&&source?JSON.stringify([tab,complexMapAnalysisKey(source),contour]):undefined;
+  const toolJob=useComplexMapTask(toolTask,toolKey);
   const contourResult=toolJob.value?.contourResult??null;
   const seriesResult=useMemo(()=>toolJob.value?.seriesData?restoreComplexMapSeries(toolJob.value.seriesData,series):null,[toolJob.value,series]);
   const critical=active&&analysis?analysis.critical:[];
