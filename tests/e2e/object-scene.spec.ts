@@ -406,6 +406,68 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
   }
 });
 
+test("Geometry Scene Wireframe eye updates the Fast viewport", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-wireframe-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp({ APPDATA: profileDir, LOCALAPPDATA: profileDir });
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 2048, height: 1031 });
+    await resetStorage(page);
+    await openProceduralGeometry(page);
+    await openGeometrySceneTree(page);
+
+    const viewer = page.getByTestId("geometry-viewer-panel");
+    await viewer.getByRole("button", { name: "Fast", exact: true }).click();
+    await viewer.getByRole("button", { name: "Planar", exact: true }).click();
+    await viewer.getByText("Display options", { exact: true }).click();
+    const wireframe = viewer.getByRole("checkbox", { name: "Wireframe", exact: true });
+    await expect(wireframe).not.toBeChecked();
+
+    const sceneTree = page.getByTestId("unified-object-tree");
+    await sceneTree.getByRole("button", { name: /Overlays \(/ }).click();
+    const wireframeRow = sceneTree.locator("[data-scene-node-id]").filter({
+      has: page.getByRole("button", { name: "Wireframe", exact: true }),
+    });
+    const show = wireframeRow.getByRole("button", { name: "Show", exact: true });
+    const hide = wireframeRow.getByRole("button", { name: "Hide", exact: true });
+    const canvas = viewer.getByTestId("surface-viewer-canvas-host").locator("canvas");
+    const shadedCoverage = () => canvas.evaluate((element: HTMLCanvasElement) => {
+      window.dispatchEvent(new Event("resize"));
+      const gl = element.getContext("webgl2") ?? element.getContext("webgl");
+      if (!gl) throw new Error("Missing Geometry WebGL context");
+      const width = Math.floor(gl.drawingBufferWidth * 0.15);
+      const height = Math.floor(gl.drawingBufferHeight * 0.15);
+      const pixels = new Uint8Array(width * height * 4);
+      gl.readPixels(Math.floor((gl.drawingBufferWidth - width) / 2), Math.floor((gl.drawingBufferHeight - height) / 2),
+        width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      let colored = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+        if (Math.max(r, g, b) - Math.min(r, g, b) > 25) colored++;
+      }
+      return colored / (width * height);
+    });
+
+    await expect.poll(shadedCoverage).toBeGreaterThan(0.65);
+    await show.click();
+    await expect(wireframe).toBeChecked();
+    await expect(hide).toBeVisible();
+    await expect.poll(shadedCoverage).toBeLessThan(0.3);
+
+    await hide.click();
+    await expect(wireframe).not.toBeChecked();
+    await expect.poll(shadedCoverage).toBeGreaterThan(0.65);
+
+    await wireframe.check();
+    await expect(hide).toBeVisible();
+  } finally {
+    if (app) await app.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
 test("Geometry gallery: select vs add flow, quick add, and filtering", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-gallery-"));
   const env = {

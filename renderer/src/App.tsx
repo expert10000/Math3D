@@ -75083,6 +75083,23 @@ case "mobius":
     }
 
     const activeSurfaceParentId = surfaceDatasetNodeId ?? activeDefinitionNodeId;
+    const isGeometryWorkspace = mode === "geometry";
+    if (isGeometryWorkspace || activeSurfaceParentId) {
+      const wireframeVisible = isGeometryWorkspace ? geometryWireframe : showWireframe;
+      addRaw({
+        id: isGeometryWorkspace ? "derived:auto:geometry-wireframe" : "derived:auto:wireframe",
+        name: "Wireframe",
+        type: "derived/wireframe",
+        sourceDefinition: isGeometryWorkspace ? "Geometry mesh edges" : "Surface edge overlay",
+        displayState: wireframeVisible ? "visible" : "hidden",
+        parentId: isGeometryWorkspace ? null : activeSurfaceParentId,
+        category: "derived",
+        visible: wireframeVisible,
+        canToggleVisibility: true,
+        canDelete: true,
+        colorHex: "#334155",
+      });
+    }
     if (activeSurfaceParentId) {
       const curvatureFieldVisible =
         colorMode === "curvature" ||
@@ -75093,19 +75110,6 @@ case "mobius":
       const ridgeValleyVisible = showRidges || showValleys;
       const geodesicsVisible = geodesicPathEnabled || geodesicHeatEnabled || geodesicDiskEnabled;
 
-      addRaw({
-        id: "derived:auto:wireframe",
-        name: "Wireframe",
-        type: "derived/wireframe",
-        sourceDefinition: "Surface edge overlay",
-        displayState: showWireframe ? "visible" : "hidden",
-        parentId: activeSurfaceParentId,
-        category: "derived",
-        visible: showWireframe,
-        canToggleVisibility: true,
-        canDelete: true,
-        colorHex: "#334155",
-      });
       addRaw({
         id: "derived:auto:chart-grid",
         name: "Surface chart grid",
@@ -75374,6 +75378,8 @@ case "mobius":
     geometryObjects,
     geometryDatasetMeshObjects,
     geometrySceneIdentityIndex,
+    geometryWireframe,
+    mode,
     sceneEntityById,
     datasetKind,
     surfaceViewerKind,
@@ -76149,6 +76155,9 @@ case "mobius":
         return;
       }
       switch (nodeId) {
+        case "derived:auto:geometry-wireframe":
+          setGeometryWireframe((v) => !v);
+          return;
         case "derived:auto:wireframe":
           setShowWireframe((v) => !v);
           return;
@@ -76989,6 +76998,8 @@ case "mobius":
           setCompareEnabled(false);
         } else if (node.id === "derived:auto:coordinate-planes") {
           setCoordinatePlanesVisible(false);
+        } else if (node.id === "derived:auto:geometry-wireframe") {
+          setGeometryWireframe(false);
         } else if (node.id === "derived:auto:wireframe") {
           setShowWireframe(false);
         } else if (node.id === "derived:auto:bounding-box") {
