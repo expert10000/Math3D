@@ -676,6 +676,7 @@ import {
 } from "./geometry/geometryMeshRelations";
 import { computeMeshSection, sectionPlaneNormalFromPreset, type SectionPlanePreset } from "./geometry/meshSection";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
+import { appendSectionToCurveScene, geometrySectionCurveVertices } from "./curveAnalysis/geometrySectionHandoff";
 import {
   buildConstructionDependencyTree,
   getConstructionDependencyUpdateChain,
@@ -11792,7 +11793,15 @@ const App: React.FC = () => {
   const [curvePresetId, setCurvePresetId] = useState<string>("circle2d");
   const activeSceneCurve = curveAnalysisWorkspaceDocument.scene.entries.find(entry => entry.id === curveAnalysisWorkspaceDocument.scene.activeId) ?? null;
   const sceneCurveRuntime = useMemo(() => activeSceneCurve ? curveFromSceneDefinition(activeSceneCurve.definition) : null, [activeSceneCurve?.definition]);
-  const sceneOtherCurves = useMemo(() => curveAnalysisWorkspaceDocument.scene.entries.filter(entry => entry.visible && entry.id !== activeSceneCurve?.id).map((entry,index) => ({ id:entry.id, label:entry.name, samples:curveSampleUniform(curveFromSceneDefinition(entry.definition),257).map(row => ({x:row.point.x,y:row.point.y,z:"z" in row.point?row.point.z:0})), closed:entry.definition.domain.closed, color:[0x0f766e,0x7c3aed,0xdc2626,0xc17b18][index%4], selected:curveAnalysisWorkspaceDocument.scene.selectedIds.includes(entry.id) })), [curveAnalysisWorkspaceDocument.scene,activeSceneCurve?.id]);
+  const sceneOtherCurves = useMemo(() => curveAnalysisWorkspaceDocument.scene.entries
+    .filter(entry => entry.visible && entry.id !== activeSceneCurve?.id)
+    .map((entry, index) => ({
+      id: entry.id, label: entry.name, closed: entry.definition.domain.closed,
+      samples: geometrySectionCurveVertices(entry.definition) ??
+        curveSampleUniform(curveFromSceneDefinition(entry.definition), 257).map(row => toCurveViewerVec3(row.point)),
+      color: [0x0f766e, 0x7c3aed, 0xdc2626, 0xc17b18][index % 4],
+      selected: curveAnalysisWorkspaceDocument.scene.selectedIds.includes(entry.id),
+    })), [curveAnalysisWorkspaceDocument.scene, activeSceneCurve?.id]);
   const [curveCustomXExpr, setCurveCustomXExpr] = useState("cos(t)");
   const [curveCustomYExpr, setCurveCustomYExpr] = useState("sin(2*t)");
   const [curveCustomZExpr, setCurveCustomZExpr] = useState("0.25*sin(3*t)");
@@ -12011,6 +12020,7 @@ const App: React.FC = () => {
       };
     }
 
+    const sectionVertices = activeSceneCurve ? geometrySectionCurveVertices(activeSceneCurve.definition) : undefined;
     const validationErrors = curveValidate(curve).map((message) => `Validation: ${message}`);
     errors.push(...validationErrors);
 
@@ -12019,7 +12029,9 @@ const App: React.FC = () => {
     let samplingDiagnostics: string[] = [];
     let sampledArcLengthTable: ReturnType<typeof curveBuildArcLengthTableFromSamples> | null = null;
     try {
-      if (curveSamplingMode === "adaptive") {
+      if (sectionVertices && curve.domain.breakpoints) {
+        sampleRows = curve.domain.breakpoints.map((t, i) => ({ t, point: sectionVertices[i] ?? sectionVertices[0] }));
+      } else if (curveSamplingMode === "adaptive") {
         const sampled = curveSampleRobust(curve, {
           mode: "hybrid",
           tolerance: Math.max(1e-6, curveAdaptiveTolerance),
@@ -12072,7 +12084,7 @@ const App: React.FC = () => {
 
     let arcLengthValue = NaN;
     try {
-      arcLengthValue = curveArcLength(curve);
+      arcLengthValue = sectionVertices ? arcLengthTable.totalLength : curveArcLength(curve);
     } catch (error) {
       errors.push(`Arc-length evaluation failed: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -12102,6 +12114,7 @@ const App: React.FC = () => {
     };
   }, [
     curveImportedSection,
+    activeSceneCurve,
     sceneCurveRuntime,
     activeCurveInput,
     curveAdaptiveMaxDepth,
@@ -37914,39 +37927,43 @@ const App: React.FC = () => {
     geometrySelectedSceneMesh?.positions,
     geometrySelectedSceneObject,
   ]);
-  const handleSendPromotedSectionToCurvesModule = useCallback(() => {
+  const handleSendSectionBoundariesToCurves = useCallback(() => {
     if (!geometrySelectedSceneObject || !geometrySectionPreview) {
-      setGeometryCreateActionStatus("Select a mesh-backed object first.");
+      setGeometrySectionSaveStatus("Select a mesh-backed object first.");
       return;
     }
-    const loops = geometrySectionPreview.section.polylines.filter((poly) => poly.points.length >= 2);
-    if (!loops.length) {
-      setGeometryCreateActionStatus("Section has no curve to send.");
+    const workspace = curveAnalysisWorkspaceRef.current;
+    try {
+      const scene = appendSectionToCurveScene(workspace.scene, geometrySectionPreview.section, {
+        id: geometrySelectedSceneObject.id,
+        name: geometrySelectedSceneObject.name,
+        revision: geometryObjectRevisionById[geometrySelectedSceneObject.id] ?? 0,
+      }, {
+        origin: geometrySectionPreview.planeOrigin, normal: geometrySectionPreview.normal,
+        preset: geometrySectionPlanePreset, offset: geometrySectionPlaneOffset,
+      });
+      const next = { ...workspace, scene };
+      curveAnalysisWorkspaceRef.current = next;
+      setCurveAnalysisWorkspaceDocument(next);
+    } catch (error) {
+      setGeometrySectionSaveStatus(error instanceof Error ? error.message : String(error));
       return;
     }
-    const longest = loops.reduce((best, poly) => (poly.length > best.length ? poly : best), loops[0]);
-    const points = longest.points.map((point) => ({ x: point.x, y: point.y, z: point.z }));
-    setCurveImportedSection({
-      id: makeId(),
-      name: `${geometrySelectedSceneObject.name} section`,
-      objectName: geometrySelectedSceneObject.name,
-      points,
-      closed: longest.closed,
-      curveLength: longest.length,
-      area: longest.area ?? 0,
-      segmentCount: geometrySectionPreview.section.segmentCount,
-      createdAt: Date.now(),
-    });
+    setCurveImportedSection(null);
+    setRestoredCurveAdapter(null);
+    setAdditionalActiveId(null);
+    setCurveDerivedPreviewCurve(null);
+    setCurveWorkspaceTab("scene");
+    setCurveReportOpen(false);
     setCurveProbeU(0.5);
     setCurveViewerResetToken((token) => token + 1);
     upsertGeometryDerivedProduct(geometrySelectedSceneObject, "section", {
-      status: "ready",
-      displayState: "sent to curves",
-      generatedAt: Date.now(),
+      status: "ready", displayState: "sent to curves", generatedAt: Date.now(),
     });
+    const count = geometrySectionPreview.section.polylines.length;
+    setGeometrySectionSaveStatus(`Sent ${count} section ${count === 1 ? "boundary" : "boundaries"} to Curves.`);
     setMode("curves");
-    setGeometryCreateActionStatus("Section sent to Curves module.");
-  }, [geometrySectionPreview, geometrySelectedSceneObject]);
+  }, [geometrySectionPreview, geometrySelectedSceneObject, geometryObjectRevisionById, geometrySectionPlanePreset, geometrySectionPlaneOffset]);
   const handleBakeSelectedToMeshObject = useCallback(() => {
     if (!geometrySelectedSceneObject) {
       setGeometryCreateActionStatus("Select an object first.");
@@ -107008,13 +107025,13 @@ case "mobius":
                             </button>
                             <button
                               type="button"
-                              onClick={handleSendPromotedSectionToCurvesModule}
+                              onClick={handleSendSectionBoundariesToCurves}
                               disabled={!geometrySectionPreview?.section.polylines.length}
                             >
-                              Send promoted section to Curves module
+                              Send section boundaries to Curves
                             </button>
                           </div>
-                          {geometrySectionSaveStatus && <div style={{ fontSize: 10, color: "#475467" }}>{geometrySectionSaveStatus}</div>}
+                          {geometrySectionSaveStatus && <div role="status" style={{ fontSize: 10, color: "#475467" }}>{geometrySectionSaveStatus}</div>}
                           <div style={{ fontSize: 10, color: "#475467" }}>
                             Saved section curves: {geometrySavedSectionCurves.length.toLocaleString()}
                           </div>
