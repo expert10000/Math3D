@@ -327,14 +327,16 @@ export function invertWorkflowDistance(curve: AnyCurve, nodes: CurveNode[], s: n
     return result;
 }
 
+export const ARC_LENGTH_SAMPLE_BUDGET = { min: 128, max: 8192 };
+
 export function analyzeArcLengthWorkflow(curve: AnyCurve, options: {
     tolerance?: number;
     count?: number;
     budget?: number;
 } = {}): ArcLengthWorkflow {
-    if (options.count !== undefined && (!Number.isInteger(options.count) || options.count < 2 || options.count > 512) || options.budget !== undefined && (!Number.isInteger(options.budget) || options.budget < 128 || options.budget > 8192))
+    if (options.count !== undefined && (!Number.isInteger(options.count) || options.count < 2 || options.count > 512) || options.budget !== undefined && (!Number.isInteger(options.budget) || options.budget < ARC_LENGTH_SAMPLE_BUDGET.min || options.budget > ARC_LENGTH_SAMPLE_BUDGET.max))
         throw new Error("Distance sampling needs an integer count of 2–512 and an integer budget of 128–8192.");
-    const tolerance = options.tolerance ?? 1e-4, count = Math.max(2, Math.min(512, Math.floor(options.count ?? 65))), budget = Math.max(128, Math.min(8192, Math.floor(options.budget ?? 4096)));
+    const tolerance = options.tolerance ?? 1e-4, count = options.count ?? 65, budget = options.budget ?? 4096;
     const coarse = workflowSamples(curve, tolerance, budget, "arc-length");
     const fine = workflowSamples(curve, tolerance / 4, budget, "arc-length");
     const cumulative = chordDistances(fine.nodes);

@@ -38,6 +38,12 @@ test("project-native multi-curve scene survives portable export and a fresh prof
     await lab.getByLabel("Distance probe",{exact:true}).fill("0.5");
     await lab.getByRole("button",{name:"Probe retained distance",exact:true}).click();
     await expect(lab.getByRole("status")).toContainText("Distance 0.5: t=");
+    await lab.getByRole("button", { name: "Evidence", exact: true }).click();
+    const budgetComparison = lab.getByTestId("curve-arc-length-budget-comparison");
+    await budgetComparison.getByRole("button", { name: "Compare sample budgets", exact: true }).click();
+    await expect(budgetComparison.getByRole("row", { name: /^Higher budget/ })).toBeVisible();
+    await budgetComparison.getByRole("button", { name: "Save budget comparison", exact: true }).click();
+    await expect(lab.getByRole("status")).toContainText("Saved sample budget comparison");
     const interop = page.getByTestId("curve-scene-construction");
     await interop.getByLabel("Second scene curve").selectOption({ label: "Ascending" });
     await interop.getByLabel("Scene surface operation").selectOption("loft");
@@ -82,6 +88,9 @@ test("project-native multi-curve scene survives portable export and a fresh prof
     expect(new Set(original.constructions[0].request.inputs.map((input: any) => input.curveId)).size).toBe(2);
     expect(original.reportSnapshots).toHaveLength(2);
     expect(original.sceneEvidence.map((e:any)=>e.kind)).toEqual(expect.arrayContaining(["contacts","arc-length"]));
+    const savedBudgetComparison = original.sceneEvidence.find((e: any) => e.settings?.operation === "budget-comparison");
+    expect(savedBudgetComparison.settings).toMatchObject({ budget: 256, higherBudget: 512 });
+    expect(original.sceneEvidence.some((e: any) => e.id === savedBudgetComparison.settings.sourceEvidenceId)).toBe(true);
     expect(original.reportSnapshots.some((s:any)=>s.workflows.length>0)).toBe(true);
     for (const snapshot of original.reportSnapshots) {
       expect(snapshot.analysis.samples).toHaveLength(257); expect(snapshot.analysis.length).toBeCloseTo(Math.SQRT2, 3);
@@ -122,6 +131,9 @@ test("project-native multi-curve scene survives portable export and a fresh prof
     expect(restored.scene).toEqual(original.scene); expect(restored.reportSnapshots).toEqual(original.reportSnapshots);
     expect(restored.meshStates[activeId]).toEqual(original.meshStates[activeId]);
     expect(restored.sceneEvidence).toEqual(original.sceneEvidence);
+    const evidencePanel = reports.getByTestId("curve-scene-workflow-evidence");
+    await evidencePanel.getByLabel("Retained Curve workflow").selectOption(savedBudgetComparison.id);
+    await expect(evidencePanel.getByRole("row", { name: /^Higher budget/ })).toBeVisible();
     await page.screenshot({ path: info.outputPath("restored-scene-reports.png") });
   } finally { await closeSurfaceApp(ctx); }
 });

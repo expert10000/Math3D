@@ -3,7 +3,8 @@ import { adaptCurveDefinition } from "./infrastructure";
 import { analyzeArcLengthWorkflow, analyzeCurveContacts } from "./curveNumericalWorkflows";
 import { curveFromSceneDefinition } from "./curveScene";
 import { executeCurveNumericalStudy } from "./curveNumericalStudy";
-import { parseWorkflowEvidence } from "./curveWorkflowEvidence";
+import { parseWorkflowEvidence, workflowEvidenceCsv } from "./curveWorkflowEvidence";
+import { archivedArcLengthStudy } from "./curveArcLengthBudgetComparison";
 
 const source = (id: string, y: string, unit = "m") => ({
     name: id,
@@ -21,6 +22,7 @@ describe("Curve laboratory worker", () => {
         const output = executeCurveNumericalStudy(structuredClone({ kind: "contacts", contactMode: "pair",
             refine: true, sources, ...settings }), phase => phases.push(phase));
         const fine = analyzeCurveContacts(curves[0], curves[1], { ...settings, tolerance: settings.tolerance / 4 });
+        if (output.kind !== "contacts") throw new Error("Expected contact study.");
         expect(output.study).toEqual(fine);
         const evidence = parseWorkflowEvidence(output.evidence);
         expect(evidence.sources.map(s => [s.id, s.revision])).toEqual([["Ascending", 2], ["Descending", 2]]);
@@ -56,6 +58,60 @@ describe("Curve laboratory worker", () => {
         const evidence = parseWorkflowEvidence(output.evidence);
         expect(evidence.summary).toMatchObject({ "Sample budget limited refinement": true, "Refined samples": 128 });
         expect(evidence.warnings).toContain("The sample budget limited arc-length refinement. The estimate may still change with more samples.");
+    });
+
+    it("compares two fresh helix runs using the saved source and settings", () => {
+        const definition = adaptCurveDefinition({
+            id: "helix", label: "Helix", revision: 4, dimension: 3, representation: "parametric",
+            domain: { parameter: "t", min: 0, max: 1, closed: false, periodic: false },
+            units: { position: "m", parameter: "s", angle: "rad" },
+            expressions: { x: "2*cos(2*pi*t)", y: "2*sin(2*pi*t)", z: "3*t" },
+        });
+        const original = executeCurveNumericalStudy({
+            kind: "distance", source: { name: "Helix", definition }, tolerance: .002, budget: 128, count: 3,
+        }).evidence;
+        const archive = archivedArcLengthStudy(parseWorkflowEvidence(structuredClone(original)));
+        if (!archive) throw new Error("Expected a replayable saved study.");
+        const phases: string[] = [];
+        const request = { ...archive, kind: "distance-budget-comparison", higherBudget: 1024 } as const;
+        const output = executeCurveNumericalStudy(structuredClone(request), phase => phases.push(phase));
+        const comparison = parseWorkflowEvidence(output.evidence);
+        const [originalBudget, higherBudget] = comparison.rows;
+        expect(originalBudget).toEqual(["Original budget", 128, 128, original.summary["Fine length estimate"],
+            original.summary["Refined observed chord excess"], 100, true, true]);
+        expect(originalBudget[4]).toBeGreaterThan(.0005);
+        expect(higherBudget[4]).toBeLessThanOrEqual(.0005);
+        expect(Math.abs(Number(higherBudget[3]) - Math.hypot(4 * Math.PI, 3))).toBeLessThan(.00055);
+        expect(higherBudget.slice(5)).toEqual([100, false, true]);
+        expect(comparison.sources).toEqual(original.sources);
+        expect(comparison.settings).toMatchObject({ sourceEvidenceId: original.id, tolerance: .002, budget: 128, higherBudget: 1024, count: 3 });
+        expect(comparison.summary["Change in estimated length"]).toBe(Number(higherBudget[3]) - Number(originalBudget[3]));
+        expect(phases).toEqual(expect.arrayContaining([expect.stringContaining("128"), expect.stringContaining("1024")]));
+        expect(workflowEvidenceCsv(comparison)).toContain(original.id);
+        expect(archivedArcLengthStudy(comparison)).toBeNull();
+        expect(archivedArcLengthStudy({ ...original, settings: { tolerance: .002, budget: 128, count: -1 } })).toBeNull();
+        expect(archivedArcLengthStudy({ ...original, settings: { tolerance: .002, budget: 64, count: 3 } })?.budget).toBe(128);
+        for (const higherBudget of [128, 128.5, 8193]) {
+            expect(() => executeCurveNumericalStudy({ ...request, higherBudget })).toThrow(/whole-number sample budget/);
+        }
+    });
+
+    it("retains partial coverage without claiming a comparable length change", () => {
+        const original = executeCurveNumericalStudy({
+            kind: "distance", source: source("Gapped curve", "sqrt((t-0.3)*(t-0.6))"), tolerance: .002, budget: 128, count: 3,
+        }).evidence;
+        const archive = archivedArcLengthStudy(original);
+        if (!archive) throw new Error("Expected a replayable saved study.");
+        const { evidence } = executeCurveNumericalStudy({ ...archive, kind: "distance-budget-comparison", higherBudget: 8192 });
+        expect(evidence.summary["Change in estimated length"]).toBeNull();
+        for (const row of evidence.rows) {
+            expect(row[4]).toBeNull();
+            expect(row[5]).toBeGreaterThan(0);
+            expect(row[5]).toBeLessThan(100);
+            expect(row[7]).toBe(false);
+        }
+        expect(evidence.warnings).toContain("Length change is unavailable because a complete distance axis could not be measured at both budgets.");
+        expect(evidence.warnings.some(warning => warning.includes("further sampling diagnostics from the report"))).toBe(true);
     });
 
     it("reports a near miss that qualifies only at the requested tolerance", () => {
