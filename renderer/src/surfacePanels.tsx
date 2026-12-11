@@ -688,7 +688,7 @@ export type SurfacesLeftPanelProps = {
   onExportSurfaceMeshPly: () => void;
   onExportSurfaceMeshGlb: () => void;
   onChangeSurfaceMeshWeldTolerance: (v: number) => void;
-  surfaceMeshWeldPreviewNotice: string | null;
+  surfaceMeshEditPreviewNotice: string | null;
   onWeldSurfaceMesh: () => void;
   onUndoWeldSurfaceMesh: () => void;
   canUndoWeldSurfaceMesh: boolean;
@@ -1496,7 +1496,7 @@ export const SurfacesLeftPanel: React.FC<SurfacesLeftPanelProps> = ({
   onExportSurfaceMeshPly,
   onExportSurfaceMeshGlb,
   onChangeSurfaceMeshWeldTolerance,
-  surfaceMeshWeldPreviewNotice,
+  surfaceMeshEditPreviewNotice,
   onWeldSurfaceMesh,
   onUndoWeldSurfaceMesh,
   canUndoWeldSurfaceMesh,
@@ -5525,73 +5525,77 @@ onChangeImplicitExpr,
                 />
               </label>
               <button type="button" onClick={onWeldSurfaceMesh}
-                aria-describedby={surfaceMeshWeldPreviewNotice ? "surface-mesh-weld-preview-note" : undefined}
-                disabled={surfaceMeshWeldBusy || !meshReady || !!surfaceMeshWeldPreviewNotice}>
+                aria-describedby={surfaceMeshEditPreviewNotice ? "surface-mesh-edit-preview-note" : undefined}
+                disabled={surfaceMeshWeldBusy || !meshReady || !!surfaceMeshEditPreviewNotice}>
                 {surfaceMeshWeldBusy ? "Welding..." : "Weld and replace active mesh"}
               </button>
               <button data-testid="mesh-undo-weld" type="button" onClick={onUndoWeldSurfaceMesh} disabled={!canUndoWeldSurfaceMesh}>Undo weld</button>
             </div>
             <div style={{ fontSize: 11, color: "#475467", marginTop: 4 }}>Weld creates a revision of the active Mesh document and preserves normal/UV seams. Undo weld restores the indexed source.</div>
-            {surfaceMeshWeldPreviewNotice && <div id="surface-mesh-weld-preview-note" style={{ fontSize: 11, marginTop: 4 }}>{surfaceMeshWeldPreviewNotice}</div>}
+            {surfaceMeshEditPreviewNotice && <div id="surface-mesh-edit-preview-note" style={{ fontSize: 11, marginTop: 4 }}>{surfaceMeshEditPreviewNotice}</div>}
             {surfaceMeshWeldError && (
               <div style={{ fontSize: 11, color: "#b42318", marginTop: 6 }}>{surfaceMeshWeldError}</div>
             )}
 
-            <div style={{ marginTop: 10, fontSize: 12, fontWeight: 600 }}>Basic mesh ops</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-              <button type="button" onClick={onTriangulateSurfaceMesh} disabled={!meshReady}>
-                Triangulate
-              </button>
-              <button type="button" onClick={onRecomputeSurfaceMeshNormals} disabled={!meshReady}>
-                Recompute normals
-              </button>
-              <button type="button" onClick={onCenterSurfaceMesh} disabled={!meshReady}>
-                Center
-              </button>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-              <label style={{ fontSize: 11 }}>
-                Subdivide
-                <input
-                  type="number"
-                  min={1}
-                  max={4}
-                  step={1}
-                  value={surfaceMeshSubdivideIterations}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    if (Number.isFinite(v)) {
-                      onChangeSurfaceMeshSubdivideIterations(clampNumber(Math.round(v), 1, 4));
-                    }
-                  }}
-                  style={{ width: 60, marginLeft: 6 }}
-                />
-              </label>
-              <button type="button" onClick={onSubdivideSurfaceMesh} disabled={!meshReady}>
-                Subdivide
-              </button>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-              <label style={{ fontSize: 11 }}>
-                Normalize diag
-                <input
-                  type="number"
-                  min={0.001}
-                  step={0.1}
-                  value={surfaceMeshNormalizeDiag}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    if (Number.isFinite(v)) {
-                      onChangeSurfaceMeshNormalizeDiag(Math.max(0.001, v));
-                    }
-                  }}
-                  style={{ width: 80, marginLeft: 6 }}
-                />
-              </label>
-              <button type="button" onClick={onNormalizeSurfaceMeshScale} disabled={!meshReady}>
-                Normalize scale
-              </button>
-            </div>
+            <fieldset data-testid="surface-mesh-basic-ops" disabled={!!surfaceMeshEditPreviewNotice}
+              aria-describedby={surfaceMeshEditPreviewNotice ? "surface-mesh-edit-preview-note" : undefined}
+              style={{ border: 0, padding: 0, minWidth: 0, margin: "10px 0 0" }}>
+              <legend style={{ padding: 0, fontSize: 12, fontWeight: 600 }}>Basic mesh ops</legend>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                <button type="button" onClick={onTriangulateSurfaceMesh} disabled={!meshReady}>
+                  Triangulate
+                </button>
+                <button type="button" onClick={onRecomputeSurfaceMeshNormals} disabled={!meshReady}>
+                  Recompute normals
+                </button>
+                <button type="button" onClick={onCenterSurfaceMesh} disabled={!meshReady}>
+                  Center
+                </button>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+                <label style={{ fontSize: 11 }}>
+                  Subdivide
+                  <input
+                    type="number"
+                    min={1}
+                    max={4}
+                    step={1}
+                    value={surfaceMeshSubdivideIterations}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v)) {
+                        onChangeSurfaceMeshSubdivideIterations(clampNumber(Math.round(v), 1, 4));
+                      }
+                    }}
+                    style={{ width: 60, marginLeft: 6 }}
+                  />
+                </label>
+                <button type="button" onClick={onSubdivideSurfaceMesh} disabled={!meshReady}>
+                  Subdivide
+                </button>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+                <label style={{ fontSize: 11 }}>
+                  Normalize diag
+                  <input
+                    type="number"
+                    min={0.001}
+                    step={0.1}
+                    value={surfaceMeshNormalizeDiag}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      if (Number.isFinite(v)) {
+                        onChangeSurfaceMeshNormalizeDiag(Math.max(0.001, v));
+                      }
+                    }}
+                    style={{ width: 80, marginLeft: 6 }}
+                  />
+                </label>
+                <button type="button" onClick={onNormalizeSurfaceMeshScale} disabled={!meshReady}>
+                  Normalize scale
+                </button>
+              </div>
+            </fieldset>
             <div
               style={{
                 marginTop: 12,

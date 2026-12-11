@@ -130,27 +130,54 @@ describe("Mesh latest-result publication", () => {
 });
 
 describe("Mesh workspace callback integration", () => {
-  it("blocks destructive Weld on the fast preview even when called outside the disabled control", () => {
+  it.each([
+    ["handleWeldSurfaceMesh", "welding"],
+    ["handleTriangulateSurfaceMesh", "editing"],
+    ["handleRecomputeSurfaceMeshNormals", "editing"],
+    ["handleSubdivideSurfaceMeshOp", "editing"],
+    ["handleCenterSurfaceMesh", "editing"],
+    ["handleNormalizeSurfaceMeshScale", "editing"],
+  ])("blocks %s on the fast preview even when called outside the disabled control", (handler, action) => {
     const retained = { previewMesh: preview, fullMesh: full };
     const largeSurfaceMeshResolutionCacheRef = { current: retained };
-    const weld = vi.fn();
+    const compute = vi.fn();
     const publish = vi.fn();
     const error = vi.fn();
-
-    callback("handleWeldSurfaceMesh", {
+    const getSurfaceMeshForEdit = callback("getSurfaceMeshForEdit", {
       surfaceMeshData: preview,
-      surfaceMeshWeldBusy: false,
       retainedFullMeshForFastPreview,
       largeSurfaceMeshResolutionCacheRef,
-      weldSurfaceMeshVertices: weld,
+    });
+
+    callback(handler, {
+      getSurfaceMeshForEdit,
+      surfaceMeshWeldBusy: false,
+      weldSurfaceMeshVertices: compute,
+      computeVertexNormals: compute,
+      subdivideSurfaceMesh: compute,
+      applySurfaceMeshOps: compute,
       setMeshDataset: publish,
       setSurfaceMeshWeldError: error,
+      setSurfaceMeshOpsError: error,
     })();
 
-    expect(error).toHaveBeenCalledWith("Open the full mesh source before welding.");
-    expect(weld).not.toHaveBeenCalled();
+    expect(error).toHaveBeenLastCalledWith(`Open the full mesh source before ${action}.`);
+    expect(compute).not.toHaveBeenCalled();
     expect(publish).not.toHaveBeenCalled();
     expect(largeSurfaceMeshResolutionCacheRef.current).toBe(retained);
+  });
+
+  it("does not add a Normals result if the mesh edit was blocked", () => {
+    const addUnifiedDerivedNode = vi.fn();
+    callback("runUnifiedPipelineAction", {
+      unifiedSelectedNode: null,
+      unifiedObjectModel: {},
+      unifiedCanNormals: true,
+      unifiedMeshReady: true,
+      handleRecomputeSurfaceMeshNormals: () => false,
+      addUnifiedDerivedNode,
+    })("normals");
+    expect(addUnifiedDerivedNode).not.toHaveBeenCalled();
   });
 
   it.each([...singleStageOperations, "SmoothValidateCurrentMesh"])("discards late %s results after switching Mesh source", async operation => {

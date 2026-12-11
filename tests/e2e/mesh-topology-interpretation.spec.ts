@@ -7,7 +7,14 @@ import type { MeshTopologyComparisonReply, MeshTopologyComparisonRequest } from 
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { freezeControls } from "./helpers/projectFreeze";
 
-test("full mesh copy protects the fast preview and supports Weld and Undo on exact 52,000-face buffers", async () => {
+async function openBasicMeshOps(page: Page) {
+  const tools = page.getByTestId("surface-inspector-tools");
+  if ((await tools.getAttribute("open")) === null) await tools.locator(":scope > summary").click();
+  await tools.getByRole("button", { name: "Object", exact: true }).click();
+  return tools.getByTestId("surface-mesh-basic-ops");
+}
+
+test("full mesh copy protects the fast preview and supports edits on exact 52,000-face buffers", async () => {
   test.setTimeout(360_000);
   const env = { MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
   let app: LaunchedSurfaceApp | null = null;
@@ -25,6 +32,11 @@ test("full mesh copy protects the fast preview and supports Weld and Undo on exa
     await expect(previewWeld).toContainText(`${faceCounts[0]}-face fast preview`);
     await expect(previewWeld).toContainText("Save full mesh copy in Mesh Diagnostics");
     await expect(previewWeld).toContainText(`${faceCounts[1]}-face copy from Projects`);
+    const previewOps = await openBasicMeshOps(page);
+    await expect(previewOps).toBeVisible();
+    for (const name of ["Triangulate", "Recompute normals", "Subdivide", "Center", "Normalize scale"]) {
+      await expect(previewOps.getByRole("button", { name, exact: true })).toBeDisabled();
+    }
     await page.getByTestId("mesh-topology-request-full-comparison").click();
     await expect(page.getByTestId("mesh-topology-full-indexed-source")).toContainText("Vertices 52004 · Faces 52000", { timeout: 45_000 });
     expect(await sourceSnapshot(page)).toEqual(preview);
@@ -136,6 +148,24 @@ test("full mesh copy protects the fast preview and supports Weld and Undo on exa
     });
     expect(undone.revision).toBeGreaterThan(welded.revision);
     expect(undone.history.redoDepth).toBe(1);
+
+    const fullOps = await openBasicMeshOps(fresh);
+    const center = fullOps.getByRole("button", { name: "Center", exact: true });
+    await expect(center).toBeEnabled();
+    await center.click();
+    const centered = await sourceSnapshot(fresh);
+    expect(centered.id).toBe(undone.id);
+    expect(centered.revision).toBeGreaterThan(undone.revision);
+    expect(centered.checksum).not.toBe(reference.checksum);
+    expect(centered.positions).toHaveLength(52_004 * 3);
+    expect(centered.indices).toEqual(beforeTransfer.indices);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    for (let index = 0; index < centered.positions.length; index += 3) {
+      minX = Math.min(minX, centered.positions[index]);
+      maxX = Math.max(maxX, centered.positions[index]);
+    }
+    expect(minX + maxX).toBeCloseTo(0);
   } finally {
     await closeSurfaceApp(app);
   }

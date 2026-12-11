@@ -62965,19 +62965,26 @@ case "mobius":
   ]);
 
   const retainedFullMesh = retainedFullMeshForFastPreview(surfaceMeshData, largeSurfaceMeshResolutionCacheRef.current);
-  const surfaceMeshWeldPreviewNotice = surfaceMeshData && retainedFullMesh
-    ? `Weld is disabled on this ${surfaceMeshTriangleCount(surfaceMeshData).toLocaleString()}-face fast preview. Use Save full mesh copy in Mesh Diagnostics, then open the ${surfaceMeshTriangleCount(retainedFullMesh).toLocaleString()}-face copy from Projects to weld it.`
+  const surfaceMeshEditPreviewNotice = surfaceMeshData && retainedFullMesh
+    ? `Weld and Basic mesh ops are disabled on this ${surfaceMeshTriangleCount(surfaceMeshData).toLocaleString()}-face fast preview. ` +
+      `Use Save full mesh copy in Mesh Diagnostics, then open the ${surfaceMeshTriangleCount(retainedFullMesh).toLocaleString()}-face copy from Projects to edit it.`
     : null;
-  const handleWeldSurfaceMesh = useCallback(() => {
-    if (surfaceMeshWeldBusy) return;
+  const getSurfaceMeshForEdit = useCallback((reportError: (message: string) => void, previewError = "Open the full mesh source before editing.") => {
     if (!surfaceMeshData?.positions?.length) {
-      setSurfaceMeshWeldError("Surface mesh not ready yet.");
-      return;
+      reportError("Surface mesh not ready yet.");
+      return null;
     }
     if (retainedFullMeshForFastPreview(surfaceMeshData, largeSurfaceMeshResolutionCacheRef.current)) {
-      setSurfaceMeshWeldError("Open the full mesh source before welding.");
-      return;
+      reportError(previewError);
+      return null;
     }
+    return surfaceMeshData;
+  }, [surfaceMeshData]);
+
+  const handleWeldSurfaceMesh = useCallback(() => {
+    if (surfaceMeshWeldBusy) return;
+    const mesh = getSurfaceMeshForEdit(setSurfaceMeshWeldError, "Open the full mesh source before welding.");
+    if (!mesh) return;
     const sourceDocument = meshDocumentAdapterRef.current?.document();
     if (!sourceDocument) {
       setSurfaceMeshWeldError("Active Mesh document not ready yet.");
@@ -62987,8 +62994,8 @@ case "mobius":
     setSurfaceMeshWeldError(null);
     try {
       const tol = Math.max(1e-6, Number(surfaceMeshWeldTolerance) || 1e-6);
-      const label = `${surfaceMeshData.label ?? "Surface mesh"} (welded)`;
-      const welded = weldSurfaceMeshVertices(surfaceMeshData, tol, label);
+      const label = `${mesh.label ?? "Surface mesh"} (welded)`;
+      const welded = weldSurfaceMeshVertices(mesh, tol, label);
       setMeshDataset(applySurfaceMeshOps(welded), "mesh-op:weld", {
         method: "seam-preserving-vertex-weld",
         tolerance: tol,
@@ -63004,9 +63011,9 @@ case "mobius":
     }
   }, [
     appendMeshPromotionOperation,
+    getSurfaceMeshForEdit,
     handleChangeViewerKind,
     setMeshDataset,
-    surfaceMeshData,
     surfaceMeshWeldBusy,
     surfaceMeshWeldTolerance,
   ]);
@@ -63027,11 +63034,9 @@ case "mobius":
 
   const handleTriangulateSurfaceMesh = useCallback(() => {
     setSurfaceMeshOpsError(null);
-    if (!surfaceMeshData?.positions?.length) {
-      setSurfaceMeshOpsError("Surface mesh not ready yet.");
-      return;
-    }
-    const vertexCount = Math.floor(surfaceMeshData.positions.length / 3);
+    const mesh = getSurfaceMeshForEdit(setSurfaceMeshOpsError);
+    if (!mesh) return;
+    const vertexCount = Math.floor(mesh.positions.length / 3);
     if (vertexCount < 3) {
       setSurfaceMeshOpsError("Surface mesh has no triangles.");
       return;
@@ -63040,12 +63045,12 @@ case "mobius":
     const sequential = new Uint32Array(triCount * 3);
     for (let i = 0; i < triCount * 3; i++) sequential[i] = i;
     const next: SurfaceMeshData = {
-      ...surfaceMeshData,
-      label: `${surfaceMeshData.label ?? "Surface mesh"} (triangulated)`,
-      positions: Float32Array.from(surfaceMeshData.positions),
+      ...mesh,
+      label: `${mesh.label ?? "Surface mesh"} (triangulated)`,
+      positions: Float32Array.from(mesh.positions),
       indices:
-        surfaceMeshData.indices && surfaceMeshData.indices.length >= 3
-          ? Uint32Array.from(surfaceMeshData.indices)
+        mesh.indices && mesh.indices.length >= 3
+          ? Uint32Array.from(mesh.indices)
           : sequential,
       normals: null,
       adjacency: null,
@@ -63055,49 +63060,46 @@ case "mobius":
     setMeshDataset(applySurfaceMeshOps(next), "mesh-op:triangulate");
     appendMeshPromotionOperation("remeshed (triangulated faces)");
     handleChangeViewerKind("mesh");
-  }, [appendMeshPromotionOperation, handleChangeViewerKind, setMeshDataset, surfaceMeshData]);
+  }, [appendMeshPromotionOperation, getSurfaceMeshForEdit, handleChangeViewerKind, setMeshDataset]);
 
   const handleRecomputeSurfaceMeshNormals = useCallback(() => {
     setSurfaceMeshOpsError(null);
-    if (!surfaceMeshData?.positions?.length) {
-      setSurfaceMeshOpsError("Surface mesh not ready yet.");
-      return;
-    }
+    const mesh = getSurfaceMeshForEdit(setSurfaceMeshOpsError);
+    if (!mesh) return false;
     const next = computeVertexNormals({
-      ...surfaceMeshData,
-      positions: Float32Array.from(surfaceMeshData.positions),
-      indices: surfaceMeshData.indices ? Uint32Array.from(surfaceMeshData.indices) : null,
-      uvs: surfaceMeshData.uvs ? Float32Array.from(surfaceMeshData.uvs) : null,
+      ...mesh,
+      positions: Float32Array.from(mesh.positions),
+      indices: mesh.indices ? Uint32Array.from(mesh.indices) : null,
+      uvs: mesh.uvs ? Float32Array.from(mesh.uvs) : null,
       normals: null,
       adjacency: null,
       meanEdgeLength: null,
       validation: null,
-      label: `${surfaceMeshData.label ?? "Surface mesh"} (normals)`,
+      label: `${mesh.label ?? "Surface mesh"} (normals)`,
     });
     setMeshDataset(applySurfaceMeshOps(next), "mesh-op:recompute-normals");
     appendMeshPromotionOperation("repaired normals");
     handleChangeViewerKind("mesh");
-  }, [appendMeshPromotionOperation, handleChangeViewerKind, setMeshDataset, surfaceMeshData]);
+    return true;
+  }, [appendMeshPromotionOperation, getSurfaceMeshForEdit, handleChangeViewerKind, setMeshDataset]);
 
   const handleSubdivideSurfaceMeshOp = useCallback(() => {
     setSurfaceMeshOpsError(null);
-    if (!surfaceMeshData?.positions?.length) {
-      setSurfaceMeshOpsError("Surface mesh not ready yet.");
-      return;
-    }
+    const mesh = getSurfaceMeshForEdit(setSurfaceMeshOpsError);
+    if (!mesh) return;
     const iterations = clampNumber(Math.round(surfaceMeshSubdivideIterations || 1), 1, 4);
     try {
       const next = subdivideSurfaceMesh(
         {
-          ...surfaceMeshData,
-          positions: Float32Array.from(surfaceMeshData.positions),
-          indices: surfaceMeshData.indices ? Uint32Array.from(surfaceMeshData.indices) : null,
-          uvs: surfaceMeshData.uvs ? Float32Array.from(surfaceMeshData.uvs) : null,
+          ...mesh,
+          positions: Float32Array.from(mesh.positions),
+          indices: mesh.indices ? Uint32Array.from(mesh.indices) : null,
+          uvs: mesh.uvs ? Float32Array.from(mesh.uvs) : null,
           normals: null,
           adjacency: null,
           meanEdgeLength: null,
           validation: null,
-          label: `${surfaceMeshData.label ?? "Surface mesh"} (subdiv ${iterations})`,
+          label: `${mesh.label ?? "Surface mesh"} (subdiv ${iterations})`,
         },
         iterations
       );
@@ -63107,15 +63109,13 @@ case "mobius":
     } catch (err: any) {
       setSurfaceMeshOpsError(err?.message ?? "Subdivide failed.");
     }
-  }, [appendMeshPromotionOperation, handleChangeViewerKind, setMeshDataset, surfaceMeshData, surfaceMeshSubdivideIterations]);
+  }, [appendMeshPromotionOperation, getSurfaceMeshForEdit, handleChangeViewerKind, setMeshDataset, surfaceMeshSubdivideIterations]);
 
   const handleCenterSurfaceMesh = useCallback(() => {
     setSurfaceMeshOpsError(null);
-    if (!surfaceMeshData?.positions?.length) {
-      setSurfaceMeshOpsError("Surface mesh not ready yet.");
-      return;
-    }
-    const positions = Float32Array.from(surfaceMeshData.positions);
+    const mesh = getSurfaceMeshForEdit(setSurfaceMeshOpsError);
+    if (!mesh) return;
+    const positions = Float32Array.from(mesh.positions);
     let minX = Infinity;
     let minY = Infinity;
     let minZ = Infinity;
@@ -63147,11 +63147,11 @@ case "mobius":
       positions[i + 2] -= cz;
     }
     const next: SurfaceMeshData = {
-      ...surfaceMeshData,
-      label: `${surfaceMeshData.label ?? "Surface mesh"} (centered)`,
+      ...mesh,
+      label: `${mesh.label ?? "Surface mesh"} (centered)`,
       positions,
-      indices: surfaceMeshData.indices ? Uint32Array.from(surfaceMeshData.indices) : null,
-      uvs: surfaceMeshData.uvs ? Float32Array.from(surfaceMeshData.uvs) : null,
+      indices: mesh.indices ? Uint32Array.from(mesh.indices) : null,
+      uvs: mesh.uvs ? Float32Array.from(mesh.uvs) : null,
       normals: null,
       adjacency: null,
       meanEdgeLength: null,
@@ -63160,16 +63160,14 @@ case "mobius":
     setMeshDataset(applySurfaceMeshOps(next), "mesh-op:center");
     appendMeshPromotionOperation("centered promoted mesh");
     handleChangeViewerKind("mesh");
-  }, [appendMeshPromotionOperation, handleChangeViewerKind, setMeshDataset, surfaceMeshData]);
+  }, [appendMeshPromotionOperation, getSurfaceMeshForEdit, handleChangeViewerKind, setMeshDataset]);
 
   const handleNormalizeSurfaceMeshScale = useCallback(() => {
     setSurfaceMeshOpsError(null);
-    if (!surfaceMeshData?.positions?.length) {
-      setSurfaceMeshOpsError("Surface mesh not ready yet.");
-      return;
-    }
+    const mesh = getSurfaceMeshForEdit(setSurfaceMeshOpsError);
+    if (!mesh) return;
     const targetDiag = Math.max(1e-3, Number(surfaceMeshNormalizeDiag) || 2);
-    const positions = Float32Array.from(surfaceMeshData.positions);
+    const positions = Float32Array.from(mesh.positions);
     let minX = Infinity;
     let minY = Infinity;
     let minZ = Infinity;
@@ -63203,11 +63201,11 @@ case "mobius":
     const scale = targetDiag / diag;
     for (let i = 0; i < positions.length; i++) positions[i] *= scale;
     const next: SurfaceMeshData = {
-      ...surfaceMeshData,
-      label: `${surfaceMeshData.label ?? "Surface mesh"} (normalized)`,
+      ...mesh,
+      label: `${mesh.label ?? "Surface mesh"} (normalized)`,
       positions,
-      indices: surfaceMeshData.indices ? Uint32Array.from(surfaceMeshData.indices) : null,
-      uvs: surfaceMeshData.uvs ? Float32Array.from(surfaceMeshData.uvs) : null,
+      indices: mesh.indices ? Uint32Array.from(mesh.indices) : null,
+      uvs: mesh.uvs ? Float32Array.from(mesh.uvs) : null,
       normals: null,
       adjacency: null,
       meanEdgeLength: null,
@@ -63216,7 +63214,7 @@ case "mobius":
     setMeshDataset(applySurfaceMeshOps(next), "mesh-op:normalize-scale");
     appendMeshPromotionOperation(`normalized scale (diag ${fmt(targetDiag)})`);
     handleChangeViewerKind("mesh");
-  }, [appendMeshPromotionOperation, handleChangeViewerKind, setMeshDataset, surfaceMeshData, surfaceMeshNormalizeDiag]);
+  }, [appendMeshPromotionOperation, getSurfaceMeshForEdit, handleChangeViewerKind, setMeshDataset, surfaceMeshNormalizeDiag]);
 
   const buildActiveMeshLabel = useCallback(() => {
     const eqMeta = SURFACES_EQ_META.find((m) => m.id === activeEqSurfaceId);
@@ -77291,7 +77289,7 @@ case "mobius":
       if (actionId === "normals") {
         if (!unifiedCanNormals) return;
         if (unifiedMeshReady) {
-          handleRecomputeSurfaceMeshNormals();
+          if (!handleRecomputeSurfaceMeshNormals()) return;
         } else if (surfaceViewerKind === "implicit") {
           setImplicitOverlay("normals");
         }
@@ -81335,7 +81333,7 @@ case "mobius":
                   onExportSurfaceMeshPly={handleExportSurfaceMeshPly}
                   onExportSurfaceMeshGlb={handleExportSurfaceMeshGlb}
                   onChangeSurfaceMeshWeldTolerance={setSurfaceMeshWeldTolerance}
-                  surfaceMeshWeldPreviewNotice={surfaceMeshWeldPreviewNotice}
+                  surfaceMeshEditPreviewNotice={surfaceMeshEditPreviewNotice}
                   onWeldSurfaceMesh={handleWeldSurfaceMesh}
                   onUndoWeldSurfaceMesh={handleUndoWeldSurfaceMesh}
                   canUndoWeldSurfaceMesh={canUndoWeldSurfaceMesh}
@@ -83981,7 +83979,7 @@ case "mobius":
                       onRemoveParamDomainPreset={removeParamDomainPreset}
                       onRemoveImplicitDomainPreset={removeImplicitDomainPreset}
                     />
-                    <details style={{ marginTop: 10 }} open={isInspectDisplayMode}>
+                    <details data-testid="surface-inspector-tools" style={{ marginTop: 10 }} open={isInspectDisplayMode}>
                       <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 12 }}>Tools</summary>
                       <div style={{ marginTop: 8 }}>
                         {renderSurfacesInspectorPanel("tools")}
@@ -87935,11 +87933,11 @@ case "mobius":
                               if (Number.isFinite(value)) setSurfaceMeshWeldTolerance(Math.max(1e-6, Math.min(0.1, value)));
                             }} style={{ width: 100, marginLeft: 4 }} /></label>
                             <button type="button" onClick={handleWeldSurfaceMesh}
-                              aria-describedby={surfaceMeshWeldPreviewNotice ? "mesh-workspace-weld-preview-note" : undefined}
-                              disabled={surfaceMeshWeldBusy || !surfaceMeshData?.positions.length || !!surfaceMeshWeldPreviewNotice}>Weld and replace active mesh</button>
+                              aria-describedby={surfaceMeshEditPreviewNotice ? "mesh-workspace-weld-preview-note" : undefined}
+                              disabled={surfaceMeshWeldBusy || !surfaceMeshData?.positions.length || !!surfaceMeshEditPreviewNotice}>Weld and replace active mesh</button>
                             <button data-testid="mesh-undo-weld" type="button" onClick={handleUndoWeldSurfaceMesh} disabled={!canUndoWeldSurfaceMesh}>Undo weld</button>
                           </div>
-                          {surfaceMeshWeldPreviewNotice && <div id="mesh-workspace-weld-preview-note">{surfaceMeshWeldPreviewNotice}</div>}
+                          {surfaceMeshEditPreviewNotice && <div id="mesh-workspace-weld-preview-note">{surfaceMeshEditPreviewNotice}</div>}
                           {surfaceMeshWeldError && <div role="alert">{surfaceMeshWeldError}</div>}
                         </div>
                         {cgalHealthState?.errorCategory === "access-required" && (
