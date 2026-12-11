@@ -32,6 +32,28 @@ class LocalExtensionTests(unittest.TestCase):
             branch["localDegree"], branch["residueOrder"]), (1, 2, 2, 9))
         self.assertEqual((branch["model"], branch["idealNorm"], branch["basePrimeValuation"]),
             ("quadratic-extension", "9", 1))
+        self.assertNotIn("inertGenerator", result)
+
+    def test_inert_model_uses_a_squarefree_generator_when_prime_divides_index(self):
+        examples = [
+            (("-45", "0", "1"), "0", 1, "0"),
+            (("-44", "-2", "1"), "1", 1, "1"),
+            (("-11", "-1", "1"), "1", 2, "2"),
+        ]
+        for coefficients, offset, denominator, residue in examples:
+            for precision in (2, 8, 16):
+                with self.subTest(coefficients=coefficients, precision=precision):
+                    result = local(3, precision, coefficients)
+                    self.assertEqual(result["splitting"], "inert")
+                    self.assertEqual(result["polynomial"], list(coefficients))
+                    self.assertEqual(result["inertGenerator"], {"radicand": "5", "multiplier": "3",
+                        "offset": offset, "denominator": denominator})
+                    self.assertEqual(len(result["branches"]), 1)
+                    branch = result["branches"][0]
+                    self.assertEqual((branch["generatorResidue"], branch["ramificationIndex"], branch["residueDegree"],
+                        branch["idealNorm"], branch["uniformizerValuation"], branch["basePrimeValuation"]),
+                        (residue, 1, 2, "9", 1, 1))
+                    self.assertIn("Unramified", branch["localField"])
 
     def test_ramified_eisenstein_model(self):
         result = local(5)
@@ -75,8 +97,9 @@ class LocalExtensionTests(unittest.TestCase):
         for prime in (2, 9, 37):
             with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "odd prime"):
                 local(prime)
-        with self.assertRaisesRegex(ValueError, "power-basis index"):
-            local(3, coefficients=("-45", "0", "1"))
+        for prime, coefficients in [(11, ("-605", "0", "1")), (5, ("-125", "0", "1"))]:
+            with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "power-basis index"):
+                local(prime, coefficients=coefficients)
 
 
 if __name__ == "__main__":

@@ -147,8 +147,8 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(reopened).toContainText("Pinned field: K@2");
     const indexed = reopenedTable.getByRole("row", { name: /^3 / });
     await expect(indexed).toContainText("inert");
-    await expect(indexed).toContainText("Prime divides the defining power-basis index");
-    await expect(indexed.getByRole("button")).toHaveCount(0);
+    await expect(indexed).toContainText("Uses a squarefree generator");
+    await expect(indexed.getByRole("button", { name: "Use prime 3", exact: true })).toBeVisible();
     await expect(reopenedTable.getByRole("button", { name: "Use prime 11", exact: true })).toBeVisible();
     expect(computedPrimes).toEqual([3, 5, 11]);
   } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => server.close(() => done())); }

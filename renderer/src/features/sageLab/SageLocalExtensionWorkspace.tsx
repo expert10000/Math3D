@@ -3,7 +3,7 @@ import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLo
   summarizeSageLocalExtensionPrimes, translateSageLocalExtensionPolynomial,
   type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
-import { studyTargetLabel } from "./numberTheoryStudy";
+import { formatInertGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
 
 type Props = { project: Math3DProject | null;
   selected: ProjectAlgebraEvidence | null;
@@ -98,7 +98,11 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
       active.current = handle;
       const { response, broker } = await handle.promise;
       if (token !== generation.current) return;
-      if (!broker.ok || !response.success) throw new Error(response.error ?? "Sage local-field operation failed.");
+      if (!broker.ok || !response.success) {
+        if (draftPrime?.usesSquarefreeGenerator && response.error?.includes("power-basis index"))
+          throw new Error("This Sage worker needs an update to build squarefree inert models. Rebuild and restart the direct worker.");
+        throw new Error(response.error ?? "Sage local-field operation failed.");
+      }
       if (response.engine !== "sagemath" || response.operation !== request.operation || !response.engineVersion)
         throw new Error("Sage response lacks matching operation and version provenance.");
       const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects ?? [], request,
@@ -127,7 +131,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           onChange={(event) => setPrecision(event.target.value)} /></label>
       </fieldset>
       <small>{record ? `Pinned field: ${record.label}@${record.revision}.` : ""}
-        {" "}Odd primes 3–31 and precision 2–16 are supported when p does not divide the defining power-basis index.</small>
+        {" "}Odd primes 3–31 and precision 2–16 are supported. Inert models can use a squarefree generator.
+        Split and ramified models require p away from the defining power-basis index.</small>
       <div className="sage-study-actions"><button type="button" className="sage-study-primary" disabled={!!runBlock || busy}
         aria-describedby={runBlock ? "sage-local-run-block" : undefined}
         onClick={() => { void run(); }}>{busy ? "Running…" : "Run and save local extensions"}</button>
@@ -145,6 +150,10 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           Local uniformizer π = {originalGenerator} − {result.generatorShift}.
           Its Eisenstein polynomial has coefficients [{translateSageLocalExtensionPolynomial(
             result.polynomial, result.generatorShift).join(", ")}], constant term first.
+        </div>}
+        {result.inertGenerator && <div>
+          Local generator θ satisfies θ² = {result.inertGenerator.radicand}.
+          {" "}Original generator {originalGenerator} = {formatInertGeneratorImage(result.inertGenerator)}.
         </div>}
         <div role="list" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "stretch" }}>
           <div role="listitem" style={{ padding: 8, border: "1px solid #cbd5e1", borderRadius: 6 }}>
@@ -176,16 +185,16 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           <table aria-label="Quadratic prime splitting">
             <thead><tr><th scope="col">Prime</th><th scope="col">Splitting</th><th scope="col">Expected (e, f)</th>
               <th scope="col">Local model</th></tr></thead>
-            <tbody>{preview.table.rows.map(({ prime: rowPrime, splitting, branchDegrees, localModelAvailable }) => {
+            <tbody>{preview.table.rows.map(({ prime: rowPrime, splitting, branchDegrees, localModelAvailable, usesSquarefreeGenerator }) => {
               const saved = savedByPrime.has(rowPrime);
               return <tr key={rowPrime}>
                 <th scope="row">{rowPrime}</th><td>{splitting}</td>
                 <td>{branchDegrees.map(([e, f]) => `(${e}, ${f})`).join(", ")}</td>
                 <td>{localModelAvailable
-                  ? <button type="button" disabled={busy} onClick={() => selectPrime(rowPrime)}
+                  ? <><button type="button" disabled={busy} onClick={() => selectPrime(rowPrime)}
                     aria-label={saved ? `Open saved study for prime ${rowPrime}` : `Use prime ${rowPrime}`}>
                     {saved ? "Open saved study" : "Use prime"}
-                  </button>
+                  </button>{usesSquarefreeGenerator && <div>Uses a squarefree generator</div>}</>
                   : "Unavailable. Prime divides the defining power-basis index."}</td>
               </tr>;
             })}</tbody>

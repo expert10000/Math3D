@@ -1,5 +1,6 @@
 import { canonicalJsonStringify, parseSagePadicInput, parseSageLocalExtensionInput,
-  type Math3DProject, type PadicRational, type ProjectAlgebraEvidence, type SagePadicResult } from "@math3d/core";
+  type Math3DProject, type PadicRational, type ProjectAlgebraEvidence,
+  type SageInertLocalGenerator, type SagePadicResult } from "@math3d/core";
 
 export function numberTheoryStudyKind(evidence: ProjectAlgebraEvidence) {
   if (evidence.request.operation === "sage.numberTheory.padic") return "padic";
@@ -14,6 +15,12 @@ export function studyTargetLabel(project: Math3DProject | null, evidence: Projec
 
 export function exactFraction({ numerator, denominator }: PadicRational) {
   return denominator === "1" ? numerator : `${numerator}/${denominator}`;
+}
+
+export function formatInertGeneratorImage({ multiplier, offset, denominator }: SageInertLocalGenerator) {
+  const term = multiplier === "1" ? "θ" : `${multiplier}θ`;
+  const numerator = offset === "0" ? term : `${offset.replace(/^-/, "−")} + ${term}`;
+  return denominator === 1 ? numerator : `(${numerator})/${denominator}`;
 }
 
 export function numberTheoryStudyLabel(project: Math3DProject | null, evidence: ProjectAlgebraEvidence) {
