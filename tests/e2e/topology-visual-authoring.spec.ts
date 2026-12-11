@@ -171,7 +171,9 @@ test("draws cells, attaches faces, drags in one undo step, and computes loop tor
     await tool("Undo cell edit").click(); await expect.poll(async () => Number(await vertex("v0").getAttribute("cx"))).toBeCloseTo(original);
     await tool("Redo cell edit").click(); await expect.poll(async () => Number(await vertex("v0").getAttribute("cx"))).toBeCloseTo(moved);
     await edge("e0").focus(); await edge("e0").press("Enter"); await tool("Delete selected cell").click();
-    await expect(author.getByTestId("topology-visual-error")).toContainText("Remove attached faces");
+    const deletion = ctx.page.getByRole("dialog", { name: "Delete edge e0?" });
+    await expect(deletion.getByTestId("topology-deletion-faces")).toHaveText("f0");
+    await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(counts).toContainText("3 edges · 1 faces");
     await tool("Select face f0").click(); await tool("Delete selected cell").click(); await expect(counts).toContainText("3 edges · 0 faces");
     await tool("Start empty complex").click(); await tool("Place vertex").click();
@@ -216,5 +218,81 @@ test("draws cells, attaches faces, drags in one undo step, and computes loop tor
     await tool("Undo cell edit").click();
     await tool("Analyze authored cells").click();
     await expect(h1).toHaveText("H1(X; Z) ≅ Z/3Z");
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("previews dependent deletion in both editors and undoes the exact source", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    await view("Editor mode");
+    const editor = page.getByTestId("topology-finite-source-editor");
+    await editor.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    await editor.getByLabel("Finite source kind", { exact: true }).selectOption("simplicial");
+    await editor.getByLabel("Finite source vertices", { exact: true }).fill("a b c d");
+    await editor.getByLabel("Finite source edges", { exact: true }).fill("");
+    await editor.getByLabel("Finite source faces", { exact: true }).fill("a b c\na c d");
+    await editor.getByRole("button", { name: "Apply finite source", exact: true }).click();
+    const h1 = page.getByTestId("topology-algebra-z-h1").locator("strong").first();
+    await expect(h1).toHaveText("H1(X; Z) ≅ 0");
+
+    await view("Diagram View");
+    const source = page.getByTestId("topology-source-json");
+    const before = await source.inputValue();
+    const diagonal = page.getByTestId("topology-diagram-edge-e2");
+    await diagonal.locator("..").locator("text").first().scrollIntoViewIfNeeded();
+    const point = await diagonal.evaluate((node) => {
+      const line = node as unknown as SVGLineElement;
+      // The edge's label sits at its midpoint and has its own SVG hit area.
+      const onStroke = new DOMPoint(
+        (2 * line.x1.baseVal.value + line.x2.baseVal.value) / 3,
+        (2 * line.y1.baseVal.value + line.y2.baseVal.value) / 3,
+      ).matrixTransform(line.getScreenCTM()!);
+      return { x: onStroke.x, y: onStroke.y };
+    });
+    await page.mouse.click(point.x, point.y);
+    const removeEdge = page.getByRole("button", { name: "Remove Edge", exact: true });
+    await expect(removeEdge).toBeEnabled({ timeout: 5000 });
+    await removeEdge.click();
+    const edgeDeletion = page.getByRole("dialog", { name: "Delete edge e2?" });
+    await expect(edgeDeletion.getByTestId("topology-deletion-edges")).toHaveText("e2");
+    await expect(edgeDeletion.getByTestId("topology-deletion-faces")).toHaveText("f0, f1");
+    await expect(edgeDeletion.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+    await page.keyboard.press("Control+z");
+    await expect(source).toHaveValue(before);
+    await page.keyboard.press("Escape");
+    await expect(edgeDeletion).toHaveCount(0);
+    await expect(removeEdge).toBeFocused();
+    await expect(source).toHaveValue(before);
+    await expect(page.getByTestId("topology-source-redo")).toBeDisabled();
+
+    await page.keyboard.press("Enter");
+    await edgeDeletion.getByRole("button", { name: "Delete listed cells" }).press("Enter");
+    const circle = JSON.parse(await source.inputValue());
+    expect(circle.edges.map(({ id }: { id: string }) => id)).toEqual(["e0", "e1", "e3", "e4"]);
+    expect(circle.faces).toEqual([]);
+    await view("Algebra View");
+    await expect(h1).toHaveText("H1(X; Z) ≅ Z");
+    await view("Diagram View");
+    await page.getByTestId("topology-source-undo").click();
+    await expect(source).toHaveValue(before);
+
+    await view("Visual Cell Authoring");
+    const author = page.getByTestId("topology-visual-author");
+    await author.getByTestId("topology-visual-vertex-a").press("Enter");
+    await author.getByRole("button", { name: "Delete selected cell" }).click();
+    const vertexDeletion = page.getByRole("dialog", { name: "Delete vertex a?" });
+    await expect(vertexDeletion.getByTestId("topology-deletion-vertices")).toHaveText("a");
+    await expect(vertexDeletion.getByTestId("topology-deletion-edges")).toHaveText("e0, e2, e4");
+    await expect(vertexDeletion.getByTestId("topology-deletion-faces")).toHaveText("f0, f1");
+    await vertexDeletion.getByRole("button", { name: "Delete listed cells" }).click();
+    await expect(author.getByTestId("topology-visual-counts")).toHaveText("Source cells: 3 vertices · 2 edges · 0 faces.");
+    await author.getByRole("button", { name: "Undo cell edit" }).click();
+    await expect(author.getByTestId("topology-visual-counts")).toHaveText("Source cells: 4 vertices · 5 edges · 2 faces.");
+    await view("Diagram View");
+    await expect(source).toHaveValue(before);
   } finally { await closeSurfaceApp(ctx); }
 });

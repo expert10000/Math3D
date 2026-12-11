@@ -35,9 +35,12 @@ the preview into the draft. **Apply face changes** commits it as one undoable ed
 
 Mouse dragging previews vertex positions locally and commits once on release. Vertex
 coordinates, vertex/edge selection and attachment construction are also keyboard
-accessible. Deleting a cell requires first removing its incident higher-dimensional
-cells. Undo/redo use the existing command kernel, and v3 diagram saves/replay retain
-the edited source. Return to Diagram View to use the diagram save controls.
+accessible. When deleting a vertex or edge in either editor, review the exact
+source cells that depend on it. **Delete listed cells** removes them together
+and preserves the boundaries of surviving faces. **Cancel** or Escape closes the
+preview without adding an undo step. A cell with no dependents is deleted immediately.
+Undo restores all cells and signed attachments from one deletion. Diagram saves and
+replay retain the edited source. Return to Diagram View to use the diagram save controls.
 
 The view fits old coordinate scales without changing the source. **Fit source layout**
 stores normalized positions as one undoable layout-only edit. New finite text sources

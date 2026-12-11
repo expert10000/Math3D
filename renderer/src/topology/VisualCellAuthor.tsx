@@ -1,12 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { applyVisualCellEdit, emptyVisualDiagram, inspectVisualAttachment, visualAttachmentPath, visualCellLayout, type CellPoint, type CellSelection, type VisualAttachmentGap, type VisualCellEdit } from "./visualCellAuthoring";
+import { applyVisualCellEdit, emptyVisualDiagram, inspectVisualAttachment, visualAttachmentPath, visualCellLayout, type CellPoint, type VisualAttachmentGap, type VisualCellEdit } from "./visualCellAuthoring";
+import type { CellSelection } from "./editorTools";
 import { VisualFaceOccurrences } from "./VisualFaceOccurrences";
 import { VisualAttachmentRepairPanel } from "./VisualAttachmentRepairPanel";
 import { attachmentWithVisualRepair, suggestVisualAttachmentRepairs, type VisualAttachmentRepair } from "./visualAttachmentRepairs";
 import { TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS } from "./core/exactAnalysisBudget";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge } from "./types";
 
-type Props = { diagram: FundamentalDiagram; onChange: (diagram: FundamentalDiagram) => void; onUndo: () => void; onRedo: () => void; history: { undoCount: number; redoCount: number }; onAlgebra: () => void };
+type Props = { diagram: FundamentalDiagram; onChange: (diagram: FundamentalDiagram) => void; onDelete: (cell: CellSelection) => void; onUndo: () => void; onRedo: () => void; history: { undoCount: number; redoCount: number }; onAlgebra: () => void };
 type Mode = "move" | "vertex" | "edge" | "triangle" | "face";
 const toPixel = (p: CellPoint) => ({ x: 250 + p.x * 155, y: 180 - p.y * 145 });
 const emptyAttachment: FundamentalDiagramBoundaryHalfEdge[] = [];
@@ -29,7 +30,7 @@ const pointOnCurve = (points: readonly CellPoint[], t: number): CellPoint => {
 const occurrenceLabel = (index: number, token: FundamentalDiagramBoundaryHalfEdge) =>
   `#${index + 1} ${token.edgeId} (${token.direction === 1 ? "forward" : "reverse"})`;
 
-export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, onAlgebra }: Props) => {
+export const VisualCellAuthor = ({ diagram, onChange, onDelete, onUndo, onRedo, history, onAlgebra }: Props) => {
   const [mode, setMode] = useState<Mode>("move");
   const [chosen, setChosen] = useState<string[]>([]);
   const [selected, setSelected] = useState<CellSelection | null>(null);
@@ -337,10 +338,10 @@ export const VisualCellAuthor = ({ diagram, onChange, onUndo, onRedo, history, o
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
       <button type="button" onClick={() => commit({ kind: "fit" })}>Fit source layout</button>
       <button type="button" disabled={!selectedFace || editedFaceId !== undefined} onClick={editSelectedFace}>Edit selected face</button>
-      <button type="button" disabled={!selected || editedFaceId !== undefined} onClick={() => selected && commit({ kind: "delete", cell: selected })}>Delete selected cell</button>
+      <button type="button" disabled={!selected || editedFaceId !== undefined} onClick={() => selected && onDelete(selected)}>Delete selected cell</button>
       <button type="button" onClick={() => { onChange(emptyVisualDiagram()); setNotice("Started an empty complex. Undo restores the previous source."); }}>Start empty complex</button>
     </div>
-    <div>Selected: {selected ? `${selected.dimension}-cell ${selected.id}` : "none"}. Remove attached faces before edges, and incident edges before vertices.</div>
+    <div>Selected: {selected ? `${selected.dimension}-cell ${selected.id}` : "none"}.</div>
     {diagram.faces.length > 0 && <div role="group" aria-label="Source faces" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{diagram.faces.map((face) => <button key={face.id} type="button" onClick={() => setSelected({ dimension: 2, id: face.id })}>Select face {face.id}</button>)}</div>}
     {layout.fitted && <div>Legacy coordinates are fitted for this view. Fit source layout stores normalized positions as one undoable layout edit.</div>}
     {notice && <div role="status">{notice}</div>}

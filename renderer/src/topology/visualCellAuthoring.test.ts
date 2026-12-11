@@ -87,15 +87,6 @@ describe("visual source cell authoring", () => {
     source = edit(source, { kind: "edge", from: "v0", to: "v2" });
     expect(buildQuotientPipeline(source).topologyObject.canonical.edges).toHaveLength(3);
   });
-  it("deletes cells only after their higher-dimensional dependents are removed", () => {
-    let source = edit(circle(), { kind: "triangle", vertices: ["v0", "v1", "v2"] });
-    expect(() => edit(source, { kind: "delete", cell: { dimension: 1, id: "e0" } })).toThrow("attached faces");
-    expect(() => edit(source, { kind: "delete", cell: { dimension: 0, id: "v0" } })).toThrow("incident edges");
-    source = edit(source, { kind: "delete", cell: { dimension: 2, id: "f0" } });
-    expect(homology(source)).toEqual(["Z", "Z", "0"]);
-    source = edit(source, { kind: "delete", cell: { dimension: 1, id: "e0" } });
-    expect(source.edges).toHaveLength(2); expect(homology(source)).toEqual(["Z", "0", "0"]);
-  });
   it("fits old pixel-like layouts and moves vertices without changing exact algebra", () => {
     const source = circle(); source.vertices = source.vertices.map((v) => ({ ...v, x: v.x * 120 + 250, y: v.y * 120 + 170 }));
     const layout = visualCellLayout(source); expect(layout.fitted).toBe(true);
