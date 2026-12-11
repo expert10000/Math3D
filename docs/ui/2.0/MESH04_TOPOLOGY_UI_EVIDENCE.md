@@ -37,6 +37,8 @@ Use **Download with resources** to transfer the copy. The native regression chec
 
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.
 
+The same preview protection applies to **Triangulate**, **Recompute normals**, **Subdivide**, **Center**, and **Normalize scale**. The native regression checks all five disabled controls on the 1,000-face preview, then centers the saved full copy and verifies that all 52,000 faces remain.
+
 ## Remaining acceptance gates
 
 - **M4.3 remaining:** Run the Project Mesh editor lineage view natively after opening a saved Project with complete sidecars. The persisted replay and active Mesh Undo path are covered above.
