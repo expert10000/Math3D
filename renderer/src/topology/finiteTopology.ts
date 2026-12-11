@@ -1,11 +1,16 @@
 /** Finite subsets are bit masks. This educational explorer deliberately bounds P(X). */
 export const MAX_FINITE_TOPOLOGY_ELEMENTS = 6;
 export type ClosureWitness = { left: number; right: number; missing: number };
+type MinimalNeighborhoods = {
+  groups: { points: number; neighborhood: number }[];
+  isT0: boolean;
+};
 export type FiniteTopologyValidation = {
   valid: boolean;
   missingRequired: number[];
   union: { holds: boolean; violations: number; witness: ClosureWitness | null };
   intersection: { holds: boolean; violations: number; witness: ClosureWitness | null };
+  minimalNeighborhoods: MinimalNeighborhoods | null;
 };
 
 export const finiteSubsetCount = (size: number): number => {
@@ -17,6 +22,21 @@ export const normalizeFiniteFamily = (size: number, family: readonly number[]): 
   const count = finiteSubsetCount(size);
   if (!Array.isArray(family) || family.some((mask) => !Number.isSafeInteger(mask) || mask < 0 || mask >= count)) throw new TypeError("Every proposed open set must be a subset of X.");
   return [...new Set(family)].sort((a, b) => a - b);
+};
+
+const summarizeMinimalNeighborhoods = (size: number, full: number, openSets: readonly number[]): MinimalNeighborhoods => {
+  const pointsByNeighborhood = new Map<number, number>();
+  for (let index = 0; index < size; index++) {
+    const point = 1 << index;
+    // The intersection is open because the topology and its family of open sets are finite.
+    let neighborhood = full;
+    for (const set of openSets) if (set & point) neighborhood &= set;
+    pointsByNeighborhood.set(neighborhood, (pointsByNeighborhood.get(neighborhood) ?? 0) | point);
+  }
+  return {
+    groups: [...pointsByNeighborhood].map(([neighborhood, points]) => ({ points, neighborhood })),
+    isT0: pointsByNeighborhood.size === size,
+  };
 };
 
 export const validateFiniteTopology = (size: number, family: readonly number[]): FiniteTopologyValidation => {
@@ -33,7 +53,8 @@ export const validateFiniteTopology = (size: number, family: readonly number[]):
       result.witness ??= { left, right, missing };
     }
   }
-  return { valid: missingRequired.length === 0 && union.holds && intersection.holds, missingRequired, union, intersection };
+  const valid = missingRequired.length === 0 && union.holds && intersection.holds;
+  return { valid, missingRequired, union, intersection, minimalNeighborhoods: valid ? summarizeMinimalNeighborhoods(size, full, sets) : null };
 };
 
 /** Intersection of all topologies containing the proposed family, via finite closure. */
