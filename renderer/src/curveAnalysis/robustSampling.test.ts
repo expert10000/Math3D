@@ -123,6 +123,15 @@ describe("robust Curve sampling", () => {
     expect(result.diagnostics.some((entry) => entry.code === "maximum-evaluations")).toBe(true);
   });
 
+  it("withholds the observed chord excess if the arc-length evaluation budget is exhausted", () => {
+    const result = sampleCurveRobust(circle, {
+      mode: "arc-length", tolerance: 1e-9, minimumSamples: 4, maximumSamples: 128, maximumEvaluations: 30,
+    });
+    expect(result.statistics.evaluationCount).toBe(30);
+    expect(result.statistics.remainingChordExcess).toBeNull();
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ code: "maximum-evaluations" }));
+  });
+
   it("builds a monotone table with stable t-to-s-to-t inversion", () => {
     const sampled = sampleCurveRobust(circle, { tolerance: 5e-4, minimumSamples: 12, maximumSamples: 2048 });
     const table = sampled.arcLengthTable;

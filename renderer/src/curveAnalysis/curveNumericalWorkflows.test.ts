@@ -62,8 +62,41 @@ describe("adaptive contact evidence", () => {
     });
 });
 describe("distance-based Curve workflows", () => {
+    it("concentrates length samples near the high-curvature part of a parabola", () => {
+        const vertex = .53, factor = 80;
+        const c = curve(t => ({ x: t - vertex, y: factor / 2 * (t - vertex) ** 2 }));
+        const primitive = (x: number) => (x * Math.hypot(1, factor * x) + Math.asinh(factor * x) / factor) / 2;
+        const expected = primitive(1 - vertex) - primitive(-vertex);
+        const result = analyzeArcLengthWorkflow(c, { tolerance: .001, budget: 256, count: 17 });
+        expect(Math.abs(result.length - expected)).toBeLessThan(.0003);
+        const nearVertex = result.nodes.filter(n => Math.abs(n.t - vertex) < .05).length;
+        const farFromVertex = result.nodes.filter(n => Math.abs(n.t - .83) < .05).length;
+        expect(nearVertex).toBeGreaterThan(2 * farFromVertex);
+        expect(result.nodes.length).toBeLessThan(120);
+        expect(result.equalSamples[0]).toMatchObject({ t: 0, s: 0 });
+        expect(result.equalSamples.at(-1)).toMatchObject({ t: 1, s: result.length });
+        expect(invertWorkflowDistance(c, result.nodes, result.length).t).toBe(1);
+    });
+
+    it("reports unresolved length refinement for a budget-limited helix", () => {
+        const c = curve(t => ({ x: 2 * Math.cos(2 * Math.PI * t), y: 2 * Math.sin(2 * Math.PI * t), z: 3 * t }), 3);
+        const expected = Math.hypot(4 * Math.PI, 3);
+        const tolerance = .002;
+        const limited = analyzeArcLengthWorkflow(c, { tolerance, budget: 128, count: 3 });
+        const refined = analyzeArcLengthWorkflow(c, { tolerance, budget: 1024, count: 3 });
+        expect(limited).toMatchObject({ complete: true, sampleBudgetLimited: true });
+        expect(limited.nodes).toHaveLength(128);
+        expect(limited.fineChordExcess).toBeGreaterThan(tolerance / 4);
+        expect(refined).toMatchObject({ complete: true, sampleBudgetLimited: false });
+        expect(refined.fineChordExcess).toBeLessThanOrEqual(tolerance / 4);
+        expect(Math.abs(refined.length - expected)).toBeLessThan(.00055);
+        expect(Math.abs(refined.length - expected)).toBeLessThan(Math.abs(limited.length - expected));
+    });
+
     it("retains the exact endpoint when equal-distance arithmetic would exceed the total", () => {
-        const result = analyzeArcLengthWorkflow(curve(t => ({ x: 1.7 * t, y: 0 })), { count: 42 });
+        const c = curve(t => ({ x: 1.7 * t, y: 0 }));
+        const result = analyzeArcLengthWorkflow({ ...c, domain: { ...c.domain, breakpoints: [1 - Number.EPSILON] } }, { count: 42 });
+        expect(result.nodes.at(-1)?.t).toBe(1);
         expect(result.equalSamples.at(-1)).toMatchObject({ t: 1, s: result.length });
     });
 

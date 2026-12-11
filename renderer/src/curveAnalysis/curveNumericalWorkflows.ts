@@ -28,11 +28,13 @@ function safeEval(curve: AnyCurve, t: number): Point3 { try {
 catch {
     return { x: NaN, y: NaN, z: NaN };
 } }
-export function workflowSamples(curve: AnyCurve, tolerance: number, budget = 2048): {
+export function workflowSamples(curve: AnyCurve, tolerance: number, budget = 2048, mode: "hybrid" | "arc-length" = "hybrid"): {
     nodes: CurveNode[];
     coverage: number;
     warnings: string[];
     samplingLimited: boolean;
+    sampleBudgetLimited: boolean;
+    chordExcess: number | null;
     hasInvalidEvaluations: boolean;
 } {
     if (!Number.isFinite(tolerance) || tolerance <= 0)
@@ -47,7 +49,7 @@ export function workflowSamples(curve: AnyCurve, tolerance: number, budget = 204
         ? Array.from({ length: boundaryCount }, (_, i) => boundaries[Math.floor((i + .5) * boundaries.length / boundaryCount)])
         : boundaries;
     const result = sampleCurveRobust(curve, {
-        mode: "hybrid", tolerance, minimumSamples: Math.min(65, budget - retainedBoundaries.length),
+        mode, tolerance, minimumSamples: Math.min(65, budget - retainedBoundaries.length),
         maximumSamples: budget, maximumEvaluations: Math.min(100000, budget * 24), maxDepth: 20,
         breakpoints: retainedBoundaries,
     });
@@ -68,6 +70,8 @@ export function workflowSamples(curve: AnyCurve, tolerance: number, budget = 204
         ],
         samplingLimited: omitBoundaries || result.diagnostics.some(d =>
             d.code === "maximum-depth" || d.code === "maximum-samples" || d.code === "maximum-evaluations"),
+        sampleBudgetLimited: omitBoundaries || result.diagnostics.some(d => d.code === "maximum-samples"),
+        chordExcess: result.statistics.remainingChordExcess ?? null,
         hasInvalidEvaluations: result.diagnostics.some(d => d.code === "invalid-evaluation"),
     };
 }
@@ -242,11 +246,14 @@ export type ArcLengthWorkflow = {
     length: number;
     coarseLength: number;
     difference: number | null;
+    coarseChordExcess: number | null;
+    fineChordExcess: number | null;
     coverage: number;
     coarseCoverage: number;
     coarseSamples: number;
     sameGrid: boolean;
     samplingLimited: boolean;
+    sampleBudgetLimited: boolean;
     complete: boolean;
     seamGap: number;
     spacing: {
@@ -328,13 +335,16 @@ export function analyzeArcLengthWorkflow(curve: AnyCurve, options: {
     if (options.count !== undefined && (!Number.isInteger(options.count) || options.count < 2 || options.count > 512) || options.budget !== undefined && (!Number.isInteger(options.budget) || options.budget < 128 || options.budget > 8192))
         throw new Error("Distance sampling needs an integer count of 2–512 and an integer budget of 128–8192.");
     const tolerance = options.tolerance ?? 1e-4, count = Math.max(2, Math.min(512, Math.floor(options.count ?? 65))), budget = Math.max(128, Math.min(8192, Math.floor(options.budget ?? 4096)));
-    const coarse = workflowSamples(curve, tolerance, budget), fine = workflowSamples(curve, tolerance / 4, budget);
+    const coarse = workflowSamples(curve, tolerance, budget, "arc-length");
+    const fine = workflowSamples(curve, tolerance / 4, budget, "arc-length");
     const cumulative = chordDistances(fine.nodes);
     const length = cumulative.at(-1)!, coarseLength = chordDistances(coarse.nodes).at(-1)!;
     const coversPath = (grid: typeof fine) => !grid.hasInvalidEvaluations
         && grid.nodes[0]?.t === curve.domain.tMin && grid.nodes.at(-1)?.t === curve.domain.tMax
         && grid.nodes.every(n => n.valid);
-    let complete = coversPath(fine) && Number.isFinite(length) && length > 1e-14;
+    const coarseCovered = coversPath(coarse), fineCovered = coversPath(fine);
+    let complete = fineCovered && Number.isFinite(length) && length > 1e-14;
+    let inversionFailed = false;
     const ideal = length / (count - 1), equalSamples: ArcLengthWorkflow["equalSamples"] = [];
     if (complete) {
         let nextNode = 1;
@@ -356,6 +366,7 @@ export function analyzeArcLengthWorkflow(curve: AnyCurve, options: {
             }
             if (!p || !Number.isFinite(intervalLength)) {
                 complete = false;
+                inversionFailed = true;
                 equalSamples.length = 0;
                 break;
             }
@@ -363,18 +374,21 @@ export function analyzeArcLengthWorkflow(curve: AnyCurve, options: {
         }
     }
     const sameGrid = coarse.nodes.length === fine.nodes.length && coarse.nodes.every((node, i) => node.t === fine.nodes[i].t);
-    const difference = coversPath(coarse) && coversPath(fine) && Number.isFinite(length) && Number.isFinite(coarseLength)
+    const difference = coarseCovered && fineCovered && !inversionFailed && Number.isFinite(length) && Number.isFinite(coarseLength)
         ? Math.abs(length - coarseLength) : null;
+    const sampleBudgetLimited = coarse.sampleBudgetLimited || fine.sampleBudgetLimited;
     const residuals = equalSamples.slice(1).map(s => s.residual), seamGap = distance(safeEval(curve, curve.domain.tMin), safeEval(curve, curve.domain.tMax));
     return { tolerance, count, nodes: fine.nodes, length, coarseLength, difference, coverage: fine.coverage, coarseCoverage: coarse.coverage,
-        coarseSamples: coarse.nodes.length, sameGrid, samplingLimited: coarse.samplingLimited || fine.samplingLimited, complete, seamGap,
+        coarseChordExcess: coarseCovered ? coarse.chordExcess : null, fineChordExcess: fineCovered && !inversionFailed ? fine.chordExcess : null,
+        coarseSamples: coarse.nodes.length, sameGrid, samplingLimited: coarse.samplingLimited || fine.samplingLimited, sampleBudgetLimited, complete, seamGap,
         spacing: { max: residuals.length ? Math.max(...residuals.map(Math.abs)) : 0, rms: residuals.length ? Math.hypot(...residuals) / Math.sqrt(residuals.length) : 0 }, equalSamples,
         warnings: [
             ...new Set([...coarse.warnings, ...fine.warnings]),
             ...(!complete ? ["A global arc-length axis and distance probes require a complete valid path with finite, nonzero measurable length."] : []),
+            ...(sampleBudgetLimited ? ["The sample budget limited arc-length refinement. The estimate may still change with more samples."] : []),
             ...(sameGrid ? ["Both tolerances produced the same sample grid. A zero difference does not establish accuracy."] : []),
             ...(curve.domain.closed && seamGap > tolerance ? ["Declared closure does not meet the geometric tolerance. Length follows the original parameter domain."] : []),
-            "Successive chord estimates and spacing residuals are empirical numerical diagnostics.",
+            "Chord excess, successive length differences and spacing residuals are empirical numerical diagnostics.",
         ],
-        method: "Adaptive sampling at the requested tolerance and tolerance/4 with retained spline knots; cumulative chord lengths; bracketed distance inversion with eight-chord local quadrature. Spacing residuals use separate eight-chord measurements split at retained sample boundaries." };
+        method: "Adaptive arc-length sampling starts with retained spline knots and refines the spans where interior probes add the most length over the retained chords. The requested target and target/4 apply to total observed chord excess. Distance inversion uses bracketed eight-chord quadrature. Spacing residuals use separate eight-chord measurements across retained sample spans." };
 }
