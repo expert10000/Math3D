@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VolumeGrid } from "../scene/datasets";
 import { computeVolumeDerivativeFields, findVolumeCriticalPoints, measureThresholdRegion, runVolumeAnalysis } from "./analysis";
-import { executeVolumeAnalysis, installVolumeAnalysis, planVolumeAnalysis, pruneVolumeAnalysisArrays, VOLUME_ANALYSIS_MEMORY_LIMIT,
+import { executeVolumeAnalysis, executeVolumeScalarSummary, installVolumeAnalysis, isVolumeScalarSummaryCurrent,
+  planVolumeAnalysis, pruneVolumeAnalysisArrays, VOLUME_ANALYSIS_MEMORY_LIMIT,
   type VolumeAnalysisInput, type VolumeAnalysisMessage, type VolumeAnalysisRequest } from "./analysisWorker";
 import { VolumeAnalysisWorkerClient, type VolumeAnalysisWorkerLike } from "./analysisWorkerClient";
 import { adaptDenseGridVolume } from "./infrastructure";
@@ -27,6 +28,70 @@ class ControlledWorker implements VolumeAnalysisWorkerLike {
   emit(message: VolumeAnalysisMessage) { this.onmessage?.({data:message} as MessageEvent<VolumeAnalysisMessage>); }
 }
 afterEach(()=>vi.useRealTimers());
+
+describe("Statistics + Iso Counts worker", () => {
+  it.each([Float32Array, Float64Array])("matches Full Analysis with %p input including missing samples and exact iso equality", ScalarArray => {
+    const args = input();
+    const base = ScalarArray === Float64Array ? 2 ** 40 : 0;
+    args.grid.scalars = ScalarArray.from({ length: 125 }, (_, index) => base + (index % 6) * .25);
+    args.grid.scalars[0] = NaN;
+    args.grid.scalars[124] = Infinity;
+    args.isoValue = base + .5;
+    const original = args.grid.scalars.slice();
+    const full = executeVolumeAnalysis({ requestId: "full", input: args }, () => {});
+    const packet = executeVolumeScalarSummary({ requestId: "summary", input: { ...args, scope: "summary" } }, () => {});
+    expect(packet.scope).toBe("summary");
+    expect(packet).not.toHaveProperty("arrays");
+    expect(packet.summary.statistics).toEqual(full.summary.statistics);
+    expect(packet.summary.iso).toEqual(full.summary.iso);
+    expect(packet.summary.statistics.missingCount).toBe(2);
+    expect(packet.summary.iso.equalCount).toBeGreaterThan(0);
+    expect(packet.summary.iso.crossingEdgeCount).toBeGreaterThan(0);
+    expect(packet.summary.source.dimensions).toEqual([5, 5, 5]);
+    expect(packet.summary.source.sampledGridFingerprint).toBe(args.volume.provenance.sampledGridFingerprint);
+    expect(args.grid.scalars).toEqual(original);
+  });
+
+  it("accounts for source, copy and percentile scratch for a 256³ scalar grid", () => {
+    const args = input();
+    for (const [ScalarArray, estimatedMiB] of [[Float32Array, 256], [Float64Array, 448]] as const) {
+      const grid: VolumeGrid = { dims: [256, 256, 256], scalars: new ScalarArray(256 ** 3) };
+      expect(planVolumeAnalysis({ ...args, grid }, "summary")).toBe(estimatedMiB * 1024 ** 2);
+      expect(planVolumeAnalysis({ ...args, grid })).toBeGreaterThan(VOLUME_ANALYSIS_MEMORY_LIMIT);
+    }
+  });
+
+  it("qualifies results against their sampled source and iso level", () => {
+    const args = input();
+    const { summary } = executeVolumeScalarSummary({ requestId: "summary", input: args }, () => {});
+    expect(isVolumeScalarSummaryCurrent(summary, args.volume, args.isoValue!)).toBe(true);
+    expect(isVolumeScalarSummaryCurrent(summary, args.volume, args.isoValue! + 1)).toBe(false);
+    expect(isVolumeScalarSummaryCurrent(summary, { ...args.volume, provenance: {
+      ...args.volume.provenance, sampledGridFingerprint: "changed",
+    } }, args.isoValue!)).toBe(false);
+  });
+
+  it("withholds stale summary replies and rejects results from the other mode", async () => {
+    vi.useFakeTimers();
+    const args = { ...input(), scope: "summary" as const };
+    const workers = [new ControlledWorker(), new ControlledWorker()];
+    let next = 0, current = true;
+    const client = new VolumeAnalysisWorkerClient(() => workers[next++]);
+    const stale = client.run(args, { isCurrent: () => current });
+    await vi.advanceTimersByTimeAsync(20);
+    current = false;
+    workers[0].emit({ type: "result", requestId: workers[0].request.requestId, packet: executeVolumeScalarSummary(workers[0].request, () => {}) });
+    expect(await stale.promise).toMatchObject({ state: "stale" });
+    expect(workers[0].terminated).toBe(true);
+
+    const wrongMode = client.run(args, { isCurrent: () => true });
+    await vi.advanceTimersByTimeAsync(20);
+    workers[1].emit({ type: "result", requestId: workers[1].request.requestId, packet: executeVolumeAnalysis(workers[1].request, () => {}) });
+    expect(await wrongMode.promise).toMatchObject({ state: "failed", message: expect.stringMatching(/wrong result type/) });
+    expect(workers[1].terminated).toBe(true);
+    client.dispose();
+  });
+});
 
 describe("full Volume analysis worker",()=>{
   it("matches synchronous fields and Float64 statistics, then binds only complete results",()=>{

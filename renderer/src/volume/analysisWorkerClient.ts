@@ -1,8 +1,9 @@
-import { assertVolumeAnalysisMemory, type VolumeAnalysisInput, type VolumeAnalysisMessage, type VolumeAnalysisPacket, type VolumeAnalysisRequest } from "./analysisWorker";
+import { assertVolumeAnalysisMemory, type VolumeAnalysisInput, type VolumeAnalysisMessage, type VolumeWorkerPacket, type VolumeAnalysisRequest } from "./analysisWorker";
 
 export const VOLUME_ANALYSIS_MEASURE = "volume-analysis:ready-to-render";
+export const VOLUME_SCALAR_SUMMARY_MEASURE = "volume-analysis:summary-ready-to-render";
 export type VolumeAnalysisOutcome =
-  | { state: "complete"; packet: VolumeAnalysisPacket; timing: { started: number; dispatched: number; received: number } }
+  | { state: "complete"; packet: VolumeWorkerPacket; timing: { started: number; dispatched: number; received: number } }
   | { state: "cancelled" | "stale" | "failed"; message: string };
 export type VolumeAnalysisHandle = { promise: Promise<VolumeAnalysisOutcome>; cancel: () => void };
 export type VolumeAnalysisWorkerLike = {
@@ -15,7 +16,7 @@ export type VolumeAnalysisWorkerLike = {
 type Options = { isCurrent: () => boolean; onProgress?: (progress: number, phase: string) => void; timeoutMs?: number };
 type Pending = { finish: (outcome: VolumeAnalysisOutcome) => void; worker: VolumeAnalysisWorkerLike | null };
 
-/** One disposable worker per full analysis: termination interrupts synchronous kernels. */
+/** One disposable worker per analysis: termination interrupts synchronous kernels. */
 export class VolumeAnalysisWorkerClient {
   private pending: Pending | null = null;
   private sequence = 0;
@@ -72,9 +73,15 @@ export class VolumeAnalysisWorkerClient {
             if (!current() || event.data.requestId !== requestId) return;
             const message = event.data;
             if (message.type === "progress") options.onProgress?.(message.progress,message.phase);
-            else if (message.type === "result") active.finish({
-              state: "complete", packet: message.packet, timing: { started, dispatched, received: performance.now() },
-            });
+            else if (message.type === "result") {
+              if (message.packet.scope !== (input.scope ?? "full")) {
+                active.finish({ state: "failed", message: "Volume analysis returned the wrong result type." });
+                return;
+              }
+              active.finish({
+                state: "complete", packet: message.packet, timing: { started, dispatched, received: performance.now() },
+              });
+            }
             else active.finish({ state: "failed", message: message.message });
           };
           worker.onerror = event => { event.preventDefault?.(); active.finish({ state: "failed", message: event.message || "Volume analysis worker failed." }); };
