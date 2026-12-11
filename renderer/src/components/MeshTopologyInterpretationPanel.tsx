@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { MeshDocument } from "@math3d/core";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import type { MeshTopologyInspectorDetails } from "../mesh/topologyInspector";
+import type { MeshTopologyInspectorDetails, MeshTopologyNonManifoldEdge } from "../mesh/topologyInspector";
 import type { MeshDiagnosticsAnalysisPayload } from "../mesh/analysisResultStore";
 import type { FastPreviewProxyAlgorithm } from "../mesh/fastPreviewProxy";
 import { compareMeshTopologyInWorker, type MeshTopologyComparison, type MeshTopologyComparisonCounts } from "../mesh/meshTopologyComparison";
@@ -37,12 +37,16 @@ const inputFaceCount = ({ positions, indices }: SurfaceMeshData) =>
 const previewMethodLabel = (algorithm: FastPreviewProxyAlgorithm) =>
   algorithm === "triangle-sample" ? "Triangle sample" : "Connected cluster approximation";
 
-export function MeshTopologyInterpretationPanel({ mesh, fastPreview, document, indexed, diagnostics }: {
+export function MeshTopologyInterpretationPanel({
+  mesh, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge,
+}: {
   mesh: SurfaceMeshData | null;
   fastPreview: MeshTopologyFastPreview | null;
   document: MeshDocument | null;
   indexed: MeshTopologyInspectorDetails | null;
   diagnostics: MeshDiagnosticsAnalysisPayload | null;
+  inspectedEdge: MeshTopologyNonManifoldEdge | null;
+  onInspectEdge: (edge: MeshTopologyNonManifoldEdge | null) => void;
 }) {
   const [toleranceText, setToleranceText] = useState("0.000001");
   const [results, setResults] = useState<Partial<Record<ComparisonScope, RecordedInterpretation>>>({});
@@ -104,7 +108,7 @@ export function MeshTopologyInterpretationPanel({ mesh, fastPreview, document, i
     setStatus("running");
     setError(null);
     try {
-      const comparison = await compareMeshTopologyInWorker(source, tolerance, request.signal);
+      const comparison = await compareMeshTopologyInWorker(source, tolerance, request.signal, scope === "full");
       if (active.current !== request) return;
       const result: RecordedInterpretation = {
         mesh: source,
@@ -147,6 +151,8 @@ export function MeshTopologyInterpretationPanel({ mesh, fastPreview, document, i
       <div>Merged vertices {comparison.mergedVertexCount} · Collapsed faces {comparison.collapsedFaceCount}</div>
     </>;
   };
+  const currentFullComparison = results.full && !sourceChanged(results.full, fullMesh) ? results.full.comparison : null;
+  const fullEdgeExamples = currentFullComparison?.indexedNonManifoldEdges ?? [];
 
   return <section data-testid="mesh-topology-interpretations" style={{ borderTop: "1px solid #e2e8f0", marginTop: 10, paddingTop: 10, display: "grid", gap: 8, fontSize: 11 }}>
     <strong>Topology interpretations</strong>
@@ -189,6 +195,22 @@ export function MeshTopologyInterpretationPanel({ mesh, fastPreview, document, i
           {counts(results.full.comparison.indexedSource, results.full.comparison.indexedSource.boundaryLoopCount)}
         </>
           : <div>Not computed. Compare the full mesh to check every source face.</div>}
+        {currentFullComparison && fullEdgeExamples.length > 0 && <details data-testid="mesh-topology-full-defects">
+          <summary>Inspect nonmanifold edges</summary>
+          <p>Showing {fullEdgeExamples.length.toLocaleString()} of {currentFullComparison.indexedSource.nonManifoldEdgeCount.toLocaleString()} full-mesh edges.</p>
+          <ul style={{ maxHeight: 180, overflow: "auto", paddingInlineStart: 20 }}>
+            {fullEdgeExamples.map(edge => <li key={`${edge.a}-${edge.b}`}>
+              <button type="button" aria-pressed={edge.a === inspectedEdge?.a && edge.b === inspectedEdge.b}
+                onClick={() => onInspectEdge(edge)}>
+                v{edge.a}–v{edge.b} · {edge.incidentFaceCount.toLocaleString()} incident faces
+              </button>
+            </li>)}
+          </ul>
+          {inspectedEdge && <div>
+            <span role="status">Highlighting v{inspectedEdge.a}–v{inspectedEdge.b} and {inspectedEdge.incidentPositions.length / 9} of {inspectedEdge.incidentFaceCount} source triangles.</span>{" "}
+            <button type="button" onClick={() => onInspectEdge(null)}>Clear highlight</button>
+          </div>}
+        </details>}
       </div>
       <div data-testid="mesh-topology-full-spatial-weld">
         <strong>Full mesh · Spatial-weld interpretation</strong>

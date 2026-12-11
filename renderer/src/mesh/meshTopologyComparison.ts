@@ -1,5 +1,5 @@
 import type { MeshTopologyInterpretations } from "./meshTopologyInterpretation";
-import type { MeshTopologyInput, MeshTopologyInspectorDetails } from "./topologyInspector";
+import type { MeshTopologyInput, MeshTopologyInspectorDetails, MeshTopologyNonManifoldEdge } from "./topologyInspector";
 
 export type MeshTopologyComparisonCounts = Pick<MeshTopologyInspectorDetails,
   "vertexCount" | "faceCount" | "edgeCount" | "boundaryEdgeCount" |
@@ -12,15 +12,17 @@ export type MeshTopologyComparison = Pick<MeshTopologyInterpretations,
   "method" | "tolerance" | "mergedVertexCount" | "collapsedFaceCount"> & {
   indexedSource: MeshTopologyComparisonSummary;
   spatialWeld: MeshTopologyComparisonSummary;
+  indexedNonManifoldEdges: readonly MeshTopologyNonManifoldEdge[];
 };
 
-export type MeshTopologyComparisonRequest = MeshTopologyInput & { tolerance: number };
+export type MeshTopologyComparisonRequest = MeshTopologyInput & { tolerance: number; inspectIndexedEdges: boolean };
 export type MeshTopologyComparisonReply = { ok: true; comparison: MeshTopologyComparison } | { ok: false; error: string };
 
 export function compareMeshTopologyInWorker(
   mesh: MeshTopologyInput,
   tolerance: number,
   signal: AbortSignal,
+  inspectIndexedEdges = false,
 ): Promise<MeshTopologyComparison> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
@@ -53,7 +55,7 @@ export function compareMeshTopologyInWorker(
       const indices = mesh.indices?.slice() ?? null;
       const transfer: Transferable[] = [positions.buffer];
       if (indices) transfer.push(indices.buffer);
-      const request: MeshTopologyComparisonRequest = { positions, indices, tolerance };
+      const request: MeshTopologyComparisonRequest = { positions, indices, tolerance, inspectIndexedEdges };
       worker.postMessage(request, transfer);
     } catch (error) {
       fail(error);

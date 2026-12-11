@@ -30,7 +30,7 @@ import { type SurfaceQueryChartCoord } from "./math/surfaceQuery";
 import { formatSurfaceMeshSource, type SurfaceMeshData, type SurfaceMeshSource, type SurfaceMeshPreset } from "./mesh/surfaceMesh";
 import { bevelEdge, collapseEdge, splitEdge, type EdgeCollapseMode, type FaceSubdivideMode } from "./mesh/meshEditOps";
 import { type MeshEdgeSelectionResult, type MeshEdgeSelectionTool } from "./mesh/edgeSelection";
-import { type MeshTopologyInspectorDetails, type MeshTopologyListRow } from "./mesh/topologyInspector";
+import { type MeshTopologyInspectorDetails, type MeshTopologyListRow, type MeshTopologyNonManifoldEdge } from "./mesh/topologyInspector";
 import { type MeshAnalysisComputationRecord, type MeshDiagnosticsAnalysisPayload } from "./mesh/analysisResultStore";
 import { type MeshEntityScientificFields } from "./mesh/meshEntityScientificFields";
 import { getMeshHealthBlockers, meshSurfaceSuitabilityLabel } from "./mesh/meshHealth";
@@ -9849,6 +9849,8 @@ export type SurfacesRightPanelProps = {
   meshTopologyDetails: MeshTopologyInspectorDetails | null;
   meshTopologySourceMesh: SurfaceMeshData | null;
   meshTopologyFastPreview: MeshTopologyFastPreview | null;
+  meshTopologyInspectedEdge: MeshTopologyNonManifoldEdge | null;
+  onInspectMeshTopologyEdge: (edge: MeshTopologyNonManifoldEdge | null) => void;
   meshAnalyzeDiagnostics: MeshAnalyzeDiagnosticsSummary | null;
   meshBenchmarkVerification: MeshBenchmarkVerificationContext | null;
   onHighlightMeshAnalyzeBoundary: () => void;
@@ -10133,6 +10135,8 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
   meshTopologyDetails,
   meshTopologySourceMesh,
   meshTopologyFastPreview,
+  meshTopologyInspectedEdge,
+  onInspectMeshTopologyEdge,
   meshAnalyzeDiagnostics,
   meshBenchmarkVerification,
   onHighlightMeshAnalyzeBoundary,
@@ -12876,7 +12880,8 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
               </summary>
               <div style={{ marginTop: 8 }}>{renderTopologyDetails("mesh-inspector-diagnostics-topology")}</div>
             </details>
-            <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} fastPreview={meshTopologyFastPreview} document={meshKernelDocument} indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} />
+            <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} fastPreview={meshTopologyFastPreview} document={meshKernelDocument}
+              indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge} />
             {isDevMode && (
               <details style={{ borderTop: "1px solid #e2e8f0", marginTop: 10, paddingTop: 10 }}>
                 <summary style={{ cursor: "pointer", fontWeight: 850, fontSize: 12 }}>Runtime performance and debug</summary>
@@ -14041,7 +14046,8 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
             </summary>
             <div style={{ marginTop: 8 }}>{renderTopologyDetails("mesh-inspector-diagnostics-topology")}</div>
           </details>
-          <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} fastPreview={meshTopologyFastPreview} document={meshKernelDocument} indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} />
+          <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} fastPreview={meshTopologyFastPreview} document={meshKernelDocument}
+            indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge} />
         </div>
       )}
 

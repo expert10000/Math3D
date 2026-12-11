@@ -22,7 +22,9 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 scope.onmessage = ({ data }: MessageEvent<MeshTopologyComparisonRequest>) => {
   let reply: MeshTopologyComparisonReply;
   try {
-    const result = computeMeshTopologyInterpretations(data, data.tolerance);
+    const result = computeMeshTopologyInterpretations(data, data.tolerance, {
+      includeNonManifoldEdgeExamples: data.inspectIndexedEdges,
+    });
     reply = {
       ok: true,
       comparison: {
@@ -32,6 +34,7 @@ scope.onmessage = ({ data }: MessageEvent<MeshTopologyComparisonRequest>) => {
         collapsedFaceCount: result.collapsedFaceCount,
         indexedSource: summarize(result.indexedSource),
         spatialWeld: summarize(result.spatialWeld),
+        indexedNonManifoldEdges: result.indexedSource.nonManifoldEdgeExamples ?? [],
       },
     };
   } catch (error) {

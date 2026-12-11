@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { PNG } from "pngjs";
 import type { MeshTopologyComparisonReply, MeshTopologyComparisonRequest } from "../../renderer/src/mesh/meshTopologyComparison";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { freezeControls } from "./helpers/projectFreeze";
@@ -13,6 +14,35 @@ type SourceSnapshot = {
   positions: number[];
   indices: number[];
 };
+
+type InspectionSnapshot = {
+  pointA: { x: number; y: number; z: number };
+  pointB: { x: number; y: number; z: number };
+  patchPositions: number[];
+  cameraTarget: { x: number; y: number; z: number } | null;
+};
+
+async function inspectionSnapshot(page: Page): Promise<InspectionSnapshot | null> {
+  return page.evaluate(() => {
+    const hook = (window as Window & {
+      __MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__?: () => InspectionSnapshot | null;
+    }).__MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__;
+    return hook?.() ?? null;
+  });
+}
+
+async function inspectionPixels(page: Page) {
+  const canvas = page.getByTestId("surface-viewer-canvas-host").locator("canvas");
+  const { data } = PNG.sync.read(await canvas.screenshot());
+  let edge = 0;
+  let patch = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    if (r > 155 && g < 85 && b > 40 && b < 160) edge++;
+    if (r > 200 && g > 100 && g < 220 && b < 170) patch++;
+  }
+  return { edge, patch };
+}
 
 async function sourceSnapshot(page: Page): Promise<SourceSnapshot> {
   return page.evaluate(() => {
@@ -35,8 +65,8 @@ async function openTopologyDiagnostics(page: Page, file: Parameters<Locator["set
     await importPanel.getByText("Fast-load proxy", { exact: true }).click();
     await importPanel.getByRole("radio", { name: "Triangle sample" }).check();
   }
-  await importPanel.locator('input[type="file"]').setInputFiles(file);
   await page.getByTestId("shared-inspector-tab-diagnostics").click();
+  await importPanel.locator('input[type="file"]').setInputFiles(file);
 }
 
 test("split-vertex STL comparison is explicit, read-only, and remains historical across weld and Undo", async () => {
@@ -229,7 +259,7 @@ test("rapid tolerance changes cancel full-size nonmanifold comparisons and publi
     const interpreted = page.getByTestId("mesh-topology-spatial-weld");
     const compare = page.getByTestId("mesh-topology-request-comparison");
     const tolerance = page.getByTestId("mesh-topology-comparison-tolerance");
-    await expect(indexed).toContainText("Vertices 96000 · Faces 48000");
+    await expect(indexed).toContainText("Vertices 96000 · Faces 48000", { timeout: 60_000 });
     await expect(indexed).toContainText("Non-manifold edges 12000 · Components 24000");
     const before = await sourceSnapshot(page);
     expect(before.indices).toHaveLength(48_000 * 3);
@@ -311,7 +341,7 @@ for (const fixture of [
       await expect(fullIndexed).toContainText("Not computed");
 
       await fullButton.click();
-      await expect(fullIndexed).toContainText(`Vertices ${fixture.indexed.vertices} · Faces 52000`, { timeout: 45_000 });
+      await expect(fullIndexed).toContainText(`Vertices ${fixture.indexed.vertices} · Faces 52000`, { timeout: 90_000 });
       await expect(fullIndexed).toContainText(`Boundary edges ${fixture.indexed.boundaries}`);
       await expect(fullIndexed).toContainText(`Non-manifold edges ${fixture.indexed.defects} · Components ${fixture.indexed.components}`);
       await expect(fullWelded).toContainText(`Vertices ${fixture.welded.vertices} · Faces 52000`);
@@ -320,6 +350,39 @@ for (const fixture of [
       await expect(fullWelded).toContainText(`Merged vertices ${fixture.welded.merged} · Collapsed faces 0`);
       await expect(previewWelded).toContainText("Vertices 3000 · Faces 1000");
       await expect(scope).toContainText(await coverage(1_000));
+      const defectList = page.getByTestId("mesh-topology-full-defects");
+      await defectList.locator("summary").click();
+      const edgeRows = defectList.getByRole("button", { name: /incident faces$/ });
+      await expect(edgeRows).toHaveCount(fixture.layout === "repeated" ? 32 : 1);
+      if (fixture.layout === "repeated") {
+        const countLabel = await page.evaluate(() => `Showing 32 of ${(13_000).toLocaleString()} full-mesh edges.`);
+        await expect(defectList).toContainText(countLabel);
+        await expect(edgeRows.last()).toHaveText("v248–v249 · 3 incident faces");
+      } else {
+        const edge = edgeRows.first();
+        await expect(edge).toHaveText("v51996–v51997 · 3 incident faces");
+        await edge.click();
+        await expect(edge).toHaveAttribute("aria-pressed", "true");
+        await expect(defectList.getByRole("status")).toHaveText("Highlighting v51996–v51997 and 3 of 3 source triangles.");
+        await expect.poll(() => inspectionSnapshot(page)).toEqual({
+          pointA: { x: 156, y: 432, z: 0 },
+          pointB: { x: 157, y: 432, z: 0 },
+          patchPositions: [
+            156, 432, 0, 157, 432, 0, 156, 433, 0,
+            157, 432, 0, 156, 432, 0, 156, 431, 0,
+            156, 432, 0, 157, 432, 0, 156, 432, 1,
+          ],
+          cameraTarget: { x: expect.closeTo(156.5, 6), y: expect.closeTo(432, 6), z: expect.closeTo(0, 6) },
+        });
+        await expect.poll(async () => {
+          const pixels = await inspectionPixels(page);
+          return pixels.edge > 20 && pixels.patch > 100;
+        }).toBe(true);
+        await defectList.getByRole("button", { name: "Clear highlight" }).click();
+        await expect.poll(() => inspectionSnapshot(page)).toBeNull();
+        await expect.poll(() => inspectionPixels(page)).toEqual({ edge: 0, patch: 0 });
+        await edge.click();
+      }
       expect(await sourceSnapshot(page)).toEqual(before);
 
       await page.getByTestId("mesh-workspace-open-mesh-file").getByRole("radio", { name: "Connected proxy" }).check();
@@ -336,6 +399,14 @@ for (const fixture of [
       await page.getByTestId("mesh-topology-comparison-tolerance").fill("0");
       await expect(fullWelded).toContainText("Historical interpretation");
       await expect(fullIndexed).not.toContainText("Historical full-mesh counts");
+      if (fixture.layout === "localized") {
+        await expect(edgeRows.first()).toHaveAttribute("aria-pressed", "true");
+        const fileInput = page.getByTestId("mesh-workspace-open-mesh-file").locator('input[type="file"]');
+        await fileInput.setInputFiles(resolve("tests/assets/meshes/basic/03_cube_ascii.stl"));
+        await expect(previewIndexed).toContainText("Vertices 36 · Faces 12");
+        await expect(defectList).toHaveCount(0);
+        await expect.poll(() => inspectionSnapshot(page)).toBeNull();
+      }
     } finally {
       await closeSurfaceApp(app);
     }

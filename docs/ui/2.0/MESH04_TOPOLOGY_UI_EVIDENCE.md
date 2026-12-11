@@ -25,6 +25,10 @@ The fixtures each contain 52,000 indexed faces, above the 50,000-face fast-previ
 
 These are deterministic synthetic fixtures. The 1,000-face sampler selects one face from each of 1,000 tiles and does not retain the shared indices. The repeated ordering and placement of the localized defect intentionally expose this blind spot. Cluster component counts include isolated vertices. The measurements are specific to these layouts, the default 1,000-face preview target, and the chosen tolerance. They do not estimate defect recall for other meshes, qualify out-of-core imports, or certify self-intersections or solid validity.
 
+After a full comparison, **Inspect nonmanifold edges** lists up to 32 edges in indexed vertex order and reports the full edge count. Select a row to focus on the exact full-mesh edge and show up to eight incident source triangles, even where the preview omitted the geometry. The displayed incidence count is independent of the patch limit. Inspection leaves the document and editing selection intact. It is tied to the full indexed buffers, so changing the weld tolerance or preview method keeps a current inspection, while replacing the source clears it.
+
+In the localized fixture, edge `v51996–v51997` has endpoints (156, 432, 0) and (157, 432, 0). The native regression checks that all three incident triangles are available to the viewport and that the camera lands at the edge midpoint. The repeated fixture keeps the total at 13,000 and lists 32 edges. This inspection covers indexed edge incidence. Nonmanifold vertices without a marked edge and defects present only after spatial welding require separate inspection.
+
 ## Remaining acceptance gates
 
 - **M4.3 remaining:** Run the Project Mesh editor lineage view natively after opening a saved Project with complete sidecars. The persisted replay and active Mesh Undo path are covered above.

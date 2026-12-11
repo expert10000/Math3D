@@ -1733,6 +1733,8 @@ type Props = {
   sceneOverlaysArePrimary?: boolean;
   persistentOverlayPointSets?: OverlayPointSet[] | null;
   persistentOverlayLabelSets?: OverlayLabelSet[] | null;
+  persistentOverlayMeshGroups?: OverlayMeshGroup[] | null;
+  persistentOverlayPolylineGroups?: OverlayPolylineGroup[] | null;
   geodesicDiskEnabled?: boolean;
   geodesicDiskPickEnabled?: boolean;
   onGeodesicDiskPick?: (info: {
@@ -2013,6 +2015,8 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     sceneOverlaysArePrimary = false,
     persistentOverlayPointSets = null,
     persistentOverlayLabelSets = null,
+    persistentOverlayMeshGroups = null,
+    persistentOverlayPolylineGroups = null,
     geodesicDiskEnabled = false,
     geodesicDiskPickEnabled = false,
     geodesicDiskCenter = null,
@@ -2133,14 +2137,18 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const hideSceneOverlaysDuringInteraction =
     suppressInteractionOverlays && meshInteractionHideSceneOverlays;
   const hideSceneOverlayContent = !sceneOverlaysArePrimary && (hideSceneOverlaysDuringInteraction || fastPreviewHelpersHidden);
-  const effectiveOverlayMeshGroups = hideSceneOverlayContent
-    ? selectionHighlightOverlays?.meshGroups : overlayMeshGroups;
+  const effectiveOverlayMeshGroups = useMemo(() => {
+    const base = hideSceneOverlayContent ? selectionHighlightOverlays?.meshGroups : overlayMeshGroups;
+    return persistentOverlayMeshGroups?.length ? [...(base ?? []), ...persistentOverlayMeshGroups] : base;
+  }, [hideSceneOverlayContent, selectionHighlightOverlays?.meshGroups, overlayMeshGroups, persistentOverlayMeshGroups]);
   const effectiveOverlayLabelSets = useMemo(() => {
     const base = hideSceneOverlayContent ? null : overlayLabelSets;
     return persistentOverlayLabelSets?.length ? [...(base ?? []), ...persistentOverlayLabelSets] : base;
   }, [hideSceneOverlayContent, overlayLabelSets, persistentOverlayLabelSets]);
-  const effectiveOverlayPolylineGroups =
-    hideSceneOverlayContent ? selectionHighlightOverlays?.polylineGroups : overlayPolylineGroups;
+  const effectiveOverlayPolylineGroups = useMemo(() => {
+    const base = hideSceneOverlayContent ? selectionHighlightOverlays?.polylineGroups : overlayPolylineGroups;
+    return persistentOverlayPolylineGroups?.length ? [...(base ?? []), ...persistentOverlayPolylineGroups] : base;
+  }, [hideSceneOverlayContent, selectionHighlightOverlays?.polylineGroups, overlayPolylineGroups, persistentOverlayPolylineGroups]);
   const effectiveOverlayPointSets = useMemo(() => {
     const base = hideSceneOverlayContent
       ? selectionHighlightOverlays?.pointSets : overlayPointSets;
@@ -8593,6 +8601,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       scene.remove(overlayMeshGroupsRef.current);
       overlayMeshGroupsRef.current.traverse(disposeObject3D);
       overlayMeshGroupsRef.current = null;
+      requestOverlayRenderRef.current?.();
     }
 
     if (!effectiveOverlayMeshGroups?.length) return;
@@ -8630,6 +8639,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     scene.add(group);
     overlayMeshGroupsRef.current = group;
     recordOverlayBuildMs(overlayBuildStartedAt);
+    requestOverlayRenderRef.current?.();
   }, [effectiveOverlayMeshGroups, recordOverlayBuildMs, sceneEpoch]);
 
   useEffect(() => {
@@ -8791,6 +8801,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       scene.remove(overlayPolylineGroupsRef.current);
       overlayPolylineGroupsRef.current.traverse(disposeObject3D);
       overlayPolylineGroupsRef.current = null;
+      requestOverlayRenderRef.current?.();
     }
 
     if (!effectiveOverlayPolylineGroups?.length) return;
@@ -8883,6 +8894,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     scene.add(group);
     overlayPolylineGroupsRef.current = group;
     recordOverlayBuildMs(overlayBuildStartedAt);
+    requestOverlayRenderRef.current?.();
   }, [effectiveOverlayPolylineGroups, recordOverlayBuildMs, sceneEpoch]);
 
   useEffect(() => {

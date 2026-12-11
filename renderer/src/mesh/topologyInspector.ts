@@ -23,12 +23,28 @@ export type MeshTopologyFlag = {
   readonly tone: "good" | "warn" | "neutral";
 };
 
+export type MeshTopologyEdgePoint = Readonly<{ x: number; y: number; z: number }>;
+
+export type MeshTopologyNonManifoldEdge = Readonly<{
+  a: number;
+  b: number;
+  pointA: MeshTopologyEdgePoint;
+  pointB: MeshTopologyEdgePoint;
+  incidentFaceCount: number;
+  /** Unindexed coordinates of the incident triangles shown in the viewport. */
+  incidentPositions: Float32Array;
+}>;
+
+const NON_MANIFOLD_EDGE_LIMIT = 32;
+const INCIDENT_TRIANGLE_LIMIT = 8;
+
 export type MeshTopologyInspectorDetails = {
   readonly vertexCount: number;
   readonly faceCount: number;
   readonly edgeCount: number;
   readonly boundaryEdgeCount: number;
   readonly nonManifoldEdgeCount: number;
+  readonly nonManifoldEdgeExamples?: readonly MeshTopologyNonManifoldEdge[];
   readonly nonManifoldVertexCount: number;
   readonly connectedComponentCount: number;
   readonly eulerCharacteristic: number;
@@ -55,6 +71,7 @@ export type MeshTopologyInspectorDetails = {
 export type MeshTopologyInspectorOptions = {
   readonly rowLimit?: number;
   readonly itemLimit?: number;
+  readonly includeNonManifoldEdgeExamples?: boolean;
 };
 
 type Tri = readonly [number, number, number];
@@ -317,7 +334,27 @@ export const computeMeshTopologyInspector = (
 
   const edgeRows = [...edgeMap.values()].sort((a, b) => a.a - b.a || a.b - b.b);
   const boundaryKeys = edgeRows.filter((edge) => edge.faces.length === 1).map((edge) => edgeKey(edge.a, edge.b));
-  const nonManifoldEdgeCount = edgeRows.filter((edge) => edge.faces.length > 2).length;
+  const nonManifoldEdges = edgeRows.filter((edge) => edge.faces.length > 2);
+  const readPoint = (index: number): MeshTopologyEdgePoint => ({
+    x: mesh.positions[index * 3],
+    y: mesh.positions[index * 3 + 1],
+    z: mesh.positions[index * 3 + 2],
+  });
+  const nonManifoldEdgeExamples = options.includeNonManifoldEdgeExamples
+    ? nonManifoldEdges.slice(0, NON_MANIFOLD_EDGE_LIMIT).map<MeshTopologyNonManifoldEdge>(({ a, b, faces }) => {
+        // These indices address the validated triangle table, so the displayed
+        // patch stays correct even if invalid input faces were skipped.
+        const incidentPositions = Float32Array.from(
+          faces.slice(0, INCIDENT_TRIANGLE_LIMIT).flatMap(face =>
+            triangles[face].flatMap(vertex => {
+              const point = readPoint(vertex);
+              return [point.x, point.y, point.z];
+            })),
+        );
+        return { a, b, pointA: readPoint(a), pointB: readPoint(b), incidentFaceCount: faces.length, incidentPositions };
+      })
+    : undefined;
+  const nonManifoldEdgeCount = nonManifoldEdges.length;
   const boundaryEdgeSet = new Set(boundaryKeys);
   const boundaryLoops = computeBoundaryLoops(boundaryKeys, edgeMap, vertexEdges, itemLimit);
   const isolatedVertexCount = vertexNeighbors.filter((neighbors) => neighbors.size === 0).length;
@@ -422,6 +459,7 @@ export const computeMeshTopologyInspector = (
     edgeCount: edgeRows.length,
     boundaryEdgeCount: boundaryKeys.length,
     nonManifoldEdgeCount,
+    nonManifoldEdgeExamples,
     nonManifoldVertexCount,
     connectedComponentCount: computeConnectedComponents(vertexNeighbors),
     eulerCharacteristic,

@@ -138,7 +138,11 @@ describe("computeMeshTopologyInspector", () => {
   });
 
   it("flags edges with more than two incident faces", () => {
-    const details = computeMeshTopologyInspector(makeNonManifoldFan(), { rowLimit: 12, itemLimit: 8 });
+    const mesh = makeNonManifoldFan();
+    // The skipped degenerate face must not shift the displayed patch.
+    const indices = Uint32Array.from([0, 0, 1, ...mesh.indices!]);
+    const details = computeMeshTopologyInspector({ ...mesh, indices },
+      { rowLimit: 12, itemLimit: 8, includeNonManifoldEdgeExamples: true });
 
     expect(details?.nonManifoldEdgeCount).toBe(1);
     expect(details?.manifold).toBe(false);
@@ -147,6 +151,20 @@ describe("computeMeshTopologyInspector", () => {
     expect(details?.orientable).toBeNull();
     expect(details?.orientabilityLabel).toBe("unknown");
     expect(details?.edgeIncidenceRows.find((row) => row.label === "e0-1")?.flags).toContain("non-manifold");
+    expect(details?.nonManifoldEdgeExamples).toMatchObject([{
+      a: 0, b: 1, incidentFaceCount: 3, pointA: { x: 0, y: 0, z: 0 }, pointB: { x: 1, y: 0, z: 0 },
+    }]);
+    expect(Array.from(details!.nonManifoldEdgeExamples![0].incidentPositions)).toEqual(
+      Array.from(mesh.indices!, index => Array.from(mesh.positions.subarray(index * 3, index * 3 + 3))).flat(),
+    );
+  });
+
+  it("retains full incidence counts for high-degree edges while returning a bounded triangle patch", () => {
+    const positions = Float32Array.from([0, 0, 0, 1, 0, 0, ...Array.from({ length: 10 }, (_, i) => [0, 1, i]).flat()]);
+    const indices = Uint32Array.from(Array.from({ length: 10 }, (_, i) => [0, 1, i + 2]).flat());
+    const result = computeMeshTopologyInspector({ positions, indices }, { includeNonManifoldEdgeExamples: true });
+    expect(result?.nonManifoldEdgeExamples?.[0]).toMatchObject({ incidentFaceCount: 10 });
+    expect(result?.nonManifoldEdgeExamples?.[0].incidentPositions).toHaveLength(8 * 9);
   });
 
   it("keeps disconnected open patches separate even when their positions coincide", () => {

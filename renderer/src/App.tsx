@@ -1150,6 +1150,7 @@ import {
 import {
   computeMeshTopologyInspector,
   type MeshTopologyInspectorDetails,
+  type MeshTopologyNonManifoldEdge,
   type MeshTopologyListRow,
 } from "./mesh/topologyInspector";
 import {
@@ -67732,6 +67733,58 @@ case "mobius":
     ? { fullMesh: inspectorMeshCache.fullMesh, algorithm: surfaceMeshData.indices
         ? "connected-cluster" as const : "triangle-sample" as const }
     : null;
+  const topologyInspectionMesh = surfaceInspectorTopologyFastPreview?.fullMesh ?? null;
+  const [meshTopologyInspection, setMeshTopologyInspection] = useState<{
+    mesh: SurfaceMeshData;
+    document: MeshDocument;
+    edge: MeshTopologyNonManifoldEdge;
+  } | null>(null);
+  const inspectedMeshTopologyEdge = meshTopologyInspection &&
+    meshTopologyInspection.mesh === topologyInspectionMesh &&
+    meshTopologyInspection.document === meshKernelDocument
+    ? meshTopologyInspection.edge : null;
+  const meshTopologyInspectionOverlays = useMemo(() => {
+    if (!inspectedMeshTopologyEdge) return null;
+    const { pointA, pointB, incidentPositions } = inspectedMeshTopologyEdge;
+    const lines: OverlayPolylineGroup[] = [{ lines: [[pointA, pointB]], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }];
+    const patches: OverlayMeshGroup[] = [{
+      positions: incidentPositions, color: 0xf59e0b, opacity: 0.55, doubleSided: true, depthWrite: false, renderOrder: 220,
+    }];
+    return { lines, patches };
+  }, [inspectedMeshTopologyEdge]);
+  useEffect(() => {
+    setMeshTopologyInspection(current =>
+      current?.mesh === topologyInspectionMesh && current?.document === meshKernelDocument ? current : null);
+  }, [topologyInspectionMesh, meshKernelDocument]);
+  const handleInspectMeshTopologyEdge = useCallback((edge: MeshTopologyNonManifoldEdge | null) => {
+    if (!edge || !topologyInspectionMesh || !meshKernelDocument) {
+      setMeshTopologyInspection(null);
+      return;
+    }
+    const { pointA, pointB, incidentPositions } = edge;
+    const target = new THREE.Vector3().addVectors(pointA, pointB).multiplyScalar(0.5);
+    let radius = Math.hypot(pointB.x - pointA.x, pointB.y - pointA.y, pointB.z - pointA.z) / 2;
+    for (let i = 0; i < incidentPositions.length; i += 3) {
+      radius = Math.max(radius, Math.hypot(
+        incidentPositions[i] - target.x, incidentPositions[i + 1] - target.y, incidentPositions[i + 2] - target.z,
+      ));
+    }
+    const position = new THREE.Vector3(1, 0.68, 1.18).normalize().multiplyScalar(Math.max(0.25, 3.4 * radius)).add(target);
+    setMeshTopologyInspection({ mesh: topologyInspectionMesh, document: meshKernelDocument, edge });
+    setCameraOverride({ position, target, up: { x: 0, y: 1, z: 0 } });
+    setCameraOverrideToken(token => token + 1);
+  }, [topologyInspectionMesh, meshKernelDocument]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
+    const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__?: () => unknown };
+    testWindow.__MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__ = () => inspectedMeshTopologyEdge ? {
+      pointA: inspectedMeshTopologyEdge.pointA,
+      pointB: inspectedMeshTopologyEdge.pointB,
+      patchPositions: Array.from(inspectedMeshTopologyEdge.incidentPositions),
+      cameraTarget: viewportDebugPrimary?.camera.target ?? null,
+    } : null;
+    return () => { delete testWindow.__MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__; };
+  }, [inspectedMeshTopologyEdge, viewportDebugPrimary]);
   const surfaceInspectorTopologyDeferred =
     surfaceViewerKind !== "implicit" && shouldDeferLargeSurfaceMeshAnalysis(surfaceInspectorTopologyMesh);
   const surfaceInspectorTopologyDetails = useMemo(
@@ -83654,6 +83707,8 @@ case "mobius":
                       meshTopologyDetails={surfaceInspectorTopologyDetails}
                       meshTopologySourceMesh={surfaceViewerKind === "mesh" ? surfaceInspectorTopologyMesh : null}
                       meshTopologyFastPreview={surfaceInspectorTopologyFastPreview}
+                      meshTopologyInspectedEdge={inspectedMeshTopologyEdge}
+                      onInspectMeshTopologyEdge={handleInspectMeshTopologyEdge}
                       meshAnalyzeDiagnostics={surfaceMeshAnalyzeDiagnostics}
                       meshBenchmarkVerification={activeSurfaceMeshBenchmarkVerification}
                       onHighlightMeshAnalyzeBoundary={handleHighlightMeshAnalyzeBoundary}
@@ -92848,6 +92903,8 @@ case "mobius":
                         overlayPointSets={surfaceViewerKind === "complex" ? complexMapLinkedOverlay : meshViewerOverlayPointSetsWithDiagnostics}
                         overlayLabelSets={combinedOverlayLabelSetsWithDiagnostics}
                         overlayMeshGroups={qualifiedMeshOverlayMeshGroups}
+                        persistentOverlayMeshGroups={meshTopologyInspectionOverlays?.patches}
+                        persistentOverlayPolylineGroups={meshTopologyInspectionOverlays?.lines}
                         geodesicDiskEnabled={geodesicDiskEnabled}
                         geodesicDiskPickEnabled={geodesicDiskEnabled && geodesicDiskPickMode}
                         onGeodesicDiskPick={handleGeodesicDiskPick}

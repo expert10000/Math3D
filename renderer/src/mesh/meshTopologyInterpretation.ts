@@ -84,7 +84,7 @@ export const computeMeshTopologyInterpretations = (
     ? mesh.indices
     : Uint32Array.from({ length: vertexCount }, (_, index) => index);
   const indices = Uint32Array.from(sourceIndices, (sourceIndex) => sourceIndex < vertexCount ? mapped[sourceIndex]! : 0xffffffff);
-  const spatialWeld = computeMeshTopologyInspector({ positions, indices }, options);
+  const spatialWeld = computeMeshTopologyInspector({ positions, indices }, { ...options, includeNonManifoldEdgeExamples: false });
   if (!spatialWeld) throw new TypeError("Spatial-weld interpretation could not be computed.");
 
   return {
