@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import type { SurfaceConvergenceRow } from "../../renderer/src/surfaceAnalysis/contracts";
 import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, selectSurfaceFamily, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { readSurfaceSnapshotFixtures } from "./helpers/surfaceSnapshots";
 
@@ -30,6 +32,20 @@ async function expectRecordedConvergence(snapshot: Locator, expected: { scope: s
   await expect(table.getByRole("columnheader")).toHaveText(["Intervals / axis", "16", "32", "64"]);
   for (const note of [...expected.notes, ...expected.warnings]) await expect(recorded).toContainText(note);
   await expect(recorded.getByRole("button", { name: /^Compare|Cancel$/ })).toHaveCount(0);
+}
+
+async function downloadConvergenceCsv(ctx: LaunchedSurfaceApp, snapshot: Locator, path: string): Promise<Buffer> {
+  await ctx.app.evaluate(({ session }, target) => {
+    const download = { state: "pending" };
+    Reflect.set(globalThis, "surfaceConvergenceCsvDownload", download);
+    session.defaultSession.once("will-download", (_event, item) => {
+      item.setSavePath(target);
+      item.once("done", (_doneEvent, state) => { download.state = state; });
+    });
+  }, path);
+  await snapshot.getByRole("button", { name: "Download convergence CSV", exact: true }).click();
+  await expect.poll(() => ctx.app.evaluate(() => Reflect.get(globalThis, "surfaceConvergenceCsvDownload").state)).toBe("completed");
+  return readFile(path);
 }
 
 test("Surface probes, curve/feature layers and complete reports survive a cold restart exactly", async () => {
@@ -100,11 +116,14 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     expect(savedReport.reportView).toMatchObject({ field: "H", palette: "grayscale", rangeMode: "percentile" });
     expect(savedReport.report.convergence).toMatchObject({ scope: "selection", method: "chart-midpoint" });
     expect(savedReport.report.convergence.rows.map((row: { resolution: number }) => row.resolution)).toEqual([16, 32, 64]);
+    const convergenceSection = savedReport.report.sections.find((entry: { kind: string }) => entry.kind === "surface-convergence");
+    const selectedSamples = Buffer.from(savedReport.report.convergence.footprint.selected.bytes, "base64")
+      .reduce((count, flag) => count + Number(flag !== 0), 0);
     const recordedConvergence = {
       scope: liveScope,
       table: liveTable,
       notes: savedReport.report.convergence.notes as string[],
-      warnings: savedReport.report.sections.find((entry: { kind: string }) => entry.kind === "surface-convergence").warnings as string[],
+      warnings: convergenceSection.warnings as string[],
     };
     expect(recordedConvergence.notes.length).toBeGreaterThan(0);
     const savedMeanText = (await report.getByTestId("surface-report-overview-H").textContent())!;
@@ -136,6 +155,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
       };
     });
     const portable: Array<{ kind: string; text: string; snapshot: string }> = [];
+    let coldCsv: Buffer | undefined;
     for (const reference of saved) {
       const row = ctx.page.getByTestId("surface-saved-result").filter({ hasText: reference.kind });
       await expect(row).toHaveAttribute("data-status", "artifact");
@@ -149,6 +169,47 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
         await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
         await expectRecordedConvergence(recovered, recordedConvergence);
+        coldCsv = await downloadConvergenceCsv(ctx, recovered, test.info().outputPath("cold-convergence.csv"));
+        // The Torus fixture uses simple text identifiers and has no analytic reference label.
+        const [header, ...lines] = coldCsv.toString("utf8").trimEnd().split("\r\n");
+        const columns = header.split(",");
+        expect(lines).toHaveLength(3);
+        const data = lines.map(line => {
+          const cells = line.split(",");
+          expect(cells).toHaveLength(columns.length);
+          return Object.fromEntries(columns.map((column, i) => [column, cells[i]]));
+        });
+        const text = (value: number | null) => value === null ? "" : String(value);
+        const recordedRows: SurfaceConvergenceRow[] = savedReport.report.convergence.rows;
+        expect(data.map(row => row.intervals_per_axis)).toEqual(["16", "32", "64"]);
+        for (const [i, row] of recordedRows.entries()) {
+          expect(data[i]).toMatchObject({
+            surface_id: savedReport.report.definition.identity.surfaceId,
+            surface_revision: text(savedReport.report.definition.identity.surfaceRevision),
+            report_version: text(savedReport.result.resultVersion),
+            report_recorded_at_ms: text(savedReport.result.updatedAt),
+            study_result_version: text(convergenceSection.resultVersion),
+            scope: "selection",
+            method: "chart-midpoint",
+            length_unit: savedReport.report.definition.units.length,
+            selected_original_samples: text(selectedSamples),
+            coverage_unit: "parameter_cells",
+            chart_area: text(row.measured.area),
+            mesh_area: text(row.measured.meshArea),
+            gaussian_integral: text(row.measured.gaussian),
+            mean_integral: text(row.measured.mean),
+            chart_area_change: text(row.change.area),
+            mesh_area_change: text(row.change.meshArea),
+            gaussian_integral_change: text(row.change.gaussian),
+            mean_integral_change: text(row.change.mean),
+            mesh_minus_chart_area: text(row.chartMeshDifference),
+            coverage_requested: text(row.coverage.requested),
+            coverage_chart: text(row.coverage.chart),
+            coverage_curvature: text(row.coverage.curvature),
+            coverage_mesh: text(row.coverage.mesh),
+            mesh_triangles: text(row.meshTriangles),
+          });
+        }
         expect(await coldStarts()).toBe(0);
         await recovered.getByTestId("surface-saved-convergence").screenshot({ path: test.info().outputPath("recorded-convergence.png") });
         await expect.poll(() => recovered.getByTestId("surface-report-curvature-overview").locator("button").evaluateAll(cards =>
@@ -194,6 +255,9 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
         await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
         await expectRecordedConvergence(recovered, recordedConvergence);
+        expect(coldCsv).toBeDefined();
+        const importedCsv = await downloadConvergenceCsv(ctx, recovered, test.info().outputPath("imported-convergence.csv"));
+        expect(importedCsv).toEqual(coldCsv);
         expect(await importStarts()).toBe(0);
       }
       await expect(ctx.page.getByTestId("surface-analysis-contract-identity")).toHaveText(importedIdentity);

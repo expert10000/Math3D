@@ -3,7 +3,7 @@ import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence
 import { readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
 import { SurfaceAnalysisReportPanel } from "./SurfaceAnalysisReport";
 import { SurfaceConvergenceEvidence } from "./SurfaceConvergencePanel";
-import { downloadSurfaceSnapshot } from "./surfaceSnapshotDownload";
+import { downloadRecordedSurfaceConvergence, downloadSurfaceSnapshot } from "./surfaceSnapshotDownload";
 import "./surfaceSavedSnapshot.css";
 
 const noop = () => {};
@@ -51,6 +51,9 @@ function SavedReport({ snapshot }: { snapshot: SavedSurfaceSnapshot }) {
     <details className="surface-snapshot-convergence" data-testid="surface-saved-convergence">
       <summary>Recorded convergence</summary>
       {convergence ? <div className="surface-convergence">
+        {convergence.rows.length > 0 && <div className="surface-convergence-actions">
+          <button type="button" onClick={() => downloadRecordedSurfaceConvergence(snapshot)}>Download convergence CSV</button>
+        </div>}
         <SurfaceConvergenceEvidence result={convergence} lengthUnit={definition.units.length} />
         {warnings.length > 0 && <ul aria-label="Recorded convergence warnings">
           {warnings.map(warning => <li key={warning}>{warning}</li>)}

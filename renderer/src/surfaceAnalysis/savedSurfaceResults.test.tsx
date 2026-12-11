@@ -11,6 +11,7 @@ import { captureSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
 import { createSurfaceLocalProbe } from "./surfaceProbe";
 import { buildSurfaceReport } from "./surfaceReport";
 import { computeSurfaceConvergence } from "./surfaceConvergence";
+import { recordedSurfaceConvergenceCsv } from "./surfaceConvergenceCsv";
 import { SurfaceSavedSnapshotInspector } from "../components/SurfaceSavedSnapshotInspector";
 
 const definition = adaptSurfaceDefinition({ id: "plane", revision: 7, label: "Plane", representation: "parametric",
@@ -141,6 +142,7 @@ describe("Saved Surface results UI", () => {
     expect(html).toContain('<option selected="">H</option>');
     expect(html).toContain("No convergence study recorded.");
     expect(html).not.toContain("Surface convergence by resolution");
+    expect(html).not.toContain("Download convergence CSV");
     expect(html).toContain("Complete saved data and provenance");
   });
 
@@ -157,10 +159,40 @@ describe("Saved Surface results UI", () => {
     const html = renderToStaticMarkup(<SurfaceSavedSnapshotInspector reference={reference} onClose={() => {}} />);
     expect(html).toContain("<summary>Recorded convergence</summary>");
     expect(html).toContain("Surface convergence by resolution");
+    expect(html).toContain("Download convergence CSV");
     expect(html).toContain("Whole recorded domain");
     expect(html).toContain('<ul aria-label="Recorded convergence warnings"><li>Recorded convergence warning.</li></ul>');
     expect(html).not.toContain("Compare resolutions");
     expect(html).not.toContain("Compare selected region");
+  });
+
+  it("exports unrounded numbers, signed changes, blank unavailable cells and escaped metadata", () => {
+    const { store, result } = fixture("surface-report");
+    const report = buildSurfaceReport(definition, store);
+    const study = computeSurfaceConvergence({ definition, footprint: null });
+    const first = study.rows[0];
+    const row = {
+      ...first,
+      measured: { area: 1.2345678901234567, meshArea: 0, gaussian: null, mean: NaN },
+      change: { area: -0.12345678901234567, meshArea: -0, gaussian: null, mean: null },
+    };
+    const csv = recordedSurfaceConvergenceCsv({ version: 1, definition, result, report: {
+      ...report, convergence: { ...study, rows: [row], reference: { area: 1, gaussian: 0, label: '=label with "quotes", detail' } },
+    } });
+    expect(csv).not.toBeNull();
+    const [header, value, end] = csv!.split("\r\n");
+    const columns = header.split(",");
+    const values = value.split(","); // The quoted label is the final cell.
+    const cell = (name: string) => values[columns.indexOf(name)];
+    expect(cell("chart_area")).toBe("1.2345678901234567");
+    expect(cell("mesh_area")).toBe("0");
+    expect(cell("gaussian_integral")).toBe("");
+    expect(cell("mean_integral")).toBe("");
+    expect(cell("chart_area_change")).toBe("-0.12345678901234566");
+    expect(cell("mesh_area_change")).toBe("-0");
+    expect(value).toContain(`,"'=label with ""quotes"", detail"`);
+    expect(end).toBe("");
+    expect(recordedSurfaceConvergenceCsv({ version: 1, definition, result, report })).toBeNull();
   });
 
   it("explains recovery limits and disables unsafe actions while retaining forget", () => {
