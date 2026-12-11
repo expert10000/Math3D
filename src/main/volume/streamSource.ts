@@ -121,7 +121,8 @@ export class VolumeStreamStore {
       if(stamp(before)!==stamp(await file.stat({bigint:true}))||stamp(before)!==stamp(await stat(primary,{bigint:true})))throw new Error("Volume source changed while opening.");
       // Stable file-generation identity, not a cryptographic receipt of payload contents.
       const versionToken=createHash("sha256").update(JSON.stringify([path.basename(primary),format,stamp(before),spatial])).digest("hex");
-      const descriptor:VolumeStreamSource={id:randomUUID(),fileName:path.basename(primary),format,byteLength:Number(before.size),metadata:spatial,versionToken};
+      const descriptor:VolumeStreamSource={id:randomUUID(),fileName:path.basename(primary),format,byteLength:Number(before.size),metadata:spatial,versionToken,
+        maxScanThresholds:VOLUME_STREAM_MAX_THRESHOLDS};
       await this.closeOwner(owner);
       this.sources.set(owner,{descriptor,file,path:primary,stamp:stamp(before),sidecar:sidecarIdentity,offset,active:null,closing:false});retained=true;
       return structuredClone(descriptor);
@@ -191,11 +192,11 @@ export class VolumeStreamStore {
   async scan(owner: number, request: VolumeStreamScanRequest, onProgress?: (progress: VolumeStreamScanProgress) => void): Promise<VolumeStreamScan> {
     const { sourceId, requestId, component, thresholds } = request;
     const source = this.source(owner, sourceId);
-    const { metadata, versionToken, byteLength } = source.descriptor;
+    const { metadata, versionToken, byteLength, maxScanThresholds } = source.descriptor;
     if (!this.validOperation(request, metadata)) throw new Error("Invalid Volume scan request or source component.");
-    if (!Array.isArray(thresholds) || thresholds.length < 1 || thresholds.length > VOLUME_STREAM_MAX_THRESHOLDS ||
+    if (!Array.isArray(thresholds) || thresholds.length < 1 || thresholds.length > maxScanThresholds ||
         !Array.from(thresholds).every(Number.isFinite) || new Set(thresholds).size !== thresholds.length)
-      throw new Error(`Whole-file Volume scan requires 1–${VOLUME_STREAM_MAX_THRESHOLDS} distinct finite thresholds.`);
+      throw new Error(`Whole-file Volume scan requires 1–${maxScanThresholds} distinct finite thresholds.`);
     const ordered = thresholds.map((threshold, index) => ({ threshold, index })).sort((a, b) => a.threshold - b.threshold);
     const levels = ordered.map(({ threshold }) => threshold);
     return this.runRead(source, requestId, "Whole-file Volume scan", async checkpoint => {

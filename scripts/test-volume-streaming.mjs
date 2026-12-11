@@ -180,7 +180,8 @@ try {
     try {
       const source=await store.open(1,[whole.primary]);
       await assert.rejects(store.scan(2,scanRequest(source)),/another window/);
-      for(const thresholds of [[],[NaN],[Infinity],["0"],[0,-0],new Array(1),Array.from({length:17},(_,i)=>i)]) {
+      assert.equal(source.maxScanThresholds, 16);
+      for(const thresholds of [[],[NaN],[Infinity],["0"],[0,-0],new Array(1),Array.from({length:source.maxScanThresholds+1},(_,i)=>i)]) {
         await assert.rejects(store.scan(1,scanRequest(source,{thresholds})),/distinct finite thresholds/);
       }
       await assert.rejects(store.scan(1,scanRequest(source,{component:3})),/source component/);

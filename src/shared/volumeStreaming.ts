@@ -9,7 +9,7 @@ export type VolumeStreamMetadata = {
   missingValuePolicy: "none" | "nan" | "sentinel"; missingValueSentinel: number | null;
 };
 export type VolumeStreamSource = { id: string; fileName: string; format: "raw" | "npy";
-  byteLength: number; metadata: VolumeStreamMetadata; versionToken:string };
+  byteLength: number; metadata: VolumeStreamMetadata; versionToken:string; maxScanThresholds: number };
 export type VolumeStreamOperation = { sourceId: string; requestId: string; component: number };
 export type VolumeStreamRequest = VolumeStreamOperation & { origin: VolumeStreamTriple; size: VolumeStreamTriple };
 export type VolumeStreamRegion = VolumeStreamRequest & { values: Float32Array | Float64Array;

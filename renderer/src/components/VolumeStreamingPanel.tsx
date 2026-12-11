@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { VolumeDataset } from "../scene/datasets";
-import {
-  VOLUME_STREAM_MAX_THRESHOLDS, type VolumeStreamScan, type VolumeStreamScanRequest,
-  type VolumeStreamSource, type VolumeStreamTriple,
+import type {
+  VolumeStreamScan, VolumeStreamScanRequest, VolumeStreamSource, VolumeStreamTriple,
 } from "../../../src/shared/volumeStreaming";
 import { streamedRegionDataset, VolumeRegionLoader } from "../volume/streamedRegion";
 
@@ -154,7 +153,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
         ))}
         {thresholdError && <span>{thresholdError}</span>}
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          <button type="button" disabled={thresholdTexts.length >= VOLUME_STREAM_MAX_THRESHOLDS}
+          <button type="button" disabled={thresholdTexts.length >= source.maxScanThresholds}
             onClick={()=>changeThresholds([...thresholdTexts, ""])}>Add threshold</button>
           <button type="button" data-testid="volume-stream-scan" disabled={busy||scanBusy||opening||!!thresholdError} onClick={()=>void scan()}>Scan whole file</button>
           {scanBusy && <button type="button" data-testid="volume-stream-scan-cancel" onClick={()=>cancelScan("Whole-file scan cancelled.")}>Cancel scan</button>}

@@ -3,7 +3,7 @@ import { streamedRegionDataset,VolumeRegionLoader } from "./streamedRegion";
 import type { VolumeStreamApi,VolumeStreamRegion,VolumeStreamRequest,VolumeStreamResponse,VolumeStreamSource } from "../../../src/shared/volumeStreaming";
 import { adaptDenseGridVolume } from "./infrastructure";
 import { scientificDatasetExport } from "./scientificIO";
-const source:VolumeStreamSource={id:"capability",versionToken:"generation",fileName:"huge.raw",format:"raw",byteLength:8*1024**3,metadata:{
+const source:VolumeStreamSource={id:"capability",versionToken:"generation",fileName:"huge.raw",format:"raw",byteLength:8*1024**3,maxScanThresholds:16,metadata:{
   dimensions:[1024,1024,1024],origin:[2,3,4],spacing:[.5,-2,3],direction:[0,-1,0,1,0,0,0,0,1],components:2,scalarType:"float64",centering:"cell",
   coordinateSystem:"lab",positionUnits:"mm",valueUnits:"K",byteOrder:"little-endian",missingValuePolicy:"nan",missingValueSentinel:null}};
 const request=(requestId="one"):VolumeStreamRequest=>({sourceId:source.id,requestId,origin:[10,20,30],size:[2,3,4],component:1});
