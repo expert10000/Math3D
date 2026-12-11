@@ -792,7 +792,8 @@ contextBridge.exposeInMainWorld("sageConsole", {
 });
 
 contextBridge.exposeInMainWorld("wolframTorus", Object.freeze({
-  status: () => ipcRenderer.invoke("wolfram:torus-status"),
+  status: (probe = false) => ipcRenderer.invoke("wolfram:torus-status", probe),
+  openSetup: () => ipcRenderer.invoke("wolfram:torus-setup"),
   run: (jobId: string) => ipcRenderer.invoke("wolfram:torus-run", jobId),
   cancel: (jobId: string) => ipcRenderer.invoke("wolfram:torus-cancel", jobId),
 }));

@@ -9,7 +9,7 @@ If[!(major > minor > 0 && 4 <= ringCount <= 96), Exit[2]];
 format[value_] := <|"inputForm" -> ToString[value, InputForm], "latex" -> ToString[TeXForm[value]]|>;
 
 answer = TimeConstrained[Module[
-  {point, derivatives, assumptions, metric, normal, second, shape, gaussian, mean, areaDensity, area, total},
+  {point, derivatives, assumptions, metric, normal, second, shape, gaussian, mean, areaDensity, area, total, outer, inner},
   assumptions = Element[{u, v}, Reals];
   point = {(major + minor Cos[v]) Cos[u], (major + minor Cos[v]) Sin[u], minor Sin[v]};
   derivatives = {D[point, u], D[point, v]};
@@ -25,12 +25,15 @@ answer = TimeConstrained[Module[
   area = Integrate[areaDensity, {u, 0, 2 Pi}, {v, 0, 2 Pi}];
   total = Integrate[FullSimplify[gaussian areaDensity, Assumptions -> assumptions], {u, 0, 2 Pi}, {v, 0, 2 Pi}];
   If[!FreeQ[{metric, second, gaussian, mean, area, total}, _Integrate | Indeterminate], Return[$Failed]];
-  <|"schemaVersion" -> 1, "operation" -> "surface.differential-geometry.exact",
+  outer = gaussian /. v -> 0;
+  inner = gaussian /. v -> Pi;
+  <|"schemaVersion" -> 2, "operation" -> "surface.differential-geometry.exact",
     "provider" -> "wolfram", "version" -> First[StringCases[$Version, RegularExpression["[0-9]+\\.[0-9]+(?:\\.[0-9]+){0,2}"], 1]],
     "input" -> <|"major" -> major, "minor" -> minor, "sampleCount" -> ringCount|>,
     "formulas" -> <|"firstForm" -> format[metric], "secondForm" -> format[second],
       "gaussian" -> format[gaussian], "mean" -> format[mean], "area" -> format[area]|>,
-    "checks" -> <|"outer" -> format[gaussian /. v -> 0], "inner" -> format[gaussian /. v -> Pi], "total" -> format[total]|>,
+    "checks" -> <|"outer" -> format[outer], "inner" -> format[inner], "total" -> format[total]|>,
+    "measurements" -> <|"outer" -> N[outer], "inner" -> N[inner], "total" -> N[total], "area" -> N[area]|>,
     "samples" -> <|"gaussian" -> Table[N[gaussian /. v -> 2 Pi ring/ringCount], {ring, 0, ringCount - 1}],
       "mean" -> Table[N[mean /. v -> 2 Pi ring/ringCount], {ring, 0, ringCount - 1}]|>|>
 ], 25, $Aborted];

@@ -15,6 +15,7 @@ test("Projects → Journeys opens the Scientific Computation design and returns 
     const preview = page.getByRole("dialog", { name: "Scientific Computation · design preview" });
     const flow = preview.frameLocator('iframe[title="Scientific Computation flow"]');
     await expect(flow.getByRole("heading", { name: "Scientific Computation" })).toBeVisible();
+    await expect(flow.getByText("Surface · example data", { exact: true })).toBeVisible();
     const operation = flow.getByLabel("Operation template");
     await expect(operation).toHaveValue("torus");
     await flow.getByRole("button", { name: "Mesh", exact: true }).click();

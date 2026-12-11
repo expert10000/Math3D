@@ -57,7 +57,8 @@
 }
 
 #scientific-computation-workspace button:is([aria-current="step"], [aria-pressed="true"]),
-#scientific-computation-workspace button:hover { background: var(--scientific-selected); }
+#scientific-computation-workspace button:hover:not(:disabled) { background: var(--scientific-selected); }
+#scientific-computation-workspace button:disabled { opacity: .58; cursor: default; }
 
 .scientific-computation-content {
   display: grid;
@@ -96,6 +97,19 @@
   background: var(--scientific-selected);
   border-radius: 7px;
 }
+.wolfram-torus-panel > [role="alert"] {
+  background: light-dark(#fff0e4, #492f26);
+  border: 1px solid light-dark(#e2b790, #805a48);
+}
+.wolfram-runtime-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.wolfram-runtime-actions span, .wolfram-run-meta { color: var(--scientific-secondary); }
+.wolfram-run-meta { font-variant-numeric: tabular-nums; }
 .wolfram-torus-formulas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
@@ -105,7 +119,25 @@
 .wolfram-torus-formulas > div { min-width: 0; padding: 12px; border: 1px solid var(--scientific-border); border-radius: 8px; }
 .wolfram-torus-formulas dt { color: var(--scientific-secondary); }
 .wolfram-torus-formulas dd { margin: 8px 0 0; overflow: auto; overflow-wrap: anywhere; }
-.wolfram-torus-legend-scale { height: 9px; border-radius: 4px; background: linear-gradient(90deg, #2860dc, #f5f5f5, #dc3c28); }
+.wolfram-verification-table {
+  overflow: auto;
+  border: 1px solid var(--scientific-border);
+  border-radius: 8px;
+}
+.wolfram-verification-table table { width: 100%; border-collapse: collapse; }
+.wolfram-verification-table :is(th, td) {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--scientific-border);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.wolfram-verification-table thead { background: var(--scientific-selected); }
+.wolfram-verification-table tbody tr:last-child > * { border-bottom: 0; }
+.wolfram-torus-legend-scale {
+  height: 9px;
+  border-radius: 4px;
+  background: linear-gradient(90deg in srgb-linear, color(srgb-linear .157 .353 .863), color(srgb-linear .961 .961 .961), color(srgb-linear .863 .235 .157));
+}
 .wolfram-torus-legend-values { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 760px) {
