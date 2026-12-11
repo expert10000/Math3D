@@ -2,6 +2,7 @@ import {Color,Vector3} from "three";
 import type {GeometryEvidenceField,EvidenceLayerSettings,EvidenceQuantity} from "./evidenceLayers";
 import {EVIDENCE_QUALITY_COLORS} from "./evidenceLayers";
 import type {OverlayMeshGroup,OverlayPolylineGroup} from "../components/SurfaceViewer";
+import {DISTANCE_ROUTE_A_COLOR,DISTANCE_ROUTE_B_COLOR,isPinnedDistanceTarget,type PinnedDistanceRoute} from "./distanceSourceSession";
 export const EVIDENCE_GRADIENT="linear-gradient(90deg,#2767a2,#39b6c4,#eef4ce,#f3a43a,#b52e35)";
 export const evidenceValues=(field:GeometryEvidenceField,quantity:EvidenceQuantity)=>(quantity==="color"?field.coloring?.values:quantity==="quality"?[]:field[quantity])??[];
 export function evidenceRange(field:GeometryEvidenceField,settings:EvidenceLayerSettings){
@@ -16,7 +17,7 @@ export function evidenceRange(field:GeometryEvidenceField,settings:EvidenceLayer
   return{min,max};
 }
 const ramp=["#2767a2","#39b6c4","#eef4ce","#f3a43a","#b52e35"].map(hex=>new Color(hex));
-export function renderGeometryEvidence(field:GeometryEvidenceField,settings:EvidenceLayerSettings):{mesh:OverlayMeshGroup;lines:OverlayPolylineGroup[];glyphs:OverlayMeshGroup[];range:{min:number;max:number}}{
+export function renderGeometryEvidence(field:GeometryEvidenceField,settings:EvidenceLayerSettings,pinnedRoute:PinnedDistanceRoute|null=null):{mesh:OverlayMeshGroup;lines:OverlayPolylineGroup[];glyphs:OverlayMeshGroup[];range:{min:number;max:number}}{
   const range=evidenceRange(field,settings),colors:number[]=[],positions:number[]=[],n=field.quality.length;
   const min=new Vector3(Infinity,Infinity,Infinity),max=new Vector3(-Infinity,-Infinity,-Infinity);
   for(let i=0;i<n;i++){const p=new Vector3().fromArray(field.positions,i*3);min.min(p);max.max(p);}
@@ -41,11 +42,17 @@ export function renderGeometryEvidence(field:GeometryEvidenceField,settings:Evid
   }
   const coloring=settings.quantity==="color"?field.coloring:null;
   const lines:OverlayPolylineGroup[]=coloring?[{zero:false,color:0x17243b,width:1.4},{zero:true,color:0x17243b,width:5},{zero:true,color:0xffffff,width:3}].map(style=>({lines:coloring.contours.filter(c=>(c.level===0)===style.zero).map(c=>c.points.map(([x,y,z])=>({x,y,z}))),color:style.color,opacity:1,widthPixels:style.width})):[];
-  if(coloring?.path.length)lines.push({lines:[coloring.path.map(([x,y,z])=>({x,y,z}))],color:0xff38d1,widthPixels:4,opacity:1});
-  const markers:OverlayMeshGroup[]=(coloring?.markers??[]).map((marker,index)=>{
-    const p=new Vector3(...marker.point),r=Math.max(length*.22,1e-6),vertices:number[]=[];
+  const sameDestination=pinnedRoute&&coloring&&isPinnedDistanceTarget(pinnedRoute,coloring.config.targetPoint);
+  if(pinnedRoute)lines.push({lines:[pinnedRoute.path.map(([x,y,z])=>({x,y,z}))],color:DISTANCE_ROUTE_A_COLOR,widthPixels:7,opacity:1});
+  if(coloring?.path.length&&!sameDestination)lines.push({lines:[coloring.path.map(([x,y,z])=>({x,y,z}))],color:DISTANCE_ROUTE_B_COLOR,widthPixels:4,opacity:1});
+  const markerPoints=(sameDestination ? coloring!.markers.slice(0,1) : coloring?.markers??[]).map(({point},index)=>({
+    point,color:index===0&&coloring?.config.mode==="distance"?0x20ff90:DISTANCE_ROUTE_B_COLOR,
+  }));
+  if(pinnedRoute)markerPoints.push({point:pinnedRoute.path.at(-1)!,color:DISTANCE_ROUTE_A_COLOR});
+  const markers:OverlayMeshGroup[]=markerPoints.map(({point,color})=>{
+    const p=new Vector3(...point),r=Math.max(length*.22,1e-6),vertices:number[]=[];
     for(const v of [[r,0,0],[-r,0,0],[0,r,0],[0,-r,0],[0,0,r],[0,0,-r]])vertices.push(...p.clone().add(new Vector3(...v)).toArray());
-    return{positions:vertices,indices:[0,2,4,2,1,4,1,3,4,3,0,4,2,0,5,1,2,5,3,1,5,0,3,5],color:index===0&&coloring?.config.mode==="distance"?0x20ff90:0xff38d1,doubleSided:true,depthTest:false,renderOrder:260};
+    return{positions:vertices,indices:[0,2,4,2,1,4,1,3,4,3,0,4,2,0,5,1,2,5,3,1,5,0,3,5],color,doubleSided:true,depthTest:false,renderOrder:260};
   });
   return{mesh:{positions,indices:field.indices,colors,color:0xffffff,doubleSided:true,depthTest:true,depthWrite:true,opacity:1,renderOrder:240},
     lines,glyphs:[...markers,...glyphPositions.map((positions,axis)=>({positions,indices:glyphIndices[axis],color:axis===0?0xffffff:0x10243b,doubleSided:true,depthTest:true,depthWrite:false,opacity:.999,renderOrder:250}))],range};

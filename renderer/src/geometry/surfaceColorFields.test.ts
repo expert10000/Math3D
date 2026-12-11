@@ -13,6 +13,8 @@ import {computeGeometryColorField} from "./surfaceColorFields";
 import {DEFAULT_SURFACE_COLOR,type SurfaceColorConfig} from "./surfaceColorTypes";
 import {SurfaceColorSpatial} from "./surfaceColorSpatial";
 import {renderGeometryEvidence} from "./evidenceLayerRendering";
+import {completeContinuousSurfacePath} from "./continuousSurfacePath";
+import {DISTANCE_ROUTE_A_COLOR,DISTANCE_ROUTE_B_COLOR,distanceRouteMeasurements,pinDistanceRoute} from "./distanceSourceSession";
 import {restoreGeometryStudy,serializeGeometryStudy,DEFAULT_GEOMETRY_STUDY_SETTINGS} from "./geometryStudy";
 import {createGeometryAnalysisResultStore} from "./analysisInfrastructure";
 import {DEFAULT_REPORT_OPTIONS} from "./reportComputation";
@@ -203,7 +205,8 @@ describe("Geometry surface Color by",()=>{
     const previewLength=c.path.slice(1).reduce((sum,p,i)=>sum+new Vector3(...p).distanceTo(new Vector3(...c.path[i])),0);
     expect(c.pathLength).toBeCloseTo(previewLength,10);
     const cache=prepareSurfaceDistanceBands(mesh,sourcePoint,"fine",true);
-    const sameSide=cache.query([-.75,.5,0]),acrossHole=cache.query(targetPoint);
+    const sameSidePoint:[number,number,number]=[-.75,.5,0];
+    const sameSide=cache.query(sameSidePoint),acrossHole=cache.query(targetPoint);
     expect(sameSide.length).toBeCloseTo(.5,12);
     expect(acrossHole.length).toBeCloseTo(c.pathLength!,12);
     expect(acrossHole.path).toEqual(c.path);
@@ -211,6 +214,35 @@ describe("Geometry surface Color by",()=>{
       for(let i=1;i<line.length;i++)expect(crossesHole(line[i-1],line[i])).toBe(false);
     }
 
+    const config:SurfaceColorConfig={...c.config,distanceSolver:"triangles",keepDistanceSource:true};
+    const verify=(destination:[number,number,number],worldPath:number[][],length:number)=>{
+      const field=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh,colorBy:{...config,targetPoint:destination}});
+      expect(pinDistanceRoute(field.coloring)).toBeNull();
+      const {native}=cache.query(destination);
+      return completeContinuousSurfacePath(field,native,{ok:true,method:"cgal-surface-shortest-path",sourceIndex:0,
+        source:native.request.sources[0],target:native.request.target,
+        polyline:worldPath.map(point=>point.map((v,i)=>(v-native.origin[i])/native.scale)),length:length/native.scale});
+    };
+    const first=verify(targetPoint,[sourcePoint,[-.25,-.25,0],[.25,-.25,0],targetPoint],exact);
+    const second=verify(sameSidePoint,[sourcePoint,sameSidePoint],.5);
+    const pinned=pinDistanceRoute(first.coloring)!;
+    expect(pinned).toMatchObject({length:expect.closeTo(exact,10),chord:1.5,detour:expect.closeTo(exact-1.5,10)});
+    expect(distanceRouteMeasurements(second.coloring)).toEqual({length:expect.closeTo(.5,12),chord:expect.closeTo(.5,12),detour:0});
+    const settings={...DEFAULT_EVIDENCE_LAYER,quantity:"color" as const,enabled:true};
+    const compare=renderGeometryEvidence(second,settings,pinned);
+    const routes=compare.lines.filter(line=>line.color===DISTANCE_ROUTE_A_COLOR||line.color===DISTANCE_ROUTE_B_COLOR);
+    expect(routes.map(route=>route.color)).toEqual([DISTANCE_ROUTE_A_COLOR,DISTANCE_ROUTE_B_COLOR]);
+    for(const route of routes)for(const line of route.lines){
+      for(let i=1;i<line.length;i++){
+        const a=line[i-1],b=line[i];
+        expect(crossesHole([a.x,a.y,a.z],[b.x,b.y,b.z])).toBe(false);
+      }
+    }
+    expect(renderGeometryEvidence(first,settings,pinned).lines.some(line=>line.color===DISTANCE_ROUTE_B_COLOR)).toBe(false);
+    const disconnected=completeContinuousSurfacePath(second,sameSide.native,{ok:false,disconnected:true,error:"disconnected"});
+    expect(distanceRouteMeasurements(disconnected.coloring)).toBeNull();
+    expect(renderGeometryEvidence(disconnected,settings,pinned).lines.filter(line=>line.color===DISTANCE_ROUTE_A_COLOR||line.color===DISTANCE_ROUTE_B_COLOR))
+      .toEqual([routes[0]]);
   });
   it("falls back to display distances when triangles have been removed from a native sphere",()=>{
     const object=sphere(),mesh=meshFor(object);
@@ -300,7 +332,7 @@ describe("Geometry surface Color by",()=>{
   });
   it("withholds stale path, range and probe readouts during source or reference recomputation",()=>{
     const object=sphere(),field=compute(object);field.coloring!.pathLength=123.456;field.coloring!.chordLength=100;
-    const html=renderToStaticMarkup(createElement(GeometryEvidenceLayersPanel,{field,settings:{...DEFAULT_EVIDENCE_LAYER,quantity:"color",colorBy:field.coloring!.config},onChange:()=>{},onCompute:()=>{},busy:true,error:"",stale:true,probeIndex:0,onProbeIndex:()=>{}}));
+    const html=renderToStaticMarkup(createElement(GeometryEvidenceLayersPanel,{field,settings:{...DEFAULT_EVIDENCE_LAYER,quantity:"color",colorBy:field.coloring!.config},onChange:()=>{},onCompute:()=>{},busy:true,error:"",stale:true,probeIndex:0,onProbeIndex:()=>{},pinnedRoute:null,onPinRoute:()=>{},onClearPinnedRoute:()=>{}}));
     expect(html).toContain("Source, settings or reference changed");expect(html).not.toContain("123.456");expect(html).not.toContain('data-testid="geometry-evidence-probe"');expect(html).not.toContain('aria-label="Range"');
   });
   it("refines a torus path on its smooth source while retaining sampled triangle bands",()=>{
