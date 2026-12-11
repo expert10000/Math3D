@@ -110,7 +110,7 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter,family:2}]});
     const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:2});
     const imageSlices=visuals.wLines.filter(line=>line.color==='#64748b');
-    expect(snapshotGaps).toMatchObject([[{imaginary:0,reasons:['pole']}]]);
+    expect(snapshotGaps).toMatchObject([[{imaginary:0,intervals:[{reasons:['pole']}]}]]);
     const [interval]=snapshotGaps[0][0].intervals;
     expect(interval.start).toBeLessThanOrEqual(-parameter);
     expect(interval.end).toBeGreaterThanOrEqual(-parameter);
@@ -128,8 +128,9 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     const root={...spec,fExpr:'z',branchCutAngle:Math.PI/2,mapMode:'riemann' as const,outputMode:'re' as const};
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[log,root].map(source=>({spec:source,parameter:1,family:0}))});
     const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
-    expect(snapshotGaps[0]).toMatchObject([{imaginary:0,reasons:expect.arrayContaining(['branch-cut'])}]);
-    expect(snapshotGaps[1]).toMatchObject([{imaginary:-.5,reasons:['branch-cut']},{imaginary:0,reasons:['branch-cut']}]);
+    expect(snapshotGaps[0].map(gap=>gap.imaginary)).toEqual([0]);
+    expect(snapshotGaps[0][0].intervals.some(range=>range.reasons.includes('branch-cut'))).toBe(true);
+    expect(snapshotGaps[1]).toMatchObject([{imaginary:-.5,intervals:[{reasons:['branch-cut']}]},{imaginary:0,intervals:[{reasons:['branch-cut']}]}]);
     for (const gap of snapshotGaps[1]) {
       expect(gap.intervals).toHaveLength(1);
       expect(gap.intervals[0].start).toBeLessThan(0);
@@ -144,7 +145,7 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     const narrow={...spec,fExpr:'z',vMin:.25,vMax:.75};
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[unknown,narrow].map(source=>({spec:source,parameter:1,family:0}))});
     const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
-    expect(snapshotGaps).toMatchObject([[{imaginary:0,reasons:['unresolved']}],[]]);
+    expect(snapshotGaps).toMatchObject([[{imaginary:0,intervals:expect.arrayContaining([{start:expect.any(Number),end:expect.any(Number),reasons:['unresolved']}])}],[]]);
     const center=visuals.surfaceLines.filter(line=>line.every(p=>p.z===0));
     expect(center).toHaveLength(2);
     expect(center.every(line=>line.every(p=>p.x<0)||line.every(p=>p.x>0))).toBe(true);
@@ -153,7 +154,7 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     const source={...spec,fExpr:'exp(z)/(z-0.53)',outputMode:'re' as const};
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:1,family:0}]});
     const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
-    expect(snapshotGaps).toMatchObject([[{imaginary:0,reasons:['unresolved']}]]);
+    expect(snapshotGaps).toMatchObject([[{imaginary:0,intervals:expect.arrayContaining([{start:expect.any(Number),end:expect.any(Number),reasons:['unresolved']}])}]]);
     const {intervals}=snapshotGaps[0][0];
     const aroundPole=intervals.find(({start,end})=>start<.53&&end>.53);
     expect(aroundPole).toBeDefined();
@@ -166,7 +167,7 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:1,family:0}]});
     const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
     const center=snapshotGaps[0].find(gap=>gap.imaginary===0);
-    expect(center?.reasons).toEqual(['branch-cut']);
+    expect(center?.intervals.map(range=>range.reasons)).toEqual([['branch-cut'],['branch-cut']]);
     expect(center?.intervals).toHaveLength(2);
     for (const crossing of [.02,.04]) {
       const interval=center?.intervals.find(({start,end})=>start<crossing&&end>crossing);
@@ -193,8 +194,8 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     const source={...spec,uMin:-1.5,algebraicEquation:'w^2-z^2+(0.5)=0',mapMode:'riemann' as const,outputMode:'re' as const};
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:.5,family:3}]});
     const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:3});
-    expect(snapshotGaps[0].find(gap=>gap.imaginary===0)?.reasons).toContain('branch-collision');
-    expect(snapshotGaps[0].flatMap(gap=>gap.reasons)).not.toContain('pole');
+    expect(snapshotGaps[0].find(gap=>gap.imaginary===0)?.intervals.flatMap(range=>range.reasons)).toContain('branch-collision');
+    expect(snapshotGaps[0].flatMap(gap=>gap.intervals.flatMap(range=>range.reasons))).not.toContain('pole');
     const center=visuals.surfaceLines.filter(line=>line.every(p=>p.z===0));
     for (const root of [-Math.sqrt(.5),Math.sqrt(.5)]) {
       expect(center.some(line=>line.some(p=>p.x<root)&&line.some(p=>p.x>root))).toBe(false);

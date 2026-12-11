@@ -285,3 +285,11 @@ these samples to narrow gaps and recover finite portions of steep curves. The
 preview lists sampled real-coordinate ranges. A persistent numerical jump alone
 leaves the cause uncertain, and features narrower than the sampling budget can
 still be missed.
+
+In Families, use **Locate gap** beside a reported range to compare the saved
+snapshots on a shared Re(z) axis at that Im(z) value. Bands show the ranges and
+the underlying tracks mark the portion of each saved domain in view. Evidence
+stays attached to individual ranges when they touch or overlap. The view
+distinguishes a slice outside the saved domain, unavailable preview evidence,
+and a sampled slice with no gap reported. Selecting a range reuses the worker
+results and preserves the live map and any pinned point.
