@@ -200,6 +200,11 @@ work. Already queued replies cannot replace newer results. There is no synchrono
 fallback. Failed/cancelled jobs offer retry actions; the mesh uses **Build surface**.
 The last successful surface remains visible while its replacement is computed.
 
+Contours estimates image winding independently of integral quadrature and the
+drawn preview. It refines two differently spaced phase grids within a fixed
+sampling budget and reports an unresolved winding when they cannot support a
+stable count. The winding remains a numerical estimate.
+
 New mesh typed-array buffers are transferred from the worker; input requests never
 contain viewer-owned buffers. Mesh/grid/overlay keys include display settings.
 Mathematical tool keys use the neutral source and tool parameters, so scale, clipping

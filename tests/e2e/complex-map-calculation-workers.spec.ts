@@ -1,6 +1,86 @@
 import { expect, test } from '@playwright/test';
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow } from './helpers/surfaceAppHarness';
 
+type WindingTestControl = {held: {winding:number; deliver:()=>void}[]};
+
+test('Contour winding refines high turns, reports its limit and ignores superseded replies', async ({},testInfo) => {
+  test.setTimeout(180_000);
+  const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});
+  const rendererErrors:string[]=[];
+  try {
+    const {page}=ctx;
+    page.on('pageerror',error=>rendererErrors.push(error.stack??error.message));
+    page.on('crash',()=>rendererErrors.push('Electron renderer crashed.'));
+    await page.addInitScript(()=>{
+      const NativeWorker=window.Worker;
+      const control:WindingTestControl={held:[]};
+      Object.assign(window,{windingTestControl:control});
+      class TestWorker extends NativeWorker {
+        constructor(url:string|URL,options?:WorkerOptions) {
+          super(url,options);
+          if(!String(url).includes('complexMapTaskWorker'))return;
+          this.addEventListener('message',event=>{
+            const winding=event.data.result?.contourResult?.winding;
+            if(event.data.kind!=='tools'||winding!==257)return;
+            event.stopImmediatePropagation();
+            const handler=this.onmessage;
+            control.held.push({winding,deliver:()=>handler?.call(this,event)});
+          });
+        }
+      }
+      window.Worker=TestWorker;
+    });
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx,1700,1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button',{name:'Complex map',exact:true}).click();
+    const panel=page.getByTestId('complex-map-controls'),lab=panel.getByTestId('complex-map-workbench');
+    const result=lab.getByTestId('complex-map-contour-result'),winding=lab.getByTestId('complex-map-contour-winding');
+    const expression=panel.getByLabel('Complex map function',{exact:true});
+    const setExpression=async (value:string)=>{
+      await expression.fill(value);
+      await panel.getByRole('button',{name:'Build surface',exact:true}).click();
+      await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls',{timeout:30000});
+    };
+    await panel.getByRole('button',{name:'z^2',exact:true}).click();
+    await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls',{timeout:30000});
+    await panel.getByRole('checkbox',{name:'Live update',exact:true}).uncheck();
+    await lab.getByRole('button',{name:'Contours',exact:true}).click();
+    await expect(winding).toHaveText('Image winding about 0: 2',{timeout:30000});
+    for (const axis of ['Re','Im']) {
+      await panel.getByLabel(`${axis}(z) min`,{exact:true}).fill('-1');
+      await panel.getByLabel(`${axis}(z) max`,{exact:true}).fill('1');
+    }
+    await panel.getByText('Sheets, sampling & clipping',{exact:true}).click();
+    await panel.getByRole('checkbox',{name:'Clip displayed |w|',exact:true}).check();
+    await setExpression('z^256');
+    await expect(winding).toHaveText('Image winding about 0: 256',{timeout:30000});
+    await expect(result).toContainText('unqualified contour');
+
+    await setExpression('z^257');
+    await expect.poll(()=>page.evaluate(()=>
+      (window as unknown as {windingTestControl:WindingTestControl}).windingTestControl.held.map(reply=>reply.winding)
+    ),{timeout:30000}).toEqual([257]);
+    await expect(winding).toHaveCount(0);
+    await setExpression('1/z');
+    await expect(winding).toHaveText('Image winding about 0: -1',{timeout:30000});
+    await page.evaluate(()=>{
+      const {held}=(window as unknown as {windingTestControl:WindingTestControl}).windingTestControl;
+      held.splice(0).forEach(reply=>reply.deliver());
+    });
+    await expect(winding).toHaveText('Image winding about 0: -1');
+    await expect(result).toContainText('6.2832');
+
+    await setExpression('exp(4096*i*u)');
+    await expect(winding).toHaveText('Image winding about 0: unresolved',{timeout:30000});
+    await expect(result).toContainText('within the refinement limit');
+    expect(rendererErrors).toEqual([]);
+  }finally{
+    if(rendererErrors.length)await testInfo.attach('renderer errors',{body:rendererErrors.join('\n'),contentType:'text/plain'});
+    await closeSurfaceApp(ctx);
+  }
+});
+
 test('Complex geometry and tool workers cancel, retry and reject late results without blocking controls', async () => {
   test.setTimeout(240000);
   const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});
