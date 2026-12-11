@@ -6,6 +6,12 @@ const curve = (evalFn: (t: number) => {
     y: number;
     z?: number;
 }, dimension: 2 | 3 = 2, closed = false): AnyCurve => ({ id: "test", name: "test", kind: "parametric", dimension, domain: { tMin: 0, tMax: 1, closed }, eval: evalFn } as AnyCurve);
+
+const piecewiseLine = (vertices: [number, number][]) => buildSplineCurve(createSplineDefinition({
+    id: "piecewise-line", name: "Piecewise line", kind: "b-spline", dimension: 2, degree: 1,
+    controlPoints: vertices.map(([x, y]) => ({ x, y })),
+}));
+
 describe("adaptive contact evidence", () => {
     it("labels stationary contacts and rejects malformed analysis budgets", () => {
         const point = curve(() => ({ x: .5, y: 0 })), line = curve(t => ({ x: t, y: 0 })), r = analyzeCurveContacts(point, line, { tolerance: 1e-5, budget: 128 });
@@ -44,6 +50,44 @@ describe("adaptive contact evidence", () => {
         expect(overlaps.length).toBeGreaterThan(0);
         expect(Math.min(...overlaps.map(o => o.intervalA![0]))).toBeCloseTo(.25, 5);
         expect(Math.max(...overlaps.map(o => o.intervalA![1]))).toBeCloseTo(.75, 5);
+    });
+    it("keeps a later crossing inside the first curve's overlap interval", () => {
+        const line = curve(t => ({ x: t, y: 0 }));
+        const vertices: [number, number][] = [[.25, 0], [.75, 0], [.75, .5], [.5, .5], [.5, -.5]];
+        for (const [points, crossingParameter] of [[vertices, .875], [[...vertices].reverse(), .125]] as const) {
+            const result = analyzeCurveContacts(line, piecewiseLine(points), { tolerance: 1e-5, budget: 512 });
+            const overlaps = result.contacts.filter(contact => contact.kind === "overlap");
+            const crossings = result.contacts.filter(contact => contact.kind === "crossing");
+            expect(overlaps).toHaveLength(1);
+            expect(overlaps[0].intervalA).toEqual([.25, .75]);
+            expect(crossings).toHaveLength(1);
+            expect(crossings[0]).toMatchObject({ tA: .5, tB: crossingParameter, residual: 0 });
+        }
+    });
+    it("keeps two visits to the same point while folding sample-boundary duplicates", () => {
+        const line = curve(t => ({ x: t, y: 0 }));
+        const doublePass = piecewiseLine([[.5, -.5], [.5, .5], [.75, .5], [.5, .5], [.5, -.5]]);
+        const adjacentPasses = curve(t => ({ x: .5, y: Math.abs(t - .5) - 1 / 128 }));
+        const singlePass = curve(t => ({ x: .5, y: t - .5 }));
+        const contacts = (b: AnyCurve) => analyzeCurveContacts(line, b, { tolerance: 1e-5, budget: 512 }).contacts
+            .filter(contact => contact.kind === "crossing")
+            .map(({ tA, tB, residual }) => [tA, tB, residual]);
+        expect(contacts(doublePass)).toEqual([[.5, .125, 0], [.5, .875, 0]]);
+        expect(contacts(adjacentPasses)).toEqual([[.5, .5 - 1 / 128, 0], [.5, .5 + 1 / 128, 0]]);
+        expect(contacts(singlePass)).toEqual([[.5, .5, 0]]);
+        // The two curves' parameter axes have the same role in deduplication.
+        const swapped = analyzeCurveContacts(doublePass, line, { tolerance: 1e-5, budget: 512 }).contacts;
+        expect(swapped.filter(contact => contact.kind === "crossing").map(({ tA, tB }) => [tA, tB]))
+            .toEqual([[.125, .5], [.875, .5]]);
+    });
+    it("treats the two endpoints of an ordinary closed seam as one contact", () => {
+        const line = curve(t => ({ x: .5 + t, y: 0 }));
+        const circle = curve(t => ({ x: Math.cos(2 * Math.PI * t), y: Math.sin(2 * Math.PI * t) }), 2, true);
+        const result = analyzeCurveContacts(line, circle, { tolerance: 1e-5, budget: 512 });
+        const crossings = result.contacts.filter(contact => contact.kind === "crossing");
+        expect(crossings).toHaveLength(1);
+        expect(crossings[0].tA).toBeCloseTo(.5, 8);
+        expect(crossings[0].residual).toBeLessThan(1e-9);
     });
     it("finds 3D closest parameters and reports incomplete coverage", () => {
         const a = curve(t => ({ x: t, y: 0, z: 0 }), 3), b = curve(t => ({ x: .4, y: t - .7, z: 2 }), 3), r = analyzeCurveContacts(a, b, { mode: "closest" });

@@ -91,3 +91,60 @@ test("Curve contacts inspect both runs and clear the viewport after source chang
         await closeSurfaceApp(app);
     }
 });
+
+test("Curve contacts retain and inspect separate visits to the same point", async () => {
+    let app: LaunchedSurfaceApp | null = null;
+    try {
+        app = await launchSurfaceApp();
+        const { page } = app;
+        await resetSurfaceAppState(page);
+        await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+        await page.getByTestId("curve-panel-scene").click();
+        const scene = page.getByTestId("curve-scene-panel");
+        await scene.getByText("Curve laboratory · contacts, distance, spline, exchange", { exact: true }).click();
+        const lab = scene.getByTestId("curve-scene-laboratory");
+        await lab.getByRole("button", { name: "Fit & exchange", exact: true }).click();
+        const exchange = lab.getByTestId("curve-scene-exchange");
+        const importPoints = async (name: string, points: number[][], expectedCount: number) => {
+            await exchange.getByLabel("Imported curve name", { exact: true }).fill(name);
+            await exchange.getByLabel("Curve point input", { exact: true }).fill(JSON.stringify(points));
+            await exchange.getByRole("button", { name: "Import ordered point curve", exact: true }).click();
+            await expect(scene.getByTestId("curve-scene-entry")).toHaveCount(expectedCount);
+        };
+        await importPoints("Line", [[0, 0], [1, 0]], 1);
+        await importPoints("Two passes", [[.5, -.5], [.5, .5], [.75, .5], [.5, .5], [.5, -.5]], 2);
+        await scene.getByRole("button", { name: "Select all curves", exact: true }).click();
+        await lab.getByRole("button", { name: "Contacts", exact: true }).click();
+        const contacts = lab.getByTestId("curve-scene-contacts");
+        await contacts.getByLabel("contacts sample budget", { exact: true }).fill("128");
+        await contacts.getByRole("button", { name: "Analyze and retain contacts", exact: true }).click();
+        await expect(contacts.getByRole("combobox", { name: "Contact run", exact: true })).toHaveValue("refined");
+        const crossingRows = contacts.getByRole("row", { name: /^crossing/ });
+        await expect(crossingRows).toHaveCount(2);
+        const first = crossingRows.filter({ hasText: "0.500000 / 0.125000" }).getByRole("button", { name: /^Inspect candidate/ });
+        const second = crossingRows.filter({ hasText: "0.500000 / 0.875000" }).getByRole("button", { name: /^Inspect candidate/ });
+        const overlay = page.getByTestId("curve-viewer-contact");
+        await first.click();
+        await expect(first).toHaveAttribute("aria-pressed", "true");
+        await expect(second).toHaveAttribute("aria-pressed", "false");
+        await expect(overlay).toHaveAttribute("data-point-a", "0.5,0,0");
+        await second.click();
+        await expect(second).toHaveAttribute("aria-pressed", "true");
+        await expect(first).toHaveAttribute("aria-pressed", "false");
+        await expect(overlay).toHaveAttribute("data-point-b", "0.5,0,0");
+
+        const refinedPairs = () => page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!).sceneEvidence
+            .find((entry: { kind: string }) => entry.kind === "contacts")?.rows
+            .filter((row: unknown[]) => row[0] === "refined" && row[1] === "crossing")
+            .map((row: unknown[]) => row.slice(2, 4)));
+        await expect.poll(refinedPairs).toEqual([[.5, .125], [.5, .875]]);
+        await lab.getByRole("button", { name: "Evidence", exact: true }).click();
+        await expect(overlay).toHaveCount(0);
+        const savedRows = lab.getByTestId("curve-scene-workflow-evidence").getByRole("row", { name: /^refined crossing/ });
+        await expect(savedRows).toHaveCount(2);
+        await expect(savedRows.nth(0)).toContainText("0.125");
+        await expect(savedRows.nth(1)).toContainText("0.875");
+    } finally {
+        await closeSurfaceApp(app);
+    }
+});
