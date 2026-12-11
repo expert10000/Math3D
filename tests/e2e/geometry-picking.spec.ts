@@ -837,6 +837,76 @@ test("Geometry canvas picker commits a visible object pick", async () => {
   }
 });
 
+test("Geometry Planar view keeps Fast viewport and Scene selections in sync", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-planar-pick-"));
+  let app: ElectronApplication | null = null;
+
+  try {
+    const launched = await launchApp(profileDir);
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 2048, height: 1031 });
+    await resetStorage(page);
+    await openProceduralGeometry(page, "sphere");
+    const addCone = page.getByTestId("geometry-gallery-quick-add-cone");
+    if (!(await addCone.isVisible())) await page.getByTestId("geometry-professional-action-gallery").click();
+    await addCone.click();
+    await page.getByTestId("geometry-professional-tool-navigate").click();
+
+    const viewer = page.getByTestId("geometry-viewer-panel");
+    const objectControls = page.getByTestId("geometry-object-quick-controls");
+    await objectControls.getByLabel("Selected object position z").fill("2.5");
+    await page.getByTestId("unified-object-tree").getByRole("button", { name: "Sphere", exact: true }).click();
+    const selectedObject = objectControls.getByLabel("Scene object to move").locator("option:checked");
+    await expect(selectedObject).toHaveText("Sphere");
+
+    await viewer.getByRole("button", { name: "Fast", exact: true }).click();
+    await viewer.getByRole("button", { name: "Planar", exact: true }).click();
+    await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
+
+    // Both solids intersect this ray in XY view. The cone sits in front of the sphere.
+    const canvas = viewer.getByTestId("surface-viewer-canvas-host").locator("canvas");
+    const x = 0.53, y = 0.56;
+    const readConeColor = () => canvas.evaluate((element: HTMLCanvasElement, point) => {
+      window.dispatchEvent(new Event("resize"));
+      const gl = element.getContext("webgl2") ?? element.getContext("webgl");
+      if (!gl) throw new Error("Missing Geometry WebGL context");
+      const pixel = new Uint8Array(4);
+      gl.readPixels(Math.floor(point.x * gl.drawingBufferWidth), Math.floor((1 - point.y) * gl.drawingBufferHeight),
+        1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      return pixel[0] - pixel[2];
+    }, { x, y });
+    await expect.poll(readConeColor).toBeLessThan(0);
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.click(box.x + x * box.width, box.y + y * box.height);
+    await expect(selectedObject).toHaveText("Cone");
+    const inspector = page.getByTestId("geometry-active-selection-card-id");
+    await expect(inspector).toHaveText("Cone");
+    await expect.poll(readConeColor).toBeGreaterThan(45);
+
+    await page.getByTestId("unified-object-tree").getByRole("button", { name: "Sphere", exact: true }).click();
+    await expect(selectedObject).toHaveText("Sphere");
+    await expect(inspector).toHaveText("Sphere");
+    await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
+    // Let the transient selection feedback and Fast interaction settle under the pointer.
+    await page.waitForTimeout(3500);
+    await expect(selectedObject).toHaveText("Sphere");
+    await expect(inspector).toHaveText("Sphere");
+    await expect.poll(readConeColor).toBeLessThan(0);
+
+    await page.mouse.click(box.x + x * box.width, box.y + y * box.height);
+    await expect(inspector).toHaveText("Cone");
+    await expect.poll(readConeColor).toBeGreaterThan(45);
+    await page.getByTestId("geometry-active-selection-card-clear").click();
+    await expect.poll(readConeColor).toBeLessThan(0);
+    await viewer.getByRole("button", { name: "3D", exact: true }).click();
+    await expect(page.getByTestId("app-status-bar")).toContainText("camera free");
+  } finally {
+    if (app) await app.close().catch(() => undefined);
+    await removeProfileDir(profileDir);
+  }
+});
+
 test("Geometry contextual strip switches to face picking and runs extrude", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-geometry-context-face-"));
   let app: ElectronApplication | null = null;

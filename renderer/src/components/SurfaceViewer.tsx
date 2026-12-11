@@ -329,6 +329,8 @@ const geometryPickPolicyFromObject = (object: THREE.Object3D | null | undefined)
 const isGeometryPickableIntersection = (candidate: THREE.Intersection<THREE.Object3D>) =>
   geometryPickPolicyFromObject(candidate.object) !== "never";
 
+const GEOMETRY_SELECTION_EMISSIVE = 0xff9200;
+
 const computeMeshPreviewTriangleTarget = (
   fullTriangles: number,
   runtimeQuality: MeshRuntimeQuality,
@@ -1606,6 +1608,7 @@ type Props = {
   cameraOverride?: CameraSyncState | null;
   cameraOverrideToken?: number;
   cameraFitCommand?: CameraFitCommand | null;
+  planarView?: boolean;
   planarNavigation?: boolean;
   renderQuality?: RenderQuality;
   meshInteractionQualityMode?: MeshInteractionQualityMode;
@@ -1786,6 +1789,7 @@ type Props = {
   }) => void;
   onInspectHoverMiss?: () => void;
   inspectSelectionMeshKey?: string | null;
+  highlightedMeshKey?: string | null;
   selectionHighlightOverlays?: {
     meshGroups: readonly OverlayMeshGroup[];
     polylineGroups: readonly OverlayPolylineGroup[];
@@ -1913,6 +1917,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     cameraOverride = null,
     cameraOverrideToken = 0,
     cameraFitCommand = null,
+    planarView = false,
     planarNavigation = false,
     renderQuality = "balanced",
     meshInteractionQualityMode = "adaptive",
@@ -2029,6 +2034,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     onInspectHover,
     onInspectHoverMiss,
     inspectSelectionMeshKey = null,
+    highlightedMeshKey = null,
     selectionHighlightOverlays,
     inspectPoint = null,
     selectionOverlayVisible = true,
@@ -2201,6 +2207,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const objectPickPreferredMeshKeyRef = useRef<string | null>(objectPickPreferredMeshKey);
   const inspectEnabledRef = useRef(inspectEnabled);
   const inspectSelectionMeshKeyRef = useRef<string | null>(inspectSelectionMeshKey);
+  const highlightedMeshKeyRef = useRef(highlightedMeshKey);
   const dragEnabledRef = useRef(dragEnabled);
   const dragPlaneAnchorRef = useRef<DragPlaneAnchor | null>(dragPlaneAnchor);
   const geodesicPathEnabledRef = useRef(geodesicPathEnabled);
@@ -2326,6 +2333,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
 
   type ViewMode = "free" | GizmoView;
   const [viewMode, setViewMode] = useState<ViewMode>("free");
+  const wasPlanarViewRef = useRef(false);
   const [lockToAxisPlane, setLockToAxisPlane] = useState(false);
   const [viewGizmoMenuOpen, setViewGizmoMenuOpen] = useState(false);
   const [lockToSlicePlane, setLockToSlicePlane] = useState(false);
@@ -2647,6 +2655,20 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     inspectSelectionMeshKeyRef.current = inspectSelectionMeshKey;
   }, [inspectSelectionMeshKey]);
   useEffect(() => {
+    const previousKey = highlightedMeshKeyRef.current;
+    highlightedMeshKeyRef.current = highlightedMeshKey;
+    if (previousKey === highlightedMeshKey) return;
+    surfaceObjRef.current?.traverse((object) => {
+      const { __surfaceMeshOverrideId: key } = object.userData;
+      if (!key || (key !== previousKey && key !== highlightedMeshKey)) return;
+      const material = (object as THREE.Mesh).material;
+      if (material instanceof THREE.MeshStandardMaterial) {
+        material.emissive.setHex(key === highlightedMeshKey ? GEOMETRY_SELECTION_EMISSIVE : 0);
+      }
+    });
+    requestOverlayRenderRef.current?.();
+  }, [highlightedMeshKey]);
+  useEffect(() => {
     onInspectPickRef.current = onInspectPick;
   }, [onInspectPick]);
   useEffect(() => {
@@ -2860,20 +2882,15 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
 
   useEffect(() => {
     const controls = controlsRef.current;
-    const cam = cameraRef.current;
-    if (!controls || !cam) return;
-
-    if (lockToSlicePlane) return;
-    const shouldLock = lockToAxisPlane;
-    controls.enableRotate = !shouldLock;
-
-    if (viewMode === "free") return;
-    applyCameraView(viewMode as GizmoView);
-  }, [viewMode, lockToAxisPlane, lockToSlicePlane]);
+    if (controls && !lockToSlicePlane) {
+      controls.enableRotate = !lockToAxisPlane && !planarNavigation && !planarView;
+    }
+  }, [lockToAxisPlane, lockToSlicePlane, planarNavigation, planarView, sceneEpoch]);
 
   useEffect(() => {
-    if (planarNavigation && controlsRef.current) controlsRef.current.enableRotate = false;
-  }, [planarNavigation, sceneEpoch, viewMode, lockToAxisPlane, lockToSlicePlane]);
+    if (viewMode === "free" || lockToSlicePlane || planarView) return;
+    applyCameraView(viewMode);
+  }, [viewMode, lockToAxisPlane, lockToSlicePlane]);
 
   useEffect(() => {
     const controls = controlsRef.current;
@@ -4384,6 +4401,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           colorMode === "solid"
             ? override?.color ?? solidColorForPalette(colorPalette)
             : 0xffffff,
+        emissive: override?.id && override.id === highlightedMeshKeyRef.current ? GEOMETRY_SELECTION_EMISSIVE : 0,
         metalness: clamp01(override?.metalness ?? materialMetalness),
         roughness: clamp01(override?.roughness ?? materialRoughness),
         side: THREE.DoubleSide,
@@ -5757,7 +5775,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
             clickPick: {
               point: point.clone(),
               normal: normalWorld.clone(),
-              meshKey: dragMeshKey,
+              meshKey: hitMeshKey ?? dragMeshKey,
               faceIndex: typeof (hit as any).faceIndex === "number" ? Number((hit as any).faceIndex) : undefined,
               vertexIndex: nearest?.sample.vertexIndex,
               distance: inspectScreenInfo.distance,
@@ -6773,6 +6791,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           colorMode === "solid"
             ? override?.color ?? solidColorForPalette(colorPalette)
             : 0xffffff,
+        emissive: override?.id && override.id === highlightedMeshKeyRef.current ? GEOMETRY_SELECTION_EMISSIVE : 0,
         metalness: clamp01(override?.metalness ?? materialMetalness),
         roughness: clamp01(override?.roughness ?? materialRoughness),
         side: THREE.DoubleSide,
@@ -10730,6 +10749,25 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
   ]);
 
   useEffect(() => {
+    const wasPlanar = wasPlanarViewRef.current;
+    const cam = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!cam || !controls || (!planarView && !wasPlanar)) return;
+    wasPlanarViewRef.current = planarView;
+
+    const distance = Math.max(0.001, cam.position.distanceTo(controls.target));
+    const direction = planarView ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0.85, 1.12).normalize();
+    cam.position.copy(controls.target).addScaledVector(direction, distance);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(controls.target);
+    updatePerspectiveCameraClipping(cam, controls.target, radiusRef.current);
+    controls.update();
+    setViewMode("free");
+    setLockToAxisPlane(false);
+    requestOverlayRenderRef.current?.();
+  }, [planarView, sceneEpoch]);
+
+  useEffect(() => {
     if (!cameraOverride) return;
     const cam = cameraRef.current;
     const ctrls = controlsRef.current;
@@ -10738,6 +10776,12 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     cam.position.set(cameraOverride.position.x, cameraOverride.position.y, cameraOverride.position.z);
     cam.up.set(cameraOverride.up.x, cameraOverride.up.y, cameraOverride.up.z);
     ctrls.target.set(cameraOverride.target.x, cameraOverride.target.y, cameraOverride.target.z);
+    if (planarView) {
+      const distance = Math.max(0.001, cam.position.distanceTo(ctrls.target));
+      cam.position.copy(ctrls.target);
+      cam.position.z += distance;
+      cam.up.set(0, 1, 0);
+    }
     cam.lookAt(ctrls.target);
     updatePerspectiveCameraClipping(cam, ctrls.target, radiusRef.current);
     ctrls.update();
