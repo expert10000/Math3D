@@ -301,3 +301,10 @@ evidence from those saved settings and preserves the active map and pin. Use
 **Restore snapshot** to apply a saved view and rebuild the active map. The file
 stores only family identity and view settings. Recomputed preview curves and
 gap ranges may change as the numerical methods evolve.
+
+Use **Analyze slice** to enter a custom Im(z) coordinate and compare the saved
+snapshots along that horizontal line. A cancellable worker reuses the saved
+branch estimates and the same sampling budget as the default slices. The shared
+axis shows each range with its evidence and distinguishes a sampled slice with
+no reported gap from a slice outside the saved domain. The chosen coordinate is
+local to the Families view.

@@ -28,7 +28,7 @@ export function snapshotRangesOverlap(a: SnapshotPreviewInterval, b: SnapshotPre
 }
 
 /** Fit a shared axis around reported ranges with a visible margin, including point intervals. */
-export function snapshotGapAxis(ranges: readonly SnapshotPreviewInterval[]) {
+export function snapshotGapAxis(ranges: readonly Pick<SnapshotPreviewInterval,'start'|'end'>[]) {
   const lower = Math.min(...ranges.map(range => range.start));
   const upper = Math.max(...ranges.map(range => range.end));
   const scale = Math.max(Math.abs(lower), Math.abs(upper)) || 1;

@@ -3,6 +3,7 @@ import { FAMILY_TEMPLATES } from '../math/complexMapScience';
 import { snapshotGapAxis, snapshotRangesOverlap, snapshotSliceAt, type SnapshotPreviewBreak, type SnapshotPreviewInterval } from '../math/complexMapSnapshotGaps';
 import type { ComplexMapSnapshot } from '../math/complexMapTasks';
 import type { ComplexMapWorkbench } from './useComplexMapWorkbench';
+import { useComplexMapTask } from './useComplexMapTask';
 
 const breakText: Record<SnapshotPreviewBreak, string> = {
   pole: 'A detected pole lies on or near the slice.',
@@ -18,12 +19,22 @@ const snapshotName = (snapshot: ComplexMapSnapshot, index: number) =>
   `Snapshot ${index + 1} · ${FAMILY_TEMPLATES[snapshot.family].label} · a=${snapshot.parameter.toFixed(2)}`;
 
 type Selection = { snapshot: ComplexMapSnapshot; imaginary: number; start: number; end: number };
+type SliceRequest = { snapshots: ComplexMapSnapshot[]; imaginary: number };
 type Workbench = Pick<ComplexMapWorkbench, 'snapshots' | 'snapshotFeatures' | 'overlayJob' | 'restoreSnapshot'>;
 
 export function ComplexMapSnapshotComparisons({ workbench }: { workbench: Workbench }) {
   const { snapshots, snapshotFeatures, overlayJob, restoreSnapshot } = workbench;
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [sliceInput, setSliceInput] = useState('0');
+  const [request, setRequest] = useState<SliceRequest | null>(null);
   const comparisonId = useId();
+  const custom = request?.snapshots === snapshots ? request : null;
+  useEffect(() => { if (request && request.snapshots !== snapshots) setRequest(null); }, [request, snapshots]);
+  const sourcesReady = snapshots.length > 0 && snapshotFeatures.length === snapshots.length;
+  const sliceJob = useComplexMapTask(custom && sourcesReady ? {
+    kind: 'snapshot-slice', imaginary: custom.imaginary,
+    sources: snapshotFeatures.map(({snapshot, branches}) => ({snapshot, branches})),
+  } : null);
   const gaps = overlayJob.value?.snapshotGaps;
   const selectedIndex = selection ? snapshots.indexOf(selection.snapshot) : -1;
   const selectedSlice = selection && selectedIndex >= 0 ? gaps?.[selectedIndex]?.find(gap => gap.imaginary === selection.imaginary) : undefined;
@@ -31,11 +42,17 @@ export function ComplexMapSnapshotComparisons({ workbench }: { workbench: Workbe
   const selectionLost = !!selection && (selectedIndex < 0 || (!!gaps?.[selectedIndex] && !selectedRange));
   useEffect(() => { if (selectionLost) setSelection(null); }, [selectionLost]);
 
-  const rows = selection && selectedRange ? snapshots.map((snapshot, index) => ({
-    snapshot, index, slice: snapshotSliceAt(selection.imaginary, snapshot.spec, gaps?.[index]),
-  })) : [];
+  const imaginary = custom ? sliceJob.value?.imaginary : selectedRange ? selection?.imaginary : undefined;
+  const rows = imaginary === undefined ? [] : snapshots.map((snapshot, index) => {
+    const evidence = sliceJob.value?.slices[index];
+    const slice = custom && evidence === null ? {state:'unsampled'} as const
+      : snapshotSliceAt(imaginary, snapshot.spec, custom ? (evidence ? [evidence] : undefined) : gaps?.[index]);
+    return {snapshot, index, slice};
+  });
   const allRanges = rows.flatMap(row => row.slice.state === 'gaps' ? row.slice.intervals : []);
-  const axis = allRanges.length ? snapshotGapAxis(allRanges) : null;
+  const sampledDomains = rows.filter(row => row.slice.state !== 'unsampled');
+  const domains = (sampledDomains.length ? sampledDomains : rows).map(({snapshot:{spec}}) => ({start:Math.min(spec.uMin,spec.uMax), end:Math.max(spec.uMin,spec.uMax)}));
+  const axis = rows.length ? snapshotGapAxis(allRanges.length ? allRanges : domains) : null;
   const peer = rows.find(row => row.index !== selectedIndex);
   let relation: string | undefined;
   if (selectedRange && peer?.slice.state === 'gaps') {
@@ -51,11 +68,25 @@ export function ComplexMapSnapshotComparisons({ workbench }: { workbench: Workbe
       <small>Sampled Re(z) range {rangeText(range)}.</small>
       <button type="button" aria-label={`Locate Snapshot ${index + 1} gap ${rangeIndex + 1} at Im(z) = ${imaginary}`}
         aria-pressed={selected} aria-controls={comparisonId}
-        onClick={() => setSelection({ snapshot, imaginary, start: range.start, end: range.end })}>Locate gap {rangeIndex + 1}</button>
+        onClick={() => {
+          setRequest(null);
+          setSelection({ snapshot, imaginary, start: range.start, end: range.end });
+        }}>Locate gap {rangeIndex + 1}</button>
     </div>;
   };
 
   return <div data-testid="complex-map-family-snapshots">
+    {!!snapshots.length && <form className="complex-map-row" onSubmit={event => {
+      event.preventDefault();
+      const imaginary = Number(sliceInput);
+      if (!sourcesReady || !sliceInput.trim() || !Number.isFinite(imaginary)) return;
+      setSelection(null);
+      if (custom?.imaginary === imaginary) sliceJob.retry();
+      else setRequest({snapshots, imaginary});
+    }}>
+      <label>Comparison slice Im(z)<input type="number" step="any" required value={sliceInput} onChange={event => setSliceInput(event.target.value)} /></label>
+      <button type="submit" disabled={!sourcesReady} aria-controls={comparisonId}>Analyze slice</button>
+    </form>}
     {snapshots.map((snapshot, index) => {
       const diagnostics = snapshotFeatures[index];
       const snapshotGaps = gaps?.[index];
@@ -77,11 +108,16 @@ export function ComplexMapSnapshotComparisons({ workbench }: { workbench: Workbe
       </div>;
     })}
     <div id={comparisonId}>
-      {selection && selectedRange && axis && <section className="complex-map-gap-comparison" aria-label="Saved gap comparison">
-        <div className="complex-map-row"><strong>Compare gaps at Im(z) = {selection.imaginary}</strong>
-          <button type="button" onClick={() => setSelection(null)}>Clear gap selection</button>
+      {custom && !sliceJob.value && <div role="status" data-testid="complex-map-custom-slice-status" data-state={sliceJob.state}>
+        {sliceJob.state === 'running' ? `Analyzing Im(z) = ${custom.imaginary}…` : sliceJob.state === 'cancelled' ? 'Slice analysis cancelled.' : sliceJob.error ?? 'Waiting for saved snapshot diagnostics.'}
+        {sliceJob.state === 'running' && <button type="button" onClick={sliceJob.cancel}>Cancel slice analysis</button>}
+        {(sliceJob.state === 'cancelled' || sliceJob.state === 'error') && <button type="button" onClick={sliceJob.retry}>Retry slice analysis</button>}
+      </div>}
+      {imaginary !== undefined && axis && <section className="complex-map-gap-comparison" aria-label="Saved gap comparison">
+        <div className="complex-map-row"><strong>Compare gaps at Im(z) = {imaginary}</strong>
+          <button type="button" onClick={() => {setSelection(null); setRequest(null);}}>{custom ? 'Clear slice comparison' : 'Clear gap selection'}</button>
         </div>
-        <p>Selected Snapshot {selectedIndex + 1} range {rangeText(selectedRange)}.</p>
+        {selectedRange && <p>Selected Snapshot {selectedIndex + 1} range {rangeText(selectedRange)}.</p>}
         <div className="complex-map-gap-axis" aria-hidden="true"><span>{coordinate(axis.start)}</span><span>Re(z)</span><span>{coordinate(axis.end)}</span></div>
         {rows.map(({ snapshot, slice, index }) => {
           const domainStart = axis.percent(Math.min(snapshot.spec.uMin, snapshot.spec.uMax));
@@ -100,11 +136,14 @@ export function ComplexMapSnapshotComparisons({ workbench }: { workbench: Workbe
               </div>
               {slice.state === 'no-gap' && <small>No gap reported on this sampled slice.</small>}
               {slice.state === 'gaps' && <small>{slice.intervals.length} reported {slice.intervals.length === 1 ? 'range' : 'ranges'} on this slice.</small>}
+              {custom && slice.state === 'gaps' && <ul aria-label={`Snapshot ${index + 1} custom slice evidence`}>
+                {slice.intervals.map((range, i) => <li key={i}>{rangeText(range)} · {range.reasons.map(reason => breakText[reason]).join(' ')}</li>)}
+              </ul>}
             </>}
           </div>;
         })}
         {relation && <p aria-live="polite">{relation}</p>}
-        {!peer && <small>Save another snapshot to compare this slice.</small>}
+        {rows.length === 1 && <small>Save another snapshot to compare this slice.</small>}
         <small>The bands show sampled ranges. Overlap alone does not establish a common cause.</small>
       </section>}
     </div>

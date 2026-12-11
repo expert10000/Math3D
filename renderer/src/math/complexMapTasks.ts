@@ -1,5 +1,5 @@
 import { C, add, sub, mul, div, abs, type Complex } from './complex';
-import { createComplexMapInspector, embedComplexMapValue, type MapPoint3, type MapValue, type ComplexMapLinkedPoint } from './complexMapInspection';
+import { createComplexMapInspector, embedComplexMapValue, type MapValue, type ComplexMapLinkedPoint } from './complexMapInspection';
 import { buildComplexMapSweep, type ComplexMapSweepSpec, type ComplexMapMeshOptions } from './complexMapSweep';
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
 import { getComplexMapBranches, complexMapTriangleTouchesCut } from './complexMapBranches';
@@ -57,26 +57,24 @@ function inspectSnapshotBend(left:MapValue, middle:MapValue, right:MapValue) {
   return reverses || stalls ? 'jump-like' : 'curved';
 }
 
-/** Draw saved slices and record only gaps supported by this bounded sampling pass. */
-function appendSnapshotSlices(entry:ComplexMapToolData['snapshotFeatures'][number],wLines:PlaneLine[],surfaceLines:MapPoint3[][]) {
+type SnapshotSliceSource = Pick<ComplexMapToolData['snapshotFeatures'][number], 'snapshot' | 'branches'>;
+
+/** Sample signed real coordinates using the same evidence and budget for both views. */
+function sampleSnapshotSlices(entry:SnapshotSliceSource, imaginaryValues:readonly number[], onRun?:(run:ComplexMapLinkedPoint[])=>void) {
   const {spec} = entry.snapshot;
   const inspector = createComplexMapInspector(spec);
   const base = createComplexMapInspector({...spec,mapMode:'standard'});
   const cuts = inspector.algebraic ? [] : getComplexMapBranches(spec,(u,v) => base.evaluate(u,v)?.value ?? null);
   const poles = spec.inputMode === 'fz' && !inspector.algebraic ? inspectRationalFunction(spec.fExpr)?.poles ?? [] : [];
-  const components = spec.outputMode === 'both' ? 2 : 1;
-  const gaps:SnapshotPreviewGap[] = [];
+  const slices:SnapshotPreviewGap[] = [];
 
-  for (const v of [-.5,0,.5]) {
+  for (const v of imaginaryValues) {
     if (v < Math.min(spec.vMin,spec.vMax) || v > Math.max(spec.vMin,spec.vMax)) continue;
     const intervals:SnapshotPreviewInterval[] = [];
     let extraSamples = SNAPSHOT_EXTRA_SAMPLES_PER_SLICE;
     let run:ComplexMapLinkedPoint[] = [];
     const flush = () => {
-      if (run.length > 1) {
-        wLines.push({points:run.map(sample => sample.value),color:'#64748b',dashed:true});
-        for (let component=0; component<components; component++) surfaceLines.push(run.map(sample => sample.points[component]));
-      }
+      if (run.length > 1) onRun?.(run);
       run = [];
     };
     const read = (u:number) => {
@@ -163,9 +161,15 @@ function appendSnapshotSlices(entry:ComplexMapToolData['snapshotFeatures'][numbe
       left = right;
     }
     flush();
-    if (intervals.length) gaps.push({imaginary:v,intervals});
+    slices.push({imaginary:v,intervals});
   }
-  return gaps;
+  return slices;
+}
+
+export function computeComplexMapSnapshotSlice(sources:readonly SnapshotSliceSource[], imaginary:number) {
+  if (!Number.isFinite(imaginary)) throw new Error('Choose a finite imaginary coordinate.');
+  if (sources.length < 1 || sources.length > 2) throw new Error('Select one or two saved snapshots.');
+  return {imaginary, slices:sources.map(source => sampleSnapshotSlices(source,[imaginary])[0] ?? null)};
 }
 
 export function computeComplexMapOverlays(input: ComplexMapOverlayInput) {
@@ -207,7 +211,14 @@ export function computeComplexMapOverlays(input: ComplexMapOverlayInput) {
         for(let i=0;i<=80;i++){const value=parameterFamilyFeatures(family,-2+i/20)[field][branch];if(value&&Math.hypot(value.re,value.im)<1e3)line.push(value);else{if(line.length>1)lines.push({points:line,color:field==='zeros'?'#15803d':field==='branches'?'#7c3aed':'#ea580c',dashed:true});line=[];}}
         if(line.length>1)lines.push({points:line,color:field==='zeros'?'#15803d':field==='branches'?'#7c3aed':'#ea580c',dashed:true});
       }
-      for(const entry of snapshotFeatures)snapshotGaps.push(appendSnapshotSlices(entry,wLines,surfaceLines));
+      for(const entry of snapshotFeatures){
+        const components=entry.snapshot.spec.outputMode==='both'?2:1;
+        const slices=sampleSnapshotSlices(entry,[-.5,0,.5],run=>{
+          wLines.push({points:run.map(sample=>sample.value),color:'#64748b',dashed:true});
+          for(let component=0;component<components;component++)surfaceLines.push(run.map(sample=>sample.points[component]));
+        });
+        snapshotGaps.push(slices.filter(slice=>slice.intervals.length));
+      }
     }
     return {zLines,wLines,surfaceLines};
   })();
@@ -265,6 +276,7 @@ export type ComplexMapTask =
  | {kind:'grid'; spec:ComplexMapSweepSpec}
  | {kind:'tools'; input:ComplexMapToolInput}
  | {kind:'overlays'; input:ComplexMapOverlayInput}
+ | {kind:'snapshot-slice'; sources:SnapshotSliceSource[]; imaginary:number}
  | {kind:'inverse'; spec:ComplexMapSweepSpec; target:MapValue; allSheets:boolean};
 export type ComplexMapTaskResults = {
  colors: {colors:Float32Array};
@@ -272,6 +284,7 @@ export type ComplexMapTaskResults = {
  grid: ReturnType<typeof computeComplexMapPlaneGrid>;
  tools: ComplexMapToolData;
  overlays: ReturnType<typeof computeComplexMapOverlays>;
+ 'snapshot-slice': ReturnType<typeof computeComplexMapSnapshotSlice>;
  inverse: ReturnType<typeof findComplexMapPreimages>;
 };
 export type ComplexMapTaskResult<K extends ComplexMapTask['kind']> = ComplexMapTaskResults[K];
@@ -300,6 +313,7 @@ export function computeComplexMapTask(task:ComplexMapTask):ComplexMapTaskResults
  case 'grid':return computeComplexMapPlaneGrid(task.spec);
  case 'tools':return computeComplexMapTools(task.input);
  case 'overlays':return computeComplexMapOverlays(task.input);
+ case 'snapshot-slice':return computeComplexMapSnapshotSlice(task.sources,task.imaginary);
  case 'inverse':return findComplexMapPreimages(task.spec,task.target,{allVisibleSheets:task.allSheets});
  }
 }
