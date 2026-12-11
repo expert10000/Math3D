@@ -33,6 +33,8 @@ import { resolveProjectAlgebraLocusInspection,
   type ProjectAlgebraLocusReturn } from "@math3d/core";
 import { VerifiedProjectResources, captureProjectResourcesAsync, type ProjectResourceReader, type ProjectResourceRequirement } from "./projects/projectResources";
 import { commitProjectResources } from "./projects/projectResourceArchive";
+import { stageFullMeshProjectCopy } from "./projects/fullMeshProjectCopy";
+import { mergeProjectLiveWorkspace } from "./projects/projectTransfer";
 import type { MeshReplayBundle } from "./mesh/meshReplay";
 import { geometryEditorSeed as restoredGeometryEditorSeed, geometryDocumentEditable, geometrySourceFromEditor, geometryDisplayFromEditor, retainConstructionSource } from "./projects/nativeGeometryRestore";
 import { curveEditorSeed, curveSourceFromEditor, surfaceEditorSeed, surfaceSourceFromEditor, nativeDocumentEditable } from "./projects/nativeProjectRestore";
@@ -67831,6 +67833,7 @@ case "mobius":
         structuralHash: document.identity.structuralHash,
         checksum: document.source.resource.checksum,
         selection: [...meshDocumentAdapterRef.current!.selection()],
+        history: meshDocumentAdapterRef.current!.history(),
         positions: Array.from(mesh.positions),
         indices: Array.from(mesh.indices ?? []),
       } : null;
@@ -79749,6 +79752,13 @@ case "mobius":
   const [projectMeshComparisonRequest, setProjectMeshComparisonRequest] = useState<{ id: string; token: number } | null>(null);
   const activeNotebookProjectRef = useRef<Math3DProject | null>(null);
   const activeNotebookProjectResourcesRef = useRef<VerifiedProjectResources | null>(null);
+  const liveProjectMeshCopiesRef = useRef<{ projectId: string; meshes: Map<string, MeshDocumentAdapter> } | null>(null);
+  const savingFullMeshCopyRef = useRef(false);
+  const liveProjectMeshCopies = () => {
+    const copies = liveProjectMeshCopiesRef.current;
+    return !restoredProjectRef.current && copies?.projectId === activeNotebookProjectRef.current?.identity.id
+      ? copies?.meshes : undefined;
+  };
   const openCitedQuantumSelection = (target: QuantumStudySelectionTarget) => {
     setProjectMiddleContent(null);
     setProjectStudyRequest(previous => ({ ...target, token: (previous?.token ?? 0) + 1 }));
@@ -80722,6 +80732,11 @@ case "mobius":
     add("geometry", geometryAdapter.document(), geometryReplay.checkpoint.document, MIXED_REPLAY_FORMATS.geometry, geometryReplay as unknown as CanonicalJsonValue);
     const meshAdapter = meshDocumentAdapterRef.current;
     if (meshAdapter) { const replay = meshAdapter.replayBundle(); add("mesh", meshAdapter.document(), replay.checkpoint.document, MIXED_REPLAY_FORMATS.mesh, replay as unknown as CanonicalJsonValue); }
+    for (const mesh of liveProjectMeshCopies()?.values() ?? []) {
+      if (mesh === meshAdapter) continue;
+      const replay = mesh.replayBundle();
+      add("mesh", mesh.document(), replay.checkpoint.document, MIXED_REPLAY_FORMATS.mesh, replay as unknown as CanonicalJsonValue);
+    }
     for (const derivation of meshOperationDerivationsRef.current.values()) {
       for (const adapter of [derivation.source, derivation.target]) {
         const replay = adapter.replayBundle();
@@ -82049,13 +82064,14 @@ case "mobius":
     setProjectMiddleContent(null);
     const navigationSequence = ++quantumSceneNavigationSequence.current;
     const restored = restoredProjectRef.current;
-    if (restored?.workspace.entries.some(entry => entry.expected.id === id && entry.module === module)) {
+    const liveMeshCopy = module === "mesh" ? liveProjectMeshCopies()?.get(id) : undefined;
+    if (liveMeshCopy || restored?.workspace.entries.some(entry => entry.expected.id === id && entry.module === module)) {
       projectNavigationRef.current.visit({ id, module });
       setActiveProjectDocumentId(id);
       // Scientific active-document membership can contain several documents;
       // put the selected one first for checkpoint consumers and legacy resume.
       // This selects an existing verified member; sources/replay are unchanged.
-      restored.workspace = { ...restored.workspace,
+      if (restored) restored.workspace = { ...restored.workspace,
         activeDocumentIds: [id, ...restored.workspace.activeDocumentIds.filter(value => value !== id)] };
     }
     if (module === "quantum") {
@@ -82154,7 +82170,7 @@ case "mobius":
     setAdditionalActiveId(null);
     const curve = restored?.curves.get(id), surface = restored?.surfaces.get(id), geometry = restored?.geometries.get(id);
     const topology = restored?.topologies.get(id), complex = restored?.complexes.get(id);
-    const mesh = restored?.meshes.get(id);
+    const mesh = restored?.meshes.get(id) ?? liveMeshCopy;
     if (mesh) {
       setSavedMeshModuleView(true);
       // Consume any pending Surface-presentation restore before setting the
@@ -82398,6 +82414,7 @@ case "mobius":
     reopenGraphWorkspace(checkpoint); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null);
     restoredProjectRef.current = { workspace, graphs, curves, surfaces, geometries, topologies, complexes, volumes, meshes, resources,
       projectTags: owner?.metadata.tags ?? [], additional, context };
+    liveProjectMeshCopiesRef.current = null;
     const linked = [...meshes.values()].filter(adapter =>
       (adapter.document().source.origin as { kind?: string })?.kind ===
         "derivedVectorFieldIsosurface");
@@ -83423,7 +83440,7 @@ case "mobius":
       const reference = item.reference as import("@math3d/core").MeshResourceReference;
       const extracted = volumeExtractionBridgeRef.current?.meshResources().bytes(reference);
       if (extracted) return extracted;
-      for (const adapter of [meshDocumentAdapterRef.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? []]) {
+      for (const adapter of [meshDocumentAdapterRef.current, ...[...meshOperationDerivationsRef.current.values()].flatMap(({ source, target }) => [source, target]), ...restoredProjectRef.current?.meshes.values() ?? [], ...liveProjectMeshCopies()?.values() ?? []]) {
         const bytes = adapter?.resources.bytes(reference); if (bytes) return bytes;
       }
       for (const record of surfaceMeshKernelHandoff.records()) if (record.meshDocument?.source.resource.id === item.id) return surfaceMeshKernelHandoff.resolvePromoted(record.meshId);
@@ -83438,6 +83455,82 @@ case "mobius":
       if (rows) return new TextEncoder().encode(canonicalJsonStringify(rows));
     }
     return activeNotebookProjectResourcesRef.current?.bytes(item) ?? restoredProjectRef.current?.resources?.bytes(item) ?? null;
+  };
+
+  const saveFullMeshProjectCopy = async (source: SurfaceMeshData): Promise<string> => {
+    if (savingFullMeshCopyRef.current) throw new Error("A full mesh copy is already being saved.");
+    const sourceAdapter = meshDocumentAdapterRef.current;
+    if (!sourceAdapter || source !== topologyInspectionMesh || source !== largeSurfaceMeshResolutionCacheRef.current?.fullMesh)
+      throw new Error("The full mesh source changed. Try again with the current preview.");
+
+    savingFullMeshCopyRef.current = true;
+    try {
+      const sourceDocument = sourceAdapter.document();
+      const sourceGeneration = sourceAdapter.sourceGeneration();
+      const owner = activeNotebookProjectRef.current;
+      const restored = restoredProjectRef.current;
+      const activeBytes = localStorage.getItem(PROJECT_STORAGE_KEY);
+      const current = owner ?? (activeBytes ? parseMath3DProject(activeBytes) : null);
+      const live = captureMixedKernelWorkspace();
+      const base = current ?? createGraphReportProject(live, {
+        stableKey: crypto.randomUUID(), title: `${source.label.slice(0, 146)} Mesh Project`,
+      });
+      const payloadKey = projectPayloadKey(base.identity.id);
+      const savedBytes = localStorage.getItem(payloadKey);
+      const saved = savedBytes ? parseMath3DProject(savedBytes) : null;
+      const workspace = current ? mergeProjectLiveWorkspace((saved ?? base).workspace, live) : live;
+      const copy = stageFullMeshProjectCopy(workspace, source);
+      const document = copy.adapter.document();
+      const resource = document.source.resource;
+      const savedResources = saved ? await loadProjectResources(saved) : null;
+      if (!copy.added) {
+        const entry = copy.workspace.entries.find(item => item.expected.id === document.identity.id);
+        if (entry?.expected.structuralHash !== document.identity.structuralHash)
+          throw new Error("This Project already has an edited full mesh copy. Open it from Projects.");
+        const savedEntry = saved?.workspace.entries.find(item => item.expected.id === document.identity.id);
+        if (savedEntry?.expected.structuralHash === document.identity.structuralHash &&
+            savedResources?.bytes({ kind: "mesh-buffers", id: resource.id }))
+          return `Full mesh copy is already saved in “${base.metadata.title}”.`;
+      }
+
+      const next = replaceMath3DProjectWorkspace(saved ?? base, copy.workspace);
+      const resources = await captureProjectResourcesAsync(next, item =>
+        (item.kind === "mesh-buffers" && item.id === resource.id ? copy.adapter.resources.bytes(resource) : null) ??
+        readCurrentProjectResource(item) ?? savedResources?.bytes(item) ?? null);
+      const validateBeforeCommit = () => {
+        if (activeNotebookProjectRef.current !== owner || restoredProjectRef.current !== restored ||
+            localStorage.getItem(PROJECT_STORAGE_KEY) !== activeBytes || localStorage.getItem(payloadKey) !== savedBytes)
+          throw new Error("The active Project changed. Try again in the intended Project.");
+        if (meshDocumentAdapterRef.current !== sourceAdapter ||
+            !matchesScientificSourceGeneration(sourceGeneration, sourceAdapter.sourceGeneration()) ||
+            largeSurfaceMeshResolutionCacheRef.current?.fullMesh !== source)
+          throw new Error("The full mesh source changed. Try again with the current preview.");
+      };
+      await commitProjectResources(next, resources, () =>
+        saveLibraryProject(localStorage, next, Date.now(), undefined, savedBytes === null ? {} : { expectedBytes: savedBytes }),
+      undefined, undefined, { validateBeforeCommit });
+
+      if (activeNotebookProjectRef.current === owner && restoredProjectRef.current === restored) {
+        activeNotebookProjectResourcesRef.current = resources;
+        activeNotebookProjectRef.current = next;
+        if (restored) {
+          restored.workspace = next.workspace;
+          restored.resources = resources;
+          if (!restored.meshes.has(document.identity.id)) restored.meshes.set(document.identity.id, copy.adapter);
+        } else {
+          const existing = liveProjectMeshCopiesRef.current;
+          const meshes = existing?.projectId === next.identity.id ? existing.meshes : new Map<string, MeshDocumentAdapter>();
+          meshes.set(sourceDocument.identity.id, sourceAdapter);
+          if (!meshes.has(document.identity.id)) meshes.set(document.identity.id, copy.adapter);
+          liveProjectMeshCopiesRef.current = { projectId: next.identity.id, meshes };
+        }
+        setNotebookProjectVersion(value => value + 1);
+        window.dispatchEvent(new Event("math3d:project-saved-externally"));
+      }
+      return `Saved “${document.metadata.label}” in “${next.metadata.title}”.`;
+    } finally {
+      savingFullMeshCopyRef.current = false;
+    }
   };
 
   const renderNativeSurfaceInspector = () => complexMapWorkspaceActive ? <ComplexMathInspector spec={complexMapBuiltSpec} point={complexMapLinkedPoint} features={complexMapFeatures} mesh={complexMapBuildData} workbench={complexMapWorkbench} current={complexMapBuildCurrent}>{renderLegacySurfaceInspector()}</ComplexMathInspector> : renderLegacySurfaceInspector();
@@ -83757,6 +83850,7 @@ case "mobius":
                       meshTopologyFastPreview={surfaceInspectorTopologyFastPreview}
                       meshTopologyInspectedEdge={inspectedMeshTopologyEdge}
                       onInspectMeshTopologyEdge={handleInspectMeshTopologyEdge}
+                      onSaveFullMeshCopy={saveFullMeshProjectCopy}
                       meshAnalyzeDiagnostics={surfaceMeshAnalyzeDiagnostics}
                       meshBenchmarkVerification={activeSurfaceMeshBenchmarkVerification}
                       onHighlightMeshAnalyzeBoundary={handleHighlightMeshAnalyzeBoundary}
@@ -83923,7 +84017,12 @@ case "mobius":
         resultRequest={projectResultRequest}
         pairRequest={projectMeshComparisonRequest}
         regionResultStatuses={vectorField3DRegionStatuses}
-        onCurrentProjectChange={(project, resources) => { activeNotebookProjectRef.current = project; activeNotebookProjectResourcesRef.current = resources ?? null; setNotebookProjectVersion((version) => version + 1); }}
+        onCurrentProjectChange={(project, resources) => {
+          if (liveProjectMeshCopiesRef.current?.projectId !== project.identity.id) liveProjectMeshCopiesRef.current = null;
+          activeNotebookProjectRef.current = project;
+          activeNotebookProjectResourcesRef.current = resources ?? null;
+          setNotebookProjectVersion((version) => version + 1);
+        }}
         verifiedQuantumScene={verifiedQuantumSceneTitle && quantumSceneReference ? { format: verifiedQuantumSceneFormat, title: verifiedQuantumSceneTitle, ...quantumSceneReference } : null}
         onImportQuantumScene={() => handleMenuCommand("file:open-quantum-scene")}
         onOpenCasGallery={() => { setProjectsOpen(false); setNumberTheoryWorkspaceOpen(false); setCasWorkspaceOpen(true);
@@ -84014,7 +84113,7 @@ case "mobius":
           setProjectMiddleContent({ kind: "workbook", workbook, focusBlockId: blockId });
         }}
         onViewProjectDetail={() => setProjectMiddleContent({ kind: "project-detail" })}
-        canNavigateDocument={(id, module) => restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
+        canNavigateDocument={(id, module) => (module === "mesh" && liveProjectMeshCopies()?.has(id)) || restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
           geometry: geometryKernelAdapterRef.current?.document().identity.id,
           mesh: meshKernelDocument?.identity.id,
           surface: (restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom" ? restoredSurfaceAdapter : surfaceDocumentAdapters.get(activeCanonicalSurfaceDefinition.identity.surfaceId))?.document().identity.id,

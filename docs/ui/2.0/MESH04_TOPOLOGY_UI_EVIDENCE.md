@@ -29,6 +29,12 @@ After a full comparison, **Inspect nonmanifold edges** lists up to 32 edges in i
 
 In the localized fixture, edge `v51996–v51997` has endpoints (156, 432, 0) and (157, 432, 0). The native regression checks that all three incident triangles are available to the viewport and that the camera lands at the edge midpoint. The repeated fixture keeps the total at 13,000 and lists 32 edges. This inspection covers indexed edge incidence. Nonmanifold vertices without a marked edge and defects present only after spatial welding require separate inspection.
 
+## Save the full source in Projects
+
+**Save full mesh copy** in Mesh Diagnostics adds a separate document labeled **(full source)** to the active Project. It creates a Project when the workspace has none. The live preview keeps its selection and edit history. The copy uses the complete imported buffers, including normals and UVs when present. Repeating the action reuses the saved copy.
+
+Use **Download with resources** to transfer the copy. The native regression checks the 1,000-face preview and the separate 52,000-face source, verifies the exported sidecar checksum, and reopens the full source in a fresh Electron profile to recover the one localized nonmanifold edge. The transfer requires the source sidecar to pass checksum and shape validation. Project source resources share a 64 MiB limit.
+
 ## Remaining acceptance gates
 
 - **M4.3 remaining:** Run the Project Mesh editor lineage view natively after opening a saved Project with complete sidecars. The persisted replay and active Mesh Undo path are covered above.
