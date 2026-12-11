@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { curveFromSceneDefinition } from "../curveAnalysis/curveScene";
-import { invertWorkflowDistance } from "../curveAnalysis/curveNumericalWorkflows";
+import { distance as pointDistance, invertWorkflowDistance, type Point3 } from "../curveAnalysis/curveNumericalWorkflows";
+import { visibleCurveContact, type CurveContactInspection } from "../curveAnalysis/curveContactInspection";
 import { workflowSeriesSvg, type CurveWorkflowEvidence } from "../curveAnalysis/curveWorkflowEvidence";
 import type { CurveNumericalRequest, CurveNumericalResult, CurveNumericalSource } from "../curveAnalysis/curveNumericalStudy";
 import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClient";
@@ -9,11 +10,13 @@ import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClie
 const generation = ({ definition }: CurveNumericalSource) =>
     [definition.identity.curveId, definition.identity.curveRevision, definition.fingerprint];
 const percent = (coverage: number) => `${(100 * coverage).toFixed(1)}%`;
+const contactPoint = ({ x, y, z }: Point3) => `(${[x, y, z].map(value => Number(value.toPrecision(7))).join(", ")})`;
 
-export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visible }: {
+export function CurveSceneNumerics({ workspace, onEvidence, onProbe, onInspectContact, mode, visible }: {
     workspace: CurveAnalysisWorkspaceDocument;
     onEvidence: (e: CurveWorkflowEvidence) => void;
     onProbe?: (u: number) => void;
+    onInspectContact?: (inspection: CurveContactInspection | null) => void;
     mode: "contacts" | "distance";
     visible: boolean;
 }) {
@@ -26,6 +29,8 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
     const [notice, setNotice] = useState("");
     const [phase, setPhase] = useState("");
     const [retained, setRetained] = useState<{ key: string; result: CurveNumericalResult } | null>(null);
+    const [contactRun, setContactRun] = useState<"requested" | "refined">("requested");
+    const [selectedContact, setSelectedContact] = useState<{ index: number; inspection: CurveContactInspection } | null>(null);
     const pending = useRef<AbortController | null>(null);
     const scene = workspace.scene;
     const active = scene.entries.find(entry => entry.id === scene.activeId);
@@ -38,6 +43,8 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
         : [mode, tolerance, budget, count, active && [generation(active), active.name]]);
     const latest = useRef({ key, onEvidence, visible });
     latest.current = { key, onEvidence, visible };
+    const canInspectContacts = !!onInspectContact && visible && !phase && retained?.key === key && sources.every(source => source.visible);
+    const inspection = canInspectContacts ? visibleCurveContact(selectedContact?.inspection ?? null, scene) : null;
 
     useEffect(() => () => {
         const job = pending.current;
@@ -50,6 +57,14 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
     useEffect(() => {
         if (!visible) pending.current?.abort(new Error("Curve laboratory closed. Study cancelled."));
     }, [visible]);
+    useEffect(() => {
+        if (!canInspectContacts) setSelectedContact(null);
+    }, [canInspectContacts]);
+    useEffect(() => {
+        if (!inspection || !onInspectContact) return;
+        onInspectContact(inspection);
+        return () => onInspectContact(null);
+    }, [inspection, onInspectContact]);
 
     const run = async () => {
         if (pending.current) return;
@@ -66,6 +81,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
         }
         const job = new AbortController();
         pending.current = job;
+        setSelectedContact(null);
         setNotice("");
         setPhase("Preparing background Curve study");
         try {
@@ -77,6 +93,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
                 throw new Error("Curve laboratory inputs changed. Run the study again.");
             latest.current.onEvidence(result.evidence);
             setRetained({ key, result });
+            if (result.kind === "contacts") setContactRun(result.requested ? "refined" : "requested");
             setNotice(result.notice);
         } catch (error) {
             if (pending.current === job) setNotice(error instanceof Error ? error.message : String(error));
@@ -87,8 +104,10 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
             }
         }
     };
-    const contacts = retained?.result.kind === "contacts" ? retained.result.study : null;
-    const requestedContacts = retained?.result.kind === "contacts" ? retained.result.requested : null;
+    const contactResult = retained?.result.kind === "contacts" ? retained.result : null;
+    const contacts = contactResult?.study;
+    const requestedContacts = contactResult?.requested;
+    const contactRows = contactRun === "requested" && requestedContacts ? requestedContacts.contacts : contacts?.contacts;
     const arc = retained?.result.kind === "distance" ? retained.result : null;
     const canProbe = !!(active && arc?.study.complete
         && active.id === arc.definition.identity.curveId
@@ -99,8 +118,8 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
     <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>
     {mode === "contacts" ? <><label>Contact analysis<select aria-label="Contact analysis mode" value={contactMode} onChange={e => setContactMode(e.target.value as typeof contactMode)}><option value="pair">Pair intersections / tangencies / overlaps</option><option value="self">Active curve self-intersections</option><option value="closest">3D closest points</option></select></label>
       <label><input type="checkbox" checked={refine} onChange={e => setRefine(e.target.checked)}/>Compare with tolerance/4</label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain contacts</button>
-      {contacts && <>
-        {requestedContacts && <p>Requested tolerance {requestedContacts.tolerance.toPrecision(3)} · {requestedContacts.candidates} candidates
+      {contacts && contactResult && <>
+        {requestedContacts && <p>Requested tolerance {requestedContacts.tolerance.toPrecision(3)} · {requestedContacts.contacts.length} candidates
           {" · "}closest distance {requestedContacts.closestDistance?.toPrecision(7) ?? "unavailable"}
           {" · "}coverage {percent(requestedContacts.coverageA)} / {percent(requestedContacts.coverageB)}
           {" · "}samples {requestedContacts.samplesA} / {requestedContacts.samplesB}{requestedContacts.samplingLimited && " · sampling limited"}</p>}
@@ -108,7 +127,28 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
           {" · "}closest distance {contacts.closest?.residual.toPrecision(7) ?? "unavailable"}
           {" · "}coverage {percent(contacts.coverageA)} / {percent(contacts.coverageB)}
           {" · "}samples {contacts.samplesA} / {contacts.samplesB}{contacts.samplingLimited && " · sampling limited"}</p>
-        <div className="curve-report-table-scroll"><table><thead><tr><th>Class</th><th>t A / t B</th><th>Residual</th></tr></thead><tbody>{contacts.contacts.slice(0, 32).map((c, i) => <tr key={i}><td>{c.kind}</td><td>{c.tA.toPrecision(6)} / {c.tB.toPrecision(6)}</td><td>{c.residual.toPrecision(5)}</td></tr>)}</tbody></table></div>
+        {requestedContacts && <label>Contact run<select value={contactRun} onChange={event => {
+            setContactRun(event.target.value === "requested" ? "requested" : "refined");
+            setSelectedContact(null);
+        }}><option value="requested">Requested tolerance</option><option value="refined">Refined tolerance</option></select></label>}
+        {contactRows?.length ? <div className="curve-report-table-scroll curve-contact-table"><table>
+            <thead><tr><th>Class</th><th>t A / t B</th><th>Residual</th><th>Viewport</th></tr></thead>
+            <tbody>{contactRows.map((c, i) => <tr key={i}>
+                <td>{c.kind}</td><td>{c.tA.toPrecision(6)} / {c.tB.toPrecision(6)}</td><td>{c.residual.toPrecision(5)}</td>
+                <td><button type="button" aria-label={`Inspect candidate ${i + 1}`}
+                    aria-pressed={!!inspection && selectedContact?.index === i} disabled={!canInspectContacts}
+                    onClick={() => setSelectedContact(selectedContact?.index === i ? null : {
+                        index: i,
+                        inspection: { a: c.a, b: c.b, sources: contactResult.evidence.sources.map(({ id, revision, fingerprint }) => ({ id, revision, fingerprint })) },
+                    })}>Inspect</button></td>
+            </tr>)}</tbody>
+        </table></div> : <p>No candidates at the {contactRun} tolerance.</p>}
+        {retained?.key === key && sources.some(source => !source.visible) && <p>Show the study sources to inspect a candidate in the viewport.</p>}
+        {inspection && <p data-testid="curve-contact-inspection-detail">
+            A ({contactResult.evidence.sources[0].name}) {contactPoint(inspection.a)}
+            {" · "}B ({(contactResult.evidence.sources[1] ?? contactResult.evidence.sources[0]).name}) {contactPoint(inspection.b)}
+            {" · "}Gap {Number(pointDistance(inspection.a, inspection.b).toPrecision(7))} {contactResult.evidence.sources[0].definition.units.position}.
+        </p>}
       </>}</> : <>
       <label>Equal-distance count<input aria-label="Equal-distance count" type="number" min="2" max="512" value={count} onChange={e => setCount(Number(e.target.value))}/></label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain arc length</button>
       {arc && <>

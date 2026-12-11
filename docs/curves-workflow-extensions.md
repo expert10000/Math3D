@@ -16,6 +16,8 @@ Trim, split, reverse, join and offset retain the operation, parameters, branch, 
 
 Each retained row includes both original parameters, both 3D positions, residual distance and any overlap intervals. Optional tolerance/4 analysis records a second actual study. Reports include sample counts, valid parameter coverage, settings and sampler diagnostics. Invalid samples do not become connecting segments. The contact budget is 65–4096 samples per source, with at most 256 retained candidates.
 
+Use **Contact run** to inspect candidates from either tolerance. **Inspect** marks the stored points A and B and draws their gap in the viewport. The overlay clears when an input changes, a source is edited or hidden, or Contacts closes. The saved study remains available in Evidence.
+
 Finite sampling does not certify completeness, exact tangency/coincidence or a global distance minimum. Near contacts are explicitly labelled; overlap intervals describe sampled collinear spans, rather than analytic identity. Stationary tangents do not receive a regular crossing/tangency claim.
 
 The laboratory runs contact and distance studies in background workers. **Cancel study** stops the current calculation. Changing its inputs, closing the laboratory, or switching tools discards pending work. A completed study is added to the journal only if its inputs still match. If a study reaches the 45-second deadline, reduce the sample budget and retry.

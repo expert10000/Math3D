@@ -11,8 +11,7 @@ export type CurveNumericalRequest = ({ tolerance: number; budget: number } & (
     | { kind: "distance"; source: CurveNumericalSource; count: number }
     | ArcLengthBudgetComparisonRequest
 )) | { kind: "fit-recheck"; definition: CanonicalCurveDefinition };
-type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "coverageB" | "samplesA" | "samplesB" | "samplingLimited"> & {
-    candidates: number;
+type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "coverageB" | "samplesA" | "samplesB" | "samplingLimited" | "contacts"> & {
     closestDistance: number | null;
 };
 export type CurveNumericalResult = { evidence: CurveWorkflowEvidence; notice: string } & (
@@ -72,7 +71,7 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
             rows: rows.map(([level, c]) => [level, c.kind, c.tA, c.tB, c.a.x, c.a.y, c.a.z, c.b.x, c.b.y, c.b.z, c.residual, c.intervalA?.join(" … ") ?? null, c.intervalB?.join(" … ") ?? null]),
             series: [{ label: fine ? "Refined candidate residuals" : "Requested candidate residuals", xLabel: "candidate index", yLabel: sources[0].definition.units.position, points: (fine ?? study).contacts.map((c, i) => ({ x: i, y: c.residual })) }] });
         const requested = fine ? {
-            tolerance: study.tolerance, candidates: study.contacts.length, closestDistance: study.closest?.residual ?? null,
+            tolerance: study.tolerance, contacts: study.contacts, closestDistance: study.closest?.residual ?? null,
             coverageA: study.coverageA, coverageB: study.coverageB, samplesA: study.samplesA, samplesB: study.samplesB,
             samplingLimited: study.samplingLimited,
         } : null;
