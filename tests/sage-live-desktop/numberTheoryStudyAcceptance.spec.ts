@@ -154,8 +154,12 @@ test("live Sage studies save correct precision and reopen independently", async 
     await expect(padic.getByText("All coefficients are exactly zero.")).toBeVisible();
     await workspace.getByRole("button", { name: "Local extensions", exact: true }).click();
     const local = workspace.getByTestId("number-theory-local-extensions");
+    const primeTable = local.getByRole("table", { name: "Quadratic prime splitting" });
     for (const [prime, splitting] of [["3", "inert"], ["5", "ramified"], ["11", "split"]]) {
-      await local.getByLabel("Rational prime p").fill(prime);
+      const selectPrime = primeTable.getByRole("button", { name: `Use prime ${prime}`, exact: true });
+      await expect(primeTable.getByRole("row").filter({ has: ctx.page.getByRole("rowheader", { name: prime, exact: true }) }))
+        .toContainText(splitting);
+      await selectPrime.click();
       await local.getByRole("button", { name: "Run and save local extensions" }).click();
       await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence");
       await expect(local.getByTestId("local-extension-saved-result")).toContainText(splitting);
@@ -181,7 +185,9 @@ test("live Sage studies save correct precision and reopen independently", async 
     await reopenedStudies.getByRole("button", { name: /ℚ at p=5.*8 digits/ }).click();
     await expect(ctx.page.getByTestId("padic-saved-result")).toContainText("O(5^7)");
     await ctx.page.screenshot({ path: test.info().outputPath("number-theory-live-restored.png") });
-    await ctx.page.getByRole("region", { name: "Saved studies" }).getByRole("button", { name: /K · p=11/ }).click();
+    await ctx.page.getByRole("button", { name: "Local extensions", exact: true }).click();
+    await ctx.page.getByRole("table", { name: "Quadratic prime splitting" })
+      .getByRole("button", { name: "Open saved study for prime 11", exact: true }).click();
     await expect(ctx.page.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
   } finally { await closeSurfaceApp(ctx); }
 });

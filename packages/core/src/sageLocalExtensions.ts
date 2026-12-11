@@ -1,7 +1,7 @@
 /** Pinned quadratic prime ideals and finite-precision Qp local models. */
 import { canonicalJsonStringify, type StructuralHash } from "./documentIdentity";
 import type { AlgebraObjectRef } from "./algebraObjects";
-import { analyzeQuadraticNumberField } from "./quadraticNumberField";
+import { analyzeQuadraticNumberField, type QuadraticNumberFieldFacts } from "./quadraticNumberField";
 import { quadraticPrimeSplitting } from "./sageNumberFieldOperations";
 import { buildSageAlgebraReconstructionInput, parseSageAlgebraReconstructionInput,
   type SageAlgebraReconstructionInput } from "./sageAlgebraReconstruction";
@@ -31,6 +31,7 @@ const exact = (value: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(value).sort().join("|") === [...keys].sort().join("|");
 const same = (a: unknown, b: unknown) => canonicalJsonStringify(a) === canonicalJsonStringify(b);
 const primes = new Set([3, 5, 7, 11, 13, 17, 19, 23, 29, 31]);
+const branchDegrees = { split: [[1, 1], [1, 1]], inert: [[1, 2]], ramified: [[2, 1]] } as const;
 const decimal = (value: unknown): value is string => typeof value === "string" && /^(?:0|[1-9][0-9]{0,31})$/.test(value);
 const targetDefinition = (field: SageAlgebraReconstructionInput) => {
   const target = field.objects.at(-1)!;
@@ -42,6 +43,23 @@ const targetDefinition = (field: SageAlgebraReconstructionInput) => {
   return { target, definition, facts: analyzeQuadraticNumberField(definition.definingPolynomial, definition.generator) };
 };
 
+const canConstructLocalModel = (facts: QuadraticNumberFieldFacts, prime: number): boolean => {
+  const polynomialDiscriminant = BigInt(facts.polynomialDiscriminant);
+  const fieldDiscriminant = BigInt(facts.fieldDiscriminant);
+  return fieldDiscriminant !== 0n && polynomialDiscriminant % fieldDiscriminant === 0n &&
+    (polynomialDiscriminant / fieldDiscriminant) % BigInt(prime) !== 0n;
+};
+
+/** Exact splitting from the field discriminant, computed independently of the local model. */
+export const summarizeSageLocalExtensionPrimes = (project: Math3DProject, target: AlgebraObjectRef) => {
+  const { facts } = targetDefinition(buildSageAlgebraReconstructionInput(project, target));
+  return { fieldDiscriminant: facts.fieldDiscriminant, rows: Array.from(primes, (prime) => {
+    const splitting = quadraticPrimeSplitting(facts.fieldDiscriminant, prime);
+    return { prime, splitting, branchDegrees: branchDegrees[splitting],
+      localModelAvailable: canConstructLocalModel(facts, prime) };
+  }) };
+};
+
 export const parseSageLocalExtensionInput = (value: unknown): SageLocalExtensionInput => {
   if (!object(value) || !exact(value, ["format", "schemaVersion", "field", "prime", "precision"]) ||
       value.format !== SAGE_LOCAL_EXTENSION_FORMAT || value.schemaVersion !== 1 ||
@@ -49,11 +67,8 @@ export const parseSageLocalExtensionInput = (value: unknown): SageLocalExtension
       (value.precision as number) < 2 || (value.precision as number) > 16)
     throw new TypeError("Local extension requires an odd prime at most 31 and precision 2–16.");
   const field = parseSageAlgebraReconstructionInput(value.field);
-  const { facts } = targetDefinition(field), p = BigInt(value.prime as number);
-  const polynomialDiscriminant = BigInt(facts.polynomialDiscriminant),
-    fieldDiscriminant = BigInt(facts.fieldDiscriminant);
-  if (fieldDiscriminant === 0n || polynomialDiscriminant % fieldDiscriminant !== 0n ||
-      (polynomialDiscriminant / fieldDiscriminant) % p === 0n)
+  const { facts } = targetDefinition(field);
+  if (!canConstructLocalModel(facts, value.prime as number))
     throw new TypeError("Local model requires a prime away from the defining power-basis index.");
   return { format: SAGE_LOCAL_EXTENSION_FORMAT, schemaVersion: 1,
     field, prime: value.prime as number, precision: value.precision as number };
@@ -82,6 +97,7 @@ export const parseSageLocalExtensionResult = (value: unknown,
   const { target, definition, facts } = targetDefinition(input.field);
   const { prime: p, precision: n } = input;
   const expected = quadraticPrimeSplitting(facts.fieldDiscriminant, p);
+  const degrees = branchDegrees[expected];
   if (!object(value) || !exact(value, ["format", "schemaVersion", "target", "targetHash", "prime",
     "precision", "fieldDiscriminant", "polynomial", "splitting", "branches", "degreeCheck"]) ||
     value.format !== SAGE_LOCAL_EXTENSION_RESULT_FORMAT || value.schemaVersion !== 1 ||
@@ -89,10 +105,10 @@ export const parseSageLocalExtensionResult = (value: unknown,
     value.prime !== p || value.precision !== n || value.fieldDiscriminant !== facts.fieldDiscriminant ||
     !same(value.polynomial, definition.definingPolynomial) || value.splitting !== expected ||
     value.degreeCheck !== 2 || !Array.isArray(value.branches) ||
-    value.branches.length !== (expected === "split" ? 2 : 1))
+    value.branches.length !== degrees.length)
     throw new TypeError("Local-extension result does not match the pinned quadratic field.");
   const roots: number[] = [], ideals = new Set<string>();
-  for (const branch of value.branches) {
+  for (const [index, branch] of value.branches.entries()) {
     if (!object(branch) || !exact(branch, ["ideal", "idealNorm", "ramificationIndex", "residueDegree",
       "localDegree", "residueOrder", "generatorResidue", "model", "localField", "uniformizer",
       "uniformizerValuation", "basePrimeValuation", "rootResidue", "rootPrecision"]) ||
@@ -103,7 +119,7 @@ export const parseSageLocalExtensionResult = (value: unknown,
       throw new TypeError("Invalid local prime-ideal branch.");
     if (ideals.has(branch.ideal)) throw new TypeError("Duplicate local prime ideal.");
     ideals.add(branch.ideal);
-    const e = expected === "ramified" ? 2 : 1, f = expected === "inert" ? 2 : 1;
+    const [e, f] = degrees[index];
     if (branch.ramificationIndex !== e || branch.residueDegree !== f || branch.localDegree !== e * f ||
         branch.residueOrder !== p ** f || branch.idealNorm !== String(p ** f) ||
         branch.uniformizerValuation !== 1 || branch.basePrimeValuation !== e ||

@@ -708,7 +708,7 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
       onSaved={setSelectedStudyId} />
       : numberTheoryPane === "extensions" ? <SageLocalExtensionWorkspace key={`${project?.identity.id}:${studyFocus}`} project={project}
         selected={selectedStudy} runtimeBlock={runtimeStatus.blockFor("number-field.local-extensions")}
-        onCreateField={createNumberField} onSaveEvidence={onSaveEvidence} onSaved={setSelectedStudyId} />
+        onCreateField={createNumberField} onSaveEvidence={onSaveEvidence} onSelectStudy={setSelectedStudyId} />
       : dossier}
   </div>;
   return <SageServicesWorkspace {...props} onOpenProjects={onOpenProjects}
