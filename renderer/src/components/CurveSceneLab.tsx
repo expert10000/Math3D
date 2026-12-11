@@ -18,6 +18,6 @@ export function CurveSceneLab({ workspace, onChange, onPreview, onProbe }: {
     {(tab === "contacts" || tab === "distance") && <CurveSceneNumerics key={tab} mode={tab} visible={expanded} workspace={workspace} onEvidence={e => onChange(appendWorkflowEvidence(workspace, e))} onProbe={onProbe}/>}
     {tab === "spline" && <CurveSceneSplineTools workspace={workspace} onChange={onChange}/>}
     {tab === "exchange" && <CurveSceneExchange workspace={workspace} onChange={onChange} onEvidence={e => onChange(appendWorkflowEvidence(workspace, e))} onPreview={onPreview}/>}
-    {tab === "evidence" && <CurveSceneEvidence workspace={workspace} onChange={onChange}/>}
+    {tab === "evidence" && <CurveSceneEvidence workspace={workspace} onChange={onChange} labVisible={expanded}/>}
   </section></details>;
 }

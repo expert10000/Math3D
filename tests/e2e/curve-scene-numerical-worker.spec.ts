@@ -27,7 +27,8 @@ test("Curve laboratory cancels pending studies and only retains results for curr
             } });
             Worker.prototype.postMessage = function (message: unknown, options?: StructuredSerializeOptions | Transferable[]) {
                 const request = message as { kind?: string; sources?: unknown; source?: unknown };
-                const isStudy = request?.kind === "contacts" && request.sources || request?.kind === "distance" && request.source;
+                const isStudy = request?.kind === "contacts" && request.sources
+                    || (request?.kind === "distance" || request?.kind === "distance-budget-comparison") && request.source;
                 if (state.hold && isStudy) pending.set(this, message);
                 else Reflect.apply(post, this, [message, options ?? []]);
             };
@@ -92,6 +93,49 @@ test("Curve laboratory cancels pending studies and only retains results for curr
             kind: "contacts",
             summary: expect.objectContaining({ "Requested samples A": expect.any(Number), "Refined samples A": expect.any(Number) }),
         }));
+
+        const journal = await studies();
+        const [original, contact] = journal;
+        await scene.getByLabel("Scene curve y expression").fill("10*t");
+        await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();
+        await lab.getByRole("button", { name: "Evidence", exact: true }).click();
+        const stored = lab.getByLabel("Retained Curve workflow");
+        await stored.selectOption(original.id);
+        await expect(lab.getByText(/^Contains archived or missing source generations/)).toBeVisible();
+
+        const comparison = lab.getByTestId("curve-arc-length-budget-comparison");
+        const compare = comparison.getByRole("button", { name: "Compare sample budgets", exact: true });
+        await page.evaluate(() => {
+            (window as unknown as { curveLabTest: { hold: boolean } }).curveLabTest.hold = true;
+        });
+        await compare.click();
+        await comparison.getByRole("button", { name: "Cancel comparison", exact: true }).click();
+        await expect(comparison.getByRole("status")).toContainText("comparison cancelled");
+        expect(await studies()).toEqual(journal);
+
+        await compare.click();
+        await stored.selectOption(contact.id);
+        await expect(comparison).toHaveCount(0);
+        await expect.poll(() => page.evaluate(() =>
+            (window as unknown as { curveLabTest: { terminated: number } }).curveLabTest.terminated)).toBe(8);
+        await page.evaluate(() => (window as unknown as { releaseCurveLabTest: () => void }).releaseCurveLabTest());
+        expect(await studies()).toEqual(journal);
+
+        await stored.selectOption(original.id);
+        await comparison.getByLabel("Higher sample budget").fill("1024");
+        await compare.click();
+        await expect(comparison.getByRole("row", { name: /^Original budget/ })).toBeVisible();
+        await expect(comparison.getByRole("row", { name: /^Higher budget/ })).toBeVisible();
+        expect(await studies()).toEqual(journal);
+        await comparison.getByRole("button", { name: "Save budget comparison", exact: true }).click();
+        await expect(lab.getByRole("status")).toContainText("Saved sample budget comparison");
+        await expect.poll(studies).toHaveLength(3);
+        const [originalAfter, contactAfter, saved] = await studies();
+        expect([originalAfter, contactAfter]).toEqual(journal);
+        expect(saved.sources).toEqual(original.sources);
+        expect(saved.settings).toMatchObject({ sourceEvidenceId: original.id, budget: 128, higherBudget: 1024, count: 17 });
+        expect(saved.rows[0][3]).toBe(original.summary["Fine length estimate"]);
+        expect(saved.rows[1][3]).toBeCloseTo((Math.sqrt(5) + Math.asinh(2) / 2) / 2, 5);
     } finally {
         await closeSurfaceApp(app);
     }

@@ -1,12 +1,14 @@
 import { curveFromSceneDefinition } from "./curveScene";
-import { analyzeArcLengthWorkflow, analyzeCurveContacts, type ArcLengthWorkflow, type CurveContactStudy } from "./curveNumericalWorkflows";
+import { analyzeArcLengthWorkflow, analyzeCurveContacts, ARC_LENGTH_SAMPLE_BUDGET, type ArcLengthWorkflow, type CurveContactStudy } from "./curveNumericalWorkflows";
 import { makeWorkflowEvidence, workflowSource, type CurveWorkflowEvidence } from "./curveWorkflowEvidence";
 import type { CanonicalCurveDefinition } from "./contracts";
+import { executeArcLengthBudgetComparison, type ArcLengthBudgetComparisonRequest } from "./curveArcLengthBudgetComparison";
 
 export type CurveNumericalSource = { name: string; definition: CanonicalCurveDefinition };
 export type CurveNumericalRequest = { tolerance: number; budget: number } & (
     { kind: "contacts"; sources: CurveNumericalSource[]; contactMode: "pair" | "self" | "closest"; refine: boolean }
     | { kind: "distance"; source: CurveNumericalSource; count: number }
+    | ArcLengthBudgetComparisonRequest
 );
 type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "coverageB" | "samplesA" | "samplesB" | "samplingLimited"> & {
     candidates: number;
@@ -15,6 +17,7 @@ type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "c
 export type CurveNumericalResult = { evidence: CurveWorkflowEvidence; notice: string } & (
     { kind: "contacts"; study: CurveContactStudy; requested: ContactGridSummary | null }
     | { kind: "distance"; definition: CanonicalCurveDefinition; study: ArcLengthWorkflow }
+    | { kind: "distance-budget-comparison" }
 );
 export type CurveNumericalMessage =
     { type: "progress"; phase: string } | { type: "result"; result: CurveNumericalResult } | { type: "error"; message: string };
@@ -28,6 +31,10 @@ export function checkCurveNumericalInput(request: CurveNumericalRequest) {
 
 export function executeCurveNumericalStudy(request: CurveNumericalRequest, progress: (phase: string) => void = () => {}): CurveNumericalResult {
     const { tolerance, budget } = request;
+    if (request.kind === "distance-budget-comparison") {
+        const evidence = executeArcLengthBudgetComparison(request, progress);
+        return { kind: request.kind, evidence, notice: "Sample budget comparison ready." };
+    }
     if (request.kind === "contacts") {
         const { sources, contactMode, refine } = request;
         if (sources.length !== (contactMode === "self" ? 1 : 2))
@@ -70,8 +77,9 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
     const {definition, name} = request.source;
     const {count} = request;
     progress("Computing arc length and equal-distance samples");
-    const study = analyzeArcLengthWorkflow(curveFromSceneDefinition(definition), { tolerance, count, budget: Math.max(128, budget) });
-    const evidence = makeWorkflowEvidence({ kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings: { tolerance, refinementTolerance: tolerance / 4, count, budget }, method: study.method, warnings: study.warnings,
+    const effectiveBudget = Math.max(ARC_LENGTH_SAMPLE_BUDGET.min, budget);
+    const study = analyzeArcLengthWorkflow(curveFromSceneDefinition(definition), { tolerance, count, budget: effectiveBudget });
+    const evidence = makeWorkflowEvidence({ kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings: { tolerance, refinementTolerance: tolerance / 4, count, budget: effectiveBudget }, method: study.method, warnings: study.warnings,
         summary: {
             "Fine length estimate": study.length, "Coarse length estimate": study.coarseLength, "Successive difference": study.difference,
             "Requested observed chord excess": study.coarseChordExcess, "Refined observed chord excess": study.fineChordExcess,
