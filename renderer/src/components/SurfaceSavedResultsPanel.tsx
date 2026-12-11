@@ -5,6 +5,7 @@ import { qualifySavedSurfaceResult } from "../surfaceAnalysis/savedSurfaceResult
 import type { SurfaceSnapshotRepairTarget } from "../surfaceAnalysis/surfaceSnapshotArtifacts";
 import { surfaceSnapshotFingerprint } from "../surfaceAnalysis/surfaceSnapshotArtifactTypes";
 import { SurfaceSavedSnapshotInspector } from "./SurfaceSavedSnapshotInspector";
+import { SurfaceSavedVersionBackups } from "./SurfaceSavedVersionBackups";
 
 export type SurfaceSavedResultMessage = { kind: "saved" | "status" | "error"; text: string };
 export function SurfaceSavedResultStatus({ message }: { message?: SurfaceSavedResultMessage | null }) {
@@ -54,6 +55,8 @@ export function SurfaceSavedResultsPanel({ definition, store, references, onInsp
             <button type="button" disabled={busy || !qualification.canInspect} onClick={() => onInspect(reference.id)}>Inspect saved result</button>
             <button type="button" disabled={busy || !qualification.canRecompute} onClick={() => onRecompute(reference.id)}>Recompute current</button>
             <button type="button" disabled={busy} title="Remove this reference; keep the Surface and computed data" onClick={() => onForget(reference.id)}>Forget reference</button>
+            {(reference.snapshotArtifact || reference.snapshot !== undefined) &&
+              <SurfaceSavedVersionBackups key={reference.snapshotArtifact?.id ?? reference.id} reference={reference} disabled={busy} />}
           </div>
           {onRepair && targets.length > 0 && <fieldset data-testid="surface-snapshot-repair" style={{ marginTop: 8 }}>
             <legend>Repair from backup</legend>

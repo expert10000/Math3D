@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, selectSurfaceFamily, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { readSurfaceSnapshotFixtures, SURFACE_WORKSPACE_KEY } from "./helpers/surfaceSnapshots";
@@ -87,6 +88,100 @@ async function repairState(page: Page, referenceId: string) {
       [id, `sha256:${createHash("sha256").update(Buffer.from(bytes)).digest("hex")}`])),
   };
 }
+
+test("Back up versions exports each verified Surface save and preserves both references", async () => {
+  test.setTimeout(180_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    const probe = ctx.page.getByTestId("surface-local-probe-result");
+    const save = async (angle: string) => {
+      await ctx!.page.getByTestId("surface-probe-angle").fill(angle);
+      await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+      await expect(ctx!.page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+      return (await readSurfaceSnapshotFixtures(ctx!.page))[0];
+    };
+    const previous = await save("31");
+    const latest = await save("63");
+    expect(previous.id).toBe(latest.id);
+    const before = await repairState(ctx.page, latest.id);
+    const beforeReferences = await references(ctx.page);
+    const identity = await ctx.page.getByTestId("surface-analysis-contract-identity").innerText();
+
+    await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    const row = ctx.page.getByTestId("surface-saved-result");
+    await row.getByRole("button", { name: "Back up versions", exact: true }).click();
+    await mkdir(test.info().outputDir, { recursive: true });
+    await ctx.app.evaluate(({ session }, dir) => {
+      const downloads: { name: string; state: string }[] = [];
+      Object.assign(globalThis, { surfaceVersionDownloads: downloads });
+      session.defaultSession.on("will-download", (_event, item) => {
+        const download = { name: item.getFilename(), state: "progressing" };
+        item.setSavePath(`${dir}/backup-${downloads.length}.json`);
+        downloads.push(download);
+        item.once("done", (_event, state) => { download.state = state; });
+      });
+    }, test.info().outputDir);
+    const nativeDownloads = () => ctx!.app.evaluate(() => (
+      globalThis as typeof globalThis & { surfaceVersionDownloads: { name: string; state: string }[] }
+    ).surfaceVersionDownloads);
+    const backups = row.getByTestId("surface-snapshot-backups");
+    const download = async (slot: "latest" | "previous", expected: typeof latest) => {
+      const version = backups.getByTestId(`surface-snapshot-backup-${slot}`);
+      const id = expected.snapshotArtifact!.id;
+      const recordedAt = JSON.parse(JSON.parse(expected.snapshot).body).result.updatedAt;
+      await expect(version).toContainText(id.slice(7, 19));
+      await expect(version.locator("time")).toHaveAttribute("datetime", new Date(recordedAt).toISOString());
+      const index = (await nativeDownloads()).length;
+      await version.getByRole("button", { name: "Verify and download", exact: true }).click();
+      await expect(version.getByRole("status")).toHaveText("Backup verified. Download started.");
+      await expect.poll(async () => (await nativeDownloads())[index]?.state).toBe("completed");
+      const file = { name: (await nativeDownloads())[index].name, text: await readFile(test.info().outputPath(`backup-${index}.json`), "utf8") };
+      expect(file.name).toContain(id.slice(7, 19));
+      expect(digest(JSON.parse(file.text).snapshot)).toBe(id);
+      return file;
+    };
+    const latestBackup = await download("latest", latest);
+    const previousBackup = await download("previous", previous);
+    expect(await repairState(ctx.page, latest.id)).toEqual(before);
+    expect(await references(ctx.page)).toEqual(beforeReferences);
+    await expect(ctx.page.getByTestId("surface-saved-snapshot")).toHaveCount(0);
+
+    await damageArtifacts(ctx.page, [latest.snapshotArtifact!.id]);
+    const damaged = await repairState(ctx.page, latest.id);
+    const latestRow = backups.getByTestId("surface-snapshot-backup-latest");
+    const downloadCount = (await nativeDownloads()).length;
+    await latestRow.getByRole("button", { name: "Verify and download", exact: true }).click();
+    await expect(latestRow.getByRole("alert")).toContainText("missing or corrupted");
+    expect(await nativeDownloads()).toHaveLength(downloadCount);
+    expect(await download("previous", previous)).toEqual(previousBackup);
+    expect(await repairState(ctx.page, latest.id)).toEqual(damaged);
+    expect(await references(ctx.page)).toEqual(beforeReferences);
+    await expect(ctx.page.getByTestId("surface-analysis-contract-identity")).toHaveText(identity);
+    await backups.screenshot({ path: test.info().outputPath("back-up-versions-with-damage.png") });
+    await closeSurfaceApp(ctx); ctx = null;
+
+    ctx = await launchSurfaceApp();
+    await implicitAnalysis(ctx.page);
+    const freshIdentity = await ctx.page.getByTestId("surface-analysis-contract-identity").innerText();
+    expect(await references(ctx.page)).toHaveLength(0);
+    await importFile(ctx.page, previousBackup.text, previousBackup.name);
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 31°");
+    await importFile(ctx.page, latestBackup.text, latestBackup.name);
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 63°");
+    const restored = await readSurfaceSnapshotFixtures(ctx.page);
+    expect(restored.map(item => digest(item.snapshot)).sort())
+      .toEqual([previous.snapshotArtifact!.id, latest.snapshotArtifact!.id].sort());
+    expect(new Set(restored.map(item => item.id)).size).toBe(2);
+    await expect(ctx.page.getByTestId("surface-analysis-contract-identity")).toHaveText(freshIdentity);
+    const importedRow = ctx.page.getByTestId("surface-saved-result").first();
+    await importedRow.getByRole("button", { name: "Back up versions", exact: true }).click();
+    await expect(importedRow.getByTestId("surface-snapshot-backups")).toContainText("No previous version is retained.");
+  } finally { await closeSurfaceApp(ctx); }
+});
 
 test("cold recovery names both damaged Surface versions and repairs only the chosen backup", async () => {
   test.setTimeout(180_000);

@@ -221,3 +221,27 @@ repair controls and matching backup IDs at the Inspector width used in the scena
 The focused Vitest run passed all 231 tests across 34 files. Both native specs
 passed all eight scenarios with one worker and no retries. The scoped and E2E
 TypeScript checks and `npm run build:core` passed.
+
+## Downloading backups of retained versions
+
+**Back up versions** on a saved result shows the latest and any retained previous
+version, with their recorded times and backup IDs. Each **Verify and download**
+action reads only the selected artifact, checks its content and saved result
+binding, and starts a portable JSON download. The filename contains the displayed
+ID. A damaged version reports its own error and any readable version remains
+available to download. These reads leave the saved references and live source
+alone. Surface retains one previous version, so download copies before another
+save replaces the predecessor you want to keep.
+
+On a source build from `3718984b6c6aa478120cec1b0576ae5777a92a6e` plus this
+change, the native scenario captured completed Electron downloads for a 31° probe
+and its 63° replacement. Each backup ID matched its filename and the exact snapshot
+matched the independent SHA-256 check. After same-length corruption of the latest
+artifact, the previous one still downloaded and the damaged one produced an error.
+The test compared the workspace references, durable checkpoint and artifact hashes
+before and after the export attempts, then imported both healthy exports in a fresh
+profile. The local screenshot is `back-up-versions-with-damage.png`. The build's
+renderer hash is `05f56e85ece18a0aba7a1bbed59f1219761be14289c90561e23d19e23a42a31d`.
+All 231 focused unit tests, the scoped and E2E typechecks, and `npm run build:core`
+passed. The two native snapshot specs passed all nine scenarios with one worker
+and no retries (6.0 min during concurrent module validation).
