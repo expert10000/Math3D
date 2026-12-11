@@ -33,3 +33,58 @@ test("authors CW and simplicial sources with exact worker feedback, undo, and va
     await expect(ctx.page.getByTestId("topology-local-z2-betti")).toContainText("1, 0, 0");
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("adds an edge in Diagram View without opening the face boundary", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const h0 = page.getByTestId("topology-algebra-z-h0").locator("strong").first();
+    const h1 = page.getByTestId("topology-algebra-z-h1").locator("strong").first();
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    await view("Editor mode");
+    const editor = page.getByTestId("topology-finite-source-editor");
+    await editor.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    await editor.getByLabel("Finite source kind", { exact: true }).selectOption("simplicial");
+    await editor.getByLabel("Finite source vertices", { exact: true }).fill("a b c d");
+    await editor.getByLabel("Finite source edges", { exact: true }).fill("");
+    await editor.getByLabel("Finite source faces", { exact: true }).fill("a b c");
+    await editor.getByRole("button", { name: "Apply finite source", exact: true }).click();
+    await expect(h0).toHaveText("H0(X; Z) ≅ Z^2");
+    await expect(h1).toHaveText("H1(X; Z) ≅ 0");
+
+    await view("Diagram View");
+    const source = page.getByTestId("topology-source-json");
+    const before = await source.inputValue();
+    const original = JSON.parse(before);
+    const toolbar = page.getByRole("toolbar", { name: "Diagram editing" });
+    const addEdge = toolbar.getByRole("button", { name: "Add Edge", exact: true });
+    await addEdge.click();
+    await expect(addEdge).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("topology-diagram-vertex-a").click();
+    await expect(page.getByText("Add-edge mode: choose end vertex (start a)", { exact: true })).toBeVisible();
+    await expect(source).toHaveValue(before);
+    await page.getByTestId("topology-diagram-vertex-d").click();
+    await expect(page.getByTestId("topology-diagram-edge-e3")).toHaveCount(1);
+    const after = await source.inputValue();
+    const connected = JSON.parse(after);
+    expect(connected.edges).toEqual([...original.edges, { id: "e3", from: "a", to: "d" }]);
+    expect(connected.faces).toEqual(original.faces);
+    expect(connected.faceBoundaryWords).toEqual({ f0: "e0 e1 e2^-1" });
+
+    await view("Algebra View");
+    await expect(h0).toHaveText("H0(X; Z) ≅ Z");
+    await expect(h1).toHaveText("H1(X; Z) ≅ 0");
+
+    await view("Diagram View");
+    await toolbar.getByTestId("topology-source-undo").click();
+    await expect(source).toHaveValue(before);
+    await expect(page.getByTestId("topology-diagram-edge-e3")).toHaveCount(0);
+    await toolbar.getByTestId("topology-source-redo").click();
+    await expect(source).toHaveValue(after);
+    await view("Algebra View");
+    await expect(h0).toHaveText("H0(X; Z) ≅ Z");
+    await expect(h1).toHaveText("H1(X; Z) ≅ 0");
+  } finally { await closeSurfaceApp(ctx); }
+});

@@ -23,6 +23,10 @@ Applying is one command, followed by worker analysis in Algebra view. Invalid in
 leaves the workspace source unchanged. The editor retains separate drafts for the
 two source kinds.
 
+In **Diagram View**, **Add Edge** connects two source vertices and preserves all
+signed face boundaries. To change an attachment, use **Edit selected face** in
+**Visual Cell Authoring** and apply a closed walk.
+
 Limits remain 256 cells per dimension and 4096 attaching-word occurrences. Automatic
 simplicial edges count toward the edge limit. Tests compare converted CW homology
 and representative source maps with direct CW analysis, exercise simplicial disk,
