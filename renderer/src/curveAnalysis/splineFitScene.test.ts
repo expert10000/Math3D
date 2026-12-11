@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { insertSplineKnot, type SplineCurve } from "@math3d/core";
 import { adaptCurveDefinition } from "./infrastructure";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace, serializeCurveAnalysisWorkspace } from "./persistence";
 import { curveFromSceneDefinition, editSceneCurve } from "./curveScene";
 import { curveDependencyCacheKey, curveWorkerInputFingerprint, executeCurveWorkerRequest, type CurveComputationArtifact, type CurveWorkerRequest } from "./curveComputation";
 import { fittedSplineCreationInfo, retainWorkerFittedSpline } from "./splineFitScene";
-import { exportCurveSource, importCurveSource } from "./curveFitExchange";
+import { exportCurveSource, fitCurvePoints, importCurveSource } from "./curveFitExchange";
+import { executeCurveNumericalStudy } from "./curveNumericalStudy";
+import { fitRecheckMatches } from "./curveFitRecheck";
 
 async function fixture(controls=3,degree=2,tolerance=1e-10,count=31){
   const definition=adaptCurveDefinition({id:"source",revision:2,label:"Parabola",representation:"parametric",dimension:2,expressions:{x:"t",y:"t*t"},
@@ -40,6 +43,56 @@ describe("editable worker fits in project Curve scenes",()=>{
     const f=await fixture(2,1,1e-12),next=retainWorkerFittedSpline(createCurveAnalysisWorkspaceDocument(),f.artifact,f.request,f.definition);
     expect(fittedSplineCreationInfo(next.scene.entries[0].definition)).toMatchObject({accepted:false,changed:false});
     expect(next.scene.entries[0].definition.warnings.join(" ")).toContain("did not meet");
+  });
+
+  it("rechecks the edited parabola at its original parameters and preserves shape under knot insertion",async()=>{
+    const f=await fixture();
+    const original=retainWorkerFittedSpline(createCurveAnalysisWorkspaceDocument(),f.artifact,f.request,f.definition);
+    const entry=original.scene.entries[0];
+    const controls=entry.definition.source.controlPoints!.map(point=>[...point]);
+    controls[1][1]+=1;
+    const editedScene=editSceneCurve(original.scene,entry.id,{definition:{...entry.definition,source:{...entry.definition.source,controlPoints:controls}}});
+    const edited=editedScene.entries[0].definition;
+    const recheck=executeCurveNumericalStudy({kind:"fit-recheck",definition:edited}).evidence;
+    const expectedRms=Math.hypot(...Array.from({length:31},(_,index)=>2*(index/30)*(1-index/30)))/Math.sqrt(31);
+    expect(recheck.summary).toMatchObject({"Current fit meets tolerance":false,"Worst observation":16,"Worst parameter":.5,"Observations measured":31});
+    expect(recheck.summary["Current maximum residual"]).toBeCloseTo(.5,9);
+    expect(recheck.summary["Current RMS residual"]).toBeCloseTo(expectedRms,9);
+    expect(recheck.summary["Maximum residual at creation"]).toBe(JSON.parse(entry.definition.source.settings!.fitStudy as string).maximum);
+    expect(recheck.settings).toMatchObject({operation:"fit-recheck",creationArtifactId:f.artifact.artifactId});
+    expect(fitRecheckMatches(recheck,entry.definition)).toBe(false);
+    expect(fitRecheckMatches(recheck,edited)).toBe(true);
+
+    const withKnot=insertSplineKnot((curveFromSceneDefinition(edited) as SplineCurve).spline,.5);
+    const inserted=editSceneCurve(editedScene,entry.id,{definition:{...edited,source:{...edited.source,knots:withKnot.knotVector,
+      weights:withKnot.weights,controlPoints:withKnot.controlPoints.map(point=>[point.x,point.y])}}}).entries[0].definition;
+    const insertedRecheck=executeCurveNumericalStudy({kind:"fit-recheck",definition:inserted}).evidence;
+    expect(insertedRecheck.summary["Current maximum residual"]).toBeCloseTo(.5,9);
+    expect(insertedRecheck.summary["Current RMS residual"]).toBeCloseTo(expectedRms,9);
+    expect(fitRecheckMatches(recheck,inserted)).toBe(false);
+
+    const reopened=parseCurveAnalysisWorkspace(serializeCurveAnalysisWorkspace({...original,scene:editedScene,sceneEvidence:[...original.sceneEvidence,recheck]}));
+    expect(reopened.sceneEvidence).toEqual([...original.sceneEvidence,recheck]);
+    expect(reopened.scene.entries[0].definition.source.settings?.fitStudy).toBe(entry.definition.source.settings?.fitStudy);
+    expect(fitRecheckMatches(reopened.sceneEvidence[1],reopened.scene.entries[0].definition)).toBe(true);
+  });
+
+  it("rechecks imported point fits and rejects incompatible or incomplete archived observations",()=>{
+    const fit=fitCurvePoints([{x:0,y:0,z:0},{x:1,y:2,z:0}],{dimension:2,degree:1,controls:2,tolerance:1e-8,
+      parameterization:"chord",ridge:0,units:" m "});
+    const definition=fit.definition;
+    const run=(source=definition)=>executeCurveNumericalStudy({kind:"fit-recheck",definition:source});
+    expect(run().evidence.summary).toMatchObject({"Current fit meets tolerance":true,"Observations measured":2});
+    expect(()=>run({...definition,units:{...definition.units,position:"cm"}})).toThrow(/units must match/);
+    expect(()=>run({...definition,units:{...definition.units,parameter:"seconds"}})).toThrow(/units must match/);
+    expect(()=>run({...definition,domain:{...definition.domain,min:1,max:2},
+      source:{...definition.source,knots:definition.source.knots!.map(knot=>knot+1)}})).toThrow(/parameter domain must match/);
+    const archive=JSON.parse(definition.source.settings!.fitStudy as string);
+    const withArchive=(next:object)=>({...definition,source:{...definition.source,
+      settings:{...definition.source.settings,fitStudy:JSON.stringify({...archive,...next})}}});
+    expect(()=>run(withArchive({points:[]}))).toThrow(/observations with matching recorded parameters/);
+    expect(()=>run(withArchive({parameters:[0,2]}))).toThrow(/outside the spline domain/);
+    expect(()=>run(withArchive({points:[{x:null,y:0},{x:1,y:2}]}))).toThrow(/missing finite coordinates/);
   });
   it("rejects stale, mismatched and malformed results without changing the workspace",async()=>{
     const f=await fixture(),workspace=createCurveAnalysisWorkspaceDocument();

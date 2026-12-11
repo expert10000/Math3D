@@ -3,13 +3,14 @@ import { analyzeArcLengthWorkflow, analyzeCurveContacts, ARC_LENGTH_SAMPLE_BUDGE
 import { makeWorkflowEvidence, workflowSource, type CurveWorkflowEvidence } from "./curveWorkflowEvidence";
 import type { CanonicalCurveDefinition } from "./contracts";
 import { executeArcLengthBudgetComparison, type ArcLengthBudgetComparisonRequest } from "./curveArcLengthBudgetComparison";
+import { executeFitRecheck } from "./curveFitRecheck";
 
 export type CurveNumericalSource = { name: string; definition: CanonicalCurveDefinition };
-export type CurveNumericalRequest = { tolerance: number; budget: number } & (
+export type CurveNumericalRequest = ({ tolerance: number; budget: number } & (
     { kind: "contacts"; sources: CurveNumericalSource[]; contactMode: "pair" | "self" | "closest"; refine: boolean }
     | { kind: "distance"; source: CurveNumericalSource; count: number }
     | ArcLengthBudgetComparisonRequest
-);
+)) | { kind: "fit-recheck"; definition: CanonicalCurveDefinition };
 type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "coverageB" | "samplesA" | "samplesB" | "samplingLimited"> & {
     candidates: number;
     closestDistance: number | null;
@@ -17,7 +18,7 @@ type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "c
 export type CurveNumericalResult = { evidence: CurveWorkflowEvidence; notice: string } & (
     { kind: "contacts"; study: CurveContactStudy; requested: ContactGridSummary | null }
     | { kind: "distance"; definition: CanonicalCurveDefinition; study: ArcLengthWorkflow }
-    | { kind: "distance-budget-comparison" }
+    | { kind: "distance-budget-comparison" | "fit-recheck" }
 );
 export type CurveNumericalMessage =
     { type: "progress"; phase: string } | { type: "result"; result: CurveNumericalResult } | { type: "error"; message: string };
@@ -30,6 +31,11 @@ export function checkCurveNumericalInput(request: CurveNumericalRequest) {
 }
 
 export function executeCurveNumericalStudy(request: CurveNumericalRequest, progress: (phase: string) => void = () => {}): CurveNumericalResult {
+    if (request.kind === "fit-recheck") {
+        progress("Checking the spline at its saved observation parameters");
+        const evidence = executeFitRecheck(request.definition);
+        return { kind: request.kind, evidence, notice: "Fit recheck ready." };
+    }
     const { tolerance, budget } = request;
     if (request.kind === "distance-budget-comparison") {
         const evidence = executeArcLengthBudgetComparison(request, progress);

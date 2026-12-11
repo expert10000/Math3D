@@ -1,4 +1,4 @@
-import { createCurveWorkspaceAttachment, createSplineDefinition, structuralHash, type CanonicalSplineDefinition, type SplineCurve } from "@math3d/core";
+import { createCurveWorkspaceAttachment, structuralHash, type CanonicalSplineDefinition, type SplineCurve } from "@math3d/core";
 import type { CanonicalCurveDefinition } from "./contracts";
 import type { CurveAnalysisWorkspaceDocument } from "./persistence";
 import { curveDependencyCacheKey, curveWorkerInputFingerprint, type CurveComputationArtifact, type CurveWorkerRequest } from "./curveComputation";
@@ -7,18 +7,19 @@ import { adaptCurveDefinition } from "./infrastructure";
 import { addSceneCurve, curveFromSceneDefinition, curvePlainJson } from "./curveScene";
 import { appendWorkflowEvidence } from "./curveSceneEvidence";
 import { makeWorkflowEvidence, workflowSource } from "./curveWorkflowEvidence";
+import { FITTED_SPLINE_EDIT_LIMITS, readArchivedFit } from "./curveFitRecheck";
 
-export const FITTED_SPLINE_EDIT_LIMITS = { controls: 256, observations: 8192 } as const;
 const geometry = (s: CanonicalSplineDefinition) => structuralHash({ kind:s.kind,dimension:s.dimension,degree:s.degree,
   points:s.controlPoints,knots:s.knotVector,weights:s.weights,domain:{tMin:s.domain.tMin,tMax:s.domain.tMax},closed:s.closed,periodic:s.periodic });
 
 /** Creation residuals are immutable historical evidence; handle edits do not recertify a fit. */
 export function fittedSplineCreationInfo(definition: CanonicalCurveDefinition): { changed: boolean; accepted: boolean; maximum: number; rms: number; tolerance: number } | null {
-  const raw=definition.source.settings?.fitStudy;if(typeof raw!=="string")return null;
+  if(typeof definition.source.settings?.fitStudy!=="string")return null;
   try{
-    const data=JSON.parse(raw),original=createSplineDefinition(data.spline),curve=curveFromSceneDefinition(definition) as SplineCurve;
-    if(!curve.spline||typeof data.accepted!=="boolean"||![data.maximum,data.rms,data.options?.tolerance].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>=0))return null;
-    return{changed:geometry(original)!==geometry(curve.spline),accepted:data.accepted,maximum:data.maximum,rms:data.rms,tolerance:data.options.tolerance};
+    const { spline, accepted, maximum, rms, tolerance } = readArchivedFit(definition);
+    const curve=curveFromSceneDefinition(definition) as SplineCurve;
+    if(!curve.spline)return null;
+    return{changed:geometry(spline)!==geometry(curve.spline),accepted,maximum,rms,tolerance};
   }catch{return null;}
 }
 
