@@ -14,7 +14,7 @@ const storage = () => {
   };
 };
 
-describe("resource-free Project activation", () => {
+describe("Project resource commit", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("commits immediately and restores saved keys and host on failure", async () => {
@@ -51,5 +51,40 @@ describe("resource-free Project activation", () => {
     expect(store.getItem(key)).toBe("before-open-a");
     await commitProjectResources(project, resources, () => "opened", undefined, backup, { reuseExistingProject: true, stagedBackupSlot: "before-open-b" });
     expect(store.getItem(key)).toBe("before-open-b");
+  });
+
+  it("aborts a stale resource write without restoring over a newer workspace", async () => {
+    const store = storage();
+    vi.stubGlobal("localStorage", store);
+    const activeKey = "math3d.project.v1";
+    store.setItem(activeKey, "original");
+
+    const write = { onsuccess: null as (() => void) | null };
+    const transaction = {
+      onabort: null as (() => void) | null,
+      abort: vi.fn(() => transaction.onabort?.()),
+      objectStore: () => ({ put: () => {
+        queueMicrotask(() => {
+          store.setItem(activeKey, "newer workspace");
+          write.onsuccess?.();
+        });
+        return write;
+      } }),
+    };
+    const open = { onsuccess: null as (() => void) | null, result: { transaction: () => transaction, close: vi.fn() } };
+    vi.stubGlobal("indexedDB", { open: () => { queueMicrotask(() => open.onsuccess?.()); return open; } });
+
+    const project = createMath3DProject(createGraph2DWorkspaceProject(createEmptyGraph2DDocument("stale-save")), { stableKey: "stale-save" });
+    const commit = vi.fn();
+    const rollbackHost = vi.fn();
+    await expect(commitProjectResources(project, new VerifiedProjectResources(project), commit, rollbackHost, undefined, {
+      validateBeforeCommit: () => {
+        if (store.getItem(activeKey) !== "original") throw new Error("Workspace changed");
+      },
+    })).rejects.toThrow("Workspace changed");
+    expect(transaction.abort).toHaveBeenCalledOnce();
+    expect(commit).not.toHaveBeenCalled();
+    expect(rollbackHost).not.toHaveBeenCalled();
+    expect(store.getItem(activeKey)).toBe("newer workspace");
   });
 });

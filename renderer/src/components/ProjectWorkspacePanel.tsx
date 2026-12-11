@@ -373,7 +373,10 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
         if (!raw || !project) return;
         const saved = parseMath3DProject(raw);
         if (saved.identity.id !== project.identity.id) return;
+        const tree = buildProjectExplorer(saved, verifyMixedWorkspaceReplay(saved.workspace));
         setProject(saved);
+        setExplorer(tree);
+        setLibrary(parseProjectLibrary(localStorage.getItem(PROJECT_LIBRARY_KEY)));
         loadedProject.current = saved;
       } catch { /* Keep the current Project draft if the saved copy is unavailable. */ }
     };

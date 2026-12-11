@@ -38,7 +38,7 @@ const previewMethodLabel = (algorithm: FastPreviewProxyAlgorithm) =>
   algorithm === "triangle-sample" ? "Triangle sample" : "Connected cluster approximation";
 
 export function MeshTopologyInterpretationPanel({
-  mesh, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge,
+  mesh, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge, onSaveFullMeshCopy,
 }: {
   mesh: SurfaceMeshData | null;
   fastPreview: MeshTopologyFastPreview | null;
@@ -47,11 +47,17 @@ export function MeshTopologyInterpretationPanel({
   diagnostics: MeshDiagnosticsAnalysisPayload | null;
   inspectedEdge: MeshTopologyNonManifoldEdge | null;
   onInspectEdge: (edge: MeshTopologyNonManifoldEdge | null) => void;
+  onSaveFullMeshCopy: (source: SurfaceMeshData) => Promise<string>;
 }) {
   const [toleranceText, setToleranceText] = useState("0.000001");
   const [results, setResults] = useState<Partial<Record<ComparisonScope, RecordedInterpretation>>>({});
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "running" | "cancelled">("idle");
+  const [copySave, setCopySave] = useState<{
+    source: SurfaceMeshData;
+    status: "saving" | "saved" | "error";
+    message: string;
+  } | null>(null);
   const active = useRef<AbortController | null>(null);
   const sourceId = document?.identity.id;
   const revision = document?.identity.revision;
@@ -61,6 +67,17 @@ export function MeshTopologyInterpretationPanel({
   const tolerance = toleranceText.trim() !== "" && Number.isFinite(parsedTolerance) && parsedTolerance >= 0
     ? parsedTolerance : null;
   const fullMesh = fastPreview?.fullMesh ?? null;
+  const currentCopySave = fullMesh === copySave?.source ? copySave : null;
+
+  const saveFullMeshCopy = async (source: SurfaceMeshData) => {
+    setCopySave({ source, status: "saving", message: "Saving full mesh copy…" });
+    try {
+      const message = await onSaveFullMeshCopy(source);
+      setCopySave({ source, status: "saved", message });
+    } catch (error) {
+      setCopySave({ source, status: "error", message: `Full mesh copy could not be saved. ${(error as Error).message}` });
+    }
+  };
 
   // Cancel when a different source or tolerance commits, before an obsolete
   // worker completion can be presented as the current comparison.
@@ -179,8 +196,10 @@ export function MeshTopologyInterpretationPanel({
       <label>Spatial-weld tolerance <input data-testid="mesh-topology-comparison-tolerance" type="number" min="0" step="any" value={toleranceText} onChange={(event) => setToleranceText(event.target.value)} style={{ width: 100, marginLeft: 5 }} /></label>
       <button data-testid="mesh-topology-request-comparison" type="button" disabled={!mesh || !document || status === "running"} onClick={() => void requestComparison("active")}>{fastPreview ? "Compare preview interpretations" : "Compare interpretations"}</button>
       {fullMesh && <button data-testid="mesh-topology-request-full-comparison" type="button" disabled={!document || status === "running"} onClick={() => void requestComparison("full")}>Compare full mesh</button>}
+      {fullMesh && <button data-testid="mesh-topology-save-full-copy" type="button" disabled={!document || copySave?.status === "saving"} onClick={() => void saveFullMeshCopy(fullMesh)}>Save full mesh copy</button>}
       {status === "running" && <button type="button" onClick={cancelComparison}>Cancel comparison</button>}
     </div>
+    {currentCopySave && <div data-testid="mesh-topology-full-copy-status" role={currentCopySave.status === "error" ? "alert" : "status"}>{currentCopySave.message}</div>}
     {status !== "idle" && <div role="status">{status === "running" ? "Comparing topology…" : "Comparison cancelled."}</div>}
     {error && <div role="alert">{error}</div>}
     <div data-testid="mesh-topology-spatial-weld">

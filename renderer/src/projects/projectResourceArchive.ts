@@ -75,7 +75,7 @@ export const stageProjectBackupResources = async (project: Math3DProject, resour
  */
 export const commitProjectResources = async <T>(project: Math3DProject, resources: VerifiedProjectResources, commit: () => T, rollbackHost?: () => void,
   backup?: { project: Math3DProject; resources: VerifiedProjectResources },
-  options: { reuseExistingProject?: boolean; stagedBackupSlot?: typeof BACKUP_SLOTS[number] } = {}): Promise<T> => {
+  options: { reuseExistingProject?: boolean; stagedBackupSlot?: typeof BACKUP_SLOTS[number]; validateBeforeCommit?: () => void } = {}): Promise<T> => {
   const started = performance.now();
   const measure = (name: string, from: number) => {
     performance.clearMeasures(`project-resource-commit:${name}`);
@@ -105,6 +105,7 @@ export const commitProjectResources = async <T>(project: Math3DProject, resource
   // activation only changes local Project pointers.
   if (options.reuseExistingProject && (!backupRecord?.resources.length || options.stagedBackupSlot)) {
     const fastStart = performance.now();
+    options.validateBeforeCommit?.();
     try {
       const deferred = runWithDeferredProjectDurability(commit);
       if (options.stagedBackupSlot) localStorage.setItem(BACKUP_SLOT_KEY, options.stagedBackupSlot);
@@ -143,6 +144,8 @@ export const commitProjectResources = async <T>(project: Math3DProject, resource
         measure("write-request", transactionStart);
         const callbackStart = performance.now();
         try {
+          // Cancel stale operations before a callback can write Project metadata.
+          options.validateBeforeCommit?.();
           attempted = true;
           const deferred = runWithDeferredProjectDurability(commit);
           result = deferred.result; flush = deferred.flush;

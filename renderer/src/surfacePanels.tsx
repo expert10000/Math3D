@@ -9851,6 +9851,7 @@ export type SurfacesRightPanelProps = {
   meshTopologyFastPreview: MeshTopologyFastPreview | null;
   meshTopologyInspectedEdge: MeshTopologyNonManifoldEdge | null;
   onInspectMeshTopologyEdge: (edge: MeshTopologyNonManifoldEdge | null) => void;
+  onSaveFullMeshCopy: (source: SurfaceMeshData) => Promise<string>;
   meshAnalyzeDiagnostics: MeshAnalyzeDiagnosticsSummary | null;
   meshBenchmarkVerification: MeshBenchmarkVerificationContext | null;
   onHighlightMeshAnalyzeBoundary: () => void;
@@ -10137,6 +10138,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
   meshTopologyFastPreview,
   meshTopologyInspectedEdge,
   onInspectMeshTopologyEdge,
+  onSaveFullMeshCopy,
   meshAnalyzeDiagnostics,
   meshBenchmarkVerification,
   onHighlightMeshAnalyzeBoundary,
@@ -12881,7 +12883,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
               <div style={{ marginTop: 8 }}>{renderTopologyDetails("mesh-inspector-diagnostics-topology")}</div>
             </details>
             <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} fastPreview={meshTopologyFastPreview} document={meshKernelDocument}
-              indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge} />
+              indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge} onSaveFullMeshCopy={onSaveFullMeshCopy} />
             {isDevMode && (
               <details style={{ borderTop: "1px solid #e2e8f0", marginTop: 10, paddingTop: 10 }}>
                 <summary style={{ cursor: "pointer", fontWeight: 850, fontSize: 12 }}>Runtime performance and debug</summary>
@@ -14047,7 +14049,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
             <div style={{ marginTop: 8 }}>{renderTopologyDetails("mesh-inspector-diagnostics-topology")}</div>
           </details>
           <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} fastPreview={meshTopologyFastPreview} document={meshKernelDocument}
-            indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge} />
+            indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge} onSaveFullMeshCopy={onSaveFullMeshCopy} />
         </div>
       )}
 

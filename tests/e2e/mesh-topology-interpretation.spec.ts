@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
@@ -5,12 +7,105 @@ import type { MeshTopologyComparisonReply, MeshTopologyComparisonRequest } from 
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { freezeControls } from "./helpers/projectFreeze";
 
+test("full mesh copy preserves the fast preview and transfers exact 52,000-face buffers", async () => {
+  test.setTimeout(240_000);
+  const env = { MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp(env);
+    const { page, profileDir } = app;
+    await openTopologyDiagnostics(page, nonManifoldPly(13_000, "localized"), true);
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    await expect(indexed).toContainText("Vertices 3000 · Faces 1000");
+    const preview = await sourceSnapshot(page);
+
+    const saveCopy = page.getByTestId("mesh-topology-save-full-copy");
+    const saveStatus = page.getByTestId("mesh-topology-full-copy-status");
+    await saveCopy.click();
+    await expect(saveStatus).toContainText(/Saved .*\(full source\).* Mesh Project/);
+    expect(await sourceSnapshot(page)).toEqual(preview);
+    await saveCopy.click();
+    await expect(saveStatus).toContainText("Full mesh copy is already saved");
+    expect(await sourceSnapshot(page)).toEqual(preview);
+
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!));
+    const meshEntries = saved.workspace.entries.filter((entry: any) => entry.module === "mesh");
+    expect(meshEntries).toHaveLength(2);
+    const previewEntry = meshEntries.find((entry: any) => entry.expected.id === preview.id);
+    expect(previewEntry?.checkpoint.source.resource.checksum).toBe(preview.checksum);
+    const full = meshEntries.find((entry: any) => entry.expected.id !== preview.id);
+    const reference = full.checkpoint.source.resource;
+    expect(reference).toMatchObject({ vertexCount: 52_004, indexCount: 156_000 });
+    expect(reference.checksum).not.toBe(preview.checksum);
+    expect(full.checkpoint.metadata.label).toMatch(/\(full source\)$/);
+
+    const controls = freezeControls(page);
+    await controls.open(full.expected.id);
+    await expect(page.getByTestId("app-shell")).toHaveAttribute("data-project-document-id", full.expected.id);
+    const beforeTransfer = await sourceSnapshot(page);
+    expect(beforeTransfer.checksum).toBe(reference.checksum);
+    expect(beforeTransfer.positions.length).toBe(52_004 * 3);
+    expect(beforeTransfer.indices.length).toBe(52_000 * 3);
+
+    const archivePath = test.info().outputPath("full-mesh-copy.resources.json");
+    await app.app.evaluate(({ session }, target) => {
+      session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target));
+    }, archivePath);
+    await controls.show();
+    await controls.panel.getByRole("button", { name: "Import / export" }).click();
+    await controls.panel.getByTestId("project-export-resources").click();
+    await expect.poll(async () => {
+      try { return JSON.parse(await readFile(archivePath, "utf8")).format; } catch { return null; }
+    }).toBe("math3d.project-package");
+    const raw = await readFile(archivePath, "utf8");
+    const archive = JSON.parse(raw);
+    const sidecar = archive.resources.find((resource: any) => resource.id === reference.id);
+    expect(sidecar?.checksum).toBe(reference.checksum);
+    expect(`sha256:${createHash("sha256").update(Buffer.from(sidecar.data, "base64")).digest("hex")}`).toBe(reference.checksum);
+
+    await closeSurfaceApp(app);
+    app = null;
+    app = await launchSurfaceApp(env);
+    expect(app.profileDir).not.toBe(profileDir);
+    const fresh = app.page;
+    await resetSurfaceAppState(fresh);
+    const opened = freezeControls(fresh);
+    await opened.show();
+    const archiveInput = opened.panel.getByTestId("project-import-file");
+    const openArchive = opened.panel.getByTestId("project-import-open");
+    const missing = { ...archive, resources: archive.resources.filter((item: any) => item.id !== reference.id) };
+    await archiveInput.setInputFiles({ name: "missing.resources.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(missing)) });
+    await expect(openArchive).toBeDisabled();
+    await expect(opened.panel.getByTestId("project-import-preview")).toContainText("Required source sidecars are missing or unverified");
+    await opened.panel.getByTestId("project-import-cancel").click();
+
+    const changed = { ...archive, resources: archive.resources.map((item: any) => item.id !== reference.id ? item :
+      { ...item, data: `${item.data[0] === "A" ? "B" : "A"}${item.data.slice(1)}` }) };
+    await archiveInput.setInputFiles({ name: "changed.resources.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(changed)) });
+    await expect(opened.panel.getByTestId("project-message")).toContainText(/checksum|hash|resource|package/i);
+    await expect(openArchive).toHaveCount(0);
+
+    await opened.importOpen(raw);
+    await opened.open(full.expected.id);
+    await expect(fresh.getByTestId("app-shell")).toHaveAttribute("data-project-document-id", full.expected.id);
+    expect(await sourceSnapshot(fresh)).toEqual(beforeTransfer);
+    await fresh.getByTestId("shared-inspector-tab-diagnostics").click();
+    await fresh.getByTestId("mesh-topology-request-comparison").click();
+    const fullIndexed = fresh.getByTestId("mesh-topology-indexed-source");
+    await expect(fullIndexed).toContainText("Vertices 52004 · Faces 52000", { timeout: 45_000 });
+    await expect(fullIndexed).toContainText("Non-manifold edges 1 ·");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 type SourceSnapshot = {
   id: string;
   revision: number;
   structuralHash: string;
   checksum: string;
   selection: string[];
+  history: { undoDepth: number; redoDepth: number };
   positions: number[];
   indices: number[];
 };
