@@ -279,3 +279,33 @@ All 232 focused unit tests, the scoped and E2E TypeScript checks, and
 scenarios with one worker and no retries in 3.6 min. The source build used
 `2ca2a506986ada2d27cfc355a60fb77b05dc8838` plus this change. Its renderer hash
 was `c26490605d895d45db8689850924c38376665535d78dbc2a738eecd2d70c8836`.
+
+## Exporting the recorded convergence worksheet
+
+The saved Inspector offers **Download convergence CSV** when the report has
+recorded resolution rows. The worksheet has one row per recorded resolution.
+It carries the saved source ID and revision, report and study receipts, scope,
+method, length unit, coverage counts, measurements, signed changes, and optional
+analytic reference. Mesh and chart area use the square of the length unit, the
+Gaussian integral is dimensionless, and the mean integral uses the length unit.
+Coverage counts parameter cells or implicit grid points according to the method.
+
+The CSV uses unrounded numeric cells. Unavailable or non-finite quantities are
+blank, and measured zero stays numeric. The serializer uses the saved report
+timestamp and evidence, so a cold reopen or portable import produces the same
+bytes. The export starts no convergence job. Exact snapshot JSON remains the
+backup for restoring the full report and selection footprint.
+
+The native recovery scenario compared the three CSV rows against the saved
+Torus measurements, deltas, coverage and source identifiers. Both completed
+Electron downloads had SHA-256
+`3f328b5bda99a06a04855dd81114db88899e6d34d06c6d33ac9cba73d7bc70be`
+for that run. The worker counter remained zero after both exports. The build used
+`7821e8707550afc0b5c50c8b5b26a19cae768b6c` plus this change, with renderer hash
+`0fffa763fb04479052d0c698b6aeece9aecdccaa84689701a669f592bda243fb`.
+
+Validation passed 233 focused Vitest tests, both TypeScript checks, and
+`npm run build:core`. Native Electron passed both recovery scenarios and all
+seven portable snapshot scenarios. The first portable run encountered an
+exhausted `C:` drive. The passing rerun kept its temporary profiles and test
+output on `D:` using the same build.
