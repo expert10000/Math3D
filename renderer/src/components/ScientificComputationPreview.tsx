@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import previewHtml from "../../../docs/design/scientific-computation-journey.html?raw";
 import "./scientificComputationPreview.css";
 
-export function ScientificComputationPreview() {
+export function ScientificComputationPreview({ onOpenWorkspace }: { onOpenWorkspace: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [active, setActive] = useState(false);
 
@@ -18,7 +18,8 @@ export function ScientificComputationPreview() {
         <h4 id="scientific-computation-card-title">Scientific Computation</h4>
         <p>Explore the computation flow with torus curvature as the first example.</p>
         <div className="project-gallery-card-actions">
-          <button type="button" aria-haspopup="dialog" onClick={openPreview}>Open Scientific Computation</button>
+          <button type="button" onClick={onOpenWorkspace}>Open Scientific Computation</button>
+          <button type="button" aria-haspopup="dialog" onClick={openPreview}>Preview Scientific Computation</button>
         </div>
       </div>
     </article>

@@ -9,7 +9,7 @@ test("Projects → Journeys opens the Scientific Computation design and returns 
     await page.getByTestId("projects-toggle").click();
     const gallery = page.getByTestId("project-explorer-panel");
     await gallery.getByRole("button", { name: "Journeys", exact: true }).click();
-    const launcher = gallery.getByRole("button", { name: "Open Scientific Computation" });
+    const launcher = gallery.getByRole("button", { name: "Preview Scientific Computation" });
     await launcher.click();
 
     const preview = page.getByRole("dialog", { name: "Scientific Computation · design preview" });
@@ -28,6 +28,47 @@ test("Projects → Journeys opens the Scientific Computation design and returns 
     await expect(preview).toBeHidden();
     await expect(launcher).toBeFocused();
     await expect(gallery.getByTestId("curated-study-card-surface-mesh-probe")).toBeVisible();
+  } finally {
+    await closeSurfaceApp(ctx);
+  }
+});
+
+test("Scientific Computation is a workspace with one flow across native Surface and Mesh views", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    const launcher = page.getByTestId("workspace-nav-scientific-computation");
+    await launcher.click();
+    const workspace = page.getByRole("region", { name: "Scientific Computation", exact: true });
+    const flow = workspace.getByRole("navigation", { name: "Scientific Computation flow" });
+    const surface = workspace.locator('[aria-label="Torus Surface viewer"]');
+    const mesh = workspace.locator('[aria-label="Torus Mesh viewer"]');
+    await expect(launcher).toHaveAttribute("aria-pressed", "true");
+    await expect(surface.locator("canvas").first()).toBeVisible();
+    await expect(flow).toContainText("Compute");
+    await flow.getByRole("button", { name: "Verify" }).click();
+
+    await page.getByTestId("workspace-nav-mesh").click();
+    await expect(mesh.locator("canvas").first()).toBeVisible();
+    await expect(flow.getByRole("button", { name: "Verify" })).toHaveAttribute("aria-current", "step");
+    await expect(workspace).toContainText("Torus curvature · R = 3, r = 1");
+    await workspace.getByRole("navigation", { name: "Scientific Computation views" })
+      .getByRole("button", { name: "Surface", exact: true }).click();
+    await expect(surface.locator("canvas").first()).toBeVisible();
+    await expect(flow.getByRole("button", { name: "Verify" })).toHaveAttribute("aria-current", "step");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await workspace.getByRole("button", { name: "Exit Scientific Computation" }).click();
+    await expect(workspace).toBeHidden();
+    await expect(launcher).toBeFocused();
+    await page.getByTestId("projects-toggle").click();
+    const gallery = page.getByTestId("project-explorer-panel");
+    await gallery.getByRole("button", { name: "Journeys", exact: true }).click();
+    await gallery.getByRole("button", { name: "Open Scientific Computation" }).click();
+    await expect(workspace).toBeVisible();
+    await expect(gallery).toBeHidden();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   } finally {
     await closeSurfaceApp(ctx);
   }
