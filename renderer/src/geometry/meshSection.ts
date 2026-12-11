@@ -1,5 +1,7 @@
+import { Vector2 } from "three";
 import type { Vec3 } from "./types";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import { classifySectionRegions, type SectionRegion } from "./meshSectionRegions";
 
 export type SectionPlanePreset = "xy" | "yz" | "xz" | "custom";
 
@@ -20,7 +22,9 @@ export type MeshSectionResult = {
   closedPolygons: Vec3[][];
   segmentCount: number;
   curveLength: number;
-  area: number;
+  area: number | null;
+  areaUnavailableReason: string | null;
+  regions: SectionRegion[];
   closed: boolean;
   equivalentRadius: number | null;
 };
@@ -28,6 +32,7 @@ export type MeshSectionResult = {
 type Segment = {
   a: Vec3;
   b: Vec3;
+  followsMeshEdge: boolean;
 };
 
 const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
@@ -114,22 +119,14 @@ const planeBasis = (normal: Vec3): { u: Vec3; v: Vec3 } => {
   return { u, v };
 };
 
-const areaOnPlane = (points: Vec3[], planeNormal: Vec3): number => {
-  if (points.length < 3) return 0;
-  const n = normalize(planeNormal);
-  if (!n) return 0;
-  const { u, v } = planeBasis(n);
-  let area2 = 0;
-  for (let i = 0; i < points.length; i += 1) {
-    const a = points[i];
-    const b = points[(i + 1) % points.length];
-    const ax = dot(a, u);
-    const ay = dot(a, v);
-    const bx = dot(b, u);
-    const by = dot(b, v);
-    area2 += ax * by - ay * bx;
+const areaOnPlane = (points: Vec3[], project: (point: Vec3) => { x: number; y: number }): number => {
+  const ring = points.map(project);
+  let twiceArea = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    twiceArea += a.x * b.y - a.y * b.x;
   }
-  return Math.abs(area2) * 0.5;
+  return Math.abs(twiceArea) * 0.5;
 };
 
 const polylineLength = (points: Vec3[], closed: boolean): number => {
@@ -140,72 +137,55 @@ const polylineLength = (points: Vec3[], closed: boolean): number => {
   return sum;
 };
 
-const buildPolylinesFromSegments = (segments: Segment[], tolerance: number): Vec3[][] => {
-  if (!segments.length) return [];
-  const pointByKey = new Map<string, Vec3>();
-  const segKeys = segments.map((segment) => {
-    const ka = keyOfPoint(segment.a, tolerance);
-    const kb = keyOfPoint(segment.b, tolerance);
-    if (!pointByKey.has(ka)) pointByKey.set(ka, segment.a);
-    if (!pointByKey.has(kb)) pointByKey.set(kb, segment.b);
-    return { ka, kb };
-  });
-  const adjacency = new Map<string, Array<{ segIndex: number; other: string }>>();
-  const addAdj = (key: string, segIndex: number, other: string) => {
-    const arr = adjacency.get(key);
-    if (arr) arr.push({ segIndex, other });
-    else adjacency.set(key, [{ segIndex, other }]);
-  };
-  for (let i = 0; i < segKeys.length; i += 1) {
-    const { ka, kb } = segKeys[i];
-    addAdj(ka, i, kb);
-    addAdj(kb, i, ka);
+const buildPolylinesFromSegments = (segments: Segment[], origin: Vec3, tolerance: number) => {
+  const vertices = new Map<string, { point: Vec3; edges: number[] }>();
+  const edges: { a: string; b: string; followsMeshEdge: boolean }[] = [];
+  const edgeIndexByKey = new Map<string, number>();
+  let overlaps = false;
+  for (const segment of segments) {
+    const a = keyOfPoint(sub(segment.a, origin), tolerance), b = keyOfPoint(sub(segment.b, origin), tolerance);
+    if (a === b) continue;
+    const edgeKey = a < b ? `${a}:${b}` : `${b}:${a}`;
+    const existing = edgeIndexByKey.get(edgeKey);
+    if (existing !== undefined) {
+      // Both incident triangles can contribute the same on-plane mesh edge.
+      overlaps ||= !edges[existing].followsMeshEdge || !segment.followsMeshEdge;
+      continue;
+    }
+    const index = edges.length;
+    edgeIndexByKey.set(edgeKey, index);
+    edges.push({ a, b, followsMeshEdge: segment.followsMeshEdge });
+    for (const [key, point] of [[a, segment.a], [b, segment.b]] as const) {
+      const vertex = vertices.get(key);
+      if (vertex) vertex.edges.push(index);
+      else vertices.set(key, { point, edges: [index] });
+    }
   }
 
-  const used = new Uint8Array(segments.length);
+  const used = new Uint8Array(edges.length);
   const polylines: Vec3[][] = [];
-
-  const takeNeighbor = (key: string): { segIndex: number; other: string } | null => {
-    const list = adjacency.get(key);
-    if (!list) return null;
-    for (const cand of list) {
-      if (!used[cand.segIndex]) return cand;
+  const walk = (start: string, firstEdge: number) => {
+    const points = [vertices.get(start)!.point];
+    let key = start, index: number | undefined = firstEdge;
+    while (index !== undefined && !used[index]) {
+      used[index] = 1;
+      const edge: typeof edges[number] = edges[index];
+      key = edge.a === key ? edge.b : edge.a;
+      const vertex = vertices.get(key)!;
+      points.push(vertex.point);
+      if (key === start || vertex.edges.length !== 2) break;
+      index = vertex.edges.find(candidate => !used[candidate]);
     }
-    return null;
+    polylines.push(points);
   };
-
-  for (let i = 0; i < segKeys.length; i += 1) {
-    if (used[i]) continue;
-    used[i] = 1;
-    const { ka, kb } = segKeys[i];
-    const keys = [ka, kb];
-
-    let extended = true;
-    while (extended) {
-      extended = false;
-      const head = keys[0];
-      const nHead = takeNeighbor(head);
-      if (nHead && nHead.other !== keys[1]) {
-        used[nHead.segIndex] = 1;
-        keys.unshift(nHead.other);
-        extended = true;
-      }
-      const tail = keys[keys.length - 1];
-      const nTail = takeNeighbor(tail);
-      if (nTail && nTail.other !== keys[keys.length - 2]) {
-        used[nTail.segIndex] = 1;
-        keys.push(nTail.other);
-        extended = true;
-      }
-    }
-
-    const points = keys
-      .map((key) => pointByKey.get(key) ?? null)
-      .filter((p): p is Vec3 => !!p);
-    if (points.length >= 2) polylines.push(points);
+  let branches = false;
+  for (const [key, vertex] of vertices) {
+    if (vertex.edges.length === 2) continue;
+    branches ||= vertex.edges.length > 2;
+    for (const index of vertex.edges) if (!used[index]) walk(key, index);
   }
-
-  return polylines;
+  for (let index = 0; index < edges.length; index++) if (!used[index]) walk(edges[index].a, index);
+  return { polylines, segmentCount: edges.length, branches, overlaps };
 };
 
 export const computeMeshSection = (
@@ -230,8 +210,15 @@ export const computeMeshSection = (
   };
 
   const signedDistance = (p: Vec3): number => dot(sub(p, plane.origin), normal);
+  const { u, v } = planeBasis(normal);
+  const project = (p: Vec3) => {
+    const local = sub(p, plane.origin);
+    return new Vector2(dot(local, u), dot(local, v));
+  };
+  const snapToPlane = (p: Vec3) => sub(p, scale(normal, signedDistance(p)));
 
   const segments: Segment[] = [];
+  let coplanar = false, nonFinite = false;
   for (let f = 0; f < faceCount; f += 1) {
     const base = f * 3;
     const ia = indices ? Number(indices[base]) : base;
@@ -258,6 +245,15 @@ export const computeMeshSection = (
     const da = signedDistance(a);
     const db = signedDistance(b);
     const dc = signedDistance(c);
+    if (![da, db, dc].every(Number.isFinite)) {
+      nonFinite = true;
+      continue;
+    }
+    const onPlane = [da, db, dc].filter(d => Math.abs(d) <= epsilon).length;
+    if (onPlane === 3) {
+      coplanar = true;
+      continue;
+    }
     if ((da > epsilon && db > epsilon && dc > epsilon) || (da < -epsilon && db < -epsilon && dc < -epsilon)) {
       continue;
     }
@@ -273,35 +269,27 @@ export const computeMeshSection = (
     if (!pair) continue;
     const [p0, p1] = pair;
     if (dist(p0, p1) <= epsilon * 4) continue;
-    segments.push({ a: p0, b: p1 });
+    segments.push({ a: snapToPlane(p0), b: snapToPlane(p1), followsMeshEdge: onPlane === 2 });
   }
 
-  const polylinesPoints = buildPolylinesFromSegments(segments, epsilon * 6);
-  const polylines: SectionPolyline[] = polylinesPoints.map((points) => {
-    const closed = points.length >= 3 && dist(points[0], points[points.length - 1]) <= epsilon * 8;
-    const clean = closed ? points.slice(0, -1) : points.slice();
-    const area = closed && clean.length >= 3 ? areaOnPlane(clean, normal) : null;
-    return {
-      points: clean,
-      closed,
-      length: polylineLength(clean, closed),
-      area,
-    };
+  const graph = buildPolylinesFromSegments(segments, plane.origin, epsilon * 6);
+  const polylines: SectionPolyline[] = graph.polylines.map((points) => {
+    const closed = points.length >= 4 && points[0] === points[points.length - 1];
+    const clean = closed ? points.slice(0, -1) : points;
+    return { points: clean, closed, length: polylineLength(clean, closed), area: closed ? areaOnPlane(clean, project) : null };
   });
-  const closedPolygons = polylines.filter((p) => p.closed && p.points.length >= 3).map((p) => p.points);
+  const closedPolygons = polylines.filter(poly => poly.closed).map(poly => poly.points);
   const curveLength = polylines.reduce((sum, poly) => sum + poly.length, 0);
-  const area = polylines.reduce((sum, poly) => sum + (poly.area ?? 0), 0);
-  const allClosed = polylines.length > 0 && polylines.every((poly) => poly.closed);
-  const equivalentRadius = area > 0 ? Math.sqrt(area / Math.PI) : null;
-
+  const allClosed = polylines.length > 0 && polylines.every(poly => poly.closed);
+  const reason = coplanar ? "Section area is unavailable because the plane overlaps a mesh face."
+    : nonFinite ? "Section area is unavailable because the mesh has non-finite coordinates."
+    : graph.branches || graph.overlaps ? "Section area is unavailable because boundaries touch, branch or overlap."
+    : polylines.some(poly => !poly.closed) ? "Section area is unavailable because the boundary is open." : null;
+  const material = reason ? { area: null, regions: [], areaUnavailableReason: reason }
+    : classifySectionRegions(polylines, project, epsilon * 2);
   return {
-    polylines,
-    closedPolygons,
-    segmentCount: segments.length,
-    curveLength,
-    area,
-    closed: allClosed,
-    equivalentRadius,
+    ...material, polylines, closedPolygons, segmentCount: graph.segmentCount, curveLength, closed: allClosed,
+    equivalentRadius: material.area !== null && material.area > 0 ? Math.sqrt(material.area / Math.PI) : null,
   };
 };
 

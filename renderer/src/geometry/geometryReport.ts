@@ -1,4 +1,4 @@
-import { GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION, GEOMETRY_ANALYSIS_UPGRADE_WARNING } from "./analysisInfrastructure";
+import { geometryAnalysisIsObsolete, GEOMETRY_ANALYSIS_UPGRADE_WARNING } from "./analysisInfrastructure";
 import type { ModuleWorkspaceFeature } from "../components/moduleWorkspaceFeatures";
 import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysisPipeline";
@@ -98,7 +98,7 @@ export function buildGeometryReport(input: {
       basis:null,parameterKey:JSON.stringify(entry.parameters),selection:null,updatedAt:entry.updatedAt,outputs:[],warnings:[]}];
     const recorded = Number(payload.request.target.sourceRevision);
     const current = sceneRevisionById.get(sourceId) ?? null;
-    const obsolete = entry.parameters.geometryImplementationVersion !== GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION;
+    const obsolete = geometryAnalysisIsObsolete(entry.kind, entry.parameters);
     const status = reportStatus(obsolete && entry.state === "ready" ? "stale" : entry.state, recorded, current);
     const basis = entry.kind === "basic-metrics" || entry.kind === "topology-summary" ? "Selected object · discrete display Mesh estimate"
       : payload.request.parameters.reportBasis === "object" ? `Selected object · ${payload.request.parameters.reportFidelity==="sampled"?"sampled source derivatives":payload.request.parameters.reportFidelity==="exact-planar-regions"?"exact planar face interiors":"exact chart"} in world coordinates`
