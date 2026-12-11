@@ -35,6 +35,161 @@ async function implicitAnalysis(page: Page) {
   await page.getByTestId("surface-saved-results").locator("summary").click();
 }
 
+async function damageArtifacts(page: Page, ids: string[]) {
+  await page.evaluate(async ids => {
+    const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction("snapshots", "readwrite");
+        const artifacts = transaction.objectStore("snapshots");
+        for (const id of ids) {
+          const artifact = artifacts.get(id);
+          artifact.onsuccess = () => {
+            const record = artifact.result;
+            record.bytes[0] ^= 1; // Keep the same byte length so inspection must check SHA-256.
+            artifacts.put(record);
+          };
+        }
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally { db.close(); }
+  }, ids);
+}
+
+async function repairState(page: Page, referenceId: string) {
+  const disk = await page.evaluate(async id => {
+    const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise<{ checkpoint: unknown; artifacts: Array<{ id: string; bytes: number[] }> }>((resolve, reject) => {
+        const transaction = db.transaction(["snapshots", "references"], "readonly");
+        const artifacts = transaction.objectStore("snapshots").getAll();
+        const checkpoint = transaction.objectStore("references").get(id);
+        transaction.oncomplete = () => resolve({
+          checkpoint: checkpoint.result,
+          artifacts: artifacts.result.map(record => ({ id: record.id, bytes: Array.from(record.bytes) })),
+        });
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally { db.close(); }
+  }, referenceId);
+  return {
+    checkpoint: disk.checkpoint,
+    hashes: Object.fromEntries(disk.artifacts.map(({ id, bytes }) =>
+      [id, `sha256:${createHash("sha256").update(Buffer.from(bytes)).digest("hex")}`])),
+  };
+}
+
+test("cold recovery names both damaged Surface versions and repairs only the chosen backup", async () => {
+  test.setTimeout(180_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    const probe = ctx.page.getByTestId("surface-local-probe-result");
+    const save = async (angle: string) => {
+      await ctx!.page.getByTestId("surface-probe-angle").fill(angle);
+      await probe.getByRole("button", { name: "Pin probe", exact: true }).click();
+      await expect(ctx!.page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+      return (await readSurfaceSnapshotFixtures(ctx!.page))[0];
+    };
+    const previous = await save("31"), latest = await save("63");
+    expect(previous.id).toBe(latest.id);
+    const previousDigest = previous.snapshotArtifact!.id, latestDigest = latest.snapshotArtifact!.id;
+    expect(previousDigest).not.toBe(latestDigest);
+    await ctx.page.getByTestId("surface-saved-results").locator("summary").click();
+    await ctx.page.getByTestId("surface-saved-result").getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 63°");
+    await exportsOn(ctx.page);
+    const latestBackup = await exported(ctx.page, true);
+    expect(JSON.parse(latestBackup).snapshot).toBe(latest.snapshot);
+    expect(await ctx.page.evaluate(() => (window as any).snapshotExport.name)).toContain(latestDigest.slice(7, 19));
+    await damageArtifacts(ctx.page, [previousDigest, latestDigest]);
+    const damaged = await repairState(ctx.page, latest.id);
+    expect(damaged.hashes[latestDigest]).not.toBe(latestDigest);
+    expect(damaged.hashes[previousDigest]).not.toBe(previousDigest);
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    await implicitAnalysis(ctx.page);
+    const row = ctx.page.getByTestId("surface-saved-result");
+    await row.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const recovery = row.getByTestId("surface-snapshot-repair");
+    const message = ctx.page.getByTestId("surface-saved-result-message");
+    await expect(message).toContainText("both missing or damaged");
+    await expect(recovery).toBeVisible();
+    await expect(recovery.getByTestId("surface-snapshot-repair-latest")).toContainText(latestDigest.slice(7, 19));
+    await expect(recovery.getByTestId("surface-snapshot-repair-previous")).toContainText(previousDigest.slice(7, 19));
+    await expect(ctx.page.getByTestId("surface-saved-snapshot")).toHaveCount(0);
+    await recovery.screenshot({ path: test.info().outputPath("both-versions-damaged.png") });
+
+    const repair = async (slot: "latest" | "previous", contents: string, expectedMessage: RegExp) => {
+      await recovery.getByLabel(`Repair ${slot} version from backup`, { exact: true }).setInputFiles({
+        name: "backup.json", mimeType: "application/json", buffer: Buffer.from(contents),
+      });
+      await expect(message).toHaveText(expectedMessage);
+      await expect(ctx!.page.getByTestId("surface-snapshot-storage-busy")).toHaveCount(0);
+    };
+    await repair("latest", "{", /^Surface snapshot repair failed:/);
+    expect(await repairState(ctx.page, latest.id)).toEqual(damaged);
+    await repair("latest", previous.snapshot, /does not match the latest version/);
+    expect(await repairState(ctx.page, latest.id)).toEqual(damaged);
+
+    await repair("previous", previous.snapshot, /Restored and opened the previous/);
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 31°");
+    const previousRestored = {
+      checkpoint: damaged.checkpoint,
+      hashes: { ...damaged.hashes, [previousDigest]: previousDigest },
+    };
+    expect(await repairState(ctx.page, latest.id)).toEqual(previousRestored);
+
+    await ctx.page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      (window as any).restoreRepairPut = () => { IDBObjectStore.prototype.put = put; };
+      IDBObjectStore.prototype.put = function (value, key) {
+        const request = key === undefined ? put.call(this, value) : put.call(this, value, key);
+        if (this.name === "snapshots" && this.transaction.objectStoreNames.contains("references")) {
+          request.addEventListener("success", () => { request.transaction!.abort(); }, { once: true });
+        }
+        return request;
+      };
+    });
+    await repair("latest", latestBackup, /repair failed:.*aborted/i);
+    expect(await repairState(ctx.page, latest.id)).toEqual(previousRestored);
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 31°");
+    await ctx.page.evaluate(() => (window as any).restoreRepairPut());
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    await implicitAnalysis(ctx.page);
+    const restartedRow = ctx.page.getByTestId("surface-saved-result");
+    await restartedRow.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 31°");
+    await expect(restartedRow.getByTestId("surface-snapshot-repair-previous")).toHaveCount(0);
+    await restartedRow.getByLabel("Repair latest version from backup", { exact: true }).setInputFiles({
+      name: "correct-latest.json", mimeType: "application/json", buffer: Buffer.from(latestBackup),
+    });
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toHaveText(/Restored the latest Surface snapshot/);
+    await expect(ctx.page.getByTestId("surface-saved-probe-values")).toContainText("Angle: 63°");
+    await expect(restartedRow.getByTestId("surface-snapshot-repair")).toHaveCount(0);
+    expect(await repairState(ctx.page, latest.id)).toEqual({
+      checkpoint: damaged.checkpoint,
+      hashes: { ...damaged.hashes, [previousDigest]: previousDigest, [latestDigest]: latestDigest },
+    });
+    expect((await references(ctx.page)).map(reference => reference.id)).toEqual([latest.id]);
+    await expect(ctx.page.getByTestId("error-banner")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Surface recovers an acknowledged snapshot after the workspace metadata is lost", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
@@ -83,27 +238,7 @@ test("Surface opens the last verified save after corruption and accepts a portab
     expect(latest.id).toBe(previous.id);
     expect(latest.snapshotArtifact!.id).not.toBe(previous.snapshotArtifact!.id);
     const cachedBeforeForget = await ctx.page.evaluate(key => localStorage.getItem(key)!, SURFACE_WORKSPACE_KEY);
-    await ctx.page.evaluate(async id => {
-      const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1");
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const transaction = db.transaction("snapshots", "readwrite");
-          const artifacts = transaction.objectStore("snapshots");
-          const artifact = artifacts.get(id);
-          artifact.onsuccess = () => {
-            const record = artifact.result;
-            record.bytes[0] ^= 1; // Preserve byte length so recovery must check SHA-256.
-            artifacts.put(record);
-          };
-          transaction.oncomplete = () => resolve();
-          transaction.onabort = () => reject(transaction.error);
-        });
-      } finally { db.close(); }
-    }, latest.snapshotArtifact!.id);
+    await damageArtifacts(ctx.page, [latest.snapshotArtifact!.id]);
     const profile = ctx.profileDir;
     await ctx.app.close();
     ctx = await launchSurfaceApp({}, profile);

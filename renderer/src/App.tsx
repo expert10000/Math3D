@@ -44189,6 +44189,7 @@ const App: React.FC = () => {
   const surfaceAnalysisRegistryRef = useRef(createSurfaceAnalysisRegistry());
   const [surfaceAnalysisResultStore, setSurfaceAnalysisResultStore] = useState(createSurfaceAnalysisResultStore);
   const { message: surfaceSavedResultMessage, selectedSnapshot: surfaceSavedSnapshot, busy: surfaceSnapshotBusy,
+    repairTargets: surfaceSnapshotRepairTargets, repairSnapshot: handleRepairSurfaceSnapshot,
     save: saveSurfaceSnapshotArtifact, inspect: inspectSurfaceSnapshotArtifact, importFile: handleImportSurfaceSnapshot,
     forget: handleForgetSavedSurfaceResult, close: closeSurfaceSavedSnapshot } = useSurfaceSnapshotArtifacts(
       surfaceAnalysisWorkspaceDocument, setSurfaceAnalysisWorkspaceDocument, SURFACE_ANALYSIS_WORKSPACE_KEY);
@@ -83387,7 +83388,8 @@ case "mobius":
                         onInspect: handleInspectSavedSurfaceResult, onRecompute: handleRecomputeSavedSurfaceResult,
                         onForget: handleForgetSavedSurfaceResult, selectedSnapshot: surfaceSavedSnapshot,
                         onCloseSnapshot: closeSurfaceSavedSnapshot, message: surfaceSavedResultMessage,
-                        busy: surfaceSnapshotBusy, onImport: handleImportSurfaceSnapshot }}
+                        busy: surfaceSnapshotBusy, onImport: handleImportSurfaceSnapshot,
+                        repairTargets: surfaceSnapshotRepairTargets, onRepair: handleRepairSurfaceSnapshot }}
                       probeRows={probeInfo ? [
                         { label: "Position", value: `(${fmt(probeInfo.point.x)}, ${fmt(probeInfo.point.y)}, ${fmt(probeInfo.point.z)})` },
                         { label: "Normal", value: `(${fmt(probeInfo.normal.x)}, ${fmt(probeInfo.normal.y)}, ${fmt(probeInfo.normal.z)})` },

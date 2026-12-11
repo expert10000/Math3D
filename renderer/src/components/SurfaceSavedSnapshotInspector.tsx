@@ -1,6 +1,7 @@
 import { Component, useState, type ReactNode } from "react";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
 import { exportPortableSurfaceSnapshot, readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
+import { surfaceSnapshotFingerprint } from "../surfaceAnalysis/surfaceSnapshotArtifactTypes";
 import { SurfaceAnalysisReportPanel } from "./SurfaceAnalysisReport";
 import "./surfaceSavedSnapshot.css";
 
@@ -61,7 +62,8 @@ export function SurfaceSavedSnapshotInspector({ reference, onClose }: { referenc
   const exportSnapshot = (portable = false) => {
     const url = URL.createObjectURL(new Blob([portable ? exportPortableSurfaceSnapshot(reference) : reference.snapshot!], { type: "application/json" }));
     const anchor = document.createElement("a"); anchor.href = url;
-    anchor.download = `surface-snapshot-${portable ? "portable-" : ""}${reference.kind}-r${reference.identity.surfaceRevision}.json`;
+    const backupId = reference.snapshotArtifact ? `-${surfaceSnapshotFingerprint(reference.snapshotArtifact)}` : "";
+    anchor.download = `surface-snapshot-${portable ? "portable-" : ""}${reference.kind}-r${reference.identity.surfaceRevision}${backupId}.json`;
     anchor.click(); URL.revokeObjectURL(url);
   };
   return <section data-testid="surface-saved-snapshot" data-reference-id={reference.id} style={{ display: "grid", gap: 6, marginTop: 8 }}>

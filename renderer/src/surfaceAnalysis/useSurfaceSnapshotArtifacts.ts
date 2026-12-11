@@ -2,9 +2,14 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference, type SurfaceAnalysisWorkspaceDocument } from "./persistence";
 import { importPortableSurfaceSnapshot, readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
 import { IndexedDBSurfaceSnapshotArtifacts, mergeSurfaceSnapshotCheckpoints, persistSurfaceSnapshotArtifact,
-  planSurfaceSnapshotImport, SurfaceSnapshotCommitQueue } from "./surfaceSnapshotArtifacts";
+  planSurfaceSnapshotImport, SurfaceSnapshotCommitQueue, type SurfaceSnapshotRepairTarget } from "./surfaceSnapshotArtifacts";
 import { MAX_SURFACE_PORTABLE_FILE_BYTES } from "./surfaceSnapshotArtifactTypes";
 import type { SurfaceSavedResultMessage } from "../components/SurfaceSavedResultsPanel";
+
+async function readSnapshotFile(file: File) {
+  if (file.size > MAX_SURFACE_PORTABLE_FILE_BYTES) throw new Error("Portable Surface snapshot file exceeds the 192 MiB import limit.");
+  return importPortableSurfaceSnapshot(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
+}
 
 /** Owns asynchronous artifact operations, without publishing any result into live analysis. */
 export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDocument,
@@ -16,6 +21,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
   const [message, setMessage] = useState<SurfaceSavedResultMessage | null>(null);
   const [pending, setPending] = useState(0);
   const [selectedSnapshot, setSelectedSnapshot] = useState<SavedSurfaceResultReference | null>(null);
+  const [repairTargets, setRepairTargets] = useState<SurfaceSnapshotRepairTarget[]>([]);
   const selectedRef = useRef<string | null>(null);
   const error = useCallback((prefix: string, reason: unknown) => setMessage({ kind: "error",
     text: `${prefix}: ${reason instanceof Error ? reason.message : String(reason)}` }), []);
@@ -24,7 +30,11 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
     selectedRef.current = null;
     setSelectedSnapshot(null);
   }, []);
-  const close = useCallback(() => { generation.current++; clearView(); }, [clearView]);
+  const close = useCallback(() => {
+    generation.current++;
+    setRepairTargets([]);
+    clearView();
+  }, [clearView]);
 
   const publish = useCallback((update: (value: SurfaceAnalysisWorkspaceDocument) => SurfaceAnalysisWorkspaceDocument, durable: boolean) => {
     const next = update(documentRef.current);
@@ -70,6 +80,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
       const reference = capture(); // Freeze current inputs before any asynchronous work.
       await queue.run(() => persistSurfaceSnapshotArtifact(reference, store, async stored => {
         await commit(stored);
+        setRepairTargets(targets => targets.filter(target => target.reference.id !== stored.id));
         if (selectedRef.current === stored.id) clearView();
       }));
       setMessage({ kind: "saved", text: `Exact Surface snapshot saved in artifact storage: ${reference.label}.` });
@@ -80,6 +91,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
 
   const inspect = useCallback(async (referenceId: string): Promise<"snapshot" | "session" | "error"> => {
     setMessage(null);
+    setRepairTargets([]);
     const token = ++generation.current;
     const reference = documentRef.current.savedResults.find(entry => entry.id === referenceId);
     if (!reference) return "error";
@@ -87,10 +99,17 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
     if (!reference.snapshotArtifact && reference.snapshot === undefined) return "session";
     setPending(count => count + 1);
     try {
-      const { loaded, recovered } = await store.inspectReference(reference);
+      const { loaded, recovered, repairTargets: targets, failure } = await store.inspectReference(reference);
+      if (token !== generation.current) return "error";
+      setRepairTargets(targets);
+      if (!loaded) {
+        clearView();
+        error("Saved Surface snapshot could not be opened", failure);
+        return "error";
+      }
       if (!show(reference, loaded, token)) return "error";
       if (recovered) setMessage({ kind: "status",
-        text: "The latest Surface snapshot is missing or damaged. Opened the previous verified save. Import a portable backup to restore the latest version." });
+        text: "The latest Surface snapshot is missing or damaged. Opened the previous verified save." });
       return "snapshot";
     } catch (reason) {
       if (token === generation.current) {
@@ -106,21 +125,42 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
     const token = ++generation.current;
     setPending(count => count + 1);
     try {
-      if (file.size > MAX_SURFACE_PORTABLE_FILE_BYTES) throw new Error("Portable Surface snapshot file exceeds the 192 MiB import limit.");
-      const serialized = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-      const incoming = importPortableSurfaceSnapshot(serialized);
+      const incoming = await readSnapshotFile(file);
       let imported!: SavedSurfaceResultReference, alreadyPresent = false;
       await queue.run(() => persistSurfaceSnapshotArtifact(incoming, store, async stored => {
         const plan = planSurfaceSnapshotImport(documentRef.current.savedResults, stored, incoming.snapshot!);
         imported = plan.reference; alreadyPresent = plan.alreadyPresent;
         await commit(imported);
       }));
+      setRepairTargets(targets => targets.filter(target => target.reference.snapshotArtifact.id !== imported.snapshotArtifact?.id));
       show(imported, { ...imported, snapshot: incoming.snapshot }, token);
       setMessage({ kind: "saved", text: alreadyPresent ? "Surface snapshot already present; its data and existing label were retained."
         : `Portable Surface snapshot imported: ${imported.label}. The active source is unchanged.` });
     } catch (reason) { error("Surface snapshot could not be imported", reason); }
     finally { setPending(count => count - 1); }
   }, [commit, error, queue, show, store]);
+
+  const repairSnapshot = useCallback(async (target: SurfaceSnapshotRepairTarget, file: File): Promise<void> => {
+    const current = documentRef.current.savedResults.find(reference => reference.id === target.reference.id);
+    if (!current?.snapshotArtifact) return;
+    const latestArtifactId = current.snapshotArtifact.id;
+    const token = ++generation.current;
+    setMessage(null);
+    setPending(count => count + 1);
+    try {
+      const incoming = await readSnapshotFile(file);
+      if (incoming.snapshot === undefined) throw new Error("This backup does not contain a Surface snapshot.");
+      const serialized = incoming.snapshot;
+      const restored = await queue.run(() => store.repairReference(target, latestArtifactId, serialized));
+      if (!show(current, restored, token)) return;
+      setRepairTargets(targets => targets.filter(entry => entry !== target));
+      setMessage({ kind: "saved", text: target.version === "latest"
+        ? "Restored the latest Surface snapshot from backup."
+        : "Restored and opened the previous Surface snapshot from backup." });
+    } catch (reason) {
+      if (token === generation.current) error("Surface snapshot repair failed", reason);
+    } finally { setPending(count => count - 1); }
+  }, [error, queue, show, store]);
 
   const forget = useCallback(async (referenceId: string): Promise<void> => {
     setMessage(null);
@@ -132,6 +172,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
         if (!reference) return;
         const durable = !!(reference.snapshotArtifact || reference.snapshot);
         if (durable) await store.forgetReference(referenceId);
+        setRepairTargets(targets => targets.filter(target => target.reference.id !== referenceId));
         const update = (value: SurfaceAnalysisWorkspaceDocument) => ({ ...value, savedResults: value.savedResults.filter(reference => reference.id !== referenceId) });
         publish(update, durable);
         if (selectedRef.current === referenceId) clearView();
@@ -141,5 +182,5 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
     finally { setPending(count => count - 1); }
   }, [clearView, error, publish, queue, store]);
 
-  return { message, busy: pending > 0, selectedSnapshot, save, inspect, importFile, forget, close };
+  return { message, busy: pending > 0, selectedSnapshot, repairTargets, repairSnapshot, save, inspect, importFile, forget, close };
 }
