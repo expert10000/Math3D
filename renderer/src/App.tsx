@@ -44222,6 +44222,7 @@ const App: React.FC = () => {
   const surfaceAnalysisRegistryRef = useRef(createSurfaceAnalysisRegistry());
   const [surfaceAnalysisResultStore, setSurfaceAnalysisResultStore] = useState(createSurfaceAnalysisResultStore);
   const { message: surfaceSavedResultMessage, selectedSnapshot: surfaceSavedSnapshot, busy: surfaceSnapshotBusy,
+    selectedSnapshotVersion: surfaceSavedSnapshotVersion, inspectVersion: handleInspectSurfaceSnapshotVersion,
     repairTargets: surfaceSnapshotRepairTargets, repairSnapshot: handleRepairSurfaceSnapshot,
     save: saveSurfaceSnapshotArtifact, inspect: inspectSurfaceSnapshotArtifact, importFile: handleImportSurfaceSnapshot,
     forget: handleForgetSavedSurfaceResult, close: closeSurfaceSavedSnapshot } = useSurfaceSnapshotArtifacts(
@@ -83636,6 +83637,7 @@ case "mobius":
                       savedResults={{ references: surfaceAnalysisWorkspaceDocument.savedResults,
                         onInspect: handleInspectSavedSurfaceResult, onRecompute: handleRecomputeSavedSurfaceResult,
                         onForget: handleForgetSavedSurfaceResult, selectedSnapshot: surfaceSavedSnapshot,
+                        onInspectVersion: handleInspectSurfaceSnapshotVersion, selectedSnapshotVersion: surfaceSavedSnapshotVersion,
                         onCloseSnapshot: closeSurfaceSavedSnapshot, message: surfaceSavedResultMessage,
                         busy: surfaceSnapshotBusy, onImport: handleImportSurfaceSnapshot,
                         repairTargets: surfaceSnapshotRepairTargets, onRepair: handleRepairSurfaceSnapshot }}

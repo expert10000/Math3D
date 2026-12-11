@@ -18,11 +18,18 @@ export type SurfaceSnapshotRepairTarget = {
   reference: SavedSurfaceResultReference & { snapshotArtifact: SurfaceSnapshotArtifact };
 };
 
-export type SurfaceSnapshotBackupVersion = {
+export type SurfaceSnapshotVersionInfo = {
   version: "latest" | "previous";
-  reference: SavedSurfaceResultReference;
   backupId?: string;
 };
+
+export type SurfaceSnapshotBackupVersion = SurfaceSnapshotVersionInfo & { reference: SavedSurfaceResultReference };
+
+export function sameSurfaceSnapshotReference(reference: SavedSurfaceResultReference, other?: SavedSurfaceResultReference): boolean {
+  return other?.id === reference.id && (reference.snapshotArtifact
+    ? other.snapshotArtifact?.id === reference.snapshotArtifact.id
+    : !other.snapshotArtifact && other.snapshot === reference.snapshot);
+}
 
 type SurfaceSnapshotInspection = { repairTargets: SurfaceSnapshotRepairTarget[] } & (
   | { loaded: SavedSurfaceResultReference; recovered: boolean; failure?: never }
@@ -266,6 +273,16 @@ export class IndexedDBSurfaceSnapshotArtifacts implements SurfaceSnapshotArtifac
     const versions = [await describe("latest", latest)];
     if (entry?.previous) versions.push(await describe("previous", entry.previous));
     return versions;
+  }
+
+  /** Verify the exact requested slot, then check it is still retained before presenting it. */
+  async loadRetainedVersion(reference: SavedSurfaceResultReference, target: SurfaceSnapshotBackupVersion): Promise<SavedSurfaceResultReference> {
+    const loaded = await loadSurfaceSnapshotReference(target.reference, this);
+    const retained = (await this.backupVersions(reference)).find(entry => entry.version === target.version);
+    if (!sameSurfaceSnapshotReference(target.reference, retained?.reference)) {
+      throw new Error("The saved versions changed. Reopen this result's versions and try again.");
+    }
+    return loaded;
   }
 
   async inspectReference(reference: SavedSurfaceResultReference): Promise<SurfaceSnapshotInspection> {

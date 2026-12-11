@@ -159,12 +159,18 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     for (const reference of saved) {
       const row = ctx.page.getByTestId("surface-saved-result").filter({ hasText: reference.kind });
       await expect(row).toHaveAttribute("data-status", "artifact");
-      await row.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+      if (reference.kind === "surface-report") {
+        await row.getByRole("button", { name: "Back up versions", exact: true }).click();
+        await row.getByTestId("surface-snapshot-backup-latest").getByRole("button", { name: "Inspect this version", exact: true }).click();
+      } else {
+        await row.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+      }
       const recovered = ctx.page.getByTestId("surface-saved-snapshot");
       await expect(recovered).toBeVisible();
       if (reference.kind === "surface-probe") await expect(recovered.getByTestId("surface-saved-probe-values")).toContainText("Angle: 73°");
       if (reference.kind === "surface-curves" || reference.kind === "surface-features") await expect(recovered.getByTestId("surface-saved-layer-values")).toBeVisible();
       if (reference.kind === "surface-report") {
+        await expect(recovered.getByTestId("surface-saved-snapshot-version")).toContainText("Latest saved version");
         await expect(recovered.getByLabel("Saved report field", { exact: true })).toHaveValue("H");
         await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
         await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();

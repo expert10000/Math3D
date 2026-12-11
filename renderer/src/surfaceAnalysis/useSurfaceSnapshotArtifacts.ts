@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference, type SurfaceAnalysisWorkspaceDocument } from "./persistence";
 import { importPortableSurfaceSnapshot, readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
 import { IndexedDBSurfaceSnapshotArtifacts, mergeSurfaceSnapshotCheckpoints, persistSurfaceSnapshotArtifact,
-  planSurfaceSnapshotImport, SurfaceSnapshotCommitQueue, type SurfaceSnapshotRepairTarget } from "./surfaceSnapshotArtifacts";
+  planSurfaceSnapshotImport, sameSurfaceSnapshotReference, SurfaceSnapshotCommitQueue, type SurfaceSnapshotBackupVersion,
+  type SurfaceSnapshotRepairTarget, type SurfaceSnapshotVersionInfo } from "./surfaceSnapshotArtifacts";
 import { MAX_SURFACE_PORTABLE_FILE_BYTES } from "./surfaceSnapshotArtifactTypes";
 import type { SurfaceSavedResultMessage } from "../components/SurfaceSavedResultsPanel";
 
@@ -20,7 +21,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
   const generation = useRef(0);
   const [message, setMessage] = useState<SurfaceSavedResultMessage | null>(null);
   const [pending, setPending] = useState(0);
-  const [selectedSnapshot, setSelectedSnapshot] = useState<SavedSurfaceResultReference | null>(null);
+  const [selection, setSelection] = useState<{ snapshot: SavedSurfaceResultReference; version?: SurfaceSnapshotVersionInfo } | null>(null);
   const [repairTargets, setRepairTargets] = useState<SurfaceSnapshotRepairTarget[]>([]);
   const selectedRef = useRef<string | null>(null);
   const error = useCallback((prefix: string, reason: unknown) => setMessage({ kind: "error",
@@ -28,7 +29,7 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
 
   const clearView = useCallback(() => {
     selectedRef.current = null;
-    setSelectedSnapshot(null);
+    setSelection(null);
   }, []);
   const close = useCallback(() => {
     generation.current++;
@@ -62,14 +63,14 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
     publish(update, true);
   }, [publish, store]);
 
-  const show = useCallback((reference: SavedSurfaceResultReference, loaded: SavedSurfaceResultReference, token: number): boolean => {
+  const show = useCallback((reference: SavedSurfaceResultReference, loaded: SavedSurfaceResultReference, token: number,
+    version?: SurfaceSnapshotVersionInfo): boolean => {
     const current = documentRef.current.savedResults.find(entry => entry.id === reference.id);
-    if (generation.current !== token || !current || current.snapshotArtifact?.id !== reference.snapshotArtifact?.id ||
-        (!current.snapshotArtifact && current.snapshot !== reference.snapshot)) return false;
+    if (generation.current !== token || !sameSurfaceSnapshotReference(reference, current)) return false;
     const recovered = readSavedSurfaceSnapshot(loaded);
     if (!recovered.snapshot) throw new Error(recovered.error ?? "Saved Surface data is unavailable.");
     selectedRef.current = loaded.id;
-    setSelectedSnapshot(loaded);
+    setSelection({ snapshot: loaded, version });
     return true;
   }, []);
 
@@ -119,6 +120,24 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
       return "error";
     } finally { setPending(count => count - 1); }
   }, [clearView, error, show, store]);
+
+  const inspectVersion = useCallback(async (reference: SavedSurfaceResultReference, target: SurfaceSnapshotBackupVersion): Promise<void> => {
+    const current = documentRef.current.savedResults.find(entry => entry.id === reference.id);
+    if (!sameSurfaceSnapshotReference(reference, current)) {
+      throw new Error("The saved versions changed. Reopen this result's versions and try again.");
+    }
+    const token = ++generation.current;
+    clearView();
+    setMessage(null);
+    setPending(count => count + 1);
+    try {
+      const loaded = await store.loadRetainedVersion(reference, target);
+      if (token !== generation.current) return;
+      if (!show(reference, loaded, token, { version: target.version, backupId: target.backupId })) {
+        throw new Error("The saved versions changed. Reopen this result's versions and try again.");
+      }
+    } finally { setPending(count => count - 1); }
+  }, [clearView, show, store]);
 
   const importFile = useCallback(async (file: File): Promise<void> => {
     setMessage(null);
@@ -182,5 +201,6 @@ export function useSurfaceSnapshotArtifacts(document: SurfaceAnalysisWorkspaceDo
     finally { setPending(count => count - 1); }
   }, [clearView, error, publish, queue, store]);
 
-  return { message, busy: pending > 0, selectedSnapshot, repairTargets, repairSnapshot, save, inspect, importFile, forget, close };
+  return { message, busy: pending > 0, selectedSnapshot: selection?.snapshot ?? null, selectedSnapshotVersion: selection?.version,
+    repairTargets, repairSnapshot, save, inspect, inspectVersion, importFile, forget, close };
 }

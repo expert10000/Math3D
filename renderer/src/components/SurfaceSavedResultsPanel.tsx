@@ -2,7 +2,7 @@ import type { CanonicalSurfaceDefinition } from "../surfaceAnalysis/contracts";
 import type { SurfaceAnalysisResultStore } from "../surfaceAnalysis/infrastructure";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
 import { qualifySavedSurfaceResult } from "../surfaceAnalysis/savedSurfaceResults";
-import type { SurfaceSnapshotRepairTarget } from "../surfaceAnalysis/surfaceSnapshotArtifacts";
+import type { SurfaceSnapshotBackupVersion, SurfaceSnapshotRepairTarget, SurfaceSnapshotVersionInfo } from "../surfaceAnalysis/surfaceSnapshotArtifacts";
 import { surfaceSnapshotFingerprint } from "../surfaceAnalysis/surfaceSnapshotArtifactTypes";
 import { SurfaceSavedSnapshotInspector } from "./SurfaceSavedSnapshotInspector";
 import { SurfaceSavedVersionBackups } from "./SurfaceSavedVersionBackups";
@@ -15,9 +15,11 @@ export function SurfaceSavedResultStatus({ message }: { message?: SurfaceSavedRe
 export type SurfaceSavedResultsControls = {
   references: readonly SavedSurfaceResultReference[];
   onInspect: (referenceId: string) => void;
+  onInspectVersion?: (reference: SavedSurfaceResultReference, target: SurfaceSnapshotBackupVersion) => Promise<void>;
   onRecompute: (referenceId: string) => void;
   onForget: (referenceId: string) => void;
   selectedSnapshot?: SavedSurfaceResultReference | null;
+  selectedSnapshotVersion?: SurfaceSnapshotVersionInfo;
   onCloseSnapshot?: () => void;
   message?: SurfaceSavedResultMessage | null;
   busy?: boolean;
@@ -33,7 +35,7 @@ function SnapshotFileInput({ label, name = label, disabled, onFile }: {
     onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void onFile(file); }} /></label>;
 }
 
-export function SurfaceSavedResultsPanel({ definition, store, references, onInspect, onRecompute, onForget, selectedSnapshot, onCloseSnapshot, message, busy, onImport, repairTargets = [], onRepair }:
+export function SurfaceSavedResultsPanel({ definition, store, references, onInspect, onInspectVersion, onRecompute, onForget, selectedSnapshot, selectedSnapshotVersion, onCloseSnapshot, message, busy, onImport, repairTargets = [], onRepair }:
   SurfaceSavedResultsControls & { definition: CanonicalSurfaceDefinition; store: SurfaceAnalysisResultStore }) {
   return <><SurfaceSavedResultStatus message={message} />
     {busy && <div role="status" data-testid="surface-snapshot-storage-busy">Working with saved snapshots…</div>}
@@ -56,7 +58,7 @@ export function SurfaceSavedResultsPanel({ definition, store, references, onInsp
             <button type="button" disabled={busy || !qualification.canRecompute} onClick={() => onRecompute(reference.id)}>Recompute current</button>
             <button type="button" disabled={busy} title="Remove this reference; keep the Surface and computed data" onClick={() => onForget(reference.id)}>Forget reference</button>
             {(reference.snapshotArtifact || reference.snapshot !== undefined) &&
-              <SurfaceSavedVersionBackups key={reference.snapshotArtifact?.id ?? reference.id} reference={reference} disabled={busy} />}
+              <SurfaceSavedVersionBackups key={reference.snapshotArtifact?.id ?? reference.id} reference={reference} disabled={busy} onInspect={onInspectVersion} />}
           </div>
           {onRepair && targets.length > 0 && <fieldset data-testid="surface-snapshot-repair" style={{ marginTop: 8 }}>
             <legend>Repair from backup</legend>
@@ -78,6 +80,6 @@ export function SurfaceSavedResultsPanel({ definition, store, references, onInsp
     </ul>
   </details>
     {selectedSnapshot && <SurfaceSavedSnapshotInspector key={selectedSnapshot.snapshotArtifact?.id ?? selectedSnapshot.id}
-      reference={selectedSnapshot} onClose={onCloseSnapshot ?? (() => {})} />}
+      reference={selectedSnapshot} version={selectedSnapshotVersion} onClose={onCloseSnapshot ?? (() => {})} />}
   </>;
 }
