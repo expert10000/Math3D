@@ -413,28 +413,83 @@ export const measureThresholdRegion = (
   neighborhood: 6 | 18 | 26 = 6,
   maximumComponents = Number.POSITIVE_INFINITY,
 ): VolumeRegionMeasurements => {
-  const [nx, ny, nz] = grid.dims; const count = nx * ny * nz;
-  const mask = new Uint8Array(count); const labels = new Uint32Array(count);
-  for (let i = 0; i < count; i += 1) mask[i] = Number.isFinite(grid.scalars[i]) && grid.scalars[i] >= low && grid.scalars[i] <= high ? 1 : 0;
-  const offsets = neighborOffsets(neighborhood); const queue = new Uint32Array(count); const spacing = grid.spacing ?? [1, 1, 1];
-  const voxelVolume = Math.abs(spacing[0] * spacing[1] * spacing[2]); const faceAreas = [Math.abs(spacing[1] * spacing[2]), Math.abs(spacing[0] * spacing[2]), Math.abs(spacing[0] * spacing[1])];
+  const [nx, ny, nz] = grid.dims;
+  const plane = nx * ny, count = plane * nz;
+  const mask = new Uint8Array(count), labels = new Uint32Array(count);
+  const values = grid.scalars;
+  let selected = 0;
+  for (let i = 0; i < count; i++) {
+    const value = values[i];
+    if (Number.isFinite(value) && value >= low && value <= high) {
+      mask[i] = 1;
+      selected++;
+    }
+  }
+  const offsets = neighborhood === 6 ? [] : neighborOffsets(neighborhood);
+  const queue = new Uint32Array(selected);
+  const [sx, sy, sz] = grid.spacing ?? [1, 1, 1];
+  const [ox, oy, oz] = grid.origin ?? [0, 0, 0];
+  const [d00, d01, d02, d10, d11, d12, d20, d21, d22] = grid.direction ?? IDENTITY_VOLUME_DIRECTION;
+  const voxelVolume = Math.abs(sx * sy * sz);
+  const areaX = Math.abs(sy * sz), areaY = Math.abs(sx * sz), areaZ = Math.abs(sx * sy);
+  const seedLimit = selected === 0 ? 0 : count;
   const components: VolumeConnectedRegion[] = []; let label = 0;
-  for (let seed = 0; seed < count; seed += 1) {
+  for (let seed = 0; seed < seedLimit; seed += 1) {
     if (!mask[seed] || labels[seed]) continue;
     if (label >= maximumComponents) throw new RangeError("Too many disconnected regions for full Volume analysis. Narrow the threshold or reduce sampling.");
     label += 1; let head = 0; let tail = 0; queue[tail++] = seed; labels[seed] = label;
     let voxels = 0; let sumX = 0; let sumY = 0; let sumZ = 0; let contact = 0; let touches = false;
     const min: [number, number, number] = [Infinity, Infinity, Infinity]; const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
     while (head < tail) {
-      const current = queue[head++]; const z = Math.floor(current / (nx * ny)); const rest = current - z * nx * ny; const y = Math.floor(rest / nx); const x = rest - y * nx;
-      const world = volumeGridIndexToWorld(grid, [x, y, z]); voxels += 1; sumX += world[0]; sumY += world[1]; sumZ += world[2];
-      for (let axis = 0; axis < 3; axis += 1) { min[axis] = Math.min(min[axis], world[axis]); max[axis] = Math.max(max[axis], world[axis]); }
-      touches ||= x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1;
-      for (const [dx, dy, dz] of [[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,-1],[0,0,1]] as const) {
-        const xx=x+dx, yy=y+dy, zz=z+dz; const axis = dx ? 0 : dy ? 1 : 2;
-        if (xx<0||yy<0||zz<0||xx>=nx||yy>=ny||zz>=nz || !mask[indexOf(grid.dims,xx,yy,zz)]) contact += faceAreas[axis];
+      const current = queue[head++];
+      const z = Math.floor(current / plane), rest = current - z * plane;
+      const y = Math.floor(rest / nx), x = rest - y * nx;
+
+      // Match volumeGridIndexToWorld's operation order without per-voxel arrays.
+      const px = x * sx, py = y * sy, pz = z * sz;
+      const wx = ox + (d00 * px + d01 * py + d02 * pz);
+      const wy = oy + (d10 * px + d11 * py + d12 * pz);
+      const wz = oz + (d20 * px + d21 * py + d22 * pz);
+      voxels++; sumX += wx; sumY += wy; sumZ += wz;
+      min[0] = Math.min(min[0], wx); max[0] = Math.max(max[0], wx);
+      min[1] = Math.min(min[1], wy); max[1] = Math.max(max[1], wy);
+      min[2] = Math.min(min[2], wz); max[2] = Math.max(max[2], wz);
+
+      const hasLeft = x > 0, hasRight = x < nx - 1;
+      const hasLowerY = y > 0, hasUpperY = y < ny - 1;
+      const hasLowerZ = z > 0, hasUpperZ = z < nz - 1;
+      touches ||= !(hasLeft && hasRight && hasLowerY && hasUpperY && hasLowerZ && hasUpperZ);
+      const left = current - 1, right = current + 1;
+      const lowerY = current - nx, upperY = current + nx;
+      const lowerZ = current - plane, upperZ = current + plane;
+      const fillLeft = hasLeft && mask[left], fillRight = hasRight && mask[right];
+      const fillLowerY = hasLowerY && mask[lowerY], fillUpperY = hasUpperY && mask[upperY];
+      const fillLowerZ = hasLowerZ && mask[lowerZ], fillUpperZ = hasUpperZ && mask[upperZ];
+      // Preserve face-area addition order for the published floating-point result.
+      if (!fillLeft) contact += areaX;
+      if (!fillRight) contact += areaX;
+      if (!fillLowerY) contact += areaY;
+      if (!fillUpperY) contact += areaY;
+      if (!fillLowerZ) contact += areaZ;
+      if (!fillUpperZ) contact += areaZ;
+
+      if (neighborhood === 6) {
+        // Same breadth-first order as the general offset walk. The adjacency
+        // used for face areas also identifies the six candidate neighbors.
+        if (fillLowerZ && !labels[lowerZ]) { labels[lowerZ] = label; queue[tail++] = lowerZ; }
+        if (fillLowerY && !labels[lowerY]) { labels[lowerY] = label; queue[tail++] = lowerY; }
+        if (fillLeft && !labels[left]) { labels[left] = label; queue[tail++] = left; }
+        if (fillRight && !labels[right]) { labels[right] = label; queue[tail++] = right; }
+        if (fillUpperY && !labels[upperY]) { labels[upperY] = label; queue[tail++] = upperY; }
+        if (fillUpperZ && !labels[upperZ]) { labels[upperZ] = label; queue[tail++] = upperZ; }
+      } else {
+        for (const [dx, dy, dz] of offsets) {
+          const xx = x + dx, yy = y + dy, zz = z + dz;
+          if (xx < 0 || yy < 0 || zz < 0 || xx >= nx || yy >= ny || zz >= nz) continue;
+          const next = xx + nx * (yy + ny * zz);
+          if (mask[next] && !labels[next]) { labels[next] = label; queue[tail++] = next; }
+        }
       }
-      for (const [dx, dy, dz] of offsets) { const xx=x+dx, yy=y+dy, zz=z+dz; if(xx<0||yy<0||zz<0||xx>=nx||yy>=ny||zz>=nz) continue; const next=indexOf(grid.dims,xx,yy,zz); if(mask[next]&&!labels[next]){labels[next]=label;queue[tail++]=next;} }
     }
     components.push({ label, voxelCount: voxels, physicalVolume: voxels * voxelVolume, centroid: [sumX/voxels,sumY/voxels,sumZ/voxels], bounds: { min, max }, surfaceContactArea: contact, touchesDomainBoundary: touches });
   }
