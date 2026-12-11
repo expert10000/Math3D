@@ -59,13 +59,27 @@ test("Curve laboratory cancels pending studies and only retains results for curr
         await lab.getByRole("button", { name: "Distance", exact: true }).click();
         await expect.poll(() => page.evaluate(() =>
             (window as unknown as { curveLabTest: { terminated: number } }).curveLabTest.terminated)).toBe(4);
+        const distance = lab.getByRole("button", { name: "Analyze and retain arc length", exact: true });
+        await distance.click();
+        await lab.getByRole("button", { name: "Cancel study", exact: true }).click();
+        await expect(lab.getByRole("status")).toContainText("study cancelled");
+        await distance.click();
+        await lab.getByLabel("distance sample budget").fill("128");
+        await expect(lab.getByRole("status")).toContainText("inputs changed");
+        expect(await studies()).toHaveLength(0);
         await page.evaluate(() => (window as unknown as { releaseCurveLabTest: () => void }).releaseCurveLabTest());
+        await lab.getByLabel("distance tolerance").fill("0.000000001");
         await lab.getByLabel("Equal-distance count").fill("17");
-        await lab.getByRole("button", { name: "Analyze and retain arc length", exact: true }).click();
+        await distance.click();
         await expect(lab.getByRole("status")).toContainText("Retained 17 equal-distance samples");
         await expect(lab.getByText(/^Requested length/)).toBeVisible();
         await expect(lab.getByText(/^Refined length/)).toBeVisible();
-        expect(await studies()).toMatchObject([{ kind: "arc-length", settings: { count: 17 } }]);
+        await expect(lab.getByText(/^The sample budget limited arc-length refinement/)).toBeVisible();
+        await expect(lab.getByText(/^Additional length seen in refined probes/)).toBeVisible();
+        await expect.poll(studies).toMatchObject([{
+            kind: "arc-length", settings: { count: 17, budget: 128 },
+            summary: { "Sample budget limited refinement": true, "Refined samples": 128 },
+        }]);
         await lab.getByLabel("Distance probe").fill("0.5");
         await lab.getByRole("button", { name: "Probe retained distance", exact: true }).click();
         await expect(lab.getByRole("status")).toContainText("Distance 0.5: t=");

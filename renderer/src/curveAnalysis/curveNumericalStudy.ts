@@ -71,11 +71,13 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
     const {count} = request;
     progress("Computing arc length and equal-distance samples");
     const study = analyzeArcLengthWorkflow(curveFromSceneDefinition(definition), { tolerance, count, budget: Math.max(128, budget) });
-    const evidence = makeWorkflowEvidence({ kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings: { tolerance, count, budget }, method: study.method, warnings: study.warnings,
+    const evidence = makeWorkflowEvidence({ kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings: { tolerance, refinementTolerance: tolerance / 4, count, budget }, method: study.method, warnings: study.warnings,
         summary: {
             "Fine length estimate": study.length, "Coarse length estimate": study.coarseLength, "Successive difference": study.difference,
+            "Requested observed chord excess": study.coarseChordExcess, "Refined observed chord excess": study.fineChordExcess,
             "Requested samples": study.coarseSamples, "Refined samples": study.nodes.length, "Same sample grid": study.sameGrid,
-            "Sampling limited": study.samplingLimited, "Requested valid parameter coverage": study.coarseCoverage, "Valid parameter coverage": study.coverage,
+            "Sampling limited": study.samplingLimited, "Sample budget limited refinement": study.sampleBudgetLimited,
+            "Requested valid parameter coverage": study.coarseCoverage, "Valid parameter coverage": study.coverage,
             "Global distance axis available": study.complete, "Closure gap": Number.isFinite(study.seamGap) ? study.seamGap : null,
             "Maximum interval-spacing residual": study.complete ? study.spacing.max : null,
             "RMS interval-spacing residual": study.complete ? study.spacing.rms : null, "Position unit": definition.units.position,

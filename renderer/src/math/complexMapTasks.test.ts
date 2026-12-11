@@ -110,7 +110,11 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter,family:2}]});
     const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:2});
     const imageSlices=visuals.wLines.filter(line=>line.color==='#64748b');
-    expect(snapshotGaps).toEqual([[{imaginary:0,reasons:['pole']}]]);
+    expect(snapshotGaps).toMatchObject([[{imaginary:0,reasons:['pole']}]]);
+    const [interval]=snapshotGaps[0][0].intervals;
+    expect(interval.start).toBeLessThanOrEqual(-parameter);
+    expect(interval.end).toBeGreaterThanOrEqual(-parameter);
+    expect(interval.end-interval.start).toBeLessThan(.005);
     expect(imageSlices).toHaveLength(4);
     expect(visuals.surfaceLines).toHaveLength(8);
     const centerSlices=visuals.surfaceLines.filter(line=>line.every(point=>point.z===0));
@@ -124,8 +128,14 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     const root={...spec,fExpr:'z',branchCutAngle:Math.PI/2,mapMode:'riemann' as const,outputMode:'re' as const};
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[log,root].map(source=>({spec:source,parameter:1,family:0}))});
     const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
-    expect(snapshotGaps[0]).toEqual([{imaginary:0,reasons:expect.arrayContaining(['branch-cut'])}]);
-    expect(snapshotGaps[1]).toEqual([{imaginary:-.5,reasons:['branch-cut']},{imaginary:0,reasons:['branch-cut']}]);
+    expect(snapshotGaps[0]).toMatchObject([{imaginary:0,reasons:expect.arrayContaining(['branch-cut'])}]);
+    expect(snapshotGaps[1]).toMatchObject([{imaginary:-.5,reasons:['branch-cut']},{imaginary:0,reasons:['branch-cut']}]);
+    for (const gap of snapshotGaps[1]) {
+      expect(gap.intervals).toHaveLength(1);
+      expect(gap.intervals[0].start).toBeLessThan(0);
+      expect(gap.intervals[0].end).toBeGreaterThan(0);
+      expect(gap.intervals[0].end-gap.intervals[0].start).toBeLessThan(.005);
+    }
     const crossedRows=visuals.surfaceLines.filter(line=>line.every(p=>p.z===0||p.z===-.5));
     expect(crossedRows.filter(line=>line.every(p=>p.x<=0)||line.every(p=>p.x>=0)).length).toBeGreaterThanOrEqual(4);
   });
@@ -134,10 +144,50 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     const narrow={...spec,fExpr:'z',vMin:.25,vMax:.75};
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[unknown,narrow].map(source=>({spec:source,parameter:1,family:0}))});
     const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
-    expect(snapshotGaps).toEqual([[{imaginary:0,reasons:['unresolved']}],[]]);
+    expect(snapshotGaps).toMatchObject([[{imaginary:0,reasons:['unresolved']}],[]]);
     const center=visuals.surfaceLines.filter(line=>line.every(p=>p.z===0));
     expect(center).toHaveLength(2);
     expect(center.every(line=>line.every(p=>p.x<0)||line.every(p=>p.x>0))).toBe(true);
+  });
+  it('narrows the gap near an off-grid singularity without inferring its cause from steepness',()=>{
+    const source={...spec,fExpr:'exp(z)/(z-0.53)',outputMode:'re' as const};
+    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:1,family:0}]});
+    const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
+    expect(snapshotGaps).toMatchObject([[{imaginary:0,reasons:['unresolved']}]]);
+    const {intervals}=snapshotGaps[0][0];
+    const aroundPole=intervals.find(({start,end})=>start<.53&&end>.53);
+    expect(aroundPole).toBeDefined();
+    expect(aroundPole!.end-aroundPole!.start).toBeLessThan(.012);
+    const center=visuals.surfaceLines.filter(line=>line.every(point=>point.z===0));
+    expect(center.every(line=>line.every(point=>point.x<.53)||line.every(point=>point.x>.53))).toBe(true);
+  });
+  it('finds two branch cut crossings inside a single coarse span',()=>{
+    const source={...spec,fExpr:'log(-1+i*(z-0.02)*(z-0.04))',outputMode:'re' as const};
+    const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:1,family:0}]});
+    const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
+    const center=snapshotGaps[0].find(gap=>gap.imaginary===0);
+    expect(center?.reasons).toEqual(['branch-cut']);
+    expect(center?.intervals).toHaveLength(2);
+    for (const crossing of [.02,.04]) {
+      const interval=center?.intervals.find(({start,end})=>start<crossing&&end>crossing);
+      expect(interval).toBeDefined();
+      expect(interval!.end-interval!.start).toBeLessThan(.005);
+      expect(visuals.surfaceLines.filter(line=>line.every(p=>p.z===0)).some(line=>line.some(p=>p.x<crossing)&&line.some(p=>p.x>crossing))).toBe(false);
+    }
+  });
+  it('keeps steep affine and strongly curved continuous spans connected',()=>{
+    for (const fExpr of ['1000000*z','exp(32*(z-0.53))']) {
+      const source={...spec,fExpr,outputMode:'re' as const};
+      const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter:1,family:0}]});
+      const {visuals,snapshotGaps}=computeComplexMapOverlays({built:spec,tools:tool,series:DEFAULT_SERIES,tab:'families',family:0});
+      expect(snapshotGaps).toEqual([[]]);
+      expect(visuals.surfaceLines).toHaveLength(3);
+      for (const line of visuals.surfaceLines) {
+        expect(line[0].x).toBe(source.uMin);
+        expect(line.at(-1)?.x).toBe(source.uMax);
+        if (fExpr.startsWith('exp')) expect(line.length).toBeGreaterThan(65);
+      }
+    }
   });
   it('distinguishes estimated collisions in a saved algebraic family from rational poles',()=>{
     const source={...spec,uMin:-1.5,algebraicEquation:'w^2-z^2+(0.5)=0',mapMode:'riemann' as const,outputMode:'re' as const};

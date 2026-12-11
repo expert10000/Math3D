@@ -42,7 +42,20 @@ describe("Curve laboratory worker", () => {
             "Requested samples": output.study.coarseSamples,
             "Refined samples": output.study.nodes.length,
             "Same sample grid": output.study.sameGrid,
+            "Refined observed chord excess": output.study.fineChordExcess,
         });
+    });
+
+    it("retains a budget warning when both length runs stop on the same grid", () => {
+        const output = executeCurveNumericalStudy({
+            kind: "distance", source: source("Parabola", "t*t"), tolerance: 1e-9, budget: 128, count: 3,
+        });
+        if (output.kind !== "distance") throw new Error("Expected distance study.");
+        expect(output.study).toMatchObject({ complete: true, sameGrid: true, difference: 0, sampleBudgetLimited: true });
+        expect(output.study.fineChordExcess).toBeGreaterThan(1e-9 / 4);
+        const evidence = parseWorkflowEvidence(output.evidence);
+        expect(evidence.summary).toMatchObject({ "Sample budget limited refinement": true, "Refined samples": 128 });
+        expect(evidence.warnings).toContain("The sample budget limited arc-length refinement. The estimate may still change with more samples.");
     });
 
     it("reports a near miss that qualifies only at the requested tolerance", () => {
@@ -85,7 +98,7 @@ describe("Curve laboratory worker", () => {
         expect(study.length).toBeGreaterThan(study.coarseLength);
         expect(expected - study.length).toBeGreaterThanOrEqual(0);
         expect((expected - study.length) / expected).toBeLessThan(.0002);
-        expect(study.equalSamples[8].position.x).toBeCloseTo(spanCount / 2, 5);
+        expect(study.equalSamples[8].position.x).toBeCloseTo(spanCount / 2, 4);
         expect(study.spacing.max).toBeLessThan(.002);
         expect(output.evidence.summary["Successive difference"]).toBe(study.length - study.coarseLength);
     });

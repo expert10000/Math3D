@@ -278,3 +278,10 @@ Each snapshot lists the affected Im(z) slices and the evidence for their gaps.
 Cut checks and algebraic collision estimates can be approximate. A gap without
 a reliable classification says the cause is uncertain. These notes describe
 the sampled preview and are not a complete list of singularities.
+
+The worker checks the midpoint of each of the 64 base spans per slice and spends
+at most 256 further samples per slice, with five levels of subdivision. It uses
+these samples to narrow gaps and recover finite portions of steep curves. The
+preview lists sampled real-coordinate ranges. A persistent numerical jump alone
+leaves the cause uncertain, and features narrower than the sampling budget can
+still be missed.

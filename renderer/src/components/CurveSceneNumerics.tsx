@@ -95,7 +95,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
         && active.definition.identity.curveRevision === arc.definition.identity.curveRevision
         && active.definition.fingerprint === arc.definition.fingerprint);
     return <section className="curve-scene-tool" data-testid={`curve-scene-${mode}`}><h4>{mode === "contacts" ? "Adaptive contacts and closest points" : "Arc length, equal-distance samples and probes"}</h4>
-    <label>Geometric tolerance<input aria-label={`${mode} tolerance`} type="number" min="0.000000001" step="0.0001" value={tolerance} onChange={e => setTolerance(Number(e.target.value))}/></label>
+    <label>{mode === "contacts" ? "Geometric tolerance" : "Arc-length refinement target"}<input aria-label={`${mode} tolerance`} type="number" min="0.000000001" step="0.0001" value={tolerance} onChange={e => setTolerance(Number(e.target.value))}/></label>
     <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>
     {mode === "contacts" ? <><label>Contact analysis<select aria-label="Contact analysis mode" value={contactMode} onChange={e => setContactMode(e.target.value as typeof contactMode)}><option value="pair">Pair intersections / tangencies / overlaps</option><option value="self">Active curve self-intersections</option><option value="closest">3D closest points</option></select></label>
       <label><input type="checkbox" checked={refine} onChange={e => setRefine(e.target.checked)}/>Compare with tolerance/4</label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain contacts</button>
@@ -115,6 +115,9 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, mode, visib
         <p>Requested length {arc.study.coarseLength.toPrecision(8)} {arc.definition.units.position} · {arc.study.coarseSamples} samples · coverage {percent(arc.study.coarseCoverage)}</p>
         <p>Refined length {arc.study.length.toPrecision(8)} {arc.definition.units.position} · {arc.study.nodes.length} samples · coverage {percent(arc.study.coverage)}</p>
         <p>Empirical difference {arc.study.difference?.toPrecision(5) ?? "unavailable"}{arc.study.samplingLimited && " · sampling limited"}</p>
+        {arc.study.fineChordExcess !== null && <p>Additional length seen in refined probes {arc.study.fineChordExcess.toPrecision(5)} {arc.definition.units.position}
+          {" · "}refined target {(arc.study.tolerance / 4).toPrecision(5)} {arc.definition.units.position}</p>}
+        {arc.study.sampleBudgetLimited && <p>The sample budget limited arc-length refinement. The estimate may still change with more samples.</p>}
         {arc.study.sameGrid && <p>Both tolerances used the same sample grid. A zero difference does not establish accuracy.</p>}
         <label>Distance from start ({arc.definition.units.position})<input aria-label="Distance probe" type="number" min="0" max={arc.study.length} step="0.01" value={distance} onChange={e => setDistance(Number(e.target.value))}/></label>
         <button disabled={!canProbe} onClick={() => { try {

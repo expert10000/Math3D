@@ -120,13 +120,14 @@ export function computeGeometryColorField(input:{sourceId:string;sourceRevision:
       if(config.distanceSolver!=="edge-graph"){
         try{const improved=surfaceDistanceBands(mesh,config.sourcePoint,config.targetPoint,config.distanceDetail,config.contours);graph=improved;interior=true;distanceContourMesh=improved.contourMesh;
           if(improved.reduced)color.notes.push("High distance detail exceeded the surface workload limit; Balanced sampling is used.");
+          else if(improved.crossingsLimited)color.notes.push("The crossing budget was reached. High detail prioritizes longer edges.");
         }catch(error){color.notes.push(`${error instanceof Error?error.message:String(error)} Distance bands use the edge-graph fallback.`);}
       }
       graph ??= graphDistance(positions,indices,new Vector3(...config.sourcePoint),config.targetPoint?new Vector3(...config.targetPoint):null);
       color.method=interior?"triangle-interior-graph-approximation":"welded-display-edge-graph-approximation";color.values=graph.values;color.path=graph.path;color.pathLength=graph.length;
       color.chordLength=graph.target?new Vector3(...graph.source).distanceTo(new Vector3(...graph.target)):null;
       color.markers.push({point:graph.source,label:interior?"Source (surface point)":"Source (vertex snapped)"});if(graph.target)color.markers.push({point:graph.target,label:interior?"Destination (surface point)":"Destination (vertex snapped)"});
-      color.notes.push(interior?"Sampled triangle-interior distance bands start at the picked surface point. Routes cross face interiors through shared edge samples; High detail adds samples. This is a surface-graph approximation, not an exact continuous distance field. Boundaries and disconnected regions are respected.":"Edge-graph approximation, not an exact continuous geodesic. Distance-band samples and the preview path snap to display vertices and follow triangle edges; results depend on tessellation and leave disconnected components undefined.");
+      color.notes.push(interior?"Sampled triangle-interior distance bands start at the picked surface point. Routes cross face interiors through shared edge samples. High detail adds samples and chooses crossings between them. This is a surface-graph approximation, not an exact continuous distance field. Boundaries and disconnected regions are respected.":"Edge-graph approximation, not an exact continuous geodesic. Distance-band samples and the preview path snap to display vertices and follow triangle edges; results depend on tessellation and leave disconnected components undefined.");
       if(config.distanceSolver==="automatic"&&d&&!primitive&&matchesChart&&config.targetPoint){
         try{
           if(!interior)throw new Error("Smooth refinement requires qualified display topology.");

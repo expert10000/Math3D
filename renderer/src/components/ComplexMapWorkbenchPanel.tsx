@@ -11,6 +11,7 @@ const snapshotBreakText: Record<SnapshotPreviewBreak, string> = {
   'sheet-match': 'Root matching could not confirm the same sheet across a segment.',
   unresolved: 'A sample or segment could not be drawn reliably. The cause is uncertain.',
 };
+const previewCoordinate = (value:number) => Number(value.toPrecision(7)).toString();
 
 export type ComplexMapWorkbenchProps={workbench:ComplexMapWorkbench;spec:ComplexMapSweepSpec;onChange:(patch:Partial<ComplexMapSweepSpec>)=>void;meshOptions:ComplexMapMeshOptions;onMeshOptions:(options:ComplexMapMeshOptions)=>void;mesh:ComplexMapSweepBuild|null;showError:boolean;onShowError:(show:boolean)=>void;current:boolean};
 const numberField=(label:string,value:number,set:(n:number)=>void,min=-1e4,max=1e4,step=.1)=><label>{label}<input type="number" aria-label={label} value={value} min={min} max={max} step={step} onChange={e=>{if(e.target.value.trim()&&Number.isFinite(+e.target.value))set(Math.max(min,Math.min(max,+e.target.value)));}}/></label>;
@@ -72,7 +73,8 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
           {!!gaps?.length && <ul aria-label={`Snapshot ${i+1} preview gaps`} data-testid="complex-map-snapshot-preview-gaps">
             {gaps.map(gap => <li key={gap.imaginary}>
               <strong>Gap at Im(z) = {gap.imaginary}.</strong>{' '}
-              {gap.reasons.map(reason => snapshotBreakText[reason]).join(' ')}
+              {gap.reasons.map(reason => snapshotBreakText[reason]).join(' ')}{' '}
+              <small>Sampled Re(z) {gap.intervals.length === 1 ? 'range' : 'ranges'} {gap.intervals.slice(0,3).map(({start,end})=>`[${previewCoordinate(start)}, ${previewCoordinate(end)}]`).join(', ')}{gap.intervals.length>3 && ` and ${gap.intervals.length-3} more`}.</small>
             </li>)}
           </ul>}
         </div>;

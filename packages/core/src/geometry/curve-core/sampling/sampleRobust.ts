@@ -2,10 +2,11 @@ import type { AnyCurve, CurveEvalResult, CurvePoint } from "../model";
 import { buildArcLengthTableFromSamples, invertArcLengthTable, type ArcLengthTable } from "../utils/reparameterization";
 import { distancePoint, dotPoint, finitePoint, lengthPoint, lerpPoint, subPoint } from "../utils/vector";
 
-export type RobustSamplingMode = "geometric" | "tangent-angle" | "curvature-aware" | "hybrid";
+export type RobustSamplingMode = "geometric" | "tangent-angle" | "curvature-aware" | "hybrid" | "arc-length";
 
 export type RobustSamplingOptions = {
   mode?: RobustSamplingMode;
+  /** In arc-length mode, this is the target for total observed chord excess. */
   tolerance?: number;
   angularTolerance?: number;
   curvatureThreshold?: number;
@@ -47,9 +48,11 @@ export type CurveSamplingStatistics = {
   maxObservedTangentAngle: number;
   seamDuplicateRemoved: boolean;
   subdivisionReasonCounts: Record<CurveSubdivisionReason, number>;
+  /** Extra length observed at interior probes of the retained intervals. */
+  remainingChordExcess?: number | null;
 };
 
-export type CurveSubdivisionReason = "invalid" | "geometric-error" | "tangent-angle" | "curvature" | "discontinuity";
+export type CurveSubdivisionReason = "invalid" | "geometric-error" | "tangent-angle" | "curvature" | "discontinuity" | "arc-length";
 
 export type RobustCurveSamplingResult = {
   samples: CurveEvalResult[];
@@ -67,6 +70,7 @@ type IntervalAssessment = {
   score: number;
   geometricError: number;
   tangentAngle: number;
+  chordExcess: number;
   invalid: boolean;
   reason: CurveSubdivisionReason;
 };
@@ -133,22 +137,26 @@ const angleBetween = (left: CurvePoint, right: CurvePoint): number => {
   return Math.acos(cosine);
 };
 
-const uniqueSorted = (values: readonly number[], min: number, max: number): number[] => {
+const uniqueSorted = (
+  values: readonly number[], min: number, max: number, spacing = Math.max(1e-14, Math.abs(max - min) * 1e-14)
+): number[] => {
   const filtered = values.filter((value) => Number.isFinite(value) && value >= min && value <= max).sort((left, right) => left - right);
   const output: number[] = [];
   for (const value of filtered) {
-    if (!output.length || Math.abs(value - output[output.length - 1]) > Math.max(1e-14, Math.abs(max - min) * 1e-14)) output.push(value);
+    if (!output.length || value - output[output.length - 1] > spacing) output.push(value);
   }
   return output;
 };
 
 export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOptions = {}): RobustCurveSamplingResult => {
   const mode = options.mode ?? "hybrid";
+  const lengthMode = mode === "arc-length";
+  const boundarySpacing = lengthMode ? 0 : undefined;
   const tolerance = finitePositive(options.tolerance, 1e-3);
   const angularTolerance = finitePositive(options.angularTolerance, 0.12);
   const curvatureThreshold = finitePositive(options.curvatureThreshold, 0.18);
   const minimumSamples = integerAtLeast(options.minimumSamples, 2, 8);
-  const declaredBreakpoints = uniqueSorted(options.breakpoints ?? curve.domain.breakpoints ?? [], curve.domain.tMin, curve.domain.tMax);
+  const declaredBreakpoints = uniqueSorted(options.breakpoints ?? curve.domain.breakpoints ?? [], curve.domain.tMin, curve.domain.tMax, boundarySpacing);
   const maximumSamples = Math.max(minimumSamples, declaredBreakpoints.length + 2, integerAtLeast(options.maximumSamples, 2, 4096));
   const maximumEvaluations = Math.max(minimumSamples * 5, integerAtLeast(options.maximumEvaluations, 5, maximumSamples * 12));
   const maxDepth = integerAtLeast(options.maxDepth, 1, 12);
@@ -200,7 +208,7 @@ export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOption
     // Irrational-like interior probes avoid the midpoint/quarter aliasing that can
     // completely miss a high-frequency curve whose dyadic samples land on zeros.
     const probeAlphas = [0, 0.21132486540518713, 0.5, 0.7886751345948129, 1];
-    const rows = probeAlphas.map((alpha) => evaluate(a + span * alpha));
+    const rows = probeAlphas.map((alpha) => evaluate(alpha === 1 ? b : a + span * alpha));
     const invalid = rows.some((row) => !row.valid);
     let geometricError = 0;
     let tangentAngle = 0;
@@ -221,6 +229,16 @@ export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOption
     }
     maxObservedGeometricError = Math.max(maxObservedGeometricError, geometricError);
     maxObservedTangentAngle = Math.max(maxObservedTangentAngle, tangentAngle);
+    if (lengthMode) {
+      const chord = invalid ? 0 : distancePoint(rows[0].point, rows[rows.length - 1].point);
+      const total = polylineLength - chord;
+      const chordExcess = Number.isFinite(total) ? Math.max(0, total) : 0;
+      const unmeasurable = invalid || !Number.isFinite(total);
+      return {
+        a, b, depth, geometricError, tangentAngle, chordExcess, invalid: unmeasurable,
+        score: unmeasurable ? Infinity : chordExcess, reason: unmeasurable ? "invalid" : "arc-length",
+      };
+    }
     const geometricScore = geometricError / tolerance;
     const tangentScore = tangentAngle / angularTolerance;
     const curvatureScore = tangentAngle * Math.max(1, polylineLength / Math.max(tolerance, 1e-12)) / curvatureThreshold;
@@ -245,14 +263,14 @@ export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOption
     const reason = invalid
       ? "invalid"
       : scoredReasons.reduce((best, entry) => entry[1] > best[1] ? entry : best)[0];
-    return { a, b, depth, score, geometricError, tangentAngle, invalid, reason };
+    return { a, b, depth, score, geometricError, tangentAngle, invalid, reason, chordExcess: 0 };
   };
 
   const tMin = curve.domain.tMin;
   const tMax = curve.domain.tMax;
   const uniformBoundaries = Array.from({ length: minimumSamples }, (_, index) =>
     index === minimumSamples - 1 ? tMax : tMin + (tMax - tMin) * index / (minimumSamples - 1));
-  const boundaries = uniqueSorted([tMin, ...uniformBoundaries, ...declaredBreakpoints, tMax], tMin, tMax);
+  const boundaries = uniqueSorted([tMin, ...uniformBoundaries, ...declaredBreakpoints, tMax], tMin, tMax, boundarySpacing);
   const sampleParameters = new Set(boundaries);
   const sampleDepth = new Map(boundaries.map((t) => [t, 0]));
   const sampleError = new Map(boundaries.map((t) => [t, 0]));
@@ -262,22 +280,37 @@ export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOption
     "tangent-angle": 0,
     curvature: 0,
     discontinuity: 0,
+    "arc-length": 0,
   };
   const heap = new IntervalMaxHeap();
-  for (let index = 1; index < boundaries.length; index += 1) heap.push(assess(boundaries[index - 1], boundaries[index], 0));
+  let remainingChordExcess = 0;
+  let invalidIntervals = 0;
+  const enqueue = (interval: IntervalAssessment) => {
+    if (lengthMode) {
+      remainingChordExcess += interval.chordExcess;
+      if (interval.invalid) invalidIntervals++;
+    }
+    heap.push(interval);
+  };
+  for (let index = 1; index < boundaries.length; index += 1) enqueue(assess(boundaries[index - 1], boundaries[index], 0));
 
   let subdivisionCount = 0;
   let maximumDepthReached = 0;
   while (heap.size) {
     if (evaluationBudgetExceeded) break;
     const interval = heap.pop()!;
-    if (interval.score <= 1) continue;
+    if (lengthMode) {
+      if (!interval.invalid && (remainingChordExcess <= tolerance || interval.chordExcess === 0)) break;
+    } else if (interval.score <= 1) continue;
     maximumDepthReached = Math.max(maximumDepthReached, interval.depth);
-    if (interval.depth >= maxDepth) {
+    const midpoint = lengthMode ? interval.a + (interval.b - interval.a) / 2 : (interval.a + interval.b) / 2;
+    if (interval.depth >= maxDepth || (lengthMode && (midpoint === interval.a || midpoint === interval.b))) {
       addDiagnostic({
         code: "maximum-depth",
         severity: interval.invalid ? "error" : "warning",
-        message: `Sampling tolerance was not met before maximum depth ${maxDepth}.`,
+        message: interval.depth >= maxDepth
+          ? `Sampling tolerance was not met before maximum depth ${maxDepth}.`
+          : "A sampled interval could not be split further at floating-point precision.",
         interval: [interval.a, interval.b],
       });
       continue;
@@ -286,7 +319,6 @@ export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOption
       addDiagnostic({ code: "maximum-samples", severity: "warning", message: `Sampling stopped at the ${maximumSamples}-sample budget.`, interval: [interval.a, interval.b] });
       break;
     }
-    const midpoint = (interval.a + interval.b) / 2;
     if (sampleParameters.has(midpoint)) continue;
     const nextDepth = interval.depth + 1;
     sampleParameters.add(midpoint);
@@ -295,8 +327,12 @@ export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOption
     subdivisionReasonCounts[interval.reason] += 1;
     subdivisionCount += 1;
     maximumDepthReached = Math.max(maximumDepthReached, nextDepth);
-    heap.push(assess(interval.a, midpoint, nextDepth));
-    heap.push(assess(midpoint, interval.b, nextDepth));
+    if (lengthMode) {
+      remainingChordExcess -= interval.chordExcess;
+      if (interval.invalid) invalidIntervals--;
+    }
+    enqueue(assess(interval.a, midpoint, nextDepth));
+    enqueue(assess(midpoint, interval.b, nextDepth));
   }
 
   const sortedParameters = [...sampleParameters].sort((left, right) => left - right);
@@ -348,6 +384,8 @@ export const sampleCurveRobust = (curve: AnyCurve, options: RobustSamplingOption
       maxObservedTangentAngle,
       seamDuplicateRemoved,
       subdivisionReasonCounts,
+      ...(lengthMode ? { remainingChordExcess: invalidIntervals || evaluationBudgetExceeded || !Number.isFinite(remainingChordExcess)
+        ? null : Math.max(0, remainingChordExcess) } : {}),
     },
   };
 };

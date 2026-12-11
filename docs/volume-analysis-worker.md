@@ -97,3 +97,30 @@ field hashes and statistics, region, critical-point and iso summaries matched.
 npm run profile:volume:analysis -- --jitless --samples 2 --reference a0519cea --output output/volume-performance/jitless-derivatives-before.json
 npm run profile:volume:analysis -- --jitless --samples 2 --compare output/volume-performance/jitless-derivatives-before.json --output output/volume-performance/jitless-derivatives-after.json
 ```
+
+### Threshold-region measurement
+
+The flood fill shares face occupancy work between contact-area measurement and
+six-neighbor traversal. It computes physical coordinates with scalar arithmetic
+and bounds the queue by the selected voxel count. Seed and neighbor order
+preserve component labels and the floating-point accumulation order. The
+analysis memory check still allows for a fully selected grid.
+
+Two fresh workers per version and fixture ran in interleaved order in one
+Windows Electron 39.8.10 JITless session on a Core i9-12900K. Each measurement
+timed only the threshold-region pass on a 128³ Float32 volume with a sheared
+direction, signed spacing, and missing samples. Transfer and hashing were
+outside the interval. Other host load was uncontrolled.
+
+| Fixture | Selected voxels | Before (`5a598dfe`) | After |
+| --- | ---: | ---: | ---: |
+| Three small regions, including one clipped by a volume face | 27,074 (1.3%) | 185, 442 ms | 87, 180 ms |
+| Dense connected field surrounding a spherical cavity | 1,758,998 (83.9%) | 9.76, 16.17 s | 2.38, 2.47 s |
+
+All runs matched the reference mask and label hashes and every region summary
+field, including per-component bounds, centroid, contact area and volume. The
+sparse test queue fell from 8 MiB to about 106 KiB. Independent fixtures match
+the reference for 6-, 18-, and 26-neighbor connectivity. In the production
+desktop worker test, cancellation and a settings change both withheld results.
+The next request published all five result kinds, and its threshold-region
+phase took 1.27 s in that run.

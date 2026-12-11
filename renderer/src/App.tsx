@@ -44189,6 +44189,7 @@ const App: React.FC = () => {
   const surfaceAnalysisRegistryRef = useRef(createSurfaceAnalysisRegistry());
   const [surfaceAnalysisResultStore, setSurfaceAnalysisResultStore] = useState(createSurfaceAnalysisResultStore);
   const { message: surfaceSavedResultMessage, selectedSnapshot: surfaceSavedSnapshot, busy: surfaceSnapshotBusy,
+    repairTargets: surfaceSnapshotRepairTargets, repairSnapshot: handleRepairSurfaceSnapshot,
     save: saveSurfaceSnapshotArtifact, inspect: inspectSurfaceSnapshotArtifact, importFile: handleImportSurfaceSnapshot,
     forget: handleForgetSavedSurfaceResult, close: closeSurfaceSavedSnapshot } = useSurfaceSnapshotArtifacts(
       surfaceAnalysisWorkspaceDocument, setSurfaceAnalysisWorkspaceDocument, SURFACE_ANALYSIS_WORKSPACE_KEY);
@@ -67722,6 +67723,15 @@ case "mobius":
     };
   }, [activeCgalMesh]);
   const surfaceInspectorTopologyMesh = surfaceViewerKind === "implicit" ? activeCgalMeshData : surfaceMeshData;
+  const inspectorMeshCache = largeSurfaceMeshResolutionCacheRef.current;
+  const surfaceInspectorTopologyFastPreview = surfaceViewerKind === "mesh" &&
+    inspectorMeshCache && surfaceMeshData === inspectorMeshCache.previewMesh &&
+    surfaceMeshData !== inspectorMeshCache.fullMesh
+    // The clustering builder falls back to an unindexed triangle sample
+    // when no faces survive, so describe the buffers actually used.
+    ? { fullMesh: inspectorMeshCache.fullMesh, algorithm: surfaceMeshData.indices
+        ? "connected-cluster" as const : "triangle-sample" as const }
+    : null;
   const surfaceInspectorTopologyDeferred =
     surfaceViewerKind !== "implicit" && shouldDeferLargeSurfaceMeshAnalysis(surfaceInspectorTopologyMesh);
   const surfaceInspectorTopologyDetails = useMemo(
@@ -83387,7 +83397,8 @@ case "mobius":
                         onInspect: handleInspectSavedSurfaceResult, onRecompute: handleRecomputeSavedSurfaceResult,
                         onForget: handleForgetSavedSurfaceResult, selectedSnapshot: surfaceSavedSnapshot,
                         onCloseSnapshot: closeSurfaceSavedSnapshot, message: surfaceSavedResultMessage,
-                        busy: surfaceSnapshotBusy, onImport: handleImportSurfaceSnapshot }}
+                        busy: surfaceSnapshotBusy, onImport: handleImportSurfaceSnapshot,
+                        repairTargets: surfaceSnapshotRepairTargets, onRepair: handleRepairSurfaceSnapshot }}
                       probeRows={probeInfo ? [
                         { label: "Position", value: `(${fmt(probeInfo.point.x)}, ${fmt(probeInfo.point.y)}, ${fmt(probeInfo.point.z)})` },
                         { label: "Normal", value: `(${fmt(probeInfo.normal.x)}, ${fmt(probeInfo.normal.y)}, ${fmt(probeInfo.normal.z)})` },
@@ -83642,6 +83653,7 @@ case "mobius":
                       onPrepareDeferredSurfaceAnalysisData={handlePrepareDeferredSurfaceAnalysisData}
                       meshTopologyDetails={surfaceInspectorTopologyDetails}
                       meshTopologySourceMesh={surfaceViewerKind === "mesh" ? surfaceInspectorTopologyMesh : null}
+                      meshTopologyFastPreview={surfaceInspectorTopologyFastPreview}
                       meshAnalyzeDiagnostics={surfaceMeshAnalyzeDiagnostics}
                       meshBenchmarkVerification={activeSurfaceMeshBenchmarkVerification}
                       onHighlightMeshAnalyzeBoundary={handleHighlightMeshAnalyzeBoundary}

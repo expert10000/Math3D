@@ -3,37 +3,44 @@ import {dijkstraDistancesAndPrev,reconstructPath} from "../math/selection/geodes
 import type {SurfaceMeshData} from "../mesh/surfaceMesh";
 
 type Point = [number, number, number];
+type EdgeSamples = {a: number; b: number; samples: number[]; faces: number[]};
+type Crossing = {from: number; to: number; length: number; edgeStart: number; edgeEnd: number; fraction: number; saving: number};
+const maxCrossingChecks = 160_000;
+const edgeKey = (a: number, b: number) => a < b ? `${a}:${b}` : `${b}:${a}`;
 const barycentricTolerance = Number.EPSILON * 32;
 const distance = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** Sampled valid routes through face interiors. Not an exact continuous distance field. */
 export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, target: Point | null,
-  detail: "balanced" | "fine" = "balanced", includeContourMesh = false) {
+  detail: "balanced" | "fine" = "balanced", includeContourMesh = false, sampling: "adaptive" | "uniform" = "adaptive") {
   const prepared = prepareContinuousSurfacePath(mesh, source, target ?? source);
   const {V, F} = prepared.request.mesh;
   const reduced = detail === "fine" && F.length > 12000;
   const steps = detail === "fine" && !reduced ? 4 : 2;
   const points = V.slice();
-  const edgeNodes = new Map<string, number[]>();
-  const faceNodes = F.map(face => {
+  const adaptive = steps === 4 && sampling === "adaptive";
+  const edgeNodes = new Map<string, EdgeSamples>();
+  const faceNodes = F.map((face, faceIndex) => {
     const perimeter: number[] = [];
+    let duplicateSides = 0;
     for (let i = 0; i < 3; i++) {
       const from = face[i], to = face[(i + 1) % 3];
-      const a = Math.min(from, to), b = Math.max(from, to), key = `${a}:${b}`;
-      let ids = edgeNodes.get(key);
-      if (!ids) {
-        ids = [];
+      const a = Math.min(from, to), b = Math.max(from, to), key = edgeKey(a,b);
+      let edge = edgeNodes.get(key);
+      if (!edge) {
+        edge = {a,b,samples:[],faces:[]};
         for (let j = 1; j < steps; j++) {
-          ids.push(points.length);
+          edge.samples.push(points.length);
           points.push(V[a].map((v, k) => v * (1 - j / steps) + V[b][k] * j / steps));
         }
-        edgeNodes.set(key, ids);
-      }
-      perimeter.push(from, ...(from === a ? ids : [...ids].reverse()));
+        edgeNodes.set(key, edge);
+      } else if (adaptive) duplicateSides |= 1 << i;
+      edge.faces.push(faceIndex);
+      perimeter.push(from, ...(from === a ? edge.samples : [...edge.samples].reverse()));
     }
     const center = points.length;
     points.push([0, 1, 2].map(k => face.reduce((sum, id) => sum + V[id][k] / 3, 0)));
-    return {perimeter, center};
+    return {perimeter, center, duplicateSides};
   });
   const normalize = (point: Point) => point.map((v, i) => (v - prepared.origin[i]) / prepared.scale);
   const toWorld = (point: number[]) => point.map((v, i) => prepared.origin[i] + v * prepared.scale) as Point;
@@ -42,8 +49,9 @@ export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, targe
   const end = target ? points.length : null;
   if (end !== null) points.push(normalize(prepared.target));
   const neighbors = points.map(() => [] as number[]), weights = points.map(() => [] as number[]);
-  const connect = (a: number, b: number, reverse = true) => {
-    const length = distance(points[a], points[b]);
+  let links = 0;
+  const connect = (a: number, b: number, reverse = true, length = distance(points[a], points[b])) => {
+    links += reverse ? 2 : 1;
     neighbors[a].push(b);
     weights[a].push(length);
     if (reverse) {
@@ -57,10 +65,20 @@ export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, targe
   const sourceSupport = support(sourceLocation), targetSupport = support(targetLocation);
   const sourceWeights = new Map(F[sourceLocation.face].map((id, i) => [id, sourceLocation.bary[i]]));
   const contourIndices: number[] = [];
+  // A corner belongs to both incident sides. The center belongs to none.
+  const perimeterMasks = Array.from({length: 3 * steps + 1}, (_, index) => {
+    if (index === 3 * steps) return 0;
+    const side = Math.floor(index / steps);
+    return (1 << side) | (index % steps === 0 ? 1 << ((side + 2) % 3) : 0);
+  });
   let sharesFace = false;
-  faceNodes.forEach(({perimeter, center}, faceIndex) => {
+  faceNodes.forEach(({perimeter, center, duplicateSides}, faceIndex) => {
     const nodes = [...perimeter, center];
-    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) connect(nodes[i], nodes[j]);
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      // Reserve these duplicate links for crossings through both adjacent faces.
+      if (duplicateSides & perimeterMasks[i] & perimeterMasks[j]) continue;
+      connect(nodes[i], nodes[j]);
+    }
     const face = F[faceIndex];
     const containsSource = sourceSupport.every(vertex => face.includes(vertex));
     const containsTarget = end !== null && targetSupport.every(vertex => face.includes(vertex));
@@ -84,9 +102,54 @@ export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, targe
     for (let i = 0; i < boundary.length; i++) contourIndices.push(fanCenter, boundary[i], boundary[(i + 1) % boundary.length]);
   });
   if (sharesFace && end !== null) connect(start, end, false);
+  const crossings = new Map<string, Crossing>();
+  let crossingChecks = 0, crossingsLimited = false;
+  const interiorEdges = adaptive ? [...edgeNodes.values()].filter(edge => edge.faces.length === 2) : [];
+  const candidatesPerSide = 2 * steps;
+  if (interiorEdges.length * candidatesPerSide ** 2 > maxCrossingChecks) {
+    const lengths = new Map(interiorEdges.map(edge => [edge, distance(points[edge.a], points[edge.b])]));
+    interiorEdges.sort((a,b) => lengths.get(b)! - lengths.get(a)!);
+  }
+  for (const edge of interiorEdges) {
+    const edgeIds = [edge.a, ...edge.samples, edge.b];
+    const [left,right] = edge.faces.map(id => {
+      const {perimeter,center} = faceNodes[id];
+      return [...perimeter.filter(node => !edgeIds.includes(node)),center];
+    });
+    const budget = edgeIds.length * (edgeIds.length - 1) / 2;
+    const pairCount = left.length * right.length;
+    if (crossingChecks + pairCount > maxCrossingChecks) {
+      crossingsLimited = true;
+      break;
+    }
+    crossingChecks += pairCount;
+    const candidates = usefulCrossings(edgeIds, left, right, points);
+    let added = 0;
+    for (const candidate of candidates) {
+      const key = edgeKey(candidate.from,candidate.to), previous = crossings.get(key);
+      if (previous) {
+        if (candidate.length < previous.length) crossings.set(key,candidate);
+      } else if (added < budget && !neighbors[candidate.from].includes(candidate.to)) {
+        crossings.set(key,candidate);
+        added++;
+      }
+    }
+  }
+  for (const crossing of crossings.values()) connect(crossing.from,crossing.to,true,crossing.length);
   const {dist, prev} = dijkstraDistancesAndPrev({seedIndex: start, neighbors, weights});
   const finite = (value: number) => Number.isFinite(value * prepared.scale) ? value * prepared.scale : null;
-  const path = end === null ? [] : reconstructPath(prev, start, end).map(id => toWorld(points[id]));
+  const route = end === null ? [] : reconstructPath(prev, start, end);
+  const path: Point[] = [];
+  route.forEach((id,i) => {
+    if (i > 0) {
+      const crossing = crossings.get(edgeKey(route[i-1],id));
+      if (crossing) {
+        const {edgeStart,edgeEnd,fraction} = crossing;
+        path.push(toWorld(points[edgeStart].map((v,k) => v*(1-fraction)+points[edgeEnd][k]*fraction)));
+      }
+    }
+    path.push(toWorld(points[id]));
+  });
   if (path.length === 1) path.push([...path[0]]);
   // The target is never included in the contour mesh or its range.
   const contourMesh = includeContourMesh ? {
@@ -97,6 +160,41 @@ export function surfaceDistanceBands(mesh: SurfaceMeshData, source: Point, targe
   return {
     values: prepared.vertexMap.map(id => finite(dist[id])), source: prepared.source,
     target: target ? prepared.target : null, path, length: end === null ? null : finite(dist[end]),
-    reduced, nodes: points.length, contourMesh,
+    reduced, nodes: points.length, links, crossings: crossings.size, crossingChecks, crossingsLimited, contourMesh,
   };
+}
+
+/** In the developed two-face plane, insert an exact edge crossing when a route would otherwise detour via a sample. */
+function usefulCrossings(edge: number[], left: number[], right: number[], points: number[][]): Crossing[] {
+  const edgeStart = edge[0], edgeEnd = edge.at(-1)!;
+  const origin = points[edgeStart], end = points[edgeEnd];
+  const length = distance(origin,end);
+  const axis = end.map((v,i) => (v - origin[i]) / length);
+  const project = (id: number) => {
+    const d = points[id].map((v,i) => v-origin[i]);
+    const x = d[0]*axis[0] + d[1]*axis[1] + d[2]*axis[2];
+    const height = Math.hypot(d[0]-x*axis[0],d[1]-x*axis[1],d[2]-x*axis[2]);
+    return {id,x,height};
+  };
+  const samples: Crossing[] = [];
+  const rightProjected = right.map(project);
+  for (const a of left.map(project)) for (const b of rightProjected) {
+    const across = a.height + b.height;
+    if (!(across > 0)) continue;
+    const t = (a.x*b.height + b.x*a.height)/(across*length);
+    if (!(t > barycentricTolerance && t < 1-barycentricTolerance)) continue;
+    const before = Math.floor(t * (edge.length-1)), after = before+1;
+    // Points are already normalized, so squared terms stay in range.
+    const via = (index: number) => {
+      const x = index * (length / (edge.length - 1));
+      return Math.sqrt((x-a.x)**2 + a.height**2) + Math.sqrt((x-b.x)**2 + b.height**2);
+    };
+    const sampled = Math.min(via(before),via(after));
+    const crossingLength = Math.sqrt((a.x-b.x)**2 + across**2);
+    const saving = sampled-crossingLength;
+    if (saving > length*1e-10) {
+      samples.push({from:a.id,to:b.id,length:crossingLength,edgeStart,edgeEnd,fraction:t,saving});
+    }
+  }
+  return samples.sort((a,b) => b.saving-a.saving);
 }

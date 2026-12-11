@@ -162,8 +162,12 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
           fact(`${key} zero status`, text(entry.zeroStatus)),
           fact(`${key} unit digits`, list(entry.digits)));
       }
-      if (result.hensel) {
-        const root = result.hensel as Record<string, unknown>;
+      const root = padic.hensel;
+      if (root && "kind" in root) {
+        facts.push(fact("Hensel candidate count", text(root.rootResidues.length)),
+          fact("Hensel modulus", text(root.modulus)),
+          fact("Hensel checked precision", text(root.checkedPrecision)));
+      } else if (root) {
         facts.push(fact("Hensel root residue", text(root.rootResidue)),
           fact("Hensel modulus", text(root.modulus)),
           fact("Hensel absolute precision", text(root.absolutePrecision)));

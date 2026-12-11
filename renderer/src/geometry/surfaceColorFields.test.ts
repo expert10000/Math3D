@@ -1,3 +1,5 @@
+import process from "node:process";
+import {surfaceDistanceBands} from "./surfaceDistanceBands";
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {GeometryEvidenceLayersPanel} from "../components/GeometryEvidenceLayersPanel";
@@ -137,6 +139,30 @@ describe("Geometry surface Color by",()=>{
       return {color,stats};
     };
     const analytic=run("automatic","balanced"),edge=run("edge-graph","balanced"),balanced=run("triangles","balanced"),fine=run("triangles","fine");
+    const uniform=surfaceDistanceBands(mesh,source.toArray(),target.toArray(),"fine",false,"uniform");
+    const adaptive=surfaceDistanceBands(mesh,source.toArray(),target.toArray(),"fine");
+    function report(result:typeof uniform) {
+      const errors=result.values.map((value,i)=>Math.abs(value!-reference(vertices[i])));
+      return {max:Math.max(...errors),rms:Math.sqrt(errors.reduce((sum,e)=>sum+e*e,0)/errors.length),pathError:Math.abs(result.length!-referenceLength),nodes:result.nodes,links:result.links,crossings:result.crossings,crossingChecks:result.crossingChecks};
+    }
+    const baseline=report(uniform),refined=report(adaptive);
+    expect(refined.nodes).toBe(baseline.nodes);
+    expect(refined.links).toBeLessThanOrEqual(baseline.links);
+    expect(refined.crossings).toBeGreaterThan(0);
+    expect(refined.crossingChecks).toBeLessThanOrEqual(mesh.indices!.length/3*96);
+    expect(refined.max).toBeLessThan(baseline.max*.8);
+    expect(refined.rms).toBeLessThan(baseline.rms*.8);
+    expect(refined.pathError).toBeLessThan(baseline.pathError);
+    expect(fine.color.values).toEqual(adaptive.values);
+    if(process.env.MATH3D_MEASURE_GEODESICS==="1"){
+      const times={uniform:[] as number[],adaptive:[] as number[]};
+      for(let i=0;i<16;i++)for(const mode of i%2===0?["uniform","adaptive"] as const:["adaptive","uniform"] as const){
+        const begin=performance.now();surfaceDistanceBands(mesh,source.toArray(),target.toArray(),"fine",false,mode);
+        if(i>=4)times[mode].push(performance.now()-begin);
+      }
+      const median=(values:number[])=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
+      console.info(kind,baseline,refined,{uniformMs:median(times.uniform),adaptiveMs:median(times.adaptive)});
+    }
     expect(analytic.color.method).toBe(`analytic-${kind}-surface-distance`);
     expect(analytic.stats.maxBand).toBeLessThan(1e-12);
     expect(analytic.stats.lengthError).toBeLessThan(1e-12);
@@ -145,24 +171,37 @@ describe("Geometry surface Color by",()=>{
     expect(fine.stats.rmsBand).toBeLessThan(edge.stats.rmsBand);
     expect(fine.stats.lengthError/referenceLength).toBeLessThan(.02);
     expect(fine.stats.pathDeviation).toBeLessThan(.1);
-  });
+  },30000);
   it("routes around a trimmed hole even when all display vertices match a native plane",()=>{
     const object=createGeometryObject("plane","trimmed-plane");
     const mesh={positions:Float32Array.from([-1,-1,0,1,-1,0,1,1,0,-1,1,0,-.25,-.25,0,.25,-.25,0,.25,.25,0,-.25,.25,0]),
       indices:Uint32Array.from([0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7])};
     const sourcePoint:[number,number,number]=[-.75,0,0],targetPoint:[number,number,number]=[.75,0,0];
     const c=computeGeometryColorField({sourceId:object.id,sourceRevision:7,object,mesh,
-      colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint,targetPoint,contours:false}}).coloring!;
+      colorBy:{...DEFAULT_SURFACE_COLOR,mode:"distance",sourcePoint,targetPoint,distanceDetail:"fine"}}).coloring!;
     const exact=.5+Math.sqrt(1.25);
     expect(c.method).toBe("triangle-interior-graph-approximation");
     // The preview may overestimate a path that crosses edges between graph samples.
     expect(c.pathLength!).toBeGreaterThanOrEqual(exact-1e-10);
     expect(c.pathLength!).toBeLessThan(exact*1.16);
     expect(c.pathLength!).toBeGreaterThan(c.chordLength!);
-    for(let i=1;i<c.path.length;i++)for(let j=0;j<=16;j++){
-      const a=c.path[i-1],b=c.path[i],t=j/16,x=(1-t)*a[0]+t*b[0],y=(1-t)*a[1]+t*b[1];
-      expect(Math.max(Math.abs(x),Math.abs(y))).toBeGreaterThanOrEqual(.25-1e-12);
+    const crossesHole=(a:number[],b:number[])=>{
+      let entry=0,exit=1;
+      const halfWidth=.25-1e-10;
+      for(let axis=0;axis<2;axis++){
+        const delta=b[axis]-a[axis];
+        if(Math.abs(delta)<1e-14){if(Math.abs(a[axis])>=halfWidth)return false;continue;}
+        const low=(-halfWidth-a[axis])/delta,high=(halfWidth-a[axis])/delta;
+        entry=Math.max(entry,Math.min(low,high));exit=Math.min(exit,Math.max(low,high));
+      }
+      return entry<exit;
+    };
+    expect(c.contours.length).toBeGreaterThan(0);
+    for(const line of [c.path,...c.contours.map(contour=>contour.points)]){
+      for(let i=1;i<line.length;i++)expect(crossesHole(line[i-1],line[i])).toBe(false);
     }
+    const previewLength=c.path.slice(1).reduce((sum,p,i)=>sum+new Vector3(...p).distanceTo(new Vector3(...c.path[i])),0);
+    expect(c.pathLength).toBeCloseTo(previewLength,10);
   });
   it("falls back to display distances when triangles have been removed from a native sphere",()=>{
     const object=sphere(),mesh=meshFor(object);

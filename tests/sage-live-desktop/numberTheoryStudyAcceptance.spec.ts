@@ -94,7 +94,7 @@ test("live Sage studies save correct precision and reopen independently", async 
       await padic.getByRole("button", { name: "Rerun at higher precision" }).click();
       await expect(padic.getByTestId("padic-saved-result")).toContainText(`requested precision ${precision} digits`);
     };
-    await padic.getByText("Optional simple-root Hensel lift").click();
+    await padic.getByText("Optional Hensel lift").click();
     await padic.getByLabel("Polynomial coefficients, constant first").fill("-2, 0, 1");
     await padic.getByLabel("Root seed modulo p").fill("3");
     await padic.getByRole("button", { name: "Run and save p-adic study" }).click();
@@ -109,6 +109,9 @@ test("live Sage studies save correct precision and reopen independently", async 
     const compareWith = padic.getByLabel("Compare with saved precision");
     await compareWith.selectOption({ label: "6 requested digits" });
     await expect(padic.getByText("Comparing 6 and 9 requested digits.")).toBeVisible();
+    await padic.getByRole("button", { name: "Hensel root", exact: true }).click();
+    await expect(padic.getByText("Certified continuation. The higher residue extends the same simple root.")).toBeVisible();
+    await padic.getByRole("button", { name: "Sum", exact: true }).click();
     const sum = padic.getByRole("table", { name: "Sum digits by power of 7" });
     await expect(sum.locator("tbody tr").first().locator("td"))
       .toHaveText(["6", "5", "1", "0", "0", "0", "0", "?", "?", "?", "?"]);
@@ -179,5 +182,68 @@ test("live Sage studies save correct precision and reopen independently", async 
     await ctx.page.screenshot({ path: test.info().outputPath("number-theory-live-restored.png") });
     await ctx.page.getByRole("region", { name: "Saved studies" }).getByRole("button", { name: /K · p=11/ }).click();
     await expect(ctx.page.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Sage desktop distinguishes repeated roots, certified singular continuations and bounded searches", async () => {
+  test.setTimeout(240_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
+    await resetSurfaceAppState(ctx.page);
+    const padic = ctx.page.getByTestId("number-theory-padic-workspace");
+    const studies = ctx.page.getByRole("region", { name: "Saved studies" });
+    const candidates = padic.getByRole("region", { name: "Singular Hensel candidates" });
+    const matches = candidates.getByRole("table", { name: "Singular Hensel root matching" });
+    const readEvidence = async () => core.parseMath3DProject(
+      await ctx!.page.evaluate(() => localStorage.getItem("math3d.project.v1"))).algebraEvidence;
+    const startAtTwo = async (coefficients: string, prime = "3") => {
+      await padic.getByLabel("Prime p").fill(prime);
+      await padic.getByLabel("Precision digits N").fill("2");
+      await padic.getByText("Optional Hensel lift", { exact: true }).click();
+      await padic.getByLabel("Polynomial coefficients, constant first").fill(coefficients);
+      await padic.getByLabel("Root seed modulo p").fill("0");
+      await padic.getByRole("button", { name: "Run and save p-adic study" }).click();
+      await expect(padic.getByTestId("padic-run-status")).toContainText("Saved precision-explicit p-adic evidence");
+    };
+    const refine = async (precision: string) => {
+      await padic.getByLabel("Higher precision").selectOption(precision);
+      await padic.getByRole("button", { name: "Rerun at higher precision" }).click();
+      await expect(padic.getByTestId("padic-saved-result")).toContainText(`requested precision ${precision} digits`);
+      await padic.getByRole("button", { name: "Hensel candidates", exact: true }).click();
+    };
+
+    await ctx.page.getByTestId("workspace-nav-number_theory").click();
+    await startAtTwo("0, 0, 1");
+    const [original] = await readEvidence();
+    expect(original.result.hensel.rootResidues).toEqual(["0", "3", "6"]);
+    await refine("4");
+    await expect(matches.getByRole("row", { name: /^0 / })).toContainText("Ambiguous match");
+    await expect(matches.getByRole("cell", { name: "No continuation", exact: true })).toHaveCount(2);
+    await expect(matches.getByRole("cell", { name: "Certified continuation", exact: true })).toHaveCount(0);
+    await expect(padic.getByRole("table", { name: "Hensel root digits by power of 3" })).toHaveCount(0);
+
+    await padic.getByRole("button", { name: "New study", exact: true }).click();
+    await startAtTwo("-9, 0, 1");
+    await refine("4");
+    await expect(matches.getByRole("row", { name: /^3 / })).toContainText("Certified continuation");
+    await expect(matches.getByRole("row", { name: /^6 / })).toContainText("Certified continuation");
+    await expect(matches.getByRole("row", { name: /^0 / })).toContainText("No continuation");
+
+    await padic.getByRole("button", { name: "New study", exact: true }).click();
+    await startAtTwo("0, 0, 0, 0, 1", "31");
+    await refine("6");
+    await expect(candidates).toContainText("2 of 6 requested powers checked");
+    await expect(candidates).toContainText("Root matching is unresolved at the requested precision.");
+    await expect(matches).toHaveCount(0);
+
+    const saved = await readEvidence();
+    expect(saved).toHaveLength(6);
+    expect(saved.find((study: typeof original) => study.id === original.id)).toEqual(original);
+    await ctx.page.reload();
+    await ctx.page.getByTestId("workspace-nav-number_theory").click();
+    await studies.getByRole("button", { name: /4 digits · Hensel candidates \[0, 0, 1\]/ }).click();
+    await padic.getByRole("button", { name: "Hensel candidates", exact: true }).click();
+    await expect(matches.getByRole("cell", { name: "Ambiguous match", exact: true })).toHaveCount(1);
   } finally { await closeSurfaceApp(ctx); }
 });

@@ -1,7 +1,7 @@
 import { sha256Checksum } from "@math3d/core";
 import type { SavedSurfaceResultReference } from "./persistence";
 import { readSavedSurfaceSnapshot } from "./savedSurfaceSnapshot";
-import { isSurfaceSnapshotArtifact, MAX_SURFACE_ARTIFACT_BYTES, type SurfaceSnapshotArtifact } from "./surfaceSnapshotArtifactTypes";
+import { isSurfaceSnapshotArtifact, MAX_SURFACE_ARTIFACT_BYTES, surfaceSnapshotFingerprint, type SurfaceSnapshotArtifact } from "./surfaceSnapshotArtifactTypes";
 
 export const SURFACE_SNAPSHOT_DATABASE = "math3d.surface-snapshot-artifacts.v1";
 export const SURFACE_SNAPSHOT_STORE = "snapshots";
@@ -12,6 +12,22 @@ type SurfaceSnapshotCheckpoint = {
   current: SavedSurfaceResultReference | null;
   previous?: SavedSurfaceResultReference;
 };
+
+export type SurfaceSnapshotRepairTarget = {
+  version: "latest" | "previous";
+  reference: SavedSurfaceResultReference & { snapshotArtifact: SurfaceSnapshotArtifact };
+};
+
+type SurfaceSnapshotInspection = { repairTargets: SurfaceSnapshotRepairTarget[] } & (
+  | { loaded: SavedSurfaceResultReference; recovered: boolean; failure?: never }
+  | { loaded: null; recovered: false; failure: string }
+);
+
+function repairTarget(version: SurfaceSnapshotRepairTarget["version"], reference?: SavedSurfaceResultReference): SurfaceSnapshotRepairTarget[] {
+  return reference && isSurfaceSnapshotArtifact(reference.snapshotArtifact)
+    ? [{ version, reference: { ...reference, snapshotArtifact: reference.snapshotArtifact } }]
+    : [];
+}
 
 class SurfaceSnapshotIntegrityError extends Error {}
 
@@ -77,20 +93,56 @@ export class IndexedDBSurfaceSnapshotArtifacts implements SurfaceSnapshotArtifac
   }
   async put(serialized: string): Promise<SurfaceSnapshotArtifact> {
     const { artifact, bytes } = await surfaceSnapshotArtifactBytes(serialized);
+    await this.writeArtifact(artifact, bytes);
+    return artifact;
+  }
+
+  private async writeArtifact(artifact: SurfaceSnapshotArtifact, bytes: Uint8Array,
+    repair?: { target: SurfaceSnapshotRepairTarget; latestArtifactId: string }): Promise<void> {
     const db = await this.open();
     try {
       await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(SURFACE_SNAPSHOT_STORE, "readwrite", { durability: "strict" });
-        // Same hash means the same bytes. Retrying an import also repairs a damaged record.
-        const request = transaction.objectStore(SURFACE_SNAPSHOT_STORE).put({ ...artifact, bytes });
+        const stores = repair ? [SURFACE_SNAPSHOT_STORE, CHECKPOINTS] : [SURFACE_SNAPSHOT_STORE];
+        const transaction = db.transaction(stores, "readwrite", { durability: "strict" });
         let written = false;
-        request.onsuccess = () => { written = true; };
+        let failure: Error | undefined;
+        const write = () => {
+          const request = transaction.objectStore(SURFACE_SNAPSHOT_STORE).put({ ...artifact, bytes });
+          request.onsuccess = () => { written = true; };
+        };
         transaction.oncomplete = () => written ? resolve() : reject(new Error("Surface artifact write did not complete."));
-        transaction.onabort = () => reject(transaction.error ?? new Error("Surface artifact write was aborted."));
-        transaction.onerror = () => { /* onabort reports the durable transaction outcome */ };
+        transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("Surface artifact write was aborted."));
+        if (!repair) { write(); return; }
+        // Check the retained slots in the same transaction as the repair. A stale
+        // Inspector must not report success after another window replaces or forgets the row.
+        const request = transaction.objectStore(CHECKPOINTS).get(repair.target.reference.id);
+        request.onsuccess = () => {
+          const entry: SurfaceSnapshotCheckpoint | undefined = request.result;
+          const found = repair.target.version === "latest" ? entry?.current : entry?.previous;
+          if (entry?.current?.snapshotArtifact?.id === repair.latestArtifactId &&
+              found?.snapshotArtifact?.id === artifact.id && found.snapshotArtifact.byteLength === artifact.byteLength) {
+            write();
+          } else {
+            failure = new Error("The saved versions changed. Inspect this result again before repairing it.");
+            transaction.abort();
+          }
+        };
       });
-      return artifact;
     } finally { db.close(); }
+  }
+
+  /** Restore bytes for one retained version without modifying either checkpoint pointer. */
+  async repairReference(target: SurfaceSnapshotRepairTarget, latestArtifactId: string, serialized: string): Promise<SavedSurfaceResultReference> {
+    const { artifact, bytes } = await surfaceSnapshotArtifactBytes(serialized);
+    const expected = target.reference.snapshotArtifact;
+    if (artifact.id !== expected.id || artifact.byteLength !== expected.byteLength) {
+      throw new Error(`This backup does not match the ${target.version} version (SHA-256 ${surfaceSnapshotFingerprint(expected)}).`);
+    }
+    const loaded = { ...target.reference, snapshot: serialized };
+    const verified = readSavedSurfaceSnapshot(loaded);
+    if (!verified.snapshot) throw new Error(verified.error ?? "This backup does not match the recorded Surface result.");
+    await this.writeArtifact(artifact, bytes, { target, latestArtifactId });
+    return loaded;
   }
   async load(artifact: SurfaceSnapshotArtifact): Promise<string> {
     if (!isSurfaceSnapshotArtifact(artifact)) throw new Error("Invalid saved Surface artifact descriptor.");
@@ -190,18 +242,25 @@ export class IndexedDBSurfaceSnapshotArtifacts implements SurfaceSnapshotArtifac
     await this.writeCheckpoint({ id, current: null }, entry);
   }
 
-  async inspectReference(reference: SavedSurfaceResultReference): Promise<{ loaded: SavedSurfaceResultReference; recovered: boolean }> {
+  async inspectReference(reference: SavedSurfaceResultReference): Promise<SurfaceSnapshotInspection> {
     try {
-      return { loaded: await loadSurfaceSnapshotReference(reference, this), recovered: false };
+      return { loaded: await loadSurfaceSnapshotReference(reference, this), recovered: false, repairTargets: [] };
     } catch (reason) {
       if (!(reason instanceof SurfaceSnapshotIntegrityError)) throw reason;
       const entry = await this.checkpoint(reference.id);
-      if (!entry?.previous || entry.current?.snapshotArtifact?.id !== reference.snapshotArtifact?.id) throw reason;
+      if (!entry?.current?.snapshotArtifact || entry.current.snapshotArtifact.id !== reference.snapshotArtifact?.id) throw reason;
+      const repairTargets = repairTarget("latest", entry.current);
+      if (!entry.previous) return { loaded: null, recovered: false, repairTargets, failure: reason.message };
       try {
-        return { loaded: await loadSurfaceSnapshotReference(entry.previous, this), recovered: true };
+        return { loaded: await loadSurfaceSnapshotReference(entry.previous, this), recovered: true, repairTargets };
       } catch (fallbackError) {
         if (!(fallbackError instanceof SurfaceSnapshotIntegrityError)) throw fallbackError;
-        throw reason;
+        return {
+          loaded: null,
+          recovered: false,
+          repairTargets: [...repairTargets, ...repairTarget("previous", entry.previous)],
+          failure: "The latest and previous Surface snapshots are both missing or damaged.",
+        };
       }
     }
   }

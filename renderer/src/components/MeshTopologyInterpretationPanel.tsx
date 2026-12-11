@@ -3,7 +3,15 @@ import type { MeshDocument } from "@math3d/core";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import type { MeshTopologyInspectorDetails } from "../mesh/topologyInspector";
 import type { MeshDiagnosticsAnalysisPayload } from "../mesh/analysisResultStore";
+import type { FastPreviewProxyAlgorithm } from "../mesh/fastPreviewProxy";
 import { compareMeshTopologyInWorker, type MeshTopologyComparison, type MeshTopologyComparisonCounts } from "../mesh/meshTopologyComparison";
+
+export type MeshTopologyFastPreview = {
+  algorithm: FastPreviewProxyAlgorithm;
+  fullMesh: SurfaceMeshData;
+};
+
+type ComparisonScope = "active" | "full";
 
 type RecordedInterpretation = {
   mesh: SurfaceMeshData;
@@ -11,6 +19,7 @@ type RecordedInterpretation = {
   revision: number;
   structuralHash: string;
   checksum: string;
+  previewAlgorithm: FastPreviewProxyAlgorithm | null;
   comparison: MeshTopologyComparison;
 };
 
@@ -22,14 +31,21 @@ const counts = (details: MeshTopologyComparisonCounts, boundaryLoopCount: number
   </div>
 );
 
-export function MeshTopologyInterpretationPanel({ mesh, document, indexed, diagnostics }: {
+const inputFaceCount = ({ positions, indices }: SurfaceMeshData) =>
+  Math.floor(indices?.length ? indices.length / 3 : positions.length / 9);
+
+const previewMethodLabel = (algorithm: FastPreviewProxyAlgorithm) =>
+  algorithm === "triangle-sample" ? "Triangle sample" : "Connected cluster approximation";
+
+export function MeshTopologyInterpretationPanel({ mesh, fastPreview, document, indexed, diagnostics }: {
   mesh: SurfaceMeshData | null;
+  fastPreview: MeshTopologyFastPreview | null;
   document: MeshDocument | null;
   indexed: MeshTopologyInspectorDetails | null;
   diagnostics: MeshDiagnosticsAnalysisPayload | null;
 }) {
   const [toleranceText, setToleranceText] = useState("0.000001");
-  const [recorded, setRecorded] = useState<RecordedInterpretation | null>(null);
+  const [results, setResults] = useState<Partial<Record<ComparisonScope, RecordedInterpretation>>>({});
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "running" | "cancelled">("idle");
   const active = useRef<AbortController | null>(null);
@@ -40,7 +56,7 @@ export function MeshTopologyInterpretationPanel({ mesh, document, indexed, diagn
   const parsedTolerance = Number(toleranceText);
   const tolerance = toleranceText.trim() !== "" && Number.isFinite(parsedTolerance) && parsedTolerance >= 0
     ? parsedTolerance : null;
-  const indexedAvailable = indexed !== null;
+  const fullMesh = fastPreview?.fullMesh ?? null;
 
   // Cancel when a different source or tolerance commits, before an obsolete
   // worker completion can be presented as the current comparison.
@@ -51,47 +67,55 @@ export function MeshTopologyInterpretationPanel({ mesh, document, indexed, diagn
       active.current?.abort();
       active.current = null;
     };
-  }, [mesh, sourceId, revision, structuralHash, checksum, tolerance, indexedAvailable]);
+  }, [mesh, fullMesh, sourceId, revision, structuralHash, checksum, tolerance]);
 
-  const stale = !!recorded && (
-    recorded.mesh !== mesh ||
+  const sourceChanged = (recorded: RecordedInterpretation, target: SurfaceMeshData | null) => (
+    recorded.mesh !== target ||
     recorded.sourceId !== sourceId ||
     recorded.revision !== revision ||
     recorded.structuralHash !== structuralHash ||
-    recorded.checksum !== checksum ||
-    recorded.comparison.tolerance !== tolerance
+    recorded.checksum !== checksum
   );
-  const closedSolidSuitability = !indexed ? "unknown" :
-    indexed.nonManifoldEdgeCount > 0 || !indexed.manifold ? "no — non-manifold topology" :
-    indexed.boundaryEdgeCount > 0 || !indexed.closed ? "no — open boundary" :
-    !indexed.watertight ? "no — not watertight" : "candidate — confirm with full validation";
+  const isHistorical = (recorded: RecordedInterpretation, target: SurfaceMeshData | null) =>
+    sourceChanged(recorded, target) || recorded.comparison.tolerance !== tolerance;
+  const activeComparison = results.active;
+  const activeWorkerIndexed = activeComparison && !sourceChanged(activeComparison, mesh)
+    ? activeComparison.comparison.indexedSource : null;
+  const activeIndexed = indexed ?? activeWorkerIndexed;
+  const closedSolidSuitability = !activeIndexed ? "unknown" :
+    activeIndexed.nonManifoldEdgeCount > 0 || !activeIndexed.manifold ? "no — non-manifold topology" :
+    activeIndexed.boundaryEdgeCount > 0 || !activeIndexed.closed ? "no — open boundary" :
+    !activeIndexed.watertight ? "no — not watertight" : "candidate — confirm with full validation";
   const trianglesValid = diagnostics ?
     diagnostics.trianglesValid && diagnostics.invalidVertexCount === 0 && diagnostics.invalidFaceCount === 0 && diagnostics.degenerateTriangleCount === 0 : null;
   const selfIntersectionStatus = !diagnostics ? "unknown" :
     !diagnostics.selfIntersection.checked ? "not checked" :
     `${diagnostics.selfIntersection.suspectedPairs} suspected pair${diagnostics.selfIntersection.suspectedPairs === 1 ? "" : "s"} (sampled${diagnostics.selfIntersection.truncated ? ", truncated" : ""})`;
 
-  const requestComparison = async () => {
+  const requestComparison = async (scope: ComparisonScope) => {
     if (tolerance === null) {
       setError("Enter a finite, non-negative tolerance.");
       return;
     }
-    if (!mesh || !document || !indexed || active.current) return;
+    const source = scope === "full" ? fullMesh : mesh;
+    if (!source || !document || active.current) return;
     const request = new AbortController();
     active.current = request;
     setStatus("running");
     setError(null);
     try {
-      const comparison = await compareMeshTopologyInWorker(mesh, tolerance, request.signal);
+      const comparison = await compareMeshTopologyInWorker(source, tolerance, request.signal);
       if (active.current !== request) return;
-      setRecorded({
-        mesh,
+      const result: RecordedInterpretation = {
+        mesh: source,
         sourceId: document.identity.id,
         revision: document.identity.revision,
         structuralHash: document.identity.structuralHash,
         checksum: document.source.resource.checksum,
+        previewAlgorithm: scope === "active" ? fastPreview?.algorithm ?? null : null,
         comparison,
-      });
+      };
+      setResults(previous => ({ ...previous, [scope]: result }));
     } catch (cause) {
       if (active.current === request) {
         setError(cause instanceof Error ? cause.message : "Topology comparison failed.");
@@ -109,15 +133,37 @@ export function MeshTopologyInterpretationPanel({ mesh, document, indexed, diagn
     setStatus("cancelled");
   };
 
+  const renderSpatialWeld = (recorded: RecordedInterpretation | undefined, target: SurfaceMeshData | null, scope: ComparisonScope) => {
+    if (!recorded) return <div>Not computed. Request a comparison to interpret coincident positions.</div>;
+    const { comparison } = recorded;
+    return <>
+      {isHistorical(recorded, target) && <div>Historical interpretation: source or tolerance changed. Request a new comparison for the active mesh.</div>}
+      <div>Method {comparison.method} · tolerance {comparison.tolerance}</div>
+      {scope === "active" && !recorded.previewAlgorithm
+        ? <div>Source {recorded.sourceId} · revision {recorded.revision} · resource {recorded.checksum}</div>
+        : <div>Compared {recorded.mesh.label} · {inputFaceCount(recorded.mesh).toLocaleString()} input faces
+          {recorded.previewAlgorithm && ` · ${previewMethodLabel(recorded.previewAlgorithm)}`}</div>}
+      {counts(comparison.spatialWeld, comparison.spatialWeld.boundaryLoopCount)}
+      <div>Merged vertices {comparison.mergedVertexCount} · Collapsed faces {comparison.collapsedFaceCount}</div>
+    </>;
+  };
+
   return <section data-testid="mesh-topology-interpretations" style={{ borderTop: "1px solid #e2e8f0", marginTop: 10, paddingTop: 10, display: "grid", gap: 8, fontSize: 11 }}>
     <strong>Topology interpretations</strong>
+    {fastPreview && mesh && <div data-testid="mesh-topology-fast-preview-scope">
+      <strong>Fast preview · {previewMethodLabel(fastPreview.algorithm)}</strong>
+      <div>{inputFaceCount(mesh).toLocaleString()} preview faces · {inputFaceCount(fastPreview.fullMesh).toLocaleString()} full-mesh faces</div>
+      <div>Preview findings apply only to the preview. Sampling or clustering can hide defects and change boundaries or components.</div>
+    </div>}
     <div data-testid="mesh-topology-indexed-source">
-      <strong>Indexed source</strong>
-      {indexed ? counts(indexed, indexed.boundaryLoops.length) : <div>Source topology unavailable. Prepare full analysis data first.</div>}
-      {document && <div>Document {document.identity.id} · revision {document.identity.revision} · resource {document.source.resource.checksum} · structural hash {document.identity.structuralHash}</div>}
+      <strong>{fastPreview ? "Indexed preview" : "Indexed source"}</strong>
+      {indexed ? counts(indexed, indexed.boundaryLoops.length)
+        : activeWorkerIndexed ? counts(activeWorkerIndexed, activeWorkerIndexed.boundaryLoopCount)
+        : <div>Indexed topology is not yet available. Run a comparison to compute it in the background.</div>}
+      {document && <div>{fastPreview ? "Active preview document" : "Document"} {document.identity.id} · revision {document.identity.revision} · resource {document.source.resource.checksum} · structural hash {document.identity.structuralHash}</div>}
     </div>
     <div data-testid="mesh-topology-suitability" style={{ display: "grid", gap: 3 }}>
-      <strong>Suitability and separate checks</strong>
+      <strong>{fastPreview ? "Preview suitability and checks" : "Suitability and separate checks"}</strong>
       <div>Closed-solid suitability: {closedSolidSuitability}</div>
       <div>Triangle validity: {trianglesValid == null ? "unknown" : trianglesValid ? "valid" : "invalid triangles or vertices"}</div>
       <div>Self-intersections: {selfIntersectionStatus}</div>
@@ -125,21 +171,30 @@ export function MeshTopologyInterpretationPanel({ mesh, document, indexed, diagn
     </div>
     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       <label>Spatial-weld tolerance <input data-testid="mesh-topology-comparison-tolerance" type="number" min="0" step="any" value={toleranceText} onChange={(event) => setToleranceText(event.target.value)} style={{ width: 100, marginLeft: 5 }} /></label>
-      <button data-testid="mesh-topology-request-comparison" type="button" disabled={!mesh || !document || !indexed || status === "running"} onClick={() => void requestComparison()}>Compare interpretations</button>
+      <button data-testid="mesh-topology-request-comparison" type="button" disabled={!mesh || !document || status === "running"} onClick={() => void requestComparison("active")}>{fastPreview ? "Compare preview interpretations" : "Compare interpretations"}</button>
+      {fullMesh && <button data-testid="mesh-topology-request-full-comparison" type="button" disabled={!document || status === "running"} onClick={() => void requestComparison("full")}>Compare full mesh</button>}
       {status === "running" && <button type="button" onClick={cancelComparison}>Cancel comparison</button>}
     </div>
     {status !== "idle" && <div role="status">{status === "running" ? "Comparing topology…" : "Comparison cancelled."}</div>}
     {error && <div role="alert">{error}</div>}
     <div data-testid="mesh-topology-spatial-weld">
-      <strong>Spatial-weld interpretation</strong>
-      {recorded ? <>
-        {stale && <div>Historical interpretation: source or tolerance changed. Request a new comparison for the active mesh.</div>}
-        <div>Method {recorded.comparison.method} · tolerance {recorded.comparison.tolerance}</div>
-        <div>Source {recorded.sourceId} · revision {recorded.revision} · resource {recorded.checksum}</div>
-        {counts(recorded.comparison.spatialWeld, recorded.comparison.spatialWeld.boundaryLoopCount)}
-        <div>Merged vertices {recorded.comparison.mergedVertexCount} · Collapsed faces {recorded.comparison.collapsedFaceCount}</div>
-      </> : <div>Not computed. Request a comparison to interpret coincident positions.</div>}
+      <strong>{fastPreview ? "Preview spatial-weld interpretation" : "Spatial-weld interpretation"}</strong>
+      {renderSpatialWeld(activeComparison, mesh, "active")}
     </div>
+    {fullMesh && <div>
+      <div data-testid="mesh-topology-full-indexed-source">
+        <strong>Full mesh · Indexed source</strong>
+        {results.full ? <>
+          {sourceChanged(results.full, fullMesh) && <div>Historical full-mesh counts.</div>}
+          {counts(results.full.comparison.indexedSource, results.full.comparison.indexedSource.boundaryLoopCount)}
+        </>
+          : <div>Not computed. Compare the full mesh to check every source face.</div>}
+      </div>
+      <div data-testid="mesh-topology-full-spatial-weld">
+        <strong>Full mesh · Spatial-weld interpretation</strong>
+        {renderSpatialWeld(results.full, fullMesh, "full")}
+      </div>
+    </div>}
     <div>This comparison reads the source mesh; it does not weld, repair, or change its document.</div>
   </section>;
 }

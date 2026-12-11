@@ -1,5 +1,5 @@
 import { canonicalJsonStringify, parseSagePadicInput, parseSageLocalExtensionInput,
-  type Math3DProject, type PadicRational, type ProjectAlgebraEvidence } from "@math3d/core";
+  type Math3DProject, type PadicRational, type ProjectAlgebraEvidence, type SagePadicResult } from "@math3d/core";
 
 export function numberTheoryStudyKind(evidence: ProjectAlgebraEvidence) {
   if (evidence.request.operation === "sage.numberTheory.padic") return "padic";
@@ -21,7 +21,10 @@ export function numberTheoryStudyLabel(project: Math3DProject | null, evidence: 
     const { a, b, domain, prime, precision, hensel } = parseSagePadicInput(evidence.request.params);
     const right = exactFraction(b).replace(/^-/, "−");
     const operands = `${exactFraction(a).replace(/^-/, "−")} ${right.startsWith("−") ? `− ${right.slice(1)}` : `+ ${right}`}`;
-    return `${domain === "Zp" ? "ℤ" : "ℚ"} at p=${prime} · ${operands} · ${precision} digits${hensel ? " · Hensel lift" : ""}`;
+    const root = (evidence.result as SagePadicResult).hensel;
+    const lift = root && "kind" in root ? ` · Hensel candidates [${root.coefficients.join(", ")}], seed ${root.seed}`
+      : hensel ? " · Hensel lift" : "";
+    return `${domain === "Zp" ? "ℤ" : "ℚ"} at p=${prime} · ${operands} · ${precision} digits${lift}`;
   }
   const { prime, precision } = parseSageLocalExtensionInput(evidence.request.params);
   return `${studyTargetLabel(project, evidence)} · p=${prime} · ${precision} digits`;

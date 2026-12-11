@@ -23,7 +23,7 @@ async function sourceSnapshot(page: Page): Promise<SourceSnapshot> {
   });
 }
 
-async function openTopologyDiagnostics(page: Page, file: Parameters<Locator["setInputFiles"]>[0]) {
+async function openTopologyDiagnostics(page: Page, file: Parameters<Locator["setInputFiles"]>[0], useTriangleSample = false) {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await resetSurfaceAppState(page);
   await page.getByTestId("workspace-nav-mesh").click();
@@ -31,6 +31,10 @@ async function openTopologyDiagnostics(page: Page, file: Parameters<Locator["set
   await page.getByTestId("mesh-workspace-source-summary").getByRole("button", { name: "+ Add" }).click();
   const importPanel = page.getByTestId("mesh-workspace-open-mesh-file");
   await importPanel.getByRole("checkbox", { name: "Weld coincident vertices" }).uncheck();
+  if (useTriangleSample) {
+    await importPanel.getByText("Fast-load proxy", { exact: true }).click();
+    await importPanel.getByRole("radio", { name: "Triangle sample" }).check();
+  }
   await importPanel.locator('input[type="file"]').setInputFiles(file);
   await page.getByTestId("shared-inspector-tab-diagnostics").click();
 }
@@ -139,30 +143,35 @@ test("split-vertex STL comparison is explicit, read-only, and remains historical
   }
 });
 
-function nonManifoldPly(tileCount: number) {
+function nonManifoldPly(tileCount: number, layout: "repeated" | "localized" = "repeated") {
   // Each separated tile has three incident faces on one edge and a fourth
   // face whose edge joins the same edge only at a positive tolerance.
   const positions = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, 1 / 32], [1, 0, 1 / 32], [1, 0, 1]];
   const triangles = [[0, 1, 2], [1, 0, 3], [0, 1, 4], [6, 5, 7]];
+  const tetraPositions = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const tetraTriangles = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+  const vertexCount = layout === "repeated" ? tileCount * positions.length : (tileCount - 1) * tetraPositions.length + positions.length;
   const header = Buffer.from([
-    "ply", "format binary_little_endian 1.0", `element vertex ${tileCount * positions.length}`,
+    "ply", "format binary_little_endian 1.0", `element vertex ${vertexCount}`,
     "property float x", "property float y", "property float z", `element face ${tileCount * triangles.length}`,
     "property list uchar int vertex_indices", "end_header", "",
   ].join("\n"));
-  const vertices = Buffer.alloc(tileCount * positions.length * 12);
+  const vertices = Buffer.alloc(vertexCount * 12);
   const faces = Buffer.alloc(tileCount * triangles.length * 13);
   let vertexOffset = 0;
   let faceOffset = 0;
   for (let tile = 0; tile < tileCount; tile++) {
-    for (const [x, y, z] of positions) {
+    const isTetrahedron = layout === "localized" && tile !== tileCount - 1;
+    const vertexBase = vertexOffset / 12;
+    for (const [x, y, z] of isTetrahedron ? tetraPositions : positions) {
       vertexOffset = vertices.writeFloatLE(x + (tile % 120) * 4, vertexOffset);
       vertexOffset = vertices.writeFloatLE(y + Math.floor(tile / 120) * 4, vertexOffset);
       vertexOffset = vertices.writeFloatLE(z, vertexOffset);
     }
-    for (const triangle of triangles) {
+    for (const triangle of isTetrahedron ? tetraTriangles : triangles) {
       faceOffset = faces.writeUInt8(3, faceOffset);
       for (const index of triangle) {
-        faceOffset = faces.writeInt32LE(tile * positions.length + index, faceOffset);
+        faceOffset = faces.writeInt32LE(vertexBase + index, faceOffset);
       }
     }
   }
@@ -260,3 +269,75 @@ test("rapid tolerance changes cancel full-size nonmanifold comparisons and publi
     await closeSurfaceApp(app);
   }
 });
+
+for (const fixture of [
+  { layout: "repeated", indexed: { vertices: 104_000, boundaries: 117_000, defects: 13_000, components: 26_000 },
+    welded: { vertices: 78_000, boundaries: 104_000, components: 13_000, merged: 26_000 },
+    cluster: { faces: 396, boundaries: 742, defects: 54, components: 745 } },
+  { layout: "localized", indexed: { vertices: 52_004, boundaries: 9, defects: 1, components: 13_001 },
+    welded: { vertices: 52_002, boundaries: 8, components: 13_000, merged: 2 },
+    cluster: { faces: 150, boundaries: 450, defects: 0, components: 950 } },
+] as const) {
+  test(`fast preview and full topology remain separate for 52,000 faces with ${fixture.layout} nonmanifold defects`, async () => {
+    test.setTimeout(240_000);
+    const app = await launchSurfaceApp({ MATH3D_E2E: "1" });
+    try {
+      const { page } = app;
+      await openTopologyDiagnostics(page, nonManifoldPly(13_000, fixture.layout), true);
+      const scope = page.getByTestId("mesh-topology-fast-preview-scope");
+      const previewIndexed = page.getByTestId("mesh-topology-indexed-source");
+      const previewWelded = page.getByTestId("mesh-topology-spatial-weld");
+      const fullIndexed = page.getByTestId("mesh-topology-full-indexed-source");
+      const fullWelded = page.getByTestId("mesh-topology-full-spatial-weld");
+      const previewButton = page.getByTestId("mesh-topology-request-comparison");
+      const fullButton = page.getByTestId("mesh-topology-request-full-comparison");
+      await expect(scope).toContainText("Triangle sample");
+      const coverage = async (previewFaceCount: number) => page.evaluate(count => {
+        return `${count.toLocaleString()} preview faces · ${(52_000).toLocaleString()} full-mesh faces`;
+      }, previewFaceCount);
+      await expect(scope).toContainText(await coverage(1_000));
+      await expect(scope).toContainText("Preview findings apply only to the preview");
+      await expect(previewIndexed).toContainText("Indexed preview");
+      await expect(previewIndexed).toContainText("Vertices 3000 · Faces 1000");
+      await expect(previewIndexed).toContainText("Boundary edges 3000");
+      await expect(previewIndexed).toContainText("Non-manifold edges 0 · Components 1000");
+      await expect(fullIndexed).toContainText("Not computed");
+      const before = await sourceSnapshot(page);
+
+      await page.getByTestId("mesh-topology-comparison-tolerance").fill("0.0625");
+      await previewButton.click();
+      await expect(previewWelded).toContainText("Vertices 3000 · Faces 1000");
+      await expect(previewWelded).toContainText("Merged vertices 0 · Collapsed faces 0");
+      await expect(fullIndexed).toContainText("Not computed");
+
+      await fullButton.click();
+      await expect(fullIndexed).toContainText(`Vertices ${fixture.indexed.vertices} · Faces 52000`, { timeout: 45_000 });
+      await expect(fullIndexed).toContainText(`Boundary edges ${fixture.indexed.boundaries}`);
+      await expect(fullIndexed).toContainText(`Non-manifold edges ${fixture.indexed.defects} · Components ${fixture.indexed.components}`);
+      await expect(fullWelded).toContainText(`Vertices ${fixture.welded.vertices} · Faces 52000`);
+      await expect(fullWelded).toContainText(`Boundary edges ${fixture.welded.boundaries}`);
+      await expect(fullWelded).toContainText(`Non-manifold edges ${fixture.indexed.defects} · Components ${fixture.welded.components}`);
+      await expect(fullWelded).toContainText(`Merged vertices ${fixture.welded.merged} · Collapsed faces 0`);
+      await expect(previewWelded).toContainText("Vertices 3000 · Faces 1000");
+      await expect(scope).toContainText(await coverage(1_000));
+      expect(await sourceSnapshot(page)).toEqual(before);
+
+      await page.getByTestId("mesh-workspace-open-mesh-file").getByRole("radio", { name: "Connected proxy" }).check();
+      await expect(scope).toContainText("Connected cluster approximation");
+      await expect(scope).toContainText(await coverage(fixture.cluster.faces));
+      await expect(previewWelded).toContainText("Historical interpretation");
+      await expect(fullWelded).not.toContainText("Historical interpretation");
+      await previewButton.click();
+      await expect(previewWelded).toContainText(`Vertices 1250 · Faces ${fixture.cluster.faces}`);
+      await expect(previewWelded).toContainText(`Boundary edges ${fixture.cluster.boundaries}`);
+      await expect(previewWelded).toContainText(`Non-manifold edges ${fixture.cluster.defects} · Components ${fixture.cluster.components}`);
+      await expect(fullIndexed).toContainText(`Non-manifold edges ${fixture.indexed.defects} · Components ${fixture.indexed.components}`);
+      expect(await sourceSnapshot(page)).toEqual(before);
+      await page.getByTestId("mesh-topology-comparison-tolerance").fill("0");
+      await expect(fullWelded).toContainText("Historical interpretation");
+      await expect(fullIndexed).not.toContainText("Historical full-mesh counts");
+    } finally {
+      await closeSurfaceApp(app);
+    }
+  });
+}

@@ -8,6 +8,23 @@ The M4.2 follow-up journey `tests/e2e/mesh-topology-open-sheet.spec.ts` opens th
 
 The M4.3 follow-up records Weld's `Replace` destination, tolerance, seam-preserving method, and exact source/result document generations and resource checksums in the Mesh replay command. The Project Mesh editor presents that lineage and marks an undone or superseded result historical. The focused native journey verifies the Project's saved replay before and after Undo; the adapter unit test verifies replay restoration and historical status. This does not qualify cold Project transfer.
 
+## Fast preview and full-mesh comparison
+
+For fast-loaded Mesh imports, Diagnostics identifies the actual preview method and shows its face count alongside the full import count. **Compare preview interpretations** reads the reduced buffers. **Compare full mesh** reads the cached import buffers in the background and shows separate indexed and position-weld counts. It leaves the active Mesh document and viewport on the preview. Neither comparison changes the imported geometry. Preview counts describe the reduced geometry, and zero preview defects cannot establish full-mesh suitability.
+
+The fixtures each contain 52,000 indexed faces, above the 50,000-face fast-preview threshold. The repeated fixture uses 13,000 separate tiles, each with three faces incident on one edge and one near-seam face. The localized fixture replaces all but the final tile with closed tetrahedra. At tolerance 0.0625 in imported coordinate units:
+
+| Defect layout | Compared input | Faces | Boundary edges indexed → interpreted | Non-manifold edges indexed → interpreted | Components indexed → interpreted | Merged vertices |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Repeated | Full import | 52,000 | 117,000 → 104,000 | 13,000 → 13,000 | 26,000 → 13,000 | 26,000 |
+| Repeated | Triangle sample | 1,000 | 3,000 → 3,000 | 0 → 0 | 1,000 → 1,000 | 0 |
+| Repeated | Connected cluster | 396 | 742 → 742 | 54 → 54 | 745 → 745 | 0 |
+| Localized | Full import | 52,000 | 9 → 8 | 1 → 1 | 13,001 → 13,000 | 2 |
+| Localized | Triangle sample | 1,000 | 3,000 → 3,000 | 0 → 0 | 1,000 → 1,000 | 0 |
+| Localized | Connected cluster | 150 | 450 → 450 | 0 → 0 | 950 → 950 | 0 |
+
+These are deterministic synthetic fixtures. The 1,000-face sampler selects one face from each of 1,000 tiles and does not retain the shared indices. The repeated ordering and placement of the localized defect intentionally expose this blind spot. Cluster component counts include isolated vertices. The measurements are specific to these layouts, the default 1,000-face preview target, and the chosen tolerance. They do not estimate defect recall for other meshes, qualify out-of-core imports, or certify self-intersections or solid validity.
+
 ## Remaining acceptance gates
 
 - **M4.3 remaining:** Run the Project Mesh editor lineage view natively after opening a saved Project with complete sidecars. The persisted replay and active Mesh Undo path are covered above.

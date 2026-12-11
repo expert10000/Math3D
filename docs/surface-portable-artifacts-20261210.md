@@ -189,3 +189,35 @@ no workspace cache. The corruption scenario flipped one byte without changing th
 artifact length, checked the exact fallback export and repaired the newer artifact
 from a portable file.
 Both restart scenarios also passed three consecutive repetitions each without retries.
+
+## Repairing a damaged latest save and its fallback
+
+On main `5a598dfe`, corrupting both artifacts at the same byte length and restarting
+left an error with no way to select the saved version to repair. The native test
+reproduced the missing controls on that baseline.
+
+Inspecting the damaged row now identifies each repairable version by its recorded
+time and backup ID. New snapshot exports include that ID in the filename.
+The per-version file picker accepts a portable package or an older exact JSON
+export. The entire SHA-256 and byte length must match the retained descriptor.
+The snapshot must also match the retained source and result receipt.
+
+Repair verifies the requested slot and writes its bytes in one strict IndexedDB
+transaction. The latest and previous pointers stay in place. This lets the
+previous version become readable while the latest still awaits its own backup.
+An invalid or wrong-version backup never reaches the write. A transaction abort
+rolls back the artifact replacement, and a stale repair cannot restore a slot
+that changed in another window. Recovery still requires the matching backup for
+each damaged version.
+
+The source build used `5a598dfefa3e852555e31a7974323a6e79037e12` plus this repair.
+Its renderer hash was `b5cbb664988ed9369b6ac7e44b2bf7c87331ed787d71b849eb06e624ff25f040`.
+The new native scenario restored the previous exact-JSON backup, aborted a subsequent
+latest-version repair after its IndexedDB put request succeeded, and reopened the
+intact previous save after restart. It then restored the latest portable package.
+It compares raw artifact hashes and the unchanged checkpoint after failed and
+successful attempts. The local `both-versions-damaged.png` screenshot shows separate
+repair controls and matching backup IDs at the Inspector width used in the scenario.
+The focused Vitest run passed all 231 tests across 34 files. Both native specs
+passed all eight scenarios with one worker and no retries. The scoped and E2E
+TypeScript checks and `npm run build:core` passed.

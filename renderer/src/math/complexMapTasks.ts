@@ -42,72 +42,135 @@ export type ComplexMapOverlayInput = {built: ComplexMapSweepSpec; tools: Complex
 type PlaneLine={points:MapValue[];color:string;dashed?:boolean};
 
 export type SnapshotPreviewBreak = 'pole' | 'branch-cut' | 'branch-collision' | 'sheet-match' | 'unresolved';
-type SnapshotPreviewGap = { imaginary: number; reasons: SnapshotPreviewBreak[] };
+type SnapshotPreviewInterval = { start: number; end: number };
+type SnapshotPreviewGap = { imaginary: number; reasons: SnapshotPreviewBreak[]; intervals: SnapshotPreviewInterval[] };
 
-/** Draw saved slices and report the evidence that caused each slice to break. */
+const SNAPSHOT_STEPS = 64;
+const SNAPSHOT_REFINEMENT_DEPTH = 5;
+const SNAPSHOT_EXTRA_SAMPLES_PER_SLICE = 256;
+
+function inspectSnapshotBend(left:MapValue, middle:MapValue, right:MapValue) {
+  const scale = Math.max(1,Math.abs(left.re),Math.abs(left.im),Math.abs(middle.re),Math.abs(middle.im),Math.abs(right.re),Math.abs(right.im));
+  const ar = middle.re/scale-left.re/scale, ai = middle.im/scale-left.im/scale;
+  const br = right.re/scale-middle.re/scale, bi = right.im/scale-middle.im/scale;
+  if (Math.hypot(ar-br,ai-bi) <= .25) return 'flat';
+  // A large slope or smooth bend alone does not justify dropping a finite span.
+  const reverses = ar*br+ai*bi < 0;
+  const stalls = Math.min(Math.hypot(ar,ai),Math.hypot(br,bi)) < 1e-8;
+  return reverses || stalls ? 'jump-like' : 'curved';
+}
+
+/** Draw saved slices and record only gaps supported by this bounded sampling pass. */
 function appendSnapshotSlices(entry:ComplexMapToolData['snapshotFeatures'][number],wLines:PlaneLine[],surfaceLines:MapPoint3[][]) {
   const {spec} = entry.snapshot;
   const inspector = createComplexMapInspector(spec);
-  const base = createComplexMapInspector({...spec, mapMode:'standard'});
-  const cuts = inspector.algebraic ? [] : getComplexMapBranches(spec, (u,v) => base.evaluate(u,v)?.value ?? null);
+  const base = createComplexMapInspector({...spec,mapMode:'standard'});
+  const cuts = inspector.algebraic ? [] : getComplexMapBranches(spec,(u,v) => base.evaluate(u,v)?.value ?? null);
   const poles = spec.inputMode === 'fz' && !inspector.algebraic ? inspectRationalFunction(spec.fExpr)?.poles ?? [] : [];
   const components = spec.outputMode === 'both' ? 2 : 1;
   const gaps:SnapshotPreviewGap[] = [];
 
-  for (const v of [-.5, 0, .5]) {
-    if (v < Math.min(spec.vMin, spec.vMax) || v > Math.max(spec.vMin, spec.vMax)) continue;
+  for (const v of [-.5,0,.5]) {
+    if (v < Math.min(spec.vMin,spec.vMax) || v > Math.max(spec.vMin,spec.vMax)) continue;
     const reasons = new Set<SnapshotPreviewBreak>();
-    const describeSingularities = (start:number, end:number) => {
-      const reaches = (z:MapValue) => Math.abs(z.im-v) <= 1e-8*Math.max(1,Math.abs(v)) && z.re >= Math.min(start,end) && z.re <= Math.max(start,end);
-      const reachesPole = poles.some(pole => reaches(pole.point));
-      const reachesCollision = entry.branches.some(branch => reaches(branch.z));
-      if (reachesPole) reasons.add('pole');
-      if (reachesCollision) reasons.add('branch-collision');
-      return reachesPole || reachesCollision;
-    };
+    const intervals:SnapshotPreviewInterval[] = [];
+    let extraSamples = SNAPSHOT_EXTRA_SAMPLES_PER_SLICE;
     let run:ComplexMapLinkedPoint[] = [];
-    let previousRoots:ReturnType<NonNullable<typeof inspector.algebraic>['rootsAt']> | undefined;
     const flush = () => {
       if (run.length > 1) {
-        wLines.push({points:run.map(sample => sample.value), color:'#64748b', dashed:true});
+        wLines.push({points:run.map(sample => sample.value),color:'#64748b',dashed:true});
         for (let component=0; component<components; component++) surfaceLines.push(run.map(sample => sample.points[component]));
       }
       run = [];
     };
-    for (let i=0; i<=64; i++) {
-      // Preserve the saved endpoint even when the last interpolation rounds outside the domain.
-      const u = i === 64 ? spec.uMax : spec.uMin+(spec.uMax-spec.uMin)*i/64;
-      const previous = run.at(-1);
+    const read = (u:number) => {
       const sample = inspector.evaluate(u,v);
-      if (!sample || !sample.points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z))) {
-        if (!describeSingularities(previous?.u ?? u,u)) reasons.add('unresolved');
+      const point = sample && sample.points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)) ? sample : null;
+      return {
+        u,point,
+        cutValues:cuts.map(cut => cut.evaluate(u,v)),
+        roots:point ? inspector.algebraic?.rootsAt({re:u,im:v}).roots : undefined,
+      };
+    };
+    type Sample = ReturnType<typeof read>;
+    const classify = (left:Sample,right:Sample):SnapshotPreviewBreak[] => {
+      const matches = (z:MapValue) => Math.abs(z.im-v) <= 1e-8*Math.max(1,Math.abs(v)) && z.re >= Math.min(left.u,right.u) && z.re <= Math.max(left.u,right.u);
+      const evidence:SnapshotPreviewBreak[] = [];
+      if (poles.some(pole => matches(pole.point))) evidence.push('pole');
+      if (entry.branches.some(branch => matches(branch.z))) evidence.push('branch-collision');
+      let missingCutValue = false;
+      for (const [i,cut] of cuts.entries()) {
+        const start = left.cutValues[i],end = right.cutValues[i];
+        if (!start || !end) missingCutValue = true;
+        else if (complexMapTriangleTouchesCut([start,end,end],cut.angle)) { evidence.push('branch-cut'); break; }
+      }
+      if (evidence.length) return evidence;
+      if (!left.point || !right.point || missingCutValue) return ['unresolved'];
+      if (inspector.algebraic) {
+        const matching = left.roots && right.roots ? matchAlgebraicRoots(left.roots,right.roots) : null;
+        if (!matching || matching[left.point.sheet] !== right.point.sheet) return ['sheet-match'];
+      }
+      return [];
+    };
+    const emit = (left:Sample,right:Sample,breaks:SnapshotPreviewBreak[]) => {
+      if (breaks.length) {
+        for (const reason of breaks) reasons.add(reason);
+        const previous = intervals.at(-1);
+        if (previous?.end === left.u) previous.end = right.u;
+        else intervals.push({start:left.u,end:right.u});
         flush();
-        previousRoots = undefined;
-        continue;
       }
-      const currentRoots = inspector.algebraic?.rootsAt({re:u, im:v});
-      if (previous) {
-        const crossesSingularity = describeSingularities(previous.u,u);
-        let touchesCut = false, missingCutValue = false;
-        for (const cut of cuts) {
-          const start = cut.evaluate(previous.u,v), end = cut.evaluate(u,v);
-          if (!start || !end) missingCutValue = true;
-          else if (complexMapTriangleTouchesCut([start,end,end],cut.angle)) touchesCut = true;
-        }
-        if (touchesCut) reasons.add('branch-cut');
-        const matching = previousRoots && currentRoots ? matchAlgebraicRoots(previousRoots.roots,currentRoots.roots) : null;
-        const switchesRoot = !!inspector.algebraic && (!matching || matching[previous.sheet] !== sample.sheet);
-        if (!crossesSingularity && !touchesCut) {
-          if (switchesRoot) reasons.add('sheet-match');
-          if (missingCutValue) reasons.add('unresolved');
-        }
-        if (crossesSingularity || touchesCut || switchesRoot || missingCutValue) flush();
+      if (right.point && run.at(-1)?.u !== right.u) run.push(right.point);
+    };
+    const midpoint = (a:number,b:number) => a/2 + b/2;
+    const refine = (left:Sample,right:Sample,middle:Sample|null,depth:number,parentJump=false) => {
+      const edge = classify(left,right);
+      if (!middle) {
+        emit(left,right,edge.length || !parentJump ? edge : ['unresolved']);
+        return;
       }
-      run.push(sample);
-      previousRoots = currentRoots;
+      const leftEdge = classify(left,middle),rightEdge = classify(middle,right);
+      const bend = left.point && middle.point && right.point ? inspectSnapshotBend(left.point.value,middle.point.value,right.point.value) : 'flat';
+      if (!edge.length && !leftEdge.length && !rightEdge.length && bend === 'flat') {
+        emit(left,right,[]);
+        return;
+      }
+      // A span sampled entirely on one cut already has a defensible gap. Preserve
+      // the budget for transitions between a bank and an ordinary finite span.
+      const onCut = cuts.some((cut,i) => [left,middle,right].every(sample => {
+        const value = sample.cutValues[i];
+        return value && complexMapTriangleTouchesCut([value,value,value],cut.angle);
+      }));
+      if (onCut || (!left.point && !middle.point && !right.point)) {
+        emit(left,middle,leftEdge);
+        emit(middle,right,rightEdge);
+        return;
+      }
+      const unclassifiedJump = bend === 'jump-like' && !leftEdge.length && !rightEdge.length;
+      if ((depth >= SNAPSHOT_REFINEMENT_DEPTH || extraSamples === 0) && unclassifiedJump) {
+        emit(left,right,['unresolved']);
+        return;
+      }
+      for (const [start,end] of [[left,middle],[middle,right]] as const) {
+        const u = midpoint(start.u,end.u);
+        const canSample = depth < SNAPSHOT_REFINEMENT_DEPTH && extraSamples > 0 && u !== start.u && u !== end.u;
+        if (canSample) extraSamples--;
+        refine(start,end,canSample ? read(u) : null,depth+1,unclassifiedJump);
+      }
+    };
+
+    let left = read(spec.uMin);
+    if (left.point) run.push(left.point);
+    for (let i=1; i<=SNAPSHOT_STEPS; i++) {
+      const t = i / SNAPSHOT_STEPS;
+      const right = read(i === SNAPSHOT_STEPS ? spec.uMax : (1-t)*spec.uMin+t*spec.uMax);
+      const u = midpoint(left.u,right.u);
+      const middle = u !== left.u && u !== right.u ? read(u) : null;
+      refine(left,right,middle,0);
+      left = right;
     }
     flush();
-    if (reasons.size) gaps.push({imaginary:v, reasons:[...reasons]});
+    if (reasons.size) gaps.push({imaginary:v,reasons:[...reasons],intervals:intervals.map(({start,end}) => ({start:Math.min(start,end),end:Math.max(start,end)}))});
   }
   return gaps;
 }

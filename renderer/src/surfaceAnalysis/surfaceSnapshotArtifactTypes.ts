@@ -9,6 +9,8 @@ export type SurfaceSnapshotArtifact = Readonly<{
   encoding: "math3d.surface-snapshot-json.v1";
 }>;
 
+export const surfaceSnapshotFingerprint = (artifact: SurfaceSnapshotArtifact) => artifact.id.slice(7, 19);
+
 export const isSurfaceSnapshotArtifact = (value: unknown): value is SurfaceSnapshotArtifact => {
   if (!value || typeof value !== "object") return false;
   const artifact = value as SurfaceSnapshotArtifact;

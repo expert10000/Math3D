@@ -8,7 +8,7 @@ import { SelectionStatsPanel } from "./components/SelectionStatsPanel";
 import { DiskStatsPanel } from "./components/DiskStatsPanel";
 import { UnifiedSelectionInspector } from "./components/UnifiedSelectionInspector";
 import { SharedInspectorShell } from "./components/SharedInspectorShell";
-import { MeshTopologyInterpretationPanel } from "./components/MeshTopologyInterpretationPanel";
+import { MeshTopologyInterpretationPanel, type MeshTopologyFastPreview } from "./components/MeshTopologyInterpretationPanel";
 import { MeshOperationsPanel, type MeshBooleanOperation, type MeshBooleanStrategy, type MeshOperationHistoryEntry, type MeshOperationPresetId, type MeshOperationSavedPresetSummary, type MeshOperationUiId, type MeshOperationResultSummary } from "./components/MeshOperationsPanel";
 import { ActiveSelectionCard, type ActiveSelectionCardAction, type ActiveSelectionCardProps } from "./components/ActiveSelectionCard";
 import { formatContextEntityLabel } from "./selection/contextualSelectionModel";
@@ -9848,6 +9848,7 @@ export type SurfacesRightPanelProps = {
   onPrepareDeferredSurfaceAnalysisData: () => void;
   meshTopologyDetails: MeshTopologyInspectorDetails | null;
   meshTopologySourceMesh: SurfaceMeshData | null;
+  meshTopologyFastPreview: MeshTopologyFastPreview | null;
   meshAnalyzeDiagnostics: MeshAnalyzeDiagnosticsSummary | null;
   meshBenchmarkVerification: MeshBenchmarkVerificationContext | null;
   onHighlightMeshAnalyzeBoundary: () => void;
@@ -10131,6 +10132,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
   onPrepareDeferredSurfaceAnalysisData,
   meshTopologyDetails,
   meshTopologySourceMesh,
+  meshTopologyFastPreview,
   meshAnalyzeDiagnostics,
   meshBenchmarkVerification,
   onHighlightMeshAnalyzeBoundary,
@@ -12874,7 +12876,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
               </summary>
               <div style={{ marginTop: 8 }}>{renderTopologyDetails("mesh-inspector-diagnostics-topology")}</div>
             </details>
-            <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} document={meshKernelDocument} indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} />
+            <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} fastPreview={meshTopologyFastPreview} document={meshKernelDocument} indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} />
             {isDevMode && (
               <details style={{ borderTop: "1px solid #e2e8f0", marginTop: 10, paddingTop: 10 }}>
                 <summary style={{ cursor: "pointer", fontWeight: 850, fontSize: 12 }}>Runtime performance and debug</summary>
@@ -14039,7 +14041,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
             </summary>
             <div style={{ marginTop: 8 }}>{renderTopologyDetails("mesh-inspector-diagnostics-topology")}</div>
           </details>
-          <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} document={meshKernelDocument} indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} />
+          <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} fastPreview={meshTopologyFastPreview} document={meshKernelDocument} indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} />
         </div>
       )}
 
