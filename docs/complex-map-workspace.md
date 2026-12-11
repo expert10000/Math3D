@@ -293,3 +293,11 @@ stays attached to individual ranges when they touch or overlap. The view
 distinguishes a slice outside the saved domain, unavailable preview evidence,
 and a sampled slice with no gap reported. Selecting a range reuses the worker
 results and preserves the live map and any pinned point.
+
+**Export comparison** saves one or two named family snapshots in a versioned JSON
+file. **Open comparison** checks the whole file (up to 16 KiB) before offering to
+replace the current comparison slots. **Open and recompute** rebuilds the preview
+evidence from those saved settings and preserves the active map and pin. Use
+**Restore snapshot** to apply a saved view and rebuild the active map. The file
+stores only family identity and view settings. Recomputed preview curves and
+gap ranges may change as the numerical methods evolve.

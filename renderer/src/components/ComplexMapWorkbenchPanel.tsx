@@ -3,6 +3,7 @@ import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type Comp
 import { complexText, FAMILY_TEMPLATES } from '../math/complexMapScience';
 import { compileAlgebraicEquation } from '../math/complexAlgebraic';
 import { ComplexMapSnapshotComparisons } from './ComplexMapSnapshotComparisons';
+import { ComplexMapFamilyExchange } from './ComplexMapFamilyExchange';
 
 export type ComplexMapWorkbenchProps={workbench:ComplexMapWorkbench;spec:ComplexMapSweepSpec;onChange:(patch:Partial<ComplexMapSweepSpec>)=>void;meshOptions:ComplexMapMeshOptions;onMeshOptions:(options:ComplexMapMeshOptions)=>void;mesh:ComplexMapSweepBuild|null;showError:boolean;onShowError:(show:boolean)=>void;current:boolean};
 const numberField=(label:string,value:number,set:(n:number)=>void,min=-1e4,max=1e4,step=.1)=><label>{label}<input type="number" aria-label={label} value={value} min={min} max={max} step={step} onChange={e=>{if(e.target.value.trim()&&Number.isFinite(+e.target.value))set(Math.max(min,Math.min(max,+e.target.value)));}}/></label>;
@@ -55,6 +56,7 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       <div className="complex-map-row"><button type="button" onClick={()=>{if(!w.playing)w.applyParameter(w.parameter);w.setPlaying(!w.playing);}}>{w.playing?'Stop animation':'Play family'}</button><button type="button" disabled={!props.current||!w.canSaveSnapshot} onClick={w.saveSnapshot}>Save comparison snapshot</button><button type="button" onClick={()=>w.setSnapshots([])}>Clear snapshots</button></div>
       {!w.canSaveSnapshot&&<small>Adjust the family parameter to reapply its function before saving a family snapshot.</small>}
       <small>Real parameter a ∈ [−2,2]. Enable Live update to animate the surface. Animation stops when leaving this tool or changing the function.</small>
+      <ComplexMapFamilyExchange snapshots={w.snapshots} onOpen={w.openComparison} />
       <ComplexMapSnapshotComparisons workbench={w} />
       <p>Current critical values: {w.critical.map(p=>complexText(p.w)).join('; ')||'none found'}</p>
       <p>Family zeros: {w.familyFeatures.zeros.map(p=>complexText(p)).join('; ')||'none'} · branch locations: {w.familyFeatures.branches.map(p=>complexText(p)).join('; ')||'none'}</p><small>Dashed trajectories: green zeros in Z, violet branch locations in Z, orange critical values in W. Gray curves compare saved snapshots.</small>
