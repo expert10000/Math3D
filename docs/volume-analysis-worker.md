@@ -8,7 +8,43 @@ The renderer yields before preparation and between 4 MiB copy chunks. The worker
 
 Full analysis allocates substantially more memory than statistics alone. Before making a source copy, admission estimates both input buffers, 46 bytes/voxel for derivative arrays, 5 for masks/labels, 4 for the region queue, exact percentile scratch at source precision, and 64 MiB for bounded metadata and runtime overhead. The per-operation allocation budget is 512 MiB. This is a conservative estimate, not a measured process RSS limit, and excludes other renderer data, retained historical fields and GPU memory.
 
-A 128³ scalar grid fits this budget. Full 256³ analysis is refused with a request to reduce applied sampling; the standalone 256³ statistics profile remains supported. This limitation is explicit until analysis can compute selected outputs or stream bounded bricks. Region components and critical candidates each have a 25,000-entry limit in the worker. Exceeding either withholds the entire result with an explanation, rather than silently truncating scientific output.
+A 128³ scalar grid fits this budget. For a 256³ grid, the full job suggests
+**Statistics + Iso Counts** or reduced sampling. Region components and critical
+candidates each have a 25,000-entry limit in the full worker. Exceeding either
+withholds the entire result and explains the limit.
+
+## Statistics + Iso Counts
+
+In the Analysis inspector, **Statistics + Iso Counts** runs the statistics and
+iso counting kernels from Full Analysis on the active scalar grid and current
+iso level. The result includes finite and missing sample counts, exact
+percentiles, and the counts below, equal to, and above the level and across
+grid edges. The result and its JSON export record the source grid, component
+when available, and iso level. For a file-backed source the scope is the loaded
+region. The iso level is set in the Isosurface controls.
+
+The summary uses the same cancellable worker and source checks. Source or iso
+edits invalidate the summary and export, while region threshold edits affect
+Full Analysis. Summary results have their own display, export format, and
+performance entry. Full Analysis reports and history continue to represent the
+five-result workflow.
+
+The summary admission estimate includes the live source, one transferable copy,
+and one exact percentile scratch array at the input precision, plus 64 MiB of
+overhead. A 256³ Float32 or Float64 grid is estimated at 256 or 448 MiB,
+respectively. Results return zero dense array bytes. These figures describe
+analysis allocations and exclude rendering and other workspace data.
+
+In a Windows Electron 39.8.10 JITless run on a Core i9-12900K, two runs of each
+mode were interleaved on the same 128³ Float32 sphere. From request start to
+renderer result scheduling, Full Analysis took 10.65 and 12.24 s. Statistics +
+Iso Counts took 5.72 and 5.69 s, a 2.01× speedup by mean time. The exports'
+statistics and iso counts matched exactly. Host load was uncontrolled.
+
+The desktop import fixture also accounted for all 16,777,216 samples of a
+256³ Float32 RAW grid. Its two constant halves produced 65,536 crossing edges.
+The summary returned zero dense array bytes and added no Full Analysis history.
+Cancellation and an iso edit both stopped the active worker before publication.
 
 ## Validation
 
@@ -37,7 +73,9 @@ npm run profile:volume:analysis -- --samples 3 --compare output/volume-performan
 
 `--reference` loads only `analysis.ts` from the specified commit into the otherwise current module graph without modifying the checkout. The report hashes the analysis source with line endings normalized to LF. `--compare` requires matching input and output field hashes, statistics, region measurements, critical points and iso results, and reports cold and median warm speed ratios. Run comparisons sequentially under similar system load; sparse streaming fixture timings are not substitutes for this full-analysis profile. `derivativeKernel.test.ts` additionally checks byte compatibility with the earlier implementation on deterministic noisy, missing, thin and transformed grids, alongside independent polynomial expectations in `analysis.test.ts`.
 
-Further work includes optimizing region/iso passes and selected-output or brick analysis for 256³ grids. Numerical latency and memory admission remain distinct: a faster 128³ kernel does not admit a full 256³ request.
+Further work includes optimizing the iso pass and computing the full set of
+fields on 256³ grids with bounded bricks. The summary path admits that grid
+size while full analysis still uses the dense field budget.
 
 The renderer's latest successful analysis is available in DevTools via
 `performance.getEntriesByName("volume-analysis:ready-to-render", "measure").at(-1)`.

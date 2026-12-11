@@ -4,6 +4,7 @@ import { SharedInspectorShell, type SharedInspectorCategory } from "./SharedInsp
 import type { VolumeDerivedQualification } from "../volume/derivedQualification";
 import type { VolumeSegmentationQualification } from "../volume/segmentationQualification";
 import type { VolumeAnalysisResultStore } from "../volume/analysis";
+import type { VolumeScalarSummary } from "../volume/analysisWorker";
 import { VolumeReportsPanel } from "./VolumeReportsPanel";
 import { VolumeStreamingPanel } from "./VolumeStreamingPanel";
 import type { VolumeReportView, VolumeReportViewSettings } from "../volume/volumeReportFeatures";
@@ -98,6 +99,7 @@ export type VolumeInspectorPanelProps = {
   extractionEvidence?: readonly { derivedResultId: string; status: "current" | "stale" | "snapshot" | "unavailable"; relationId: string; artifactId: string }[];
   derivedBusy: boolean;
   analysisSummary: VolumeAnalysisSummary | null;
+  scalarSummary: VolumeScalarSummary | null;
   analysisBusy: boolean;
   analysisProgress?: number;
   analysisMessage?: string;
@@ -109,6 +111,8 @@ export type VolumeInspectorPanelProps = {
   readSdfReportEvidence?: () => ResultPublication<unknown>;
   resolveReportArray?: VolumeReportArrayResolver;
   onRunAnalysis: () => void;
+  onRunScalarSummary: () => void;
+  onExportScalarSummary: () => void;
   onChangeAnalysisThreshold: (value: number) => void;
   onExportAnalysis: (format: "json" | "csv" | "receipt") => void;
   segmentationThreshold: number;
@@ -304,6 +308,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   extractionEvidence,
   derivedBusy,
   analysisSummary,
+  scalarSummary,
   analysisBusy,
   analysisProgress = 0,
   analysisMessage = "",
@@ -315,6 +320,8 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   readSdfReportEvidence,
   resolveReportArray,
   onRunAnalysis,
+  onRunScalarSummary,
+  onExportScalarSummary,
   onChangeAnalysisThreshold,
   onExportAnalysis,
   segmentationThreshold,
@@ -746,9 +753,13 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
               style={{ width: 90 }}
             />
           </label>
+          <DetailRow label="Iso level" value={String(isoValue)} />
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button type="button" data-testid="volume-run-analysis" onClick={onRunAnalysis} disabled={analysisBusy}>
-              {analysisBusy ? "Analyzing…" : "Run analysis"}
+              Run analysis
+            </button>
+            <button type="button" data-testid="volume-run-scalar-summary" onClick={onRunScalarSummary} disabled={analysisBusy}>
+              Statistics + Iso Counts
             </button>
             {analysisBusy && onCancelAnalysis && <button type="button" data-testid="volume-cancel-analysis" onClick={onCancelAnalysis}>Cancel analysis</button>}
             <button type="button" data-testid="volume-open-reports" onClick={() => setActiveTab("reports")}>Open Reports</button>
@@ -775,6 +786,23 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
             </>
           ) : <div style={{ fontSize: 10, color: "#64748b" }}>Run analysis to publish statistics, derivatives, regions, critical candidates, and iso statistics for this revision.</div>}
           <DetailRow label="Result history" value={`${analysisHistoryCount} records`} />
+          {scalarSummary && (
+            <section aria-label="Statistics + Iso Counts result" data-testid="volume-scalar-summary" style={cardStyle}>
+              <div style={{ fontWeight: 850, fontSize: 12 }}>Statistics + Iso Counts</div>
+              <DetailRow label="Source" value={scalarSummary.source.identity.label} />
+              <DetailRow label="Grid" value={`${scalarSummary.source.dimensions.join(" × ")} · ${scalarSummary.source.scalarType}`} />
+              {scalarSummary.source.component && <DetailRow label="Component" value={`${scalarSummary.source.component.index + 1} of ${scalarSummary.source.component.count}`} />}
+              {scalarSummary.source.streamedRegion && <DetailRow label="Scope" value="Loaded region only" />}
+              <DetailRow label="Iso level" value={String(scalarSummary.iso.isoValue)} />
+              <DetailRow label="Finite / missing" value={`${scalarSummary.statistics.finiteCount.toLocaleString()} / ${scalarSummary.statistics.missingCount.toLocaleString()}`} />
+              <DetailRow label="Range" value={`${formatNumber(scalarSummary.statistics.minimum ?? Number.NaN)} … ${formatNumber(scalarSummary.statistics.maximum ?? Number.NaN)}`} />
+              <DetailRow label="Mean ± σ" value={`${formatNumber(scalarSummary.statistics.mean ?? Number.NaN)} ± ${formatNumber(scalarSummary.statistics.standardDeviation ?? Number.NaN)}`} />
+              <DetailRow label="Percentiles" value={`p05 ${formatNumber(scalarSummary.statistics.percentiles.p05 ?? Number.NaN)} · p50 ${formatNumber(scalarSummary.statistics.percentiles.p50 ?? Number.NaN)} · p95 ${formatNumber(scalarSummary.statistics.percentiles.p95 ?? Number.NaN)}`} />
+              <DetailRow label="Below / equal / above" value={`${scalarSummary.iso.belowCount.toLocaleString()} / ${scalarSummary.iso.equalCount.toLocaleString()} / ${scalarSummary.iso.aboveCount.toLocaleString()}`} />
+              <DetailRow label="Iso crossings" value={scalarSummary.iso.crossingEdgeCount.toLocaleString()} />
+              <button type="button" onClick={onExportScalarSummary}>Export statistics and iso counts JSON</button>
+            </section>
+          )}
         </div>
       )}
 

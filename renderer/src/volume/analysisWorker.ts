@@ -1,37 +1,62 @@
-import { runVolumeAnalysis, type RunVolumeAnalysisOptions, type VolumeAnalysisSummary } from "./analysis";
-import type { VolumeStorageRef } from "./contracts";
+import {
+  computeVolumeIsoStatistics, computeVolumeStatistics, runVolumeAnalysis,
+  type RunVolumeAnalysisOptions, type VolumeAnalysisSummary, type VolumeIsoStatistics, type VolumeStatistics,
+} from "./analysis";
+import type { VolumeObject, VolumeStorageRef } from "./contracts";
 import { VolumeTypedArrayStore, type ManagedVolumeArray } from "./typedArrayStore";
 
-export type VolumeAnalysisInput = Omit<RunVolumeAnalysisOptions, "store" | "onProgress" | "maximumComponents" | "maximumCandidates">;
+export type VolumeAnalysisScope = "full" | "summary";
+export type VolumeAnalysisInput = Omit<RunVolumeAnalysisOptions, "store" | "onProgress" | "maximumComponents" | "maximumCandidates"> & { scope?: VolumeAnalysisScope };
 export type VolumeAnalysisRequest = { requestId: string; input: VolumeAnalysisInput };
 type VolumeAnalysisPhaseTiming = { phase: string; durationMs: number };
+type VolumeAnalysisTiming = { executionMs: number; phases: VolumeAnalysisPhaseTiming[] };
+export type VolumeScalarSummary = {
+  source: {
+    identity: VolumeObject["identity"];
+    sampledGridFingerprint: string;
+    dimensions: VolumeObject["spatial"]["dimensions"];
+    scalarType: "float32" | "float64";
+    component?: { index: number; count: number };
+    streamedRegion?: NonNullable<Extract<VolumeObject["source"], { kind: "dense-grid" }>["streamedRegion"]>;
+  };
+  statistics: VolumeStatistics;
+  iso: VolumeIsoStatistics;
+};
 export type VolumeAnalysisPacket = {
+  scope: "full";
   summary: VolumeAnalysisSummary;
   arrays: { ref: VolumeStorageRef; data: ManagedVolumeArray }[];
-  timing: { executionMs: number; phases: VolumeAnalysisPhaseTiming[] };
+  timing: VolumeAnalysisTiming;
 };
+type VolumeScalarSummaryPacket = { scope: "summary"; summary: VolumeScalarSummary; timing: VolumeAnalysisTiming };
+export type VolumeWorkerPacket = VolumeAnalysisPacket | VolumeScalarSummaryPacket;
 export type VolumeAnalysisMessage =
   | { type: "progress"; requestId: string; progress: number; phase: string }
-  | { type: "result"; requestId: string; packet: VolumeAnalysisPacket }
+  | { type: "result"; requestId: string; packet: VolumeWorkerPacket }
   | { type: "error"; requestId: string; message: string };
 
 export const VOLUME_ANALYSIS_MEMORY_LIMIT = 512 * 1024 * 1024;
 export const VOLUME_ANALYSIS_METADATA_LIMIT = 25_000;
 
 /** Conservative allocation estimate, not an observed RSS measurement. */
-export function planVolumeAnalysis(input: VolumeAnalysisInput): number {
+export function planVolumeAnalysis(input: VolumeAnalysisInput, scope = input.scope ?? "full"): number {
   const { grid } = input, count = grid.dims.reduce((product, size) => product * size, 1);
   if (!grid.dims.every(size => Number.isSafeInteger(size) && size > 0) || !Number.isSafeInteger(count) ||
       count !== grid.scalars.length || !(grid.scalars instanceof Float32Array || grid.scalars instanceof Float64Array))
-    throw new Error("Full Volume analysis requires a valid scalar grid.");
-  // 46 bytes/voxel derivatives, 5 mask/labels, 4 queue, exact percentile scratch,
-  // both source and worker input, plus bounded component/candidate objects.
-  return 2 * grid.scalars.byteLength + count * (55 + grid.scalars.BYTES_PER_ELEMENT) + 64 * 1024 * 1024;
+    throw new Error("Volume analysis requires a valid scalar grid.");
+  // Source, worker copy, exact percentile scratch, and bounded runtime overhead.
+  const scalarBudget = 3 * grid.scalars.byteLength + 64 * 1024 * 1024;
+  // Full adds 46 bytes/voxel for derivatives, 5 for mask/labels and 4 for the queue.
+  return scalarBudget + (scope === "full" ? count * 55 : 0);
 }
 
-export function assertVolumeAnalysisMemory(input: VolumeAnalysisInput): void {
-  if (planVolumeAnalysis(input) > VOLUME_ANALYSIS_MEMORY_LIMIT)
-    throw new RangeError("Full Volume analysis exceeds the 512 MiB allocation budget. Reduce the applied sampling dimensions and retry.");
+export function assertVolumeAnalysisMemory(input: VolumeAnalysisInput, scope = input.scope ?? "full"): void {
+  if (planVolumeAnalysis(input, scope) <= VOLUME_ANALYSIS_MEMORY_LIMIT) return;
+  const name = scope === "full" ? "Full Volume analysis" : "Statistics + Iso Counts";
+  const suggestion = scope === "full" && planVolumeAnalysis(input, "summary") <= VOLUME_ANALYSIS_MEMORY_LIMIT
+    ? "Try Statistics + Iso Counts or reduce the applied sampling dimensions."
+    : "Reduce the applied sampling dimensions and retry.";
+  throw new RangeError(`${name} exceeds the 512 MiB allocation budget. ${suggestion}`);
 }
 
 export function volumeAnalysisRefs(summary: VolumeAnalysisSummary): VolumeStorageRef[] {
@@ -39,28 +64,66 @@ export function volumeAnalysisRefs(summary: VolumeAnalysisSummary): VolumeStorag
   return [d.gradient, d.gradientMagnitude, d.hessian, d.laplacian, d.validMask, d.boundaryMask, summary.region.mask, summary.region.labels];
 }
 
-export function executeVolumeAnalysis(request: VolumeAnalysisRequest, send: (message: VolumeAnalysisMessage) => void): VolumeAnalysisPacket {
+function trackWorkerPhases(requestId: string, send: (message: VolumeAnalysisMessage) => void) {
   const started = performance.now();
-  assertVolumeAnalysisMemory(request.input);
-  const store = new VolumeTypedArrayStore();
   const phases: VolumeAnalysisPhaseTiming[] = [];
   let phase = "Worker setup", phaseStarted = started;
   const recordPhase = (now: number) => phases.push({ phase, durationMs: now - phaseStarted });
-  const summary = runVolumeAnalysis({ ...request.input, store,
-    maximumComponents: VOLUME_ANALYSIS_METADATA_LIMIT, maximumCandidates: VOLUME_ANALYSIS_METADATA_LIMIT,
-    onProgress: (progress, nextPhase) => {
+  return {
+    progress(progress: number, nextPhase: string) {
       const now = performance.now();
       recordPhase(now);
       phase = nextPhase;
       phaseStarted = now;
-      send({ type: "progress", requestId: request.requestId, progress, phase });
+      send({ type: "progress", requestId, progress, phase });
     },
+    complete(): VolumeAnalysisTiming {
+      const ended = performance.now();
+      recordPhase(ended);
+      return { executionMs: ended - started, phases };
+    },
+  };
+}
+
+export function executeVolumeAnalysis(request: VolumeAnalysisRequest, send: (message: VolumeAnalysisMessage) => void): VolumeAnalysisPacket {
+  const timings = trackWorkerPhases(request.requestId, send);
+  assertVolumeAnalysisMemory(request.input, "full");
+  const store = new VolumeTypedArrayStore();
+  const summary = runVolumeAnalysis({ ...request.input, store,
+    maximumComponents: VOLUME_ANALYSIS_METADATA_LIMIT, maximumCandidates: VOLUME_ANALYSIS_METADATA_LIMIT,
+    onProgress: timings.progress,
   });
   const arrays = volumeAnalysisRefs(summary).map(ref => ({ ref, data: store.get(ref)! }));
-  const ended = performance.now();
-  // The final phase contains iso crossings and binding the result fields.
-  recordPhase(ended);
-  return { summary, arrays, timing: { executionMs: ended - started, phases } };
+  return { scope: "full", summary, arrays, timing: timings.complete() };
+}
+
+export function executeVolumeScalarSummary(request: VolumeAnalysisRequest, send: (message: VolumeAnalysisMessage) => void): VolumeScalarSummaryPacket {
+  const timings = trackWorkerPhases(request.requestId, send);
+  const { grid, volume, isoValue = 0 } = request.input;
+  assertVolumeAnalysisMemory(request.input, "summary");
+  if (!Number.isFinite(isoValue)) throw new RangeError("Statistics + Iso Counts requires a finite iso level.");
+  timings.progress(.05, "Computing statistics");
+  const statistics = computeVolumeStatistics(grid.scalars, { valueUnits: volume.spatial.valueUnits });
+  timings.progress(.65, "Measuring iso crossings");
+  const iso = computeVolumeIsoStatistics(grid, isoValue);
+  const denseSource = volume.source.kind === "dense-grid" ? volume.source : undefined;
+  const source: VolumeScalarSummary["source"] = {
+    identity: { ...volume.identity },
+    sampledGridFingerprint: volume.provenance.sampledGridFingerprint,
+    dimensions: [...grid.dims],
+    scalarType: grid.scalars instanceof Float64Array ? "float64" : "float32",
+    component: denseSource?.selectedComponent !== undefined && denseSource.sourceComponents !== undefined
+      ? { index: denseSource.selectedComponent, count: denseSource.sourceComponents } : undefined,
+    streamedRegion: denseSource?.streamedRegion,
+  };
+  return { scope: "summary", summary: { source, statistics, iso }, timing: timings.complete() };
+}
+
+export function isVolumeScalarSummaryCurrent(summary: VolumeScalarSummary, volume: VolumeObject, isoValue: number): boolean {
+  return volume.state === "current" &&
+    summary.source.identity.key === volume.identity.key &&
+    summary.source.sampledGridFingerprint === volume.provenance.sampledGridFingerprint &&
+    summary.iso.isoValue === isoValue;
 }
 
 /** Validate the entire packet before binding any worker-owned arrays. */
