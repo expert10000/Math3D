@@ -74407,9 +74407,15 @@ case "mobius":
   useEffect(()=>{
     if(geometryEvidenceSettings.quantity!=="color"||!geometryEvidenceSettings.enabled)return;
     geometryEvidenceWorker.retainSource(geometryDistanceSourceKey);
-    if(geometryColorConfig.mode==="distance"&&geometryColorConfig.sourcePoint&&geometryEvidenceField?.sourceId===geometryEvidenceSettings.sourceId&&geometryColorSource
+    if(geometryColorConfig.mode==="distance"&&geometryEvidenceField?.sourceId===geometryEvidenceSettings.sourceId&&geometryColorSource
       &&(geometryEvidenceField.sourceRevision!==(geometryObjectRevisionById[geometryEvidenceField.sourceId]??0)||geometryEvidenceField.fingerprint!==geometryEvidenceFingerprint(geometryColorSource.mesh))){
-      setGeometryEvidenceSettings(previous=>({...previous,colorBy:{...normalizeSurfaceColor(previous.colorBy),sourcePoint:null,targetPoint:null}}));return;
+      // Discard the stale field before the next pick, which can precede the debounced refresh.
+      setGeometryEvidenceField(current=>current===geometryEvidenceField?null:current);
+      setGeometryEvidenceProbeIndex(null);
+      if(geometryColorConfig.sourcePoint){
+        setGeometryEvidenceSettings(previous=>({...previous,colorBy:{...normalizeSurfaceColor(previous.colorBy),sourcePoint:null,targetPoint:null}}));
+        return;
+      }
     }
     if(geometryEvidenceWorker.retarget(makeId(),geometryDistanceSourceKey,geometryColorConfig))return;
     const timer=window.setTimeout(()=>geometryColorStartRef.current(),180);

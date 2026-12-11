@@ -172,13 +172,24 @@ test("Geometry continuous triangle paths keep a source across destinations and p
     await layers.getByLabel("Distance path solver").selectOption("triangles");
     await expect(layers.getByTestId("geometry-color-path-length")).toContainText("Continuous triangle-surface path",{timeout:90000});
     await page.screenshot({path:info.outputPath("geometry-kept-distance-source.png"),fullPage:true});
+    // A user can pick on the new mesh before the worker publishes an empty distance field.
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message: {
+        evidenceOnly?: boolean; sourceId?: string; colorBy?: { mode?: string; sourcePoint?: unknown };
+      }, ...rest: unknown[]) {
+        if (message?.evidenceOnly && message.sourceId === "paths" && message.colorBy?.mode === "distance" && !message.colorBy.sourcePoint) return;
+        Reflect.apply(post, this, [message, ...rest]);
+      };
+    });
     await report.getByRole("button",{name:"Close Geometry Report"}).click();
     await page.getByTestId("geometry-professional-panel-object").click();
     await page.getByTestId("geometry-object-param-width").fill("2.5");
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("choose the distance source");
     await expect(layers.getByTestId("geometry-color-path-length")).toHaveCount(0);
-    await pick(0);await expect(layers.getByTestId("geometry-contour-sampling")).toContainText("sampled face interiors");await pick(1);
+    await pick(0);await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("second point");
+    await expect(layers.getByTestId("geometry-contour-sampling")).toContainText("sampled face interiors");await pick(1);
     await expect(layers.getByTestId("geometry-continuous-path")).toContainText("Continuous shortest path on the actual triangle surface");
     await report.getByRole("button",{name:"Close Geometry Report"}).click();
     if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
