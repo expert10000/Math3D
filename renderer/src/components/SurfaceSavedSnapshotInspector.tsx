@@ -1,6 +1,7 @@
-import { Component, useState, type ReactNode } from "react";
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
 import { readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
+import type { SurfaceSnapshotVersionInfo } from "../surfaceAnalysis/surfaceSnapshotArtifacts";
 import { SurfaceAnalysisReportPanel } from "./SurfaceAnalysisReport";
 import { SurfaceConvergenceEvidence } from "./SurfaceConvergencePanel";
 import { downloadRecordedSurfaceConvergence, downloadSurfaceSnapshot } from "./surfaceSnapshotDownload";
@@ -73,18 +74,29 @@ function SavedReport({ snapshot }: { snapshot: SavedSurfaceSnapshot }) {
   </>;
 }
 
-export function SurfaceSavedSnapshotInspector({ reference, onClose }: { reference: SavedSurfaceResultReference; onClose: () => void }) {
+export function SurfaceSavedSnapshotInspector({ reference, version, onClose }: {
+  reference: SavedSurfaceResultReference; version?: SurfaceSnapshotVersionInfo; onClose: () => void;
+}) {
+  const versionHeading = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (version) versionHeading.current?.focus(); }, [version]);
   const { snapshot, error } = readSavedSurfaceSnapshot(reference);
   if (!snapshot) return <div role="alert">{error ?? "No saved numerical snapshot is available."}</div>;
   const data = snapshot.result.payload!.data;
+  const recordedAt = new Date(snapshot.result.updatedAt);
   return <section data-testid="surface-saved-snapshot" data-reference-id={reference.id} style={{ display: "grid", gap: 6, marginTop: 8 }}>
     <strong>{reference.label} · saved snapshot</strong>
+    {version && <div ref={versionHeading} tabIndex={-1} data-testid="surface-saved-snapshot-version">
+      <strong>{version.version === "latest" ? "Latest saved version" : "Previous saved version"}</strong>
+      {Number.isNaN(recordedAt.getTime()) ? <div>Recorded time unavailable</div>
+        : <div>Recorded <time dateTime={recordedAt.toISOString()}>{recordedAt.toLocaleString()}</time></div>}
+      <div>Backup ID {version.backupId ? <code>{version.backupId}</code> : "unavailable"}</div>
+    </div>}
     <div role="status">Read-only recorded data · {reference.identity.surfaceId}@{reference.identity.surfaceRevision}. The active Surface and its live results are unchanged.</div>
     <div>Method: {snapshot.result.payload!.method} · backend: {snapshot.result.backend} · result version {snapshot.result.resultVersion}</div>
     <div>Units: {snapshot.definition.units.length} · orientation: {snapshot.definition.orientation.convention} ({snapshot.definition.orientation.sign})</div>
     <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
       <button type="button" onClick={() => downloadSurfaceSnapshot(reference, false)}>Export exact snapshot JSON</button>
-      <button type="button" onClick={() => downloadSurfaceSnapshot(reference, true)}>Export portable snapshot</button>
+      <button type="button" onClick={() => downloadSurfaceSnapshot(reference, true, version?.backupId)}>Export portable snapshot</button>
       <button type="button" onClick={onClose}>Close saved snapshot</button>
     </div>
     {data.kind === "local-probe" && <div data-testid="surface-saved-probe-values">

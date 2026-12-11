@@ -89,6 +89,140 @@ async function repairState(page: Page, referenceId: string) {
   };
 }
 
+async function observeVersionInspection(page: Page) {
+  await page.evaluate(key => {
+    const calls = { workers: 0, writes: 0 };
+    Reflect.set(window, "surfaceVersionInspectionCalls", calls);
+    window.Worker = new Proxy(Worker, { construct(target, args, newTarget) {
+      calls.workers++;
+      return Reflect.construct(target, args, newTarget);
+    } });
+    const transaction = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (...args: Parameters<typeof transaction>) {
+      if (this.name === "math3d.surface-snapshot-artifacts.v1" && args[1] === "readwrite") calls.writes++;
+      return transaction.apply(this, args);
+    };
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this === localStorage && name === key) calls.writes++;
+      return setItem.call(this, name, value);
+    };
+  }, SURFACE_WORKSPACE_KEY);
+  return () => page.evaluate(() => Reflect.get(window, "surfaceVersionInspectionCalls") as { workers: number; writes: number });
+}
+
+test("Surface opens exact retained versions read-only and rejects a replaced slot during verification", async () => {
+  test.setTimeout(180_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await openParametricSurface(ctx.page);
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-analysis-preset-local-frame").click();
+    const save = async (angle: string) => {
+      await ctx!.page.getByTestId("surface-probe-angle").fill(angle);
+      await ctx!.page.getByTestId("surface-local-probe-result").getByRole("button", { name: "Pin probe", exact: true }).click();
+      await expect(ctx!.page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+      return (await readSurfaceSnapshotFixtures(ctx!.page))[0];
+    };
+    const replacement = await save("91");
+    const replacementCheckpoint = (await repairState(ctx.page, replacement.id)).checkpoint as { current: unknown };
+    const previous = await save("31");
+    const latest = await save("63");
+    expect(new Set([replacement.id, previous.id, latest.id]).size).toBe(1);
+
+    const profile = ctx.profileDir;
+    const reopen = async () => {
+      await ctx!.app.close();
+      ctx = await launchSurfaceApp({}, profile);
+      await implicitAnalysis(ctx.page);
+      await ctx.page.getByRole("button", { name: "Back up versions", exact: true }).click();
+      await expect(ctx.page.getByTestId("surface-snapshot-backup-previous")).toBeVisible();
+      return ctx.page;
+    };
+
+    let page = await reopen();
+    const versionRow = (slot: "latest" | "previous") => page.getByTestId(`surface-snapshot-backup-${slot}`);
+    const inspect = (slot: "latest" | "previous") => versionRow(slot).getByRole("button", { name: "Inspect this version", exact: true }).click();
+    const expectVersion = async (slot: "latest" | "previous", expected: typeof latest, angle: string) => {
+      await inspect(slot);
+      const snapshot = page.getByTestId("surface-saved-snapshot");
+      await expect(snapshot.getByTestId("surface-saved-probe-values")).toContainText(`Angle: ${angle}°`);
+      const version = snapshot.getByTestId("surface-saved-snapshot-version");
+      await expect(version).toContainText(slot === "latest" ? "Latest saved version" : "Previous saved version");
+      await expect(version.locator("code")).toHaveText(expected.snapshotArtifact!.id.slice(7, 19));
+      const updatedAt = JSON.parse(JSON.parse(expected.snapshot).body).result.updatedAt;
+      await expect(version.locator("time")).toHaveAttribute("datetime", new Date(updatedAt).toISOString());
+      await expect(version).toBeFocused();
+    };
+    const before = await repairState(page, latest.id);
+    const beforeReferences = await references(page);
+    const identity = await page.getByTestId("surface-analysis-contract-identity").innerText();
+    const calls = await observeVersionInspection(page);
+    await expectVersion("previous", previous, "31");
+    await expectVersion("latest", latest, "63");
+    expect(await calls()).toEqual({ workers: 0, writes: 0 });
+    expect(await references(page)).toEqual(beforeReferences);
+    expect(await repairState(page, latest.id)).toEqual(before);
+    await expect(page.getByTestId("surface-analysis-contract-identity")).toHaveText(identity);
+
+    await page.evaluate(expectedId => {
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      crypto.subtle.digest = async (algorithm, bytes) => {
+        const result = await digest(algorithm, bytes);
+        const hex = Array.from(new Uint8Array(result), value => value.toString(16).padStart(2, "0")).join("");
+        if (`sha256:${hex}` === expectedId) {
+          crypto.subtle.digest = digest;
+          await new Promise<void>(resolve => { Reflect.set(window, "resumeSurfaceVersionDigest", resolve); });
+        }
+        return result;
+      };
+    }, previous.snapshotArtifact!.id);
+    await inspect("previous");
+    await expect.poll(() => page.evaluate(() => typeof Reflect.get(window, "resumeSurfaceVersionDigest"))).toBe("function");
+    // Simulate another window advancing the checkpoint while the old artifact's digest is pending.
+    await page.evaluate(async ({ id, replacement }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("math3d.surface-snapshot-artifacts.v1");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = db.transaction("references", "readwrite");
+          const store = transaction.objectStore("references");
+          const request = store.get(id);
+          request.onsuccess = () => store.put({ id, current: replacement, previous: request.result.current });
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error);
+        });
+      } finally { db.close(); }
+    }, { id: latest.id, replacement: replacementCheckpoint.current });
+    const advanced = await repairState(page, latest.id);
+    await page.evaluate(() => Reflect.get(window, "resumeSurfaceVersionDigest")());
+    await expect(versionRow("previous").getByRole("alert")).toContainText("The saved versions changed");
+    await expect(page.getByTestId("surface-saved-snapshot")).toHaveCount(0);
+    expect(await calls()).toEqual({ workers: 0, writes: 1 }); // Only the simulated save wrote.
+    expect(await repairState(page, latest.id)).toEqual(advanced);
+    expect(await references(page)).toEqual(beforeReferences);
+
+    page = await reopen();
+    await damageArtifacts(page, [replacement.snapshotArtifact!.id]);
+    const damaged = await repairState(page, latest.id);
+    const damagedReferences = await references(page);
+    const damagedIdentity = await page.getByTestId("surface-analysis-contract-identity").innerText();
+    const damagedCalls = await observeVersionInspection(page);
+    await inspect("latest");
+    await expect(versionRow("latest").getByRole("alert")).toContainText("missing or corrupted");
+    await expect(page.getByTestId("surface-saved-snapshot")).toHaveCount(0);
+    await expectVersion("previous", latest, "63");
+    expect(await damagedCalls()).toEqual({ workers: 0, writes: 0 });
+    expect(await references(page)).toEqual(damagedReferences);
+    expect(await repairState(page, latest.id)).toEqual(damaged);
+    await expect(page.getByTestId("surface-analysis-contract-identity")).toHaveText(damagedIdentity);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Back up versions exports each verified Surface save and preserves both references", async () => {
   test.setTimeout(180_000);
   let ctx: LaunchedSurfaceApp | null = null;

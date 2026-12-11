@@ -309,3 +309,31 @@ Validation passed 233 focused Vitest tests, both TypeScript checks, and
 seven portable snapshot scenarios. The first portable run encountered an
 exhausted `C:` drive. The passing rerun kept its temporary profiles and test
 output on `D:` using the same build.
+
+## Inspecting retained versions
+
+Under **Saved results → Back up versions**, choose **Inspect this version**
+on the latest or previous row. The read-only Inspector shows the selected
+version, its recorded time and its backup ID. Reports with recorded convergence
+offer the same convergence CSV as the standard saved Inspector.
+
+Each action verifies the selected bytes and rechecks the retained slot before
+opening it. An unreadable or replaced version reports an error on its own row.
+The standard **Inspect saved result** action can still recover a healthy
+predecessor when the latest snapshot is damaged. Inspection creates no saved
+result and starts no analysis work.
+
+The native test reopened the retained 31° and 63° probes after restart and
+checked both versions' recorded times and IDs. It advanced the checkpoint
+while verification of the previous artifact was paused and confirmed the
+stale selection never opened. After another restart with a damaged latest
+artifact, that version reported an error and the healthy previous version
+opened. Inspection started zero workers and wrote neither the saved
+workspace nor its artifacts.
+
+All 233 focused tests, the renderer and E2E TypeScript checks, and
+`npm run build:core` passed. All ten native snapshot scenarios passed
+without retries. Opening the saved Torus report through its latest-version
+row produced a convergence CSV identical to the download after portable
+import. The native build used `461eefd209b901510ff3d84d01d8fd573d948258`
+plus this change.
