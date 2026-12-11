@@ -67,6 +67,7 @@ export type GeometryViewerProps = {
   cameraOverride?: CameraSyncState | null;
   cameraOverrideToken?: number;
   cameraFitCommand?: CameraFitCommand | null;
+  planarView?: boolean;
   captureToken?: number;
   captureSize?: "thumbnail" | "report";
   onCaptureThumbnail?: (dataUrl: string | null) => void;
@@ -191,6 +192,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   cameraOverride = null,
   cameraOverrideToken = 0,
   cameraFitCommand = null,
+  planarView = false,
   captureToken = 0,
   captureSize = "thumbnail",
   onCaptureThumbnail,
@@ -221,6 +223,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   onPickMiss,
   onPickHover,
   onPickHoverMiss,
+  selectedMeshKey = null,
   inspectSelectionMeshKey = null,
   gizmoEnabled = false,
   gizmoMeshKey = null,
@@ -447,7 +450,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       wireframe={wireframe}
       materialOpacity={materialOpacity}
       showPlanes={showPlanes}
-      showViewGizmo={showViewGizmo}
+      showViewGizmo={showViewGizmo && !planarView}
       planeGridSettings={planeGridSettings}
       overlayPolylineGroups={styledLines}
       overlayPointSets={styledPoints}
@@ -462,6 +465,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       onCameraSync={diagramMode ? overviewCameraChanged : onCameraSync}
       cameraOverride={cameraOverride}
       cameraOverrideToken={cameraOverrideToken}
+      planarView={planarView}
       cameraFitCommand={dragOverviewFit && dragFitExternalToken.current === cameraFitCommand?.token ? dragOverviewFit : runFit && runFitExternalToken.current === cameraFitCommand?.token ? runFit : cameraFitCommand}
       captureToken={captureToken}
       captureSize={captureSize}
@@ -534,6 +538,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       }
       onInspectHoverMiss={pickEnabled ? onPickHoverMiss : undefined}
       inspectSelectionMeshKey={inspectSelectionMeshKey}
+      highlightedMeshKey={selectedMeshKey}
       surfaceMeshFallbackMode="none"
     />
     </>

@@ -13511,6 +13511,7 @@ const App: React.FC = () => {
     return typeof saved === "string" && saved.length > 0 ? saved : null;
   });
   const [geometrySelectionExplicitlyCleared, setGeometrySelectionExplicitlyCleared] = useState(false);
+  const [unifiedTreeSelectedId, setUnifiedTreeSelectedId] = useState<string | null>(null);
   const [geometryCompareObjectAId, setGeometryCompareObjectAId] = useState<string | null>(null);
   const [geometryCompareObjectBId, setGeometryCompareObjectBId] = useState<string | null>(null);
   const [geometryLineQuickMenu, setGeometryLineQuickMenu] = useState<{
@@ -13632,6 +13633,7 @@ const App: React.FC = () => {
     if (info.meshKey) {
       setGeometrySelectionExplicitlyCleared(false);
       setGeometrySelectedObjectId(info.meshKey);
+      setUnifiedTreeSelectedId(`scene:${info.meshKey}`);
       if (geometryProceduralPanelTab === "construct" && geometryProbeSelectionMode === "object") {
         const slot = geometryMathPickTargetSlot;
         if (slot === "A") {
@@ -13675,6 +13677,7 @@ const App: React.FC = () => {
     setGeometryProceduralPick(null);
     setGeometryProceduralHoverPick(null);
     setGeometrySelectedObjectId(null);
+    setUnifiedTreeSelectedId(null);
     setGeometrySelectionExplicitlyCleared(true);
     setGeometryMultiSelectionSet(createUnifiedSelectionSet([]));
     setSceneSelection(null);
@@ -19001,7 +19004,10 @@ const App: React.FC = () => {
   }, [geometryDatasetMeshObjects, geometryObjects, geometrySceneIdentityIndex]);
   const geometrySelectionSetAppliedKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!geometryUnifiedSelection) return;
+    if (!geometryUnifiedSelection) {
+      geometrySelectionSetAppliedKeyRef.current = null;
+      return;
+    }
     const key = getUnifiedSelectionKey(geometryUnifiedSelection);
     const signature = `${key ?? geometryUnifiedSelection.entityId}:${selectionModifierSignature(
       geometryProceduralPick?.modifiers
@@ -19061,7 +19067,9 @@ const App: React.FC = () => {
   const geometrySelectionManager = useMemo(
     () =>
       createUnifiedSelectionManagerState([
-        ...(geometryMultiSelectionResults.length ? geometryMultiSelectionResults : [geometrySelectedSelectionResult]),
+        ...(geometryProbeSelectionMode !== "object" && geometryMultiSelectionResults.length
+          ? geometryMultiSelectionResults
+          : [geometrySelectedSelectionResult]),
         geometryHoverSelectionResult,
         geometryEditingSelectionResult,
         geometryPreviewSelectionResult,
@@ -19071,6 +19079,7 @@ const App: React.FC = () => {
       geometryHoverSelectionResult,
       geometryMultiSelectionResults,
       geometryPreviewSelectionResult,
+      geometryProbeSelectionMode,
       geometrySelectedSelectionResult,
     ]
   );
@@ -19083,8 +19092,9 @@ const App: React.FC = () => {
     [geometrySelectionManager, resolveGeometrySceneMeshById]
   );
   const geometryUnifiedInspectorSelection = useMemo(
-    () => geometrySelectionManager.editing ?? geometrySelectionManager.preview ?? geometrySelectionManager.selected ?? geometrySelectionManager.hover,
-    [geometrySelectionManager]
+    () => geometrySelectionManager.editing ?? geometrySelectionManager.preview ?? geometrySelectionManager.selected ??
+      (geometryProbeSelectionMode === "object" ? null : geometrySelectionManager.hover),
+    [geometryProbeSelectionMode, geometrySelectionManager]
   );
   const geometryUnifiedInspectorMaterialInfo = useMemo(() => {
     const objectId = geometryUnifiedInspectorSelection?.objectId ?? geometrySelectedSceneObject?.id ?? null;
@@ -19223,6 +19233,8 @@ const App: React.FC = () => {
     showSelectionEventStatus("Geometry", "Selection cleared", `Geometry:clear:${Date.now()}`);
     if (geometryProbeSelectionMode === "object") {
       setGeometrySelectedObjectId(null);
+      setUnifiedTreeSelectedId(null);
+      setGeometrySelectionExplicitlyCleared(true);
       setGeometryOperationInputs((prev) =>
         prev.map((entry) => (entry.slotId === "primary-object" ? { ...entry, value: null } : entry))
       );
@@ -24672,6 +24684,8 @@ const App: React.FC = () => {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const ext = geometryCameraTourCaptureFormat === "mp4" ? "mp4" : "webm";
     geometryCameraTourObjectIdRef.current = geometrySelectedObject.id;
+    setGeometryViewPreset("3d");
+    setWorkspaceCameraPreset("threeD_view");
     setGeometryCameraTourPlayed(true);
     setGeometryCameraTourCaptureStatus(captureVideo ? `Recording tour (${ext.toUpperCase()})...` : null);
     setGeometryCameraTourStatus("playing");
@@ -33599,19 +33613,20 @@ const App: React.FC = () => {
       setGeometryViewPreset(preset);
       setWorkspaceCameraPreset(preset === "planar" ? "planar_view" : "threeD_view");
       if (preset === "planar") {
+        handleStopGeometryCameraTour();
         setGeometryShowPlanes(true);
         setGeometryPrincipalProjectionEnabled(true);
         setGeometryPrincipalProjectionXY(true);
         setGeometryPrincipalProjectionYZ(false);
         setGeometryPrincipalProjectionZX(false);
-        handleGeometryFit("stage");
+        handleGeometryFit(geometryMode === "procedural" ? "scene" : "stage");
         return;
       }
       setGeometryShowPlanes(false);
       setGeometryPrincipalProjectionEnabled(false);
       handleGeometryFit("scene");
     },
-    [handleGeometryFit]
+    [geometryMode, handleGeometryFit, handleStopGeometryCameraTour]
   );
   useEffect(() => {
     geometryFocusAfterAddRef.current = () => {
@@ -73716,7 +73731,6 @@ case "mobius":
   }, [isDev]);
 
   const [unifiedManualDerived, setUnifiedManualDerived] = useState<UnifiedManualDerived[]>([]);
-  const [unifiedTreeSelectedId, setUnifiedTreeSelectedId] = useState<string | null>(null);
   const [unifiedSuppressedNodeIds, setUnifiedSuppressedNodeIds] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     setUnifiedManualDerived((prev) => {
@@ -74502,6 +74516,8 @@ case "mobius":
     const object=resolveGeometryReportImageObject(id);if(!object){setGeometryReportNotice("No display geometry available for this object view.");return;}
     if(object.hidden){setGeometryReportNotice("This object is hidden in the main viewer. Make it visible in Scene to open its view.");return;}
     const {center,radius}=reportImageBounds(object.mesh),position=reportViewDirection(view).multiplyScalar(radius*4).add(center);
+    setGeometryViewPreset("3d");
+    setWorkspaceCameraPreset("threeD_view");
     setGeometryReportCameraOverride({position:{x:position.x,y:position.y,z:position.z},target:{x:center.x,y:center.y,z:center.z},up:view==="top"?{x:0,y:0,z:-1}:{x:0,y:1,z:0}});
     setGeometryReportCameraToken(token=>token+1);setGeometryCameraFitCommand(previous=>({token:(previous?.token??0)+1,center:{x:center.x,y:center.y,z:center.z},radius,padding:1.5}));
     setGeometrySelectedObjectId(id);setGeometryRightPanelTab("analysis");setGeometryReportNotice("");
@@ -75077,6 +75093,23 @@ case "mobius":
     }
 
     const activeSurfaceParentId = surfaceDatasetNodeId ?? activeDefinitionNodeId;
+    const isGeometryWorkspace = mode === "geometry";
+    if (isGeometryWorkspace || activeSurfaceParentId) {
+      const wireframeVisible = isGeometryWorkspace ? geometryWireframe : showWireframe;
+      addRaw({
+        id: isGeometryWorkspace ? "derived:auto:geometry-wireframe" : "derived:auto:wireframe",
+        name: "Wireframe",
+        type: "derived/wireframe",
+        sourceDefinition: isGeometryWorkspace ? "Geometry mesh edges" : "Surface edge overlay",
+        displayState: wireframeVisible ? "visible" : "hidden",
+        parentId: isGeometryWorkspace ? null : activeSurfaceParentId,
+        category: "derived",
+        visible: wireframeVisible,
+        canToggleVisibility: true,
+        canDelete: true,
+        colorHex: "#334155",
+      });
+    }
     if (activeSurfaceParentId) {
       const curvatureFieldVisible =
         colorMode === "curvature" ||
@@ -75087,19 +75120,6 @@ case "mobius":
       const ridgeValleyVisible = showRidges || showValleys;
       const geodesicsVisible = geodesicPathEnabled || geodesicHeatEnabled || geodesicDiskEnabled;
 
-      addRaw({
-        id: "derived:auto:wireframe",
-        name: "Wireframe",
-        type: "derived/wireframe",
-        sourceDefinition: "Surface edge overlay",
-        displayState: showWireframe ? "visible" : "hidden",
-        parentId: activeSurfaceParentId,
-        category: "derived",
-        visible: showWireframe,
-        canToggleVisibility: true,
-        canDelete: true,
-        colorHex: "#334155",
-      });
       addRaw({
         id: "derived:auto:chart-grid",
         name: "Surface chart grid",
@@ -75368,6 +75388,8 @@ case "mobius":
     geometryObjects,
     geometryDatasetMeshObjects,
     geometrySceneIdentityIndex,
+    geometryWireframe,
+    mode,
     sceneEntityById,
     datasetKind,
     surfaceViewerKind,
@@ -75936,13 +75958,20 @@ case "mobius":
     surfaceMeshExportBusy,
     unifiedSelectedSceneObject,
   ]);
+  const selectGeometrySceneObject = useCallback((objectId: string) => {
+    if (objectId === geometrySelectedObjectId) return;
+    setGeometrySelectedObjectId(objectId);
+    setGeometryProceduralPick(null);
+    setGeometryProceduralHoverPick(null);
+    setGeometryMultiSelectionSet(createUnifiedSelectionSet([]));
+  }, [geometrySelectedObjectId]);
   const handleOpenUnifiedObject = useCallback(
     (nodeId: string) => {
       setUnifiedTreeSelectedId(nodeId);
       const node = unifiedObjectModel.nodeById.get(nodeId);
       const localId = node?.sceneIdentity?.localId ?? node?.objectRefId;
       if (node?.category === "sceneObject" && localId) {
-        setGeometrySelectedObjectId(localId);
+        selectGeometrySceneObject(localId);
       }
       if (mode === "surfaces") {
         setSurfacesLeftTab("object");
@@ -75952,28 +75981,28 @@ case "mobius":
         setGeometryProceduralPanelTab("object");
       }
     },
-    [geometryMode, mode, unifiedObjectModel.nodeById]
+    [geometryMode, mode, selectGeometrySceneObject, unifiedObjectModel.nodeById]
   );
   const handleFocusUnifiedNode = useCallback((nodeId: string) => {
     setUnifiedTreeSelectedId(nodeId);
     const node = unifiedObjectModel.nodeById.get(nodeId);
     const localId = node?.sceneIdentity?.localId ?? node?.objectRefId;
-    if (node?.category === "sceneObject" && localId) setGeometrySelectedObjectId(localId);
+    if (node?.category === "sceneObject" && localId) selectGeometrySceneObject(localId);
     const resolved = localId ? resolveGeometrySceneMeshById(localId) : null;
     const bounds = resolved ? boundsFromPositions(resolved.mesh.positions) : null;
     if (!bounds) { handleGeometryFit("scene"); return; }
     setGeometryCameraFitCommand(previous => ({ token: (previous?.token ?? 0) + 1,
       center: { x: (bounds.min[0] + bounds.max[0]) / 2, y: (bounds.min[1] + bounds.max[1]) / 2, z: (bounds.min[2] + bounds.max[2]) / 2 },
       radius: Math.max(.35, Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) / 2), padding: 1.12 }));
-  }, [unifiedObjectModel.nodeById, resolveGeometrySceneMeshById, handleGeometryFit]);
+  }, [unifiedObjectModel.nodeById, resolveGeometrySceneMeshById, handleGeometryFit, selectGeometrySceneObject]);
   const handleSelectUnifiedNode = useCallback((nodeId: string) => {
     setUnifiedTreeSelectedId(nodeId);
     const node = unifiedObjectModel.nodeById.get(nodeId);
     const localId = node?.sceneIdentity?.localId ?? node?.objectRefId;
     if (node?.category === "sceneObject" && localId) {
-      setGeometrySelectedObjectId(localId);
+      selectGeometrySceneObject(localId);
     }
-  }, [unifiedObjectModel.nodeById]);
+  }, [selectGeometrySceneObject, unifiedObjectModel.nodeById]);
   const handleToggleGeometrySemanticFilter = useCallback((key: GeometrySemanticFilterKey) => {
     setGeometrySemanticFilter((current) => ({ ...current, [key]: !current[key] }));
   }, []);
@@ -76136,6 +76165,9 @@ case "mobius":
         return;
       }
       switch (nodeId) {
+        case "derived:auto:geometry-wireframe":
+          setGeometryWireframe((v) => !v);
+          return;
         case "derived:auto:wireframe":
           setShowWireframe((v) => !v);
           return;
@@ -76976,6 +77008,8 @@ case "mobius":
           setCompareEnabled(false);
         } else if (node.id === "derived:auto:coordinate-planes") {
           setCoordinatePlanesVisible(false);
+        } else if (node.id === "derived:auto:geometry-wireframe") {
+          setGeometryWireframe(false);
         } else if (node.id === "derived:auto:wireframe") {
           setShowWireframe(false);
         } else if (node.id === "derived:auto:bounding-box") {
@@ -77057,10 +77091,11 @@ case "mobius":
       if (unifiedTreeSelectedId) setUnifiedTreeSelectedId(null);
       return;
     }
+    if (mode === "geometry" && geometryMode === "procedural" && geometrySelectionExplicitlyCleared) return;
     if (!unifiedTreeSelectedId || !unifiedObjectModel.nodeById.has(unifiedTreeSelectedId)) {
       setUnifiedTreeSelectedId(unifiedObjectModel.preferredId ?? unifiedObjectNodes[0].id);
     }
-  }, [unifiedObjectNodes, unifiedTreeSelectedId, unifiedObjectModel.nodeById, unifiedObjectModel.preferredId]);
+  }, [mode, geometryMode, geometrySelectionExplicitlyCleared, unifiedObjectNodes, unifiedTreeSelectedId, unifiedObjectModel.nodeById, unifiedObjectModel.preferredId]);
   useEffect(() => {
     if (datasetKind !== "volume" || !unifiedObjectModel.activeDatasetNodeId) return;
     setUnifiedTreeSelectedId(unifiedObjectModel.activeDatasetNodeId);
@@ -77083,10 +77118,17 @@ case "mobius":
   }, [unifiedObjectNodes, unifiedSuppressedNodeIds.size]);
 
   useEffect(() => {
+    if (mode === "geometry" && geometryMode === "procedural") {
+      if (geometrySelectedObjectId) setUnifiedTreeSelectedId(`scene:${geometrySelectedObjectId}`);
+    }
+  }, [mode, geometryMode, geometrySelectedObjectId]);
+
+  useEffect(() => {
+    if (mode === "geometry" && geometryMode === "procedural") return;
     if (unifiedSelectedNode?.category !== "sceneObject" || !unifiedSelectedNode.objectRefId) return;
     if (geometrySelectedObjectId === unifiedSelectedNode.objectRefId) return;
     setGeometrySelectedObjectId(unifiedSelectedNode.objectRefId);
-  }, [geometrySelectedObjectId, unifiedSelectedNode]);
+  }, [mode, geometryMode, geometrySelectedObjectId, unifiedSelectedNode]);
 
   const unifiedCanBake =
     (unifiedSelectedNode?.category === "sceneObject" && !!unifiedSelectedNode.objectRefId) ||
@@ -79292,12 +79334,13 @@ case "mobius":
     setGeometryFloatingToolbarOpen(false);
   }, [geometryPanelsAsDrawers]);
   const statusCameraLabel = useMemo(() => {
+    if (mode === "geometry" && geometryViewPreset === "planar") return "camera planar · XY";
     if (mode === "surfaces" && compareLayoutEnabled) {
       return compareCameraSync ? "camera sync on" : "camera sync off";
     }
     if (cameraOverride) return "camera preset";
     return "camera free";
-  }, [cameraOverride, compareCameraSync, compareLayoutEnabled, mode]);
+  }, [cameraOverride, compareCameraSync, compareLayoutEnabled, geometryViewPreset, mode]);
   const analysisRunning =
     cgalBusy ||
     meshOperationBusy ||
@@ -84094,7 +84137,9 @@ case "mobius":
                 ...(probe.rowId === undefined ? {} : { rowId: probe.rowId }) } : null } : null;
           }
           const selected = activeKernelModule === "geometry"
-            ? geometryMultiSelectionSet.items.at(-1) ?? geometryActiveUnifiedSelection
+            ? (geometryProbeSelectionMode === "object"
+              ? geometryActiveUnifiedSelection
+              : geometryMultiSelectionSet.items.at(-1) ?? geometryActiveUnifiedSelection)
             : activeKernelModule === "mesh" ? meshMultiSelectionSet.items.at(-1) : null;
           if (!selected || (activeKernelModule !== "geometry" && activeKernelModule !== "mesh")) return null;
           const kind = selected.selectionType;
@@ -97156,6 +97201,7 @@ case "mobius":
                     materialOpacity={geometryOpacity}
                     selectedMeshKey={geometrySelectedObjectId}
                     resetToken={geometryResetToken}
+                    planarView={geometryViewPreset === "planar"}
                     cameraFitCommand={geometryCameraFitCommand}
                     meshInteractionQualityMode={geometryEffectiveInteractionQualityMode}
                     meshInteractionRestoreDelayMs={geometryInteractionRestoreDelayMs}
@@ -109867,6 +109913,7 @@ case "mobius":
                     type="button"
                     onClick={() => handleGeometryApplyViewPreset("planar")}
                     aria-pressed={geometryViewPreset === "planar"}
+                    title="Look straight at the XY plane"
                     style={viewerControlButtonStyle(geometryViewPreset === "planar", geometryViewerControlsDensity)}
                   >
                     Planar
@@ -110237,7 +110284,7 @@ case "mobius":
                             onClick={() => handleGeometryApplyViewPreset("planar")}
                             aria-pressed={geometryViewPreset === "planar"}
                             style={floatingToolButtonStyle(geometryViewPreset === "planar")}
-                            title="Planar view"
+                            title="Look straight at the XY plane"
                           >
                             Planar
                           </button>
@@ -111065,6 +111112,7 @@ case "mobius":
                   materialOpacity={geometryPrecisionPickActive ? Math.min(geometryOpacity, 0.72) : geometryOpacity}
                   showBoundingBox={!geometryPlanarSceneActive && !(geometryPrecisionPickActive && !geometryPickThroughHelpersEnabled)}
                   resetToken={geometryResetToken}
+                  planarView={geometryViewPreset === "planar"}
                   cameraOverride={
                     geometryMode === "scratch" || geometryMode === "workbook" ? geometryProblemCameraOverride : geometryReportCameraOverride
                   }
@@ -111210,7 +111258,14 @@ case "mobius":
                       ? handleProceduralPickHoverMiss
                       : undefined
                   }
-                  inspectSelectionMeshKey={geometryMode === "procedural" ? geometrySelectedObjectId : null}
+                  selectedMeshKey={
+                    geometryMode === "procedural" && geometryProbeSelectionMode === "object" && !cleanScreenshotActive
+                      ? geometrySelectedObjectId
+                      : null
+                  }
+                  inspectSelectionMeshKey={
+                    geometryMode === "procedural" && geometryProbeSelectionMode !== "object" ? geometrySelectedObjectId : null
+                  }
                 />
                   {geometryEvidenceRendering&&geometryEvidenceField&&<div className="geometry-evidence-legend" data-testid="geometry-evidence-legend">
                     <strong>{geometryEvidenceSettings.quantity==="quality"?"Analysis quality":geometryEvidenceSettings.quantity==="color"?geometryEvidenceField.coloring?.label:`${geometryEvidenceSettings.quantity} curvature`}</strong><small>{geometryEvidenceField.basis} · r{geometryEvidenceField.sourceRevision}</small>
