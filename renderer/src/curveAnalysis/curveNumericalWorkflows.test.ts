@@ -50,6 +50,8 @@ describe("adaptive contact evidence", () => {
         expect(r.closest!.tA).toBeCloseTo(.4, 5);
         expect(r.closest!.tB).toBeCloseTo(.7, 5);
         expect(r.closest!.residual).toBeCloseTo(2, 8);
+        expect(r.closest!.a).toEqual({ x: expect.closeTo(.4, 8), y: 0, z: 0 });
+        expect(r.closest!.b).toEqual({ x: .4, y: expect.closeTo(0, 8), z: 2 });
         const invalid = analyzeCurveContacts(curve(t => ({ x: t, y: t > .3 && t < .6 ? NaN : 1 })), curve(t => ({ x: t, y: 0 })), { budget: 256 });
         expect(invalid.coverageA).toBeLessThan(1);
         expect(invalid.contacts).toHaveLength(0);

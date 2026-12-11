@@ -8,6 +8,7 @@ import AxisGizmo from "./AxisGizmo";
 import { applyCameraOrientation, CAMERA_ORIENTATION_LABEL, orbitCameraAroundTarget, type CameraOrientation } from "./cameraOrientation";
 
 export type CurveViewerVec3 = { x: number; y: number; z: number };
+type ContactPoints = { a: CurveViewerVec3; b: CurveViewerVec3 };
 
 export type CurveViewerGlyph = {
   point: CurveViewerVec3;
@@ -42,6 +43,7 @@ export type CurveViewerProps = {
   knotPoints?: CurveViewerVec3[];
   weights?: number[];
   analysisMarkers?: Array<{ point: CurveViewerVec3; color?: number }>;
+  contact?: ContactPoints | null;
   tubePreview?: { radius: number; color?: number } | null;
   onSelectSample?: (sampleIndex: number) => void;
 };
@@ -49,6 +51,8 @@ export type CurveViewerProps = {
 const TANGENT_COLOR = new THREE.Color(0x0ea5e9);
 const NORMAL_COLOR = new THREE.Color(0x22c55e);
 const BINORMAL_COLOR = new THREE.Color(0xf97316);
+const CONTACT_A_COLOR = 0x0f766e;
+const CONTACT_B_COLOR = 0xc2410c;
 // Keep omitted overlays stable when the viewer updates its own camera state.
 const EMPTY_OVERLAY: never[] = [];
 
@@ -81,6 +85,31 @@ const disposeSceneObjects = (root: THREE.Object3D) => {
   });
 };
 
+const hasContactGap = ({ a, b }: ContactPoints) => a.x !== b.x || a.y !== b.y || a.z !== b.z;
+
+function drawContact(group: THREE.Group, contact: ContactPoints | null, frameScale: number) {
+  disposeSceneObjects(group);
+  group.clear();
+  if (!contact) return;
+  const { a, b } = contact;
+  const hasGap = hasContactGap(contact);
+  if (hasGap) {
+    const gap = new THREE.Line(new THREE.BufferGeometry().setFromPoints([vecFrom(a), vecFrom(b)]),
+      new THREE.LineBasicMaterial({ color: 0x475569, depthTest: false, depthWrite: false }));
+    gap.renderOrder = 1;
+    group.add(gap);
+  }
+  const radius = Math.max(0.018, frameScale * 0.07);
+  const endpoints = hasGap ? [a, b] : [a];
+  endpoints.forEach((point, index) => {
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(index === 0 ? radius : radius * 0.72, 12, 8),
+      new THREE.MeshBasicMaterial({ color: index === 0 ? CONTACT_A_COLOR : CONTACT_B_COLOR, depthTest: false, depthWrite: false }));
+    marker.position.copy(vecFrom(point));
+    marker.renderOrder = 2 + index;
+    group.add(marker);
+  });
+}
+
 export const CurveViewer: React.FC<CurveViewerProps> = ({
   otherCurves = EMPTY_OVERLAY,
   onSelectCurve,
@@ -107,6 +136,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   knotPoints: knotPointsProp = EMPTY_OVERLAY,
   weights: weightsProp = EMPTY_OVERLAY,
   analysisMarkers: analysisMarkersProp = EMPTY_OVERLAY,
+  contact = null,
   tubePreview = null,
   onSelectSample,
 }) => {
@@ -126,9 +156,13 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const fitSceneRef = useRef<(() => void) | null>(null);
+  const contactGroup = useRef<THREE.Group | null>(null);
+  const currentContact = useRef(contact);
+  currentContact.current = contact;
   const [viewerRevision, setViewerRevision] = useState(0);
   const [viewMode, setViewMode] = useState<"free" | CameraOrientation>("free");
   const [orbitLocked, setOrbitLocked] = useState(false);
+  const [contactViewControls, setContactViewControls] = useState(false);
 
   const handleGizmoOrbit = useCallback((deltaX: number, deltaY: number) => {
     if (orbitLocked) return;
@@ -166,6 +200,10 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf8fafc);
+    const contactOverlay = new THREE.Group();
+    contactGroup.current = contactOverlay;
+    scene.add(contactOverlay);
+    drawContact(contactOverlay, currentContact.current, frameScale);
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.01, 5000);
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -485,6 +523,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       if (cameraRef.current === camera) cameraRef.current = null;
       if (controlsRef.current === controls) controlsRef.current = null;
       fitSceneRef.current = null;
+      contactGroup.current = null;
       disposeOrbitControls(controls);
       disposeSceneObjects(scene);
       renderer.dispose();
@@ -520,10 +559,24 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     tubePreview?.color,
   ]);
 
+  useEffect(() => {
+    // Keep the current camera when the user selects a different candidate.
+    if (contactGroup.current) drawContact(contactGroup.current, contact, frameScale);
+    if (!contact) setContactViewControls(false);
+  }, [contact, frameScale]);
+
   return (
     <div data-testid="curve-scene-viewer" data-visible-curves={otherCurves.length+(showCurve&&samples.length?1:0)} style={{ position: "relative", width: "100%", height: "100%", minHeight: 280 }}>
       <div data-testid="curve-viewer-canvas" ref={hostRef} style={{ width: "100%", height: "100%" }} />
-      <div
+      {contact && <div data-testid="curve-viewer-contact" className="curve-contact-legend"
+        data-point-a={[contact.a.x, contact.a.y, contact.a.z].join(",")}
+        data-point-b={[contact.b.x, contact.b.y, contact.b.z].join(",")} data-has-gap={hasContactGap(contact)}>
+        {hasContactGap(contact) ? <><span style={{color:"#0f766e"}}>A (teal)</span>{" · "}<span style={{color:"#c2410c"}}>B (orange)</span></>
+          : <span style={{color:"#0f766e"}}>Contact A and B</span>}
+      </div>}
+      {contact && !contactViewControls && <button type="button" className="curve-contact-view-controls"
+        onClick={() => setContactViewControls(true)}>View controls</button>}
+      {(!contact || contactViewControls) && <div
         style={{
           position: "absolute",
           left: 12,
@@ -576,7 +629,8 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
             Fit
           </button>
         </div>
-      </div>
+        {contact && <button type="button" onClick={() => setContactViewControls(false)}>Hide view controls</button>}
+      </div>}
     </div>
   );
 };

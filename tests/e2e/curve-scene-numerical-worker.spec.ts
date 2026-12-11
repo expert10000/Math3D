@@ -87,8 +87,8 @@ test("Curve laboratory cancels pending studies and only retains results for curr
 
         await lab.getByRole("button", { name: "Contacts", exact: true }).click();
         await contacts.click();
-        await expect(lab.getByText(/^Requested tolerance/)).toBeVisible();
-        await expect(lab.getByText(/^Refined tolerance/)).toBeVisible();
+        await expect(lab.getByText(/^Requested tolerance [0-9]/)).toBeVisible();
+        await expect(lab.getByText(/^Refined tolerance [0-9]/)).toBeVisible();
         await expect.poll(studies).toContainEqual(expect.objectContaining({
             kind: "contacts",
             summary: expect.objectContaining({ "Requested samples A": expect.any(Number), "Refined samples A": expect.any(Number) }),

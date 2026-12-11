@@ -12,7 +12,8 @@ import { CurveSceneRecipesPanel } from "./CurveSceneRecipesPanel";
 import { fittedSplineCreationInfo } from "../curveAnalysis/splineFitScene";
 import { fitRecheckMatches } from "../curveAnalysis/curveFitRecheck";
 import { CurveFittedSplineRecheck } from "./CurveFittedSplineRecheck";
-export function CurveScenePanel({ workspace, definition, curve, onChange, onPreview, onReports, onProbe }: {
+import type { CurveContactInspection } from "../curveAnalysis/curveContactInspection";
+export function CurveScenePanel({ workspace, definition, curve, onChange, onPreview, onReports, onProbe, onInspectContact }: {
     workspace: CurveAnalysisWorkspaceDocument;
     definition: CanonicalCurveDefinition;
     curve: AnyCurve | null;
@@ -20,6 +21,7 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
     onPreview: (curve: AnyCurve | null) => void;
     onReports: () => void;
     onProbe?: (u:number) => void;
+    onInspectContact?: (inspection: CurveContactInspection | null) => void;
 }) {
     const scene = workspace.scene, active = scene.entries.find(e => e.id === scene.activeId), [notice, setNotice] = useState(""), [group, setGroup] = useState("");
     const [draft, setDraft] = useState({ x: "", y: "", z: "", min: "0", max: "1", points: "" }), [preview, setPreview] = useState<DerivedCurvePreview | null>(null);
@@ -71,7 +73,7 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
       {preview && <p>{preview.status} · {preview.branches.length} output branches · sources retain IDs and revisions.</p>}
     </>}
     <CurveSceneRecipesPanel workspace={workspace} onChange={onChange} onPreview={onPreview}/>
-    <CurveSceneLab workspace={workspace} onChange={onChange} onPreview={onPreview} onProbe={onProbe}/>
+    <CurveSceneLab workspace={workspace} onChange={onChange} onPreview={onPreview} onProbe={onProbe} onInspectContact={onInspectContact}/>
     {active && typeof active.definition.source.settings?.fitStudy === "string" && <CurveFittedSplineRecheck
       key={JSON.stringify([active.id, active.definition.identity.curveRevision, active.definition.fingerprint])}
       definition={active.definition} creation={fitCreation}

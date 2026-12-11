@@ -122,12 +122,15 @@ describe("Curve laboratory worker", () => {
         });
         expect(output.kind).toBe("contacts");
         if (output.kind !== "contacts") throw new Error("Expected contact study.");
-        expect(output.requested?.candidates).toBeGreaterThan(0);
+        const requested = output.requested?.contacts ?? [];
+        expect(requested.length).toBeGreaterThan(0);
+        expect(requested.every(candidate => candidate.kind === "near-contact")).toBe(true);
         expect(output.requested?.closestDistance).toBeCloseTo(gap, 10);
         expect(output.study.contacts).toHaveLength(0);
         expect(output.study.closest?.residual).toBeCloseTo(gap, 10);
         const evidence = parseWorkflowEvidence(output.evidence);
         expect(evidence.rows.every(row => row[0] === "requested" && row[1] === "near-contact")).toBe(true);
+        expect(evidence.rows.map(row => row.slice(4, 10))).toEqual(requested.map(({ a, b }) => [a.x, a.y, a.z, b.x, b.y, b.z]));
         expect(evidence.summary).toMatchObject({
             "Refined candidates": 0, "Requested samples A": output.requested?.samplesA,
             "Refined samples B": output.study.samplesB, "Refined closest distance": output.study.closest?.residual,
