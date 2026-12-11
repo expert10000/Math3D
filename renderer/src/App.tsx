@@ -675,6 +675,7 @@ import {
   type GeometryTessellationPreset,
 } from "./geometry/geometryMeshRelations";
 import { computeMeshSection, sectionPlaneNormalFromPreset, type SectionPlanePreset } from "./geometry/meshSection";
+import { triangulateSectionCap } from "./geometry/meshSectionRegions";
 import {
   buildConstructionDependencyTree,
   getConstructionDependencyUpdateChain,
@@ -1511,6 +1512,8 @@ type Mode = "mobius" | "chebyshev" | "transform" | "maps" | "surfaces" | "curves
 const APP_MODE_VALUES: Mode[] = ["mobius", "chebyshev", "transform", "maps", "surfaces", "curves", "graphs", "topology", "geometry"];
 const isAppMode = (value: string | null | undefined): value is Mode => !!value && APP_MODE_VALUES.includes(value as Mode);
 type MeshChartGridMode = "local" | "meshFace";
+const formatSectionArea = (area: number | null) => area === null ? "Unavailable" : fmt(area);
+
 type GeometrySavedSectionCurve = {
   id: string;
   name: string;
@@ -1526,7 +1529,7 @@ type GeometrySavedSectionCurve = {
   polylines: Vec3[][];
   metrics: {
     curveLength: number;
-    area: number;
+    area: number | null;
     segmentCount: number;
     closed: boolean;
   };
@@ -18194,14 +18197,16 @@ const App: React.FC = () => {
     const sampleA = resolveSectionForObjectAtCurrentOffset(geometryCompareEntryA.object.id);
     const sampleB = resolveSectionForObjectAtCurrentOffset(geometryCompareEntryB.object.id);
     if (!sampleA || !sampleB) return null;
-    const areaDelta = sampleB.section.area - sampleA.section.area;
+    const areaA = sampleA.section.area, areaB = sampleB.section.area;
+    const areaDelta = areaA === null || areaB === null ? null : areaB - areaA;
     const volumeDelta = sampleB.metrics.volume - sampleA.metrics.volume;
     return {
       a: sampleA,
       b: sampleB,
       areaDelta,
       volumeDelta,
-      areasNearEqual: Math.abs(areaDelta) <= Math.max(0.02, 0.02 * Math.max(sampleA.section.area, sampleB.section.area, 1)),
+      areasNearEqual: areaA === null || areaB === null || areaDelta === null ? null
+        : Math.abs(areaDelta) <= Math.max(0.02, 0.02 * Math.max(areaA, areaB, 1)),
       volumesNearEqual: Math.abs(volumeDelta) <= Math.max(0.05, 0.03 * Math.max(sampleA.metrics.volume, sampleB.metrics.volume, 1)),
     };
   }, [geometryCompareEntryA, geometryCompareEntryB, resolveSectionForObjectAtCurrentOffset]);
@@ -18219,17 +18224,7 @@ const App: React.FC = () => {
     const predictedRadiusSquared = Math.max(0, R * R - h * h);
     const predictedArea = Math.PI * predictedRadiusSquared;
     const measuredArea = geometrySectionPreview.section.area;
-    const measuredRadiusSquared = measuredArea > 0 ? measuredArea / Math.PI : 0;
-    return {
-      approximatelySphere,
-      R,
-      h,
-      predictedRadiusSquared,
-      measuredRadiusSquared,
-      predictedArea,
-      measuredArea,
-      areaResidual: measuredArea - predictedArea,
-    };
+    return { approximatelySphere, R, h, predictedRadiusSquared, predictedArea, measuredArea };
   }, [geometrySectionPlaneOffset, geometrySectionPreview, geometrySelectedSceneMeshInfo?.dimensions, geometrySelectedSceneObject]);
   const geometryVolumeRelationObjectIds = useMemo(() => {
     const sphere = geometryObjects.find((entry) => entry.type === "sphere") ?? null;
@@ -25162,6 +25157,11 @@ const App: React.FC = () => {
         }
       )
     : null;
+  const geometrySectionCap = useMemo<OverlayMeshGroup[] | null>(() => {
+    if (geometryMode !== "procedural" || !geometrySectionShowCap || !geometrySectionPreview) return null;
+    const cap = triangulateSectionCap(geometrySectionPreview.section.regions);
+    return cap ? [{ ...cap, color: 0x14b8a6, opacity: 0.35, doubleSided: true, depthWrite: false }] : null;
+  }, [geometryMode, geometrySectionShowCap, geometrySectionPreview]);
   const geometryProceduralViewerOverlayMeshGroups = useMemo<OverlayMeshGroup[] | null>(() => {
     if (geometryMode !== "procedural") return null;
     const groups: OverlayMeshGroup[] = [];
@@ -25749,15 +25749,6 @@ const App: React.FC = () => {
     }
     return groups.length ? groups : null;
   }, [geometryMode, geometrySectionPreview, geometrySectionShowCurve]);
-  const geometrySectionCapPolygons = useMemo<Polygon3[] | null>(() => {
-    if (geometryMode !== "procedural" || !geometrySectionShowCap || !geometrySectionPreview) return null;
-    if (!geometrySectionPreview.section.closedPolygons.length) return null;
-    return geometrySectionPreview.section.closedPolygons.map((vertices) => ({
-      vertices,
-      color: 0x14b8a6,
-      opacity: 0.35,
-    }));
-  }, [geometryMode, geometrySectionPreview, geometrySectionShowCap]);
   const geometryBooleanPreviewOverlayGroups = useMemo<OverlayPolylineGroup[] | null>(() => {
     if (geometryMode !== "procedural") return null;
     if (!geometryBooleanPreviewCurveLines.length) return null;
@@ -32942,7 +32933,7 @@ const App: React.FC = () => {
         if (!source?.length) return;
         groups.push(...(geometryPrecisionPickActive ? dimGroups(source, helperOpacity) : source));
       };
-      pushHelperGroups(geometrySectionOverlayGroups);
+      if (!geometrySectionShowCap) pushHelperGroups(geometrySectionOverlayGroups);
       pushHelperGroups(geometryBooleanPreviewOverlayGroups);
       pushHelperGroups(geometryProceduralFeatureOverlays.groups);
       pushHelperGroups(geometryMathConstructionOverlays.groups);
@@ -32961,6 +32952,7 @@ const App: React.FC = () => {
     geometryPrecisionPickActive,
     geometryPickThroughHelpersEnabled,
     geometrySectionOverlayGroups,
+    geometrySectionShowCap,
     geometryBooleanPreviewOverlayGroups,
     geometryProceduralFeatureOverlays.groups,
     geometryArmedLineOperationPreviewGroups,
@@ -32978,12 +32970,6 @@ const App: React.FC = () => {
     geometryProceduralAnnotationOverlays.groups,
     geometryTimelineShowAnnotations,
   ]);
-  const geometryProceduralViewerHighlightPolygons = useMemo<Polygon3[] | null>(() => {
-    if (geometryMode !== "procedural") return null;
-    const polys: Polygon3[] = [];
-    if (geometrySectionCapPolygons?.length) polys.push(...geometrySectionCapPolygons);
-    return polys.length ? polys : null;
-  }, [geometryMode, geometrySectionCapPolygons]);
   const geometryConstructionViewportBadgeById = useMemo(
     () =>
       buildConstructionViewportBadgeById([
@@ -46529,6 +46515,7 @@ const App: React.FC = () => {
     const sectionSummary: GeometrySectionAnalysisSummary = {
       sectionLength: geometrySectionPreview.section.curveLength,
       sectionEnclosedArea: geometrySectionPreview.section.area,
+      ...(geometrySectionPreview.section.areaUnavailableReason ? { areaUnavailableReason: geometrySectionPreview.section.areaUnavailableReason } : {}),
     };
     runGeometryQuickAnalysis({
       prepared,
@@ -101279,7 +101266,7 @@ case "mobius":
                           {geometrySectionPreview
                             ? `Current section: ${geometrySectionPreview.section.segmentCount.toLocaleString()} segments, length ${fmt(
                                 geometrySectionPreview.section.curveLength
-                              )}, area ${fmt(geometrySectionPreview.section.area)}.`
+                              )}, area ${formatSectionArea(geometrySectionPreview.section.area)}.`
                             : "No live section result yet."}
                         </div>
                         <div style={{ fontSize: 10.5, color: "#475569" }}>
@@ -102982,7 +102969,7 @@ case "mobius":
                               </div>
                               {geometrySectionPreview && (
                                 <div style={{ marginTop: 4, fontSize: 10, opacity: 0.88 }}>
-                                  Section Result: length {fmt(geometrySectionPreview.section.curveLength)} · area {fmt(geometrySectionPreview.section.area)} ·
+                                  Section Result: length {fmt(geometrySectionPreview.section.curveLength)} · area {formatSectionArea(geometrySectionPreview.section.area)} ·
                                   segments {geometrySectionPreview.section.segmentCount.toLocaleString()} · closed{" "}
                                   {geometrySectionPreview.section.closed ? "yes" : "no"}
                                 </div>
@@ -104511,7 +104498,7 @@ case "mobius":
                               </div>
                               {geometrySectionPreview && (
                                 <div style={{ marginTop: 4, fontSize: 10, opacity: 0.88 }}>
-                                  Section Result: length {fmt(geometrySectionPreview.section.curveLength)} · area {fmt(geometrySectionPreview.section.area)} ·
+                                  Section Result: length {fmt(geometrySectionPreview.section.curveLength)} · area {formatSectionArea(geometrySectionPreview.section.area)} ·
                                   segments {geometrySectionPreview.section.segmentCount.toLocaleString()} · closed{" "}
                                   {geometrySectionPreview.section.closed ? "yes" : "no"}
                                 </div>
@@ -106866,7 +106853,8 @@ case "mobius":
                                     geometrySelectedQuickAnalysisResult.sectionSummary && (
                                       <div style={{ marginTop: 2, fontSize: 10.5, display: "grid", gap: 2 }}>
                                         <div><strong>Section length:</strong> {fmt(geometrySelectedQuickAnalysisResult.sectionSummary.sectionLength)}</div>
-                                        <div><strong>Section enclosed area:</strong> {fmt(geometrySelectedQuickAnalysisResult.sectionSummary.sectionEnclosedArea)}</div>
+                                        <div><strong>Section enclosed area:</strong> {formatSectionArea(geometrySelectedQuickAnalysisResult.sectionSummary.sectionEnclosedArea)}</div>
+                                        {geometrySelectedQuickAnalysisResult.sectionSummary.areaUnavailableReason && <div>{geometrySelectedQuickAnalysisResult.sectionSummary.areaUnavailableReason}</div>}
                                       </div>
                                     )}
                                   <div data-testid="geometry-analysis-result-warnings" style={{ borderTop: "1px solid #e2e8f0", paddingTop: 6, display: "grid", gap: 3, fontSize: 9.5 }}>
@@ -107034,7 +107022,10 @@ case "mobius":
                           {geometrySectionPreview ? (
                             <div style={{ display: "grid", gap: 2, fontSize: 10.5 }}>
                               <div><strong>curve length:</strong> {fmt(geometrySectionPreview.section.curveLength)}</div>
-                              <div><strong>area:</strong> {fmt(geometrySectionPreview.section.area)}</div>
+                              <div data-testid="geometry-section-area"><strong>area:</strong> {formatSectionArea(geometrySectionPreview.section.area)}</div>
+                              {geometrySectionPreview.section.areaUnavailableReason && <div role="status">{geometrySectionPreview.section.areaUnavailableReason}</div>}
+                              {geometrySectionShowCap && geometrySectionPreview.section.regions.length > 0 && !geometrySectionCap &&
+                                <div role="status">The section cap could not be triangulated reliably.</div>}
                               <div><strong>number of segments:</strong> {geometrySectionPreview.section.segmentCount.toLocaleString()}</div>
                               <div><strong>closed:</strong> {geometrySectionPreview.section.closed ? "yes" : "no"}</div>
                               <div>
@@ -108213,14 +108204,14 @@ case "mobius":
                               <div style={{ display: "grid", gap: 4, border: "1px solid #e2e8f0", borderRadius: 6, padding: "6px 8px", background: "#fff" }}>
                                 <div><strong>Cavalieri pair</strong>: {geometryCavalieriDemo.a.object.name} vs {geometryCavalieriDemo.b.object.name}</div>
                                 <div style={{ fontFamily: "monospace" }}>
-                                  A1(h)={fmt(geometryCavalieriDemo.a.section.area)} · A2(h)={fmt(geometryCavalieriDemo.b.section.area)} · ΔA={fmt(geometryCavalieriDemo.areaDelta)}
+                                  A1(h)={formatSectionArea(geometryCavalieriDemo.a.section.area)} · A2(h)={formatSectionArea(geometryCavalieriDemo.b.section.area)} · ΔA={formatSectionArea(geometryCavalieriDemo.areaDelta)}
                                 </div>
                                 <div style={{ fontFamily: "monospace" }}>
                                   V1={fmt(geometryCavalieriDemo.a.metrics.volume)} · V2={fmt(geometryCavalieriDemo.b.metrics.volume)} · ΔV={fmt(geometryCavalieriDemo.volumeDelta)}
                                 </div>
                                 <div>
-                                  {geometryCavalieriDemo.areasNearEqual
-                                    ? "Section areas are nearly equal at current h; equal-area slices imply equal volumes."
+                                  {geometryCavalieriDemo.areasNearEqual === null ? "Section area comparison is unavailable at this offset."
+                                    : geometryCavalieriDemo.areasNearEqual ? "Section areas are nearly equal at current h; equal-area slices imply equal volumes."
                                     : "Section areas differ at current h; adjust solids/plane to satisfy the Cavalieri condition."}
                                 </div>
                               </div>
@@ -108239,7 +108230,7 @@ case "mobius":
                                   r(h)^2 = R^2 - h^2 = {fmt(geometrySphereSectionDemo.R)}^2 - {fmt(geometrySphereSectionDemo.h)}^2 = {fmt(geometrySphereSectionDemo.predictedRadiusSquared)}
                                 </div>
                                 <div style={{ fontFamily: "monospace" }}>
-                                  Area = π(R^2 - h^2) = {fmt(geometrySphereSectionDemo.predictedArea)} · measured area = {fmt(geometrySphereSectionDemo.measuredArea)}
+                                  Area = π(R^2 - h^2) = {fmt(geometrySphereSectionDemo.predictedArea)} · measured area = {formatSectionArea(geometrySphereSectionDemo.measuredArea)}
                                 </div>
                               </div>
                             ) : (
@@ -111118,6 +111109,8 @@ case "mobius":
                   meshOverrides={geometryProceduralMeshOverridesForViewer}
                   extraOverlayPolylineGroups={geometryMode === "procedural" ? geometryEvidenceOverlayLines : null}
                   extraOverlayMeshGroups={geometryMode === "procedural" ? geometryEvidenceOverlayMeshes : null}
+                  persistentOverlayMeshGroups={geometrySectionCap}
+                  persistentOverlayPolylineGroups={geometrySectionShowCap ? geometrySectionOverlayGroups : null}
                   extraOverlayPointSets={geometryMode === "procedural" ? geometryProceduralSelectionPointSets : null}
                   persistentOverlayPointSets={geometryNotePointSets}
                   wireframe={geometryWireframe}
@@ -111149,13 +111142,7 @@ case "mobius":
                   }
                   renderQuality={geometryEffectiveRenderQuality}
                   onMeshInteractionStateChange={handleGeometryViewerInteractionStateChange}
-                  highlightPolygons={
-                    geometryMode === "demo"
-                      ? geometryHighlightPolygons
-                      : geometryMode === "procedural"
-                        ? geometryProceduralViewerHighlightPolygons
-                        : null
-                  }
+                  highlightPolygons={geometryMode === "demo" ? geometryHighlightPolygons : null}
                   highlightPointSets={
                     geometryMode === "demo"
                       ? geometryHighlightPointSets

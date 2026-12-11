@@ -34,7 +34,8 @@ export type GeometryAnalysisTopologySummary=GeometryTopologyCounts & {geometric?
 
 export type GeometrySectionAnalysisSummary = {
   sectionLength: number;
-  sectionEnclosedArea: number;
+  sectionEnclosedArea: number | null;
+  areaUnavailableReason?: string;
 };
 
 export type GeometryAnalysisEligibility = {

@@ -47,6 +47,25 @@ describe("Geometry scientific correctness regressions", () => {
     expect(report.results[0].reason).toContain("implementation changed");
   });
 
+  it("withholds unqualified section area and archives older section measurements", () => {
+    const snapshot=createGeometryAnalysisSnapshot({mesh:triangle(),sourceObjectId:"sheet",sourceObjectName:"Sheet",snapshotSequence:1});
+    const request=createGeometryAnalysisRequest({id:"section",kind:"section-analysis",snapshot,sourceRevision:0,domain:"curve",requestedOutputs:["scalar","warning"]});
+    const registry=createGeometryAnalysisRegistry();
+    const areaUnavailableReason="Section area is unavailable because the boundary is open.";
+    const fresh=executeGeometryAnalysisRequest({request,snapshot,registry,store:createGeometryAnalysisResultStore(),
+      context:{sectionSummary:{sectionLength:1,sectionEnclosedArea:null,areaUnavailableReason}}});
+    const payload=fresh.result.payload!;
+    expect(payload.outputs.map(output=>output.id)).toEqual(["section-length"]);
+    expect(payload.warnings).toContain(areaUnavailableReason);
+    expect(invalidateObsoleteGeometryAnalysisResults(fresh.store)).toBe(fresh.store);
+
+    const legacyParameters={...fresh.result.parameters};
+    delete legacyParameters.sectionImplementationVersion;
+    const legacy=upsertGeometryAnalysisResult(createGeometryAnalysisResultStore(),{identity:fresh.result.identity,
+      kind:"section-analysis",state:"ready",parameters:legacyParameters,payload});
+    expect(Object.values(invalidateObsoleteGeometryAnalysisResults(legacy).entries)[0]).toMatchObject({state:"stale",payload});
+  });
+
   it("keeps an old saved Inspector record historical and unable to drive the viewport", () => {
     const record={lifecycle:"saved",parameters:{},sourceRevision:0,warnings:[],payload:{volume:20/3}} as unknown as GeometryAnalysisInspectorRecord;
     const stale=markGeometryAnalysisRecordStale(record,0);

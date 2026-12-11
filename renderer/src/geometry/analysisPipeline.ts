@@ -36,6 +36,7 @@ import {
 } from "./analysisBridge";
 import {
   GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
+  GEOMETRY_SECTION_IMPLEMENTATION_VERSION,
   createGeometryAnalysisIdentity,
   geometryAnalysisResultKey,
   getGeometryAnalysisDefinition,
@@ -260,7 +261,8 @@ export const createGeometryAnalysisRequest = (input: {
     ...(input.sampling?.tolerance == null ? {} : { tolerance: Math.max(0, input.sampling.tolerance) }),
   },
   parameters: { ...input.parameters, geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
-    ...(input.kind === "intrinsic-geometry" ? {intrinsicSolverVersion:GEOMETRY_INTRINSIC_SOLVER_VERSION} : {}) },
+    ...(input.kind === "intrinsic-geometry" ? {intrinsicSolverVersion:GEOMETRY_INTRINSIC_SOLVER_VERSION} : {}),
+    ...(input.kind === "section-analysis" ? {sectionImplementationVersion: GEOMETRY_SECTION_IMPLEMENTATION_VERSION} : {}) },
   precision: {
     mode: input.precision?.mode ?? "double",
     digits: Math.max(1, Math.floor(input.precision?.digits ?? 12)),
@@ -274,6 +276,7 @@ export const geometryAnalysisRequestParameters = (request: GeometryAnalysisReque
   ...request.parameters,
   geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
   ...(request.kind === "intrinsic-geometry" ? {intrinsicSolverVersion:GEOMETRY_INTRINSIC_SOLVER_VERSION} : {}),
+  ...(request.kind === "section-analysis" ? {sectionImplementationVersion: GEOMETRY_SECTION_IMPLEMENTATION_VERSION} : {}),
   domain: request.domain,
   sampling: request.sampling as unknown as AnalysisParameterValue,
   precision: request.precision as unknown as AnalysisParameterValue,
@@ -362,13 +365,18 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
     if (!context.sectionSummary) throw new Error("Section analysis requires a valid section preview.");
     const sectionSummary = context.sectionSummary;
     return {
-      algorithm: "geometry-section-measurement-v1",
+      algorithm: "geometry-section-measurement-v2",
       outputs: [
         { id: "section-length", label: "Section length", kind: "scalar", value: sectionSummary.sectionLength, unit: "scene-unit" },
-        { id: "section-area", label: "Section enclosed area", kind: "scalar", value: sectionSummary.sectionEnclosedArea, unit: "scene-unit²" },
+        ...(sectionSummary.sectionEnclosedArea === null ? [] : [
+          { id: "section-area", label: "Section enclosed area", kind: "scalar" as const, value: sectionSummary.sectionEnclosedArea, unit: "scene-unit²" },
+        ]),
       ],
       summary: { sectionLength: sectionSummary.sectionLength, sectionEnclosedArea: sectionSummary.sectionEnclosedArea },
-      warnings: snapshot.readiness.notes.slice(0, 4),
+      warnings: [
+        ...(sectionSummary.areaUnavailableReason ? [sectionSummary.areaUnavailableReason] : []),
+        ...snapshot.readiness.notes,
+      ].slice(0, 4),
       sectionSummary,
     };
   }],

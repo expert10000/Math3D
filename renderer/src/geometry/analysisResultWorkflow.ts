@@ -1,4 +1,4 @@
-import { GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION, GEOMETRY_ANALYSIS_UPGRADE_WARNING } from "./analysisInfrastructure";
+import { geometryAnalysisIsObsolete, GEOMETRY_ANALYSIS_UPGRADE_WARNING } from "./analysisInfrastructure";
 import type { AnalysisParameterValue, AnalysisParameters } from "../analysis/contracts";
 import type { GeometryAnalysisOutputKind } from "./analysisPipeline";
 import type { GeometryAnalysisDomain, GeometryAnalysisResultState } from "./analysisInfrastructure";
@@ -136,7 +136,7 @@ export const markGeometryAnalysisRecordStale = (
   now = Date.now()
 ): GeometryAnalysisInspectorRecord => {
   if (["complete","saved","stale"].includes(record.lifecycle)
-    && record.parameters.geometryImplementationVersion !== GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION)
+    && geometryAnalysisIsObsolete(record.kind, record.parameters))
     return { ...record, lifecycle:"stale", updatedAt:now,
       warnings:record.warnings.includes(GEOMETRY_ANALYSIS_UPGRADE_WARNING)?record.warnings:[...record.warnings,GEOMETRY_ANALYSIS_UPGRADE_WARNING] };
   return currentSourceRevision !== null && record.sourceRevision === currentSourceRevision

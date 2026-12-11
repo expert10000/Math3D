@@ -76,6 +76,8 @@ export type GeometryViewerProps = {
   extraOverlayPolylineGroups?: OverlayPolylineGroup[] | null;
   extraOverlayMeshGroups?: OverlayMeshGroup[] | null;
   extraOverlayPointSets?: OverlayPointSet[] | null;
+  persistentOverlayMeshGroups?: OverlayMeshGroup[] | null;
+  persistentOverlayPolylineGroups?: OverlayPolylineGroup[] | null;
   persistentOverlayPointSets?: OverlayPointSet[] | null;
   highlightPolygons?: Polygon3[] | null;
   highlightColor?: number;
@@ -201,6 +203,8 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   extraOverlayPolylineGroups = null,
   extraOverlayMeshGroups = null,
   extraOverlayPointSets = null,
+  persistentOverlayMeshGroups = null,
+  persistentOverlayPolylineGroups = null,
   persistentOverlayPointSets = null,
   highlightPolygons,
   highlightColor = 0xf97316,
@@ -453,6 +457,8 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       showViewGizmo={showViewGizmo && !planarView}
       planeGridSettings={planeGridSettings}
       overlayPolylineGroups={styledLines}
+      persistentOverlayPolylineGroups={persistentOverlayPolylineGroups}
+      persistentOverlayMeshGroups={persistentOverlayMeshGroups}
       overlayPointSets={styledPoints}
       persistentOverlayPointSets={persistentOverlayPointSets}
       overlayMeshGroups={overlayMeshGroups}
