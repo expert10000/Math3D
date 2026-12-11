@@ -55,9 +55,9 @@ The path status identifies the continuous result separately from the distance ba
 
 ## Distance-band resolution
 
-Automatic distance bands start at the actual picked point on the display surface and follow a graph of valid segments through triangle interiors. Shared edge samples and face centers reduce the directional bias of edge-only routing. **Distance detail → High detail** adds quarter-edge samples to the Balanced midpoint samples, so its graph contains the Balanced routes. This improves the approximation without claiming a continuous distance solution. Contours interpolate the computed distances at shared edge samples, face interiors and the source. This can show rings inside a coarse face before any display vertex is reached. Surface colors and probes use display vertices. Picking the destination leaves the distance field and contours unchanged. **Display edge graph preview** keeps the original cheaper vertex-snapped mode.
+Automatic distance bands start at the actual picked point on the display surface and follow a graph of valid segments through triangle interiors. Shared edge samples and face centers reduce the directional bias of edge-only routing. **Distance detail → High detail** adds quarter-edge samples to the Balanced midpoint samples. It also tests crossings between samples on shared edges. Each selected crossing follows two adjacent triangles, with a bend on their common edge. The graph reuses space that uniform sampling spent on duplicate links. Contours interpolate the computed distances at shared edge samples, face interiors and the source. This can show rings inside a coarse face before any display vertex is reached. Surface colors and probes use display vertices. Picking the destination leaves the distance field and contours unchanged. **Display edge graph preview** keeps the original cheaper vertex-snapped mode.
 
-The sampled route graph retains boundaries, removed faces and disconnected components. It supports the same finite, consistently oriented manifold surfaces as continuous triangle paths. High detail uses Balanced sampling above 12,000 faces and says so; surfaces above the qualification limit fall back to explicitly labeled edge routing. The source position, resolution, approximate bands and separately qualified continuous path persist in Geometry studies.
+The sampled route graph retains boundaries, removed faces and disconnected components. It supports the same finite, consistently oriented manifold surfaces as continuous triangle paths. High detail examines up to 160,000 pairs of samples for crossings and prioritizes longer edges when that budget is reached. Above 12,000 faces it uses Balanced sampling; surfaces above the qualification limit fall back to explicitly labeled edge routing. The source position, resolution, approximate bands and separately qualified continuous path persist in Geometry studies.
 
 ## Smooth-source path refinement
 
@@ -75,11 +75,23 @@ The Geometry tests compare vertex distance bands and off-axis paths against Eucl
 | --- | --- | ---: | ---: | ---: | ---: |
 | Plane | Edge graph | 0.2720 | 0.7109 | 0.3603 | 0.5015 |
 | Plane | Balanced | 0.0823 | 0.2325 | 0.0531 | 0.2508 |
-| Plane | High | 0.0332 | 0.0964 | 0.0152 | 0.0571 |
+| Plane | Uniform High | 0.0332 | 0.0964 | 0.0152 | 0.0571 |
 | Sphere | Edge graph | 0.1532 | 0.4147 | 0.1646 | 0.3953 |
 | Sphere | Balanced | 0.0385 | 0.1026 | 0.0621 | 0.1385 |
-| Sphere | High | 0.0140 | 0.0358 | 0.0304 | 0.0824 |
+| Sphere | Uniform High | 0.0140 | 0.0358 | 0.0304 | 0.0824 |
 
 The native CGAL verification uses a separate 64 × 32 sphere mesh. Its off-axis path measured 2.0612249 against the smooth great-circle length of 2.0635881, a 0.11% length error. Its maximum deviation from the great-circle plane was 0.00636. On the flat grid, CGAL agreed with the straight path to numerical precision and kept face-interior endpoints. In the planar trim fixture, the direct chord is 1.5 and intersects the hole. CGAL returned the analytic detour length of 1.618034, and every segment stayed outside the open hole. Balanced graph routing on that coarse mesh returned 1.849586 because the optimal route crosses between sampled edge points.
 
-These measurements describe the stated meshes and picks. Display tessellation limits the CGAL approximation to a smooth surface, and graph sampling adds routing error to the bands and preview. High detail adds graph samples on the same triangles. Trim boundaries must be represented by the mesh before the triangle solvers can respect them.
+These measurements describe the stated meshes and picks. Display tessellation limits the CGAL approximation to a smooth surface, and graph sampling adds routing error to the bands and preview. High detail refines the sampled routes on the same triangles. Trim boundaries must be represented by the mesh before the triangle solvers can respect them.
+
+
+## Adaptive crossings at the same graph budget
+
+The same off-axis fixtures compare the previous uniform High detail graph with adaptive High detail. Each pair uses identical sampled nodes and the same number of directed graph links. Adaptive routing removes redundant links along shared edges, then spends those links on useful crossings found by unfolding adjacent triangles. Only actual shared edges qualify. The contours still interpolate the resulting distances on the represented triangles.
+
+| Fixture | Nodes / directed links | Extra crossing checks | Band RMS, uniform → adaptive | Max band error, uniform → adaptive | Preview length error, uniform → adaptive | Median solve time, uniform → adaptive |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plane | 835 / 20,007 | 11,264 | 0.03317 → 0.02248 | 0.09640 → 0.06816 | 0.01517 → 0.01452 | 10.8 → 21.9 ms |
+| Sphere | 5,764 / 149,994 | 92,160 | 0.01401 → 0.00465 | 0.03580 → 0.01360 | 0.03040 → 0.00705 | 49.1 → 132.7 ms |
+
+Errors are in scene units. Timings are local Windows medians of 12 alternating runs after four warmup runs, including mesh preparation and graph search, with contours disabled. Use `MATH3D_MEASURE_GEODESICS=1` when running the plane and sphere tests in `surfaceColorFields.test.ts` to reproduce the timing report. The fixed budget applies to graph storage and links. The adaptive search has a separate bounded cost and takes more time on both fixtures. The trim test checks complete path and contour segments against the open square hole.

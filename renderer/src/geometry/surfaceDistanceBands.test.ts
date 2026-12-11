@@ -15,11 +15,12 @@ describe("Geometry triangle-interior distance bands",()=>{
     expect(a.values[0]).toBeCloseTo(Math.hypot(.2,.1),12);expect(a.values[1]).toBeCloseTo(Math.hypot(.8,.1),12);
     const moved=surfaceDistanceBands(mesh,[.2001,.1,0],null);expect(Math.abs(moved.values[0]!-a.values[0]!)).toBeLessThan(.00011);
   });
-  it("keeps the source field independent of the destination",()=>{
+  it.each(["balanced","fine"] as const)("keeps %s distances and the contour mesh independent of the destination",detail=>{
     const mesh=grid(1),source:[number,number,number]=[.8,.4,0];
-    const sourceOnly=surfaceDistanceBands(mesh,source,null);
-    const withTarget=surfaceDistanceBands(mesh,source,[4/7,4/7,0]);
+    const sourceOnly=surfaceDistanceBands(mesh,source,null,detail,true);
+    const withTarget=surfaceDistanceBands(mesh,source,[4/7,4/7,0],detail,true);
     expect(withTarget.values).toEqual(sourceOnly.values);
+    expect(withTarget.contourMesh).toEqual(sourceOnly.contourMesh);
     expect(withTarget.path[0]).toEqual(withTarget.source);
     expect(withTarget.path.at(-1)).toEqual(withTarget.target);
   });
@@ -29,6 +30,16 @@ describe("Geometry triangle-interior distance bands",()=>{
     for(let i=0;i<a.values.length;i++){const x=i%7,y=Math.floor(i/7),exact=Math.hypot(x,y);expect(a.values[i]!).toBeGreaterThanOrEqual(exact-1e-10);expect(b.values[i]!).toBeLessThanOrEqual(a.values[i]!+1e-10);maxError=Math.max(maxError,(b.values[i]!-exact)/Math.max(1,exact));}
     expect(maxError).toBeLessThan(.025);
     const edgeOnly=4+2*Math.SQRT2;expect(a.values[2*7+6]!).toBeLessThan(edgeOnly*.98);
+  });
+  it("returns a folded route through its crossing point rather than a spatial chord",()=>{
+    const mesh={positions:Float32Array.from([0,0,0,2,0,0,.65,.1,0,.85,0,.1]),indices:Uint32Array.from([0,1,2,1,0,3])};
+    const source:[number,number,number]=[mesh.positions[6],mesh.positions[7],0],target:[number,number,number]=[mesh.positions[9],0,mesh.positions[11]];
+    const uniform=surfaceDistanceBands(mesh,source,target,"fine",false,"uniform");
+    const adaptive=surfaceDistanceBands(mesh,source,target,"fine");
+    const expected=Math.hypot(target[0]-source[0],source[1]+target[2]);
+    expect(adaptive.length).toBeCloseTo(expected,10);
+    expect(adaptive.length!).toBeLessThan(uniform.length!);
+    expect(adaptive.path.some(([x,y,z])=>Math.abs(x-(source[0]+target[0])/2)<1e-10&&Math.abs(y)+Math.abs(z)<1e-10)).toBe(true);
   });
   it("does not route through a missing region or disconnected component",()=>{
     const mesh={positions:Float32Array.from([-1,-1,0,1,-1,0,1,1,0,-1,1,0,-.25,-.25,0,.25,-.25,0,.25,.25,0,-.25,.25,0,4,0,0,5,0,0,4,1,0]),
@@ -44,6 +55,16 @@ describe("Geometry triangle-interior distance bands",()=>{
     const g=new SphereGeometry(1,32,16),mesh={positions:Float32Array.from(g.getAttribute("position").array),indices:Uint32Array.from(g.index!.array)};g.dispose();
     const source:[number,number,number]=[-1,0,0],index=8*33+8,a=surfaceDistanceBands(mesh,source,null),b=surfaceDistanceBands(mesh,source,null,"fine");
     expect(Math.abs(b.values[index]!-Math.PI/2)/(Math.PI/2)).toBeLessThan(.02);expect(b.values[index]!).toBeLessThanOrEqual(a.values[index]!+1e-10);
+  });
+  it("caps adaptive checks on larger high-detail meshes while retaining uniform routes",()=>{
+    const mesh=grid(32),source:[number,number,number]=[.3,.7,0];
+    const adaptive=surfaceDistanceBands(mesh,source,null,"fine");
+    const uniform=surfaceDistanceBands(mesh,source,null,"fine",false,"uniform");
+    expect(adaptive.crossingsLimited).toBe(true);
+    expect(adaptive.crossingChecks).toBe(160000);
+    expect(adaptive.nodes).toBe(uniform.nodes);
+    expect(adaptive.links).toBeLessThanOrEqual(uniform.links);
+    adaptive.values.forEach((value,i)=>expect(value!).toBeLessThanOrEqual(uniform.values[i]!+1e-10));
   });
   it("bounds High detail work on larger surfaces",()=>{
     const result=surfaceDistanceBands(grid(80),[0,0,0],null,"fine");expect(result.reduced).toBe(true);expect(result.nodes).toBeLessThan(100000);expect(result.values.at(-1)).toBeCloseTo(Math.hypot(80,80),6);
