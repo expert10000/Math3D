@@ -1,6 +1,6 @@
 # Scientific Computation journey — design proposal
 
-Date: 2026-12-11. Status: interactive design and implementation plan; no new application feature, engine execution or scientific qualification is claimed.
+Date: 2026-12-11. The interactive design is available in Math3D at **Projects → Journeys → Open Scientific Computation**. It uses example data.
 
 Scientific Computation is a new general journey with its own dedicated flow as the central access point. The torus curvature investigation is its first operation template and first delivery example. Further operations use the same journey rather than acquiring a separate application shell for each problem.
 
@@ -87,7 +87,7 @@ The roadmap contains the full inspected source map. The key existing interfaces 
 - `renderer/src/journeys/journeyTreeDefinition.ts`, `GeometryJourneyNavbar.tsx`, `SurfaceMeshReviewJourney.tsx`, `CatenoidJourneyWorkflow.tsx`: navigation/header patterns, kept compatible and unchanged in this design commit.
 - Existing Surface curvature/reference operations and Surface/Mesh handoff contracts: first-template computation/view adapters, with a new exact symbolic descriptor where semantics differ.
 
-Proposed new application additions are a general ScientificComputationJourney definition/controller/view, versioned operation-template definitions and a task-to-execution/evidence adapter. Torus-specific source and curvature logic belongs in its template/adapters. The existing application has not been modified to mount these additions.
+The in-app entry opens the interactive design preview. The production journey still needs a general ScientificComputationJourney definition/controller/view, versioned operation templates and a task-to-execution/evidence adapter. Torus source and curvature logic belongs in its template and adapters.
 
 ## Delivery and acceptance
 

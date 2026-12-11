@@ -27,6 +27,7 @@ import { findProjectStarterCopy, importLibraryProject, loadLibraryProject, MAX_P
 import { ProjectCommandAdapter } from "../projects/projectCommandAdapter";
 import { ProjectGalleryFrame, type ProjectPlacement } from "./ProjectGalleryFrame";
 import { ProjectTemplatesPanel, StarterArtwork } from "./ProjectTemplatesPanel";
+import { ScientificComputationPreview } from "./ScientificComputationPreview";
 import { ProjectDocumentActions, type ProjectDocumentAction } from "./ProjectDocumentActions";
 import { ProjectOpenInMenu } from "./ProjectOpenInMenu";
 import { ProjectAlgebraOpenInMenu } from "./ProjectAlgebraOpenInMenu";
@@ -2493,6 +2494,9 @@ export const ProjectWorkspacePanel: React.FC<Props> = ({ projectNavigation, open
             {(query || moduleFilter !== "All modules") && <button type="button" onClick={() => { setQuery(""); setModuleFilter("All modules"); }}>Clear filters</button>}
           </div>
         </div>
+        {collection === "Journeys" && moduleFilter === "All modules" &&
+          "scientific computation torus curvature matrix eigenproblem ode".includes(query.trim().toLowerCase()) &&
+          <ScientificComputationPreview />}
         {(collection === "All projects" || collection === "Starter projects" || collection === "Journeys") && <ProjectTemplatesPanel query={query} moduleFilter={moduleFilter} view={starterView} onViewChange={setStarterView} journeysOnly={collection === "Journeys"} copies={starterCopies} guidedCopies={guidedCopies} host={galleryHost} assetBytes={galleryAssetBytes} guidedLimits={guidedLimits} onPreview={id => { void previewTemplate(id); }} onOpen={(id) => { void openTemplate(id); }} onNewCopy={id => { void openTemplate(id, true); }}
           onPreviewCurated={id => { void previewTemplate(id, true); }} onOpenCurated={id => { void openTemplate(id, false, true); }}
           onNewCuratedCopy={id => { void openTemplate(id, true, true); }}
