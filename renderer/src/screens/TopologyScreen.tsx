@@ -1297,7 +1297,6 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   const [selectedVertexId, setSelectedVertexId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [pendingEdgeStartId, setPendingEdgeStartId] = useState<string | null>(null);
-  const [appendCreatedEdgesToBoundary, setAppendCreatedEdgesToBoundary] = useState(true);
   const [activeRealizationId, setActiveRealizationId] = useState<string | null>(null);
   const activeRealization = useMemo(
     () => buildResult.realizations.find((entry) => entry.id === activeRealizationId) ?? buildResult.realizations[0] ?? null,
@@ -1794,7 +1793,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   };
 
   const createEdge = (fromId: string, toId: string) => {
-    const next = addEdgeToDiagram(diagram, fromId, toId, appendCreatedEdgesToBoundary);
+    const next = addEdgeToDiagram(diagram, fromId, toId);
     setDiagramAndDraft(next, { pushHistory: true });
   };
 
@@ -2309,14 +2308,6 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
               Redo
             </button>
           </div>
-          <label style={{ fontSize: 10, display: "flex", alignItems: "center", gap: 4 }}>
-            <input
-              type="checkbox"
-              checked={appendCreatedEdgesToBoundary}
-              onChange={(event) => setAppendCreatedEdgesToBoundary(event.target.checked)}
-            />
-            Append new edges to face boundary
-          </label>
         </div>
 
         <svg
@@ -2393,6 +2384,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
             return (
               <g key={`diagram-vertex-${vertex.id}`}>
                 <circle
+                  data-testid={`topology-diagram-vertex-${vertex.id}`}
                   cx={point.x}
                   cy={point.y}
                   r={selectedVertexId === vertex.id ? 7 : 5}

@@ -194,8 +194,7 @@ export const addVertexToDiagram = (diagram: FundamentalDiagram, x: number, y: nu
 export const addEdgeToDiagram = (
   diagram: FundamentalDiagram,
   fromId: string,
-  toId: string,
-  appendToFirstFaceBoundary: boolean
+  toId: string
 ): FundamentalDiagram => {
   if (fromId === toId) return cloneFundamentalDiagram(diagram);
   const next = cloneFundamentalDiagram(diagram);
@@ -204,10 +203,6 @@ export const addEdgeToDiagram = (
   next.edgeLabels[edgeId] = "";
   next.edgeOrientations[edgeId] = 1;
   next.edgePairings[edgeId] = [];
-  if (appendToFirstFaceBoundary && next.faces[0]) {
-    next.faces[0].boundary.push({ edgeId, direction: 1 });
-  }
-  regenerateBoundaryWordsInPlace(next);
   return next;
 };
 

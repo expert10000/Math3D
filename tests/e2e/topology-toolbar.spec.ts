@@ -36,12 +36,6 @@ test('Topology diagram toolbar preserves source and canonical state while switch
       await expect(page.getByTestId('topology-source-provenance').locator('[title]').first()).toHaveAttribute('title', sourceHash!);
       await expect(page.getByTestId('topology-canonical-provenance')).toHaveAttribute('title', canonicalHash!);
     }
-    const boundary = toolbar.getByRole('checkbox', { name: 'Append new edges to face boundary' });
-    const initialBoundary = await boundary.isChecked();
-    await boundary.click();
-    await expect(boundary).toBeChecked({ checked: !initialBoundary });
-    await boundary.click();
-    await expect(boundary).toBeChecked({ checked: initialBoundary });
     await expect(history.getByTestId('topology-source-undo')).toBeVisible();
     await expect(history.getByTestId('topology-source-redo')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('topology-toolbar.png'), fullPage: true });
