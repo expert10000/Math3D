@@ -8,6 +8,31 @@ const core = require(resolve("packages/core/src/index.ts"));
 const expect = baseExpect.configure({ timeout: 30_000 });
 const serviceUrl = process.env.MATH3D_SAGE_SERVICE_URL ?? "http://127.0.0.1:8767";
 
+function numberTheorySurfaceWorkspace(stableKey: string) {
+  const surface = core.createSurfaceDocument({ stableKey, metadata: { title: "Study plane" },
+    source: { representation: "parametric", domain: { kind: "parameter", u: { min: -1, max: 1, periodic: false },
+      v: { min: -1, max: 1, periodic: false } }, units: { length: "unitless" }, orientation: {}, parameters: {},
+      branchPolicy: null, definition: { familyId: stableKey, expressions: { x: "u", y: "v", z: "0" } } } });
+  return core.createMixedWorkspaceDocument({
+    entries: [{ module: "surface", checkpoint: surface, expected: surface.identity, replay: null }],
+    activeDocumentIds: [surface.identity.id], results: [], artifacts: [], relations: [],
+    committedSelection: null, constructions: [] });
+}
+
+async function openNumberTheoryProject(ctx: LaunchedSurfaceApp,
+  project: { identity: { id: string }; metadata: { title: string } }, raw: string) {
+  await ctx.page.evaluate(({ id, title, raw }) => {
+    localStorage.setItem("math3d.project.v1", raw);
+    localStorage.setItem(`math3d.project.v1.payload.${id}`, raw);
+    localStorage.setItem("math3d.project-library.v1", JSON.stringify({ format: "math3d.project-library", version: 1,
+      entries: [{ id, title, tags: [], favorite: false, savedAt: Date.now(), viewedAt: Date.now() }] }));
+  }, { id: project.identity.id, title: project.metadata.title, raw });
+  await ctx.page.reload();
+  await ctx.page.getByTestId("projects-toggle").click();
+  await ctx.page.getByTestId(`project-open-saved-${project.identity.id}`).click();
+  await ctx.page.getByTestId("workspace-nav-number_theory").click();
+}
+
 test("first entry opens a reusable Number Theory project and enables Run", async () => {
   test.setTimeout(180_000);
   let ctx: LaunchedSurfaceApp | null = null;
@@ -50,15 +75,8 @@ test("live Sage studies save correct precision and reopen independently", async 
   const health = await healthResponse.json() as { engineVersion: string; operations: string[] };
   expect(health.operations).toEqual(expect.arrayContaining([
     "sage.numberTheory.padic", "sage.numberField.localExtensions"]));
-  const surface = core.createSurfaceDocument({ stableKey: "number-theory-live-plane", metadata: { title: "Study plane" },
-    source: { representation: "parametric", domain: { kind: "parameter", u: { min: -1, max: 1, periodic: false },
-      v: { min: -1, max: 1, periodic: false } }, units: { length: "unitless" }, orientation: {}, parameters: {},
-      branchPolicy: null, definition: { familyId: "number-theory-live-plane", expressions: { x: "u", y: "v", z: "0" } } } });
-  let project = core.createMath3DProject(core.createMixedWorkspaceDocument({
-    entries: [{ module: "surface", checkpoint: surface, expected: surface.identity, replay: null }],
-    activeDocumentIds: [surface.identity.id],
-    results: [], artifacts: [], relations: [], committedSelection: null, constructions: [] }),
-  { stableKey: "number-theory-live-precision", title: "Live Number Theory precision" });
+  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("number-theory-live-plane"),
+    { stableKey: "number-theory-live-precision", title: "Live Number Theory precision" });
   const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
     revision: 1, label: "Q", definition: { kind: "rational-field" } });
   project = core.upsertMath3DProjectAlgebraObject(project, q);
@@ -67,22 +85,10 @@ test("live Sage studies save correct precision and reopen independently", async 
       definingPolynomial: ["-5", "0", "1"], generator: "a" } });
   project = core.upsertMath3DProjectAlgebraObject(project, k);
   let ctx: LaunchedSurfaceApp | null = null;
-  const install = async (raw: string) => {
-    await ctx!.page.evaluate(({ id, title, raw }) => {
-      localStorage.setItem("math3d.project.v1", raw);
-      localStorage.setItem(`math3d.project.v1.payload.${id}`, raw);
-      localStorage.setItem("math3d.project-library.v1", JSON.stringify({ format: "math3d.project-library", version: 1,
-        entries: [{ id, title, tags: [], favorite: false, savedAt: Date.now(), viewedAt: Date.now() }] }));
-    }, { id: project.identity.id, title: project.metadata.title, raw });
-    await ctx!.page.reload();
-    await ctx!.page.getByTestId("projects-toggle").click();
-    await ctx!.page.getByTestId(`project-open-saved-${project.identity.id}`).click();
-    await ctx!.page.getByTestId("workspace-nav-number_theory").click();
-  };
   try {
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
     await resetSurfaceAppState(ctx.page);
-    await install(core.serializeMath3DProject(project));
+    await openNumberTheoryProject(ctx, project, core.serializeMath3DProject(project));
     const workspace = ctx.page.getByTestId("number-theory-workspace");
     await expect(workspace.getByText("Live Number Theory precision", { exact: true })).toBeVisible();
     await expect(workspace.getByTestId("number-theory-runtime-status")).toHaveText(`Sage worker ${health.engineVersion} ready`);
@@ -175,7 +181,7 @@ test("live Sage studies save correct precision and reopen independently", async 
     await closeSurfaceApp(ctx); ctx = null;
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
     await resetSurfaceAppState(ctx.page);
-    await install(raw!);
+    await openNumberTheoryProject(ctx, project, raw!);
     const reopenedStudies = ctx.page.getByRole("region", { name: "Saved studies" });
     const reopenedPadic = ctx.page.getByTestId("number-theory-padic-workspace");
     await reopenedStudies.getByRole("button", { name: "ℤ at p=7 · 3 + 4 · 9 digits · Hensel lift" }).click();
@@ -189,6 +195,76 @@ test("live Sage studies save correct precision and reopen independently", async 
     await ctx.page.getByRole("table", { name: "Quadratic prime splitting" })
       .getByRole("button", { name: "Open saved study for prime 11", exact: true }).click();
     await expect(ctx.page.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("live Sage saves and reopens shifted ramified local models", async () => {
+  test.setTimeout(180_000);
+  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("ramified-field-plane"),
+    { stableKey: "ramified-generator-shifts", title: "Ramified generator shifts" });
+  const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+    revision: 1, label: "Q", definition: { kind: "rational-field" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, q);
+  const shiftedFields = [
+    { label: "Integral generator", generator: "a", polynomial: ["-1", "-1", "1"], shift: 3, local: "5, 5, 1" },
+    { label: "Translated generator", generator: "b", polynomial: ["-4", "2", "1"], shift: 4, local: "20, 10, 1" },
+  ].map((example) => {
+    const record = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, example.generator),
+      revision: 1, label: example.label, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
+        definingPolynomial: example.polynomial, generator: example.generator } });
+    project = core.upsertMath3DProjectAlgebraObject(project, record);
+    return { ...example, record };
+  });
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
+    await resetSurfaceAppState(ctx.page);
+    await openNumberTheoryProject(ctx, project, core.serializeMath3DProject(project));
+    const openLocal = async () => {
+      await ctx!.page.getByRole("button", { name: "Local extensions", exact: true }).click();
+      return ctx!.page.getByTestId("number-theory-local-extensions");
+    };
+    const selectField = async (local: Awaited<ReturnType<typeof openLocal>>, id: string) => {
+      await local.getByLabel("Saved quadratic field").selectOption(id);
+      return local.getByRole("table", { name: "Quadratic prime splitting" });
+    };
+    const expectShift = async (local: Awaited<ReturnType<typeof openLocal>>, example: typeof shiftedFields[number]) => {
+      const savedModel = local.getByTestId("local-extension-saved-result");
+      await expect(savedModel).toContainText(`${example.label}@1 at p=5 · ramified`);
+      await expect(savedModel).toContainText(`Local uniformizer π = ${example.generator} − ${example.shift}.`);
+      await expect(savedModel).toContainText(`coefficients [${example.local}]`);
+      await expect(savedModel.getByText("Ramification e=2; residue degree f=1", { exact: false })).toBeVisible();
+    };
+    const local = await openLocal();
+    for (const example of shiftedFields) {
+      const table = await selectField(local, example.record.id);
+      await table.getByRole("button", { name: "Use prime 5", exact: true }).click();
+      await local.getByRole("button", { name: "Run and save local extensions" }).click();
+      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence");
+      await expectShift(local, example);
+    }
+
+    const raw = await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1"));
+    expect(raw).not.toBeNull();
+    const saved = core.parseMath3DProject(raw);
+    expect(saved.algebraEvidence).toHaveLength(2);
+    for (const example of shiftedFields) {
+      expect(saved.algebraObjects.find((entry: { id: string }) => entry.id === example.record.id).revisions[0])
+        .toEqual(example.record);
+      const study = saved.algebraEvidence.find((item: any) => item.request.target.objectId === example.record.id);
+      expect(study.result).toMatchObject({ generatorShift: example.shift, polynomial: example.polynomial,
+        target: { objectId: example.record.id, revision: 1 } });
+    }
+    await closeSurfaceApp(ctx); ctx = null;
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
+    await resetSurfaceAppState(ctx.page);
+    await openNumberTheoryProject(ctx, project, raw!);
+    const reopenedLocal = await openLocal();
+    for (const example of shiftedFields) {
+      const table = await selectField(reopenedLocal, example.record.id);
+      await table.getByRole("button", { name: "Open saved study for prime 5", exact: true }).click();
+      await expectShift(reopenedLocal, example);
+    }
   } finally { await closeSurfaceApp(ctx); }
 });
 
