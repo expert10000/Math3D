@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildComplexMapSweep, DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapSweepSpec } from './complexMapSweep';
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
-import { analyzeContour, computeComplexSeries, DEFAULT_CONTOUR, DEFAULT_SERIES } from './complexMapScience';
+import { analyzeContour, computeComplexSeries, DEFAULT_CONTOUR, DEFAULT_SERIES, parameterFamilySpec } from './complexMapScience';
 import { complexMapAnalysisSource } from './complexMapAnalysis';
-import { computeComplexMapTask, computeComplexMapMesh, computeComplexMapPlaneGrid, computeComplexMapTools, computeComplexMapOverlays, complexMapTaskTransferBuffers, restoreComplexMapSeries, type ComplexMapTask } from './complexMapTasks';
+import { computeComplexMapTask, computeComplexMapMesh, computeComplexMapPlaneGrid, computeComplexMapTools, computeComplexMapOverlays, computeComplexMapSnapshotSlice, complexMapTaskTransferBuffers, restoreComplexMapSeries, type ComplexMapTask } from './complexMapTasks';
 import { ComplexMapTaskWorkerClient, type ComplexMapTaskPort } from './complexMapTaskWorkerClient';
 import { COMPLEX_MAP_TASK_VERSION, type ComplexMapTaskRequest } from '../workers/complexMapTaskProtocol';
 import { buildComplexMapPhaseColors } from './complexMapPresentation';
@@ -15,6 +15,9 @@ const spec: ComplexMapSweepSpec = {
 };
 const mesh: ComplexMapTask = {kind:'mesh',spec,options:DEFAULT_COMPLEX_MAP_MESH_OPTIONS};
 const toolInput={source:complexMapAnalysisSource(spec),tab:'series' as const,contour:DEFAULT_CONTOUR,series:DEFAULT_SERIES,snapshots:[]};
+const sliceSources=computeComplexMapTools({...toolInput,tab:'families',snapshots:[-1,-.8].map(parameter=>({
+  spec:{...spec,...parameterFamilySpec(3,parameter)},parameter,family:3,
+}))}).snapshotFeatures;
 
 class Port {
   onmessage: Worker['onmessage']=null; onerror: Worker['onerror']=null; onmessageerror: Worker['onmessageerror']=null;
@@ -201,6 +204,22 @@ describe('Complex calculations across a data-only worker boundary',()=>{
       expect(center.some(line=>line.some(p=>p.x<root)&&line.some(p=>p.x>root))).toBe(false);
     }
   });
+  it('finds a branch collision on a custom slice outside the three defaults',()=>{
+    const {imaginary,slices}=computeComplexMapSnapshotSlice(sliceSources,1);
+    expect(imaginary).toBe(1);
+    expect(slices[0]?.intervals.some(({start,end,reasons})=>start<=0&&end>=0&&reasons.includes('branch-collision'))).toBe(true);
+    expect(slices[1]?.intervals.some(({reasons})=>reasons.includes('branch-collision'))).toBe(false);
+  });
+  it('separates unresolved evidence, a smooth slice, and a slice outside the domain',()=>{
+    const unknown={snapshot:{spec:{...spec,fExpr:'exp(z)/(z-(0.53+0.25*i))'},parameter:1,family:0},branches:[]};
+    const smooth={snapshot:{spec:{...spec,fExpr:'z',vMax:.25},parameter:1,family:0},branches:[]};
+    const {slices}=computeComplexMapSnapshotSlice([unknown,smooth],.25);
+    expect(slices[0]?.intervals.some(({start,end,reasons})=>start<.53&&end>.53&&reasons.includes('unresolved'))).toBe(true);
+    expect(slices[0]?.intervals.every(({reasons})=>reasons.length===1&&reasons[0]==='unresolved')).toBe(true);
+    expect(slices[1]).toEqual({imaginary:.25,intervals:[]});
+    expect(computeComplexMapSnapshotSlice([smooth],.26).slices).toEqual([null]);
+    expect(()=>computeComplexMapSnapshotSlice([smooth],Infinity)).toThrow('finite');
+  });
 });
 
 describe('Complex calculation worker lifecycle',()=>{
@@ -214,6 +233,19 @@ describe('Complex calculation worker lifecycle',()=>{
     const latest=client.run({...mesh,spec:{...spec,wScale:3}});
     expect(await old).toBe('AbortError');saved.call(ports[0] as unknown as Worker,new MessageEvent('message',{data:reply}));
     ports[1].send();expect(await latest).toEqual(computeComplexMapTask({...mesh,spec:{...spec,wScale:3}}));
+  });
+  it('ignores a superseded slice callback and rejects evidence for the wrong coordinate',async()=>{
+    const {client,ports}=fixture();
+    const old=client.run({kind:'snapshot-slice',sources:sliceSources,imaginary:1}).catch(error=>error.name);
+    const oldReply=ports[0].response(), saved=ports[0].onmessage!;
+    const latest=client.run({kind:'snapshot-slice',sources:sliceSources,imaginary:1.5});
+    expect(await old).toBe('AbortError');
+    saved.call(ports[0] as unknown as Worker,new MessageEvent('message',{data:oldReply}));
+    ports[1].send();
+    expect((await latest).imaginary).toBe(1.5);
+    const mismatch=client.run({kind:'snapshot-slice',sources:sliceSources,imaginary:3});
+    ports[2].send({...ports[2].response(),result:{imaginary:4,slices:[null,null]}});
+    await expect(mismatch).rejects.toThrow('requested coordinate');
   });
   it('requires matching request identity, kind, version and result shape',async()=>{
     const {client,ports}=fixture();const promise=client.run(mesh),reply=ports[0].response();let settled=false;void promise.then(()=>{settled=true;});
