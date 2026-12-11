@@ -24,6 +24,8 @@ export type SageLocalExtensionResult = Readonly<{ format: typeof SAGE_LOCAL_EXTE
   prime: number; precision: number; fieldDiscriminant: string;
   polynomial: readonly [string, string, "1"];
   splitting: "split" | "inert" | "ramified"; branches: readonly SageLocalExtensionBranch[];
+  /** For a shifted ramified model, the local uniformizer is the original generator minus this residue. */
+  generatorShift?: number;
   degreeCheck: 2 }>;
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -48,6 +50,12 @@ const canConstructLocalModel = (facts: QuadraticNumberFieldFacts, prime: number)
   const fieldDiscriminant = BigInt(facts.fieldDiscriminant);
   return fieldDiscriminant !== 0n && polynomialDiscriminant % fieldDiscriminant === 0n &&
     (polynomialDiscriminant / fieldDiscriminant) % BigInt(prime) !== 0n;
+};
+
+/** Coefficients of f(t + shift), with the constant term first. */
+export const translateSageLocalExtensionPolynomial = (polynomial: SageLocalExtensionResult["polynomial"], shift: number) => {
+  const c = BigInt(polynomial[0]), b = BigInt(polynomial[1]), r = BigInt(shift);
+  return [String(r * r + b * r + c), String(2n * r + b), "1"] as const;
 };
 
 /** Exact splitting from the field discriminant, computed independently of the local model. */
@@ -98,8 +106,9 @@ export const parseSageLocalExtensionResult = (value: unknown,
   const { prime: p, precision: n } = input;
   const expected = quadraticPrimeSplitting(facts.fieldDiscriminant, p);
   const degrees = branchDegrees[expected];
+  const hasShift = object(value) && Object.hasOwn(value, "generatorShift");
   if (!object(value) || !exact(value, ["format", "schemaVersion", "target", "targetHash", "prime",
-    "precision", "fieldDiscriminant", "polynomial", "splitting", "branches", "degreeCheck"]) ||
+    "precision", "fieldDiscriminant", "polynomial", "splitting", "branches", "degreeCheck", ...(hasShift ? ["generatorShift"] : [])]) ||
     value.format !== SAGE_LOCAL_EXTENSION_RESULT_FORMAT || value.schemaVersion !== 1 ||
     !same(value.target, input.field.target) || value.targetHash !== target.contentHash ||
     value.prime !== p || value.precision !== n || value.fieldDiscriminant !== facts.fieldDiscriminant ||
@@ -107,6 +116,15 @@ export const parseSageLocalExtensionResult = (value: unknown,
     value.degreeCheck !== 2 || !Array.isArray(value.branches) ||
     value.branches.length !== degrees.length)
     throw new TypeError("Local-extension result does not match the pinned quadratic field.");
+  if (hasShift) {
+    const shift = value.generatorShift;
+    if (expected !== "ramified" || typeof shift !== "number" || !Number.isSafeInteger(shift) || shift <= 0 || shift >= p)
+      throw new TypeError("Invalid ramified generator shift.");
+    const [constant, linear] = translateSageLocalExtensionPolynomial(definition.definingPolynomial, shift).map(BigInt);
+    const prime = BigInt(p);
+    if (linear % prime !== 0n || constant % prime !== 0n || constant % (prime * prime) === 0n)
+      throw new TypeError("Ramified generator shift does not give an Eisenstein polynomial for the pinned field.");
+  }
   const roots: number[] = [], ideals = new Set<string>();
   for (const [index, branch] of value.branches.entries()) {
     if (!object(branch) || !exact(branch, ["ideal", "idealNorm", "ramificationIndex", "residueDegree",
@@ -119,6 +137,8 @@ export const parseSageLocalExtensionResult = (value: unknown,
       throw new TypeError("Invalid local prime-ideal branch.");
     if (ideals.has(branch.ideal)) throw new TypeError("Duplicate local prime ideal.");
     ideals.add(branch.ideal);
+    if (hasShift && branch.generatorResidue !== String(value.generatorShift))
+      throw new TypeError("Ramified generator shift does not match the prime-ideal residue.");
     const [e, f] = degrees[index];
     if (branch.ramificationIndex !== e || branch.residueDegree !== f || branch.localDegree !== e * f ||
         branch.residueOrder !== p ** f || branch.idealNorm !== String(p ** f) ||

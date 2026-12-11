@@ -3,12 +3,16 @@
 import unittest
 
 from .sage_runner import OPERATIONS, run_payload
-from .test_number_field_operations import fixture
 from .test_algebra_reconstruction import object_record, PROJECT, Q, F
 
 
-def local(prime, precision=8):
-    field, _ = fixture()
+def local(prime, precision=8, coefficients=("-5", "0", "1")):
+    q = object_record(Q, "Q", {"kind": "rational-field"})
+    q_ref = {"objectId": Q, "revision": 1}
+    k = object_record(F, "K", {"kind": "number-field", "baseField": q_ref,
+        "definingPolynomial": list(coefficients), "generator": "a"}, [q_ref])
+    field = {"format": "math3d.sage-algebra-reconstruction", "schemaVersion": 1,
+        "projectId": PROJECT, "target": {"objectId": F, "revision": 1}, "objects": [q, k]}
     return run_payload({"operation": "sage.numberField.localExtensions", "params": {
         "format": "math3d.sage-local-extension", "schemaVersion": 1,
         "field": field, "prime": prime, "precision": precision}})["result"]
@@ -37,6 +41,22 @@ class LocalExtensionTests(unittest.TestCase):
             branch["localDegree"], branch["residueOrder"]), (2, 1, 2, 5))
         self.assertEqual((branch["generatorResidue"], branch["basePrimeValuation"],
             branch["uniformizerValuation"]), ("0", 2, 1))
+        self.assertNotIn("generatorShift", result)
+
+    def test_ramified_model_shifts_nonzero_generator_residue(self):
+        for coefficients, shift in ((("-1", "-1", "1"), 3), (("-4", "2", "1"), 4)):
+            for precision in (2, 8, 16):
+                with self.subTest(coefficients=coefficients, precision=precision):
+                    result = local(5, precision, coefficients)
+                    self.assertEqual(result["splitting"], "ramified")
+                    self.assertEqual(result["polynomial"], list(coefficients))
+                    self.assertEqual(result["generatorShift"], shift)
+                    self.assertEqual(len(result["branches"]), 1)
+                    branch = result["branches"][0]
+                    self.assertEqual((branch["generatorResidue"], branch["ramificationIndex"],
+                        branch["residueDegree"], branch["uniformizerValuation"], branch["basePrimeValuation"]),
+                        (str(shift), 2, 1, 1, 2))
+                    self.assertIn("Eisenstein", branch["localField"])
 
     def test_split_roots_match_prime_ideals(self):
         result = local(11)
@@ -55,16 +75,8 @@ class LocalExtensionTests(unittest.TestCase):
         for prime in (2, 9, 37):
             with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "odd prime"):
                 local(prime)
-        q = object_record(Q, "Q", {"kind": "rational-field"})
-        q_ref = {"objectId": Q, "revision": 1}
-        k = object_record(F, "K", {"kind": "number-field", "baseField": q_ref,
-            "definingPolynomial": ["-45", "0", "1"], "generator": "a"}, [q_ref])
-        field = {"format": "math3d.sage-algebra-reconstruction", "schemaVersion": 1,
-            "projectId": PROJECT, "target": {"objectId": F, "revision": 1}, "objects": [q, k]}
         with self.assertRaisesRegex(ValueError, "power-basis index"):
-            run_payload({"operation": "sage.numberField.localExtensions", "params": {
-                "format": "math3d.sage-local-extension", "schemaVersion": 1,
-                "field": field, "prime": 3, "precision": 8}})
+            local(3, coefficients=("-45", "0", "1"))
 
 
 if __name__ == "__main__":

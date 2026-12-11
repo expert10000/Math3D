@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLocalExtensionInput,
-  summarizeSageLocalExtensionPrimes,
+  summarizeSageLocalExtensionPrimes, translateSageLocalExtensionPolynomial,
   type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { studyTargetLabel } from "./numberTheoryStudy";
@@ -45,6 +45,9 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const record = chosen?.revisions.at(-1);
   const result = selected?.result as SageLocalExtensionResult | undefined;
   const fieldLabel = selected ? studyTargetLabel(project, selected) : null;
+  const pinnedField = result && project?.algebraObjects?.find((entry) => entry.id === result.target.objectId)
+    ?.revisions[result.target.revision - 1]?.definition;
+  const originalGenerator = pinnedField?.kind === "number-field" ? pinnedField.generator : "the field generator";
   const preview = useMemo(() => {
     if (!project || !record) return null;
     try {
@@ -135,9 +138,14 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
       {result && <section ref={savedResult} tabIndex={-1} data-testid="local-extension-saved-result" aria-label="Saved local extensions"
         style={{ display: "grid", gap: 8 }}>
         <h3>Saved result</h3>
-        <strong>{fieldLabel} at p={result.prime} · {result.splitting}</strong>
+        <strong>{fieldLabel}@{result.target.revision} at p={result.prime} · {result.splitting}</strong>
         <div>Global field discriminant {result.fieldDiscriminant}; defining polynomial coefficients
           [{result.polynomial.join(", ")}]. Base ℚₚ precision {result.precision} digits.</div>
+        {result.generatorShift !== undefined && <div>
+          Local uniformizer π = {originalGenerator} − {result.generatorShift}.
+          Its Eisenstein polynomial has coefficients [{translateSageLocalExtensionPolynomial(
+            result.polynomial, result.generatorShift).join(", ")}], constant term first.
+        </div>}
         <div role="list" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "stretch" }}>
           <div role="listitem" style={{ padding: 8, border: "1px solid #cbd5e1", borderRadius: 6 }}>
             Global field {fieldLabel}</div>

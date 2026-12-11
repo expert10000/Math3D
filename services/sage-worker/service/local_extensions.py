@@ -44,6 +44,7 @@ def run_local_extension(params):
         raise ValueError("Unexpected quadratic prime-ideal decomposition.")
     split = len(ideals) == 2
     roots = {}
+    generator_shift = 0
     if split:
         for root, multiplicity in polynomial.roots():
             if multiplicity == 1 and int(root.precision_absolute()) >= precision:
@@ -52,8 +53,16 @@ def run_local_extension(params):
         if len(roots) != 2:
             raise ValueError("Sage did not determine both split Qp roots to the requested precision.")
     else:
+        if field_discriminant % prime == 0:
+            # Move the repeated residue to zero. The index check above ensures
+            # the translated quadratic is Eisenstein at this odd ramified prime.
+            c, b, _ = coefficients
+            generator_shift = (-b * pow(2, -1, prime)) % prime
+            if generator_shift:
+                r = generator_shift
+                polynomial = ring([r * r + b * r + c, 2 * r + b, 1])
         try:
-            extension = base.extension(polynomial, names=definition["generator"])
+            extension = base.extension(polynomial, names="pi" if generator_shift else definition["generator"])
         except (ValueError, NotImplementedError, TypeError) as error:
             raise ValueError(f"Sage cannot construct this bounded local model: {error}") from error
         if extension.degree() != 2:
@@ -74,22 +83,28 @@ def run_local_extension(params):
             local = extension
             root_residue = None
             root_precision = None
+        if generator_shift and int(generator_residue) != generator_shift:
+            raise ValueError("Ramified generator shift does not match the prime-ideal residue map.")
+        uniformizer = local.gen() if generator_shift else local.uniformizer()
         if int(local.ramification_index()) != e or int(local.residue_field().cardinality()) != prime ** f or \
-                int(local.uniformizer().valuation()) != 1 or int(local(prime).valuation()) != e:
+                int(uniformizer.valuation()) != 1 or int(local(prime).valuation()) != e:
             raise ValueError("Local model disagrees with the global prime-ideal ramification data.")
         branches.append({"ideal": str(ideal), "idealNorm": str(int(ideal.norm())),
             "ramificationIndex": e, "residueDegree": f, "localDegree": e * f,
             "residueOrder": prime ** f, "generatorResidue": str(generator_residue),
             "model": "base" if split else "quadratic-extension",
-            "localField": str(local), "uniformizer": str(local.uniformizer()),
+            "localField": str(local), "uniformizer": str(uniformizer),
             "uniformizerValuation": 1, "basePrimeValuation": e,
             "rootResidue": root_residue, "rootPrecision": root_precision})
     branches.sort(key=lambda item: int(item["generatorResidue"]) if split else 0)
     splitting = "split" if split else "ramified" if branches[0]["ramificationIndex"] == 2 else "inert"
     if sum(item["ramificationIndex"] * item["residueDegree"] for item in branches) != 2:
         raise ValueError("Local degrees do not sum to the global degree.")
-    return {"format": RESULT_FORMAT, "schemaVersion": 1,
+    result = {"format": RESULT_FORMAT, "schemaVersion": 1,
         "target": params["field"]["target"], "targetHash": record["contentHash"],
         "prime": prime, "precision": precision, "fieldDiscriminant": str(field_discriminant),
         "polynomial": definition["definingPolynomial"], "splitting": splitting,
         "branches": branches, "degreeCheck": 2}
+    if generator_shift:
+        result["generatorShift"] = generator_shift
+    return result

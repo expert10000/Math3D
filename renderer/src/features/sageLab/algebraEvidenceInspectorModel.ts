@@ -143,8 +143,10 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
           `degree=${text(branch.localDegree)}, residue order=${text(branch.residueOrder)}`)),
         fact("Prime ideals", branches.map((branch) => text(branch.ideal))),
         fact("Uniformizers", branches.map((branch) => text(branch.uniformizer))));
+      if (typeof result.generatorShift === "number")
+        facts.push(fact("Ramified uniformizer", `Original generator − ${result.generatorShift}`));
       checks.push(check("Quadratic local data", "checked",
-        "The pinned field discriminant determines split, inert or ramified behavior; e·f, ideal norms, residue orders, base-prime valuations and any split roots are checked exactly."));
+        "The pinned field discriminant determines split, inert or ramified behavior. Checks cover e·f, ideal norms, residue orders, base-prime valuations, split roots and any ramified generator shift."));
       mode = "CHECKED";
       break;
     }
