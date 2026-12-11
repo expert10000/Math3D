@@ -129,6 +129,15 @@ test("an activated local Wolfram Engine returns the torus result through the des
     await compute.getByRole("button", { name: "Run with Wolfram" }).click();
     await expect(compute.getByRole("status")).toContainText("Math3D checked all 24 curvature rings", { timeout: 60_000 });
     await expect(compute).toContainText(/Wolfram Engine \d+\.\d+/);
+    await expect(compute.getByRole("definition").first()).toContainText("cos");
+    await expect(compute.getByRole("definition").first()).not.toContainText("sec");
+    await compute.getByRole("button", { name: "Explore Wolfram curvature" }).click();
+    await expect(page.getByLabel("Wolfram curvature scale")).toBeVisible();
+    const ring = page.getByRole("slider", { name: "Tube angle v" });
+    await ring.focus();
+    for (let index = 0; index < 6; index++) await ring.press("ArrowRight");
+    await expect(page.getByLabel("Selected ring")).toContainText("Upper parabolic ring · 90°");
+    await expect(page.getByLabel("Selected ring")).toContainText("K = 0");
   } finally {
     await closeSurfaceApp(ctx);
   }

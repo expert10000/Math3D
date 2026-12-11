@@ -91,6 +91,8 @@ The in-app workspace keeps one dedicated flow above the native Surface and Mesh 
 
 The torus operation uses the trusted script at `wolfram/torus-curvature.wls`. Install and activate [Wolfram Engine for Developers](https://support.wolfram.com/46069) or use an existing licensed installation. Math3D discovers WolframScript through `PATH` or its standard Windows location. Set `MATH3D_WOLFRAMSCRIPT` to an absolute executable path for a custom installation. A fresh, bounded local invocation runs each job. Test an activated installation with `$env:MATH3D_TEST_WOLFRAM_LIVE='1'` and `npx playwright test tests/e2e/scientific-computation-wolfram.spec.ts`. The separate IPC fixture covers UI integration and invalid responses.
 
+Explore shows a curvature profile over the tube angle with a linked ring on the torus. It starts with the analytic reference and switches to Wolfram samples when a verified run is available. **Open in Surfaces** seeds the native curvature tools with the same parametric equations and selected angle. **Open in Mesh** opens the journey tessellation in Mesh Analyze. The journey flow stays above the native working copy. Returning restores the previous editor and keeps the selected phase and ring.
+
 ## Delivery and acceptance
 
 1. Refine the general dedicated flow and first torus template in the interactive design.

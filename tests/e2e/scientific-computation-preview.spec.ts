@@ -47,6 +47,22 @@ test("Scientific Computation is a workspace with one flow across native Surface 
     const mesh = workspace.locator('[aria-label="Torus Mesh viewer"]');
     await expect(launcher).toHaveAttribute("aria-pressed", "true");
     await expect(surface.locator("canvas").first()).toBeVisible();
+    const ring = workspace.getByRole("slider", { name: "Tube angle v" });
+    await ring.focus();
+    await ring.press("ArrowRight");
+    await expect(ring).toHaveValue("1");
+    await expect(workspace.getByLabel("Selected ring")).toContainText("15°");
+    await workspace.getByRole("button", { name: "Open in Surfaces" }).click();
+    await expect(workspace).toHaveAttribute("data-native-tools", "surface");
+    await expect(page.getByTestId("surface-primary-viewer").locator("canvas").first()).toBeVisible();
+    await expect(flow.getByRole("button", { name: "Explore" })).toHaveAttribute("aria-current", "step");
+    await page.getByTestId("workspace-nav-mesh").click();
+    await expect(workspace).toHaveAttribute("data-native-tools", "mesh");
+    await expect(page.getByTestId("mesh-workspace-left-tab-analyze")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("mesh-analysis-context-breadcrumb")).toContainText("Torus curvature example mesh");
+    await workspace.getByRole("button", { name: "Back to torus journey" }).click();
+    await expect(mesh.locator("canvas").first()).toBeVisible();
+    await expect(ring).toHaveValue("1");
     await expect(flow).toContainText("Compute");
     await flow.getByRole("button", { name: "Verify" }).click();
 

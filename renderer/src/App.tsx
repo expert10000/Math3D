@@ -180,6 +180,7 @@ import { GeometryConstructionLineageAtlas } from "./components/GeometryConstruct
 import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportNavigationRequest } from "./components/GeometryReportPanel";
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
 import { ScientificComputationWorkspace, type ScientificComputationView } from "./components/ScientificComputationWorkspace";
+import { sampleScientificComputationTorus, TORUS_EXPRESSIONS, TORUS_PARAMETER_DOMAIN } from "./journeys/scientificComputationTorus";
 import {geometryJourneyEntryTask,geometryJourneyPath,normalizeGeometryJourney,recordGeometryJourneyCreated,recordGeometryJourneyTransform,enterGeometryJourneyTask,startGeometryJourney,normalizeJourneyTemplate,applyJourneyTransform,geometryJourneyReplaySection,type GeometryJourneyTemplate,type GeometryJourneyState,type GeometryJourneyContext} from "./geometry/geometryJourney";
 import type {JourneyTreeTask} from "./journeys/journeyTreeDefinition";
 import {geometryReportObjectSurface} from "./geometry/reportSurfaceSource";
@@ -79411,11 +79412,83 @@ case "mobius":
     meshNewPresetId;
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [scientificComputationView, setScientificComputationView] = useState<ScientificComputationView | null>(null);
+  const [scientificComputationTools, setScientificComputationTools] = useState(false);
+  const scientificComputationWorkspaceOnly = !!scientificComputationView && !scientificComputationTools;
+  const scientificToolAngle = useRef(0);
+  const restoreScientificEditor = useRef<(() => void) | null>(null);
+  const returnFromScientificTools = () => {
+    restoreScientificEditor.current?.();
+    restoreScientificEditor.current = null;
+    setScientificComputationTools(false);
+  };
+  const closeScientificComputation = () => {
+    returnFromScientificTools();
+    setScientificComputationView(null);
+  };
   const openScientificComputation = () => {
+    returnFromScientificTools();
     setProjectsOpen(false);
     setCasWorkspaceOpen(false);
     setNumberTheoryWorkspaceOpen(false);
     setScientificComputationView(view => view ?? "surface");
+  };
+  const openTorusInModule = (view: ScientificComputationView, v: number) => {
+    if (!restoreScientificEditor.current) {
+      const meshAdapter = meshDocumentAdapterRef.current;
+      const meshTrace = surfaceMeshTraceStateRef.current;
+      const meshCache = largeSurfaceMeshResolutionCacheRef.current;
+      restoreScientificEditor.current = () => {
+        meshDocumentAdapterRef.current = meshAdapter;
+        surfaceMeshTraceStateRef.current = meshTrace;
+        largeSurfaceMeshResolutionCacheRef.current = meshCache;
+        setMeshDatasetState(meshDataset);
+        setMeshKernelDocument(meshKernelDocument);
+        setParamSurfaceId(paramSurfaceId);
+        setParamXExpr(paramXExpr); setParamYExpr(paramYExpr); setParamZExpr(paramZExpr);
+        setParamDomains(paramDomains);
+        setParamProbeUV(paramProbeUV);
+        setProbeEnabled(probeEnabled);
+        setCompareEnabled(compareEnabled);
+        setMode(mode); setDatasetKind(datasetKind); setSurfaceViewerKind(surfaceViewerKind);
+        setSurfacesPanelState(surfacesPanelState); setSurfacesLeftTab(surfacesLeftTab);
+        setSurfacesWorkGalleryOpen(surfacesWorkGalleryOpen);
+        setActiveSurfaceComputation(activeSurfaceComputation);
+        setMeshWorkspaceLeftTab(meshWorkspaceLeftTab);
+        setMeshWorkspaceRequestedInspectorTab(meshWorkspaceRequestedInspectorTab);
+        setRightPanelTab(rightPanelTab);
+        setAdditionalActiveId(additionalActiveId); setActiveProjectDocumentId(activeProjectDocumentId);
+        setActiveGraph2DTargetId(activeGraph2DTargetId); setRestoredSurfaceAdapter(restoredSurfaceAdapter);
+        setProjectMiddleContent(projectMiddleContent);
+      };
+    }
+    scientificToolAngle.current = v;
+    leaveProjectDocumentView();
+    if (mode !== "surfaces") skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+    setMode("surfaces");
+    setSurfacesPanelState("work");
+    setSurfacesLeftTab("analysis");
+    setSurfacesWorkGalleryOpen(false);
+    setRightPanelTab("inspector");
+    setCompareEnabled(false);
+    if (view === "surface") {
+      setDatasetKind("surface");
+      setSurfaceViewerKind("param");
+      setParamSurfaceId("custom");
+      setParamXExpr(TORUS_EXPRESSIONS.x); setParamYExpr(TORUS_EXPRESSIONS.y); setParamZExpr(TORUS_EXPRESSIONS.z);
+      setParamDomains(previous => ({ ...previous, custom: TORUS_PARAMETER_DOMAIN }));
+      setActiveSurfaceComputation("curvature-field");
+      setProbeEnabled(true);
+      setParamProbeUV({ u: 0, v });
+      setParamProbeToken(token => token + 1);
+    } else {
+      setMeshDataset(sampleScientificComputationTorus(), "scientific-computation:torus-working-copy");
+      setDatasetKind("mesh");
+      setSurfaceViewerKind("mesh");
+      setMeshWorkspaceLeftTab("analyze");
+      setMeshWorkspaceRequestedInspectorTab("analysis");
+    }
+    setScientificComputationView(view);
+    setScientificComputationTools(true);
   };
   const [catenoidSurfaceSelectedStep, setCatenoidSurfaceSelectedStep] = useState<CatenoidSurfaceStep>("curvature");
   const [catenoidMeshReviewStep, setCatenoidMeshReviewStep] = useState<CatenoidMeshReviewStep>("inspect");
@@ -82400,7 +82473,7 @@ case "mobius":
     catenoidJourneySurfaceActive ? "Catenoid evidence journey" :
     activeProjectDocumentId ? "Project document" : headerContextLabel;
   const showGlobalModuleControls =
-    !scientificComputationView && !projectsOpen && !hasSavedDocumentViewport && !activeSavedSurfaceBinding && !activeGraph2DTarget &&
+    !scientificComputationWorkspaceOnly && !projectsOpen && !hasSavedDocumentViewport && !activeSavedSurfaceBinding && !activeGraph2DTarget &&
     !isSurfacePreviewMode && !isPhoneViewerPriorityLayout && (
       mode === "maps" || mode === "mobius" || mode === "curves" || mode === "topology" || mode === "geometry" ||
       (mode === "surfaces" && (surfacesLayoutVariant === "layout2" ||
@@ -83945,7 +84018,7 @@ case "mobius":
                   <div className="workspace-history-nav" style={topNavSegmentStyle}>
                     <button
                       type="button"
-                      onClick={() => { setScientificComputationView(null); goWorkspaceBack(); }}
+                      onClick={() => { closeScientificComputation(); goWorkspaceBack(); }}
                       disabled={!canGoWorkspaceBack}
                       aria-label="Workspace back"
                       title="Workspace back"
@@ -83955,7 +84028,7 @@ case "mobius":
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setScientificComputationView(null); goWorkspaceForward(); }}
+                      onClick={() => { closeScientificComputation(); goWorkspaceForward(); }}
                       disabled={!canGoWorkspaceForward}
                       aria-label="Workspace forward"
                       title="Workspace forward"
@@ -83972,7 +84045,7 @@ case "mobius":
                         entry.id === "cas" ? casWorkspaceOpen : entry.id === "number_theory"
                         ? numberTheoryWorkspaceOpen : !casWorkspaceOpen && !numberTheoryWorkspaceOpen && entry.active;
                       const disabled = !!entry.disabled;
-                      const surfaceSubmenuActive = !scientificComputationView && entry.id === "surfaces" && active && !activeGraph2DTarget;
+                      const surfaceSubmenuActive = !scientificComputationWorkspaceOnly && entry.id === "surfaces" && active && !activeGraph2DTarget;
                       const geometrySubmenuActive = entry.id === "geometry" && active && showGlobalModuleControls;
                       return (
                         <button
@@ -83982,15 +84055,18 @@ case "mobius":
                           aria-label={entry.id === "surfaces" ? "Surfaces" : entry.id === "geometry" ? "Geometry" : undefined}
                           aria-describedby={surfaceSubmenuActive && !surfaceTypeSubmenuOpen ? "surface-nav-context" : undefined}
                           title={surfaceSubmenuActive ? headerContextLabel : geometrySubmenuActive ? `${geometryModeWorkflowOpen ? "Hide" : "Show"} Mode and Workflow` : undefined}
-                          aria-expanded={entry.id === "projects" ? projectsOpen : entry.id === "surfaces" && !scientificComputationView ? surfaceSubmenuActive && surfaceTypeSubmenuOpen : geometrySubmenuActive ? geometryModeWorkflowOpen : undefined}
-                          aria-controls={entry.id === "projects" ? "project-explorer-panel" : entry.id === "surfaces" && !scientificComputationView ? "surface-type-submenu" : geometrySubmenuActive ? "geometry-mode-workflow" : undefined}
+                          aria-expanded={entry.id === "projects" ? projectsOpen : entry.id === "surfaces" && !scientificComputationWorkspaceOnly ? surfaceSubmenuActive && surfaceTypeSubmenuOpen : geometrySubmenuActive ? geometryModeWorkflowOpen : undefined}
+                          aria-controls={entry.id === "projects" ? "project-explorer-panel" : entry.id === "surfaces" && !scientificComputationWorkspaceOnly ? "surface-type-submenu" : geometrySubmenuActive ? "geometry-mode-workflow" : undefined}
                           onClick={() => {
                             if (scientificComputationView) {
                               if (entry.id === "surfaces" || entry.id === "mesh") {
-                                setScientificComputationView(entry.id === "surfaces" ? "surface" : "mesh");
+                                const target = entry.id === "surfaces" ? "surface" : "mesh";
+                                if (!scientificComputationTools) setScientificComputationView(target);
+                                else if (target !== scientificComputationView) openTorusInModule(target, scientificToolAngle.current);
+                                else if (target === "surface") setSurfaceTypeSubmenuOpen(open => !open);
                                 return;
                               }
-                              setScientificComputationView(null);
+                              closeScientificComputation();
                             }
                             if (geometrySubmenuActive) {
                               setGeometryModeWorkflowOpen(open => !open);
@@ -84047,7 +84123,7 @@ case "mobius":
                               <span aria-hidden="true">· </span>{headerSurfacesFamilyLabel}
                             </span>
                           )}
-                          {entry.id === "surfaces" && !scientificComputationView && <WorkspaceSubmenuChevron expanded={surfaceSubmenuActive && surfaceTypeSubmenuOpen} />}
+                          {entry.id === "surfaces" && !scientificComputationWorkspaceOnly && <WorkspaceSubmenuChevron expanded={surfaceSubmenuActive && surfaceTypeSubmenuOpen} />}
                           {geometrySubmenuActive && <WorkspaceSubmenuChevron expanded={geometryModeWorkflowOpen} />}
                         </button>
                       );
@@ -84057,18 +84133,18 @@ case "mobius":
                       onClick={openScientificComputation}>Scientific Computation</button>
                     <button type="button" data-testid="scientific-capabilities-toggle"
                       aria-expanded={scientificCapabilitiesOpen}
-                      onClick={() => { setScientificComputationView(null); if (scientificCapabilitiesOpen) {
+                      onClick={() => { closeScientificComputation(); if (scientificCapabilitiesOpen) {
                         setScientificWorkflowOpenRequest(null); focusViewerForJourneyDesigner(false);
                       }
                         setScientificCapabilitiesOpen(open => !open); }}
                       style={topNavButtonStyle(scientificCapabilitiesOpen)}>
                       Capabilities
                     </button>
-                    {geometryJourneyState.mode==="guided"&&<button type="button" data-testid="geometry-journey-resume" onClick={() => { setScientificComputationView(null); returnToGeometryJourney(); }}
+                    {geometryJourneyState.mode==="guided"&&<button type="button" data-testid="geometry-journey-resume" onClick={() => { closeScientificComputation(); returnToGeometryJourney(); }}
                       title={geometryJourneyPath(geometryJourneyState.taskId).map(node=>node.label).join(" / ")} style={topNavButtonStyle(false)}>↳ Geometry Journey</button>}
                   </div>
                 </div>
-                {!scientificComputationView && <><button
+                {!scientificComputationWorkspaceOnly && <><button
                   type="button"
                   className="workspace-tools-toggle"
                   data-testid="workspace-tools-toggle"
@@ -84426,7 +84502,7 @@ case "mobius":
                 </div>
                 </>}
               </div>
-              {!scientificComputationView && <>
+              {!scientificComputationWorkspaceOnly && <>
               {scientificCapabilitiesOpen && <ScientificCapabilitiesPanel
                 key={scientificWorkflowOpenRequest?.module ?? activeCapabilityModule}
                 initialModule={scientificWorkflowOpenRequest?.module ?? activeCapabilityModule}
@@ -86061,8 +86137,9 @@ case "mobius":
         </>}
       </CollapsibleWorkspaceHeader>
       {scientificComputationView && <ScientificComputationWorkspace view={scientificComputationView}
+        nativeTools={scientificComputationTools} onOpenModule={openTorusInModule} onReturnFromModule={returnFromScientificTools}
         onViewChange={setScientificComputationView} onExit={() => {
-          setScientificComputationView(null);
+          closeScientificComputation();
           requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="workspace-nav-scientific-computation"]')?.focus());
         }} />}
       <div id="project-journey-navigation-host" data-testid="project-journey-navigation-host" />

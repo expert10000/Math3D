@@ -57,6 +57,13 @@ export function torusReferenceMeasurements() {
     area: 4 * Math.PI ** 2 * major * minor };
 }
 
+export function torusReferenceCurvature(v: number) {
+  const { major, minor } = WOLFRAM_TORUS_INPUT;
+  const cosine = Math.cos(v);
+  const denominator = minor * (major + minor * cosine);
+  return { gaussian: cosine / denominator, mean: (major + 2 * minor * cosine) / (2 * denominator) };
+}
+
 export function isWolframTorusResult(value: unknown): value is WolframTorusResult {
   if (!matchesKeys(value, ["schemaVersion", "operation", "provider", "version", "input", "formulas", "checks", "measurements", "samples"]) ||
       value.schemaVersion !== 2 || value.operation !== WOLFRAM_TORUS_OPERATION || value.provider !== "wolfram" ||
@@ -75,11 +82,8 @@ export function isWolframTorusResult(value: unknown): value is WolframTorusResul
 
   // Independently check every ring on the known fixture before it reaches the native scene.
   for (let ring = 0; ring < sampleCount; ring++) {
-    const cos = Math.cos(2 * Math.PI * ring / sampleCount);
-    const denominator = minor * (major + minor * cos);
-    const expectedK = cos / denominator;
-    const expectedH = (major + 2 * minor * cos) / (2 * denominator);
-    if (!withinTolerance(gaussian[ring], expectedK) || !withinTolerance(mean[ring], expectedH)) return false;
+    const reference = torusReferenceCurvature(2 * Math.PI * ring / sampleCount);
+    if (!withinTolerance(gaussian[ring], reference.gaussian) || !withinTolerance(mean[ring], reference.mean)) return false;
   }
   return true;
 }

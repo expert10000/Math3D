@@ -9,7 +9,7 @@ If[!(major > minor > 0 && 4 <= ringCount <= 96), Exit[2]];
 format[value_] := <|"inputForm" -> ToString[value, InputForm], "latex" -> ToString[TeXForm[value]]|>;
 
 answer = TimeConstrained[Module[
-  {point, derivatives, assumptions, metric, normal, second, shape, gaussian, mean, areaDensity, area, total, outer, inner},
+  {point, derivatives, assumptions, metric, normal, second, shape, gaussian, mean, areaDensity, area, total, outer, inner, cosV},
   assumptions = Element[{u, v}, Reals];
   point = {(major + minor Cos[v]) Cos[u], (major + minor Cos[v]) Sin[u], minor Sin[v]};
   derivatives = {D[point, u], D[point, v]};
@@ -19,7 +19,9 @@ answer = TimeConstrained[Module[
   second = FullSimplify[-Table[With[{derivative = derivatives[[i]], variable = {u, v}[[j]]},
     normal.D[derivative, variable]], {i, 2}, {j, 2}], Assumptions -> assumptions];
   shape = Simplify[Inverse[metric].second, Assumptions -> assumptions];
-  gaussian = FullSimplify[Det[shape], Assumptions -> assumptions];
+  (* Keep the expression defined on the parabolic rings, where Cos[v] is zero. *)
+  gaussian = Together[FullSimplify[Det[shape], Assumptions -> assumptions] /.
+    {Cos[v] -> cosV, Sec[v] -> 1/cosV}] /. cosV -> Cos[v];
   mean = FullSimplify[Tr[shape]/2, Assumptions -> assumptions];
   areaDensity = FullSimplify[Sqrt[Det[metric]], Assumptions -> assumptions];
   area = Integrate[areaDensity, {u, 0, 2 Pi}, {v, 0, 2 Pi}];
