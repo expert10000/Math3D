@@ -1,6 +1,7 @@
+import process from "node:process";
 import {SphereGeometry} from "three";
 import {describe,it,expect} from "vitest";
-import {surfaceDistanceBands} from "./surfaceDistanceBands";
+import {prepareSurfaceDistanceBands,surfaceDistanceBands} from "./surfaceDistanceBands";
 import type {SurfaceMeshData} from "../mesh/surfaceMesh";
 const grid=(n:number):SurfaceMeshData=>{
   const positions:number[]=[],indices:number[]=[];
@@ -66,6 +67,26 @@ describe("Geometry triangle-interior distance bands",()=>{
     expect(adaptive.links).toBeLessThanOrEqual(uniform.links);
     adaptive.values.forEach((value,i)=>expect(value!).toBeLessThanOrEqual(uniform.values[i]!+1e-10));
   });
+  it("reuses a high-detail sphere source for ten preview paths with fresh-solve parity",()=>{
+    const g=new SphereGeometry(1,32,16);
+    const mesh={positions:Float32Array.from(g.getAttribute("position").array),indices:Uint32Array.from(g.index!.array)};g.dispose();
+    const source:[number,number,number]=[-1,0,0];
+    const targets=Array.from({length:10},(_,i)=>Array.from(mesh.positions.slice((6*33+2*i)*3,(6*33+2*i)*3+3)) as [number,number,number]);
+    const prepared=prepareSurfaceDistanceBands(mesh,source,"fine",true);
+    const cold:number[]=[],warm:number[]=[];
+    for(const target of targets){
+      let start=performance.now();const fresh=surfaceDistanceBands(mesh,source,target,"fine",true);cold.push(performance.now()-start);
+      start=performance.now();const reused=prepared.query(target);warm.push(performance.now()-start);
+      expect(reused.length).toBeCloseTo(fresh.length!,12);
+      expect(reused.path).toEqual(fresh.path);
+      expect(prepared.bands.contourMesh).toEqual(fresh.contourMesh);
+    }
+    // Report wall-clock time when requested. CI tests parity and rebuild count deterministically.
+    if(process.env.MATH3D_MEASURE_KEEP_SOURCE==="1"){
+      const median=(times:number[])=>times.sort((a,b)=>a-b)[Math.floor(times.length/2)];
+      console.info({coldMs:median(cold),warmMs:median(warm),queries:targets.length});
+    }
+  },20000);
   it("bounds High detail work on larger surfaces",()=>{
     const result=surfaceDistanceBands(grid(80),[0,0,0],null,"fine");expect(result.reduced).toBe(true);expect(result.nodes).toBeLessThan(100000);expect(result.values.at(-1)).toBeCloseTo(Math.hypot(80,80),6);
   });

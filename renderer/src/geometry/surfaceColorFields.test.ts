@@ -1,5 +1,5 @@
 import process from "node:process";
-import {surfaceDistanceBands} from "./surfaceDistanceBands";
+import {prepareSurfaceDistanceBands,surfaceDistanceBands} from "./surfaceDistanceBands";
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {GeometryEvidenceLayersPanel} from "../components/GeometryEvidenceLayersPanel";
@@ -202,6 +202,15 @@ describe("Geometry surface Color by",()=>{
     }
     const previewLength=c.path.slice(1).reduce((sum,p,i)=>sum+new Vector3(...p).distanceTo(new Vector3(...c.path[i])),0);
     expect(c.pathLength).toBeCloseTo(previewLength,10);
+    const cache=prepareSurfaceDistanceBands(mesh,sourcePoint,"fine",true);
+    const sameSide=cache.query([-.75,.5,0]),acrossHole=cache.query(targetPoint);
+    expect(sameSide.length).toBeCloseTo(.5,12);
+    expect(acrossHole.length).toBeCloseTo(c.pathLength!,12);
+    expect(acrossHole.path).toEqual(c.path);
+    for(const line of [sameSide.path,acrossHole.path]){
+      for(let i=1;i<line.length;i++)expect(crossesHole(line[i-1],line[i])).toBe(false);
+    }
+
   });
   it("falls back to display distances when triangles have been removed from a native sphere",()=>{
     const object=sphere(),mesh=meshFor(object);

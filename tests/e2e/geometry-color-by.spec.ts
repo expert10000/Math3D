@@ -133,7 +133,7 @@ test("Geometry intrinsic report solves and saves a transformed native sphere",as
 });
 
 
-test("Geometry continuous triangle paths retain face-interior picks and persist their solver",async({},info)=>{
+test("Geometry continuous triangle paths keep a source across destinations and persist their solver",async({},info)=>{
   test.skip(!process.env.MATH3D_CGAL_GEODESIC_EXE,"Set MATH3D_CGAL_GEODESIC_EXE to an installed CGAL path helper.");
   test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
   try{
@@ -147,6 +147,8 @@ test("Geometry continuous triangle paths retain face-interior picks and persist 
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel");
     await layers.getByLabel("Quantity",{exact:true}).selectOption("color:distance");
+    await layers.getByLabel("Distance path solver").selectOption("triangles");
+    await layers.getByLabel("Keep source").check();
     await layers.getByLabel("Distance detail").selectOption("fine");
     const pick=async(faceIndex:number)=>{const result=await page.evaluate(i=>(window as any).__MATH3D_E2E_GEOMETRY_PICK__.commitGeometryPick({kind:"face",objectId:"paths",faceIndex:i}),faceIndex);expect(result.ok).toBe(true);};
     await pick(0);await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("second point");
@@ -156,12 +158,28 @@ test("Geometry continuous triangle paths retain face-interior picks and persist 
     await expect(layers.getByTestId("geometry-continuous-path")).toContainText("Continuous shortest path on the actual triangle surface",{timeout:90000});
     await expect(layers.getByTestId("geometry-color-path-length")).toContainText("0.9428090");
     await expect(page.getByTestId("geometry-evidence-legend")).toContainText("triangle-interior-graph");
+    const legend=page.getByTestId("geometry-evidence-legend"),bands=await legend.locator("span").first().textContent();
+    await pick(3);
+    await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("Source held");
+    await expect(legend.locator("span").first()).toHaveText(bands!);
+    await expect(layers.getByTestId("geometry-color-path-length")).not.toContainText("0.9428090");
+    await pick(8);await pick(1);
+    await expect(layers.getByTestId("geometry-color-path-length")).toContainText("0.9428090");
+    await expect(layers.getByTestId("geometry-continuous-path")).toContainText("Continuous shortest path on the actual triangle surface");
     await layers.getByLabel("Distance path solver").selectOption("edge-graph");
     await expect(layers.getByTestId("geometry-color-path-length")).toContainText("Edge-graph preview",{timeout:30000});
     await expect(layers.getByTestId("geometry-continuous-path")).toHaveCount(0);
-    await layers.getByLabel("Distance path solver").selectOption("automatic");
+    await layers.getByLabel("Distance path solver").selectOption("triangles");
     await expect(layers.getByTestId("geometry-color-path-length")).toContainText("Continuous triangle-surface path",{timeout:90000});
-    await page.screenshot({path:info.outputPath("geometry-continuous-face-path.png"),fullPage:true});
+    await page.screenshot({path:info.outputPath("geometry-kept-distance-source.png"),fullPage:true});
+    await report.getByRole("button",{name:"Close Geometry Report"}).click();
+    await page.getByTestId("geometry-professional-panel-object").click();
+    await page.getByTestId("geometry-object-param-width").fill("2.5");
+    await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
+    await expect(layers.getByTestId("geometry-distance-instruction")).toContainText("choose the distance source");
+    await expect(layers.getByTestId("geometry-color-path-length")).toHaveCount(0);
+    await pick(0);await expect(layers.getByTestId("geometry-contour-sampling")).toContainText("sampled face interiors");await pick(1);
+    await expect(layers.getByTestId("geometry-continuous-path")).toContainText("Continuous shortest path on the actual triangle surface");
     await report.getByRole("button",{name:"Close Geometry Report"}).click();
     if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
     await page.getByTestId("projects-toggle").click({noWaitAfter:true});const projects=page.getByTestId("project-explorer-panel");
@@ -170,7 +188,7 @@ test("Geometry continuous triangle paths retain face-interior picks and persist 
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.project.v1")??"null"));
     const find=(v:any):any=>{if(v?.schema==="math3d.geometry-study/v1")return v;if(v&&typeof v==="object")for(const child of Object.values(v)){const result=find(child);if(result)return result;}return null;};
     const study=find(saved),color=study.field.coloring;
-    expect(study.layer.colorBy.distanceSolver).toBe("automatic");expect(study.layer.colorBy.distanceDetail).toBe("fine");expect(color.continuousPath.status).toBe("ready");
+    expect(study.layer.colorBy.distanceSolver).toBe("triangles");expect(study.layer.colorBy.keepDistanceSource).toBe(true);expect(study.layer.colorBy.distanceDetail).toBe("fine");expect(color.continuousPath.status).toBe("ready");
     expect(color.pathLength).toBeCloseTo(Math.sqrt(8)/3,7);expect(color.chordLength).toBeCloseTo(color.pathLength,9);
     expect(color.markers.every((m:any)=>m.label.includes("surface point"))).toBe(true);expect(errors).toEqual([]);
   }finally{await closeSurfaceApp(app);}
