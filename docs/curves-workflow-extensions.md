@@ -40,6 +40,8 @@ The operation requires open, clamped sources of the same dimension and units, wi
 
 The original spline form editor remains available below the laboratory. External handle/constraint edits refresh it; a demonstration self-join is not offered as an actual scene-pair constraint.
 
+For a fitted spline, **Recheck fit** measures the current revision against the original observations at their recorded parameters. The editor shows the current maximum and RMS residual, the worst observation, and whether the original tolerance is met. **Save fit recheck** keeps a separate evidence entry for that spline revision. The original fit record remains available for comparison.
+
 ## 5. Fitting and exchange
 
 **Fit & exchange** accepts ordered CSV/semicolon/tab-separated numeric tables or JSON point arrays in 2D/3D. CSV headers can reorder x/y/z. Point input is bounded to 4096 finite points. **Import ordered point curve** preserves a sampled polyline without claiming smooth interpolation.

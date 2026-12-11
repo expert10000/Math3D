@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import type { AnyCurve, DerivedCurvePreview, SplineCurve } from "@math3d/core";
+import { createCurveWorkspaceAttachment, type AnyCurve, type DerivedCurvePreview, type SplineCurve } from "@math3d/core";
 import { adaptCurveDefinition } from "../curveAnalysis/infrastructure";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
-import { addSceneCurve, editSceneCurve, curveFromSceneDefinition, sceneOriginStatus, scenePreview, commitScenePreview, sceneIntersections, type CurveSceneState } from "../curveAnalysis/curveScene";
+import { addSceneCurve, editSceneCurve, curveFromSceneDefinition, curvePlainJson, sceneOriginStatus, scenePreview, commitScenePreview, sceneIntersections, type CurveSceneState } from "../curveAnalysis/curveScene";
 import { SplineCurveEditor } from "./SplineCurveEditor";
 import "./curveScene.css";
-import { recordSceneChange } from "../curveAnalysis/curveSceneEvidence";
+import { appendWorkflowEvidence, recordSceneChange } from "../curveAnalysis/curveSceneEvidence";
 import { CurveSceneLab } from "./CurveSceneLab";
 import { CurveSceneRecipesPanel } from "./CurveSceneRecipesPanel";
 import { fittedSplineCreationInfo } from "../curveAnalysis/splineFitScene";
+import { fitRecheckMatches } from "../curveAnalysis/curveFitRecheck";
+import { CurveFittedSplineRecheck } from "./CurveFittedSplineRecheck";
 export function CurveScenePanel({ workspace, definition, curve, onChange, onPreview, onReports, onProbe }: {
     workspace: CurveAnalysisWorkspaceDocument;
     definition: CanonicalCurveDefinition;
@@ -70,9 +72,16 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
     </>}
     <CurveSceneRecipesPanel workspace={workspace} onChange={onChange} onPreview={onPreview}/>
     <CurveSceneLab workspace={workspace} onChange={onChange} onPreview={onPreview} onProbe={onProbe}/>
+    {active && typeof active.definition.source.settings?.fitStudy === "string" && <CurveFittedSplineRecheck
+      key={JSON.stringify([active.id, active.definition.identity.curveRevision, active.definition.fingerprint])}
+      definition={active.definition} creation={fitCreation}
+      saved={workspace.sceneEvidence.filter(evidence => fitRecheckMatches(evidence, active.definition)).at(-1)}
+      onSave={evidence => {
+          const next = appendWorkflowEvidence(workspace, evidence);
+          createCurveWorkspaceAttachment(curvePlainJson(next));
+          onChange(next);
+      }}/>}
     {active && <fieldset disabled={active.locked} className="curve-scene-editor"><legend>Edit {active.name}{active.locked ? " (locked)" : ""}</legend>
-      {fitCreation&&<p data-testid="scene-fitted-spline-status">Recorded creation fit: {fitCreation.accepted?"measured tolerance met":"measured tolerance not met"} · max {fitCreation.maximum.toPrecision(6)} · RMS {fitCreation.rms.toPrecision(6)} · tolerance {fitCreation.tolerance}.
-        {fitCreation.changed?" Source spline has been edited; creation residuals have not been remeasured for the current source.":" Current geometry matches the creation fit."}</p>}
       {["parametric", "explicit"].includes(active.definition.representation) && <>{(["x", "y", ...(active.definition.dimension === 3 ? ["z"] : [])] as ("x" | "y" | "z")[]).map(axis => <label key={axis}>{axis}({active.definition.domain.parameter})<input aria-label={`Scene curve ${axis} expression`} value={draft[axis]} onChange={event => setDraft({ ...draft, [axis]: event.target.value })}/></label>)}
         <label>Domain minimum<input aria-label="Scene curve domain minimum" value={draft.min} type="number" onChange={event => setDraft({ ...draft, min: event.target.value })}/></label><label>Domain maximum<input aria-label="Scene curve domain maximum" value={draft.max} type="number" onChange={event => setDraft({ ...draft, max: event.target.value })}/></label>
         <button onClick={() => patch(active.id, { definition: { ...active.definition, representation: "parametric", source: { ...active.definition.source, expressions: { x: draft.x, y: draft.y, ...(active.definition.dimension === 3 ? { z: draft.z } : {}) } }, domain: { ...active.definition.domain, min: Number(draft.min), max: Number(draft.max) } } })}>Apply scene definition</button></>}
