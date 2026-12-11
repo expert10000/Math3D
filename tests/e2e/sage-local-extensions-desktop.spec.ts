@@ -11,16 +11,22 @@ const fixtures: Record<string, Record<string, unknown>> = {
   "11": require(resolve("tests/fixtures/sage-local-x2minus5-p11-sage95.json")),
 };
 
-test("SAGE-G03 saves inert, ramified and split local models and independently reopens them", async () => {
+test("SAGE-G03 previews splitting offline, saves local models and reopens matching studies", async () => {
   test.setTimeout(300_000);
+  let online = false;
+  let calls = 0;
+  const computedPrimes: number[] = [];
   const server = createServer((req, res) => {
+    calls += 1;
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/health") { res.end(JSON.stringify({ engine: "sagemath", engineVersion: "9.5",
-      available: true, status: "ok", operations: ["sage.numberField.localExtensions"] })); return; }
+      available: online, status: online ? "ok" : "Sage offline",
+      operations: online ? ["sage.numberField.localExtensions"] : [] })); return; }
     let body = "";
     req.on("data", (chunk) => { body += String(chunk); });
     req.on("end", () => {
       const request = JSON.parse(body);
+      computedPrimes.push(request.params.prime);
       const fixture = fixtures[String(request.params.prime)];
       const record = request.params.field.objects.at(-1);
       res.end(JSON.stringify({ engine: "sagemath", engineVersion: "9.5", operation: request.operation,
@@ -66,17 +72,39 @@ test("SAGE-G03 saves inert, ramified and split local models and independently re
     await resetSurfaceAppState(ctx.page);
     await install(core.serializeMath3DProject(project));
     const local = ctx.page.getByTestId("number-theory-local-extensions");
+    const runtime = ctx.page.getByTestId("number-theory-runtime-status");
+    await expect(runtime).toHaveText("Sage worker unavailable");
+    const callsBeforePreview = calls;
     await ctx.page.getByRole("button", { name: "Local extensions", exact: true }).click();
-    await expect(ctx.page.getByTestId("number-theory-runtime-status")).toContainText("ready");
     await expect(local).toContainText("Pinned field: K@1");
+    const table = local.getByRole("table", { name: "Quadratic prime splitting" });
+    await expect(table.getByRole("row")).toHaveCount(11);
+    for (const [prime, splitting, degrees] of [[3, "inert", "(1, 2)"], [5, "ramified", "(2, 1)"],
+      [11, "split", "(1, 1), (1, 1)"]] as const) {
+      const row = table.getByRole("row", { name: new RegExp(`^${prime} `) });
+      await expect(row.getByRole("cell", { name: splitting, exact: true })).toBeVisible();
+      await expect(row.getByRole("cell", { name: degrees, exact: true })).toBeVisible();
+    }
+    await table.getByRole("button", { name: "Use prime 11", exact: true }).click();
+    await expect(local.getByLabel("Rational prime p")).toHaveValue("11");
+    await expect(local.getByRole("button", { name: "Run and save local extensions" })).toBeDisabled();
+    expect(calls).toBe(callsBeforePreview);
+    expect(computedPrimes).toEqual([]);
+
+    online = true;
+    await ctx.page.getByTestId("number-theory-workspace").getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(runtime).toContainText("ready");
     for (const [prime, splitting, ramification] of [["3", "inert", "e=1"],
       ["5", "ramified", "e=2"], ["11", "split", "e=1"]] as const) {
-      await local.getByLabel("Rational prime p").fill(prime);
+      await table.getByRole("button", { name: `Use prime ${prime}`, exact: true }).click();
+      await expect(local.getByLabel("Rational prime p")).toHaveValue(prime);
       await local.getByRole("button", { name: "Run and save local extensions" }).click();
       await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence");
       await expect(local.getByTestId("local-extension-saved-result")).toContainText(splitting);
       await expect(local.getByTestId("local-extension-saved-result")).toContainText(ramification);
+      await expect(table.getByRole("button", { name: `Open saved study for prime ${prime}`, exact: true })).toBeVisible();
     }
+    expect(computedPrimes).toEqual([3, 5, 11]);
     await expect(local.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
     await expect(local.getByTestId("local-extension-saved-result")).toContainText("Generator root");
     await ctx.page.getByTestId("number-theory-workspace").getByRole("button", { name: "Back to workspace" }).click();
@@ -85,15 +113,23 @@ test("SAGE-G03 saves inert, ramified and split local models and independently re
     const exported = await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1"));
     if (!exported) throw new Error("Project export bytes are missing.");
     await ctx.app.close();
+    online = false;
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` });
     await resetSurfaceAppState(ctx.page);
     await install(exported);
     const reopened = ctx.page.getByTestId("number-theory-local-extensions");
+    await expect(ctx.page.getByTestId("number-theory-runtime-status")).toHaveText("Sage worker unavailable");
+    const callsBeforeReopen = calls;
+    await ctx.page.getByRole("button", { name: "Local extensions", exact: true }).click();
+    const reopenedTable = reopened.getByRole("table", { name: "Quadratic prime splitting" });
     const imported = core.parseMath3DProject(await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1")));
     const splitStudy = imported.algebraEvidence.find((item: { request: { params: { prime: number } } }) =>
       item.request.params.prime === 11);
     if (!splitStudy) throw new Error("The split p=11 study is missing after import.");
-    await ctx.page.getByRole("region", { name: "Saved studies" }).getByRole("button", { name: /p=11/ }).click();
+    await reopened.getByLabel("ℚₚ precision digits").fill("9");
+    await expect(reopenedTable.getByRole("button", { name: "Use prime 11", exact: true })).toBeVisible();
+    await reopened.getByLabel("ℚₚ precision digits").fill("8");
+    await reopenedTable.getByRole("button", { name: "Open saved study for prime 11", exact: true }).click();
     await expect(reopened.getByLabel("Rational prime p")).toHaveValue("11");
     await expect(reopened.getByTestId("local-extension-saved-result")).toContainText("split");
     await expect(reopened.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
@@ -101,5 +137,19 @@ test("SAGE-G03 saves inert, ramified and split local models and independently re
     expect(imported.algebraEvidence).toHaveLength(3);
     expect(imported.algebraEvidence.map((item: { result: { splitting: string } }) => item.result.splitting).sort())
       .toEqual(["inert", "ramified", "split"].sort());
+    expect(calls).toBe(callsBeforeReopen);
+
+    const revised = core.createAlgebraObjectRecord({ id: k.id, revision: 2, label: "K", definition: {
+      ...k.definition, definingPolynomial: ["-45", "0", "1"],
+    } });
+    await install(core.serializeMath3DProject(core.upsertMath3DProjectAlgebraObject(imported, revised)));
+    await ctx.page.getByRole("button", { name: "Local extensions", exact: true }).click();
+    await expect(reopened).toContainText("Pinned field: K@2");
+    const indexed = reopenedTable.getByRole("row", { name: /^3 / });
+    await expect(indexed).toContainText("inert");
+    await expect(indexed).toContainText("Prime divides the defining power-basis index");
+    await expect(indexed.getByRole("button")).toHaveCount(0);
+    await expect(reopenedTable.getByRole("button", { name: "Use prime 11", exact: true })).toBeVisible();
+    expect(computedPrimes).toEqual([3, 5, 11]);
   } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => server.close(() => done())); }
 });

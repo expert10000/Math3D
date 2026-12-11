@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLocalExtensionInput,
+  summarizeSageLocalExtensionPrimes,
   type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { studyTargetLabel } from "./numberTheoryStudy";
@@ -8,16 +9,18 @@ type Props = { project: Math3DProject | null;
   selected: ProjectAlgebraEvidence | null;
   runtimeBlock: string | null;
   onCreateField: () => void;
-  onSaved: (id: string) => void;
+  onSelectStudy: (id: string | null) => void;
   onSaveEvidence: (evidence: ProjectAlgebraEvidence) => void | Promise<void> };
 
 export default function SageLocalExtensionWorkspace({ project, selected, runtimeBlock,
-  onCreateField, onSaved, onSaveEvidence }: Props) {
+  onCreateField, onSelectStudy, onSaveEvidence }: Props) {
   const [fieldId, setFieldId] = useState("");
   const [prime, setPrime] = useState("3");
   const [precision, setPrecision] = useState("8");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const primeInput = useRef<HTMLInputElement>(null);
+  const savedResult = useRef<HTMLElement>(null);
   const active = useRef<SageOperationHandle | null>(null);
   const generation = useRef(0);
   const cancel = () => {
@@ -34,6 +37,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
     setFieldId(selected.request.target.objectId);
     setPrime(String(input.prime));
     setPrecision(String(input.precision));
+    savedResult.current?.focus();
   }, [selected?.id]);
   const fields = (project?.algebraObjects ?? []).filter((entry) => !entry.archived &&
     entry.revisions.at(-1)?.kind === "number-field");
@@ -41,17 +45,50 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const record = chosen?.revisions.at(-1);
   const result = selected?.result as SageLocalExtensionResult | undefined;
   const fieldLabel = selected ? studyTargetLabel(project, selected) : null;
+  const preview = useMemo(() => {
+    if (!project || !record) return null;
+    try {
+      return { table: summarizeSageLocalExtensionPrimes(project, { objectId: record.id, revision: record.revision }) };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [project, record]);
+  const draftPrime = preview?.table?.rows.find((row) => row.prime === Number(prime));
+  const draftPrecision = /^[0-9]+$/.test(precision.trim()) ? Number(precision) : null;
+  const savedByPrime = new Map<number, string>();
+  for (const study of project?.algebraEvidence ?? []) {
+    if (!record || study.request.operation !== "sage.numberField.localExtensions") continue;
+    const local = study.result as SageLocalExtensionResult;
+    if (local.target.objectId === record.id && local.target.revision === record.revision &&
+        local.targetHash === record.contentHash && local.precision === draftPrecision &&
+        (!savedByPrime.has(local.prime) || study.id === selected?.id)) savedByPrime.set(local.prime, study.id);
+  }
   const runBlock = !project ? "Open or create a project to run and save a study."
-    : !record ? "Select an active quadratic number field to run this study." : runtimeBlock;
+    : !record ? "Select an active quadratic number field to run this study."
+    : preview?.error ?? (draftPrime && !draftPrime.localModelAvailable
+      ? "This prime divides the defining power-basis index." : runtimeBlock);
+
+  const selectPrime = (rowPrime: number) => {
+    setMessage("");
+    const studyId = savedByPrime.get(rowPrime);
+    if (studyId) {
+      if (studyId === selected?.id) savedResult.current?.focus();
+      else onSelectStudy(studyId);
+    } else {
+      onSelectStudy(null);
+      setPrime(String(rowPrime));
+      primeInput.current?.focus();
+    }
+  };
 
   const run = async () => {
-    if (!project || !chosen || !record || runtimeBlock || busy) return;
+    if (!project || !record || runBlock || busy) return;
     const token = ++generation.current;
     setBusy(true); setMessage("");
     try {
       if (!/^[0-9]+$/.test(prime.trim()) || !/^[0-9]+$/.test(precision.trim()))
         throw new TypeError("Prime and precision must be whole numbers.");
-      const request = buildAlgebraOperationRequest(project, { objectId: chosen.id, revision: record.revision },
+      const request = buildAlgebraOperationRequest(project, { objectId: record.id, revision: record.revision },
         "sage.numberField.localExtensions", "docker", { prime: Number(prime), precision: Number(precision) });
       const handle = sageExecutionRegistry.run({ operation: request.operation, params: request.params,
         backend: request.backend });
@@ -65,7 +102,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
         response.result, { engine: "sagemath", version: response.engineVersion, backend: "docker",
           jobId: handle.jobId, elapsedMs: response.elapsedMs ?? 0, warnings: response.warnings });
       await onSaveEvidence(evidence);
-      if (token === generation.current) { onSaved(evidence.id); setMessage("Saved local-extension evidence to Project."); }
+      if (token === generation.current) { onSelectStudy(evidence.id); setMessage("Saved local-extension evidence to Project."); }
     } catch (error) { if (token === generation.current) setMessage(String((error as Error).message ?? error)); }
     finally { if (token === generation.current) { setBusy(false); active.current = null; } }
   };
@@ -77,11 +114,11 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
       <p>Inspect prime ideals over p and local models over ℚₚ at a chosen precision.</p>
       <fieldset className="sage-structure-grid sage-study-fields" disabled={busy} aria-label="Local extension inputs">
         <label>Saved quadratic field<select value={chosen?.id ?? ""}
-          onChange={(event) => setFieldId(event.target.value)}>
+          onChange={(event) => { setFieldId(event.target.value); setMessage(""); onSelectStudy(null); }}>
           {!chosen && <option value="" disabled>Select a field</option>}
           {fields.map((entry) => <option key={entry.id} value={entry.id}>
             {entry.revisions.at(-1)?.label}@{entry.revisions.at(-1)?.revision}</option>)}</select></label>
-        <label>Rational prime p<input inputMode="numeric" value={prime}
+        <label>Rational prime p<input ref={primeInput} inputMode="numeric" value={prime}
           onChange={(event) => setPrime(event.target.value)} /></label>
         <label>ℚₚ precision digits<input inputMode="numeric" value={precision}
           onChange={(event) => setPrecision(event.target.value)} /></label>
@@ -95,7 +132,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           setBusy(false); setMessage("Local-extension operation cancelled."); }}>Cancel</button>}</div>
       {message && <div role="status" data-testid="local-extension-run-status">{message}</div>}
       {runBlock && <p id="sage-local-run-block" className="sage-study-note">{runBlock}</p>}
-      {result && <section data-testid="local-extension-saved-result" aria-label="Saved local extensions"
+      {result && <section ref={savedResult} tabIndex={-1} data-testid="local-extension-saved-result" aria-label="Saved local extensions"
         style={{ display: "grid", gap: 8 }}>
         <h3>Saved result</h3>
         <strong>{fieldLabel} at p={result.prime} · {result.splitting}</strong>
@@ -122,6 +159,30 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
         </div>
         <small>Finite-precision local models are tied to these prime ideals by residue data. A canonical
           NumberField.completion map is not asserted.</small>
+      </section>}
+      {preview?.table && <section className="sage-study" aria-label="Prime splitting">
+        <h3>Prime splitting</h3>
+        <p>Exact splitting from field discriminant {preview.table.fieldDiscriminant} for {record?.label}@{record?.revision}.
+          Saved models match the field revision and precision in the form.</p>
+        <div className="sage-study-table">
+          <table aria-label="Quadratic prime splitting">
+            <thead><tr><th scope="col">Prime</th><th scope="col">Splitting</th><th scope="col">Expected (e, f)</th>
+              <th scope="col">Local model</th></tr></thead>
+            <tbody>{preview.table.rows.map(({ prime: rowPrime, splitting, branchDegrees, localModelAvailable }) => {
+              const saved = savedByPrime.has(rowPrime);
+              return <tr key={rowPrime}>
+                <th scope="row">{rowPrime}</th><td>{splitting}</td>
+                <td>{branchDegrees.map(([e, f]) => `(${e}, ${f})`).join(", ")}</td>
+                <td>{localModelAvailable
+                  ? <button type="button" disabled={busy} onClick={() => selectPrime(rowPrime)}
+                    aria-label={saved ? `Open saved study for prime ${rowPrime}` : `Use prime ${rowPrime}`}>
+                    {saved ? "Open saved study" : "Use prime"}
+                  </button>
+                  : "Unavailable. Prime divides the defining power-basis index."}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
       </section>}
   </section>;
 }

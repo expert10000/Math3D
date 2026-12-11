@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, parseMath3DProject,
-  parseProjectAlgebraEvidence, serializeMath3DProject, upsertMath3DProjectAlgebraObject,
+  parseProjectAlgebraEvidence, serializeMath3DProject, summarizeSageLocalExtensionPrimes, upsertMath3DProjectAlgebraObject,
 } from "../../packages/core/src/index";
 import inert from "../fixtures/sage-local-x2minus5-p3-sage95.json";
 import ramified from "../fixtures/sage-local-x2minus5-p5-sage95.json";
@@ -23,6 +23,33 @@ const setup = (constant = "-5") => {
 };
 
 describe("SAGE-G03 quadratic local extensions", () => {
+  it("summarizes all ten supported odd primes using the field discriminant", () => {
+    const { project, target } = setup();
+    const summary = summarizeSageLocalExtensionPrimes(project, target);
+    expect(summary.fieldDiscriminant).toBe("5");
+    expect(summary.rows.map(({ prime }) => prime)).toEqual([3, 5, 7, 11, 13, 17, 19, 23, 29, 31]);
+    expect(summary.rows.filter(({ prime }) => [3, 5, 11].includes(prime))).toEqual([
+      { prime: 3, splitting: "inert", branchDegrees: [[1, 2]], localModelAvailable: true },
+      { prime: 5, splitting: "ramified", branchDegrees: [[2, 1]], localModelAvailable: true },
+      { prime: 11, splitting: "split", branchDegrees: [[1, 1], [1, 1]], localModelAvailable: true },
+    ]);
+    const imaginary = setup("1");
+    expect(summarizeSageLocalExtensionPrimes(imaginary.project, imaginary.target)).toMatchObject({
+      fieldDiscriminant: "-4",
+      rows: expect.arrayContaining([{ prime: 5, splitting: "split", branchDegrees: [[1, 1], [1, 1]], localModelAvailable: true }]),
+    });
+  });
+
+  it("keeps exact splitting when a prime divides the defining power-basis index", () => {
+    const { project, target } = setup("-45");
+    const summary = summarizeSageLocalExtensionPrimes(project, target);
+    expect(summary.fieldDiscriminant).toBe("5");
+    expect(summary.rows[0]).toEqual({ prime: 3, splitting: "inert", branchDegrees: [[1, 2]], localModelAvailable: false });
+    expect(summary.rows.find(({ prime }) => prime === 11)).toMatchObject({ splitting: "split", localModelAvailable: true });
+    expect(() => buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
+      { prime: 3, precision: 8 })).toThrow(/power-basis index/);
+  });
+
   for (const [prime, fixture, splitting, degrees] of [
     [3, inert, "inert", [[1, 2]]],
     [5, ramified, "ramified", [[2, 1]]],
