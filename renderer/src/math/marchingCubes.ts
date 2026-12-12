@@ -36,8 +36,12 @@ export function marchingCubesVolume(grid: VolumeGrid, iso: number): MarchingCube
   const setEdgeVertex = (edge: number, a: number, b: number) => {
     const v1 = cornerVals[a];
     const v2 = cornerVals[b];
-    const denom = v2 - v1;
-    const t = Math.abs(denom) < 1e-12 ? 0.5 : (iso - v1) / denom;
+    // The cube mask selects edges with distinct finite values that bracket iso.
+    // Halve before subtracting if the full span exceeds the Float64 range.
+    const span = v2 - v1;
+    const t = Number.isFinite(span)
+      ? (iso - v1) / span
+      : (iso * 0.5 - v1 * 0.5) / (v2 * 0.5 - v1 * 0.5);
     const i = edge * 3;
     vertList[i] = cornerX[a] + t * (cornerX[b] - cornerX[a]);
     vertList[i + 1] = cornerY[a] + t * (cornerY[b] - cornerY[a]);

@@ -20,6 +20,45 @@ describe("Volume spatial rendering and extraction", () => {
     expect(result.output.positions).toEqual(surface.positions);
     expect(volumeJobCacheKey(request)).not.toBe(volumeJobCacheKey({...request,direction:undefined}));
   });
+
+  it.each([
+    { label: "ordinary scale", left: -1, right: 3, iso: 0, expectedX: 0.25 },
+    { label: "tiny scale", left: -1e-200, right: 3e-200, iso: 0, expectedX: 0.25 },
+    { label: "subnormal scale", left: Number.MIN_VALUE, right: 5 * Number.MIN_VALUE, iso: 2 * Number.MIN_VALUE, expectedX: 0.25 },
+    { label: "overflowing span", left: -1e308, right: 1.5e308, iso: 0, expectedX: 0.4 },
+    { label: "overflowing offset and span", left: -Number.MAX_VALUE, right: Number.MAX_VALUE, iso: 1e308,
+      expectedX: 0.5 + 0.5 * (1e308 / Number.MAX_VALUE) },
+    { label: "level at an endpoint", left: -Number.MAX_VALUE, right: Number.MAX_VALUE, iso: Number.MAX_VALUE, expectedX: 1 },
+  ])("interpolates a Float64 plane at $label", ({ left, right, iso, expectedX }) => {
+    const scalars = Float64Array.of(left, right, left, right, left, right, left, right);
+    const mesh = marchingCubesVolume({ dims: [2, 2, 2], scalars }, iso)!;
+    expect(mesh.indices).toHaveLength(6);
+    expect(mesh.positions.every(Number.isFinite)).toBe(true);
+    for (let index = 0; index < mesh.positions.length; index += 3) {
+      expect(mesh.positions[index]).toBeCloseTo(expectedX, 6);
+    }
+  });
+
+  it("preserves the tiny-value plane in the rotated preview and worker output", async () => {
+    const left = -1e-200, right = 3e-200;
+    const preciseGrid: VolumeGrid = { ...grid, scalars: Float64Array.of(left, right, left, right, left, right, left, right) };
+    const preview = marchingCubesVolume(volumeIsosurfacePreviewGrid(preciseGrid), 0)!;
+    expect(preview.indices).toHaveLength(6);
+    for (let index = 0; index < preview.positions.length; index += 3) {
+      expect(preview.positions[index + 1]).toBe(20.25);
+    }
+    const volume = adaptDenseGridVolume({
+      id: "tiny-rotated", label: "Tiny rotated plane", sourceLabel: "test",
+      dataset: { kind: "volume", grid: preciseGrid }, grid: preciseGrid, tracker: new Map(),
+    });
+    const request = createVolumeJobRequest({
+      requestId: "tiny-rotated", operation: "marchingCubes", volume, grid: preciseGrid, parameters: { isoValue: 0 },
+    });
+    const result = await executeVolumeJobRequest(request);
+    expect(result.output.positions).toEqual(preview.positions);
+    expect(result.output.indices).toEqual(preview.indices);
+  });
+
   it("maps both render-box conventions to the grid world transform", () => {
     for(const centered of [false,true]) {
       const matrix = new Matrix4().fromArray(volumeBoxToWorldMatrix(grid,centered));
