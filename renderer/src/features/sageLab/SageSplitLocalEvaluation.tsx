@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { evaluateSageSplitLocalElement, type SageLocalExtensionResult, type SageSplitElementBranch } from "@math3d/core";
 
-type Props = { study: SageLocalExtensionResult; generator: string };
+type Props = { study: SageLocalExtensionResult; generator: string; sectionRef?: Ref<HTMLElement> };
 
-export default function SageSplitLocalEvaluation({ study, generator }: Props) {
+export default function SageSplitLocalEvaluation({ study, generator, sectionRef }: Props) {
   const [u, setU] = useState("0");
   const [v, setV] = useState("1");
   const [d, setD] = useState("1");
@@ -25,7 +25,7 @@ export default function SageSplitLocalEvaluation({ study, generator }: Props) {
     }
   };
 
-  return <section className="sage-study" aria-label="Evaluate field element">
+  return <section className="sage-study" aria-label="Evaluate field element" ref={sectionRef} tabIndex={-1}>
     <h3>Evaluate field element</h3>
     <form onSubmit={(event) => { event.preventDefault(); evaluate(); }}>
       <fieldset className="sage-structure-grid sage-study-fields">

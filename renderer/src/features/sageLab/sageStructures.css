@@ -11,6 +11,16 @@
 .sage-study-project, .sage-study-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sage-study-project { margin-top: 6px; font-size: 12px; }
 .sage-study-runtime { display: grid; gap: 6px; margin: 8px 0 14px; padding: 9px 12px; border: 1px solid #dbe2ea; border-radius: 8px; background: #fff; font-size: 12px; }
+.sage-analysis-presets { display: grid; gap: 6px; margin-bottom: 12px; }
+.sage-analysis-presets h3 { margin: 0; font-size: 14px; }
+.sage-analysis-preset-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; }
+.sage-analysis-preset-list button { display: grid; gap: 4px; padding: 8px 10px; text-align: left; cursor: pointer;
+  border: 1px solid var(--workspace-control-border, #b9cce3); border-radius: 8px;
+  background: var(--workspace-control-bg, #fff); color: var(--workspace-control-text, #183b70); }
+.sage-analysis-preset-list button[aria-pressed="true"] { border-color: var(--workspace-control-active-border, #4e87ca);
+  background: var(--workspace-control-active-bg, #e7f1ff); }
+.sage-analysis-preset-list button:disabled { opacity: .65; cursor: not-allowed; }
+.sage-analysis-preset-list button span { font-size: 11px; }
 .sage-study-diagnostics { overflow-wrap: anywhere; font-size: 12px; }
 .sage-study-diagnostics summary, .sage-study summary, .sage-study-project summary { cursor: pointer; }
 .sage-study { display: grid; gap: 10px; font-size: 12px; }

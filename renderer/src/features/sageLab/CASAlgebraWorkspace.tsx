@@ -10,7 +10,8 @@ import { analyzeBiquadraticExtensionFromDefinition, analyzeFiniteGroup, analyzeQ
   type ProjectAlgebraLocusReturn, type ProjectAlgebraLocusInspection,
   type SageAlgebraicLocusScene, type SageAlgebraicLocusSample,
   type SageAlgebraicSingularityScene } from "@math3d/core";
-import type { SageGaloisResult, SageModuleInvariantResult, SageChainHomologyResult, SageFiniteFieldResult, SagePadicResult } from "@math3d/core";
+import type { SageGaloisResult, SageModuleInvariantResult, SageChainHomologyResult, SageFiniteFieldResult,
+  SageLocalExtensionResult, SagePadicResult } from "@math3d/core";
 import SageServicesWorkspace, { type SageServicesWorkspaceProps } from "./SageServicesWorkspace";
 import SageRingFieldBuilder from "./SageRingFieldBuilder";
 import SageFieldTowerViewer from "./SageFieldTowerViewer";
@@ -26,6 +27,7 @@ import SageChainHomologyViewer from "./SageChainHomologyViewer";
 import SageFiniteFieldViewer from "./SageFiniteFieldViewer";
 import SagePadicWorkspace from "./SagePadicWorkspace";
 import SageLocalExtensionWorkspace from "./SageLocalExtensionWorkspace";
+import NumberTheoryAnalysisPresets, { type NumberTheoryAnalysisPreset } from "./NumberTheoryAnalysisPresets";
 import { numberTheoryStudyKind, numberTheoryStudyLabel, studyTargetLabel } from "./numberTheoryStudy";
 import { numberTheoryRuntimeStatus, PRIVATE_NUMBER_THEORY_ROUTE_NOTE } from "./numberTheoryRuntime";
 import SageEllipticCurveBuilder from "./SageEllipticCurveBuilder";
@@ -121,8 +123,11 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
   const commandSequence = useRef(0);
   const [commandLeftTab, setCommandLeftTab] = useState<{ tab: "structures" | "operations" | "recipes"; token: number } | null>(null);
   const [commandRightTab, setCommandRightTab] = useState<{ tab: "runtimes"; token: number } | null>(null);
-  const [commandOperation, setCommandOperation] = useState<{ id: import("@math3d/core").AlgebraOperationId; token: number } | null>(null);
+  const [commandOperation, setCommandOperation] = useState<{ id: import("@math3d/core").AlgebraOperationId; token: number;
+    valuationPrime?: number } | null>(null);
   const [commandRecipe, setCommandRecipe] = useState<{ id: string | null; token: number } | null>(null);
+  const [analysisPreset, setAnalysisPreset] = useState<{ id: NumberTheoryAnalysisPreset;
+    source: string; studyId?: string } | null>(null);
   const isNumberTheory = workspaceContext === "number_theory";
   useEffect(() => {
     if (!isNumberTheory) return;
@@ -150,6 +155,7 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
   };
   const createNumberField = () => openBuilder("number-field");
   const openStudy = (study: ProjectAlgebraEvidence, pane: "padic" | "extensions") => {
+    if (pane === "extensions") selectLocalField(study.request.target);
     setNumberTheoryPane(pane);
     setSelectedStudyId(study.id);
     setStudyFocus((value) => value + 1);
@@ -169,16 +175,20 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
     setComparisonChoice(null); },
     [requestedSelection?.token, project?.identity.id]);
 
-  const select = (ref: AlgebraObjectRef) => {
-    setNumberTheoryPane("structure");
+  const select = (ref: AlgebraObjectRef, showStructure = true) => {
+    if (showStructure) setNumberTheoryPane("structure");
     setSelection(ref);
     setComparisonChoice(null);
     setCommandOperation(null);
     setCommandRecipe(null);
+    setAnalysisPreset(null);
     setSelectionFocus((value) => value + 1);
     setSelectedEvidenceId(null);
     if (project) try { localStorage.setItem(structureSelectionKey(project.identity.id), JSON.stringify(ref)); }
     catch { /* Selection still works when local storage is unavailable. */ }
+  };
+  const selectLocalField = (ref: AlgebraObjectRef) => {
+    if (ref.objectId !== selection?.objectId || ref.revision !== selection.revision) select(ref, false);
   };
   useEffect(() => {
     if (!requestedSelection) return;
@@ -247,6 +257,7 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
   };
   const chooseCommand = (command: SagePaletteAction) => {
     const token = ++commandSequence.current;
+    setAnalysisPreset(null);
     if (command.kind === "operation") { setCommandOperation({ id: command.id, token });
       setCommandLeftTab({ tab: "operations", token }); }
     else if (command.kind === "recipe") { setCommandRecipe({ id: command.id, token });
@@ -295,6 +306,38 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
   };
   const freshness = project ? inspectProjectAlgebraFreshness(project) : [];
   const status = chosen ? freshness.find((item) => item.objectId === chosen.entry.id) : null;
+  const currentNumberField = isNumberTheory && chosen?.record.kind === "number-field" && !chosen.entry.archived &&
+    chosen.record.revision === chosen.entry.revisions.at(-1)?.revision && status?.status === "fresh" ? chosen.record : null;
+  const presetSource = currentNumberField && `${project?.identity.id}:${currentNumberField.id}:${currentNumberField.revision}:${currentNumberField.contentHash}`;
+  const splitStudies = currentNumberField ? studies.filter((study) =>
+    study.request.operation === "sage.numberField.localExtensions" &&
+    study.request.target.objectId === currentNumberField.id && study.request.target.revision === currentNumberField.revision &&
+    study.targetHash === currentNumberField.contentHash && (study.result as SageLocalExtensionResult).splitting === "split") : [];
+  const presetSplitStudy = splitStudies.find((study) => study.id === selectedStudyId) ?? splitStudies[0];
+  const valuationReady = runtimeProbe?.health.available && runtimeProbe.operations.some((operation) =>
+    operation.operationType === "number-field.prime-decomposition");
+  const fieldReason = "Select a current quadratic field.";
+  const presetReasons = {
+    valuation: !currentNumberField ? fieldReason : !valuationReady ? "Connect the Sage worker for prime decomposition." : null,
+    split: !currentNumberField ? fieldReason : !presetSplitStudy ? "Save a split local model for this field revision." : null,
+  };
+  const activeAnalysisPreset = analysisPreset && analysisPreset.source === presetSource &&
+    (analysisPreset.id === "valuation" ? numberTheoryPane === "structure" :
+      numberTheoryPane === "extensions" && selectedStudyId === analysisPreset.studyId) ? analysisPreset.id : null;
+  const applyAnalysisPreset = (id: NumberTheoryAnalysisPreset) => {
+    if (!presetSource || presetReasons[id]) return;
+    if (id === "split" && presetSplitStudy) {
+      openStudy(presetSplitStudy, "extensions");
+      setAnalysisPreset({ id, source: presetSource, studyId: presetSplitStudy.id });
+    } else if (id === "valuation") {
+      const token = ++commandSequence.current;
+      const valuationPrime = presetSplitStudy ? (presetSplitStudy.result as SageLocalExtensionResult).prime : 5;
+      setNumberTheoryPane("structure");
+      setCommandLeftTab({ tab: "operations", token });
+      setCommandOperation({ id: "sage.numberField.primeDecomposition", valuationPrime, token });
+      setAnalysisPreset({ id, source: presetSource });
+    }
+  };
   const parent = chosen?.record.definition.kind === "polynomial-ring"
     ? selectedStructure(project, chosen.record.definition.coefficientDomain)?.record
     : chosen?.record.definition.kind === "number-field"
@@ -702,12 +745,15 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
       {(selection || builder) && <button type="button" style={action} aria-pressed={numberTheoryPane === "structure"}
         onClick={() => setNumberTheoryPane("structure")}>Structure details</button>}
     </nav>
+    <NumberTheoryAnalysisPresets active={activeAnalysisPreset} reasons={presetReasons} onApply={applyAnalysisPreset} />
     {numberTheoryPane === "padic" ? <SagePadicWorkspace key={`${project?.identity.id}:${studyFocus}`} project={project}
       selected={selectedStudy} runtimeBlock={runtimeStatus.blockFor("number-theory.padic")}
       onClearStudy={() => setSelectedStudyId(null)} onCreateField={createNumberField} onSaveEvidence={onSaveEvidence}
       onSaved={setSelectedStudyId} />
       : numberTheoryPane === "extensions" ? <SageLocalExtensionWorkspace key={`${project?.identity.id}:${studyFocus}`} project={project}
         selected={selectedStudy} runtimeBlock={runtimeStatus.blockFor("number-field.local-extensions")}
+        preferredFieldId={chosen?.record.kind === "number-field" ? chosen.record.id : undefined}
+        focusEvaluation={activeAnalysisPreset === "split"} onSelectField={selectLocalField}
         onCreateField={createNumberField} onSaveEvidence={onSaveEvidence} onSelectStudy={setSelectedStudyId} />
       : dossier}
   </div>;
@@ -781,7 +827,12 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
         execution: <SageAlgebraEvidenceInspector model={evidenceModel} section="execution" />,
       } : undefined,
       operations: <SageObjectOperations project={project} selectedEvidenceId={selectedEvidenceId}
-        requestedOperation={commandOperation}
+        requestedOperation={commandOperation?.valuationPrime !== undefined && analysisPreset?.source !== presetSource
+          ? null : commandOperation}
+        onChangeTool={isNumberTheory ? () => {
+          if (analysisPreset?.id === "valuation") setAnalysisPreset(null);
+          if (commandOperation?.valuationPrime !== undefined) setCommandOperation(null);
+        } : undefined}
         onInspectEvidence={inspectEvidence} onSaveEvidence={async (evidence) => {
           await onSaveEvidence(evidence);
           inspectEvidence(evidence.id);

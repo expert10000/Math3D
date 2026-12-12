@@ -269,7 +269,7 @@ test("live Sage saves and reopens shifted ramified local models", async () => {
 });
 
 test("live Sage saves and reopens squarefree inert and split local models", async () => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   let project = core.createMath3DProject(numberTheorySurfaceWorkspace("squarefree-field-plane"),
     { stableKey: "squarefree-local-models", title: "Squarefree local models" });
   const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
@@ -323,7 +323,7 @@ test("live Sage saves and reopens squarefree inert and split local models", asyn
       await expect(table.getByRole("row", { name: /^3 / })).toContainText("Uses a squarefree generator");
       await table.getByRole("button", { name: "Use prime 3", exact: true }).click();
       await run.click();
-      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence");
+      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence", { timeout: 60_000 });
       await expect(local.getByTestId("local-extension-saved-result")).toContainText(`Original generator ${relation}.`);
     }
     for (const example of splitExamples) {
@@ -333,7 +333,7 @@ test("live Sage saves and reopens squarefree inert and split local models", asyn
       await expect(row).toContainText("Uses a squarefree generator");
       await row.getByRole("button", { name: `Use prime ${example.prime}`, exact: true }).click();
       await run.click();
-      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence");
+      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence", { timeout: 60_000 });
       await expectSplit(local, example);
     }
 
@@ -377,6 +377,21 @@ test("live Sage saves and reopens squarefree inert and split local models", asyn
       await reopened.getByRole("table", { name: "Quadratic prime splitting" })
         .getByRole("button", { name: `Open saved study for prime ${example.prime}`, exact: true }).click();
       await expectSplit(reopened, example);
+      const evaluation = reopened.getByRole("region", { name: "Evaluate field element" });
+      await evaluation.getByLabel("Constant coefficient u").fill(example.prime === "11" ? "-44" : "-63");
+      await evaluation.getByLabel("Denominator d").fill(example.prime === "11" ? "121" : "1");
+      await evaluation.getByRole("button", { name: "Evaluate in both branches" }).click();
+      const projections = evaluation.getByRole("table", { name: "Split branch evaluations" });
+      const first = projections.getByRole("row", { name: /^P1 / });
+      const second = projections.getByRole("row", { name: /^P2 / });
+      if (example.prime === "11") {
+        await expect(first).toContainText("15110110 + O(11^7)");
+        await expect(second).toContainText("48147663/11 + O(11^7)");
+      } else {
+        await expect(first).toContainText("O(3^4)");
+        await expect(first).toContainText("v3 ≥ 4");
+        await expect(second).toContainText("36 + O(3^4)");
+      }
     }
   } finally { await closeSurfaceApp(ctx); }
 });

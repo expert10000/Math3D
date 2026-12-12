@@ -9,7 +9,8 @@ import { sageExecutionRegistry, type SageOperationHandle } from "../../services/
 type Props = { project: Math3DProject | null; target: AlgebraObjectRef | null;
   onSaveEvidence: (evidence: ProjectAlgebraEvidence) => void | Promise<void>;
   selectedEvidenceId: string | null; onInspectEvidence: (id: string) => void;
-  requestedOperation?: Readonly<{ id: AlgebraOperationId; token: number }> | null };
+  onChangeTool?: () => void;
+  requestedOperation?: Readonly<{ id: AlgebraOperationId; token: number; valuationPrime?: number }> | null };
 const field = { width: "100%", boxSizing: "border-box" as const, padding: 6, fontSize: 12 };
 const parseArguments = (id: AlgebraOperationId, text: string, other: AlgebraObjectRef,
   budgetProfile: SageIdealBudgetProfile, primeElement: SagePrimeElement | null, factorPrincipal: boolean):
@@ -50,7 +51,7 @@ const parseArguments = (id: AlgebraOperationId, text: string, other: AlgebraObje
 };
 
 export default function SageObjectOperations({ project, target, onSaveEvidence, selectedEvidenceId,
-  onInspectEvidence, requestedOperation }: Props) {
+  onInspectEvidence, onChangeTool, requestedOperation }: Props) {
   const [routes, setRoutes] = useState<readonly AlgebraRouteCapability[]>([]);
   const [checking, setChecking] = useState(false);
   const [selected, setSelected] = useState<AlgebraOperationId | null>(null);
@@ -81,8 +82,11 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
     setPrimeElement(null); setFactorPrincipal(false);
     setBudgetProfile("standard"); setExpandedAcknowledged(false);
   }, [project?.identity.id, target?.objectId, target?.revision]);
-  useEffect(() => { if (requestedOperation) { setSelected(requestedOperation.id); setInput(""); setMessage("");
-    setPrimeElement(null); setFactorPrincipal(false);
+  useEffect(() => { if (requestedOperation) { setSelected(requestedOperation.id); setMessage("");
+    const prime = requestedOperation.valuationPrime;
+    setInput(prime === undefined ? "" : String(prime));
+    setPrimeElement(prime === undefined ? null : { coefficients: ["0", "1"], denominator: "1" });
+    setFactorPrincipal(false);
     setBudgetProfile("standard"); setExpandedAcknowledged(false); }
   }, [requestedOperation?.token]);
   if (!project || !target) return <section data-testid="cas-object-operations" role="status" style={{ fontSize: 12 }}>
@@ -166,6 +170,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
       style={{ display: "grid", gap: 2, borderTop: "1px solid #e2e8f0", paddingTop: 6 }}>
       <button type="button" disabled={!item.readyBackend || running} title={item.reason ?? item.runtimeReason ?? undefined}
         aria-label={`Select ${item.definition.label}`} onClick={() => { setSelected(item.definition.id);
+          onChangeTool?.();
           setInput(item.definition.id === "sage.numberField.elementDossier" ? "1, 1"
             : item.definition.id === "sage.group.actionCharacters" ? "1"
             : item.definition.id === "sage.finiteField.explore" && targetFieldDegree !== null
@@ -231,12 +236,16 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
       {selected === "sage.numberField.primeDecomposition" && <>
         <label><input type="checkbox" checked={factorPrincipal} disabled={running}
           onChange={(event) => {
+            onChangeTool?.();
             setFactorPrincipal(event.target.checked);
             if (event.target.checked) setPrimeElement((current) => current ?? { coefficients: ["0", "1"], denominator: "1" });
             setMessage("");
           }} />{" "}Factor principal fractional ideal</label>
         {!factorPrincipal && <label><input type="checkbox" checked={primeElement !== null}
-          onChange={(event) => setPrimeElement(event.target.checked ? { coefficients: ["0", "1"], denominator: "1" } : null)} />
+          onChange={(event) => {
+            if (!event.target.checked) onChangeTool?.();
+            setPrimeElement(event.target.checked ? { coefficients: ["0", "1"], denominator: "1" } : null);
+          }} />
           {" "}Check a field element</label>}
         {primeElement && <fieldset style={{ display: "grid", gap: 6 }} disabled={running}>
           <legend>Element (u + v·{fieldGenerator})/d</legend>

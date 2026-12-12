@@ -21,7 +21,7 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/health") { res.end(JSON.stringify({ engine: "sagemath", engineVersion: "9.5",
       available: online, status: online ? "ok" : "Sage offline",
-      operations: online ? ["sage.numberField.localExtensions"] : [] })); return; }
+      operations: online ? ["sage.numberField.localExtensions", "sage.numberField.primeDecomposition"] : [] })); return; }
     let body = "";
     req.on("data", (chunk) => { body += String(chunk); });
     req.on("end", () => {
@@ -56,6 +56,10 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
       revision: 1, label: "K", definition: { kind: "number-field",
         baseField: { objectId: q.id, revision: 1 }, definingPolynomial: ["-5", "0", "1"], generator: "a" } });
     project = core.upsertMath3DProjectAlgebraObject(project, k);
+    const l = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "L"),
+      revision: 1, label: "L", definition: { kind: "number-field",
+        baseField: { objectId: q.id, revision: 1 }, definingPolynomial: ["-13", "0", "1"], generator: "b" } });
+    project = core.upsertMath3DProjectAlgebraObject(project, l);
     const install = async (raw: string) => {
       await ctx!.page.evaluate(({ id, title, raw }) => {
         localStorage.setItem("math3d.project.v1", raw);
@@ -71,6 +75,14 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` });
     await resetSurfaceAppState(ctx.page);
     await install(core.serializeMath3DProject(project));
+    const workspacePanel = ctx.page.getByTestId("number-theory-workspace");
+    const presets = workspacePanel.getByRole("region", { name: "Analysis presets" });
+    const valuationPreset = presets.getByRole("button", { name: "Valuation and integrality" });
+    const splitPreset = presets.getByRole("button", { name: "Split branch evaluation" });
+    await workspacePanel.locator(".sage-structure-list").getByRole("button", { name: /^K @1/ }).click();
+    await expect(valuationPreset).toBeDisabled();
+    await expect(splitPreset).toBeDisabled();
+    await expect(splitPreset).toHaveAccessibleDescription("Save a split local model for this field revision.");
     const local = ctx.page.getByTestId("number-theory-local-extensions");
     const runtime = ctx.page.getByTestId("number-theory-runtime-status");
     await expect(runtime).toHaveText("Sage worker unavailable");
@@ -107,6 +119,20 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     expect(computedPrimes).toEqual([3, 5, 11]);
     await expect(local.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
     await expect(local.getByTestId("local-extension-saved-result")).toContainText("Generator root");
+    await valuationPreset.click();
+    await expect(valuationPreset).toHaveAttribute("aria-pressed", "true");
+    const operations = workspacePanel.getByTestId("cas-object-operations");
+    await expect(operations.getByLabel("Rational prime p (2–97)")).toHaveValue("11");
+    await expect(operations.getByRole("checkbox", { name: "Check a field element" })).toBeChecked();
+    await expect(operations.getByRole("button", { name: "Run and save evidence" })).toBeEnabled();
+    await expect(operations).toContainText("Saved evidence for this structure (3)");
+    expect(computedPrimes).toEqual([3, 5, 11]);
+    await splitPreset.click();
+    await expect(splitPreset).toHaveAttribute("aria-pressed", "true");
+    await expect(valuationPreset).toHaveAttribute("aria-pressed", "false");
+    await expect(local.getByRole("region", { name: "Evaluate field element" })).toBeFocused();
+    await expect(local.getByLabel("Saved quadratic field")).toHaveValue(k.id);
+    await expect(local.getByTestId("local-extension-saved-result")).toContainText("K@1 at p=11");
     await ctx.page.getByTestId("number-theory-workspace").getByRole("button", { name: "Back to workspace" }).click();
     await ctx.page.getByTestId("projects-toggle").click();
     await ctx.page.getByTestId("project-explorer-panel").getByTestId("project-save").click();
@@ -117,6 +143,9 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` });
     await resetSurfaceAppState(ctx.page);
     await install(exported);
+    const reopenedPanel = ctx.page.getByTestId("number-theory-workspace");
+    const reopenedSplitPreset = reopenedPanel.getByRole("button", { name: "Split branch evaluation" });
+    await reopenedPanel.locator(".sage-structure-list").getByRole("button", { name: /^K @1/ }).click();
     const reopened = ctx.page.getByTestId("number-theory-local-extensions");
     await expect(ctx.page.getByTestId("number-theory-runtime-status")).toHaveText("Sage worker unavailable");
     const callsBeforeReopen = calls;
@@ -130,6 +159,8 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(reopenedTable.getByRole("button", { name: "Use prime 11", exact: true })).toBeVisible();
     await reopened.getByLabel("ℚₚ precision digits").fill("8");
     await reopenedTable.getByRole("button", { name: "Open saved study for prime 11", exact: true }).click();
+    await reopenedSplitPreset.click();
+    await expect(reopenedSplitPreset).toHaveAttribute("aria-pressed", "true");
     await expect(reopened.getByLabel("Rational prime p")).toHaveValue("11");
     await expect(reopened.getByTestId("local-extension-saved-result")).toContainText("split");
     await expect(reopened.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
@@ -145,12 +176,21 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     expect(imported.algebraEvidence).toHaveLength(3);
     expect(imported.algebraEvidence.map((item: { result: { splitting: string } }) => item.result.splitting).sort())
       .toEqual(["inert", "ramified", "split"].sort());
+    const afterEvaluation = core.parseMath3DProject(await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1")));
+    expect(afterEvaluation.algebraEvidence).toEqual(imported.algebraEvidence);
     expect(calls).toBe(callsBeforeReopen);
+    await reopened.getByLabel("Saved quadratic field").selectOption(l.id);
+    await expect(reopened).toContainText("Pinned field: L@1");
+    await expect(reopenedSplitPreset).toBeDisabled();
+    await expect(evaluation).toHaveCount(0);
 
     const revised = core.createAlgebraObjectRecord({ id: k.id, revision: 2, label: "K", definition: {
       ...k.definition, definingPolynomial: ["-45", "0", "1"],
     } });
     await install(core.serializeMath3DProject(core.upsertMath3DProjectAlgebraObject(imported, revised)));
+    await reopenedPanel.locator(".sage-structure-list").getByRole("button", { name: /^K @2/ }).click();
+    await expect(reopenedSplitPreset).toBeDisabled();
+    await expect(reopenedSplitPreset).toHaveAttribute("aria-pressed", "false");
     await ctx.page.getByRole("button", { name: "Local extensions", exact: true }).click();
     await expect(reopened).toContainText("Pinned field: K@2");
     const indexed = reopenedTable.getByRole("row", { name: /^3 / });

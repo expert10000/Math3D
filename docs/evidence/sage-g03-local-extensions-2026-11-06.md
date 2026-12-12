@@ -13,3 +13,5 @@ Acceptance results (2026-11-06): WSL Sage 9.5 and Docker Sage 10.10 each passed 
 Next: **SAGE-G04**, elliptic curve objects.
 
 Use **Evaluate field element** in a saved split model to calculate both images of `(u + v·a)/d` offline. The cutoff follows from the saved root precision and the valuations of the exact multipliers and denominator. For a squarefree generator, the calculation uses its saved relation to the original generator. A zero residue at the cutoff gives a valuation lower bound. For `a² = 5` and an eight-digit model at `p = 11`, the images of `(a − 4)/11` are `15110110 + O(11^7)` and `48147663/11 + O(11^7)`.
+
+The Number Theory **Analysis presets** configure the current quadratic field. **Valuation and integrality** opens the prime-decomposition element form for an explicit run. **Split branch evaluation** opens the evaluator in a saved split model for the same field revision and works offline.
