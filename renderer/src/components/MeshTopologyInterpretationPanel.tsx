@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { MeshDocument } from "@math3d/core";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import type { MeshTopologyInspectorDetails, MeshTopologyNonManifoldEdge } from "../mesh/topologyInspector";
+import type { MeshTopologyBoundaryLoop, MeshTopologyInspectorDetails, MeshTopologyNonManifoldEdge } from "../mesh/topologyInspector";
+import { MAX_BOUNDARY_CAP_EDGES } from "../mesh/planarBoundaryCap";
 import type { MeshDiagnosticsAnalysisPayload } from "../mesh/analysisResultStore";
 import type { FastPreviewProxyAlgorithm } from "../mesh/fastPreviewProxy";
 import { compareMeshTopologyInWorker, type MeshTopologyComparison, type MeshTopologyComparisonCounts } from "../mesh/meshTopologyComparison";
@@ -11,14 +12,23 @@ export type MeshTopologyFastPreview = {
   fullMesh: SurfaceMeshData;
 };
 
-export type MeshTopologyFaceRepairControls = {
-  selectedFaceOrdinal: number | null;
-  onRemove?: () => void;
-  onUndo?: () => void;
+export type MeshTopologyEditControls = {
+  faceRepair: {
+    selectedFaceOrdinal: number | null;
+    onRemove?: () => void;
+  };
+  boundaryCap: {
+    onPreview?: (loop: MeshTopologyBoundaryLoop | null) => void;
+    activeLoop?: MeshTopologyBoundaryLoop;
+    triangleCount?: number;
+    onApply?: () => void;
+  };
+  undo: { label: string; run: () => void } | null;
   feedback?: { message: string; error?: boolean };
 };
 
 type ComparisonScope = "active" | "full";
+const BOUNDARY_LOOP_PAGE_SIZE = 32;
 
 type RecordedInterpretation = {
   mesh: SurfaceMeshData;
@@ -45,7 +55,7 @@ const previewMethodLabel = (algorithm: FastPreviewProxyAlgorithm) =>
   algorithm === "triangle-sample" ? "Triangle sample" : "Connected cluster approximation";
 
 export function MeshTopologyInterpretationPanel({
-  mesh, inspectionSource, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge, faceRepair, onSaveFullMeshCopy,
+  mesh, inspectionSource, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge, edit, onSaveFullMeshCopy,
 }: {
   mesh: SurfaceMeshData | null;
   inspectionSource: SurfaceMeshData | null;
@@ -55,13 +65,15 @@ export function MeshTopologyInterpretationPanel({
   diagnostics: MeshDiagnosticsAnalysisPayload | null;
   inspectedEdge: MeshTopologyNonManifoldEdge | null;
   onInspectEdge: (edge: MeshTopologyNonManifoldEdge | null, faceOrdinal?: number) => void;
-  faceRepair: MeshTopologyFaceRepairControls;
+  edit: MeshTopologyEditControls;
   onSaveFullMeshCopy: (source: SurfaceMeshData) => Promise<string>;
 }) {
+  const { faceRepair, boundaryCap } = edit;
   const [toleranceText, setToleranceText] = useState("0.000001");
   const [results, setResults] = useState<Partial<Record<ComparisonScope, RecordedInterpretation>>>({});
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "running" | "cancelled">("idle");
+  const [capPage, setCapPage] = useState(0);
   const [copySave, setCopySave] = useState<{
     source: SurfaceMeshData;
     status: "saving" | "saved" | "error";
@@ -98,6 +110,7 @@ export function MeshTopologyInterpretationPanel({
       active.current = null;
     };
   }, [mesh, fullMesh, inspectionSource, sourceId, revision, structuralHash, checksum, tolerance]);
+  useLayoutEffect(() => setCapPage(0), [mesh, sourceId, revision]);
 
   const sourceChanged = (recorded: RecordedInterpretation, target: SurfaceMeshData | null) => (
     recorded.mesh !== target ||
@@ -112,6 +125,9 @@ export function MeshTopologyInterpretationPanel({
   const activeWorkerIndexed = activeComparison && !sourceChanged(activeComparison, mesh)
     ? activeComparison.comparison.indexedSource : null;
   const activeIndexed = indexed ?? activeWorkerIndexed;
+  const closedLoops = boundaryCap.onPreview ? indexed?.boundaryLoops.filter(loop => loop.closed) ?? [] : [];
+  const capPageStart = capPage * BOUNDARY_LOOP_PAGE_SIZE;
+  const capPageEnd = Math.min(capPageStart + BOUNDARY_LOOP_PAGE_SIZE, closedLoops.length);
   const closedSolidSuitability = !activeIndexed ? "unknown" :
     activeIndexed.nonManifoldEdgeCount > 0 || !activeIndexed.manifold ? "no — non-manifold topology" :
     activeIndexed.boundaryEdgeCount > 0 || !activeIndexed.closed ? "no — open boundary" :
@@ -226,9 +242,32 @@ export function MeshTopologyInterpretationPanel({
       {indexed ? counts(indexed, indexed.boundaryLoops.length)
         : activeWorkerIndexed ? counts(activeWorkerIndexed, activeWorkerIndexed.boundaryLoopCount)
         : <div>Indexed topology is not yet available. Run a comparison to compute it in the background.</div>}
+      {indexed && <div>Euler characteristic {indexed.eulerCharacteristic}</div>}
       {document && <div>{fastPreview ? "Active preview document" : "Document"} {document.identity.id} · revision {document.identity.revision} · resource {document.source.resource.checksum} · structural hash {document.identity.structuralHash}</div>}
       {renderIndexedEdges(activeComparison, mesh, "active")}
     </div>
+    {closedLoops.length > 0 && <details data-testid="mesh-topology-boundary-cap">
+      <summary>Cap a boundary loop</summary>
+      <p>Choose an indexed loop with 3–{MAX_BOUNDARY_CAP_EDGES} edges to preview its planar cap.</p>
+      <ul style={{ maxHeight: 160, overflow: "auto", paddingInlineStart: 20 }}>
+        {closedLoops.slice(capPageStart, capPageEnd).map(loop => <li key={loop.label}>
+          <button type="button" disabled={loop.edgeCount > MAX_BOUNDARY_CAP_EDGES}
+            aria-pressed={boundaryCap.activeLoop === loop} onClick={() => boundaryCap.onPreview?.(loop)}>
+            Preview {loop.label} · {loop.edgeCount} edges
+          </button>
+        </li>)}
+      </ul>
+      {closedLoops.length > BOUNDARY_LOOP_PAGE_SIZE && <div>
+        <button type="button" disabled={capPage === 0} onClick={() => setCapPage(page => page - 1)}>Previous loops</button>{" "}
+        {capPageStart + 1}–{capPageEnd} of {closedLoops.length}{" "}
+        <button type="button" disabled={capPageEnd >= closedLoops.length} onClick={() => setCapPage(page => page + 1)}>Next loops</button>
+      </div>}
+      {boundaryCap.onApply && <>
+        <p role="status">Previewing {boundaryCap.activeLoop?.label} with {boundaryCap.triangleCount} cap triangles.</p>
+        <button type="button" onClick={boundaryCap.onApply}>Apply cap</button>{" "}
+        <button type="button" onClick={() => boundaryCap.onPreview?.(null)}>Clear cap preview</button>
+      </>}
+    </details>}
     <div data-testid="mesh-topology-suitability" style={{ display: "grid", gap: 3 }}>
       <strong>{fastPreview ? "Preview suitability and checks" : "Suitability and separate checks"}</strong>
       <div>Closed-solid suitability: {closedSolidSuitability}</div>
@@ -241,13 +280,13 @@ export function MeshTopologyInterpretationPanel({
       <button data-testid="mesh-topology-request-comparison" type="button" disabled={!mesh || !document || status === "running"} onClick={() => void requestComparison("active")}>{fastPreview ? "Compare preview interpretations" : "Compare interpretations"}</button>
       {fullMesh && <button data-testid="mesh-topology-request-full-comparison" type="button" disabled={!document || status === "running"} onClick={() => void requestComparison("full")}>Compare full mesh</button>}
       {fullMesh && <button data-testid="mesh-topology-save-full-copy" type="button" disabled={!document || copySave?.status === "saving"} onClick={() => void saveFullMeshCopy(fullMesh)}>Save full mesh copy</button>}
-      {faceRepair.onUndo && <button type="button" onClick={faceRepair.onUndo}>Undo face removal</button>}
+      {edit.undo && <button type="button" onClick={edit.undo.run}>{edit.undo.label}</button>}
       {status === "running" && <button type="button" onClick={cancelComparison}>Cancel comparison</button>}
     </div>
     {currentCopySave && <div data-testid="mesh-topology-full-copy-status" role={currentCopySave.status === "error" ? "alert" : "status"}>{currentCopySave.message}</div>}
     {status !== "idle" && <div role="status">{status === "running" ? "Comparing topology…" : "Comparison cancelled."}</div>}
     {error && <div role="alert">{error}</div>}
-    {faceRepair.feedback && <div role={faceRepair.feedback.error ? "alert" : "status"}>{faceRepair.feedback.message}</div>}
+    {edit.feedback && <div role={edit.feedback.error ? "alert" : "status"}>{edit.feedback.message}</div>}
     <div data-testid="mesh-topology-spatial-weld">
       <strong>{fastPreview ? "Preview spatial-weld interpretation" : "Spatial-weld interpretation"}</strong>
       {renderSpatialWeld(activeComparison, mesh, "active")}

@@ -1094,6 +1094,7 @@ import {
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import { removeNonManifoldIncidentFace } from "./mesh/nonManifoldFaceRepair";
+import { appendPlanarBoundaryCap, MAX_BOUNDARY_CAP_EDGES, preparePlanarBoundaryCap, type PlanarBoundaryCap } from "./mesh/planarBoundaryCap";
 import { captureMeshOperationSourceGuard } from "./mesh/meshOperationSourceGuard";
 import { captureMeshBooleanOperandGuard, type MeshBooleanSceneSnapshot } from "./mesh/meshBooleanOperandGuard";
 import {
@@ -1164,6 +1165,7 @@ import {
 } from "./geometry/topologyOperationTree";
 import {
   computeMeshTopologyInspector,
+  type MeshTopologyBoundaryLoop,
   type MeshTopologyInspectorDetails,
   type MeshTopologyNonManifoldEdge,
   type MeshTopologyListRow,
@@ -67863,6 +67865,15 @@ case "mobius":
     ? surfaceMeshData : null;
   const topologyInspectionMesh = surfaceViewerKind === "mesh"
     ? surfaceInspectorTopologyFastPreview?.fullMesh ?? exactActiveMesh : null;
+  const surfaceInspectorTopologyDeferred =
+    surfaceViewerKind !== "implicit" && shouldDeferLargeSurfaceMeshAnalysis(surfaceInspectorTopologyMesh);
+  const surfaceInspectorTopologyDetails = useMemo(
+    () =>
+      surfaceInspectorTopologyDeferred
+        ? null
+        : computeMeshTopologyInspector(surfaceInspectorTopologyMesh, { rowLimit: 18, itemLimit: MAX_BOUNDARY_CAP_EDGES }),
+    [surfaceInspectorTopologyDeferred, surfaceInspectorTopologyMesh]
+  );
   const [meshTopologyInspection, setMeshTopologyInspection] = useState<{
     mesh: SurfaceMeshData;
     document: MeshDocument;
@@ -67877,17 +67888,35 @@ case "mobius":
   const inspectedMeshTopologyEdge = activeMeshTopologyInspection?.edge ?? null;
   const canRepairMeshTopology = !surfaceInspectorTopologyFastPreview && !!exactActiveMesh?.indices &&
     topologyInspectionMesh === exactActiveMesh;
-  const [meshFaceRepairUndo, setMeshFaceRepairUndo] = useState<{
+  const [meshTopologyUndo, setMeshTopologyUndo] = useState<{
     adapter: MeshDocumentAdapter;
     mesh: SurfaceMeshData;
     transactionId: string;
+    edit: "face removal" | "boundary cap";
   } | null>(null);
-  const [meshFaceRepairFeedback, setMeshFaceRepairFeedback] = useState<{
+  const [meshTopologyFeedback, setMeshTopologyFeedback] = useState<{
     mesh: SurfaceMeshData;
     message: string;
     error?: boolean;
   } | null>(null);
+  const [meshBoundaryCapDraft, setMeshBoundaryCapDraft] = useState<{
+    mesh: SurfaceMeshData;
+    document: MeshDocument;
+    loop: MeshTopologyBoundaryLoop;
+    cap: PlanarBoundaryCap;
+  } | null>(null);
+  const canCapMeshBoundary = canRepairMeshTopology && !!surfaceInspectorTopologyDetails;
+  const activeMeshBoundaryCap = canCapMeshBoundary && meshBoundaryCapDraft?.mesh === exactActiveMesh &&
+    meshBoundaryCapDraft.document === meshKernelDocument ? meshBoundaryCapDraft : null;
   const meshTopologyInspectionOverlays = useMemo(() => {
+    if (activeMeshBoundaryCap) {
+      const { outline, patch } = activeMeshBoundaryCap.cap;
+      const lines: OverlayPolylineGroup[] = [{ lines: [outline], color: 0x0891b2, opacity: 0.98, widthPixels: 5 }];
+      const patches: OverlayMeshGroup[] = [{
+        positions: patch, color: 0x22d3ee, opacity: 0.65, doubleSided: true, depthWrite: false, renderOrder: 220,
+      }];
+      return { lines, patches };
+    }
     if (!activeMeshTopologyInspection) return null;
     const { edge: { pointA, pointB }, patch } = activeMeshTopologyInspection;
     const lines: OverlayPolylineGroup[] = [{ lines: [[pointA, pointB]], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }];
@@ -67895,16 +67924,21 @@ case "mobius":
       positions: patch, color: 0xf59e0b, opacity: 0.55, doubleSided: true, depthWrite: false, renderOrder: 220,
     }];
     return { lines, patches };
-  }, [activeMeshTopologyInspection]);
+  }, [activeMeshBoundaryCap, activeMeshTopologyInspection]);
   useEffect(() => {
     setMeshTopologyInspection(current =>
       current?.mesh === topologyInspectionMesh && current?.document === meshKernelDocument ? current : null);
   }, [topologyInspectionMesh, meshKernelDocument]);
   useEffect(() => {
-    setMeshFaceRepairUndo(current => current?.mesh === exactActiveMesh ? current : null);
-    setMeshFaceRepairFeedback(current => current?.mesh === exactActiveMesh ? current : null);
+    setMeshTopologyUndo(current => current?.mesh === exactActiveMesh ? current : null);
+    setMeshTopologyFeedback(current => current?.mesh === exactActiveMesh ? current : null);
   }, [exactActiveMesh]);
+  useEffect(() => {
+    setMeshBoundaryCapDraft(current =>
+      canCapMeshBoundary && current?.mesh === exactActiveMesh && current?.document === meshKernelDocument ? current : null);
+  }, [canCapMeshBoundary, exactActiveMesh, meshKernelDocument]);
   const handleInspectMeshTopologyEdge = useCallback((edge: MeshTopologyNonManifoldEdge | null, faceOrdinal: number | null = null) => {
+    setMeshBoundaryCapDraft(null);
     if (!edge || !topologyInspectionMesh || !meshKernelDocument) {
       setMeshTopologyInspection(null);
       return;
@@ -67928,40 +67962,84 @@ case "mobius":
     setCameraOverride({ position, target, up: { x: 0, y: 1, z: 0 } });
     setCameraOverrideToken(token => token + 1);
   }, [topologyInspectionMesh, meshKernelDocument, canRepairMeshTopology]);
-  const handleRemoveMeshTopologyFace = useCallback(() => {
-    const selected = activeMeshTopologyInspection;
+  const currentTopologyAdapter = useCallback((mesh: SurfaceMeshData, expected: MeshDocument) => {
     const boundSource = meshDocumentSourceRef.current;
     const adapter = meshDocumentAdapterRef.current;
-    if (!canRepairMeshTopology || !selected || selected.faceOrdinal === null ||
-        !adapter || boundSource?.mesh !== selected.mesh) return;
+    if (!adapter || boundSource?.mesh !== mesh) return null;
     const current = adapter.document();
-    if (current.identity.id !== selected.document.identity.id ||
-        current.identity.revision !== selected.document.identity.revision ||
-        current.identity.structuralHash !== selected.document.identity.structuralHash ||
-        current.source.resource.checksum !== selected.document.source.resource.checksum) return;
+    return current.identity.id === expected.identity.id &&
+      current.identity.revision === expected.identity.revision &&
+      current.identity.structuralHash === expected.identity.structuralHash &&
+      current.source.resource.checksum === expected.source.resource.checksum ? adapter : null;
+  }, []);
+  const commitMeshTopologyEdit = useCallback((
+    adapter: MeshDocumentAdapter, mesh: SurfaceMeshData, operation: string,
+    parameters: Readonly<Record<string, CanonicalJsonValue>>, edit: "face removal" | "boundary cap", message: string,
+  ) => {
+    setMeshDataset(mesh, operation, parameters);
+    const { cursor, transactions } = adapter.replayBundle();
+    const transactionId = transactions[cursor - 1]?.transactionId;
+    if (transactionId) setMeshTopologyUndo({ adapter, mesh, transactionId, edit });
+    setMeshTopologyFeedback({ mesh, message });
+  }, [setMeshDataset]);
+  const handleRemoveMeshTopologyFace = useCallback(() => {
+    const selected = activeMeshTopologyInspection;
+    if (!canRepairMeshTopology || !selected || selected.faceOrdinal === null) return;
+    const adapter = currentTopologyAdapter(selected.mesh, selected.document);
+    if (!adapter) return;
     const { edge, faceOrdinal, mesh } = selected;
     try {
       const repaired = removeNonManifoldIncidentFace(mesh, edge, faceOrdinal);
-      setMeshDataset(repaired, "mesh-topology:face-remove", { faceOrdinal, edge: [edge.a, edge.b] });
-      const { cursor, transactions } = adapter.replayBundle();
-      const transactionId = transactions[cursor - 1]?.transactionId;
-      if (transactionId) setMeshFaceRepairUndo({ adapter, mesh: repaired, transactionId });
-      setMeshFaceRepairFeedback({ mesh: repaired, message: `Removed f${faceOrdinal}. Run Compare interpretations to recheck topology.` });
+      commitMeshTopologyEdit(adapter, repaired, "mesh-topology:face-remove", { faceOrdinal, edge: [edge.a, edge.b] },
+        "face removal", `Removed f${faceOrdinal}. Run Compare interpretations to recheck topology.`);
     } catch (error) {
-      setMeshFaceRepairFeedback({ mesh, message: (error as Error).message, error: true });
+      setMeshTopologyFeedback({ mesh, message: (error as Error).message, error: true });
     }
-  }, [activeMeshTopologyInspection, canRepairMeshTopology, setMeshDataset]);
-  const canUndoMeshFaceRepair = canRepairMeshTopology && meshFaceRepairUndo &&
-    meshFaceRepairUndo.adapter === meshDocumentAdapterRef.current && meshFaceRepairUndo.mesh === exactActiveMesh
-    ? meshFaceRepairUndo : null;
-  const handleUndoMeshFaceRepair = useCallback(() => {
-    if (!canUndoMeshFaceRepair) return;
-    const { adapter, mesh, transactionId } = canUndoMeshFaceRepair;
-    if (meshDocumentAdapterRef.current !== adapter || meshDocumentSourceRef.current?.mesh !== mesh) return;
+  }, [activeMeshTopologyInspection, canRepairMeshTopology, currentTopologyAdapter, commitMeshTopologyEdit]);
+  const handlePreviewMeshBoundaryCap = useCallback((loop: MeshTopologyBoundaryLoop | null) => {
+    setMeshBoundaryCapDraft(null);
+    setMeshTopologyInspection(null);
+    setMeshTopologyFeedback(null);
+    if (!loop || !canCapMeshBoundary || !exactActiveMesh || !meshKernelDocument ||
+        !surfaceInspectorTopologyDetails?.boundaryLoops.includes(loop) ||
+        !currentTopologyAdapter(exactActiveMesh, meshKernelDocument)) return;
+    try {
+      const cap = preparePlanarBoundaryCap(exactActiveMesh, loop);
+      setMeshBoundaryCapDraft({ mesh: exactActiveMesh, document: meshKernelDocument, loop, cap });
+      const target = new THREE.Box3().setFromPoints(cap.outline).getCenter(new THREE.Vector3());
+      const radius = Math.max(...cap.outline.map(point => point.distanceTo(target)));
+      const position = cap.viewDirection.clone().multiplyScalar(3.4 * radius).add(target);
+      const up = Math.abs(cap.viewDirection.y) < 0.97 ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 };
+      setCameraOverride({ position, target, up });
+      setCameraOverrideToken(token => token + 1);
+    } catch (error) {
+      setMeshTopologyFeedback({ mesh: exactActiveMesh, message: (error as Error).message, error: true });
+    }
+  }, [canCapMeshBoundary, exactActiveMesh, meshKernelDocument, surfaceInspectorTopologyDetails, currentTopologyAdapter]);
+  const handleApplyMeshBoundaryCap = useCallback(() => {
+    if (!activeMeshBoundaryCap) return;
+    const { mesh, document, loop, cap } = activeMeshBoundaryCap;
+    const adapter = currentTopologyAdapter(mesh, document);
+    if (!adapter) return;
+    try {
+      const capped = appendPlanarBoundaryCap(mesh, cap);
+      commitMeshTopologyEdit(adapter, capped, "mesh-topology:face-cap", { boundaryVertices: [...loop.vertices] },
+        "boundary cap", `Capped ${loop.label} with ${cap.indices.length / 3} triangles.`);
+    } catch (error) {
+      setMeshTopologyFeedback({ mesh, message: (error as Error).message, error: true });
+    }
+  }, [activeMeshBoundaryCap, currentTopologyAdapter, commitMeshTopologyEdit]);
+  const undoableMeshTopologyEdit = canRepairMeshTopology && meshTopologyUndo &&
+    meshTopologyUndo.adapter === meshDocumentAdapterRef.current && meshTopologyUndo.mesh === exactActiveMesh
+    ? meshTopologyUndo : null;
+  const handleUndoMeshTopologyEdit = useCallback(() => {
+    if (!undoableMeshTopologyEdit || !meshKernelDocument) return;
+    const { adapter, mesh, transactionId, edit } = undoableMeshTopologyEdit;
+    if (currentTopologyAdapter(mesh, meshKernelDocument) !== adapter) return;
     const { cursor, transactions } = adapter.replayBundle();
     if (transactions[cursor - 1]?.transactionId !== transactionId) {
-      setMeshFaceRepairUndo(null);
-      setMeshFaceRepairFeedback({ mesh, message: "Another Mesh action followed the removal. Use Mesh edit history to undo later actions first.", error: true });
+      setMeshTopologyUndo(null);
+      setMeshTopologyFeedback({ mesh, message: "Use Mesh edit history to undo the later actions first.", error: true });
       return;
     }
     const document = adapter.undo();
@@ -67969,9 +68047,10 @@ case "mobius":
     const restored = adapter.mesh();
     setMeshKernelDocument(document);
     setMeshDataset(restored, "mesh-op:history-preview");
-    setMeshFaceRepairUndo(null);
-    setMeshFaceRepairFeedback({ mesh: restored, message: "Face removal undone. Run Compare interpretations to recheck topology." });
-  }, [canUndoMeshFaceRepair, setMeshDataset]);
+    setMeshTopologyUndo(null);
+    setMeshTopologyFeedback({ mesh: restored, message: edit === "boundary cap"
+      ? "Boundary cap undone." : "Face removal undone. Run Compare interpretations to recheck topology." });
+  }, [undoableMeshTopologyEdit, meshKernelDocument, currentTopologyAdapter, setMeshDataset]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
     const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__?: () => unknown };
@@ -67983,15 +68062,17 @@ case "mobius":
     } : null;
     return () => { delete testWindow.__MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__; };
   }, [activeMeshTopologyInspection, viewportDebugPrimary]);
-  const surfaceInspectorTopologyDeferred =
-    surfaceViewerKind !== "implicit" && shouldDeferLargeSurfaceMeshAnalysis(surfaceInspectorTopologyMesh);
-  const surfaceInspectorTopologyDetails = useMemo(
-    () =>
-      surfaceInspectorTopologyDeferred
-        ? null
-        : computeMeshTopologyInspector(surfaceInspectorTopologyMesh, { rowLimit: 18, itemLimit: 12 }),
-    [surfaceInspectorTopologyDeferred, surfaceInspectorTopologyMesh]
-  );
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
+    const testWindow = window as Window & { __MATH3D_E2E_MESH_BOUNDARY_CAP__?: () => unknown };
+    testWindow.__MATH3D_E2E_MESH_BOUNDARY_CAP__ = () => activeMeshBoundaryCap ? {
+      indices: Array.from(activeMeshBoundaryCap.cap.indices),
+      patchPositions: Array.from(activeMeshBoundaryCap.cap.patch),
+      lines: meshTopologyInspectionOverlays?.lines[0].lines.length,
+      cameraTarget: viewportDebugPrimary?.camera.target ?? null,
+    } : null;
+    return () => { delete testWindow.__MATH3D_E2E_MESH_BOUNDARY_CAP__; };
+  }, [activeMeshBoundaryCap, meshTopologyInspectionOverlays, viewportDebugPrimary]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
     const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_SOURCE__?: () => unknown };
@@ -84255,11 +84336,19 @@ case "mobius":
                       meshTopologyFastPreview={surfaceInspectorTopologyFastPreview}
                       meshTopologyInspectedEdge={inspectedMeshTopologyEdge}
                       onInspectMeshTopologyEdge={handleInspectMeshTopologyEdge}
-                      meshTopologyFaceRepair={{
-                        selectedFaceOrdinal: activeMeshTopologyInspection?.faceOrdinal ?? null,
-                        onRemove: canRepairMeshTopology ? handleRemoveMeshTopologyFace : undefined,
-                        onUndo: canUndoMeshFaceRepair ? handleUndoMeshFaceRepair : undefined,
-                        feedback: meshFaceRepairFeedback?.mesh === exactActiveMesh ? meshFaceRepairFeedback : undefined,
+                      meshTopologyEdit={{
+                        faceRepair: {
+                          selectedFaceOrdinal: activeMeshTopologyInspection?.faceOrdinal ?? null,
+                          onRemove: canRepairMeshTopology ? handleRemoveMeshTopologyFace : undefined,
+                        },
+                        boundaryCap: {
+                          onPreview: canCapMeshBoundary ? handlePreviewMeshBoundaryCap : undefined,
+                          activeLoop: activeMeshBoundaryCap?.loop,
+                          triangleCount: activeMeshBoundaryCap ? activeMeshBoundaryCap.cap.indices.length / 3 : undefined,
+                          onApply: activeMeshBoundaryCap ? handleApplyMeshBoundaryCap : undefined,
+                        },
+                        feedback: meshTopologyFeedback?.mesh === exactActiveMesh ? meshTopologyFeedback : undefined,
+                        undo: undoableMeshTopologyEdit && { label: `Undo ${undoableMeshTopologyEdit.edit}`, run: handleUndoMeshTopologyEdit },
                       }}
                       onSaveFullMeshCopy={saveFullMeshProjectCopy}
                       meshAnalyzeDiagnostics={surfaceMeshAnalyzeDiagnostics}

@@ -286,6 +286,114 @@ test("remove one inspected face from the 52,000-face source and undo exactly", a
   }
 });
 
+test("preview and cap the open cube in Mesh Diagnostics and undo exactly", async () => {
+  test.setTimeout(240_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    const cube = (height: number, copies = 1) => {
+      const points = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, height], [0, 1, 1]];
+      const faces = [[0, 2, 1], [0, 3, 2], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+      const vertices = Array.from({ length: copies }, (_, i) => points.map(([x, y, z]) => `${x + 2 * i} ${y} ${z}`)).flat();
+      const triangles = Array.from({ length: copies }, (_, i) =>
+        faces.map(indices => `3 ${indices.map(index => index + i * points.length).join(" ")}`)).flat();
+      return {
+        name: `open-cube-${height}-${copies}.ply`, mimeType: "application/octet-stream",
+        buffer: Buffer.from([
+          "ply", "format ascii 1.0", `element vertex ${vertices.length}`, "property float x", "property float y", "property float z",
+          `element face ${triangles.length}`, "property list uchar int vertex_indices", "end_header", ...vertices, ...triangles, "",
+        ].join("\n")),
+      };
+    };
+    await openTopologyDiagnostics(page, cube(1));
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const section = page.getByTestId("mesh-topology-boundary-cap");
+    const choose = section.getByRole("button", { name: "Preview loop 1 · 4 edges", exact: true });
+    const apply = section.getByRole("button", { name: "Apply cap" });
+    const undo = page.getByRole("button", { name: "Undo boundary cap" });
+    const capSnapshot = () => page.evaluate(() => (window as Window & { __MATH3D_E2E_MESH_BOUNDARY_CAP__?: () => {
+      indices: number[];
+      patchPositions: number[];
+      lines: number;
+      cameraTarget: { x: number; y: number; z: number };
+    } | null }).__MATH3D_E2E_MESH_BOUNDARY_CAP__?.() ?? null);
+
+    await expect(indexed).toContainText("Vertices 8 · Faces 10");
+    await expect(indexed).toContainText("Boundary edges 4 · Boundary loops 1");
+    await expect(indexed).toContainText("Euler characteristic 1");
+    const before = await sourceSnapshot(page);
+    await section.locator("summary").click();
+    await choose.click();
+    await expect(section.getByRole("status")).toHaveText("Previewing loop 1 with 2 cap triangles.");
+    await expect.poll(() => capSnapshot()).toMatchObject({
+      lines: 1, cameraTarget: { x: expect.closeTo(0.5, 6), y: expect.closeTo(0.5, 6), z: expect.closeTo(1, 6) },
+    });
+    const cap = (await capSnapshot())!;
+    expect(cap.indices).toHaveLength(6);
+    expect(new Set(cap.indices)).toEqual(new Set([4, 5, 6, 7]));
+    expect(cap.patchPositions).toHaveLength(18);
+    const canvas = page.getByTestId("surface-viewer-canvas-host").locator("canvas");
+    await expect.poll(async () => {
+      const { data } = PNG.sync.read(await canvas.screenshot());
+      let cyan = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 1] > data[i] + 30 && data[i + 2] > data[i] + 55 && data[i + 2] > 140) cyan++;
+      }
+      return cyan;
+    }).toBeGreaterThan(100);
+    expect(await sourceSnapshot(page)).toEqual(before);
+
+    await apply.click();
+    await expect(indexed).toContainText("Vertices 8 · Faces 12");
+    await expect(indexed).toContainText("Boundary edges 0 · Boundary loops 0");
+    await expect(indexed).toContainText("Watertight yes");
+    await expect(indexed).toContainText("Euler characteristic 2");
+    await expect.poll(() => capSnapshot()).toBeNull();
+    const capped = await sourceSnapshot(page);
+    expect(capped).toMatchObject({
+      id: before.id, revision: before.revision + 1, positions: before.positions,
+      indices: [...before.indices, ...cap.indices], history: { undoDepth: before.history.undoDepth + 1 },
+    });
+    expect(capped.checksum).not.toBe(before.checksum);
+    await undo.click();
+    await expect(indexed).toContainText("Euler characteristic 1");
+    const undone = await sourceSnapshot(page);
+    expect(undone).toMatchObject({
+      id: before.id, checksum: before.checksum, positions: before.positions, indices: before.indices,
+      selection: before.selection, history: { undoDepth: before.history.undoDepth, redoDepth: 1 },
+    });
+    expect(undone.revision).toBeGreaterThan(capped.revision);
+
+    await section.locator("summary").click();
+    await choose.click();
+    await expect(apply).toBeEnabled();
+    const fileInput = page.getByTestId("mesh-workspace-open-mesh-file").locator('input[type="file"]');
+    await fileInput.setInputFiles(cube(1.5));
+    await expect.poll(async () => (await sourceSnapshot(page)).id).not.toBe(before.id);
+    await expect(apply).toHaveCount(0);
+    await expect.poll(() => capSnapshot()).toBeNull();
+    if (await section.getAttribute("open") === null) await section.locator("summary").click();
+    const warped = await sourceSnapshot(page);
+    await choose.click();
+    await expect(page.getByTestId("mesh-topology-interpretations").getByRole("alert")).toHaveText("The boundary loop is not planar.");
+    await expect(apply).toHaveCount(0);
+    expect(await sourceSnapshot(page)).toEqual(warped);
+
+    await fileInput.setInputFiles(cube(1, 33));
+    await expect(indexed).toContainText("Boundary edges 132 · Boundary loops 33");
+    if (await section.getAttribute("open") === null) await section.locator("summary").click();
+    const choices = section.getByRole("button", { name: /^Preview loop/ });
+    await expect(choices).toHaveCount(32);
+    await section.getByRole("button", { name: "Next loops" }).click();
+    await expect(choices).toHaveText(["Preview loop 33 · 4 edges"]);
+    await choices.click();
+    await apply.click();
+    await expect(indexed).toContainText("Boundary edges 128 · Boundary loops 32");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("Smooth requires the full mesh and preserves exact lineage and Undo for 52,000 faces", async () => {
   test.setTimeout(360_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });

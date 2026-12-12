@@ -39,6 +39,14 @@ On the reopened copy, **Compare interpretations** offers **Inspect nonmanifold e
 
 On the editable indexed source, an edge with exactly three incident faces lets you highlight one source triangle at a time. **Remove selected face** deletes the chosen triangle in one edit. **Undo face removal** restores the original resource. On the localized fixture, removing `f51998` changes the indexed counts from 52,000 faces, nine boundary edges, and one nonmanifold edge to 51,999 faces, seven boundary edges, and zero nonmanifold edges. The remaining boundary still needs assessment. The repair preserves all vertex buffers, including any newly unused vertices. Cached fast-preview sources and edges with more than three incident faces are available for inspection.
 
+## Cap a planar boundary
+
+On an editable indexed mesh with indexed topology available in Diagnostics, expand **Cap a boundary loop** and choose a closed loop with 3–12 edges. The viewport draws its rim and prospective triangles. **Apply cap** adds the triangles as one Mesh revision, using the existing vertices and opposing the source-face winding along the rim. **Undo boundary cap** restores the original resource. A source change clears the preview.
+
+The open-top cube begins with 10 triangles, four boundary edges, and Euler characteristic 1. Its two cap triangles produce 12 triangles, zero boundary edges, consistent winding, and Euler characteristic 2. Qualification rejects nonplanar loops, crossing boundaries, inconsistent rim winding, and coplanar overlap at the boundary. The first version checks one rim at a time. Full-mesh intersection testing and large meshes that defer indexed topology are outside this workflow.
+
+## Editing the full source
+
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.
 
 The same preview protection applies to **Triangulate**, **Recompute normals**, **Subdivide**, **Center**, and **Normalize scale**. The native regression checks all five disabled controls on the 1,000-face preview, then centers the saved full copy and verifies that all 52,000 faces remain.
