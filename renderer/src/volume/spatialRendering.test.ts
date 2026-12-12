@@ -1,5 +1,5 @@
 import { volumeIsosurfacePreviewGrid } from "./isosurfacePreview";
-import { sampleGridTrilinear } from "../scene/volume/sliceVolume";
+import { getSliceInfo, sampleGridTrilinear, sliceVolumeData, volumeSliceContours } from "../scene/volume/sliceVolume";
 import { describe, expect, it } from "vitest";
 import { Matrix4, Vector3 } from "three";
 import type { VolumeGrid } from "../scene/datasets";
@@ -79,6 +79,50 @@ describe("Volume spatial rendering and extraction", () => {
   });
   it("does not emit NaN triangles through missing source samples", () => {
     expect(marchingCubesVolume({...grid,scalars:new Float32Array([NaN,1,0,1,0,1,0,1])},.5)).toBeNull();
+  });
+
+  it("places descending slice contours and probes at the matching world coordinates", () => {
+    const source: VolumeGrid = {
+      dims: [4, 3, 2], origin: [10, 20, 30], spacing: [-2, 3, 1],
+      scalars: Float64Array.from({ length: 24 }, (_, index) => index % 4),
+    };
+    const slice = sliceVolumeData(source, "z", 0);
+    expect(slice.plane).toMatchObject({ center: [7, 23, 30], width: 6, height: 6 });
+    expect(Array.from(slice.values.slice(0, 4))).toEqual([0, 1, 2, 3]);
+    const points = volumeSliceContours(slice, [0.5]).flat();
+    expect(points).toHaveLength(3);
+    expect(points.map(point => point.x)).toEqual([9, 9, 9]);
+    expect(points.map(point => point.y).sort((a, b) => a - b)).toEqual([20, 23, 26]);
+    const { center, u, width } = slice.plane;
+    for (const [side, expected] of [[-1, 0], [1, 3]]) {
+      const location = new Vector3(...center).addScaledVector(new Vector3(...u), side * width / 2);
+      expect(location.x).toBe(side < 0 ? 10 : 4);
+      expect(sampleGridTrilinear(source, location.toArray())).toBe(expected);
+    }
+  });
+
+  it.each([
+    { axis: "x", fixed: 0, horizontal: 1, vertical: 2 },
+    { axis: "y", fixed: 1, horizontal: 0, vertical: 2 },
+    { axis: "z", fixed: 2, horizontal: 0, vertical: 1 },
+  ] as const)("maps $axis slice corners through rotated grids with ascending or descending spacing", ({ axis, fixed, horizontal, vertical }) => {
+    const spacings: [number, number, number][] = [[2, 3, 4], [-2, 3, -4]];
+    for (const spacing of spacings) {
+      const source: VolumeGrid = { ...grid, dims: [4, 3, 2], spacing };
+      const { plane } = getSliceInfo(source, axis, 1);
+      for (const i of [0, source.dims[horizontal] - 1]) {
+        for (const j of [0, source.dims[vertical] - 1]) {
+          const index: [number, number, number] = [0, 0, 0];
+          index[fixed] = 1;
+          index[horizontal] = i;
+          index[vertical] = j;
+          const corner = new Vector3(...plane.center)
+            .addScaledVector(new Vector3(...plane.u), i === 0 ? -plane.width / 2 : plane.width / 2)
+            .addScaledVector(new Vector3(...plane.v), j === 0 ? -plane.height / 2 : plane.height / 2);
+          expect(corner.toArray()).toEqual(volumeGridIndexToWorld(source, index));
+        }
+      }
+    }
   });
 });
 

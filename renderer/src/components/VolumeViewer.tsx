@@ -1,5 +1,5 @@
 import { volumeIsosurfacePreviewGrid } from "../volume/isosurfacePreview";
-import { volumeBoxToWorldMatrix } from "../volume/spatial";
+import { volumeBoxToWorldMatrix, volumeDirectionColumns } from "../volume/spatial";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -16,6 +16,7 @@ import {
   sampleGridTrilinear,
   volumeSliceContours,
   type SliceAxis,
+  type SlicePlane,
   type VolumeSliceData,
   type VolumeSliceHover,
   type VolumeSliceReport,
@@ -404,13 +405,25 @@ const getSliceCameraFrame = (
   const slice = getSliceInfo(grid, axis, index);
   const center = new THREE.Vector3(...slice.plane.center);
   const normal = new THREE.Vector3(...slice.plane.normal).normalize();
-  const up = new THREE.Vector3(...slice.plane.v).normalize();
+  // Keep the camera upright in the chosen convention when the stored rows descend.
+  const up = new THREE.Vector3(...volumeDirectionColumns(grid)[preset === "xy" ? 1 : 2]).normalize();
   const scientificSide = preset === "xz" ? -1 : 1;
   const conventionSide = convention === "radiological" ? -1 : 1;
   const position = center
     .clone()
     .add(normal.multiplyScalar(volumeSliceFitDistance(slice.plane.width, slice.plane.height, aspect, fov) * scientificSide * conventionSide));
   return { center, position, up };
+};
+
+const placeSliceMesh = (mesh: THREE.Mesh, plane: SlicePlane) => {
+  const u = new THREE.Vector3(...plane.u);
+  const v = new THREE.Vector3(...plane.v);
+  // Map texture columns and rows directly onto the sample axes; the view may
+  // face either side of the plane.
+  const normal = new THREE.Vector3().crossVectors(u, v).normalize();
+  mesh.matrixAutoUpdate = false;
+  mesh.matrix.makeBasis(u, v, normal).setPosition(...plane.center);
+  mesh.matrixWorldNeedsUpdate = true;
 };
 
 const findNearestPointOnMesh = (geom: THREE.BufferGeometry, point: THREE.Vector3) => {
@@ -1257,8 +1270,9 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
     const grid = dataset.grid;
     const total = grid.dims[0] * grid.dims[1] * grid.dims[2];
     const identityDirection = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    // The optional VTK slice request has no direction field; CPU slices preserve it.
+    // Keep signed spacing and nontrivial directions on the CPU slice path.
     const canUseVtk = !(grid.scalars instanceof Float64Array) && supportsVtkVolumeSlice() && total > VTK_SLICE_THRESHOLD &&
+      (!grid.spacing || grid.spacing.every(value => value > 0)) &&
       (!grid.direction || grid.direction.every((value, i) => value === identityDirection[i]));
     const plane = sliceData.plane;
     const windowReq = sliceWindow ? { low: sliceWindow.low, high: sliceWindow.high } : undefined;
@@ -1388,14 +1402,7 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
       }
     }
 
-    if (plane && mesh) {
-      mesh.position.set(plane.center[0], plane.center[1], plane.center[2]);
-      const u = new THREE.Vector3(...plane.u).normalize();
-      const v = new THREE.Vector3(...plane.v).normalize();
-      const n = new THREE.Vector3(...plane.normal).normalize();
-      const basis = new THREE.Matrix4().makeBasis(u, v, n);
-      mesh.setRotationFromMatrix(basis);
-    }
+    placeSliceMesh(mesh, plane);
   }, [showPrimarySlice, sliceData, sliceImage]);
 
   useEffect(() => {
@@ -1431,13 +1438,7 @@ export const VolumeViewer: React.FC<VolumeViewerProps> = ({
       });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(data.plane.width, data.plane.height), material);
       mesh.name = `volume-spatial-plane-${sliceAxis}`;
-      mesh.position.set(...data.plane.center);
-      const basis = new THREE.Matrix4().makeBasis(
-        new THREE.Vector3(...data.plane.u).normalize(),
-        new THREE.Vector3(...data.plane.v).normalize(),
-        new THREE.Vector3(...data.plane.normal).normalize()
-      );
-      mesh.setRotationFromMatrix(basis);
+      placeSliceMesh(mesh, data.plane);
       // Deterministic ordering prevents intersecting transparent slice planes
       // from swapping order as the camera moves.
       mesh.renderOrder = 3 + axisOrder * 0.01;

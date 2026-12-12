@@ -1,8 +1,64 @@
 import { expect, test } from "@playwright/test";
-import { readFile } from "node:fs/promises";
-import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { readFile, writeFile } from "node:fs/promises";
+import { PNG } from "pngjs";
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 test.describe("Volume v1 acceptance", () => {
+  test("descending RAW spacing keeps the CPU slice image and probes aligned", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      const raw = test.info().outputPath("descending-ramp.raw");
+      const sidecar = test.info().outputPath("descending-ramp.json");
+      const bytes = Buffer.alloc(24 * 8);
+      for (let index = 0; index < 24; index++) bytes.writeDoubleLE(index % 4, index * 8);
+      await writeFile(raw, bytes);
+      await writeFile(sidecar, JSON.stringify({
+        dimensions: [4, 3, 2], origin: [10, 20, 30], spacing: [-2, 3, 1],
+        scalarType: "float64", components: 1, centering: "point", byteOrder: "little-endian", valueUnits: "K",
+      }));
+      await app.evaluate(({ dialog }, files) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+      }, [raw, sidecar]);
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      await page.getByTestId("shared-inspector-tab-provenance").click();
+      await page.getByTestId("volume-inspector").getByTestId("volume-import-scientific").click();
+      await expect(page.getByTestId("volume-view-switcher")).toContainText("descending-ramp");
+      await page.getByRole("button", { name: "Focus XY pane" }).click();
+      const viewer = page.getByTestId("volume-slice-viewer-xy");
+      await expect(viewer).toHaveAttribute("aria-label", /scientific orientation/);
+      const canvas = viewer.locator("canvas").first();
+      await expect(canvas).toBeVisible();
+      const bounds = (await canvas.boundingBox())!;
+      const span = Math.min(bounds.width, bounds.height);
+      const y = bounds.y + bounds.height / 2 - span * 0.13;
+      const middle = bounds.x + bounds.width / 2;
+      const probe = viewer.getByTestId("volume-color-legend").locator("p b");
+      const readProbe = async () => Number((await probe.innerText()).replace(",", "."));
+      await page.mouse.move(middle - span * 0.21, y);
+      await expect.poll(readProbe).toBeGreaterThan(2);
+      await page.mouse.move(middle + span * 0.21, y);
+      await expect.poll(readProbe).toBeLessThan(1);
+
+      // Move the hover marker out of the samples before reading the frame.
+      await page.mouse.move(middle, bounds.y - 5);
+      // The bright end of the ramp should be on the same side as the high probe value.
+      await expect.poll(async () => {
+        const snapshot = PNG.sync.read(await canvas.screenshot());
+        const imageSpan = Math.min(snapshot.width, snapshot.height);
+        const row = Math.round(snapshot.height / 2 - imageSpan * 0.13);
+        const redAt = (offset: number) => snapshot.data[4 * (row * snapshot.width +
+          Math.round(snapshot.width / 2 + offset * imageSpan))];
+        return redAt(-0.21) - redAt(0.21);
+      }).toBeGreaterThan(40);
+    } finally {
+      await closeSurfaceApp(ctx);
+    }
+  });
+
   test("segmentation withholds old measurements and exports source-qualified evidence", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {

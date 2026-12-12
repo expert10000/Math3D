@@ -113,6 +113,9 @@ const clampIndex = (value: number, max: number) => {
   return Math.min(max, Math.max(0, Math.round(value)));
 };
 
+const sliceSampleDirection = ([x, y, z]: [number, number, number], spacing: number): [number, number, number] =>
+  spacing < 0 ? [-x, -y, -z] : [x, y, z];
+
 export function getSliceInfo(grid: VolumeGrid, axis: SliceAxis, index: number): SliceInfo {
   const { dims } = grid;
   const spacing = grid.spacing ?? [1, 1, 1];
@@ -126,8 +129,8 @@ export function getSliceInfo(grid: VolumeGrid, axis: SliceAxis, index: number): 
 
   const widthSpacing = spacing[map.widthIndex];
   const heightSpacing = spacing[map.heightIndex];
-  const widthWorld = Math.max(0, (width - 1) * widthSpacing);
-  const heightWorld = Math.max(0, (height - 1) * heightSpacing);
+  const widthWorld = Math.max(0, width - 1) * Math.abs(widthSpacing);
+  const heightWorld = Math.max(0, height - 1) * Math.abs(heightSpacing);
 
   const centerIndex: [number, number, number] = [(nx - 1) * 0.5, (ny - 1) * 0.5, (nz - 1) * 0.5];
   centerIndex[map.axisIndex] = sliceIndex;
@@ -142,8 +145,8 @@ export function getSliceInfo(grid: VolumeGrid, axis: SliceAxis, index: number): 
     plane: {
       center,
       normal: columns[map.axisIndex],
-      u: columns[map.widthIndex],
-      v: columns[map.heightIndex],
+      u: sliceSampleDirection(columns[map.widthIndex], widthSpacing),
+      v: sliceSampleDirection(columns[map.heightIndex], heightSpacing),
       width: widthWorld,
       height: heightWorld,
     },
