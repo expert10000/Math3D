@@ -235,6 +235,32 @@ test("Geometry sends all section boundaries to Curves and reopens them as a Proj
     await scene.getByRole("button", { name: "Apply scene vertices", exact: true }).click();
     await checkBoundary(page, holeName, 1.5, "Hole boundary", true);
 
+    await scene.getByText("Curve laboratory · contacts, distance, spline, exchange", { exact: true }).click();
+    const lab = scene.getByTestId("curve-scene-laboratory");
+    await lab.getByRole("button", { name: "Fit & exchange", exact: true }).click();
+    const exchange = lab.getByTestId("curve-scene-exchange");
+    const expectedPaths = {
+      CSV: "segment,t,x,y,z,valid\n1,0,0,0,0,1\n1,0.3333333333333333,3,0,0,1\n1,0.6666666666666666,0,4,0,1\n1,1,0,0,0,1",
+      OBJ: "\nv 0 0 0\nv 3 0 0\nv 0 4 0\nv 0 0 0\nl 1 2 3 4\n",
+      SVG: 'd="M40.00000,400.00000 L295.00000,400.00000 L40.00000,60.00000 L40.00000,400.00000"',
+    } as const;
+    for (const format of ["CSV", "OBJ", "SVG"] as const) {
+      const target = info.outputPath("edited-hole." + format.toLowerCase());
+      await app.app.evaluate(({ session }, path) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(path)), target);
+      await exchange.getByRole("button", { name: "Export curve " + format, exact: true }).click();
+      await expect.poll(() => readFile(target, "utf8").catch(() => "")).toContain(expectedPaths[format]);
+      const raw = await readFile(target, "utf8");
+      if (format === "SVG") {
+        expect(raw).toContain("XY projection · scene-unit · recorded vertices");
+        expect(raw).toContain("section-boundary");
+      } else {
+        expect(JSON.parse(raw.split("\n")[0].slice(2))).toMatchObject({
+          revision: 2, method: "recorded polyline vertices", closed: true,
+          dependencies: [{ module: "geometry", revision: "1", relation: "section-boundary" }],
+        });
+      }
+    }
+
     await page.getByTestId("projects-toggle").click();
     const projectPanel = page.getByTestId("project-explorer-panel");
     await projectPanel.getByTestId("project-title").fill("Section boundaries");

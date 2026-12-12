@@ -52,12 +52,12 @@ For a fitted spline, **Recheck fit** measures the current revision against the o
 
 Fitting constructs an endpoint-constrained, clamped B-spline of degree 1–5 with at most 64 controls. It uses chord-length or centripetal parameterization and solves the overdetermined system by Householder QR. Optional ridge regularization penalizes interior control coordinates. Maximum and RMS corresponding-parameter residuals determine whether the requested tolerance is accepted. Failed fits remain inspectable and reportable; commitment requires a current accepted fit. The fitted source retains original points, parameters, options and residuals.
 
-Exports are:
+Geometry exports use stored polyline vertices in order, including the closing edge for closed paths. Formula, spline and recipe sources use adaptive samples and preserve gaps.
 
-- **Source JSON:** complete evaluator, recipe, spline controls/knots/weights, settings, units and checksum; independently importable as a new source.
-- **CSV:** adaptive sampled 3D coordinates, original parameters, segment IDs, validity and provenance. A disconnected/invalid export is not silently reimported as one connected polyline.
-- **SVG:** explicitly labelled XY/XZ/YZ projection with sampled geometry and the complete source JSON in metadata.
-- **OBJ:** sampled 3D vertices and polyline elements, with units and method in provenance comments.
+- **Source JSON** preserves the complete evaluator, settings and units with a checksum. Import it to recreate the source.
+- **CSV** includes 3D coordinates, source parameters, segment IDs, validity and provenance. The ordered-point importer accepts up to 4,096 points in one connected path. Use Source JSON or a Project to reopen larger polylines.
+- **SVG** draws the labelled XY/XZ/YZ projection of the path and embeds the complete source JSON.
+- **OBJ** includes 3D vertices and polyline elements, with units and export method in comments.
 
 These residuals are tied to the supplied point ordering and retained parameterization. They are not a certified global Hausdorff or orthogonal-fit error. Sampled exports retain gaps and do not claim analytic CAD geometry.
 

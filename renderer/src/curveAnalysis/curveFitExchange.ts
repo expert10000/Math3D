@@ -1,7 +1,8 @@
 import { createSplineDefinition, buildSplineCurve, evaluateSplineBasis, canonicalJsonStringify, structuralHash, type CanonicalSplineDefinition } from "@math3d/core";
 import type { CanonicalCurveDefinition } from "./contracts";
 import { adaptCurveDefinition } from "./infrastructure";
-import { curveFromSceneDefinition, curveSceneDocument, type CurveSceneEntry } from "./curveScene";
+import { curveFromSceneDefinition, curveSceneDocument, scenePolylinePath } from "./curveScene";
+import { readCurveRecipe } from "./curveRecipe";
 import { point3, distance, workflowSamples, type Point3 } from "./curveNumericalWorkflows";
 import { reportEscape as h } from "./curveReportChart";
 export type CurveFitOptions = {
@@ -159,9 +160,34 @@ export function exportSampledCurve(definition: CanonicalCurveDefinition, format:
     tolerance?: number;
     projection?: "xy" | "xz" | "yz";
 } = {}): string {
-    const tolerance = options.tolerance ?? .0001, projection = options.projection ?? "xy", sampled = workflowSamples(curveFromSceneDefinition(definition), tolerance, 4096), metadata = { sourceId: definition.identity.curveId, revision: definition.identity.curveRevision, units: definition.units, method: "adaptive sampled curve export", tolerance, coverage: sampled.coverage, projection, warnings: sampled.warnings };
+    const tolerance = options.tolerance ?? .0001;
+    const projection = options.projection ?? "xy";
+    // A saved recipe owns evaluation even when the definition carries preview points.
+    const recordedPath = definition.representation === "polyline" && !readCurveRecipe(definition)
+        ? scenePolylinePath(definition)
+        : null;
+    const geometry = recordedPath ? {
+        nodes: recordedPath.map(([x, y, z = 0], index) => {
+            const { min, max } = definition.domain;
+            const end = recordedPath.length - 1;
+            return { t: index === end ? max : min + index / end * (max - min), p: { x, y, z }, valid: true };
+        }),
+        coverage: 1,
+        warnings: [],
+    } : workflowSamples(curveFromSceneDefinition(definition), tolerance, 4096);
+    const metadata = {
+        sourceId: definition.identity.curveId,
+        revision: definition.identity.curveRevision,
+        units: definition.units,
+        method: recordedPath ? "recorded polyline vertices" : "adaptive sampled curve export",
+        tolerance: recordedPath ? null : tolerance,
+        coverage: geometry.coverage,
+        projection,
+        warnings: geometry.warnings,
+        ...(recordedPath ? { closed: definition.domain.closed, dependencies: definition.dependencies } : {}),
+    };
     let segment = 0, previousValid = false;
-    const rows = sampled.nodes.map(n => { if (n.valid && !previousValid)
+    const rows = geometry.nodes.map(n => { if (n.valid && !previousValid)
         segment++; previousValid = n.valid; return { ...n, segment }; });
     if (format === "csv")
         return `# ${JSON.stringify(metadata)}\nsegment,t,x,y,z,valid\n${rows.map(n => n.valid ? `${n.segment},${n.t},${n.p.x},${n.p.y},${n.p.z},1` : `${n.segment},${n.t},,,,0`).join("\n")}`;
@@ -181,14 +207,23 @@ export function exportSampledCurve(definition: CanonicalCurveDefinition, format:
         flush();
         return `# ${JSON.stringify(metadata)}\no ${definition.identity.label.replace(/[^\w-]/g, "_")}\n${vertices.join("\n")}\n${lines.join("\n")}\n`;
     }
-    const axes = projection === "xy" ? ["x", "y"] as const : projection === "xz" ? ["x", "z"] as const : ["y", "z"] as const, valid = rows.filter(n => n.valid);
-    if (!valid.length)
+    const axes = projection === "xy" ? ["x", "y"] as const : projection === "xz" ? ["x", "z"] as const : ["y", "z"] as const;
+    let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+    for (const { p, valid } of rows) {
+        if (!valid) continue;
+        xmin = Math.min(xmin, p[axes[0]]);
+        xmax = Math.max(xmax, p[axes[0]]);
+        ymin = Math.min(ymin, p[axes[1]]);
+        ymax = Math.max(ymax, p[axes[1]]);
+    }
+    if (xmin === Infinity)
         throw new Error("No valid geometry is available for SVG export.");
-    const xs = valid.map(n => n.p[axes[0]]), ys = valid.map(n => n.p[axes[1]]), xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys), factor = Math.min(560 / Math.max(1e-12, xmax - xmin), 340 / Math.max(1e-12, ymax - ymin));
+    const factor = Math.min(560 / Math.max(1e-12, xmax - xmin), 340 / Math.max(1e-12, ymax - ymin));
     let pen = false;
     const path = rows.map(n => { if (!n.valid) {
         pen = false;
         return "";
     } const command = `${pen ? "L" : "M"}${(40 + (n.p[axes[0]] - xmin) * factor).toFixed(5)},${(400 - (n.p[axes[1]] - ymin) * factor).toFixed(5)}`; pen = true; return command; }).join(" ");
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><title>${h(definition.identity.label)}</title><desc>${h(JSON.stringify(metadata))}</desc><metadata>${h(exportCurveSource(definition))}</metadata><rect width="640" height="480" fill="white"/><text x="40" y="25" font-size="16">${h(definition.identity.label)}</text><path d="${path}" fill="none" stroke="#087c87" stroke-width="2"/><text x="40" y="440" font-size="12">${projection.toUpperCase()} projection · ${h(definition.units.position)} · sampled tolerance ${tolerance}</text><text x="40" y="462" font-size="10">Source definition and provenance retained in SVG metadata.</text></svg>`;
+    const methodLabel = recordedPath ? "recorded vertices" : `sampled tolerance ${tolerance}`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><title>${h(definition.identity.label)}</title><desc>${h(JSON.stringify(metadata))}</desc><metadata>${h(exportCurveSource(definition))}</metadata><rect width="640" height="480" fill="white"/><text x="40" y="25" font-size="16">${h(definition.identity.label)}</text><path d="${path}" fill="none" stroke="#087c87" stroke-width="2"/><text x="40" y="440" font-size="12">${projection.toUpperCase()} projection · ${h(definition.units.position)} · ${methodLabel}</text><text x="40" y="462" font-size="10">Source definition and provenance retained in SVG metadata.</text></svg>`;
 }
