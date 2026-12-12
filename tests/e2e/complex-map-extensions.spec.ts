@@ -1,5 +1,118 @@
 import { expect,test } from '@playwright/test';
+import {readFile} from 'node:fs/promises';
 import {closeSurfaceApp,launchSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow} from './helpers/surfaceAppHarness';
+
+test('native Contours preserves two editable geometries through a portable Project and a new source',async({},testInfo)=>{
+  test.setTimeout(300_000);
+  const projectPath=testInfo.outputPath('complex-contours.math3d.project-package.json');
+  const sourceApp=await launchSurfaceApp({MATH3D_E2E:'1'});
+  const contourList='complex-map-saved-contours';
+  const integralId='complex-map-contour-integral';
+  const windingId='complex-map-contour-winding';
+  let trianglePath:string|null=null;
+  try{
+    const {page}=sourceApp;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(sourceApp,1700,1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button',{name:'Complex map',exact:true}).click();
+    const panel=page.getByTestId('complex-map-controls'),lab=panel.getByTestId('complex-map-workbench');
+    await panel.getByRole('button',{name:'1/z',exact:true}).click();
+    await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls',{timeout:30000});
+    await lab.getByRole('button',{name:'Contours',exact:true}).click();
+    const saved=lab.getByTestId(contourList),open=saved.getByRole('combobox');
+    const radius=lab.getByLabel('Contour radius',{exact:true});
+    const integral=lab.getByTestId(integralId),winding=lab.getByTestId(windingId);
+    await lab.getByLabel('Contour center real',{exact:true}).fill('1.2');
+    await radius.fill('0.45');
+    await expect(winding).toHaveText('Image winding about 0: 0');
+    await saved.getByRole('button',{name:'Save contour',exact:true}).click();
+    await expect(open).toHaveValue('map-contour-1');
+
+    await lab.getByLabel('Contour shape',{exact:true}).selectOption('polygon');
+    await lab.getByRole('button',{name:'Clear vertices',exact:true}).click();
+    await expect(saved.getByRole('button',{name:'Save contour',exact:true})).toBeDisabled();
+    const plane=panel.getByTestId('complex-map-z-plane');
+    await plane.scrollIntoViewIfNeeded();
+    const box=(await plane.boundingBox())!;
+    // Default [-2, 2] domain displayed with the linked plane's 8% margin.
+    for (const [re,im] of [[-.5,-.5],[0,.5],[.5,-.5]]) {
+      await plane.click({position:{x:box.width*(.5+.8*re/4.32),y:box.height*(.5-.8*im/4.32)}});
+    }
+    await lab.getByRole('button',{name:'Finish contour',exact:true}).click();
+    await expect(integral).toContainText('− 6.2832i',{timeout:30000});
+    await expect(winding).toHaveText('Image winding about 0: 1');
+    await expect(panel.getByTestId('complex-map-z-lab-path')).toHaveCount(1);
+    trianglePath=await panel.getByTestId('complex-map-z-lab-path').getAttribute('d');
+    await saved.getByRole('button',{name:'Save contour',exact:true}).click();
+    await expect(open).toHaveValue('map-contour-2');
+
+    const revision=await saved.getAttribute('data-document-revision');
+    await open.selectOption('map-contour-1');
+    await expect(saved).toHaveAttribute('data-document-revision',revision!);
+    await expect(radius).toHaveValue('0.45');
+    await radius.fill('0.4');
+    await saved.getByRole('button',{name:'Replace saved contour',exact:true}).click();
+    await expect(saved.getByRole('status')).toHaveText('Saved contour updated.');
+    await radius.fill('0.8');
+    await saved.getByRole('button',{name:'Reload saved contour',exact:true}).click();
+    await expect(radius).toHaveValue('0.4');
+    await expect(open.locator('option:not([disabled])')).toHaveCount(2);
+
+    await page.getByTestId('projects-toggle').click();
+    const project=page.getByTestId('project-explorer-panel');
+    await project.getByTestId('project-title').fill('Contour experiments');
+    await project.getByTestId('project-save').click();
+    await expect(project.getByTestId('project-message')).toContainText('Saved',{timeout:30000});
+    await sourceApp.app.evaluate(({session},target)=>session.defaultSession.once('will-download',(_event,item)=>item.setSavePath(target)),projectPath);
+    await project.getByTestId('project-export-resources').click();
+    await expect.poll(async()=>(await readFile(projectPath,'utf8').catch(()=>'')).includes('map-contour-2'),{timeout:30000}).toBe(true);
+    expect(await readFile(projectPath,'utf8')).not.toContain('bakedFromParam:Complex_Map');
+  }finally{await closeSurfaceApp(sourceApp);}
+
+  const fresh=await launchSurfaceApp({MATH3D_E2E:'1'});
+  try{
+    const {page}=fresh;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(fresh,1700,1050);
+    await page.getByTestId('projects-toggle').click();
+    const project=page.getByTestId('project-explorer-panel');
+    await project.getByTestId('project-import-file').setInputFiles(projectPath);
+    await expect(project.getByTestId('project-import-open')).toBeEnabled({timeout:30000});
+    await project.getByTestId('project-import-open').click();
+    await page.getByTestId('project-viewer-document').selectOption({label:'f(z) = 1/z'},{timeout:30000});
+    await page.getByRole('button',{name:'Close project explorer',exact:true}).click();
+    const panel=page.getByTestId('complex-map-controls'),lab=panel.getByTestId('complex-map-workbench');
+    const saved=lab.getByTestId(contourList),open=saved.getByRole('combobox');
+    const integral=lab.getByTestId(integralId),winding=lab.getByTestId(windingId);
+    await expect(open).toHaveValue('map-contour-1',{timeout:30000});
+    await expect(open.locator('option:not([disabled])')).toHaveCount(2);
+    await expect(lab.getByLabel('Contour center real',{exact:true})).toHaveValue('1.2');
+    await expect(lab.getByLabel('Contour radius',{exact:true})).toHaveValue('0.4');
+    await expect(winding).toHaveText('Image winding about 0: 0',{timeout:30000});
+    const shown=await integral.textContent();
+    const components=shown?.match(/≈ (\S+) [−+] (\S+)i/);
+    expect(components).toBeTruthy();
+    expect(Math.hypot(Number(components![1]),Number(components![2]))).toBeLessThan(1e-7);
+    await expect(panel.getByTestId('complex-map-z-lab-path')).toHaveCount(1);
+
+    await open.selectOption('map-contour-2');
+    await expect(lab.getByText('3 vertices',{exact:true})).toBeVisible();
+    await expect(integral).toContainText('− 6.2832i',{timeout:30000});
+    await expect(winding).toHaveText('Image winding about 0: 1');
+    await expect(panel.getByTestId('complex-map-z-lab-path')).toHaveAttribute('d',trianglePath!);
+    await panel.getByRole('checkbox',{name:'Live update',exact:true}).uncheck();
+    await panel.getByLabel('Complex map function',{exact:true}).fill('2/z');
+    await expect(integral).toHaveCount(0);
+    await panel.getByRole('button',{name:'Build surface',exact:true}).click();
+    await expect(integral).toContainText('− 12.566i',{timeout:30000});
+    await expect(winding).toHaveText('Image winding about 0: 1');
+    await expect(open.locator('option:not([disabled])')).toHaveCount(2);
+    await open.selectOption('map-contour-1');
+    await expect(lab.getByLabel('Contour radius',{exact:true})).toHaveValue('0.4');
+    await expect(winding).toHaveText('Image winding about 0: 0');
+  }finally{await closeSurfaceApp(fresh);}
+});
 
 test('Complex Map integrates circular arcs and withholds an integral at off-sample pole contact',async()=>{
   test.setTimeout(180_000);

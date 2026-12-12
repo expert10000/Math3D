@@ -9,6 +9,7 @@ import {
   type ComplexAnalysisStructuralSource,
   type ComplexCommandState,
   type ComplexCommittedSelection,
+  type ComplexContourRecord,
   type ComplexExpressionVariable,
   type ComplexReplayBundle,
   type ComplexReplayTransaction,
@@ -44,6 +45,9 @@ export class ComplexAnalysisCommandAdapter {
   }
 
   document(): ComplexAnalysisDocument { return this.#kernel.query((state) => state.document) as ComplexAnalysisDocument; }
+  revision(): number { return this.#kernel.query(state => state.document.identity.revision); }
+  contours(): readonly ComplexContourRecord[] { return this.#kernel.query(state => state.document.contours); }
+  subscribe(listener: () => void) { return this.#kernel.subscribe(listener); }
   state(): ComplexCommandState { return this.#kernel.query((state) => state) as ComplexCommandState; }
   history() { return this.#kernel.historyStatus(); }
   exportReplay(): ComplexReplayBundle {

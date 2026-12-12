@@ -2,6 +2,7 @@ import type { ComplexMapWorkbench } from './useComplexMapWorkbench';
 import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild, type ComplexMapSweepSpec } from '../math/complexMapSweep';
 import { complexText, FAMILY_TEMPLATES } from '../math/complexMapScience';
 import { compileAlgebraicEquation } from '../math/complexAlgebraic';
+import { complexMapSavedContourLabel } from '../math/complexMapSavedContours';
 import { ComplexMapSnapshotComparisons } from './ComplexMapSnapshotComparisons';
 import { ComplexMapFamilyExchange } from './ComplexMapFamilyExchange';
 
@@ -19,6 +20,7 @@ const windingExplanations = {
 export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
   const {workbench:w,meshOptions:o,onMeshOptions:set}=props;
   const contourResult=w.contourResult;
+  const openedContour=w.openedContour;
   const contourControls=<>
     <label>Contour shape<select aria-label="Contour shape" value={w.contour.kind} onChange={e=>w.setContour(c=>({...c,kind:e.target.value as typeof c.kind}))}><option value="circle">Circle</option><option value="rectangle">Rectangle</option><option value="polygon">Polygon · click vertices</option></select></label>
     <div className="complex-map-fields">{numberField('Contour center real',w.contour.center.re,n=>w.setContour(c=>({...c,center:{...c.center,re:n}})))}{numberField('Contour center imaginary',w.contour.center.im,n=>w.setContour(c=>({...c,center:{...c.center,im:n}})))}{numberField('Contour radius',w.contour.radius,n=>w.setContour(c=>({...c,radius:n})),.001,100)}</div>
@@ -27,7 +29,7 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
     <label>Deformation · {w.contour.deformation.toFixed(2)}<input aria-label="Contour deformation" type="range" min="0" max="1" step=".01" value={w.contour.deformation} onChange={e=>w.setContour(c=>({...c,deformation:+e.target.value}))}/></label>
   </>;
   return <div className="complex-map-card" data-testid="complex-map-workbench" data-analysis-generation={w.analysisGeneration}>
-    <small>Lab controls, algebraic equations and comparison snapshots belong to this workspace session.</small>
+    <small>Algebraic equations and family comparison snapshots belong to this workspace session.</small>
     <nav className="complex-map-row" aria-label="Complex map tools">{(['map','contours','series','families','algebraic'] as const).map(tab=><button type="button" key={tab} aria-pressed={w.tab===tab} onClick={()=>{w.setTab(tab);if(tab==='families')w.applyParameter(w.parameter);}}>{({map:'Sampling',contours:'Contours',series:'Series',families:'Families',algebraic:'Algebraic'})[tab]}</button>)}</nav>
     <div role="status" data-testid="complex-map-analysis-status" data-state={w.analysisState}>
       Mathematical analysis: {w.analysisState==='running'?'computing':w.analysisState}
@@ -53,7 +55,24 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       {props.mesh?.quality&&<p data-testid="complex-map-sampling-quality">{props.mesh.quality.cells} cells · {props.mesh.quality.vertices} vertices · {props.mesh.quality.excludedCells} excluded cells · max sampled error {props.mesh.quality.maximumError.toExponential(2)}{props.mesh.quality.budgetLimited?' · depth or budget reached':''}</p>}
       <small>Relative midpoint and edge estimates, not a certified global bound. Uniform sampling uses the Samples u/v controls. Algebraic surfaces always use adaptive patches.</small>
     </>}
-    {w.tab==='contours'&&<><h3>Contour deformation</h3>{contourControls}{contourResult&&<div data-testid="complex-map-contour-result">
+    {w.tab==='contours'&&<><h3>Contour deformation</h3>{contourControls}
+    <div data-testid="complex-map-saved-contours" data-document-revision={w.contourDocumentRevision}>
+      {w.savedContours.length>0&&<label>Open saved contour
+        <select value={openedContour?.contourId??''} onChange={event=>w.openSavedContour(event.target.value)}>
+          <option value="" disabled>Choose a contour</option>
+          {w.savedContours.map(record=><option key={record.contourId} value={record.contourId}>{complexMapSavedContourLabel(record)}</option>)}
+        </select>
+      </label>}
+      <div className="complex-map-row">
+        <button type="button" disabled={!w.canSaveContour} onClick={()=>w.saveContour()}>Save contour</button>
+        {openedContour&&<>
+          <button type="button" onClick={()=>w.openSavedContour(openedContour.contourId)}>Reload saved contour</button>
+          <button type="button" disabled={!w.canSaveContour} onClick={()=>w.saveContour(true)}>Replace saved contour</button>
+        </>}
+      </div>
+      {w.savedContourMessage&&<small role="status">{w.savedContourMessage}</small>}
+    </div>
+    {contourResult&&<div data-testid="complex-map-contour-result">
       <p data-testid="complex-map-contour-integral">∮ f(z) dz {contourResult.integral.qualified?`≈ ${complexText(contourResult.integral.value)}`:'unavailable · unqualified contour'}</p>
       {contourResult.integral.evaluations>0&&<small>
         {contourResult.integral.qualified?`Estimated quadrature error ${contourResult.integral.error.toExponential(2)} · `:contourResult.integral.limited?'Quadrature limit reached · ':''}

@@ -24,7 +24,7 @@ export function localComplexAnalysis(fn:ComplexFunction,z:Complex){
 export type ContourConfig = {kind:'circle'|'rectangle'|'polygon';center:Complex;radius:number;vertices:Complex[];deformation:number;translation:Complex;scale:number};
 export const DEFAULT_CONTOUR:ContourConfig={kind:'circle',center:C(),radius:1,vertices:[C(-1,-1),C(1,-1),C(0,1)],deformation:0,translation:C(1),scale:1};
 
-function contourFrame(config:ContourConfig,t=config.deformation) {
+export function contourFrame(config:ContourConfig,t=config.deformation) {
   const stretch=1+(config.scale-1)*t;
   return {center:add(config.center,scale(config.translation,t)),radius:config.radius*stretch,stretch};
 }

@@ -214,7 +214,10 @@ export class ComplexFunctionPreviewSession {
 
   synchronize(spec: ComplexPreviewMapSpec): { document: ComplexAnalysisDocument; error?: string } {
     try {
-      const source = this.sourceFromEditor ? this.sourceFromEditor(this.commands.document(), spec) : structuralSourceFromSpec(spec);
+      const current = this.commands.document();
+      const source = this.sourceFromEditor
+        ? this.sourceFromEditor(current, spec)
+        : {...structuralSourceFromSpec(spec), contours:current.contours};
       return { document: this.commands.commitCandidate(source) };
     } catch (error) {
       return { document: this.commands.document(), error: String((error as Error).message ?? error) };

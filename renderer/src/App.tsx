@@ -5,6 +5,7 @@ import { ComplexMapTaskWorkerClient } from './math/complexMapTaskWorkerClient';
 import type { ComplexMapTaskResult } from './math/complexMapTasks';
 import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild } from './math/complexMapSweep';
 import { useComplexMapWorkbench } from './components/useComplexMapWorkbench';
+import { isNativeComplexMapContour } from "./math/complexMapSavedContours";
 import { ComplexMathInspector } from './components/ComplexMathInspector';
 import "./math/complexExplorerLayout.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
@@ -38786,7 +38787,7 @@ const App: React.FC = () => {
     setComplexMapError(null);
   }, []);
 
-  const complexMapWorkbench = useComplexMapWorkbench(complexMapSpec, complexMapBuiltSpec, complexMapWorkspaceActive, updateComplexMapSpec, complexMapAnalysisJob);
+  const complexMapWorkbench = useComplexMapWorkbench(complexMapSpec, complexMapBuiltSpec, complexMapWorkspaceActive, updateComplexMapSpec, complexMapAnalysisJob, complexPreviewSession.commands);
 
   const applyComplexMapPreset = useCallback((id: string) => {
     setComplexMapPresetId(id);
@@ -81209,9 +81210,11 @@ case "mobius":
       }
     }
     const surfaceAdapter = (restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom" ? restoredSurfaceAdapter : surfaceDocumentAdapters.get(activeCanonicalSurfaceDefinition.identity.surfaceId));
-    // The active Mesh already has its own document and replay. Its mesh-backed Surface
-    // wrapper is a viewer projection with an internal meshId, not a restorable Surface study.
-    if (surfaceAdapter && !(surfaceViewerKind === "mesh" && surfaceAdapter.document().source.representation === "mesh-backed")) {
+    // Mesh and Complex already have their own replay. Their generated Surface
+    // projections have internal mesh IDs and are rebuilt from those documents.
+    const derivedSurfaceProjection = (surfaceViewerKind === "mesh" || surfaceViewerKind === "complex")
+      && surfaceAdapter?.document().source.representation === "mesh-backed";
+    if (surfaceAdapter && !derivedSurfaceProjection) {
       const replay = surfaceAdapter.replayBundle();
       add("surface", surfaceAdapter.document(), replay.checkpoint, MIXED_REPLAY_FORMATS.surface, replay as unknown as CanonicalJsonValue);
     }
@@ -82575,7 +82578,12 @@ case "mobius":
       else { setOtherComplexPathMode("polyline"); setOtherComplexPolylinePath(contour.points.map((point) => [point.re, point.im])); setOtherComplexPolylineClosed(contour.closed); }
     }
     setOtherComplexPathAnimationPlaying(false); setActiveGraph2DTargetId(null);
-    setFunctionExplorerScene("other_complex"); setMode("mobius");
+    if (document.contours.some(isNativeComplexMapContour)) {
+      complexMapWorkbench.setTab("contours");
+      setMode("surfaces"); setDatasetKind("surface"); setSurfaceViewerKind("complex"); setSurfacesLeftTab("scene");
+    } else {
+      setFunctionExplorerScene("other_complex"); setMode("mobius");
+    }
   };
   const navigateRestoredDocument = (id: string, module: KernelWorkspaceModule): boolean => {
     // Native Project curves have their own replay adapters. The scene entries

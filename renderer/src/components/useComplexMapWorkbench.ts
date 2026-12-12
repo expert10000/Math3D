@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ComplexMapSweepSpec } from '../math/complexMapSweep';
 import type { ComplexMapSourceAnalysisJob } from './useComplexMapSourceAnalysis';
 import { complexMapAnalysisKey, complexMapAnalysisSource } from '../math/complexMapAnalysis';
@@ -6,11 +6,13 @@ import { complexMapSourceKey, type MapValue } from '../math/complexMapInspection
 import { DEFAULT_CONTOUR, DEFAULT_SERIES, parameterFamilySpec, parameterFamilyFeatures } from '../math/complexMapScience';
 import { useComplexMapTask } from './useComplexMapTask';
 import { restoreComplexMapSeries, type ComplexMapSnapshot, type ComplexMapTask, type ComplexMapTaskResult } from '../math/complexMapTasks';
+import type { ComplexAnalysisCommandAdapter } from '../math/complexCommandAdapter';
+import { complexMapContourFromRecord, isNativeComplexMapContour, recordFromComplexMapContour, saveComplexMapContour } from '../math/complexMapSavedContours';
 
 const EMPTY_VISUALS:ComplexMapTaskResult<'overlays'>['visuals']={zLines:[],wLines:[],surfaceLines:[]};
 const EMPTY_ERROR_TILES:ComplexMapTaskResult<'overlays'>['errorTiles']=[];
 
-export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMapSweepSpec|null,active:boolean,onChange:(patch:Partial<ComplexMapSweepSpec>)=>void,analysisJob:ComplexMapSourceAnalysisJob){
+export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMapSweepSpec|null,active:boolean,onChange:(patch:Partial<ComplexMapSweepSpec>)=>void,analysisJob:ComplexMapSourceAnalysisJob,commands:ComplexAnalysisCommandAdapter){
   const analysis=analysisJob.analysis;
   const [tab,setTab]=useState<'map'|'contours'|'series'|'families'|'algebraic'>('map');
   const [contour,setContour]=useState(DEFAULT_CONTOUR),[series,setSeries]=useState(DEFAULT_SERIES);
@@ -20,6 +22,41 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   const [equation,setEquation]=useState('w^3-w-z=0');
   const [authoring,setAuthoring]=useState(false);
   const [sessionMessage,setSessionMessage]=useState('');
+  const [savedContourSelection,setSavedContourSelection]=useState({commands,id:null as string|null,message:''});
+  const subscribeToDocument=useCallback((listener:()=>void)=>commands.subscribe(listener),[commands]);
+  const readRevision=useCallback(()=>commands.revision(),[commands]);
+  const contourDocumentRevision=useSyncExternalStore(subscribeToDocument,readRevision);
+  const savedContours=useMemo(()=>commands.contours().filter(record=>complexMapContourFromRecord(record)),[commands,contourDocumentRevision]);
+  const currentContourDocument=savedContourSelection.commands===commands;
+  const openedContour=currentContourDocument?savedContours.find(record=>record.contourId===savedContourSelection.id):undefined;
+  const contourDraft=useMemo(()=>recordFromComplexMapContour(contour),[contour]);
+
+  useEffect(()=>{
+    const first=commands.contours().find(isNativeComplexMapContour);
+    setContour(first?complexMapContourFromRecord(first)??DEFAULT_CONTOUR:DEFAULT_CONTOUR);
+    setAuthoring(false);
+    setSavedContourSelection({commands,id:first?.contourId??null,message:''});
+  },[commands]);
+
+  function openSavedContour(id:string) {
+    const record=savedContours.find(item=>item.contourId===id);
+    const next=record&&complexMapContourFromRecord(record);
+    if(!next)return;
+    setContour(next);
+    setAuthoring(false);
+    setSavedContourSelection({commands,id,message:''});
+  }
+
+  function saveContour(replace=false) {
+    if(!contourDraft||authoring||!currentContourDocument||(replace&&!openedContour))return;
+    try {
+      const id=saveComplexMapContour(commands,contourDraft,replace?openedContour?.contourId:undefined);
+      setSavedContourSelection({commands,id,message:replace?'Saved contour updated.':'Contour saved to the Project document.'});
+    } catch(error) {
+      setSavedContourSelection({commands,id:openedContour?.contourId??null,message:error instanceof Error?error.message:String(error)});
+    }
+  }
+
   const expectedFamily=useRef('');
   const applyParameter=(value:number,index=family)=>{
     setParameter(value);const next={...spec,...parameterFamilySpec(index,value)};
@@ -51,8 +88,9 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   },[playing,active,tab,parameter,family,spec,onChange]);
   // Family previews use the saved inputs, even if the live map's analysis was cancelled.
   const familySource=snapshots[0]?.spec??built;
-  // Contours only need the built map and path. Global feature discovery can finish independently.
-  const contourSource=useMemo(()=>built?complexMapAnalysisSource(built):null,[built]);
+  // Hide old mathematical results while new inputs are waiting for a build.
+  const contourSource=useMemo(()=>currentContourDocument&&built&&complexMapAnalysisKey(built)===complexMapAnalysisKey(spec)
+    ?complexMapAnalysisSource(built):null,[built,spec,currentContourDocument]);
   const source=tab==='families'?familySource:tab==='contours'?contourSource:analysis?.source??null;
   const toolTask:Extract<ComplexMapTask,{kind:'tools'}>|null=active&&source&&tab!=='map'?{kind:'tools',input:{source,tab,contour,series,snapshots:tab==='families'?snapshots:[]}}:null;
   const toolKey=toolTask&&tab==='families'?JSON.stringify([comparisonGeneration,toolTask])
@@ -74,6 +112,10 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     if((tab==='contours'||tab==='algebraic')&&authoring){setContour(s=>({...s,kind:'polygon',vertices:[...s.vertices,z]}));return true;}
     return false;
   };
-  return {toolJob,overlayJob,analysisState:analysisJob.state,analysisError:analysisJob.error,cancelSourceAnalysis:analysisJob.cancel,retrySourceAnalysis:analysisJob.retry,analysisGeneration:analysis?.generation??0,tab,setTab,contour,setContour,series,setSeries,family,setFamily,parameter,applyParameter,playing,setPlaying,snapshots,setSnapshots,canSaveSnapshot,saveSnapshot,restoreSnapshot,openComparison,snapshotFeatures,familyFeatures,equation,setEquation,authoring,setAuthoring,sessionMessage,setSessionMessage,contourResult,seriesResult,critical,discriminant,continuation,visuals,errorTiles,planeAction};
+  return {toolJob,overlayJob,analysisState:analysisJob.state,analysisError:analysisJob.error,cancelSourceAnalysis:analysisJob.cancel,retrySourceAnalysis:analysisJob.retry,analysisGeneration:analysis?.generation??0,tab,setTab,contour,setContour,series,setSeries,family,setFamily,parameter,applyParameter,playing,setPlaying,snapshots,setSnapshots,canSaveSnapshot,saveSnapshot,restoreSnapshot,openComparison,snapshotFeatures,familyFeatures,equation,setEquation,authoring,setAuthoring,sessionMessage,setSessionMessage,contourResult,seriesResult,critical,discriminant,continuation,visuals,errorTiles,planeAction,
+    savedContours,openedContour,openSavedContour,saveContour,contourDocumentRevision,
+    canSaveContour:currentContourDocument&&contourDraft!==null&&!authoring,
+    savedContourMessage:currentContourDocument?savedContourSelection.message:'',
+  };
 }
 export type ComplexMapWorkbench=ReturnType<typeof useComplexMapWorkbench>;

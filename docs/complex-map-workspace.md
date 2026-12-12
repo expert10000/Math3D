@@ -97,6 +97,12 @@ details**.
   rational maps also compare against winding-weighted residue estimates obtained
   from separate small circles, and zeros-minus-poles with multiplicity. Paths
   crossing a cut, touching a known pole or leaving the domain are not qualified.
+  **Save contour** records a circle's current center and radius or a finished
+  polygon's ordered vertices in the Project document. Open a saved contour
+  to edit it or calculate it against the current map. **Replace saved contour**
+  updates the selected record. **Reload saved contour** restores its saved
+  geometry. Project replay preserves the shapes, and Contours recomputes their
+  integrals and winding when opened.
 - **Taylor/Laurent explorer** accepts center, order (1–16), and coefficient-circle
   radius. Clicking the Z-plane changes the center. Coefficients use 256/512-sample
   Cauchy/Fourier estimates with an agreement indicator. The Z-plane heat map shows
