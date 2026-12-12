@@ -95599,6 +95599,20 @@ case "mobius":
                         analysisMessage={volumeAnalysisMessage}
                         onCancelAnalysis={handleCancelVolumeAnalysis}
                         analysisThreshold={volumeAnalysisThreshold}
+                        analysisPresetControls={{
+                          layout: volumeFocusedPane ?? volumeLayout,
+                          apply: preset => {
+                            if (preset === "linked-contours") {
+                              handleVolumeLayoutChange("slices");
+                              handleChangeVolumeNavigationLinked(true);
+                              setVolumeContourEnabled(true);
+                              setVolumeWindowMode("auto");
+                            } else {
+                              handleVolumeLayoutChange("quad");
+                              setVolumeAnalysisThreshold(volumeIsoValue);
+                            }
+                          },
+                        }}
                         analysisHistoryCount={volumeAnalysisResultStore.history.length}
                         analysisResultStore={volumeAnalysisResultStore}
                         reportViewSettings={{ layout: volumeLayout, clipToCrop: volumeClipToCrop,

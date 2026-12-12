@@ -1,5 +1,10 @@
 # Full Volume analysis responsiveness
 
+The Analysis inspector's **Layer presets** apply settings to the current
+Volume. **Linked contours** opens linked slices with contours and automatic
+contrast. **Iso-aligned regions** opens Quad and copies the current iso level
+to the region threshold. Use the existing analysis buttons to compute results.
+
 Run analysis computes derivatives, threshold regions, exact statistics, critical candidates and iso crossings in a dedicated module worker. The inspector shows progress and a Cancel analysis button. Cancellation, source/settings changes, a timeout, and worker errors terminate the worker; its synchronous numerical kernels cannot keep running after cancellation. A cancelled or stale computation publishes no partial results or history records. Worker startup failure is reported without a synchronous UI fallback.
 
 The renderer yields before preparation and between 4 MiB copy chunks. The worker receives a transferable copy of the scalar field, preserving the live Float32/Float64 source buffer. Completed dense fields transfer back once and are installed in managed storage only after validating the packet and checking the current source/settings token. The worker terminates on success too. Arrays superseded in result entries are released; retained historical entries continue to own their fields.

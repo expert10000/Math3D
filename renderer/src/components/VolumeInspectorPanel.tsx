@@ -16,6 +16,7 @@ import type { VolumeLabelComparison } from "../volume/comparison";
 import type { VolumeDataset } from "../scene/datasets";
 import type { VolumeSliceHover, VolumeSliceReport } from "../scene/volume/sliceVolume";
 import {
+  createVolumeAnalysisIdentity,
   describeVolumeDefinition,
   describeVolumeSource,
   isPinnedVolumeProbeStale,
@@ -45,6 +46,11 @@ import {
 } from "../volume";
 
 type VolumeInspectorTab = "volume" | "field" | "sampling" | "slice" | "rendering" | "sdf" | "analysis" | "reports" | "segmentation" | "io" | "compare" | "derived" | "diagnostics" | "history";
+const volumeAnalysisPresets = [
+  { id: "linked-contours", label: "Linked contours", description: "Linked slices, contours, and automatic contrast." },
+  { id: "iso-aligned-regions", label: "Iso-aligned regions", description: "Quad view with the region threshold set to the current iso level." },
+] as const;
+type VolumeAnalysisPresetId = typeof volumeAnalysisPresets[number]["id"];
 
 export type VolumeInspectorPanelProps = {
   dataset: VolumeDataset;
@@ -105,6 +111,7 @@ export type VolumeInspectorPanelProps = {
   analysisMessage?: string;
   onCancelAnalysis?: () => void;
   analysisThreshold: number;
+  analysisPresetControls?: { layout: string; apply: (preset: VolumeAnalysisPresetId) => void };
   analysisHistoryCount: number;
   analysisResultStore: VolumeAnalysisResultStore;
   reportViewSettings?: VolumeReportViewSettings;
@@ -314,6 +321,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   analysisMessage = "",
   onCancelAnalysis,
   analysisThreshold,
+  analysisPresetControls,
   analysisHistoryCount,
   analysisResultStore,
   reportViewSettings,
@@ -409,6 +417,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<VolumeInspectorTab>("volume");
   const [category, setCategory] = useState<SharedInspectorCategory>("summary");
+  const [pickedPreset, setPickedPreset] = useState<{id: VolumeAnalysisPresetId; source: string} | null>(null);
   useEffect(() => {
     if (analysisRequest && analysisRequest.documentId === kernelDocument?.identity.id) { setCategory("analysis"); setActiveTab("analysis"); }
   }, [analysisRequest, kernelDocument?.identity.id]);
@@ -454,6 +463,9 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
     grid.dims.every((value) => Number.isInteger(value) && value > 0) &&
     grid.scalars.length >= sampleCount &&
     finiteCount > 0;
+  const presetSource = createVolumeAnalysisIdentity(volumeObject).key;
+  const hasContourPlane = grid.dims.filter(length => length > 1).length >= 2;
+  const canAlignIso = Number.isFinite(isoValue) && isoValue >= valueRange.min && isoValue <= valueRange.max;
   const categoryTabs: Record<SharedInspectorCategory, readonly VolumeInspectorTab[]> = {
     summary: ["volume"],
     selection: ["slice", "sampling"],
@@ -742,6 +754,34 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
       {activeTab === "analysis" && (
         <div style={cardStyle} data-testid="volume-analysis-card">
           <div style={{ fontWeight: 850, fontSize: 12 }}>Volume Analysis</div>
+          {analysisPresetControls && <section aria-label="Layer presets" style={{ ...cardStyle, gap: 6 }}>
+            <strong style={{ fontSize: 10.5 }}>Layer presets</strong>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 5 }}>
+              {volumeAnalysisPresets.map(preset => {
+                const linkedContours = preset.id === "linked-contours";
+                const supported = gridValid && !definitionError && (linkedContours ? hasContourPlane : canAlignIso);
+                const matches = linkedContours
+                  ? analysisPresetControls.layout === "slices" && navigationLinked && contourEnabled && reportViewSettings?.windowMode === "auto"
+                  : analysisPresetControls.layout === "quad" && analysisThreshold === isoValue;
+                const active = supported && matches && pickedPreset?.id === preset.id && pickedPreset.source === presetSource;
+                return <button key={preset.id} type="button" aria-pressed={active}
+                  data-testid={`volume-analysis-preset-${preset.id}`}
+                  disabled={!supported || (!linkedContours && analysisBusy)}
+                  onClick={() => {
+                    analysisPresetControls.apply(preset.id);
+                    setPickedPreset({ id: preset.id, source: presetSource });
+                  }}
+                  style={{
+                    border: `1px solid var(--workspace-control-${active ? "active-" : ""}border)`,
+                    background: `var(--workspace-control-${active ? "active-" : ""}bg)`, color: "var(--workspace-control-text)",
+                    borderRadius: 7, padding: "6px 7px", display: "grid", gap: 4, textAlign: "left",
+                  }}>
+                  <strong style={{ fontSize: 10 }}>{preset.label}</strong>
+                  <span style={{ fontSize: 9, lineHeight: 1.25 }}>{preset.description}</span>
+                </button>;
+              })}
+            </div>
+          </section>}
           <label style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11 }}>
             <span>Region threshold</span>
             <input

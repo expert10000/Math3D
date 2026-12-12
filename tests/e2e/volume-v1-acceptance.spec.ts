@@ -4,6 +4,54 @@ import { PNG } from "pngjs";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 test.describe("Volume v1 acceptance", () => {
+  test("Volume layer presets apply viewer settings on the current source", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const source = page.getByTestId("volume-view-switcher").getByRole("heading").first();
+      await expect(source).toHaveText("Sphere");
+      const grid = page.getByTestId("volume-slice-grid");
+      const analysisTab = page.getByTestId("shared-inspector-tab-analysis");
+      await page.getByTestId("shared-inspector-tab-selection").click();
+      const linked = page.getByTestId("volume-navigation-linked");
+      await linked.uncheck();
+      await analysisTab.click();
+      const card = page.getByTestId("volume-analysis-card");
+      const presets = card.getByRole("region", { name: "Layer presets" });
+      const contours = presets.getByRole("button", { name: /^Linked contours/ });
+      const isoRegions = presets.getByRole("button", { name: /^Iso-aligned regions/ });
+      await contours.click();
+      await expect(grid).toHaveAttribute("data-volume-layout", "slices");
+      await expect(contours).toHaveAttribute("aria-pressed", "true");
+      await page.getByTestId("shared-inspector-tab-selection").click();
+      await expect(linked).toBeChecked();
+      await analysisTab.click();
+      await expect(contours).toHaveAttribute("aria-pressed", "true");
+      const threshold = card.getByLabel("Volume analysis threshold");
+      const iso = await card.getByText("Iso level", { exact: true }).locator("..").locator("strong").innerText();
+      await threshold.fill("1234");
+      await isoRegions.click();
+      await expect(grid).toHaveAttribute("data-volume-layout", "quad");
+      await expect(threshold).toHaveValue(iso);
+      await expect(isoRegions).toHaveAttribute("aria-pressed", "true");
+      await expect(contours).toHaveAttribute("aria-pressed", "false");
+      await expect(source).toHaveText("Sphere");
+      await expect(card).toContainText("0 records");
+      await expect(card.getByTestId("volume-cancel-analysis")).toHaveCount(0);
+      await threshold.fill("1234");
+      await expect(isoRegions).toHaveAttribute("aria-pressed", "false");
+      await contours.click();
+      await expect(contours).toHaveAttribute("aria-pressed", "true");
+      await page.getByTestId("volume-preset-card-ellipsoid").click();
+      await expect(source).toHaveText("Ellipsoid");
+      await expect(contours).toHaveAttribute("aria-pressed", "false");
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
   test("descending RAW spacing keeps the CPU slice image and probes aligned", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {
