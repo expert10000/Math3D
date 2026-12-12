@@ -6,7 +6,7 @@ import type { SurfaceId } from "../components/SurfaceViewer";
 import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow } from "./contracts";
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
-import { restrictSurfaceChartDomain, surfaceChartAxes, type SurfaceChartBounds, type SurfaceChartDomain } from "./surfaceChartBounds";
+import { restrictSurfaceChartDomain, surfaceChartAxes, torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain } from "./surfaceChartBounds";
 
 export type SurfaceConvergenceInput = {
   definition: CanonicalSurfaceDefinition;
@@ -25,7 +25,7 @@ const compileCoordinates = (expressions: Readonly<Record<string, string>> | unde
   } : null;
 };
 
-function chartEvaluator(definition: CanonicalSurfaceDefinition) {
+function chartEvaluator(definition: CanonicalSurfaceDefinition, periodicU = false) {
   const { domain, representation, orientation, units, source } = definition;
   let evaluate: SurfaceParametricEvaluator | null = null;
   let axis: { u: SurfaceAxisDomain; v: SurfaceAxisDomain };
@@ -52,8 +52,8 @@ function chartEvaluator(definition: CanonicalSurfaceDefinition) {
     evaluate = representedNumericPreset(definition) ?? compileCoordinates(source.expressions);
   } else return null;
   if (!evaluate) return null;
-  // Use interior finite differences within the declared trim at every resolution.
-  const derivativeDomain = { u: { ...axis.u, periodic: false }, v: { ...axis.v, periodic: false } };
+  // Use periodic stencils only for an explicitly qualified seam crossing.
+  const derivativeDomain = { u: { ...axis.u, periodic: periodicU }, v: { ...axis.v, periodic: false } };
   return { axis, evaluate, derivative: (u: number, v: number) =>
     analyzeParametricDifferentialPoint({ evaluate, u, v, domain: derivativeDomain, orientation, units,
       representation: representation === "explicit" ? "explicit" : "parametric" }),
@@ -207,13 +207,18 @@ function referenceFor(input: SurfaceConvergenceInput) {
 export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progress?: (complete: number) => void): SurfaceConvergencePayload {
   const { definition, footprint, chartBounds } = input;
   const domain = definition.domain;
-  const chart = chartEvaluator(definition);
+  const canCrossU = !!chartBounds?.crossUSeam && torusUSeamAvailability(definition) === "full-turn";
+  const chart = chartEvaluator(definition, canCrossU);
   let patchDomain: SurfaceChartDomain | undefined;
+  let seam: SurfaceConvergencePayload["seam"];
   if (chartBounds) {
     if (!chart || footprint || (domain.kind !== "graph" && domain.kind !== "parameter")) {
       throw new Error("Measuring by chart bounds requires a supported graph or parameter chart.");
     }
-    patchDomain = restrictSurfaceChartDomain(domain, chartBounds);
+    patchDomain = restrictSurfaceChartDomain(domain, chartBounds, canCrossU);
+    if (chartBounds.crossUSeam && domain.kind === "parameter") {
+      seam = { axis: "u", start: chartBounds.horizontalMin, end: chartBounds.horizontalMax, period: domain.u.max - domain.u.min };
+    }
   }
   let evaluateRow: (resolution: number) => SurfaceConvergenceRow;
   let method: SurfaceConvergencePayload["method"];
@@ -223,12 +228,22 @@ export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progre
     const includes = regionClassifier(footprint);
     const axes = patchDomain && surfaceChartAxes(patchDomain);
     const studyChart = axes ? { ...chart, axis: { u: axes.horizontal, v: axes.vertical } } : chart;
-    evaluateRow = (resolution) => runChart(resolution, studyChart, includes);
+    if (seam && domain.kind === "parameter") {
+      const { min, max } = domain.u;
+      const sourceU = (u: number) => u > max ? min + (u - max) : u;
+      const wrappedChart = { ...studyChart,
+        evaluate: (u: number, v: number) => chart.evaluate(sourceU(u), v),
+        derivative: (u: number, v: number) => chart.derivative(sourceU(u), v) };
+      evaluateRow = (resolution) => runChart(resolution, wrappedChart, includes);
+    } else {
+      evaluateRow = (resolution) => runChart(resolution, studyChart, includes);
+    }
     notes = [
       `Chart midpoint quadrature using ${chart.derivatives}. Two triangles per valid parameter cell approximate Mesh area.`,
       footprint ? "The selection footprint is frozen in UV using the nearest original sample row and column. Each grid includes cells whose centers fall inside that footprint."
-        : chartBounds ? "Every grid covers the entered chart rectangle."
-          : "Every grid covers the same recorded chart domain.",
+        : seam ? "Every grid covers one continuous chart rectangle across the u seam."
+          : chartBounds ? "Every grid covers the entered chart rectangle."
+            : "Every grid covers the same recorded chart domain.",
       "Changes are signed differences from the previous complete run. Mesh minus chart uses complete results on the same cells.",
     ];
   } else if (definition.representation === "implicit" && domain.kind === "spatial-bounds" && !footprint) {
@@ -255,5 +270,5 @@ export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progre
     progress?.(rows.length);
   }
   return { kind: "convergence", scope: chartBounds ? "chart-bounds" : footprint ? "selection" : "whole",
-    domain: patchDomain ?? domain, footprint, method, rows, reference: referenceFor(input), notes };
+    domain: patchDomain ?? domain, ...(seam ? { seam } : {}), footprint, method, rows, reference: referenceFor(input), notes };
 }

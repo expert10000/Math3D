@@ -32,12 +32,13 @@ async function setDisplaySampling(page: Page, resolution: number) {
   await editor.getByRole("button", { name: "Close", exact: true }).click();
 }
 
-async function enterBounds(convergence: Locator, bounds: readonly number[]) {
+async function enterBounds(convergence: Locator, bounds: readonly number[], crossUSeam = false) {
   const form = convergence.getByTestId("surface-chart-bounds");
   if ((await form.getAttribute("open")) === null) {
     await form.getByText("Measure by chart bounds", { exact: true }).click();
   }
-  const axes = ["u minimum", "u maximum", "v minimum", "v maximum"];
+  if (crossUSeam) await form.getByRole("checkbox", { name: "Cross u seam", exact: true }).check();
+  const axes = [crossUSeam ? "u start" : "u minimum", crossUSeam ? "u end" : "u maximum", "v minimum", "v maximum"];
   for (const [index, name] of axes.entries()) {
     await form.getByRole("spinbutton", { name, exact: true }).fill(String(bounds[index]));
   }
@@ -164,5 +165,98 @@ test("Surface measures a curved Torus chart patch in the native Integrals tool",
     const value = convergence.getByTestId("surface-convergence-area").locator("td strong").last();
     await expect(value).toBeVisible();
     expect(Math.abs(Number(await value.innerText()) / 1.5441529284924824 - 1)).toBeLessThan(0.001);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Surface measures and saves one continuous Torus patch across the u seam", async () => {
+  test.setTimeout(300_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    const convergence = await openIntegrals(page);
+    const vMin = -Math.PI / 6, vMax = Math.PI / 6;
+    const form = await enterBounds(convergence, [-Math.PI / 6, Math.PI / 6, vMin, vMax]);
+    const measure = form.getByRole("button", { name: "Measure patch", exact: true });
+    await measure.click();
+    const area = convergence.getByTestId("surface-convergence-area").locator("td strong").last();
+    const integral = convergence.getByTestId("surface-convergence-gaussian").locator("td strong").last();
+    const triangles = convergence.getByRole("row", { name: /^Mesh triangles/ }).getByRole("cell").last();
+    await expect(area).toBeVisible();
+    const centered = { area: Number(await area.innerText()), integral: Number(await integral.innerText()),
+      triangles: await triangles.innerText() };
+    const start = 5 * Math.PI / 6, end = -5 * Math.PI / 6;
+    await enterBounds(convergence, [start, end, vMin, vMax], true);
+    await measure.click();
+    const boundsText = `u start ${start} → end ${end} (crosses u seam) · v [${vMin}, ${vMax}]`;
+    await expect(convergence.getByTestId("surface-convergence-patch-bounds")).toHaveText(boundsText);
+    await expect(triangles).toHaveText(centered.triangles);
+    expect(Math.abs(Number(await area.innerText()) / centered.area - 1)).toBeLessThan(0.001);
+    expect(Math.abs(Number(await integral.innerText()) / centered.integral - 1)).toBeLessThan(0.001);
+
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    const json = await exportReport(ctx, report, test.info().outputPath("torus-seam-patch.json"));
+    const study = json.data?.convergence;
+    expect(study).toMatchObject({
+      scope: "chart-bounds", seam: { axis: "u", start, end, period: 2 * Math.PI },
+      domain: { kind: "parameter", u: { min: start, max: end + 2 * Math.PI }, v: { min: vMin, max: vMax } },
+    });
+    expect(study?.rows.map(row => row.resolution)).toEqual([16, 32, 64]);
+    for (const row of study!.rows) {
+      const cells = row.resolution ** 2;
+      expect(row.coverage).toEqual({ requested: cells, chart: cells, curvature: cells, mesh: cells });
+      expect(row.meshTriangles).toBe(2 * cells);
+    }
+    const finest = study!.rows[2];
+    expect(Math.abs(finest.measured.area! / 1.029435285661655 - 1)).toBeLessThan(0.001);
+    expect(Math.abs(finest.measured.gaussian! / (Math.PI / 3) - 1)).toBeLessThan(0.001);
+
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    await expect(page.getByTestId("surface-snapshot-storage-busy")).toHaveCount(0);
+    const [saved] = await readSurfaceSnapshotFixtures(page);
+    expect(JSON.parse(JSON.parse(saved.snapshot).body).report.convergence).toEqual(study);
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await selectSurfaceFamily(ctx.page, "implicit");
+    await ctx.page.getByRole("button", { name: /^Edit custom f\(x,y,z\)$/i }).first().click();
+    const tabs = ctx.page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
+    if (await tabs.isVisible()) await tabs.click();
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-saved-results").locator(":scope > summary").click();
+    await ctx.page.getByTestId("surface-saved-result").getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const recorded = ctx.page.getByTestId("surface-saved-convergence");
+    await recorded.getByText("Recorded convergence", { exact: true }).click();
+    await expect(recorded.getByTestId("surface-convergence-patch-bounds")).toHaveText(boundsText);
+    await expect(recorded.getByTestId("surface-convergence-area").locator("td strong").last()).toHaveText(finest.measured.area!.toPrecision(6));
+    await expect(recorded.getByTestId("surface-convergence-gaussian").locator("td strong").last()).toHaveText(finest.measured.gaussian!.toPrecision(6));
+    expect(await readSurfaceSnapshotFixtures(ctx.page)).toEqual([saved]);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Surface explains why a trimmed Torus cannot cross the u seam", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await openParametricSurface(ctx.page);
+    const editor = await openSamplingEditor(ctx.page);
+    await editor.getByRole("spinbutton", { name: "U min", exact: true }).fill("-2.8");
+    await editor.getByRole("spinbutton", { name: "U max", exact: true }).fill("2.8");
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+    const convergence = await openIntegrals(ctx.page);
+    const form = await enterBounds(convergence, [5 * Math.PI / 6, -5 * Math.PI / 6, -Math.PI / 6, Math.PI / 6]);
+    const crossing = form.getByRole("checkbox", { name: "Cross u seam", exact: true });
+    await expect(crossing).toBeDisabled();
+    await expect(crossing).toHaveAccessibleDescription("Crossing the u seam requires a full-turn Torus u domain.");
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(form.getByRole("spinbutton", { name: "u maximum", exact: true })).toHaveAttribute("aria-invalid", "true");
+    await expect(convergence.getByTestId("surface-convergence-area")).toHaveCount(0);
   } finally { await closeSurfaceApp(ctx); }
 });

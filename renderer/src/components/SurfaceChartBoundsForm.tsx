@@ -1,8 +1,10 @@
 import { useId, useState, type FormEvent } from "react";
-import { surfaceChartAxes, surfaceChartBoundsErrors, type SurfaceChartBounds, type SurfaceChartDomain } from "../surfaceAnalysis/surfaceChartBounds";
+import { surfaceChartAxes, surfaceChartBoundsErrors, TORUS_U_SEAM_UNAVAILABLE,
+  type SurfaceChartBounds, type SurfaceChartDomain, type TorusUSeamAvailability } from "../surfaceAnalysis/surfaceChartBounds";
 
-export function SurfaceChartBoundsForm({ domain, busy, onRun }: {
+export function SurfaceChartBoundsForm({ domain, torusUSeam, busy, onRun }: {
   domain: SurfaceChartDomain;
+  torusUSeam: TorusUSeamAvailability;
   busy: boolean;
   onRun: (bounds: SurfaceChartBounds) => void;
 }) {
@@ -12,15 +14,19 @@ export function SurfaceChartBoundsForm({ domain, busy, onRun }: {
     verticalMin: String(vertical.min), verticalMax: String(vertical.max),
   });
   const [submitted, setSubmitted] = useState(false);
+  const [crossUSeam, setCrossUSeam] = useState(false);
   const id = useId();
+  const seamHelpId = `${id}-u-seam-help`;
   const parse = (value: string) => value.trim() ? Number(value) : NaN;
   const bounds = {
     horizontalMin: parse(values.horizontalMin), horizontalMax: parse(values.horizontalMax),
     verticalMin: parse(values.verticalMin), verticalMax: parse(values.verticalMax),
+    ...(crossUSeam ? { crossUSeam: true as const } : {}),
   };
-  const errors = surfaceChartBoundsErrors(domain, bounds);
+  const errors = surfaceChartBoundsErrors(domain, bounds, torusUSeam === "full-turn");
   const fields = [
-    ["horizontalMin", `${horizontal.label} minimum`], ["horizontalMax", `${horizontal.label} maximum`],
+    ["horizontalMin", crossUSeam ? "u start" : `${horizontal.label} minimum`],
+    ["horizontalMax", crossUSeam ? "u end" : `${horizontal.label} maximum`],
     ["verticalMin", `${vertical.label} minimum`], ["verticalMax", `${vertical.label} maximum`],
   ] as const;
 
@@ -40,6 +46,13 @@ export function SurfaceChartBoundsForm({ domain, busy, onRun }: {
     <summary>Measure by chart bounds</summary>
     <form noValidate onSubmit={submit}>
       <p>Source chart · {horizontal.label} [{horizontal.min}, {horizontal.max}] · {vertical.label} [{vertical.min}, {vertical.max}]</p>
+      {torusUSeam && <>
+        <label><input type="checkbox" checked={crossUSeam} disabled={busy || torusUSeam === "trimmed"}
+          aria-describedby={torusUSeam === "trimmed" || crossUSeam ? seamHelpId : undefined}
+          onChange={event => setCrossUSeam(event.target.checked)} /> Cross u seam</label>
+        {torusUSeam === "trimmed" ? <p id={seamHelpId}>{TORUS_U_SEAM_UNAVAILABLE}</p>
+          : crossUSeam && <p id={seamHelpId}>Enter the u start and end in radians, in the direction of increasing u across the seam.</p>}
+      </>}
       <div className="surface-chart-bounds-fields">
         {fields.map(([name, label]) => {
           const error = submitted && errors[name];

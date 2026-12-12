@@ -527,7 +527,7 @@ import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceCh
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
 import { computeSurfaceIntegrals } from "./surfaceAnalysis/surfaceIntegrals";
 import { computeSurfaceConvergence, surfaceConvergenceAvailability, type SurfaceConvergenceInput } from "./surfaceAnalysis/surfaceConvergence";
-import type { SurfaceChartBounds } from "./surfaceAnalysis/surfaceChartBounds";
+import { torusUSeamAvailability, type SurfaceChartBounds } from "./surfaceAnalysis/surfaceChartBounds";
 import type { SurfaceConvergenceWorkerMessage } from "./workers/surfaceConvergenceWorker";
 import type { SurfaceConvergenceControls } from "./components/SurfaceConvergencePanel";
 import { getSurfaceAnalysisPreset } from "./surfaceAnalysis/presets";
@@ -83365,7 +83365,8 @@ case "mobius":
     wholeAvailable: convergenceAvailability.whole,
     selectionAvailable: !!convergenceFootprint,
     chartPatch: convergenceAvailability.selection && (convergenceDomain.kind === "graph" || convergenceDomain.kind === "parameter")
-      ? { sourceKey: activeCanonicalSurfaceDefinition.identity.key, domain: convergenceDomain, onRun: runSurfaceConvergence } : undefined,
+      ? { sourceKey: activeCanonicalSurfaceDefinition.identity.key, domain: convergenceDomain,
+        torusUSeam: torusUSeamAvailability(activeCanonicalSurfaceDefinition), onRun: runSurfaceConvergence } : undefined,
     availability: convergenceAvailability.selection && !convergenceFootprint
       ? "Run the whole chart, enter chart bounds, or select mapped samples in the chart or curvature histogram."
       : convergenceAvailability.reason,

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { SurfaceAxisDomain } from "./contracts";
 import { adaptSurfaceDefinition } from "./infrastructure";
 import { computeSurfaceConvergence, surfaceConvergenceAvailability } from "./surfaceConvergence";
 
-const preset = (familyId: string, domain: { u: { min: number; max: number }; v: { min: number; max: number } }) =>
+const preset = (familyId: string, domain: { u: SurfaceAxisDomain; v: SurfaceAxisDomain }) =>
   adaptSurfaceDefinition({ id: familyId, revision: 1, label: familyId, representation: "parametric", familyId,
     expressions: { x: `preset:${familyId}:x`, y: `preset:${familyId}:y`, z: `preset:${familyId}:z` },
     domain: { kind: "parameter", ...domain } });
@@ -73,6 +74,48 @@ describe("Surface convergence", () => {
     expect(finest.coverage.curvature).toBe(4096);
     expect(Math.abs(finest.measured.area! / 1.5441529284924824 - 1)).toBeLessThan(0.001);
     expect(finest.measured.gaussian).toBeCloseTo(Math.PI / 2, 3);
+  });
+
+  it("measures a continuous Torus patch across the u seam", () => {
+    const definition = preset("torus", { u: { min: -Math.PI, max: Math.PI, periodic: true }, v: { min: -1, max: 1 } });
+    const band = { verticalMin: -Math.PI / 6, verticalMax: Math.PI / 6 };
+    const start = 5 * Math.PI / 6, end = -5 * Math.PI / 6;
+    const wrapped = computeSurfaceConvergence({ definition, footprint: null,
+      chartBounds: { ...band, horizontalMin: start, horizontalMax: end, crossUSeam: true } });
+    const centered = computeSurfaceConvergence({ definition, footprint: null,
+      chartBounds: { ...band, horizontalMin: -Math.PI / 6, horizontalMax: Math.PI / 6 } });
+
+    expect(wrapped).toMatchObject({
+      scope: "chart-bounds", seam: { axis: "u", start, end, period: 2 * Math.PI },
+      domain: { kind: "parameter", u: { min: start, max: end + 2 * Math.PI } },
+    });
+    expect(centered.seam).toBeUndefined();
+    for (const [index, row] of wrapped.rows.entries()) {
+      const cells = row.resolution ** 2;
+      expect(row.coverage).toEqual({ requested: cells, chart: cells, curvature: cells, mesh: cells });
+      expect(row.meshTriangles).toBe(2 * cells);
+      for (const quantity of ["area", "gaussian", "meshArea"] as const) {
+        expect(row.measured[quantity]).toBeCloseTo(centered.rows[index].measured[quantity]!, 6);
+      }
+    }
+    const finest = wrapped.rows[2];
+    expect(Math.abs(finest.measured.area! / 1.029435285661655 - 1)).toBeLessThan(0.001);
+    expect(Math.abs(finest.measured.gaussian! / (Math.PI / 3) - 1)).toBeLessThan(0.001);
+  });
+
+  it("rejects a seam crossing on a trimmed or unsupported chart and rejects a zero arc", () => {
+    const request = { footprint: null, chartBounds: {
+      horizontalMin: 5 * Math.PI / 6, horizontalMax: -5 * Math.PI / 6, verticalMin: -0.5, verticalMax: 0.5, crossUSeam: true as const,
+    } };
+    const v = { min: -1, max: 1 };
+    const u = { min: -Math.PI, max: Math.PI, periodic: true };
+    expect(() => computeSurfaceConvergence({ ...request, definition: preset("torus", { u: { ...u, min: -2.8, max: 2.8 }, v }) }))
+      .toThrow("requires a full-turn Torus u domain");
+    expect(() => computeSurfaceConvergence({ ...request, definition: preset("catenoid", { u, v }) }))
+      .toThrow("requires a full-turn Torus u domain");
+    expect(() => computeSurfaceConvergence({ ...request, definition: preset("torus", { u, v }),
+      chartBounds: { ...request.chartBounds, horizontalMin: Math.PI, horizontalMax: -Math.PI } }))
+      .toThrow("positive interval");
   });
 
   it("supports graph x/y bounds and rejects bounds that are reversed, outside the chart or nonfinite", () => {

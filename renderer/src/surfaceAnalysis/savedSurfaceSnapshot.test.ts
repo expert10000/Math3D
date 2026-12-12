@@ -8,6 +8,7 @@ import { createSurfaceCurveLayer, createSurfaceFeatureLayer } from "./surfaceRes
 import { buildSurfaceReport } from "./surfaceReport";
 import { computeSurfaceIntegrals } from "./surfaceIntegrals";
 import { computeSurfaceConvergence } from "./surfaceConvergence";
+import { surfaceSnapshotReportShape } from "./surfaceSnapshotValidation";
 import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
 import { captureSavedSurfaceSnapshot, exportPortableSurfaceSnapshot, importPortableSurfaceSnapshot,
@@ -162,6 +163,22 @@ describe("Exact saved Surface snapshots", () => {
       kind: "parameter" as const, u: { min: -0.1, max: 0.211 }, v: { min: 0.4, max: 0.6 },
     } } };
     expect(() => captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, invalid)).toThrow(/inconsistent/i);
+  });
+
+  it("accepts a saved Torus seam only when its endpoints, period and source chart agree", () => {
+    const domain = { kind: "parameter", u: { min: -Math.PI, max: Math.PI, periodic: true }, v: { min: -1, max: 1 } } as const;
+    const torus = adaptSurfaceDefinition({ id: "snapshot-torus", revision: 1, representation: "parametric", label: "Torus",
+      familyId: "torus", expressions: { x: "preset:torus:x", y: "preset:torus:y", z: "preset:torus:z" }, domain });
+    const convergence = computeSurfaceConvergence({ definition: torus, footprint: null, chartBounds: {
+      horizontalMin: 5 * Math.PI / 6, horizontalMax: -5 * Math.PI / 6, verticalMin: -0.5, verticalMax: 0.5, crossUSeam: true,
+    } });
+    const report = { ...buildSurfaceReport(torus, createSurfaceAnalysisResultStore()), convergence };
+    const seam = convergence.seam!;
+    expect(surfaceSnapshotReportShape(report)).toBe(true);
+    expect(surfaceSnapshotReportShape({ ...report, convergence: { ...convergence, seam: { ...seam, period: 5 } } })).toBe(false);
+    expect(surfaceSnapshotReportShape({ ...report, convergence: { ...convergence, seam: { ...seam, end: -2.7 } } })).toBe(false);
+    expect(surfaceSnapshotReportShape({ ...report, definition: { ...torus, domain: { ...domain, u: { ...domain.u, min: -2.8, max: 2.8 } } } }))
+      .toBe(false);
   });
 
   it("rejects malformed probe and source fields that would be unsafe to render from a portable file", () => {

@@ -416,8 +416,9 @@ export type SurfaceConvergenceRow = {
 export type SurfaceConvergencePayload = {
   kind: "convergence";
   scope: "whole" | "selection" | "chart-bounds";
-  /** The measured chart rectangle for chart-bounds studies, otherwise the source domain. */
+  /** The measured rectangle, unwrapped for a seam crossing, otherwise the source domain. */
   domain: CanonicalSurfaceDefinition["domain"];
+  seam?: { axis: "u"; start: number; end: number; period: number };
   footprint: { parameterCoordinates: Float64Array; selected: Uint8Array } | null;
   method: "chart-midpoint" | "implicit-isosurface";
   rows: SurfaceConvergenceRow[];

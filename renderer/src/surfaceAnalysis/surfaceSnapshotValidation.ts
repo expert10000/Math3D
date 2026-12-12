@@ -1,4 +1,6 @@
 /** Runtime checks at the portable-file boundary; no expressions or geometry are evaluated. */
+import { torusUSeamAvailability } from "./surfaceChartBounds";
+
 type RecordValue = Record<string, any>;
 const object = (value: any): value is RecordValue => !!value && typeof value === "object" && !Array.isArray(value) && !ArrayBuffer.isView(value);
 const string = (value: any) => typeof value === "string";
@@ -104,17 +106,27 @@ const integrals = (value: any) => object(value) && value.kind === "integrals" &&
   nullable(value.selected, entry => count(entry.sampleCount) && fields(entry, ["area", "gaussian", "mean"], measure)) &&
   object(value.gaussBonnet) && string(value.gaussBonnet.status) && string(value.gaussBonnet.reason) &&
   ["eulerCharacteristic", "expected", "residual"].every(key => nullable(value.gaussBonnet[key], number)) && string(value.qualification);
-const boundedStudy = (value: RecordValue, sourceDomain: any): boolean => {
+const boundedStudy = (value: RecordValue, sourceDefinition: any): boolean => {
+  const sourceDomain = sourceDefinition?.domain;
   const patch = value.domain;
   if (!object(sourceDomain) || patch.kind !== sourceDomain.kind ||
       value.method !== "chart-midpoint" || value.footprint !== null || value.reference !== null) return false;
   if (patch.kind !== "parameter" && patch.kind !== "graph") return false;
+  const within = (key: string) => axis(sourceDomain[key]) && patch[key].min >= sourceDomain[key].min && patch[key].max <= sourceDomain[key].max;
+  if (value.seam !== undefined) {
+    const seam = value.seam;
+    if (patch.kind !== "parameter" || !object(seam) || seam.axis !== "u" || !finite(seam.start) || !finite(seam.end) ||
+        !surfaceSnapshotDefinitionShape(sourceDefinition) || torusUSeamAvailability(sourceDefinition) !== "full-turn") return false;
+    const { min, max } = sourceDomain.u;
+    return seam.period === max - min && seam.start > seam.end && seam.start <= max && seam.end >= min &&
+      patch.u.min === seam.start && patch.u.max === seam.end + seam.period && !patch.u.periodic && within("v");
+  }
   const axes = patch.kind === "parameter" ? ["u", "v"] : ["x", "y"];
-  return axes.every(key => axis(sourceDomain[key]) && patch[key].min >= sourceDomain[key].min && patch[key].max <= sourceDomain[key].max);
+  return axes.every(within);
 };
-const convergence = (value: any, sourceDomain: any) => object(value) && value.kind === "convergence" &&
+const convergence = (value: any, sourceDefinition: any) => object(value) && value.kind === "convergence" &&
   ["whole", "selection", "chart-bounds"].includes(value.scope) && domain(value.domain) &&
-  (value.scope !== "chart-bounds" || boundedStudy(value, sourceDomain)) &&
+  (value.scope === "chart-bounds" ? boundedStudy(value, sourceDefinition) : value.seam === undefined) &&
   ["chart-midpoint", "implicit-isosurface"].includes(value.method) && strings(value.notes) &&
   nullable(value.footprint, entry => object(entry) && entry.selected instanceof Uint8Array && entry.parameterCoordinates instanceof Float64Array && entry.parameterCoordinates.length === 2 * entry.selected.length) &&
   nullable(value.reference, entry => object(entry) && number(entry.area) && number(entry.gaussian) && string(entry.label)) &&
@@ -133,7 +145,7 @@ export const surfaceSnapshotReportShape = (value: any) => object(value) && strin
     object(section) && string(section.kind) && ["current", "historical", "unavailable"].includes(section.status) && string(section.reason) &&
     nullable(section.method, string) && nullable(section.resultVersion, count) && nullable(section.sourceRevision, count) && strings(section.warnings)) &&
   nullable(value.curvature, curvature) && nullable(value.differential, differential) && nullable(value.probe, surfaceSnapshotProbeShape) &&
-  nullable(value.chart, chart) && nullable(value.integrals, integrals) && nullable(value.convergence, study => convergence(study, value.definition?.domain)) &&
+  nullable(value.chart, chart) && nullable(value.integrals, integrals) && nullable(value.convergence, study => convergence(study, value.definition)) &&
   nullable(value.preset, entry => object(entry) && string(entry.id) && string(entry.label) && Array.isArray(entry.outputs) &&
     entry.outputs.every((output: any) => object(output) && string(output.layer) && typeof output.available === "boolean")) &&
   Array.isArray(value.derivedMeshes) && value.derivedMeshes.every((mesh: any) => object(mesh) && string(mesh.label) && count(mesh.vertexCount) && count(mesh.faceCount) &&
