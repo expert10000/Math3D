@@ -232,3 +232,55 @@ test("checks user-chosen integral 1-chains and locates verified fillings in Alge
       .toHaveText(["2 · qV0 · v", "-2 · qV1 · w"]);
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("applies Topology layer presets to the current realization without editing its source", async () => {
+  const ctx = await launchSurfaceApp({ MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const presets = page.getByRole("region", { name: "Layer presets", exact: true });
+    const boundary = presets.getByRole("button", { name: /^Boundary and skeleton/ });
+    const identifications = presets.getByRole("button", { name: /^Linked identifications/ });
+    const showBoundary = page.getByRole("checkbox", { name: "Show boundary loop", exact: true });
+    const source = page.getByTestId("topology-source-provenance").locator("[title]").first();
+    const canonical = page.getByTestId("topology-canonical-provenance");
+
+    await page.getByTestId("topology-preset-card-projective_plane").click();
+    await view("Realization View");
+    await page.getByRole("button", { name: "projected 2D", exact: true }).press("Enter", { timeout: 60_000 });
+    const projected = page.getByTestId("topology-realization-projected");
+    await expect(projected).toBeVisible();
+    await expect(boundary).toBeDisabled();
+    await expect(boundary).toHaveAttribute("aria-pressed", "false");
+    await identifications.press("Enter");
+    await expect(identifications).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("checkbox", { name: "Show identified edge arrows", exact: true })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Linked 2D + 3D", exact: true })).toBeChecked();
+
+    const previousSourceHash = (await source.getAttribute("title"))!;
+    await page.getByTestId("topology-preset-card-mobius_from_rectangle").click();
+    await expect(source).not.toHaveAttribute("title", previousSourceHash);
+    await page.getByRole("button", { name: "Realization View", exact: true }).press("Enter");
+    await expect(projected).toBeVisible();
+    await expect(boundary).toBeEnabled();
+    const boundaryLoop = projected.locator('[data-topology-curve-id="mobius_boundary"]');
+    const sourceHash = (await source.getAttribute("title"))!;
+    const canonicalHash = (await canonical.getAttribute("title"))!;
+    expect(sourceHash).toBeTruthy();
+    expect(canonicalHash).toBeTruthy();
+    await showBoundary.uncheck();
+    await expect(boundaryLoop).toHaveCount(0);
+    await expect(boundary).toHaveAttribute("aria-pressed", "false");
+    await boundary.press("Enter");
+    await expect(boundary).toHaveAttribute("aria-pressed", "true");
+    await expect(showBoundary).toBeChecked();
+    await expect(boundaryLoop).toBeVisible();
+    await expect(source).toHaveAttribute("title", sourceHash);
+    await expect(canonical).toHaveAttribute("title", canonicalHash);
+    await showBoundary.uncheck();
+    await expect(boundary).toHaveAttribute("aria-pressed", "false");
+    await expect(boundaryLoop).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});

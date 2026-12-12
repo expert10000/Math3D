@@ -3636,6 +3636,37 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                                       : suspensionBiconeRealization ?? selectedRealization
         : selectedRealization;
     if (!realization) return <div style={{ fontSize: 12 }}>No realization available.</div>;
+    const boundaryCurvesAvailable = !!firstAvailableCurveId(realization.edgeCurves, ["cylinder_boundary_top", "cylinder_boundary_bottom", "cone_boundary"]);
+    const boundaryLoopAvailable = !!firstAvailableCurveId(realization.edgeCurves, ["mobius_boundary"]);
+    const identificationsAvailable = result.orientationRelations.length > 0;
+    const layerPresets = [
+      {
+        id: "identifications", label: "Linked identifications",
+        description: "Match source arrows and edge classes with the quotient skeleton.",
+        available: identificationsAvailable, unavailable: "This source has no paired edges.",
+        active: linkedViewEnabled && showEdgeClasses && showIdentifiedEdgeArrows && showCornerIdentifications &&
+          showSeams && showOneSkeleton && !showBoundaryComponents && !showBoundaryLoop,
+      },
+      {
+        id: "boundary", label: "Boundary and skeleton",
+        description: "Highlight the available boundary curves with the quotient skeleton.",
+        available: boundaryCurvesAvailable || boundaryLoopAvailable, unavailable: "This realization has no supported boundary curves.",
+        active: showEdgeClasses && showOneSkeleton && !showIdentifiedEdgeArrows && !showCornerIdentifications &&
+          !showSeams && showBoundaryComponents === boundaryCurvesAvailable && showBoundaryLoop === boundaryLoopAvailable,
+      },
+    ] as const;
+    const applyLayerPreset = (preset: (typeof layerPresets)[number]) => {
+      if (!preset.available) return;
+      const identifications = preset.id === "identifications";
+      if (identifications) setLinkedViewEnabled(true);
+      setShowEdgeClasses(true);
+      setShowOneSkeleton(true);
+      setShowIdentifiedEdgeArrows(identifications);
+      setShowCornerIdentifications(identifications);
+      setShowSeams(identifications);
+      setShowBoundaryComponents(!identifications && boundaryCurvesAvailable);
+      setShowBoundaryLoop(!identifications && boundaryLoopAvailable);
+    };
     const seamEdgeIds = new Set(realization.seams.map((entry) => entry.edgeId));
     const seamByEdgeId = new Map(realization.seams.map((entry) => [entry.edgeId, entry]));
     const quotientEdgeLabelById = new Map(result.quotient.edges.map((edge) => [edge.id, edge.label]));
@@ -3863,7 +3894,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
     const orientationEndNormalEdgeId = firstAvailableCurveId(realization.edgeCurves, MOBIUS_ORIENT_NORMAL_END_IDS);
 
     const renderProjectedView = () => (
-      <svg width="100%" viewBox="0 0 520 360" style={{ border: "1px solid #dbe4f0", borderRadius: 10, background: "#fff" }}>
+      <svg data-testid="topology-realization-projected" width="100%" viewBox="0 0 520 360" style={{ border: "1px solid #dbe4f0", borderRadius: 10, background: "#fff" }}>
         {realization.faceRealizationMesh.flatMap((mesh) =>
           mesh.triangles.map((triangle, index) => {
             const a = isoProject(mesh.vertices[triangle[0]]);
@@ -3893,6 +3924,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
             return (
               <polyline
                 key={`real-edge-${edgeId}`}
+                data-topology-curve-id={edgeId}
                 points={polyline}
                 fill="none"
                 stroke={edgeColorOverrides[edgeId] ?? (drawAsSeam ? realization.style.seamStroke : realization.style.edgeStroke)}
@@ -3996,6 +4028,22 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
             Linked 2D + 3D
           </label>
         </div>
+        <section aria-label="Layer presets" style={{ border: "1px solid #c7d7ee", borderRadius: 8, background: "var(--workspace-section-bg, #f8fbff)", padding: 8, display: "grid", gap: 6 }}>
+          <strong style={{ fontSize: 11 }}>Layer presets</strong>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 5 }}>
+            {layerPresets.map((preset) => {
+              const active = preset.available && preset.active;
+              return <button key={preset.id} type="button" aria-pressed={active} disabled={!preset.available}
+                onClick={() => applyLayerPreset(preset)}
+                style={{ border: `1px solid ${active ? "var(--workspace-control-active-border, #0a66c2)" : "var(--workspace-control-border, #cbd5e1)"}`,
+                  borderRadius: 7, background: active ? "var(--workspace-control-active-bg, #e6f0ff)" : "var(--workspace-control-bg, #fff)",
+                  padding: "6px 7px", display: "grid", gap: 3, textAlign: "left", fontSize: 10 }}>
+                <strong>{preset.label}</strong>
+                <span>{preset.available ? preset.description : preset.unavailable}</span>
+              </button>;
+            })}
+          </div>
+        </section>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 11 }}>
           <label style={{ display: "flex", gap: 4, alignItems: "center" }}>
             <input type="checkbox" checked={showEdgeClasses} onChange={(event) => setShowEdgeClasses(event.target.checked)} />
