@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { addMath3DProjectAlgebraEvidence, buildAlgebraOperationRequest,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, parseMath3DProject,
-  parseProjectAlgebraEvidence, quadraticPrimeSplitting, serializeMath3DProject,
+  parseProjectAlgebraEvidence, quadraticPrimeSplitting, serializeMath3DProject, structuralHash,
   upsertMath3DProjectAlgebraObject } from "../../packages/core/src/index";
 import { createSageRecipeStarter } from "../../renderer/src/features/sageLab/sageRecipeStarter";
 
-const setup = () => {
+const setup = (constant = "-5") => {
   let project = createMath3DProject(createMixedWorkspaceDocument({ entries: [], activeDocumentIds: [], results: [],
     artifacts: [], relations: [], committedSelection: null, constructions: [] }),
   { stableKey: "sage-d02-d04", title: "Quadratic arithmetic" });
@@ -15,7 +15,7 @@ const setup = () => {
   project = upsertMath3DProjectAlgebraObject(project, q);
   const k = createAlgebraObjectRecord({ id: createProjectAlgebraObjectId(project.identity.id, "K"),
     revision: 1, label: "K", definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
-      definingPolynomial: ["-5", "0", "1"], generator: "a" } });
+      definingPolynomial: [constant, "0", "1"], generator: "a" } });
   project = upsertMath3DProjectAlgebraObject(project, k);
   return { project, q, k, target: { objectId: k.id, revision: 1 } as const };
 };
@@ -64,6 +64,8 @@ describe("SAGE-D02–D04 shared number-field operations", () => {
       const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
         runtime(`d04-${prime}`));
       expect(evidence.result).toEqual(result);
+      expect(parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)))
+        .algebraEvidence?.[0]).toEqual(evidence);
       expect(quadraticPrimeSplitting("5", prime)).toBe(splitting);
       expect(() => createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request,
         { ...result, factors: [{ ...factors[0], norm: "1" }] }, runtime(`forged-${prime}`)))
@@ -71,6 +73,49 @@ describe("SAGE-D02–D04 shared number-field operations", () => {
     }
     expect(() => buildAlgebraOperationRequest(project, target, "sage.numberField.primeDecomposition", "docker",
       { prime: 9 })).toThrow(/prime from 2 to 97/);
+  });
+
+  it.each([
+    { constant: "-5", prime: 11, coefficients: ["-4", "1"], denominator: "11", norm: "1/11",
+      normValuation: -1, splitting: "split", valuations: [0, -1], e: 1, f: 1 },
+    { constant: "-605", prime: 11, coefficients: ["-44", "1"], denominator: "121", norm: "1/11",
+      normValuation: -1, splitting: "split", valuations: [0, -1], e: 1, f: 1 },
+    { constant: "-5", prime: 2, coefficients: ["0", "1"], denominator: "2", norm: "-5/4",
+      normValuation: -2, splitting: "inert", valuations: [-1], e: 1, f: 2 },
+    { constant: "-5", prime: 5, coefficients: ["0", "1"], denominator: "5", norm: "-1/5",
+      normValuation: -1, splitting: "ramified", valuations: [-1], e: 2, f: 1 },
+    { constant: "-5", prime: 11, coefficients: ["0", "0"], denominator: "1", norm: "0",
+      normValuation: "infinity", splitting: "split", valuations: ["infinity", "infinity"], e: 1, f: 1 },
+  ] as const)("reopens exact element valuations at p=$prime for $coefficients over $denominator",
+  ({ constant, prime, coefficients, denominator, norm, normValuation, splitting, valuations, e, f }) => {
+    const { project, k, target } = setup(constant);
+    const elementAtPrime = { coefficients, denominator };
+    const operation = "sage.numberField.primeDecomposition";
+    const request = buildAlgebraOperationRequest(project, target, operation, "docker", { prime, elementAtPrime });
+    expect(request.params.elementAtPrime).toEqual(elementAtPrime);
+    const factors = valuations.map((elementValuation, index) => ({ ideal: `P${index + 1}`,
+      ramificationIndex: e, residueDegree: f, norm: String(prime ** f), elementValuation }));
+    const result = { format: "math3d.sage-number-field-result", schemaVersion: 1, operation, target,
+      definitionHash: k.contentHash, prime, splitting, factors, degreeCheck: 2,
+      elementAtPrime: { ...elementAtPrime, norm, normValuation } };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      runtime(`d04-valuation-${prime}`));
+    const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
+    expect(reopened.algebraEvidence?.[0]).toEqual(evidence);
+    const reject = (forged: unknown, message: RegExp) => {
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
+        project.identity.id, project.algebraObjects!)).toThrow(message);
+    };
+    reject({ ...result, elementAtPrime: { ...result.elementAtPrime, norm: "7" } }, /norm does not match/);
+    const forgedFactors = (elementValuation: number) => [{ ...factors[0], elementValuation }, ...factors.slice(1)];
+    if (normValuation === "infinity")
+      reject({ ...result, factors: forgedFactors(0) }, /infinite valuation/);
+    else {
+      reject({ ...result, factors: forgedFactors(1) }, /weighted valuations/);
+      reject({ ...result, factors: forgedFactors(-20) }, /element denominator/);
+    }
+    expect(() => buildAlgebraOperationRequest(project, target, operation, "docker",
+      { prime, elementAtPrime: { coefficients, denominator: "0" } })).toThrow(/denominator from 1 to 4096/);
   });
 
   it("creates a pinned reusable prime-decomposition recipe over the one Project field record", () => {

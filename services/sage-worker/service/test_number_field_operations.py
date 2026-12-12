@@ -7,15 +7,17 @@ import sys
 import tempfile
 from pathlib import Path
 
+from sage.all import NumberField, PolynomialRing, QQ
+
 from .sage_runner import run_payload, OPERATIONS
 from .test_algebra_reconstruction import object_record, PROJECT, Q, F
 
 
-def fixture():
+def fixture(constant="-5"):
     q = object_record(Q, "Q", {"kind": "rational-field"})
     q_ref = {"objectId": Q, "revision": 1}
     k = object_record(F, "K", {"kind": "number-field", "baseField": q_ref,
-        "definingPolynomial": ["-5", "0", "1"], "generator": "a"}, [q_ref])
+        "definingPolynomial": [constant, "0", "1"], "generator": "a"}, [q_ref])
     field = {"format": "math3d.sage-algebra-reconstruction", "schemaVersion": 1,
         "projectId": PROJECT, "target": {"objectId": F, "revision": 1}, "objects": [q, k]}
     return field, k
@@ -56,6 +58,39 @@ class NumberFieldOperationTests(unittest.TestCase):
                 self.assertEqual([(item["ramificationIndex"], item["residueDegree"], item["norm"])
                     for item in result["factors"]], expected)
                 self.assertTrue(all(item["ideal"] for item in result["factors"]))
+                self.assertNotIn("elementAtPrime", result)
+
+    def test_exact_valuations_follow_split_prime_ideals_at_index_primes(self):
+        x = PolynomialRing(QQ, "x").gen()
+        operation = "sage.numberField.primeDecomposition"
+        for radicand, scale, constant, denominator in ((5, 1, "-4", "11"), (605, 11, "-44", "121")):
+            with self.subTest(radicand=radicand):
+                field, _ = fixture(str(-radicand))
+                element = {"coefficients": [constant, "1"], "denominator": denominator}
+                result = run_payload(request(operation, field, prime=11, elementAtPrime=element))["result"]
+                self.assertEqual(result["splitting"], "split")
+                self.assertEqual(result["elementAtPrime"], {**element, "norm": "1/11", "normValuation": -1})
+                number_field = NumberField(x**2 - radicand, "a")
+                squarefree_generator = number_field.gen() / scale
+                ideals_by_residue = {int(ideal.residue_field()(squarefree_generator)): str(ideal)
+                    for ideal in number_field.primes_above(11)}
+                self.assertEqual({factor["ideal"]: factor["elementValuation"] for factor in result["factors"]},
+                    {ideals_by_residue[4]: 0, ideals_by_residue[7]: -1})
+
+    def test_exact_valuations_at_nonsplit_primes_and_for_zero(self):
+        field, _ = fixture()
+        operation = "sage.numberField.primeDecomposition"
+        for prime, splitting, norm, norm_order in ((2, "inert", "-5/4", -2), (5, "ramified", "-1/5", -1)):
+            with self.subTest(prime=prime):
+                element = {"coefficients": ["0", "1"], "denominator": str(prime)}
+                result = run_payload(request(operation, field, prime=prime, elementAtPrime=element))["result"]
+                self.assertEqual(result["splitting"], splitting)
+                self.assertEqual(result["elementAtPrime"], {**element, "norm": norm, "normValuation": norm_order})
+                self.assertEqual([factor["elementValuation"] for factor in result["factors"]], [-1])
+        zero = {"coefficients": ["0", "0"], "denominator": "2"}
+        result = run_payload(request(operation, field, prime=11, elementAtPrime=zero))["result"]
+        self.assertEqual(result["elementAtPrime"], {**zero, "norm": "0", "normValuation": "infinity"})
+        self.assertEqual([factor["elementValuation"] for factor in result["factors"]], ["infinity", "infinity"])
 
     def test_rejects_invalid_prime_element_and_target(self):
         field, _ = fixture()
@@ -63,6 +98,10 @@ class NumberFieldOperationTests(unittest.TestCase):
             run_payload(request("sage.numberField.primeDecomposition", field, prime=9))
         with self.assertRaisesRegex(ValueError, "bounded canonical"):
             run_payload(request("sage.numberField.elementDossier", field, element=["01", "1"]))
+        for denominator in ("0", "-1", "01", "4097"):
+            with self.subTest(denominator=denominator), self.assertRaisesRegex(ValueError, "denominator"):
+                run_payload(request("sage.numberField.primeDecomposition", field, prime=11,
+                    elementAtPrime={"coefficients": ["1", "0"], "denominator": denominator}))
         wrong = {**field, "target": {"objectId": Q, "revision": 1}}
         with self.assertRaisesRegex(ValueError, "target must be last"):
             run_payload(request("sage.numberField.elementDossier", wrong, element=["1", "1"]))

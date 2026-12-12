@@ -6,4 +6,6 @@ Selected D01 number fields now offer **Prime ideal decomposition** for a rationa
 
 D04 retains prime-ideal factors as typed calculation evidence pinned to the field. It does not create separate editable Project ideal objects. The gate is limited to bounded quadratic fields and small rational primes; general number fields and tower operations remain later Track D work. **B08's live Docker Sage 10.10 comparison remains open.**
 
+In Number Theory, **Check a field element** optionally evaluates `x = (u + v·a)/d` at each prime ideal. Negative valuations identify nonintegral branches and valuation zero identifies a unit. The Inspector shows the exact field norm and the check `v_p(N(x)) = Σ f_P·v_P(x)`. The Project validator independently checks the norm and weighted total. Sage supplies the individual split valuations. For `a² = 5` and `p = 11`, the element `(a − 4)/11` has valuations 0 above `a ≡ 4` and −1 above `a ≡ 7`. The Inspector can reopen this evidence offline.
+
 **Next:** SAGE-D05 extension tower viewer.

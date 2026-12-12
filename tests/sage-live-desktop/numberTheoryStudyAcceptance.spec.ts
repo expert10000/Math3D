@@ -624,3 +624,116 @@ test("Sage desktop explains repeated roots, certified branches and bounded searc
     await new Promise<void>((resolve) => proxy.close(() => resolve()));
   }
 });
+
+test("live Sage checks quadratic elements at split prime ideals and reopens the evidence offline", async () => {
+  test.setTimeout(240_000);
+  const healthResponse = await fetch(new URL("/health", serviceUrl), { signal: AbortSignal.timeout(30_000) });
+  expect(healthResponse.ok).toBe(true);
+  const workerHealth = await healthResponse.json();
+  expect(workerHealth).toMatchObject({ available: true,
+    operations: expect.arrayContaining(["sage.numberField.primeDecomposition"]) });
+  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("prime-valuations-plane"),
+    { stableKey: "prime-valuations", title: "Prime-ideal valuations" });
+  const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+    revision: 1, label: "Q", definition: { kind: "rational-field" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, q);
+  const examples = [
+    { label: "Squarefree field", generator: "a", polynomial: ["-5", "0", "1"], u: "-4", d: "11" },
+    { label: "Scaled field", generator: "b", polynomial: ["-605", "0", "1"], u: "-44", d: "121" },
+  ].map((example) => {
+    const field = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, example.generator),
+      revision: 1, label: example.label, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
+        definingPolynomial: example.polynomial, generator: example.generator } });
+    project = core.upsertMath3DProjectAlgebraObject(project, field);
+    return { ...example, field };
+  });
+  let online = true;
+  let sageRuns = 0;
+  const proxy = createServer(async (request, response) => {
+    try {
+      if (request.method === "GET" && request.url === "/health") {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify(online ? workerHealth : { ...workerHealth, available: false, operations: [] }));
+        return;
+      }
+      if (request.method === "POST" && request.url === "/run") sageRuns += 1;
+      if (!online) { response.writeHead(503).end(); return; }
+      const body: Buffer[] = [];
+      for await (const chunk of request) body.push(Buffer.from(chunk));
+      const upstream = await fetch(new URL(request.url ?? "/", serviceUrl), {
+        method: request.method, body: body.length ? Buffer.concat(body) : undefined,
+        headers: { "content-type": "application/json" },
+      });
+      response.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "application/json" });
+      response.end(Buffer.from(await upstream.arrayBuffer()));
+    } catch (error) {
+      response.writeHead(502).end(String(error));
+    }
+  });
+  await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    const address = proxy.address();
+    if (!address || typeof address === "string") throw new Error("Sage test proxy did not bind.");
+    const open = async (raw: string) => {
+      ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` });
+      await resetSurfaceAppState(ctx.page);
+      await openNumberTheoryProject(ctx, project, raw);
+      return ctx.page.getByTestId("number-theory-workspace");
+    };
+    const select = async (workspace: Locator, label: string) => {
+      await workspace.getByRole("button", { name: "Structures", exact: true }).click();
+      await workspace.getByTestId("cas-structures-explorer").locator(".sage-structure-list")
+        .getByRole("button", { name: new RegExp(`^${label} @1`) }).click();
+      await workspace.getByRole("button", { name: "Operations", exact: true }).click();
+      return workspace.getByTestId("cas-object-operations");
+    };
+    const verify = async (workspace: Locator, example: typeof examples[number]) => {
+      const evidence = workspace.getByTestId("cas-evidence-result");
+      await expect(evidence).toContainText(`(${example.u} + 1·${example.generator})/${example.d}`);
+      await expect(evidence).toContainText("1/11");
+      await expect(evidence).toContainText("valuation 0 · unit");
+      await expect(evidence).toContainText("valuation -1 · nonintegral");
+      await expect(evidence).toContainText("v_11(N(x)) = -1");
+    };
+    const workspace = await open(core.serializeMath3DProject(project));
+    for (const [index, example] of examples.entries()) {
+      const operations = await select(workspace, example.label);
+      await operations.getByRole("button", { name: "Select Prime ideal decomposition" }).click();
+      await operations.getByLabel("Rational prime p (2–97)").fill("11");
+      await operations.getByRole("checkbox", { name: "Check a field element" }).check();
+      await operations.getByLabel("Constant coefficient u").fill(example.u);
+      await operations.getByLabel("Generator coefficient v").fill("1");
+      const run = operations.getByRole("button", { name: "Run and save evidence" });
+      if (index === 0) {
+        await operations.getByLabel("Denominator d").fill("0");
+        await run.click();
+        await expect(operations.getByTestId("cas-object-run-status")).toContainText("denominator from 1 to 4096");
+        expect(sageRuns).toBe(0);
+      }
+      await operations.getByLabel("Denominator d").fill(example.d);
+      await run.click();
+      await verify(workspace, example);
+    }
+    const raw = await workspace.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
+    if (!raw) throw new Error("Saved valuation project is missing.");
+    const saved = core.parseMath3DProject(raw);
+    expect(saved.algebraEvidence).toHaveLength(2);
+    expect(sageRuns).toBe(2);
+    for (const example of examples) {
+      const { result } = saved.algebraEvidence.find((item: any) => item.request.target.objectId === example.field.id);
+      expect(result.elementAtPrime).toEqual({ coefficients: [example.u, "1"], denominator: example.d,
+        norm: "1/11", normValuation: -1 });
+      expect(result.factors.map((factor: any) => factor.elementValuation).sort()).toEqual([-1, 0]);
+    }
+    await closeSurfaceApp(ctx); ctx = null;
+    online = false;
+    const reopened = await open(raw);
+    for (const example of examples) {
+      const operations = await select(reopened, example.label);
+      await operations.getByRole("button", { name: "Inspect saved result" }).click();
+      await verify(reopened, example);
+    }
+    expect(sageRuns).toBe(2);
+  } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => proxy.close(() => done())); }
+});

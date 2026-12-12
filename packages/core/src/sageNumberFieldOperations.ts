@@ -8,10 +8,12 @@ import { buildSageAlgebraReconstructionInput, parseSageAlgebraReconstructionInpu
 import { canonicalJsonByteLength } from "./scientificJobs";
 
 export type SageNumberFieldOperation = "sage.numberField.elementDossier" | "sage.numberField.primeDecomposition";
+export type SagePrimeElement = Readonly<{ coefficients: readonly [string, string]; denominator: string }>;
+type ExactValuation = number | "infinity";
 export type SageNumberFieldInput = Readonly<{
   format: "math3d.sage-number-field-operation"; schemaVersion: 1;
   field: SageAlgebraReconstructionInput;
-  element?: readonly [string, string]; prime?: number;
+  element?: readonly [string, string]; prime?: number; elementAtPrime?: SagePrimeElement;
 }>;
 export type SageNumberFieldElementResult = Readonly<{
   format: "math3d.sage-number-field-result"; schemaVersion: 1; operation: "sage.numberField.elementDossier";
@@ -25,7 +27,9 @@ export type SageNumberFieldPrimeResult = Readonly<{
   format: "math3d.sage-number-field-result"; schemaVersion: 1; operation: "sage.numberField.primeDecomposition";
   target: AlgebraObjectRef; definitionHash: StructuralHash; prime: number;
   splitting: "split" | "inert" | "ramified";
-  factors: readonly Readonly<{ ideal: string; ramificationIndex: number; residueDegree: number; norm: string }>[];
+  factors: readonly Readonly<{ ideal: string; ramificationIndex: number; residueDegree: number; norm: string;
+    elementValuation?: ExactValuation }>[];
+  elementAtPrime?: Readonly<SagePrimeElement & { norm: string; normValuation: ExactValuation }>;
   degreeCheck: 2;
 }>;
 export type SageNumberFieldResult = SageNumberFieldElementResult | SageNumberFieldPrimeResult;
@@ -36,6 +40,8 @@ const exact = (value: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(value).sort().join("|") === [...keys].sort().join("|");
 const integer = (value: unknown): value is string => typeof value === "string" &&
   /^(?:0|-?[1-9][0-9]{0,3})$/.test(value) && BigInt(value) >= -4096n && BigInt(value) <= 4096n;
+const elementCoefficients = (value: unknown): value is readonly [string, string] =>
+  Array.isArray(value) && value.length === 2 && integer(value[0]) && integer(value[1]);
 const prime = (value: unknown): value is number => {
   if (!Number.isSafeInteger(value) || (value as number) < 2 || (value as number) > 97) return false;
   for (let divisor = 2; divisor * divisor <= (value as number); divisor += 1)
@@ -74,24 +80,35 @@ export const quadraticPrimeSplitting = (fieldDiscriminant: string, rationalPrime
 };
 
 export const parseSageNumberFieldInput = (value: unknown, operation: SageNumberFieldOperation): SageNumberFieldInput => {
+  const elementAtPrime = operation === "sage.numberField.primeDecomposition" && record(value) &&
+    Object.hasOwn(value, "elementAtPrime");
   if (canonicalJsonByteLength(value) > 36 * 1024 || !record(value) ||
-      !exact(value, ["format", "schemaVersion", "field", ...(operation === "sage.numberField.elementDossier" ? ["element"] : ["prime"])]) ||
+      !exact(value, ["format", "schemaVersion", "field", ...(operation === "sage.numberField.elementDossier" ? ["element"] : ["prime"]),
+        ...(elementAtPrime ? ["elementAtPrime"] : [])]) ||
       value.format !== "math3d.sage-number-field-operation" || value.schemaVersion !== 1)
     throw new TypeError("Invalid bounded number-field operation envelope.");
   const field = parseSageAlgebraReconstructionInput(value.field);
   targetDefinition(field);
   if (operation === "sage.numberField.elementDossier") {
-    if (!Array.isArray(value.element) || value.element.length !== 2 || !value.element.every(integer))
+    if (!elementCoefficients(value.element))
       throw new TypeError("Element requires two canonical integer basis coefficients from -4096 to 4096.");
   } else if (!prime(value.prime)) throw new TypeError("Prime decomposition requires a prime from 2 to 97.");
+  if (elementAtPrime) {
+    const element = value.elementAtPrime;
+    if (!record(element) || !exact(element, ["coefficients", "denominator"]) ||
+        !elementCoefficients(element.coefficients) || !integer(element.denominator) || BigInt(element.denominator) < 1n)
+      throw new TypeError("Enter integer coefficients from -4096 to 4096 and a denominator from 1 to 4096.");
+  }
   return JSON.parse(canonicalJsonStringify(value)) as SageNumberFieldInput;
 };
 
 export const buildSageNumberFieldInput = (project: Math3DProject, target: AlgebraObjectRef,
-  operation: SageNumberFieldOperation, argument: readonly [string, string] | number): SageNumberFieldInput =>
+  operation: SageNumberFieldOperation, argument: readonly [string, string] | number,
+  elementAtPrime?: SagePrimeElement): SageNumberFieldInput =>
   parseSageNumberFieldInput({ format: "math3d.sage-number-field-operation", schemaVersion: 1,
     field: buildSageAlgebraReconstructionInput(project, target),
-    ...(operation === "sage.numberField.elementDossier" ? { element: argument } : { prime: argument }) }, operation);
+    ...(operation === "sage.numberField.elementDossier" ? { element: argument } : { prime: argument }),
+    ...(elementAtPrime !== undefined ? { elementAtPrime } : {}) }, operation);
 
 export const validateSageNumberFieldSnapshot = (input: SageNumberFieldInput,
   objects: readonly ProjectAlgebraObjectEntry[]): void => {
@@ -102,13 +119,56 @@ export const validateSageNumberFieldSnapshot = (input: SageNumberFieldInput,
   }
 };
 
+/** Multiplicity of the prime in a nonzero integer. */
+const integerValuation = (value: bigint, p: bigint): number => {
+  let multiplicity = 0;
+  while (value % p === 0n) {
+    value /= p;
+    multiplicity += 1;
+  }
+  return multiplicity;
+};
+
+const validatePrimeElement = (value: unknown, factors: SageNumberFieldPrimeResult["factors"],
+  element: SagePrimeElement, p: bigint, polynomial: readonly string[]): void => {
+  const [u, v] = element.coefficients.map(BigInt);
+  const d = BigInt(element.denominator);
+  const [c, b] = polynomial.map(BigInt);
+  const normNumerator = u * u - b * u * v + c * v * v;
+  const denominatorValuation = integerValuation(d, p);
+  const normValuation = normNumerator === 0n ? "infinity" : integerValuation(normNumerator, p) - 2 * denominatorValuation;
+  if (!record(value) || !exact(value, ["coefficients", "denominator", "norm", "normValuation"]) ||
+      canonicalJsonStringify(value.coefficients) !== canonicalJsonStringify(element.coefficients) ||
+      value.denominator !== element.denominator || value.normValuation !== normValuation ||
+      typeof value.norm !== "string" || !/^(?:0|-?[1-9][0-9]{0,19})(?:\/[1-9][0-9]{0,19})?$/.test(value.norm))
+    throw new TypeError("Element and norm valuation must match the pinned field and operands.");
+  const [reportedNumerator, reportedDenominator = "1"] = value.norm.split("/");
+  if (BigInt(reportedNumerator) * d ** 2n !== normNumerator * BigInt(reportedDenominator))
+    throw new TypeError("Element norm does not match the pinned quadratic polynomial.");
+  if (normValuation === "infinity") {
+    if (!factors.every((factor) => factor.elementValuation === "infinity"))
+      throw new TypeError("The zero element has infinite valuation at every prime ideal.");
+    return;
+  }
+  let weightedTotal = 0n;
+  for (const factor of factors) {
+    const order = factor.elementValuation;
+    // The numerator belongs to the ring of integers.
+    if (typeof order !== "number" || !Number.isSafeInteger(order) || order < -factor.ramificationIndex * denominatorValuation)
+      throw new TypeError("Prime-ideal valuation is incompatible with the element denominator.");
+    weightedTotal += BigInt(factor.residueDegree) * BigInt(order);
+  }
+  if (weightedTotal !== BigInt(normValuation))
+    throw new TypeError("Residue-degree weighted valuations do not match the norm valuation.");
+};
+
 export const parseSageNumberFieldResult = (value: unknown, input: SageNumberFieldInput,
   operation: SageNumberFieldOperation): SageNumberFieldResult => {
   const { target, definition, facts } = targetDefinition(input.field);
   const base = ["format", "schemaVersion", "operation", "target", "definitionHash"];
   if (!record(value) || !exact(value, [...base, ...(operation === "sage.numberField.elementDossier"
     ? ["element", "norm", "trace", "baseDegree", "relativeDegree", "absoluteDegree", "basis", "embeddings"]
-    : ["prime", "splitting", "factors", "degreeCheck"])]) ||
+    : ["prime", "splitting", "factors", "degreeCheck", ...(input.elementAtPrime ? ["elementAtPrime"] : [])])]) ||
     value.format !== "math3d.sage-number-field-result" || value.schemaVersion !== 1 || value.operation !== operation ||
     !record(value.target) || !exact(value.target, ["objectId", "revision"]) ||
     value.target.objectId !== target.id || value.target.revision !== target.revision ||
@@ -130,7 +190,8 @@ export const parseSageNumberFieldResult = (value: unknown, input: SageNumberFiel
     const factors = value.factors;
     if (value.prime !== input.prime || value.splitting !== expected || value.degreeCheck !== 2 ||
         !Array.isArray(factors) || factors.length !== (expected === "split" ? 2 : 1) ||
-        !factors.every((factor) => record(factor) && exact(factor, ["ideal", "ramificationIndex", "residueDegree", "norm"]) &&
+        !factors.every((factor) => record(factor) && exact(factor, ["ideal", "ramificationIndex", "residueDegree", "norm",
+          ...(input.elementAtPrime ? ["elementValuation"] : [])]) &&
           typeof factor.ideal === "string" && factor.ideal.length > 0 && factor.ideal.length <= 512 &&
           Number.isSafeInteger(factor.ramificationIndex) && Number.isSafeInteger(factor.residueDegree) &&
           ((expected === "split" && factor.ramificationIndex === 1 && factor.residueDegree === 1) ||
@@ -139,6 +200,8 @@ export const parseSageNumberFieldResult = (value: unknown, input: SageNumberFiel
           factor.norm === String(input.prime! ** (factor.residueDegree as number))) ||
         new Set(factors.map((factor) => (factor as Record<string, unknown>).ideal)).size !== factors.length)
       throw new TypeError("Prime-ideal factors do not match the field discriminant and degree.");
+    if (input.elementAtPrime)
+      validatePrimeElement(value.elementAtPrime, factors, input.elementAtPrime, BigInt(input.prime!), definition.definingPolynomial);
   }
   return Object.freeze(JSON.parse(canonicalJsonStringify(value)) as SageNumberFieldResult);
 };

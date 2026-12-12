@@ -1,6 +1,7 @@
 import { ALGEBRA_OPERATION_REGISTRY, analyzeBiquadraticExtensionFromDefinition,
   analyzeQuadraticNumberField, formatSagePadicEntry,
-  type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult, type SagePadicResult } from "@math3d/core";
+  type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult,
+  type SageNumberFieldPrimeResult, type SagePadicResult } from "@math3d/core";
 import { qualifyAlgebraEvidence, type AlgebraEvidenceQualification } from "./algebraEvidenceQualification";
 import { formatSquarefreeGeneratorImage } from "./numberTheoryStudy";
 
@@ -358,12 +359,35 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
       break;
     }
     case "sage.numberField.primeDecomposition": {
-      const factors = Array.isArray(result.factors) ? result.factors as Record<string, unknown>[] : [];
-      facts.push(fact("Rational prime", text(result.prime)), fact("Splitting", text(result.splitting)),
-        fact("Prime ideal factors", factors.map((item) => `${text(item.ideal)} · e=${text(item.ramificationIndex)}, f=${text(item.residueDegree)}, N=${text(item.norm)}`)),
-        fact("Degree check", text(result.degreeCheck)));
+      const { prime, splitting, factors, degreeCheck, elementAtPrime } = evidence.result as SageNumberFieldPrimeResult;
+      facts.push(fact("Rational prime", String(prime)), fact("Splitting", splitting));
+      if (elementAtPrime) {
+        const [u, v] = elementAtPrime.coefficients;
+        const generator = source?.definition.kind === "number-field" ? source.definition.generator : "a";
+        const term = v.startsWith("-") ? `− ${v.slice(1)}·${generator}` : `+ ${v}·${generator}`;
+        facts.push(fact("Field element", `(${u} ${term})/${elementAtPrime.denominator}`),
+          fact("Element norm to QQ", elementAtPrime.norm));
+      }
+      facts.push(fact("Prime ideal factors", factors.map((item) => {
+        const ideal = `${item.ideal} · e=${item.ramificationIndex}, f=${item.residueDegree}, N=${item.norm}`;
+        const order = item.elementValuation;
+        if (order === undefined) return ideal;
+        const status = order === "infinity" ? "zero (integral)" :
+          order < 0 ? "nonintegral" : order === 0 ? "unit" : "integral nonunit";
+        return `${ideal} · valuation ${order === "infinity" ? "∞" : order} · ${status}`;
+      })), fact("Degree check", String(degreeCheck)));
       checks.push(check("Prime decomposition invariants", "checked",
         "Ramification indices, residue degrees and norms satisfy the quadratic degree and discriminant test."));
+      if (elementAtPrime) {
+        const normOrder = elementAtPrime.normValuation;
+        facts.push(fact("Norm valuation check", normOrder === "infinity" ? `v_${prime}(N(x)) = ∞` :
+          `${factors.map((item) => `${item.residueDegree}·(${item.elementValuation})`).join(" + ")} = v_${prime}(N(x)) = ${normOrder}`));
+        checks.push(check("Element norm and weighted valuation", "checked", normOrder === "infinity"
+          ? "The exact zero element has infinite valuation at every prime ideal."
+          : "The exact field norm agrees with the sum of ideal valuations weighted by residue degree."));
+        if (splitting === "split" && normOrder !== "infinity")
+          checks.push(check("Individual prime valuations", "reported", "Sage computes each ideal valuation. The norm identity verifies the weighted total."));
+      }
       mode = "CHECKED";
       break;
     }

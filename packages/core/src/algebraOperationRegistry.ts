@@ -14,7 +14,7 @@ import { buildSageIdealInput, parseSageIdealResult, type SageIdealResult,
 import type { SageIdealBudgetProfile } from "./sageIdealBudgets";
 import { isProvablyHomogeneousIdeal } from "./algebraIdealGrading";
 import { buildSageNumberFieldInput, parseSageNumberFieldInput, parseSageNumberFieldResult,
-  type SageNumberFieldOperation, type SageNumberFieldResult } from "./sageNumberFieldOperations";
+  type SageNumberFieldOperation, type SageNumberFieldResult, type SagePrimeElement } from "./sageNumberFieldOperations";
 import { buildSageGaloisInput, parseSageGaloisInput, parseSageGaloisResult,
   type SageGaloisResult } from "./sageGaloisAnalysis";
 import { buildSageFiniteGroupInput, finiteGroupAction, parseSageFiniteGroupInput,
@@ -55,7 +55,7 @@ export type AlgebraOperationArguments = {
   "sage.numberTheory.gcd": Readonly<{ values: readonly string[] }>;
   "sage.numberTheory.modInverse": Readonly<{ a: string }>;
   "sage.numberField.elementDossier": Readonly<{ element: readonly [string, string] }>;
-  "sage.numberField.primeDecomposition": Readonly<{ prime: number }>;
+  "sage.numberField.primeDecomposition": Readonly<{ prime: number; elementAtPrime?: SagePrimeElement }>;
   "sage.polynomial.factor": Readonly<{ polynomial: string }>;
   "sage.polynomial.roots_exact": Readonly<{ polynomial: string }>;
   "sage.polynomial.dossier": Readonly<{ polynomial: string }>;
@@ -303,8 +303,12 @@ export const buildAlgebraOperationRequest = <K extends AlgebraOperationId>(proje
       if (!exact(input, ["element"])) throw new TypeError("Choose two integer coefficients in the field power basis.");
       params = buildSageNumberFieldInput(project, target, id, input.element as readonly [string, string]) as unknown as Record<string, unknown>;
     } else {
-      if (!exact(input, ["prime"])) throw new TypeError("Choose a rational prime from 2 to 97.");
-      params = buildSageNumberFieldInput(project, target, id, input.prime as number) as unknown as Record<string, unknown>;
+      const hasElement = Object.hasOwn(input, "elementAtPrime");
+      if (!exact(input, ["prime", ...(hasElement ? ["elementAtPrime"] : [])]) ||
+          (hasElement && !object(input.elementAtPrime)))
+        throw new TypeError("Choose a rational prime from 2 to 97 and an optional field element.");
+      params = buildSageNumberFieldInput(project, target, id, input.prime as number,
+        input.elementAtPrime as SagePrimeElement | undefined) as unknown as Record<string, unknown>;
     }
   } else if (id === "sage.galois.analyze") {
     if (!exact(input, ["polynomial"])) throw new TypeError("Galois analysis requires one bounded QQ polynomial.");

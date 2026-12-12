@@ -16,6 +16,14 @@ ELEMENT = "sage.numberField.elementDossier"
 PRIMES = "sage.numberField.primeDecomposition"
 
 
+def _bounded_integer(value):
+    return type(value) is str and re.fullmatch(r"(?:0|-?[1-9][0-9]{0,3})", value) and abs(int(value)) <= 4096
+
+
+def _element_coefficients(value):
+    return type(value) is list and len(value) == 2 and all(_bounded_integer(item) for item in value)
+
+
 def _image(constant, coefficient, root):
     u, v = int(constant), int(coefficient)
     if v == 0:
@@ -53,6 +61,8 @@ def run_number_field_operation(operation, params):
             params["schemaVersion"] != 1:
         raise ValueError("Invalid number-field operation envelope.")
     expected = {"format", "schemaVersion", "field", "element" if operation == ELEMENT else "prime"}
+    if operation == PRIMES and "elementAtPrime" in params:
+        expected.add("elementAtPrime")
     if set(params) != expected or type(params["field"]) is not dict:
         raise ValueError("Number-field operation fields do not match its typed envelope.")
     target, records = _validated_objects(params["field"])
@@ -65,15 +75,21 @@ def run_number_field_operation(operation, params):
         (parent["objectId"], parent["revision"])), None)
     if base is None or base["kind"] != "rational-field":
         raise ValueError("Number field requires a pinned QQ base field.")
+    prime_element = None
     if operation == ELEMENT:
         element = params["element"]
-        if type(element) is not list or len(element) != 2 or any(type(item) is not str or
-                not re.fullmatch(r"(?:0|-?[1-9][0-9]{0,3})", item) or abs(int(item)) > 4096 for item in element):
+        if not _element_coefficients(element):
             raise ValueError("Element requires two bounded canonical integer coefficients.")
     elif operation == PRIMES:
         prime = params["prime"]
         if type(prime) is not int or not 2 <= prime <= 97 or not ZZ(prime).is_prime():
             raise ValueError("Prime decomposition requires a prime from 2 to 97.")
+        if "elementAtPrime" in params:
+            prime_element = params["elementAtPrime"]
+            if type(prime_element) is not dict or set(prime_element) != {"coefficients", "denominator"} or \
+                    not _element_coefficients(prime_element["coefficients"]) or \
+                    not _bounded_integer(prime_element["denominator"]) or int(prime_element["denominator"]) < 1:
+                raise ValueError("Enter bounded integer coefficients and a denominator from 1 to 4096.")
     else:
         raise ValueError("Unsupported number-field operation.")
     field = _build_algebra(records)[target]
@@ -90,11 +106,25 @@ def run_number_field_operation(operation, params):
                     "elementImage": _image(element[0], element[1], root)}
                 for index, root in enumerate(roots)]})
     else:
-        factors = [{"ideal": str(ideal), "ramificationIndex": int(exponent),
-            "residueDegree": int(ideal.residue_class_degree()), "norm": str(ideal.norm())}
-            for ideal, exponent in field.ideal(prime).factor()]
+        value = None
+        if prime_element is not None:
+            u, v = map(ZZ, prime_element["coefficients"])
+            value = (field(u) + v * field.gen()) / ZZ(prime_element["denominator"])
+        factors = []
+        for ideal, exponent in field.ideal(prime).factor():
+            factor = {"ideal": str(ideal), "ramificationIndex": int(exponent),
+                "residueDegree": int(ideal.residue_class_degree()), "norm": str(ideal.norm())}
+            if value is not None:
+                factor["elementValuation"] = int(value.valuation(ideal)) if value else "infinity"
+            factors.append(factor)
         factors.sort(key=lambda item: (item["ramificationIndex"], item["residueDegree"], item["ideal"]))
         splitting = "split" if len(factors) == 2 else "ramified" if factors[0]["ramificationIndex"] == 2 else "inert"
         result.update({"prime": prime, "splitting": splitting, "factors": factors,
             "degreeCheck": sum(item["ramificationIndex"] * item["residueDegree"] for item in factors)})
+        if value is not None:
+            norm = value.norm()
+            norm_valuation = int(norm.valuation(prime)) if norm else "infinity"
+            if norm and sum(item["residueDegree"] * item["elementValuation"] for item in factors) != norm_valuation:
+                raise ValueError("Prime-ideal valuations disagree with the exact field norm.")
+            result["elementAtPrime"] = {**prime_element, "norm": str(norm), "normValuation": norm_valuation}
     return result
