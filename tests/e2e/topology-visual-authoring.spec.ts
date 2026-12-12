@@ -441,3 +441,101 @@ test("compares two annulus cycles without recording source edits", async () => {
     await expect(compareGroup.getByRole("status")).toHaveCount(0);
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("decomposes a traced cycle in the displayed integral H1 basis and verifies its reconstruction", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    await view("Editor mode");
+    const finite = page.getByTestId("topology-finite-source-editor");
+    await finite.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    await finite.getByLabel("Finite source vertices", { exact: true }).fill("v w");
+    await finite.getByLabel("Finite source edges", { exact: true }).fill("a v v\nb v v\nc w w\nd v w");
+    await finite.getByLabel("Finite source faces", { exact: true }).fill("t: a b a^-1 b^-1\nf: c c c");
+    await finite.getByRole("button", { name: "Apply finite source", exact: true }).click();
+    await expect(page.getByTestId("topology-algebra-z-h1").locator("strong").first()).toHaveText("H1(X; Z) ≅ Z^2 ⊕ Z/3Z");
+    await view("Visual Cell Authoring");
+
+    const author = page.getByTestId("topology-visual-author");
+    const counts = author.getByTestId("topology-visual-counts");
+    const fixtureCount = "Source cells: 2 vertices · 4 edges · 2 faces.";
+    const editedCount = "Source cells: 3 vertices · 4 edges · 2 faces.";
+    await expect(counts).toHaveText(fixtureCount);
+    const tool = (name: string) => author.getByRole("button", { name, exact: true });
+    await tool("Trace 1-chain").click();
+    const panel = author.getByRole("region", { name: "Trace integral 1-chain", exact: true });
+    const coords = panel.getByRole("region", { name: "Integral H₁ coordinates", exact: true });
+    const values = coords.getByRole("row").locator("td:first-of-type");
+    const reconstruction = coords.getByTestId("topology-one-chain-reconstruction");
+    const direction = panel.getByRole("combobox", { name: "Next traversal direction", exact: true });
+    const check = async () => {
+      const button = panel.getByRole("button", { name: "Check traced chain", exact: true });
+      await expect(button).toBeEnabled();
+      await button.press("Enter");
+    };
+    const clear = () => panel.getByRole("button", { name: "Clear trace", exact: true }).press("Enter");
+    const traverse = async (id: string, count = 1) => {
+      const edge = author.getByTestId("topology-visual-edge-" + id);
+      for (let index = 0; index < count; index++) await edge.press("Enter");
+    };
+
+    await traverse("b", 2);
+    await direction.selectOption("-1");
+    await traverse("a");
+    await traverse("c", 4);
+    await check();
+    await expect(values).toHaveText(["2", "-1", "2 mod 3"]);
+    await expect(coords.getByRole("row", { name: /H1-free-1/ }).getByRole("button", { name: "qE1 · b" })).toBeVisible();
+    await expect(reconstruction.getByRole("listitem")).toHaveText("-2 · qF1 · f");
+
+    await traverse("a");
+    await expect(coords).toHaveCount(0);
+    await check();
+    await expect(values).toHaveText(["2", "-2", "2 mod 3"]);
+    await direction.selectOption("1");
+    await traverse("a");
+    await traverse("c", 3);
+    await check();
+    await expect(values).toHaveText(["2", "-1", "2 mod 3"]);
+    await expect(reconstruction.getByRole("listitem")).toHaveText("-1 · qF1 · f");
+    await expect(counts).toHaveText(fixtureCount);
+
+    await clear();
+    await traverse("d");
+    await check();
+    await expect(panel.getByTestId("topology-one-chain-boundary").getByRole("listitem"))
+      .toHaveText(["-1 · qV0 · v", "1 · qV1 · w"]);
+    await expect(coords).toHaveCount(0);
+
+    await clear();
+    await traverse("c");
+    await check();
+    await expect(values).toHaveText(["0", "0", "1 mod 3"]);
+    await tool("Place vertex").click();
+    await author.getByLabel("Cell vertex X", { exact: true }).fill("0.25");
+    await author.getByLabel("Cell vertex Y", { exact: true }).fill("0.75");
+    await tool("Add vertex at coordinates").click();
+    await expect(counts).toHaveText(editedCount);
+    await tool("Trace 1-chain").click();
+    const emptyTrace = async () => {
+      await expect(panel.getByTestId("topology-visual-chain-source")).toHaveText("Source trace (empty)");
+      await expect(coords).toHaveCount(0);
+    };
+    await emptyTrace();
+    await traverse("c");
+    await check();
+    await expect(values).toHaveText(["0", "0", "1 mod 3"]);
+    await tool("Undo cell edit").click();
+    await expect(counts).toHaveText(fixtureCount);
+    await emptyTrace();
+    await traverse("c");
+    await check();
+    await expect(values).toHaveText(["0", "0", "1 mod 3"]);
+    await tool("Redo cell edit").click();
+    await expect(counts).toHaveText(editedCount);
+    await emptyTrace();
+  } finally { await closeSurfaceApp(ctx); }
+});

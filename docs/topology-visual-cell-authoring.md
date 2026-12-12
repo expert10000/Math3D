@@ -40,6 +40,11 @@ cycle after identification. Traversals that map to opposite signs of the same
 quotient edge cancel. Select a witness term to inspect its canonical cell in
 Complex View. Source changes and Undo clear the trace.
 
+For a checked cycle, **Integral H₁ coordinates** uses the same generator order as
+Algebra View. Free coordinates are signed integers, and torsion coordinates are
+shown modulo the generator's order. The verified reconstruction filling has
+boundary equal to the trace minus the displayed generator combination.
+
 After checking a cycle, use **Set reference** to keep it while you clear or edit
 the current trace. **Compare with reference** checks both vertex boundaries and
 computes the current cycle minus the reference. A filling proves the two cycles

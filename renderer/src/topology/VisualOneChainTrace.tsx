@@ -1,7 +1,10 @@
 import { useState } from "react";
 import type { ExactCellularChain } from "./core/homology";
-import { checkIntegralOneChain, compareIntegralOneChains, type IntegralCycleComparison, type IntegralOneChainCheck } from "./core/integralOneChain";
-import { OneChainEvidence } from "./OneChainEvidence";
+import {
+  checkIntegralOneChain, compareIntegralOneChains, decomposeIntegralOneCycle,
+  type IntegralCycleComparison, type IntegralCycleDecomposition, type IntegralOneChainCheck,
+} from "./core/integralOneChain";
+import { OneChainDecomposition, OneChainEvidence } from "./OneChainEvidence";
 import { projectSourceOneChain } from "./projectSourceOneChain";
 import { VisualFaceOccurrences } from "./VisualFaceOccurrences";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge as HalfEdge, Orientation, QuotientBuildResult } from "./types";
@@ -19,7 +22,12 @@ type Props = {
 type CheckedTrace = {
   trace: HalfEdge[];
   preview: QuotientBuildResult;
-} & ({ terms: ExactCellularChain["coefficients"]; result: IntegralOneChainCheck } | { error: string });
+} & ({
+  terms: ExactCellularChain["coefficients"];
+  result: IntegralOneChainCheck;
+  decomposition?: IntegralCycleDecomposition;
+  decompositionError?: string;
+} | { error: string });
 
 type ReferenceTrace = {
   trace: readonly HalfEdge[];
@@ -47,14 +55,25 @@ export const VisualOneChainTrace = ({ diagram, preview, trace, direction, onDire
   const operators = preview?.cellularBoundaryOperators;
   const homology = preview?.homology;
   const boundaries = operators?.status === "exact" ? operators.value : undefined;
-  const smith = homology?.status === "exact" ? homology.value?.integer.smith.boundary2 : undefined;
-  const canCheck = !!boundaries && !!smith;
+  const integral = homology?.status === "exact" ? homology.value?.integer : undefined;
+  const canCheck = !!boundaries && !!integral;
   const checkedCycle = current && "result" in current && current.result.kind !== "not-cycle" ? current : null;
   const check = () => {
-    if (!preview || !boundaries || !smith || !trace.length) return;
+    if (!preview || !boundaries || !integral || !trace.length) return;
     try {
       const terms = projectSourceOneChain(diagram, preview, trace);
-      setChecked({ trace, preview, terms, result: checkIntegralOneChain(boundaries, smith, terms) });
+      const result = checkIntegralOneChain(boundaries, integral.smith.boundary2, terms);
+      const checkedTrace = { trace, preview, terms, result };
+      if (result.kind === "not-cycle") {
+        setChecked(checkedTrace);
+        return;
+      }
+      try {
+        const decomposition = decomposeIntegralOneCycle(boundaries, integral, terms);
+        setChecked({ ...checkedTrace, decomposition: decomposition ?? undefined });
+      } catch (reason) {
+        setChecked({ ...checkedTrace, decompositionError: reason instanceof Error ? reason.message : String(reason) });
+      }
     } catch (reason) {
       setChecked({ trace, preview, error: reason instanceof Error ? reason.message : String(reason) });
     }
@@ -65,10 +84,11 @@ export const VisualOneChainTrace = ({ diagram, preview, trace, direction, onDire
     setComparison(null);
   };
   const compare = () => {
-    if (!preview || !boundaries || !smith || !currentReference || !trace.length) return;
+    if (!preview || !boundaries || !integral || !currentReference || !trace.length) return;
     try {
       const terms = projectSourceOneChain(diagram, preview, trace);
-      setComparison({ trace, reference: currentReference, result: compareIntegralOneChains(boundaries, smith, terms, currentReference.terms) });
+      const result = compareIntegralOneChains(boundaries, integral.smith.boundary2, terms, currentReference.terms);
+      setComparison({ trace, reference: currentReference, result });
     } catch (reason) {
       setComparison({ trace, reference: currentReference, error: reason instanceof Error ? reason.message : String(reason) });
     }
@@ -107,6 +127,9 @@ export const VisualOneChainTrace = ({ diagram, preview, trace, direction, onDire
       Quotient chain {chainTerms(current.terms)}
     </div>}
     <OneChainEvidence result={current && "result" in current ? current.result : undefined} cellLabel={cellLabel} onInspectCell={onInspectCell} />
+    {checkedCycle?.decomposition && <OneChainDecomposition decomposition={checkedCycle.decomposition}
+      cellLabel={cellLabel} onInspectCell={onInspectCell} />}
+    {checkedCycle?.decompositionError && <div role="alert">H₁ coordinates unavailable. {checkedCycle.decompositionError}</div>}
     <div role="group" aria-label="Compare traced cycles" style={{ display: "grid", gap: 6, borderTop: "1px solid #bfdbfe", paddingTop: 8 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         <button type="button" disabled={!checkedCycle} onClick={pin}>Set reference</button>

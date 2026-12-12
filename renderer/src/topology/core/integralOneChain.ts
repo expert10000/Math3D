@@ -1,5 +1,5 @@
 import type { CellularBoundaryOperators } from "./cellularBoundary";
-import type { ExactCellularChain } from "./homology";
+import type { ExactCellularChain, IntegralHomologyGenerator, TopologyHomologyAnalysis } from "./homology";
 import { TOPOLOGY_SNF_LIMITS, type SmithNormalForm } from "./smithNormalForm";
 
 type ChainTerm = ExactCellularChain["coefficients"][number];
@@ -12,6 +12,10 @@ export type IntegralOneChainCheck =
 export type IntegralCycleComparison =
   | { kind: "open-input"; currentBoundary: ChainTerm[]; referenceBoundary: ChainTerm[] }
   | { kind: "compared"; difference: ChainTerm[]; sameClass: boolean; evidence: IntegralCycleEvidence };
+export type IntegralCycleDecomposition = {
+  coordinates: { generator: IntegralHomologyGenerator; coefficient: string }[];
+  filling: ChainTerm[];
+};
 
 const integerLimit = 1n << BigInt(TOPOLOGY_SNF_LIMITS.maxIntegerBits);
 export const MAX_ONE_CHAIN_COEFFICIENT_LENGTH = integerLimit.toString().length + 1;
@@ -96,6 +100,44 @@ export const checkIntegralOneChain = (
 ): IntegralOneChainCheck => {
   const { chain, boundary } = prepareOneChain(operators, terms);
   return boundary.length ? { kind: "not-cycle", boundary } : checkCycle(operators, smith, chain);
+};
+
+/** Express a cycle in the published H₁ basis and verify its difference bounds. */
+export const decomposeIntegralOneCycle = (
+  operators: CellularBoundaryOperators,
+  integral: TopologyHomologyAnalysis["integer"],
+  terms: readonly ChainTerm[],
+): IntegralCycleDecomposition | null => {
+  const { chain, boundary } = prepareOneChain(operators, terms);
+  if (boundary.length) return null;
+
+  const { boundary1, boundary2, boundary2OnKernelBoundary1: kernelReduction } = integral.smith;
+  const kernelCoordinates = boundary1.rightTransformInverse.slice(boundary1.rank).map((row) => dot(row, chain));
+  const reduced = kernelReduction.leftTransform.map((row) => dot(row, kernelCoordinates));
+  const free = reduced.slice(kernelReduction.rank).map((coefficient) => coefficient.toString());
+  const torsion = kernelReduction.diagonal.slice(0, kernelReduction.rank).flatMap((divisor, index) => {
+    const order = BigInt(divisor);
+    if (order === 1n) return [];
+    const remainder = reduced[index]! % order;
+    return [(remainder < 0n ? remainder + order : remainder).toString()];
+  });
+  // The homology result presents free generators first, then the nontrivial torsion summands.
+  const coefficients = [...free, ...torsion];
+  const generators = integral.groups[1].generators;
+  if (coefficients.length !== generators.length) throw new Error("The current H₁ basis does not match the integral reduction.");
+  const coordinates = generators.map((generator, index) => ({ generator, coefficient: coefficients[index]! }));
+  const differenceTerms = coordinates.flatMap(({ generator, coefficient }) => coefficient === "0" ? [] :
+    generator.representative.coefficients.map((term) => ({
+      cellId: term.cellId,
+      coefficient: bounded(-BigInt(coefficient) * BigInt(term.coefficient)).toString(),
+    })));
+  const difference = prepareOneChain(operators, [...terms, ...differenceTerms]);
+  if (difference.boundary.length) throw new Error("The displayed H₁ combination does not form a cycle.");
+  const evidence = checkCycle(operators, boundary2, difference.chain);
+  if (evidence.kind !== "finite-order" || evidence.order !== "1") {
+    throw new Error("The H₁ coordinates could not be verified against the current boundary matrix.");
+  }
+  return { coordinates, filling: evidence.filling };
 };
 
 /** Each input must close separately before the difference defines a homology class. */
