@@ -41,7 +41,7 @@ describe("SAGE-G03 quadratic local extensions", () => {
     });
   });
 
-  it("offers squarefree models for unramified index primes and keeps ramified index primes blocked", () => {
+  it("offers squarefree models for split, inert, and ramified odd index primes", () => {
     const { project, target } = setup("-45");
     const summary = summarizeSageLocalExtensionPrimes(project, target);
     expect(summary.fieldDiscriminant).toBe("5");
@@ -53,9 +53,8 @@ describe("SAGE-G03 quadratic local extensions", () => {
     expect(summarizeSageLocalExtensionPrimes(splitIndex.project, splitIndex.target).rows.find(({ prime }) => prime === 11))
       .toMatchObject({ splitting: "split", localModelAvailable: true, usesSquarefreeGenerator: true });
     expect(summarizeSageLocalExtensionPrimes(ramifiedIndex.project, ramifiedIndex.target).rows.find(({ prime }) => prime === 5))
-      .toMatchObject({ splitting: "ramified", localModelAvailable: false });
-    expect(() => buildAlgebraOperationRequest(ramifiedIndex.project, ramifiedIndex.target,
-      "sage.numberField.localExtensions", "docker", { prime: 5, precision: 8 })).toThrow(/power-basis index/);
+      .toMatchObject({ splitting: "ramified", branchDegrees: [[2, 1]], localModelAvailable: true,
+        usesSquarefreeGenerator: true });
   });
 
   it.each([
@@ -116,6 +115,36 @@ describe("SAGE-G03 quadratic local extensions", () => {
       expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
         project.identity.id, project.algebraObjects!)).toThrow(/Inert generator relation/);
     }
+  });
+
+  it.each([
+    { polynomial: ["-125", "0", "1"], offset: "0", denominator: 1, residue: "0" },
+    { polynomial: ["-31", "-1", "1"], offset: "1", denominator: 2, residue: "3" },
+  ] as const)("checks and reopens the ramified squarefree uniformizer for $polynomial", ({ polynomial, offset, denominator, residue }) => {
+    const { project, k, target } = setup(polynomial[0], polynomial[1]);
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
+      { prime: 5, precision: 8 });
+    const ramifiedGenerator = { radicand: "5", multiplier: "5", offset, denominator };
+    const branch = { ...ramified.branches[0], generatorResidue: residue, uniformizer: "theta" };
+    const result = { ...ramified, target, targetHash: k.contentHash, polynomial, ramifiedGenerator, branches: [branch] };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.10", backend: "docker", jobId: `sage-g03-ramified-squarefree-${residue}`,
+        elapsedMs: 1, warnings: [] });
+    const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
+    expect(reopened.algebraObjects?.find(({ id }) => id === k.id)?.revisions[0]).toEqual(k);
+    expect(reopened.algebraEvidence?.[0].result).toEqual(result);
+    const reject = (forged: unknown, message: RegExp) => {
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
+        project.identity.id, project.algebraObjects!)).toThrow(message);
+    };
+    const { ramifiedGenerator: _omitted, ...withoutRelation } = result;
+    reject(withoutRelation, /Ramified generator relation/);
+    reject({ ...result, ramifiedGenerator: { ...ramifiedGenerator, multiplier: "1" } }, /Ramified generator relation/);
+    reject({ ...result, ramifiedGenerator: { ...ramifiedGenerator, denominator: denominator === 1 ? 2 : 1 } },
+      /Ramified generator relation/);
+    reject({ ...result, branches: [{ ...branch, generatorResidue: "2" }] }, /prime-ideal residue/);
+    reject({ ...result, branches: [{ ...branch, uniformizerValuation: 3 }] }, /uniformizer data/);
+    reject({ ...result, generatorShift: 3 }, /generator shift/);
   });
 
   it.each([

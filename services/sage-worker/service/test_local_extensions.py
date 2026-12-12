@@ -80,6 +80,27 @@ class LocalExtensionTests(unittest.TestCase):
                         (str(shift), 2, 1, 1, 2))
                     self.assertIn("Eisenstein", branch["localField"])
 
+    def test_ramified_index_prime_uses_squarefree_uniformizer(self):
+        examples = [
+            (("-125", "0", "1"), "0", 1, "0"),
+            (("-31", "-1", "1"), "1", 2, "3"),
+        ]
+        for coefficients, offset, denominator, residue in examples:
+            for precision in (2, 8, 16):
+                with self.subTest(coefficients=coefficients, precision=precision):
+                    result = local(5, precision, coefficients)
+                    self.assertEqual(result["splitting"], "ramified")
+                    self.assertEqual(result["polynomial"], list(coefficients))
+                    self.assertEqual(result["ramifiedGenerator"], {"radicand": "5", "multiplier": "5",
+                        "offset": offset, "denominator": denominator})
+                    self.assertNotIn("generatorShift", result)
+                    branch, = result["branches"]
+                    self.assertEqual((branch["generatorResidue"], branch["ramificationIndex"], branch["residueDegree"],
+                        branch["idealNorm"], branch["uniformizerValuation"], branch["basePrimeValuation"]),
+                        (residue, 2, 1, "5", 1, 2))
+                    self.assertIn("Eisenstein", branch["localField"])
+                    self.assertIn("theta", branch["uniformizer"])
+
     def test_split_roots_match_prime_ideals(self):
         result = local(11)
         self.assertEqual(result["splitting"], "split")
@@ -123,12 +144,10 @@ class LocalExtensionTests(unittest.TestCase):
                     self.assertEqual((branch["model"], branch["rootPrecision"], branch["localDegree"]),
                         ("base", precision, 1))
 
-    def test_rejects_even_composite_and_index_prime(self):
+    def test_rejects_even_composite_or_oversized_prime(self):
         for prime in (2, 9, 37):
             with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "odd prime"):
                 local(prime)
-        with self.assertRaisesRegex(ValueError, "power-basis index"):
-            local(5, coefficients=("-125", "0", "1"))
 
 
 if __name__ == "__main__":

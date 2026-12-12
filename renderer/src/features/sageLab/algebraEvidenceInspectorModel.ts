@@ -147,9 +147,11 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
       if (typeof result.generatorShift === "number")
         facts.push(fact("Ramified uniformizer", `Original generator − ${result.generatorShift}`));
       const local = evidence.result as SageLocalExtensionResult;
-      const squarefree = local.splitGenerator ?? local.inertGenerator;
+      const squarefree = local.splitGenerator ?? local.inertGenerator ?? local.ramifiedGenerator;
       if (squarefree) facts.push(fact("Squarefree local relation",
         `θ² = ${squarefree.radicand}. Original generator = ${formatSquarefreeGeneratorImage(squarefree)}.`));
+      if (local.ramifiedGenerator)
+        facts.push(fact("Ramified uniformizer", "Squarefree generator θ"));
       if (local.splitGenerator) facts.push(fact("Squarefree roots",
         local.branches.map((branch, index) => `P${index + 1}: ${branch.squarefreeRootResidue} modulo ${local.prime}^${local.precision}`)));
       checks.push(check("Quadratic local data", "checked",

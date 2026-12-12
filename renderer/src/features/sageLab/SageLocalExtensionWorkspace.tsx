@@ -44,7 +44,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const chosen = fieldId ? fields.find((entry) => entry.id === fieldId) : fields[0];
   const record = chosen?.revisions.at(-1);
   const result = selected?.result as SageLocalExtensionResult | undefined;
-  const squarefree = result?.splitGenerator ?? result?.inertGenerator;
+  const squarefree = result?.splitGenerator ?? result?.inertGenerator ?? result?.ramifiedGenerator;
   const fieldLabel = selected ? studyTargetLabel(project, selected) : null;
   const pinnedField = result && project?.algebraObjects?.find((entry) => entry.id === result.target.objectId)
     ?.revisions[result.target.revision - 1]?.definition;
@@ -70,7 +70,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const runBlock = !project ? "Open or create a project to run and save a study."
     : !record ? "Select an active quadratic number field to run this study."
     : preview?.error ?? (draftPrime && !draftPrime.localModelAvailable
-      ? "This prime divides the defining power-basis index." : runtimeBlock);
+      ? "Could not determine a local model for this field and prime." : runtimeBlock);
 
   const selectPrime = (rowPrime: number) => {
     setMessage("");
@@ -132,8 +132,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           onChange={(event) => setPrecision(event.target.value)} /></label>
       </fieldset>
       <small>{record ? `Pinned field: ${record.label}@${record.revision}.` : ""}
-        {" "}Odd primes 3–31 and precision 2–16 are supported. Inert and split models can use a squarefree generator.
-        Ramified models require p away from the defining power-basis index.</small>
+        {" "}Odd primes 3–31 and precision 2–16 are supported. Primes dividing the defining power-basis index
+        use a squarefree generator.</small>
       <div className="sage-study-actions"><button type="button" className="sage-study-primary" disabled={!!runBlock || busy}
         aria-describedby={runBlock ? "sage-local-run-block" : undefined}
         onClick={() => { void run(); }}>{busy ? "Running…" : "Run and save local extensions"}</button>
@@ -153,7 +153,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
             result.polynomial, result.generatorShift).join(", ")}], constant term first.
         </div>}
         {squarefree && <div>
-          Local generator θ satisfies θ² = {squarefree.radicand}.
+          Local {result.ramifiedGenerator ? "uniformizer" : "generator"} θ satisfies θ² = {squarefree.radicand}.
           {" "}Original generator {originalGenerator} = {formatSquarefreeGeneratorImage(squarefree)}.
         </div>}
         <div role="list" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "stretch" }}>
@@ -200,7 +200,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
                     aria-label={saved ? `Open saved study for prime ${rowPrime}` : `Use prime ${rowPrime}`}>
                     {saved ? "Open saved study" : "Use prime"}
                   </button>{usesSquarefreeGenerator && <div>Uses a squarefree generator</div>}</>
-                  : "Unavailable. Prime divides the defining power-basis index."}</td>
+                  : "Local model unavailable."}</td>
               </tr>;
             })}</tbody>
           </table>

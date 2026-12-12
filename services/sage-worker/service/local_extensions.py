@@ -53,8 +53,6 @@ def run_local_extension(params):
         raise ValueError("Unexpected quadratic prime-ideal decomposition.")
     split = len(ideals) == 2
     ramified = field_discriminant % prime == 0
-    if index_divides and ramified:
-        raise ValueError("Ramified local models require a prime away from the defining power-basis index.")
     squarefree = _squarefree_generator(coefficients[1], polynomial_discriminant, field_discriminant) \
         if index_divides else None
     if squarefree:
@@ -76,7 +74,7 @@ def run_local_extension(params):
         if len(roots) != 2:
             raise ValueError("Sage did not determine both split Qp roots to the requested precision.")
     else:
-        if ramified:
+        if ramified and not squarefree:
             # Move the repeated residue to zero. The index check above ensures
             # the translated quadratic is Eisenstein at this odd ramified prime.
             c, b, _ = coefficients
@@ -120,10 +118,12 @@ def run_local_extension(params):
         if generator_shift and int(generator_residue) != generator_shift:
             raise ValueError("Ramified generator shift does not match the prime-ideal residue map.")
         if squarefree and not split:
+            if ramified and residue_field(theta) != 0:
+                raise ValueError("Squarefree uniformizer does not reduce to zero in the prime-ideal residue field.")
             expected_residue = residue_field(offset) / residue_field(denominator)
             if generator_residue != expected_residue:
-                raise ValueError("Inert generator relation does not match the prime-ideal residue map.")
-        uniformizer = local.gen() if generator_shift else local.uniformizer()
+                raise ValueError("Squarefree generator relation does not match the prime-ideal residue map.")
+        uniformizer = local.gen() if generator_shift or (squarefree and ramified) else local.uniformizer()
         if int(local.ramification_index()) != e or int(local.residue_field().cardinality()) != prime ** f or \
                 int(uniformizer.valuation()) != 1 or int(local(prime).valuation()) != e:
             raise ValueError("Local model disagrees with the global prime-ideal ramification data.")
@@ -150,5 +150,5 @@ def run_local_extension(params):
     if generator_shift:
         result["generatorShift"] = generator_shift
     if squarefree:
-        result["splitGenerator" if split else "inertGenerator"] = squarefree
+        result[f"{splitting}Generator"] = squarefree
     return result

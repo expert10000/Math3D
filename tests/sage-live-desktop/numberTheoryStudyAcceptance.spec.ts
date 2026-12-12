@@ -294,7 +294,6 @@ test("live Sage saves and reopens squarefree inert and split local models", asyn
       prime: "3", precision: "2", radicand: "13", multiplier: "9",
       branches: [["1", "7", "0"], ["2", "2", "0"]] },
   ];
-  const ramified = addField("Blocked ramified model", "e", ["-125", "0", "1"]);
   const expectSplit = async (local: Locator, example: typeof splitExamples[number]) => {
     const model = local.getByTestId("local-extension-saved-result");
     const cutoff = `${example.prime}^${example.precision}`;
@@ -319,14 +318,6 @@ test("live Sage saves and reopens squarefree inert and split local models", asyn
     const local = await openLocal();
     const table = local.getByRole("table", { name: "Quadratic prime splitting" });
     const run = local.getByRole("button", { name: "Run and save local extensions", exact: true });
-    await local.getByLabel("Saved quadratic field").selectOption(ramified.id);
-    const blocked = table.getByRole("row", { name: /^5 / });
-    await expect(blocked).toContainText("ramified");
-    await expect(blocked).toContainText("Prime divides the defining power-basis index");
-    await expect(blocked.getByRole("button")).toHaveCount(0);
-    await local.getByLabel("Rational prime p").fill("5");
-    await expect(run).toBeDisabled();
-
     for (const { field, relation } of examples) {
       await local.getByLabel("Saved quadratic field").selectOption(field.id);
       await expect(table.getByRole("row", { name: /^3 / })).toContainText("Uses a squarefree generator");
@@ -388,6 +379,128 @@ test("live Sage saves and reopens squarefree inert and split local models", asyn
       await expectSplit(reopened, example);
     }
   } finally { await closeSurfaceApp(ctx); }
+});
+
+test("live Sage saves and reopens ramified squarefree uniformizers", async () => {
+  test.setTimeout(240_000);
+  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("ramified-index-plane"),
+    { stableKey: "ramified-squarefree-models", title: "Ramified squarefree models" });
+  const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+    revision: 1, label: "Q", definition: { kind: "rational-field" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, q);
+  const examples = [
+    { label: "Scaled ramified generator", generator: "a", polynomial: ["-125", "0", "1"],
+      image: "5θ", offset: "0", denominator: 1, residue: "0" },
+    { label: "Affine ramified generator", generator: "b", polynomial: ["-31", "-1", "1"],
+      image: "(1 + 5θ)/2", offset: "1", denominator: 2, residue: "3" },
+  ].map((example) => {
+    const field = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, example.generator),
+      revision: 1, label: example.label, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
+        definingPolynomial: example.polynomial, generator: example.generator } });
+    project = core.upsertMath3DProjectAlgebraObject(project, field);
+    return { ...example, field };
+  });
+  const healthResponse = await fetch(new URL("/health", serviceUrl), { signal: AbortSignal.timeout(30_000) });
+  expect(healthResponse.ok).toBe(true);
+  const workerHealth = await healthResponse.json();
+  expect(workerHealth).toMatchObject({ available: true,
+    operations: expect.arrayContaining(["sage.numberField.localExtensions"]) });
+  let sageRuns = 0;
+  let oldWorker = true;
+  let online = true;
+  const proxy = createServer(async (request, response) => {
+    try {
+      if (request.method === "GET" && request.url === "/health") {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify(online ? workerHealth : { ...workerHealth, available: false, operations: [] }));
+        return;
+      }
+      const body: Buffer[] = [];
+      for await (const chunk of request) body.push(Buffer.from(chunk));
+      if (request.method === "POST" && request.url === "/run") {
+        sageRuns += 1;
+        if (oldWorker) {
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end(JSON.stringify({ engine: "sagemath", engineVersion: workerHealth.engineVersion,
+            operation: "sage.numberField.localExtensions", success: false, latex: "", result: {}, warnings: [],
+            error: "Ramified local models require a prime away from the defining power-basis index." }));
+          return;
+        }
+      }
+      const upstream = await fetch(new URL(request.url ?? "/", serviceUrl), {
+        method: request.method, body: body.length ? Buffer.concat(body) : undefined,
+        headers: { "content-type": "application/json" },
+      });
+      response.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "application/json" });
+      response.end(Buffer.from(await upstream.arrayBuffer()));
+    } catch (error) {
+      response.writeHead(502);
+      response.end(String(error));
+    }
+  });
+  await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    const address = proxy.address();
+    if (!address || typeof address === "string") throw new Error("Sage test proxy did not bind.");
+    const open = async (raw: string) => {
+      ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` });
+      await resetSurfaceAppState(ctx.page);
+      await openNumberTheoryProject(ctx, project, raw);
+      await expect(ctx.page.getByTestId("number-theory-runtime-status")).toContainText(online ? "ready" : "unavailable");
+      await ctx.page.getByRole("button", { name: "Local extensions", exact: true }).click();
+      return ctx.page.getByTestId("number-theory-local-extensions");
+    };
+    const expectModel = async (local: Locator, example: typeof examples[number]) => {
+      const model = local.getByTestId("local-extension-saved-result");
+      await expect(model).toContainText(`${example.label}@1 at p=5 · ramified`);
+      await expect(model).toContainText("Local uniformizer θ satisfies θ² = 5.");
+      await expect(model).toContainText(`Original generator ${example.generator} = ${example.image}.`);
+      await expect(model).toContainText(`Original generator residue ${example.residue}`);
+      await expect(model).toContainText("Ramification e=2; residue degree f=1");
+    };
+    const local = await open(core.serializeMath3DProject(project));
+    const row = local.getByRole("table", { name: "Quadratic prime splitting" }).getByRole("row", { name: /^5 / });
+    const run = local.getByRole("button", { name: "Run and save local extensions", exact: true });
+    const status = local.getByTestId("local-extension-run-status");
+    for (const [index, example] of examples.entries()) {
+      await local.getByLabel("Saved quadratic field").selectOption(example.field.id);
+      await expect(row).toContainText("ramified");
+      await expect(row).toContainText("Uses a squarefree generator");
+      await row.getByRole("button", { name: "Use prime 5", exact: true }).click();
+      expect(sageRuns).toBe(index === 0 ? 0 : 2);
+      if (oldWorker) {
+        await run.click();
+        await expect(status).toContainText("This Sage worker needs an update to build this squarefree local model.");
+        await expect(local.getByTestId("local-extension-saved-result")).toHaveCount(0);
+        oldWorker = false;
+      }
+      await run.click();
+      await expect(status).toContainText("Saved local-extension evidence");
+      await expectModel(local, example);
+    }
+    const raw = await local.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
+    if (!raw) throw new Error("Saved ramified project is missing.");
+    const saved = core.parseMath3DProject(raw);
+    expect(saved.algebraEvidence).toHaveLength(2);
+    expect(sageRuns).toBe(3);
+    for (const { field, offset, denominator, residue } of examples) {
+      expect(saved.algebraObjects.find((entry: { id: string }) => entry.id === field.id).revisions[0]).toEqual(field);
+      const { result } = saved.algebraEvidence.find((item: any) => item.request.target.objectId === field.id);
+      expect(result.ramifiedGenerator).toEqual({ radicand: "5", multiplier: "5", offset, denominator });
+      expect(result.branches).toMatchObject([{ generatorResidue: residue, ramificationIndex: 2, residueDegree: 1,
+        uniformizerValuation: 1, basePrimeValuation: 2 }]);
+    }
+    await closeSurfaceApp(ctx); ctx = null;
+    online = false;
+    const reopened = await open(raw);
+    for (const example of examples) {
+      await reopened.getByLabel("Saved quadratic field").selectOption(example.field.id);
+      await reopened.getByRole("button", { name: "Open saved study for prime 5", exact: true }).click();
+      await expectModel(reopened, example);
+    }
+    expect(sageRuns).toBe(3);
+  } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => proxy.close(() => done())); }
 });
 
 test("Sage desktop explains repeated roots, certified branches and bounded searches from saved runs", async () => {
