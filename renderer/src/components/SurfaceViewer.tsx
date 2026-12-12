@@ -6916,6 +6916,12 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     };
 
     const updateGeometryFromOverride = (mesh: THREE.Mesh, override: SurfaceMeshOverride) => {
+      const pickPolicy = override.renderableMetadata?.pickPolicy ?? override.pickPolicy ?? "topology";
+      mesh.userData.__geometryPickPolicy = pickPolicy;
+      mesh.userData.__geometryRenderableMetadata = override.renderableMetadata ?? {
+        objectId: override.id ?? mesh.uuid,
+        pickPolicy,
+      };
       const geom = mesh.geometry as THREE.BufferGeometry;
       const lodBuffers = buildLodBuffersWithTrace(override, "update");
       const positions = lodBuffers.positions;
@@ -7234,6 +7240,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           nAttr.needsUpdate = true;
         }
       } else {
+        if (geom.getAttribute("normal")?.array.length !== positions.length) geom.deleteAttribute("normal");
         geom.computeVertexNormals();
       }
 

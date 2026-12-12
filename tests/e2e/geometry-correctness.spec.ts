@@ -3,6 +3,92 @@ import { PNG } from "pngjs";
 import { readFile } from "node:fs/promises";
 import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
+test("Geometry measures and isolates both sides of a solid section in the main viewer", async ({}, info) => {
+  test.setTimeout(240000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
+    await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as cut width=2 height=2 depth=2 x=-1.25 color=#f02020 name=Cut\n" +
+      "add box as witness width=2 height=2 depth=2 x=1.25 color=#2050f0 name=Witness\nselect cut");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();
+    const viewer = page.getByTestId("geometry-viewer-panel");
+    await viewer.getByRole("button", { name: "Planar", exact: true }).first().click();
+    await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
+    await viewer.getByRole("button", { name: "Fit scene", exact: true }).first().click();
+
+    const offset = page.getByLabel("Section offset", { exact: true });
+    const pos = page.getByTestId("geometry-section-positive-volume");
+    const neg = page.getByTestId("geometry-section-negative-volume");
+    const view = page.getByLabel("Section view", { exact: true });
+    const measure = page.getByRole("button", { name: "Measure both sides", exact: true });
+    const expectVolumes = async (positive: number, negative: number) => {
+      await expect(pos).toHaveText(positive.toPrecision(7));
+      await expect(neg).toHaveText(negative.toPrecision(7));
+    };
+    await offset.fill("0.5");
+    await measure.click();
+    await expectVolumes(2, 6);
+    await expect(page.getByTestId("geometry-section-area")).toHaveText("area: 4.0000");
+
+    // Look along Z and cut along X so the change in side size is visible without moving the camera.
+    await page.getByLabel("Section plane", { exact: true }).selectOption("yz");
+    const host = viewer.getByTestId("surface-viewer-canvas-host");
+    const canvas = host.locator("canvas");
+    await expect(host).toHaveAttribute("data-rendered-mesh-count", "2");
+    const countSolidPixels = async (screenshot?: string) => {
+      const { data } = PNG.sync.read(await canvas.screenshot(screenshot ? { path: screenshot } : {}));
+      let red = 0, blue = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+        if (r > g + 35 && r > b + 35) red++;
+        if (b > r + 35 && b > g + 35) blue++;
+      }
+      return { red, blue };
+    };
+    const whole = await countSolidPixels();
+    expect(whole.red).toBeGreaterThan(100);
+    expect(whole.blue).toBeGreaterThan(100);
+    await view.selectOption("positive");
+    await expect.poll(async () => {
+      const { red, blue } = await countSolidPixels();
+      return red > whole.red * .12 && red < whole.red * .4 && blue > whole.blue * .85;
+    }).toBe(true);
+    await countSolidPixels(info.outputPath("section-positive-side.png"));
+    await view.selectOption("negative");
+    await expect.poll(async () => {
+      const { red, blue } = await countSolidPixels();
+      return red > whole.red * .6 && red < whole.red * .9 && blue > whole.blue * .85;
+    }).toBe(true);
+    await countSolidPixels(info.outputPath("section-negative-side.png"));
+    await offset.fill("0");
+    await expectVolumes(4, 4);
+    await expect(view).toHaveValue("negative");
+    await view.selectOption("whole");
+    await expect.poll(async () => (await countSolidPixels()).red).toBeGreaterThan(whole.red * .95);
+
+    await page.getByTestId("geometry-professional-panel-object").click();
+    await page.getByTestId("geometry-object-param-depth").fill("3");
+    await page.getByTestId("geometry-professional-panel-analysis").click();
+    await expectVolumes(6, 6);
+    await expect(page.getByTestId("geometry-section-area")).toHaveText("area: 6.0000");
+    await offset.fill("1");
+    await expect(page.getByTestId("geometry-section-volume-unavailable")).toContainText("clean plane crossing");
+    await expect(view).toHaveCount(0);
+
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry withholds open-sheet volume in the Inspector, worker report and saved evidence", async ({}, info) => {
   let app: LaunchedSurfaceApp | null = null;
   try {
@@ -18,6 +104,9 @@ test("Geometry withholds open-sheet volume in the Inspector, worker report and s
     await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd plane as sheet width=2 height=2 z=5 name=Sheet\nselect sheet");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
     await page.getByTestId("geometry-professional-panel-analysis").click();
+    await page.getByRole("button", { name: "Measure both sides", exact: true }).click();
+    await expect(page.getByTestId("geometry-section-volume-unavailable")).toContainText("closed");
+    await expect(page.getByLabel("Section view", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
     await expect(page.getByTestId("geometry-analysis-active-result")).toContainText("Basic metrics");
     await expect(page.getByTestId("geometry-analysis-active-result")).toContainText("Unavailable for this mesh");

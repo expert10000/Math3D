@@ -40,8 +40,10 @@ export class SurfaceColorSpatial {
   readonly root:Node;
   readonly epsilon:number;
   readonly closedOriented:boolean;
+  readonly componentCount:number;
+  readonly boundaryReason:string;
   readonly reason:string;
-  constructor(mesh:SurfaceMeshData){
+  constructor(mesh:SurfaceMeshData,{countComponents=false}:{countComponents?:boolean}={}){
     const count=mesh.positions.length/3,ids=mesh.indices?Array.from(mesh.indices):Array.from({length:count},(_,i)=>i);
     if(count>150000||ids.length>600000)throw new Error("Opposite-wall and reference queries support up to 200,000 triangles. Use a smaller analysis tessellation.");
     const points=Array.from({length:count},(_,i)=>new Vector3().fromArray(mesh.positions,i*3));
@@ -88,6 +90,29 @@ export class SurfaceColorSpatial {
     };
     if(topologyValid)pairs(this.root,this.root,true);
     this.closedOriented=topologyValid&&!crossing&&!incomplete;
+    let componentCount = 0;
+    if (this.closedOriented && countComponents) {
+      const seen = new Set<string>();
+      for (const start of links.keys()) {
+        if (seen.has(start)) continue;
+        seen.add(start);
+        componentCount++;
+        const stack = [start];
+        while (stack.length) {
+          const key = stack.pop()!;
+          for (const edge of links.get(key)!) for (const neighbor of edge) {
+            if (seen.has(neighbor)) continue;
+            seen.add(neighbor);
+            stack.push(neighbor);
+          }
+        }
+      }
+    }
+    this.componentCount=componentCount;
+    this.boundaryReason=crossing?"The boundary has intersecting triangles."
+      :incomplete?"Boundary verification exceeded its limit. Reduce the display tessellation and try again."
+      :this.closedOriented?"Closed, consistently wound triangle boundary."
+      :"A finite, closed, consistently wound manifold boundary is required.";
     this.reason=crossing?"Intersecting boundary triangles: signed reference deviation and thickness are undefined.":incomplete?"Boundary intersection verification exceeded the analysis budget. Use a smaller tessellation; signed deviation and thickness are undefined.":this.closedOriented?"Closed, consistently wound triangle boundary; orientation is checked locally against material occupancy.":"Requires a finite, closed, consistently oriented manifold boundary. Open, nonmanifold or inconsistent surfaces are undefined.";
   }
   hits(origin:Vector3,direction:Vector3):Hit[]{

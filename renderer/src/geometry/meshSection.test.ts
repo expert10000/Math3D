@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { BoxGeometry } from "three";
+import { BoxGeometry, ExtrudeGeometry, Shape } from "three";
 import { createMath3DProject, createMixedWorkspaceDocument, parseMath3DProject, serializeMath3DProject } from "@math3d/core";
 import { attachCurveWorkspace, CURVE_SCENE_SOURCE_LIMIT, curveFromSceneDefinition, emptyCurveScene, identifySceneDefinition, type CurveSceneState } from "../curveAnalysis/curveScene";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace } from "../curveAnalysis/persistence";
 import { appendSectionToCurveScene, geometrySectionCurveVertices } from "../curveAnalysis/geometrySectionHandoff";
-import { computeMeshSection, sectionPlaneNormalFromPreset } from "./meshSection";
+import { computeMeshSection, sectionPlaneNormalFromPreset, type SectionPlane } from "./meshSection";
 import { triangulateSectionCap } from "./meshSectionRegions";
+import { measureSectionVolumes, qualifySectionSolid } from "./sectionVolumes";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 
 const mkMesh = (positions: number[], indices: number[]): Pick<SurfaceMeshData, "positions" | "indices"> => ({
@@ -120,6 +121,85 @@ describe("Geometry section handoff to Curves", () => {
     const exactFit = appendSectionToCurveScene(withTwoSlots, cut, source, plane);
     expect(exactFit.entries).toHaveLength(CURVE_SCENE_SOURCE_LIMIT);
     expect(exactFit.entries.slice(0, -2)).toEqual(withTwoSlots.entries);
+  });
+});
+
+describe("Geometry section side volumes", () => {
+  const boxAt = (offset: number, direction = 1): SectionPlane => ({
+    origin: { x: 0, y: 0, z: offset }, normal: { x: 0, y: 0, z: direction },
+  });
+  const qualify = (mesh: Pick<SurfaceMeshData, "positions" | "indices">) =>
+    qualifySectionSolid({ ...mesh, label: "Solid fixture", source: { kind: "proceduralObjects" } });
+  const split = (mesh: Pick<SurfaceMeshData, "positions" | "indices">, plane: SectionPlane) => {
+    const tolerance = 1e-6;
+    const section = computeMeshSection(mesh, plane, tolerance);
+    return { section, result: measureSectionVolumes(qualify(mesh), plane, section, tolerance) };
+  };
+
+  it("measures 2 and 6 on an offset box, swapping the volumes when the normal reverses", () => {
+    const geometry = new BoxGeometry(2, 2, 2);
+    const mesh = mkMesh(Array.from(geometry.attributes.position.array), Array.from(geometry.index!.array));
+    geometry.dispose();
+    for (const direction of [1, -1]) {
+      const { section, result } = split(mesh, boxAt(.5, direction));
+      expect(section.area).toBe(4);
+      if ("reason" in result) throw new Error(result.reason);
+      expect(result.volume.positive).toBeCloseTo(direction === 1 ? 2 : 6, 12);
+      expect(result.volume.negative).toBeCloseTo(direction === 1 ? 6 : 2, 12);
+      for (let i = 2; i < result.shell.positive.length; i += 3)
+        expect(direction * (result.shell.positive[i] - .5)).toBeGreaterThanOrEqual(0);
+      for (let i = 2; i < result.shell.negative.length; i += 3)
+        expect(direction * (result.shell.negative[i] - .5)).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it("preserves the square tube bore and measures the 6 and 18 cubic-unit pieces", () => {
+    const { section, result } = split(rectangularSolids([[0, 0, 2]], 1), boxAt(.5));
+    expect(section.area).toBe(12);
+    if ("reason" in result) throw new Error(result.reason);
+    expect(result.volume.positive).toBeCloseTo(6, 12);
+    expect(result.volume.negative).toBeCloseTo(18, 12);
+
+    let capArea = 0;
+    for (let i = 0; i < result.cap.indices.length; i += 3) {
+      const [a, b, c] = result.cap.indices.slice(i, i + 3).map(index => result.cap.positions.slice(index * 3, index * 3 + 3));
+      const cross = (x: number[], y: number[], p: number[]) =>
+        (y[0] - x[0]) * (p[1] - x[1]) - (y[1] - x[1]) * (p[0] - x[0]);
+      capArea += Math.abs(cross(a, b, c)) / 2;
+      for (const x of [-.75, 0, .75]) for (const y of [-.75, 0, .75]) {
+        const signs = [cross(a, b, [x, y]), cross(b, c, [x, y]), cross(c, a, [x, y])];
+        expect(signs.some(s => s < 0) && signs.some(s => s > 0)).toBe(true);
+      }
+    }
+    expect(capArea).toBeCloseTo(12, 12);
+  });
+
+  it("measures a translated, scaled solid on an oblique plane", () => {
+    const origin = { x: 10_000, y: -7, z: 42 };
+    const geometry = new BoxGeometry(2, 3, 4).translate(origin.x, origin.y, origin.z);
+    const mesh = mkMesh(Array.from(geometry.attributes.position.array), Array.from(geometry.index!.array));
+    geometry.dispose();
+    const { result } = split(mesh, { origin, normal: { x: 0, y: Math.SQRT1_2, z: Math.SQRT1_2 } });
+    if ("reason" in result) throw new Error(result.reason);
+    expect(result.volume.positive).toBeCloseTo(12, 10);
+    expect(result.volume.negative).toBeCloseTo(12, 10);
+  });
+
+  it("withholds volumes for open, overlapping-face, and disconnected boundaries", () => {
+    const open = mkMesh([-1,-1,-1, 1,-1,1, 0,1,1], [0,1,2]);
+    expect(split(open, centerCut).result).toEqual({ reason: expect.stringMatching(/closed/) });
+
+    const shape = new Shape();
+    shape.moveTo(-1, -1);
+    shape.lineTo(1, -1).lineTo(1, 1).lineTo(0, 1).lineTo(0, 0).lineTo(-1, 0).closePath();
+    const geometry = new ExtrudeGeometry(shape, { depth: 2, bevelEnabled: false }).rotateX(Math.PI / 2);
+    const stepped = { positions: Float32Array.from(geometry.attributes.position.array), indices: null };
+    geometry.dispose();
+    expect("mesh" in qualify(stepped)).toBe(true);
+    expect(split(stepped, centerCut).result).toEqual({ reason: expect.stringMatching(/overlaps a face/) });
+
+    const disconnected = rectangularSolids([[0, 0, 1], [4, 0, 1]]);
+    expect(split(disconnected, centerCut).result).toEqual({ reason: expect.stringMatching(/one connected/) });
   });
 });
 

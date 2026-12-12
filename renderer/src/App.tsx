@@ -679,6 +679,8 @@ import {
 } from "./geometry/geometryMeshRelations";
 import { computeMeshSection, sectionPlaneNormalFromPreset, type SectionPlanePreset } from "./geometry/meshSection";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
+import { measureSectionVolumes, qualifySectionSolid } from "./geometry/sectionVolumes";
+import { GeometrySectionVolumeControls, type SectionView } from "./components/GeometrySectionVolumeControls";
 import { appendSectionToCurveScene, geometrySectionCurveVertices } from "./curveAnalysis/geometrySectionHandoff";
 import {
   buildConstructionDependencyTree,
@@ -13852,6 +13854,7 @@ const App: React.FC = () => {
   const [geometrySectionPlaneOffset, setGeometrySectionPlaneOffset] = useState(0);
   const [geometrySectionCustomNormal, setGeometrySectionCustomNormal] = useState<Vec3>({ x: 0, y: 0, z: 1 });
   const [geometrySectionShowCap, setGeometrySectionShowCap] = useState(false);
+  const [geometrySectionVolumeView, setGeometrySectionVolumeView] = useState<{ sourceId: string; view: SectionView } | null>(null);
   const [geometrySectionShowCurve, setGeometrySectionShowCurve] = useState(true);
   const [geometrySectionSourceDerivedId, setGeometrySectionSourceDerivedId] = useState<string | null>(null);
   const [geometrySectionSaveStatus, setGeometrySectionSaveStatus] = useState<string | null>(null);
@@ -18126,9 +18129,12 @@ const App: React.FC = () => {
     if (!geometrySelectedSceneObject) return null;
     return proceduralMeshSet.meshes.find((entry) => entry.id === geometrySelectedSceneObject.id) ?? null;
   }, [geometrySelectedSceneObject, proceduralMeshSet.meshes]);
+  const geometrySectionMesh = useMemo(() => geometrySelectedSceneMesh
+    ? transformSurfaceMeshByGeometryTransform(geometrySelectedSceneMesh, geometrySelectedSceneMesh.transform) : null,
+    [geometrySelectedSceneMesh]);
   const geometrySectionPreview = useMemo(() => {
-    if (!geometrySelectedSceneMesh) return null;
-    const bounds = boundsFromPositions(geometrySelectedSceneMesh.positions);
+    if (!geometrySectionMesh) return null;
+    const bounds = boundsFromPositions(geometrySectionMesh.positions);
     const center = bounds
       ? {
           x: 0.5 * (bounds.min[0] + bounds.max[0]),
@@ -18146,11 +18152,8 @@ const App: React.FC = () => {
       y: center.y + normal.y * geometrySectionPlaneOffset,
       z: center.z + normal.z * geometrySectionPlaneOffset,
     };
-    const section = computeMeshSection(
-      geometrySelectedSceneMesh,
-      { origin: planeOrigin, normal },
-      Math.max(1e-7, diag * 1e-6)
-    );
+    const tolerance = Math.max(1e-7, diag * 1e-6);
+    const section = computeMeshSection(geometrySectionMesh, { origin: planeOrigin, normal }, tolerance);
     const planeSize = Math.max(dx, dy, dz, diag * 0.45, 0.5);
     const basisRef = Math.abs(normal.y) < 0.9 ? ({ x: 0, y: 1, z: 0 } as Vec3) : ({ x: 1, y: 0, z: 0 } as Vec3);
     const uAxis = vNormalize(vCross(basisRef, normal)) ?? { x: 1, y: 0, z: 0 };
@@ -18174,8 +18177,26 @@ const App: React.FC = () => {
       planeSize,
       offsetRange: Math.max(diag, 0.5),
       planeFrameLines,
+      tolerance,
     };
-  }, [geometrySectionCustomNormal, geometrySectionPlaneOffset, geometrySectionPlanePreset, geometrySelectedSceneMesh]);
+  }, [geometrySectionCustomNormal, geometrySectionPlaneOffset, geometrySectionPlanePreset, geometrySectionMesh]);
+  const sectionVolumeView = geometryMode === "procedural" && geometrySelectedSceneMesh?.id === geometrySectionVolumeView?.sourceId
+    ? geometrySectionVolumeView?.view ?? null : null;
+  const sectionVolumesEnabled = sectionVolumeView !== null;
+  const sectionSolid = useMemo(() => sectionVolumesEnabled && geometrySectionMesh ? qualifySectionSolid(geometrySectionMesh) : null,
+    [sectionVolumesEnabled, geometrySectionMesh]);
+  const geometrySectionVolumes = useMemo(() => {
+    if (!sectionSolid || !geometrySectionPreview) return null;
+    if (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))
+      return { reason: "Enter a nonzero section plane normal to measure side volumes." };
+    const { planeOrigin, normal, section, tolerance } = geometrySectionPreview;
+    return measureSectionVolumes(sectionSolid, { origin: planeOrigin, normal }, section, tolerance);
+  }, [sectionSolid, geometrySectionPreview, geometrySectionPlanePreset, geometrySectionCustomNormal]);
+  const geometrySectionCutaway = useMemo(() => {
+    if (!sectionVolumeView || sectionVolumeView === "whole" || !geometrySectionVolumes || "reason" in geometrySectionVolumes) return null;
+    return { positions: geometrySectionVolumes.shell[sectionVolumeView], cap: [{ ...geometrySectionVolumes.cap,
+      color: 0x14b8a6, opacity: 1, doubleSided: true }] };
+  }, [sectionVolumeView, geometrySectionVolumes]);
   const resolveSectionForObjectAtCurrentOffset = useCallback(
     (objectId: string) => {
       const resolved = resolveGeometrySceneMeshById(objectId);
@@ -78555,10 +78576,19 @@ case "mobius":
   ]);
   const geometryProceduralMeshOverridesForViewer = useMemo<GeometryViewerMeshOverride[] | null>(() => {
     if (geometryMode !== "procedural") return null;
-    const base = geometryProceduralMeshOverrides?.map(entry => geometryEvidenceRendering && entry.id === geometryEvidenceField?.sourceId ? {...entry,opacity:0} : entry) ?? null;
+    const base = geometryProceduralMeshOverrides?.map(entry => {
+      if (geometrySectionCutaway && entry.id && entry.id === geometrySelectedSceneMesh?.id) return {
+        ...entry, positions: geometrySectionCutaway.positions, indices: null, normals: null, uvs: null,
+        adjacency: null, meanEdgeLength: null, validation: null, transform: undefined, flatShading: true,
+        pickPolicy: "object-only" as const, renderableMetadata: { objectId: entry.id, pickPolicy: "object-only" as const },
+      };
+      return geometryEvidenceRendering && entry.id === geometryEvidenceField?.sourceId ? {...entry,opacity:0} : entry;
+    }) ?? null;
     if (!geometryTimelineGhostMeshOverride) return base;
     return [...(base ?? []), geometryTimelineGhostMeshOverride];
-  }, [geometryMode, geometryProceduralMeshOverrides, geometryTimelineGhostMeshOverride,geometryEvidenceRendering,geometryEvidenceField]);
+  }, [geometryMode, geometryProceduralMeshOverrides, geometryTimelineGhostMeshOverride, geometryEvidenceRendering, geometryEvidenceField,
+    geometrySectionCutaway, geometrySelectedSceneMesh?.id]);
+  const sectionShowsOtherEvidence = !!geometryEvidenceRendering && geometryEvidenceField?.sourceId !== geometrySelectedSceneMesh?.id;
   const showSurfaceWorkbookQuickStrip =
     mode === "surfaces" &&
     rightPanelTab === "workbook" &&
@@ -107226,6 +107256,7 @@ case "mobius":
                             <label style={{ display: "grid", gap: 4 }}>
                               Plane
                               <select
+                                aria-label="Section plane"
                                 value={geometrySectionPlanePreset}
                                 onChange={(e) => setGeometrySectionPlanePreset(e.target.value as SectionPlanePreset)}
                               >
@@ -107342,6 +107373,10 @@ case "mobius":
                               {geometrySectionPreview.section.areaUnavailableReason && <div role="status">{geometrySectionPreview.section.areaUnavailableReason}</div>}
                               {geometrySectionShowCap && geometrySectionPreview.section.regions.length > 0 && !geometrySectionCap &&
                                 <div role="status">The section cap could not be triangulated reliably.</div>}
+                              {geometrySelectedSceneMesh && <GeometrySectionVolumeControls
+                                result={geometrySectionVolumes} view={sectionVolumeView ?? "whole"}
+                                onMeasure={() => setGeometrySectionVolumeView({ sourceId: geometrySelectedSceneMesh.id, view: "whole" })}
+                                onView={view => setGeometrySectionVolumeView({ sourceId: geometrySelectedSceneMesh.id, view })} />}
                               <div><strong>number of segments:</strong> {geometrySectionPreview.section.segmentCount.toLocaleString()}</div>
                               <div><strong>closed:</strong> {geometrySectionPreview.section.closed ? "yes" : "no"}</div>
                               <div>
@@ -111423,11 +111458,14 @@ case "mobius":
                   segmentRadiusScale={geometryMode === "demo" ? geometryDemoSegmentRadiusScale : 1}
                   edgeRadiusScale={geometryMode === "demo" ? geometryDemoEdgeRadiusScale : 1}
                   meshOverrides={geometryProceduralMeshOverridesForViewer}
-                  extraOverlayPolylineGroups={geometryMode === "procedural" ? geometryEvidenceOverlayLines : null}
-                  extraOverlayMeshGroups={geometryMode === "procedural" ? geometryEvidenceOverlayMeshes : null}
-                  persistentOverlayMeshGroups={geometrySectionCap}
-                  persistentOverlayPolylineGroups={geometrySectionShowCap ? geometrySectionOverlayGroups : null}
-                  extraOverlayPointSets={geometryMode === "procedural" ? geometryProceduralSelectionPointSets : null}
+                  extraOverlayPolylineGroups={geometryMode !== "procedural" ? null : geometrySectionCutaway
+                    ? (sectionShowsOtherEvidence ? geometryEvidenceRendering?.lines : null) : geometryEvidenceOverlayLines}
+                  extraOverlayMeshGroups={geometryMode !== "procedural" ? null : geometrySectionCutaway
+                    ? (sectionShowsOtherEvidence && geometryEvidenceRendering ? [geometryEvidenceRendering.mesh, ...geometryEvidenceRendering.glyphs] : null)
+                    : geometryEvidenceOverlayMeshes}
+                  persistentOverlayMeshGroups={geometrySectionCutaway?.cap ?? geometrySectionCap}
+                  persistentOverlayPolylineGroups={geometrySectionShowCap || geometrySectionCutaway ? geometrySectionOverlayGroups : null}
+                  extraOverlayPointSets={geometryMode === "procedural" && !geometrySectionCutaway ? geometryProceduralSelectionPointSets : null}
                   persistentOverlayPointSets={geometryNotePointSets}
                   wireframe={geometryWireframe}
                   showPlanes={geometryShowPlanes}
@@ -111448,7 +111486,7 @@ case "mobius":
                   cameraFitCommand={geometryCameraFitCommand}
                   cameraTourCommand={geometryCameraTourCommand}
                   onCameraTourEvent={handleGeometryCameraTourEvent}
-                  meshInteractionQualityMode={geometryEvidenceRendering ? "full" : geometryEffectiveInteractionQualityMode}
+                  meshInteractionQualityMode={geometryEvidenceRendering || geometrySectionCutaway ? "full" : geometryEffectiveInteractionQualityMode}
                   meshInteractionRestoreDelayMs={geometryInteractionRestoreDelayMs}
                   meshInteractionPreviewTriangleTarget={geometryEffectiveInteractionPreviewTriangleTarget}
                   meshInteractionHideWireframe={geometryEffectiveHideWireframe}
