@@ -12,11 +12,12 @@ import { createDerivedCurveMesh } from "./curveMesh";
 import { polylineCurve } from "./curveInteroperability";
 import { locateCurveConstructionSource, type CurveConstructionRecord } from "./curveConstructionKernel";
 import { adaptCoreCurveDefinition } from "./adapters";
+import { resolveCurveLoftAlignment, secondLoftParameter } from "./curveLoftAlignment";
 
 export type CurveConstructionGeometry = Readonly<{
   mesh: SurfaceMeshData;
   sourceSlots: Uint8Array;
-  normalizedParameters: Float32Array;
+  normalizedParameters: Float32Array | Float64Array;
 }>;
 
 const sourceGeneration = (document: { identity: DocumentIdentity }): ScientificSourceGeneration => ({
@@ -85,13 +86,24 @@ const normalsFor = (positions: Float32Array, indices: Uint32Array): Float32Array
 };
 
 export const tessellateCurveConstruction = (record: CurveConstructionRecord): CurveConstructionGeometry => {
-  const curves = record.sourceDocuments.map(runtimeCurveFromDocument);
   const params = record.request.parameters as Record<string, CanonicalJsonValue>;
   const uSegments = count(params.uSegments, 64, 256);
   const vSegments = count(params.vSegments, 24, 128);
   const kind = record.request.kind;
+  const usesAlignment = params.reverseSecondCurve === true || (typeof params.secondSeamOffset === "number" && params.secondSeamOffset > 0);
+  const curves = record.sourceDocuments.map((document, index) => {
+    // A shifted authored polyline must use the Scene vertex intervals, including its closure rule.
+    if (usesAlignment && document.source.representation === "polyline" && record.request.inputs[index].fidelity !== "polyline-approximation") {
+      const entry = sceneFromNativeDocuments([document]).entries[0];
+      if (!entry) throw new Error("The authored profile polyline is not evaluable.");
+      return curveFromSceneDefinition(entry.definition);
+    }
+    return runtimeCurveFromDocument(document);
+  });
+  const alignment = resolveCurveLoftAlignment(kind, params, curves);
+  const aligned = alignment.reverseSecondCurve || alignment.secondSeamOffset > 0;
   let positions: Float32Array, indices: Uint32Array, uvs: Float32Array;
-  let sourceSlots: Uint8Array, normalizedParameters: Float32Array;
+  let sourceSlots: Uint8Array, normalizedParameters: CurveConstructionGeometry["normalizedParameters"];
   if (kind === "sweep" || kind === "tube-surface") {
     const payload = createDerivedCurveMesh({
       definition: adaptCoreCurveDefinition(curves[0], { revision: record.request.inputs[0].curveRevision }),
@@ -108,7 +120,8 @@ export const tessellateCurveConstruction = (record: CurveConstructionRecord): Cu
   } else {
     const vertexCount = (uSegments + 1) * (vSegments + 1);
     positions = new Float32Array(vertexCount * 3); uvs = new Float32Array(vertexCount * 2);
-    sourceSlots = new Uint8Array(vertexCount); normalizedParameters = new Float32Array(vertexCount);
+    sourceSlots = new Uint8Array(vertexCount);
+    normalizedParameters = aligned ? new Float64Array(vertexCount) : new Float32Array(vertexCount);
     indices = new Uint32Array(uSegments * vSegments * 6);
     const axis = String(params.axis ?? "y"); const angle = number(params.angle, Math.PI * 2);
     const depth = number(params.depth, 1);
@@ -117,6 +130,7 @@ export const tessellateCurveConstruction = (record: CurveConstructionRecord): Cu
       const p = evaluateAt(curves[0], u);
       let output: readonly number[] = p;
       let slot = 0;
+      let sourceParameter = u;
       if (kind === "extrusion") output = [p[0], p[1], p[2] + depth * v];
       else if (kind === "revolution") {
         const c = Math.cos(angle * v), s = Math.sin(angle * v);
@@ -126,13 +140,15 @@ export const tessellateCurveConstruction = (record: CurveConstructionRecord): Cu
       } else if (kind === "ruled-surface" || kind === "loft") {
         const scaled = v * (curves.length - 1), left = Math.min(curves.length - 2, Math.floor(scaled));
         const alpha = v >= 1 ? 1 : scaled - left;
-        const a = evaluateAt(curves[left], u), b = evaluateAt(curves[left + 1], u);
+        const second = aligned ? secondLoftParameter(u, alignment) : u;
+        const a = evaluateAt(curves[left], u), b = evaluateAt(curves[left + 1], second);
         output = a.map((value, component) => value * (1 - alpha) + b[component] * alpha);
         slot = alpha < 0.5 ? left : left + 1;
+        sourceParameter = slot === 0 ? u : second;
       }
       if (output.some((value) => !Number.isFinite(value))) throw new TypeError("Construction produced a non-finite vertex.");
       positions.set(output, vertex * 3); uvs.set([u, v], vertex * 2);
-      sourceSlots[vertex] = slot; normalizedParameters[vertex] = u;
+      sourceSlots[vertex] = slot; normalizedParameters[vertex] = sourceParameter;
     }
     let cursor = 0;
     for (let j = 0; j < vSegments; j += 1) for (let i = 0; i < uSegments; i += 1) {

@@ -84795,6 +84795,9 @@ case "mobius":
                             const realization = curveConstructionRealizerRef.current.realize(record);
                             setOpenedCurveConstruction({ record, geometry: realization.geometry });
                             setMeshDataset(realization.geometry.mesh, `curve-construction:${record.request.kind}`);
+                            clearInspect();
+                            // This explicit construction already supplies the mesh for the workspace transition.
+                            lastGeometryMeshWorkspaceRef.current = "mesh";
                             setSurfaceViewerKind("mesh");
                             setDatasetKind("mesh");
                             setMode("surfaces");

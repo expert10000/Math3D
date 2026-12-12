@@ -32,6 +32,8 @@ Select two sources in order to preview a join and commit it as an independent sc
 
 The scene construction chooser uses the active source and a distinct second authored source for lofts or ruled surfaces. The native construction records retain both source generations and existing navigation/realization support. Other construction methods retain their existing supported input requirements.
 
+Under **Construct from real scene sources**, **Reverse second curve** pairs the first profile’s start with the second profile’s end. When both profiles close within the construction tolerance, set **Second seam offset** to a fraction of the second profile’s parameter range. An offset of `0.5` starts halfway through that range. The seam offset sets the start, and reversal sets the direction from that start. Commit the construction to save the pairing and open it in the Surface viewer. Returning to a Curve from the Surface uses the paired source parameter.
+
 ## Extensive scene reports
 
 Choose **Scene reports**, select selected/visible/all sources, and generate a named study. Each source receives a complete immutable report with retained geometry, source definition, length, speed, curvature, torsion, closure, continuity, extrema, singularity candidates, moving frames, diagnostics and charts where supported. Actual convergence and tolerance studies are included by default for evaluable curves; resampling a polyline is not claimed as independent numerical verification.

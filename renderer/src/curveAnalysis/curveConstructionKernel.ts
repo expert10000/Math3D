@@ -7,6 +7,7 @@ import {
 import type { CanonicalCurveExchange, CurveToSurfaceRequest, SurfaceConstructionKind } from "./curveInteroperability";
 import { createCurveToSurfaceRequest } from "./curveInteroperability";
 import { curveDocumentFromLegacyDefinition, curveSourceFromLegacyDefinition } from "./curveDocumentAdapter";
+import { resolveCurveLoftAlignment } from "./curveLoftAlignment";
 
 export type CurveConstructionRecord = Readonly<{
   version: 1;
@@ -34,6 +35,7 @@ export const createCurveConstructionRecord = (
   parameters: Record<string, CanonicalJsonValue> = {},
   committedSources: readonly (CurveDocument | null)[] = [],
 ): CurveConstructionRecord => {
+  resolveCurveLoftAlignment(kind, parameters, exchanges.map(entry => entry.runtimeCurve));
   const request = createCurveToSurfaceRequest(kind, exchanges, parameters);
   const sourceDocuments = exchanges.map((entry, index) => {
     const committed = committedSources[index];
