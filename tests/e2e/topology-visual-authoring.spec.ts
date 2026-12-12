@@ -370,3 +370,74 @@ test("traces signed source edges through the torus and projective-plane quotient
     await expect(projected).toHaveCount(0);
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("compares two annulus cycles without recording source edits", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    await view("Editor mode");
+    const finite = page.getByTestId("topology-finite-source-editor");
+    await finite.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    await finite.getByLabel("Finite source vertices", { exact: true }).fill("v w");
+    await finite.getByLabel("Finite source edges", { exact: true }).fill("a v v\nb w w\nc v w");
+    await finite.getByLabel("Finite source faces", { exact: true }).fill("f: a c b^-1 c^-1");
+    await finite.getByRole("button", { name: "Apply finite source", exact: true }).click();
+    await expect(page.getByTestId("topology-algebra-z-h1").locator("strong").first()).toHaveText("H1(X; Z) ≅ Z");
+    await view("Visual Cell Authoring");
+
+    const author = page.getByTestId("topology-visual-author");
+    const panel = author.getByRole("region", { name: "Trace integral 1-chain", exact: true });
+    const compareGroup = panel.getByRole("group", { name: "Compare traced cycles" });
+    const setReference = compareGroup.getByRole("button", { name: "Set reference", exact: true });
+    const compare = () => compareGroup.getByRole("button", { name: "Compare with reference", exact: true }).click();
+    const select = (id: string) => author.getByTestId(`topology-visual-edge-${id}`).press("Enter");
+    const check = () => panel.getByRole("button", { name: "Check traced chain", exact: true }).click();
+    const clear = () => panel.getByRole("button", { name: "Clear trace", exact: true }).click();
+    const startTrace = () => author.getByRole("button", { name: "Trace 1-chain", exact: true }).click();
+    await startTrace();
+    await select("c");
+    await check();
+    await expect(panel.getByTestId("topology-one-chain-boundary")).toContainText("Signed vertex boundary");
+    await expect(setReference).toBeDisabled();
+    await clear();
+
+    await select("b");
+    await check();
+    await setReference.click();
+    await clear();
+    await expect(compareGroup.getByTestId("topology-trace-reference")).toHaveText("Reference trace b");
+    await select("a");
+    await compare();
+    await expect(compareGroup.getByRole("status")).toHaveText("The traces represent the same integral homology class.");
+    await expect(compareGroup.getByTestId("topology-trace-difference")).toHaveText("Current minus reference 1 · qE0, -1 · qE1");
+    await compareGroup.getByRole("button", { name: "qF0 · f", exact: true }).click();
+    await expect(page.getByTestId("topology-complex-selected-cell")).toContainText("qF0");
+
+    await view("Visual Cell Authoring");
+    await startTrace();
+    const direction = panel.getByRole("combobox", { name: "Next traversal direction", exact: true });
+    await direction.selectOption("-1");
+    await select("b");
+    await check();
+    await setReference.click();
+    await clear();
+    await direction.selectOption("1");
+    await select("a");
+    await compare();
+    await expect(compareGroup.getByRole("status")).toContainText("different classes");
+    await expect(compareGroup.getByTestId("topology-one-chain-obstruction")).toContainText("evaluates to 2");
+    await clear();
+    await select("c");
+    await compare();
+    await expect(compareGroup.getByRole("status")).toContainText("nonzero vertex boundary");
+    await expect(compareGroup.getByTestId("topology-trace-difference")).toHaveCount(0);
+
+    await author.getByRole("button", { name: "Undo cell edit", exact: true }).click();
+    await expect(author.getByTestId("topology-visual-counts")).not.toHaveText("Source cells: 2 vertices · 3 edges · 1 faces.");
+    await expect(compareGroup.getByTestId("topology-trace-reference")).toHaveCount(0);
+    await expect(compareGroup.getByRole("status")).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});

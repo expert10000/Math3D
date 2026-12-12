@@ -4,11 +4,12 @@ import type { IntegralOneChainCheck } from "./core/integralOneChain";
 type CellLabel = (dimension: 0 | 1 | 2, cellId: string) => string;
 type Props = {
   result?: IntegralOneChainCheck;
+  verdict?: string;
   cellLabel: CellLabel;
   onInspectCell: (dimension: 0 | 1 | 2, cellId: string) => void;
 };
 
-export const OneChainEvidence = ({ result, cellLabel, onInspectCell }: Props) => {
+export const OneChainEvidence = ({ result, verdict, cellLabel, onInspectCell }: Props) => {
   const linkedTerms = (dimension: 0 | 1 | 2, coefficients: ExactCellularChain["coefficients"]) => coefficients.length ? (
     <ul style={{ paddingInlineStart: 20, marginBlock: 4 }}>
       {coefficients.map(({ cellId, coefficient }) => (
@@ -21,9 +22,12 @@ export const OneChainEvidence = ({ result, cellLabel, onInspectCell }: Props) =>
 
   return <>
     <div role="status" data-testid="topology-one-chain-verdict">
-      {result?.kind === "not-cycle" && <strong>The chain is not a cycle.</strong>}
-      {result?.kind === "infinite-order" && <strong>The cycle has infinite order in integral H₁.</strong>}
-      {result?.kind === "finite-order" && <strong>{result.order === "1" ? "The cycle bounds." : `The cycle has order ${result.order} in integral H₁.`}</strong>}
+      {verdict ? <strong>{verdict}</strong> : (
+        result?.kind === "not-cycle" ? <strong>The chain is not a cycle.</strong>
+          : result?.kind === "infinite-order" ? <strong>The cycle has infinite order in integral H₁.</strong>
+            : result?.kind === "finite-order" ? <strong>{result.order === "1" ? "The cycle bounds." : `The cycle has order ${result.order} in integral H₁.`}</strong>
+              : null
+      )}
     </div>
     {result?.kind === "not-cycle" && <div data-testid="topology-one-chain-boundary">
       Signed vertex boundary

@@ -40,6 +40,12 @@ cycle after identification. Traversals that map to opposite signs of the same
 quotient edge cancel. Select a witness term to inspect its canonical cell in
 Complex View. Source changes and Undo clear the trace.
 
+After checking a cycle, use **Set reference** to keep it while you clear or edit
+the current trace. **Compare with reference** checks both vertex boundaries and
+computes the current cycle minus the reference. A filling proves the two cycles
+represent the same integral homology class. An obstruction proves their classes
+differ. Source changes and Undo clear the reference and comparison.
+
 Mouse dragging previews vertex positions locally and commits once on release. Vertex
 coordinates, vertex/edge selection and attachment construction are also keyboard
 accessible. When deleting a vertex or edge in either editor, review the exact

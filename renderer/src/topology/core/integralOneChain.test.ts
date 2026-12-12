@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildFiniteSourceDiagram } from "../finiteSourceAuthoring";
 import { buildQuotientPipeline } from "../quotientBuilder";
-import { checkIntegralOneChain } from "./integralOneChain";
+import { checkIntegralOneChain, compareIntegralOneChains } from "./integralOneChain";
 
 const cw = (vertices: string, edges: string, faces = "") => {
   const { cellularBoundaryOperators, homology } = buildQuotientPipeline(buildFiniteSourceDiagram({
@@ -53,5 +53,27 @@ describe("integral one-chain checks", () => {
     expect(() => checkIntegralOneChain(operators, smith, [term("qE0", "1.5")])).toThrow("signed integer");
     expect(() => checkIntegralOneChain(operators, smith, [term("qE0", "9".repeat(1235))])).toThrow("exact integer limit");
     expect(() => checkIntegralOneChain(operators, { ...smith, rightTransform: [["0"]] }, [term("qE0")])).toThrow("filling could not be verified");
+  });
+
+  it("compares oriented annulus cycles and shows the filling or an obstruction", () => {
+    const { operators, smith } = cw("v w", "a v v\nb w w\nc v w", "f: a c b^-1 c^-1");
+    const a = [term("qE0")];
+    expect(compareIntegralOneChains(operators, smith, a, [term("qE1")])).toEqual({
+      kind: "compared", sameClass: true, difference: [term("qE0"), term("qE1", "-1")],
+      evidence: { kind: "finite-order", order: "1", filling: [term("qF0")] },
+    });
+    expect(compareIntegralOneChains(operators, smith, a, [term("qE1", "-1")])).toEqual({
+      kind: "compared", sameClass: false, difference: [term("qE0"), term("qE1")],
+      evidence: { kind: "infinite-order", evaluation: "2", cocycle: [term("qE0"), term("qE1")] },
+    });
+  });
+
+  it("requires both traces to be cycles even if their boundaries cancel in the difference", () => {
+    const { operators, smith } = cw("v w", "a v w");
+    const connector = [term("qE0")];
+    const boundary = [term("qV0", "-1"), term("qV1")];
+    expect(compareIntegralOneChains(operators, smith, connector, connector)).toEqual({
+      kind: "open-input", currentBoundary: boundary, referenceBoundary: boundary,
+    });
   });
 });

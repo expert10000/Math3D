@@ -3,10 +3,15 @@ import type { ExactCellularChain } from "./homology";
 import { TOPOLOGY_SNF_LIMITS, type SmithNormalForm } from "./smithNormalForm";
 
 type ChainTerm = ExactCellularChain["coefficients"][number];
-export type IntegralOneChainCheck =
-  | { kind: "not-cycle"; boundary: ChainTerm[] }
+type IntegralCycleEvidence =
   | { kind: "finite-order"; order: string; filling: ChainTerm[] }
   | { kind: "infinite-order"; evaluation: string; cocycle: ChainTerm[] };
+export type IntegralOneChainCheck =
+  | { kind: "not-cycle"; boundary: ChainTerm[] }
+  | IntegralCycleEvidence;
+export type IntegralCycleComparison =
+  | { kind: "open-input"; currentBoundary: ChainTerm[]; referenceBoundary: ChainTerm[] }
+  | { kind: "compared"; difference: ChainTerm[]; sameClass: boolean; evidence: IntegralCycleEvidence };
 
 const integerLimit = 1n << BigInt(TOPOLOGY_SNF_LIMITS.maxIntegerBits);
 export const MAX_ONE_CHAIN_COEFFICIENT_LENGTH = integerLimit.toString().length + 1;
@@ -34,16 +39,9 @@ const dot = (row: readonly string[], vector: readonly bigint[]) =>
 const encode = (ids: readonly string[], values: readonly bigint[]): ChainTerm[] =>
   ids.flatMap((cellId, index) => values[index] === 0n ? [] : [{ cellId, coefficient: values[index]!.toString() }]);
 
-/** Uses the integral reduction of the same d₂ matrix, in the same canonical bases. */
-export const checkIntegralOneChain = (
-  operators: CellularBoundaryOperators,
-  smith: SmithNormalForm,
-  terms: readonly ChainTerm[],
-): IntegralOneChainCheck => {
+const prepareOneChain = (operators: CellularBoundaryOperators, terms: readonly ChainTerm[]) => {
   if (!operators.chainCondition.holds) throw new Error("The current boundary matrices do not form a chain complex.");
-  const { c0, c1, c2 } = operators.chainCellIds;
-  const d1 = operators.boundary1.entries;
-  const d2 = operators.boundary2.entries;
+  const { c0, c1 } = operators.chainCellIds;
   const edgeIndices = new Map(c1.map((id, index) => [id, index]));
   const chain = c1.map(() => 0n);
   for (const { cellId, coefficient } of terms) {
@@ -56,9 +54,16 @@ export const checkIntegralOneChain = (
     chain[index] = bounded(chain[index]! + bounded(BigInt(text)));
   }
 
-  const boundary = encode(c0, d1.map((row) => dot(row, chain)));
-  if (boundary.length) return { kind: "not-cycle", boundary };
+  return { chain, boundary: encode(c0, operators.boundary1.entries.map((row) => dot(row, chain))) };
+};
 
+const checkCycle = (
+  operators: CellularBoundaryOperators,
+  smith: SmithNormalForm,
+  chain: readonly bigint[],
+): IntegralCycleEvidence => {
+  const { c1, c2 } = operators.chainCellIds;
+  const d2 = operators.boundary2.entries;
   // U d₂ V = D. Solve D y = m U z, then the filling in the original face basis is V y.
   const transformed = smith.leftTransform.map((row) => dot(row, chain));
   const obstructionIndex = transformed.findIndex((entry, index) => index >= smith.rank && entry !== 0n);
@@ -81,4 +86,36 @@ export const checkIntegralOneChain = (
     throw new Error("The filling could not be verified against the current boundary matrix.");
   }
   return { kind: "finite-order", order: order.toString(), filling: encode(c2, filling) };
+};
+
+/** Uses the integral reduction of the same d₂ matrix, in the same canonical bases. */
+export const checkIntegralOneChain = (
+  operators: CellularBoundaryOperators,
+  smith: SmithNormalForm,
+  terms: readonly ChainTerm[],
+): IntegralOneChainCheck => {
+  const { chain, boundary } = prepareOneChain(operators, terms);
+  return boundary.length ? { kind: "not-cycle", boundary } : checkCycle(operators, smith, chain);
+};
+
+/** Each input must close separately before the difference defines a homology class. */
+export const compareIntegralOneChains = (
+  operators: CellularBoundaryOperators,
+  smith: SmithNormalForm,
+  current: readonly ChainTerm[],
+  reference: readonly ChainTerm[],
+): IntegralCycleComparison => {
+  const currentChain = prepareOneChain(operators, current);
+  const referenceChain = prepareOneChain(operators, reference);
+  if (currentChain.boundary.length || referenceChain.boundary.length) {
+    return { kind: "open-input", currentBoundary: currentChain.boundary, referenceBoundary: referenceChain.boundary };
+  }
+  const difference = currentChain.chain.map((coefficient, index) => bounded(coefficient - referenceChain.chain[index]!));
+  const evidence = checkCycle(operators, smith, difference);
+  return {
+    kind: "compared",
+    difference: encode(operators.chainCellIds.c1, difference),
+    sameClass: evidence.kind === "finite-order" && evidence.order === "1",
+    evidence,
+  };
 };
