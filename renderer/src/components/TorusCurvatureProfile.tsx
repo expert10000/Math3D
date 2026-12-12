@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ValueRange } from "../math/colorMaps";
+import { TORUS_CURVATURE_FIELDS, type TorusCurvatureField } from "../journeys/scientificComputationTorus";
 
 const width = 450;
 const height = 152;
@@ -9,12 +10,12 @@ const formatNumber = (value: number) => Number(value.toPrecision(4));
 export function TorusCurvatureProfile({ values, range, field, ring, onRingChange }: {
   values: readonly number[];
   range: ValueRange;
-  field: "K" | "H";
+  field: TorusCurvatureField;
   ring: number;
   onRingChange: (ring: number) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const fieldLabel = field === "K" ? "Gaussian curvature" : "Mean curvature";
+  const { label: fieldLabel, symbol } = TORUS_CURVATURE_FIELDS[field];
   const angleDegrees = ring * 360 / values.length;
   const region = angleDegrees === 0 ? "Outer equator" :
     angleDegrees === 180 ? "Inner equator" :
@@ -29,7 +30,9 @@ export function TorusCurvatureProfile({ values, range, field, ring, onRingChange
       const style = getComputedStyle(element);
       const { color: muted, borderTopColor: border, outlineColor: accent } = style;
       const x = (index: number) => plot.left + index / values.length * (plot.right - plot.left);
-      const y = (value: number) => plot.bottom - (value - range.min) / (range.max - range.min) * (plot.bottom - plot.top);
+      const constant = range.min === range.max;
+      const y = (value: number) => constant ? (plot.top + plot.bottom) / 2 :
+        plot.bottom - (value - range.min) / (range.max - range.min) * (plot.bottom - plot.top);
       context.clearRect(0, 0, width, height);
       context.font = "13px system-ui";
       context.lineWidth = 1;
@@ -37,7 +40,7 @@ export function TorusCurvatureProfile({ values, range, field, ring, onRingChange
       context.fillStyle = muted;
       context.textAlign = "right";
       context.textBaseline = "middle";
-      for (const value of [range.min, (range.min + range.max) / 2, range.max]) {
+      for (const value of constant ? [range.min] : [range.min, (range.min + range.max) / 2, range.max]) {
         context.beginPath();
         context.moveTo(plot.left, y(value));
         context.lineTo(plot.right, y(value));
@@ -78,7 +81,7 @@ export function TorusCurvatureProfile({ values, range, field, ring, onRingChange
   }, [range, ring, values]);
 
   return <section className="torus-profile" aria-label="Curvature profile">
-    <h4>{field} along the tube angle <i>v</i></h4>
+    <h4>{symbol} along the tube angle <i>v</i></h4>
     <canvas ref={canvas} width={width} height={height} role="img"
       aria-label={`${fieldLabel} by tube angle from zero to two pi radians`}
       onClick={event => {
@@ -94,7 +97,7 @@ export function TorusCurvatureProfile({ values, range, field, ring, onRingChange
         onChange={event => onRingChange(Number(event.target.value))} />
     </label>
     <output aria-label="Selected ring" className="torus-ring-readout">
-      <span>{region ?? "Selected ring"} · {angleDegrees}°</span><strong>{field} = {formatNumber(values[ring])}</strong>
+      <span>{region ?? "Selected ring"} · {angleDegrees}°</span><strong>{symbol} = {formatNumber(values[ring])}</strong>
     </output>
   </section>;
 }

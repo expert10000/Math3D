@@ -185,7 +185,7 @@ import { GeometryConstructionLineageAtlas } from "./components/GeometryConstruct
 import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportNavigationRequest } from "./components/GeometryReportPanel";
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
 import { ScientificComputationWorkspace, type ScientificComputationView } from "./components/ScientificComputationWorkspace";
-import { sampleScientificComputationTorus, torusExpressions, TORUS_PARAMETER_DOMAIN, type TorusSource } from "./journeys/scientificComputationTorus";
+import { sampleScientificComputationTorus, torusExpressions, TORUS_PARAMETER_DOMAIN, type TorusCurvatureField, type TorusSource } from "./journeys/scientificComputationTorus";
 import {geometryJourneyEntryTask,geometryJourneyPath,normalizeGeometryJourney,recordGeometryJourneyCreated,recordGeometryJourneyTransform,enterGeometryJourneyTask,startGeometryJourney,normalizeJourneyTemplate,applyJourneyTransform,geometryJourneyReplaySection,type GeometryJourneyTemplate,type GeometryJourneyState,type GeometryJourneyContext} from "./geometry/geometryJourney";
 import type {JourneyTreeTask} from "./journeys/journeyTreeDefinition";
 import {geometryReportObjectSurface} from "./geometry/reportSurfaceSource";
@@ -79938,7 +79938,7 @@ case "mobius":
   const [scientificComputationView, setScientificComputationView] = useState<ScientificComputationView | null>(null);
   const [scientificComputationTools, setScientificComputationTools] = useState(false);
   const scientificComputationWorkspaceOnly = !!scientificComputationView && !scientificComputationTools;
-  const scientificToolSource = useRef<{ source: TorusSource; v: number } | null>(null);
+  const scientificToolSource = useRef<{ source: TorusSource; v: number; curvature: TorusCurvatureField } | null>(null);
   const restoreScientificEditor = useRef<(() => void) | null>(null);
   const returnFromScientificTools = () => {
     restoreScientificEditor.current?.();
@@ -79957,7 +79957,7 @@ case "mobius":
     setNumberTheoryWorkspaceOpen(false);
     setScientificComputationView(view => view ?? "surface");
   };
-  const openTorusInModule = (view: ScientificComputationView, source: TorusSource, v: number) => {
+  const openTorusInModule = (view: ScientificComputationView, source: TorusSource, v: number, curvature: TorusCurvatureField) => {
     if (!restoreScientificEditor.current) {
       const meshAdapter = meshDocumentAdapterRef.current;
       const meshTrace = surfaceMeshTraceStateRef.current;
@@ -79978,6 +79978,8 @@ case "mobius":
         setSurfacesPanelState(surfacesPanelState); setSurfacesLeftTab(surfacesLeftTab);
         setSurfacesWorkGalleryOpen(surfacesWorkGalleryOpen);
         setActiveSurfaceComputation(activeSurfaceComputation);
+        setSurfaceCurvatureScalar(surfaceCurvatureScalar);
+        setSurfaceCurvatureVisible(surfaceCurvatureVisible);
         setMeshWorkspaceLeftTab(meshWorkspaceLeftTab);
         setMeshWorkspaceRequestedInspectorTab(meshWorkspaceRequestedInspectorTab);
         setRightPanelTab(rightPanelTab);
@@ -79986,7 +79988,7 @@ case "mobius":
         setProjectMiddleContent(projectMiddleContent);
       };
     }
-    scientificToolSource.current = { source, v };
+    scientificToolSource.current = { source, v, curvature };
     leaveProjectDocumentView();
     if (mode !== "surfaces") skipSurfacesAutoBrowseOnModeChangeRef.current = true;
     setMode("surfaces");
@@ -80003,6 +80005,8 @@ case "mobius":
       setParamXExpr(expressions.x); setParamYExpr(expressions.y); setParamZExpr(expressions.z);
       setParamDomains(previous => ({ ...previous, custom: TORUS_PARAMETER_DOMAIN }));
       setActiveSurfaceComputation("curvature-field");
+      setSurfaceCurvatureScalar(curvature);
+      setSurfaceCurvatureVisible(true);
       setProbeEnabled(true);
       setParamProbeUV({ u: 0, v });
       setParamProbeToken(token => token + 1);
@@ -84782,8 +84786,8 @@ case "mobius":
                                 const target = entry.id === "surfaces" ? "surface" : "mesh";
                                 if (!scientificComputationTools) setScientificComputationView(target);
                                 else if (target !== scientificComputationView && scientificToolSource.current) {
-                                  const { source, v } = scientificToolSource.current;
-                                  openTorusInModule(target, source, v);
+                                  const { source, v, curvature } = scientificToolSource.current;
+                                  openTorusInModule(target, source, v, curvature);
                                 }
                                 else if (target === "surface") setSurfaceTypeSubmenuOpen(open => !open);
                                 return;

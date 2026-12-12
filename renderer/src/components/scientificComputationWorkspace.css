@@ -79,24 +79,39 @@
 
 .scientific-computation-content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 385px);
-  min-height: calc(100dvh - 240px);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 410px);
+  height: max(540px, calc(100dvh - 245px));
   border: 1px solid var(--scientific-border);
   border-top: 0;
   border-radius: 0 0 10px 10px;
   background: var(--scientific-panel);
 }
 
-.scientific-computation-view { min-width: 0; display: flex; flex-direction: column; }
+.scientific-computation-view { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .scientific-computation-views {
   padding: 8px 12px;
   background: var(--scientific-soft-panel);
   border-bottom: 1px solid var(--scientific-border);
 }
 #scientific-computation-workspace .torus-open-module { margin-inline-start: auto; font-weight: 600; }
-.scientific-computation-viewport { position: relative; flex: 1; min-height: 340px; }
+.scientific-computation-viewport { position: relative; flex: 1; min-height: 280px; }
 .scientific-computation-viewport > div { position: absolute !important; inset: 0; }
-.scientific-computation-inspector { padding: 16px; border-left: 1px solid var(--scientific-border); }
+.scientific-computation-inspector {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  border-left: 1px solid var(--scientific-border);
+}
+.scientific-computation-inspector .wolfram-torus-panel { padding: 0; }
+#scientific-computation-workspace .scientific-computation-inspector .wolfram-torus-panel h3 { font: 700 18px/1.3 system-ui, sans-serif; }
+.torus-exact-reference { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--scientific-border); }
+.torus-field-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.scientific-computation-view .wolfram-torus-legend {
+  padding: 8px 12px;
+  border-top: 1px solid var(--scientific-border);
+}
+.scientific-computation-view .wolfram-torus-legend p { margin: 4px 0; color: var(--scientific-secondary); }
 .scientific-computation-inspector p, .scientific-computation-inspector dt { color: var(--scientific-secondary); }
 .scientific-computation-inspector dl { display: grid; gap: 12px; margin: 0; }
 .scientific-computation-inspector dd { margin: 2px 0 0; }
@@ -207,7 +222,7 @@
 }
 
 @media (max-width: 760px) {
-  .scientific-computation-content { grid-template-columns: minmax(0, 1fr); }
+  .scientific-computation-content { grid-template-columns: minmax(0, 1fr); height: auto; }
   .scientific-computation-inspector { border-left: 0; border-top: 1px solid var(--scientific-border); }
   .scientific-computation-viewport { min-height: 280px; }
 }

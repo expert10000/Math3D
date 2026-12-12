@@ -5,6 +5,14 @@ import { WOLFRAM_TORUS_INPUT, type WolframTorusInput } from "@math3d/core/wolfra
 // All local revisions belong to the same investigation, including the original fixed example.
 const documentId = createStableDocumentId("surface", { example: "scientific-computation-torus", input: WOLFRAM_TORUS_INPUT });
 
+export const TORUS_CURVATURE_FIELDS = {
+  K: { label: "Gaussian curvature", symbol: "K" },
+  H: { label: "Mean curvature", symbol: "H" },
+  k1: { label: "First principal curvature", symbol: "k₁" },
+  k2: { label: "Second principal curvature", symbol: "k₂" },
+} as const;
+export type TorusCurvatureField = keyof typeof TORUS_CURVATURE_FIELDS;
+
 export type TorusSource = Readonly<{ input: WolframTorusInput; identity: ScientificSourceGeneration }>;
 
 export function createTorusSource(input: WolframTorusInput, revision: number): TorusSource {
@@ -16,6 +24,12 @@ export function createTorusSource(input: WolframTorusInput, revision: number): T
 }
 
 export const torusRingAngle = (input: WolframTorusInput, ring: number) => 2 * Math.PI * ring / input.sampleCount;
+export function torusPrincipalCurvaturesAtRing({ major, minor, sampleCount }: WolframTorusInput, ring: number) {
+  const quarter = ring * 4 / sampleCount;
+  const cosine = quarter === 1 || quarter === 3 ? 0 : Math.cos(2 * Math.PI * ring / sampleCount);
+  return { k1: 1 / minor, k2: cosine / (major + minor * cosine) };
+}
+
 export const TORUS_MAJOR_SEGMENTS = 48;
 export const TORUS_PARAMETER_DOMAIN = { uMin: 0, uMax: 2 * Math.PI, vMin: 0, vMax: 2 * Math.PI };
 
