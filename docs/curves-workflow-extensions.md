@@ -18,6 +18,8 @@ Each retained row includes both original parameters, both 3D positions, residual
 
 Use **Contact run** to inspect candidates from either tolerance. **Inspect** marks the stored points A and B and draws their gap in the viewport. The overlay clears when an input changes, a source is edited or hidden, or Contacts closes. The saved study remains available in Evidence.
 
+For an interior crossing of two visible open planar curves, choose **Split both at crossing** while inspecting the candidate. Scene adds two evaluator-backed branches per original using the full recorded parameters. The originals stay available. The split records the input revisions, contact study and run, and the measured gap between the cut endpoints. Save the Project to retain the branches and evidence.
+
 Separate passes through the same position retain their own parameter pairs. A sampled overlap suppresses a duplicate point only when both parameters fall inside the recorded overlap intervals.
 
 Finite sampling does not certify completeness, exact tangency/coincidence or a global distance minimum. Near contacts are explicitly labelled; overlap intervals describe sampled collinear spans, rather than analytic identity. Stationary tangents do not receive a regular crossing/tangency claim.

@@ -3,6 +3,7 @@ import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistenc
 import { curveFromSceneDefinition } from "../curveAnalysis/curveScene";
 import { distance as pointDistance, invertWorkflowDistance, type Point3 } from "../curveAnalysis/curveNumericalWorkflows";
 import { visibleCurveContact, type CurveContactInspection } from "../curveAnalysis/curveContactInspection";
+import { contactSplitCandidate, type ContactResult, type ContactRun } from "../curveAnalysis/curveContactSplit";
 import { workflowSeriesSvg, type CurveWorkflowEvidence } from "../curveAnalysis/curveWorkflowEvidence";
 import type { CurveNumericalRequest, CurveNumericalResult, CurveNumericalSource } from "../curveAnalysis/curveNumericalStudy";
 import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClient";
@@ -12,9 +13,10 @@ const generation = ({ definition }: CurveNumericalSource) =>
 const percent = (coverage: number) => `${(100 * coverage).toFixed(1)}%`;
 const contactPoint = ({ x, y, z }: Point3) => `(${[x, y, z].map(value => Number(value.toPrecision(7))).join(", ")})`;
 
-export function CurveSceneNumerics({ workspace, onEvidence, onProbe, onInspectContact, mode, visible }: {
+export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onProbe, onInspectContact, mode, visible }: {
     workspace: CurveAnalysisWorkspaceDocument;
     onEvidence: (e: CurveWorkflowEvidence) => void;
+    onSplitContact: (result: ContactResult, run: ContactRun, index: number) => void;
     onProbe?: (u: number) => void;
     onInspectContact?: (inspection: CurveContactInspection | null) => void;
     mode: "contacts" | "distance";
@@ -29,7 +31,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, onInspectCo
     const [notice, setNotice] = useState("");
     const [phase, setPhase] = useState("");
     const [retained, setRetained] = useState<{ key: string; result: CurveNumericalResult } | null>(null);
-    const [contactRun, setContactRun] = useState<"requested" | "refined">("requested");
+    const [contactRun, setContactRun] = useState<ContactRun>("requested");
     const [selectedContact, setSelectedContact] = useState<{ index: number; inspection: CurveContactInspection } | null>(null);
     const pending = useRef<AbortController | null>(null);
     const scene = workspace.scene;
@@ -108,6 +110,8 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, onInspectCo
     const contacts = contactResult?.study;
     const requestedContacts = contactResult?.requested;
     const contactRows = contactRun === "requested" && requestedContacts ? requestedContacts.contacts : contacts?.contacts;
+    const splitIndex = inspection && contactResult && selectedContact
+        && contactSplitCandidate(scene, contactResult, contactRun, selectedContact.index) ? selectedContact.index : null;
     const arc = retained?.result.kind === "distance" ? retained.result : null;
     const canProbe = !!(active && arc?.study.complete
         && active.id === arc.definition.identity.curveId
@@ -149,6 +153,15 @@ export function CurveSceneNumerics({ workspace, onEvidence, onProbe, onInspectCo
             {" · "}B ({(contactResult.evidence.sources[1] ?? contactResult.evidence.sources[0]).name}) {contactPoint(inspection.b)}
             {" · "}Gap {Number(pointDistance(inspection.a, inspection.b).toPrecision(7))} {contactResult.evidence.sources[0].definition.units.position}.
         </p>}
+        {splitIndex !== null && <button type="button" onClick={() => {
+            try {
+                onSplitContact(contactResult, contactRun, splitIndex);
+                setSelectedContact(null);
+                setNotice("Created four split branches and retained their contact evidence.");
+            } catch (error) {
+                setNotice(error instanceof Error ? error.message : String(error));
+            }
+        }}>Split both at crossing</button>}
       </>}</> : <>
       <label>Equal-distance count<input aria-label="Equal-distance count" type="number" min="2" max="512" value={count} onChange={e => setCount(Number(e.target.value))}/></label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain arc length</button>
       {arc && <>
