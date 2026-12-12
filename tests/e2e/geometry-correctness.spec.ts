@@ -122,22 +122,29 @@ test("Geometry sends all section boundaries to Curves and reopens them as a Proj
 
     const outerName = "Ring section · Outer boundary 1", holeName = "Ring section · Hole boundary 1";
     const view = (p: typeof page, name: string) => p.getByTestId("curve-scene-entry").filter({ has: p.getByRole("button", { name, exact: true }) });
-    const checkBoundary = async (p: typeof page, name: string, radius: number) => {
+    const checkBoundary = async (p: typeof page, name: string, radius: number, role: string, edited = false) => {
       const row = view(p, name);
       await expect(row).toContainText("polyline · Ring section · scene-unit");
-      const summary = row.getByTestId("geometry-section-curve-summary");
-      await expect(summary).toContainText("48 segments · Closed");
-      await expect(summary).toContainText("Geometry r1");
-      const length = Number((await summary.textContent())?.match(/Length ([\d.e+-]+)/)?.[1]);
-      expect(length).toBeCloseTo(96 * radius * Math.sin(Math.PI / 48), 4);
+      const current = row.getByTestId("geometry-section-curve-current");
+      const provenance = row.getByTestId("geometry-section-curve-provenance");
+      await expect(current).toContainText(edited ? "Current · 3 segments · Closed · Length 12 scene-unit" : "Current · 48 segments · Closed");
+      await expect(provenance).toContainText(`Imported from Geometry r1 · ${role} · 48 segments`);
+      const lengthFrom = (text: string | null) => Number(text?.match(/Length ([\d.e+-]+)/)?.[1]);
+      const originalLength = 96 * radius * Math.sin(Math.PI / 48);
+      expect(lengthFrom(await current.textContent())).toBeCloseTo(edited ? 12 : originalLength, 4);
+      expect(lengthFrom(await provenance.textContent())).toBeCloseTo(originalLength, 4);
     };
     await expect(page.getByTestId("curve-scene-viewer")).toHaveAttribute("data-visible-curves", "3");
     await expect(view(page, "Existing curve")).toBeVisible();
-    await checkBoundary(page, outerName, 2.5);
-    await checkBoundary(page, holeName, 1.5);
+    await checkBoundary(page, outerName, 2.5, "Outer boundary");
+    await checkBoundary(page, holeName, 1.5, "Hole boundary");
     await expect(view(page, outerName)).toHaveAttribute("data-active", "true");
     await view(page, holeName).getByRole("button", { name: holeName, exact: true }).click();
     await expect(view(page, holeName)).toHaveAttribute("data-active", "true");
+    const scene = page.getByTestId("curve-scene-panel");
+    await scene.getByLabel("Scene curve points", { exact: true }).fill("[[0,0,0],[3,0,0],[0,4,0]]");
+    await scene.getByRole("button", { name: "Apply scene vertices", exact: true }).click();
+    await checkBoundary(page, holeName, 1.5, "Hole boundary", true);
 
     await page.getByTestId("projects-toggle").click();
     const projectPanel = page.getByTestId("project-explorer-panel");
@@ -165,8 +172,8 @@ test("Geometry sends all section boundaries to Curves and reopens them as a Proj
     await page.getByRole("button", { name: "Curves", exact: true }).first().click();
     await page.getByTestId("curve-panel-scene").click();
     await expect(page.getByTestId("curve-scene-viewer")).toHaveAttribute("data-visible-curves", "3");
-    await checkBoundary(page, outerName, 2.5);
-    await checkBoundary(page, holeName, 1.5);
+    await checkBoundary(page, outerName, 2.5, "Outer boundary");
+    await checkBoundary(page, holeName, 1.5, "Hole boundary", true);
     await expect(view(page, holeName)).toHaveAttribute("data-active", "true");
     const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!).scene);
     expect(restored).toEqual(exported);

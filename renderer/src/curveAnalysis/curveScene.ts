@@ -83,6 +83,18 @@ export function curveSceneDocument(entry: CurveSceneEntry): CurveDocument {
     const base = curveDocumentFromLegacyDefinition({ ...entry.definition, identity: { ...entry.definition.identity, label: entry.name } });
     return createCurveDocument({ ...base, identity: createDocumentIdentity((entry.documentId ?? base.identity.id) as typeof base.identity.id, base.source, entry.definition.identity.curveRevision) });
 }
+export function scenePolylinePath(definition: CanonicalCurveDefinition): readonly (readonly number[])[] {
+    const vertices = definition.source.points ?? [];
+    if (vertices.some(point => point.length !== definition.dimension || !point.every(Number.isFinite)))
+        throw new Error("Polyline vertices must be finite and match the source dimension.");
+    if (vertices.length < 2)
+        throw new Error("A stored polyline requires at least two points.");
+
+    const first = vertices[0], last = vertices[vertices.length - 1];
+    const needsClosingEdge = definition.domain.closed && Math.hypot(...first.map((value, index) => value - last[index])) > 1e-12;
+    return needsClosingEdge ? [...vertices, first] : vertices;
+}
+
 export function curveFromSceneDefinition(d: CanonicalCurveDefinition, depth = 0): AnyCurve {
     return registerCurveReportSource(evaluateSceneCurveDefinition(d, depth), { kind: "definition", definition: d });
 }
@@ -97,11 +109,7 @@ function evaluateSceneCurveDefinition(d: CanonicalCurveDefinition, depth: number
             closed: d.domain.closed, periodic: d.domain.periodic, domain }));
     }
     if (d.representation === "polyline") {
-        const vertices = d.source.points ?? [];
-        if(vertices.some(p=>p.length!==d.dimension||!p.every(Number.isFinite)))throw new Error("Polyline vertices must be finite and match the source dimension.");
-        const first=vertices[0],last=vertices.at(-1),points=d.domain.closed&&first&&last&&Math.hypot(...first.map((v,i)=>v-last[i]))>1e-12?[...vertices,first]:vertices;
-        if (points.length < 2)
-            throw new Error("A stored polyline requires at least two points.");
+        const points = scenePolylinePath(d);
         return { id: d.identity.curveId, name: d.identity.label, kind: "polyline", dimension: d.dimension, domain:{...domain,breakpoints:points.map((_,i)=>domain.tMin+i/(points.length-1)*(domain.tMax-domain.tMin))}, eval: (t: number) => {
                 const u = Math.max(0, Math.min(1, (t - domain.tMin) / (domain.tMax - domain.tMin))) * (points.length - 1), i = Math.min(points.length - 2, Math.floor(u)), f = u - i;
                 return { x: points[i][0] * (1 - f) + points[i + 1][0] * f, y: points[i][1] * (1 - f) + points[i + 1][1] * f, ...(d.dimension === 3 ? { z: points[i][2] * (1 - f) + points[i + 1][2] * f } : {}) };

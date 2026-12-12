@@ -13,7 +13,31 @@ import { fittedSplineCreationInfo } from "../curveAnalysis/splineFitScene";
 import { fitRecheckMatches } from "../curveAnalysis/curveFitRecheck";
 import { CurveFittedSplineRecheck } from "./CurveFittedSplineRecheck";
 import type { CurveContactInspection } from "../curveAnalysis/curveContactInspection";
-import { GEOMETRY_SECTION_CURVE_FAMILY } from "../curveAnalysis/geometrySectionHandoff";
+import { geometrySectionCurveSummary } from "../curveAnalysis/geometrySectionHandoff";
+
+const sectionSegments = (count: number) => `${count} ${count === 1 ? "segment" : "segments"}`;
+const sectionLength = (length: number, unit: string) => `Length ${Number(length.toPrecision(7))} ${unit}`;
+
+function GeometrySectionSummary({ definition }: { definition: CanonicalCurveDefinition }) {
+    const summary = useMemo(() => geometrySectionCurveSummary(definition), [definition]);
+    if (!summary) return null;
+    const { current, imported } = summary;
+    const unit = definition.units.position;
+    return <small data-testid="geometry-section-curve-summary">
+        <span data-testid="geometry-section-curve-current">
+            Current · {sectionSegments(current.segmentCount)} · {current.closed ? "Closed" : "Open"}
+            {" · "}{current.length === null ? "Length unavailable" : sectionLength(current.length, unit)}
+        </span>
+        <br />
+        <span data-testid="geometry-section-curve-provenance">
+            Imported from Geometry{imported.geometryRevision && ` r${imported.geometryRevision}`}
+            {imported.role && ` · ${imported.role}`}
+            {imported.segmentCount !== null && ` · ${sectionSegments(imported.segmentCount)}`}
+            {imported.length !== null && ` · ${sectionLength(imported.length, unit)}`}
+        </span>
+    </small>;
+}
+
 export function CurveScenePanel({ workspace, definition, curve, onChange, onPreview, onReports, onProbe, onInspectContact }: {
     workspace: CurveAnalysisWorkspaceDocument;
     definition: CanonicalCurveDefinition;
@@ -62,12 +86,7 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
       <input aria-label={`Rename ${entry.name}`} disabled={entry.locked} defaultValue={entry.name} key={`${entry.id}:${entry.name}`} maxLength={160} onBlur={event => { if (event.target.value.trim() !== entry.name)
             patch(entry.id, { name: event.target.value }); }}/>
       <small>{entry.definition.representation} · {entry.group || "No group"} · {entry.definition.units.position}</small>
-      {entry.definition.source.familyId === GEOMETRY_SECTION_CURVE_FAMILY &&
-        <small data-testid="geometry-section-curve-summary">
-          {entry.definition.source.settings?.sectionSegmentCount} segments · {entry.definition.domain.closed ? "Closed" : "Open"}
-          {" · "}Length {Number(entry.definition.source.settings?.sectionLength).toPrecision(7)} {entry.definition.units.position}
-          {" · "}Geometry r{entry.definition.dependencies[0]?.revision}
-        </small>}
+      <GeometrySectionSummary definition={entry.definition}/>
       {entry.origin && <p>From {entry.origin.sources.map(s => `${scene.entries.find(e => e.id === s.id)?.name ?? s.id} r${s.revision}`).join(" + ")} · {entry.origin.operation} · sampled geometry</p>}
     </article>)}
     {!!scene.entries.length && <><div className="curve-scene-actions"><button onClick={() => change({ ...scene, selectedIds: scene.entries.map(e => e.id) })}>Select all curves</button><button onClick={() => change({ ...scene, selectedIds: [] })}>Clear curve selection</button><button onClick={() => change({ ...scene, activeId: null })}>Browse Gallery</button></div>

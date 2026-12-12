@@ -6,6 +6,8 @@ Open **Curves → Scene** to add the current Gallery curve, duplicate an authore
 
 The scene list supports ordered selection, naming, groups, visibility and ordering. Visible sources share the viewport; click a curve to activate it. The active source drives Analysis, Reports and CurveMesh. Gallery browsing remains available for adding another source.
 
+Transferred Geometry section curves show the segment count and length of their current vertices. A separate provenance line records the Geometry revision, boundary role, segment count and length at import. Editing vertices updates the current measurements.
+
 ## Native project persistence
 
 Use **Projects → Save project** to retain the scene alongside the other module documents. Its `MixedWorkspaceDocument.curveWorkspace` attachment contains the complete Curve workspace: canonical definitions, scene metadata and selection, pinned probes, annotations, construction records, committed native Curve documents, full report snapshots, scene studies, sampled intersection findings, and CurveMesh settings, geometry and correspondence arrays. Opening another project replaces this state, including when that project has no Curves attachment.

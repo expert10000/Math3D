@@ -1,5 +1,5 @@
 import type { CanonicalCurveDefinition } from "./contracts";
-import { CURVE_SCENE_SOURCE_LIMIT, identifySceneDefinition, parseCurveScene, type CurveSceneState } from "./curveScene";
+import { CURVE_SCENE_SOURCE_LIMIT, identifySceneDefinition, parseCurveScene, scenePolylinePath, type CurveSceneState } from "./curveScene";
 import { adaptCurveDefinition } from "./infrastructure";
 import type { MeshSectionResult, SectionPlane, SectionPlanePreset, SectionPolyline } from "../geometry/meshSection";
 
@@ -16,6 +16,31 @@ const ROLE_LABELS: Record<SectionBoundaryRole, string> = {
 export function geometrySectionCurveVertices(definition: CanonicalCurveDefinition) {
   return definition.representation === "polyline" && definition.source.familyId === GEOMETRY_SECTION_CURVE_FAMILY
     ? definition.source.points?.map(([x, y, z]) => ({ x, y, z })) : undefined;
+}
+
+export function geometrySectionCurveSummary(definition: CanonicalCurveDefinition) {
+  if (definition.representation !== "polyline" || definition.source.familyId !== GEOMETRY_SECTION_CURVE_FAMILY) return null;
+
+  const points = scenePolylinePath(definition);
+  let length = 0;
+  for (let index = 1; index < points.length; index++) {
+    const [x0, y0, z0 = 0] = points[index - 1], [x, y, z = 0] = points[index];
+    length += Math.hypot(x - x0, y - y0, z - z0);
+  }
+  const imported = definition.source.settings;
+  const role = imported?.sectionRole;
+  const source = definition.dependencies.find(dependency => dependency.module === "geometry" && dependency.relation === "section-boundary");
+  return {
+    current: { segmentCount: points.length - 1, length: Number.isFinite(length) ? length : null, closed: definition.domain.closed },
+    imported: {
+      segmentCount: typeof imported?.sectionSegmentCount === "number" && Number.isSafeInteger(imported.sectionSegmentCount)
+        && imported.sectionSegmentCount >= 0 ? imported.sectionSegmentCount : null,
+      length: typeof imported?.sectionLength === "number" && Number.isFinite(imported.sectionLength) && imported.sectionLength >= 0
+        ? imported.sectionLength : null,
+      role: typeof role === "string" && Object.hasOwn(ROLE_LABELS, role) ? ROLE_LABELS[role as SectionBoundaryRole] : null,
+      geometryRevision: source?.revision ?? null,
+    },
+  };
 }
 
 export function appendSectionToCurveScene(
