@@ -35,6 +35,8 @@ In the localized fixture, edge `v51996–v51997` has endpoints (156, 432, 0) and
 
 Use **Download with resources** to transfer the copy. The native regression checks the 1,000-face preview and the separate 52,000-face source, verifies the exported sidecar checksum, and reopens the full source in a fresh Electron profile to recover the one localized nonmanifold edge. The transfer requires the source sidecar to pass checksum and shape validation. Project source resources share a 64 MiB limit.
 
+On the reopened copy, **Compare interpretations** offers **Inspect nonmanifold edges** under **Indexed source**. The regression checks that selecting `v51996–v51997` shows the three source triangles and focuses on the edge midpoint. Inspection preserves checksum, selection, and history. Weld clears the list and highlight, and Undo requires a fresh comparison for its new revision.
+
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.
 
 The same preview protection applies to **Triangulate**, **Recompute normals**, **Subdivide**, **Center**, and **Normalize scale**. The native regression checks all five disabled controls on the 1,000-face preview, then centers the saved full copy and verifies that all 52,000 faces remain.

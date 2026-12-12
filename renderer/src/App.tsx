@@ -23892,6 +23892,7 @@ const App: React.FC = () => {
   const [topologyKernelReplay, setTopologyKernelReplay] = useState<TopologyReplayBundle | null>(null);
   const largeSurfaceMeshResolutionCacheRef = useRef<LargeSurfaceMeshResolutionCache | null>(null);
   const largeSurfaceMeshFullRestorePendingRef = useRef(false);
+  const meshDocumentSourceRef = useRef<{ mesh: SurfaceMeshData; document: MeshDocument } | null>(null);
   const setMeshDataset = useCallback((mesh: SurfaceMeshData | null, traceOperation = "mesh-dataset:set", kernelParameters: Readonly<Record<string, CanonicalJsonValue>> = {}, newDocument: MeshDocumentAdapter | null = null) => {
     const publishStart = benchmarkNowMs();
     const token = ++meshDatasetPublishTraceCounterRef.current;
@@ -23904,6 +23905,7 @@ const App: React.FC = () => {
       largeSurfaceMeshResolutionCacheRef.current = null;
       surfaceMeshTraceStateRef.current = null;
       meshDocumentAdapterRef.current = null;
+      meshDocumentSourceRef.current = null;
       setMeshKernelDocument(null);
       meshDatasetPublishTraceRef.current = {
         token,
@@ -23928,6 +23930,7 @@ const App: React.FC = () => {
     const triangles = surfaceMeshTriangleCount(mesh);
     const vertices = Math.floor(mesh.positions.length / 3);
     const editKind = meshKernelEditKind(traceOperation);
+    let documentForBuffers: MeshDocument | undefined;
     if (editKind !== "preview" && traceOperation !== "project-restore") {
       if (newDocument) {
         meshDocumentAdapterRef.current = newDocument;
@@ -23938,8 +23941,13 @@ const App: React.FC = () => {
         if (restoredProjectRef.current?.meshes.has(next.document().identity.id)) next = new MeshDocumentAdapter(createMeshDocument({ source: { ...next.document().source, objectId: `mesh-object:${crypto.randomUUID()}` }, stableKey: { newMesh: crypto.randomUUID() }, label: mesh.label, importedFrom: next.document().metadata.importedFrom }), next.resources);
         meshDocumentAdapterRef.current = next;
       }
-      setMeshKernelDocument(meshDocumentAdapterRef.current.document());
+      documentForBuffers = meshDocumentAdapterRef.current.document();
+      setMeshKernelDocument(documentForBuffers);
+    } else if (traceOperation === "project-restore" || traceOperation === "mesh-op:history-preview") {
+      // These paths publish buffers read directly from the current adapter.
+      documentForBuffers = meshDocumentAdapterRef.current?.document();
     }
+    meshDocumentSourceRef.current = documentForBuffers ? { mesh, document: documentForBuffers } : null;
     meshDebugActiveScopeRef.current = {
       name: `setMeshDataset:${traceOperation}`,
       startedAt: publishStart,
@@ -34745,7 +34753,9 @@ const App: React.FC = () => {
   useEffect(() => {
     if (meshDataset?.mesh && !meshDocumentAdapterRef.current) {
       meshDocumentAdapterRef.current = MeshDocumentAdapter.fromMesh(meshDataset.mesh);
-      setMeshKernelDocument(meshDocumentAdapterRef.current.document());
+      const document = meshDocumentAdapterRef.current.document();
+      meshDocumentSourceRef.current = { mesh: meshDataset.mesh, document };
+      setMeshKernelDocument(document);
     }
   }, []);
   const meshPromotionSnapshotCounterRef = useRef<Map<string, number>>(new Map());
@@ -67817,7 +67827,18 @@ case "mobius":
     ? { fullMesh: retainedFullMesh, algorithm: surfaceMeshData.indices
         ? "connected-cluster" as const : "triangle-sample" as const }
     : null;
-  const topologyInspectionMesh = surfaceInspectorTopologyFastPreview?.fullMesh ?? null;
+  const boundMeshSource = meshDocumentSourceRef.current;
+  const inspectedDocument = boundMeshSource?.document;
+  const exactActiveMesh = meshKernelDocument && inspectedDocument &&
+    boundMeshSource?.mesh === surfaceMeshData &&
+    inspectedDocument.identity.id === meshKernelDocument.identity.id &&
+    inspectedDocument.identity.revision === meshKernelDocument.identity.revision &&
+    inspectedDocument.identity.structuralHash === meshKernelDocument.identity.structuralHash &&
+    inspectedDocument.source.resource.checksum === meshKernelDocument.source.resource.checksum &&
+    !surfaceMeshTopologyHistoryDisplayMesh && !meshBooleanReviewDisplayMesh
+    ? surfaceMeshData : null;
+  const topologyInspectionMesh = surfaceViewerKind === "mesh"
+    ? surfaceInspectorTopologyFastPreview?.fullMesh ?? exactActiveMesh : null;
   const [meshTopologyInspection, setMeshTopologyInspection] = useState<{
     mesh: SurfaceMeshData;
     document: MeshDocument;
@@ -84075,6 +84096,7 @@ case "mobius":
                       onPrepareDeferredSurfaceAnalysisData={handlePrepareDeferredSurfaceAnalysisData}
                       meshTopologyDetails={surfaceInspectorTopologyDetails}
                       meshTopologySourceMesh={surfaceViewerKind === "mesh" ? surfaceInspectorTopologyMesh : null}
+                      meshTopologyInspectionSource={topologyInspectionMesh}
                       meshTopologyFastPreview={surfaceInspectorTopologyFastPreview}
                       meshTopologyInspectedEdge={inspectedMeshTopologyEdge}
                       onInspectMeshTopologyEdge={handleInspectMeshTopologyEdge}

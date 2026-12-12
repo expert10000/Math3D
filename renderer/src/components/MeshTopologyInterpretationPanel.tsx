@@ -38,9 +38,10 @@ const previewMethodLabel = (algorithm: FastPreviewProxyAlgorithm) =>
   algorithm === "triangle-sample" ? "Triangle sample" : "Connected cluster approximation";
 
 export function MeshTopologyInterpretationPanel({
-  mesh, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge, onSaveFullMeshCopy,
+  mesh, inspectionSource, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge, onSaveFullMeshCopy,
 }: {
   mesh: SurfaceMeshData | null;
+  inspectionSource: SurfaceMeshData | null;
   fastPreview: MeshTopologyFastPreview | null;
   document: MeshDocument | null;
   indexed: MeshTopologyInspectorDetails | null;
@@ -88,7 +89,7 @@ export function MeshTopologyInterpretationPanel({
       active.current?.abort();
       active.current = null;
     };
-  }, [mesh, fullMesh, sourceId, revision, structuralHash, checksum, tolerance]);
+  }, [mesh, fullMesh, inspectionSource, sourceId, revision, structuralHash, checksum, tolerance]);
 
   const sourceChanged = (recorded: RecordedInterpretation, target: SurfaceMeshData | null) => (
     recorded.mesh !== target ||
@@ -125,7 +126,7 @@ export function MeshTopologyInterpretationPanel({
     setStatus("running");
     setError(null);
     try {
-      const comparison = await compareMeshTopologyInWorker(source, tolerance, request.signal, scope === "full");
+      const comparison = await compareMeshTopologyInWorker(source, tolerance, request.signal, source === inspectionSource);
       if (active.current !== request) return;
       const result: RecordedInterpretation = {
         mesh: source,
@@ -168,8 +169,27 @@ export function MeshTopologyInterpretationPanel({
       <div>Merged vertices {comparison.mergedVertexCount} · Collapsed faces {comparison.collapsedFaceCount}</div>
     </>;
   };
-  const currentFullComparison = results.full && !sourceChanged(results.full, fullMesh) ? results.full.comparison : null;
-  const fullEdgeExamples = currentFullComparison?.indexedNonManifoldEdges ?? [];
+  const renderIndexedEdges = (recorded: RecordedInterpretation | undefined, target: SurfaceMeshData | null, scope: ComparisonScope) => {
+    if (!recorded || !target || target !== inspectionSource || sourceChanged(recorded, target)) return null;
+    const { indexedNonManifoldEdges, indexedSource } = recorded.comparison;
+    if (!indexedNonManifoldEdges.length) return null;
+    return <details data-testid={`mesh-topology-${scope}-defects`}>
+      <summary>Inspect nonmanifold edges</summary>
+      <p>Showing {indexedNonManifoldEdges.length.toLocaleString()} of {indexedSource.nonManifoldEdgeCount.toLocaleString()} {scope === "full" ? "full-mesh edges" : "indexed source edges"}.</p>
+      <ul style={{ maxHeight: 180, overflow: "auto", paddingInlineStart: 20 }}>
+        {indexedNonManifoldEdges.map(edge => <li key={`${edge.a}-${edge.b}`}>
+          <button type="button" aria-pressed={edge.a === inspectedEdge?.a && edge.b === inspectedEdge.b}
+            onClick={() => onInspectEdge(edge)}>
+            v{edge.a}–v{edge.b} · {edge.incidentFaceCount.toLocaleString()} incident faces
+          </button>
+        </li>)}
+      </ul>
+      {inspectedEdge && <div>
+        <span role="status">Highlighting v{inspectedEdge.a}–v{inspectedEdge.b} and {inspectedEdge.incidentPositions.length / 9} of {inspectedEdge.incidentFaceCount} source triangles.</span>{" "}
+        <button type="button" onClick={() => onInspectEdge(null)}>Clear highlight</button>
+      </div>}
+    </details>;
+  };
 
   return <section data-testid="mesh-topology-interpretations" style={{ borderTop: "1px solid #e2e8f0", marginTop: 10, paddingTop: 10, display: "grid", gap: 8, fontSize: 11 }}>
     <strong>Topology interpretations</strong>
@@ -184,6 +204,7 @@ export function MeshTopologyInterpretationPanel({
         : activeWorkerIndexed ? counts(activeWorkerIndexed, activeWorkerIndexed.boundaryLoopCount)
         : <div>Indexed topology is not yet available. Run a comparison to compute it in the background.</div>}
       {document && <div>{fastPreview ? "Active preview document" : "Document"} {document.identity.id} · revision {document.identity.revision} · resource {document.source.resource.checksum} · structural hash {document.identity.structuralHash}</div>}
+      {renderIndexedEdges(activeComparison, mesh, "active")}
     </div>
     <div data-testid="mesh-topology-suitability" style={{ display: "grid", gap: 3 }}>
       <strong>{fastPreview ? "Preview suitability and checks" : "Suitability and separate checks"}</strong>
@@ -214,22 +235,7 @@ export function MeshTopologyInterpretationPanel({
           {counts(results.full.comparison.indexedSource, results.full.comparison.indexedSource.boundaryLoopCount)}
         </>
           : <div>Not computed. Compare the full mesh to check every source face.</div>}
-        {currentFullComparison && fullEdgeExamples.length > 0 && <details data-testid="mesh-topology-full-defects">
-          <summary>Inspect nonmanifold edges</summary>
-          <p>Showing {fullEdgeExamples.length.toLocaleString()} of {currentFullComparison.indexedSource.nonManifoldEdgeCount.toLocaleString()} full-mesh edges.</p>
-          <ul style={{ maxHeight: 180, overflow: "auto", paddingInlineStart: 20 }}>
-            {fullEdgeExamples.map(edge => <li key={`${edge.a}-${edge.b}`}>
-              <button type="button" aria-pressed={edge.a === inspectedEdge?.a && edge.b === inspectedEdge.b}
-                onClick={() => onInspectEdge(edge)}>
-                v{edge.a}–v{edge.b} · {edge.incidentFaceCount.toLocaleString()} incident faces
-              </button>
-            </li>)}
-          </ul>
-          {inspectedEdge && <div>
-            <span role="status">Highlighting v{inspectedEdge.a}–v{inspectedEdge.b} and {inspectedEdge.incidentPositions.length / 9} of {inspectedEdge.incidentFaceCount} source triangles.</span>{" "}
-            <button type="button" onClick={() => onInspectEdge(null)}>Clear highlight</button>
-          </div>}
-        </details>}
+        {renderIndexedEdges(results.full, fullMesh, "full")}
       </div>
       <div data-testid="mesh-topology-full-spatial-weld">
         <strong>Full mesh · Spatial-weld interpretation</strong>

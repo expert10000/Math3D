@@ -117,6 +117,11 @@ test("full mesh copy protects the fast preview and supports edits on exact 52,00
     const fullIndexed = fresh.getByTestId("mesh-topology-indexed-source");
     await expect(fullIndexed).toContainText("Vertices 52004 · Faces 52000", { timeout: 45_000 });
     await expect(fullIndexed).toContainText("Non-manifold edges 1 ·");
+    const activeDefects = fullIndexed.getByTestId("mesh-topology-active-defects");
+    await expect(activeDefects).toContainText("Showing 1 of 1 indexed source edges.");
+    await activeDefects.locator("summary").click();
+    await highlightLocalizedNonManifoldEdge(fresh, activeDefects);
+    expect(await sourceSnapshot(fresh)).toEqual(beforeTransfer);
 
     await fresh.getByTestId("mesh-panel-tools").click();
     const fullWeld = fresh.getByTestId("mesh-workspace-weld");
@@ -125,6 +130,10 @@ test("full mesh copy protects the fast preview and supports edits on exact 52,00
     await weldButton.click();
     const undoWeld = fullWeld.getByTestId("mesh-undo-weld");
     await expect(undoWeld).toBeEnabled();
+    await expect.poll(() => inspectionSnapshot(fresh)).toBeNull();
+    await fresh.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(fullIndexed).toBeVisible();
+    await expect(activeDefects).toHaveCount(0);
     const welded = await sourceSnapshot(fresh);
     expect(welded.id).toBe(beforeTransfer.id);
     expect(welded.revision).toBeGreaterThan(beforeTransfer.revision);
@@ -148,6 +157,10 @@ test("full mesh copy protects the fast preview and supports edits on exact 52,00
     });
     expect(undone.revision).toBeGreaterThan(welded.revision);
     expect(undone.history.redoDepth).toBe(1);
+    await expect.poll(() => inspectionSnapshot(fresh)).toBeNull();
+    await fresh.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(fullIndexed).toBeVisible();
+    await expect(activeDefects).toHaveCount(0);
 
     const fullOps = await openBasicMeshOps(fresh);
     const center = fullOps.getByRole("button", { name: "Center", exact: true });
@@ -298,6 +311,28 @@ async function inspectionPixels(page: Page) {
     if (r > 200 && g > 100 && g < 220 && b < 170) patch++;
   }
   return { edge, patch };
+}
+
+async function highlightLocalizedNonManifoldEdge(page: Page, defectList: Locator) {
+  const edge = defectList.getByRole("button", { name: "v51996–v51997 · 3 incident faces", exact: true });
+  await edge.click();
+  await expect(edge).toHaveAttribute("aria-pressed", "true");
+  await expect(defectList.getByRole("status")).toHaveText("Highlighting v51996–v51997 and 3 of 3 source triangles.");
+  await expect.poll(() => inspectionSnapshot(page)).toEqual({
+    pointA: { x: 156, y: 432, z: 0 },
+    pointB: { x: 157, y: 432, z: 0 },
+    patchPositions: [
+      156, 432, 0, 157, 432, 0, 156, 433, 0,
+      157, 432, 0, 156, 432, 0, 156, 431, 0,
+      156, 432, 0, 157, 432, 0, 156, 432, 1,
+    ],
+    cameraTarget: { x: expect.closeTo(156.5, 6), y: expect.closeTo(432, 6), z: expect.closeTo(0, 6) },
+  });
+  await expect.poll(async () => {
+    const pixels = await inspectionPixels(page);
+    return pixels.edge > 20 && pixels.patch > 100;
+  }).toBe(true);
+  return edge;
 }
 
 async function sourceSnapshot(page: Page): Promise<SourceSnapshot> {
@@ -615,25 +650,7 @@ for (const fixture of [
         await expect(defectList).toContainText(countLabel);
         await expect(edgeRows.last()).toHaveText("v248–v249 · 3 incident faces");
       } else {
-        const edge = edgeRows.first();
-        await expect(edge).toHaveText("v51996–v51997 · 3 incident faces");
-        await edge.click();
-        await expect(edge).toHaveAttribute("aria-pressed", "true");
-        await expect(defectList.getByRole("status")).toHaveText("Highlighting v51996–v51997 and 3 of 3 source triangles.");
-        await expect.poll(() => inspectionSnapshot(page)).toEqual({
-          pointA: { x: 156, y: 432, z: 0 },
-          pointB: { x: 157, y: 432, z: 0 },
-          patchPositions: [
-            156, 432, 0, 157, 432, 0, 156, 433, 0,
-            157, 432, 0, 156, 432, 0, 156, 431, 0,
-            156, 432, 0, 157, 432, 0, 156, 432, 1,
-          ],
-          cameraTarget: { x: expect.closeTo(156.5, 6), y: expect.closeTo(432, 6), z: expect.closeTo(0, 6) },
-        });
-        await expect.poll(async () => {
-          const pixels = await inspectionPixels(page);
-          return pixels.edge > 20 && pixels.patch > 100;
-        }).toBe(true);
+        const edge = await highlightLocalizedNonManifoldEdge(page, defectList);
         await defectList.getByRole("button", { name: "Clear highlight" }).click();
         await expect.poll(() => inspectionSnapshot(page)).toBeNull();
         await expect.poll(() => inspectionPixels(page)).toEqual({ edge: 0, patch: 0 });
@@ -650,6 +667,7 @@ for (const fixture of [
       await expect(previewWelded).toContainText(`Vertices 1250 · Faces ${fixture.cluster.faces}`);
       await expect(previewWelded).toContainText(`Boundary edges ${fixture.cluster.boundaries}`);
       await expect(previewWelded).toContainText(`Non-manifold edges ${fixture.cluster.defects} · Components ${fixture.cluster.components}`);
+      await expect(page.getByTestId("mesh-topology-active-defects")).toHaveCount(0);
       await expect(fullIndexed).toContainText(`Non-manifold edges ${fixture.indexed.defects} · Components ${fixture.indexed.components}`);
       expect(await sourceSnapshot(page)).toEqual(before);
       await page.getByTestId("mesh-topology-comparison-tolerance").fill("0");
