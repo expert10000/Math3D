@@ -93,13 +93,42 @@ class LocalExtensionTests(unittest.TestCase):
             self.assertEqual((branch["model"], branch["rootPrecision"], branch["localDegree"]),
                 ("base", 8, 1))
 
+    def test_split_index_primes_match_by_squarefree_root(self):
+        examples = [
+            (11, 8, ("-605", "0", "1"), {"radicand": "5", "multiplier": "11", "offset": "0", "denominator": 1},
+                [4, 7], ["113452306", "100906575"]),
+            (3, 2, ("-1053", "0", "1"), {"radicand": "13", "multiplier": "9", "offset": "0", "denominator": 1},
+                [1, 2], ["0", "0"]),
+            (11, 8, ("-151", "-1", "1"), {"radicand": "5", "multiplier": "11", "offset": "1", "denominator": 2},
+                [4, 7], None),
+        ]
+        for prime, precision, coefficients, relation, residues, images in examples:
+            with self.subTest(prime=prime, coefficients=coefficients):
+                result = local(prime, precision, coefficients)
+                modulus = prime ** precision
+                self.assertEqual(result["splitting"], "split")
+                self.assertEqual(result["splitGenerator"], relation)
+                branches = result["branches"]
+                self.assertEqual(len({branch["ideal"] for branch in branches}), 2)
+                self.assertEqual([int(branch["squarefreeRootResidue"]) % prime for branch in branches], residues)
+                self.assertEqual(len({branch["generatorResidue"] for branch in branches}), 1)
+                if images is not None:
+                    self.assertEqual([branch["rootResidue"] for branch in branches], images)
+                for branch in branches:
+                    theta = int(branch["squarefreeRootResidue"])
+                    image = int(branch["rootResidue"])
+                    self.assertEqual((theta * theta - int(relation["radicand"])) % modulus, 0)
+                    self.assertEqual((image * relation["denominator"] - int(relation["multiplier"]) * theta
+                        - int(relation["offset"])) % modulus, 0)
+                    self.assertEqual((branch["model"], branch["rootPrecision"], branch["localDegree"]),
+                        ("base", precision, 1))
+
     def test_rejects_even_composite_and_index_prime(self):
         for prime in (2, 9, 37):
             with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "odd prime"):
                 local(prime)
-        for prime, coefficients in [(11, ("-605", "0", "1")), (5, ("-125", "0", "1"))]:
-            with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "power-basis index"):
-                local(prime, coefficients=coefficients)
+        with self.assertRaisesRegex(ValueError, "power-basis index"):
+            local(5, coefficients=("-125", "0", "1"))
 
 
 if __name__ == "__main__":

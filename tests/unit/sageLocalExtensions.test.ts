@@ -41,20 +41,55 @@ describe("SAGE-G03 quadratic local extensions", () => {
     });
   });
 
-  it("offers the squarefree model for an inert prime dividing the index and keeps split and ramified primes blocked", () => {
+  it("offers squarefree models for unramified index primes and keeps ramified index primes blocked", () => {
     const { project, target } = setup("-45");
     const summary = summarizeSageLocalExtensionPrimes(project, target);
     expect(summary.fieldDiscriminant).toBe("5");
     expect(summary.rows[0]).toEqual({ prime: 3, splitting: "inert", branchDegrees: [[1, 2]],
       localModelAvailable: true, usesSquarefreeGenerator: true });
     expect(summary.rows.find(({ prime }) => prime === 11)).toMatchObject({ splitting: "split", localModelAvailable: true });
-    for (const [constant, prime, splitting] of [["-605", 11, "split"], ["-125", 5, "ramified"]] as const) {
-      const { project: blockedProject, target: blockedTarget } = setup(constant);
-      expect(summarizeSageLocalExtensionPrimes(blockedProject, blockedTarget).rows.find((row) => row.prime === prime))
-        .toMatchObject({ splitting, localModelAvailable: false });
-      expect(() => buildAlgebraOperationRequest(blockedProject, blockedTarget, "sage.numberField.localExtensions", "docker",
-        { prime, precision: 8 })).toThrow(/power-basis index/);
-    }
+    const splitIndex = setup("-605");
+    const ramifiedIndex = setup("-125");
+    expect(summarizeSageLocalExtensionPrimes(splitIndex.project, splitIndex.target).rows.find(({ prime }) => prime === 11))
+      .toMatchObject({ splitting: "split", localModelAvailable: true, usesSquarefreeGenerator: true });
+    expect(summarizeSageLocalExtensionPrimes(ramifiedIndex.project, ramifiedIndex.target).rows.find(({ prime }) => prime === 5))
+      .toMatchObject({ splitting: "ramified", localModelAvailable: false });
+    expect(() => buildAlgebraOperationRequest(ramifiedIndex.project, ramifiedIndex.target,
+      "sage.numberField.localExtensions", "docker", { prime: 5, precision: 8 })).toThrow(/power-basis index/);
+  });
+
+  it.each([
+    { constant: "-605", prime: 11, precision: 8, radicand: "5", multiplier: "11",
+      theta: ["166211214", "48147667"], images: ["113452306", "100906575"] },
+    { constant: "-1053", prime: 3, precision: 2, radicand: "13", multiplier: "9",
+      theta: ["7", "2"], images: ["0", "0"] },
+  ])("pins and reopens both squarefree split branches at p=$prime", ({ constant, prime, precision, radicand, multiplier, theta, images }) => {
+    const { project, k, target } = setup(constant);
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker", { prime, precision });
+    const splitGenerator = { radicand, multiplier, offset: "0", denominator: 1 };
+    const branches = split.branches.map((branch, index) => ({ ...branch, ideal: `Prime ${index + 1}`,
+      idealNorm: String(prime), residueOrder: prime, generatorResidue: "0", rootResidue: images[index],
+      rootPrecision: precision, squarefreeRootResidue: theta[index] }));
+    const result = { ...split, target, targetHash: k.contentHash, prime, precision, fieldDiscriminant: radicand,
+      polynomial: [constant, "0", "1"], splitGenerator, branches };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.10", backend: "docker", jobId: `sage-g03-squarefree-split-${prime}`,
+        elapsedMs: 1, warnings: [] });
+    const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
+    expect(reopened.algebraObjects?.find(({ id }) => id === k.id)?.revisions[0]).toEqual(k);
+    expect(reopened.algebraEvidence?.[0].result).toEqual(result);
+    const reject = (forged: typeof result, message: RegExp) => {
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
+        project.identity.id, project.algebraObjects!)).toThrow(message);
+    };
+    reject({ ...result, splitGenerator: { ...splitGenerator, multiplier: "1" } }, /Split generator relation/);
+    reject({ ...result, branches: [{ ...branches[0], squarefreeRootResidue: "0" }, branches[1]] }, /Split squarefree root/);
+    reject({ ...result, branches: [...branches].reverse() }, /distinct and ordered/);
+    if (prime === 11) reject({ ...result, branches: [
+      { ...branches[0], rootResidue: images[1] }, { ...branches[1], rootResidue: images[0] },
+    ] }, /Split squarefree root/);
+    else reject({ ...result, branches: [branches[0], { ...branches[1], squarefreeRootResidue: theta[0] }] },
+      /distinct and ordered/);
   });
 
   it.each([

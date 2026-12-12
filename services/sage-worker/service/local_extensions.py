@@ -53,13 +53,19 @@ def run_local_extension(params):
         raise ValueError("Unexpected quadratic prime-ideal decomposition.")
     split = len(ideals) == 2
     ramified = field_discriminant % prime == 0
-    if index_divides and (split or ramified):
-        raise ValueError("Split and ramified local models require a prime away from the defining power-basis index.")
-    inert_generator = _squarefree_generator(coefficients[1], polynomial_discriminant, field_discriminant) \
+    if index_divides and ramified:
+        raise ValueError("Ramified local models require a prime away from the defining power-basis index.")
+    squarefree = _squarefree_generator(coefficients[1], polynomial_discriminant, field_discriminant) \
         if index_divides else None
+    if squarefree:
+        multiplier = int(squarefree["multiplier"])
+        offset = int(squarefree["offset"])
+        denominator = squarefree["denominator"]
+        theta = (denominator * global_field.gen() - offset) / multiplier
     base = Qp(prime, prec=precision)
     ring = PolynomialRing(base, "t")
-    polynomial = ring([-int(inert_generator["radicand"]), 0, 1]) if inert_generator else ring(coefficients)
+    polynomial = ring([-int(squarefree["radicand"]), 0, 1]) if squarefree else ring(coefficients)
+    modulus = prime ** precision
     roots = {}
     generator_shift = 0
     if split:
@@ -79,47 +85,60 @@ def run_local_extension(params):
                 r = generator_shift
                 polynomial = ring([r * r + b * r + c, 2 * r + b, 1])
         try:
-            local_name = "pi" if generator_shift else "theta" if inert_generator else definition["generator"]
+            local_name = "pi" if generator_shift else "theta" if squarefree else definition["generator"]
             extension = base.extension(polynomial, names=local_name)
         except (ValueError, NotImplementedError, TypeError) as error:
             raise ValueError(f"Sage cannot construct this bounded local model: {error}") from error
         if extension.degree() != 2:
             raise ValueError("Local quadratic model has the wrong degree.")
     branches = []
+    branch_residues = set()
     for ideal in ideals:
         e, f = int(ideal.ramification_index()), int(ideal.residue_class_degree())
         residue_field = ideal.residue_field()
         generator_residue = residue_field(global_field.gen())
+        squarefree_root = None
         if split:
-            residue = int(generator_residue)
+            residue = int(residue_field(theta)) if squarefree else int(generator_residue)
             root = roots.get(residue)
-            if root is None:
+            if root is None or residue in branch_residues:
                 raise ValueError("Split local root does not match its prime-ideal residue map.")
+            branch_residues.add(residue)
             local = base
-            root_residue = str(int(root.lift()) % (prime ** precision))
-            root_precision = int(root.precision_absolute())
+            root_value = int(root.lift()) % modulus
+            if squarefree:
+                squarefree_root = root_value
+                root_value = ((multiplier * root_value + offset) * pow(denominator, -1, modulus)) % modulus
+                if residue_field(root_value) != generator_residue:
+                    raise ValueError("Split generator relation does not match the prime-ideal residue map.")
+            root_residue = str(root_value)
+            root_precision = precision
         else:
             local = extension
             root_residue = None
             root_precision = None
         if generator_shift and int(generator_residue) != generator_shift:
             raise ValueError("Ramified generator shift does not match the prime-ideal residue map.")
-        if inert_generator:
-            expected_residue = residue_field(int(inert_generator["offset"])) / residue_field(inert_generator["denominator"])
+        if squarefree and not split:
+            expected_residue = residue_field(offset) / residue_field(denominator)
             if generator_residue != expected_residue:
                 raise ValueError("Inert generator relation does not match the prime-ideal residue map.")
         uniformizer = local.gen() if generator_shift else local.uniformizer()
         if int(local.ramification_index()) != e or int(local.residue_field().cardinality()) != prime ** f or \
                 int(uniformizer.valuation()) != 1 or int(local(prime).valuation()) != e:
             raise ValueError("Local model disagrees with the global prime-ideal ramification data.")
-        branches.append({"ideal": str(ideal), "idealNorm": str(int(ideal.norm())),
+        branch = {"ideal": str(ideal), "idealNorm": str(int(ideal.norm())),
             "ramificationIndex": e, "residueDegree": f, "localDegree": e * f,
             "residueOrder": prime ** f, "generatorResidue": str(generator_residue),
             "model": "base" if split else "quadratic-extension",
             "localField": str(local), "uniformizer": str(uniformizer),
             "uniformizerValuation": 1, "basePrimeValuation": e,
-            "rootResidue": root_residue, "rootPrecision": root_precision})
-    branches.sort(key=lambda item: int(item["generatorResidue"]) if split else 0)
+            "rootResidue": root_residue, "rootPrecision": root_precision}
+        if squarefree_root is not None:
+            branch["squarefreeRootResidue"] = str(squarefree_root)
+        branches.append(branch)
+    if split:
+        branches.sort(key=lambda item: int(item.get("squarefreeRootResidue", item["generatorResidue"])) % prime)
     splitting = "split" if split else "ramified" if branches[0]["ramificationIndex"] == 2 else "inert"
     if sum(item["ramificationIndex"] * item["residueDegree"] for item in branches) != 2:
         raise ValueError("Local degrees do not sum to the global degree.")
@@ -130,6 +149,6 @@ def run_local_extension(params):
         "branches": branches, "degreeCheck": 2}
     if generator_shift:
         result["generatorShift"] = generator_shift
-    if inert_generator:
-        result["inertGenerator"] = inert_generator
+    if squarefree:
+        result["splitGenerator" if split else "inertGenerator"] = squarefree
     return result

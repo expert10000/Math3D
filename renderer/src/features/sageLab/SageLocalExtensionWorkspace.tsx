@@ -3,7 +3,7 @@ import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLo
   summarizeSageLocalExtensionPrimes, translateSageLocalExtensionPolynomial,
   type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
-import { formatInertGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
+import { formatSquarefreeGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
 
 type Props = { project: Math3DProject | null;
   selected: ProjectAlgebraEvidence | null;
@@ -44,6 +44,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const chosen = fieldId ? fields.find((entry) => entry.id === fieldId) : fields[0];
   const record = chosen?.revisions.at(-1);
   const result = selected?.result as SageLocalExtensionResult | undefined;
+  const squarefree = result?.splitGenerator ?? result?.inertGenerator;
   const fieldLabel = selected ? studyTargetLabel(project, selected) : null;
   const pinnedField = result && project?.algebraObjects?.find((entry) => entry.id === result.target.objectId)
     ?.revisions[result.target.revision - 1]?.definition;
@@ -100,7 +101,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
       if (token !== generation.current) return;
       if (!broker.ok || !response.success) {
         if (draftPrime?.usesSquarefreeGenerator && response.error?.includes("power-basis index"))
-          throw new Error("This Sage worker needs an update to build squarefree inert models. Rebuild and restart the direct worker.");
+          throw new Error("This Sage worker needs an update to build this squarefree local model. Rebuild and restart the direct worker.");
         throw new Error(response.error ?? "Sage local-field operation failed.");
       }
       if (response.engine !== "sagemath" || response.operation !== request.operation || !response.engineVersion)
@@ -131,8 +132,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           onChange={(event) => setPrecision(event.target.value)} /></label>
       </fieldset>
       <small>{record ? `Pinned field: ${record.label}@${record.revision}.` : ""}
-        {" "}Odd primes 3–31 and precision 2–16 are supported. Inert models can use a squarefree generator.
-        Split and ramified models require p away from the defining power-basis index.</small>
+        {" "}Odd primes 3–31 and precision 2–16 are supported. Inert and split models can use a squarefree generator.
+        Ramified models require p away from the defining power-basis index.</small>
       <div className="sage-study-actions"><button type="button" className="sage-study-primary" disabled={!!runBlock || busy}
         aria-describedby={runBlock ? "sage-local-run-block" : undefined}
         onClick={() => { void run(); }}>{busy ? "Running…" : "Run and save local extensions"}</button>
@@ -151,9 +152,9 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           Its Eisenstein polynomial has coefficients [{translateSageLocalExtensionPolynomial(
             result.polynomial, result.generatorShift).join(", ")}], constant term first.
         </div>}
-        {result.inertGenerator && <div>
-          Local generator θ satisfies θ² = {result.inertGenerator.radicand}.
-          {" "}Original generator {originalGenerator} = {formatInertGeneratorImage(result.inertGenerator)}.
+        {squarefree && <div>
+          Local generator θ satisfies θ² = {squarefree.radicand}.
+          {" "}Original generator {originalGenerator} = {formatSquarefreeGeneratorImage(squarefree)}.
         </div>}
         <div role="list" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "stretch" }}>
           <div role="listitem" style={{ padding: 8, border: "1px solid #cbd5e1", borderRadius: 6 }}>
@@ -166,11 +167,15 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
             <span>{branch.ideal}; norm {branch.idealNorm}</span>
             <span>Ramification e={branch.ramificationIndex}; residue degree f={branch.residueDegree};
               local degree {branch.localDegree}</span>
-            <span>Residue field order {branch.residueOrder}; generator residue {branch.generatorResidue}</span>
+            <span>Residue field order {branch.residueOrder}. {squarefree ? "Original generator" : "Generator"} residue {branch.generatorResidue}</span>
             <span>Uniformizer {branch.uniformizer} (valuation {branch.uniformizerValuation});
               v(p)={branch.basePrimeValuation}</span>
-            {branch.rootResidue !== null && <span>Generator root {branch.rootResidue} modulo
-              {result.prime}^{result.precision}; absolute precision {branch.rootPrecision}</span>}
+            {branch.squarefreeRootResidue !== undefined && <span>
+              θ residue {String(BigInt(branch.squarefreeRootResidue) % BigInt(result.prime))} modulo {result.prime}.
+              {" "}θ root {branch.squarefreeRootResidue} modulo {result.prime}^{branch.rootPrecision}.
+            </span>}
+            {branch.rootResidue !== null && <span>{squarefree ? "Original generator root" : "Generator root"} {branch.rootResidue} modulo
+              {" "}{result.prime}^{result.precision}. Absolute precision {branch.rootPrecision}.</span>}
             <small>{branch.localField}</small>
           </div>)}
         </div>

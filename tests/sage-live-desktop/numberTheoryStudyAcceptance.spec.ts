@@ -1,4 +1,4 @@
-import { expect as baseExpect, test } from "@playwright/test";
+import { expect as baseExpect, test, type Locator } from "@playwright/test";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState,
@@ -268,10 +268,10 @@ test("live Sage saves and reopens shifted ramified local models", async () => {
   } finally { await closeSurfaceApp(ctx); }
 });
 
-test("live Sage saves and reopens squarefree inert local models", async () => {
-  test.setTimeout(180_000);
+test("live Sage saves and reopens squarefree inert and split local models", async () => {
+  test.setTimeout(240_000);
   let project = core.createMath3DProject(numberTheorySurfaceWorkspace("squarefree-field-plane"),
-    { stableKey: "squarefree-local-models", title: "Squarefree inert local models" });
+    { stableKey: "squarefree-local-models", title: "Squarefree local models" });
   const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
     revision: 1, label: "Q", definition: { kind: "rational-field" } });
   project = core.upsertMath3DProjectAlgebraObject(project, q);
@@ -286,7 +286,27 @@ test("live Sage saves and reopens squarefree inert local models", async () => {
     { field: addField("Scaled generator", "a", ["-45", "0", "1"]), relation: "a = 3θ", offset: "0" },
     { field: addField("Affine generator", "b", ["-44", "-2", "1"]), relation: "b = 1 + 3θ", offset: "1" },
   ];
-  const split = addField("Blocked split model", "c", ["-605", "0", "1"]);
+  const splitExamples = [
+    { field: addField("Scaled split generator", "c", ["-605", "0", "1"]), relation: "c = 11θ",
+      prime: "11", precision: "8", radicand: "5", multiplier: "11",
+      branches: [["4", "166211214", "113452306"], ["7", "48147667", "100906575"]] },
+    { field: addField("Coincident original roots", "d", ["-1053", "0", "1"]), relation: "d = 9θ",
+      prime: "3", precision: "2", radicand: "13", multiplier: "9",
+      branches: [["1", "7", "0"], ["2", "2", "0"]] },
+  ];
+  const ramified = addField("Blocked ramified model", "e", ["-125", "0", "1"]);
+  const expectSplit = async (local: Locator, example: typeof splitExamples[number]) => {
+    const model = local.getByTestId("local-extension-saved-result");
+    const cutoff = `${example.prime}^${example.precision}`;
+    await expect(model).toContainText(`${example.field.label}@1 at p=${example.prime} · split`);
+    await expect(model).toContainText(`Local generator θ satisfies θ² = ${example.radicand}.`);
+    await expect(model).toContainText(`Original generator ${example.relation}.`);
+    for (const [residue, theta, image] of example.branches) {
+      const branch = model.getByRole("listitem").filter({ hasText: `θ residue ${residue} modulo ${example.prime}.` });
+      await expect(branch).toContainText(`θ root ${theta} modulo ${cutoff}.`);
+      await expect(branch).toContainText(`Original generator root ${image} modulo ${cutoff}`);
+    }
+  };
   let ctx: LaunchedSurfaceApp | null = null;
   try {
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
@@ -299,12 +319,12 @@ test("live Sage saves and reopens squarefree inert local models", async () => {
     const local = await openLocal();
     const table = local.getByRole("table", { name: "Quadratic prime splitting" });
     const run = local.getByRole("button", { name: "Run and save local extensions", exact: true });
-    await local.getByLabel("Saved quadratic field").selectOption(split.id);
-    const blocked = table.getByRole("row", { name: /^11 / });
-    await expect(blocked).toContainText("split");
+    await local.getByLabel("Saved quadratic field").selectOption(ramified.id);
+    const blocked = table.getByRole("row", { name: /^5 / });
+    await expect(blocked).toContainText("ramified");
     await expect(blocked).toContainText("Prime divides the defining power-basis index");
     await expect(blocked.getByRole("button")).toHaveCount(0);
-    await local.getByLabel("Rational prime p").fill("11");
+    await local.getByLabel("Rational prime p").fill("5");
     await expect(run).toBeDisabled();
 
     for (const { field, relation } of examples) {
@@ -315,17 +335,36 @@ test("live Sage saves and reopens squarefree inert local models", async () => {
       await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence");
       await expect(local.getByTestId("local-extension-saved-result")).toContainText(`Original generator ${relation}.`);
     }
+    for (const example of splitExamples) {
+      await local.getByLabel("Saved quadratic field").selectOption(example.field.id);
+      await local.getByLabel("ℚₚ precision digits").fill(example.precision);
+      const row = table.getByRole("row", { name: new RegExp(`^${example.prime} `) });
+      await expect(row).toContainText("Uses a squarefree generator");
+      await row.getByRole("button", { name: `Use prime ${example.prime}`, exact: true }).click();
+      await run.click();
+      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence");
+      await expectSplit(local, example);
+    }
 
     const raw = await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1"));
     expect(raw).not.toBeNull();
     const saved = core.parseMath3DProject(raw);
-    expect(saved.algebraEvidence).toHaveLength(2);
+    expect(saved.algebraEvidence).toHaveLength(4);
     for (const { field, offset } of examples) {
       expect(saved.algebraObjects.find((entry: { id: string }) => entry.id === field.id).revisions[0]).toEqual(field);
       const { result } = saved.algebraEvidence.find((item: any) => item.request.target.objectId === field.id);
       expect(result.inertGenerator).toEqual({ radicand: "5", multiplier: "3", offset, denominator: 1 });
       expect(result.branches).toHaveLength(1);
       expect(result.branches[0]).toMatchObject({ ramificationIndex: 1, residueDegree: 2, idealNorm: "9" });
+    }
+    for (const { field, precision, radicand, multiplier, branches } of splitExamples) {
+      expect(saved.algebraObjects.find((entry: { id: string }) => entry.id === field.id).revisions[0]).toEqual(field);
+      const { result } = saved.algebraEvidence.find((item: any) => item.request.target.objectId === field.id);
+      expect(result.splitGenerator).toEqual({ radicand, multiplier, offset: "0", denominator: 1 });
+      expect(result.branches).toMatchObject(branches.map(([, theta, image]) => ({
+        squarefreeRootResidue: theta, rootResidue: image, generatorResidue: "0",
+        rootPrecision: Number(precision), ramificationIndex: 1, residueDegree: 1,
+      })));
     }
     await closeSurfaceApp(ctx); ctx = null;
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: serviceUrl });
@@ -340,6 +379,13 @@ test("live Sage saves and reopens squarefree inert local models", async () => {
       await expect(model).toContainText(`${field.label}@1 at p=3 · inert`);
       await expect(model).toContainText("Local generator θ satisfies θ² = 5.");
       await expect(model).toContainText(`Original generator ${relation}.`);
+    }
+    for (const example of splitExamples) {
+      await reopened.getByLabel("Saved quadratic field").selectOption(example.field.id);
+      await reopened.getByLabel("ℚₚ precision digits").fill(example.precision);
+      await reopened.getByRole("table", { name: "Quadratic prime splitting" })
+        .getByRole("button", { name: `Open saved study for prime ${example.prime}`, exact: true }).click();
+      await expectSplit(reopened, example);
     }
   } finally { await closeSurfaceApp(ctx); }
 });
