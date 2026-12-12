@@ -84538,6 +84538,7 @@ case "mobius":
                       meshTopologyEdit={{
                         components: {
                           components: meshComponents.current?.groups.components,
+                          volumes: meshComponents.current?.volumes,
                           selected: inspectedMeshComponent?.component,
                           running: meshComponents.running,
                           error: meshComponents.error,
@@ -89361,6 +89362,7 @@ case "mobius":
                   {meshWorkspaceLeftTab === "reports" && <MeshReportsPanel
                     mesh={activeMeshAnalysisIdentity}
                     meshData={surfaceMeshData}
+                    preview={!!surfaceInspectorTopologyFastPreview}
                     documentSource={meshKernelDocument?.identity}
                     store={meshAnalysisResultStore}
                     resolveResult={resolveMeshReportResult}

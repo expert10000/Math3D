@@ -53,6 +53,10 @@ The disconnected fixture has two 12-face cubes and one four-face tetrahedron. Sa
 
 In **Mesh → Analysis → Layer presets**, **Largest component** runs the same inspection, frames the largest component, and opens Diagnostics. Its active state follows the current highlighted component.
 
+**Inspect components** measures signed volume and its magnitude for each closed, consistently wound indexed shell on the full mesh. A shell with an open boundary, inconsistent winding, a nonmanifold edge, or invalid triangle geometry gets a reason in place of a number. Other qualified shells stay measurable.
+
+On two separate unit tetrahedra with opposite winding, Diagnostics shows +1/6 and −1/6 mesh units³. **Mesh Reports → Overview** shows a net signed shell contribution of zero with a cancellation warning. Removing one face withholds the net and reports one of two qualified shells. Shell integrals do not establish the volume of a geometric union or classify cavities.
+
 ## Editing the full source
 
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.

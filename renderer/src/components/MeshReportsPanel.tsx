@@ -12,7 +12,7 @@ import { MeshRecordedResults } from "./MeshRecordedResults";
 import "./meshReports.css";
 
 type SavedEvidence = MeshReportBundle & { publication?: MeshReportPublicationOptions; comparison?: MeshReportComparison | null; benchmarks?: MeshNumericalVerification[] };
-type Props = { mesh: MeshAnalysisMeshIdentity | null; meshData?: SurfaceMeshData | null; store: MeshAnalysisResultStore;
+type Props = { mesh: MeshAnalysisMeshIdentity | null; meshData?: SurfaceMeshData | null; preview?: boolean; store: MeshAnalysisResultStore;
   documentSource?: MeshReportBundle["documentSource"];
   resolveResult: (result: MeshAnalysisResult) => MeshAnalysisResult | null; onOpenAnalysis: () => void;
   snapshots?: readonly ProjectMeshReportSnapshot[]; projectTitle?: string;
@@ -50,7 +50,7 @@ function VerificationView({ value }: { value: MeshNumericalVerification }) {
     <p>Observed order K: {meshReportValue(value.observedOrderK)} · H: {meshReportValue(value.observedOrderH)}</p><p>{value.note}</p>
   </article>;
 }
-export function MeshReportsPanel({ mesh, meshData, documentSource, store, resolveResult, onOpenAnalysis, snapshots = [],
+export function MeshReportsPanel({ mesh, meshData, preview = false, documentSource, store, resolveResult, onOpenAnalysis, snapshots = [],
   projectTitle, onSaveSnapshot, onDeleteSnapshot, onCaptureViewport }: Props) {
   const [expanded,setExpanded]=useState(true), dialog=useRef<HTMLDialogElement>(null);
   const [tab,setTab]=useState<Tab>("Overview"), [bundle,setBundle]=useState<MeshReportBundle|null>(null);
@@ -88,10 +88,10 @@ export function MeshReportsPanel({ mesh, meshData, documentSource, store, resolv
       worker.onerror=event=>{if(alive){setBusy(false);setNotice(event.message||"Report worker failed. Refresh to retry.");}};
       // Dependencies need their recorded versions, not unrelated meshes' large payloads.
       const metadataStore={...store,history:[],entries:Object.fromEntries(Object.entries(store.entries).map(([key,result])=>[key,{...result,payload:null}]))};
-      worker.postMessage({type:"bundle",mesh:meshData,identity:mesh,store:metadataStore,results});
+      worker.postMessage({type:"bundle",mesh:meshData,identity:mesh,store:metadataStore,results,preview});
     },250);
     return()=>{alive=false;clearTimeout(timer);worker?.terminate();};
-  },[mesh,meshData,documentSource,store,resolveResult,refresh]);
+  },[mesh,meshData,documentSource,store,resolveResult,refresh,preview]);
   const live=bundle && mesh && bundle.source.key===mesh.key?{...bundle,verification:verification?.sourceKey===mesh.key?verification:null}:null;
   const saved=useMemo(()=>snapshots.flatMap(snapshot=>{try{return[{snapshot,bundle:parseMeshReportSnapshot(snapshot).evidence as unknown as SavedEvidence}];}catch{return[];}}),[snapshots]);
   const selected=saved.find(item=>item.snapshot.id===snapshotId), visible=selected?.bundle??live;

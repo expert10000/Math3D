@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { MeshDocument } from "@math3d/core";
-import { copyMeshFaceComponent, type MeshFaceComponent, type MeshFaceComponents } from "./meshFaceComponents";
-import { findMeshFaceComponents } from "./meshFaceComponentWorkerClient";
+import { copyMeshFaceComponent, type MeshFaceComponent } from "./meshFaceComponents";
+import { findMeshFaceComponents, type MeshFaceComponentInspection } from "./meshFaceComponentWorkerClient";
 import type { SurfaceMeshData } from "./surfaceMesh";
 
 type Source = { mesh: SurfaceMeshData; document: MeshDocument };
-type Result = Source & { groups: MeshFaceComponents };
+type Result = Source & MeshFaceComponentInspection;
 type Selection = Source & { component: MeshFaceComponent; copy: SurfaceMeshData };
 
 export function useMeshComponentInspection(
@@ -71,11 +71,11 @@ export function useMeshComponentInspection(
       job.current = request;
       setRunning(true);
       try {
-        const groups = await findMeshFaceComponents(mesh.indices, Math.floor(mesh.positions.length / 3), request.signal);
+        const inspection = await findMeshFaceComponents(mesh.indices, mesh.positions, request.signal);
         if (job.current !== request || !isCurrent(mesh, document)) return;
-        const next = { mesh, document, groups };
+        const next = { mesh, document, ...inspection };
         setResult(next);
-        if (focusLargest) selectFrom(next, groups.components[0]);
+        if (focusLargest) selectFrom(next, inspection.groups.components[0]);
       } catch (error) {
         if (job.current === request) setError((error as Error).message);
       } finally {

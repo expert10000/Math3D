@@ -1,10 +1,12 @@
 import { useLayoutEffect, useState } from "react";
 import type { MeshFaceComponent } from "../mesh/meshFaceComponents";
+import { SHELL_VOLUME_REASON, type MeshShellVolume } from "../mesh/meshShellVolumes";
 
 const PAGE_SIZE = 24;
 
 export type MeshComponentInspectionControls = {
   components?: readonly MeshFaceComponent[];
+  volumes?: readonly MeshShellVolume[];
   selected?: MeshFaceComponent;
   running: boolean;
   error: string | null;
@@ -16,7 +18,7 @@ export type MeshComponentInspectionControls = {
 };
 
 export function MeshComponentInspectionPanel({ controls }: { controls: MeshComponentInspectionControls }) {
-  const { components, selected, running, error, unavailableReason, onFind, onCancel, onSelect, onSave } = controls;
+  const { components, volumes, selected, running, error, unavailableReason, onFind, onCancel, onSelect, onSave } = controls;
   const [page, setPage] = useState(0);
   const [saveState, setSaveState] = useState<{
     selection: MeshFaceComponent; status: "saving" | "saved" | "error"; message: string;
@@ -46,12 +48,19 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
     {error && <div role="alert">{error}</div>}
     {components && <>
       <div>{components.length.toLocaleString()} edge-connected face {components.length === 1 ? "component" : "components"}</div>
+      <div>Signed volume follows the face winding. Closure is checked by edge incidence.</div>
       <ul style={{ margin: 0, maxHeight: 160, overflow: "auto", paddingInlineStart: 20 }}>
-        {components.slice(start, end).map((component, index) => <li key={component.firstFace}>
-          <button type="button" aria-pressed={selected === component} onClick={() => onSelect(component)}>
-            Component {start + index + 1} · {component.faceCount.toLocaleString()} {component.faceCount === 1 ? "face" : "faces"}
-          </button>
-        </li>)}
+        {components.slice(start, end).map((component, index) => {
+          const volume = volumes?.[start + index];
+          return <li key={component.firstFace}>
+            <button type="button" aria-pressed={selected === component} onClick={() => onSelect(component)}>
+              Component {start + index + 1} · {component.faceCount.toLocaleString()} {component.faceCount === 1 ? "face" : "faces"}
+            </button>
+            {volume && <div data-testid="mesh-component-volume">{volume.reason
+              ? `Volume unavailable · ${SHELL_VOLUME_REASON[volume.reason]}`
+              : `Signed ${volume.signedVolume > 0 ? "+" : ""}${Number(volume.signedVolume.toPrecision(7))} · Magnitude ${Number(Math.abs(volume.signedVolume).toPrecision(7))} mesh units³`}</div>}
+          </li>;
+        })}
       </ul>
       {components.length > PAGE_SIZE && <div>
         <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous components</button>{" "}

@@ -508,6 +508,82 @@ test("Mesh Analysis largest-component layer preset frames the current indexed me
   }
 });
 
+test("Mesh audits signed shell volumes and qualifies the Reports total", async () => {
+  test.setTimeout(240_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    const fixture = (open = false) => {
+      const faces = [
+        "3 0 2 1", "3 0 1 3", "3 1 2 3", "3 2 0 3",
+        "3 4 5 6", "3 4 7 5", "3 5 7 6", "3 6 7 4",
+      ];
+      if (open) faces.pop();
+      return {
+        name: open ? "open-and-closed-shells.ply" : "opposite-shell-winding.ply",
+        mimeType: "application/octet-stream",
+        buffer: Buffer.from([
+          "ply", "format ascii 1.0", "element vertex 8", "property float x", "property float y", "property float z",
+          `element face ${faces.length}`, "property list uchar int vertex_indices", "end_header",
+          "0 0 0", "1 0 0", "0 1 0", "0 0 1", "3 0 0", "4 0 0", "3 1 0", "3 0 1", ...faces, "",
+        ].join("\n")),
+      };
+    };
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const components = page.getByTestId("mesh-topology-components");
+    const inspect = components.getByRole("button", { name: "Inspect components" });
+    const volumes = components.getByTestId("mesh-component-volume");
+    const report = page.getByTestId("mesh-report-workspace");
+    const overview = report.getByTestId("mesh-report-overview");
+    const net = overview.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Net signed shell contribution" }) });
+    const componentView = () => page.evaluate(() => (window as Window & {
+      __MATH3D_E2E_MESH_COMPONENT__?: () => unknown;
+    }).__MATH3D_E2E_MESH_COMPONENT__?.() ?? null);
+
+    await openTopologyDiagnostics(page, fixture());
+    await expect(indexed).toContainText("Vertices 8 · Faces 8");
+    const before = await sourceSnapshot(page);
+    await inspect.click();
+    await expect(volumes).toHaveText([
+      "Signed +0.1666667 · Magnitude 0.1666667 mesh units³",
+      "Signed -0.1666667 · Magnitude 0.1666667 mesh units³",
+    ]);
+    await components.getByRole("button", { name: "Component 2 · 4 faces" }).click();
+    await expect.poll(componentView).toMatchObject({
+      firstFace: 4, cameraTarget: { x: expect.closeTo(3.5, 6), y: expect.closeTo(0.5, 6), z: expect.closeTo(0.5, 6) },
+    });
+    expect(await sourceSnapshot(page)).toEqual(before);
+    await page.getByTestId("mesh-panel-reports").click();
+    await expect(net.getByRole("cell", { name: "0", exact: true })).toBeVisible();
+    await expect(overview.getByRole("rowheader", { name: "Edge-connected shells", exact: true })).toBeVisible();
+    await expect(overview).toContainText("Opposite signed shell contributions can cancel.");
+    await report.getByRole("button", { name: "Close reports", exact: true }).click();
+
+    const center = (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true });
+    await center.click();
+    const edited = await sourceSnapshot(page);
+    expect(edited.id).toBe(before.id);
+    expect(edited.revision).toBeGreaterThan(before.revision);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(inspect).toBeEnabled();
+    await expect(volumes).toHaveCount(0);
+    await expect.poll(componentView).toBeNull();
+
+    await openTopologyDiagnostics(page, fixture(true));
+    await expect(indexed).toContainText("Vertices 8 · Faces 7");
+    await inspect.click();
+    await expect(volumes).toHaveText([
+      "Signed +0.1666667 · Magnitude 0.1666667 mesh units³",
+      "Volume unavailable · Open boundary",
+    ]);
+    await page.getByTestId("mesh-panel-reports").click();
+    await expect(net.getByRole("cell", { name: "Unavailable", exact: true })).toBeVisible();
+    await expect(overview).toContainText("1 of 2");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("Smooth requires the full mesh and preserves exact lineage and Undo for 52,000 faces", async () => {
   test.setTimeout(360_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });

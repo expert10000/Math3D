@@ -1,9 +1,13 @@
 import type { MeshFaceComponents } from "./meshFaceComponents";
+import type { MeshShellVolume } from "./meshShellVolumes";
 
-export type MeshFaceComponentRequest = { indices: Uint32Array; vertexCount: number };
-export type MeshFaceComponentReply = { ok: true; result: MeshFaceComponents } | { ok: false; message: string };
+export type MeshFaceComponentRequest = { indices: Uint32Array; positions: Float32Array };
+export type MeshFaceComponentInspection = { groups: MeshFaceComponents; volumes: MeshShellVolume[] };
+export type MeshFaceComponentReply = { ok: true; result: MeshFaceComponentInspection } | { ok: false; message: string };
 
-export function findMeshFaceComponents(indices: Uint32Array, vertexCount: number, signal: AbortSignal): Promise<MeshFaceComponents> {
+export function findMeshFaceComponents(
+  indices: Uint32Array, positions: Float32Array, signal: AbortSignal,
+): Promise<MeshFaceComponentInspection> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const worker = new Worker(new URL("../workers/meshFaceComponentWorker.ts", import.meta.url), { type: "module" });
@@ -25,9 +29,9 @@ export function findMeshFaceComponents(indices: Uint32Array, vertexCount: number
     };
     worker.onmessageerror = () => fail(new Error("Could not read the component results."));
     try {
-      const copy = indices.slice();
-      const request: MeshFaceComponentRequest = { indices: copy, vertexCount };
-      worker.postMessage(request, [copy.buffer]);
+      const indexCopy = indices.slice(), positionCopy = positions.slice();
+      const request: MeshFaceComponentRequest = { indices: indexCopy, positions: positionCopy };
+      worker.postMessage(request, [indexCopy.buffer, positionCopy.buffer]);
     } catch (error) {
       fail(error);
     }

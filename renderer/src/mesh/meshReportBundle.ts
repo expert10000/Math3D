@@ -2,6 +2,8 @@ import type { MeshAnalysisMeshIdentity, MeshAnalysisResult, MeshAnalysisResultSt
 import { createMeshScientificReport, type MeshScientificReport, type MeshReportRow } from "./meshScientificReport";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import type { MeshNumericalVerification } from "./meshReportVerification";
+import { computeMeshFaceComponents } from "./meshFaceComponents";
+import { measureMeshShellVolumes } from "./meshShellVolumes";
 export type MeshReportFigure = { id: string; title: string; caption: string; dataUrl: string; sourceKey: string;
   kind: "mesh" | "curvature" | "defects" | "viewport"; resultVersion: number | null };
 export type MeshReportBundle = { schema: "math3d.mesh-report-bundle/v1"; source: MeshAnalysisMeshIdentity;
@@ -12,11 +14,12 @@ export type MeshReportBundle = { schema: "math3d.mesh-report-bundle/v1"; source:
 export const MESH_REPORT_KINDS = ["diagnostics", "quality", "curvature", "normals", "principal-directions",
   "geodesic", "field-calculus", "surface-features", "ridges-valleys"];
 
-/** Geometry and incidence checks are computed on all represented triangles, never on a display proxy. */
-export function meshReportGeometry(mesh: Pick<SurfaceMeshData, "positions" | "indices">) {
+/** Geometry and incidence describe the represented triangles. Volume requires the full indexed source. */
+export function meshReportGeometry(mesh: Pick<SurfaceMeshData, "positions" | "indices">, preview = false) {
   const vertices = Math.floor(mesh.positions.length / 3), faces = Math.floor((mesh.indices?.length ?? vertices) / 3);
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  let validVertices = 0, invalidFaces = 0, degenerateFaces = 0, area = 0, signedVolume = 0;
+  let validVertices = 0, invalidFaces = 0, degenerateFaces = 0, area = 0;
+  let invalidIndices = false;
   for (let i = 0; i < vertices; i++) {
     const xyz = [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]];
     if (!xyz.every(Number.isFinite)) continue;
@@ -27,16 +30,15 @@ export function meshReportGeometry(mesh: Pick<SurfaceMeshData, "positions" | "in
   const edges = new Map<string, { count: number; direction: number }>();
   for (let f = 0; f < faces; f++) {
     const tri = [0, 1, 2].map(j => Number(mesh.indices ? mesh.indices[f * 3 + j] : f * 3 + j));
-    if (tri.some(i => !Number.isInteger(i) || i < 0 || i >= vertices || ![0, 1, 2].every(j => Number.isFinite(mesh.positions[i * 3 + j])))) { invalidFaces++; continue; }
+    if (tri.some(i => !Number.isInteger(i) || i < 0 || i >= vertices)) { invalidIndices = true; invalidFaces++; continue; }
+    if (tri[0] === tri[1] || tri[0] === tri[2] || tri[1] === tri[2]) invalidIndices = true;
+    if (tri.some(i => ![0, 1, 2].every(j => Number.isFinite(mesh.positions[i * 3 + j])))) { invalidFaces++; continue; }
     const [a, b, c] = tri.map(i => [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]]);
     const u = b.map((v, j) => v - a[j]), v = c.map((w, j) => w - a[j]);
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     const triangleArea = Math.hypot(...n) / 2;
     if (triangleArea === 0) { degenerateFaces++; continue; }
     area += triangleArea;
-    // A nearby origin avoids cancellation when a small solid is far from world zero.
-    const [aa, bb, cc] = [a, b, c].map(p => p.map((value, axis) => value - min[axis]));
-    signedVolume += (aa[0] * (bb[1] * cc[2] - bb[2] * cc[1]) + aa[1] * (bb[2] * cc[0] - bb[0] * cc[2]) + aa[2] * (bb[0] * cc[1] - bb[1] * cc[0])) / 6;
     for (let j = 0; j < 3; j++) {
       const p = tri[j], q = tri[(j + 1) % 3], key = p < q ? `${p}:${q}` : `${q}:${p}`;
       const prior = edges.get(key) ?? { count: 0, direction: 0 };
@@ -51,12 +53,27 @@ export function meshReportGeometry(mesh: Pick<SurfaceMeshData, "positions" | "in
   const closed = faces > 0 && !invalidFaces && !degenerateFaces && !boundary && !nonManifold;
   const components = new Set(Array.from({ length: vertices }, (_, i) => referenced[i] ? find(i) : -1).filter(i => i >= 0)).size;
   const row = (quantity: string, value: MeshReportRow["value"], unit: string): MeshReportRow => ({ quantity, value, unit });
+  const indices = mesh.indices;
+  const volumes = !preview && !invalidIndices && indices?.length && indices.length % 3 === 0
+    ? measureMeshShellVolumes(mesh.positions, indices, computeMeshFaceComponents(indices, vertices))
+    : [];
+  const qualified = volumes.flatMap(volume => volume.signedVolume === null ? [] : [volume.signedVolume]);
+  const allQualified = qualified.length === volumes.length;
+  const mixedSigns = qualified.some(value => value > 0) && qualified.some(value => value < 0);
+  const volumeRows = volumes.length > 1
+    ? [
+      row("Net signed shell contribution", allQualified ? qualified.reduce((sum, value) => sum + value, 0) : null, "mesh units³"),
+      row("Qualified shell volumes", `${qualified.length} of ${volumes.length}`, "count"),
+      ...(mixedSigns ? [row("Winding cancellation", "Opposite signed shell contributions can cancel.", "—")] : []),
+    ]
+    : [row("Absolute signed-volume estimate", qualified.length ? Math.abs(qualified[0]) : null, "mesh units³")];
   return {
     geometry: [row("Vertices", vertices, "count"), row("Faces", faces, "count"), row("Finite vertices", validVertices, "count"),
       ...["X", "Y", "Z"].map((axis, i) => row(`${axis} extent`, validVertices ? max[i] - min[i] : null, "mesh units")),
       row("Surface area", validVertices ? area : null, "mesh units²"),
-      row("Absolute signed-volume estimate", closed && !inconsistent ? Math.abs(signedVolume) : null, "mesh units³")],
-    topology: [row("Edges", edges.size, "count"), row("Connected face components", components, "count"),
+      ...volumeRows],
+    topology: [row("Edges", edges.size, "count"), row("Vertex-connected components", components, "count"),
+      ...(volumes.length ? [row("Edge-connected shells", volumes.length, "count")] : []),
       row("Isolated or unsupported vertices", vertices - referencedCount, "count"), row("Boundary edges", boundary, "count"),
       row("Non-manifold edges", nonManifold, "count"), row("Inconsistent interior edges", inconsistent, "count"),
       row("Invalid faces", invalidFaces, "count"), row("Degenerate faces", degenerateFaces, "count"),
@@ -65,19 +82,21 @@ export function meshReportGeometry(mesh: Pick<SurfaceMeshData, "positions" | "in
   };
 }
 export function createMeshReportBundle(mesh: SurfaceMeshData, identity: MeshAnalysisMeshIdentity,
-  store: MeshAnalysisResultStore, results: Record<string, MeshAnalysisResult>, now = Date.now()): MeshReportBundle {
+  store: MeshAnalysisResultStore, results: Record<string, MeshAnalysisResult>, now = Date.now(), preview = false): MeshReportBundle {
   const reports = Object.entries(results).filter(([, result]) => result.identity.key === identity.key)
     .map(([key, result]) => createMeshScientificReport(store, identity, result, key));
   return { schema: "math3d.mesh-report-bundle/v1", source: identity, generatedAt: now,
-    ...meshReportGeometry(mesh), reports, coverage: MESH_REPORT_KINDS.map(kind => {
+    ...meshReportGeometry(mesh, preview), reports, coverage: MESH_REPORT_KINDS.map(kind => {
       const matches = reports.filter(r => r.result.kind === kind);
       const current = matches.find(r => r.qualification.canUseCurrentValues);
       return { kind, status: current ? "current" : matches[0]?.qualification.status ?? "not computed",
         reason: current?.qualification.reason ?? matches[0]?.qualification.reason ?? "No result recorded for this generation." };
     }), figures: [], verification: null,
-    limitations: ["Geometry is measured on the represented triangles in mesh units. No physical unit is inferred.",
+    limitations: [preview
+      ? "Geometry describes the fast preview. Open the full editable mesh to measure shell volume."
+      : "Geometry is measured on the represented triangles in mesh units. No physical unit is inferred.",
       "Edge incidence and winding checks do not establish absence of self intersections or vertex non-manifoldness.",
-      "Signed volume is withheld for open, degenerate or inconsistently wound meshes; overlapping components and cavities require separate validation."] };
+      "Shell volume requires closed, consistently wound indexed triangles. A net signed contribution sums shell integrals. Overlaps and cavities require separate geometric validation."] };
 }
 export type MeshReportComparison = { before: string; after: string; sameLineage: boolean; rows: {
   quantity: string; unit: string; before: number; after: number; delta: number; percent: number | null }[] };
