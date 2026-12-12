@@ -485,6 +485,29 @@ test("inspect and save one component from the native Mesh Diagnostics viewer", a
   }
 });
 
+test("Mesh Analysis largest-component layer preset frames the current indexed mesh", async () => {
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    await openTopologyDiagnostics(page, resolve("tests/assets/meshes/problematic/17_disconnected_components.obj"));
+    await expect(page.getByTestId("mesh-topology-indexed-source")).toContainText("Vertices 20 · Faces 28");
+    const before = await sourceSnapshot(page);
+    await page.getByTestId("surfaces-left-tab-analysis").click();
+    const presets = page.getByTestId("mesh-analysis-layer-presets");
+    const largest = presets.getByRole("button", { name: /Largest component/ });
+    await expect(largest).toHaveAttribute("aria-pressed", "false");
+    await largest.click();
+    await expect(largest).toHaveAttribute("aria-pressed", "true");
+    const components = page.getByTestId("mesh-topology-components");
+    await expect(components.getByRole("button", { name: "Component 1 · 12 faces" })).toHaveAttribute("aria-pressed", "true");
+    expect(await sourceSnapshot(page)).toEqual(before);
+    await components.getByRole("button", { name: "Component 3 · 4 faces" }).click();
+    await expect(largest).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("Smooth requires the full mesh and preserves exact lineage and Undo for 52,000 faces", async () => {
   test.setTimeout(360_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });

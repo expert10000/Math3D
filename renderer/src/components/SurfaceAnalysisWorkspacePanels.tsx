@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { SurfaceCurvatureHistogram } from "./SurfaceCurvatureHistogram";
 import { paletteCssGradient, type ColorPalette } from "./colorPalette";
 import { reportCurvatureRange } from "../surfaceAnalysis/surfaceReportInteraction";
@@ -97,6 +97,7 @@ export function SurfaceAnalysisComputationPanel({
   onComputeIntegrals,
   convergenceControls,
   activePresetId,
+  layerPresetSection,
   presetStatus,
   onApplyPreset,
   onOpenReport,
@@ -156,6 +157,7 @@ export function SurfaceAnalysisComputationPanel({
   onComputeIntegrals?: () => void;
   convergenceControls?: SurfaceConvergenceControls;
   activePresetId?: string | null;
+  layerPresetSection?: ReactNode;
   presetStatus?: string;
   onApplyPreset?: (id: string) => void | Promise<void>;
   onOpenReport?: () => void;
@@ -186,7 +188,7 @@ export function SurfaceAnalysisComputationPanel({
             : derivedMesh.available ? "Live tessellation available · no registered mesh revision" : "No derived mesh registered"}</span>
         </div>
       </div>
-      <section data-testid="surface-analysis-presets" style={{ border: "1px solid #c7d7ee", borderRadius: 8, background: "var(--workspace-section-bg)", padding: 8, display: "grid", gap: 6 }}>
+      {layerPresetSection ?? <section data-testid="surface-analysis-presets" style={{ border: "1px solid #c7d7ee", borderRadius: 8, background: "var(--workspace-section-bg)", padding: 8, display: "grid", gap: 6 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
           <strong style={{ fontSize: 10.5 }}>Layer presets</strong>
           <span style={{ color: "#64748b", fontSize: 9 }}>Current Surface</span>
@@ -214,7 +216,7 @@ export function SurfaceAnalysisComputationPanel({
           })}
         </div>
         {presetStatus && <div data-testid="surface-analysis-preset-status" role="status" style={{ color: "#475467", fontSize: 9.5 }}>{presetStatus}</div>}
-      </section>
+      </section>}
       <button type="button" data-testid="surface-analysis-open-report" onClick={onOpenReport}
         style={{ border: "1px solid #69b5bc", borderRadius: 8, padding: "9px 11px", background: "linear-gradient(110deg, #123650, #0d6871)", color: "#fff", fontSize: 11, fontWeight: 800, textAlign: "left", cursor: "pointer" }}>
         Open Surface Report <span style={{ display: "block", opacity: .8, fontWeight: 500, fontSize: 9.5, marginTop: 2 }}>Linked viewer · curvature · derivatives · features · charts · evidence</span>

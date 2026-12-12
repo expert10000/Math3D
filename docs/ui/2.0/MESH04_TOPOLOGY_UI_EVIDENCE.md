@@ -51,6 +51,8 @@ In **Mesh → Diagnostics → Indexed source**, **Inspect components** groups tr
 
 The disconnected fixture has two 12-face cubes and one four-face tetrahedron. Saving the tetrahedron yields four vertices, four faces, zero boundary edges, and Euler characteristic 2. Faces that share only a vertex can belong to separate components. Coincident positions across an indexed seam require a separate weld if they are intended to connect.
 
+In **Mesh → Analysis → Layer presets**, **Largest component** runs the same inspection, frames the largest component, and opens Diagnostics. Its active state follows the current highlighted component.
+
 ## Editing the full source
 
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.

@@ -83664,7 +83664,36 @@ case "mobius":
                         onToggleVisible={handleToggleSurfaceCurvatureVisible}
                         onToggleDirections={() => setShowPrincipalDirections((visible) => !visible)}
                       />) : null;
-  const renderNativeSurfaceComputation = () => (<SurfaceAnalysisComputationPanel
+  const meshComponentPresetActive = !!inspectedMeshComponent &&
+    inspectedMeshComponent.component === meshComponents.current?.groups.components[0];
+  const renderMeshLayerPresets = () => (
+    <section data-testid="mesh-analysis-layer-presets" style={{
+      border: "1px solid #c7d7ee", borderRadius: 8, background: "var(--workspace-section-bg)", padding: 8, display: "grid", gap: 6,
+    }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+        <strong style={{ fontSize: 10.5 }}>Layer presets</strong>
+        <span style={{ color: "#64748b", fontSize: 9 }}>Current Mesh</span>
+      </div>
+      <button type="button" aria-pressed={meshComponentPresetActive} disabled={!meshComponentSource || meshComponents.running}
+        style={{
+          border: `1px solid ${meshComponentPresetActive ? "var(--workspace-control-active-border)" : "var(--workspace-control-border)"}`,
+          borderRadius: 7, background: meshComponentPresetActive ? "var(--workspace-control-active-bg)" : "var(--workspace-control-bg)",
+          padding: "6px 7px", display: "grid", gap: 4, textAlign: "left", color: "var(--workspace-control-text)",
+        }}
+        onClick={() => {
+          setRightPanelTab("inspector");
+          if (isSurfaceStackedLayout) setSurfaceDrawerPanel("right");
+          setMeshWorkspaceRequestedInspectorTab(null);
+          window.setTimeout(() => setMeshWorkspaceRequestedInspectorTab("diagnostics"), 0);
+          void meshComponents.find(true);
+        }}>
+        <strong style={{ fontSize: 10 }}>Largest component</strong>
+        <span style={{ color: "#64748b", fontSize: 9.5 }}>Find components and frame the largest in the viewport.</span>
+      </button>
+      {!meshComponentSource && <div style={{ color: "#64748b", fontSize: 9.5 }}>Available on the full editable indexed mesh.</div>}
+    </section>
+  );
+  const renderNativeSurfaceComputation = (layerPresetSection?: React.ReactNode) => (<SurfaceAnalysisComputationPanel
                     definition={activeCanonicalSurfaceDefinition}
                     selected={activeSurfaceComputation}
                     onSelect={handleSelectSurfaceComputation}
@@ -83689,6 +83718,7 @@ case "mobius":
                     onComputeIntegrals={() => void handleComputeSurfaceIntegrals()}
                     convergenceControls={surfaceConvergenceControls}
                     activePresetId={activeSurfaceAnalysisPresetId}
+                    layerPresetSection={layerPresetSection}
                     presetStatus={surfaceAnalysisPresetStatus}
                     onApplyPreset={handleApplySurfaceAnalysisPreset}
                     onOpenReport={() => { setSurfaceReportOpen(true); setSurfacesLeftTab("analysis"); setRightPanelTab("inspector"); setSurfaceDrawerPanel("right"); }}
@@ -89881,7 +89911,7 @@ case "mobius":
               )}
               {surfacesLayoutUsesLeftBrowseWork && surfacesPanelState === "work" && surfacesLeftTab === "analysis" && (
                 <div style={{ marginTop: 10 }}>
-                  {renderNativeSurfaceComputation()}
+                  {renderNativeSurfaceComputation(surfaceViewerKind === "mesh" ? renderMeshLayerPresets() : undefined)}
                   <details
                     id="surface-analysis-legacy-tools"
                     data-testid="surface-analysis-legacy-tools"
