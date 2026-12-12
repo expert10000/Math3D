@@ -165,7 +165,7 @@ describe("Exact saved Surface snapshots", () => {
     expect(() => captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, invalid)).toThrow(/inconsistent/i);
   });
 
-  it("accepts a saved Torus seam only when its endpoints, period and source chart agree", () => {
+  it("validates the saved Torus seam and disk evidence against the recorded source and rows", () => {
     const domain = { kind: "parameter", u: { min: -Math.PI, max: Math.PI, periodic: true }, v: { min: -1, max: 1 } } as const;
     const torus = adaptSurfaceDefinition({ id: "snapshot-torus", revision: 1, representation: "parametric", label: "Torus",
       familyId: "torus", expressions: { x: "preset:torus:x", y: "preset:torus:y", z: "preset:torus:z" }, domain });
@@ -174,7 +174,19 @@ describe("Exact saved Surface snapshots", () => {
     } });
     const report = { ...buildSurfaceReport(torus, createSurfaceAnalysisResultStore()), convergence };
     const seam = convergence.seam!;
+    const check = convergence.patchGaussBonnet;
+    if (check?.status !== "measured") throw new Error("Missing disk check");
     expect(surfaceSnapshotReportShape(report)).toBe(true);
+    expect(surfaceSnapshotReportShape({ ...report, convergence: { ...convergence, patchGaussBonnet: undefined } })).toBe(true);
+    expect(surfaceSnapshotReportShape({ ...report, convergence: { ...convergence, patchGaussBonnet: {
+      ...check, edgeTerms: { ...check.edgeTerms, vMin: 1 },
+    } } })).toBe(false);
+    expect(surfaceSnapshotReportShape({ ...report, convergence: { ...convergence, patchGaussBonnet: {
+      ...check, residuals: Array(3).fill(0),
+    } } })).toBe(false);
+    expect(surfaceSnapshotReportShape({ ...report, convergence: { ...convergence, patchGaussBonnet: {
+      status: "unavailable", reason: "periodic-span",
+    } } })).toBe(false);
     expect(surfaceSnapshotReportShape({ ...report, convergence: { ...convergence, seam: { ...seam, period: 5 } } })).toBe(false);
     expect(surfaceSnapshotReportShape({ ...report, convergence: { ...convergence, seam: { ...seam, end: -2.7 } } })).toBe(false);
     expect(surfaceSnapshotReportShape({ ...report, definition: { ...torus, domain: { ...domain, u: { ...domain.u, min: -2.8, max: 2.8 } } } }))

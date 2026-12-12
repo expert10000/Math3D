@@ -1,5 +1,7 @@
 /** Runtime checks at the portable-file boundary; no expressions or geometry are evaluated. */
 import { torusUSeamAvailability } from "./surfaceChartBounds";
+import { presetMarkerMatches } from "./surfaceReportDifferential";
+import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
 type RecordValue = Record<string, any>;
 const object = (value: any): value is RecordValue => !!value && typeof value === "object" && !Array.isArray(value) && !ArrayBuffer.isView(value);
@@ -124,6 +126,22 @@ const boundedStudy = (value: RecordValue, sourceDefinition: any): boolean => {
   const axes = patch.kind === "parameter" ? ["u", "v"] : ["x", "y"];
   return axes.every(within);
 };
+const patchGaussBonnet = (value: RecordValue, sourceDefinition: any) => {
+  const check = value.patchGaussBonnet;
+  if (check === undefined) return true;
+  if (!object(check) || value.scope !== "chart-bounds" || value.domain.kind !== "parameter" ||
+      !surfaceSnapshotDefinitionShape(sourceDefinition) || !presetMarkerMatches(sourceDefinition, "torus")) return false;
+  const expected = torusPatchGaussBonnet(value.domain, value.rows);
+  if (check.status !== expected.status) return false;
+  if (expected.status === "unavailable") return check.reason === expected.reason;
+  // Portable files may cross runtimes with slightly different Math.sin rounding.
+  const matches = (actual: any, target: number) => finite(actual) && Math.abs(actual - target) <= 1e-12 * Math.max(1, Math.abs(target));
+  return check.eulerCharacteristic === expected.eulerCharacteristic && matches(check.expected, expected.expected) &&
+    object(check.edgeTerms) && Object.entries(expected.edgeTerms).every(([edge, term]) => matches(check.edgeTerms[edge], term)) &&
+    tuple(check.cornerTurns, 4) && expected.cornerTurns.every((angle, index) => matches(check.cornerTurns[index], angle)) &&
+    Array.isArray(check.residuals) && check.residuals.length === expected.residuals.length &&
+    expected.residuals.every((residual, index) => residual === null ? check.residuals[index] === null : matches(check.residuals[index], residual));
+};
 const convergence = (value: any, sourceDefinition: any) => object(value) && value.kind === "convergence" &&
   ["whole", "selection", "chart-bounds"].includes(value.scope) && domain(value.domain) &&
   (value.scope === "chart-bounds" ? boundedStudy(value, sourceDefinition) : value.seam === undefined) &&
@@ -132,7 +150,8 @@ const convergence = (value: any, sourceDefinition: any) => object(value) && valu
   nullable(value.reference, entry => object(entry) && number(entry.area) && number(entry.gaussian) && string(entry.label)) &&
   Array.isArray(value.rows) && value.rows.every((row: any) => count(row.resolution) && count(row.meshTriangles) && nullable(row.chartMeshDifference, number) &&
     fields(row.measured, ["area", "gaussian", "mean", "meshArea"], v => nullable(v, number)) && fields(row.change, ["area", "gaussian", "mean", "meshArea"], v => nullable(v, number)) &&
-    object(row.coverage) && count(row.coverage.requested) && ["chart", "curvature", "mesh"].every(key => nullable(row.coverage[key], count)));
+    object(row.coverage) && count(row.coverage.requested) && ["chart", "curvature", "mesh"].every(key => nullable(row.coverage[key], count))) &&
+  patchGaussBonnet(value, sourceDefinition);
 
 export const surfaceSnapshotResultShape = (value: any) => object(value) && count(value.resultVersion) && value.resultVersion > 0 && finite(value.createdAt) &&
   finite(value.updatedAt) && string(value.parameterHash) && string(value.backend) && object(value.parameters) && json(value.parameters) &&

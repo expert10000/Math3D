@@ -165,6 +165,13 @@ test("Surface measures a curved Torus chart patch in the native Integrals tool",
     const value = convergence.getByTestId("surface-convergence-area").locator("td strong").last();
     await expect(value).toBeVisible();
     expect(Math.abs(Number(await value.innerText()) / 1.5441529284924824 - 1)).toBeLessThan(0.001);
+    await expect(convergence.getByTestId("surface-patch-gauss-bonnet-residual")).toBeVisible();
+
+    await enterBounds(convergence, [-Math.PI, Math.PI, -Math.PI / 6, Math.PI / 6]);
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(convergence.getByTestId("surface-patch-gauss-bonnet")).toContainText("A full turn identifies opposite edges.");
+    await expect(convergence.getByTestId("surface-patch-gauss-bonnet-residual")).toHaveCount(0);
+    expect(Number(await value.innerText())).toBeGreaterThan(6);
   } finally { await closeSurfaceApp(ctx); }
 });
 
@@ -184,9 +191,10 @@ test("Surface measures and saves one continuous Torus patch across the u seam", 
     const area = convergence.getByTestId("surface-convergence-area").locator("td strong").last();
     const integral = convergence.getByTestId("surface-convergence-gaussian").locator("td strong").last();
     const triangles = convergence.getByRole("row", { name: /^Mesh triangles/ }).getByRole("cell").last();
-    await expect(area).toBeVisible();
+    const residual = convergence.getByTestId("surface-patch-gauss-bonnet-residual").getByRole("cell").last();
+    await expect(residual).toBeVisible();
     const centered = { area: Number(await area.innerText()), integral: Number(await integral.innerText()),
-      triangles: await triangles.innerText() };
+      triangles: await triangles.innerText(), residual: Number(await residual.innerText()) };
     const start = 5 * Math.PI / 6, end = -5 * Math.PI / 6;
     await enterBounds(convergence, [start, end, vMin, vMax], true);
     await measure.click();
@@ -195,6 +203,12 @@ test("Surface measures and saves one continuous Torus patch across the u seam", 
     await expect(triangles).toHaveText(centered.triangles);
     expect(Math.abs(Number(await area.innerText()) / centered.area - 1)).toBeLessThan(0.001);
     expect(Math.abs(Number(await integral.innerText()) / centered.integral - 1)).toBeLessThan(0.001);
+    expect(Math.abs(Number(await residual.innerText()) - centered.residual)).toBeLessThan(5e-5);
+    expect(Math.abs(Number(await residual.innerText()))).toBeLessThan(5e-5);
+    const boundaryText = await convergence.getByTestId("surface-patch-gauss-bonnet").innerText();
+    expect(boundaryText).toContain("v minimum -0.523599");
+    expect(boundaryText).toContain("v maximum -0.523599");
+    expect(boundaryText).toContain("Four exterior turns of π/2");
 
     await page.getByTestId("surface-analysis-open-report").click();
     const report = page.getByTestId("surface-analysis-report");
@@ -213,6 +227,15 @@ test("Surface measures and saves one continuous Torus patch across the u seam", 
     const finest = study!.rows[2];
     expect(Math.abs(finest.measured.area! / 1.029435285661655 - 1)).toBeLessThan(0.001);
     expect(Math.abs(finest.measured.gaussian! / (Math.PI / 3) - 1)).toBeLessThan(0.001);
+    const check = study?.patchGaussBonnet;
+    if (check?.status !== "measured") throw new Error("Missing exported disk check");
+    expect(check.expected).toBe(2 * Math.PI);
+    expect(check.edgeTerms.vMin).toBeCloseTo(-Math.PI / 6, 12);
+    expect(check.edgeTerms.vMax).toBeCloseTo(-Math.PI / 6, 12);
+    expect([check.edgeTerms.uEnd, check.edgeTerms.uStart]).toEqual([0, 0]);
+    expect(check.cornerTurns).toEqual(Array(4).fill(Math.PI / 2));
+    expect(Math.abs(check.residuals[2]!)).toBeLessThan(5e-5);
+    await expect(report.getByTestId("surface-patch-gauss-bonnet")).toHaveText(boundaryText, { useInnerText: true });
 
     await report.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
@@ -230,12 +253,18 @@ test("Surface measures and saves one continuous Torus patch across the u seam", 
     if (await tabs.isVisible()) await tabs.click();
     await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
     await ctx.page.getByTestId("surface-saved-results").locator(":scope > summary").click();
+    const workerUrls: string[] = [];
+    ctx.page.on("worker", worker => workerUrls.push(worker.url()));
+    await ctx.page.context().setOffline(true);
     await ctx.page.getByTestId("surface-saved-result").getByRole("button", { name: "Inspect saved result", exact: true }).click();
     const recorded = ctx.page.getByTestId("surface-saved-convergence");
     await recorded.getByText("Recorded convergence", { exact: true }).click();
     await expect(recorded.getByTestId("surface-convergence-patch-bounds")).toHaveText(boundsText);
     await expect(recorded.getByTestId("surface-convergence-area").locator("td strong").last()).toHaveText(finest.measured.area!.toPrecision(6));
     await expect(recorded.getByTestId("surface-convergence-gaussian").locator("td strong").last()).toHaveText(finest.measured.gaussian!.toPrecision(6));
+    await expect(recorded.getByTestId("surface-patch-gauss-bonnet")).toHaveText(boundaryText, { useInnerText: true });
+    await expect(recorded.getByTestId("surface-patch-gauss-bonnet-residual").getByRole("cell").last()).toHaveText(check.residuals[2]!.toPrecision(6));
+    expect(workerUrls.filter(url => /surfaceConvergenceWorker/.test(url))).toEqual([]);
     expect(await readSurfaceSnapshotFixtures(ctx.page)).toEqual([saved]);
   } finally { await closeSurfaceApp(ctx); }
 });

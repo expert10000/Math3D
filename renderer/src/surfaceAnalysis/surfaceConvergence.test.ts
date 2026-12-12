@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SurfaceAxisDomain } from "./contracts";
 import { adaptSurfaceDefinition } from "./infrastructure";
 import { computeSurfaceConvergence, surfaceConvergenceAvailability } from "./surfaceConvergence";
+import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
 const preset = (familyId: string, domain: { u: SurfaceAxisDomain; v: SurfaceAxisDomain }) =>
   adaptSurfaceDefinition({ id: familyId, revision: 1, label: familyId, representation: "parametric", familyId,
@@ -56,6 +57,7 @@ describe("Surface convergence", () => {
     expect(coarse).toMatchObject({
       scope: "chart-bounds", footprint: null, domain: { kind: "parameter", u: { min: 0.201, max: 0.211 }, v: { min: 0.4, max: 0.6 } },
     });
+    expect(coarse.patchGaussBonnet).toBeUndefined();
     expect(coarse.rows.map(row => row.resolution)).toEqual([16, 32, 64]);
     for (const row of coarse.rows) {
       expect(row.coverage.chart).toBe(row.resolution ** 2);
@@ -90,6 +92,17 @@ describe("Surface convergence", () => {
       domain: { kind: "parameter", u: { min: start, max: end + 2 * Math.PI } },
     });
     expect(centered.seam).toBeUndefined();
+    const check = wrapped.patchGaussBonnet;
+    const centeredCheck = centered.patchGaussBonnet;
+    if (check?.status !== "measured" || centeredCheck?.status !== "measured") throw new Error("Missing disk check");
+    expect(check.edgeTerms.vMin).toBeCloseTo(-Math.PI / 6, 12);
+    expect(check.edgeTerms.vMax).toBeCloseTo(-Math.PI / 6, 12);
+    expect([check.edgeTerms.uEnd, check.edgeTerms.uStart]).toEqual([0, 0]);
+    expect(check.cornerTurns).toEqual(Array(4).fill(Math.PI / 2));
+    expect(check.eulerCharacteristic).toBe(1);
+    expect(check.expected).toBe(2 * Math.PI);
+    expect(Math.abs(check.residuals[2]!)).toBeLessThan(5e-5);
+    expect(Math.abs(check.residuals[2]! - centeredCheck.residuals[2]!)).toBeLessThan(5e-5);
     for (const [index, row] of wrapped.rows.entries()) {
       const cells = row.resolution ** 2;
       expect(row.coverage).toEqual({ requested: cells, chart: cells, curvature: cells, mesh: cells });
@@ -101,6 +114,31 @@ describe("Surface convergence", () => {
     const finest = wrapped.rows[2];
     expect(Math.abs(finest.measured.area! / 1.029435285661655 - 1)).toBeLessThan(0.001);
     expect(Math.abs(finest.measured.gaussian! / (Math.PI / 3) - 1)).toBeLessThan(0.001);
+  });
+
+  it.each(["u", "v"] as const)("excludes a full-turn %s span from the disk check while measuring the chart", (axis) => {
+    const fullTurn = { min: -Math.PI, max: Math.PI, periodic: true };
+    const short = { min: -0.5, max: 0.5 };
+    const definition = preset("torus", axis === "u" ? { u: fullTurn, v: short } : { u: short, v: fullTurn });
+    if (definition.domain.kind !== "parameter") throw new Error("Missing Torus chart");
+    const { u, v } = definition.domain;
+    const result = computeSurfaceConvergence({ definition, footprint: null, chartBounds: {
+      horizontalMin: u.min, horizontalMax: u.max, verticalMin: v.min, verticalMax: v.max,
+    } });
+    expect(result.patchGaussBonnet).toEqual({ status: "unavailable", reason: "periodic-span" });
+    expect(result.rows[2].measured.area).toBeGreaterThan(0);
+  });
+
+  it("preserves edge signs for an asymmetric patch and omits the residual for incomplete curvature", () => {
+    const domain = { u: { min: 0, max: 1 }, v: { min: 0.2, max: 0.6 } };
+    const row = {
+      resolution: 1, measured: { area: 1, gaussian: 0.1, mean: null, meshArea: null },
+      change: { area: null, gaussian: null, mean: null, meshArea: null },
+      coverage: { chart: 1, requested: 2, curvature: 1, mesh: null }, meshTriangles: 0, chartMeshDifference: null,
+    };
+    expect(torusPatchGaussBonnet(domain, [row])).toMatchObject({
+      status: "measured", edgeTerms: { vMin: Math.sin(0.2), uEnd: 0, vMax: -Math.sin(0.6), uStart: 0 }, residuals: [null],
+    });
   });
 
   it("rejects a seam crossing on a trimmed or unsupported chart and rejects a zero arc", () => {

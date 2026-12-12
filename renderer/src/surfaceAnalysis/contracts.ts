@@ -413,12 +413,25 @@ export type SurfaceConvergenceRow = {
   meshTriangles: number;
   chartMeshDifference: number | null;
 };
+export type SurfaceTorusPatchGaussBonnet =
+  | { status: "unavailable"; reason: "periodic-span" }
+  | {
+    status: "measured";
+    eulerCharacteristic: 1;
+    expected: number;
+    /** Signed boundary integrals in positive chart-boundary order. */
+    edgeTerms: { vMin: number; uEnd: number; vMax: number; uStart: number };
+    cornerTurns: [number, number, number, number];
+    /** One residual per convergence row, with null for incomplete curvature coverage. */
+    residuals: Array<number | null>;
+  };
 export type SurfaceConvergencePayload = {
   kind: "convergence";
   scope: "whole" | "selection" | "chart-bounds";
   /** The measured rectangle, unwrapped for a seam crossing, otherwise the source domain. */
   domain: CanonicalSurfaceDefinition["domain"];
   seam?: { axis: "u"; start: number; end: number; period: number };
+  patchGaussBonnet?: SurfaceTorusPatchGaussBonnet;
   footprint: { parameterCoordinates: Float64Array; selected: Uint8Array } | null;
   method: "chart-midpoint" | "implicit-isosurface";
   rows: SurfaceConvergenceRow[];

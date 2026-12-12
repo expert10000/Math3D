@@ -7,6 +7,7 @@ import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergenceP
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
 import { restrictSurfaceChartDomain, surfaceChartAxes, torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain } from "./surfaceChartBounds";
+import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
 export type SurfaceConvergenceInput = {
   definition: CanonicalSurfaceDefinition;
@@ -269,6 +270,9 @@ export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progre
     rows.push(row);
     progress?.(rows.length);
   }
+  const patchGaussBonnet = patchDomain?.kind === "parameter" && presetMarkerMatches(definition, "torus")
+    ? torusPatchGaussBonnet(patchDomain, rows) : undefined;
   return { kind: "convergence", scope: chartBounds ? "chart-bounds" : footprint ? "selection" : "whole",
-    domain: patchDomain ?? domain, ...(seam ? { seam } : {}), footprint, method, rows, reference: referenceFor(input), notes };
+    domain: patchDomain ?? domain, ...(seam ? { seam } : {}), ...(patchGaussBonnet ? { patchGaussBonnet } : {}),
+    footprint, method, rows, reference: referenceFor(input), notes };
 }

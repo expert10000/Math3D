@@ -45,7 +45,7 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
 
 export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: SurfaceConvergencePayload; lengthUnit: string }) {
   const areaUnit = `${lengthUnit}²`;
-  const { domain } = result;
+  const { domain, patchGaussBonnet } = result;
   const patchAxes = result.scope === "chart-bounds" && (domain.kind === "parameter" || domain.kind === "graph")
     ? surfaceChartAxes(domain) : null;
   const fields: ReadonlyArray<[SurfaceConvergenceQuantity, string, string]> = [
@@ -84,9 +84,25 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
           </>}
           {result.method === "implicit-isosurface" && <tr><th scope="row">Valid grid points</th>{result.rows.map(row => <td key={row.resolution}>{coverage(row.coverage.mesh, row.coverage.requested)}</td>)}</tr>}
           <tr><th scope="row">Mesh triangles</th>{result.rows.map(row => <td key={row.resolution}>{row.meshTriangles.toLocaleString()}</td>)}</tr>
+          {patchGaussBonnet?.status === "measured" && <tr data-testid="surface-patch-gauss-bonnet-residual">
+            <th scope="row">Gauss–Bonnet residual<small>dimensionless</small></th>
+            {result.rows.map((row, index) => <td key={row.resolution}>{number(patchGaussBonnet.residuals[index])}</td>)}
+          </tr>}
         </tbody>
       </table>
     </div>
+    {patchGaussBonnet && <section data-testid="surface-patch-gauss-bonnet" aria-label="Gauss–Bonnet check for a Torus patch">
+      <strong>Gauss–Bonnet disk check</strong>
+      {patchGaussBonnet.status === "unavailable"
+        ? <p>A full turn identifies opposite edges. The disk check requires both chart spans to be shorter than a full turn.</p>
+        : <>
+          <p>Analytic signed ∫k<sub>g</sub> ds (radians) · v minimum {number(patchGaussBonnet.edgeTerms.vMin)}
+            {" · "}u end {number(patchGaussBonnet.edgeTerms.uEnd)} · v maximum {number(patchGaussBonnet.edgeTerms.vMax)}
+            {" · "}u start {number(patchGaussBonnet.edgeTerms.uStart)}</p>
+          <p>Four exterior turns of π/2 · χ = {patchGaussBonnet.eulerCharacteristic} · expected total 2π</p>
+          <p>Residual = sampled ∫K dA + analytic boundary integral + exterior turns − 2π. Complete curvature coverage is required.</p>
+        </>}
+    </section>}
     {result.reference && <p data-testid="surface-convergence-reference"><strong>{result.reference.label}</strong> · Area {number(result.reference.area)} {areaUnit} · ∫K dA {number(result.reference.gaussian)}</p>}
     {result.notes.map(note => <p key={note}>{note}</p>)}
     <p>Δ compares adjacent complete runs. Partial values cover only the cells counted above. A dash indicates an unavailable value or comparison.</p>
