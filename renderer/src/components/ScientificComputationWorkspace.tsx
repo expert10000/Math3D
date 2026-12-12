@@ -7,6 +7,8 @@ import { currentTorusRecord, loadTorusInvestigation, retainTorusRecord, startWol
 import { colorFromPalette, getAutoRange } from "../math/colorMaps";
 import { TorusCurvatureProfile } from "./TorusCurvatureProfile";
 import { WolframTorusChecks, WolframTorusPanel, WolframTorusRecordPanel, type WolframTorusRunState } from "./WolframTorusPanel";
+import { saveLibraryProject } from "../projects/projectLibrary";
+import { createTorusInvestigationProject } from "../projects/torusInvestigationProject";
 import "./scientificComputationWorkspace.css";
 
 export type ScientificComputationView = "surface" | "mesh";
@@ -31,6 +33,7 @@ type Phase = (typeof phases)[number]["id"];
 type Props = {
   view: ScientificComputationView;
   nativeTools: boolean;
+  projectInvestigation?: TorusInvestigation;
   nativeHost: HTMLDivElement | null;
   nativeSourceCurrent: boolean;
   onNativePresentation: (presentation: TorusViewportPresentation | null) => void;
@@ -42,16 +45,19 @@ type Props = {
 };
 
 export function ScientificComputationWorkspace({
-  view, nativeTools, nativeHost, nativeSourceCurrent, onNativePresentation, onViewChange, onOpenModule, onOpenNative, onOpenGuide, onExit,
+  view, nativeTools, projectInvestigation, nativeHost, nativeSourceCurrent, onNativePresentation,
+  onViewChange, onOpenModule, onOpenNative, onOpenGuide, onExit,
 }: Props) {
-  const [phase, setPhase] = useState<Phase>("setup");
+  const [phase, setPhase] = useState<Phase>(() =>
+    projectInvestigation && currentTorusRecord(projectInvestigation) ? "verify" : "setup");
   const [curvature, setCurvature] = useState<TorusCurvatureField>("K");
   const [wireframe, setWireframe] = useState(false);
   const [ring, setRing] = useState(0);
   const [wolframState, setWolframState] = useState<WolframTorusRunState>({ phase: "idle" });
   const [runtime, setRuntime] = useState<WolframTorusRuntime | null>(null);
-  const [investigation, setInvestigation] = useState(loadTorusInvestigation);
-  const [persisted, setPersisted] = useState(investigation.records.length > 0);
+  const [investigation, setInvestigation] = useState(() => projectInvestigation ?? loadTorusInvestigation());
+  const [persisted, setPersisted] = useState(!projectInvestigation && investigation.records.length > 0);
+  const [projectSaveMessage, setProjectSaveMessage] = useState<{ ok: boolean; message: string } | null>(null);
   const investigationRef = useRef(investigation);
   const { source } = investigation;
   const { major, minor, sampleCount } = source.input;
@@ -91,7 +97,18 @@ export function ScientificComputationWorkspace({
   function saveInvestigation(next: TorusInvestigation) {
     investigationRef.current = next;
     setInvestigation(next);
-    setPersisted(storeTorusInvestigation(next));
+    setProjectSaveMessage(null);
+    if (!projectInvestigation) setPersisted(storeTorusInvestigation(next));
+  }
+
+  function saveProject() {
+    try {
+      const project = createTorusInvestigationProject(investigationRef.current, crypto.randomUUID());
+      saveLibraryProject(localStorage, project, Date.now(), undefined, { activate: false });
+      setProjectSaveMessage({ ok: true, message: `Saved “${project.metadata.title}” in Projects.` });
+    } catch (error) {
+      setProjectSaveMessage({ ok: false, message: error instanceof Error ? error.message : "The investigation could not be saved." });
+    }
   }
 
   function applyRadii() {
@@ -319,8 +336,14 @@ export function ScientificComputationWorkspace({
           <p>Wolfram Engine {result.version} · {result.input.sampleCount} rings checked · absolute tolerance 10⁻¹⁰</p>
           <WolframTorusChecks result={result} />
         </section> : <h3>Analytic reference values</h3>)}
-        {phase === "record" && <WolframTorusRecordPanel records={investigation.records} current={record}
-          persisted={persisted} onCompute={() => setPhase("compute")} />}
+        {phase === "record" && <>
+          <WolframTorusRecordPanel records={investigation.records} current={record}
+            persisted={persisted} projectSnapshot={!!projectInvestigation} onCompute={() => setPhase("compute")} />
+          <div className="wolfram-runtime-actions">
+            <button type="button" onClick={saveProject}>Save investigation as Project</button>
+          </div>
+          {projectSaveMessage && <p role={projectSaveMessage.ok ? "status" : "alert"}>{projectSaveMessage.message}</p>}
+        </>}
         {(phase === "setup" || (phase === "verify" && !result)) && <dl>{prerequisiteRows.map(([label, value]) =>
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
         {(phase === "verify" || phase === "record") && fieldSelector}

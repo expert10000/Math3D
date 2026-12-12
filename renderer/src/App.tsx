@@ -187,7 +187,8 @@ import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportN
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
 import { ScientificComputationWorkspace, type ScientificComputationView, type TorusViewportPresentation } from "./components/ScientificComputationWorkspace";
 import { sampleScientificComputationTorus, torusExpressions, TORUS_PARAMETER_DOMAIN, type TorusCurvatureField, type TorusSource } from "./journeys/scientificComputationTorus";
-import { loadTorusInvestigation } from "./journeys/runWolframTorus";
+import { loadTorusInvestigation, type TorusInvestigation } from "./journeys/runWolframTorus";
+import { readTorusInvestigationProject } from "./projects/torusInvestigationProject";
 import {geometryJourneyEntryTask,geometryJourneyPath,normalizeGeometryJourney,recordGeometryJourneyCreated,recordGeometryJourneyTransform,enterGeometryJourneyTask,startGeometryJourney,normalizeJourneyTemplate,applyJourneyTransform,geometryJourneyReplaySection,type GeometryJourneyTemplate,type GeometryJourneyState,type GeometryJourneyContext} from "./geometry/geometryJourney";
 import type {JourneyTreeTask} from "./journeys/journeyTreeDefinition";
 import {geometryReportObjectSurface} from "./geometry/reportSurfaceSource";
@@ -80064,6 +80065,8 @@ case "mobius":
     meshNewPresetId;
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [scientificComputationView, setScientificComputationView] = useState<ScientificComputationView | null>(null);
+  const [torusProjectSession, setTorusProjectSession] = useState<{ key: number; investigation: TorusInvestigation } | null>(null);
+  const torusProjectSessionSerial = useRef(0);
   const [torusNativeHost, setTorusNativeHost] = useState<HTMLDivElement | null>(null);
   const [torusNativePresentation, setTorusNativePresentation] = useState<TorusViewportPresentation | null>(null);
   const scientificComputationWorkspaceOnly = !!scientificComputationView && !scientificComputationTools;
@@ -80084,6 +80087,7 @@ case "mobius":
   };
   const closeScientificComputation = () => {
     returnFromScientificTools();
+    setTorusProjectSession(null);
     setScientificComputationView(null);
   };
   const openTorusInModule = (view: ScientificComputationView, source: TorusSource, v: number, curvature: TorusCurvatureField) => {
@@ -82604,6 +82608,15 @@ case "mobius":
     setProjectMiddleContent(null);
     const navigationSequence = ++quantumSceneNavigationSequence.current;
     const restored = restoredProjectRef.current;
+    if (module === "surface" && restored) {
+      const investigation = readTorusInvestigationProject(restored.workspace, id);
+      if (investigation) {
+        restoreScientificEditor.current = null;
+        setTorusProjectSession({ key: ++torusProjectSessionSerial.current, investigation });
+        openTorusInModule("surface", investigation.source, 0, "K");
+        return true;
+      }
+    }
     const liveMeshCopy = module === "mesh" ? liveProjectMeshCopies()?.get(id) : undefined;
     if (liveMeshCopy || restored?.workspace.entries.some(entry => entry.expected.id === id && entry.module === module)) {
       projectNavigationRef.current.visit({ id, module });
@@ -87047,7 +87060,8 @@ case "mobius":
         </div>}
         </>}
       </CollapsibleWorkspaceHeader>
-      {scientificComputationView && <ScientificComputationWorkspace view={scientificComputationView}
+      {scientificComputationView && <ScientificComputationWorkspace key={torusProjectSession?.key ?? "local"}
+        view={scientificComputationView} projectInvestigation={torusProjectSession?.investigation}
         nativeTools={scientificComputationTools} nativeHost={torusNativeHost} nativeSourceCurrent={torusNativeSourceCurrent}
         onNativePresentation={setTorusNativePresentation} onOpenModule={openTorusInModule} onOpenNative={resumeNativeTorus}
         onOpenGuide={() => setScientificComputationTools(false)} onViewChange={setScientificComputationView} onExit={() => {

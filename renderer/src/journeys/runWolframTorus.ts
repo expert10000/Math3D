@@ -19,13 +19,13 @@ export type TorusInvestigation = Readonly<{ source: TorusSource; records: readon
 
 const investigationKey = "math3d.scientific-computation.torus-investigation.v1";
 const legacyRecordKey = "math3d.scientific-computation.torus-record.v1";
-const maxRetainedRevisions = 10;
+export const MAX_TORUS_RETAINED_REVISIONS = 10;
 
 function matchesTorusSource(record: WolframTorusRecord, source: TorusSource): boolean {
   return matchesScientificSourceGeneration(record.source, source.identity);
 }
 
-function readRecord(value: unknown): WolframTorusRecord | null {
+export function readWolframTorusRecord(value: unknown): WolframTorusRecord | null {
   const record = value as WolframTorusRecord | null;
   if (record?.schemaVersion !== 1 || !isWolframTorusJobId(record.runId) ||
       typeof record.completedAt !== "string" || !Number.isFinite(Date.parse(record.completedAt)) ||
@@ -40,7 +40,7 @@ export function loadTorusInvestigation(): TorusInvestigation {
   try {
     const raw = localStorage.getItem(investigationKey);
     if (!raw) {
-      const legacy = readRecord(JSON.parse(localStorage.getItem(legacyRecordKey) ?? "null"));
+      const legacy = readWolframTorusRecord(JSON.parse(localStorage.getItem(legacyRecordKey) ?? "null"));
       return { source, records: legacy && matchesTorusSource(legacy, source) ? [legacy] : [] };
     }
     const saved = JSON.parse(raw);
@@ -48,7 +48,7 @@ export function loadTorusInvestigation(): TorusInvestigation {
         Number.isSafeInteger(saved.revision) && saved.revision >= 1 && saved.revision < Number.MAX_SAFE_INTEGER &&
         Array.isArray(saved.records)) {
       const restored = createTorusSource(saved.input, saved.revision);
-      const records = saved.records.slice(0, maxRetainedRevisions).map(readRecord)
+      const records = saved.records.slice(0, MAX_TORUS_RETAINED_REVISIONS).map(readWolframTorusRecord)
         .filter((record: WolframTorusRecord | null): record is WolframTorusRecord =>
           record !== null && (record.source.revision < saved.revision || matchesTorusSource(record, restored)));
       return { source: restored, records };
@@ -77,7 +77,7 @@ export function currentTorusRecord({ source, records }: TorusInvestigation): Wol
 export function retainTorusRecord(investigation: TorusInvestigation, record: WolframTorusRecord): TorusInvestigation {
   if (!matchesTorusSource(record, investigation.source)) return investigation;
   const previous = investigation.records.filter(entry => entry.source.revision !== record.source.revision);
-  return { ...investigation, records: [record, ...previous].slice(0, maxRetainedRevisions) };
+  return { ...investigation, records: [record, ...previous].slice(0, MAX_TORUS_RETAINED_REVISIONS) };
 }
 
 export function exportWolframTorusRecord(record: WolframTorusRecord, format: "json" | "csv") {

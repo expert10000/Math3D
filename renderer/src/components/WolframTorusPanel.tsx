@@ -90,10 +90,11 @@ export function WolframTorusChecks({ result }: { result: WolframTorusResult }) {
   </div>;
 }
 
-export function WolframTorusRecordPanel({ records, current, persisted, onCompute }: {
+export function WolframTorusRecordPanel({ records, current, persisted, projectSnapshot, onCompute }: {
   records: readonly WolframTorusRecord[];
   current: WolframTorusRecord | null;
   persisted: boolean;
+  projectSnapshot: boolean;
   onCompute: () => void;
 }) {
   const [selectedId, setSelectedId] = useState("");
@@ -101,7 +102,8 @@ export function WolframTorusRecordPanel({ records, current, persisted, onCompute
   return <section className="wolfram-torus-panel" aria-labelledby="wolfram-record-heading">
     <h3 id="wolfram-record-heading">Investigation record</h3>
     {record ? <>
-      <p>{persisted ? "Recent verified source revisions are saved on this device." : "Recent verified runs are available until you close the journey."}</p>
+      <p>{projectSnapshot ? "Save as a new Project to keep changes to this investigation." :
+        persisted ? "Recent verified source revisions are saved on this device." : "Recent verified runs are available until you close the journey."}</p>
       {records.length > 1 && <label className="torus-record-picker">Verified run
         <select value={record.runId} onChange={event => setSelectedId(event.target.value)}>
           {records.map(entry => <option key={entry.runId} value={entry.runId}>

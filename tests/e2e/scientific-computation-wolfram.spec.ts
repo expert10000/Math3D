@@ -139,8 +139,8 @@ function widerTubeResult(): WolframTorusResult {
   };
 }
 
-test("an edited torus rejects a delayed old run and exports both verified source revisions", async ({}, info) => {
-  const ctx = await launchSurfaceApp();
+test("an edited torus rejects a delayed old run and saves both verified source revisions in a Project", async ({}, info) => {
+  let ctx = await launchSurfaceApp();
   try {
     await resetSurfaceAppState(ctx.page);
     await ctx.app.evaluate(({ ipcMain }, { original, revised }) => {
@@ -223,6 +223,8 @@ test("an edited torus rejects a delayed old run and exports both verified source
     expect(current).toMatchObject({ runId: requests[3].jobId, source: requests[3].source, result: { input: requests[3].input } });
     expect(earlier).toMatchObject({ runId: requests[0].jobId, source: requests[0].source, result: { input: requests[0].input } });
     expect(current.source.structuralHash).not.toBe(earlier.source.structuralHash);
+    await workspace.getByRole("button", { name: "Save investigation as Project" }).click();
+    await expect(workspace.getByRole("status")).toContainText("Saved “Torus curvature · R = 3, r = 2” in Projects.");
 
     await workspace.getByRole("button", { name: "Exit Scientific Computation" }).click();
     await page.getByTestId("workspace-nav-scientific-computation").click();
@@ -236,6 +238,38 @@ test("an edited torus rejects a delayed old run and exports both verified source
     await expect(workspace).toContainText("R = 3, r = 1 · Revision 3");
     await step("Compute");
     await expect(compute.getByRole("definition")).toHaveCount(0);
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    const reopened = ctx.page;
+    await reopened.evaluate(() => localStorage.removeItem("math3d.scientific-computation.torus-investigation.v1"));
+    await ctx.app.evaluate(({ ipcMain }) => {
+      let engineRequests = 0;
+      ipcMain.removeHandler("wolfram:torus-status");
+      ipcMain.removeHandler("wolfram:torus-run");
+      ipcMain.handle("wolfram:torus-status", () => { engineRequests++; return { available: false, message: "Offline fixture" }; });
+      ipcMain.handle("wolfram:torus-run", () => { engineRequests++; return { ok: false, message: "Offline fixture" }; });
+      ipcMain.on("fixture:torus-reopen-requests", (_event, reply: (count: number) => void) => reply(engineRequests));
+    });
+    await reopened.getByTestId("projects-toggle").click();
+    await reopened.getByRole("button", { name: "Open Torus curvature · R = 3, r = 2", exact: true }).click();
+    const restored = reopened.getByRole("region", { name: "Scientific Computation", exact: true });
+    await expect(restored).toHaveAttribute("data-native-tools", "surface");
+    await expect(restored).toContainText("R = 3, r = 2 · Revision 2");
+    await expect(restored.getByRole("row", { name: /Outer equator/ })).toContainText("0.1");
+    await restored.getByRole("button", { name: "Record", exact: true }).click();
+    const restoredRecord = restored.getByRole("region", { name: "Investigation record" });
+    await expect(restoredRecord.getByLabel("Verified run").locator("option")).toHaveCount(2);
+    const reopenedFile = info.outputPath("project-reopened-current.json");
+    await ctx.app.evaluate(({ session }, target) =>
+      session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target)), reopenedFile);
+    await restoredRecord.getByRole("button", { name: "Download evidence JSON" }).click();
+    await expect.poll(() => readFile(reopenedFile, "utf8").catch(() => "")).toContain('"ringsChecked": 24');
+    expect(JSON.parse(await readFile(reopenedFile, "utf8"))).toEqual(current);
+    const engineRequests = await ctx.app.evaluate(({ ipcMain }) =>
+      new Promise<number>(resolve => { ipcMain.emit("fixture:torus-reopen-requests", undefined, resolve); }));
+    expect(engineRequests).toBe(0);
   } finally {
     await closeSurfaceApp(ctx);
   }
