@@ -32,6 +32,8 @@ The laboratory runs contact and distance studies in background workers. **Cancel
 
 **Probe retained distance** projects a distance from the start back into the active curve's parameter and linked viewport probe. It rejects a changed source generation. Invalid gaps or zero measurable length withhold the global distance axis and equal-distance output; partial-domain diagnostics remain reportable. A mismatched closure declaration produces a warning and no invented closing segment. Declared closed polylines retain their actual closing edge.
 
+For an open Curve with a complete distance study, enter two distances from the start and choose **Create trimmed curve**. Scene keeps the original and activates a new evaluator-backed Curve. Evidence records the distance study, original revision, requested distances and resolved parameters. Rerun the study after a source edit or a sampling limit before creating a trim.
+
 In **Evidence**, select a saved arc-length study and choose **Compare sample budgets**. The worker recomputes both budgets on the saved curve revision with its original settings. The comparison shows the two refined lengths, observed chord excess, sample counts, and valid parameter coverage. A length change requires a complete distance axis from both runs. **Save budget comparison** adds one journal entry linked to the original study. Either run can be cancelled before saving.
 
 Refinement differences and spacing residuals are numerical evidence, not proven error bounds. Retained rows include distance, original parameter, 3D position, interval length and spacing residual.

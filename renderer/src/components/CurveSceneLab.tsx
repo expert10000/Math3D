@@ -3,6 +3,7 @@ import type { AnyCurve } from "@math3d/core";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import type { CurveContactInspection } from "../curveAnalysis/curveContactInspection";
 import { splitSceneContact } from "../curveAnalysis/curveContactSplit";
+import { trimSceneCurveByDistance } from "../curveAnalysis/curveDistanceTrim";
 import { appendWorkflowEvidence } from "../curveAnalysis/curveSceneEvidence";
 import { CurveSceneNumerics } from "./CurveSceneNumerics";
 import { CurveSceneSplineTools } from "./CurveSceneSplineTools";
@@ -21,6 +22,7 @@ export function CurveSceneLab({ workspace, onChange, onPreview, onProbe, onInspe
     {(tab === "contacts" || tab === "distance") && <CurveSceneNumerics key={tab} mode={tab} visible={expanded} workspace={workspace}
       onEvidence={e => onChange(appendWorkflowEvidence(workspace, e))}
       onSplitContact={(result, run, index) => onChange(splitSceneContact(workspace, result, run, index))}
+      onTrimDistance={(result, start, end) => onChange(trimSceneCurveByDistance(workspace, result, start, end))}
       onProbe={onProbe} onInspectContact={onInspectContact}/>}
     {tab === "spline" && <CurveSceneSplineTools workspace={workspace} onChange={onChange}/>}
     {tab === "exchange" && <CurveSceneExchange workspace={workspace} onChange={onChange} onEvidence={e => onChange(appendWorkflowEvidence(workspace, e))} onPreview={onPreview}/>}

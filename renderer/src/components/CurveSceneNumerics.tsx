@@ -4,6 +4,7 @@ import { curveFromSceneDefinition } from "../curveAnalysis/curveScene";
 import { distance as pointDistance, invertWorkflowDistance, type Point3 } from "../curveAnalysis/curveNumericalWorkflows";
 import { visibleCurveContact, type CurveContactInspection } from "../curveAnalysis/curveContactInspection";
 import { contactSplitCandidate, type ContactResult, type ContactRun } from "../curveAnalysis/curveContactSplit";
+import { distanceTrimProblem, validDistanceTrimRange, type DistanceResult } from "../curveAnalysis/curveDistanceTrim";
 import { workflowSeriesSvg, type CurveWorkflowEvidence } from "../curveAnalysis/curveWorkflowEvidence";
 import type { CurveNumericalRequest, CurveNumericalResult, CurveNumericalSource } from "../curveAnalysis/curveNumericalStudy";
 import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClient";
@@ -13,10 +14,11 @@ const generation = ({ definition }: CurveNumericalSource) =>
 const percent = (coverage: number) => `${(100 * coverage).toFixed(1)}%`;
 const contactPoint = ({ x, y, z }: Point3) => `(${[x, y, z].map(value => Number(value.toPrecision(7))).join(", ")})`;
 
-export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onProbe, onInspectContact, mode, visible }: {
+export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTrimDistance, onProbe, onInspectContact, mode, visible }: {
     workspace: CurveAnalysisWorkspaceDocument;
     onEvidence: (e: CurveWorkflowEvidence) => void;
     onSplitContact: (result: ContactResult, run: ContactRun, index: number) => void;
+    onTrimDistance: (result: DistanceResult, start: number, end: number) => void;
     onProbe?: (u: number) => void;
     onInspectContact?: (inspection: CurveContactInspection | null) => void;
     mode: "contacts" | "distance";
@@ -27,6 +29,8 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onPr
     const [count, setCount] = useState(65);
     const [contactMode, setContactMode] = useState<"pair" | "self" | "closest">("pair");
     const [distance, setDistance] = useState(0);
+    const [trimStart, setTrimStart] = useState("0");
+    const [trimEnd, setTrimEnd] = useState("");
     const [refine, setRefine] = useState(true);
     const [notice, setNotice] = useState("");
     const [phase, setPhase] = useState("");
@@ -113,6 +117,10 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onPr
     const splitIndex = inspection && contactResult && selectedContact
         && contactSplitCandidate(scene, contactResult, contactRun, selectedContact.index) ? selectedContact.index : null;
     const arc = retained?.result.kind === "distance" ? retained.result : null;
+    const trimProblem = arc && (retained?.key === key ? distanceTrimProblem(workspace, arc) : "Rerun the distance study for the current inputs.");
+    const startDistance = trimStart ? Number(trimStart) : NaN;
+    const endDistance = trimEnd ? Number(trimEnd) : NaN;
+    const canTrim = arc && visible && !phase && !trimProblem && validDistanceTrimRange(startDistance, endDistance, arc.study.length);
     const canProbe = !!(active && arc?.study.complete
         && active.id === arc.definition.identity.curveId
         && active.definition.identity.curveRevision === arc.definition.identity.curveRevision
@@ -183,6 +191,23 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onPr
             catch (e) {
                 setNotice(String(e));
             } }}>Probe retained distance</button>
+        <fieldset>
+          <legend>Trim by distance</legend>
+          <label>Start distance ({arc.definition.units.position})<input type="number" min="0" max={arc.study.length} step="any"
+            value={trimStart} onChange={event => setTrimStart(event.target.value)}/></label>
+          <label>End distance ({arc.definition.units.position})<input type="number" min="0" max={arc.study.length} step="any"
+            value={trimEnd} onChange={event => setTrimEnd(event.target.value)}/></label>
+          <button type="button" disabled={!canTrim} onClick={() => {
+              if (!canTrim) return;
+              try {
+                  onTrimDistance(arc, startDistance, endDistance);
+                  setNotice("Created a trimmed Curve and retained its distance evidence.");
+              } catch (error) {
+                  setNotice(error instanceof Error ? error.message : String(error));
+              }
+          }}>Create trimmed curve</button>
+          {trimProblem && <p>{trimProblem}</p>}
+        </fieldset>
         {!!arc.study.equalSamples.length && <div dangerouslySetInnerHTML={{ __html: workflowSeriesSvg({ label: "Interval-spacing residual", xLabel: "distance", yLabel: arc.definition.units.position, points: arc.study.equalSamples.map(s => ({ x: s.s, y: s.residual })) }) }}/>}</>}
     </>}
     {phase && <div aria-live="polite">
