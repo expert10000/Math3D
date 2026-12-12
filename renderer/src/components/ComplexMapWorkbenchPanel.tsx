@@ -10,7 +10,7 @@ const numberField=(label:string,value:number,set:(n:number)=>void,min=-1e4,max=1
 const windingExplanations = {
   open:'A polygon needs at least three vertices.',
   algebraic:'Use root continuation for algebraic contours.',
-  pole:'The contour meets a known pole.',
+  pole:'A known pole lies on or near the contour.',
   cut:'Sampling detected a possible branch-cut crossing.',
   undefined:'The map is undefined at a sample or the contour leaves the domain.',
   'near-zero':'The mapped contour passes through or close to zero at a sample.',
@@ -54,13 +54,16 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       <small>Relative midpoint and edge estimates, not a certified global bound. Uniform sampling uses the Samples u/v controls. Algebraic surfaces always use adaptive patches.</small>
     </>}
     {w.tab==='contours'&&<><h3>Contour deformation</h3>{contourControls}{contourResult&&<div data-testid="complex-map-contour-result">
-      <p>∮ f(z) dz {contourResult.integral.qualified?`≈ ${complexText(contourResult.integral.value)}`:'unavailable · unqualified contour'}</p>
-      <small>Estimated quadrature error {contourResult.integral.error.toExponential(2)} · {contourResult.integral.evaluations} evaluations</small>
+      <p data-testid="complex-map-contour-integral">∮ f(z) dz {contourResult.integral.qualified?`≈ ${complexText(contourResult.integral.value)}`:'unavailable · unqualified contour'}</p>
+      {contourResult.integral.evaluations>0&&<small>
+        {contourResult.integral.qualified?`Estimated quadrature error ${contourResult.integral.error.toExponential(2)} · `:contourResult.integral.limited?'Quadrature limit reached · ':''}
+        {contourResult.integral.evaluations} evaluations
+      </small>}
       <p data-testid="complex-map-contour-winding">Image winding about 0: {contourResult.winding??'unresolved'}</p>
       <small>{contourResult.windingIssue?windingExplanations[contourResult.windingIssue]:'Numerical phase estimate.'}
         {contourResult.windingSamples>0&&` · ${contourResult.windingSamples} winding samples`}
       </small>
-      <p><small>{contourResult.notes}</small></p>
+      {!contourResult.nearPole&&<p><small>{contourResult.notes}</small></p>}
       {contourResult.residuePrediction&&<p>2πi Σ winding × residue ≈ {complexText(contourResult.residuePrediction)} · difference {Math.hypot(contourResult.residuePrediction.re-contourResult.integral.value.re,contourResult.residuePrediction.im-contourResult.integral.value.im).toExponential(2)}<small>Residues estimated using separate small circles around supported rational poles.</small></p>}
       {contourResult.argumentPrediction!=null&&<p>Rational zeros − poles inside: {contourResult.argumentPrediction} (multiplicity and winding weighted)</p>}
       {contourResult.events.map((event,i)=><p key={i}>Known pole encounter near t={event.at.toFixed(4)} · z={complexText(event.z)}</p>)}

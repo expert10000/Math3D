@@ -72,6 +72,41 @@ describe('complex analysis workbench calculations',()=>{
     const crossed=analyzeContour({...spec,fExpr:'1/z'},{...DEFAULT_CONTOUR,translation:C(2),deformation:.5});expect(crossed.integral.qualified).toBe(false);
     expect(crossed).toMatchObject({winding:null,windingIssue:'pole'});
   });
+  it('rejects off-sample pole contact on the actual circle, including after deformation',()=>{
+    const source={...spec,fExpr:'1e-5/z'};
+    const circles=[
+      {...DEFAULT_CONTOUR,center:C(-.8,-.6)},
+      {...DEFAULT_CONTOUR,center:C(-.4,-.3),radius:.5,translation:C(-.8,-.6),scale:3,deformation:.5},
+    ];
+    for(const circle of circles){
+      expect(analyzeContour(source,circle)).toMatchObject({
+        nearPole:true,winding:null,windingIssue:'pole',argumentPrediction:null,residuePrediction:null,
+        integral:{qualified:false,evaluations:0},
+      });
+    }
+  });
+  it.each([[.999,0,0],[1.001,2*Math.PI*1e-3,-1]])(
+    'integrates and classifies a radius %s circle close to a pole',
+    (radius,imaginary,argumentPrediction)=>{
+      const result=analyzeContour({...spec,fExpr:'1e-3/z'},{...DEFAULT_CONTOUR,center:C(-.8,-.6),radius});
+      expect(result).toMatchObject({nearPole:false,argumentPrediction,integral:{qualified:true}});
+      expect(abs(sub(result.integral.value,C(0,imaginary)))).toBeLessThan(1e-7);
+      expect(result.residuePrediction?.im).toBeCloseTo(imaginary,7);
+    },
+  );
+  it('integrates the area of a circular arc path rather than its drawn chords',()=>{
+    const result=analyzeContour({...spec,inputMode:'reim',reExpr:'u',imExpr:'-v'},DEFAULT_CONTOUR);
+    expect(result.integral.qualified).toBe(true);
+    expect(abs(sub(result.integral.value,C(0,2*Math.PI)))).toBeLessThan(1e-7);
+    expect(result.path).toHaveLength(129);
+  });
+  it('qualifies neither a very close pass that exhausts refinement nor an aliased circular integral',()=>{
+    const close=analyzeContour({...spec,fExpr:'1e-3/z'},{...DEFAULT_CONTOUR,center:C(-.8,-.6),radius:1.00005});
+    expect(close).toMatchObject({nearPole:false,argumentPrediction:-1,integral:{qualified:false,limited:true}});
+    // The integrand of z^511 repeats at all initial nodes of 128 equal Simpson arcs.
+    const oscillatory=analyzeContour({...spec,fExpr:'z^511'},DEFAULT_CONTOUR);
+    expect(oscillatory.integral).toMatchObject({qualified:false,limited:true,evaluations:20000});
+  });
   it('keeps winding, argument count, and residue prediction for two ordinary poles',()=>{
     const result=analyzeContour({...spec,fExpr:'(z-1.6)/(z*(z-0.25))'},DEFAULT_CONTOUR);
     expect(result).toMatchObject({winding:-2,windingIssue:null,argumentPrediction:-2,integral:{qualified:true}});
@@ -98,6 +133,11 @@ describe('complex analysis workbench calculations',()=>{
     const vertices=[...DEFAULT_CONTOUR.vertices].reverse();
     const result=analyzeContour({...spec,fExpr:'z^2'},{...DEFAULT_CONTOUR,kind,vertices});
     expect(result).toMatchObject({winding:kind==='rectangle'?2:-2,windingIssue:null});
+  });
+  it.each(['rectangle','polygon'] as const)('integrates the straight segments of a %s',kind=>{
+    const result=analyzeContour({...spec,fExpr:'1/z'},{...DEFAULT_CONTOUR,kind});
+    expect(result).toMatchObject({winding:-1,argumentPrediction:-1,integral:{qualified:true}});
+    expect(abs(sub(result.integral.value,C(0,2*Math.PI)))).toBeLessThan(1e-7);
   });
   it('leaves winding unresolved at zero, outside the domain, and across a branch cut',()=>{
     expect(analyzeContour({...spec,fExpr:'z-1'},DEFAULT_CONTOUR)).toMatchObject({

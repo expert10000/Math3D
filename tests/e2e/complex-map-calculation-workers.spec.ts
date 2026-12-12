@@ -60,6 +60,9 @@ test('Contour winding refines high turns, reports its limit and ignores supersed
     }
     await panel.getByText('Sheets, sampling & clipping',{exact:true}).click();
     await panel.getByRole('checkbox',{name:'Clip displayed |w|',exact:true}).check();
+    // Keep the full domain. Contour refinement uses its own samples independently of display density.
+    await panel.getByLabel('Samples u',{exact:true}).fill('24');
+    await panel.getByLabel('Samples v',{exact:true}).fill('24');
     await setExpression('z^256');
     await expect(winding).toHaveText('Image winding about 0: 256',{timeout:30000});
     expect(await page.evaluate(()=>(window as unknown as {windingTestControl:WindingTestControl}).windingTestControl.heldSourceAnalyses)).toBeGreaterThan(0);

@@ -24,13 +24,20 @@ export function localComplexAnalysis(fn:ComplexFunction,z:Complex){
 export type ContourConfig = {kind:'circle'|'rectangle'|'polygon';center:Complex;radius:number;vertices:Complex[];deformation:number;translation:Complex;scale:number};
 export const DEFAULT_CONTOUR:ContourConfig={kind:'circle',center:C(),radius:1,vertices:[C(-1,-1),C(1,-1),C(0,1)],deformation:0,translation:C(1),scale:1};
 
+function contourFrame(config:ContourConfig,t=config.deformation) {
+  const stretch=1+(config.scale-1)*t;
+  return {center:add(config.center,scale(config.translation,t)),radius:config.radius*stretch,stretch};
+}
+
+const circleOffset = (radius:number,fraction:number) => {
+  const angle=fraction*2*Math.PI;
+  return C(radius*Math.cos(angle),radius*Math.sin(angle));
+};
+
 function contourSampler(config:ContourConfig,t=config.deformation) {
-  const center=add(config.center,scale(config.translation,t)),radius=config.radius*(1+(config.scale-1)*t);
-  if(config.kind==='circle')return { edges:1, pointAt:(_:number,fraction:number) => {
-    const angle=fraction*2*Math.PI;
-    return add(center,C(radius*Math.cos(angle),radius*Math.sin(angle)));
-  }};
-  const vertices=config.kind==='rectangle'?[C(-radius,-radius),C(radius,-radius),C(radius,radius),C(-radius,radius)].map(z=>add(center,z)):config.vertices.map(z=>add(center,scale(sub(z,config.center),1+(config.scale-1)*t)));
+  const {center,radius,stretch}=contourFrame(config,t);
+  if(config.kind==='circle')return { edges:1, pointAt:(_:number,fraction:number) => add(center,circleOffset(radius,fraction)) };
+  const vertices=config.kind==='rectangle'?[C(-radius,-radius),C(radius,-radius),C(radius,radius),C(-radius,radius)].map(z=>add(center,z)):config.vertices.map(z=>add(center,scale(sub(z,config.center),stretch)));
   if(vertices.length<3)return null;
   return { edges:vertices.length, pointAt:(edge:number,fraction:number) =>
     add(vertices[edge],scale(sub(vertices[(edge+1)%vertices.length],vertices[edge]),fraction)) };
@@ -122,28 +129,70 @@ function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesC
   }
   return unresolvedWinding('phase-budget',samples);
 }
-/** Adaptive Simpson on each line segment; estimates quadrature error, not analytic validity. */
-export function integrateComplexContour(fn:ComplexFunction,path:readonly Complex[],tolerance=1e-7){
+const MAX_QUADRATURE_EVALUATIONS = 20000;
+
+/** Adaptive Simpson on each parametrized span. Each local parameter runs from zero to one. */
+function integrateContourSpans(spanCount:number,integrand:(span:number,t:number)=>Complex|null,tolerance=1e-7){
   let evaluations=0,limited=false,error=0,valid=true,value=C();
-  const evaluate=(z:Complex)=>{if(++evaluations>20000){limited=true;return null;}return fn(z);};
   const simpson=(a:Complex,m:Complex,b:Complex)=>scale(add(add(a,scale(m,4)),b),1/6);
-  for(let i=1;i<path.length;i++){
-    const start=path[i-1],delta=sub(path[i],start);
-    const at=(t:number)=>{const f=evaluate(add(start,scale(delta,t)));return f?mul(f,delta):null;};
+  for(let span=0;span<spanCount;span++){
+    const at=(t:number)=>{
+      if(evaluations>=MAX_QUADRATURE_EVALUATIONS){limited=true;return null;}
+      evaluations++;
+      const sample=integrand(span,t);
+      return sample&&Number.isFinite(sample.re)&&Number.isFinite(sample.im)?sample:null;
+    };
     const a=at(0),m=at(.5),b=at(1);if(!a||!m||!b){valid=false;break;}
     const recurse=(lo:number,hi:number,a:Complex,m:Complex,b:Complex,whole:Complex,depth:number):Complex=>{
       const mid=(lo+hi)/2,leftMid=at((lo+mid)/2),rightMid=at((mid+hi)/2);
       if(!leftMid||!rightMid){valid=false;return C();}
       const left=scale(simpson(a,leftMid,m),mid-lo),right=scale(simpson(m,rightMid,b),hi-mid),difference=sub(add(left,right),whole),estimate=abs(difference)/15;
-      if(estimate<tolerance/(path.length-1)*(hi-lo)||depth===12||limited){error+=estimate;if(depth===12&&estimate>tolerance/(path.length-1)*(hi-lo))limited=true;return add(add(left,right),scale(difference,1/15));}
+      const target=tolerance/spanCount*(hi-lo);
+      if(estimate<target||depth===12||limited){error+=estimate;if(depth===12&&estimate>target)limited=true;return add(add(left,right),scale(difference,1/15));}
       return add(recurse(lo,mid,a,leftMid,m,left,depth+1),recurse(mid,hi,m,rightMid,b,right,depth+1));
     };
     value=add(value,recurse(0,1,a,m,b,simpson(a,m,b),0));if(!valid)break;
   }
-  return {value,error,evaluations,qualified:valid&&!limited&&path.length>2,limited};
+  const finite=Number.isFinite(error)&&Number.isFinite(value.re)&&Number.isFinite(value.im);
+  return {value,error,evaluations,qualified:valid&&!limited&&spanCount>1&&finite,limited};
 }
+
+export function integrateComplexContour(fn:ComplexFunction,path:readonly Complex[],tolerance=1e-7){
+  const deltas=path.slice(1).map((end,i)=>sub(end,path[i]));
+  return integrateContourSpans(deltas.length,(i,t)=>{
+    const value=fn(add(path[i],scale(deltas[i],t)));
+    return value?mul(value,deltas[i]):null;
+  },tolerance);
+}
+
+type Circle = {center:Complex;radius:number};
+
+function integrateCircle(fn:ComplexFunction,circle:Circle,spanCount=128){
+  // Vary the arc lengths to avoid repeated Simpson nodes at the same phase of a fast oscillation.
+  const bounds=Array.from({length:spanCount+1},(_,i)=>
+    i===spanCount?1:(i+.23*Math.sin(i*GOLDEN_ANGLE))/spanCount);
+  return integrateContourSpans(spanCount,(i,t)=>{
+    const size=bounds[i+1]-bounds[i];
+    const offset=circleOffset(circle.radius,bounds[i]+size*t);
+    const value=fn(add(circle.center,offset));
+    const tangent=scale(C(-offset.im,offset.re),size*2*Math.PI);
+    return value?mul(value,tangent):null;
+  });
+}
+
+function distanceToContourSegments(point:Complex,path:readonly Complex[]){
+  let distance=Infinity;
+  for(let i=1;i<path.length;i++){
+    const start=path[i-1],delta=sub(path[i],start),fromStart=sub(point,start);
+    const t=Math.max(0,Math.min(1,(fromStart.re*delta.re+fromStart.im*delta.im)/(abs(delta)**2||1)));
+    distance=Math.min(distance,abs(sub(fromStart,scale(delta,t))));
+  }
+  return distance;
+}
+
 export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig){
-  const path=contourPath(config),fn=mapFunction(spec),mapped=path.map(fn),integral=integrateComplexContour(fn,path);
+  const path=contourPath(config),fn=mapFunction(spec),mapped=path.map(fn);
+  const circle=config.kind==='circle'?contourFrame(config):null;
   const base=createComplexMapInspector({...spec,mapMode:'standard'});
   const branches=spec.algebraicEquation?[]:getComplexMapBranches(spec,(u,v)=>base.evaluate(u,v)?.value??null);
   const touchesCut=(a:Complex,b:Complex)=>branches.some(branch=>{
@@ -159,8 +208,15 @@ export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig){
   }
   const rational=!spec.algebraicEquation&&spec.inputMode==='fz'?inspectRationalFunction(spec.fExpr):null;
   const singularities=rational?.poles??[];
-  const distanceToPath=(p:Complex,points:Complex[])=>Math.min(...points.slice(1).map((b,i)=>{const a=points[i],d=sub(b,a),t=Math.max(0,Math.min(1,((p.re-a.re)*d.re+(p.im-a.im)*d.im)/(abs(d)**2||1)));return abs(sub(p,add(a,scale(d,t))));}));
-  const nearPole=singularities.some(p=>distanceToPath(p.point,path)<1e-5*(1+config.radius));
+  const contactTolerance=1e-5*(1+Math.abs(circle?.radius??config.radius));
+  const turnsAround=circle?(point:Complex)=>{
+    const offset=abs(sub(point,circle.center))-Math.abs(circle.radius);
+    return Math.abs(offset)<contactTolerance?null:offset<0?1:0;
+  }:(point:Complex)=>windingOfPath(path,point);
+  const nearPole=singularities.some(p=>circle?turnsAround(p.point)===null:distanceToContourSegments(p.point,path)<contactTolerance);
+  const integral=circle?(nearPole
+    ?{value:C(),error:0,evaluations:0,qualified:false,limited:false}
+    :integrateCircle(fn,circle)):integrateComplexContour(fn,path);
   const winding=spec.algebraicEquation?unresolvedWinding('algebraic'):
     nearPole?unresolvedWinding('pole'):
     crossesCut?unresolvedWinding('cut'):
@@ -173,23 +229,24 @@ export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig){
       if(after!==before){let lo=(i-1)/40,hi=i/40;for(let k=0;k<15;k++){const mid=(lo+hi)/2;if(windingOfPath(contourPath(config,128,mid),pole.point)===before)lo=mid;else hi=mid;}events.push({at:(lo+hi)/2,z:pole.point});}before=after;
     }
   }
-  const qualified=integral.qualified&&!crossesCut&&!nearPole&&!spec.algebraicEquation;
+  const detectedCut=crossesCut||(circle!==null&&winding.windingIssue==='cut');
+  const qualified=integral.qualified&&!detectedCut&&!nearPole&&!spec.algebraicEquation;
   let residuePrediction:Complex|null=null;
   if(rational&&!rational.error&&spec.mapMode==='standard'&&!nearPole&&qualified){
     let prediction=C(),valid=true;
     for(const pole of singularities){
-      const turns=windingOfPath(path,pole.point);if(turns==null){valid=false;break;}if(!turns)continue;
+      const turns=turnsAround(pole.point);if(turns==null){valid=false;break;}if(!turns)continue;
       const boundary=Math.min(pole.point.re-Math.min(spec.uMin,spec.uMax),Math.max(spec.uMin,spec.uMax)-pole.point.re,pole.point.im-Math.min(spec.vMin,spec.vMax),Math.max(spec.vMin,spec.vMax)-pole.point.im);
       const separation=Math.min(Infinity,...singularities.filter(p=>p!==pole).map(p=>abs(sub(p.point,pole.point))));
       const radius=Math.min(.01*Math.max(Math.abs(spec.uMax-spec.uMin),Math.abs(spec.vMax-spec.vMin)),boundary*.25,separation*.2);
       if(!(radius>1e-7)){valid=false;break;}
-      const ring=contourPath({...DEFAULT_CONTOUR,center:pole.point,radius,translation:C()},64),residueIntegral=integrateComplexContour(fn,ring);
+      const residueIntegral=integrateCircle(fn,{center:pole.point,radius},64);
       if(!residueIntegral.qualified){valid=false;break;}prediction=add(prediction,scale(residueIntegral.value,turns));
     }
     if(valid)residuePrediction=prediction;
   }
-  const argumentPrediction=rational&&!rational.error&&spec.mapMode==='standard'&&!nearPole?[...rational.zeros.map(p=>({p,sign:1})),...rational.poles.map(p=>({p,sign:-1}))].reduce<number|null>((total,{p,sign})=>{const turns=windingOfPath(path,p.point);return total==null||turns==null?null:total+turns*p.order*sign;},0):null;
-  return {path,mapped,integral:{...integral,qualified},...winding,residuePrediction,argumentPrediction,events,crossesCut,nearPole,notes:spec.algebraicEquation?'Use root continuation for algebraic contours.':crossesCut?'Contour meets a branch cut; integral is not qualified.':nearPole?'Contour meets a known pole.':mapped.some(w=>!w)?'Contour leaves the domain or meets an undefined point.':'Numerical quadrature and winding; singularity search may be incomplete.'};
+  const argumentPrediction=rational&&!rational.error&&spec.mapMode==='standard'&&!nearPole?[...rational.zeros.map(p=>({p,sign:1})),...rational.poles.map(p=>({p,sign:-1}))].reduce<number|null>((total,{p,sign})=>{const turns=turnsAround(p.point);return total==null||turns==null?null:total+turns*p.order*sign;},0):null;
+  return {path,mapped,integral:{...integral,qualified},...winding,residuePrediction,argumentPrediction,events,crossesCut,nearPole,notes:spec.algebraicEquation?'Use root continuation for algebraic contours.':nearPole?'A known pole lies on or near the contour.':detectedCut?'Sampling detected a possible branch-cut crossing.':mapped.some(w=>!w)?'Contour leaves the domain or meets an undefined point.':'Numerical quadrature and winding. Singularity search may be incomplete.'};
 }
 export type SeriesConfig={kind:'taylor'|'laurent';center:Complex;order:number;radius:number};
 export const DEFAULT_SERIES:SeriesConfig={kind:'taylor',center:C(),order:6,radius:.75};

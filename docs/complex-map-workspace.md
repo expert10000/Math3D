@@ -209,6 +209,11 @@ drawn preview. It refines two differently spaced phase grids within a fixed
 sampling budget and reports an unresolved winding when they cannot support a
 stable count. The winding remains a numerical estimate.
 
+Circular contours use the current center and radius for rational zero and pole
+classification. Quadrature follows circular arcs and skips circles with a known
+pole on or near the boundary. Rectangles and polygons are integrated along their
+straight segments. Very close passes can exhaust refinement.
+
 New mesh typed-array buffers are transferred from the worker; input requests never
 contain viewer-owned buffers. Mesh/grid/overlay keys include display settings.
 Mathematical tool keys use the neutral source and tool parameters, so scale, clipping

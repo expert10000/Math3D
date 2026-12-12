@@ -1,6 +1,46 @@
 import { expect,test } from '@playwright/test';
 import {closeSurfaceApp,launchSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow} from './helpers/surfaceAppHarness';
 
+test('Complex Map integrates circular arcs and withholds an integral at off-sample pole contact',async()=>{
+  test.setTimeout(180_000);
+  const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});
+  try{
+    const {page}=ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx,1700,1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button',{name:'Complex map',exact:true}).click();
+    const panel=page.getByTestId('complex-map-controls'),lab=panel.getByTestId('complex-map-workbench');
+    const ready=()=>expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls',{timeout:30000});
+    const setFunction=async(fExpr:string)=>{
+      await panel.getByLabel('Complex map function',{exact:true}).fill(fExpr);
+      await panel.getByRole('button',{name:'Build surface',exact:true}).click();
+      await ready();
+    };
+    await panel.getByRole('button',{name:'1/z',exact:true}).click();
+    await ready();
+    await panel.getByRole('checkbox',{name:'Live update',exact:true}).uncheck();
+    await setFunction('1e-5/z');
+    await lab.getByRole('button',{name:'Contours',exact:true}).click();
+    const result=lab.getByTestId('complex-map-contour-result');
+    const integral=result.getByTestId('complex-map-contour-integral');
+    await lab.getByLabel('Contour center real',{exact:true}).fill('-0.8');
+    await lab.getByLabel('Contour center imaginary',{exact:true}).fill('-0.6');
+    await expect(result).toContainText('A known pole lies on or near the contour.');
+    await expect(integral).toContainText('unavailable');
+    await expect(result.getByTestId('complex-map-contour-winding')).toHaveText('Image winding about 0: unresolved');
+
+    await setFunction('1e-3/z');
+    const radius=lab.getByLabel('Contour radius',{exact:true});
+    await radius.fill('0.999');
+    await expect(result).toContainText('Rational zeros − poles inside: 0');
+    await expect(integral).toContainText('≈');
+    await radius.fill('1.001');
+    await expect(result).toContainText('Rational zeros − poles inside: -1');
+    await expect(integral).toContainText('0.0062832i');
+  }finally{await closeSurfaceApp(ctx);}
+});
+
 test('Complex Map reads scientific coefficients and reopens small family parameters',async()=>{
   test.setTimeout(180_000);
   const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});
