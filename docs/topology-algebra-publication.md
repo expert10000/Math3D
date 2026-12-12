@@ -60,6 +60,14 @@ compatibility preview. It does not replace the external publication state.
 
 ## Matrix and cycle locate-back
 
+**Check a 1-chain** accepts signed integer coefficients on canonical edges. It
+reports the signed vertex boundary of a noncycle. For a cycle it shows a verified
+filling if the cycle bounds, the least positive multiple that bounds with its
+filling for a torsion class, or an integral cocycle that certifies infinite order.
+The checker uses the current local exact matrices and integral reduction and
+links witness cells to the Complex inspector. Changing the source or using Undo
+clears the draft and result.
+
 Every coefficient in `d1` and `d2` is selectable. The evidence panel reports its
 exact integer value, row and column basis cells, atomic signed incidence
 contributions (including cancellation to zero), and buttons that locate authored

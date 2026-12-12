@@ -4,6 +4,7 @@ import { VisualCellAuthor } from "../topology/VisualCellAuthor";
 import { DiagramCellDeletionDialog } from "../topology/DiagramCellDeletionDialog";
 import { OpenSetsExplorer } from "../topology/OpenSetsExplorer";
 import { FiniteSourceEditor } from "../topology/FiniteSourceEditor";
+import { AlgebraOneChainInspector, type AlgebraOneChainDraft } from "../topology/AlgebraOneChainInspector";
 import { useTopologyPreview, TopologyPreviewStatus, migrateTopologyDocumentInWorker } from "../topology/useTopologyPreview";
 import type { TopologyPreview } from "../topology/previewOperation";
 import { prepareTopologyIntegerHomologyFromAuthority } from "../topology/algebraPublication";
@@ -1368,6 +1369,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   const [persistedTopologySession, setPersistedTopologySession] = useState<TopologyPersistenceRecord | null>(null);
   const [integerHomologyState, setIntegerHomologyState] = useState<TopologyIntegerHomologyUiState>({ status: "idle" });
   const [algebraMatrixSelection, setAlgebraMatrixSelection] = useState<AlgebraMatrixSelection | null>(null);
+  const [oneChainDraft, setOneChainDraft] = useState<{ sourceKey: string; value: AlgebraOneChainDraft } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingVertexIdRef = useRef<string | null>(null);
   const draggingStartDiagramRef = useRef<FundamentalDiagram | null>(null);
@@ -1378,6 +1380,8 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   const integerHomologyJobSequenceRef = useRef(0);
   const previewDocument = useMemo(() => topologyCommandAdapterRef.current!.document(), [diagram, commandHistoryState]);
   const previewJob = useTopologyPreview(previewDocument, initialPreview);
+  const oneChainSourceKey = JSON.stringify(previewDocument.identity);
+  useEffect(() => setOneChainDraft(null), [oneChainSourceKey]);
   const migrationController = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController(); migrationController.current = controller;
@@ -2890,7 +2894,8 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
 
   const renderAlgebraView = () => {
     const result = buildResult;
-    const algebraAuthority = previewJob.value!.authority;
+    const currentPreview = previewJob.value!;
+    const algebraAuthority = currentPreview.authority;
     const localZ2 = algebraAuthority.localZ2;
     const formalSurface = algebraAuthority.surfaceClassification;
     const exactBoundaries = algebraAuthority.status === "exact" ? algebraAuthority.boundary.payload : null;
@@ -2904,6 +2909,8 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
       ? `source r${sourceProvenance.revision}/g${sourceProvenance.generation} · ${sourceProvenance.structuralHash}`
       : "source provenance unavailable";
     const homology = result.homology.value;
+    const chainOperators = currentPreview.build.cellularBoundaryOperators;
+    const chainHomology = currentPreview.build.homology;
     const consistency = result.algebraicConsistency;
     const fundamentalGroup = result.fundamentalGroup;
     const inspectAlgebraCell = (dimension: 0 | 1 | 2, cellId: string) => {
@@ -3054,6 +3061,20 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
             </div>
           </details>
         </section>
+
+        {chainOperators.status === "exact" && chainOperators.value && chainHomology.status === "exact" && chainHomology.value ? (
+          <AlgebraOneChainInspector key={oneChainSourceKey}
+            operators={chainOperators.value} smith={chainHomology.value.integer.smith.boundary2}
+            draft={oneChainDraft?.sourceKey === oneChainSourceKey ? oneChainDraft.value : undefined}
+            onChange={(value) => setOneChainDraft({ sourceKey: oneChainSourceKey, value })}
+            sourceCellId={(dimension, cellId) => canonicalSourceReference(dimension, cellId)?.cellId}
+            onInspectCell={inspectAlgebraCell} />
+        ) : (
+          <section style={{ border: "1px solid #bfdbfe", borderRadius: 9, padding: "9px 10px", fontSize: 11 }}>
+            <strong>Check a 1-chain</strong>
+            <div>Available when the current local exact boundary matrices and integral reduction are ready.</div>
+          </section>
+        )}
 
         <section
           data-testid="topology-integer-homology-job"

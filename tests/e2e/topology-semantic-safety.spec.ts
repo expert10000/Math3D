@@ -160,3 +160,75 @@ test.describe("Topology semantic safety", () => {
     }
   });
 });
+
+test("checks user-chosen integral 1-chains and locates verified fillings in Algebra View", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    await view("Editor mode");
+    const finite = page.getByTestId("topology-finite-source-editor");
+    await finite.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    const apply = async (vertices: string, edges: string, faces: string) => {
+      await finite.getByLabel("Finite source vertices", { exact: true }).fill(vertices);
+      await finite.getByLabel("Finite source edges", { exact: true }).fill(edges);
+      await finite.getByLabel("Finite source faces", { exact: true }).fill(faces);
+      await finite.getByRole("button", { name: "Apply finite source", exact: true }).click();
+    };
+    const checker = page.getByRole("region", { name: "Check a 1-chain", exact: true });
+    const addEdge = async (id: string) => {
+      await checker.getByRole("combobox", { name: "Canonical edge", exact: true }).selectOption(id);
+      await checker.getByRole("button", { name: "Add edge", exact: true }).click();
+    };
+    const coefficient = (id: string) => checker.getByLabel(`Coefficient for ${id}`, { exact: true });
+    const check = () => checker.getByRole("button", { name: "Check chain", exact: true }).press("Enter");
+    const verdict = checker.getByRole("status");
+    const filling = checker.getByTestId("topology-one-chain-filling");
+    const h1 = page.getByTestId("topology-algebra-z-h1").locator("strong").first();
+
+    await apply("v", "a v v\nb v v", "f2: a a\nf3: b b b");
+    await expect(h1).toHaveText("H1(X; Z) ≅ Z/6Z");
+    await addEdge("qE0");
+    await addEdge("qE1");
+    await check();
+    await expect(verdict).toContainText("order 6 in integral H₁");
+    await expect(filling.getByRole("listitem")).toHaveText(["3 · qF0 · f2", "2 · qF1 · f3"]);
+    await filling.getByRole("button", { name: "qF0 · f2", exact: true }).click();
+    const inspected = page.getByTestId("topology-complex-selected-cell");
+    await expect(inspected).toContainText("qF0");
+    await expect(inspected).toContainText("f2");
+    await view("Algebra View");
+    await expect(verdict).toContainText("order 6");
+    await coefficient("qE0").fill("6");
+    await coefficient("qE1").fill("6");
+    await check();
+    await expect(verdict).toHaveText("The cycle bounds.");
+    await expect(filling.getByRole("listitem")).toHaveText(["3 · qF0 · f2", "2 · qF1 · f3"]);
+
+    await apply("v", "a v v", "");
+    await expect(h1).toHaveText("H1(X; Z) ≅ Z");
+    await expect(verdict).toBeEmpty();
+    await expect(coefficient("qE0")).toHaveCount(0);
+    await addEdge("qE0");
+    await check();
+    await expect(verdict).toContainText("infinite order");
+    await expect(checker.getByTestId("topology-one-chain-obstruction")).toContainText("evaluates to 1");
+    await view("Diagram View");
+    await page.getByTestId("topology-source-undo").click();
+    await view("Algebra View");
+    await expect(h1).toHaveText("H1(X; Z) ≅ Z/6Z");
+    await expect(verdict).toBeEmpty();
+    await expect(coefficient("qE0")).toHaveCount(0);
+
+    await apply("v w", "a v w", "");
+    await expect(h1).toHaveText("H1(X; Z) ≅ 0");
+    await addEdge("qE0");
+    await coefficient("qE0").fill("-2");
+    await check();
+    await expect(verdict).toHaveText("The chain is not a cycle.");
+    await expect(checker.getByTestId("topology-one-chain-boundary").getByRole("listitem"))
+      .toHaveText(["2 · qV0 · v", "-2 · qV1 · w"]);
+  } finally { await closeSurfaceApp(ctx); }
+});
