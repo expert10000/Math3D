@@ -10,6 +10,7 @@ import {geometryObjectWorldMatrix} from "./constructionAnalysisSource";
 import {geometryReportObjectSurface} from "./reportSurfaceSource";
 import {computeGeometryEvidenceField,DEFAULT_EVIDENCE_LAYER} from "./evidenceLayers";
 import {computeGeometryColorField} from "./surfaceColorFields";
+import {estimateDeviationToleranceAreas} from "./deviationTolerance";
 import {DEFAULT_SURFACE_COLOR,type SurfaceColorConfig} from "./surfaceColorTypes";
 import {SurfaceColorSpatial} from "./surfaceColorSpatial";
 import {renderGeometryEvidence} from "./evidenceLayerRendering";
@@ -42,7 +43,7 @@ describe("Geometry surface Color by",()=>{
     const zero=color.contours.filter(c=>c.level===0);expect(zero.length).toBeGreaterThan(60);
     const perimeter=zero.reduce((sum,line)=>sum+new Vector3(...line.points[0]).distanceTo(new Vector3(...line.points[1])),0);expect(perimeter).toBeCloseTo(2*Math.PI*Math.sqrt(3)/2,2);
     for(const line of zero)for(const p of line.points){expect(p[2]).toBeCloseTo(.5,8);expect(Math.hypot(...p)).toBeCloseTo(1,10);expect(Math.hypot(p[0],p[1])).toBeCloseTo(Math.sqrt(3)/2,8);}
-    const rendering=renderGeometryEvidence(field,{...DEFAULT_EVIDENCE_LAYER,quantity:"color",enabled:true,colorBy:color.config});
+    const rendering=renderGeometryEvidence(field,{...DEFAULT_EVIDENCE_LAYER,quantity:"color"});
     expect(rendering.lines.find(l=>l.color===0xffffff)?.lines.length).toBe(zero.length);
   });
   it("finds source zero curves when every coarse display vertex is positive",()=>{
@@ -298,6 +299,20 @@ describe("Geometry surface Color by",()=>{
     object.params.radius=.9;const inner=computeGeometryColorField({sourceId:object.id,sourceRevision:8,object,mesh:meshFor(object),colorBy:{...DEFAULT_SURFACE_COLOR,mode:"deviation"},reference:{sourceId:"reference",sourceRevision:3,object:reference,mesh:meshFor(reference)}});
     expect(finiteValues(inner.coloring!.values).every(v=>v<0)).toBe(true);
   });
+  it.each([[0,1,2,0,2,3],[0,1,3,1,2,3]].map(indices=>({indices})))(
+    "clips the real signed plane-reference field independently of the sheet diagonal ($indices)",({indices})=>{
+      const reference=createGeometryObject("plane","reference");
+      reference.params.width=4;reference.params.height=4;
+      const mesh={positions:Float32Array.from([0,-1,-1,0,1,-1,0,1,1,0,-1,1]),indices:Uint32Array.from(indices)};
+      const field=computeGeometryColorField({sourceId:"sheet",sourceRevision:7,object:null,mesh,
+        colorBy:{...DEFAULT_SURFACE_COLOR,mode:"deviation",referenceId:reference.id,contours:false},
+        reference:{sourceId:reference.id,sourceRevision:3,object:reference,mesh:meshFor(reference)}});
+      expect(field.coloring?.method).toBe("analytic-oriented-plane-reference");
+      expect(field.coloring?.values).toEqual([-1,-1,1,1]);
+      expect(estimateDeviationToleranceAreas(field.positions,field.indices,field.coloring!.values,.5))
+        .toEqual({within:2,below:1,above:1,unqualified:0,total:4});
+    },
+  );
   it("does not invent an inside/outside sign for an open triangle reference",()=>{
     const object=sphere(),reference=createGeometryObject("plane","open");
     const field=computeGeometryColorField({sourceId:object.id,sourceRevision:0,object,mesh:meshFor(object),colorBy:{...DEFAULT_SURFACE_COLOR,mode:"deviation"},reference:{sourceId:reference.id,sourceRevision:0,object:null,mesh:meshFor(reference)}});
@@ -375,6 +390,9 @@ describe("Geometry surface Color by",()=>{
     const saved=serializeGeometryStudy({schema:"math3d.geometry-study/v1",reports:[],options:DEFAULT_REPORT_OPTIONS,settings:DEFAULT_GEOMETRY_STUDY_SETTINGS,layer,field,results:createGeometryAnalysisResultStore(),revisions:{[object.id]:7}});
     const restored=restoreGeometryStudy(saved)!;expect(restored.field?.coloring).toEqual(field.coloring);expect(restored.layer.colorBy).toEqual(layer.colorBy);
     expect(restored.field?.coloring?.contourSampling?.detail).toBe("fine");
+    expect(restored.layer.deviationTolerance).toBeUndefined();
+    expect(restoreGeometryStudy({...saved,layer:{...saved.layer,deviationTolerance:0}})?.layer.deviationTolerance).toBe(0);
+    expect(restoreGeometryStudy({...saved,layer:{...saved.layer,deviationTolerance:-1}})?.layer.deviationTolerance).toBeNull();
     const corrupt=structuredClone(saved);corrupt.field.coloring.contourSampling.evaluations=-1;expect(restoreGeometryStudy(corrupt)!.field).toBeNull();
     const legacy=structuredClone(saved);legacy.field.coloring.key=JSON.stringify(legacy.field.coloring.config);
     expect(restoreGeometryStudy(legacy)!.field).toBeNull();expect(restoreGeometryStudy(legacy)!.layer.colorBy?.contourDetail).toBe("fine");

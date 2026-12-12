@@ -13,6 +13,12 @@ In Geometry, select a surface and open **Analysis → Geometry Report → Eviden
 | Signed reference deviation | Select a different reference. Native sphere distances use the exact sphere, positive outside and negative inside. Finite oriented planes give a normal-side sign only within their rectangular footprint; they have no global inside/outside. Other references require a closed consistently oriented triangle boundary and qualified material occupancy. The magenta marker identifies the largest absolute **sampled** error, not a certified continuous maximum. Reference edits invalidate the old field. |
 | Custom scalar field | Enter f(x,y,z) in world coordinates, or f(u,v) on supported source charts. Symmetric range shows negative values in blue, positive in red and zero pale. Contours are equal-value lines; the zero contour is white. Undefined/nonfinite evaluations are grey and do not become contour crossings. |
 
+## Reference deviation tolerance
+
+Choose **Signed reference deviation**, select a reference, and enter a nonnegative **Deviation tolerance** in scene units. The table shows the area and share of the displayed surface within ±tolerance, below −tolerance, above +tolerance, or unqualified. The tolerance limits themselves count as within tolerance. The estimate uses linear interpolation across each display triangle. Triangles with an undefined corner contribute their full area to the unqualified share.
+
+Changing the tolerance reuses the current deviation field. Editing the source or reference hides the estimate until an updated field is ready. The tolerance is saved with the Geometry Project study.
+
 ## Sphere and torus examples
 
 For a unit sphere, choose **Custom scalar field**, world x,y,z, and `z-0.5`. Negative values lie below z = 0.5, positive values above it. The white zero contour is the sphere/plane intersection:

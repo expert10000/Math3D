@@ -10,9 +10,9 @@
 .geometry-evidence-coverage{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:5px}
 .geometry-evidence-coverage span{display:flex;gap:5px;align-items:center;font-size:11px}
 .geometry-evidence-coverage i{width:9px;height:9px;border-radius:2px}.geometry-evidence-coverage b{margin-left:auto}
-.geometry-distance-comparison{width:100%;max-width:34rem;border-collapse:collapse;margin:6px 0;font-variant-numeric:tabular-nums}
-.geometry-distance-comparison th,.geometry-distance-comparison td{text-align:left;padding:4px;border-bottom:1px solid #bed8df}
-.geometry-distance-comparison small{display:block}
+.geometry-evidence-measurements{width:100%;max-width:34rem;border-collapse:collapse;margin:6px 0;font-variant-numeric:tabular-nums}
+.geometry-evidence-measurements th,.geometry-evidence-measurements td{text-align:left;padding:4px;border-bottom:1px solid #bed8df}
+.geometry-evidence-measurements small{display:block}
 .geometry-evidence-warning,.geometry-evidence-panel [role=alert]{color:#8e4a29;font-size:11px}
 .geometry-evidence-panel p{margin:6px 0;font-size:11px}
 .geometry-evidence-probe{padding:9px;border:1px solid #bed8df;background:#fff;border-radius:6px;margin-top:9px}

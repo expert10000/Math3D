@@ -92,16 +92,57 @@ test("Geometry reference deviation is selected, marked, persisted and invalidate
     await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd sphere as target radius=1 name=Target\nadd sphere as reference radius=1.2 x=3 name=Reference\nselect target");
     await page.getByRole("button",{name:"Run script → scene",exact:true}).click();await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel");
-    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:deviation");await layers.getByLabel("Deviation reference").selectOption("reference");
+    const table=layers.getByRole("table",{name:"Estimated deviation area by tolerance"});
+    const tolerance=layers.getByLabel("Deviation tolerance",{exact:true});
+    const share=(name:RegExp)=>table.getByRole("row",{name}).getByRole("cell").last();
+    await page.evaluate(()=>{
+      const post=Worker.prototype.postMessage;
+      const state={
+        posts:0,paused:false,pending:null as (()=>void)|null,
+        release(){this.paused=false;this.pending?.();this.pending=null;},
+      };
+      (window as any).__MATH3D_DEVIATION_TEST__=state;
+      Worker.prototype.postMessage=function(message:{evidenceOnly?:boolean;colorBy?:{mode?:string};reference?:{sourceId?:string}},...rest:unknown[]){
+        if(message?.evidenceOnly&&message.colorBy?.mode==="deviation"&&message.reference?.sourceId==="reference"){
+          state.posts++;
+          if(state.paused){state.pending=()=>Reflect.apply(post,this,[message,...rest]);return;}
+        }
+        Reflect.apply(post,this,[message,...rest]);
+      };
+    });
+    const readPosts=()=>page.evaluate(()=>(window as any).__MATH3D_DEVIATION_TEST__.posts as number);
+    await layers.getByLabel("Quantity",{exact:true}).selectOption("color:deviation");
+    await tolerance.fill("2.6");
+    await expect(table).toHaveCount(0);
+    await layers.getByLabel("Deviation reference").selectOption("reference");
     await expect(layers.getByTestId("geometry-color-details")).toContainText("Largest sampled |deviation| = 2.80000",{timeout:30000});
     await expect(page.getByTestId("geometry-evidence-legend")).toContainText("Signed reference deviation");
-    await page.screenshot({path:info.outputPath("reference-deviation-maximum.png"),fullPage:true});
+    expect(await readPosts()).toBe(1);
+    await tolerance.fill("-1");
+    await expect(layers.getByRole("alert")).toHaveText("Enter a nonnegative tolerance.");
+    await expect(table).toHaveCount(0);
+    await tolerance.fill("0.5");
+    await expect(share(/^Above \+tolerance/)).toHaveText("100.0%");
+    await tolerance.fill("3");
+    await expect(share(/^Within tolerance/)).toHaveText("100.0%");
+    await tolerance.fill("2.6");
+    await expect(share(/^Above \+tolerance/)).not.toHaveText("0.0%");
+    await expect(share(/^Unqualified/)).toHaveText("0.0%");
+    await table.screenshot({path:info.outputPath("reference-deviation-tolerance.png")});
     await report.locator(".geometry-report-source").filter({hasText:"Reference"}).click();
     await report.getByRole("button",{name:"Close Geometry Report"}).click();await page.getByTestId("geometry-professional-panel-object").click();
+    expect(await readPosts()).toBe(1);
+    await page.evaluate(()=>{(window as any).__MATH3D_DEVIATION_TEST__.paused=true;});
     await page.getByTestId("geometry-object-param-radius").fill("1.5");
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
+    await expect.poll(()=>page.evaluate(()=>!!(window as any).__MATH3D_DEVIATION_TEST__.pending)).toBe(true);
+    await expect(layers.getByRole("status")).toContainText("reference changed");
+    await expect(table).toHaveCount(0);
+    expect(await readPosts()).toBe(2);
+    await page.evaluate(()=>{(window as any).__MATH3D_DEVIATION_TEST__.release();});
     await expect(layers.getByTestId("geometry-color-details")).toContainText("Largest sampled |deviation| = 2.50000",{timeout:30000});
     await expect(layers.getByTestId("geometry-color-details")).not.toContainText("2.80000");
+    await expect(share(/^Within tolerance/)).toHaveText("100.0%");
     await report.getByRole("button",{name:"Close Geometry Report"}).click();
     if(await page.getByRole("button",{name:"Show toolbars",exact:true}).isVisible())await page.getByRole("button",{name:"Show toolbars",exact:true}).click();
     await page.getByTestId("projects-toggle").click();const projects=page.getByTestId("project-explorer-panel");
@@ -109,7 +150,7 @@ test("Geometry reference deviation is selected, marked, persisted and invalidate
     await expect(projects.getByTestId("project-message")).toContainText("Saved",{timeout:30000});
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.project.v1")??"null"));
     const findStudy=(v:any):any=>{if(v?.schema==="math3d.geometry-study/v1")return v;if(v&&typeof v==="object")for(const child of Object.values(v)){const found=findStudy(child);if(found)return found;}return null;};
-    const study=findStudy(saved);expect(study.layer.colorBy.referenceId).toBe("reference");expect(study.field.coloring.reference.sourceId).toBe("reference");expect(study.field.coloring.markers).toHaveLength(1);
+    const study=findStudy(saved);expect(study.layer.deviationTolerance).toBe(2.6);expect(study.layer.colorBy.referenceId).toBe("reference");expect(study.field.coloring.reference.sourceId).toBe("reference");expect(study.field.coloring.markers).toHaveLength(1);
   }finally{await closeSurfaceApp(app);}
 });
 

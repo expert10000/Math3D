@@ -74509,8 +74509,10 @@ case "mobius":
   const geometryComparisonKey=geometryEvidenceSettings.enabled&&geometryEvidenceSettings.quantity==="color"?geometryDistanceSourceKey:null;
   const geometryPinnedRoute=geometryRouteComparison?.sourceKey===geometryComparisonKey?geometryRouteComparison.route:null;
   useEffect(()=>{setGeometryRouteComparison(previous=>previous?.sourceKey===geometryComparisonKey?previous:null);},[geometryComparisonKey]);
-  const geometryEvidenceRendering=useMemo(()=>geometryEvidenceVisibleField&&geometryEvidenceSettings.enabled?
-    renderGeometryEvidence(geometryEvidenceVisibleField,geometryEvidenceSettings,geometryPinnedRoute):null,[geometryEvidenceVisibleField,geometryEvidenceSettings,geometryPinnedRoute]);
+  const {enabled:evidenceEnabled,quantity:evidenceQuantity,rangeMode:evidenceRangeMode,min:evidenceMin,max:evidenceMax,directions:evidenceDirections}=geometryEvidenceSettings;
+  const geometryEvidenceRendering=useMemo(()=>geometryEvidenceVisibleField&&evidenceEnabled?
+    renderGeometryEvidence(geometryEvidenceVisibleField,{quantity:evidenceQuantity,rangeMode:evidenceRangeMode,min:evidenceMin,max:evidenceMax,directions:evidenceDirections},geometryPinnedRoute):null,
+    [geometryEvidenceVisibleField,evidenceEnabled,evidenceQuantity,evidenceRangeMode,evidenceMin,evidenceMax,evidenceDirections,geometryPinnedRoute]);
   const geometryEvidenceScalarCoverage=useMemo(()=>{
     if(!geometryEvidenceField||geometryEvidenceSettings.quantity==="quality")return{hasValues:false,hasMask:false};
     const values=evidenceValues(geometryEvidenceField,geometryEvidenceSettings.quantity);return{hasValues:values.some(value=>value!==null),hasMask:values.some(value=>value===null)};

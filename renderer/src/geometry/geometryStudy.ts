@@ -1,4 +1,5 @@
 import {normalizeSurfaceColor,surfaceColorKey} from "./surfaceColorTypes";
+import {isDeviationTolerance} from "./deviationTolerance";
 import type {GeometryAnalysisResultStore} from "./analysisInfrastructure";
 import {normalizeGeometryJourney,type GeometryJourneyState} from "./geometryJourney";
 import {createGeometryAnalysisResultStore} from "./analysisInfrastructure";
@@ -59,6 +60,7 @@ export function restoreGeometryStudy(value:unknown):GeometryStudy|null{
     results.entries[key]=entry;
   }
   return{schema:saved.schema,reports:Array.isArray(saved.reports)?saved.reports.filter(report=>report.schema==="math3d.geometry-report/v1"&&report.scope&&Array.isArray(report.results)&&Array.isArray(report.lineage)&&Array.isArray(report.features)).slice(0,20).map(report=>({...report,figures:normalizeReportFigures(report.figures)})):[],
-    options:{...DEFAULT_REPORT_OPTIONS,...saved.options},settings:{...DEFAULT_GEOMETRY_STUDY_SETTINGS,...saved.settings},layer:{...DEFAULT_EVIDENCE_LAYER,...saved.layer,quantity:["K","H","k1","k2","quality","color"].includes(saved.layer?.quantity)?saved.layer.quantity:"K",colorBy:normalizeSurfaceColor(saved.layer?.colorBy)},
+    options:{...DEFAULT_REPORT_OPTIONS,...saved.options},settings:{...DEFAULT_GEOMETRY_STUDY_SETTINGS,...saved.settings},layer:{...DEFAULT_EVIDENCE_LAYER,...saved.layer,quantity:["K","H","k1","k2","quality","color"].includes(saved.layer?.quantity)?saved.layer.quantity:"K",colorBy:normalizeSurfaceColor(saved.layer?.colorBy),
+      ...(saved.layer?.deviationTolerance !== undefined ? {deviationTolerance:isDeviationTolerance(saved.layer.deviationTolerance)?saved.layer.deviationTolerance:null} : {})},
     field:validField(saved.field)?saved.field:null,results,revisions:saved.revisions??{},figures:normalizeReportFigures(saved.figures),journey:normalizeGeometryJourney(saved.journey)};
 }

@@ -5,7 +5,9 @@ import type {OverlayMeshGroup,OverlayPolylineGroup} from "../components/SurfaceV
 import {DISTANCE_ROUTE_A_COLOR,DISTANCE_ROUTE_B_COLOR,isPinnedDistanceTarget,type PinnedDistanceRoute} from "./distanceSourceSession";
 export const EVIDENCE_GRADIENT="linear-gradient(90deg,#2767a2,#39b6c4,#eef4ce,#f3a43a,#b52e35)";
 export const evidenceValues=(field:GeometryEvidenceField,quantity:EvidenceQuantity)=>(quantity==="color"?field.coloring?.values:quantity==="quality"?[]:field[quantity])??[];
-export function evidenceRange(field:GeometryEvidenceField,settings:EvidenceLayerSettings){
+type EvidenceRangeSettings=Pick<EvidenceLayerSettings,"quantity"|"rangeMode"|"min"|"max">;
+type EvidenceRenderingSettings=EvidenceRangeSettings&Pick<EvidenceLayerSettings,"directions">;
+export function evidenceRange(field:GeometryEvidenceField,settings:EvidenceRangeSettings){
   const values=settings.quantity==="quality"?[]:evidenceValues(field,settings.quantity).filter((v):v is number=>v!==null&&Number.isFinite(v));
   let min=values.length?values.reduce((a,b)=>Math.min(a,b),Infinity):0,max=values.length?values.reduce((a,b)=>Math.max(a,b),-Infinity):1;
   if(settings.quantity==="color"&&field.coloring?.method==="triangle-interior-graph-approximation"&&values.length)min=0;
@@ -17,7 +19,7 @@ export function evidenceRange(field:GeometryEvidenceField,settings:EvidenceLayer
   return{min,max};
 }
 const ramp=["#2767a2","#39b6c4","#eef4ce","#f3a43a","#b52e35"].map(hex=>new Color(hex));
-export function renderGeometryEvidence(field:GeometryEvidenceField,settings:EvidenceLayerSettings,pinnedRoute:PinnedDistanceRoute|null=null):{mesh:OverlayMeshGroup;lines:OverlayPolylineGroup[];glyphs:OverlayMeshGroup[];range:{min:number;max:number}}{
+export function renderGeometryEvidence(field:GeometryEvidenceField,settings:EvidenceRenderingSettings,pinnedRoute:PinnedDistanceRoute|null=null):{mesh:OverlayMeshGroup;lines:OverlayPolylineGroup[];glyphs:OverlayMeshGroup[];range:{min:number;max:number}}{
   const range=evidenceRange(field,settings),colors:number[]=[],positions:number[]=[],n=field.quality.length;
   const min=new Vector3(Infinity,Infinity,Infinity),max=new Vector3(-Infinity,-Infinity,-Infinity);
   for(let i=0;i<n;i++){const p=new Vector3().fromArray(field.positions,i*3);min.min(p);max.max(p);}

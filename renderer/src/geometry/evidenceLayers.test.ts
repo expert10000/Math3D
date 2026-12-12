@@ -18,7 +18,7 @@ describe("Geometry Evidence Layers",()=>{
     expect(Math.min(...valid)).toBeLessThan(0);expect(Math.max(...valid)).toBeGreaterThan(0);
     expect(field.coverage.valid).toBeGreaterThan(field.quality.length*.8);
     expect(Object.values(field.coverage).reduce((a,b)=>a+b,0)).toBe(field.quality.length);
-    const rendering=renderGeometryEvidence(field,{...DEFAULT_EVIDENCE_LAYER,enabled:true,sourceId:object.id,directions:true});
+    const rendering=renderGeometryEvidence(field,{...DEFAULT_EVIDENCE_LAYER,directions:true});
     expect(rendering.mesh.colors?.length).toBe(mesh.positions.length);expect(rendering.glyphs[0].positions.length).toBeGreaterThan(0);
     const i=field.K.findIndex(value=>value!==null&&value<0);expect(geometryEvidenceProbe(field,i)).toMatchObject({quality:"valid",method:"exact-source-chart"});
   });

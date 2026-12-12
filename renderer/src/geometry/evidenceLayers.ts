@@ -14,7 +14,7 @@ export type GeometryEvidenceField={sourceId:string;sourceRevision:number;method:
   positions:number[];indices:number[];K:(number|null)[];H:(number|null)[];k1:(number|null)[];k2:(number|null)[];
   normals:number[];d1:number[];d2:number[];directionValid:number[];quality:EvidenceQuality[];warnings:number[];
   coverage:Record<EvidenceQuality,number>;notes:string[];coloring?:SurfaceColorData};
-export type EvidenceLayerSettings={enabled:boolean;sourceId:string|null;quantity:EvidenceQuantity;directions:boolean;rangeMode:"auto"|"symmetric"|"manual";min:number;max:number;colorBy?:SurfaceColorConfig};
+export type EvidenceLayerSettings={enabled:boolean;sourceId:string|null;quantity:EvidenceQuantity;directions:boolean;rangeMode:"auto"|"symmetric"|"manual";min:number;max:number;colorBy?:SurfaceColorConfig;deviationTolerance?:number|null};
 export const DEFAULT_EVIDENCE_LAYER:EvidenceLayerSettings={enabled:false,sourceId:null,quantity:"K",directions:false,rangeMode:"symmetric",min:-1,max:1};
 export const EVIDENCE_QUALITY_COLORS:Record<EvidenceQuality,string>={valid:"#38b99a",uncertain:"#e9b94e",boundary:"#3388e6",sharp:"#db694a",unsupported:"#788394"};
 export const geometryEvidenceFingerprint=(mesh:SurfaceMeshData)=>{
