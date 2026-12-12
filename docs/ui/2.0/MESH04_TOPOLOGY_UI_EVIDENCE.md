@@ -45,6 +45,12 @@ On an editable indexed mesh with indexed topology available in Diagnostics, expa
 
 The open-top cube begins with 10 triangles, four boundary edges, and Euler characteristic 1. Its two cap triangles produce 12 triangles, zero boundary edges, consistent winding, and Euler characteristic 2. Qualification rejects nonplanar loops, crossing boundaries, inconsistent rim winding, and coplanar overlap at the boundary. The first version checks one rim at a time. Full-mesh intersection testing and large meshes that defer indexed topology are outside this workflow.
 
+## Inspect and save one component
+
+In **Mesh → Diagnostics → Indexed source**, **Inspect components** groups triangles by shared indexed edges in the background. Selecting a result highlights and frames it in the main viewport. **Save component to Projects** creates an editable study from that component, with compact indices, the source vertex attributes, and a relation to the exact source revision. The original source and its edit history are preserved. For a sampled preview, save and open the full mesh copy first.
+
+The disconnected fixture has two 12-face cubes and one four-face tetrahedron. Saving the tetrahedron yields four vertices, four faces, zero boundary edges, and Euler characteristic 2. Faces that share only a vertex can belong to separate components. Coincident positions across an indexed seam require a separate weld if they are intended to connect.
+
 ## Editing the full source
 
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.

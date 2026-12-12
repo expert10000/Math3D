@@ -38,7 +38,7 @@ import { resolveProjectAlgebraLocusInspection,
   type ProjectAlgebraLocusReturn } from "@math3d/core";
 import { VerifiedProjectResources, captureProjectResourcesAsync, type ProjectResourceReader, type ProjectResourceRequirement } from "./projects/projectResources";
 import { commitProjectResources } from "./projects/projectResourceArchive";
-import { stageFullMeshProjectCopy } from "./projects/fullMeshProjectCopy";
+import { stageFullMeshProjectCopy, stageMeshComponentProjectCopy } from "./projects/fullMeshProjectCopy";
 import { mergeProjectLiveWorkspace } from "./projects/projectTransfer";
 import type { MeshReplayBundle } from "./mesh/meshReplay";
 import { geometryEditorSeed as restoredGeometryEditorSeed, geometryDocumentEditable, geometrySourceFromEditor, geometryDisplayFromEditor, retainConstructionSource } from "./projects/nativeGeometryRestore";
@@ -1102,6 +1102,7 @@ import {
 } from "./mesh/fastPreviewProxy";
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
+import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
 import { removeNonManifoldIncidentFace } from "./mesh/nonManifoldFaceRepair";
 import { appendPlanarBoundaryCap, MAX_BOUNDARY_CAP_EDGES, preparePlanarBoundaryCap, type PlanarBoundaryCap } from "./mesh/planarBoundaryCap";
 import { captureMeshOperationSourceGuard } from "./mesh/meshOperationSourceGuard";
@@ -67969,6 +67970,16 @@ case "mobius":
   const inspectedMeshTopologyEdge = activeMeshTopologyInspection?.edge ?? null;
   const canRepairMeshTopology = !surfaceInspectorTopologyFastPreview && !!exactActiveMesh?.indices &&
     topologyInspectionMesh === exactActiveMesh;
+  const currentTopologyAdapter = useCallback((mesh: SurfaceMeshData, expected: MeshDocument) => {
+    const boundSource = meshDocumentSourceRef.current;
+    const adapter = meshDocumentAdapterRef.current;
+    if (!adapter || boundSource?.mesh !== mesh) return null;
+    const current = adapter.document();
+    return current.identity.id === expected.identity.id &&
+      current.identity.revision === expected.identity.revision &&
+      current.identity.structuralHash === expected.identity.structuralHash &&
+      current.source.resource.checksum === expected.source.resource.checksum ? adapter : null;
+  }, []);
   const [meshTopologyUndo, setMeshTopologyUndo] = useState<{
     adapter: MeshDocumentAdapter;
     mesh: SurfaceMeshData;
@@ -67989,7 +68000,29 @@ case "mobius":
   const canCapMeshBoundary = canRepairMeshTopology && !!surfaceInspectorTopologyDetails;
   const activeMeshBoundaryCap = canCapMeshBoundary && meshBoundaryCapDraft?.mesh === exactActiveMesh &&
     meshBoundaryCapDraft.document === meshKernelDocument ? meshBoundaryCapDraft : null;
+  const focusMeshComponent = useCallback((copy: SurfaceMeshData) => {
+    setMeshTopologyInspection(null);
+    setMeshBoundaryCapDraft(null);
+    const bounds = new THREE.Box3().setFromArray(copy.positions);
+    const target = bounds.getCenter(new THREE.Vector3());
+    const radius = bounds.getSize(new THREE.Vector3()).length() / 2;
+    const position = new THREE.Vector3(1, 0.68, 1.18).normalize().multiplyScalar(Math.max(0.25, 3.4 * radius)).add(target);
+    setCameraOverride({ position, target, up: { x: 0, y: 1, z: 0 } });
+    setCameraOverrideToken(token => token + 1);
+  }, []);
+  const meshComponentSource = canRepairMeshTopology && exactActiveMesh?.indices?.length ? exactActiveMesh : null;
+  const meshComponents = useMeshComponentInspection(
+    meshComponentSource, meshComponentSource ? meshKernelDocument : null, currentTopologyAdapter, focusMeshComponent,
+  );
+  const { selected: inspectedMeshComponent, select: selectMeshComponent, cancel: cancelMeshComponentInspection } = meshComponents;
   const meshTopologyInspectionOverlays = useMemo(() => {
+    if (inspectedMeshComponent) {
+      const { positions, indices } = inspectedMeshComponent.copy;
+      const patches: OverlayMeshGroup[] = [{
+        positions, indices, color: 0xa855f7, opacity: 0.68, doubleSided: true, depthTest: false, depthWrite: false, renderOrder: 220,
+      }];
+      return { lines: [], patches };
+    }
     if (activeMeshBoundaryCap) {
       const { outline, patch } = activeMeshBoundaryCap.cap;
       const lines: OverlayPolylineGroup[] = [{ lines: [outline], color: 0x0891b2, opacity: 0.98, widthPixels: 5 }];
@@ -68005,7 +68038,7 @@ case "mobius":
       positions: patch, color: 0xf59e0b, opacity: 0.55, doubleSided: true, depthWrite: false, renderOrder: 220,
     }];
     return { lines, patches };
-  }, [activeMeshBoundaryCap, activeMeshTopologyInspection]);
+  }, [inspectedMeshComponent, activeMeshBoundaryCap, activeMeshTopologyInspection]);
   useEffect(() => {
     setMeshTopologyInspection(current =>
       current?.mesh === topologyInspectionMesh && current?.document === meshKernelDocument ? current : null);
@@ -68019,6 +68052,10 @@ case "mobius":
       canCapMeshBoundary && current?.mesh === exactActiveMesh && current?.document === meshKernelDocument ? current : null);
   }, [canCapMeshBoundary, exactActiveMesh, meshKernelDocument]);
   const handleInspectMeshTopologyEdge = useCallback((edge: MeshTopologyNonManifoldEdge | null, faceOrdinal: number | null = null) => {
+    if (edge) {
+      cancelMeshComponentInspection();
+      selectMeshComponent(null);
+    }
     setMeshBoundaryCapDraft(null);
     if (!edge || !topologyInspectionMesh || !meshKernelDocument) {
       setMeshTopologyInspection(null);
@@ -68042,17 +68079,7 @@ case "mobius":
     setMeshTopologyInspection({ mesh: topologyInspectionMesh, document: meshKernelDocument, edge, faceOrdinal, patch });
     setCameraOverride({ position, target, up: { x: 0, y: 1, z: 0 } });
     setCameraOverrideToken(token => token + 1);
-  }, [topologyInspectionMesh, meshKernelDocument, canRepairMeshTopology]);
-  const currentTopologyAdapter = useCallback((mesh: SurfaceMeshData, expected: MeshDocument) => {
-    const boundSource = meshDocumentSourceRef.current;
-    const adapter = meshDocumentAdapterRef.current;
-    if (!adapter || boundSource?.mesh !== mesh) return null;
-    const current = adapter.document();
-    return current.identity.id === expected.identity.id &&
-      current.identity.revision === expected.identity.revision &&
-      current.identity.structuralHash === expected.identity.structuralHash &&
-      current.source.resource.checksum === expected.source.resource.checksum ? adapter : null;
-  }, []);
+  }, [topologyInspectionMesh, meshKernelDocument, canRepairMeshTopology, cancelMeshComponentInspection, selectMeshComponent]);
   const commitMeshTopologyEdit = useCallback((
     adapter: MeshDocumentAdapter, mesh: SurfaceMeshData, operation: string,
     parameters: Readonly<Record<string, CanonicalJsonValue>>, edit: "face removal" | "boundary cap", message: string,
@@ -68078,6 +68105,10 @@ case "mobius":
     }
   }, [activeMeshTopologyInspection, canRepairMeshTopology, currentTopologyAdapter, commitMeshTopologyEdit]);
   const handlePreviewMeshBoundaryCap = useCallback((loop: MeshTopologyBoundaryLoop | null) => {
+    if (loop) {
+      cancelMeshComponentInspection();
+      selectMeshComponent(null);
+    }
     setMeshBoundaryCapDraft(null);
     setMeshTopologyInspection(null);
     setMeshTopologyFeedback(null);
@@ -68096,7 +68127,8 @@ case "mobius":
     } catch (error) {
       setMeshTopologyFeedback({ mesh: exactActiveMesh, message: (error as Error).message, error: true });
     }
-  }, [canCapMeshBoundary, exactActiveMesh, meshKernelDocument, surfaceInspectorTopologyDetails, currentTopologyAdapter]);
+  }, [canCapMeshBoundary, exactActiveMesh, meshKernelDocument, surfaceInspectorTopologyDetails, currentTopologyAdapter,
+    cancelMeshComponentInspection, selectMeshComponent]);
   const handleApplyMeshBoundaryCap = useCallback(() => {
     if (!activeMeshBoundaryCap) return;
     const { mesh, document, loop, cap } = activeMeshBoundaryCap;
@@ -68154,6 +68186,17 @@ case "mobius":
     } : null;
     return () => { delete testWindow.__MATH3D_E2E_MESH_BOUNDARY_CAP__; };
   }, [activeMeshBoundaryCap, meshTopologyInspectionOverlays, viewportDebugPrimary]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
+    const testWindow = window as Window & { __MATH3D_E2E_MESH_COMPONENT__?: () => unknown };
+    testWindow.__MATH3D_E2E_MESH_COMPONENT__ = () => inspectedMeshComponent ? {
+      firstFace: inspectedMeshComponent.component.firstFace,
+      positions: Array.from(inspectedMeshComponent.copy.positions),
+      indices: Array.from(inspectedMeshComponent.copy.indices ?? []),
+      cameraTarget: viewportDebugPrimary?.camera.target ?? null,
+    } : null;
+    return () => { delete testWindow.__MATH3D_E2E_MESH_COMPONENT__; };
+  }, [inspectedMeshComponent, viewportDebugPrimary]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
     const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_SOURCE__?: () => unknown };
@@ -80266,7 +80309,7 @@ case "mobius":
   const activeNotebookProjectRef = useRef<Math3DProject | null>(null);
   const activeNotebookProjectResourcesRef = useRef<VerifiedProjectResources | null>(null);
   const liveProjectMeshCopiesRef = useRef<{ projectId: string; meshes: Map<string, MeshDocumentAdapter> } | null>(null);
-  const savingFullMeshCopyRef = useRef(false);
+  const savingMeshProjectCopyRef = useRef(false);
   const liveProjectMeshCopies = () => {
     const copies = liveProjectMeshCopiesRef.current;
     return !restoredProjectRef.current && copies?.projectId === activeNotebookProjectRef.current?.identity.id
@@ -84046,13 +84089,17 @@ case "mobius":
     return activeNotebookProjectResourcesRef.current?.bytes(item) ?? restoredProjectRef.current?.resources?.bytes(item) ?? null;
   };
 
-  const saveFullMeshProjectCopy = async (source: SurfaceMeshData): Promise<string> => {
-    if (savingFullMeshCopyRef.current) throw new Error("A full mesh copy is already being saved.");
-    const sourceAdapter = meshDocumentAdapterRef.current;
-    if (!sourceAdapter || source !== topologyInspectionMesh || source !== largeSurfaceMeshResolutionCacheRef.current?.fullMesh)
-      throw new Error("The full mesh source changed. Try again with the current preview.");
-
-    savingFullMeshCopyRef.current = true;
+  const saveMeshProjectCopy = async (
+    label: string,
+    sourceAdapter: MeshDocumentAdapter,
+    stage: (workspace: MixedWorkspaceDocument) => ReturnType<typeof stageFullMeshProjectCopy>,
+    isSourceCurrent: () => boolean,
+    copyName: string,
+    staleMessage: string,
+  ): Promise<string> => {
+    if (savingMeshProjectCopyRef.current) throw new Error("A mesh copy is already being saved.");
+    if (!isSourceCurrent()) throw new Error(staleMessage);
+    savingMeshProjectCopyRef.current = true;
     try {
       const sourceDocument = sourceAdapter.document();
       const sourceGeneration = sourceAdapter.sourceGeneration();
@@ -84062,24 +84109,24 @@ case "mobius":
       const current = owner ?? (activeBytes ? parseMath3DProject(activeBytes) : null);
       const live = captureMixedKernelWorkspace();
       const base = current ?? createGraphReportProject(live, {
-        stableKey: crypto.randomUUID(), title: `${source.label.slice(0, 146)} Mesh Project`,
+        stableKey: crypto.randomUUID(), title: `${label.slice(0, 146)} Mesh Project`,
       });
       const payloadKey = projectPayloadKey(base.identity.id);
       const savedBytes = localStorage.getItem(payloadKey);
       const saved = savedBytes ? parseMath3DProject(savedBytes) : null;
       const workspace = current ? mergeProjectLiveWorkspace((saved ?? base).workspace, live) : live;
-      const copy = stageFullMeshProjectCopy(workspace, source);
+      const copy = stage(workspace);
       const document = copy.adapter.document();
       const resource = document.source.resource;
       const savedResources = saved ? await loadProjectResources(saved) : null;
       if (!copy.added) {
         const entry = copy.workspace.entries.find(item => item.expected.id === document.identity.id);
         if (entry?.expected.structuralHash !== document.identity.structuralHash)
-          throw new Error("This Project already has an edited full mesh copy. Open it from Projects.");
+          throw new Error(`This Project already has an edited ${copyName.toLowerCase()}. Open it from Projects.`);
         const savedEntry = saved?.workspace.entries.find(item => item.expected.id === document.identity.id);
         if (savedEntry?.expected.structuralHash === document.identity.structuralHash &&
             savedResources?.bytes({ kind: "mesh-buffers", id: resource.id }))
-          return `Full mesh copy is already saved in “${base.metadata.title}”.`;
+          return `${copyName} is already saved in “${base.metadata.title}”.`;
       }
 
       const next = replaceMath3DProjectWorkspace(saved ?? base, copy.workspace);
@@ -84092,8 +84139,8 @@ case "mobius":
           throw new Error("The active Project changed. Try again in the intended Project.");
         if (meshDocumentAdapterRef.current !== sourceAdapter ||
             !matchesScientificSourceGeneration(sourceGeneration, sourceAdapter.sourceGeneration()) ||
-            largeSurfaceMeshResolutionCacheRef.current?.fullMesh !== source)
-          throw new Error("The full mesh source changed. Try again with the current preview.");
+            !isSourceCurrent())
+          throw new Error(staleMessage);
       };
       await commitProjectResources(next, resources, () =>
         saveLibraryProject(localStorage, next, Date.now(), undefined, savedBytes === null ? {} : { expectedBytes: savedBytes }),
@@ -84118,8 +84165,25 @@ case "mobius":
       }
       return `Saved “${document.metadata.label}” in “${next.metadata.title}”.`;
     } finally {
-      savingFullMeshCopyRef.current = false;
+      savingMeshProjectCopyRef.current = false;
     }
+  };
+  const saveFullMeshProjectCopy = async (source: SurfaceMeshData): Promise<string> => {
+    const adapter = meshDocumentAdapterRef.current;
+    const staleMessage = "The full mesh source changed. Try again with the current preview.";
+    if (!adapter || source !== topologyInspectionMesh) throw new Error(staleMessage);
+    return saveMeshProjectCopy(source.label, adapter, workspace => stageFullMeshProjectCopy(workspace, source),
+      () => largeSurfaceMeshResolutionCacheRef.current?.fullMesh === source, "Full mesh copy", staleMessage);
+  };
+  const saveSelectedMeshComponent = async (): Promise<string> => {
+    const selected = inspectedMeshComponent;
+    const staleMessage = "The selected component source changed. Inspect the active full mesh again.";
+    if (!selected) throw new Error(staleMessage);
+    const { mesh, document, component, copy } = selected;
+    const adapter = currentTopologyAdapter(mesh, document);
+    if (!adapter) throw new Error(staleMessage);
+    return saveMeshProjectCopy(mesh.label, adapter, workspace => stageMeshComponentProjectCopy(workspace, copy, document, component.firstFace),
+      () => currentTopologyAdapter(mesh, document) === adapter, "Component copy", staleMessage);
   };
 
   const renderNativeSurfaceInspector = () => complexMapWorkspaceActive ? <ComplexMathInspector spec={complexMapBuiltSpec} point={complexMapLinkedPoint} features={complexMapFeatures} mesh={complexMapBuildData} workbench={complexMapWorkbench} current={complexMapBuildCurrent}>{renderLegacySurfaceInspector()}</ComplexMathInspector> : renderLegacySurfaceInspector();
@@ -84442,6 +84506,19 @@ case "mobius":
                       meshTopologyInspectedEdge={inspectedMeshTopologyEdge}
                       onInspectMeshTopologyEdge={handleInspectMeshTopologyEdge}
                       meshTopologyEdit={{
+                        components: {
+                          components: meshComponents.current?.groups.components,
+                          selected: inspectedMeshComponent?.component,
+                          running: meshComponents.running,
+                          error: meshComponents.error,
+                          unavailableReason: surfaceInspectorTopologyFastPreview
+                            ? "Save and open the full mesh copy to inspect its components."
+                            : meshComponentSource ? undefined : "Open an editable indexed mesh to inspect its components.",
+                          onFind: () => void meshComponents.find(),
+                          onCancel: meshComponents.cancel,
+                          onSelect: meshComponents.select,
+                          onSave: saveSelectedMeshComponent,
+                        },
                         faceRepair: {
                           selectedFaceOrdinal: activeMeshTopologyInspection?.faceOrdinal ?? null,
                           onRemove: canRepairMeshTopology ? handleRemoveMeshTopologyFace : undefined,

@@ -25,6 +25,9 @@ test("full mesh copy protects the fast preview and supports edits on exact 52,00
     const indexed = page.getByTestId("mesh-topology-indexed-source");
     await expect(indexed).toContainText("Vertices 3000 · Faces 1000");
     const preview = await sourceSnapshot(page);
+    const previewComponents = indexed.getByTestId("mesh-topology-components");
+    await expect(previewComponents.getByRole("button", { name: "Inspect components" })).toBeDisabled();
+    await expect(previewComponents).toContainText("Save and open the full mesh copy");
     await page.getByTestId("mesh-workspace-left-tab-operations").click();
     const previewWeld = page.getByTestId("mesh-workspace-weld");
     const faceCounts = await page.evaluate(() => [1_000, 52_000].map(count => count.toLocaleString()));
@@ -117,6 +120,10 @@ test("full mesh copy protects the fast preview and supports edits on exact 52,00
     const fullIndexed = fresh.getByTestId("mesh-topology-indexed-source");
     await expect(fullIndexed).toContainText("Vertices 52004 · Faces 52000", { timeout: 45_000 });
     await expect(fullIndexed).toContainText("Non-manifold edges 1 ·");
+    const fullComponents = fullIndexed.getByTestId("mesh-topology-components");
+    await fullComponents.getByRole("button", { name: "Inspect components" }).click();
+    const componentCount = await fresh.evaluate(() => (13_001).toLocaleString());
+    await expect(fullComponents).toContainText(`${componentCount} edge-connected face components`);
     const activeDefects = fullIndexed.getByTestId("mesh-topology-active-defects");
     await expect(activeDefects).toContainText("Showing 1 of 1 indexed source edges.");
     await activeDefects.locator("summary").click();
@@ -389,6 +396,90 @@ test("preview and cap the open cube in Mesh Diagnostics and undo exactly", async
     await choices.click();
     await apply.click();
     await expect(indexed).toContainText("Boundary edges 128 · Boundary loops 32");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("inspect and save one component from the native Mesh Diagnostics viewer", async () => {
+  test.setTimeout(240_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    await openTopologyDiagnostics(page, resolve("tests/assets/meshes/problematic/17_disconnected_components.obj"));
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const components = indexed.getByTestId("mesh-topology-components");
+    await expect(indexed).toContainText("Vertices 20 · Faces 28");
+    const before = await sourceSnapshot(page);
+    await components.getByRole("button", { name: "Inspect components" }).click();
+    await expect(components).toContainText("3 edge-connected face components");
+    const rows = components.getByRole("button", { name: /^Component / });
+    await expect(rows).toHaveText(["Component 1 · 12 faces", "Component 2 · 12 faces", "Component 3 · 4 faces"]);
+    await rows.nth(2).click();
+    await expect(rows.nth(2)).toHaveAttribute("aria-pressed", "true");
+
+    type ComponentView = { firstFace: number; indices: number[]; positions: number[]; cameraTarget: { x: number; y: number; z: number } };
+    const componentView = () => page.evaluate(() => (window as Window & {
+      __MATH3D_E2E_MESH_COMPONENT__?: () => ComponentView | null;
+    }).__MATH3D_E2E_MESH_COMPONENT__?.() ?? null);
+    await expect.poll(componentView).toMatchObject({
+      firstFace: 24,
+      cameraTarget: { x: expect.closeTo(0, 6), y: expect.closeTo(3, 6), z: expect.closeTo(0, 6) },
+    });
+    const view = (await componentView())!;
+    expect(view.positions).toHaveLength(12);
+    expect(view.indices).toHaveLength(12);
+    const triangles = (positions: number[], indices: number[]) =>
+      indices.map(vertex => positions.slice(vertex * 3, vertex * 3 + 3));
+    expect(triangles(view.positions, view.indices)).toEqual(triangles(before.positions, before.indices.slice(24 * 3)));
+    const canvas = page.getByTestId("surface-viewer-canvas-host").locator("canvas");
+    await expect.poll(async () => {
+      const { data } = PNG.sync.read(await canvas.screenshot());
+      let violet = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] > 110 && data[i] > data[i + 1] + 30 && data[i + 2] > data[i] + 30) violet++;
+      }
+      return violet;
+    }).toBeGreaterThan(100);
+    expect(await sourceSnapshot(page)).toEqual(before);
+
+    const save = components.getByRole("button", { name: "Save component to Projects" });
+    await save.click();
+    await expect(components.getByRole("status")).toContainText(/Saved “.* · Component f24”/);
+    expect(await sourceSnapshot(page)).toEqual(before);
+    await save.click();
+    await expect(components.getByRole("status")).toContainText("Component copy is already saved");
+    const { target, relation } = await page.evaluate(sourceId => {
+      const saved = JSON.parse(localStorage.getItem("math3d.project.v1")!);
+      return {
+        target: saved.workspace.entries.find((entry: any) => entry.module === "mesh" && entry.expected.id !== sourceId),
+        relation: saved.workspace.relations.find((item: any) => item.operation === "mesh.extract-component"),
+      };
+    }, before.id);
+    expect(relation).toMatchObject({
+      sources: [{ documentId: before.id, revision: before.revision, structuralHash: before.structuralHash }],
+      target: { generation: { documentId: target.expected.id } },
+      parameters: { firstFace: 24, faceCount: 4, sourceChecksum: before.checksum },
+    });
+    const projects = freezeControls(page);
+    await projects.open(target.expected.id);
+    await expect(page.getByTestId("app-shell")).toHaveAttribute("data-project-document-id", target.expected.id);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(indexed).toContainText("Vertices 4 · Faces 4");
+    await expect(indexed).toContainText("Boundary edges 0 · Boundary loops 0");
+    await expect(indexed).toContainText("Euler characteristic 2");
+    await expect(save).toHaveCount(0);
+    await expect.poll(componentView).toBeNull();
+    const reopened = await sourceSnapshot(page);
+    expect(reopened).toMatchObject({ checksum: target.checkpoint.source.resource.checksum, positions: view.positions, indices: view.indices });
+    const center = (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true });
+    await center.click();
+    const edited = await sourceSnapshot(page);
+    expect(edited.id).toBe(reopened.id);
+    expect(edited.revision).toBeGreaterThan(reopened.revision);
+    expect(edited.checksum).not.toBe(reopened.checksum);
+    await projects.open(before.id);
+    expect(await sourceSnapshot(page)).toEqual(before);
   } finally {
     await closeSurfaceApp(app);
   }

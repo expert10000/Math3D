@@ -1,0 +1,68 @@
+import { useLayoutEffect, useState } from "react";
+import type { MeshFaceComponent } from "../mesh/meshFaceComponents";
+
+const PAGE_SIZE = 24;
+
+export type MeshComponentInspectionControls = {
+  components?: readonly MeshFaceComponent[];
+  selected?: MeshFaceComponent;
+  running: boolean;
+  error: string | null;
+  unavailableReason?: string;
+  onFind: () => void;
+  onCancel: () => void;
+  onSelect: (component: MeshFaceComponent | null) => void;
+  onSave: () => Promise<string>;
+};
+
+export function MeshComponentInspectionPanel({ controls }: { controls: MeshComponentInspectionControls }) {
+  const { components, selected, running, error, unavailableReason, onFind, onCancel, onSelect, onSave } = controls;
+  const [page, setPage] = useState(0);
+  const [saveState, setSaveState] = useState<{
+    selection: MeshFaceComponent; status: "saving" | "saved" | "error"; message: string;
+  } | null>(null);
+  useLayoutEffect(() => setPage(0), [components]);
+  const save = saveState?.selection === selected ? saveState : null;
+  const start = page * PAGE_SIZE;
+  const end = Math.min(start + PAGE_SIZE, components?.length ?? 0);
+
+  const saveComponent = async () => {
+    if (!selected || saveState?.status === "saving") return;
+    setSaveState({ selection: selected, status: "saving", message: "Saving component…" });
+    try {
+      const message = await onSave();
+      setSaveState({ selection: selected, status: "saved", message });
+    } catch (error) {
+      setSaveState({ selection: selected, status: "error", message: (error as Error).message });
+    }
+  };
+  return <section data-testid="mesh-topology-components" style={{ display: "grid", gap: 5, marginTop: 6 }}>
+    <div>
+      <button type="button" disabled={!!unavailableReason || running || !!components} onClick={onFind}>Inspect components</button>{" "}
+      {running && <button type="button" onClick={onCancel}>Cancel component inspection</button>}
+    </div>
+    {unavailableReason && <div>{unavailableReason}</div>}
+    {running && <div role="status">Finding face components…</div>}
+    {error && <div role="alert">{error}</div>}
+    {components && <>
+      <div>{components.length.toLocaleString()} edge-connected face {components.length === 1 ? "component" : "components"}</div>
+      <ul style={{ margin: 0, maxHeight: 160, overflow: "auto", paddingInlineStart: 20 }}>
+        {components.slice(start, end).map((component, index) => <li key={component.firstFace}>
+          <button type="button" aria-pressed={selected === component} onClick={() => onSelect(component)}>
+            Component {start + index + 1} · {component.faceCount.toLocaleString()} {component.faceCount === 1 ? "face" : "faces"}
+          </button>
+        </li>)}
+      </ul>
+      {components.length > PAGE_SIZE && <div>
+        <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous components</button>{" "}
+        {start + 1}–{end} of {components.length.toLocaleString()}{" "}
+        <button type="button" disabled={end >= components.length} onClick={() => setPage(page + 1)}>Next components</button>
+      </div>}
+    </>}
+    {selected && <div>
+      <button type="button" disabled={saveState?.status === "saving"} onClick={() => void saveComponent()}>Save component to Projects</button>{" "}
+      <button type="button" onClick={() => onSelect(null)}>Clear component highlight</button>
+    </div>}
+    {save && <div role={save.status === "error" ? "alert" : "status"}>{save.message}</div>}
+  </section>;
+}
