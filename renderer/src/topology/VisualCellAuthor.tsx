@@ -2,13 +2,25 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { applyVisualCellEdit, emptyVisualDiagram, inspectVisualAttachment, visualAttachmentPath, visualCellLayout, type CellPoint, type VisualAttachmentGap, type VisualCellEdit } from "./visualCellAuthoring";
 import type { CellSelection } from "./editorTools";
 import { VisualFaceOccurrences } from "./VisualFaceOccurrences";
+import { VisualOneChainTrace } from "./VisualOneChainTrace";
 import { VisualAttachmentRepairPanel } from "./VisualAttachmentRepairPanel";
 import { attachmentWithVisualRepair, suggestVisualAttachmentRepairs, type VisualAttachmentRepair } from "./visualAttachmentRepairs";
 import { TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS } from "./core/exactAnalysisBudget";
-import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge } from "./types";
+import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge, QuotientBuildResult } from "./types";
 
-type Props = { diagram: FundamentalDiagram; onChange: (diagram: FundamentalDiagram) => void; onDelete: (cell: CellSelection) => void; onUndo: () => void; onRedo: () => void; history: { undoCount: number; redoCount: number }; onAlgebra: () => void };
-type Mode = "move" | "vertex" | "edge" | "triangle" | "face";
+type Props = {
+  diagram: FundamentalDiagram;
+  sourceKey: string;
+  tracePreview: QuotientBuildResult | null;
+  onInspectCell: (dimension: 0 | 1 | 2, cellId: string) => void;
+  onChange: (diagram: FundamentalDiagram) => void;
+  onDelete: (cell: CellSelection) => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  history: { undoCount: number; redoCount: number };
+  onAlgebra: () => void;
+};
+type Mode = "move" | "vertex" | "edge" | "triangle" | "face" | "trace";
 const toPixel = (p: CellPoint) => ({ x: 250 + p.x * 155, y: 180 - p.y * 145 });
 const emptyAttachment: FundamentalDiagramBoundaryHalfEdge[] = [];
 const gapStyles = [
@@ -30,13 +42,13 @@ const pointOnCurve = (points: readonly CellPoint[], t: number): CellPoint => {
 const occurrenceLabel = (index: number, token: FundamentalDiagramBoundaryHalfEdge) =>
   `#${index + 1} ${token.edgeId} (${token.direction === 1 ? "forward" : "reverse"})`;
 
-export const VisualCellAuthor = ({ diagram, onChange, onDelete, onUndo, onRedo, history, onAlgebra }: Props) => {
+export const VisualCellAuthor = ({ diagram, sourceKey, tracePreview, onInspectCell, onChange, onDelete, onUndo, onRedo, history, onAlgebra }: Props) => {
   const [mode, setMode] = useState<Mode>("move");
   const [chosen, setChosen] = useState<string[]>([]);
   const [selected, setSelected] = useState<CellSelection | null>(null);
   const [attachmentDraft, setAttachment] = useState<FundamentalDiagramBoundaryHalfEdge[]>([]);
-  const attachmentSource = useRef(diagram);
-  const attachment = attachmentSource.current === diagram ? attachmentDraft : emptyAttachment;
+  const attachmentSource = useRef({ diagram, sourceKey });
+  const attachment = attachmentSource.current.diagram === diagram && attachmentSource.current.sourceKey === sourceKey ? attachmentDraft : emptyAttachment;
   const [gapFocus, setGapFocus] = useState<{ gap: VisualAttachmentGap; attachment: FundamentalDiagramBoundaryHalfEdge[] } | null>(null);
   const focusedGap = gapFocus?.attachment === attachment ? gapFocus.gap : null;
   const [previewRepair, setPreviewRepair] = useState<VisualAttachmentRepair | null>(null);
@@ -69,7 +81,7 @@ export const VisualCellAuthor = ({ diagram, onChange, onDelete, onUndo, onRedo, 
     setPreviewRepair(null);
   };
   useEffect(() => {
-    attachmentSource.current = diagram;
+    attachmentSource.current = { diagram, sourceKey };
     setChosen([]);
     setAttachment([]);
     setGapFocus(null);
@@ -80,7 +92,7 @@ export const VisualCellAuthor = ({ diagram, onChange, onDelete, onUndo, onRedo, 
     setError(null);
     drag.current = null;
     setDragPoint(null);
-  }, [diagram]);
+  }, [diagram, sourceKey]);
   const clearPendingCell = () => {
     setChosen([]);
     replaceAttachment([]);
@@ -119,10 +131,13 @@ export const VisualCellAuthor = ({ diagram, onChange, onDelete, onUndo, onRedo, 
     }
   };
   const selectEdge = (id: string) => {
-    if (mode !== "face") { setSelected({ dimension: 1, id }); return; }
+    if (mode !== "face" && mode !== "trace") { setSelected({ dimension: 1, id }); return; }
     try {
       const next = [...attachment, { edgeId: id, direction }];
-      if (editedFaceId === undefined || next.length > TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxAttachmentOccurrences) {
+      if (mode === "trace") {
+        const limit = TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxAttachmentOccurrences;
+        if (next.length > limit) throw new RangeError(`Trace at most ${limit} edge occurrences.`);
+      } else if (editedFaceId === undefined || next.length > TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxAttachmentOccurrences) {
         visualAttachmentPath(diagram, next);
       }
       replaceAttachment(next);
@@ -136,9 +151,10 @@ export const VisualCellAuthor = ({ diagram, onChange, onDelete, onUndo, onRedo, 
   };
   const keyActivate = (event: KeyboardEvent, action: () => void) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); action(); } };
   const validation = useMemo(() => {
+    if (mode !== "face") return { path: null, error: null };
     try { return { path: inspectVisualAttachment(diagram, attachment), error: null }; }
     catch (reason) { return { path: null, error: reason instanceof Error ? reason.message : String(reason) }; }
-  }, [diagram, attachment]);
+  }, [diagram, attachment, mode]);
   const { path } = validation;
   const repairs = useMemo(() => focusedGap ? suggestVisualAttachmentRepairs(diagram, attachment, focusedGap, editedFaceId) : [],
     [diagram, attachment, focusedGap, editedFaceId]);
@@ -148,7 +164,9 @@ export const VisualCellAuthor = ({ diagram, onChange, onDelete, onUndo, onRedo, 
     return inspectVisualAttachment(diagram, proposed).closed ? { repair: previewRepair, attachment: proposed } : null;
   }, [diagram, attachment, repairs, previewRepair]);
   const gaps = repairPreview ? [] : focusedGap ? [focusedGap] : path?.gaps ?? [];
-  const focusedOccurrences = repairPreview ? [{ index: repairPreview.repair.index, token: repairPreview.repair }] :
+  const focusedOccurrences = mode === "trace" && attachment.length
+    ? [{ index: attachment.length - 1, token: attachment[attachment.length - 1]! }]
+    : repairPreview ? [{ index: repairPreview.repair.index, token: repairPreview.repair }] :
     focusedGap ? [...new Set([focusedGap.after, focusedGap.before])].map((index) => ({
     index,
     token: attachment[index]!,
@@ -177,18 +195,23 @@ export const VisualCellAuthor = ({ diagram, onChange, onDelete, onUndo, onRedo, 
     <h2 style={{ margin: 0 }}>Visual cell authoring</h2>
     <div>Place source vertices, draw directed edges (including loops), and attach 2-cells. Positions are schematic; existing identifications still apply.</div>
     <div role="toolbar" aria-label="Visual cell tools" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-      {([["move", "Select / move"], ["vertex", "Place vertex"], ["edge", "Draw edge"], ["triangle", "Triangular face"], ["face", "Attach CW face"]] as const).map(([id, label]) =>
+      {([["move", "Select / move"], ["vertex", "Place vertex"], ["edge", "Draw edge"], ["triangle", "Triangular face"], ["face", "Attach CW face"], ["trace", "Trace 1-chain"]] as const).map(([id, label]) =>
         <button key={id} type="button" aria-pressed={mode === id} onClick={() => { setMode(id); clearPendingCell(); }}>{label}</button>)}
       <button type="button" disabled={!history.undoCount} onClick={onUndo}>Undo cell edit</button>
       <button type="button" disabled={!history.redoCount} onClick={onRedo}>Redo cell edit</button>
       <button type="button" onClick={onAlgebra}>Analyze authored cells</button>
     </div>
     <div data-testid="topology-visual-counts">Source cells: {diagram.vertices.length} vertices · {diagram.edges.length} edges · {diagram.faces.length} faces.</div>
-    <div role="status" data-testid="topology-visual-instruction">{mode === "vertex" ? "Click inside the canvas to place a vertex, or enter coordinates below." : mode === "edge" ? "Choose a start and end vertex. Choosing the same vertex twice creates a loop." : mode === "triangle" ? "Choose three vertices in orientation order. Missing boundary edges are created automatically." : mode === "face" ? "Choose source edges in walk order, using Forward or Reverse for each occurrence; then finish the closed attachment." : "Select a cell, or drag a vertex. Dragging commits once when released."} {chosen.length ? `Chosen: ${chosen.join(" → ")}` : ""}</div>
-    {(chosen.length > 0 || attachment.length > 0 || editedFaceId !== undefined) && <button type="button" onClick={() => {
+    <div role="status" data-testid="topology-visual-instruction">{mode === "vertex" ? "Click inside the canvas to place a vertex, or enter coordinates below." : mode === "edge" ? "Choose a start and end vertex. Choosing the same vertex twice creates a loop." : mode === "triangle" ? "Choose three vertices in orientation order. Missing boundary edges are created automatically." : mode === "face" ? "Choose source edges in walk order, using Forward or Reverse for each occurrence; then finish the closed attachment." : mode === "trace" ? "Select signed source edges to check their sum in the quotient. A trace can close after identification." : "Select a cell, or drag a vertex. Dragging commits once when released."} {chosen.length ? `Chosen: ${chosen.join(" → ")}` : ""}</div>
+    {mode !== "trace" && (chosen.length > 0 || attachment.length > 0 || editedFaceId !== undefined) && <button type="button" onClick={() => {
       if (editedFaceId !== undefined) setMode("move");
       clearPendingCell();
     }}>{editedFaceId === undefined ? "Cancel pending cell" : "Cancel face edit"}</button>}
+    {mode === "trace" && <VisualOneChainTrace key={sourceKey} diagram={diagram} preview={tracePreview}
+      trace={attachment} direction={direction} onDirection={setDirection} onChange={(next) => {
+        replaceAttachment(next);
+        setError(null);
+      }} onInspectCell={onInspectCell} />}
     {mode === "face" && <div style={{ display: "grid", gap: 6 }}>
       <label>Next edge direction <select aria-label="Next edge direction" value={direction} onChange={(e) => setDirection(Number(e.target.value) as 1 | -1)}><option value={1}>Forward (source arrow)</option><option value={-1}>Reverse</option></select></label>
       {editedFaceId !== undefined && <strong>Editing face {editedFaceId}</strong>}

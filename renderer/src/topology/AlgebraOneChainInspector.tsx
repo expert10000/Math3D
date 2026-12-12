@@ -3,6 +3,7 @@ import type { CellularBoundaryOperators } from "./core/cellularBoundary";
 import type { ExactCellularChain } from "./core/homology";
 import { checkIntegralOneChain, MAX_ONE_CHAIN_COEFFICIENT_LENGTH, type IntegralOneChainCheck } from "./core/integralOneChain";
 import type { SmithNormalForm } from "./core/smithNormalForm";
+import { OneChainEvidence } from "./OneChainEvidence";
 
 type ChainTerm = ExactCellularChain["coefficients"][number];
 export type AlgebraOneChainDraft = {
@@ -25,20 +26,10 @@ export const AlgebraOneChainInspector = ({ operators, smith, draft, onChange, so
   const [pickedEdge, setPickedEdge] = useState("");
   const terms = draft?.terms ?? [];
   const availableEdges = operators.chainCellIds.c1.filter((id) => !terms.some((term) => term.cellId === id));
-  const result = draft?.result;
   const cellLabel = (dimension: 0 | 1 | 2, id: string) => {
     const source = sourceCellId(dimension, id);
     return source && source !== id ? `${id} · ${source}` : id;
   };
-  const linkedTerms = (dimension: 0 | 1 | 2, coefficients: ChainTerm[]) => coefficients.length ? (
-    <ul style={{ paddingInlineStart: 20, marginBlock: 4 }}>
-      {coefficients.map(({ cellId, coefficient }) => (
-        <li key={cellId} style={{ marginBlock: 4, overflowWrap: "anywhere" }}>
-          {coefficient} · <button type="button" onClick={() => onInspectCell(dimension, cellId)}>{cellLabel(dimension, cellId)}</button>
-        </li>
-      ))}
-    </ul>
-  ) : <div>0</div>;
   const addEdge = () => {
     onChange({ terms: [...terms, { cellId: pickedEdge, coefficient: "1" }] });
     setPickedEdge("");
@@ -76,23 +67,7 @@ export const AlgebraOneChainInspector = ({ operators, smith, draft, onChange, so
       ))}
       <button type="button" onClick={check} style={{ justifySelf: "start" }}>Check chain</button>
       {draft?.error && <div role="alert" style={{ color: "#b91c1c" }}>{draft.error}</div>}
-      <div role="status" data-testid="topology-one-chain-verdict">
-        {result?.kind === "not-cycle" && <strong>The chain is not a cycle.</strong>}
-        {result?.kind === "infinite-order" && <strong>The cycle has infinite order in integral H₁.</strong>}
-        {result?.kind === "finite-order" && <strong>{result.order === "1" ? "The cycle bounds." : `The cycle has order ${result.order} in integral H₁.`}</strong>}
-      </div>
-      {result?.kind === "not-cycle" && <div data-testid="topology-one-chain-boundary">
-        Signed vertex boundary
-        {linkedTerms(0, result.boundary)}
-      </div>}
-      {result?.kind === "infinite-order" && <div data-testid="topology-one-chain-obstruction">
-        This integral cocycle vanishes on all face boundaries and evaluates to {result.evaluation} on the cycle.
-        {linkedTerms(1, result.cocycle)}
-      </div>}
-      {result?.kind === "finite-order" && <div data-testid="topology-one-chain-filling">
-        {result.order === "1" ? "Verified filling for the cycle" : `Verified filling for ${result.order} times the cycle`}
-        {linkedTerms(2, result.filling)}
-      </div>}
+      <OneChainEvidence result={draft?.result} cellLabel={cellLabel} onInspectCell={onInspectCell} />
     </section>
   );
 };

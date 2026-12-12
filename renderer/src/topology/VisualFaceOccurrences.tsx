@@ -3,6 +3,7 @@ import type { FundamentalDiagramBoundaryHalfEdge as HalfEdge } from "./types";
 
 type Props = {
   attachment: HalfEdge[];
+  occurrenceLabel?: string;
   markedOccurrences: ReadonlySet<number>;
   onChange: (attachment: HalfEdge[]) => void;
 };
@@ -12,7 +13,7 @@ const reverseSign = ({ edgeId, direction }: HalfEdge): HalfEdge => ({
   direction: direction === 1 ? -1 : 1,
 });
 
-export const VisualFaceOccurrences = ({ attachment, markedOccurrences, onChange }: Props) => {
+export const VisualFaceOccurrences = ({ attachment, occurrenceLabel = "Boundary occurrence", markedOccurrences, onChange }: Props) => {
   const [picked, setPicked] = useState(0);
   const index = Math.min(picked, attachment.length - 1);
   const moveOccurrence = (destination: number) => {
@@ -26,7 +27,7 @@ export const VisualFaceOccurrences = ({ attachment, markedOccurrences, onChange 
   if (!attachment.length) return null;
 
   return <div style={{ display: "grid", gap: 6 }}>
-    <label>Boundary occurrence{" "}
+    <label>{occurrenceLabel}{" "}
       <select value={index} onChange={(event) => setPicked(Number(event.target.value))}>
         {attachment.map(({ edgeId, direction }, i) => <option key={i} value={i}>
           {i + 1}. {edgeId}{direction === -1 ? "⁻¹" : ""}

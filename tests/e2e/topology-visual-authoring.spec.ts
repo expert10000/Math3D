@@ -296,3 +296,77 @@ test("previews dependent deletion in both editors and undoes the exact source", 
     await expect(source).toHaveValue(before);
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("traces signed source edges through the torus and projective-plane quotients without adding cells", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const author = page.getByTestId("topology-visual-author");
+    const tool = (name: string) => author.getByRole("button", { name, exact: true });
+    const counts = author.getByTestId("topology-visual-counts");
+    const edge = (id: string) => author.getByTestId(`topology-visual-edge-${id}`);
+    const panel = author.getByRole("region", { name: "Trace integral 1-chain", exact: true });
+    const source = panel.getByTestId("topology-visual-chain-source");
+    const projected = panel.getByTestId("topology-visual-chain-projection");
+    const verdict = panel.getByTestId("topology-one-chain-verdict");
+    const filling = panel.getByTestId("topology-one-chain-filling");
+    const check = () => panel.getByRole("button", { name: "Check traced chain", exact: true }).click();
+    const start = () => tool("Trace 1-chain").click();
+
+    await page.getByTestId("topology-preset-card-torus_square").click();
+    await view("Visual Cell Authoring");
+    const torusCount = "Source cells: 4 vertices · 4 edges · 1 faces.";
+    await expect(counts).toHaveText(torusCount);
+    await start();
+    await edge("e0").press("Enter");
+    await expect(source).toHaveText("Source trace e0");
+    await expect(edge("e0").getByTestId("topology-visual-focused-occurrence")).toHaveAttribute("data-direction", "1");
+    await check();
+    await expect(projected).toHaveText("Quotient chain 1 · qE0");
+    await expect(verdict).toContainText("infinite order");
+
+    await edge("e2").getByText("e2", { exact: true }).click();
+    await expect(verdict).toBeEmpty();
+    await check();
+    await expect(source).toHaveText("Source trace e0 e2");
+    await expect(projected).toHaveText("Quotient chain 0");
+    await expect(verdict).toHaveText("The cycle bounds.");
+    await expect(counts).toHaveText(torusCount);
+
+    // The bigon presentation has a single quotient generator and one face of degree two.
+    await view("Diagram View");
+    await view("Editor mode");
+    await page.getByTestId("topology-guided-word-input").fill("a a");
+    await page.getByTestId("topology-build-reviewed-word").click();
+    await view("Visual Cell Authoring");
+    await expect(counts).toHaveText("Source cells: 2 vertices · 2 edges · 1 faces.");
+    await start();
+    await edge("e0").press("Enter");
+    await check();
+    await expect(verdict).toContainText("order 2 in integral H₁");
+    await expect(filling.getByRole("listitem")).toHaveText("1 · qF0 · f0");
+    await edge("e0").press("Space");
+    await check();
+    await expect(projected).toHaveText("Quotient chain 2 · qE0");
+    await expect(verdict).toHaveText("The cycle bounds.");
+    await filling.getByRole("button", { name: "qF0 · f0", exact: true }).click();
+    await expect(page.getByTestId("topology-complex-selected-cell")).toContainText("qF0");
+    await expect(page.getByTestId("topology-complex-selected-cell")).toContainText("f0");
+
+    await view("Visual Cell Authoring");
+    await start();
+    await panel.getByRole("combobox", { name: "Next traversal direction", exact: true }).selectOption("-1");
+    await edge("e0").press("Enter");
+    await check();
+    await expect(source).toHaveText("Source trace e0⁻¹");
+    await expect(filling.getByRole("listitem")).toHaveText("-1 · qF0 · f0");
+    await tool("Undo cell edit").click();
+    await expect(counts).toHaveText(torusCount);
+    await expect(source).toHaveText("Source trace (empty)");
+    await expect(verdict).toBeEmpty();
+    await expect(projected).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});

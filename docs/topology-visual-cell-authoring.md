@@ -33,6 +33,13 @@ entire draft. Parallel edges appear by their own IDs. **Preview repair** shows
 the proposed signed word and traversal arrow. **Stage repair in draft** copies
 the preview into the draft. **Apply face changes** commits it as one undoable edit.
 
+Use **Trace 1-chain** to select signed source edges on the canvas without
+creating cells. **Check traced chain** shows their sum in the quotient and the
+exact integral result for the current model. A source traversal can become a
+cycle after identification. Traversals that map to opposite signs of the same
+quotient edge cancel. Select a witness term to inspect its canonical cell in
+Complex View. Source changes and Undo clear the trace.
+
 Mouse dragging previews vertex positions locally and commits once on release. Vertex
 coordinates, vertex/edge selection and attachment construction are also keyboard
 accessible. When deleting a vertex or edge in either editor, review the exact

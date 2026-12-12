@@ -2892,6 +2892,12 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
     );
   };
 
+  const inspectCanonicalCell = (dimension: 0 | 1 | 2, cellId: string) => {
+    setSelectedCanonicalCell({ dimension, cellId });
+    setActiveView("complex");
+    setDocStatus(`Selected canonical ${dimension}-cell '${cellId}'.`);
+  };
+
   const renderAlgebraView = () => {
     const result = buildResult;
     const currentPreview = previewJob.value!;
@@ -2913,11 +2919,6 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
     const chainHomology = currentPreview.build.homology;
     const consistency = result.algebraicConsistency;
     const fundamentalGroup = result.fundamentalGroup;
-    const inspectAlgebraCell = (dimension: 0 | 1 | 2, cellId: string) => {
-      setSelectedCanonicalCell({ dimension, cellId });
-      setActiveView("complex");
-      setDocStatus(`Selected canonical ${dimension}-cell '${cellId}' from Algebra view.`);
-    };
     const locateAlgebraSource = (reference: CanonicalFinite2DSourceReference) => {
       setSelectedCanonicalCell({ dimension: reference.dimension, cellId: reference.cellId });
       setSelectedVertexId(reference.dimension === 0 ? reference.cellId : null);
@@ -2971,7 +2972,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
               <th style={{ border: "1px solid #cbd5e1", padding: "4px 6px", background: "#f8fafc" }}>{symbol}</th>
               {matrix.columnBasis.map(({ cell }) => (
                 <th key={`${symbol}-algebra-column-${cell.cellId}`} style={{ border: "1px solid #cbd5e1", padding: "3px 5px", background: "#eff6ff" }}>
-                  <button type="button" onClick={() => inspectAlgebraCell(cell.dimension, cell.cellId)} style={{ fontSize: 10, fontWeight: 700 }}>{cell.cellId}</button>
+                  <button type="button" onClick={() => inspectCanonicalCell(cell.dimension, cell.cellId)} style={{ fontSize: 10, fontWeight: 700 }}>{cell.cellId}</button>
                 </th>
               ))}
             </tr>
@@ -2980,7 +2981,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
             {matrix.rowBasis.map(({ cell }, rowIndex) => (
               <tr key={`${symbol}-algebra-row-${cell.cellId}`}>
                 <th style={{ border: "1px solid #cbd5e1", padding: "3px 5px", background: "#eff6ff" }}>
-                  <button type="button" onClick={() => inspectAlgebraCell(cell.dimension, cell.cellId)} style={{ fontSize: 10, fontWeight: 700 }}>{cell.cellId}</button>
+                  <button type="button" onClick={() => inspectCanonicalCell(cell.dimension, cell.cellId)} style={{ fontSize: 10, fontWeight: 700 }}>{cell.cellId}</button>
                 </th>
                 {(entries[rowIndex] ?? []).map((value, columnIndex) => (
                   <td key={`${symbol}-algebra-${rowIndex}-${columnIndex}`} style={{ border: "1px solid #cbd5e1", padding: 0, textAlign: "center", fontFamily: "ui-monospace, monospace" }}>
@@ -3068,7 +3069,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
             draft={oneChainDraft?.sourceKey === oneChainSourceKey ? oneChainDraft.value : undefined}
             onChange={(value) => setOneChainDraft({ sourceKey: oneChainSourceKey, value })}
             sourceCellId={(dimension, cellId) => canonicalSourceReference(dimension, cellId)?.cellId}
-            onInspectCell={inspectAlgebraCell} />
+            onInspectCell={inspectCanonicalCell} />
         ) : (
           <section style={{ border: "1px solid #bfdbfe", borderRadius: 9, padding: "9px 10px", fontSize: 11 }}>
             <strong>Check a 1-chain</strong>
@@ -3218,8 +3219,8 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                   : selectedMatrixEvidence.contributions.map((contribution) => contribution.value).join(" + ")}
               </div>
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                <button type="button" onClick={() => inspectAlgebraCell(selectedMatrixEvidence.rowCell.cell.dimension, selectedMatrixEvidence.rowCell.cell.cellId)}>Inspect row cell</button>
-                <button type="button" onClick={() => inspectAlgebraCell(selectedMatrixEvidence.columnCell.cell.dimension, selectedMatrixEvidence.columnCell.cell.cellId)}>Inspect column cell</button>
+                <button type="button" onClick={() => inspectCanonicalCell(selectedMatrixEvidence.rowCell.cell.dimension, selectedMatrixEvidence.rowCell.cell.cellId)}>Inspect row cell</button>
+                <button type="button" onClick={() => inspectCanonicalCell(selectedMatrixEvidence.columnCell.cell.dimension, selectedMatrixEvidence.columnCell.cell.cellId)}>Inspect column cell</button>
                 {selectedMatrixSourceReferences.map((reference) => (
                   <button key={`matrix-source-${reference.dimension}-${reference.cellId}-${reference.occurrence ?? "base"}`} type="button" onClick={() => locateAlgebraSource(reference)}>
                     Locate source {reference.dimension}-cell {reference.cellId}{reference.occurrence === undefined ? "" : ` #${reference.occurrence + 1}`}
@@ -3246,7 +3247,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                     <div key={`algebra-${generator.id}`} style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center", marginTop: 3 }}>
                       <span>{generator.kind}{generator.order ? ` (order ${generator.order})` : ""}:</span>
                       {generator.representative.coefficients.map((entry) => (
-                        <button key={`${generator.id}-${entry.cellId}`} type="button" onClick={() => inspectAlgebraCell(group.degree, entry.cellId)} style={{ fontSize: 10, fontFamily: "ui-monospace, monospace" }}>
+                        <button key={`${generator.id}-${entry.cellId}`} type="button" onClick={() => inspectCanonicalCell(group.degree, entry.cellId)} style={{ fontSize: 10, fontFamily: "ui-monospace, monospace" }}>
                           {entry.coefficient}·{entry.cellId}
                         </button>
                       ))}
@@ -3277,7 +3278,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                     <div key={`algebra-${generator.id}`} style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center", marginTop: 3 }}>
                       <span>cycle:</span>
                       {generator.representative.coefficients.map((entry) => (
-                        <button key={`${generator.id}-${entry.cellId}`} type="button" onClick={() => inspectAlgebraCell(group.degree, entry.cellId)} style={{ fontSize: 10, fontFamily: "ui-monospace, monospace" }}>{entry.cellId}</button>
+                        <button key={`${generator.id}-${entry.cellId}`} type="button" onClick={() => inspectCanonicalCell(group.degree, entry.cellId)} style={{ fontSize: 10, fontFamily: "ui-monospace, monospace" }}>{entry.cellId}</button>
                       ))}
                       {generator.representative.coefficients.map((entry) => {
                         const sourceReference = canonicalSourceReference(group.degree, entry.cellId);
@@ -3323,7 +3324,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
               </div>
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
                 {fundamentalGroup.value.generators.map((generator) => (
-                  <button key={generator.id} type="button" onClick={() => inspectAlgebraCell(1, generator.canonicalEdgeId)} style={{ fontSize: 10 }}>
+                  <button key={generator.id} type="button" onClick={() => inspectCanonicalCell(1, generator.canonicalEdgeId)} style={{ fontSize: 10 }}>
                     {generator.symbol} ↔ {generator.canonicalEdgeId} ({generator.canonicalEdgeName})
                   </button>
                 ))}
@@ -3336,7 +3337,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                       {relator.id} from {relator.canonicalFaceId}: {relator.reducedWord}
                     </summary>
                     <div style={{ display: "grid", gap: 3, marginTop: 5 }}>
-                      <button type="button" onClick={() => inspectAlgebraCell(2, relator.canonicalFaceId)} style={{ justifySelf: "start", fontSize: 10 }}>
+                      <button type="button" onClick={() => inspectCanonicalCell(2, relator.canonicalFaceId)} style={{ justifySelf: "start", fontSize: 10 }}>
                         Inspect 2-cell {relator.canonicalFaceId}
                       </button>
                       <div>Authored/canonical word: {relator.sourceBoundaryWord || "1"}</div>
@@ -3434,7 +3435,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                     <div><strong>{check.holds ? "PASS" : "WITHHELD"}: {check.label}</strong></div>
                     <div style={{ color: "#475569" }}>{check.note}</div>
                     {check.canonicalCells.map((ref) => (
-                      <button key={`${check.id}-${ref.dimension}-${ref.cellId}`} type="button" onClick={() => inspectAlgebraCell(ref.dimension, ref.cellId)} style={{ marginTop: 3, fontSize: 10 }}>
+                      <button key={`${check.id}-${ref.dimension}-${ref.cellId}`} type="button" onClick={() => inspectCanonicalCell(ref.dimension, ref.cellId)} style={{ marginTop: 3, fontSize: 10 }}>
                         Inspect {ref.dimension}-cell {ref.cellId}
                       </button>
                     ))}
@@ -5778,7 +5779,9 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
 
   const renderCenterView = () => {
     if (activeView === "open-sets") return <OpenSetsExplorer />;
-    if (activeView === "author") return <VisualCellAuthor diagram={diagram} history={commandHistoryState} onUndo={handleUndo} onRedo={handleRedo} onAlgebra={() => setActiveView("algebra")} onDelete={requestCellDeletion} onChange={(next) => {
+    if (activeView === "author") return <VisualCellAuthor diagram={diagram} sourceKey={oneChainSourceKey}
+      tracePreview={buildStale ? null : previewJob.value?.build ?? null} onInspectCell={inspectCanonicalCell}
+      history={commandHistoryState} onUndo={handleUndo} onRedo={handleRedo} onAlgebra={() => setActiveView("algebra")} onDelete={requestCellDeletion} onChange={(next) => {
       setDiagramAndDraft(next, { pushHistory: true }); setBuildMode("editor");
       setAnimationPlan(null); setSelectedFaceId(next.faces[0]?.id ?? "");
       setSelectedVertexId(null); setSelectedEdgeId(null); setPendingEdgeStartId(null); clearDiagnosticsFocus();
