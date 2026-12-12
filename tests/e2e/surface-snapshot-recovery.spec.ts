@@ -23,8 +23,7 @@ async function countConvergenceStarts(page: Page) {
 
 async function expectRecordedConvergence(snapshot: Locator, expected: { scope: string; table: string; notes: string[]; warnings: string[] }) {
   const recorded = snapshot.getByTestId("surface-saved-convergence");
-  await recorded.locator("summary").focus();
-  await recorded.locator("summary").press("Enter");
+  await recorded.getByText("Recorded convergence", { exact: true }).press("Enter");
   await expect(recorded).toHaveAttribute("open", "");
   await expect(recorded.getByTestId("surface-convergence-scope")).toHaveText(expected.scope, { useInnerText: true });
   const table = recorded.getByRole("table", { name: "Surface convergence by resolution" });
@@ -32,6 +31,25 @@ async function expectRecordedConvergence(snapshot: Locator, expected: { scope: s
   await expect(table.getByRole("columnheader")).toHaveText(["Intervals / axis", "16", "32", "64"]);
   for (const note of [...expected.notes, ...expected.warnings]) await expect(recorded).toContainText(note);
   await expect(recorded.getByRole("button", { name: /^Compare|Cancel$/ })).toHaveCount(0);
+}
+
+async function openRecordedRegion(convergence: Locator) {
+  const region = convergence.getByTestId("surface-convergence-region");
+  await expect(region.locator("canvas")).toHaveCount(0);
+  await region.getByText("Recorded region", { exact: true }).press("Enter");
+  const canvas = region.getByRole("img", { name: /^Recorded selected samples/ });
+  await expect(canvas).toBeVisible();
+  await expect(region.getByText("3.14159", { exact: true })).toHaveAttribute("title", String(Math.PI));
+  await expect.poll(() => canvas.evaluate(element => {
+    const plot = element as HTMLCanvasElement;
+    const pixels = plot.getContext("2d")?.getImageData(0, 0, plot.width, plot.height).data;
+    return pixels?.some((value, index) => index % 4 === 3 && value > 0) ?? false;
+  })).toBe(true);
+  return {
+    axes: await canvas.getAttribute("aria-label"),
+    raster: await canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL()),
+    bounds: await region.locator("figcaption").innerText(),
+  };
 }
 
 async function downloadConvergenceCsv(ctx: LaunchedSurfaceApp, snapshot: Locator, path: string): Promise<Buffer> {
@@ -90,6 +108,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     const liveConvergence = report.getByTestId("surface-convergence");
     await liveConvergence.getByRole("button", { name: "Compare selected region", exact: true }).click();
     await expect(liveConvergence.getByTestId("surface-convergence-scope")).toContainText("Selected region snapshot");
+    const liveRegion = await openRecordedRegion(liveConvergence);
     expect(await liveStarts()).toBe(1);
     const liveScope = await liveConvergence.getByTestId("surface-convergence-scope").innerText();
     const liveTable = await liveConvergence.getByRole("table", { name: "Surface convergence by resolution" }).innerText();
@@ -115,6 +134,9 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
     expect(savedReport.report.curvature.gaussianCurvature.$surfaceArray).toBe("Float64Array");
     expect(savedReport.reportView).toMatchObject({ field: "H", palette: "grayscale", rangeMode: "percentile" });
     expect(savedReport.report.convergence).toMatchObject({ scope: "selection", method: "chart-midpoint" });
+    const { u, v } = savedReport.report.convergence.domain;
+    expect(liveRegion.axes).toContain(`u increases to the right from ${u.min} to ${u.max}`);
+    expect(liveRegion.axes).toContain(`v increases upward from ${v.min} to ${v.max}`);
     expect(savedReport.report.convergence.rows.map((row: { resolution: number }) => row.resolution)).toEqual([16, 32, 64]);
     const convergenceSection = savedReport.report.sections.find((entry: { kind: string }) => entry.kind === "surface-convergence");
     const selectedSamples = Buffer.from(savedReport.report.convergence.footprint.selected.bytes, "base64")
@@ -176,6 +198,9 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
         await expectRecordedConvergence(recovered, recordedConvergence);
         coldCsv = await downloadConvergenceCsv(ctx, recovered, test.info().outputPath("cold-convergence.csv"));
+        expect(await openRecordedRegion(recovered)).toEqual(liveRegion);
+        const previewCsv = await downloadConvergenceCsv(ctx, recovered, test.info().outputPath("preview-convergence.csv"));
+        expect(previewCsv).toEqual(coldCsv);
         // The Torus fixture uses simple text identifiers and has no analytic reference label.
         const [header, ...lines] = coldCsv.toString("utf8").trimEnd().split("\r\n");
         const columns = header.split(",");
@@ -261,6 +286,7 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
         await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
         await expectRecordedConvergence(recovered, recordedConvergence);
+        expect(await openRecordedRegion(recovered)).toEqual(liveRegion);
         expect(coldCsv).toBeDefined();
         const importedCsv = await downloadConvergenceCsv(ctx, recovered, test.info().outputPath("imported-convergence.csv"));
         expect(importedCsv).toEqual(coldCsv);

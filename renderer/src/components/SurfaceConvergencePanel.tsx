@@ -1,4 +1,5 @@
 import type { SurfaceConvergencePayload, SurfaceConvergenceQuantity } from "../surfaceAnalysis/contracts";
+import { SurfaceConvergenceRegion } from "./SurfaceConvergenceRegion";
 
 export type SurfaceConvergenceControls = {
   result: SurfaceConvergencePayload | null;
@@ -49,6 +50,7 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
     <p data-testid="surface-convergence-scope"><strong>{result.scope === "selection" ? "Selected region snapshot" : "Whole recorded domain"}</strong>
       {result.footprint && ` · ${result.footprint.selected.reduce((count, flag) => count + Number(!!flag), 0).toLocaleString()} original samples`}
       {" · "}{result.method === "chart-midpoint" ? "Parameter grids" : "Implicit volume grids"}</p>
+    <SurfaceConvergenceRegion result={result} />
     <div className="surface-convergence-table">
       <table aria-label="Surface convergence by resolution">
         <thead><tr><th scope="col">Intervals / axis</th>{result.rows.map((row) => <th key={row.resolution} scope="col">{row.resolution}</th>)}</tr></thead>

@@ -337,3 +337,30 @@ without retries. Opening the saved Torus report through its latest-version
 row produced a convergence CSV identical to the download after portable
 import. The native build used `461eefd209b901510ff3d84d01d8fd573d948258`
 plus this change.
+
+## Checking the recorded convergence region
+
+Open **Recorded region** in a selected-region convergence study to see the
+original selected sample locations against the study's domain. Parametric
+surfaces use u/v and explicit graphs use x/y. The sample bounds below the
+plot give the minimum and maximum recorded coordinates in each direction.
+The axis labels have exact domain bounds in their tooltips.
+The same preview is available in the live report and in saved reports after
+restart or import.
+
+The preview draws on demand from the stored footprint into a fixed
+128 × 128 raster. Nearby samples can share a pixel. Whole-domain and implicit
+studies have no selected-region preview. Opening the plot starts no convergence
+work. The recorded CSV has the same contents with the plot open or closed.
+
+The unit fixture distinguished equal-count patches on opposite sides and
+checked axis direction and domain edges. The native Torus check matched the
+live raster, axis bounds and sample bounds after cold restart and portable
+import. Both recovery paths started zero convergence workers. The three
+downloads (closed, open, and imported) had the same SHA-256 in the final run,
+`379c15e7b2699ae1fab18bce113b886fa0f11ce6b9cbe686d1951f3be0cacd5b`.
+
+All 236 focused tests, the scoped renderer and E2E type checks, and
+`npm run build:core` passed. The two native snapshot specs passed all ten
+scenarios with no retries on `22be76562006d5e5c36257742d76c3d403a40243`
+plus this change.

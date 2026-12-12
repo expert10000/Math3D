@@ -1,0 +1,58 @@
+.surface-convergence-region {
+  margin-block: 8px;
+}
+
+.surface-convergence-region > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.surface-convergence-region-plot {
+  display: grid;
+  grid-template-columns: minmax(0, 5em) minmax(0, 1fr);
+  gap: 4px 6px;
+  max-inline-size: 314px;
+  margin: 8px 0;
+  color: #234859;
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-convergence-region-plot canvas {
+  box-sizing: border-box;
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  image-rendering: pixelated;
+  background: #f5fafb;
+  border: 1px solid #a6c4ce;
+  border-radius: 3px;
+}
+
+.surface-convergence-region-vertical,
+.surface-convergence-region-horizontal {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.surface-convergence-region-vertical {
+  flex-direction: column;
+  text-align: end;
+}
+
+.surface-convergence-region-horizontal {
+  grid-column: 2;
+  align-items: start;
+}
+
+.surface-convergence-region-horizontal span:last-child {
+  text-align: end;
+}
+
+.surface-convergence-region-plot figcaption {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
