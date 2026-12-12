@@ -233,7 +233,8 @@ test("Geometry measures a face-aligned box and sends its four-edge boundary to C
     await expect(result).toContainText("Section enclosed area: 4.0000");
     await page.getByRole("button", { name: "Send section boundaries to Curves", exact: true }).click();
     await expect(page.getByTestId("curve-scene-entry")).toHaveCount(1);
-    await expect(page.getByTestId("geometry-section-curve-summary")).toContainText("4 segments · Closed · Length 8.000000");
+    await expect(page.getByTestId("geometry-section-curve-current")).toHaveText("Current · 4 segments · Closed · Length 8 scene-unit");
+    await expect(page.getByTestId("geometry-section-curve-provenance")).toHaveText("Imported from Geometry r1 · Outer boundary · 4 segments · Length 8 scene-unit");
     expect(errors).toEqual([]);
   } finally { await closeSurfaceApp(app); }
 });

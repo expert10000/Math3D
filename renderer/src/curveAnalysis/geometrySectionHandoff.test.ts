@@ -16,7 +16,7 @@ function transferredBoundary(points: number[][], closed: boolean, length: number
   const section: MeshSectionResult = {
     polylines: [polyline], closedPolygons: closed ? [vertices] : [],
     segmentCount: vertices.length - (closed ? 0 : 1), curveLength: length, closed, area: polyline.area,
-    areaUnavailableReason: closed ? null : "Open boundary", equivalentRadius: null,
+    areaUnavailableReason: closed ? null : "Open boundary", equivalentRadius: null, faceAligned: false,
     regions: closed ? [{ outer: { points: vertices, projected: vertices.map(({ x, y }) => new Vector2(x, y)), area: 1 }, holes: [] }] : [],
   };
   return appendSectionToCurveScene(emptyCurveScene(), section, source, plane);
