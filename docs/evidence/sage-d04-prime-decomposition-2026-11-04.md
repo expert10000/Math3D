@@ -8,4 +8,6 @@ D04 retains prime-ideal factors as typed calculation evidence pinned to the fiel
 
 In Number Theory, **Check a field element** optionally evaluates `x = (u + v·a)/d` at each prime ideal. Negative valuations identify nonintegral branches and valuation zero identifies a unit. The Inspector shows the exact field norm and the check `v_p(N(x)) = Σ f_P·v_P(x)`. The Project validator independently checks the norm and weighted total. Sage supplies the individual split valuations. For `a² = 5` and `p = 11`, the element `(a − 4)/11` has valuations 0 above `a ≡ 4` and −1 above `a ≡ 7`. The Inspector can reopen this evidence offline.
 
+**Factor principal fractional ideal** checks a nonzero element at every prime in the numerator ideal or denominator. The Inspector shows the nonzero exponents and the least positive integer `m` such that `m·x` is integral. Evidence includes all branches at each candidate rational prime, even when some exponents cancel. Import checks the numerator norm and the denominator orders separately. In `QQ(√5)`, `(-63 + 24a)/11` has norm 9, exponents 1 above 3 and 1 and −1 above 11, and least clearing integer 11. The two exponents above 11 cancel in the norm.
+
 **Next:** SAGE-D05 extension tower viewer.

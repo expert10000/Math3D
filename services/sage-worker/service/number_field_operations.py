@@ -24,6 +24,14 @@ def _element_coefficients(value):
     return type(value) is list and len(value) == 2 and all(_bounded_integer(item) for item in value)
 
 
+def _fractional_element(element):
+    if type(element) is not dict or set(element) != {"coefficients", "denominator"} or \
+            not _element_coefficients(element["coefficients"]) or \
+            not _bounded_integer(element["denominator"]) or int(element["denominator"]) < 1:
+        raise ValueError("Enter bounded integer coefficients and a denominator from 1 to 4096.")
+    return element
+
+
 def _image(constant, coefficient, root):
     u, v = int(constant), int(coefficient)
     if v == 0:
@@ -56,12 +64,41 @@ def _generator_images(coefficients):
     return [f"({-b} + {square_factor}{root})/2", f"({-b} - {square_factor}{root})/2"]
 
 
+def _principal_ideal(field, element):
+    u, v = map(ZZ, element["coefficients"])
+    numerator = field(u) + v * field.gen()
+    denominator = ZZ(element["denominator"])
+    numerator_factors = dict(field.ideal(numerator).factor())
+    rational_primes = {ideal.smallest_integer() for ideal in numerator_factors}
+    rational_primes.update(denominator.prime_divisors())
+    groups = []
+    clearing = ZZ(1)
+    for prime in sorted(rational_primes):
+        denominator_prime_order = int(denominator.valuation(prime))
+        factors = []
+        clearing_order = 0
+        for ideal in field.primes_above(prime):
+            e, f = int(ideal.ramification_index()), int(ideal.residue_class_degree())
+            n_order = int(numerator_factors.get(ideal, 0))
+            d_order = e * denominator_prime_order
+            order = n_order - d_order
+            clearing_order = max(clearing_order, (-order + e - 1) // e)
+            factors.append({"ideal": str(ideal), "ramificationIndex": e, "residueDegree": f,
+                "numeratorOrder": n_order, "denominatorOrder": d_order, "elementValuation": order})
+        clearing *= prime ** clearing_order
+        groups.append({"prime": int(prime), "factors": sorted(factors, key=lambda item: item["ideal"])})
+    return {"element": element, "norm": str((numerator / denominator).norm()),
+        "clearingInteger": str(clearing), "primes": groups}
+
+
 def run_number_field_operation(operation, params):
     if type(params) is not dict or params.get("format") != FORMAT or type(params.get("schemaVersion")) is not int or \
             params["schemaVersion"] != 1:
         raise ValueError("Invalid number-field operation envelope.")
-    expected = {"format", "schemaVersion", "field", "element" if operation == ELEMENT else "prime"}
-    if operation == PRIMES and "elementAtPrime" in params:
+    principal = operation == PRIMES and "principalElement" in params
+    expected = {"format", "schemaVersion", "field"}
+    expected.add("element" if operation == ELEMENT else "principalElement" if principal else "prime")
+    if operation == PRIMES and not principal and "elementAtPrime" in params:
         expected.add("elementAtPrime")
     if set(params) != expected or type(params["field"]) is not dict:
         raise ValueError("Number-field operation fields do not match its typed envelope.")
@@ -80,16 +117,16 @@ def run_number_field_operation(operation, params):
         element = params["element"]
         if not _element_coefficients(element):
             raise ValueError("Element requires two bounded canonical integer coefficients.")
+    elif principal:
+        principal_element = _fractional_element(params["principalElement"])
+        if principal_element["coefficients"] == ["0", "0"]:
+            raise ValueError("Principal fractional ideal factorization requires a nonzero element.")
     elif operation == PRIMES:
         prime = params["prime"]
         if type(prime) is not int or not 2 <= prime <= 97 or not ZZ(prime).is_prime():
             raise ValueError("Prime decomposition requires a prime from 2 to 97.")
         if "elementAtPrime" in params:
-            prime_element = params["elementAtPrime"]
-            if type(prime_element) is not dict or set(prime_element) != {"coefficients", "denominator"} or \
-                    not _element_coefficients(prime_element["coefficients"]) or \
-                    not _bounded_integer(prime_element["denominator"]) or int(prime_element["denominator"]) < 1:
-                raise ValueError("Enter bounded integer coefficients and a denominator from 1 to 4096.")
+            prime_element = _fractional_element(params["elementAtPrime"])
     else:
         raise ValueError("Unsupported number-field operation.")
     field = _build_algebra(records)[target]
@@ -105,6 +142,8 @@ def run_number_field_operation(operation, params):
                 {"index": index, "generatorImage": root,
                     "elementImage": _image(element[0], element[1], root)}
                 for index, root in enumerate(roots)]})
+    elif principal:
+        result["principalIdeal"] = _principal_ideal(field, principal_element)
     else:
         value = None
         if prime_element is not None:

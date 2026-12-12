@@ -625,8 +625,8 @@ test("Sage desktop explains repeated roots, certified branches and bounded searc
   }
 });
 
-test("live Sage checks quadratic elements at split prime ideals and reopens the evidence offline", async () => {
-  test.setTimeout(240_000);
+test("live Sage checks quadratic element valuations and principal ideals and reopens evidence offline", async () => {
+  test.setTimeout(300_000);
   const healthResponse = await fetch(new URL("/health", serviceUrl), { signal: AbortSignal.timeout(30_000) });
   expect(healthResponse.ok).toBe(true);
   const workerHealth = await healthResponse.json();
@@ -638,8 +638,14 @@ test("live Sage checks quadratic elements at split prime ideals and reopens the 
     revision: 1, label: "Q", definition: { kind: "rational-field" } });
   project = core.upsertMath3DProjectAlgebraObject(project, q);
   const examples = [
-    { label: "Squarefree field", generator: "a", polynomial: ["-5", "0", "1"], u: "-4", d: "11" },
-    { label: "Scaled field", generator: "b", polynomial: ["-605", "0", "1"], u: "-44", d: "121" },
+    { label: "Squarefree field", generator: "a", polynomial: ["-5", "0", "1"], u: "-4", v: "1", d: "11", principal: null },
+    { label: "Scaled field", generator: "b", polynomial: ["-605", "0", "1"], u: "-44", v: "1", d: "121", principal: null },
+    { label: "Principal ideal field", generator: "c", polynomial: ["-5", "0", "1"], u: "-63", v: "24", d: "11",
+      principal: { clearing: "11", norm: "9", exponents: [[3, 1], [11, -1], [11, 1]] } },
+    { label: "Unit ideal field", generator: "d", polynomial: ["-5", "0", "1"], u: "1", v: "1", d: "2",
+      principal: { clearing: "1", norm: "-1", exponents: [] } },
+    { label: "Large prime ideal field", generator: "e", polynomial: ["-5", "0", "1"], u: "-14", v: "1", d: "1",
+      principal: { clearing: "1", norm: "191", exponents: [[191, 1]] } },
   ].map((example) => {
     const field = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, example.generator),
       revision: 1, label: example.label, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
@@ -690,7 +696,24 @@ test("live Sage checks quadratic elements at split prime ideals and reopens the 
     };
     const verify = async (workspace: Locator, example: typeof examples[number]) => {
       const evidence = workspace.getByTestId("cas-evidence-result");
-      await expect(evidence).toContainText(`(${example.u} + 1·${example.generator})/${example.d}`);
+      await expect(evidence).toContainText(`(${example.u} + ${example.v}·${example.generator})/${example.d}`);
+      if (example.principal) {
+        const fact = (name: string) => evidence.locator("dt").filter({ hasText: new RegExp(`^${name}$`) })
+          .locator("xpath=following-sibling::dd");
+        await expect(fact("Least clearing integer")).toHaveText(example.principal.clearing);
+        await expect(fact("Element norm to QQ")).toHaveText(example.principal.norm);
+        const list = fact("Principal fractional ideal");
+        await expect(list.locator("li")).toHaveCount(example.principal.exponents.length);
+        if (!example.principal.exponents.length) {
+          await expect(fact("Integrality")).toHaveText("Unit");
+          await expect(list).toHaveText("Unit ideal");
+        }
+        for (const [prime, exponent] of example.principal.exponents) {
+          const suffix = exponent < 0 ? " · nonintegral" : "";
+          await expect(list.getByText(new RegExp(`^p=${prime} · .* · exponent ${exponent}${suffix}$`))).toBeVisible();
+        }
+        return;
+      }
       await expect(evidence).toContainText("1/11");
       await expect(evidence).toContainText("valuation 0 · unit");
       await expect(evidence).toContainText("valuation -1 · nonintegral");
@@ -700,10 +723,15 @@ test("live Sage checks quadratic elements at split prime ideals and reopens the 
     for (const [index, example] of examples.entries()) {
       const operations = await select(workspace, example.label);
       await operations.getByRole("button", { name: "Select Prime ideal decomposition" }).click();
-      await operations.getByLabel("Rational prime p (2–97)").fill("11");
-      await operations.getByRole("checkbox", { name: "Check a field element" }).check();
+      if (example.principal) {
+        await operations.getByRole("checkbox", { name: "Factor principal fractional ideal" }).check();
+        await expect(operations.getByLabel("Rational prime p (2–97)")).toHaveCount(0);
+      } else {
+        await operations.getByLabel("Rational prime p (2–97)").fill("11");
+        await operations.getByRole("checkbox", { name: "Check a field element" }).check();
+      }
       await operations.getByLabel("Constant coefficient u").fill(example.u);
-      await operations.getByLabel("Generator coefficient v").fill("1");
+      await operations.getByLabel("Generator coefficient v").fill(example.v);
       const run = operations.getByRole("button", { name: "Run and save evidence" });
       if (index === 0) {
         await operations.getByLabel("Denominator d").fill("0");
@@ -713,15 +741,29 @@ test("live Sage checks quadratic elements at split prime ideals and reopens the 
       }
       await operations.getByLabel("Denominator d").fill(example.d);
       await run.click();
+      await expect(operations.getByTestId("cas-object-run-status")).toContainText("Saved Prime ideal decomposition evidence",
+        { timeout: 60_000 });
       await verify(workspace, example);
     }
     const raw = await workspace.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
     if (!raw) throw new Error("Saved valuation project is missing.");
     const saved = core.parseMath3DProject(raw);
-    expect(saved.algebraEvidence).toHaveLength(2);
-    expect(sageRuns).toBe(2);
+    expect(saved.algebraEvidence).toHaveLength(examples.length);
+    expect(sageRuns).toBe(examples.length);
     for (const example of examples) {
       const { result } = saved.algebraEvidence.find((item: any) => item.request.target.objectId === example.field.id);
+      if (example.principal) {
+        expect(result.principalIdeal).toMatchObject({ element: { coefficients: [example.u, example.v], denominator: example.d },
+          norm: example.principal.norm, clearingInteger: example.principal.clearing });
+        if (example.principal.clearing === "11") expect(result.principalIdeal.primes).toMatchObject([
+            { prime: 3, factors: [{ elementValuation: 1 }] },
+            { prime: 11, factors: expect.arrayContaining([
+              expect.objectContaining({ numeratorOrder: 2, denominatorOrder: 1, elementValuation: 1 }),
+              expect.objectContaining({ numeratorOrder: 0, denominatorOrder: 1, elementValuation: -1 }),
+            ]) },
+        ]);
+        continue;
+      }
       expect(result.elementAtPrime).toEqual({ coefficients: [example.u, "1"], denominator: example.d,
         norm: "1/11", normValuation: -1 });
       expect(result.factors.map((factor: any) => factor.elementValuation).sort()).toEqual([-1, 0]);
@@ -734,6 +776,6 @@ test("live Sage checks quadratic elements at split prime ideals and reopens the 
       await operations.getByRole("button", { name: "Inspect saved result" }).click();
       await verify(reopened, example);
     }
-    expect(sageRuns).toBe(2);
+    expect(sageRuns).toBe(examples.length);
   } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => proxy.close(() => done())); }
 });

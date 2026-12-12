@@ -92,6 +92,41 @@ class NumberFieldOperationTests(unittest.TestCase):
         self.assertEqual(result["elementAtPrime"], {**zero, "norm": "0", "normValuation": "infinity"})
         self.assertEqual([factor["elementValuation"] for factor in result["factors"]], ["infinity", "infinity"])
 
+    def test_principal_fractional_ideal_keeps_opposite_exponents_at_the_same_prime(self):
+        snapshot, _ = fixture()
+        element = {"coefficients": ["-63", "24"], "denominator": "11"}
+        result = run_payload(request("sage.numberField.primeDecomposition", snapshot, principalElement=element))["result"]
+        principal = result["principalIdeal"]
+        self.assertEqual((principal["element"], principal["norm"], principal["clearingInteger"]), (element, "9", "11"))
+        p3, p11 = principal["primes"]
+        self.assertEqual((p3["prime"], p11["prime"]), (3, 11))
+        self.assertEqual([(i["residueDegree"], i["elementValuation"]) for i in p3["factors"]], [(2, 1)])
+        x = PolynomialRing(QQ, "x").gen()
+        field = NumberField(x**2 - 5, "a")
+        ideals = {int(ideal.residue_field()(field.gen())): str(ideal) for ideal in field.primes_above(11)}
+        self.assertEqual({i["ideal"]: (i["numeratorOrder"], i["denominatorOrder"], i["elementValuation"])
+            for i in p11["factors"]}, {ideals[4]: (2, 1, 1), ideals[7]: (0, 1, -1)})
+
+    def test_principal_ideal_detects_units_large_primes_and_ramified_clearing(self):
+        snapshot, _ = fixture()
+        operation = "sage.numberField.primeDecomposition"
+        for coefficients, d, norm, clearing, expected in (
+            (["1", "1"], "2", "-1", "1", [(2, 1, 1, 1, 0)]),
+            (["-14", "1"], "1", "191", "1", [(191, 1, 0, 0, 0), (191, 1, 1, 0, 1)]),
+            (["0", "1"], "5", "-1/5", "5", [(5, 2, 1, 2, -1)]),
+            (["1", "0"], "11", "1/121", "11", [(11, 1, 0, 1, -1), (11, 1, 0, 1, -1)]),
+        ):
+            with self.subTest(coefficients=coefficients, denominator=d):
+                result = run_payload(request(operation, snapshot,
+                    principalElement={"coefficients": coefficients, "denominator": d}))["result"]["principalIdeal"]
+                self.assertEqual((result["norm"], result["clearingInteger"]), (norm, clearing))
+                factors = sorted((group["prime"], factor["ramificationIndex"], factor["numeratorOrder"],
+                    factor["denominatorOrder"], factor["elementValuation"])
+                    for group in result["primes"] for factor in group["factors"])
+                self.assertEqual(factors, expected)
+        with self.assertRaisesRegex(ValueError, "nonzero element"):
+            run_payload(request(operation, snapshot, principalElement={"coefficients": ["0", "0"], "denominator": "1"}))
+
     def test_rejects_invalid_prime_element_and_target(self):
         field, _ = fixture()
         with self.assertRaisesRegex(ValueError, "prime from 2 to 97"):

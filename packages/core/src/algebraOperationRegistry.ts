@@ -55,7 +55,8 @@ export type AlgebraOperationArguments = {
   "sage.numberTheory.gcd": Readonly<{ values: readonly string[] }>;
   "sage.numberTheory.modInverse": Readonly<{ a: string }>;
   "sage.numberField.elementDossier": Readonly<{ element: readonly [string, string] }>;
-  "sage.numberField.primeDecomposition": Readonly<{ prime: number; elementAtPrime?: SagePrimeElement }>;
+  "sage.numberField.primeDecomposition": Readonly<{ prime: number; elementAtPrime?: SagePrimeElement }> |
+    Readonly<{ principalElement: SagePrimeElement }>;
   "sage.polynomial.factor": Readonly<{ polynomial: string }>;
   "sage.polynomial.roots_exact": Readonly<{ polynomial: string }>;
   "sage.polynomial.dossier": Readonly<{ polynomial: string }>;
@@ -302,12 +303,18 @@ export const buildAlgebraOperationRequest = <K extends AlgebraOperationId>(proje
     if (id === "sage.numberField.elementDossier") {
       if (!exact(input, ["element"])) throw new TypeError("Choose two integer coefficients in the field power basis.");
       params = buildSageNumberFieldInput(project, target, id, input.element as readonly [string, string]) as unknown as Record<string, unknown>;
+    } else if (Object.hasOwn(input, "principalElement")) {
+      if (!exact(input, ["principalElement"]) || !object(input.principalElement))
+        throw new TypeError("Choose one nonzero element for principal fractional ideal factorization.");
+      params = buildSageNumberFieldInput(project, target, id,
+        input.principalElement as SagePrimeElement) as unknown as Record<string, unknown>;
     } else {
       const hasElement = Object.hasOwn(input, "elementAtPrime");
       if (!exact(input, ["prime", ...(hasElement ? ["elementAtPrime"] : [])]) ||
           (hasElement && !object(input.elementAtPrime)))
         throw new TypeError("Choose a rational prime from 2 to 97 and an optional field element.");
-      params = buildSageNumberFieldInput(project, target, id, input.prime as number,
+      if (typeof input.prime !== "number") throw new TypeError("Prime decomposition requires a prime from 2 to 97.");
+      params = buildSageNumberFieldInput(project, target, id, input.prime,
         input.elementAtPrime as SagePrimeElement | undefined) as unknown as Record<string, unknown>;
     }
   } else if (id === "sage.galois.analyze") {

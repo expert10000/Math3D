@@ -13,7 +13,7 @@ type ExactValuation = number | "infinity";
 export type SageNumberFieldInput = Readonly<{
   format: "math3d.sage-number-field-operation"; schemaVersion: 1;
   field: SageAlgebraReconstructionInput;
-  element?: readonly [string, string]; prime?: number; elementAtPrime?: SagePrimeElement;
+  element?: readonly [string, string]; prime?: number; elementAtPrime?: SagePrimeElement; principalElement?: SagePrimeElement;
 }>;
 export type SageNumberFieldElementResult = Readonly<{
   format: "math3d.sage-number-field-result"; schemaVersion: 1; operation: "sage.numberField.elementDossier";
@@ -32,7 +32,15 @@ export type SageNumberFieldPrimeResult = Readonly<{
   elementAtPrime?: Readonly<SagePrimeElement & { norm: string; normValuation: ExactValuation }>;
   degreeCheck: 2;
 }>;
-export type SageNumberFieldResult = SageNumberFieldElementResult | SageNumberFieldPrimeResult;
+type PrincipalIdealFactor = Readonly<{ ideal: string; ramificationIndex: number; residueDegree: number;
+  numeratorOrder: number; denominatorOrder: number; elementValuation: number }>;
+export type SagePrincipalIdealResult = Readonly<{
+  format: "math3d.sage-number-field-result"; schemaVersion: 1; operation: "sage.numberField.primeDecomposition";
+  target: AlgebraObjectRef; definitionHash: StructuralHash;
+  principalIdeal: Readonly<{ element: SagePrimeElement; norm: string; clearingInteger: string;
+    primes: readonly Readonly<{ prime: number; factors: readonly PrincipalIdealFactor[] }>[] }>;
+}>;
+export type SageNumberFieldResult = SageNumberFieldElementResult | SageNumberFieldPrimeResult | SagePrincipalIdealResult;
 
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" &&
   !Array.isArray(value) && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
@@ -42,10 +50,11 @@ const integer = (value: unknown): value is string => typeof value === "string" &
   /^(?:0|-?[1-9][0-9]{0,3})$/.test(value) && BigInt(value) >= -4096n && BigInt(value) <= 4096n;
 const elementCoefficients = (value: unknown): value is readonly [string, string] =>
   Array.isArray(value) && value.length === 2 && integer(value[0]) && integer(value[1]);
-const prime = (value: unknown): value is number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 2 || (value as number) > 97) return false;
-  for (let divisor = 2; divisor * divisor <= (value as number); divisor += 1)
-    if ((value as number) % divisor === 0) return false;
+const prime = (value: unknown, maximum = 97): value is number => {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 2 || value > maximum) return false;
+  if (value % 2 === 0) return value === 2;
+  for (let divisor = 3; divisor * divisor <= value; divisor += 2)
+    if (value % divisor === 0) return false;
   return true;
 };
 const targetDefinition = (field: SageAlgebraReconstructionInput) => {
@@ -70,21 +79,30 @@ const modPower = (base: bigint, exponent: bigint, modulus: bigint): bigint => {
     value = value * value % modulus; power >>= 1n; }
   return result;
 };
-export const quadraticPrimeSplitting = (fieldDiscriminant: string, rationalPrime: number):
-  "split" | "inert" | "ramified" => {
-  if (!prime(rationalPrime)) throw new TypeError("Prime decomposition requires a prime from 2 to 97.");
-  const p = BigInt(rationalPrime), d = BigInt(fieldDiscriminant);
+const primeSplitting = (d: bigint, p: bigint): SageNumberFieldPrimeResult["splitting"] => {
   if (d % p === 0n) return "ramified";
   if (p === 2n) return ((d % 8n) + 8n) % 8n === 1n ? "split" : "inert";
   return modPower(d, (p - 1n) / 2n, p) === 1n ? "split" : "inert";
 };
+export const quadraticPrimeSplitting = (fieldDiscriminant: string, rationalPrime: number): SageNumberFieldPrimeResult["splitting"] => {
+  if (!prime(rationalPrime)) throw new TypeError("Prime decomposition requires a prime from 2 to 97.");
+  return primeSplitting(BigInt(fieldDiscriminant), BigInt(rationalPrime));
+};
+
+const primeElement = (value: unknown): SagePrimeElement => {
+  if (!record(value) || !exact(value, ["coefficients", "denominator"]) ||
+      !elementCoefficients(value.coefficients) || !integer(value.denominator) || BigInt(value.denominator) < 1n)
+    throw new TypeError("Enter integer coefficients from -4096 to 4096 and a denominator from 1 to 4096.");
+  return { coefficients: value.coefficients, denominator: value.denominator };
+};
 
 export const parseSageNumberFieldInput = (value: unknown, operation: SageNumberFieldOperation): SageNumberFieldInput => {
+  const principal = operation === "sage.numberField.primeDecomposition" && record(value) && Object.hasOwn(value, "principalElement");
   const elementAtPrime = operation === "sage.numberField.primeDecomposition" && record(value) &&
     Object.hasOwn(value, "elementAtPrime");
   if (canonicalJsonByteLength(value) > 36 * 1024 || !record(value) ||
-      !exact(value, ["format", "schemaVersion", "field", ...(operation === "sage.numberField.elementDossier" ? ["element"] : ["prime"]),
-        ...(elementAtPrime ? ["elementAtPrime"] : [])]) ||
+      !exact(value, ["format", "schemaVersion", "field", ...(operation === "sage.numberField.elementDossier" ? ["element"] :
+        principal ? ["principalElement"] : ["prime", ...(elementAtPrime ? ["elementAtPrime"] : [])])]) ||
       value.format !== "math3d.sage-number-field-operation" || value.schemaVersion !== 1)
     throw new TypeError("Invalid bounded number-field operation envelope.");
   const field = parseSageAlgebraReconstructionInput(value.field);
@@ -92,22 +110,24 @@ export const parseSageNumberFieldInput = (value: unknown, operation: SageNumberF
   if (operation === "sage.numberField.elementDossier") {
     if (!elementCoefficients(value.element))
       throw new TypeError("Element requires two canonical integer basis coefficients from -4096 to 4096.");
-  } else if (!prime(value.prime)) throw new TypeError("Prime decomposition requires a prime from 2 to 97.");
-  if (elementAtPrime) {
-    const element = value.elementAtPrime;
-    if (!record(element) || !exact(element, ["coefficients", "denominator"]) ||
-        !elementCoefficients(element.coefficients) || !integer(element.denominator) || BigInt(element.denominator) < 1n)
-      throw new TypeError("Enter integer coefficients from -4096 to 4096 and a denominator from 1 to 4096.");
+  } else if (principal) {
+    const element = primeElement(value.principalElement);
+    if (element.coefficients.every((coefficient) => coefficient === "0"))
+      throw new TypeError("Principal fractional ideal factorization requires a nonzero element.");
+  } else {
+    if (!prime(value.prime)) throw new TypeError("Prime decomposition requires a prime from 2 to 97.");
+    if (elementAtPrime) primeElement(value.elementAtPrime);
   }
   return JSON.parse(canonicalJsonStringify(value)) as SageNumberFieldInput;
 };
 
 export const buildSageNumberFieldInput = (project: Math3DProject, target: AlgebraObjectRef,
-  operation: SageNumberFieldOperation, argument: readonly [string, string] | number,
+  operation: SageNumberFieldOperation, argument: readonly [string, string] | number | SagePrimeElement,
   elementAtPrime?: SagePrimeElement): SageNumberFieldInput =>
   parseSageNumberFieldInput({ format: "math3d.sage-number-field-operation", schemaVersion: 1,
     field: buildSageAlgebraReconstructionInput(project, target),
-    ...(operation === "sage.numberField.elementDossier" ? { element: argument } : { prime: argument }),
+    ...(operation === "sage.numberField.elementDossier" ? { element: argument } :
+      typeof argument === "number" ? { prime: argument } : { principalElement: argument }),
     ...(elementAtPrime !== undefined ? { elementAtPrime } : {}) }, operation);
 
 export const validateSageNumberFieldSnapshot = (input: SageNumberFieldInput,
@@ -129,22 +149,31 @@ const integerValuation = (value: bigint, p: bigint): number => {
   return multiplicity;
 };
 
+const quadraticNorm = (coefficients: readonly [string, string], polynomial: readonly string[]): bigint => {
+  const [u, v] = coefficients.map(BigInt);
+  const [c, b] = polynomial.map(BigInt);
+  return u * u - b * u * v + c * v * v;
+};
+
+const validateElementNorm = (value: unknown, numeratorNorm: bigint, denominator: bigint): void => {
+  if (typeof value !== "string" || !/^(?:0|-?[1-9][0-9]{0,19})(?:\/[1-9][0-9]{0,19})?$/.test(value))
+    throw new TypeError("Expected a bounded rational element norm.");
+  const [reportedNumerator, reportedDenominator = "1"] = value.split("/");
+  if (BigInt(reportedNumerator) * denominator ** 2n !== numeratorNorm * BigInt(reportedDenominator))
+    throw new TypeError("Element norm does not match the pinned quadratic polynomial.");
+};
+
 const validatePrimeElement = (value: unknown, factors: SageNumberFieldPrimeResult["factors"],
   element: SagePrimeElement, p: bigint, polynomial: readonly string[]): void => {
-  const [u, v] = element.coefficients.map(BigInt);
   const d = BigInt(element.denominator);
-  const [c, b] = polynomial.map(BigInt);
-  const normNumerator = u * u - b * u * v + c * v * v;
+  const normNumerator = quadraticNorm(element.coefficients, polynomial);
   const denominatorValuation = integerValuation(d, p);
   const normValuation = normNumerator === 0n ? "infinity" : integerValuation(normNumerator, p) - 2 * denominatorValuation;
   if (!record(value) || !exact(value, ["coefficients", "denominator", "norm", "normValuation"]) ||
       canonicalJsonStringify(value.coefficients) !== canonicalJsonStringify(element.coefficients) ||
-      value.denominator !== element.denominator || value.normValuation !== normValuation ||
-      typeof value.norm !== "string" || !/^(?:0|-?[1-9][0-9]{0,19})(?:\/[1-9][0-9]{0,19})?$/.test(value.norm))
+      value.denominator !== element.denominator || value.normValuation !== normValuation)
     throw new TypeError("Element and norm valuation must match the pinned field and operands.");
-  const [reportedNumerator, reportedDenominator = "1"] = value.norm.split("/");
-  if (BigInt(reportedNumerator) * d ** 2n !== normNumerator * BigInt(reportedDenominator))
-    throw new TypeError("Element norm does not match the pinned quadratic polynomial.");
+  validateElementNorm(value.norm, normNumerator, d);
   if (normValuation === "infinity") {
     if (!factors.every((factor) => factor.elementValuation === "infinity"))
       throw new TypeError("The zero element has infinite valuation at every prime ideal.");
@@ -162,21 +191,87 @@ const validatePrimeElement = (value: unknown, factors: SageNumberFieldPrimeResul
     throw new TypeError("Residue-degree weighted valuations do not match the norm valuation.");
 };
 
+const checkPrincipalPrime = (factors: unknown, splitting: SageNumberFieldPrimeResult["splitting"],
+  numeratorNormOrder: number, denominatorPrimeOrder: number): number => {
+  const e = splitting === "ramified" ? 2 : 1;
+  const f = splitting === "inert" ? 2 : 1;
+  if (!Array.isArray(factors) || factors.length !== 2 / (e * f))
+    throw new TypeError("Principal ideal evidence must include every branch at each rational prime.");
+  const ideals = new Set<string>();
+  const denominatorOrder = e * denominatorPrimeOrder;
+  let numeratorTotal = 0;
+  let clearingOrder = 0;
+  for (const factor of factors) {
+    if (!record(factor) || !exact(factor, ["ideal", "ramificationIndex", "residueDegree", "numeratorOrder",
+      "denominatorOrder", "elementValuation"]) ||
+      typeof factor.ideal !== "string" || !factor.ideal || factor.ideal.length > 512 || ideals.has(factor.ideal) ||
+      factor.ramificationIndex !== e || factor.residueDegree !== f)
+      throw new TypeError("Principal ideal branch does not match the quadratic prime decomposition.");
+    if (typeof factor.numeratorOrder !== "number" || !Number.isSafeInteger(factor.numeratorOrder) ||
+        factor.numeratorOrder < 0 || f * factor.numeratorOrder > numeratorNormOrder ||
+        factor.denominatorOrder !== denominatorOrder || factor.elementValuation !== factor.numeratorOrder - denominatorOrder)
+      throw new TypeError("Invalid numerator or denominator contribution to the principal ideal.");
+    ideals.add(factor.ideal);
+    numeratorTotal += f * factor.numeratorOrder;
+    clearingOrder = Math.max(clearingOrder, Math.ceil((denominatorOrder - factor.numeratorOrder) / e));
+  }
+  if (numeratorTotal !== numeratorNormOrder)
+    throw new TypeError("Principal ideal numerator orders do not match the numerator norm.");
+  return clearingOrder;
+};
+
+const validatePrincipalIdeal = (value: unknown, element: SagePrimeElement,
+  facts: ReturnType<typeof analyzeQuadraticNumberField>): void => {
+  if (!record(value) || !exact(value, ["element", "norm", "clearingInteger", "primes"]) ||
+      canonicalJsonStringify(value.element) !== canonicalJsonStringify(element) ||
+      !Array.isArray(value.primes))
+    throw new TypeError("Principal ideal evidence does not match the pinned element.");
+  const denominator = BigInt(element.denominator);
+  const norm = quadraticNorm(element.coefficients, facts.coefficients);
+  if (norm === 0n) throw new TypeError("Principal fractional ideal factorization requires a nonzero element.");
+  validateElementNorm(value.norm, norm, denominator);
+  let remainingNorm = norm < 0n ? -norm : norm;
+  let remainingDenominator = denominator;
+  let previousPrime = 1;
+  let clearing = 1n;
+  const discriminant = BigInt(facts.fieldDiscriminant);
+  for (const group of value.primes) {
+    const bound = Math.max(Number(remainingNorm), Number(remainingDenominator));
+    if (!record(group) || !exact(group, ["prime", "factors"]) || !prime(group.prime, bound) || group.prime <= previousPrime)
+      throw new TypeError("Principal ideal primes must be distinct, increasing, and within the operand bounds.");
+    previousPrime = group.prime;
+    const p = BigInt(group.prime);
+    const numeratorOrder = integerValuation(remainingNorm, p);
+    const denominatorOrder = integerValuation(remainingDenominator, p);
+    if (!numeratorOrder && !denominatorOrder)
+      throw new TypeError("Principal ideal primes must divide the numerator norm or denominator.");
+    const clearingOrder = checkPrincipalPrime(group.factors, primeSplitting(discriminant, p), numeratorOrder, denominatorOrder);
+    clearing *= p ** BigInt(clearingOrder);
+    remainingNorm /= p ** BigInt(numeratorOrder);
+    remainingDenominator /= p ** BigInt(denominatorOrder);
+  }
+  if (remainingNorm !== 1n || remainingDenominator !== 1n)
+    throw new TypeError("Principal ideal evidence omits a numerator norm or denominator prime.");
+  if (value.clearingInteger !== String(clearing))
+    throw new TypeError("The least clearing integer does not match the prime-ideal valuations.");
+};
+
 export const parseSageNumberFieldResult = (value: unknown, input: SageNumberFieldInput,
   operation: SageNumberFieldOperation): SageNumberFieldResult => {
   const { target, definition, facts } = targetDefinition(input.field);
   const base = ["format", "schemaVersion", "operation", "target", "definitionHash"];
   if (!record(value) || !exact(value, [...base, ...(operation === "sage.numberField.elementDossier"
     ? ["element", "norm", "trace", "baseDegree", "relativeDegree", "absoluteDegree", "basis", "embeddings"]
-    : ["prime", "splitting", "factors", "degreeCheck", ...(input.elementAtPrime ? ["elementAtPrime"] : [])])]) ||
+    : input.principalElement ? ["principalIdeal"] :
+      ["prime", "splitting", "factors", "degreeCheck", ...(input.elementAtPrime ? ["elementAtPrime"] : [])])]) ||
     value.format !== "math3d.sage-number-field-result" || value.schemaVersion !== 1 || value.operation !== operation ||
     !record(value.target) || !exact(value.target, ["objectId", "revision"]) ||
     value.target.objectId !== target.id || value.target.revision !== target.revision ||
     value.definitionHash !== target.contentHash) throw new TypeError("Number-field result identity does not match its pinned object.");
   if (operation === "sage.numberField.elementDossier") {
     const element = input.element!, u = BigInt(element[0]), v = BigInt(element[1]);
-    const b = BigInt(definition.definingPolynomial[1]), c = BigInt(definition.definingPolynomial[0]);
-    const norm = (u * u - b * u * v + c * v * v).toString();
+    const b = BigInt(definition.definingPolynomial[1]);
+    const norm = quadraticNorm(element, definition.definingPolynomial).toString();
     const trace = (2n * u - b * v).toString();
     const embeddings = facts.embeddingImages.map((root, index) => ({ index, generatorImage: root,
       elementImage: image(element[0], element[1], root) }));
@@ -185,6 +280,8 @@ export const parseSageNumberFieldResult = (value: unknown, input: SageNumberFiel
         canonicalJsonStringify(value.basis) !== canonicalJsonStringify(facts.powerBasis) ||
         canonicalJsonStringify(value.embeddings) !== canonicalJsonStringify(embeddings))
       throw new TypeError("Number-field norm, trace or embeddings disagree with the pinned definition.");
+  } else if (input.principalElement) {
+    validatePrincipalIdeal(value.principalIdeal, input.principalElement, facts);
   } else {
     const expected = quadraticPrimeSplitting(facts.fieldDiscriminant, input.prime!);
     const factors = value.factors;

@@ -12,7 +12,7 @@ type Props = { project: Math3DProject | null; target: AlgebraObjectRef | null;
   requestedOperation?: Readonly<{ id: AlgebraOperationId; token: number }> | null };
 const field = { width: "100%", boxSizing: "border-box" as const, padding: 6, fontSize: 12 };
 const parseArguments = (id: AlgebraOperationId, text: string, other: AlgebraObjectRef,
-  budgetProfile: SageIdealBudgetProfile, primeElement: SagePrimeElement | null):
+  budgetProfile: SageIdealBudgetProfile, primeElement: SagePrimeElement | null, factorPrincipal: boolean):
   AlgebraOperationArguments[AlgebraOperationId] => {
   if (id === "sage.algebra.reconstruct") return {};
   if (id === "sage.group.dossier") return {};
@@ -32,11 +32,17 @@ const parseArguments = (id: AlgebraOperationId, text: string, other: AlgebraObje
   if (id === "sage.numberTheory.gcd") return { values: text.split(",").map((item) => item.trim()) };
   if (id === "sage.numberTheory.modInverse") return { a: text.trim() };
   if (id === "sage.numberField.elementDossier") return { element: text.split(",").map((item) => item.trim()) as [string, string] };
-  if (id === "sage.numberField.primeDecomposition") return { prime: Number(text.trim()),
-    ...(primeElement ? { elementAtPrime: {
+  if (id === "sage.numberField.primeDecomposition") {
+    const element: SagePrimeElement | null = primeElement && {
       coefficients: [primeElement.coefficients[0].trim(), primeElement.coefficients[1].trim()],
       denominator: primeElement.denominator.trim(),
-    } } : {}) };
+    };
+    if (factorPrincipal) {
+      if (!element) throw new TypeError("Enter a nonzero field element.");
+      return { principalElement: element };
+    }
+    return { prime: Number(text.trim()), ...(element ? { elementAtPrime: element } : {}) };
+  }
   if (id === "sage.groebner.compute") return { polynomials: text.split(/\r?\n/).map((item) => item.trim()) };
   if (id === "sage.matrix.linear_dossier" || id === "sage.matrix.integer_forms") return {
     matrix: text.trim().split(/\r?\n/).map((row) => row.split(",").map((cell) => cell.trim())) };
@@ -50,6 +56,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
   const [selected, setSelected] = useState<AlgebraOperationId | null>(null);
   const [input, setInput] = useState("");
   const [primeElement, setPrimeElement] = useState<SagePrimeElement | null>(null);
+  const [factorPrincipal, setFactorPrincipal] = useState(false);
   const [otherId, setOtherId] = useState("");
   const [budgetProfile, setBudgetProfile] = useState<SageIdealBudgetProfile>("standard");
   const [expandedAcknowledged, setExpandedAcknowledged] = useState(false);
@@ -71,11 +78,11 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
   useEffect(() => { void refresh(); return () => { generation.current += 1; active.current?.cancel(); }; }, []);
   useEffect(() => { generation.current += 1; active.current?.cancel(); active.current = null;
     setRunning(false); setSelected(null); setInput(""); setMessage("");
-    setPrimeElement(null);
+    setPrimeElement(null); setFactorPrincipal(false);
     setBudgetProfile("standard"); setExpandedAcknowledged(false);
   }, [project?.identity.id, target?.objectId, target?.revision]);
   useEffect(() => { if (requestedOperation) { setSelected(requestedOperation.id); setInput(""); setMessage("");
-    setPrimeElement(null);
+    setPrimeElement(null); setFactorPrincipal(false);
     setBudgetProfile("standard"); setExpandedAcknowledged(false); }
   }, [requestedOperation?.token]);
   if (!project || !target) return <section data-testid="cas-object-operations" role="status" style={{ fontSize: 12 }}>
@@ -121,7 +128,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
     try {
       const request = buildAlgebraOperationRequest(project, target, current.definition.id,
         current.readyBackend, parseArguments(current.definition.id, input, {
-          objectId: other.id, revision: other.record.revision }, budgetProfile, primeElement));
+          objectId: other.id, revision: other.record.revision }, budgetProfile, primeElement, factorPrincipal));
       const handle = sageExecutionRegistry.run({ operation: request.operation, params: request.params,
         backend: request.backend });
       active.current = handle;
@@ -129,6 +136,8 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
       const { response, broker } = await handle.promise;
       if (token !== generation.current) return;
       if (!broker.ok || !response.success) {
+        if (request.params.principalElement && response.error?.includes("fields do not match its typed envelope"))
+          throw new Error("Update the direct Sage worker to factor a principal fractional ideal.");
         if (request.params.elementAtPrime && response.error?.includes("fields do not match its typed envelope"))
           throw new Error("Update the direct Sage worker to check a field element at these prime ideals.");
         throw new Error(response.error ?? "Sage operation failed.");
@@ -165,7 +174,8 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
             : item.definition.id === "sage.numberField.primeDecomposition" ? "5"
               : item.definition.id === "sage.galois.analyze" && targetRecord?.definition.kind === "polynomial-ring"
                 ? `${targetRecord.definition.variables[0]}^4-2` : "");
-          setPrimeElement(null); setBudgetProfile("standard"); setExpandedAcknowledged(false); setMessage(""); }}
+          setPrimeElement(null); setFactorPrincipal(false);
+          setBudgetProfile("standard"); setExpandedAcknowledged(false); setMessage(""); }}
         style={{ textAlign: "left", fontWeight: 600 }}>{item.definition.label}</button>
       <span style={{ color: item.readyBackend ? "#16703b" : "#9a3412", fontSize: 11 }}>
         {item.readyBackend ? `${item.readyBackend} route ready` : item.reason ?? item.runtimeReason}
@@ -201,6 +211,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
         selected !== "sage.ideal.syzygies" && selected !== "sage.ideal.hilbertSeries" &&
         selected !== "sage.ideal.radical" && selected !== "sage.ideal.primaryDecomposition" &&
         selected !== "sage.ideal.hilbertPolynomial" &&
+        !(selected === "sage.numberField.primeDecomposition" && factorPrincipal) &&
         <label>{selected === "sage.ideal.eliminate" ? "Variables to eliminate, comma separated" :
           selected === "sage.ideal.membership" ? "Polynomial to test" :
           selected === "sage.group.actionCharacters" ? "Action point (1 through the saved permutation degree)" :
@@ -218,9 +229,15 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
             <input style={field} value={input} onChange={(event) => setInput(event.target.value)} />}
         </label>}
       {selected === "sage.numberField.primeDecomposition" && <>
-        <label><input type="checkbox" checked={primeElement !== null}
+        <label><input type="checkbox" checked={factorPrincipal} disabled={running}
+          onChange={(event) => {
+            setFactorPrincipal(event.target.checked);
+            if (event.target.checked) setPrimeElement((current) => current ?? { coefficients: ["0", "1"], denominator: "1" });
+            setMessage("");
+          }} />{" "}Factor principal fractional ideal</label>
+        {!factorPrincipal && <label><input type="checkbox" checked={primeElement !== null}
           onChange={(event) => setPrimeElement(event.target.checked ? { coefficients: ["0", "1"], denominator: "1" } : null)} />
-          {" "}Check a field element</label>
+          {" "}Check a field element</label>}
         {primeElement && <fieldset style={{ display: "grid", gap: 6 }} disabled={running}>
           <legend>Element (u + v·{fieldGenerator})/d</legend>
           <label>Constant coefficient u<input style={field} inputMode="text" value={primeElement.coefficients[0]}

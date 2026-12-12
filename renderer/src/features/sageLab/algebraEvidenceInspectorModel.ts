@@ -1,7 +1,7 @@
 import { ALGEBRA_OPERATION_REGISTRY, analyzeBiquadraticExtensionFromDefinition,
   analyzeQuadraticNumberField, formatSagePadicEntry,
   type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult,
-  type SageNumberFieldPrimeResult, type SagePadicResult } from "@math3d/core";
+  type SageNumberFieldPrimeResult, type SagePadicResult, type SagePrimeElement, type SagePrincipalIdealResult } from "@math3d/core";
 import { qualifyAlgebraEvidence, type AlgebraEvidenceQualification } from "./algebraEvidenceQualification";
 import { formatSquarefreeGeneratorImage } from "./numberTheoryStudy";
 
@@ -23,6 +23,11 @@ const fact = (label: string, value: InspectorFact["value"]): InspectorFact => ({
 const check = (label: string, status: InspectorCheck["status"], detail: string): InspectorCheck =>
   ({ label, status, detail });
 const formatRef = (ref: { objectId: string; revision: number }) => `${ref.objectId}@${ref.revision}`;
+const formatPrimeElement = (element: SagePrimeElement, generator: string): string => {
+  const [u, v] = element.coefficients;
+  const term = v.startsWith("-") ? `− ${v.slice(1)}·${generator}` : `+ ${v}·${generator}`;
+  return `(${u} ${term})/${element.denominator}`;
+};
 const gcd = (left: bigint, right: bigint): bigint => {
   let a = left < 0n ? -left : left, b = right < 0n ? -right : right;
   while (b !== 0n) [a, b] = [b, a % b];
@@ -359,13 +364,29 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
       break;
     }
     case "sage.numberField.primeDecomposition": {
+      const generator = source?.definition.kind === "number-field" ? source.definition.generator : "a";
+      const principal = (evidence.result as SagePrincipalIdealResult).principalIdeal;
+      if (principal) {
+        const factors = principal.primes.flatMap(({ prime, factors }) => factors
+          .filter((factor) => factor.elementValuation !== 0)
+          .map(({ ideal, elementValuation }) =>
+            `p=${prime} · ${ideal} · exponent ${elementValuation}${elementValuation < 0 ? " · nonintegral" : ""}`));
+        facts.push(fact("Field element", formatPrimeElement(principal.element, generator)),
+          fact("Element norm to QQ", principal.norm),
+          fact("Integrality", principal.clearingInteger !== "1" ? "Nonintegral" : factors.length ? "Integral nonunit" : "Unit"),
+          fact("Least clearing integer", principal.clearingInteger),
+          fact("Principal fractional ideal", factors.length ? factors : "Unit ideal"));
+        checks.push(check("Principal fractional ideal contributions", "checked",
+          "The numerator norm, all denominator branches, and the least clearing integer match the pinned element."));
+        if (principal.primes.some(({ factors }) => factors.length === 2))
+          checks.push(check("Individual prime ideals", "reported", "Sage supplies the individual split-ideal assignments."));
+        mode = "CHECKED";
+        break;
+      }
       const { prime, splitting, factors, degreeCheck, elementAtPrime } = evidence.result as SageNumberFieldPrimeResult;
       facts.push(fact("Rational prime", String(prime)), fact("Splitting", splitting));
       if (elementAtPrime) {
-        const [u, v] = elementAtPrime.coefficients;
-        const generator = source?.definition.kind === "number-field" ? source.definition.generator : "a";
-        const term = v.startsWith("-") ? `− ${v.slice(1)}·${generator}` : `+ ${v}·${generator}`;
-        facts.push(fact("Field element", `(${u} ${term})/${elementAtPrime.denominator}`),
+        facts.push(fact("Field element", formatPrimeElement(elementAtPrime, generator)),
           fact("Element norm to QQ", elementAtPrime.norm));
       }
       facts.push(fact("Prime ideal factors", factors.map((item) => {

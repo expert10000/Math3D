@@ -128,4 +128,66 @@ describe("SAGE-D02–D04 shared number-field operations", () => {
       outputSchema: "math3d.sage-algebra-reconstruction-result/v1" }]);
     expect(recipe.stages.every((item) => item.target.objectId === k.id && item.targetHash === k.contentHash)).toBe(true);
   });
+
+  it("reopens principal fractional ideals with cancelling norm valuations and checks each denominator branch", () => {
+    const { project, k, target } = setup();
+    const operation = "sage.numberField.primeDecomposition";
+    const principalElement = { coefficients: ["-63", "24"], denominator: "11" } as const;
+    const request = buildAlgebraOperationRequest(project, target, operation, "docker", { principalElement });
+    const p3 = { prime: 3, factors: [
+      { ideal: "(3)", ramificationIndex: 1, residueDegree: 2, numeratorOrder: 1, denominatorOrder: 0, elementValuation: 1 },
+    ] };
+    const p11 = { prime: 11, factors: [
+      { ideal: "(11,a-4)", ramificationIndex: 1, residueDegree: 1, numeratorOrder: 2, denominatorOrder: 1, elementValuation: 1 },
+      { ideal: "(11,a-7)", ramificationIndex: 1, residueDegree: 1, numeratorOrder: 0, denominatorOrder: 1, elementValuation: -1 },
+    ] };
+    const principalIdeal = { element: principalElement, norm: "9", clearingInteger: "11", primes: [p3, p11] };
+    const result = { format: "math3d.sage-number-field-result", schemaVersion: 1, operation, target,
+      definitionHash: k.contentHash, principalIdeal };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      runtime("d04-principal"));
+    expect(parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)))
+      .algebraEvidence?.[0]).toEqual(evidence);
+    const reject = (forged: typeof principalIdeal, message: RegExp) => {
+      const changed = { ...result, principalIdeal: forged };
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: changed, resultHash: structuralHash(changed) },
+        project.identity.id, project.algebraObjects!)).toThrow(message);
+    };
+    reject({ ...principalIdeal, primes: [p3] }, /omits a numerator norm or denominator prime/);
+    reject({ ...principalIdeal, primes: [p3, { ...p11, factors: p11.factors.slice(0, 1) }] }, /every branch/);
+    reject({ ...principalIdeal, primes: [p3, { ...p11, factors: [
+      p11.factors[0], { ...p11.factors[1], denominatorOrder: 0, elementValuation: 0 },
+    ] }] }, /denominator contribution/);
+    reject({ ...principalIdeal, clearingInteger: "121" }, /least clearing integer/i);
+    expect(() => buildAlgebraOperationRequest(project, target, operation, "docker",
+      { principalElement: { coefficients: ["0", "0"], denominator: "1" } })).toThrow(/nonzero element/);
+  });
+
+  it("checks a unit with a cancelled denominator prime and accepts a factor above 97", () => {
+    const { project, k, target } = setup();
+    const operation = "sage.numberField.primeDecomposition";
+    const base = { format: "math3d.sage-number-field-result", schemaVersion: 1, operation, target, definitionHash: k.contentHash };
+    for (const [coefficients, denominator, norm, prime, residueDegree, denominatorOrder, elementValuation] of [
+      [["1", "1"], "2", "-1", 2, 2, 1, 0],
+      [["-14", "1"], "1", "191", 191, 1, 0, 1],
+    ] as const) {
+      const principalElement = { coefficients, denominator };
+      const request = buildAlgebraOperationRequest(project, target, operation, "docker", { principalElement });
+      const principalIdeal = { element: principalElement, norm, clearingInteger: "1", primes: [
+        { prime, factors: [
+          { ideal: "P1", ramificationIndex: 1, residueDegree,
+            numeratorOrder: 1, denominatorOrder, elementValuation },
+          ...(prime === 191 ? [{ ideal: "P2", ramificationIndex: 1, residueDegree: 1,
+            numeratorOrder: 0, denominatorOrder: 0, elementValuation: 0 }] : []),
+        ] },
+      ] };
+      const result = { ...base, principalIdeal };
+      const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+        runtime(`d04-principal-${prime}`));
+      expect(evidence.result).toEqual(result);
+      expect(() => createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request,
+        { ...result, principalIdeal: { ...principalIdeal, primes: [] } }, runtime(`d04-principal-forged-${prime}`)))
+        .toThrow(/omits a numerator norm or denominator prime/);
+    }
+  });
 });
