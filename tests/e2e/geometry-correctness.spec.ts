@@ -89,7 +89,7 @@ test("Geometry measures and isolates both sides of a solid section in the main v
   } finally { await closeSurfaceApp(app); }
 });
 
-test("Geometry creates, moves and reopens an editable capped section half", async () => {
+test("Geometry finds a target volume, then moves and reopens the editable half", async () => {
   test.setTimeout(240000);
   let app: LaunchedSurfaceApp | null = null;
   try {
@@ -116,11 +116,33 @@ test("Geometry creates, moves and reopens an editable capped section half", asyn
       await expect(page.getByTestId("geometry-analysis-active-result")).toContainText(`Volume: ${value}`);
     };
     await analysis.click();
-    await page.getByLabel("Section offset", { exact: true }).fill("0.5");
-    await page.getByRole("button", { name: "Measure both sides", exact: true }).click();
+    const offset = page.getByLabel("Section offset", { exact: true });
+    const target = page.getByLabel("Positive-side volume target (%)", { exact: true });
+    const find = page.getByRole("button", { name: "Find offset", exact: true });
+    const view = page.getByLabel("Section view", { exact: true });
+    await offset.fill("-0.25");
+    await target.fill("100");
+    await find.click();
+    await expect(page.getByTestId("geometry-section-target-error")).toContainText("less than 100%");
+    await expect(offset).toHaveValue("-0.25");
+
     const create = page.getByRole("button", { name: "Create mesh from this side", exact: true });
+    await target.fill("50");
+    await find.click();
+    await expect(offset).toHaveValue("0");
+    await expect(page.getByTestId("geometry-section-positive-share")).toHaveText("50.0000%");
     await expect(create).toHaveCount(0);
-    await page.getByLabel("Section view", { exact: true }).selectOption("positive");
+    await view.selectOption("positive");
+    await target.fill("25");
+    await target.press("Enter");
+    await expect(offset).toHaveValue("0.5");
+    await expect(view).toHaveValue("positive");
+    await expect(page.getByTestId("geometry-section-positive-share")).toHaveText("25.0000%");
+    await expect(page.getByTestId("geometry-section-positive-volume")).toHaveText("2.000000");
+    await expect(page.getByTestId("geometry-section-negative-volume")).toHaveText("6.000000");
+    await expect(page.getByTestId("geometry-section-target-error")).toHaveCount(0);
+    await expect(page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host"))
+      .toHaveAttribute("data-rendered-mesh-count", "1");
     await create.click();
     await expect(provenance).toContainText("CutStock · source revision 1 · positive section side");
     await expect(provenance).toContainText("Plane origin");
@@ -184,6 +206,11 @@ test("Geometry withholds open-sheet volume in the Inspector, worker report and s
     await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd plane as sheet width=2 height=2 z=5 name=Sheet\nselect sheet");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
     await page.getByTestId("geometry-professional-panel-analysis").click();
+    const offset = page.getByLabel("Section offset", { exact: true });
+    await offset.fill("0.25");
+    await page.getByRole("button", { name: "Find offset", exact: true }).click();
+    await expect(page.getByTestId("geometry-section-target-error")).toContainText("closed");
+    await expect(offset).toHaveValue("0.25");
     await page.getByRole("button", { name: "Measure both sides", exact: true }).click();
     await expect(page.getByTestId("geometry-section-volume-unavailable")).toContainText("closed");
     await expect(page.getByRole("button", { name: "Create mesh from this side", exact: true })).toHaveCount(0);

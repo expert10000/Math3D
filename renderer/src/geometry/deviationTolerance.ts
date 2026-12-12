@@ -1,3 +1,5 @@
+import { linearTriangleFractionBelow } from "./linearTriangleClipping";
+
 export type DeviationToleranceAreas = {
   within: number;
   below: number;
@@ -8,20 +10,6 @@ export type DeviationToleranceAreas = {
 
 export function isDeviationTolerance(tolerance: unknown): tolerance is number {
   return typeof tolerance === "number" && Number.isFinite(tolerance) && tolerance >= 0;
-}
-
-function edgeFraction(start: number, end: number, level: number) {
-  const span = end - start;
-  // Half-scaling keeps opposite finite extremes from overflowing.
-  return Number.isFinite(span) ? (level - start) / span : (level / 2 - start / 2) / (end / 2 - start / 2);
-}
-
-function fractionBelow(min: number, mid: number, max: number, level: number) {
-  if (level <= min) return 0;
-  if (level >= max) return 1;
-  // The clipped corner triangle's area fraction is the product of the cut-edge fractions.
-  if (level <= mid) return edgeFraction(min, mid, level) * edgeFraction(min, max, level);
-  return 1 - edgeFraction(-max, -mid, -level) * edgeFraction(-max, -min, -level);
 }
 
 export function estimateDeviationToleranceAreas(
@@ -52,8 +40,8 @@ export function estimateDeviationToleranceAreas(
     }
     const min = Math.min(da, db, dc), max = Math.max(da, db, dc);
     const mid = Math.max(Math.min(da, db), Math.min(Math.max(da, db), dc));
-    const lower = fractionBelow(min, mid, max, -tolerance);
-    const upper = fractionBelow(-max, -mid, -min, -tolerance);
+    const lower = linearTriangleFractionBelow(min, mid, max, -tolerance);
+    const upper = linearTriangleFractionBelow(-max, -mid, -min, -tolerance);
     below += area * lower;
     above += area * upper;
     within += area * Math.max(0, 1 - lower - upper);

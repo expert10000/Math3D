@@ -686,7 +686,8 @@ import { triangulateSectionCap } from "./geometry/meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
 import { buildSectionSolidMesh } from "./geometry/sectionSolidMesh";
 import { cloneSectionCutProvenance } from "./geometry/sectionCutProvenance";
-import { GeometrySectionVolumeControls, type SectionView } from "./components/GeometrySectionVolumeControls";
+import { GeometrySectionVolumeControls, GeometrySectionVolumeTarget, type SectionView } from "./components/GeometrySectionVolumeControls";
+import { findSectionVolumeOffset, sectionVolumeTargetError } from "./geometry/sectionVolumeTarget";
 import { appendSectionToCurveScene, geometrySectionCurveVertices } from "./curveAnalysis/geometrySectionHandoff";
 import {
   buildConstructionDependencyTree,
@@ -13866,6 +13867,9 @@ const App: React.FC = () => {
   const [geometrySectionCustomNormal, setGeometrySectionCustomNormal] = useState<Vec3>({ x: 0, y: 0, z: 1 });
   const [geometrySectionShowCap, setGeometrySectionShowCap] = useState(false);
   const [geometrySectionVolumeView, setGeometrySectionVolumeView] = useState<{ sourceId: string; view: SectionView } | null>(null);
+  const [geometrySectionTargetSource, setGeometrySectionTargetSource] = useState<{
+    mesh: SurfaceMeshData; solid: ReturnType<typeof qualifySectionSolid>;
+  } | null>(null);
   const [geometrySectionShowCurve, setGeometrySectionShowCurve] = useState(true);
   const [geometrySectionSourceDerivedId, setGeometrySectionSourceDerivedId] = useState<string | null>(null);
   const [geometrySectionSaveStatus, setGeometrySectionSaveStatus] = useState<string | null>(null);
@@ -18194,8 +18198,11 @@ const App: React.FC = () => {
   const sectionVolumeView = geometryMode === "procedural" && geometrySelectedSceneMesh?.id === geometrySectionVolumeView?.sourceId
     ? geometrySectionVolumeView?.view ?? null : null;
   const sectionVolumesEnabled = sectionVolumeView !== null;
-  const sectionSolid = useMemo(() => sectionVolumesEnabled && geometrySectionMesh ? qualifySectionSolid(geometrySectionMesh) : null,
-    [sectionVolumesEnabled, geometrySectionMesh]);
+  const cachedSectionSolid = geometrySectionTargetSource && geometrySectionTargetSource.mesh === geometrySectionMesh
+    ? geometrySectionTargetSource.solid : null;
+  const sectionSolid = useMemo(() => sectionVolumesEnabled && geometrySectionMesh
+    ? cachedSectionSolid ?? qualifySectionSolid(geometrySectionMesh) : null,
+    [sectionVolumesEnabled, geometrySectionMesh, cachedSectionSolid]);
   const geometrySectionVolumes = useMemo(() => {
     if (!sectionSolid || !geometrySectionPreview) return null;
     if (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))
@@ -18203,6 +18210,27 @@ const App: React.FC = () => {
     const { planeOrigin, normal, section, tolerance } = geometrySectionPreview;
     return measureSectionVolumes(sectionSolid, { origin: planeOrigin, normal }, section, tolerance);
   }, [sectionSolid, geometrySectionPreview, geometrySectionPlanePreset, geometrySectionCustomNormal]);
+  const handleFindGeometrySectionOffset = (targetPercent: number) => {
+    const inputError = sectionVolumeTargetError(targetPercent);
+    if (inputError) return inputError;
+    if (!geometrySectionMesh || !geometrySectionPreview || !geometrySelectedSceneMesh)
+      return "Select a mesh-backed object first.";
+    if (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal))
+      return "Enter a nonzero section plane normal to find an offset.";
+    const { center, normal, tolerance } = geometrySectionPreview;
+    const solid = sectionSolid ?? cachedSectionSolid ?? qualifySectionSolid(geometrySectionMesh);
+    const target = findSectionVolumeOffset({
+      solid,
+      displayMesh: geometrySectionMesh, center, normal, tolerance, targetPercent,
+    });
+    if ("reason" in target) return target.reason;
+    setGeometrySectionPlaneOffset(target.offset);
+    if (!sectionVolumesEnabled) {
+      setGeometrySectionTargetSource({ mesh: geometrySectionMesh, solid });
+      setGeometrySectionVolumeView({ sourceId: geometrySelectedSceneMesh.id, view: "whole" });
+    }
+    return null;
+  };
   const geometrySectionCutaway = useMemo(() => {
     if (!sectionVolumeView || sectionVolumeView === "whole" || !geometrySectionVolumes || "reason" in geometrySectionVolumes) return null;
     return { positions: geometrySectionVolumes.shell[sectionVolumeView], cap: [{ ...geometrySectionVolumes.cap,
@@ -107508,6 +107536,8 @@ case "mobius":
                             onChange={(e) => setGeometrySectionPlaneOffset(Number(e.target.value))}
                             disabled={!geometrySectionPreview}
                           />
+                          {geometrySelectedSceneMesh && <GeometrySectionVolumeTarget
+                            key={geometrySelectedSceneMesh.id} onFind={handleFindGeometrySectionOffset} />}
                           {geometrySectionPlanePreset === "custom" && (
                             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
                               <label style={{ display: "grid", gap: 3 }}>

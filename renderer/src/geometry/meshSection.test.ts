@@ -7,6 +7,7 @@ import { appendSectionToCurveScene, geometrySectionCurveVertices } from "../curv
 import { computeMeshSection, sectionPlaneNormalFromPreset, type SectionPlane } from "./meshSection";
 import { triangulateSectionCap } from "./meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid } from "./sectionVolumes";
+import { findSectionVolumeOffset } from "./sectionVolumeTarget";
 import { buildSectionSolidMesh } from "./sectionSolidMesh";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
 import { computeGeometryAnalysisBasicMetrics } from "./analysisBridge";
@@ -138,6 +139,54 @@ describe("Geometry section side volumes", () => {
     const section = computeMeshSection(mesh, plane, tolerance);
     return { section, result: measureSectionVolumes(qualify(mesh), plane, section, tolerance) };
   };
+
+  it("finds a nonlinear 25 percent volume cut on a square pyramid", () => {
+    const pyramid = mkMesh([-1,-1,-1, 1,-1,-1, 1,1,-1, -1,1,-1, 0,0,1],
+      [0,2,1, 0,3,2, 0,1,4, 1,2,4, 2,3,4, 3,0,4]);
+    const tolerance = 1e-6;
+    const target = findSectionVolumeOffset({ solid: qualify(pyramid), displayMesh: pyramid,
+      center: centerCut.origin, normal: centerCut.normal, tolerance, targetPercent: 25 });
+    if ("reason" in target) throw new Error(target.reason);
+    expect(target.offset).toBeCloseTo(1 - Math.cbrt(2), 8);
+    expect(target.percent).toBeCloseTo(25, 7);
+    const { result } = split(pyramid, boxAt(target.offset));
+    if ("reason" in result) throw new Error(result.reason);
+    expect(result.volume.positive).toBeCloseTo(2 / 3, 8);
+    expect(result.volume.negative).toBeCloseTo(2, 8);
+  });
+
+  it.each([1, -1])("finds the 6 and 18 split of a hollow tube with normal %s", direction => {
+    const tube = rectangularSolids([[0, 0, 2]], 1);
+    const tolerance = 1e-6;
+    const normal = { x: 0, y: 0, z: direction };
+    const target = findSectionVolumeOffset({ solid: qualify(tube), displayMesh: tube,
+      center: centerCut.origin, normal, tolerance, targetPercent: 25 });
+    if ("reason" in target) throw new Error(target.reason);
+    expect(target.offset).toBeCloseTo(.5, 10);
+    expect(target.percent).toBeCloseTo(25, 8);
+    const plane = boxAt(target.offset * direction, direction);
+    const { section, result } = split(tube, plane);
+    expect(section.area).toBe(12);
+    expect(section.regions[0].holes).toHaveLength(1);
+    if ("reason" in result) throw new Error(result.reason);
+    expect(result.volume.positive).toBeCloseTo(6, 8);
+    expect(result.volume.negative).toBeCloseTo(18, 8);
+    const created = buildSectionSolidMesh(result, section, plane, "positive", tolerance);
+    if ("reason" in created) throw new Error(created.reason);
+    expect(computeMeshTopologyInspector(created.buffers)).toMatchObject({
+      boundaryEdgeCount: 0, watertight: true, connectedComponentCount: 1, eulerCharacteristic: 0,
+    });
+  });
+
+  it("rejects endpoint and nonfinite targets", () => {
+    const mesh = rectangularSolids([[0, 0, 1]]);
+    for (const targetPercent of [NaN, Infinity, -1, 0, 100, 101]) {
+      expect(findSectionVolumeOffset({ solid: qualify(mesh), displayMesh: mesh, center: centerCut.origin,
+        normal: centerCut.normal, tolerance: 1e-6, targetPercent })).toEqual({
+        reason: expect.stringMatching(/greater than 0% and less than 100%/),
+      });
+    }
+  });
 
   it("measures 2 and 6 on an offset box, swapping the volumes when the normal reverses", () => {
     const geometry = new BoxGeometry(2, 2, 2);
@@ -271,6 +320,10 @@ describe("Geometry section side volumes", () => {
     geometry.dispose();
     expect("mesh" in qualify(stepped)).toBe(true);
     expect(split(stepped, centerCut).result).toEqual({ reason: expect.stringMatching(/overlaps a face/) });
+    expect(findSectionVolumeOffset({ solid: qualify(stepped), displayMesh: stepped, center: centerCut.origin,
+      normal: centerCut.normal, tolerance: 1e-6, targetPercent: 100 / 3 })).toEqual({
+      reason: expect.stringMatching(/target cut is unavailable.*overlaps a face/i),
+    });
 
     const disconnected = rectangularSolids([[0, 0, 1], [4, 0, 1]]);
     expect(split(disconnected, centerCut).result).toEqual({ reason: expect.stringMatching(/one connected/) });
