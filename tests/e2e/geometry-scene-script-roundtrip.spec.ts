@@ -341,6 +341,7 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
     await expect(page.getByTestId("geometry-create-object-preset-shortcuts")).toContainText(
       "Built-in presets and validation"
     );
+    await page.getByText("Scene tools and saved presets", { exact: true }).click();
     await page.getByTestId("geometry-open-current-scene-script").click();
     await expect(editor).toBeVisible();
     expect(await editor.inputValue()).toContain("add box as");

@@ -1,0 +1,304 @@
+.geometry-add-object {
+  color: var(--text);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font: 400 14px/1.35 system-ui, sans-serif;
+  container-type: inline-size;
+}
+
+.geometry-add-object :where(button, input[type="search"], select, summary) {
+  box-sizing: border-box;
+  min-height: 36px;
+  max-width: 100%;
+  border-radius: 7px;
+  color: var(--text);
+  font: inherit;
+}
+
+.geometry-add-object :where(button, input[type="search"], select) {
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--workspace-control-border);
+  background: var(--workspace-control-bg);
+  box-shadow: none;
+}
+
+.geometry-add-object :is(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--workspace-control-active-border);
+  outline-offset: 2px;
+}
+
+.geometry-add-object button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.geometry-add-object button:not(:disabled):hover,
+.geometry-add-object button[aria-pressed="true"] {
+  border-color: var(--workspace-control-active-border);
+  background: var(--workspace-control-active-bg);
+}
+
+.geometry-add-command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--workspace-control-active-border);
+  border-radius: 9px;
+  background: var(--panel-strong);
+}
+
+.geometry-add-title {
+  align-self: center;
+  margin: 0;
+  font: 700 17px/1.35 system-ui, sans-serif;
+}
+
+.geometry-add-selection {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.geometry-add-selection > span {
+  flex: 1 1 150px;
+}
+
+.geometry-add-object .geometry-add-primary {
+  min-height: 40px;
+  padding-inline: 14px;
+  border-color: #155cad;
+  background: #155cad;
+  color: #fff;
+  font-weight: 650;
+}
+
+.geometry-add-object .geometry-add-primary:not(:disabled):hover {
+  background: #124e93;
+}
+
+.geometry-add-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 8px;
+}
+
+.geometry-add-choices,
+.geometry-add-shortcuts,
+.geometry-add-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.geometry-add-choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+}
+
+.geometry-add-choices input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--workspace-control-active-border);
+}
+
+.geometry-add-disclosure {
+  padding: 0 8px;
+  border: 1px solid var(--workspace-control-border);
+  border-radius: 8px;
+  background: var(--workspace-section-bg);
+}
+
+.geometry-add-disclosure[open] {
+  padding-bottom: 8px;
+}
+
+.geometry-add-disclosure summary {
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.geometry-add-command .geometry-add-disclosure {
+  grid-column: 2;
+  grid-row: 1;
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+
+.geometry-add-command .geometry-add-disclosure[open] {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+.geometry-add-toolbar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.geometry-add-toolbar > details[open] {
+  grid-column: 1 / -1;
+}
+
+.geometry-add-options {
+  display: grid;
+  gap: 6px;
+}
+
+.geometry-add-shortcuts {
+  font-size: 13px;
+}
+
+.geometry-add-shortcuts strong {
+  margin-right: 2px;
+}
+
+.geometry-add-section {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.geometry-add-section h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font: 650 14px/1.35 system-ui, sans-serif;
+}
+
+.geometry-add-section h3 span,
+.geometry-add-card-copy > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.geometry-add-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+}
+
+.geometry-add-gallery[data-card-size="large"] .geometry-add-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));
+}
+
+.geometry-add-card {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--gallery-card-border);
+  border-radius: 9px;
+  background: var(--gallery-card-bg);
+}
+
+.geometry-add-card[data-selected="true"] {
+  border-color: var(--workspace-control-active-border);
+  background: var(--workspace-control-active-bg);
+}
+
+.geometry-add-object .geometry-add-card-select {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 3px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.geometry-add-card-preview {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  min-height: 58px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--gallery-card-preview-bg);
+}
+
+.geometry-add-card-preview img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.geometry-add-card-copy {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.geometry-add-gallery:not([data-card-size="large"]) .geometry-add-card-description {
+  display: none;
+}
+
+.geometry-add-gallery[data-card-size="large"] .geometry-add-card-select,
+.geometry-add-gallery[data-card-view="formula"] .geometry-add-card-select {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.geometry-add-gallery[data-card-size="large"] img {
+  aspect-ratio: 2 / 1;
+  object-fit: contain;
+}
+
+.geometry-add-formula {
+  display: grid;
+  gap: 3px;
+  padding: 7px;
+  font: 400 12px/1.35 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.geometry-add-card-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+}
+
+.geometry-add-card-actions .geometry-add-favorite {
+  min-width: 38px;
+  padding: 0;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.geometry-add-card-actions .geometry-add-quick {
+  flex: 1;
+  font-weight: 600;
+}
+
+.geometry-add-empty {
+  padding: 12px;
+  border: 1px dashed var(--workspace-control-border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+@container (max-width: 270px) {
+  .geometry-add-filters,
+  .geometry-add-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

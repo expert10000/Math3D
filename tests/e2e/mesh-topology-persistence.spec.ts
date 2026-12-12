@@ -729,6 +729,7 @@ test.describe("Mesh topology persistence and handoff", () => {
       await page.getByTestId("geometry-workflow-step-create").click();
       await firstVisible(page.getByRole("button", { name: "Primitive", exact: true })).then((button) => button.click());
       await expect(page.getByTestId("geometry-create-object-preset-shortcuts")).toBeVisible({ timeout: 15_000 });
+      await page.getByText("Scene tools and saved presets", { exact: true }).click();
       await expect(page.getByTestId("geometry-create-open-selected-object-details")).toBeVisible();
       await expect(page.getByTestId("geometry-create-object-preset-roundtrip-badge").first()).toBeVisible({
         timeout: 15_000,

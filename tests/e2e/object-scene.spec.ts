@@ -485,9 +485,24 @@ test("Geometry gallery: select vs add flow, quick add, and filtering", async () 
     await openProceduralGeometry(page);
     const baseCount = (await readGeometryStats(page)).objectCount;
 
+    const basicCards = page.getByRole("region", { name: "Basic solids", exact: true })
+      .locator('[data-testid^="geometry-gallery-card-"]');
+    await basicCards.first().press("ArrowRight");
+    await expect(basicCards.nth(1)).toBeFocused();
+    const firstRowCount = await basicCards.evaluateAll((cards) => {
+      const firstTop = cards[0].getBoundingClientRect().top;
+      return cards.filter((card) => card.getBoundingClientRect().top === firstTop).length;
+    });
+    await basicCards.first().press("ArrowDown");
+    await expect(basicCards.nth(firstRowCount)).toBeFocused();
+
     const sphereCard = page.getByTestId("geometry-gallery-card-sphere");
     await expect(sphereCard).toBeVisible();
-    await sphereCard.click({ position: { x: 16, y: 16 } });
+    await sphereCard.press("Space");
+    await expect(sphereCard).toHaveAttribute("aria-pressed", "true");
+    const favoriteSphere = page.getByRole("button", { name: "Favorite Sphere", exact: true });
+    await favoriteSphere.press("Enter");
+    await expect(favoriteSphere).toHaveAttribute("aria-pressed", "true");
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount);
 
     await page.getByTestId("geometry-add-object").click();
@@ -496,7 +511,7 @@ test("Geometry gallery: select vs add flow, quick add, and filtering", async () 
     const quickAddTorus = page.getByTestId("geometry-gallery-quick-add-torus");
     await expect(quickAddTorus).toBeVisible();
     await expect(quickAddTorus).toBeEnabled();
-    await quickAddTorus.dispatchEvent("click");
+    await quickAddTorus.click();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount + 2);
 
     await page.getByTestId("geometry-gallery-search").fill("zzzz-no-match");
@@ -506,6 +521,15 @@ test("Geometry gallery: select vs add flow, quick add, and filtering", async () 
     await page.getByTestId("geometry-gallery-category-filter").selectOption("polyhedra");
     await expect(page.getByTestId("geometry-gallery-card-cube")).toBeVisible();
     await expect(page.getByTestId("geometry-gallery-card-sphere")).toHaveCount(0);
+
+    const options = page.getByText("Gallery options", { exact: true });
+    await options.click();
+    await page.getByRole("button", { name: "Large", exact: true }).click();
+    await page.getByRole("button", { name: "Formula", exact: true }).click();
+    const gallery = page.getByTestId("geometry-gallery");
+    await expect(gallery).toHaveAttribute("data-card-size", "large");
+    await expect(gallery).toHaveAttribute("data-card-view", "formula");
+    await expect(gallery.locator(".geometry-add-formula").first()).toBeVisible();
   } finally {
     if (app) {
       await app.close();
@@ -514,7 +538,7 @@ test("Geometry gallery: select vs add flow, quick add, and filtering", async () 
   }
 });
 
-test("Geometry gallery remains reachable at desktop and short window heights", async () => {
+test("Geometry gallery remains reachable at desktop and short window heights", async ({}, info) => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-gallery-layout-"));
   const env = { APPDATA: profileDir, LOCALAPPDATA: profileDir };
 
@@ -530,6 +554,7 @@ test("Geometry gallery remains reachable at desktop and short window heights", a
     const panel = page.getByTestId("geometry-left-panel");
     const gallery = page.getByTestId("geometry-gallery");
     await expect(gallery).toBeVisible();
+    await panel.screenshot({ path: info.outputPath("geometry-add-object-desktop.png") });
     const normalLayout = await panel.evaluate((element) => {
       const cards = element.querySelector<HTMLElement>('[data-testid="geometry-gallery"]');
       return {
@@ -545,15 +570,23 @@ test("Geometry gallery remains reachable at desktop and short window heights", a
     ).toBe(true);
 
     await page.setViewportSize({ width: 1600, height: 760 });
+    await panel.screenshot({ path: info.outputPath("geometry-add-object-short.png") });
     const layout = await panel.evaluate((element) => {
       const cards = element.querySelector<HTMLElement>('[data-testid="geometry-gallery"]');
       return {
         overflowY: getComputedStyle(element).overflowY,
         galleryHeight: cards?.getBoundingClientRect().height ?? 0,
+        galleryOverflow: cards && getComputedStyle(cards).overflowY,
+        horizontalOverflow: element.scrollWidth - element.clientWidth,
       };
     });
     expect(layout.overflowY).toBe("auto");
     expect(layout.galleryHeight).toBeGreaterThan(80);
+    expect(layout.galleryOverflow).toBe("visible");
+    expect(layout.horizontalOverflow).toBeLessThanOrEqual(1);
+    const addButton = page.getByTestId("geometry-add-object");
+    expect((await addButton.boundingBox())?.height).toBeGreaterThanOrEqual(40);
+    await expect(addButton).toBeInViewport();
 
     const bounds = await panel.boundingBox();
     if (!bounds) throw new Error("Geometry panel has no visible bounds.");

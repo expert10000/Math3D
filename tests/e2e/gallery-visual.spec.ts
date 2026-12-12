@@ -117,22 +117,10 @@ const stabilizeGalleryVisuals = async (page: Page): Promise<void> => {
     style.id = styleId;
     style.textContent = `
       [data-testid="app-status-bar"] { display: none !important; }
-      [data-testid="geometry-create-selected-card"] { display: none !important; }
-      [data-testid="geometry-gallery"],
       [data-testid="surface-preset-grid"],
       [data-testid="param-preset-grid"],
       [data-testid="weierstrass-preset-grid"] {
         scrollbar-width: none !important;
-      }
-      [data-testid="geometry-gallery"] {
-        min-width: 191px !important;
-        width: 191px !important;
-        max-width: 191px !important;
-        padding-bottom: 0 !important;
-        margin-bottom: 0 !important;
-      }
-      [data-testid="geometry-gallery"] > div:first-child {
-        display: none !important;
       }
       [data-testid="surface-preset-grid"],
       [data-testid="param-preset-grid"],
@@ -171,7 +159,6 @@ const stabilizeGalleryVisuals = async (page: Page): Promise<void> => {
       [data-testid="weierstrass-preset-grid"] .gallery-scan-card-info-pill {
         line-height: 11px !important;
       }
-      [data-testid="geometry-gallery"]::-webkit-scrollbar,
       [data-testid="surface-preset-grid"]::-webkit-scrollbar,
       [data-testid="param-preset-grid"]::-webkit-scrollbar,
       [data-testid="weierstrass-preset-grid"]::-webkit-scrollbar {
@@ -256,6 +243,28 @@ const waitForImagesLoaded = async (scope: Locator): Promise<void> => {
 test.setTimeout(10 * 60 * 1000);
 test.describe.configure({ retries: RUNNING_IN_CI ? 1 : 0 });
 
+test("Geometry Add Object visual baseline", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-geom-visual-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp(profileDir);
+    app = launched.app;
+    const page = launched.page;
+    await resetStorage(page);
+    await page.setViewportSize({ width: 1600, height: 900 });
+
+    await clickFirstVisibleButton(page, "Geometry");
+    await clickFirstVisibleButton(page, "Procedural");
+    const panel = page.getByTestId("geometry-left-panel");
+    await expect(panel.getByTestId("geometry-add-object")).toBeVisible();
+    await waitForImagesLoaded(panel.getByTestId("geometry-gallery"));
+    await expect(panel).toHaveScreenshot("geometry-gallery-cards.png", geometrySnapshotOpts);
+  } finally {
+    if (app) await app.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
 test("Gallery cards visual baseline", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-visual-"));
   let app: ElectronApplication | null = null;
@@ -268,28 +277,8 @@ test("Gallery cards visual baseline", async () => {
 
     await clickFirstVisibleButton(page, "Geometry");
     await clickFirstVisibleButton(page, "Procedural");
+    await page.getByText("Gallery options", { exact: true }).click();
     await clickFirstVisible(page.getByRole("button", { name: "Diagram", exact: true }), 'button "Diagram"');
-    await page.evaluate(() => {
-      const byTestId = document.querySelector("[data-testid='geometry-create-selected-card']") as HTMLElement | null;
-      if (byTestId) {
-        byTestId.style.display = "none";
-        return;
-      }
-      const addButton = document.querySelector("[data-testid='geometry-add-object']") as HTMLElement | null;
-      let cursor = addButton;
-      while (cursor) {
-        if ((cursor.textContent ?? "").includes("Selected:")) {
-          cursor.style.display = "none";
-          break;
-        }
-        cursor = cursor.parentElement;
-      }
-    });
-    const geometryGallery = page.getByTestId("geometry-gallery");
-    await expect(geometryGallery).toBeVisible();
-    await waitForImagesLoaded(geometryGallery);
-    await expect(geometryGallery).toHaveScreenshot("geometry-gallery-cards.png", geometrySnapshotOpts);
-
     await ensureSurfacesGalleryMode(page);
     await clickFirstVisibleByTestId(page, "surface-family-implicit");
     const implicitGrid = page.getByTestId("surface-preset-grid");

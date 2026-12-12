@@ -157,7 +157,9 @@ test("Geometry short landscape panel fits the window and keeps Gallery reachable
     expect(box).not.toBeNull();
     expect(box!.x + box!.width).toBeLessThanOrEqual(620);
     expect(box!.height).toBeGreaterThanOrEqual(150);
-    await panel.getByTestId("geometry-gallery").locator(".geometry-gallery-scan-card").first().click();
+    const firstCard = panel.getByTestId("geometry-gallery").getByRole("button").first();
+    await firstCard.click();
+    await expect(firstCard).toHaveAttribute("aria-pressed", "true");
     await expect(panel.getByTestId("geometry-gallery")).toBeVisible();
   } finally { await closeSurfaceApp(app); }
 });

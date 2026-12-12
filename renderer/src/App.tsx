@@ -10,6 +10,8 @@ import { commitComplexExplorerContours } from "./math/complexExplorerContours";
 import { complexMapOverviewDirection } from "./math/complexMapCamera";
 import { ComplexMathInspector } from './components/ComplexMathInspector';
 import "./math/complexExplorerLayout.css";
+import { GeometryAddObjectCard } from "./components/GeometryAddObjectCard";
+import "./components/geometryAddObject.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
 import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
 import { DEFAULT_COMPLEX_MAP_PRESENTATION, type ComplexMapPresentation } from "./math/complexMapPresentation";
@@ -79395,8 +79397,6 @@ case "mobius":
     (geometryMode === "procedural" && geometryProceduralPanelTab === "create") ||
     viewportSize.height < 900 ||
     isGeometryStackedLayout;
-  const compactGeometryCreatePanel =
-    geometryMode === "procedural" && geometryProceduralPanelTab === "create" && compactGeometryPanel;
   const geometryDenseToolPanelActive =
     geometryMode === "procedural" &&
     (geometryProceduralPanelTab === "analysis" ||
@@ -97955,605 +97955,318 @@ case "mobius":
                   </button>
                 </div>
               )}
-              <section
-                style={
-                  compactGeometryCreatePanel
-                    ? { height: "100%", minHeight: 0, display: "flex", flexDirection: "column" }
-                    : undefined
-                }
-              >
+              <section>
                 <h2 style={styles.h2}>Scene</h2>
 
                 {geometryMode === "procedural" ? (
                   <>
                     {geometryProceduralPanelTab === "create" && (
                     <>
-                    <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Object gallery</div>
-                    <div
-                      data-testid="geometry-prepared-scene-shortcuts"
-                      style={{ border: "1px solid #bfdbfe", borderRadius: 8, background: "#eff6ff", padding: "7px 8px", marginBottom: 8, display: "grid", gap: 5 }}
-                    >
-                      <div style={{ fontSize: 11, fontWeight: 800, color: "#1e3a8a" }}>Prepared Scene Script presets</div>
-                      <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                        {(["five-solids", "ten-workshop", "twenty-atlas"] as const).map((presetId) => {
-                          const preset = PREPARED_GEOMETRY_SCENE_SCRIPTS.find((entry) => entry.id === presetId)!;
-                          return (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              data-testid={`geometry-open-prepared-scene-${preset.objectCount}`}
-                              title={preset.description}
-                              onClick={() => handleOpenPreparedGeometrySceneScript(preset)}
-                              style={{ fontSize: 10.5, padding: "4px 8px", fontWeight: 800 }}
-                            >
-                              {preset.objectCount} objects
-                            </button>
-                          );
-                        })}
-                        <button
-                          type="button"
-                          data-testid="geometry-browse-prepared-scene-scripts"
-                          onClick={() => setGeometryProceduralPanelTab("script")}
-                          style={{ fontSize: 10.5, padding: "4px 8px" }}
-                        >
-                          Browse scripts
-                        </button>
-                      </div>
-                      <div style={{ fontSize: 10, color: "#475569" }}>Opens an editable scene. Each preset also loads its Scene Script source.</div>
-                    </div>
-                    <div style={{ display: "grid", gap: 6, marginBottom: 8, flex: "0 0 auto" }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 6 }}>
-                        <input
-                          type="search"
-                          data-testid="geometry-gallery-search"
-                          value={geometryGallerySearchText}
-                          onChange={(e) => setGeometryGallerySearchText(e.target.value)}
-                          placeholder="Search objects..."
-                          style={{ padding: "4px 6px", fontSize: 11 }}
-                        />
-                        <select
-                          data-testid="geometry-gallery-category-filter"
-                          value={geometryGalleryCategoryFilter}
-                          onChange={(e) => setGeometryGalleryCategoryFilter(e.target.value as GeometryGalleryCategoryFilter)}
-                          style={{ padding: "4px 6px", fontSize: 11, minWidth: 132 }}
-                        >
-                          <option value="all">All categories</option>
-                          {GEOMETRY_GALLERY_CATEGORIES.map((category) => (
-                            <option key={category.id} value={category.id}>
-                              {category.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-                        <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11 }}>
+                      <div className="geometry-add-object" data-testid="geometry-add-object-panel">
+                        <div className="geometry-add-command">
+                          <h3 className="geometry-add-title">Add object</h3>
+                          {geometryGallerySelectedCard && (
+                            <>
+                              <div className="geometry-add-selection" data-testid="geometry-create-selected-card">
+                                <span>Gallery selection: <strong>{geometryGallerySelectedCard.name}</strong></span>
+                                <button
+                                  type="button"
+                                  className="geometry-add-primary"
+                                  data-testid="geometry-add-object"
+                                  disabled={!geometryGallerySelectedCard.supported}
+                                  onClick={() => handleAddGeometryGallerySelectedAtOrigin(false)}
+                                >
+                                  Add now
+                                </button>
+                              </div>
+                              <details className="geometry-add-disclosure">
+                                <summary>More add options</summary>
+                                <div className="geometry-add-choices">
+                                  {GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.map((option) => (
+                                    <button
+                                      key={option.id}
+                                      type="button"
+                                      aria-pressed={geometryAddEnterPlacementMode && geometryCreatePlacementTarget === option.id}
+                                      disabled={!geometryGallerySelectedCard.supported}
+                                      onClick={() => {
+                                        setGeometryAddEnterPlacementMode(true);
+                                        handleAddGeometryGallerySelectedAtOrigin(true, option.id);
+                                      }}
+                                    >
+                                      {option.label}
+                                    </button>
+                                  ))}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAddGeometryGalleryDefault(geometryGallerySelectedCard)}
+                                    disabled={!geometryGallerySelectedCard.supported || !geometryGallerySelectedCard.defaultRecipe}
+                                  >
+                                    Add preset
+                                  </button>
+                                </div>
+                              </details>
+                            </>
+                          )}
+                        </div>
+                        <div className="geometry-add-filters">
                           <input
-                            type="checkbox"
-                            checked={geometryGalleryFavoritesOnly}
-                            onChange={(e) => setGeometryGalleryFavoritesOnly(e.target.checked)}
+                            type="search"
+                            aria-label="Search objects"
+                            data-testid="geometry-gallery-search"
+                            value={geometryGallerySearchText}
+                            onChange={(e) => setGeometryGallerySearchText(e.target.value)}
+                            placeholder="Search objects…"
                           />
-                          Favorites only
-                        </label>
-                        <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11 }}>
-                          <input
-                            type="checkbox"
-                            checked={geometryGalleryDemoReadyOnly}
-                            onChange={(e) => setGeometryGalleryDemoReadyOnly(e.target.checked)}
-                          />
-                          Demo-ready only
-                        </label>
-                        <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11 }}>
-                          Sort
                           <select
-                            value={geometryGallerySortPreset}
-                            onChange={(e) => setGeometryGallerySortPreset(e.target.value as GallerySortPreset)}
-                            style={{ padding: "3px 6px", fontSize: 11 }}
+                            aria-label="Object category"
+                            data-testid="geometry-gallery-category-filter"
+                            value={geometryGalleryCategoryFilter}
+                            onChange={(e) => setGeometryGalleryCategoryFilter(e.target.value as GeometryGalleryCategoryFilter)}
                           >
-                            {GALLERY_SORT_OPTIONS.map((option) => (
-                              <option key={`geometry-gallery-sort-${option.value}`} value={option.value}>
-                                {option.label}
-                              </option>
+                            <option value="all">All categories</option>
+                            {GEOMETRY_GALLERY_CATEGORIES.map((category) => (
+                              <option key={category.id} value={category.id}>{category.label}</option>
                             ))}
                           </select>
-                        </label>
-                        <div style={{ display: "inline-flex", border: "1px solid #cbd5e1", borderRadius: 999, overflow: "hidden" }}>
-                          {([
-                            { id: "rendered" as const, label: "Rendered" },
-                            { id: "diagram" as const, label: "Diagram" },
-                            { id: "formula" as const, label: "Formula" },
-                          ] as const).map((modeOption) => (
-                            <button
-                              key={`geometry-gallery-view-${modeOption.id}`}
-                              type="button"
-                              onClick={() => setGalleryCardViewMode(modeOption.id)}
-                              aria-pressed={galleryCardViewMode === modeOption.id}
-                              style={{
-                                border: "none",
-                                borderRight: modeOption.id === "formula" ? "none" : "1px solid #cbd5e1",
-                                borderRadius: 0,
-                                padding: "3px 8px",
-                                fontSize: 10,
-                                boxShadow: "none",
-                                background: galleryCardViewMode === modeOption.id ? "#dbeafe" : "#fff",
-                                fontWeight: galleryCardViewMode === modeOption.id ? 700 : 500,
-                              }}
-                            >
-                              {modeOption.label}
-                            </button>
-                          ))}
                         </div>
-                        <div style={{ display: "inline-flex", border: "1px solid #cbd5e1", borderRadius: 999, overflow: "hidden" }}>
-                          {([
-                            { id: "compact" as const, label: "Compact" },
-                            { id: "large" as const, label: "Large" },
-                          ] as const).map((sizeOption) => (
-                            <button
-                              key={`geometry-gallery-size-${sizeOption.id}`}
-                              type="button"
-                              onClick={() => setGeometryGalleryCardSizeMode(sizeOption.id)}
-                              aria-pressed={geometryGalleryCardSizeMode === sizeOption.id}
-                              style={{
-                                border: "none",
-                                borderRight: sizeOption.id === "large" ? "none" : "1px solid #cbd5e1",
-                                borderRadius: 0,
-                                padding: "3px 8px",
-                                fontSize: 10,
-                                boxShadow: "none",
-                                background: geometryGalleryCardSizeMode === sizeOption.id ? "#dbeafe" : "#fff",
-                                fontWeight: geometryGalleryCardSizeMode === sizeOption.id ? 700 : 500,
-                              }}
-                            >
-                              {sizeOption.label}
-                            </button>
-                          ))}
-                        </div>
-                        <div style={{ marginLeft: "auto", fontSize: 10, opacity: 0.72 }}>
-                          {geometryGalleryVisibleCards.length} cards
-                        </div>
-                      </div>
-                      {geometryGallerySelectedCard && (
-                        <div
-                          data-testid="geometry-create-selected-card"
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 6,
-                            flexWrap: "wrap",
-                            border: "1px solid #cfe1f6",
-                            borderRadius: 8,
-                            background: "#eff6ff",
-                            padding: "6px 8px",
-                          }}
-                        >
-                          <div
-                            style={{
-                              minWidth: 0,
-                              fontSize: 11,
-                              color: "#1e3a8a",
-                              fontWeight: 800,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              flex: "1 1 160px",
-                            }}
-                            title={geometryGallerySelectedCard.name}
-                          >
-                            Gallery selection: {geometryGallerySelectedCard.name}
-                          </div>
-                          <button
-                            type="button"
-                            data-testid="geometry-add-object"
-                            onClick={() => handleAddGeometryGallerySelectedAtOrigin(false)}
-                            disabled={!geometryGallerySelectedCard.supported}
-                            style={{ fontSize: 11, fontWeight: 800, padding: "4px 10px" }}
-                          >
-                            Add now
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleAddGeometryGalleryDefault(geometryGallerySelectedCard)}
-                            disabled={!geometryGallerySelectedCard.supported || !geometryGallerySelectedCard.defaultRecipe}
-                            style={{ fontSize: 11, fontWeight: 800, padding: "4px 10px" }}
-                          >
-                            Add preset
-                          </button>
-                          <div
-                            style={{
-                              flex: "1 1 100%",
-                              display: "flex",
-                              gap: 6,
-                              flexWrap: "wrap",
-                              alignItems: "center",
-                            }}
-                          >
-                            <span style={{ fontSize: 10.5, color: "#475569", fontWeight: 800 }}>Place</span>
-                            {GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.map((option) => {
-                              const active = geometryAddEnterPlacementMode && geometryCreatePlacementTarget === option.id;
-                              return (
-                                <button
-                                  key={`geometry-create-selected-placement-${option.id}`}
-                                  type="button"
-                                  aria-pressed={active}
-                                  onClick={() => {
-                                    setGeometryAddEnterPlacementMode(true);
-                                    handleAddGeometryGallerySelectedAtOrigin(true, option.id);
-                                  }}
-                                  disabled={!geometryGallerySelectedCard.supported}
-                                  style={{ ...pill(active), fontSize: 10.5, padding: "2px 8px" }}
-                                >
-                                  {option.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                      {(geometrySelectedSceneObject || geometryObjectPresets.length > 0) && (
-                        <div
-                          data-testid="geometry-create-object-preset-shortcuts"
-                          style={{
-                            border: "1px solid #bae6fd",
-                            borderRadius: 8,
-                            background: "#f0f9ff",
-                            padding: "7px 8px",
-                            display: "grid",
-                            gap: 7,
-                            fontSize: 11,
-                          }}
-                        >
-                          {geometrySelectedSceneObject && (
-                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                              <div
-                                style={{
-                                  minWidth: 0,
-                                  flex: "1 1 150px",
-                                  color: "#075985",
-                                  fontWeight: 800,
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                                title={geometrySelectedSceneObject.name}
-                              >
-                                Active scene object: {geometrySelectedSceneObject.name}
-                              </div>
-                              <button
-                                type="button"
-                                data-testid="geometry-create-open-selected-object-details"
-                                onClick={() => {
-                                  setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
-                                  setGeometryProceduralPanelTab("object");
-                                  setGeometryRightPanelTab("selection");
-                                  accentGeometryMeshInfo(geometrySelectedSceneObject.id);
-                                  setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
-                                }}
-                                style={{ fontSize: 10, padding: "3px 8px", fontWeight: 800 }}
-                              >
-                                Open Active Object Details
-                              </button>
-                              <button
-                                type="button"
-                                data-testid="geometry-open-current-scene-script"
-                                onClick={() => {
-                                  handleGenerateProceduralScriptFromScene();
-                                  setGeometryProceduralPanelTab("script");
-                                }}
-                                style={{ fontSize: 10, padding: "3px 8px", fontWeight: 800 }}
-                              >
-                                Scene → script
-                              </button>
-                            </div>
-                          )}
-                          {geometryGallerySelectedCard &&
-                            geometrySelectedSceneObject &&
-                            geometryGallerySelectedCard.name !== geometrySelectedSceneObject.name && (
-                              <div
-                                style={{
-                                  border: "1px solid #fed7aa",
-                                  borderRadius: 7,
-                                  padding: "5px 7px",
-                                  background: "#fff7ed",
-                                  color: "#9a3412",
-                                  fontSize: 10.5,
-                                  fontWeight: 700,
-                                }}
-                              >
-                                Gallery selection is not active yet. Use Add now or a placement button to create a{" "}
-                                {geometryGallerySelectedCard.name}.
-                              </div>
-                            )}
-                          <div style={{ display: "grid", gap: 5 }}>
-                            <div style={{ color: "#0f3557", fontWeight: 800 }}>Built-in presets and validation</div>
-                            <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                              <button
-                                type="button"
-                                data-testid="geometry-open-built-in-scene-presets"
-                                onClick={() => setGeometryProceduralPanelTab("debug")}
-                                style={{ fontSize: 10.5, padding: "4px 8px" }}
-                              >
-                                Browse scene presets
-                              </button>
-                              <button
-                                type="button"
-                                data-testid="geometry-run-scene-script-self-test-shortcut"
-                                onClick={handleRunProceduralRoundTripSelfTest}
-                                style={{ fontSize: 10.5, padding: "4px 8px", fontWeight: 800 }}
-                              >
-                                Run Scene Script preset
-                              </button>
-                            </div>
-                          </div>
-                          <div style={{ display: "grid", gap: 5 }}>
-                            <div style={{ color: "#0f3557", fontWeight: 800 }}>Saved local object presets</div>
-                            {geometryObjectPresets.length ? (
-                              <div style={{ display: "grid", gap: 5 }}>
-                                {geometryObjectPresets.slice(0, 4).map((preset) => (
-                                  <button
-                                    key={`geometry-create-object-preset-apply-${preset.id}`}
-                                    type="button"
-                                    data-testid="geometry-create-object-preset-apply"
-                                    onClick={() => handleApplyGeometryObjectPreset(preset.id)}
-                                    style={{
-                                      justifyItems: "start",
-                                      display: "grid",
-                                      gap: 2,
-                                      fontSize: 10.5,
-                                      padding: "5px 7px",
-                                      textAlign: "left",
-                                    }}
-                                    title={new Date(preset.createdAt).toLocaleString()}
+                        <div className="geometry-add-toolbar">
+                          <details className="geometry-add-disclosure">
+                            <summary>Gallery options</summary>
+                            <div className="geometry-add-options">
+                              <div className="geometry-add-choices">
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    checked={geometryGalleryFavoritesOnly}
+                                    onChange={(e) => setGeometryGalleryFavoritesOnly(e.target.checked)}
+                                  />
+                                  Favorites only
+                                </label>
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    checked={geometryGalleryDemoReadyOnly}
+                                    onChange={(e) => setGeometryGalleryDemoReadyOnly(e.target.checked)}
+                                  />
+                                  Demo-ready only
+                                </label>
+                                <label>
+                                  Sort
+                                  <select
+                                    value={geometryGallerySortPreset}
+                                    onChange={(e) => setGeometryGallerySortPreset(e.target.value as GallerySortPreset)}
                                   >
-                                    <span>Apply: {preset.name}</span>
-                                    {preset.source?.kind === "round-trip-demo" && (
-                                      <span
-                                        data-testid="geometry-create-object-preset-roundtrip-badge"
-                                        style={{
-                                          border: "1px solid #7dd3fc",
-                                          borderRadius: 999,
-                                          padding: "1px 6px",
-                                          background: "#ecfeff",
-                                          color: "#075985",
-                                          fontWeight: 800,
-                                          fontSize: 9.5,
-                                        }}
-                                      >
-                                        Saved from round-trip demo
-                                      </span>
-                                    )}
+                                    {GALLERY_SORT_OPTIONS.map((option) => (
+                                      <option key={option.value} value={option.value}>{option.label}</option>
+                                    ))}
+                                  </select>
+                                </label>
+                              </div>
+                              <div className="geometry-add-choices" role="group" aria-label="Preview style">
+                                {([
+                                  { id: "rendered", label: "Rendered" },
+                                  { id: "diagram", label: "Diagram" },
+                                  { id: "formula", label: "Formula" },
+                                ] as const).map(({ id, label }) => (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => setGalleryCardViewMode(id)}
+                                    aria-pressed={galleryCardViewMode === id}
+                                  >
+                                    {label}
                                   </button>
                                 ))}
                               </div>
-                            ) : (
-                              <div style={{ color: "#64748b" }}>
-                                No local object presets saved yet. Use Object Details to save the selected object.
+                              <div className="geometry-add-choices" role="group" aria-label="Card size">
+                                {([
+                                  { id: "compact", label: "Compact" },
+                                  { id: "large", label: "Large" },
+                                ] as const).map(({ id, label }) => (
+                                  <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => setGeometryGalleryCardSizeMode(id)}
+                                    aria-pressed={geometryGalleryCardSizeMode === id}
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
                               </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div
-                      data-testid="geometry-gallery"
-                      data-gallery-grid="true"
-                      data-card-size={geometryGalleryCardSizeMode}
-                      className={`gallery-panel-scroll${geometryGalleryCardSizeMode === "compact" ? " geometry-gallery-compact" : ""}`}
-                      style={{
-                        paddingBottom: 0,
-                        flex: compactGeometryCreatePanel && viewportSize.height >= 600 ? "0 0 360px" : compactGeometryCreatePanel ? "1 1 auto" : undefined,
-                        minHeight: compactGeometryCreatePanel && viewportSize.height >= 600 ? 360 : compactGeometryCreatePanel ? 120 : undefined,
-                        maxHeight: compactGeometryCreatePanel && viewportSize.height >= 600 ? 360 : compactGeometryCreatePanel ? "none" : undefined,
-                      }}
-                    >
-                      <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 6 }}>Cards</div>
-                      {geometryGallerySections.map((section) => (
-                        <div key={section.key} className="gallery-section">
-                          <div className="gallery-section-header">
-                            <span>{section.label}</span>
-                            <span>{section.cards.length}</span>
-                          </div>
-                          <div
-                            className="gallery-card-grid"
-                            style={{
-                              gridTemplateColumns:
-                                geometryGalleryCardSizeMode === "compact"
-                                  ? "repeat(auto-fill, minmax(128px, 1fr))"
-                                  : "repeat(auto-fill, minmax(220px, 1fr))",
-                              gap: geometryGalleryCardSizeMode === "compact" ? 8 : 10,
-                            }}
-                          >
-                            {section.cards.map((card) => {
-                              const selected = geometryGallerySelectedCard?.id === card.id;
-                              const favorite = geometryGalleryFavoriteCardIds.has(card.id);
-                              const cardThumb = thumbByViewMode(
-                                card.renderedThumbnailDataUrl,
-                                card.diagramThumbnailDataUrl,
-                                galleryCardViewMode
-                              );
-                              const cardFallbackThumb = card.diagramThumbnailDataUrl;
-                              const secondaryLine = card.defaultRecipe?.type
-                                ? `${card.badge} · ${card.defaultRecipe.type}`
-                                : `${card.badge} · ${section.label}`;
-                              const summary = compactSummary(card.description, 72);
-                              const chips = withPrimaryFirst(card.badge, [
-                                ...card.tags.slice(0, 2),
-                                card.demoReady ? "Demo-ready" : "Planned",
-                              ]);
-                              return (
-                                <article
-                                  key={card.id}
-                                  role="button"
-                                  tabIndex={0}
-                                  data-testid={`geometry-gallery-card-${card.id}`}
-                                  onClick={() => handleSelectGeometryGalleryCard(card.id)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "ArrowLeft") {
-                                      e.preventDefault();
-                                      focusGalleryCardNeighbor(e.currentTarget, "left");
-                                      return;
-                                    }
-                                    if (e.key === "ArrowRight") {
-                                      e.preventDefault();
-                                      focusGalleryCardNeighbor(e.currentTarget, "right");
-                                      return;
-                                    }
-                                    if (e.key === "ArrowUp") {
-                                      e.preventDefault();
-                                      focusGalleryCardNeighbor(e.currentTarget, "up");
-                                      return;
-                                    }
-                                    if (e.key === "ArrowDown") {
-                                      e.preventDefault();
-                                      focusGalleryCardNeighbor(e.currentTarget, "down");
-                                      return;
-                                    }
-                                    if (e.key === "Enter") {
-                                      e.preventDefault();
-                                      handleSelectGeometryGalleryCard(card.id);
-                                      if (card.supported) handleAddGeometryGalleryDefault(card);
-                                      return;
-                                    }
-                                    if (e.key === " ") {
-                                      e.preventDefault();
-                                      handleSelectGeometryGalleryCard(card.id);
-                                    }
-                                  }}
-                                  onDoubleClick={() => {
-                                    handleSelectGeometryGalleryCard(card.id);
-                                    if (card.supported) handleAddGeometryGalleryDefault(card);
-                                  }}
-                                  className={`gallery-scan-card geometry-gallery-scan-card${
-                                    geometryGalleryCardSizeMode === "compact" ? " is-compact" : ""
-                                  }${
-                                    selected ? " is-browser-selected" : ""
-                                  }${!card.supported ? " is-disabled" : ""}`}
-                                  title={`${card.name}\n${card.description}`}
-                                >
-                                  <div className="gallery-scan-card-preview">
-                                    <div className="gallery-scan-card-preview-frame">
-                                      {galleryCardViewMode === "formula" ? (
-                                        <div
-                                          style={{
-                                            width: "100%",
-                                            height: "100%",
-                                            padding: "6px 7px",
-                                            boxSizing: "border-box",
-                                            display: "grid",
-                                            gap: 2,
-                                            alignContent: "start",
-                                            background: "linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%)",
-                                            color: "#1e293b",
-                                            fontSize: 9.5,
-                                            lineHeight: 1.2,
-                                          }}
-                                        >
-                                          {formatGalleryCardFormulaLines(card)
-                                            .slice(0, 6)
-                                            .map((line, idx) => (
-                                              <div key={`formula-card-${card.id}-${idx}`}>{line}</div>
-                                            ))}
-                                        </div>
-                                      ) : (
-                                        <img
-                                          src={cardThumb}
-                                          alt={`${card.name} card`}
-                                          className="gallery-scan-card-preview-image"
-                                          loading="lazy"
-                                          decoding="async"
-                                          onError={(event) => handleGalleryImageLoadError(event, cardFallbackThumb)}
-                                        />
-                                      )}
+                            </div>
+                          </details>
+                          {(geometrySelectedSceneObject || geometryObjectPresets.length > 0) && (
+                            <details className="geometry-add-disclosure" data-testid="geometry-create-object-preset-shortcuts">
+                              <summary>Scene tools and saved presets</summary>
+                              <div className="geometry-add-options">
+                                {geometrySelectedSceneObject && (
+                                  <div className="geometry-add-tools">
+                                    <div title={geometrySelectedSceneObject.name}>
+                                      Active scene object: {geometrySelectedSceneObject.name}
                                     </div>
                                     <button
                                       type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleToggleGeometryGalleryFavorite(card.id);
+                                      data-testid="geometry-create-open-selected-object-details"
+                                      onClick={() => {
+                                        setGeometrySelectedObjectId(geometrySelectedSceneObject.id);
+                                        setGeometryProceduralPanelTab("object");
+                                        setGeometryRightPanelTab("selection");
+                                        accentGeometryMeshInfo(geometrySelectedSceneObject.id);
+                                        setGeometryCreateActionStatus(`Object details open for ${geometrySelectedSceneObject.name}.`);
                                       }}
-                                      aria-label={favorite ? "Remove favorite" : "Mark as favorite"}
-                                      title={favorite ? "Remove favorite" : "Mark as favorite"}
-                                      className={`gallery-scan-card-badge-btn ${favorite ? "is-favorite" : ""}`}
                                     >
-                                      <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false">
-                                        <path
-                                          d="M8 1.6l1.86 3.77 4.16.6-3.01 2.94.71 4.14L8 11.09l-3.72 1.96.71-4.14L2 5.97l4.16-.6L8 1.6z"
-                                          fill={favorite ? "currentColor" : "none"}
-                                          stroke="currentColor"
-                                          strokeWidth="1.3"
-                                          strokeLinejoin="round"
-                                        />
-                                      </svg>
+                                      Open Active Object Details
+                                    </button>
+                                    <button
+                                      type="button"
+                                      data-testid="geometry-open-current-scene-script"
+                                      onClick={() => {
+                                        handleGenerateProceduralScriptFromScene();
+                                        setGeometryProceduralPanelTab("script");
+                                      }}
+                                    >
+                                      Scene → script
                                     </button>
                                   </div>
-                                  <div className="gallery-scan-card-meta">
-                                    <div className="gallery-scan-card-title-row">
-                                      <div className="gallery-scan-card-title">{card.name}</div>
-                                      {selected && (
-                                        <span className="gallery-scan-card-selected-pill is-browser">Selected in browser</span>
-                                      )}
-                                    </div>
-                                    <div className="gallery-scan-card-summary" title={card.description}>
-                                      {summary}
-                                    </div>
-                                    <div className="gallery-scan-card-formula">{secondaryLine}</div>
-                                    <div className="gallery-scan-card-chips">
-                                      {chips.map((tag) => (
-                                        <span key={`${card.id}-${tag}`} className="gallery-scan-card-chip">
-                                          {tag}
-                                        </span>
+                                )}
+                                <div style={{ display: "grid", gap: 5 }}>
+                                  <div style={{ fontWeight: 650 }}>Built-in presets and validation</div>
+                                  <div className="geometry-add-tools">
+                                    <button
+                                      type="button"
+                                      data-testid="geometry-open-built-in-scene-presets"
+                                      onClick={() => setGeometryProceduralPanelTab("debug")}
+                                    >
+                                      Browse scene presets
+                                    </button>
+                                    <button
+                                      type="button"
+                                      data-testid="geometry-run-scene-script-self-test-shortcut"
+                                      onClick={handleRunProceduralRoundTripSelfTest}
+                                    >
+                                      Run Scene Script preset
+                                    </button>
+                                  </div>
+                                </div>
+                                <div style={{ display: "grid", gap: 5 }}>
+                                  <div style={{ fontWeight: 650 }}>Saved local object presets</div>
+                                  {geometryObjectPresets.length ? (
+                                    <div style={{ display: "grid", gap: 5 }}>
+                                      {geometryObjectPresets.slice(0, 4).map((preset) => (
+                                        <button
+                                          key={`geometry-create-object-preset-apply-${preset.id}`}
+                                          type="button"
+                                          data-testid="geometry-create-object-preset-apply"
+                                          onClick={() => handleApplyGeometryObjectPreset(preset.id)}
+                                          style={{
+                                            justifyItems: "start",
+                                            display: "grid",
+                                            gap: 2,
+                                            textAlign: "left",
+                                          }}
+                                          title={new Date(preset.createdAt).toLocaleString()}
+                                        >
+                                          <span>Apply: {preset.name}</span>
+                                          {preset.source?.kind === "round-trip-demo" && (
+                                            <span
+                                              data-testid="geometry-create-object-preset-roundtrip-badge"
+                                              style={{
+                                                border: "1px solid #7dd3fc",
+                                                borderRadius: 999,
+                                                padding: "1px 6px",
+                                                background: "#ecfeff",
+                                                color: "#075985",
+                                                fontWeight: 800,
+                                                fontSize: 9.5,
+                                              }}
+                                            >
+                                              Saved from round-trip demo
+                                            </span>
+                                          )}
+                                        </button>
                                       ))}
                                     </div>
-                                    <div className="gallery-scan-card-footer">
-                                      <button
-                                        type="button"
-                                        data-testid={`geometry-gallery-quick-add-${card.id}`}
-                                        disabled={!card.supported || !card.defaultRecipe}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          if (!card.supported) return;
-                                          handleSelectGeometryGalleryCard(card.id);
-                                          handleAddGeometryGalleryDefault(card);
-                                        }}
-                                        title={card.supported ? "Open default in scene" : "Not yet available"}
-                                        className="gallery-scan-card-action-btn"
-                                      >
-                                        {selected ? "Open in scene" : "Open"}
-                                      </button>
-                                      <div className="gallery-scan-card-footer-tools">
-                                        <span className="gallery-scan-card-info-pill" title={card.description}>
-                                          <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true" focusable="false">
-                                            <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                                            <circle cx="8" cy="5" r="1" fill="currentColor" />
-                                            <path d="M8 7.2v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                                          </svg>
-                                        </span>
-                                      </div>
+                                  ) : (
+                                    <div style={{ color: "var(--muted)" }}>
+                                      No local object presets saved yet. Use Object Details to save the selected object.
                                     </div>
-                                  </div>
-                                  {!card.supported && (
-                                    <div className="gallery-scan-card-warning">Coming soon</div>
                                   )}
-                                </article>
-                              );
-                            })}
-                          </div>
+                                </div>
+                              </div>
+                            </details>
+                          )}
                         </div>
-                      ))}
-                      {!geometryGallerySections.length && (
+                        <div className="geometry-add-shortcuts" data-testid="geometry-prepared-scene-shortcuts">
+                          <strong>Scene presets</strong>
+                          {(["five-solids", "ten-workshop", "twenty-atlas"] as const).map((presetId) => {
+                            const preset = PREPARED_GEOMETRY_SCENE_SCRIPTS.find((entry) => entry.id === presetId)!;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                data-testid={`geometry-open-prepared-scene-${preset.objectCount}`}
+                                title={preset.description}
+                                onClick={() => handleOpenPreparedGeometrySceneScript(preset)}
+                              >
+                                {preset.objectCount} objects
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            data-testid="geometry-browse-prepared-scene-scripts"
+                            onClick={() => setGeometryProceduralPanelTab("script")}
+                          >
+                            Browse scripts
+                          </button>
+                        </div>
                         <div
-                          style={{
-                            border: "1px dashed #cbd5e1",
-                            borderRadius: 8,
-                            padding: "10px 12px",
-                            fontSize: 11,
-                            color: "#334155",
-                            background: "#f8fafc",
-                          }}
+                          data-testid="geometry-gallery"
+                          data-card-size={geometryGalleryCardSizeMode}
+                          data-card-view={galleryCardViewMode}
+                          className="geometry-add-gallery"
                         >
-                          No gallery cards match this search/filter.
+                          {geometryGallerySections.map((section) => (
+                            <section key={section.key} className="geometry-add-section" aria-label={section.label}>
+                              <h3>{section.label}<span>{section.cards.length}</span></h3>
+                              <div className="geometry-add-grid" data-gallery-grid="true">
+                                {section.cards.map((card) => (
+                                  <GeometryAddObjectCard
+                                    key={card.id}
+                                    card={card}
+                                    selected={geometryGallerySelectedCard?.id === card.id}
+                                    favorite={geometryGalleryFavoriteCardIds.has(card.id)}
+                                    onSelect={() => handleSelectGeometryGalleryCard(card.id)}
+                                    onAdd={() => handleAddGeometryGalleryDefault(card)}
+                                    onToggleFavorite={() => handleToggleGeometryGalleryFavorite(card.id)}
+                                    onNavigate={focusGalleryCardNeighbor}
+                                    preview={galleryCardViewMode === "formula" ? (
+                                      <span className="geometry-add-formula">
+                                        {formatGalleryCardFormulaLines(card).slice(0, 6).map((line, index) => (
+                                          <span key={index}>{line}</span>
+                                        ))}
+                                      </span>
+                                    ) : (
+                                      <img
+                                        src={thumbByViewMode(card.renderedThumbnailDataUrl, card.diagramThumbnailDataUrl, galleryCardViewMode)}
+                                        alt=""
+                                        loading="lazy"
+                                        decoding="async"
+                                        onError={(event) => handleGalleryImageLoadError(event, card.diagramThumbnailDataUrl)}
+                                      />
+                                    )}
+                                  />
+                                ))}
+                              </div>
+                            </section>
+                          ))}
+                          {!geometryGallerySections.length && (
+                            <div className="geometry-add-empty" role="status">
+                              No gallery cards match this search/filter.
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
+                      </div>
 
                     {false && geometryGallerySelectedCard && ((geometryGallerySelectedCard: GeometryGalleryCard) => (
                       <div
@@ -118547,10 +118260,11 @@ const compareSurfaceEntries = (
 
 const gridColumnsForCards = (cards: HTMLElement[]): number => {
   if (cards.length <= 1) return 1;
-  const firstTop = cards[0].offsetTop;
+  const rowTop = (card: HTMLElement) => (card.closest<HTMLElement>(".geometry-add-card") ?? card).offsetTop;
+  const firstTop = rowTop(cards[0]);
   let columns = 0;
   for (const card of cards) {
-    if (card.offsetTop !== firstTop) break;
+    if (rowTop(card) !== firstTop) break;
     columns += 1;
   }
   return Math.max(1, columns || cards.length);
