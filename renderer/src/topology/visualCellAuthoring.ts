@@ -1,7 +1,10 @@
 import { cloneFundamentalDiagram } from "./quotientBuilder";
 import { nextDiagramId, regenerateBoundaryWordsInPlace } from "./editorTools";
 import { TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS as limits } from "./core/exactAnalysisBudget";
+import { inspectSourceAttachment } from "./sourceAttachment";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge as HalfEdge } from "./types";
+
+export type { SourceAttachmentGap as VisualAttachmentGap } from "./sourceAttachment";
 
 export type CellPoint = { x: number; y: number };
 export type VisualCellEdit =
@@ -28,44 +31,9 @@ export const visualCellLayout = (diagram: FundamentalDiagram) => {
     unproject: (p: CellPoint): CellPoint => ({ x: p.x / scale + cx, y: p.y / scale + cy }) };
 };
 
-export type VisualAttachmentGap = {
-  kind: "join" | "closure";
-  after: number;
-  before: number;
-  endVertex: string;
-  startVertex: string;
-};
-
-/** Indices refer to occurrences in the signed word, even when an edge repeats. */
 export const inspectVisualAttachment = (diagram: FundamentalDiagram, attachment: readonly HalfEdge[]) => {
   if (attachment.length > limits.maxAttachmentOccurrences) throw new RangeError("At most 4096 attachment occurrences are supported.");
-  const edges = new Map(diagram.edges.map((edge) => [edge.id, edge]));
-  const invalidOccurrences: number[] = [];
-  const occurrences = attachment.map((token, index) => {
-    const edge = edges.get(token.edgeId);
-    if (!edge || (token.direction !== 1 && token.direction !== -1)) {
-      invalidOccurrences.push(index);
-      return null;
-    }
-    return token.direction === 1 ? { start: edge.from, end: edge.to } : { start: edge.to, end: edge.from };
-  });
-  const gaps: VisualAttachmentGap[] = [];
-  const recordGap = (kind: VisualAttachmentGap["kind"], after: number, before: number) => {
-    const endVertex = occurrences[after]?.end;
-    const startVertex = occurrences[before]?.start;
-    if (endVertex !== undefined && startVertex !== undefined && endVertex !== startVertex) {
-      gaps.push({ kind, after, before, endVertex, startVertex });
-    }
-  };
-  for (let i = 1; i < occurrences.length; i++) recordGap("join", i - 1, i);
-  if (occurrences.length) recordGap("closure", occurrences.length - 1, 0);
-  return {
-    start: occurrences[0]?.start ?? null,
-    end: occurrences.at(-1)?.end ?? null,
-    closed: occurrences.length > 0 && gaps.length === 0 && invalidOccurrences.length === 0,
-    gaps,
-    invalidOccurrences,
-  };
+  return inspectSourceAttachment(diagram, attachment);
 };
 
 export const visualAttachmentPath = (diagram: FundamentalDiagram, attachment: readonly HalfEdge[]) => {

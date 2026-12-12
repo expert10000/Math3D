@@ -1,5 +1,6 @@
 import { cloneFundamentalDiagram } from "./quotientBuilder";
 import { isEdgeWordIdentifier, tokenizeSignedEdgeWord } from "./polygonWord";
+import { inspectSourceAttachment } from "./sourceAttachment";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge, FundamentalDiagramFace, Orientation } from "./types";
 
 export type FaceAttachmentEditResult =
@@ -154,11 +155,35 @@ export const reverseFaceAttachment = (diagram: FundamentalDiagram, faceId: strin
   return next;
 };
 
+const appendUnpairedDiagramEdge = (diagram: FundamentalDiagram, from: string, to: string): string => {
+  // A new edge must not resolve an existing dangling reference.
+  const edgeId = nextDiagramId("e", [
+    ...diagram.edges.map((edge) => edge.id),
+    ...Object.keys(diagram.edgePairings),
+    ...Object.values(diagram.edgePairings).flat(),
+    ...diagram.faces.flatMap((face) => face.boundary.map((entry) => entry.edgeId)),
+  ]);
+  diagram.edges.push({ id: edgeId, from, to });
+  diagram.edgeLabels[edgeId] = "";
+  diagram.edgeOrientations[edgeId] = 1;
+  diagram.edgePairings[edgeId] = [];
+  return edgeId;
+};
+
 export const subdivideFaceByDiagonal = (diagram: FundamentalDiagram, faceId: string): FaceAttachmentEditResult => {
   const next = cloneFundamentalDiagram(diagram);
   const face = next.faces.find((entry) => entry.id === faceId);
   if (!face || face.boundary.length < 4) {
     return { ok: false, diagram: next, errors: ["A face needs at least four boundary occurrences for diagonal subdivision."] };
+  }
+  const attachment = inspectSourceAttachment(next, face.boundary);
+  if (!attachment.closed) {
+    const errors = [
+      ...attachment.invalidOccurrences.map((index) => `Occurrence ${index + 1} must refer to an existing edge with direction +1 or -1.`),
+      ...attachment.gaps.map(({ after, before, endVertex, startVertex }) =>
+        `Attachment is not closed between occurrences ${after + 1} and ${before + 1} (ends at ${endVertex}, starts at ${startVertex}).`),
+    ];
+    return { ok: false, diagram: next, errors };
   }
   const splitIndex = Math.floor(face.boundary.length / 2);
   const first = face.boundary[0];
@@ -171,11 +196,7 @@ export const subdivideFaceByDiagonal = (diagram: FundamentalDiagram, faceId: str
   if (startVertex === endVertex) {
     return { ok: false, diagram: next, errors: ["The deterministic diagonal collapses to one source vertex; choose a less identified source face."] };
   }
-  const diagonalId = nextDiagramId("e", next.edges.map((entry) => entry.id));
-  next.edges.push({ id: diagonalId, from: startVertex, to: endVertex });
-  next.edgeLabels[diagonalId] = diagonalId;
-  next.edgeOrientations[diagonalId] = 1;
-  next.edgePairings[diagonalId] = [];
+  const diagonalId = appendUnpairedDiagramEdge(next, startVertex, endVertex);
   const originalBoundary = [...face.boundary];
   const secondFaceId = nextDiagramId("f", next.faces.map((entry) => entry.id));
   const originalName = face.name || face.id;
@@ -221,11 +242,7 @@ export const addEdgeToDiagram = (
 ): FundamentalDiagram => {
   if (fromId === toId) return cloneFundamentalDiagram(diagram);
   const next = cloneFundamentalDiagram(diagram);
-  const edgeId = nextDiagramId("e", next.edges.map((edge) => edge.id));
-  next.edges.push({ id: edgeId, from: fromId, to: toId });
-  next.edgeLabels[edgeId] = "";
-  next.edgeOrientations[edgeId] = 1;
-  next.edgePairings[edgeId] = [];
+  appendUnpairedDiagramEdge(next, fromId, toId);
   return next;
 };
 

@@ -150,3 +150,61 @@ test("keeps typed CW face edits bound to exact signed source edge IDs", async ()
     await expect(word).toHaveValue("A A");
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("subdivides a closed hexagon with an unpaired diagonal and rejects a broken walk", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const h1 = page.getByTestId("topology-algebra-z-h1").locator("strong").first();
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    await view("Editor mode");
+    const finite = page.getByTestId("topology-finite-source-editor");
+    await finite.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    await finite.getByLabel("Finite source vertices", { exact: true }).fill("a b c d e f");
+    await finite.getByLabel("Finite source edges", { exact: true }).fill("e0 a b\ne1 b c\ne2 c d\ne3 d e\ne4 e f\ne5 f a");
+    await finite.getByLabel("Finite source faces", { exact: true }).fill("f0: e0 e1 e2 e3 e4 e5");
+    await finite.getByRole("button", { name: "Apply finite source", exact: true }).click();
+    await expect(h1).toHaveText("H1(X; Z) ≅ 0");
+    await view("Diagram View");
+
+    const source = page.getByTestId("topology-source-json");
+    const cw = page.getByTestId("topology-cw-authoring");
+    const subdivide = cw.getByRole("button", { name: "Subdivide by diagonal", exact: true });
+    const undo = page.getByTestId("topology-source-undo");
+    await page.getByText("Raw JSON editor", { exact: true }).click();
+    const disk = JSON.parse(await source.inputValue());
+    disk.edgeLabels.e1 = "e6";
+    await source.fill(JSON.stringify(disk));
+    await view("Apply JSON");
+    const before = await source.inputValue();
+    await subdivide.click();
+    const divided = JSON.parse(await source.inputValue());
+    expect(divided.edges).toEqual([...disk.edges, { id: "e6", from: "a", to: "d" }]);
+    expect(divided.edgeLabels.e6).toBe("");
+    expect(divided.edgePairings.e6).toEqual([]);
+    expect(divided.faces.map((face: { boundary: { edgeId: string; direction: number }[] }) =>
+      face.boundary.filter(({ edgeId }) => edgeId === "e6"))).toEqual([
+      [{ edgeId: "e6", direction: -1 }], [{ edgeId: "e6", direction: 1 }],
+    ]);
+    await view("Algebra View");
+    await expect(h1).toHaveText("H1(X; Z) ≅ 0");
+    await expect(page.getByTestId("topology-count-canonical")).toContainText("χ = 1");
+    await view("Diagram View");
+    await undo.click();
+    await expect(source).toHaveValue(before);
+
+    disk.faces[0].boundary[0].direction = -1;
+    await source.fill(JSON.stringify(disk));
+    await view("Apply JSON");
+    const open = await source.inputValue();
+    expect(JSON.parse(open).faces[0].boundary[0].direction).toBe(-1);
+    await subdivide.click();
+    await expect(cw.getByRole("alert")).toContainText("occurrences 1 and 2 (ends at a, starts at b)");
+    await expect(cw.getByRole("alert")).toContainText("occurrences 6 and 1 (ends at a, starts at b)");
+    await expect(source).toHaveValue(open);
+    await undo.click();
+    await expect(source).toHaveValue(before);
+  } finally { await closeSurfaceApp(ctx); }
+});

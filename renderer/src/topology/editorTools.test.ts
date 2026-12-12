@@ -129,14 +129,62 @@ describe("topology editor tools", () => {
     expect(formatFaceAttachmentById(base, imported)).toBeNull();
   });
 
-  it("subdivides a source face by a stable diagonal without changing Euler characteristic", () => {
-    const disk = buildDiagramFromPolygonWord(parsePolygonWord("a b c d"));
-    const before = buildQuotientPipeline(disk).quotient.invariants?.eulerCharacteristic;
-    const divided = subdivideFaceByDiagonal(disk, "f0");
+  it.each([false, true])("subdivides a disk without identifying the diagonal with a boundary edge (reverse=%s)", (reverse) => {
+    const disk = buildDiagramFromPolygonWord(parsePolygonWord("a b c d e f"));
+    const oriented = reverse ? reverseFaceAttachment(disk, "f0") : disk;
+    const source = renameDiagramCell(oriented, 1, "e1", "e6");
+    const before = buildQuotientPipeline(source);
+    const divided = subdivideFaceByDiagonal(source, "f0");
     expect(divided.ok).toBe(true);
     if (!divided.ok) return;
     expect(divided.diagram.faces).toHaveLength(2);
-    expect(divided.diagram.edges).toHaveLength(5);
-    expect(buildQuotientPipeline(divided.diagram).quotient.invariants?.eulerCharacteristic).toBe(before);
+    expect(divided.diagram.edges).toHaveLength(7);
+    expect(divided.diagram.edgeLabels.e6).toBe("");
+    expect(divided.diagram.edgePairings.e6).toEqual([]);
+    for (const face of divided.diagram.faces) expect(inspectVisualAttachment(divided.diagram, face.boundary).closed).toBe(true);
+    expect(divided.diagram.faces.map((face) => face.boundary.filter(({ edgeId }) => edgeId === "e6"))).toEqual([
+      [{ edgeId: "e6", direction: -1 }], [{ edgeId: "e6", direction: 1 }],
+    ]);
+
+    const after = buildQuotientPipeline(divided.diagram);
+    expect(after.edgeClassBySource.e6).toBeDefined();
+    expect(after.edgeClassBySource.e6).not.toBe(after.edgeClassBySource.e1);
+    expect(before.quotient.invariants?.eulerCharacteristic).toBe(1);
+    expect(after.quotient.invariants?.eulerCharacteristic).toBe(1);
+    for (const result of [before, after]) {
+      expect(result.homology.status).toBe("exact");
+      expect(result.homology.value?.integer.groups.map(({ notation }) => notation)).toEqual(["Z", "0", "0"]);
+    }
+
+    const history = new TopologyDiagramCommandAdapter(source);
+    history.commit(divided.diagram);
+    expect(history.historyState().undoCount).toBe(1);
+    expect(history.undo()).toEqual(source);
+  });
+
+  it("reports all broken joins, including closing gaps, without changing an open source", () => {
+    const disk = buildDiagramFromPolygonWord(parsePolygonWord("a b c d e f"));
+    disk.faces[0]!.boundary[0]!.direction = -1;
+    const before = JSON.stringify(disk);
+    expect(subdivideFaceByDiagonal(disk, "f0")).toMatchObject({
+      ok: false,
+      errors: [expect.stringContaining("occurrences 1 and 2"), expect.stringContaining("occurrences 6 and 1")],
+    });
+    expect(JSON.stringify(disk)).toBe(before);
+
+    disk.faces[0]!.boundary[0]!.direction = 1;
+    disk.faces[0]!.boundary[2]!.edgeId = "missing";
+    expect(subdivideFaceByDiagonal(disk, "f0")).toMatchObject({
+      ok: false, errors: [expect.stringContaining("Occurrence 3")],
+    });
+  });
+
+  it("avoids reusing a diagonal ID already referenced by a dangling pairing", () => {
+    const disk = buildDiagramFromPolygonWord(parsePolygonWord("a b c d e f"));
+    disk.edgePairings.e1 = ["e6"];
+    const divided = subdivideFaceByDiagonal(disk, "f0");
+    expect(divided.ok && divided.diagram.edges.at(-1)?.id).toBe("e7");
+    expect(divided.ok && divided.diagram.edgePairings.e1).toEqual(["e6"]);
+    expect(divided.ok && divided.diagram.edgePairings.e7).toEqual([]);
   });
 });

@@ -33,6 +33,11 @@ with their original case. Enter an exact ID or a unique display label and use
 IDs to choose from. Use the visual canvas for imported IDs outside the typed
 syntax.
 
+**Subdivide by diagonal** splits a closed walk of at least four occurrences into
+two faces sharing a fresh, unpaired edge. Its fixed split positions must meet
+distinct source vertices. A broken join reports the offending occurrences and
+leaves the source unchanged.
+
 Limits remain 256 cells per dimension and 4096 attaching-word occurrences. Automatic
 simplicial edges count toward the edge limit. Tests compare converted CW homology
 and representative source maps with direct CW analysis, exercise simplicial disk,
