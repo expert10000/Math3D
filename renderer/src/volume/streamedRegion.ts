@@ -1,12 +1,36 @@
 import type { VolumeDataset } from "../scene/datasets";
-import type { VolumeStreamApi, VolumeStreamRequest, VolumeStreamRegion, VolumeStreamResponse, VolumeStreamSource } from "../../../src/shared/volumeStreaming";
+import type {
+  VolumeStreamApi, VolumeStreamMatchBounds, VolumeStreamRequest, VolumeStreamRegion, VolumeStreamResponse,
+  VolumeStreamSource, VolumeStreamTriple,
+} from "../../../src/shared/volumeStreaming";
+
+export const STREAMED_REGION_EDGE = 128;
+const axes = [0, 1, 2] as const;
+
+/** Fit a padded match box, or keep the first real hit inside a bounded view. */
+export function streamedMatchRegion(dimensions: VolumeStreamTriple, { min, max, first }: VolumeStreamMatchBounds) {
+  if (![min, max, first].every(point => Array.isArray(point) && point.length === 3 && point.every(Number.isSafeInteger)) ||
+      !axes.every(axis => min[axis] >= 0 && min[axis] <= first[axis] && first[axis] <= max[axis] && max[axis] < dimensions[axis]))
+    return null;
+
+  const extent = axes.map(axis => max[axis] - min[axis] + 1);
+  const partial = extent.some(length => length > STREAMED_REGION_EDGE);
+  const size = axes.map(axis => Math.min(dimensions[axis], STREAMED_REGION_EDGE, partial ? 64 : extent[axis] + 4)) as VolumeStreamTriple;
+  const origin = axes.map(axis => {
+    const start = partial
+      ? first[axis] - Math.floor(size[axis] / 2)
+      : min[axis] - Math.floor((size[axis] - extent[axis]) / 2);
+    return Math.max(0, Math.min(start, dimensions[axis] - size[axis]));
+  }) as VolumeStreamTriple;
+  return { origin, size, partial };
+}
 
 /** A resident region, never a dense stand-in for the full file. */
 export function streamedRegionDataset(source:VolumeStreamSource,region:VolumeStreamRegion):VolumeDataset {
   const m=source.metadata;
   if(!(region.values instanceof Float32Array||region.values instanceof Float64Array)||region.sourceId!==source.id||region.values.length!==region.size.reduce((p,n)=>p*n,1)||
       !Number.isSafeInteger(region.component)||region.component<0||region.component>=m.components||
-      !region.size.every((n,i)=>Number.isSafeInteger(n)&&n>0&&n<=128&&Number.isSafeInteger(region.origin[i])&&region.origin[i]>=0&&region.origin[i]+n<=m.dimensions[i]))
+      !region.size.every((n,i)=>Number.isSafeInteger(n)&&n>0&&n<=STREAMED_REGION_EDGE&&Number.isSafeInteger(region.origin[i])&&region.origin[i]>=0&&region.origin[i]+n<=m.dimensions[i]))
     throw new Error("Streamed Volume region does not match the selected source.");
   const origin=m.origin.map((value,world)=>value+[0,1,2].reduce((sum,axis)=>sum+m.direction[world*3+axis]*m.spacing[axis]*region.origin[axis],0)) as [number,number,number];
   const low=m.centering==="cell"?-.5:0;

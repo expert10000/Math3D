@@ -4,7 +4,7 @@ import { open, stat, type FileHandle } from "node:fs/promises";
 import { endianness } from "node:os";
 import path from "node:path";
 import { VOLUME_STREAM_MAX_THRESHOLDS, VOLUME_STREAM_REGION_EDGE, VOLUME_STREAM_SCALAR_BYTES, type VolumeStreamMetadata, type VolumeStreamRequest,
-  type VolumeStreamRegion, type VolumeStreamSource, type VolumeStreamScalar, type VolumeStreamOperation,
+  type VolumeStreamRegion, type VolumeStreamSource, type VolumeStreamScalar, type VolumeStreamOperation, type VolumeStreamTriple,
   type VolumeStreamScan, type VolumeStreamScanProgress, type VolumeStreamScanRequest } from "../../shared/volumeStreaming";
 
 const MAX_HEADER = 64 * 1024, MAX_SIDECAR = 1024 * 1024;
@@ -12,6 +12,7 @@ const MAX_SCAN_CHUNK_BYTES = 1024 * 1024;
 const identity = [1,0,0,0,1,0,0,0,1];
 type ActiveRead = { requestId:string; cancelled:boolean; done:Promise<void> };
 type Source = { descriptor:VolumeStreamSource; file:FileHandle; path:string; stamp:string; sidecar:{path:string;stamp:string}|null; offset:number; active:ActiveRead|null; closing:boolean };
+type MatchBucket = { min: VolumeStreamTriple; max: VolumeStreamTriple; first: number };
 const stamp = (value:BigIntStats) => `${value.dev}:${value.ino}:${value.size}:${value.mtimeNs}:${value.ctimeNs}`;
 
 function scalarReader(buffer: Buffer, metadata: VolumeStreamMetadata): (offset: number) => number {
@@ -190,10 +191,11 @@ export class VolumeStreamStore {
   }
 
   async scan(owner: number, request: VolumeStreamScanRequest, onProgress?: (progress: VolumeStreamScanProgress) => void): Promise<VolumeStreamScan> {
-    const { sourceId, requestId, component, thresholds } = request;
+    const { sourceId, requestId, component, thresholds, locateMatches } = request;
     const source = this.source(owner, sourceId);
     const { metadata, versionToken, byteLength, maxScanThresholds } = source.descriptor;
     if (!this.validOperation(request, metadata)) throw new Error("Invalid Volume scan request or source component.");
+    if (locateMatches !== undefined && typeof locateMatches !== "boolean") throw new Error("Invalid Volume match location option.");
     if (!Array.isArray(thresholds) || thresholds.length < 1 || thresholds.length > maxScanThresholds ||
         !Array.from(thresholds).every(Number.isFinite) || new Set(thresholds).size !== thresholds.length)
       throw new Error(`Whole-file Volume scan requires 1–${maxScanThresholds} distinct finite thresholds.`);
@@ -210,12 +212,15 @@ export class VolumeStreamStore {
       let missingCount = 0, finiteCount = 0;
       // Use Number counters so a file can contain more than 2^32 samples.
       const between = new Float64Array(levels.length + 1), equal = new Float64Array(levels.length);
+      const matchBuckets: (MatchBucket | undefined)[] | null = locateMatches ? new Array(levels.length) : null;
+      const [nx, ny] = metadata.dimensions, plane = nx * ny;
       let minimum = Infinity, maximum = -Infinity;
       while (bytesRead < payloadBytes) {
         checkpoint();
         const chunkBytes = Math.min(maxReadBytes, payloadBytes - bytesRead);
         await exact(source.file, buffer.subarray(0, chunkBytes), source.offset + bytesRead);
         checkpoint();
+        const firstTuple = bytesRead / tupleBytes;
         for (let offset = componentOffset; offset < chunkBytes; offset += tupleBytes) {
           const value = sample(offset);
           if (!Number.isFinite(value) || value === sentinel) {
@@ -234,6 +239,20 @@ export class VolumeStreamStore {
           }
           if (levels[lo] === value) equal[lo]++;
           else between[lo]++;
+          // Record the sample once, at the highest threshold it strictly exceeds.
+          if (matchBuckets && lo > 0) {
+            const index = firstTuple + (offset - componentOffset) / tupleBytes;
+            const x = index % nx, y = Math.floor(index / nx) % ny, z = Math.floor(index / plane);
+            const bucket = matchBuckets[lo - 1];
+            if (bucket) {
+              const { min, max } = bucket;
+              min[0] = Math.min(min[0], x); max[0] = Math.max(max[0], x);
+              min[1] = Math.min(min[1], y); max[1] = Math.max(max[1], y);
+              min[2] = Math.min(min[2], z); max[2] = Math.max(max[2], z);
+            } else {
+              matchBuckets[lo - 1] = { min: [x, y, z], max: [x, y, z], first: index };
+            }
+          }
         }
         bytesRead += chunkBytes;
         if (onProgress && performance.now() - lastProgress >= 100 && bytesRead < payloadBytes) {
@@ -250,6 +269,26 @@ export class VolumeStreamStore {
         const equalCount = equal[i];
         counts[index] = { threshold, belowCount, equalCount, aboveCount: finiteCount - belowCount - equalCount };
         belowCount += equalCount;
+      }
+      if (matchBuckets) {
+        const min: VolumeStreamTriple = [Infinity, Infinity, Infinity];
+        const max: VolumeStreamTriple = [-Infinity, -Infinity, -Infinity];
+        let first = Infinity;
+        // Every match at a higher threshold also exceeds each lower threshold.
+        for (let i = ordered.length - 1; i >= 0; i--) {
+          const bucket = matchBuckets[i];
+          if (bucket) {
+            first = Math.min(first, bucket.first);
+            for (let axis = 0; axis < 3; axis++) {
+              min[axis] = Math.min(min[axis], bucket.min[axis]);
+              max[axis] = Math.max(max[axis], bucket.max[axis]);
+            }
+          }
+          counts[ordered[i].index].aboveBounds = first === Infinity ? null : {
+            min: [...min], max: [...max],
+            first: [first % nx, Math.floor(first / nx) % ny, Math.floor(first / plane)],
+          };
+        }
       }
       return {
         sourceId, requestId, component, versionToken, finiteCount, missingCount,

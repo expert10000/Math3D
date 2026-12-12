@@ -46,6 +46,25 @@ async function verifyFixtureScan(store, source, file) {
   })));
   assert.equal(result.bytesRead, 60*3*file.width);
   assert(!Object.values(result).some(ArrayBuffer.isView));
+
+  const located = await store.scan(1, scanRequest(source, {thresholds,locateMatches:true}));
+  const [nx, ny] = file.metadata.dimensions;
+  assert.deepEqual(located.counts, result.counts.map(row => {
+    const hits = [];
+    for (let index = 0; index < 60; index++) {
+      const sample = file.values[index * 3 + 1];
+      if (sample !== file.metadata.missingValueSentinel && sample > row.threshold)
+        hits.push([index % nx, Math.floor(index / nx) % ny, Math.floor(index / (nx * ny))]);
+    }
+    return {...row,aboveBounds:hits.length ? {
+      min: [0,1,2].map(axis=>Math.min(...hits.map(hit=>hit[axis]))),
+      max: [0,1,2].map(axis=>Math.max(...hits.map(hit=>hit[axis]))),
+      first: hits[0],
+    } : null};
+  }));
+  assert.equal(located.bytesRead, result.bytesRead);
+  assert.equal(located.maxReadBytes, result.maxReadBytes);
+  assert(!Object.values(located).some(ArrayBuffer.isView));
 }
 
 async function scanFixture() {
@@ -138,6 +157,20 @@ try {
     }
   });
   const whole = await scanFixture();
+  await run("localized scan reaches the final tuple across aligned payload chunks", async () => {
+    const store = new VolumeStreamStore();
+    try {
+      const source = await store.open(1,[whole.primary,whole.sidecar]);
+      const thresholds = [whole.base+99.5,whole.base+10];
+      const result = await store.scan(1,scanRequest(source,{thresholds,locateMatches:true}));
+      const last = [256,127,127];
+      assert.deepEqual(result.counts.map(row=>[row.aboveCount,row.aboveBounds]),
+        [[0,null],[1,{min:last,max:last,first:last}]]);
+      assert.equal(result.bytesRead,whole.bytes);
+      assert.equal(result.maxReadBytes,1024*1024);
+      assert(!Object.values(result).some(ArrayBuffer.isView));
+    } finally { await store.closeOwner(1); }
+  });
   await run("64 MiB batch matches three single scans with one payload pass", async () => {
     const store = new VolumeStreamStore();
     try {
@@ -185,6 +218,7 @@ try {
         await assert.rejects(store.scan(1,scanRequest(source,{thresholds})),/distinct finite thresholds/);
       }
       await assert.rejects(store.scan(1,scanRequest(source,{component:3})),/source component/);
+      await assert.rejects(store.scan(1,scanRequest(source,{locateMatches:"true"})),/location option/);
       let cancelledAt=0;
       const pending=store.scan(1,scanRequest(source,{thresholds:[0,1,2]}),progress=>{
         cancelledAt=progress.bytesRead;store.cancel(1,source.id,progress.requestId);
@@ -206,7 +240,7 @@ try {
       for(const which of ["primary","sidecar"]){
         const source=await store.open(1,[whole.primary]);
         let modified=false;
-        await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1,2]}),()=>{
+        await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1,2],locateMatches:true}),()=>{
           if(modified)return;
           modified=true;
           utimesSync(whole[which],new Date(),new Date(Date.now()+2000));
@@ -223,9 +257,9 @@ try {
     try {
       const source = await store.open(1, [file.primary]);
       const thresholds = Array.from({length:16},(_,i)=>16-i);
-      const { finiteCount, missingCount, minimum, maximum, counts } = await store.scan(1, scanRequest(source,{thresholds}));
+      const { finiteCount, missingCount, minimum, maximum, counts } = await store.scan(1, scanRequest(source,{thresholds,locateMatches:true}));
       assert.deepEqual([finiteCount, missingCount, minimum, maximum], [0, 60, null, null]);
-      assert.deepEqual(counts, thresholds.map(threshold => ({threshold,belowCount:0,equalCount:0,aboveCount:0})));
+      assert.deepEqual(counts, thresholds.map(threshold => ({threshold,belowCount:0,equalCount:0,aboveCount:0,aboveBounds:null})));
     } finally { await store.closeOwner(1); }
   });
   await run("invalid/truncated layouts and oversized metadata refused",async()=>{

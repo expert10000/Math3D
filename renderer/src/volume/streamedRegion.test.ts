@@ -1,5 +1,5 @@
 import { describe,expect,it,vi } from "vitest";
-import { streamedRegionDataset,VolumeRegionLoader } from "./streamedRegion";
+import { streamedMatchRegion,streamedRegionDataset,VolumeRegionLoader } from "./streamedRegion";
 import type { VolumeStreamApi,VolumeStreamRegion,VolumeStreamRequest,VolumeStreamResponse,VolumeStreamSource } from "../../../src/shared/volumeStreaming";
 import { adaptDenseGridVolume } from "./infrastructure";
 import { scientificDatasetExport } from "./scientificIO";
@@ -8,6 +8,28 @@ const source:VolumeStreamSource={id:"capability",versionToken:"generation",fileN
   coordinateSystem:"lab",positionUnits:"mm",valueUnits:"K",byteOrder:"little-endian",missingValuePolicy:"nan",missingValueSentinel:null}};
 const request=(requestId="one"):VolumeStreamRequest=>({sourceId:source.id,requestId,origin:[10,20,30],size:[2,3,4],component:1});
 const region=(req=request()):VolumeStreamRegion=>({...req,values:Float64Array.from({length:24},(_,i)=>2**40+i*.25),bytesRead:384,maxReadBytes:32,sourceBytes:source.byteLength});
+
+describe("streamed match region", () => {
+  it("adds context around the full match bounds", () => {
+    expect(streamedMatchRegion([256,128,128], { min:[190,70,110], max:[194,73,112], first:[190,70,110] }))
+      .toEqual({ origin:[188,68,108], size:[9,8,7], partial:false });
+  });
+
+  it("clamps context at file edges and keeps every hit when the bounds exactly fit", () => {
+    expect(streamedMatchRegion([256,2,128], { min:[128,1,127], max:[255,1,127], first:[255,1,127] }))
+      .toEqual({ origin:[128,0,123], size:[128,2,5], partial:false });
+  });
+
+  it("anchors an oversized view at the first actual hit, even when the bounds start elsewhere", () => {
+    expect(streamedMatchRegion([256,48,128], { min:[2,4,4], max:[250,45,127], first:[246,45,4] }))
+      .toEqual({ origin:[192,0,0], size:[64,48,64], partial:true });
+  });
+
+  it("withholds bounds that place the first match outside the box or source", () => {
+    expect(streamedMatchRegion([4,4,4], { min:[0,0,0], max:[2,2,2], first:[0,0,3] })).toBeNull();
+    expect(streamedMatchRegion([4,4,4], { min:[0,0,0], max:[4,2,2], first:[0,0,0] })).toBeNull();
+  });
+});
 
 describe("resident regions of file-backed Volumes",()=>{
   it("retains precision, signed/rotated placement, component and explicit region-only provenance",()=>{

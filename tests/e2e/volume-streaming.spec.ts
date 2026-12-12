@@ -191,6 +191,11 @@ test("Volume compares whole-file thresholds while the loaded region stays visibl
     await second.fill(String(base + .75));
     await add.click();
     await panel.getByLabel("Whole-file scan threshold 3").fill(String(base - .5));
+    await panel.getByRole("checkbox", { name: "Locate matches above each threshold" }).check();
+    await interrupt("cancel");
+    await expect(status).toContainText("cancelled");
+    await expect(scan).toBeEnabled();
+    await expect(panel.getByRole("button", { name: /^Inspect matches above/ })).toHaveCount(0);
     await interrupt("threshold");
     await expect(second).toHaveValue("0");
     await expect(status).toContainText("Thresholds changed");
@@ -216,5 +221,107 @@ test("Volume compares whole-file thresholds while the loaded region stays visibl
     await expect(panel.getByTestId("volume-stream-status")).toContainText("File closed");
     await expect(result).toHaveCount(0);
     await expect.poll(() => heading.innerText()).toBe(displayedRegion);
+  } finally { await closeSurfaceApp(context); }
+});
+
+test("Volume locates whole-file threshold matches and opens the qualified region", async () => {
+  test.setTimeout(180_000);
+  let context: LaunchedSurfaceApp | null = null;
+  try {
+    context = await launchSurfaceApp();
+    const { app, page, profileDir } = context;
+    const raw = join(profileDir, "match-bounds.raw"), sidecar = join(profileDir, "match-bounds.json");
+    const dimensions = [256, 128, 128], tupleBytes = 16;
+    const file = await open(raw, "w");
+    try {
+      await file.truncate(256 * 128 * 128 * tupleBytes);
+      for (const [x, y, z, component, value] of [
+        [190,70,110,1,12], [194,73,112,1,20], [20,20,20,1,10], [1,1,1,0,500],
+      ]) {
+        const sample = Buffer.alloc(8);
+        sample.writeDoubleLE(value);
+        await file.write(sample, 0, 8, (x + 256 * (y + 128 * z)) * tupleBytes + component * 8);
+      }
+    } finally { await file.close(); }
+    await writeFile(sidecar, JSON.stringify({
+      dimensions, scalarType:"float64", components:2, byteOrder:"little-endian", valueUnits:"K",
+      origin:[10,20,30], spacing:[0.5,2,3], direction:[0,-1,0,1,0,0,0,0,1], positionUnits:"mm",
+    }));
+    await app.evaluate(({ dialog }, files) => {
+      dialog.showOpenDialog = async () => ({ canceled:false, filePaths:files });
+    }, [raw, sidecar]);
+    await resizeSurfaceAppWindow(context, 1680, 1050);
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-volume").click();
+    await page.getByTestId("shared-inspector-tab-provenance").click();
+    const panel = page.getByTestId("volume-streaming-panel");
+    const heading = page.getByTestId("volume-view-switcher");
+    const loadStatus = panel.getByTestId("volume-stream-status");
+    await panel.getByTestId("volume-stream-open").click();
+    await panel.getByLabel("Streamed Volume component").selectOption("1");
+    for (const axis of ["X","Y","Z"]) await panel.getByLabel(`Stream region size ${axis}`).fill("4");
+    await panel.getByTestId("volume-stream-load").click();
+    await expect(loadStatus).toContainText("Loaded 4 × 4 × 4 region");
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+    await panel.getByLabel("Whole-file scan threshold", { exact:true }).fill("10");
+    for (const [index, threshold] of [[2,15],[3,9],[4,20]]) {
+      await panel.getByRole("button", { name:"Add threshold" }).click();
+      await panel.getByLabel(`Whole-file scan threshold ${index}`, { exact:true }).fill(String(threshold));
+    }
+    await panel.getByRole("checkbox", { name:"Locate matches above each threshold" }).check();
+    await panel.getByTestId("volume-stream-scan").click();
+    await expect(panel.getByTestId("volume-stream-scan-status")).toHaveText("Whole-file scan complete.");
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+    const result = panel.getByTestId("volume-stream-scan-result");
+    const counts = result.getByRole("table").locator("tbody tr");
+    expect(await counts.evaluateAll(rows=>rows.map(row=>Number(row.lastElementChild!.textContent)))).toEqual([2,1,3,0]);
+    const bounds = result.getByRole("list", { name:"Above-threshold sample bounds" });
+    const above = (threshold:number) => bounds.getByRole("listitem").filter({hasText:`Above ${threshold} K`});
+    const inspect = (threshold:number) => above(threshold).getByRole("button", { name:`Inspect matches above ${threshold} K` });
+    await expect(above(10)).toContainText("X 190–194, Y 70–73, Z 110–112");
+    await expect(above(15)).toContainText("X 194–194, Y 73–73, Z 112–112");
+    await expect(above(9)).toContainText("Partial view around first match at (20, 20, 20)");
+    await expect(above(20)).toContainText("No samples above this threshold.");
+    await expect(inspect(20)).toHaveCount(0);
+    await result.getByText("Scan provenance", { exact:true }).click();
+    await expect(result).toContainText("Read 67108864 bytes · largest read 1048576 bytes · voxel bytes returned 0");
+
+    await inspect(10).click();
+    await expect(loadStatus).toContainText("Loaded 9 × 8 × 7 region");
+    await expect(heading).toContainText("X 188–196, Y 68–75, Z 108–114 · component 2 of 2");
+    const inspector = page.getByTestId("volume-inspector");
+    const exportRegion = async (basename:string) => {
+      const target = test.info().outputPath(`${basename}.npy`);
+      await app.evaluate(({ dialog }, filename) => {
+        dialog.showSaveDialog = async () => ({ canceled:false, filePath:filename });
+      }, target);
+      await inspector.getByRole("button", { name:"Export NPY", exact:true }).click();
+      await expect.poll(async()=>{
+        try { return (await readFile(test.info().outputPath(`${basename}.json`))).length; }
+        catch { return 0; }
+      }).toBeGreaterThan(0);
+      const payload = await readFile(target), offset = 10 + payload.readUInt16LE(8);
+      return {
+        scalar:(index:number)=>payload.readDoubleLE(offset + index*8),
+        metadata:JSON.parse(await readFile(test.info().outputPath(`${basename}.json`),"utf8")),
+      };
+    };
+    const crop = await exportRegion("match-crop");
+    expect(crop.metadata).toMatchObject({dimensions:[9,8,7],origin:[-126,114,354],positionUnits:"mm",valueUnits:"K"});
+    expect(crop.scalar(2 + 9 * (2 + 8 * 2))).toBe(12);
+    expect(crop.scalar(6 + 9 * (5 + 8 * 4))).toBe(20);
+
+    await inspect(9).click();
+    await expect(loadStatus).toContainText("Partial view around the first match.");
+    await expect(heading).toContainText("X 0–63, Y 0–63, Z 0–63 · component 2 of 2");
+    const partial = await exportRegion("first-match");
+    expect(partial.metadata.dimensions).toEqual([64,64,64]);
+    expect(partial.scalar(20 + 64 * (20 + 64 * 20))).toBe(10);
+
+    await utimes(sidecar, new Date(), new Date(Date.now()+3000));
+    await inspect(15).click();
+    await expect(loadStatus).toContainText("Volume metadata changed");
+    await expect(result).toHaveCount(0);
+    await expect(heading).toContainText("X 0–63, Y 0–63, Z 0–63 · component 2 of 2");
   } finally { await closeSurfaceApp(context); }
 });

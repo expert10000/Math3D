@@ -31,6 +31,22 @@ Cancel, close, component or threshold edits, and detected source or
 sidecar changes withhold a pending result. Percentiles, iso edge counts, and
 whole-file scan export are deferred.
 
+### Locate and inspect matches
+
+Select **Locate matches above each threshold** before scanning to get exact,
+inclusive, zero-based bounds for finite samples strictly above each threshold.
+Choose **Inspect matches** to load those bounds with nearby context in the
+normal viewer. For a box wider than 128 samples on any axis, the button loads
+a labeled partial view up to 64 samples per axis containing the first matching
+sample in file order. Samples inside either crop can have any value. The
+chosen component and source coordinates carry through to analysis and export.
+
+Localization shares the scan's single payload pass and 1 MiB input buffer.
+It retains a small bounding box and first index per threshold. A zero-hit
+row has no inspection action. Component and threshold edits, closing the file,
+or a superseded scan withhold its inspection results. The native region loader
+checks the file and sidecar again before replacing the displayed region.
+
 ## Validation
 
 ```text
@@ -52,6 +68,9 @@ viewed region. The native checks cover both byte orders and RAW/NPY encodings,
 a partial final chunk, and mid-scan file and sidecar changes. On a 64.25 MiB
 fixture, the three-threshold batch matched three single scans and read
 67,371,008 payload bytes instead of 202,113,024 across the three single scans.
-Both desktop scenarios are part of `test:volume:v1:e2e`.
+A second 64 MiB desktop fixture checks exact match bounds and the data and
+physical placement of the exported crop, the oversized-box partial view, and
+refusal after a sidecar edit. The desktop scenarios are part of
+`test:volume:v1:e2e`.
 
 Full-analysis numerical speed is a separate follow-up; this change bounds the data supplied to existing analysis rather than accelerating its numerical kernels.

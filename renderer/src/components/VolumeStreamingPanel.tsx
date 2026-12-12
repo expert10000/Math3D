@@ -3,7 +3,7 @@ import type { VolumeDataset } from "../scene/datasets";
 import type {
   VolumeStreamScan, VolumeStreamScanRequest, VolumeStreamSource, VolumeStreamTriple,
 } from "../../../src/shared/volumeStreaming";
-import { streamedRegionDataset, VolumeRegionLoader } from "../volume/streamedRegion";
+import { STREAMED_REGION_EDGE, streamedMatchRegion, streamedRegionDataset, VolumeRegionLoader } from "../volume/streamedRegion";
 
 const bytes=(count:number)=>`${(count/1024/1024).toLocaleString(undefined,{maximumFractionDigits:2})} MiB`;
 type PendingScan = { request: VolumeStreamScanRequest; invalidated: boolean };
@@ -13,12 +13,13 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const [origin,setOrigin]=useState<VolumeStreamTriple>([0,0,0]),[size,setSize]=useState<VolumeStreamTriple>([64,64,64]),[component,setComponent]=useState(0);
   const [message,setMessage]=useState("Open a RAW or NPY file, then load a bounded region.");
   const [thresholdTexts, setThresholdTexts] = useState(["0"]);
+  const [locateMatches, setLocateMatches] = useState(false);
   const [scanMessage, setScanMessage] = useState("");
   const [scanProgress, setScanProgress] = useState(0);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanResult, setScanResult] = useState<VolumeStreamScan | null>(null);
   const sourceRef=useRef<VolumeStreamSource|null>(null),loaderRef=useRef<VolumeRegionLoader|null>(null),generation=useRef(0);
-  const pendingRef=useRef<{dataset:VolumeDataset}|null>(null);
+  const pendingRef=useRef<{dataset:VolumeDataset; fromScan:boolean}|null>(null);
   const pendingScanRef = useRef<PendingScan | null>(null);
   const currentDatasetRef=useRef(dataset);currentDatasetRef.current=dataset;
   useEffect(()=>()=>{generation.current++;pendingRef.current=null;pendingScanRef.current=null;loaderRef.current?.dispose();loaderRef.current=null;
@@ -62,10 +63,14 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
     if(current)await window.volumeStream?.close(current.id);
     if(token===generation.current)setMessage("File closed. The loaded region remains available.");
   };
-  const changeThresholds = (values: string[]) => {
-    if (pendingScanRef.current) cancelScan("Thresholds changed. Whole-file scan cancelled.");
+  const invalidateScanSettings = (reason: string) => {
+    if (pendingScanRef.current) cancelScan(reason);
     else setScanMessage("");
+    if (pendingRef.current?.fromScan) invalidate();
     setScanResult(null);
+  };
+  const changeThresholds = (values: string[]) => {
+    invalidateScanSettings("Thresholds changed. Whole-file scan cancelled.");
     setThresholdTexts(values);
   };
   const thresholds = thresholdTexts.map(text => text.trim() ? Number(text) : NaN);
@@ -74,7 +79,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const scan = async () => {
     const api = window.volumeStream, current = sourceRef.current;
     if (!api || !current || pendingScanRef.current || pendingRef.current || thresholdError) return;
-    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds };
+    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds, locateMatches };
     const pending: PendingScan = { request, invalidated: false };
     pendingScanRef.current = pending;
     setScanResult(null);setScanProgress(0);setScanBusy(true);setScanMessage("Scanning whole file…");
@@ -84,10 +89,14 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
       if (!isCurrent()) return;
       if (!response.ok) { setScanMessage(response.error); return; }
       const result = response.value;
+      const countsMatch = result.counts.length === request.thresholds.length && result.counts.every((row, index) => {
+        if (row.threshold !== request.thresholds[index]) return false;
+        if (!request.locateMatches) return row.aboveBounds === undefined;
+        if (!row.aboveBounds) return row.aboveCount === 0 && row.aboveBounds === null;
+        return row.aboveCount > 0 && streamedMatchRegion(current.metadata.dimensions, row.aboveBounds) !== null;
+      });
       if (result.sourceId !== request.sourceId || result.requestId !== request.requestId ||
-          result.component !== request.component || result.counts.length !== request.thresholds.length ||
-          !result.counts.every((row, index) => row.threshold === request.thresholds[index]) ||
-          result.versionToken !== current.versionToken) {
+          result.component !== request.component || !countsMatch || result.versionToken !== current.versionToken) {
         setScanMessage("Whole-file scan result did not match the source or settings.");
         return;
       }
@@ -98,24 +107,32 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
       if (pendingScanRef.current === pending) { pendingScanRef.current = null; setScanBusy(false); }
     }
   };
-  const load=async()=>{
-    const api=window.volumeStream;if(!api||!source||!onLoad)return;
-    const token=generation.current,pending={dataset};pendingRef.current=pending;setBusy(true);setMessage("Reading region…");
+  const load=async(target?:NonNullable<ReturnType<typeof streamedMatchRegion>>)=>{
+    const api=window.volumeStream,current=sourceRef.current;
+    if(!api||!current||!onLoad||opening||pendingRef.current||pendingScanRef.current)return;
+    const region=target??{origin,size};
+    const token=generation.current,pending={dataset,fromScan:!!target};pendingRef.current=pending;
+    setBusy(true);setMessage(target?.partial?"Reading a partial view around the first match…":"Reading region…");
     const loader=loaderRef.current??=new VolumeRegionLoader(api);
     try {
-      const response=await loader.load({sourceId:source.id,requestId:crypto.randomUUID(),origin:[...origin],size:[...size],component});
+      const response=await loader.load({sourceId:current.id,requestId:crypto.randomUUID(),origin:[...region.origin],size:[...region.size],component});
       if(token!==generation.current||pendingRef.current!==pending)return;
-      if(!response.ok){setMessage(response.error);return;}
+      if(!response.ok){
+        if(target&&!response.cancelled)setScanResult(null);
+        setMessage(response.error);return;
+      }
       if(currentDatasetRef.current!==pending.dataset){setMessage("Active Volume changed. Region result withheld.");return;}
-      const next=streamedRegionDataset(source,response.value);onLoad(next);
-      setMessage(`Loaded ${size.join(" × ")} region (${bytes(next.grid.scalars.byteLength)}). Analysis and export cover this region only.`);
+      const next=streamedRegionDataset(current,response.value);onLoad(next);
+      if(target){setOrigin(region.origin);setSize(region.size);}
+      const scope=target?.partial?"Partial view around the first match. ":"";
+      setMessage(`Loaded ${region.size.join(" × ")} region (${bytes(next.grid.scalars.byteLength)}). ${scope}Analysis and export cover this region only.`);
     } catch(error){if(token===generation.current)setMessage(`Region load failed: ${String(error)}`);}
     finally{if(pendingRef.current===pending){pendingRef.current=null;setBusy(false);}}
   };
-  const valid=source&&size.every((n,i)=>Number.isSafeInteger(n)&&n>0&&n<=128&&Number.isSafeInteger(origin[i])&&origin[i]>=0&&origin[i]+n<=source.metadata.dimensions[i]);
+  const valid=source&&size.every((n,i)=>Number.isSafeInteger(n)&&n>0&&n<=STREAMED_REGION_EDGE&&Number.isSafeInteger(origin[i])&&origin[i]>=0&&origin[i]+n<=source.metadata.dimensions[i]);
   return <div hidden={hidden}><section data-testid="volume-streaming-panel" style={{border:"1px solid #d8e2ef",borderRadius:10,padding:12,display:"grid",gap:9}}>
     <strong>File-backed regions</strong>
-    <span style={{fontSize:11}}>View large RAW and C-order NPY files by loading regions of up to 128 samples per axis.</span>
+    <span style={{fontSize:11}}>View large RAW and C-order NPY files by loading regions of up to {STREAMED_REGION_EDGE} samples per axis.</span>
     <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
       <button type="button" data-testid="volume-stream-open" disabled={!window.volumeStream||opening||busy||scanBusy} onClick={()=>void openSource()}>Open streamed file…</button>
       {source&&<button type="button" onClick={()=>void closeSource()}>Close file</button>}
@@ -134,10 +151,10 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
           <input type="number" aria-label={`Stream region start ${"XYZ"[axis]}`} min={0} max={source.metadata.dimensions[axis]-1} value={origin[axis]} onChange={event=>{invalidate();setOrigin(previous=>previous.map((n,i)=>i===axis?Number(event.target.value):n) as VolumeStreamTriple);}} style={{width:"100%",minWidth:0}} />
         </label>)}
         {([0,1,2] as const).map(axis=><label key={axis} style={{display:"grid",gap:3,fontSize:11}}>Size {"XYZ"[axis]}
-          <input type="number" aria-label={`Stream region size ${"XYZ"[axis]}`} min={1} max={128} value={size[axis]} onChange={event=>{invalidate();setSize(previous=>previous.map((n,i)=>i===axis?Number(event.target.value):n) as VolumeStreamTriple);}} style={{width:"100%",minWidth:0}} />
+          <input type="number" aria-label={`Stream region size ${"XYZ"[axis]}`} min={1} max={STREAMED_REGION_EDGE} value={size[axis]} onChange={event=>{invalidate();setSize(previous=>previous.map((n,i)=>i===axis?Number(event.target.value):n) as VolumeStreamTriple);}} style={{width:"100%",minWidth:0}} />
         </label>)}
       </div>
-      {!valid&&<span style={{fontSize:11}}>Region must fit the file dimensions; each size must be from 1 to 128.</span>}
+      {!valid&&<span style={{fontSize:11}}>Region must fit the file dimensions; each size must be from 1 to {STREAMED_REGION_EDGE}.</span>}
       <button type="button" data-testid="volume-stream-load" disabled={!valid||busy||scanBusy||opening||!onLoad} onClick={()=>void load()}>Load region</button>
       <strong style={{fontSize:11}}>The Analysis inspector, isosurfaces and exports use the loaded region.</strong>
       <section aria-label="Whole-file scan" style={{display:"grid",gap:6,borderTop:"1px solid #d8e2ef",paddingTop:8,fontSize:11}}>
@@ -152,6 +169,10 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
           </div>
         ))}
         {thresholdError && <span>{thresholdError}</span>}
+        <label><input type="checkbox" checked={locateMatches} onChange={event=>{
+          invalidateScanSettings("Match location changed. Whole-file scan cancelled.");
+          setLocateMatches(event.target.checked);
+        }} /> Locate matches above each threshold</label>
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
           <button type="button" disabled={thresholdTexts.length >= source.maxScanThresholds}
             onClick={()=>changeThresholds([...thresholdTexts, ""])}>Add threshold</button>
@@ -179,6 +200,23 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
                 ))}</tbody>
               </table>
             </div>}
+          {locateMatches && <ul aria-label="Above-threshold sample bounds" style={{paddingInlineStart:16}}>
+            {scanResult.counts.map(({threshold,aboveBounds}) => {
+              const target=aboveBounds&&streamedMatchRegion(source.metadata.dimensions,aboveBounds);
+              return <li key={threshold}>
+                <strong>Above {threshold} {source.metadata.valueUnits}</strong>
+                {aboveBounds&&target
+                  ? <>
+                    <div>File indices: {aboveBounds.min.map((start,axis)=>
+                      `${"XYZ"[axis]} ${start}–${aboveBounds.max[axis]}`).join(", ")}</div>
+                    {target.partial&&<div>Partial view around first match at ({aboveBounds.first.join(", ")})</div>}
+                    <button type="button" aria-label={`Inspect matches above ${threshold} ${source.metadata.valueUnits}`}
+                      disabled={busy||scanBusy||opening||!onLoad} onClick={()=>void load(target)}>Inspect matches</button>
+                  </>
+                  : <div>No samples above this threshold.</div>}
+              </li>;
+            })}
+          </ul>}
           <details><summary>Scan provenance</summary>
             <div style={{overflowWrap:"anywhere"}}>Source version: {scanResult.versionToken}</div>
             <div>Read {scanResult.bytesRead} bytes · largest read {scanResult.maxReadBytes} bytes · voxel bytes returned 0</div>

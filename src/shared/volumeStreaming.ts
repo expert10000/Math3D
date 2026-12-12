@@ -14,18 +14,25 @@ export type VolumeStreamOperation = { sourceId: string; requestId: string; compo
 export type VolumeStreamRequest = VolumeStreamOperation & { origin: VolumeStreamTriple; size: VolumeStreamTriple };
 export type VolumeStreamRegion = VolumeStreamRequest & { values: Float32Array | Float64Array;
   bytesRead: number; maxReadBytes: number; sourceBytes: number };
-export type VolumeStreamScanRequest = VolumeStreamOperation & { thresholds: number[] };
+export type VolumeStreamScanRequest = VolumeStreamOperation & { thresholds: number[]; locateMatches?: boolean };
 export type VolumeStreamScanProgress = {
   sourceId: string;
   requestId: string;
   bytesRead: number;
   payloadBytes: number;
 };
+/** Inclusive, zero-based bounds and the first matching sample in file order. */
+export type VolumeStreamMatchBounds = {
+  min: VolumeStreamTriple;
+  max: VolumeStreamTriple;
+  first: VolumeStreamTriple;
+};
 export type VolumeThresholdCounts = {
   threshold: number;
   belowCount: number;
   equalCount: number;
   aboveCount: number;
+  aboveBounds?: VolumeStreamMatchBounds | null;
 };
 export type VolumeStreamScan = VolumeStreamOperation & {
   versionToken: string;
