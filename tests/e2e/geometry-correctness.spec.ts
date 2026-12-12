@@ -89,6 +89,86 @@ test("Geometry measures and isolates both sides of a solid section in the main v
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry creates, moves and reopens an editable capped section half", async () => {
+  test.setTimeout(240000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    const expand = page.getByTestId("geometry-mode-workflow-expand");
+    if (await expand.isVisible()) await expand.click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as cut_stock width=2 height=2 depth=2 name=CutStock\nselect cut_stock");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    const analysis = page.getByTestId("geometry-professional-panel-analysis");
+    const objectPanel = page.getByTestId("geometry-professional-panel-object");
+    const scenePanel = page.getByTestId("geometry-professional-panel-scene");
+    const provenance = page.getByTestId("geometry-section-mesh-provenance");
+    const verifyVolume = async (value: string) => {
+      await analysis.click();
+      await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
+      await expect(page.getByTestId("geometry-analysis-active-result")).toContainText(`Volume: ${value}`);
+    };
+    await analysis.click();
+    await page.getByLabel("Section offset", { exact: true }).fill("0.5");
+    await page.getByRole("button", { name: "Measure both sides", exact: true }).click();
+    const create = page.getByRole("button", { name: "Create mesh from this side", exact: true });
+    await expect(create).toHaveCount(0);
+    await page.getByLabel("Section view", { exact: true }).selectOption("positive");
+    await create.click();
+    await expect(provenance).toContainText("CutStock · source revision 1 · positive section side");
+    await expect(provenance).toContainText("Plane origin");
+    const recordedCut = await provenance.innerText();
+    await verifyVolume("2.0000");
+
+    const transform = page.getByTestId("geometry-professional-tool-modify");
+    const positionX = page.getByTestId("geometry-transform-position-x");
+    await transform.click();
+    await expect(positionX).toHaveValue("0");
+    await positionX.fill("4");
+    await objectPanel.click();
+    await transform.click();
+    await expect(positionX).toHaveValue("4");
+
+    await page.getByTestId("projects-toggle").click();
+    const projects = page.getByTestId("project-explorer-panel");
+    await projects.getByTestId("project-new-geometry-mesh").click({ timeout: 90000 });
+    await projects.getByTestId("project-title").fill("Editable section half");
+    await projects.getByTestId("project-save").click();
+    await expect(projects.getByTestId("project-message")).toContainText("Saved", { timeout: 30000 });
+
+    await page.reload();
+    await page.getByTestId("projects-toggle").click();
+    await projects.getByTestId("project-view-saved").click();
+    await projects.getByTestId("project-restore-saved").click();
+    await projects.getByTestId("project-import-open").click();
+    await expect(page.getByTestId("project-geometry-editor")).toBeVisible();
+    const closeProjects = projects.getByRole("button", { name: "Close project explorer", exact: true });
+    if (await closeProjects.isVisible()) await closeProjects.click();
+    await page.getByTestId("workspace-nav-geometry").click();
+    if (await expand.isVisible()) await expand.click();
+    await scenePanel.click();
+    const rows = page.getByTestId("scene-tree-rows").first();
+    await rows.getByText("CutStock", { exact: true }).click();
+    await transform.click();
+    await expect(positionX).toHaveValue("0");
+    await scenePanel.click();
+    await rows.getByText("CutStock · positive section half", { exact: true }).click();
+    await objectPanel.click();
+    await expect(provenance).toHaveText(recordedCut, { useInnerText: true });
+    await transform.click();
+    await expect(positionX).toHaveValue("4");
+    await verifyVolume("2.0000");
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry withholds open-sheet volume in the Inspector, worker report and saved evidence", async ({}, info) => {
   let app: LaunchedSurfaceApp | null = null;
   try {
@@ -106,6 +186,7 @@ test("Geometry withholds open-sheet volume in the Inspector, worker report and s
     await page.getByTestId("geometry-professional-panel-analysis").click();
     await page.getByRole("button", { name: "Measure both sides", exact: true }).click();
     await expect(page.getByTestId("geometry-section-volume-unavailable")).toContainText("closed");
+    await expect(page.getByRole("button", { name: "Create mesh from this side", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Section view", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
     await expect(page.getByTestId("geometry-analysis-active-result")).toContainText("Basic metrics");

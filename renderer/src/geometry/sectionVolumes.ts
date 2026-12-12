@@ -1,5 +1,5 @@
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import { SurfaceColorSpatial } from "./surfaceColorSpatial";
+import { boundaryPositionKey, SurfaceColorSpatial } from "./surfaceColorSpatial";
 import type { MeshSectionResult, SectionPlane } from "./meshSection";
 import { triangulateSectionCap } from "./meshSectionRegions";
 import type { Vec3 } from "./types";
@@ -12,6 +12,7 @@ type Unavailable = { reason: string };
 export type SectionSolid = QualifiedSolid | Unavailable;
 export type SectionVolumeResult = Unavailable | {
   volume: Record<SectionSide, number>;
+  sourceWinding: 1 | -1;
   shell: Record<SectionSide, Float32Array>;
   cap: NonNullable<ReturnType<typeof triangulateSectionCap>>;
 };
@@ -32,7 +33,17 @@ export function qualifySectionSolid(mesh: SurfaceMeshData): SectionSolid {
     return { reason: `Side volumes are unavailable. ${spatial.boundaryReason}` };
   if (spatial.componentCount !== 1)
     return { reason: "Side volumes currently require one connected solid boundary." };
-  return { mesh };
+  // Clip from the same vertex identities used to qualify the boundary. This closes render seams
+  // such as periodic UV edges without enlarging the verification tolerance.
+  const positions = mesh.positions.slice();
+  const representative = new Map<string, number>();
+  for (let i = 0; i < positions.length; i += 3) {
+    const key = boundaryPositionKey(positions[i], positions[i + 1], positions[i + 2], spatial.epsilon);
+    const first = representative.get(key);
+    if (first === undefined) representative.set(key, i);
+    else for (let axis = 0; axis < 3; axis++) positions[i + axis] = positions[first + axis];
+  }
+  return { mesh: { ...mesh, positions } };
 }
 
 type PlanePoint = { x: number; y: number; z: number; distance: number };
@@ -116,6 +127,7 @@ export function measureSectionVolumes(
 
   return {
     volume: { positive: Math.abs(volume.positive) / 6, negative: Math.abs(volume.negative) / 6 },
+    sourceWinding: winding > 0 ? 1 : -1,
     shell: { positive: Float32Array.from(shell.positive), negative: Float32Array.from(shell.negative) },
     cap,
   };

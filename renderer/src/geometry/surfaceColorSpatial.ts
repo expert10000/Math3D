@@ -4,6 +4,8 @@ import type {SurfaceMeshData} from "../mesh/surfaceMesh";
 type Face={triangle:Triangle;normal:Vector3;bounds:Box3;center:Vector3};
 type Node={bounds:Box3;faces?:Face[];left?:Node;right?:Node};
 type Hit={distance:number;point:Vector3;normal:Vector3};
+export const boundaryPositionKey = (x:number,y:number,z:number,epsilon:number) =>
+  `${Math.round(x/epsilon)},${Math.round(y/epsilon)},${Math.round(z/epsilon)}`;
 function facesCross(a:Face,b:Face,epsilon:number){
   if(!a.bounds.intersectsBox(b.bounds))return false;
   const av=[a.triangle.a,a.triangle.b,a.triangle.c],bv=[b.triangle.a,b.triangle.b,b.triangle.c];
@@ -49,7 +51,7 @@ export class SurfaceColorSpatial {
     const points=Array.from({length:count},(_,i)=>new Vector3().fromArray(mesh.positions,i*3));
     const bounds=new Box3().setFromPoints(points),size=bounds.getSize(new Vector3()).length();
     this.epsilon=Math.max(size*1e-8,1e-12);
-    const keys=points.map(p=>p.toArray().map(v=>Math.round(v/this.epsilon)).join(","));
+    const keys=points.map(p=>boundaryPositionKey(p.x,p.y,p.z,this.epsilon));
     const edges=new Map<string,{count:number;balance:number}>(),faces:Face[]=[],links=new Map<string,[string,string][]>();
     let invalid=points.some(p=>!p.toArray().every(Number.isFinite))||ids.length%3!==0;
     for(let i=0;i+2<ids.length;i+=3){

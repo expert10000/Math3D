@@ -681,7 +681,9 @@ import {
 } from "./geometry/geometryMeshRelations";
 import { computeMeshSection, sectionPlaneNormalFromPreset, type SectionPlanePreset } from "./geometry/meshSection";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
-import { measureSectionVolumes, qualifySectionSolid } from "./geometry/sectionVolumes";
+import { measureSectionVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
+import { buildSectionSolidMesh } from "./geometry/sectionSolidMesh";
+import { cloneSectionCutProvenance } from "./geometry/sectionCutProvenance";
 import { GeometrySectionVolumeControls, type SectionView } from "./components/GeometrySectionVolumeControls";
 import { appendSectionToCurveScene, geometrySectionCurveVertices } from "./curveAnalysis/geometrySectionHandoff";
 import {
@@ -3135,6 +3137,7 @@ const cloneGeometryPromotionMetadata = (
       ...(promotion.tessellationPreset ?? {}),
     },
     sourceOperationHistory: [...(promotion.sourceOperationHistory ?? [])],
+    sectionCut: cloneSectionCutProvenance(promotion.sectionCut),
     bounds: promotion.bounds
       ? { min: [...promotion.bounds.min] as [number, number, number], max: [...promotion.bounds.max] as [number, number, number] }
       : null,
@@ -37818,6 +37821,44 @@ const App: React.FC = () => {
     setGeometrySelectedObjectId(duplicateId);
     setGeometryCreateActionStatus("Editable mesh duplicate created.");
   }, [buildPromotionOperationHistory, geometrySelectedObjectId, queueGeometryHistoryIntent, resolveGeometrySceneMeshById]);
+  const handleCreateSectionSolid = (side: SectionSide) => {
+    const source = geometrySelectedSceneObject;
+    if (!source || !geometrySectionVolumes || !geometrySectionPreview || sectionVolumeView !== side) return;
+    const { planeOrigin, normal, section, tolerance } = geometrySectionPreview;
+    const plane = { origin: planeOrigin, normal, preset: geometrySectionPlanePreset, offset: geometrySectionPlaneOffset };
+    const solid = buildSectionSolidMesh(geometrySectionVolumes, section, plane, side, tolerance);
+    if ("reason" in solid) {
+      setGeometrySectionSaveStatus(solid.reason);
+      return;
+    }
+
+    const id = makeId(), name = `${source.name} · ${side} section half`;
+    const promoted = promoteGeometryToMesh({
+      mesh: { ...solid.buffers, label: name, source: { kind: "detachedMesh", fromLabel: source.name } },
+      sourceGeometryKind: "mesh" in source ? "dataset-object" : "procedural-object",
+      sourceRevision: geometryObjectRevisionById[source.id] ?? 0,
+      sourceOperationHistory: [`Create mesh from ${side} section side`],
+      promotionMode: "editable_mesh_object",
+      traceMeshId: id,
+    });
+    const object: GeometryDatasetMeshObject = {
+      id, name, mesh: promoted.mesh, visible: true,
+      transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
+      material: normalizeGeometryMaterial(source.material),
+      // A section has new edges and faces. Record origin without assigning a source face correspondence.
+      promotion: { ...promoted.metadata, sourceGeometryId: source.id, sectionCut: { sourceName: source.name, side, plane } },
+    };
+    queueGeometryHistoryIntent(id, {
+      action: "create-section-solid", label: "Create mesh from section side", operationType: "Pipeline",
+      target: source.name, parameters: `${side} side at offset ${plane.offset}`, destructive: false,
+    });
+    setGeometryDatasetMeshObjects(previous => [object, ...previous]);
+    setGeometrySelectedObjectId(id);
+    setGeometrySectionVolumeView(null);
+    setGeometrySectionSaveStatus("");
+    setGeometryCreateActionStatus(`Created ${name}. The original remains in the scene.`);
+    setGeometryProceduralPanelTab("object");
+  };
   const handleSaveSectionCurve = useCallback(() => {
     if (!geometrySelectedSceneObject || !geometrySectionPreview) {
       setGeometrySectionSaveStatus("Select a mesh-backed object to save section.");
@@ -104780,6 +104821,13 @@ case "mobius":
                         <div style={{ marginTop: 3, fontSize: 10.5, opacity: 0.75 }}>
                           Dataset mesh object · {geometrySelectedSceneMeshInfo ? "Mesh ready" : "Mesh pending"}
                         </div>
+                        {geometrySelectedDatasetMeshObject.promotion?.sectionCut && (() => {
+                          const { sectionCut, sourceRevision } = geometrySelectedDatasetMeshObject.promotion;
+                          return <p data-testid="geometry-section-mesh-provenance" style={{ fontSize: 11 }}>
+                            {sectionCut.sourceName} · source revision {sourceRevision} · {sectionCut.side} section side<br />
+                            Plane origin {fmt3(sectionCut.plane.origin)} · normal {fmt3(sectionCut.plane.normal)}
+                          </p>;
+                        })()}
                         {geometryCreateActionStatus && (
                           <div
                             data-testid="geometry-object-action-status"
@@ -107523,7 +107571,8 @@ case "mobius":
                               {geometrySelectedSceneMesh && <GeometrySectionVolumeControls
                                 result={geometrySectionVolumes} view={sectionVolumeView ?? "whole"}
                                 onMeasure={() => setGeometrySectionVolumeView({ sourceId: geometrySelectedSceneMesh.id, view: "whole" })}
-                                onView={view => setGeometrySectionVolumeView({ sourceId: geometrySelectedSceneMesh.id, view })} />}
+                                onView={view => setGeometrySectionVolumeView({ sourceId: geometrySelectedSceneMesh.id, view })}
+                                onCreate={handleCreateSectionSolid} />}
                               <div><strong>number of segments:</strong> {geometrySectionPreview.section.segmentCount.toLocaleString()}</div>
                               <div><strong>closed:</strong> {geometrySectionPreview.section.closed ? "yes" : "no"}</div>
                               <div>

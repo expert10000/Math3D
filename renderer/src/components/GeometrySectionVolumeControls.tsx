@@ -2,11 +2,12 @@ import type { SectionSide, SectionVolumeResult } from "../geometry/sectionVolume
 
 export type SectionView = "whole" | SectionSide;
 
-export function GeometrySectionVolumeControls({ result, view, onMeasure, onView }: {
+export function GeometrySectionVolumeControls({ result, view, onMeasure, onView, onCreate }: {
   result: SectionVolumeResult | null;
   view: SectionView;
   onMeasure: () => void;
   onView: (view: SectionView) => void;
+  onCreate: (side: SectionSide) => void;
 }) {
   if (!result) return <div><button type="button" onClick={onMeasure}>Measure both sides</button></div>;
   if ("reason" in result) return <p role="status" data-testid="geometry-section-volume-unavailable">{result.reason}</p>;
@@ -24,6 +25,9 @@ export function GeometrySectionVolumeControls({ result, view, onMeasure, onView 
         <option value="negative">Negative side only</option>
       </select>
     </label>
-    {view !== "whole" && <p>Cutaway of the selected object. Choose Whole object to pick its vertices, edges or faces.</p>}
+    {view !== "whole" && <>
+      <p>Cutaway of the selected object. Choose Whole object to pick its vertices, edges or faces.</p>
+      <button type="button" onClick={() => onCreate(view)}>Create mesh from this side</button>
+    </>}
   </div>;
 }

@@ -1,4 +1,5 @@
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import type { SectionCutProvenance } from "./sectionCutProvenance";
 import { weldSurfaceMeshVertices } from "../mesh/surfaceMesh";
 import { computeAdjacency, computeMeanEdgeLength, computeVertexNormals, validateMesh } from "../mesh/meshOps";
 import { evaluateGeometryMeshReadiness, type GeometryMeshReadinessReport } from "./meshReadiness";
@@ -43,6 +44,7 @@ export type GeometryToMeshPromotionMetadata = {
   sourceGeometryKind: GeometryRelationSourceKind;
   sourceRevision: number;
   sourceOperationHistory: string[];
+  sectionCut?: SectionCutProvenance;
   promotionMode: GeometryToMeshPromotionMode;
   relationId: string | null;
   relationRole: GeometryMeshRelationRole;

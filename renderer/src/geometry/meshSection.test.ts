@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BoxGeometry, ExtrudeGeometry, Shape } from "three";
+import { BoxGeometry, ExtrudeGeometry, Shape, SphereGeometry, TorusGeometry } from "three";
 import { createMath3DProject, createMixedWorkspaceDocument, parseMath3DProject, serializeMath3DProject } from "@math3d/core";
 import { attachCurveWorkspace, CURVE_SCENE_SOURCE_LIMIT, curveFromSceneDefinition, emptyCurveScene, identifySceneDefinition, type CurveSceneState } from "../curveAnalysis/curveScene";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace } from "../curveAnalysis/persistence";
@@ -7,6 +7,9 @@ import { appendSectionToCurveScene, geometrySectionCurveVertices } from "../curv
 import { computeMeshSection, sectionPlaneNormalFromPreset, type SectionPlane } from "./meshSection";
 import { triangulateSectionCap } from "./meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid } from "./sectionVolumes";
+import { buildSectionSolidMesh } from "./sectionSolidMesh";
+import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
+import { computeGeometryAnalysisBasicMetrics } from "./analysisBridge";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 
 const mkMesh = (positions: number[], indices: number[]): Pick<SurfaceMeshData, "positions" | "indices"> => ({
@@ -174,15 +177,86 @@ describe("Geometry section side volumes", () => {
     expect(capArea).toBeCloseTo(12, 12);
   });
 
+  it.each([1, -1])("builds watertight box and square tube halves with plane normal %s", direction => {
+    const geometry = new BoxGeometry(2, 2, 2);
+    const box = mkMesh(Array.from(geometry.attributes.position.array), Array.from(geometry.index!.array));
+    geometry.dispose();
+    const tube = rectangularSolids([[0, 0, 2]], 1);
+    const plane = boxAt(.5, direction);
+    for (const [mesh, above, below, capArea] of [[box, 2, 6, 4], [tube, 6, 18, 12]] as const) {
+      const { result, section } = split(mesh, plane);
+      for (const side of ["positive", "negative"] as const) {
+        const created = buildSectionSolidMesh(result, section, plane, side, 1e-6);
+        if ("reason" in created) throw new Error(created.reason);
+        expect(computeMeshTopologyInspector(created.buffers)).toMatchObject({
+          boundaryEdgeCount: 0, nonManifoldEdgeCount: 0, watertight: true, orientationConsistent: true,
+        });
+        expect(computeGeometryAnalysisBasicMetrics(created.buffers).volume)
+          .toBeCloseTo((side === "positive") === (direction === 1) ? above : below, 10);
+        const { positions, indices } = created.buffers;
+        const outward = side === "positive" ? -direction : direction;
+        let area = 0;
+        for (let i = 0; i < indices.length; i += 3) {
+          const [a, b, c] = Array.from(indices.slice(i, i + 3), index => positions.slice(index * 3, index * 3 + 3));
+          if (![a, b, c].every(point => point[2] === .5)) continue;
+          const twiceArea = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+          expect(outward * twiceArea).toBeGreaterThan(0);
+          area += Math.abs(twiceArea) / 2;
+          if (mesh !== tube) continue;
+          const sideOf = (p: Float32Array, q: Float32Array) => p[0] * q[1] - p[1] * q[0];
+          const originSides = [sideOf(a, b), sideOf(b, c), sideOf(c, a)];
+          expect(originSides.some(s => s < 0) && originSides.some(s => s > 0)).toBe(true);
+        }
+        expect(area).toBeCloseTo(capArea, 10);
+      }
+    }
+  });
+
+  it("uses the qualified boundary identities at sphere poles and periodic torus seams", () => {
+    const plane = boxAt(.1);
+    for (const geometry of [new SphereGeometry(2, 32, 16), new TorusGeometry(2, .5, 12, 48)]) {
+      const mesh = mkMesh(Array.from(geometry.attributes.position.array), Array.from(geometry.index!.array));
+      geometry.dispose();
+      const { result, section } = split(mesh, plane);
+      if ("reason" in result) throw new Error(result.reason);
+      let combined = 0;
+      for (const side of ["positive", "negative"] as const) {
+        const created = buildSectionSolidMesh(result, section, plane, side, 1e-6);
+        if ("reason" in created) throw new Error(created.reason);
+        const metrics = computeGeometryAnalysisBasicMetrics(created.buffers);
+        expect(metrics.volume).toBeCloseTo(result.volume[side], 6);
+        combined += metrics.volume!;
+      }
+      expect(combined).toBeCloseTo(result.volume.positive + result.volume.negative, 6);
+    }
+  });
+
+  it("rejects a cap with an unmatched rim position before returning any mesh", () => {
+    const plane = boxAt(.5);
+    const { result, section } = split(rectangularSolids([[0, 0, 2]], 1), plane);
+    if ("reason" in result) throw new Error(result.reason);
+    const positions = result.cap.positions.slice();
+    positions[2] += .125;
+    const mismatched = { ...result, cap: { ...result.cap, positions } };
+    expect(buildSectionSolidMesh(mismatched, section, plane, "negative", 1e-6)).toEqual({
+      reason: expect.stringMatching(/match the cap to every edge/),
+    });
+  });
+
   it("measures a translated, scaled solid on an oblique plane", () => {
     const origin = { x: 10_000, y: -7, z: 42 };
     const geometry = new BoxGeometry(2, 3, 4).translate(origin.x, origin.y, origin.z);
     const mesh = mkMesh(Array.from(geometry.attributes.position.array), Array.from(geometry.index!.array));
     geometry.dispose();
-    const { result } = split(mesh, { origin, normal: { x: 0, y: Math.SQRT1_2, z: Math.SQRT1_2 } });
+    const plane = { origin, normal: { x: 0, y: Math.SQRT1_2, z: Math.SQRT1_2 } };
+    const { result, section } = split(mesh, plane);
     if ("reason" in result) throw new Error(result.reason);
-    expect(result.volume.positive).toBeCloseTo(12, 10);
-    expect(result.volume.negative).toBeCloseTo(12, 10);
+    for (const side of ["positive", "negative"] as const) {
+      expect(result.volume[side]).toBeCloseTo(12, 10);
+      const created = buildSectionSolidMesh(result, section, plane, side, 1e-6);
+      if ("reason" in created) throw new Error(created.reason);
+      expect(computeGeometryAnalysisBasicMetrics(created.buffers).volume).toBeCloseTo(12, 7);
+    }
   });
 
   it("withholds volumes for open, overlapping-face, and disconnected boundaries", () => {
