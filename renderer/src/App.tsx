@@ -531,7 +531,7 @@ import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceCh
   surfaceChartEvidenceCsv } from "./surfaceAnalysis/surfaceChartEvidence";
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
 import { computeSurfaceIntegrals } from "./surfaceAnalysis/surfaceIntegrals";
-import { computeSurfaceConvergence, surfaceConvergenceAvailability, type SurfaceConvergenceInput } from "./surfaceAnalysis/surfaceConvergence";
+import { computeSurfaceConvergence, surfaceConvergenceAvailability, type SurfaceChartPatchMesh, type SurfaceConvergenceInput } from "./surfaceAnalysis/surfaceConvergence";
 import { torusUSeamAvailability, type SurfaceChartBounds } from "./surfaceAnalysis/surfaceChartBounds";
 import type { SurfaceConvergenceWorkerMessage } from "./workers/surfaceConvergenceWorker";
 import type { SurfaceConvergenceControls } from "./components/SurfaceConvergencePanel";
@@ -561,6 +561,8 @@ import {
 } from "./surfaceAnalysis/derivedMeshBackendBridge";
 import {
   createSurfaceMeshForHandoff,
+  MEASURED_CHART_PATCH_MESH_METHOD,
+  measuredChartPatchMeshSummary,
   type SurfaceMeshGeometry,
 } from "./surfaceAnalysis/surfaceMeshHandoff";
 import {
@@ -44603,13 +44605,13 @@ const App: React.FC = () => {
       warnings: definition.warnings,
       data: { kind: "summary", values: { family: definition.source.familyId, revision: definition.identity.surfaceRevision } },
     };
-    setSurfaceAnalysisResultStore((store) => publishSurfaceAnalysisResult({
-      store,
-      registry: surfaceAnalysisRegistryRef.current,
-      request,
-      payload,
-      backend: "Surface definition adapter",
-    }));
+    setSurfaceAnalysisResultStore((store) => {
+      const current = getSurfaceAnalysisResult(store, definition.identity, "surface-definition");
+      // Returning from Mesh can select the same definition again. Preserve its dependent results.
+      if (current?.state === "ready" && JSON.stringify(current.payload) === JSON.stringify(payload)) return store;
+      return publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current, request, payload,
+        backend: "Surface definition adapter" });
+    });
     setSurfaceAnalysisWorkspaceDocument((document) => {
       const definitions = [...document.definitions.filter((entry) => entry.identity.key !== definition.identity.key), definition].slice(-64);
       definitions.sort((left, right) => left.identity.surfaceId.localeCompare(right.identity.surfaceId) || left.identity.surfaceRevision - right.identity.surfaceRevision);
@@ -83390,6 +83392,9 @@ case "mobius":
   const [surfaceConvergenceProgress, setSurfaceConvergenceProgress] = useState<number | null>(null);
   const [surfaceConvergenceError, setSurfaceConvergenceError] = useState<string | null>(null);
   const surfaceConvergenceJob = useRef<{ worker: Worker | null } | null>(null);
+  const [measuredPatchMesh, setMeasuredPatchMesh] = useState<{
+    sourceKey: string; result: NonNullable<SurfaceReportModel["convergence"]>; mesh: SurfaceChartPatchMesh;
+  } | null>(null);
   const cancelSurfaceConvergence = useCallback(() => {
     surfaceConvergenceJob.current?.worker?.terminate();
     surfaceConvergenceJob.current = null;
@@ -83431,7 +83436,8 @@ case "mobius":
       if (message.type === "progress") { setSurfaceConvergenceProgress(message.complete); return; }
       cancelSurfaceConvergence();
       if (message.type === "error") { setSurfaceConvergenceError(message.message); return; }
-      const result = message.result;
+      const { result, patchMesh } = message;
+      setMeasuredPatchMesh(patchMesh ? { sourceKey: definition.identity.key, result, mesh: patchMesh } : null);
       const method = result.method === "implicit-isosurface" ? "mesh-approximation" : "composite";
       const request = createSurfaceAnalysisRequest({ requestId: `surface-convergence:${definition.identity.key}:${Date.now()}`,
         kind: "surface-convergence", definition, domain: "surface", method,
@@ -83452,8 +83458,11 @@ case "mobius":
       setSurfaceConvergenceProgress(0);
       window.setTimeout(() => {
         if (!isCurrent()) return;
-        try { receive({ type: "result", result: computeSurfaceConvergence(input) }); }
-        catch (error) { receive({ type: "error", message: error instanceof Error ? error.message : String(error) }); }
+        try {
+          let patchMesh: SurfaceChartPatchMesh | undefined;
+          const result = computeSurfaceConvergence(input, undefined, mesh => { patchMesh = mesh; });
+          receive({ type: "result", result, patchMesh });
+        } catch (error) { receive({ type: "error", message: error instanceof Error ? error.message : String(error) }); }
       }, 0);
     };
     if (typeof Worker === "undefined") { runInRenderer(); return; }
@@ -83471,6 +83480,48 @@ case "mobius":
     }
   };
   const convergenceDomain = activeCanonicalSurfaceDefinition.domain;
+  const currentPatchMesh = measuredPatchMesh?.sourceKey === activeCanonicalSurfaceDefinition.identity.key &&
+    measuredPatchMesh.result === surfaceReport.convergence ? measuredPatchMesh.mesh : null;
+  const bakeMeasuredPatchMesh = () => {
+    const definition = activeCanonicalSurfaceDefinition;
+    if (!currentPatchMesh || surfaceConvergenceJob.current || activeSurfaceCurvatureIdentityRef.current !== definition.identity.key) return;
+    const source = activeSavedSurfaceSession?.document() ??
+      surfaceDocumentAdapters.get(definition.identity.surfaceId)?.document();
+    if (source?.format !== "math3d.surface-document") {
+      setSurfaceConvergenceError("The source document is unavailable. Reopen the Surface before baking this patch.");
+      return;
+    }
+    const { bounds, resolution, positions, indices, parameterCoordinates } = currentPatchMesh;
+    const label = `${definition.identity.label} · measured chart patch`;
+    const geometry = { positions, indices };
+    const payload = createDerivedSurfaceMeshPayload({
+      definition, label, vertexCount: positions.length / 3, faceCount: indices.length / 3,
+      method: MEASURED_CHART_PATCH_MESH_METHOD, backend: { id: "native" }, state: "frozen-snapshot",
+      settings: { ...bounds, crossUSeam: !!bounds.crossUSeam, intervals: resolution },
+      correspondence: { parameterCoordinates },
+    });
+    const record = compactDerivedSurfaceMesh(payload, label, "frozen");
+    const hasHandoff = !!surfaceMeshKernelHandoff.record(payload.meshId);
+    try {
+      const published = surfaceMeshKernelHandoff.publish({ record, payload, geometry, sources: [source] });
+      const promoted = surfaceMeshKernelHandoff.promote(published.meshId, label);
+      setSurfaceAnalysisWorkspaceDocument(document => ({
+        ...document,
+        derivedMeshes: [...document.derivedMeshes.filter(entry => entry.identity.meshId !== payload.meshId), record].slice(-64),
+        kernelHandoffs: [...document.kernelHandoffs.filter(entry => entry.meshId !== payload.meshId), promoted].slice(-64),
+      }));
+    } catch (error) {
+      if (!hasHandoff) surfaceMeshKernelHandoff.remove(payload.meshId);
+      setSurfaceConvergenceError(`Could not bake the measured patch. ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    surfaceDerivedMeshPayloadCacheRef.current.set(payload.meshId, payload);
+    surfaceDerivedMeshGeometryCacheRef.current.set(payload.meshId, geometry);
+    setSurfaceDerivedMeshSelectedId(payload.meshId);
+    setSurfaceReportOpen(false);
+    setSurfaceConvergenceError(null);
+    openDerivedSurfaceMesh(record, true);
+  };
   const surfaceConvergenceControls: SurfaceConvergenceControls = {
     result: surfaceReport.convergence,
     status: surfaceReport.sections.find(section => section.kind === "surface-convergence")?.status,
@@ -83486,6 +83537,7 @@ case "mobius":
     progress: surfaceConvergenceProgress,
     onRun: runSurfaceConvergence,
     onCancel: cancelSurfaceConvergence,
+    onBakePatchMesh: currentPatchMesh ? bakeMeasuredPatchMesh : undefined,
   };
   const surfaceFieldLinked = useMemo(() => !!activeSurfaceCurvatureField && activeSurfaceCurvaturePresentation.canUseCurrentValues &&
     !!surfaceSampleSet?.samples.length && reportSamplesAlign(activeSurfaceCurvatureField.positions, surfaceSampleSet.samples),
@@ -83790,6 +83842,7 @@ case "mobius":
                         ? (surfaceMeshAnalysisHandoff.sourceViewerKind === "param" ? surfaceMeshAnalysisHandoff.comparison.paramId : surfaceMeshAnalysisHandoff.comparison.surfaceId)
                         : "none",
                       mappedSelectionCount: surfaceMeshAnalysisHandoff.meshSelectionIndices.length,
+                      patchBounds: measuredChartPatchMeshSummary(surfaceMeshAnalysisHandoff.record),
                       onReturn: handleReturnToSurfaceSource,
                     } : null}
                   />);

@@ -137,6 +137,7 @@ export function SurfaceAnalysisComputationPanel({
     units: string;
     comparisonTarget: string;
     mappedSelectionCount: number;
+    patchBounds?: string;
     onReturn: () => void;
   } | null;
   curvatureState?: "unavailable" | "ready" | "computed";
@@ -234,6 +235,7 @@ export function SurfaceAnalysisComputationPanel({
           <strong style={{ fontSize: 10.5 }}>Surface source</strong>
           <span style={{ color: "#475467", fontSize: 9.5 }}>{surfaceSourceHandoff.label} · source revision {surfaceSourceHandoff.sourceRevision}</span>
           <span style={{ color: "#475467", fontSize: 9.5 }}>{surfaceSourceHandoff.meshState} · mesh revision {surfaceSourceHandoff.meshRevision} · {surfaceSourceHandoff.units} · {surfaceSourceHandoff.mappedSelectionCount} mapped selection</span>
+          {surfaceSourceHandoff.patchBounds && <span data-testid="surface-mesh-patch-bounds">{surfaceSourceHandoff.patchBounds}</span>}
           <span style={{ color: "#475467", fontSize: 9.5 }}>Comparison target: {surfaceSourceHandoff.comparisonTarget}</span>
           <button type="button" data-testid="surface-mesh-return-source" onClick={surfaceSourceHandoff.onReturn}>Open Surface Source</button>
         </section>

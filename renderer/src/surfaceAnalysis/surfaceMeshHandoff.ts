@@ -2,6 +2,15 @@ import type { SurfaceMeshData, SurfaceMeshSource } from "../mesh/surfaceMesh";
 import type { SurfaceDerivedMeshPayload } from "./contracts";
 import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
 
+export const MEASURED_CHART_PATCH_MESH_METHOD = "measured-chart-patch";
+
+export function measuredChartPatchMeshSummary({ identity }: DerivedSurfaceMeshRecord): string | undefined {
+  if (identity.tessellation.method !== MEASURED_CHART_PATCH_MESH_METHOD) return;
+  const { horizontalMin, horizontalMax, verticalMin, verticalMax, crossUSeam, intervals } = identity.tessellation.settings;
+  const u = crossUSeam ? `u start ${horizontalMin} → end ${horizontalMax} (crosses u seam)` : `u [${horizontalMin}, ${horizontalMax}]`;
+  return `${u} · v [${verticalMin}, ${verticalMax}] · ${intervals} intervals per axis`;
+}
+
 export type SurfaceMeshHandoffRole = "live" | "snapshot" | "detached";
 
 export type SurfaceMeshGeometry = {

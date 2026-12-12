@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { computeMeshQualityReport } from "../mesh/meshQualityReport";
+import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
 import type { SurfaceAxisDomain } from "./contracts";
 import { adaptSurfaceDefinition } from "./infrastructure";
-import { computeSurfaceConvergence, surfaceConvergenceAvailability } from "./surfaceConvergence";
+import { computeSurfaceConvergence, surfaceConvergenceAvailability, type SurfaceChartPatchMesh } from "./surfaceConvergence";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
 const preset = (familyId: string, domain: { u: SurfaceAxisDomain; v: SurfaceAxisDomain }) =>
@@ -82,8 +84,9 @@ describe("Surface convergence", () => {
     const definition = preset("torus", { u: { min: -Math.PI, max: Math.PI, periodic: true }, v: { min: -1, max: 1 } });
     const band = { verticalMin: -Math.PI / 6, verticalMax: Math.PI / 6 };
     const start = 5 * Math.PI / 6, end = -5 * Math.PI / 6;
-    const wrapped = computeSurfaceConvergence({ definition, footprint: null,
-      chartBounds: { ...band, horizontalMin: start, horizontalMax: end, crossUSeam: true } });
+    const chartBounds = { ...band, horizontalMin: start, horizontalMax: end, crossUSeam: true } as const;
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    const wrapped = computeSurfaceConvergence({ definition, footprint: null, chartBounds }, undefined, capture);
     const centered = computeSurfaceConvergence({ definition, footprint: null,
       chartBounds: { ...band, horizontalMin: -Math.PI / 6, horizontalMax: Math.PI / 6 } });
 
@@ -114,6 +117,37 @@ describe("Surface convergence", () => {
     const finest = wrapped.rows[2];
     expect(Math.abs(finest.measured.area! / 1.029435285661655 - 1)).toBeLessThan(0.001);
     expect(Math.abs(finest.measured.gaussian! / (Math.PI / 3) - 1)).toBeLessThan(0.001);
+    expect(capture).toHaveBeenCalledTimes(1);
+    const mesh = capture.mock.calls[0][0];
+    expect(mesh.bounds).toEqual(chartBounds);
+    expect(mesh.resolution).toBe(64);
+    expect(mesh.parameterCoordinates[0]).toBe(start);
+    expect(mesh.parameterCoordinates.at(-2)).toBeCloseTo(end, 14);
+    const topology = computeMeshTopologyInspector(mesh)!;
+    expect(topology).toMatchObject({
+      vertexCount: 4225, faceCount: 8192, edgeCount: 12416, boundaryEdgeCount: 256,
+      connectedComponentCount: 1, nonManifoldEdgeCount: 0, closed: false,
+    });
+    expect(topology.boundaryLoops).toHaveLength(1);
+    const quality = computeMeshQualityReport(mesh);
+    expect(quality.topology.degenerateFaceCount).toBe(0);
+    const area = quality.fields.face.triangleArea.reduce((sum, value) => sum + value, 0);
+    expect(Math.abs(area - finest.measured.meshArea!)).toBeLessThan(1e-6);
+  });
+
+  it("offers a bake only for a complete disk that can be represented in Mesh precision", () => {
+    const turn = { min: -Math.PI, max: Math.PI, periodic: true };
+    const definition = preset("torus", { u: turn, v: turn });
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    const run = (horizontalMin: number, horizontalMax: number, verticalMin: number, verticalMax: number) =>
+      computeSurfaceConvergence({ definition, footprint: null, chartBounds: {
+        horizontalMin, horizontalMax, verticalMin, verticalMax,
+      } }, undefined, capture);
+    expect(run(-Math.PI, Math.PI, -0.5, 0.5).rows[2].meshTriangles).toBe(8192);
+    expect(run(-0.5, 0.5, -Math.PI, Math.PI).rows[2].meshTriangles).toBe(8192);
+    const narrow = run(0.5, 0.5000000001, 0.5, 0.5000000001);
+    expect(narrow.rows[2].measured.meshArea).toBeGreaterThan(0);
+    expect(capture).not.toHaveBeenCalled();
   });
 
   it.each(["u", "v"] as const)("excludes a full-turn %s span from the disk check while measuring the chart", (axis) => {

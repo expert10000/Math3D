@@ -14,6 +14,7 @@ export type SurfaceConvergenceControls = {
   error?: string | null;
   onRun: (scope: "whole" | "selection") => void;
   onCancel: () => void;
+  onBakePatchMesh?: () => void;
 };
 
 const number = (value: number | null) => value === null ? "—" : value.toPrecision(6);
@@ -40,6 +41,9 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
     {controls.error && <p role="alert">{controls.error}</p>}
     {status === "historical" && <p role="status">The study belongs to a previous source revision. Recompute to see values.</p>}
     {result && <SurfaceConvergenceEvidence result={result} lengthUnit={lengthUnit} />}
+    {controls.onBakePatchMesh && <button type="button" disabled={progress !== null} onClick={controls.onBakePatchMesh}>
+      Bake patch and open in Mesh
+    </button>}
   </section>;
 }
 

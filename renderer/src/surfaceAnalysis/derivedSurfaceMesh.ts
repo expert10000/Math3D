@@ -82,7 +82,7 @@ export const createDerivedSurfaceMeshCorrespondence = (args: {
   const state = mappedVertexCount >= args.vertexCount && args.vertexCount > 0 ? "complete" : mappedVertexCount > 0 ? "partial" : "unavailable";
   const correspondenceId = `${args.definition.identity.key}:correspondence:${hash({ kind, vertexCount: args.vertexCount, mappedVertexCount })}`;
   const explanation = kind === "parameter"
-    ? "Each mapped vertex retains its source chart coordinate and sample reference."
+    ? "Each mapped vertex retains its source chart coordinate."
     : kind === "implicit-projection"
       ? "Implicit correspondence retains available projection residual, source-cell or confidence evidence; no UV coordinates are invented."
       : kind === "nearest-surface"

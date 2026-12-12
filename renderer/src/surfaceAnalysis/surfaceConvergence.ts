@@ -14,6 +14,16 @@ export type SurfaceConvergenceInput = {
   footprint: SurfaceConvergencePayload["footprint"];
   chartBounds?: SurfaceChartBounds;
 };
+export type SurfaceChartPatchMesh = {
+  bounds: SurfaceChartBounds;
+  resolution: number;
+  positions: Float32Array;
+  indices: Uint32Array;
+  parameterCoordinates: Float64Array;
+};
+
+type CaptureChartMesh = (grid: Omit<SurfaceChartPatchMesh, "bounds">) => void;
+
 export const SURFACE_CONVERGENCE_LEVELS = [16, 32, 64] as const;
 const chartFamilies = ["plane", "sphere", "cylinder", "hyperbolicParaboloid", "torus", "catenoid"];
 const exactFamily = (family: string) => family === "hyperbolicParaboloid" ? "saddle" : family;
@@ -123,7 +133,31 @@ function triangleArea(a: SurfaceDifferentialVec3, b: SurfaceDifferentialVec3, c:
   return .5 * Math.hypot(y * k - z * j, z * i - x * k, x * j - y * i);
 }
 
-function runChart(resolution: number, evaluator: NonNullable<ReturnType<typeof chartEvaluator>>, includes: (u: number, v: number) => boolean): SurfaceConvergenceRow {
+function captureChartMesh(
+  points: SurfaceDifferentialVec3[], indices: Uint32Array, resolution: number,
+  uAt: (i: number) => number, vAt: (i: number) => number, capture: CaptureChartMesh,
+) {
+  const size = resolution + 1;
+  const vertices = points.map(([x, y, z]): SurfaceDifferentialVec3 => [Math.fround(x), Math.fround(y), Math.fround(z)]);
+  if (vertices.some(vertex => !vertex.every(Number.isFinite))) return;
+  const positions = new Float32Array(3 * vertices.length);
+  const parameterCoordinates = new Float64Array(2 * vertices.length);
+  for (let i = 0; i < vertices.length; i++) {
+    positions.set(vertices[i], 3 * i);
+    parameterCoordinates[2 * i] = uAt(i % size);
+    parameterCoordinates[2 * i + 1] = vAt(Math.floor(i / size));
+  }
+  // A positive-area triangle can collapse when converted to Mesh's Float32 buffers.
+  for (let i = 0; i < indices.length; i += 3) {
+    if (!(triangleArea(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]) > 0)) return;
+  }
+  capture({ resolution, positions, indices, parameterCoordinates });
+}
+
+function runChart(
+  resolution: number, evaluator: NonNullable<ReturnType<typeof chartEvaluator>>,
+  includes: (u: number, v: number) => boolean, capture?: CaptureChartMesh,
+): SurfaceConvergenceRow {
   const { axis, evaluate, derivative } = evaluator;
   const du = (axis.u.max - axis.u.min) / resolution;
   const dv = (axis.v.max - axis.v.min) / resolution;
@@ -131,6 +165,7 @@ function runChart(resolution: number, evaluator: NonNullable<ReturnType<typeof c
   const vAt = (index: number) => index === resolution ? axis.v.max : axis.v.min + index * dv;
   const size = resolution + 1;
   const points = Array.from({ length: size * size }, (_, i) => evaluate(uAt(i % size), vAt(Math.floor(i / size))));
+  const indices = capture ? new Uint32Array(6 * resolution ** 2) : null;
   const coverage = { requested: 0, chart: 0, curvature: 0, mesh: 0 };
   let area = 0, gaussian = 0, mean = 0, meshArea = 0, meshTriangles = 0;
   for (let j = 0; j < resolution; j++) for (let i = 0; i < resolution; i++) {
@@ -152,19 +187,22 @@ function runChart(resolution: number, evaluator: NonNullable<ReturnType<typeof c
         }
       }
     }
-    const offset = j * size + i;
-    const a = points[offset], b = points[offset + 1], c = points[offset + size], d = points[offset + size + 1];
-    const left = triangleArea(a, b, d), right = triangleArea(a, d, c);
+    const a = j * size + i, b = a + 1, c = a + size, d = c + 1;
+    const left = triangleArea(points[a], points[b], points[d]), right = triangleArea(points[a], points[d], points[c]);
     if (Number.isFinite(left + right) && left + right > 0) {
       coverage.mesh++;
       meshArea += left + right;
       meshTriangles += Number(left > 0) + Number(right > 0);
+      if (indices && left > 0 && right > 0) indices.set([a, b, d, a, d, c], 6 * (j * resolution + i));
     }
   }
   const measured = { area: coverage.chart ? area : null, gaussian: coverage.curvature ? gaussian : null,
     mean: coverage.curvature ? mean : null, meshArea: coverage.mesh ? meshArea : null };
   const chartMeshDifference = coverage.requested > 0 && coverage.chart === coverage.requested && coverage.mesh === coverage.requested
     ? meshArea - area : null;
+  if (indices && capture && coverage.chart === resolution ** 2 && meshTriangles === indices.length / 3) {
+    captureChartMesh(points, indices, resolution, uAt, vAt, capture);
+  }
   return { resolution, measured, change: emptyValues(), coverage, meshTriangles, chartMeshDifference };
 }
 
@@ -205,7 +243,11 @@ function referenceFor(input: SurfaceConvergenceInput) {
   return { area: 4 * Math.PI, gaussian: 4 * Math.PI, label: "Full built-in unit sphere · analytic reference" };
 }
 
-export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progress?: (complete: number) => void): SurfaceConvergencePayload {
+export function computeSurfaceConvergence(
+  input: SurfaceConvergenceInput,
+  progress?: (complete: number) => void,
+  onPatchMesh?: (mesh: SurfaceChartPatchMesh) => void,
+): SurfaceConvergencePayload {
   const { definition, footprint, chartBounds } = input;
   const domain = definition.domain;
   const canCrossU = !!chartBounds?.crossUSeam && torusUSeamAvailability(definition) === "full-turn";
@@ -221,6 +263,12 @@ export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progre
       seam = { axis: "u", start: chartBounds.horizontalMin, end: chartBounds.horizontalMax, period: domain.u.max - domain.u.min };
     }
   }
+  const fullTurn = 2 * Math.PI * (1 - 16 * Number.EPSILON);
+  const capturePatch = chartBounds && patchDomain?.kind === "parameter" && onPatchMesh && presetMarkerMatches(definition, "torus") &&
+    patchDomain.u.max - patchDomain.u.min < fullTurn && patchDomain.v.max - patchDomain.v.min < fullTurn
+    ? (grid: Omit<SurfaceChartPatchMesh, "bounds">) => onPatchMesh({ ...grid, bounds: chartBounds })
+    : undefined;
+  const finest = SURFACE_CONVERGENCE_LEVELS.at(-1);
   let evaluateRow: (resolution: number) => SurfaceConvergenceRow;
   let method: SurfaceConvergencePayload["method"];
   let notes: string[];
@@ -235,9 +283,15 @@ export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progre
       const wrappedChart = { ...studyChart,
         evaluate: (u: number, v: number) => chart.evaluate(sourceU(u), v),
         derivative: (u: number, v: number) => chart.derivative(sourceU(u), v) };
-      evaluateRow = (resolution) => runChart(resolution, wrappedChart, includes);
+      const captureWrapped: CaptureChartMesh | undefined = capturePatch ? (grid) => {
+        for (let i = 0; i < grid.parameterCoordinates.length; i += 2) {
+          grid.parameterCoordinates[i] = sourceU(grid.parameterCoordinates[i]);
+        }
+        capturePatch(grid);
+      } : undefined;
+      evaluateRow = (resolution) => runChart(resolution, wrappedChart, includes, resolution === finest ? captureWrapped : undefined);
     } else {
-      evaluateRow = (resolution) => runChart(resolution, studyChart, includes);
+      evaluateRow = (resolution) => runChart(resolution, studyChart, includes, resolution === finest ? capturePatch : undefined);
     }
     notes = [
       `Chart midpoint quadrature using ${chart.derivatives}. Two triangles per valid parameter cell approximate Mesh area.`,

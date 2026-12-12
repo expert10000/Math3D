@@ -269,6 +269,60 @@ test("Surface measures and saves one continuous Torus patch across the u seam", 
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Surface bakes the measured Torus seam patch as one open Mesh and returns to the study", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    const convergence = await openIntegrals(page);
+    const vMin = -Math.PI / 6, vMax = Math.PI / 6;
+    const form = await enterBounds(convergence, [-Math.PI, Math.PI, vMin, vMax]);
+    const measure = form.getByRole("button", { name: "Measure patch", exact: true });
+    const bake = convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true });
+    const bounds = convergence.getByTestId("surface-convergence-patch-bounds");
+    await measure.click();
+    await expect(bounds).toContainText(`u [${-Math.PI}, ${Math.PI}]`);
+    await expect(bake).toHaveCount(0);
+
+    const start = 5 * Math.PI / 6, end = -5 * Math.PI / 6;
+    await enterBounds(convergence, [start, end, vMin, vMax], true);
+    await measure.click();
+    await expect(bake).toBeEnabled();
+    const identity = await page.getByTestId("surface-analysis-contract-identity").innerText();
+    const area = convergence.getByTestId("surface-convergence-meshArea").locator("td strong").last();
+    const measuredArea = await area.innerText();
+    expect(Number(measuredArea)).toBeCloseTo(1.0294035257941059, 5);
+    const workerUrls: string[] = [];
+    page.on("worker", worker => workerUrls.push(worker.url()));
+    await bake.click();
+    const source = page.getByTestId("surface-mesh-source-handoff");
+    await expect(source).toBeVisible();
+    await expect(source).toContainText("frozen-snapshot");
+    await expect(source.getByTestId("surface-mesh-patch-bounds")).toHaveText(
+      `u start ${start} → end ${end} (crosses u seam) · v [${vMin}, ${vMax}] · 64 intervals per axis`,
+    );
+
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    await expect(indexed).toContainText("Vertices 4225 · Faces 8192 · Edges 12416");
+    await expect(indexed).toContainText("Boundary edges 256 · Boundary loops 1 · Non-manifold edges 0 · Components 1");
+    await expect(indexed).toContainText("Closed no · Watertight no");
+    await source.getByRole("button", { name: "Open Surface Source", exact: true }).click();
+    await openIntegrals(page);
+    await expect(page.getByTestId("surface-analysis-contract-identity")).toHaveText(identity);
+    await expect(area).toHaveText(measuredArea);
+    expect(workerUrls.filter(url => /surfaceConvergenceWorker/.test(url))).toEqual([]);
+
+    const editor = await openSamplingEditor(page);
+    await editor.getByRole("spinbutton", { name: "U max", exact: true }).fill("3");
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(convergence.getByRole("status")).toContainText("previous source revision");
+    await expect(bake).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Surface explains why a trimmed Torus cannot cross the u seam", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
