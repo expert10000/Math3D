@@ -6,7 +6,7 @@ export type EvidenceCell = string | number | boolean | null;
 export type CurveWorkflowEvidence = {
     version: 1;
     id: string;
-    kind: "source-edit" | "recipe" | "contacts" | "arc-length" | "spline-edit" | "continuity" | "fit" | "exchange";
+    kind: "source-edit" | "recipe" | "contacts" | "arc-length" | "section-area" | "spline-edit" | "continuity" | "fit" | "exchange";
     label: string;
     createdAt: number;
     sources: {
@@ -35,7 +35,7 @@ export type CurveWorkflowEvidence = {
 export function parseWorkflowEvidence(value: unknown): CurveWorkflowEvidence {
     const e = value as CurveWorkflowEvidence;
     if (!e || e.version !== 1 || typeof e.id !== "string" || typeof e.label !== "string" || !Number.isFinite(e.createdAt)
-        || !["source-edit", "recipe", "contacts", "arc-length", "spline-edit", "continuity", "fit", "exchange"].includes(e.kind) || typeof e.method !== "string"
+        || !["source-edit", "recipe", "contacts", "arc-length", "section-area", "spline-edit", "continuity", "fit", "exchange"].includes(e.kind) || typeof e.method !== "string"
         || !Array.isArray(e.sources) || e.sources.length > 128 || e.sources.some(s => typeof s.id !== "string" || !Number.isSafeInteger(s.revision) || typeof s.fingerprint !== "string" || typeof s.name !== "string" || s.definition?.version !== 1)
         || !Array.isArray(e.warnings) || !e.warnings.every(w => typeof w === "string") || !e.summary || typeof e.summary !== "object" || Array.isArray(e.summary) || Object.values(e.summary).some(v => v !== null && !['string', 'number', 'boolean'].includes(typeof v))
         || !Array.isArray(e.columns) || e.columns.length > 24 || !e.columns.every(c => typeof c === "string") || !Array.isArray(e.rows) || e.rows.length > 8192

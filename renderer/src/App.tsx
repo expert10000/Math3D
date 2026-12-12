@@ -922,6 +922,7 @@ import { CurveReportsPanel } from "./components/CurveReportsPanel";
 import { recordSceneChange } from "./curveAnalysis/curveSceneEvidence";
 import { CurveScenePanel } from "./components/CurveScenePanel";
 import { visibleCurveContact, type CurveContactInspection } from "./curveAnalysis/curveContactInspection";
+import { visibleCurveSectionArea, type CurveSectionAreaResult } from "./curveAnalysis/curveSectionArea";
 import { attachCurveWorkspace, curveFromSceneDefinition, curveSceneDocument, curveSceneNavigationTarget, persistSceneDerivative, sceneFromNativeDocuments } from "./curveAnalysis/curveScene";
 import { MeshReportsPanel } from "./components/MeshReportsPanel";
 import { qualifyCurveResult } from "./curveAnalysis/resultQualification";
@@ -11838,6 +11839,7 @@ const App: React.FC = () => {
   const [curveFrameScale, setCurveFrameScale] = useState(0.42);
   const [curveProbeU, setCurveProbeU] = useState(0.5);
   const [curveContact, setCurveContact] = useState<CurveContactInspection | null>(null);
+  const [curveSectionArea, setCurveSectionArea] = useState<CurveSectionAreaResult | null>(null);
   const [curveViewerResetToken, setCurveViewerResetToken] = useState(0);
   const [curveImportedSection, setCurveImportedSection] = useState<CurveImportedSection | null>(null);
   const [curveWorkspaceTab, setCurveWorkspaceTab] = useState<"scene" | "gallery" | "definition" | "analysis" | "derived" | "curvemesh">("gallery");
@@ -96281,7 +96283,7 @@ case "mobius":
                     </div>
                     {(curveWorkspaceTab === "scene" || curveWorkspaceTab === "definition" && activeSceneCurve) && <CurveScenePanel workspace={curveAnalysisWorkspaceDocument} definition={activeCanonicalCurveDefinition} curve={curveRenderState.curve}
                       onChange={next=>{curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);if(next.scene.activeId)setCurveImportedSection(null);}}
-                      onProbe={u=>setLinkedCurveProbe(u,"parameter-slider")} onInspectContact={setCurveContact}
+                      onProbe={u=>setLinkedCurveProbe(u,"parameter-slider")} onInspectContact={setCurveContact} onInspectSectionArea={setCurveSectionArea}
                       onPreview={preview=>setCurveDerivedPreviewCurve(preview as Parameters<typeof setCurveDerivedPreviewCurve>[0])} onReports={()=>{setCurveReportOpen(true);}} />}
                     {curveWorkspaceTab === "scene" && renderCurveInterop()}
                     {curveWorkspaceTab === "definition" && !activeSceneCurve && (
@@ -96645,6 +96647,8 @@ case "mobius":
                         analysisMarkers={activeSceneCurve?.visible === false ? [] : curveShowDiagnostics ? curveAnalysisMarkers : []}
                         contact={!curveReportOpen && (curveWorkspaceTab === "scene" || curveWorkspaceTab === "definition")
                           ? visibleCurveContact(curveContact, curveAnalysisWorkspaceDocument.scene) : null}
+                        sectionFill={!curveReportOpen && (curveWorkspaceTab === "scene" || curveWorkspaceTab === "definition")
+                          ? visibleCurveSectionArea(curveSectionArea, curveAnalysisWorkspaceDocument.scene)?.fill : null}
                         tubePreview={activeSceneCurve?.visible !== false && curveAnalysisShowTube ? { radius: Math.max(0.025, curveFrameScale * 0.16) } : null}
                         onSelectSample={curveDerivedPreviewCurve && curveShowPreviews && !curveReportOpen ? undefined : (index) => {
                           const u = curveSampleNormalizedParameter(curveRenderState.sampleParameters, index, curveRenderState.curve

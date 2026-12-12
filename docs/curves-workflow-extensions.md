@@ -36,6 +36,12 @@ In **Evidence**, select a saved arc-length study and choose **Compare sample bud
 
 Refinement differences and spacing residuals are numerical evidence, not proven error bounds. Retained rows include distance, original parameter, 3D position, interval length and spacing residual.
 
+## Area of edited Geometry sections
+
+Select the visible boundaries from one Geometry section transfer in **Curves → Scene** and choose **Measure selected section area**. Include each boundary you want in the calculation. The worker measures their current vertices in the recorded section plane and identifies material and holes by containment. The viewer fills the measured material. Editing, hiding or changing the selected boundaries clears the fill.
+
+Open or off-plane boundaries, touching or crossing rings, and boundaries from different transfers withhold the measurement. **Save section area** records the net area, plane and exact Curve source revisions in Evidence. Save a Project to retain that record. Older transfers use the original Curve group and matching Geometry provenance to identify their boundaries.
+
 ## 4. Spline authoring and real-source continuity
 
 **Spline tools** provides draggable control handles in an explicitly selected XY/XZ/YZ coordinate plane, keyboard movement with a configurable step, a projected curvature comb, knot insertion, and shape-preserving degree elevation for one clamped Bézier span, including positive rational weights. Coordinates outside the selected projection and NURBS weights are retained. General multi-span degree elevation is explicitly withheld.

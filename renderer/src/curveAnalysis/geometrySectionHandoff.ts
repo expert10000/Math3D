@@ -68,6 +68,7 @@ export function appendSectionToCurveScene(
   }
 
   const roleCounts: Record<SectionBoundaryRole, number> = { outer: 0, hole: 0, open: 0, unclassified: 0 };
+  const sectionTransferId = crypto.randomUUID();
   const entries = section.polylines.map(polyline => {
     const role = roles.get(polyline.points) ?? (polyline.closed ? "unclassified" : "open");
     const id = `curve-${crypto.randomUUID()}`;
@@ -86,6 +87,7 @@ export function appendSectionToCurveScene(
     definition.source = {
       familyId: GEOMETRY_SECTION_CURVE_FAMILY, points, pointCount: points.length,
       settings: {
+        sectionTransferId,
         sectionRole: role, sectionSegmentCount: points.length - (polyline.closed ? 0 : 1),
         sectionLength: polyline.length, sectionPlane: plane.preset, sectionPlaneOffset: plane.offset,
         sectionFaceAligned: section.faceAligned,

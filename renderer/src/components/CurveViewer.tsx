@@ -1,4 +1,5 @@
 import { curveRenderSegments } from "../curveAnalysis/curveRenderSamples";
+import type { CurveSectionAreaFill } from "../curveAnalysis/curveSectionArea";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -44,6 +45,7 @@ export type CurveViewerProps = {
   weights?: number[];
   analysisMarkers?: Array<{ point: CurveViewerVec3; color?: number }>;
   contact?: ContactPoints | null;
+  sectionFill?: CurveSectionAreaFill | null;
   tubePreview?: { radius: number; color?: number } | null;
   onSelectSample?: (sampleIndex: number) => void;
 };
@@ -110,6 +112,20 @@ function drawContact(group: THREE.Group, contact: ContactPoints | null, frameSca
   });
 }
 
+function drawSectionFill(group: THREE.Group, fill: CurveSectionAreaFill | null) {
+  disposeSceneObjects(group);
+  group.clear();
+  if (!fill) return;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(fill.positions, 3));
+  geometry.setIndex(fill.indices);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    color: 0x0d9488, opacity: 0.32, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  mesh.renderOrder = -1;
+  group.add(mesh);
+}
+
 export const CurveViewer: React.FC<CurveViewerProps> = ({
   otherCurves = EMPTY_OVERLAY,
   onSelectCurve,
@@ -137,6 +153,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   weights: weightsProp = EMPTY_OVERLAY,
   analysisMarkers: analysisMarkersProp = EMPTY_OVERLAY,
   contact = null,
+  sectionFill = null,
   tubePreview = null,
   onSelectSample,
 }) => {
@@ -159,6 +176,9 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
   const contactGroup = useRef<THREE.Group | null>(null);
   const currentContact = useRef(contact);
   currentContact.current = contact;
+  const sectionFillGroup = useRef<THREE.Group | null>(null);
+  const currentSectionFill = useRef(sectionFill);
+  currentSectionFill.current = sectionFill;
   const [viewerRevision, setViewerRevision] = useState(0);
   const [viewMode, setViewMode] = useState<"free" | CameraOrientation>("free");
   const [orbitLocked, setOrbitLocked] = useState(false);
@@ -204,6 +224,10 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     contactGroup.current = contactOverlay;
     scene.add(contactOverlay);
     drawContact(contactOverlay, currentContact.current, frameScale);
+    const fillOverlay = new THREE.Group();
+    sectionFillGroup.current = fillOverlay;
+    scene.add(fillOverlay);
+    drawSectionFill(fillOverlay, currentSectionFill.current);
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.01, 5000);
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -524,6 +548,7 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
       if (controlsRef.current === controls) controlsRef.current = null;
       fitSceneRef.current = null;
       contactGroup.current = null;
+      sectionFillGroup.current = null;
       disposeOrbitControls(controls);
       disposeSceneObjects(scene);
       renderer.dispose();
@@ -565,8 +590,14 @@ export const CurveViewer: React.FC<CurveViewerProps> = ({
     if (!contact) setContactViewControls(false);
   }, [contact, frameScale]);
 
+  useEffect(() => {
+    if (sectionFillGroup.current) drawSectionFill(sectionFillGroup.current, sectionFill);
+  }, [sectionFill]);
+
   return (
-    <div data-testid="curve-scene-viewer" data-visible-curves={otherCurves.length+(showCurve&&samples.length?1:0)} style={{ position: "relative", width: "100%", height: "100%", minHeight: 280 }}>
+    <div data-testid="curve-scene-viewer" data-visible-curves={otherCurves.length+(showCurve&&samples.length?1:0)}
+      data-section-fill-triangles={sectionFill ? sectionFill.indices.length / 3 : undefined}
+      style={{ position: "relative", width: "100%", height: "100%", minHeight: 280 }}>
       <div data-testid="curve-viewer-canvas" ref={hostRef} style={{ width: "100%", height: "100%" }} />
       {contact && <div data-testid="curve-viewer-contact" className="curve-contact-legend"
         data-point-a={[contact.a.x, contact.a.y, contact.a.z].join(",")}

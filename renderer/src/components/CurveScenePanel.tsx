@@ -13,7 +13,9 @@ import { fittedSplineCreationInfo } from "../curveAnalysis/splineFitScene";
 import { fitRecheckMatches } from "../curveAnalysis/curveFitRecheck";
 import { CurveFittedSplineRecheck } from "./CurveFittedSplineRecheck";
 import type { CurveContactInspection } from "../curveAnalysis/curveContactInspection";
-import { geometrySectionCurveSummary } from "../curveAnalysis/geometrySectionHandoff";
+import { GEOMETRY_SECTION_CURVE_FAMILY, geometrySectionCurveSummary } from "../curveAnalysis/geometrySectionHandoff";
+import type { CurveSectionAreaResult } from "../curveAnalysis/curveSectionArea";
+import { CurveSceneSectionArea } from "./CurveSceneSectionArea";
 
 const sectionSegments = (count: number) => `${count} ${count === 1 ? "segment" : "segments"}`;
 const sectionLength = (length: number, unit: string) => `Length ${Number(length.toPrecision(7))} ${unit}`;
@@ -38,7 +40,7 @@ function GeometrySectionSummary({ definition }: { definition: CanonicalCurveDefi
     </small>;
 }
 
-export function CurveScenePanel({ workspace, definition, curve, onChange, onPreview, onReports, onProbe, onInspectContact }: {
+export function CurveScenePanel({ workspace, definition, curve, onChange, onPreview, onReports, onProbe, onInspectContact, onInspectSectionArea }: {
     workspace: CurveAnalysisWorkspaceDocument;
     definition: CanonicalCurveDefinition;
     curve: AnyCurve | null;
@@ -47,6 +49,7 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
     onReports: () => void;
     onProbe?: (u:number) => void;
     onInspectContact?: (inspection: CurveContactInspection | null) => void;
+    onInspectSectionArea: (result: CurveSectionAreaResult | null) => void;
 }) {
     const scene = workspace.scene, active = scene.entries.find(e => e.id === scene.activeId), [notice, setNotice] = useState(""), [group, setGroup] = useState("");
     const [draft, setDraft] = useState({ x: "", y: "", z: "", min: "0", max: "1", points: "" }), [preview, setPreview] = useState<DerivedCurvePreview | null>(null);
@@ -98,6 +101,8 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
         <button onClick={() => run(() => { const finding = sceneIntersections(scene); onChange({ ...workspace, sceneFindings: [...workspace.sceneFindings, finding].slice(-64) }); setNotice(`${finding.points.length} sampled crossing candidates. ${finding.method}`); })}>Inspect selected intersections</button></div>
       {preview && <p>{preview.status} · {preview.branches.length} output branches · sources retain IDs and revisions.</p>}
     </>}
+    {scene.entries.some(entry => scene.selectedIds.includes(entry.id) && entry.definition.source.familyId === GEOMETRY_SECTION_CURVE_FAMILY)
+        && <CurveSceneSectionArea workspace={workspace} onChange={onChange} onInspect={onInspectSectionArea}/>}
     <CurveSceneRecipesPanel workspace={workspace} onChange={onChange} onPreview={onPreview}/>
     <CurveSceneLab workspace={workspace} onChange={onChange} onPreview={onPreview} onProbe={onProbe} onInspectContact={onInspectContact}/>
     {active && typeof active.definition.source.settings?.fitStudy === "string" && <CurveFittedSplineRecheck

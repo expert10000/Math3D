@@ -4,13 +4,15 @@ import { makeWorkflowEvidence, workflowSource, type CurveWorkflowEvidence } from
 import type { CanonicalCurveDefinition } from "./contracts";
 import { executeArcLengthBudgetComparison, type ArcLengthBudgetComparisonRequest } from "./curveArcLengthBudgetComparison";
 import { executeFitRecheck } from "./curveFitRecheck";
+import { measureCurveSectionArea, type CurveSectionAreaResult, type CurveSectionAreaSource } from "./curveSectionArea";
 
 export type CurveNumericalSource = { name: string; definition: CanonicalCurveDefinition };
 export type CurveNumericalRequest = ({ tolerance: number; budget: number } & (
     { kind: "contacts"; sources: CurveNumericalSource[]; contactMode: "pair" | "self" | "closest"; refine: boolean }
     | { kind: "distance"; source: CurveNumericalSource; count: number }
     | ArcLengthBudgetComparisonRequest
-)) | { kind: "fit-recheck"; definition: CanonicalCurveDefinition };
+)) | { kind: "fit-recheck"; definition: CanonicalCurveDefinition }
+    | { kind: "section-area"; sources: CurveSectionAreaSource[] };
 type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "coverageB" | "samplesA" | "samplesB" | "samplingLimited" | "contacts"> & {
     closestDistance: number | null;
 };
@@ -18,6 +20,7 @@ export type CurveNumericalResult = { evidence: CurveWorkflowEvidence; notice: st
     { kind: "contacts"; study: CurveContactStudy; requested: ContactGridSummary | null }
     | { kind: "distance"; definition: CanonicalCurveDefinition; study: ArcLengthWorkflow }
     | { kind: "distance-budget-comparison" | "fit-recheck" }
+    | ({ kind: "section-area" } & CurveSectionAreaResult)
 );
 export type CurveNumericalMessage =
     { type: "progress"; phase: string } | { type: "result"; result: CurveNumericalResult } | { type: "error"; message: string };
@@ -34,6 +37,10 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
         progress("Checking the spline at its saved observation parameters");
         const evidence = executeFitRecheck(request.definition);
         return { kind: request.kind, evidence, notice: "Fit recheck ready." };
+    }
+    if (request.kind === "section-area") {
+        progress("Measuring selected section boundaries");
+        return { kind: request.kind, ...measureCurveSectionArea(request.sources), notice: "Section area ready." };
     }
     const { tolerance, budget } = request;
     if (request.kind === "distance-budget-comparison") {
