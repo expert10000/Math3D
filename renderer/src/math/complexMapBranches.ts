@@ -1,4 +1,5 @@
 import { parseComplexExpressionAst, compileComplexExpressionAstPreview, type ComplexExpressionAst } from "@math3d/core";
+import { normalizeComplexFunctionExpr } from "./complexMapEvaluation";
 import type { ComplexMapSweepSpec } from "./complexMapSweep";
 import type { MapValue } from "./complexMapInspection";
 
@@ -25,12 +26,7 @@ const constant = (node: ComplexExpressionAst): number | null => {
   return node.operator === "+" ? a + b : node.operator === "-" ? a - b : node.operator === "*" ? a * b : node.operator === "/" ? a / b : a ** b;
 };
 export function getComplexMapBranches(spec: ComplexMapSweepSpec, base?: (u: number, v: number) => MapValue | null): ComplexMapBranch[] {
-  const source = spec.fExpr.replace(/^\s*(?:f\s*\(\s*z\s*\)|w)\s*=\s*/i, "").replace(/Math\./g, "")
-    .replace(/\bPI\b/g, "pi").replace(/\bE\b/g, "e")
-    .replace(/\b(sin|cos|tan|exp|log|sqrt|abs)\b/gi, name => name.toLowerCase())
-    .replace(/\b(sin|cos|tan|exp|log|sqrt|abs)(z|u|v|i|pi|e)\b/g, "$1($2)")
-    .replace(/\b(sin|cos|tan|exp|log|sqrt|abs)\s+(z|u|v)\b/g, "$1($2)");
-  const ast = spec.inputMode === "fz" ? parseComplexExpressionAst(source, ["z", "u", "v"]).ast : undefined;
+  const ast = spec.inputMode === "fz" ? parseComplexExpressionAst(normalizeComplexFunctionExpr(spec.fExpr), ["z", "u", "v"]).ast : undefined;
   const branches: ComplexMapBranch[] = [];
   const add = (argument: ComplexExpressionAst | null, kind: ComplexMapBranch["kind"], degree: number | null, angle = 0) => {
     if (branches.length >= 8) return;

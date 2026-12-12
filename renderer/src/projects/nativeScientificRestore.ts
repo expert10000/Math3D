@@ -1,5 +1,10 @@
-import { parseComplexExpressionAst, type ComplexAnalysisDocument, type ComplexAnalysisStructuralSource, type TopologyDocument } from "@math3d/core";
+import {
+  LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION, parseComplexExpressionAst, serializeComplexExpressionAst,
+  type ComplexAnalysisDocument, type ComplexAnalysisStructuralSource, type TopologyDocument,
+} from "@math3d/core";
 import { compileComplexExpressionAstPreview } from "../math/complexExpr";
+import { normalizeComplexFunctionExpr, parseComplexMapPreviewSource } from "../math/complexMapEvaluation";
+import { complexMapAstSource } from "../math/complexMapBranches";
 import type { ComplexPreviewMapSpec } from "../math/complexPreviewArtifacts";
 import { buildQuotientPipeline, cloneFundamentalDiagram } from "../topology/quotientBuilder";
 import type { FundamentalDiagram } from "../topology/types";
@@ -24,13 +29,26 @@ export const topologyEditorSeed = (document: TopologyDocument): FundamentalDiagr
   return diagram;
 };
 
+function editableComplexSource(fn: ComplexAnalysisStructuralSource["function"]) {
+  // Old documents may have saved an implicit Euler product whose source now looks like a literal.
+  if (!/[\d.][eE][+-]?\d/.test(fn.sourceText)) return fn.sourceText;
+  const text = normalizeComplexFunctionExpr(fn.sourceText);
+  const saved = serializeComplexExpressionAst(fn.normalizedAst);
+  const current = parseComplexExpressionAst(text, fn.allowedVariables).ast;
+  if (current && serializeComplexExpressionAst(current) === saved) return fn.sourceText;
+  const legacy = parseComplexExpressionAst(text, fn.allowedVariables, LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION).ast;
+  return legacy && serializeComplexExpressionAst(legacy) === saved
+    ? complexMapAstSource(fn.normalizedAst)
+    : fn.sourceText;
+}
+
 const complexSeed = (source: ComplexAnalysisStructuralSource): ComplexPreviewMapSpec => {
   if (source.parameters.length || source.covering || source.mobius || source.domain.exclusions.length ||
       source.sampling.strategy !== "uniform-grid" || source.sampling.columns > 256 || source.sampling.rows > 256 ||
       !["principal", "negative-real-axis", "positive-real-axis", "radial"].includes(source.branchPolicy.cut.kind) ||
       !compileComplexExpressionAstPreview(source.function.normalizedAst, source.function.allowedVariables).fn)
     throw new TypeError("This Complex source needs a different editor adapter.");
-  return { inputMode: "fz", fExpr: source.function.sourceText, reExpr: "u", imExpr: "v",
+  return { inputMode: "fz", fExpr: editableComplexSource(source.function), reExpr: "u", imExpr: "v",
     uMin: source.domain.re.min, uMax: source.domain.re.max, vMin: source.domain.im.min, vMax: source.domain.im.max,
     nu: source.sampling.columns, nv: source.sampling.rows, mapMode: "standard",
     sheetCount: source.branchPolicy.sheetCount, sheetIndex: source.branchPolicy.activeSheet,
@@ -45,7 +63,7 @@ export const complexSourceFromEditor = (saved: ComplexAnalysisDocument, spec: Co
   let fn = saved.function;
   const text = spec.inputMode === "fz" ? spec.fExpr : `(${spec.reExpr})+i*(${spec.imExpr})`;
   if (text !== seed.fExpr) {
-    const parsed = parseComplexExpressionAst(text, ["z", "u", "v"]);
+    const parsed = parseComplexMapPreviewSource(text, spec.inputMode);
     if (!parsed.ast || parsed.error) throw new TypeError(parsed.error?.message ?? "Invalid complex expression.");
     fn = { sourceText: text, astVersion: 1, normalizedAst: parsed.ast, allowedVariables: ["z", "u", "v"] };
   }

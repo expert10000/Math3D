@@ -1,3 +1,8 @@
+import {
+  COMPLEX_DECIMAL_LITERAL_PATTERN,
+  LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION,
+  parseComplexExpressionAst,
+} from "@math3d/core";
 import { compileExpression } from "./expression";
 import { C } from "./complex";
 import { compileComplexExpression } from "./complexExpr";
@@ -47,8 +52,10 @@ export const normalizeComplexFunctionExpr = (src: string) => {
   const complexFuncs = ["sin", "cos", "tan", "exp", "log", "sqrt", "abs"];
   const funcRegex = new RegExp(`\\b(${complexFuncs.join("|")})\\b`, "gi");
   out = out.replace(funcRegex, (m) => m.toLowerCase());
+  // Keep a malformed decimal suffix inside the call so the tokenizer diagnoses it.
+  const numericArgument = `${COMPLEX_DECIMAL_LITERAL_PATTERN}(?:\\.[\\d.]*)?`;
   const funcNoParen = new RegExp(
-    `\\b(${complexFuncs.join("|")})\\s+(-?\\s*[A-Za-z_][A-Za-z0-9_]*|-?\\s*\\d*\\.?\\d+)`,
+    `\\b(${complexFuncs.join("|")})\\s+(-?\\s*(?:[A-Za-z_][A-Za-z0-9_]*|${numericArgument}))`,
     "g"
   );
   out = out.replace(funcNoParen, (_m, fn, arg) => `${fn}(${String(arg).replace(/\\s+/g, "")})`);
@@ -56,6 +63,13 @@ export const normalizeComplexFunctionExpr = (src: string) => {
   out = out.replace(funcCompactIdent, "$1($2)");
   return out;
 };
+
+export function parseComplexMapPreviewSource(source: string, inputMode: ComplexMapInputMode) {
+  // Lift separately entered Re/Im components with the same literal grammar as their real evaluator.
+  return inputMode === "fz"
+    ? parseComplexExpressionAst(normalizeComplexFunctionExpr(source))
+    : parseComplexExpressionAst(source, undefined, LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION);
+}
 
 export const compileComplexMapExpressions = (
   reExpr: string,

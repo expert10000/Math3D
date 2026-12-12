@@ -35,6 +35,15 @@ describe("C03 validated serializable complex-expression AST", () => {
     expect(value).toEqual(C(7, 2));
   });
 
+  it("parses scientific literals as decimal equivalents before implicit multiplication", () => {
+    const scientific = parseComplexExpressionAst("2.5e+3z + .3E-2i + 1.e0", ["z"]);
+    const decimal = parseComplexExpressionAst("2500*z + 0.003*i + 1", ["z"]);
+    expect(scientific.error).toBeUndefined();
+    expect(scientific.ast).toEqual(decimal.ast);
+    expect(compileComplexExpression("2*e-3 + 2i").fn?.({ z: C() })).toEqual(C(2*Math.E-3, 2));
+    expect(compileComplexExpression("2e -3").fn?.({ z: C() })).toEqual(C(2*Math.E-3));
+  });
+
   it.each([
     { source: "z +\n@", message: "Unexpected character '@'", index: 4, line: 2, col: 1 },
     { source: "foo + z", message: "Unknown identifier 'foo'", index: 0, line: 1, col: 1 },
@@ -43,6 +52,9 @@ describe("C03 validated serializable complex-expression AST", () => {
     { source: "sin(z, z)", message: "accepts exactly one argument", index: 5, line: 1, col: 6 },
     { source: "(z+1", message: "Mismatched '('", index: 0, line: 1, col: 1 },
     { source: "z + u", message: "Unknown identifier 'u'", index: 4, line: 1, col: 5 },
+    { source: "z+\n1e309", message: "Bad number: 1e309", index: 3, line: 2, col: 1 },
+    { source: "1.2.3", message: "Bad number", index: 0, line: 1, col: 1 },
+    { source: "1e2.3", message: "Bad number", index: 0, line: 1, col: 1 },
   ])("reports precise source diagnostics for $source", ({ source, message, index, line, col }) => {
     const parsed = parseComplexExpressionAst(source, ["z"]);
     expect(parsed.ast).toBeUndefined();

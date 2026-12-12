@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { COMPLEX_COMMAND_TYPES, createComplexAnalysisDocument, createDocumentIdentity, createMath3DProject, createMixedWorkspaceDocument, createTopologyDocument, parseComplexExpressionAst, type ComplexAnalysisStructuralSource } from "@math3d/core";
+import { COMPLEX_COMMAND_TYPES, LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION, createComplexAnalysisDocument, createDocumentIdentity, createMath3DProject, createMixedWorkspaceDocument, createTopologyDocument, parseComplexExpressionAst, type ComplexAnalysisStructuralSource } from "@math3d/core";
 import { ComplexAnalysisCommandAdapter } from "../math/complexCommandAdapter";
+import { compileComplexMapExpressions } from "../math/complexMapEvaluation";
 import { ComplexFunctionPreviewSession } from "../math/complexPreviewArtifacts";
 import { TopologyDiagramCommandAdapter } from "../topology/topologyCommandAdapter";
 import { TOPOLOGY_PRESETS } from "../topology/presets";
@@ -30,6 +31,25 @@ describe("PRJ13 native scientific project restoration", () => {
     expect(commands.document().branchPolicy).toEqual(document.branchPolicy);
     expect(commands.document().sampling).toEqual(document.sampling);
     expect(commands.document().identity.id).toBe(document.identity.id);
+  });
+  it("opens an older Complex Euler product with its saved meaning and preserves its history", () => {
+    const original = source();
+    const sourceText = "1e-3";
+    const allowed = original.function.allowedVariables;
+    const legacy = parseComplexExpressionAst(sourceText, allowed, LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION).ast!;
+    const document = createComplexAnalysisDocument({
+      ...original, function: { ...original.function, sourceText, normalizedAst: legacy },
+    }, { stableKey: "legacy-euler-product" });
+    const commands = new ComplexAnalysisCommandAdapter(document), seed = complexEditorSeed(document);
+    expect(seed.fExpr).toContain("*e");
+    expect(compileComplexMapExpressions(seed.reExpr, seed.imExpr, seed).reFn?.(0,0)).toBe(Math.E-3);
+    expect(new ComplexFunctionPreviewSession(seed, commands, complexSourceFromEditor).synchronize(seed)).toEqual({ document });
+    expect(commands.history().undoDepth).toBe(0);
+
+    const current = createComplexAnalysisDocument({
+      ...original, function: { ...original.function, sourceText, normalizedAst: parseComplexExpressionAst(sourceText, allowed).ast! },
+    }, { stableKey: "current-scientific-literal" });
+    expect(complexEditorSeed(current).fExpr).toBe(sourceText);
   });
   it("retains Topology identity, source extras, provenance and history across checkpoint/replay open", () => {
     const original = topology();

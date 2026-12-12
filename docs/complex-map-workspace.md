@@ -5,6 +5,10 @@ both gallery and work layouts. It edits the existing complex-map specification:
 direct `f(z)` or Re/Im components, rectangular domain, sweep/height representation,
 value scale, sampling, clipping, and the `w^k = p(z)` sheet model.
 
+Direct functions and algebraic coefficients accept scientific notation such as
+`1e-3` and `2E+4`. Scientific literals also work in supported rational expressions.
+Use explicit multiplication, as in `2*e-3`, for Euler's constant.
+
 The linked Z/W planes use the last successfully built specification. Hover a plane
 or the 3D surface to inspect a point; click to pin it. Coordinate inputs provide a
 keyboard-accessible way to inspect and pin a domain point. Unpin resumes hover

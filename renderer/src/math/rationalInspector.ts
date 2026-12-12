@@ -1,3 +1,4 @@
+import { readComplexDecimalLiteral } from "@math3d/core";
 import { C, type Complex } from "./complex";
 
 export type RationalRoot = {
@@ -96,8 +97,7 @@ const sanitizeExpr = (src: string) => {
   let out = src.trim();
   out = out.replace(/^f\s*\(\s*z\s*\)\s*=\s*/i, "");
   out = out.replace(/^w\s*=\s*/i, "");
-  out = out.replace(/\s+/g, "");
-  return out;
+  return out.trim();
 };
 
 const splitTopLevelRational = (src: string): { numerator: string; denominator: string } => {
@@ -116,8 +116,8 @@ const splitTopLevelRational = (src: string): { numerator: string; denominator: s
   }
   if (depth !== 0) throw new Error("Mismatched parentheses.");
   if (slash < 0) return { numerator: src, denominator: "1" };
-  const numerator = src.slice(0, slash) || "0";
-  const denominator = src.slice(slash + 1) || "1";
+  const numerator = src.slice(0, slash).trim() || "0";
+  const denominator = src.slice(slash + 1).trim() || "1";
   return { numerator, denominator };
 };
 
@@ -136,7 +136,7 @@ const stripOuterParens = (src: string): string => {
       }
     }
     if (!wraps) break;
-    out = out.slice(1, -1);
+    out = out.slice(1, -1).trim();
   }
   return out;
 };
@@ -148,17 +148,12 @@ const tokenize = (src: string): Token[] => {
 
   while (i < src.length) {
     const ch = src[i];
+    if (/\s/.test(ch)) { i++; continue; }
     if ((ch >= "0" && ch <= "9") || ch === ".") {
-      const start = i;
-      i++;
-      while (i < src.length) {
-        const c = src[i];
-        if ((c >= "0" && c <= "9") || c === ".") i++;
-        else break;
-      }
-      const raw = src.slice(start, i);
+      const raw = readComplexDecimalLiteral(src, i) ?? ch;
       const value = Number(raw);
       if (!Number.isFinite(value)) throw new Error(`Invalid number '${raw}'.`);
+      i += raw.length;
       push({ kind: "num", value });
       continue;
     }

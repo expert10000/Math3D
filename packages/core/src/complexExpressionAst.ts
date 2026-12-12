@@ -2,7 +2,9 @@ import { canonicalJsonStringify } from "./documentIdentity";
 import type { ComplexExpressionAst } from "./complexAnalysisDocument";
 import type { ValidationResult } from "./validation";
 
-export const COMPLEX_EXPRESSION_PARSER_VERSION = "math3d-controlled-complex@2" as const;
+export const COMPLEX_EXPRESSION_PARSER_VERSION = "math3d-controlled-complex@3" as const;
+export const LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION = "math3d-controlled-complex@2" as const;
+export type ComplexExpressionParserVersion = typeof COMPLEX_EXPRESSION_PARSER_VERSION | typeof LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION;
 export const COMPLEX_EXPRESSION_FUNCTIONS = Object.freeze(["sin", "cos", "tan", "exp", "log", "sqrt", "abs"] as const);
 export const COMPLEX_EXPRESSION_CONSTANTS = Object.freeze(["i", "pi", "e"] as const);
 export const COMPLEX_EXPRESSION_VARIABLES = Object.freeze(["z", "u", "v"] as const);
@@ -27,6 +29,20 @@ const isWhitespace = (value: string) => value === " " || value === "\t" || value
 const isDigit = (value: string) => value >= "0" && value <= "9";
 const isAlpha = (value: string) => (value >= "a" && value <= "z") || (value >= "A" && value <= "Z") || value === "_";
 
+const DECIMAL_MANTISSA = String.raw`(?:\d+(?:\.\d*)?|\.\d+)`;
+export const COMPLEX_DECIMAL_LITERAL_PATTERN = String.raw`${DECIMAL_MANTISSA}(?:[eE][+-]?\d+)?`;
+const modernDecimalToken = new RegExp(COMPLEX_DECIMAL_LITERAL_PATTERN, "y");
+const legacyDecimalToken = new RegExp(DECIMAL_MANTISSA, "y");
+
+/** Read one contiguous decimal token. Keep a second dot in the token so callers reject it. */
+export function readComplexDecimalLiteral(source: string, start: number, scientificNotation = true): string | undefined {
+  const token = scientificNotation ? modernDecimalToken : legacyDecimalToken;
+  token.lastIndex = start;
+  const raw = token.exec(source)?.[0];
+  if (raw && source[token.lastIndex] === ".") return raw + ".";
+  return raw;
+}
+
 const diagnosticAt = (source: string, message: string, index: number): ComplexExpressionDiagnostic => {
   const safeIndex = Math.max(0, Math.min(source.length, index));
   const prefix = source.slice(0, safeIndex);
@@ -34,7 +50,7 @@ const diagnosticAt = (source: string, message: string, index: number): ComplexEx
   return { message, index: safeIndex, line: lines.length, col: (lines.at(-1)?.length ?? 0) + 1 };
 };
 
-const tokenize = (source: string): { tokens?: Token[]; error?: ComplexExpressionDiagnostic } => {
+const tokenize = (source: string, version: ComplexExpressionParserVersion): { tokens?: Token[]; error?: ComplexExpressionDiagnostic } => {
   if (!source.trim()) return { error: diagnosticAt(source, "Expression is empty", 0) };
   if (source.length > MAX_SOURCE_LENGTH) return { error: diagnosticAt(source, `Expression exceeds ${MAX_SOURCE_LENGTH} characters`, MAX_SOURCE_LENGTH) };
   const tokens: Token[] = [];
@@ -44,11 +60,10 @@ const tokenize = (source: string): { tokens?: Token[]; error?: ComplexExpression
     if (isWhitespace(char)) { index += 1; continue; }
     if (isDigit(char) || (char === "." && isDigit(source[index + 1] ?? ""))) {
       const start = index;
-      index += 1;
-      while (isDigit(source[index] ?? "") || source[index] === ".") index += 1;
-      const raw = source.slice(start, index);
+      const raw = readComplexDecimalLiteral(source, start, version === COMPLEX_EXPRESSION_PARSER_VERSION)!;
       const value = Number(raw);
       if (!Number.isFinite(value)) return { error: diagnosticAt(source, `Bad number: ${raw}`, start) };
+      index += raw.length;
       tokens.push({ kind: "number", value, index: start });
       continue;
     }
@@ -125,9 +140,10 @@ export const validateComplexExpressionAst = (
 
 export const parseComplexExpressionAst = (
   source: string,
-  allowedVariables: readonly ComplexExpressionVariable[] = COMPLEX_EXPRESSION_VARIABLES
+  allowedVariables: readonly ComplexExpressionVariable[] = COMPLEX_EXPRESSION_VARIABLES,
+  version: ComplexExpressionParserVersion = COMPLEX_EXPRESSION_PARSER_VERSION
 ): ComplexExpressionParseResult => {
-  const tokenized = tokenize(source);
+  const tokenized = tokenize(source, version);
   if (tokenized.error || !tokenized.tokens) return { error: tokenized.error };
   if (new Set(allowedVariables).size !== allowedVariables.length || allowedVariables.some((name) => !COMPLEX_EXPRESSION_VARIABLES.includes(name))) return { error: diagnosticAt(source, "Allowed variable list is invalid", 0) };
   const tokens = insertImplicitMultiplication(tokenized.tokens);

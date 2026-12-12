@@ -4,6 +4,7 @@ import {compileAlgebraicEquation,continueAlgebraicPath,findAlgebraicDiscriminant
 import {buildAdaptiveComplexMap} from './complexMapAdaptive';
 import {DEFAULT_COMPLEX_MAP_MESH_OPTIONS as options,type ComplexMapSweepSpec} from './complexMapSweep';
 import {createComplexMapInspector,complexMapSheetAtFace} from './complexMapInspection';
+import {inspectRationalFunction} from './rationalInspector';
 import {analyzeContour,computeComplexSeries,DEFAULT_CONTOUR,DEFAULT_SERIES,localComplexAnalysis,parameterFamilySpec,findComplexCriticalPoints} from './complexMapScience';
 const spec:ComplexMapSweepSpec={inputMode:'fz',fExpr:'z^2',reExpr:'u',imExpr:'v',uMin:-3,uMax:3,vMin:-3,vMax:3,nu:24,nv:24,sweepAxis:'u',outputMode:'sweep',wScale:1,clampAbs:null,showIsolines:false,isolinesCountU:7,isolinesCountV:7,mapMode:'standard',sheetCount:2,sheetMode:'all',sheetIndex:0,branchCutAngle:0};
 describe('adaptive complex surfaces',()=>{
@@ -35,6 +36,28 @@ describe('adaptive complex surfaces',()=>{
   });
 });
 describe('complex analysis workbench calculations',()=>{
+  it('gives decimal-equivalent Complex Map values, winding, and rational diagnostics',()=>{
+    for (const fExpr of ['1e-3*z+0.002','0.001*z+0.002']) {
+      const source={...spec,fExpr};
+      expect(createComplexMapInspector(source).evaluate(1,0)?.value).toEqual(C(.003));
+      expect(analyzeContour(source,DEFAULT_CONTOUR)).toMatchObject({winding:0,argumentPrediction:0});
+    }
+    const fExpr='1E-3 / ( z - 0.5 )';
+    const rational=inspectRationalFunction(fExpr);
+    expect(rational?.error).toBeUndefined();
+    expect(rational?.poles).toEqual([{point:C(.5),order:1}]);
+    expect(analyzeContour({...spec,fExpr},DEFAULT_CONTOUR)).toMatchObject({winding:-1,argumentPrediction:-1});
+    expect(inspectRationalFunction('1e309/(z-0.5)')?.error).toContain('1e309');
+    expect(inspectRationalFunction('1 e-3/(z-0.5)')?.error).toContain("Unsupported token 'e'");
+  });
+
+  it('treats a scientific literal as one shorthand function argument',()=>{
+    const source={...spec,fExpr:'sqrt 1E-4'};
+    expect(createComplexMapInspector(source).evaluate(0,0)?.value).toEqual(C(.01));
+    expect(analyzeContour(source,DEFAULT_CONTOUR)).toMatchObject({winding:0,crossesCut:false});
+    expect(createComplexMapInspector({...source,fExpr:'sqrt 1e-2.3'}).error).toContain('Bad number');
+  });
+
   it('qualifies local derivatives and rejects a nonholomorphic map',()=>{
     const local=localComplexAnalysis(z=>({re:z.re*z.re-z.im*z.im,im:2*z.re*z.im}),C(1,2))!;
     expect(local.fz.re).toBeCloseTo(2);expect(local.fz.im).toBeCloseTo(4);expect(local.conformal).toBe(true);

@@ -4,6 +4,7 @@ import { parseGraph2DExpression, evaluateGraph2DExpression, formatGraph2DExpress
 import { compileExpression, type RealExpressionAst } from "./mathExpressionLegacyReal";
 import { parseComplexExpressionAst,
   COMPLEX_EXPRESSION_CONSTANTS, COMPLEX_EXPRESSION_FUNCTIONS, COMPLEX_EXPRESSION_PARSER_VERSION,
+  LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION, type ComplexExpressionParserVersion,
   type ComplexExpressionVariable } from "./complexExpressionAst";
 import { compileComplexExpressionAstPreview } from "./complexExpressionEvaluation";
 import { C, type Complex } from "./complexArithmetic";
@@ -92,6 +93,11 @@ export function mathExpressionSymbolTable(profile: MathExpressionProfile, variab
 /** Parse once, retain a typed AST, and evaluate against explicit finite bindings. */
 export function prepareMathExpression(source: string, profile: MathExpressionProfile,
   variables: readonly string[]): MathExpressionResult {
+  return prepareWithParserVersion(source, profile, variables, COMPLEX_EXPRESSION_PARSER_VERSION);
+}
+
+function prepareWithParserVersion(source: string, profile: MathExpressionProfile, variables: readonly string[],
+  complexParserVersion: ComplexExpressionParserVersion): MathExpressionResult {
   if (typeof source !== "string") return { error: issue("syntax", "Expression must be text.") };
   if (!Array.isArray(variables) || variables.length > 17 || new Set(variables).size !== variables.length ||
     variables.some(name => typeof name !== "string" || !allowedName.test(name)))
@@ -127,7 +133,7 @@ export function prepareMathExpression(source: string, profile: MathExpressionPro
   }
   if (profile === "complex") {
     const scoped = scope as ComplexExpressionVariable[];
-    const parsed = parseComplexExpressionAst(source, scoped);
+    const parsed = parseComplexExpressionAst(source, scoped, complexParserVersion);
     if (!parsed.ast || parsed.error) {
       const message = parsed.error?.message ?? "Invalid complex expression.";
       return { error: issue(message.includes("Unknown identifier") ? "scope" : message.includes("exceeds") ? "limit" : "syntax",
@@ -136,7 +142,7 @@ export function prepareMathExpression(source: string, profile: MathExpressionPro
     const compiled = compileComplexExpressionAstPreview(parsed.ast, scoped);
     if (!compiled.fn) return { error: issue("syntax", compiled.error?.message ?? "Invalid complex expression.") };
     return { ast: { version: 1, profile, tree: parsed.ast, normalized: normalizeComplex(parsed.ast),
-      source, scope, parserVersion: COMPLEX_EXPRESSION_PARSER_VERSION },
+      source, scope, parserVersion: complexParserVersion },
       evaluate: bindings => {
         for (const name of scope) if (!(name in bindings) || bindings[name] === undefined)
           return { error: issue("scope", `No value for '${name}'.`) };
@@ -190,7 +196,7 @@ export function mathExpressionProvenance(ast: MathExpressionAst): MathExpression
     scope: [...ast.scope], serializedAst, structuralHash: structuralHash(serializedAst) };
 }
 
-/** Restore from source and compare the parsed canonical AST before accepting persisted provenance. */
+/** Restore source with its recorded grammar and check the canonical AST. */
 export function restoreMathExpressionProvenance(value: unknown): MathExpressionResult {
   if (!value || typeof value !== "object" || Array.isArray(value))
     return { error: issue("syntax", "Invalid expression provenance.") };
@@ -200,7 +206,9 @@ export function restoreMathExpressionProvenance(value: unknown): MathExpressionR
     !Array.isArray(record.scope) || typeof record.serializedAst !== "string" ||
     typeof record.parserVersion !== "string" || typeof record.structuralHash !== "string")
     return { error: issue("syntax", "Invalid expression provenance.") };
-  const parsed = prepareMathExpression(record.source, record.profile as MathExpressionProfile, record.scope as string[]);
+  const complexParserVersion = record.profile === "complex" && record.parserVersion === LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION
+    ? LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION : COMPLEX_EXPRESSION_PARSER_VERSION;
+  const parsed = prepareWithParserVersion(record.source, record.profile as MathExpressionProfile, record.scope as string[], complexParserVersion);
   if (!parsed.ast) return parsed;
   const canonical = serializeMathExpressionAst(parsed.ast);
   if (parsed.ast.parserVersion !== record.parserVersion || canonical !== record.serializedAst ||

@@ -1,6 +1,67 @@
 import { expect,test } from '@playwright/test';
 import {closeSurfaceApp,launchSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow} from './helpers/surfaceAppHarness';
 
+test('Complex Map reads scientific coefficients and reopens small family parameters',async()=>{
+  test.setTimeout(180_000);
+  const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});
+  try{
+    const {page}=ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx,1700,1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button',{name:'Complex map',exact:true}).click();
+    const panel=page.getByTestId('complex-map-controls'),lab=panel.getByTestId('complex-map-workbench');
+    const expression=panel.getByLabel('Complex map function',{exact:true});
+    const build=panel.getByRole('button',{name:'Build surface',exact:true});
+    const ready=()=>expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls',{timeout:30000});
+    const probe=async(re:string,expected:string)=>{
+      await panel.getByLabel('Probe real coordinate',{exact:true}).fill(re);
+      await panel.getByLabel('Probe imaginary coordinate',{exact:true}).fill('0');
+      await panel.getByRole('button',{name:'Inspect coordinates',exact:true}).click();
+      await expect(panel.getByTestId('complex-map-point-values').locator('dd').nth(1)).toHaveText(expected);
+    };
+
+    await panel.getByRole('button',{name:'z^2',exact:true}).click();
+    await ready();
+    await panel.getByRole('checkbox',{name:'Live update',exact:true}).uncheck();
+    await lab.getByRole('button',{name:'Contours',exact:true}).click();
+    const winding=lab.getByTestId('complex-map-contour-winding');
+    await expect(winding).toHaveText('Image winding about 0: 2',{timeout:30000});
+    for(const fExpr of ['1e-3*z+0.002','0.001*z+0.002']){
+      await expression.fill(fExpr);
+      await build.click();
+      await ready();
+      await probe('1','0.003 + 0i');
+      await expect(winding).toHaveText('Image winding about 0: 0',{timeout:30000});
+    }
+
+    await expression.fill('1E-3/(z-0.5)');
+    await build.click();
+    await ready();
+    await probe('1','0.002 + 0i');
+    await expect(lab.getByTestId('complex-map-contour-result')).toContainText('Rational zeros − poles inside: -1',{timeout:30000});
+
+    await expression.fill('1e309');
+    await build.click();
+    await expect(panel.getByRole('alert')).toContainText('Bad number: 1e309');
+
+    const view={
+      uMin:-2,uMax:2,vMin:-2,vMax:2,nu:24,nv:24,sweepAxis:'v',outputMode:'sweep',wScale:1,clampAbs:null,
+      showIsolines:false,isolinesCountU:7,isolinesCountV:7,sheetMode:'all',sheetCount:2,sheetIndex:0,branchCutAngle:0,
+    };
+    const file={format:'math3d.complex-family-comparison',version:1,snapshots:[{family:'quadratic-shift',parameter:1e-7,view}]};
+    await lab.getByRole('button',{name:'Families',exact:true}).click();
+    await lab.getByLabel('Complex family comparison file',{exact:true}).setInputFiles({
+      name:'small-parameter.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(file)),
+    });
+    await lab.getByRole('button',{name:'Open and recompute',exact:true}).click();
+    await lab.getByRole('button',{name:'Restore snapshot 1',exact:true}).click();
+    await build.click();
+    await ready();
+    await probe('0','-1e-7 + 0i');
+  }finally{await closeSurfaceApp(ctx);}
+});
+
 test('Complex map extensions link adaptive sampling, contours, series, families and algebraic roots',async()=>{
   test.setTimeout(180000);
   const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});

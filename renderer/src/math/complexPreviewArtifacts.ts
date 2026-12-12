@@ -1,7 +1,6 @@
 import {
   COMPLEX_COMMAND_TYPES,
   createComplexAnalysisDocument,
-  parseComplexExpressionAst,
   type AnalysisArtifactHandle,
   type ComplexAnalysisDocument,
   type ComplexAnalysisStructuralSource,
@@ -11,6 +10,7 @@ import {
 import { createInMemoryArtifactRegistry, type ArtifactResolution, type InMemoryArtifactRegistry } from "@math3d/kernel";
 import { C, type Complex } from "./complex";
 import { compileComplexExpressionAstPreview } from "./complexExpr";
+import { parseComplexMapPreviewSource } from "./complexMapEvaluation";
 import { ComplexAnalysisCommandAdapter } from "./complexCommandAdapter";
 
 export const COMPLEX_PREVIEW_LAYERS = [
@@ -187,7 +187,7 @@ export class ComplexPreviewArtifactManager {
 
 const structuralSourceFromSpec = (spec: ComplexPreviewMapSpec): ComplexAnalysisStructuralSource => {
   const sourceText = spec.inputMode === "fz" ? spec.fExpr : `(${spec.reExpr})+i*(${spec.imExpr})`;
-  const parsed = parseComplexExpressionAst(sourceText, ["z", "u", "v"]);
+  const parsed = parseComplexMapPreviewSource(sourceText, spec.inputMode);
   if (!parsed.ast) throw new TypeError(parsed.error?.message ?? "Complex preview expression is invalid.");
   const sheetCount = spec.mapMode === "riemann" ? Math.max(2, Math.round(spec.sheetCount)) : 1;
   const activeSheet = Math.min(sheetCount - 1, Math.max(0, Math.round(spec.sheetIndex)));

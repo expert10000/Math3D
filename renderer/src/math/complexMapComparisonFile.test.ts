@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { COMPLEX_MAP_COMPARISON_MAX_BYTES, exportComplexMapComparisonFile, parseComplexMapComparisonFile } from './complexMapComparisonFile';
 import { parameterFamilySpec } from './complexMapScience';
+import { createComplexMapInspector } from './complexMapInspection';
+import { compileAlgebraicEquation } from './complexAlgebraic';
 import type { ComplexMapSnapshot } from './complexMapTasks';
 
 function snapshot(family: number, parameter: number): ComplexMapSnapshot {
@@ -18,6 +20,17 @@ describe('Portable Complex family comparison', () => {
     expect(parseComplexMapComparisonFile(text)).toEqual(input);
     expect(exportComplexMapComparisonFile(parseComplexMapComparisonFile(text))).toBe(text);
     expect(text).not.toMatch(/fExpr|algebraicEquation|snapshotGaps|surfaceLines/);
+  });
+
+  it('recomputes small parameters from a reopened direct and algebraic family', () => {
+    const a=1e-7;
+    const [quadratic,cover]=parseComplexMapComparisonFile(exportComplexMapComparisonFile([snapshot(0,a),snapshot(3,a)]));
+    expect(createComplexMapInspector(quadratic.spec).evaluate(0,0)?.value).toEqual({re:-a,im:0});
+    const model=compileAlgebraicEquation(cover.spec.algebraicEquation!).model!;
+    expect(model.at({re:0,im:0})[0]).toEqual({re:a,im:0});
+    expect(model.rootsAt({re:0,im:0}).roots.map(w=>w.im)).toEqual([
+      expect.closeTo(-Math.sqrt(a),12),expect.closeTo(Math.sqrt(a),12),
+    ]);
   });
 
   it('uses one UTF-8 limit for its own wire format and input files', () => {

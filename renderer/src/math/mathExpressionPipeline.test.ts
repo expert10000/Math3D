@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COMPLEX_EXPRESSION_PARSER_VERSION, LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION } from "@math3d/core";
 import { differentiateMathExpression, mathExpressionProvenance, mathExpressionSymbolTable,
   prepareMathExpression, previewMathExpression, restoreMathExpressionProvenance,
   serializeMathExpressionAst } from "./mathExpressionPipeline";
@@ -72,5 +73,18 @@ describe("shared math expression pipeline", () => {
     expect(differentiateMathExpression(first, "y")).toMatchObject({ ok: false });
     const complex = prepareMathExpression("z^2+i", "complex", ["z"]).ast!;
     expect(serializeMathExpressionAst(complex)).toContain("complex");
+  });
+
+  it("restores complex provenance under the grammar that interpreted its source", () => {
+    const legacyTree = prepareMathExpression("1*e-3", "complex", []).ast!;
+    const legacy = mathExpressionProvenance({
+      ...legacyTree, source: "1e-3", parserVersion: LEGACY_COMPLEX_EXPRESSION_PARSER_VERSION,
+    });
+    expect(restoreMathExpressionProvenance(legacy).evaluate?.({}).value).toEqual({ re: Math.E-3, im: 0 });
+
+    const current = mathExpressionProvenance(prepareMathExpression("1e-3", "complex", []).ast!);
+    expect(current.parserVersion).toBe(COMPLEX_EXPRESSION_PARSER_VERSION);
+    expect(restoreMathExpressionProvenance(current).evaluate?.({}).value).toEqual({ re: .001, im: 0 });
+    expect(restoreMathExpressionProvenance({ ...current, parserVersion: legacy.parserVersion }).error?.kind).toBe("syntax");
   });
 });

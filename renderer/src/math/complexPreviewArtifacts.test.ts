@@ -6,6 +6,13 @@ import { COMPLEX_PREVIEW_LAYERS, ComplexFunctionPreviewSession } from "./complex
 const spec = () => ({ inputMode: "fz" as const, fExpr: "exp(z)", reExpr: "u", imExpr: "v", uMin: -2, uMax: 2, vMin: -2, vMax: 2, nu: 512, nv: 512, mapMode: "standard" as const, sheetCount: 1, sheetIndex: 0, branchCutAngle: Math.PI });
 
 describe("C05 revision-safe Complex preview artifacts", () => {
+  it("uses the active input mode's decimal grammar for generated previews", () => {
+    const components = new ComplexFunctionPreviewSession({ ...spec(), inputMode: "reim", reExpr: "1e-3" });
+    const direct = new ComplexFunctionPreviewSession({ ...spec(), fExpr: "1e-3" });
+    expect(components.artifacts.createDragPreview(components.commands.document(), C(), 1)).toEqual([C(Math.E-3)]);
+    expect(direct.artifacts.createDragPreview(direct.commands.document(), C(), 1)).toEqual([C(.001)]);
+  });
+
   it("publishes low/high artifacts for every Function Explorer view family", async () => {
     const session = new ComplexFunctionPreviewSession(spec());
     const low = await session.build("low");
