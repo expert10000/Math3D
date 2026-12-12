@@ -124,7 +124,7 @@ export const parseSageNumberFieldInput = (value: unknown, operation: SageNumberF
     const discriminant = Number(facts.fieldDiscriminant);
     if (discriminant <= 0 || discriminant > MAX_SAGE_REAL_UNIT_DISCRIMINANT)
       throw new TypeError(`Real quadratic units require a positive field discriminant at most ${MAX_SAGE_REAL_UNIT_DISCRIMINANT}.`);
-    if (value.unitStudy !== null) primeElement(value.unitStudy);
+    if (value.unitStudy !== null) parseSagePrimeElement(value.unitStudy);
   } else if (operation === "sage.numberField.elementDossier") {
     if (!elementCoefficients(value.element))
       throw new TypeError("Element requires two canonical integer basis coefficients from -4096 to 4096.");
