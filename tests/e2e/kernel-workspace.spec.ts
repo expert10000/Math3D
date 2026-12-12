@@ -115,7 +115,11 @@ test("mixed workspace Volume reopen installs the saved editor, settings and undo
     await expect(inspector.getByLabel("Volume analysis threshold")).toHaveValue("0.125");
     await inspector.getByTestId("volume-inspector-view").selectOption("segmentation");
     await expect(inspector.getByLabel("Volume segmentation threshold")).toHaveValue("0.25");
+    await expect(editor.getByTestId("project-volume-undo")).toBeEnabled();
     await expect(editor.getByTestId("project-volume-redo")).toBeDisabled();
+    const reopened = await save();
+    expect(reopened.expected).toEqual(edited.expected);
+    expect(reopened.replay).toEqual(edited.replay);
 
     await editor.getByTestId("project-volume-undo").click();
     await expect(editor).not.toContainText(/× 61 ×/);
@@ -133,5 +137,24 @@ test("mixed workspace Volume reopen installs the saved editor, settings and undo
     const redone = await save();
     expect(redone.expected.structuralHash).toBe(edited.expected.structuralHash);
     expect(redone.expected.revision).toBeGreaterThan(undone.expected.revision);
+
+    // Keep the command valid as JSON while changing the generation it produces.
+    await page.evaluate(() => {
+      const key = "math3d.mixed-workspace.v1";
+      const document = JSON.parse(localStorage.getItem(key)!);
+      const volume = document.entries.find((entry: { module: string }) => entry.module === "volume");
+      const sourceEdit = volume.replay.payload.transactions.find((entry: { forward: { command: { type: string } } }) =>
+        entry.forward.command.type === "volume.source.replace");
+      sourceEdit.forward.command.payload.spatial.origin[0] += 1;
+      localStorage.setItem(key, JSON.stringify(document));
+    });
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await panel.getByTestId("kernel-workspace-reopen").click();
+    await expect(panel.getByTestId("kernel-workspace-message")).toContainText("Replay diverged");
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await expect(editor).toContainText(`revision ${redone.expected.revision}`);
+    await expect(editor).toContainText(/× 61 ×/);
+    await expect(editor.getByTestId("project-volume-undo")).toBeEnabled();
+    await expect(editor.getByTestId("project-volume-redo")).toBeDisabled();
   } finally { if (ctx) await closeSurfaceApp(ctx); }
 });
