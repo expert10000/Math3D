@@ -172,3 +172,61 @@ test("Geometry sends all section boundaries to Curves and reopens them as a Proj
     expect(restored).toEqual(exported);
   } finally { await closeSurfaceApp(app); }
 });
+
+test("Geometry measures a face-aligned box and sends its four-edge boundary to Curves", async () => {
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
+    await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as facebox width=2 height=2 depth=2 name=FaceBox\nselect facebox");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();
+    const viewer = page.getByTestId("geometry-viewer-panel");
+    await viewer.getByRole("button", { name: "Fast", exact: true }).click();
+    await viewer.getByRole("button", { name: "Planar", exact: true }).first().click();
+    await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
+
+    const area = page.getByTestId("geometry-section-area");
+    const offset = page.getByLabel("Section offset", { exact: true });
+    const alignLabel = page.getByText("Face-aligned section", { exact: true });
+    await offset.fill("1");
+    await expect(area).toHaveText("area: 4.0000");
+    await expect(page.getByTestId("geometry-section-length")).toHaveText("curve length: 8.0000");
+    await expect(alignLabel).toBeVisible();
+    await offset.fill("1.1");
+    await expect(area).toHaveText("area: 0.0000");
+    await expect(alignLabel).toHaveCount(0);
+    await offset.fill("1");
+    await expect(area).toHaveText("area: 4.0000");
+
+    const canvas = viewer.getByTestId("surface-viewer-canvas-host").locator("canvas");
+    const cap = page.getByLabel("Show cap", { exact: true });
+    await cap.uncheck();
+    const centerRgb = async () => {
+      const screenshot = PNG.sync.read(await canvas.screenshot());
+      const center = (Math.floor(screenshot.height / 2) * screenshot.width + Math.floor(screenshot.width / 2)) * 4;
+      return [...screenshot.data.subarray(center, center + 3)];
+    };
+    const before = await centerRgb();
+    await cap.check();
+    await expect.poll(async () => (await centerRgb()).reduce((sum, channel, i) => sum + Math.abs(channel - before[i]), 0))
+      .toBeGreaterThan(24);
+
+    await page.getByRole("button", { name: "section length / enclosed area" }).click();
+    const result = page.getByTestId("geometry-analysis-active-result");
+    await expect(result).toContainText("Face-aligned section");
+    await expect(result).toContainText("Section enclosed area: 4.0000");
+    await page.getByRole("button", { name: "Send section boundaries to Curves", exact: true }).click();
+    await expect(page.getByTestId("curve-scene-entry")).toHaveCount(1);
+    await expect(page.getByTestId("geometry-section-curve-summary")).toContainText("4 segments · Closed · Length 8.000000");
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});

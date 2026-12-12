@@ -36,6 +36,7 @@ export type GeometrySectionAnalysisSummary = {
   sectionLength: number;
   sectionEnclosedArea: number | null;
   areaUnavailableReason?: string;
+  faceAligned?: boolean;
 };
 
 export type GeometryAnalysisEligibility = {
@@ -157,7 +158,7 @@ export const createGeometryAnalysisSnapshot = (args: {
   };
 };
 
-export const computeGeometryAnalysisBasicMetrics = (mesh: SurfaceMeshData): GeometryAnalysisBasicMetrics => {
+export const computeGeometryAnalysisBasicMetrics = (mesh: Pick<SurfaceMeshData, "positions" | "indices">): GeometryAnalysisBasicMetrics => {
   const triangles = enumerateTriangles(mesh);
   let area = 0;
   let signedVolume = 0;

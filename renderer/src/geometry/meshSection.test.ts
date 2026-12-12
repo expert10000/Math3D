@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BoxGeometry } from "three";
 import { createMath3DProject, createMixedWorkspaceDocument, parseMath3DProject, serializeMath3DProject } from "@math3d/core";
 import { attachCurveWorkspace, CURVE_SCENE_SOURCE_LIMIT, curveFromSceneDefinition, emptyCurveScene, identifySceneDefinition, type CurveSceneState } from "../curveAnalysis/curveScene";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace } from "../curveAnalysis/persistence";
@@ -178,12 +179,61 @@ describe("meshSection", () => {
     }
   });
 
-  it("withholds coplanar area and retains the available perimeter", () => {
-    const cut = computeMeshSection(rectangularSolids([[0, 0, 1]]), { ...centerCut, origin: { x: 0, y: 0, z: 1 } });
-    expect(cut.curveLength).toBe(8);
-    expect(cut.area).toBeNull();
-    expect(cut.areaUnavailableReason).toContain("overlaps a mesh face");
-    expect(cut.regions).toEqual([]);
+  it("measures a box at its face with either normal and omits the diagonal across the face", () => {
+    // The box stores duplicate position vertices along its face seams.
+    const box = new BoxGeometry(2, 2, 2);
+    const mesh = mkMesh(Array.from(box.attributes.position.array), Array.from(box.index!.array));
+    box.dispose();
+    const origin = { x: 0, y: 0, z: 1 };
+    for (const z of [-1, 1]) {
+      const cut = computeMeshSection(mesh, { origin, normal: { x: 0, y: 0, z } });
+      expect(cut).toMatchObject({ faceAligned: true, area: 4, areaUnavailableReason: null, curveLength: 8, segmentCount: 4 });
+      expect(cut.closedPolygons).toHaveLength(1);
+      expect(triangulateSectionCap(cut.regions)?.indices).toHaveLength(6);
+    }
+    expect(computeMeshSection(mesh, { ...centerCut, origin: { ...origin, z: .99 } }))
+      .toMatchObject({ faceAligned: false, area: 4, curveLength: 8 });
+    expect(computeMeshSection(mesh, { ...centerCut, origin: { ...origin, z: 1.01 } }))
+      .toMatchObject({ faceAligned: false, area: 0, curveLength: 0, regions: [] });
+  });
+
+  it("preserves the hole and both Curves boundaries at the end of a hollow tube", () => {
+    const plane = { ...centerCut, origin: { x: 0, y: 0, z: 1 }, preset: "xy" as const, offset: 1 };
+    const tube = rectangularSolids([[0, 0, 2]], 1);
+    const cut = computeMeshSection(tube, plane);
+    expect(cut).toMatchObject({ faceAligned: true, area: 12, curveLength: 24, segmentCount: 8 });
+    expect(cut.regions.map(region => region.holes.length)).toEqual([1]);
+    const cap = triangulateSectionCap(cut.regions)!;
+    let capArea = 0;
+    for (let i = 0; i < cap.indices.length; i += 3) {
+      const [a, b, c] = cap.indices.slice(i, i + 3).map(index => cap.positions.slice(index * 3, index * 3 + 3));
+      const side = (p: number[], q: number[], x: number, y: number) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
+      const originSides = [side(a,b,0,0), side(b,c,0,0), side(c,a,0,0)];
+      expect(originSides.some(s => s < 0) && originSides.some(s => s > 0)).toBe(true);
+      capArea += Math.abs(side(a, b, c[0], c[1])) / 2;
+    }
+    expect(capArea).toBe(12);
+    const scene = appendSectionToCurveScene(emptyCurveScene(), cut, { id: "tube", name: "Tube", revision: 3 }, plane);
+    expect(scene.entries.map(entry => entry.definition.domain.closed)).toEqual([true, true]);
+    expect(scene.entries.map(entry => entry.definition.source.settings)).toEqual([
+      expect.objectContaining({ sectionFaceAligned: true, sectionRole: "outer", sectionSegmentCount: 4, sectionLength: 16 }),
+      expect.objectContaining({ sectionFaceAligned: true, sectionRole: "hole", sectionSegmentCount: 4, sectionLength: 8 }),
+    ]);
+  });
+
+  it("keeps ambiguous mixed, overlapping, and open-mesh contact areas unavailable", () => {
+    const plane = { ...centerCut, origin: { x: 0, y: 0, z: 1 } };
+    const mixed = rectangularSolids([[0, 0, 1], [4, 0, 1]]);
+    for (let i = 8 * 3 + 2; i < mixed.positions.length; i += 3) mixed.positions[i] += 1;
+    const overlapping = rectangularSolids([[0, 0, 2], [0, 0, 1]]);
+    const sheet = mkMesh([-1,-1,1, 1,-1,1, 0,1,1], [0,1,2]);
+    for (const [mesh, reason] of [[mixed, /crosses the mesh and overlaps a face/],
+      [overlapping, /coplanar faces do not match/], [sheet, /requires a closed/]] as const) {
+      const cut = computeMeshSection(mesh, plane);
+      expect(cut).toMatchObject({ faceAligned: false, area: null, regions: [] });
+      expect(cut.areaUnavailableReason).toMatch(reason);
+    }
+    expect(computeMeshSection(mixed, plane).curveLength).toBe(16);
   });
 
   it("builds a circular section for an octahedron sphere proxy", () => {

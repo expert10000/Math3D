@@ -25,7 +25,7 @@ import {
 import type { GeometryAnalysisSnapshot } from "./analysisBridge";
 
 export const GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION = 2;
-export const GEOMETRY_SECTION_IMPLEMENTATION_VERSION = 2;
+export const GEOMETRY_SECTION_IMPLEMENTATION_VERSION = 3;
 export const GEOMETRY_ANALYSIS_UPGRADE_WARNING = "Geometry analysis implementation changed. Recompute to use current numerical qualification.";
 
 export type GeometryAnalysisResultKind =

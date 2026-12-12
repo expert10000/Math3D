@@ -2,6 +2,7 @@ import { Vector2 } from "three";
 import type { Vec3 } from "./types";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { classifySectionRegions, type SectionRegion } from "./meshSectionRegions";
+import { computeGeometryAnalysisBasicMetrics } from "./analysisBridge";
 
 export type SectionPlanePreset = "xy" | "yz" | "xz" | "custom";
 
@@ -27,6 +28,7 @@ export type MeshSectionResult = {
   regions: SectionRegion[];
   closed: boolean;
   equivalentRadius: number | null;
+  faceAligned: boolean;
 };
 
 type Segment = {
@@ -188,6 +190,46 @@ const buildPolylinesFromSegments = (segments: Segment[], origin: Vec3, tolerance
   return { polylines, segmentCount: edges.length, branches, overlaps };
 };
 
+function extractFaceAlignedBoundary(
+  faces: readonly (readonly [Vec3, Vec3, Vec3])[],
+  contacts: Segment[],
+  normal: Vec3,
+  tolerance: number,
+  snap: (point: Vec3) => Vec3,
+) {
+  const edges = new Map<string, { segment: Segment; count: number }>();
+  const edgeKey = (a: Vec3, b: Vec3) => {
+    const x = `${a.x},${a.y},${a.z}`, y = `${b.x},${b.y},${b.z}`;
+    return x < y ? `${x}:${y}` : `${y}:${x}`;
+  };
+  let winding = 0, area = 0;
+  for (const face of faces) {
+    const [a, b, c] = face.map(snap);
+    const twiceArea = dot(cross(sub(b, a), sub(c, a)), normal);
+    const sign = Math.sign(twiceArea);
+    if (!Number.isFinite(twiceArea) || Math.abs(twiceArea) <= tolerance ** 2 ||
+      (winding !== 0 && winding !== sign)) return null;
+    winding = sign;
+    area += Math.abs(twiceArea) / 2;
+    for (const [left, right] of [[a, b], [b, c], [c, a]]) {
+      const key = edgeKey(left, right);
+      const edge = edges.get(key);
+      if (edge) edge.count++;
+      else edges.set(key, { segment: { a: left, b: right, followsMeshEdge: true }, count: 1 });
+    }
+  }
+  const boundary = new Map<string, Segment>();
+  for (const [key, { segment, count }] of edges) {
+    if (count === 1) boundary.set(key, segment);
+    else if (count !== 2) return null;
+  }
+  // An unrelated edge contact would make this more than a face-aligned section.
+  const contactKeys = new Set(contacts.map(({ a, b }) => edgeKey(a, b)));
+  if (!boundary.size || boundary.size !== contactKeys.size ||
+    [...contactKeys].some(key => !boundary.has(key))) return null;
+  return { segments: [...boundary.values()], area };
+}
+
 export const computeMeshSection = (
   mesh: Pick<SurfaceMeshData, "positions" | "indices">,
   plane: SectionPlane,
@@ -218,7 +260,8 @@ export const computeMeshSection = (
   const snapToPlane = (p: Vec3) => sub(p, scale(normal, signedDistance(p)));
 
   const segments: Segment[] = [];
-  let coplanar = false, nonFinite = false;
+  const coplanarFaces: [Vec3, Vec3, Vec3][] = [];
+  let positiveSide = false, negativeSide = false, nonFinite = false;
   for (let f = 0; f < faceCount; f += 1) {
     const base = f * 3;
     const ia = indices ? Number(indices[base]) : base;
@@ -249,9 +292,11 @@ export const computeMeshSection = (
       nonFinite = true;
       continue;
     }
+    positiveSide ||= Math.max(da, db, dc) > epsilon;
+    negativeSide ||= Math.min(da, db, dc) < -epsilon;
     const onPlane = [da, db, dc].filter(d => Math.abs(d) <= epsilon).length;
     if (onPlane === 3) {
-      coplanar = true;
+      coplanarFaces.push([a, b, c]);
       continue;
     }
     if ((da > epsilon && db > epsilon && dc > epsilon) || (da < -epsilon && db < -epsilon && dc < -epsilon)) {
@@ -272,7 +317,23 @@ export const computeMeshSection = (
     segments.push({ a: snapToPlane(p0), b: snapToPlane(p1), followsMeshEdge: onPlane === 2 });
   }
 
-  const graph = buildPolylinesFromSegments(segments, plane.origin, epsilon * 6);
+  const hasCoplanarFaces = coplanarFaces.length > 0;
+  let aligned: ReturnType<typeof extractFaceAlignedBoundary> = null;
+  let alignmentReason: string | null = null;
+  if (hasCoplanarFaces && !nonFinite) {
+    if (positiveSide && negativeSide) {
+      alignmentReason = "Section area is unavailable because the plane both crosses the mesh and overlaps a face.";
+    } else {
+      const { volume } = computeGeometryAnalysisBasicMetrics(mesh);
+      if (volume === null || volume <= 0 || (!positiveSide && !negativeSide)) {
+        alignmentReason = "Face-aligned section area requires a closed, consistently wound mesh.";
+      } else {
+        aligned = extractFaceAlignedBoundary(coplanarFaces, segments, normal, epsilon, snapToPlane);
+        if (!aligned) alignmentReason = "Section area is unavailable because the coplanar faces or contacts do not form a clean boundary.";
+      }
+    }
+  }
+  const graph = buildPolylinesFromSegments(aligned?.segments ?? segments, plane.origin, epsilon * 6);
   const polylines: SectionPolyline[] = graph.polylines.map((points) => {
     const closed = points.length >= 4 && points[0] === points[points.length - 1];
     const clean = closed ? points.slice(0, -1) : points;
@@ -281,14 +342,19 @@ export const computeMeshSection = (
   const closedPolygons = polylines.filter(poly => poly.closed).map(poly => poly.points);
   const curveLength = polylines.reduce((sum, poly) => sum + poly.length, 0);
   const allClosed = polylines.length > 0 && polylines.every(poly => poly.closed);
-  const reason = coplanar ? "Section area is unavailable because the plane overlaps a mesh face."
-    : nonFinite ? "Section area is unavailable because the mesh has non-finite coordinates."
+  const reason = alignmentReason ?? (nonFinite ? "Section area is unavailable because the mesh has non-finite coordinates."
     : graph.branches || graph.overlaps ? "Section area is unavailable because boundaries touch, branch or overlap."
-    : polylines.some(poly => !poly.closed) ? "Section area is unavailable because the boundary is open." : null;
-  const material = reason ? { area: null, regions: [], areaUnavailableReason: reason }
-    : classifySectionRegions(polylines, project, epsilon * 2);
+    : polylines.some(poly => !poly.closed) ? "Section area is unavailable because the boundary is open." : null);
+  const unavailable = (areaUnavailableReason: string) => ({ area: null, regions: [], areaUnavailableReason });
+  const regions = reason ? unavailable(reason) : classifySectionRegions(polylines, project, epsilon * 2);
+  // Compare the footprint with the original patch. This also rejects nested or overlapping patches
+  // whose boundary alone could be misread as a hole.
+  const material = aligned && regions.area !== null &&
+    Math.abs(regions.area - aligned.area) > Math.max(epsilon ** 2, aligned.area * 1e-8)
+    ? unavailable("Section area is unavailable because the coplanar faces do not match the filled boundary.") : regions;
   return {
     ...material, polylines, closedPolygons, segmentCount: graph.segmentCount, curveLength, closed: allClosed,
+    faceAligned: aligned !== null && material.area !== null,
     equivalentRadius: material.area !== null && material.area > 0 ? Math.sqrt(material.area / Math.PI) : null,
   };
 };

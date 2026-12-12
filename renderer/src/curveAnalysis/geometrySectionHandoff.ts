@@ -63,6 +63,7 @@ export function appendSectionToCurveScene(
       settings: {
         sectionRole: role, sectionSegmentCount: points.length - (polyline.closed ? 0 : 1),
         sectionLength: polyline.length, sectionPlane: plane.preset, sectionPlaneOffset: plane.offset,
+        sectionFaceAligned: section.faceAligned,
         sectionOriginX: plane.origin.x, sectionOriginY: plane.origin.y, sectionOriginZ: plane.origin.z,
         sectionNormalX: plane.normal.x, sectionNormalY: plane.normal.y, sectionNormalZ: plane.normal.z,
       },

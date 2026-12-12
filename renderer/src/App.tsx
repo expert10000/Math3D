@@ -1534,6 +1534,7 @@ type GeometrySavedSectionCurve = {
     area: number | null;
     segmentCount: number;
     closed: boolean;
+    faceAligned: boolean;
   };
 };
 type GeometryQuickAnalysisResultKind =
@@ -37793,6 +37794,7 @@ const App: React.FC = () => {
         area: geometrySectionPreview.section.area,
         segmentCount: geometrySectionPreview.section.segmentCount,
         closed: geometrySectionPreview.section.closed,
+        faceAligned: geometrySectionPreview.section.faceAligned,
       },
     };
     setGeometrySavedSectionCurves((prev) => [entry, ...prev].slice(0, 48));
@@ -46534,6 +46536,7 @@ const App: React.FC = () => {
     const sectionSummary: GeometrySectionAnalysisSummary = {
       sectionLength: geometrySectionPreview.section.curveLength,
       sectionEnclosedArea: geometrySectionPreview.section.area,
+      ...(geometrySectionPreview.section.faceAligned ? { faceAligned: true } : {}),
       ...(geometrySectionPreview.section.areaUnavailableReason ? { areaUnavailableReason: geometrySectionPreview.section.areaUnavailableReason } : {}),
     };
     runGeometryQuickAnalysis({
@@ -106884,6 +106887,7 @@ case "mobius":
                                       <div style={{ marginTop: 2, fontSize: 10.5, display: "grid", gap: 2 }}>
                                         <div><strong>Section length:</strong> {fmt(geometrySelectedQuickAnalysisResult.sectionSummary.sectionLength)}</div>
                                         <div><strong>Section enclosed area:</strong> {formatSectionArea(geometrySelectedQuickAnalysisResult.sectionSummary.sectionEnclosedArea)}</div>
+                                        {geometrySelectedQuickAnalysisResult.sectionSummary.faceAligned && <div>Face-aligned section</div>}
                                         {geometrySelectedQuickAnalysisResult.sectionSummary.areaUnavailableReason && <div>{geometrySelectedQuickAnalysisResult.sectionSummary.areaUnavailableReason}</div>}
                                       </div>
                                     )}
@@ -106955,6 +106959,7 @@ case "mobius":
                               Offset
                               <input
                                 type="number"
+                                aria-label="Section offset"
                                 value={geometrySectionPlaneOffset}
                                 step={0.05}
                                 onChange={(e) => setGeometrySectionPlaneOffset(Number(e.target.value))}
@@ -107051,7 +107056,8 @@ case "mobius":
                           <div style={{ fontSize: 12, fontWeight: 700, marginTop: 4 }}>Section Result</div>
                           {geometrySectionPreview ? (
                             <div style={{ display: "grid", gap: 2, fontSize: 10.5 }}>
-                              <div><strong>curve length:</strong> {fmt(geometrySectionPreview.section.curveLength)}</div>
+                              {geometrySectionPreview.section.faceAligned && <div>Face-aligned section</div>}
+                              <div data-testid="geometry-section-length"><strong>curve length:</strong> {fmt(geometrySectionPreview.section.curveLength)}</div>
                               <div data-testid="geometry-section-area"><strong>area:</strong> {formatSectionArea(geometrySectionPreview.section.area)}</div>
                               {geometrySectionPreview.section.areaUnavailableReason && <div role="status">{geometrySectionPreview.section.areaUnavailableReason}</div>}
                               {geometrySectionShowCap && geometrySectionPreview.section.regions.length > 0 && !geometrySectionCap &&

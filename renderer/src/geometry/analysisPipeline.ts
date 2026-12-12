@@ -365,14 +365,15 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
     if (!context.sectionSummary) throw new Error("Section analysis requires a valid section preview.");
     const sectionSummary = context.sectionSummary;
     return {
-      algorithm: "geometry-section-measurement-v2",
+      algorithm: "geometry-section-measurement-v3",
       outputs: [
         { id: "section-length", label: "Section length", kind: "scalar", value: sectionSummary.sectionLength, unit: "scene-unit" },
         ...(sectionSummary.sectionEnclosedArea === null ? [] : [
           { id: "section-area", label: "Section enclosed area", kind: "scalar" as const, value: sectionSummary.sectionEnclosedArea, unit: "scene-unit²" },
         ]),
       ],
-      summary: { sectionLength: sectionSummary.sectionLength, sectionEnclosedArea: sectionSummary.sectionEnclosedArea },
+      summary: { sectionLength: sectionSummary.sectionLength, sectionEnclosedArea: sectionSummary.sectionEnclosedArea,
+        ...(sectionSummary.faceAligned ? { faceAligned: true } : {}) },
       warnings: [
         ...(sectionSummary.areaUnavailableReason ? [sectionSummary.areaUnavailableReason] : []),
         ...snapshot.readiness.notes,
