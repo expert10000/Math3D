@@ -36,9 +36,22 @@ test("Geometry measures and isolates both sides of a solid section in the main v
       await expect(neg).toHaveText(negative.toPrecision(7));
     };
     await offset.fill("0.5");
-    await measure.click();
+    const presets = page.getByRole("region", { name: "Layer presets", exact: true });
+    const sectionPreset = presets.getByRole("button", { name: "Section and volume", exact: true });
+    await expect(sectionPreset).toHaveAttribute("aria-pressed", "false");
+    await sectionPreset.click();
+    await expect(sectionPreset).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("geometry-section-volume-target")).toBeFocused();
+    await expect(page.getByLabel("Show curve", { exact: true })).toBeChecked();
+    const cap = page.getByLabel("Show cap", { exact: true });
+    await expect(cap).toBeChecked();
+    await expect(page.getByTestId("app-status-bar")).toContainText(/\bCut\b/);
+    await expect(measure).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create mesh from this side", exact: true })).toHaveCount(0);
     await expectVolumes(2, 6);
     await expect(page.getByTestId("geometry-section-area")).toHaveText("area: 4.0000");
+    await cap.uncheck();
+    await expect(sectionPreset).toHaveAttribute("aria-pressed", "false");
 
     // Look along Z and cut along X so the change in side size is visible without moving the camera.
     await page.getByLabel("Section plane", { exact: true }).selectOption("yz");

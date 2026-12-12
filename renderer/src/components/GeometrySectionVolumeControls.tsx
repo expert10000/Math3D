@@ -13,7 +13,7 @@ export function GeometrySectionVolumeTarget({ onFind }: { onFind: (percent: numb
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 6 }}>
       <label style={{ display: "grid", gap: 4 }}>
         Positive-side volume target (%)
-        <input type="number" step="any" min={0} max={100} value={target} onChange={event => {
+        <input data-testid="geometry-section-volume-target" type="number" step="any" min={0} max={100} value={target} onChange={event => {
           setTarget(event.currentTarget.value);
           setError(null);
         }} />

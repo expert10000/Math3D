@@ -688,6 +688,7 @@ import { buildSectionSolidMesh } from "./geometry/sectionSolidMesh";
 import { cloneSectionCutProvenance } from "./geometry/sectionCutProvenance";
 import { GeometrySectionVolumeControls, GeometrySectionVolumeTarget, type SectionView } from "./components/GeometrySectionVolumeControls";
 import { findSectionVolumeOffset, sectionVolumeTargetError } from "./geometry/sectionVolumeTarget";
+import { GeometryAnalysisLayerPresets } from "./components/GeometryAnalysisLayerPresets";
 import { appendSectionToCurveScene, geometrySectionCurveVertices } from "./curveAnalysis/geometrySectionHandoff";
 import {
   buildConstructionDependencyTree,
@@ -106593,6 +106594,17 @@ case "mobius":
                           </span>
                         </button>
                         {geometryProceduralPanelTab === "analysis" && <>
+                        <GeometryAnalysisLayerPresets
+                          source={geometrySelectedSceneMesh?.label ?? null}
+                          sectionActive={sectionVolumesEnabled && geometrySectionShowCurve && geometrySectionShowCap}
+                          onSection={() => {
+                            if (!geometrySelectedSceneMesh) return;
+                            const sourceId = geometrySelectedSceneMesh.id;
+                            setGeometrySectionShowCurve(true);
+                            setGeometrySectionShowCap(true);
+                            setGeometrySectionVolumeView(current => current?.sourceId === sourceId ? current : { sourceId, view: "whole" });
+                            focusGeometryJourneyTool('[data-testid="geometry-section-volume-target"]');
+                          }} />
                         {geometryEvidencePanel}
                         <div
                           style={{
