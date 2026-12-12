@@ -1,13 +1,33 @@
 import { describe,expect,it,vi } from "vitest";
-import { streamedMatchRegion,streamedRegionDataset,VolumeRegionLoader } from "./streamedRegion";
-import type { VolumeStreamApi,VolumeStreamRegion,VolumeStreamRequest,VolumeStreamResponse,VolumeStreamSource } from "../../../src/shared/volumeStreaming";
+import { streamedMatchRegion,streamedRegionDataset,validStreamTileRanking,VolumeRegionLoader } from "./streamedRegion";
+import type { VolumeStreamApi,VolumeStreamRegion,VolumeStreamRequest,VolumeStreamResponse,VolumeStreamSource,VolumeStreamTileRanking } from "../../../src/shared/volumeStreaming";
 import { adaptDenseGridVolume } from "./infrastructure";
 import { scientificDatasetExport } from "./scientificIO";
 const source:VolumeStreamSource={id:"capability",versionToken:"generation",fileName:"huge.raw",format:"raw",byteLength:8*1024**3,maxScanThresholds:16,metadata:{
   dimensions:[1024,1024,1024],origin:[2,3,4],spacing:[.5,-2,3],direction:[0,-1,0,1,0,0,0,0,1],components:2,scalarType:"float64",centering:"cell",
-  coordinateSystem:"lab",positionUnits:"mm",valueUnits:"K",byteOrder:"little-endian",missingValuePolicy:"nan",missingValueSentinel:null}};
+  coordinateSystem:"lab",positionUnits:"mm",valueUnits:"K",byteOrder:"little-endian",missingValuePolicy:"nan",missingValueSentinel:null},
+  tileRanking:{edge:64,tileCount:4096,maxTiles:65_536,maxResults:8}};
 const request=(requestId="one"):VolumeStreamRequest=>({sourceId:source.id,requestId,origin:[10,20,30],size:[2,3,4],component:1});
 const region=(req=request()):VolumeStreamRegion=>({...req,values:Float64Array.from({length:24},(_,i)=>2**40+i*.25),bytesRead:384,maxReadBytes:32,sourceBytes:source.byteLength});
+
+it("qualifies ranked region replies with clipped edges, exact counts and stable ordering", () => {
+  const rankedSource: VolumeStreamSource = {
+    ...source, metadata: { ...source.metadata, dimensions: [260,130,66] },
+    tileRanking: { ...source.tileRanking, tileCount:30 },
+  };
+  const ranking: VolumeStreamTileRanking = {
+    matchingTileCount: 2, counterBytes: 120,
+    tiles: [
+      { origin:[192,64,0], size:[64,64,64], aboveCount:5 },
+      { origin:[256,128,64], size:[4,2,2], aboveCount:5 },
+    ],
+  };
+  expect(validStreamTileRanking(rankedSource,ranking,10)).toBe(true);
+  expect(validStreamTileRanking(rankedSource,ranking,11)).toBe(false);
+  expect(validStreamTileRanking(rankedSource,{...ranking,counterBytes:121},10)).toBe(false);
+  expect(validStreamTileRanking(rankedSource,{...ranking,tiles:[...ranking.tiles].reverse()},10)).toBe(false);
+  expect(validStreamTileRanking(rankedSource,{...ranking,tiles:[ranking.tiles[0], {...ranking.tiles[1],size:[64,64,64]}]},10)).toBe(false);
+});
 
 describe("streamed match region", () => {
   it("adds context around the full match bounds", () => {

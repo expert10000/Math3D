@@ -47,6 +47,19 @@ row has no inspection action. Component and threshold edits, closing the file,
 or a superseded scan withhold its inspection results. The native region loader
 checks the file and sidecar again before replacing the displayed region.
 
+### Rank matching regions
+
+For one threshold, select **Rank matching regions** before choosing **Scan
+whole file**. The scan counts the selected component's finite samples strictly
+above the threshold in disjoint 64³ tiles. Tiles at the file edges use the
+remaining samples. The result shows up to eight tiles ranked by count, the
+total number of matching tiles, and each tile's source indices. Equal counts
+follow file order. Choose **Inspect region** to load that tile in the viewer.
+
+Ranking uses the same payload pass with up to 256 KiB of tile counters in
+addition to the 1 MiB read buffer. Layouts with more than 65,536 tiles can still
+use the counts and bounds scan. The result describes counts in fixed tiles.
+
 ## Validation
 
 ```text
@@ -70,7 +83,9 @@ fixture, the three-threshold batch matched three single scans and read
 67,371,008 payload bytes instead of 202,113,024 across the three single scans.
 A second 64 MiB desktop fixture checks exact match bounds and the data and
 physical placement of the exported crop, the oversized-box partial view, and
-refusal after a sidecar edit. The desktop scenarios are part of
+refusal after a sidecar edit. The ranked-region fixture checks strict counts,
+tie order, cancellation and staleness, and the exported data and physical
+position of a 4×2×2 edge tile. The desktop scenarios are part of
 `test:volume:v1:e2e`.
 
 Full-analysis numerical speed is a separate follow-up; this change bounds the data supplied to existing analysis rather than accelerating its numerical kernels.

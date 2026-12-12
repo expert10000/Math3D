@@ -5,15 +5,43 @@ import { endianness } from "node:os";
 import path from "node:path";
 import { VOLUME_STREAM_MAX_THRESHOLDS, VOLUME_STREAM_REGION_EDGE, VOLUME_STREAM_SCALAR_BYTES, type VolumeStreamMetadata, type VolumeStreamRequest,
   type VolumeStreamRegion, type VolumeStreamSource, type VolumeStreamScalar, type VolumeStreamOperation, type VolumeStreamTriple,
-  type VolumeStreamScan, type VolumeStreamScanProgress, type VolumeStreamScanRequest } from "../../shared/volumeStreaming";
+  type VolumeStreamScan, type VolumeStreamScanProgress, type VolumeStreamScanRequest, type VolumeStreamTileRanking } from "../../shared/volumeStreaming";
 
 const MAX_HEADER = 64 * 1024, MAX_SIDECAR = 1024 * 1024;
 const MAX_SCAN_CHUNK_BYTES = 1024 * 1024;
+const RANK_TILE_EDGE = 64, MAX_RANK_TILES = 65_536, MAX_RANK_RESULTS = 8;
 const identity = [1,0,0,0,1,0,0,0,1];
 type ActiveRead = { requestId:string; cancelled:boolean; done:Promise<void> };
 type Source = { descriptor:VolumeStreamSource; file:FileHandle; path:string; stamp:string; sidecar:{path:string;stamp:string}|null; offset:number; active:ActiveRead|null; closing:boolean };
 type MatchBucket = { min: VolumeStreamTriple; max: VolumeStreamTriple; first: number };
+const tileAxisCount = (length: number) => Math.ceil(length / RANK_TILE_EDGE);
 const stamp = (value:BigIntStats) => `${value.dev}:${value.ino}:${value.size}:${value.mtimeNs}:${value.ctimeNs}`;
+
+function rankMatches(counters: Uint32Array, dimensions: VolumeStreamTriple): VolumeStreamTileRanking {
+  const [tileNx, tileNy] = dimensions.map(tileAxisCount);
+  const leaders: { index: number; aboveCount: number }[] = [];
+  let matchingTileCount = 0;
+  for (let index = 0; index < counters.length; index++) {
+    const aboveCount = counters[index];
+    if (!aboveCount) continue;
+    matchingTileCount++;
+    // Visit tiles in file order and keep that order for equal counts.
+    const before = leaders.findIndex(tile => tile.aboveCount < aboveCount);
+    if (before >= 0) leaders.splice(before, 0, { index, aboveCount });
+    else if (leaders.length < MAX_RANK_RESULTS) leaders.push({ index, aboveCount });
+    if (leaders.length > MAX_RANK_RESULTS) leaders.pop();
+  }
+  const tiles = leaders.map(({ index, aboveCount }) => {
+    const origin: VolumeStreamTriple = [
+      index % tileNx * RANK_TILE_EDGE,
+      Math.floor(index / tileNx) % tileNy * RANK_TILE_EDGE,
+      Math.floor(index / (tileNx * tileNy)) * RANK_TILE_EDGE,
+    ];
+    const size = origin.map((start, axis) => Math.min(RANK_TILE_EDGE, dimensions[axis] - start)) as VolumeStreamTriple;
+    return { origin, size, aboveCount };
+  });
+  return { matchingTileCount, counterBytes: counters.byteLength, tiles };
+}
 
 function scalarReader(buffer: Buffer, metadata: VolumeStreamMetadata): (offset: number) => number {
   const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
@@ -123,7 +151,9 @@ export class VolumeStreamStore {
       // Stable file-generation identity, not a cryptographic receipt of payload contents.
       const versionToken=createHash("sha256").update(JSON.stringify([path.basename(primary),format,stamp(before),spatial])).digest("hex");
       const descriptor:VolumeStreamSource={id:randomUUID(),fileName:path.basename(primary),format,byteLength:Number(before.size),metadata:spatial,versionToken,
-        maxScanThresholds:VOLUME_STREAM_MAX_THRESHOLDS};
+        maxScanThresholds:VOLUME_STREAM_MAX_THRESHOLDS,
+        tileRanking:{edge:RANK_TILE_EDGE, tileCount:spatial.dimensions.map(tileAxisCount).reduce((a,b)=>a*b,1),
+          maxTiles:MAX_RANK_TILES, maxResults:MAX_RANK_RESULTS}};
       await this.closeOwner(owner);
       this.sources.set(owner,{descriptor,file,path:primary,stamp:stamp(before),sidecar:sidecarIdentity,offset,active:null,closing:false});retained=true;
       return structuredClone(descriptor);
@@ -191,14 +221,18 @@ export class VolumeStreamStore {
   }
 
   async scan(owner: number, request: VolumeStreamScanRequest, onProgress?: (progress: VolumeStreamScanProgress) => void): Promise<VolumeStreamScan> {
-    const { sourceId, requestId, component, thresholds, locateMatches } = request;
+    const { sourceId, requestId, component, thresholds, locateMatches, rankTiles } = request;
     const source = this.source(owner, sourceId);
-    const { metadata, versionToken, byteLength, maxScanThresholds } = source.descriptor;
+    const { metadata, versionToken, byteLength, maxScanThresholds, tileRanking } = source.descriptor;
     if (!this.validOperation(request, metadata)) throw new Error("Invalid Volume scan request or source component.");
     if (locateMatches !== undefined && typeof locateMatches !== "boolean") throw new Error("Invalid Volume match location option.");
+    if (rankTiles !== undefined && typeof rankTiles !== "boolean") throw new Error("Invalid Volume tile ranking option.");
     if (!Array.isArray(thresholds) || thresholds.length < 1 || thresholds.length > maxScanThresholds ||
         !Array.from(thresholds).every(Number.isFinite) || new Set(thresholds).size !== thresholds.length)
       throw new Error(`Whole-file Volume scan requires 1–${maxScanThresholds} distinct finite thresholds.`);
+    if (rankTiles && thresholds.length !== 1) throw new Error("Volume tile ranking requires one threshold.");
+    if (rankTiles && tileRanking.tileCount > tileRanking.maxTiles)
+      throw new Error(`Volume tile ranking supports up to ${tileRanking.maxTiles.toLocaleString()} tiles.`);
     const ordered = thresholds.map((threshold, index) => ({ threshold, index })).sort((a, b) => a.threshold - b.threshold);
     const levels = ordered.map(({ threshold }) => threshold);
     return this.runRead(source, requestId, "Whole-file Volume scan", async checkpoint => {
@@ -213,7 +247,9 @@ export class VolumeStreamStore {
       // Use Number counters so a file can contain more than 2^32 samples.
       const between = new Float64Array(levels.length + 1), equal = new Float64Array(levels.length);
       const matchBuckets: (MatchBucket | undefined)[] | null = locateMatches ? new Array(levels.length) : null;
+      const tileCounts = rankTiles ? new Uint32Array(tileRanking.tileCount) : null;
       const [nx, ny] = metadata.dimensions, plane = nx * ny;
+      const tileNx = tileAxisCount(nx), tileNy = tileAxisCount(ny);
       let minimum = Infinity, maximum = -Infinity;
       while (bytesRead < payloadBytes) {
         checkpoint();
@@ -239,18 +275,25 @@ export class VolumeStreamStore {
           }
           if (levels[lo] === value) equal[lo]++;
           else between[lo]++;
-          // Record the sample once, at the highest threshold it strictly exceeds.
-          if (matchBuckets && lo > 0) {
+          if (lo > 0 && (matchBuckets || tileCounts)) {
             const index = firstTuple + (offset - componentOffset) / tupleBytes;
             const x = index % nx, y = Math.floor(index / nx) % ny, z = Math.floor(index / plane);
-            const bucket = matchBuckets[lo - 1];
-            if (bucket) {
-              const { min, max } = bucket;
-              min[0] = Math.min(min[0], x); max[0] = Math.max(max[0], x);
-              min[1] = Math.min(min[1], y); max[1] = Math.max(max[1], y);
-              min[2] = Math.min(min[2], z); max[2] = Math.max(max[2], z);
-            } else {
-              matchBuckets[lo - 1] = { min: [x, y, z], max: [x, y, z], first: index };
+            if (tileCounts) {
+              const tile = Math.floor(x / RANK_TILE_EDGE) + tileNx *
+                (Math.floor(y / RANK_TILE_EDGE) + tileNy * Math.floor(z / RANK_TILE_EDGE));
+              tileCounts[tile]++;
+            }
+            if (matchBuckets) {
+              // Record the sample once, at the highest threshold it strictly exceeds.
+              const bucket = matchBuckets[lo - 1];
+              if (bucket) {
+                const { min, max } = bucket;
+                min[0] = Math.min(min[0], x); max[0] = Math.max(max[0], x);
+                min[1] = Math.min(min[1], y); max[1] = Math.max(max[1], y);
+                min[2] = Math.min(min[2], z); max[2] = Math.max(max[2], z);
+              } else {
+                matchBuckets[lo - 1] = { min: [x, y, z], max: [x, y, z], first: index };
+              }
             }
           }
         }
@@ -294,6 +337,7 @@ export class VolumeStreamStore {
         sourceId, requestId, component, versionToken, finiteCount, missingCount,
         minimum: finiteCount ? minimum : null, maximum: finiteCount ? maximum : null,
         counts, bytesRead, maxReadBytes,
+        ...(tileCounts ? { tileRanking: rankMatches(tileCounts, metadata.dimensions) } : {}),
       };
     });
   }

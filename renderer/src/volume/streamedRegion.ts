@@ -1,11 +1,39 @@
 import type { VolumeDataset } from "../scene/datasets";
 import type {
   VolumeStreamApi, VolumeStreamMatchBounds, VolumeStreamRequest, VolumeStreamRegion, VolumeStreamResponse,
-  VolumeStreamSource, VolumeStreamTriple,
+  VolumeStreamSource, VolumeStreamTileRanking, VolumeStreamTriple,
 } from "../../../src/shared/volumeStreaming";
 
 export const STREAMED_REGION_EDGE = 128;
 const axes = [0, 1, 2] as const;
+
+export function validStreamTileRanking(source: VolumeStreamSource, result: VolumeStreamTileRanking, aboveCount: number) {
+  const { edge, tileCount, maxTiles, maxResults } = source.tileRanking;
+  const { dimensions } = source.metadata;
+  const { matchingTileCount, counterBytes, tiles } = result;
+  if (tileCount > maxTiles || counterBytes !== tileCount * Uint32Array.BYTES_PER_ELEMENT ||
+      !Number.isSafeInteger(matchingTileCount) || matchingTileCount < 0 || matchingTileCount > tileCount ||
+      !Array.isArray(tiles) || tiles.length !== Math.min(matchingTileCount, maxResults)) return false;
+
+  const seen = new Set<number>();
+  const [tileNx, tileNy] = dimensions.map(length => Math.ceil(length / edge));
+  let total = 0, lastCount = Infinity, lastIndex = -1;
+  for (const { origin, size, aboveCount: count } of tiles) {
+    if (!Array.isArray(origin) || origin.length !== 3 || !Array.isArray(size) || size.length !== 3 ||
+        !axes.every(axis => Number.isSafeInteger(origin[axis]) && origin[axis] >= 0 &&
+          origin[axis] < dimensions[axis] && origin[axis] % edge === 0 &&
+          size[axis] === Math.min(edge, dimensions[axis] - origin[axis])) ||
+        !Number.isSafeInteger(count) || count < 1 || count > size[0] * size[1] * size[2]) return false;
+    const index = origin[0] / edge + tileNx * (origin[1] / edge + tileNy * origin[2] / edge);
+    if (seen.has(index) || count > lastCount || (count === lastCount && index <= lastIndex)) return false;
+    seen.add(index);
+    total += count;
+    lastCount = count;
+    lastIndex = index;
+  }
+  const omitted = matchingTileCount - tiles.length;
+  return omitted ? total + omitted <= aboveCount && aboveCount <= total + omitted * lastCount : total === aboveCount;
+}
 
 /** Fit a padded match box, or keep the first real hit inside a bounded view. */
 export function streamedMatchRegion(dimensions: VolumeStreamTriple, { min, max, first }: VolumeStreamMatchBounds) {

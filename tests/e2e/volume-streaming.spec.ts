@@ -325,3 +325,116 @@ test("Volume locates whole-file threshold matches and opens the qualified region
     await expect(heading).toContainText("X 0–63, Y 0–63, Z 0–63 · component 2 of 2");
   } finally { await closeSurfaceApp(context); }
 });
+
+test("Volume ranks whole-file hotspots and opens a clipped edge tile", async () => {
+  test.setTimeout(180_000);
+  let context: LaunchedSurfaceApp | null = null;
+  try {
+    context = await launchSurfaceApp();
+    const { app, page, profileDir } = context;
+    const raw = join(profileDir,"ranked-hotspots.raw"), sidecar = join(profileDir,"ranked-hotspots.json");
+    const [nx,ny,nz] = [260,130,66], payloadBytes = nx*ny*nz*16;
+    const file = await open(raw,"w");
+    try {
+      await file.truncate(payloadBytes);
+      const sample = Buffer.alloc(8);
+      const writeSample = async (x:number,y:number,z:number,component:number,value:number) => {
+        sample.writeDoubleLE(value);
+        await file.write(sample,0,8,(x+nx*(y+ny*z))*16+component*8);
+      };
+      for (const [x,y,z,count] of [[1,1,1,2],[192,64,0,9],[128,0,0,5],[256,128,64,5]]) {
+        const rowWidth=Math.min(64,nx-x);
+        for(let i=0;i<count;i++)await writeSample(x+i%rowWidth,y+Math.floor(i/rowWidth),z,1,12);
+      }
+      await writeSample(64,0,0,1,10);
+      await writeSample(64,0,1,1,999);
+      await writeSample(64,0,2,1,Infinity);
+      await writeSample(64,0,3,1,NaN);
+      await writeSample(64,0,4,0,500);
+    } finally { await file.close(); }
+    await writeFile(sidecar,JSON.stringify({
+      dimensions:[nx,ny,nz],scalarType:"float64",components:2,byteOrder:"little-endian",valueUnits:"K",
+      origin:[10,20,30],spacing:[0.5,2,3],direction:[0,-1,0,1,0,0,0,0,1],positionUnits:"mm",
+      missingValuePolicy:"sentinel",missingValueSentinel:999,
+    }));
+    await app.evaluate(({dialog},files)=>{
+      dialog.showOpenDialog=async()=>({canceled:false,filePaths:files});
+    },[raw,sidecar]);
+    await resizeSurfaceAppWindow(context,1680,1050);
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-volume").click();
+    await page.getByTestId("shared-inspector-tab-provenance").click();
+    const panel=page.getByTestId("volume-streaming-panel"), heading=page.getByTestId("volume-view-switcher");
+    const status=panel.getByTestId("volume-stream-scan-status"), loadStatus=panel.getByTestId("volume-stream-status");
+    const scan=panel.getByTestId("volume-stream-scan"), result=panel.getByTestId("volume-stream-scan-result");
+    const inspector=page.getByTestId("volume-inspector");
+    await panel.getByTestId("volume-stream-open").click();
+    await panel.getByLabel("Streamed Volume component").selectOption("1");
+    for (const axis of ["X","Y","Z"]) await panel.getByLabel(`Stream region size ${axis}`).fill("4");
+    await panel.getByTestId("volume-stream-load").click();
+    await expect(loadStatus).toContainText("Loaded 4 × 4 × 4 region");
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+    const threshold=panel.getByLabel("Whole-file scan threshold",{exact:true});
+    await threshold.fill("10");
+    await panel.getByRole("checkbox",{name:"Rank matching regions"}).check();
+    await expect(panel.getByRole("button",{name:"Add threshold"})).toBeDisabled();
+    await page.evaluate(()=>{
+      const api=(window as Window & {volumeStream:VolumeStreamApi}).volumeStream;
+      const stop=api.onScanProgress(()=>{
+        stop();
+        document.querySelector<HTMLButtonElement>('[data-testid="volume-stream-scan-cancel"]')?.click();
+      });
+    });
+    await scan.click();
+    await expect(status).toContainText("cancelled");
+    await expect(result).toHaveCount(0);
+    await expect(scan).toBeEnabled();
+
+    await scan.click();
+    await expect(status).toHaveText("Whole-file scan complete.");
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+    const ranking=result.getByRole("region",{name:"Ranked matching regions"});
+    await expect(ranking).toContainText("Showing 4 of 4 matching tiles");
+    await expect(ranking.getByRole("listitem").locator("strong")).toHaveText([
+      "9 above threshold","5 above threshold","5 above threshold","2 above threshold",
+    ]);
+    await expect(ranking.getByRole("listitem").nth(1)).toContainText("X 128–191, Y 0–63, Z 0–63");
+    await expect(ranking.getByRole("listitem").nth(2)).toContainText("X 256–259, Y 128–129, Z 64–65");
+    await result.getByText("Scan provenance",{exact:true}).click();
+    await expect(result).toContainText(`Read ${payloadBytes} bytes · largest read 1048576 bytes · voxel bytes returned 0`);
+    await expect(result).toContainText("Tile counters: 120 bytes");
+    const inspect=(rank:number)=>ranking.getByRole("button",{name:`Inspect ranked region ${rank}`});
+    await inspect(3).click();
+    await expect(loadStatus).toContainText("Loaded 4 × 2 × 2 region");
+    await expect(heading).toContainText("X 256–259, Y 128–129, Z 64–65 · component 2 of 2");
+    const target=test.info().outputPath("ranked-edge.npy"), metadataPath=test.info().outputPath("ranked-edge.json");
+    await app.evaluate(({dialog},filename)=>{
+      dialog.showSaveDialog=async()=>({canceled:false,filePath:filename});
+    },target);
+    await inspector.getByRole("button",{name:"Export NPY",exact:true}).click();
+    await expect.poll(async()=>{
+      try { return (await readFile(metadataPath)).length; } catch { return 0; }
+    }).toBeGreaterThan(0);
+    expect(JSON.parse(await readFile(metadataPath,"utf8"))).toMatchObject({
+      dimensions:[4,2,2],origin:[-246,148,222],positionUnits:"mm",valueUnits:"K",
+    });
+    const exported=await readFile(target), offset=10+exported.readUInt16LE(8);
+    const values=Array.from({length:16},(_,i)=>exported.readDoubleLE(offset+i*8));
+    expect(values.filter(value=>value===12)).toHaveLength(5);
+    expect(values.filter(value=>value===0)).toHaveLength(11);
+
+    await threshold.fill("12");
+    await expect(ranking).toHaveCount(0);
+    await scan.click();
+    await expect(ranking).toContainText("Showing 0 of 0 matching tiles");
+    await expect(ranking.getByRole("button")).toHaveCount(0);
+    await threshold.fill("10");
+    await scan.click();
+    await expect(inspect(1)).toBeEnabled();
+    await utimes(sidecar,new Date(),new Date(Date.now()+3000));
+    await inspect(1).click();
+    await expect(loadStatus).toContainText("Volume metadata changed");
+    await expect(ranking).toHaveCount(0);
+    await expect(heading).toContainText("X 256–259, Y 128–129, Z 64–65");
+  } finally { await closeSurfaceApp(context); }
+});

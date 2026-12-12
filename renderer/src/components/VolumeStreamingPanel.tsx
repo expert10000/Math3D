@@ -3,7 +3,9 @@ import type { VolumeDataset } from "../scene/datasets";
 import type {
   VolumeStreamScan, VolumeStreamScanRequest, VolumeStreamSource, VolumeStreamTriple,
 } from "../../../src/shared/volumeStreaming";
-import { STREAMED_REGION_EDGE, streamedMatchRegion, streamedRegionDataset, VolumeRegionLoader } from "../volume/streamedRegion";
+import {
+  STREAMED_REGION_EDGE, streamedMatchRegion, streamedRegionDataset, validStreamTileRanking, VolumeRegionLoader,
+} from "../volume/streamedRegion";
 
 const bytes=(count:number)=>`${(count/1024/1024).toLocaleString(undefined,{maximumFractionDigits:2})} MiB`;
 type PendingScan = { request: VolumeStreamScanRequest; invalidated: boolean };
@@ -14,6 +16,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const [message,setMessage]=useState("Open a RAW or NPY file, then load a bounded region.");
   const [thresholdTexts, setThresholdTexts] = useState(["0"]);
   const [locateMatches, setLocateMatches] = useState(false);
+  const [rankTiles, setRankTiles] = useState(false);
   const [scanMessage, setScanMessage] = useState("");
   const [scanProgress, setScanProgress] = useState(0);
   const [scanBusy, setScanBusy] = useState(false);
@@ -51,6 +54,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
       if(!response.ok){setMessage(response.error);return;}
       sourceRef.current=response.value;setSource(response.value);setOrigin([0,0,0]);setComponent(0);
       setScanResult(null);setScanMessage("");
+      if(response.value.tileRanking.tileCount>response.value.tileRanking.maxTiles)setRankTiles(false);
       setSize(response.value.metadata.dimensions.map(n=>Math.min(64,n)) as VolumeStreamTriple);
       setMessage("File opened. Choose a region and load it for viewing.");
     } catch(error){if(token===generation.current)setMessage(`Open failed: ${String(error)}`);}
@@ -76,10 +80,12 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const thresholds = thresholdTexts.map(text => text.trim() ? Number(text) : NaN);
   const thresholdError = !thresholds.every(Number.isFinite) ? "Enter a finite value for each threshold."
     : new Set(thresholds).size !== thresholds.length ? "Threshold values must be distinct." : "";
+  const rankingUnavailable = source && source.tileRanking.tileCount > source.tileRanking.maxTiles;
   const scan = async () => {
     const api = window.volumeStream, current = sourceRef.current;
-    if (!api || !current || pendingScanRef.current || pendingRef.current || thresholdError) return;
-    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds, locateMatches };
+    if (!api || !current || pendingScanRef.current || pendingRef.current || thresholdError ||
+        (rankTiles && (rankingUnavailable || thresholds.length !== 1))) return;
+    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds, locateMatches, rankTiles };
     const pending: PendingScan = { request, invalidated: false };
     pendingScanRef.current = pending;
     setScanResult(null);setScanProgress(0);setScanBusy(true);setScanMessage("Scanning whole file…");
@@ -95,8 +101,11 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
         if (!row.aboveBounds) return row.aboveCount === 0 && row.aboveBounds === null;
         return row.aboveCount > 0 && streamedMatchRegion(current.metadata.dimensions, row.aboveBounds) !== null;
       });
+      const rankingMatches = request.rankTiles
+        ? countsMatch && result.tileRanking && validStreamTileRanking(current, result.tileRanking, result.counts[0].aboveCount)
+        : result.tileRanking === undefined;
       if (result.sourceId !== request.sourceId || result.requestId !== request.requestId ||
-          result.component !== request.component || !countsMatch || result.versionToken !== current.versionToken) {
+          result.component !== request.component || !countsMatch || !rankingMatches || result.versionToken !== current.versionToken) {
         setScanMessage("Whole-file scan result did not match the source or settings.");
         return;
       }
@@ -173,8 +182,16 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
           invalidateScanSettings("Match location changed. Whole-file scan cancelled.");
           setLocateMatches(event.target.checked);
         }} /> Locate matches above each threshold</label>
+        <label><input type="checkbox" checked={rankTiles} disabled={!!rankingUnavailable || thresholdTexts.length !== 1}
+          onChange={event=>{
+            invalidateScanSettings("Region ranking changed. Whole-file scan cancelled.");
+            setRankTiles(event.target.checked);
+          }} /> Rank matching regions</label>
+        {rankingUnavailable
+          ? <span>Region ranking supports up to {source.tileRanking.maxTiles.toLocaleString()} tiles.</span>
+          : thresholdTexts.length > 1 && <span>Use one threshold to rank matching regions.</span>}
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          <button type="button" disabled={thresholdTexts.length >= source.maxScanThresholds}
+          <button type="button" disabled={rankTiles || thresholdTexts.length >= source.maxScanThresholds}
             onClick={()=>changeThresholds([...thresholdTexts, ""])}>Add threshold</button>
           <button type="button" data-testid="volume-stream-scan" disabled={busy||scanBusy||opening||!!thresholdError} onClick={()=>void scan()}>Scan whole file</button>
           {scanBusy && <button type="button" data-testid="volume-stream-scan-cancel" onClick={()=>cancelScan("Whole-file scan cancelled.")}>Cancel scan</button>}
@@ -217,9 +234,22 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
               </li>;
             })}
           </ul>}
+          {scanResult.tileRanking && <section aria-label="Ranked matching regions">
+            <div>Showing {scanResult.tileRanking.tiles.length} of {scanResult.tileRanking.matchingTileCount.toLocaleString()} matching tiles</div>
+            <ol style={{paddingInlineStart:16}}>
+              {scanResult.tileRanking.tiles.map((tile, index) => <li key={tile.origin.join(",")}>
+                <strong>{tile.aboveCount.toLocaleString()} above threshold</strong>
+                <div>File indices: {tile.origin.map((start,axis)=>
+                  `${"XYZ"[axis]} ${start}–${start+tile.size[axis]-1}`).join(", ")}</div>
+                <button type="button" aria-label={`Inspect ranked region ${index + 1}`}
+                  disabled={busy||scanBusy||opening||!onLoad} onClick={()=>void load({...tile,partial:false})}>Inspect region</button>
+              </li>)}
+            </ol>
+          </section>}
           <details><summary>Scan provenance</summary>
             <div style={{overflowWrap:"anywhere"}}>Source version: {scanResult.versionToken}</div>
             <div>Read {scanResult.bytesRead} bytes · largest read {scanResult.maxReadBytes} bytes · voxel bytes returned 0</div>
+            {scanResult.tileRanking && <div>Tile counters: {scanResult.tileRanking.counterBytes} bytes</div>}
           </details>
         </div>}
       </section>

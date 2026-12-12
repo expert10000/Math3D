@@ -65,6 +65,14 @@ async function verifyFixtureScan(store, source, file) {
   assert.equal(located.bytesRead, result.bytesRead);
   assert.equal(located.maxReadBytes, result.maxReadBytes);
   assert(!Object.values(located).some(ArrayBuffer.isView));
+  const rank = await store.scan(1, scanRequest(source, { thresholds:[thresholds[0]], locateMatches:true, rankTiles:true }));
+  assert.deepEqual(rank.counts,[located.counts[0]]);
+  const { aboveCount } = result.counts[0];
+  assert.deepEqual(rank.tileRanking,{
+    matchingTileCount:aboveCount ? 1 : 0, counterBytes:4,
+    tiles:aboveCount ? [{origin:[0,0,0],size:file.metadata.dimensions,aboveCount}] : [],
+  });
+  assert.equal(rank.bytesRead,result.bytesRead);
 }
 
 async function scanFixture() {
@@ -157,6 +165,34 @@ try {
     }
   });
   const whole = await scanFixture();
+  await run("ranked scan enforces the counter cap and returns only stable leaders", async () => {
+    const store = new VolumeStreamStore(), primary=path.join(root,"tile-cap.raw"), sidecar=path.join(root,"tile-cap.json");
+    const edge=64, limit=65_536;
+    try {
+      for (const nx of [edge*limit+1,edge*limit]) {
+        await writeFile(primary,Buffer.alloc(nx));
+        await writeFile(sidecar,JSON.stringify({dimensions:[nx,1,1],components:1,scalarType:"uint8"}));
+        const source = await store.open(1,[primary,sidecar]);
+        const options = {component:0,thresholds:[-1],rankTiles:true};
+        if (nx > edge*limit) {
+          await assert.rejects(store.scan(1,scanRequest(source,options)),/ranking supports up to/);
+          const ordinary = await store.scan(1,scanRequest(source,{...options,rankTiles:false}));
+          assert.equal(ordinary.counts[0].aboveCount,nx);
+          assert.equal(ordinary.tileRanking,undefined);
+        } else {
+          const result = await store.scan(1,scanRequest(source,options));
+          assert.equal(result.bytesRead,nx);
+          assert.equal(result.maxReadBytes,1024*1024);
+          assert.equal(result.counts[0].aboveCount,nx);
+          assert.deepEqual(result.tileRanking,{
+            matchingTileCount:limit,counterBytes:256*1024,
+            tiles:Array.from({length:8},(_,i)=>({origin:[i*edge,0,0],size:[edge,1,1],aboveCount:edge})),
+          });
+        }
+        await store.closeOwner(1);
+      }
+    } finally { await store.closeOwner(1); }
+  });
   await run("localized scan reaches the final tuple across aligned payload chunks", async () => {
     const store = new VolumeStreamStore();
     try {
@@ -219,6 +255,7 @@ try {
       }
       await assert.rejects(store.scan(1,scanRequest(source,{component:3})),/source component/);
       await assert.rejects(store.scan(1,scanRequest(source,{locateMatches:"true"})),/location option/);
+      await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1],rankTiles:true})),/requires one threshold/);
       let cancelledAt=0;
       const pending=store.scan(1,scanRequest(source,{thresholds:[0,1,2]}),progress=>{
         cancelledAt=progress.bytesRead;store.cancel(1,source.id,progress.requestId);
@@ -240,7 +277,7 @@ try {
       for(const which of ["primary","sidecar"]){
         const source=await store.open(1,[whole.primary]);
         let modified=false;
-        await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1,2],locateMatches:true}),()=>{
+        await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0],locateMatches:true,rankTiles:true}),()=>{
           if(modified)return;
           modified=true;
           utimesSync(whole[which],new Date(),new Date(Date.now()+2000));

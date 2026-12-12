@@ -9,12 +9,13 @@ export type VolumeStreamMetadata = {
   missingValuePolicy: "none" | "nan" | "sentinel"; missingValueSentinel: number | null;
 };
 export type VolumeStreamSource = { id: string; fileName: string; format: "raw" | "npy";
-  byteLength: number; metadata: VolumeStreamMetadata; versionToken:string; maxScanThresholds: number };
+  byteLength: number; metadata: VolumeStreamMetadata; versionToken:string; maxScanThresholds: number;
+  tileRanking: { edge: number; tileCount: number; maxTiles: number; maxResults: number } };
 export type VolumeStreamOperation = { sourceId: string; requestId: string; component: number };
 export type VolumeStreamRequest = VolumeStreamOperation & { origin: VolumeStreamTriple; size: VolumeStreamTriple };
 export type VolumeStreamRegion = VolumeStreamRequest & { values: Float32Array | Float64Array;
   bytesRead: number; maxReadBytes: number; sourceBytes: number };
-export type VolumeStreamScanRequest = VolumeStreamOperation & { thresholds: number[]; locateMatches?: boolean };
+export type VolumeStreamScanRequest = VolumeStreamOperation & { thresholds: number[]; locateMatches?: boolean; rankTiles?: boolean };
 export type VolumeStreamScanProgress = {
   sourceId: string;
   requestId: string;
@@ -34,6 +35,12 @@ export type VolumeThresholdCounts = {
   aboveCount: number;
   aboveBounds?: VolumeStreamMatchBounds | null;
 };
+export type VolumeStreamRankedTile = Pick<VolumeStreamRequest, "origin" | "size"> & { aboveCount: number };
+export type VolumeStreamTileRanking = {
+  matchingTileCount: number;
+  counterBytes: number;
+  tiles: VolumeStreamRankedTile[];
+};
 export type VolumeStreamScan = VolumeStreamOperation & {
   versionToken: string;
   finiteCount: number;
@@ -41,6 +48,7 @@ export type VolumeStreamScan = VolumeStreamOperation & {
   minimum: number | null;
   maximum: number | null;
   counts: VolumeThresholdCounts[];
+  tileRanking?: VolumeStreamTileRanking;
   bytesRead: number;
   maxReadBytes: number;
 };
