@@ -27,6 +27,12 @@ In **Diagram View**, **Add Edge** connects two source vertices and preserves all
 signed face boundaries. To change an attachment, use **Edit selected face** in
 **Visual Cell Authoring** and apply a closed walk.
 
+The **Controlled CW authoring** attachment field shows signed source edge IDs
+with their original case. Enter an exact ID or a unique display label and use
+`^-1` to reverse an edge. If a label names multiple edges, the editor lists the
+IDs to choose from. Use the visual canvas for imported IDs outside the typed
+syntax.
+
 Limits remain 256 cells per dimension and 4096 attaching-word occurrences. Automatic
 simplicial edges count toward the edge limit. Tests compare converted CW homology
 and representative source maps with direct CW analysis, exercise simplicial disk,

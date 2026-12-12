@@ -35,6 +35,7 @@ import {
   buildDiagramFromPolygonWord,
   buildPlannedOperations,
   buildPlannedSteps,
+  formatFaceAttachmentById,
   createDefaultAnimationPlan,
   DEFAULT_TOPOLOGY_PRESET_ID,
   TOPOLOGY_PRESET_BY_ID,
@@ -1348,8 +1349,10 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [guidedWordDraft, setGuidedWordDraft] = useState(() => diagram.faceBoundaryWords[diagram.faces[0]?.id ?? ""] ?? "");
   const [selectedFaceId, setSelectedFaceId] = useState(() => diagram.faces[0]?.id ?? "");
+  const selectedSourceFace = diagram.faces.find((face) => face.id === selectedFaceId) ?? diagram.faces[0];
+  const sourceFaceWord = useMemo(() => formatFaceAttachmentById(diagram, selectedSourceFace), [diagram, selectedSourceFace]);
   const [faceNameDraft, setFaceNameDraft] = useState(() => diagram.faces[0]?.name ?? "Face 1");
-  const [faceWordDraft, setFaceWordDraft] = useState(() => diagram.faceBoundaryWords[diagram.faces[0]?.id ?? ""] ?? "");
+  const [faceWordDraft, setFaceWordDraft] = useState(() => sourceFaceWord ?? "");
   const [authoringError, setAuthoringError] = useState<string | null>(null);
   const [animationPlan, setAnimationPlan] = useState<TopologyAnimationPlan | null>(null);
   const [storyStageThreeVisible, setStoryStageThreeVisible] = useState(false);
@@ -1872,7 +1875,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   const applyFaceEdit = (mode: "update" | "add") => {
     const result = mode === "add"
       ? addFaceFromAttachmentWord(diagram, faceWordDraft, faceNameDraft)
-      : setFaceAttachmentWord(diagram, selectedFaceId, faceWordDraft);
+      : setFaceAttachmentWord(renameDiagramCell(diagram, 2, selectedFaceId, faceNameDraft), selectedFaceId, faceWordDraft);
     if (!result.ok) {
       setAuthoringError(result.errors.join(" "));
       return;
@@ -1934,7 +1937,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   }, [diagram, commandHistoryState.undoCount, commandHistoryState.redoCount, deletionPreview]);
 
   useEffect(() => {
-    const face = diagram.faces.find((entry) => entry.id === selectedFaceId) ?? diagram.faces[0];
+    const face = selectedSourceFace;
     if (!face) {
       setSelectedFaceId("");
       setFaceNameDraft("Face");
@@ -1943,8 +1946,8 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
     }
     if (face.id !== selectedFaceId) setSelectedFaceId(face.id);
     setFaceNameDraft(face.name || face.id);
-    setFaceWordDraft(diagram.faceBoundaryWords[face.id] ?? "");
-  }, [diagramSignature, selectedFaceId]);
+    setFaceWordDraft(sourceFaceWord ?? "");
+  }, [diagramSignature, selectedFaceId, selectedSourceFace, sourceFaceWord]);
 
   useEffect(() => {
     const activeJobId = integerHomologyActiveJobIdRef.current;
@@ -6630,7 +6633,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
               >
                 <div style={{ fontSize: 12, fontWeight: 700 }}>Controlled CW authoring</div>
                 <div style={{ fontSize: 10, color: "#475569" }}>
-                  Named source cells remain authoritative. Attachment tokens resolve to edge ids or unique labels and must form a closed walk.
+                  Use case-sensitive edge IDs or unique labels. Add ^-1 to reverse an edge. The attachment must form a closed walk.
                 </div>
                 <label style={{ display: "grid", gap: 3, fontSize: 10 }}>
                   Face
@@ -6653,14 +6656,11 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                     style={{ fontFamily: "ui-monospace, Consolas, monospace", fontSize: 11 }}
                   />
                 </label>
+                {sourceFaceWord === null && <div style={{ fontSize: 10, color: "#475569" }}>
+                  This face uses an edge ID outside the typed syntax. Use Visual Cell Authoring to edit that occurrence.
+                </div>}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>
-                  <button type="button" disabled={!selectedFaceId} onClick={() => {
-                    const renamed = renameDiagramCell(diagram, 2, selectedFaceId, faceNameDraft);
-                    const result = setFaceAttachmentWord(renamed, selectedFaceId, faceWordDraft);
-                    if (!result.ok) { setAuthoringError(result.errors.join(" ")); return; }
-                    setDiagramAndDraft(result.diagram, { pushHistory: true });
-                    setAuthoringError(null);
-                  }}>Apply face edit</button>
+                  <button type="button" disabled={!selectedFaceId} onClick={() => applyFaceEdit("update")}>Apply face edit</button>
                   <button type="button" onClick={() => applyFaceEdit("add")}>Add named face</button>
                   <button type="button" disabled={!selectedFaceId} onClick={() => {
                     setDiagramAndDraft(reverseFaceAttachment(diagram, selectedFaceId), { pushHistory: true });
@@ -6680,7 +6680,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
                 <div style={{ fontSize: 10, color: "#475569" }}>
                   Cell browser: {diagram.vertices.length} named 0-cells · {diagram.edges.length} named 1-cells · {diagram.faces.length} named 2-cells
                 </div>
-                {authoringError && <div data-testid="topology-authoring-error" style={{ color: "#b42318", fontSize: 10 }}>{authoringError}</div>}
+                {authoringError && <div role="alert" data-testid="topology-authoring-error" style={{ color: "#b42318", fontSize: 10 }}>{authoringError}</div>}
               </div>
 
               <details>

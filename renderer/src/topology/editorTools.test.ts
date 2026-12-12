@@ -4,7 +4,9 @@ import {
   addEdgeToDiagram,
   addFaceFromAttachmentWord,
   addVertexToDiagram,
+  formatFaceAttachmentById,
   moveVertexInDiagram,
+  renameDiagramCell,
   reverseFaceAttachment,
   setFaceAttachmentWord,
   subdivideFaceByDiagonal,
@@ -64,19 +66,67 @@ describe("topology editor tools", () => {
 
   it("preserves inverse signs and supports controlled face editing", () => {
     const base = buildDiagramFromPolygonWord(parsePolygonWord("a b a^-1 b^-1"));
-    const edited = setFaceAttachmentWord(base, "f0", "a b a^-1 b^-1");
+    const word = formatFaceAttachmentById(base, base.faces[0])!;
+    const edited = setFaceAttachmentWord(base, "f0", word);
     expect(edited.ok).toBe(true);
     if (!edited.ok) return;
     expect(edited.normalizedWord).toBe("a b a^-1 b^-1");
+    expect(setFaceAttachmentWord(base, "f0", base.edges[0]!.id)).toMatchObject({
+      ok: false, errors: [expect.stringContaining("Attachment is not closed")],
+    });
 
     const reversed = reverseFaceAttachment(edited.diagram, "f0");
     expect(reversed.faceBoundaryWords.f0).toBe("b a b^-1 a^-1");
 
-    const added = addFaceFromAttachmentWord(edited.diagram, "a b a^-1 b^-1", "Second face");
+    const added = addFaceFromAttachmentWord(edited.diagram, word, "Second face");
     expect(added.ok).toBe(true);
     if (!added.ok) return;
     expect(added.diagram.faces).toHaveLength(2);
     expect(added.diagram.faces[1]?.name).toBe("Second face");
+  });
+
+  it("round-trips the exact case of edge IDs and preserves homology when renaming a face", () => {
+    const base = buildFiniteSourceDiagram({
+      kind: "cw", name: "Two loops", vertices: "v", edges: "a v v\nA v v", faces: "f: A A\ng: a",
+    });
+    const word = formatFaceAttachmentById(base, base.faces[0]);
+    expect(word).toBe("A A");
+    const renamed = renameDiagramCell(base, 2, "f", "Renamed");
+    const result = setFaceAttachmentWord(renamed, "f", word!);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagram.faces[0]).toEqual({ ...base.faces[0], name: "Renamed" });
+    expect(buildQuotientPipeline(result.diagram).homology.value?.integer.groups.map(({ notation }) => notation)).toEqual(["Z", "Z/2Z", "0"]);
+
+    base.edgeOrientations.A = -1;
+    const signedWord = formatFaceAttachmentById(base, base.faces[0]);
+    expect(signedWord).toBe("A^-1 A^-1");
+    const signed = setFaceAttachmentWord(base, "f", signedWord!);
+    expect(signed.ok && signed.diagram.faces[0]?.boundary).toEqual(base.faces[0]?.boundary);
+  });
+
+  it("requires exact IDs for shared labels and preserves repeated occurrences of the chosen edge", () => {
+    const base = buildFiniteSourceDiagram({
+      kind: "cw", name: "Parallel loops", vertices: "v", edges: "e0 v v\ne1 v v\ne2 v v", faces: "f: e1 e1",
+    });
+    base.edgeLabels = { e0: "x", e1: "x", e2: "solo" };
+    const before = JSON.stringify(base);
+    const rejected = setFaceAttachmentWord(base, "f", "x x");
+    expect(rejected).toMatchObject({
+      ok: false,
+      errors: ["Label 'x' matches multiple source edges. Use an edge ID from e0, e1."],
+      diagram: base,
+    });
+    expect(addFaceFromAttachmentWord(base, "x")).toMatchObject({ ok: false });
+    expect(JSON.stringify(base)).toBe(before);
+
+    const repeated = setFaceAttachmentWord(base, "f", formatFaceAttachmentById(base, base.faces[0])!);
+    expect(repeated.ok && repeated.diagram.faces[0]?.boundary).toEqual(base.faces[0]?.boundary);
+    const unique = addFaceFromAttachmentWord(base, "SOLO⁻¹");
+    expect(unique.ok && unique.diagram.faces[1]?.boundary).toEqual([{ edgeId: "e2", direction: -1 }]);
+
+    const imported = { ...base.faces[0]!, boundary: [{ edgeId: "e1^-1", direction: 1 as const }] };
+    expect(formatFaceAttachmentById(base, imported)).toBeNull();
   });
 
   it("subdivides a source face by a stable diagonal without changing Euler characteristic", () => {

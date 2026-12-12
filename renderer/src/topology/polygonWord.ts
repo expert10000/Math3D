@@ -57,7 +57,7 @@ const normalizeLabelToken = (raw: string): string =>
     .replace(/[^a-z0-9_]/g, "");
 
 const stripInverseSuffix = (raw: string): { base: string; orientation: Orientation } => {
-  const token = raw.trim().toLowerCase();
+  const token = raw.trim();
   if (token.endsWith("⁻¹")) {
     return { base: token.slice(0, -2), orientation: -1 };
   }
@@ -77,21 +77,20 @@ const splitBoundaryWord = (raw: string): string[] =>
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
 
-const STRICT_LABEL_PATTERN = /^[a-z][a-z0-9_]*$/i;
+export const isEdgeWordIdentifier = (identifier: string): boolean => /^[a-z][a-z0-9_]*$/i.test(identifier);
+
+/** Split signed tokens without folding the case of source edge IDs. */
+export const tokenizeSignedEdgeWord = (raw: string) =>
+  splitBoundaryWord(raw).map((rawToken) => ({ rawToken, ...stripInverseSuffix(rawToken) }));
 
 export const reviewPolygonWord = (raw: string): PolygonWordReview => {
-  const rawTokens = splitBoundaryWord(raw);
-  const parsed = rawTokens.map((token, index) => {
-    const stripped = stripInverseSuffix(token);
-    const valid = STRICT_LABEL_PATTERN.test(stripped.base.trim());
-    return {
-      rawToken: token,
-      edge: parsePolygonWordEdge(token, index),
-      valid,
-    };
-  });
+  const parsed = tokenizeSignedEdgeWord(raw).map(({ rawToken, base, orientation }, index) => ({
+    rawToken,
+    edge: { label: normalizeLabelToken(base) || `e${index + 1}`, orientation },
+    valid: isEdgeWordIdentifier(base.toLowerCase().trim()),
+  }));
   const diagnostics: PolygonWordDiagnostic[] = [];
-  if (rawTokens.length === 0) {
+  if (parsed.length === 0) {
     diagnostics.push({ code: "empty-word", severity: "error", message: "Enter at least one oriented edge token." });
   }
   parsed.forEach((entry, index) => {
@@ -150,7 +149,7 @@ export const reviewPolygonWord = (raw: string): PolygonWordReview => {
       status: !entry.valid ? "invalid" : labelByName.get(entry.edge.label)?.status ?? "boundary",
     };
   });
-  const canBuild = rawTokens.length > 0 && diagnostics.every((entry) => entry.severity !== "error");
+  const canBuild = parsed.length > 0 && diagnostics.every((entry) => entry.severity !== "error");
   const edges = parsed.filter((entry) => entry.valid).map((entry) => entry.edge);
   return {
     raw,

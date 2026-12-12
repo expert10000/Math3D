@@ -88,3 +88,65 @@ test("adds an edge in Diagram View without opening the face boundary", async () 
     await expect(h1).toHaveText("H1(X; Z) ≅ 0");
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("keeps typed CW face edits bound to exact signed source edge IDs", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const h1 = page.getByTestId("topology-algebra-z-h1").locator("strong").first();
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    await view("Editor mode");
+    const finite = page.getByTestId("topology-finite-source-editor");
+    await finite.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    await finite.getByLabel("Finite source edges", { exact: true }).fill("a v v\nA v v");
+    await finite.getByLabel("Finite source faces", { exact: true }).fill("f: A A\ng: a");
+    await finite.getByRole("button", { name: "Apply finite source", exact: true }).click();
+    await expect(h1).toHaveText("H1(X; Z) ≅ Z/2Z");
+    await view("Diagram View");
+
+    const cw = page.getByTestId("topology-cw-authoring");
+    const word = cw.getByLabel("Closed attachment word", { exact: true });
+    const apply = cw.getByRole("button", { name: "Apply face edit", exact: true });
+    const source = page.getByTestId("topology-source-json");
+    const undo = page.getByTestId("topology-source-undo");
+    const original = JSON.parse(await source.inputValue());
+    await expect(word).toHaveValue("A A");
+    await cw.getByLabel("Face name", { exact: true }).fill("Renamed face");
+    await apply.click();
+    const renamed = await source.inputValue();
+    const renamedDiagram = JSON.parse(renamed);
+    expect(renamedDiagram.faces[0]).toEqual({ ...original.faces[0], name: "Renamed face" });
+    await expect(word).toHaveValue("A A");
+    await view("Algebra View");
+    await expect(h1).toHaveText("H1(X; Z) ≅ Z/2Z");
+    await view("Diagram View");
+
+    await word.fill("A^-1 A");
+    await apply.click();
+    expect(JSON.parse(await source.inputValue()).faces[0].boundary).toEqual([
+      { edgeId: "A", direction: -1 }, { edgeId: "A", direction: 1 },
+    ]);
+    await view("Algebra View");
+    await expect(h1).toHaveText("H1(X; Z) ≅ Z");
+    await view("Diagram View");
+    await undo.click();
+    await expect(source).toHaveValue(renamed);
+    await expect(word).toHaveValue("A A");
+
+    await page.getByText("Raw JSON editor", { exact: true }).click();
+    await source.fill(JSON.stringify({ ...renamedDiagram, edgeLabels: { a: "x", A: "x" } }));
+    await view("Apply JSON");
+    await expect(word).toHaveValue("A A");
+    const sharedLabels = await source.inputValue();
+    expect(JSON.parse(sharedLabels).faceBoundaryWords.f).toBe("x x");
+    await word.fill("x x");
+    await apply.click();
+    await expect(cw.getByRole("alert")).toHaveText("Label 'x' matches multiple source edges. Use an edge ID from a, A.");
+    await expect(source).toHaveValue(sharedLabels);
+    await undo.click();
+    await expect(source).toHaveValue(renamed);
+    await expect(word).toHaveValue("A A");
+  } finally { await closeSurfaceApp(ctx); }
+});

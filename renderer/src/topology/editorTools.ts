@@ -1,6 +1,6 @@
 import { cloneFundamentalDiagram } from "./quotientBuilder";
-import { reviewPolygonWord } from "./polygonWord";
-import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge, Orientation } from "./types";
+import { isEdgeWordIdentifier, tokenizeSignedEdgeWord } from "./polygonWord";
+import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge, FundamentalDiagramFace, Orientation } from "./types";
 
 export type FaceAttachmentEditResult =
   | { ok: true; diagram: FundamentalDiagram; normalizedWord: string }
@@ -36,35 +36,58 @@ export const regenerateBoundaryWordsInPlace = (diagram: FundamentalDiagram): voi
   }
 };
 
+export const formatFaceAttachmentById = (diagram: FundamentalDiagram, face?: FundamentalDiagramFace): string | null => {
+  if (!face) return "";
+  const tokens: string[] = [];
+  for (const { edgeId, direction } of face.boundary) {
+    if (!isEdgeWordIdentifier(edgeId)) return null;
+    const sign = direction * (diagram.edgeOrientations[edgeId] ?? 1);
+    tokens.push(`${edgeId}${sign < 0 ? "^-1" : ""}`);
+  }
+  return tokens.join(" ");
+};
+
 const resolveAttachmentBoundary = (
   diagram: FundamentalDiagram,
   rawWord: string
 ): { boundary: FundamentalDiagramBoundaryHalfEdge[]; errors: string[] } => {
-  const review = reviewPolygonWord(rawWord);
-  const errors = review.diagnostics.filter((entry) => entry.severity === "error").map((entry) => entry.message);
-  if (errors.length > 0) return { boundary: [], errors };
+  const tokens = tokenizeSignedEdgeWord(rawWord);
+  if (!tokens.length) return { boundary: [], errors: ["Enter at least one oriented edge token."] };
+  const errors: string[] = [];
   const boundary: FundamentalDiagramBoundaryHalfEdge[] = [];
-  const consumedByLabel = new Map<string, number>();
-  for (const occurrence of review.occurrences) {
-    const exact = diagram.edges.find((edge) => edge.id.toLowerCase() === occurrence.label.toLowerCase());
-    const byLabel = diagram.edges.filter(
-      (edge) => (diagram.edgeLabels[edge.id] || "").trim().toLowerCase() === occurrence.label.toLowerCase()
-    );
-    const consumed = consumedByLabel.get(occurrence.label) ?? 0;
-    const edge = exact ?? byLabel[consumed % Math.max(1, byLabel.length)];
-    if (!edge) {
-      errors.push(`Token '${occurrence.rawToken}' does not match a source edge id or edge label.`);
+  const edgesById = new Map(diagram.edges.map((edge) => [edge.id, edge]));
+  const idsByLabel = new Map<string, string[]>();
+  for (const { id } of diagram.edges) {
+    const label = diagram.edgeLabels[id]?.trim().toLowerCase();
+    if (!label) continue;
+    const ids = idsByLabel.get(label) ?? [];
+    ids.push(id);
+    idsByLabel.set(label, ids);
+  }
+  for (const { base, rawToken, orientation } of tokens) {
+    if (!isEdgeWordIdentifier(base)) {
+      errors.push(`Token '${rawToken}' is malformed. Use an edge ID such as e0 or e0^-1.`);
       continue;
     }
-    if (!exact) consumedByLabel.set(occurrence.label, consumed + 1);
-    const authoredOrientation = diagram.edgeOrientations[edge.id] ?? 1;
-    boundary.push({ edgeId: edge.id, direction: (occurrence.orientation * authoredOrientation) as Orientation });
+    const candidates = edgesById.has(base) ? [base] : idsByLabel.get(base.toLowerCase()) ?? [];
+    if (candidates.length > 1) {
+      errors.push(`Label '${base}' matches multiple source edges. Use an edge ID from ${candidates.join(", ")}.`);
+      continue;
+    }
+    const edgeId = candidates[0];
+    if (edgeId === undefined) {
+      errors.push(`Token '${rawToken}' does not match a source edge ID or label.`);
+      continue;
+    }
+    const authoredOrientation = diagram.edgeOrientations[edgeId] ?? 1;
+    boundary.push({ edgeId, direction: (orientation * authoredOrientation) as Orientation });
   }
+  if (errors.length) return { boundary: [], errors: [...new Set(errors)] };
   for (let index = 0; index < boundary.length; index += 1) {
     const current = boundary[index];
     const next = boundary[(index + 1) % boundary.length];
-    const currentEdge = diagram.edges.find((edge) => edge.id === current.edgeId);
-    const nextEdge = diagram.edges.find((edge) => edge.id === next.edgeId);
+    const currentEdge = edgesById.get(current.edgeId);
+    const nextEdge = edgesById.get(next.edgeId);
     if (!currentEdge || !nextEdge) continue;
     const currentEnd = current.direction > 0 ? currentEdge.to : currentEdge.from;
     const nextStart = next.direction > 0 ? nextEdge.from : nextEdge.to;
