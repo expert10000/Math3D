@@ -28,6 +28,7 @@ export type VolumeWorkerSubmitOptions = {
   source?: { cacheKey: string; isCurrent: () => boolean };
   onProgress?: (progress: VolumeJobProgress) => void;
   onLifecycle?: (state: VolumeJobLifecycle) => void;
+  onWorkerState?: (state: "dispatched" | "stopped") => void;
 };
 export type VolumeWorkerHandle = { requestId: string; promise: Promise<VolumeJobArtifact>; cancel: () => void };
 type Transport = {
@@ -145,7 +146,10 @@ export class VolumeWorkerCoordinator {
       active.transport.worker.postMessage({
         type: "run", request: { ...request, scalars: scalarCopy, meshPositions: positionCopy, meshIndices: indexCopy },
       }, transfer);
-      if (this.pending.get(requestId) === active) options.onLifecycle?.("running");
+      if (this.pending.get(requestId) === active) {
+        if (active.dedicated) options.onWorkerState?.("dispatched");
+        options.onLifecycle?.("running");
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (active.transport) this.failTransport(active.transport, message);
@@ -205,7 +209,10 @@ export class VolumeWorkerCoordinator {
     if (this.pending.get(active.request.requestId) !== active) return false;
     this.pending.delete(active.request.requestId);
     clearTimeout(active.timer);
-    if (active.dedicated) active.transport?.dispose();
+    if (active.dedicated && active.transport) {
+      active.transport.dispose();
+      active.options.onWorkerState?.("stopped");
+    }
     this.scheduleIdleTermination();
     return true;
   }

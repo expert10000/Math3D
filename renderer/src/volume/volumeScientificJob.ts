@@ -3,7 +3,7 @@ import { createExecutionService, createInMemoryM3DResourceStore, createInProcess
 import { createVolumeMemoryPlan, VOLUME_MEMORY_LIMITS, type VolumeJobArtifact, type VolumeJobProgress, type VolumeJobRequest, type VolumeJobLifecycle } from "./computation";
 import { VolumeWorkerCoordinator, type VolumeWorkerHandle } from "./workerCoordinator";
 import type { VolumeDocumentAdapter } from "./volumeDocumentAdapter";
-import { observeBrokerJob, recordScientificJobEvent, registerBrokerDiscovery } from "../features/computeCenter/scientificJobTelemetry";
+import { observeBrokerJob, recordScientificJobEvent, recordWorkerTransportEvent, registerBrokerDiscovery } from "../features/computeCenter/scientificJobTelemetry";
 
 export const VOLUME_ISOSURFACE_OPERATION = "volume.contour";
 type Pending = { request: VolumeJobRequest; source: ScientificSourceGeneration; deadlineAt: number; onProgress?: (progress: VolumeJobProgress) => void; onLifecycle?: (lifecycle: VolumeJobLifecycle) => void; artifact?: VolumeJobArtifact };
@@ -110,6 +110,7 @@ export class VolumeIsosurfaceScientificJob {
           isCurrent: () => matchesScientificSourceGeneration(source, this.#adapter().sourceGeneration()),
         },
         onLifecycle: pending.onLifecycle,
+        onWorkerState: (state) => recordWorkerTransportEvent({ jobId, operationType: VOLUME_ISOSURFACE_OPERATION, source, state }),
         onProgress: (progress) => {
           try { context.reportProgress({ completed: progress.progress, total: 1, message: progress.phase }); }
           catch { return; } // The service has signalled settlement and will stop the transport.

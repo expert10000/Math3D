@@ -4,7 +4,7 @@ import { getMeshBackendCapabilities } from "../../services/meshBackend";
 import { getPythonWorkerDiagnostics, type PythonWorkerDiagnosticsSnapshot } from "../../services/pythonWorkerDiagnosticsClient";
 import { sageExecutionRegistry, type SageBackend } from "../../services/sageOperationExecution";
 import type { ScientificBackendCapabilitySnapshot } from "@math3d/kernel";
-import { discoverScientificBackendReport, getComputeJobs, presentComputeJob, subscribeComputeJobs,
+import { discoverScientificBackendReport, getComputeJobs, presentComputeJob, presentComputeWorker, subscribeComputeJobs,
   type BrokerDiscoveryFailure, type ComputeJobRecord } from "./scientificJobTelemetry";
 import { buildRuntimeCapabilityReport, runtimeOperationAdmissions, type RuntimeCapabilityReport, type RuntimeProbeResult, type RuntimeState } from "./runtimeCapabilityReport";
 import { createRuntimeCapabilityReceipt } from "./runtimeCapabilityReceipt";
@@ -173,11 +173,13 @@ export default function ComputeCenterPanel({ onClose, initialTab = "overview" }:
       <section style={card} aria-label="Broker jobs"><h3 style={{ margin: "0 0 4px", fontSize: 14 }}>Jobs</h3><div style={{ color: "#64748b", fontSize: 11, marginBottom: 10 }}>Scientific broker history in this app session: Curve, Volume, Mesh differential, and Sage jobs.</div>
         {jobs.length === 0 ? <div data-testid="compute-center-empty-jobs" style={{ color: "#64748b", fontSize: 12 }}>No broker jobs have run in this session.</div> : <div style={{ display: "grid", gap: 6 }}>{jobs.map((job) => {
           const presentation = presentComputeJob(job);
+          const worker = presentComputeWorker(job);
           return <div key={job.jobId} data-testid={`compute-job-${job.jobId}`} style={{ display: "grid", gridTemplateColumns: "minmax(120px, 1fr) auto auto", gap: 10, alignItems: "center", border: "1px solid #e2e8f0", borderRadius: 7, background: "white", padding: "8px 10px", fontSize: 12 }}>
             <div><strong>{labelFor(job)}</strong><div title={job.jobId} style={{ color: "#64748b", fontSize: 10, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{job.backendId ?? job.jobId}{job.attemptCount ? ` · ${job.attemptCount} route attempt(s)` : ""}</div></div>
             <span data-tone={presentation.tone} style={{ color: presentation.tone === "error" ? "#b42318" : presentation.tone === "current" ? "#16803e" : "#1d4ed8" }}>{presentation.label}</span>
             <span>{job.progress === null ? "—" : `${Math.round(job.progress * 100)}%`}</span>
             <div style={{ gridColumn: "1 / -1", color: presentation.tone === "error" ? "#b42318" : "#64748b", fontSize: 11 }}>{presentation.detail}</div>
+            {worker && <div data-testid="compute-job-worker-state" style={{ gridColumn: "1 / -1", color: "#475569", fontSize: 11 }}>{worker}</div>}
             {(job.attempts?.length || job.source || job.resultId) && <details style={{ gridColumn: "1 / -1", fontSize: 11 }}>
               <summary>Route and source trace</summary>
               {job.attempts?.map((attempt, index) => <div key={`${attempt.backendId}-${index}`} data-testid={`compute-job-attempt-${job.jobId}-${index}`}>

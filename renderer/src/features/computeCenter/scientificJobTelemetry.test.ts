@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScientificBackendCapabilitySnapshot, ScientificBrokerOutcome } from "@math3d/kernel";
-import { discoverScientificBackendReport, getComputeJobs, linkComputeJobResult, observeBrokerJob, presentComputeJob, recordScientificJobEvent, registerBrokerDiscovery,
+import { discoverScientificBackendReport, getComputeJobs, linkComputeJobResult, observeBrokerJob, presentComputeJob, presentComputeWorker, recordScientificJobEvent, recordWorkerTransportEvent, registerBrokerDiscovery,
   type ComputeJobRecord } from "./scientificJobTelemetry";
 
 const job = (changes: Partial<ComputeJobRecord>): ComputeJobRecord => ({ jobId: "job",
@@ -52,6 +52,41 @@ describe("Compute Center job lifecycle", () => {
       expect(recorded).toMatchObject({ status, failureCode: code, attemptCount: 0 });
     }
   });
+  it("keeps broker settlement separate from transport dispatch and confirmed worker stopping", async () => {
+    const jobId = "job-observed-worker", operationType = "volume.contour";
+    const source = { documentId: "source", revision: 1, generation: 1, structuralHash: "hash" } as
+      Parameters<typeof recordWorkerTransportEvent>[0]["source"];
+    let settle!: (outcome: ScientificBrokerOutcome) => void;
+    const pending = observeBrokerJob(jobId, operationType, new Promise<ScientificBrokerOutcome>((resolve) => { settle = resolve; }));
+    const current = () => getComputeJobs().find(item => item.jobId === jobId)!;
+    expect(presentComputeWorker(current())).toBeNull();
+    recordWorkerTransportEvent({ jobId, operationType, source, state: "dispatched" });
+    expect(presentComputeWorker(current())).toBe("Worker active");
+
+    settle(failure(jobId, "cancelled"));
+    await pending;
+    expect(presentComputeJob(current()).label).toBe("Cancelled");
+    expect(presentComputeWorker(current())).toBe("Worker stop unconfirmed");
+    recordWorkerTransportEvent({ jobId, operationType, source: { ...source, revision: 2 }, state: "stopped" });
+    expect(presentComputeWorker(current())).toBe("Worker stop unconfirmed");
+    recordWorkerTransportEvent({ jobId, operationType, source, state: "stopped" });
+    recordWorkerTransportEvent({ jobId, operationType, source, state: "dispatched" });
+    expect(presentComputeWorker(current())).toBe("Worker stopped");
+    expect(presentComputeJob(current()).label).toBe("Cancelled");
+  });
+
+  it("keeps timeout wording for a deadline reported by the scientific backend", async () => {
+    const jobId = "job-scientific-deadline", operationType = "volume.contour";
+    const source = { documentId: "source", revision: 1, generation: 1, structuralHash: "hash" };
+    await observeBrokerJob(jobId, operationType, Promise.resolve({
+      ...failure(jobId, "scientific-failure"),
+      scientificFailure: { ok: false, schemaVersion: 1, jobId, operationType, source, code: "deadline-exceeded", message: "Deadline exceeded." },
+    } as ScientificBrokerOutcome));
+    const recorded = getComputeJobs().find(item => item.jobId === jobId)!;
+    expect(presentComputeJob(recorded).label).toBe("Timed out");
+    expect(presentComputeWorker(recorded)).toBeNull();
+  });
+
   it("keeps the final broker outcome after late worker events", async () => {
     const id = "job-late-event";
     await observeBrokerJob(id, "curve.analyze", Promise.resolve(failure(id, "stale-source")));

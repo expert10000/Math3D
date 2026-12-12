@@ -1,7 +1,8 @@
-import type { ScientificJobEvent, ScientificSourceGeneration } from "@math3d/core";
+import { matchesScientificSourceGeneration, type ScientificJobEvent, type ScientificSourceGeneration } from "@math3d/core";
 import type { ScientificBackendCapabilitySnapshot, ScientificBrokerAttempt, ScientificBrokerOutcome } from "@math3d/kernel";
 
 export type ComputeJobStatus = "routing" | "running" | "complete" | "failed" | "cancelled";
+type ComputeWorkerState = "dispatched" | "stopped";
 export type ComputeJobRecord = Readonly<{
   jobId: string;
   operationType: string;
@@ -16,6 +17,7 @@ export type ComputeJobRecord = Readonly<{
   source?: ScientificSourceGeneration;
   resultId?: string;
   lastEventSequence?: number;
+  workerState?: ComputeWorkerState;
   updatedAt: number;
 }>;
 
@@ -35,6 +37,14 @@ export function presentComputeJob(job: ComputeJobRecord): ComputeJobPresentation
   const label = code && admissionFailures.has(code) ? "Not admitted" : code === "stale-source" ?
     "Source changed" : code === "deadline-exceeded" ? "Timed out" : "Failed";
   return { label, detail: job.failure ?? code ?? "The job failed without a reported reason.", tone: "error" };
+}
+
+export function presentComputeWorker(job: ComputeJobRecord): string | null {
+  if (job.workerState === "stopped") return "Worker stopped";
+  if (job.workerState === "dispatched") {
+    return job.status === "routing" || job.status === "running" ? "Worker active" : "Worker stop unconfirmed";
+  }
+  return null;
 }
 
 const listeners = new Set<() => void>();
@@ -96,10 +106,7 @@ export function recordScientificJobEvent(event: ScientificJobEvent): void {
   if (!existing) return;
   if (event.operationType !== existing.operationType ||
       event.sequence <= (existing.lastEventSequence ?? -1)) return;
-  if (existing.source && (existing.source.documentId !== event.source.documentId ||
-      existing.source.revision !== event.source.revision ||
-      existing.source.generation !== event.source.generation ||
-      existing.source.structuralHash !== event.source.structuralHash)) return;
+  if (existing.source && !matchesScientificSourceGeneration(existing.source, event.source)) return;
   const progress = event.progress?.total
     ? Math.max(0, Math.min(1, event.progress.completed / event.progress.total))
     : existing.progress;
@@ -119,6 +126,17 @@ export function recordScientificJobEvent(event: ScientificJobEvent): void {
   });
 }
 
+/** A worker owner's transport evidence can arrive independently of broker settlement. */
+export function recordWorkerTransportEvent(event: {
+  jobId: string; operationType: string; source: ScientificSourceGeneration; state: ComputeWorkerState;
+}): void {
+  const existing = jobs.find((item) => item.jobId === event.jobId);
+  if (!existing || existing.operationType !== event.operationType || existing.workerState === "stopped" ||
+      (existing.source && !matchesScientificSourceGeneration(existing.source, event.source))) return;
+  if (event.state === "dispatched" && (existing.workerState || brokerSettled.has(event.jobId))) return;
+  publish({ ...existing, source: event.source, workerState: event.state, updatedAt: Date.now() });
+}
+
 /** Observes the existing broker promise; this store never schedules or executes work. */
 export function observeBrokerJob<T extends ScientificBrokerOutcome>(
   jobId: string,
@@ -132,18 +150,22 @@ export function observeBrokerJob<T extends ScientificBrokerOutcome>(
   return promise.then((outcome) => {
     brokerSettled.add(jobId);
     const existing = jobs.find((item) => item.jobId === jobId);
+    const executionCode = outcome.ok ? undefined : outcome.scientificFailure?.code;
+    const failureCode = outcome.ok ? undefined : executionCode === "cancelled" || executionCode === "stale-source" ||
+      executionCode === "deadline-exceeded" ? executionCode : outcome.code;
     publish({
       jobId, operationType,
-      status: outcome.ok ? "complete" : outcome.code === "cancelled" ? "cancelled" : "failed",
+      status: outcome.ok ? "complete" : failureCode === "cancelled" ? "cancelled" : "failed",
       progress: outcome.ok ? 1 : existing?.progress ?? null,
       phase: existing?.phase,
       backendId: outcome.ok ? outcome.backend.backendId : outcome.attempts.at(-1)?.backendId ?? existing?.backendId,
       failure: outcome.ok ? undefined : outcome.message,
-      failureCode: outcome.ok ? undefined : outcome.code,
+      failureCode,
       attemptCount: outcome.attempts.length,
       attempts: [...outcome.attempts],
       source: outcome.ok ? outcome.result.source : existing?.source ?? outcome.scientificFailure?.source,
       lastEventSequence: existing?.lastEventSequence,
+      workerState: existing?.workerState,
       updatedAt: Date.now(),
     });
     return outcome;
@@ -154,6 +176,7 @@ export function observeBrokerJob<T extends ScientificBrokerOutcome>(
       backendId: existing?.backendId, failure: error instanceof Error ? error.message : String(error),
       source: existing?.source,
       lastEventSequence: existing?.lastEventSequence,
+      workerState: existing?.workerState,
       updatedAt: Date.now() });
     throw error;
   });

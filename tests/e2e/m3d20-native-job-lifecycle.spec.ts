@@ -241,6 +241,7 @@ const armVolumeWorkerBreakpoint = async (ctx: LaunchedSurfaceApp) => {
 };
 
 test("stops a running Volume worker on Cancel, source edit and deadline, then publishes a fresh retry", async ({}, testInfo) => {
+  test.setTimeout(300_000);
   let ctx: LaunchedSurfaceApp | null = null;
   try {
     ctx = await launchSurfaceApp();
@@ -271,18 +272,24 @@ test("stops a running Volume worker on Cancel, source edit and deadline, then pu
       expect(job.stoppedAt).toBeNull();
       return { sessionId, requestId: job.requestId };
     };
+    const expectComputeStatus = async (requestId: string, label: string, workerLabel: string) => {
+      await openComputeCenter(page);
+      const center = page.getByTestId("compute-center");
+      const job = center.getByTestId(`compute-job-${requestId}`);
+      await expect(job.getByText(label, { exact: true })).toBeVisible();
+      await expect(job.getByTestId("compute-job-worker-state")).toHaveText(workerLabel);
+      await center.getByRole("button", { name: "Close", exact: true }).click();
+    };
     const expectStopped = async (run: Awaited<ReturnType<typeof startPaused>>, label: string, timeout = 5_000) => {
       await expect.poll(async () => (await readDebugState()).detached.includes(run.sessionId), { timeout }).toBe(true);
       expect((await runs()).find(job => job.requestId === run.requestId)).toMatchObject({
         stoppedAt: expect.any(Number), positions: 0, indices: 0,
       });
-      await openComputeCenter(page);
-      const center = page.getByTestId("compute-center");
-      await expect(center.getByTestId(`compute-job-${run.requestId}`)).toContainText(label);
-      await center.getByRole("button", { name: "Close", exact: true }).click();
+      await expectComputeStatus(run.requestId, label, "Worker stopped");
     };
 
     const cancelled = await startPaused();
+    await expectComputeStatus(cancelled.requestId, "Running", "Worker active");
     await controls.getByTestId("volume-cancel-isosurface").click();
     await expectStopped(cancelled, "Cancelled");
     await expect(controls.getByTestId("volume-isosurface-lifecycle")).toContainText("cancelled");
@@ -311,6 +318,7 @@ test("stops a running Volume worker on Cancel, source edit and deadline, then pu
     expect(transportRuns).toHaveLength(4);
     expect(retry.positions).toBeGreaterThan(0);
     expect(retry.indices).toBeGreaterThan(0);
+    await expectComputeStatus(retry.requestId, "Completed", "Worker stopped");
 
     await page.getByTestId("kernel-workspace-toggle").click();
     await page.getByTestId("kernel-workspace-save").click();
