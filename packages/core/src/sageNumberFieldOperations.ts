@@ -89,7 +89,7 @@ export const quadraticPrimeSplitting = (fieldDiscriminant: string, rationalPrime
   return primeSplitting(BigInt(fieldDiscriminant), BigInt(rationalPrime));
 };
 
-const primeElement = (value: unknown): SagePrimeElement => {
+export const parseSagePrimeElement = (value: unknown): SagePrimeElement => {
   if (!record(value) || !exact(value, ["coefficients", "denominator"]) ||
       !elementCoefficients(value.coefficients) || !integer(value.denominator) || BigInt(value.denominator) < 1n)
     throw new TypeError("Enter integer coefficients from -4096 to 4096 and a denominator from 1 to 4096.");
@@ -111,12 +111,12 @@ export const parseSageNumberFieldInput = (value: unknown, operation: SageNumberF
     if (!elementCoefficients(value.element))
       throw new TypeError("Element requires two canonical integer basis coefficients from -4096 to 4096.");
   } else if (principal) {
-    const element = primeElement(value.principalElement);
+    const element = parseSagePrimeElement(value.principalElement);
     if (element.coefficients.every((coefficient) => coefficient === "0"))
       throw new TypeError("Principal fractional ideal factorization requires a nonzero element.");
   } else {
     if (!prime(value.prime)) throw new TypeError("Prime decomposition requires a prime from 2 to 97.");
-    if (elementAtPrime) primeElement(value.elementAtPrime);
+    if (elementAtPrime) parseSagePrimeElement(value.elementAtPrime);
   }
   return JSON.parse(canonicalJsonStringify(value)) as SageNumberFieldInput;
 };

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
-  createProjectAlgebraEvidence, createProjectAlgebraObjectId, parseMath3DProject,
-  parseProjectAlgebraEvidence, serializeMath3DProject, structuralHash, summarizeSageLocalExtensionPrimes,
+  createProjectAlgebraEvidence, createProjectAlgebraObjectId, evaluateSageSplitLocalElement, parseMath3DProject,
+  parseProjectAlgebraEvidence, parseSageLocalExtensionResult, buildSageLocalExtensionInput,
+  serializeMath3DProject, structuralHash, summarizeSageLocalExtensionPrimes, type SageLocalExtensionResult,
   translateSageLocalExtensionPolynomial, upsertMath3DProjectAlgebraObject,
 } from "../../packages/core/src/index";
 import inert from "../fixtures/sage-local-x2minus5-p3-sage95.json";
@@ -89,6 +90,67 @@ describe("SAGE-G03 quadratic local extensions", () => {
     ] }, /Split squarefree root/);
     else reject({ ...result, branches: [branches[0], { ...branches[1], squarefreeRootResidue: theta[0] }] },
       /distinct and ordered/);
+    const savedResult = reopened.algebraEvidence?.[0].result as SageLocalExtensionResult;
+    if (prime === 11) {
+      expect(evaluateSageSplitLocalElement(savedResult, { coefficients: ["-44", "1"], denominator: "121" }))
+        .toMatchObject([
+          { representative: { numerator: "15110110", denominator: "1" }, absolutePrecision: 7,
+            valuation: { kind: "exact", value: 0 } },
+          { representative: { numerator: "48147663", denominator: "11" }, absolutePrecision: 7,
+            valuation: { kind: "exact", value: -1 } },
+        ]);
+    } else {
+      expect(evaluateSageSplitLocalElement(savedResult, { coefficients: ["0", "1"], denominator: "9" }))
+        .toMatchObject([
+          { representative: { numerator: "7", denominator: "1" }, absolutePrecision: 2 },
+          { representative: { numerator: "2", denominator: "1" }, absolutePrecision: 2 },
+        ]);
+    }
+  });
+
+  it("evaluates a rational field element in both saved split branches with the achieved cutoff", () => {
+    const { project, k, target } = setup();
+    const input = buildSageLocalExtensionInput(project, target, 11, 8);
+    const model = parseSageLocalExtensionResult({ ...split, target, targetHash: k.contentHash }, input);
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-4", "1"], denominator: "11" }))
+      .toEqual([
+        { ideal: split.branches[0].ideal, representative: { numerator: "15110110", denominator: "1" },
+          absolutePrecision: 7, valuation: { kind: "exact", value: 0 } },
+        { ideal: split.branches[1].ideal, representative: { numerator: "48147663", denominator: "11" },
+          absolutePrecision: 7, valuation: { kind: "exact", value: -1 } },
+      ]);
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-4", "1"], denominator: "22" }))
+      .toMatchObject([
+        { representative: { numerator: "7555055", denominator: "1" }, absolutePrecision: 7 },
+        { representative: { numerator: "131253272", denominator: "11" }, absolutePrecision: 7 },
+      ]);
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-22", "0"], denominator: "33" }))
+      .toMatchObject(model.branches.map(() => ({ representative: { numerator: "-2", denominator: "3" },
+        absolutePrecision: null, valuation: { kind: "exact", value: 0 } })));
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["0", "0"], denominator: "11" }))
+      .toMatchObject(model.branches.map(() => ({ absolutePrecision: null, valuation: { kind: "exact", value: "infinity" } })));
+    expect(() => evaluateSageSplitLocalElement(model, { coefficients: ["1", "1"], denominator: "0" }))
+      .toThrow(/denominator/);
+  });
+
+  it("reports a valuation lower bound when the known residue vanishes, including at a negative cutoff", () => {
+    const { project, k, target } = setup();
+    const input = buildSageLocalExtensionInput(project, target, 11, 2);
+    const model = parseSageLocalExtensionResult({ ...split, target, targetHash: k.contentHash, precision: 2,
+      branches: split.branches.map((branch, index) => ({ ...branch, rootResidue: index === 0 ? "48" : "73", rootPrecision: 2 })),
+    }, input);
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-48", "1"], denominator: "1" }))
+      .toMatchObject([
+        { representative: { numerator: "0", denominator: "1" }, absolutePrecision: 2,
+          valuation: { kind: "lower-bound", value: 2 } },
+        { representative: { numerator: "25", denominator: "1" }, absolutePrecision: 2,
+          valuation: { kind: "exact", value: 0 } },
+      ]);
+    expect(evaluateSageSplitLocalElement(model, { coefficients: ["-48", "1"], denominator: "1331" }))
+      .toMatchObject([
+        { absolutePrecision: -1, valuation: { kind: "lower-bound", value: -1 } },
+        { absolutePrecision: -1, valuation: { kind: "exact", value: -3 } },
+      ]);
   });
 
   it.each([

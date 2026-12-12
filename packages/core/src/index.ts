@@ -35,6 +35,7 @@ export * from "./sageChainHomology";
 export * from "./sageFiniteFieldExplorer";
 export * from "./sagePadicWorkspace";
 export * from "./sageLocalExtensions";
+export * from "./sageSplitLocalEvaluation";
 export * from "./ellipticCurve";
 export * from "./sageEllipticCurve";
 export * from "./ellipticCurveVisualization";

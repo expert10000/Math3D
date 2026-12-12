@@ -133,6 +133,14 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(reopened.getByLabel("Rational prime p")).toHaveValue("11");
     await expect(reopened.getByTestId("local-extension-saved-result")).toContainText("split");
     await expect(reopened.getByTestId("local-extension-saved-result")).toContainText("Prime ideal P2");
+    const evaluation = reopened.getByRole("region", { name: "Evaluate field element" });
+    await evaluation.getByLabel("Constant coefficient u").fill("-4");
+    await evaluation.getByLabel("Denominator d").fill("11");
+    await evaluation.getByRole("button", { name: "Evaluate in both branches" }).click();
+    const projections = evaluation.getByRole("table", { name: "Split branch evaluations" });
+    await expect(projections.getByRole("row", { name: /^P1 / })).toContainText("15110110 + O(11^7)");
+    await expect(projections.getByRole("row", { name: /^P2 / })).toContainText("48147663/11 + O(11^7)");
+    await expect(projections.getByRole("row", { name: /^P2 / })).toContainText("v11 = -1");
     expect(imported.algebraObjects.find((entry: { id: string }) => entry.id === k.id).revisions[0]).toEqual(k);
     expect(imported.algebraEvidence).toHaveLength(3);
     expect(imported.algebraEvidence.map((item: { result: { splitting: string } }) => item.result.splitting).sort())

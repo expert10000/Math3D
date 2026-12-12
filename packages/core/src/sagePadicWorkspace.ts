@@ -132,6 +132,7 @@ const inverse = (value: bigint, modulus: bigint) => { let a = modulo(value, modu
   if (a !== 1n) throw new TypeError("p-adic unit denominator is not invertible.");
   return modulo(x, modulus);
 };
+export { fraction as reducedPadicRational, valuation as padicIntegerValuation, inverse as padicUnitInverse };
 
 /** Keep only complete levels. An empty level proves all finer candidate sets are empty. */
 function singularHenselRoots(input: HenselInput, coefficients: readonly bigint[], p: bigint,
