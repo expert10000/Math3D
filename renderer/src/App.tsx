@@ -1089,6 +1089,7 @@ import {
 } from "./mesh/fastPreviewProxy";
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
+import { removeNonManifoldIncidentFace } from "./mesh/nonManifoldFaceRepair";
 import { captureMeshOperationSourceGuard } from "./mesh/meshOperationSourceGuard";
 import { captureMeshBooleanOperandGuard, type MeshBooleanSceneSnapshot } from "./mesh/meshBooleanOperandGuard";
 import {
@@ -67843,53 +67844,122 @@ case "mobius":
     mesh: SurfaceMeshData;
     document: MeshDocument;
     edge: MeshTopologyNonManifoldEdge;
+    faceOrdinal: number | null;
+    patch: Float32Array;
   } | null>(null);
-  const inspectedMeshTopologyEdge = meshTopologyInspection &&
+  const activeMeshTopologyInspection = meshTopologyInspection &&
     meshTopologyInspection.mesh === topologyInspectionMesh &&
     meshTopologyInspection.document === meshKernelDocument
-    ? meshTopologyInspection.edge : null;
+    ? meshTopologyInspection : null;
+  const inspectedMeshTopologyEdge = activeMeshTopologyInspection?.edge ?? null;
+  const canRepairMeshTopology = !surfaceInspectorTopologyFastPreview && !!exactActiveMesh?.indices &&
+    topologyInspectionMesh === exactActiveMesh;
+  const [meshFaceRepairUndo, setMeshFaceRepairUndo] = useState<{
+    adapter: MeshDocumentAdapter;
+    mesh: SurfaceMeshData;
+    transactionId: string;
+  } | null>(null);
+  const [meshFaceRepairFeedback, setMeshFaceRepairFeedback] = useState<{
+    mesh: SurfaceMeshData;
+    message: string;
+    error?: boolean;
+  } | null>(null);
   const meshTopologyInspectionOverlays = useMemo(() => {
-    if (!inspectedMeshTopologyEdge) return null;
-    const { pointA, pointB, incidentPositions } = inspectedMeshTopologyEdge;
+    if (!activeMeshTopologyInspection) return null;
+    const { edge: { pointA, pointB }, patch } = activeMeshTopologyInspection;
     const lines: OverlayPolylineGroup[] = [{ lines: [[pointA, pointB]], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }];
     const patches: OverlayMeshGroup[] = [{
-      positions: incidentPositions, color: 0xf59e0b, opacity: 0.55, doubleSided: true, depthWrite: false, renderOrder: 220,
+      positions: patch, color: 0xf59e0b, opacity: 0.55, doubleSided: true, depthWrite: false, renderOrder: 220,
     }];
     return { lines, patches };
-  }, [inspectedMeshTopologyEdge]);
+  }, [activeMeshTopologyInspection]);
   useEffect(() => {
     setMeshTopologyInspection(current =>
       current?.mesh === topologyInspectionMesh && current?.document === meshKernelDocument ? current : null);
   }, [topologyInspectionMesh, meshKernelDocument]);
-  const handleInspectMeshTopologyEdge = useCallback((edge: MeshTopologyNonManifoldEdge | null) => {
+  useEffect(() => {
+    setMeshFaceRepairUndo(current => current?.mesh === exactActiveMesh ? current : null);
+    setMeshFaceRepairFeedback(current => current?.mesh === exactActiveMesh ? current : null);
+  }, [exactActiveMesh]);
+  const handleInspectMeshTopologyEdge = useCallback((edge: MeshTopologyNonManifoldEdge | null, faceOrdinal: number | null = null) => {
     if (!edge || !topologyInspectionMesh || !meshKernelDocument) {
       setMeshTopologyInspection(null);
       return;
     }
     const { pointA, pointB, incidentPositions } = edge;
+    let patch = incidentPositions;
+    if (faceOrdinal !== null) {
+      const faceIndex = edge.incidentFaceOrdinals.indexOf(faceOrdinal);
+      if (!canRepairMeshTopology || edge.incidentFaceCount !== 3 || faceIndex < 0) return;
+      patch = incidentPositions.subarray(faceIndex * 9, (faceIndex + 1) * 9);
+    }
     const target = new THREE.Vector3().addVectors(pointA, pointB).multiplyScalar(0.5);
     let radius = Math.hypot(pointB.x - pointA.x, pointB.y - pointA.y, pointB.z - pointA.z) / 2;
-    for (let i = 0; i < incidentPositions.length; i += 3) {
+    for (let i = 0; i < patch.length; i += 3) {
       radius = Math.max(radius, Math.hypot(
-        incidentPositions[i] - target.x, incidentPositions[i + 1] - target.y, incidentPositions[i + 2] - target.z,
+        patch[i] - target.x, patch[i + 1] - target.y, patch[i + 2] - target.z,
       ));
     }
     const position = new THREE.Vector3(1, 0.68, 1.18).normalize().multiplyScalar(Math.max(0.25, 3.4 * radius)).add(target);
-    setMeshTopologyInspection({ mesh: topologyInspectionMesh, document: meshKernelDocument, edge });
+    setMeshTopologyInspection({ mesh: topologyInspectionMesh, document: meshKernelDocument, edge, faceOrdinal, patch });
     setCameraOverride({ position, target, up: { x: 0, y: 1, z: 0 } });
     setCameraOverrideToken(token => token + 1);
-  }, [topologyInspectionMesh, meshKernelDocument]);
+  }, [topologyInspectionMesh, meshKernelDocument, canRepairMeshTopology]);
+  const handleRemoveMeshTopologyFace = useCallback(() => {
+    const selected = activeMeshTopologyInspection;
+    const boundSource = meshDocumentSourceRef.current;
+    const adapter = meshDocumentAdapterRef.current;
+    if (!canRepairMeshTopology || !selected || selected.faceOrdinal === null ||
+        !adapter || boundSource?.mesh !== selected.mesh) return;
+    const current = adapter.document();
+    if (current.identity.id !== selected.document.identity.id ||
+        current.identity.revision !== selected.document.identity.revision ||
+        current.identity.structuralHash !== selected.document.identity.structuralHash ||
+        current.source.resource.checksum !== selected.document.source.resource.checksum) return;
+    const { edge, faceOrdinal, mesh } = selected;
+    try {
+      const repaired = removeNonManifoldIncidentFace(mesh, edge, faceOrdinal);
+      setMeshDataset(repaired, "mesh-topology:face-remove", { faceOrdinal, edge: [edge.a, edge.b] });
+      const { cursor, transactions } = adapter.replayBundle();
+      const transactionId = transactions[cursor - 1]?.transactionId;
+      if (transactionId) setMeshFaceRepairUndo({ adapter, mesh: repaired, transactionId });
+      setMeshFaceRepairFeedback({ mesh: repaired, message: `Removed f${faceOrdinal}. Run Compare interpretations to recheck topology.` });
+    } catch (error) {
+      setMeshFaceRepairFeedback({ mesh, message: (error as Error).message, error: true });
+    }
+  }, [activeMeshTopologyInspection, canRepairMeshTopology, setMeshDataset]);
+  const canUndoMeshFaceRepair = canRepairMeshTopology && meshFaceRepairUndo &&
+    meshFaceRepairUndo.adapter === meshDocumentAdapterRef.current && meshFaceRepairUndo.mesh === exactActiveMesh
+    ? meshFaceRepairUndo : null;
+  const handleUndoMeshFaceRepair = useCallback(() => {
+    if (!canUndoMeshFaceRepair) return;
+    const { adapter, mesh, transactionId } = canUndoMeshFaceRepair;
+    if (meshDocumentAdapterRef.current !== adapter || meshDocumentSourceRef.current?.mesh !== mesh) return;
+    const { cursor, transactions } = adapter.replayBundle();
+    if (transactions[cursor - 1]?.transactionId !== transactionId) {
+      setMeshFaceRepairUndo(null);
+      setMeshFaceRepairFeedback({ mesh, message: "Another Mesh action followed the removal. Use Mesh edit history to undo later actions first.", error: true });
+      return;
+    }
+    const document = adapter.undo();
+    if (!document) return;
+    const restored = adapter.mesh();
+    setMeshKernelDocument(document);
+    setMeshDataset(restored, "mesh-op:history-preview");
+    setMeshFaceRepairUndo(null);
+    setMeshFaceRepairFeedback({ mesh: restored, message: "Face removal undone. Run Compare interpretations to recheck topology." });
+  }, [canUndoMeshFaceRepair, setMeshDataset]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
     const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__?: () => unknown };
-    testWindow.__MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__ = () => inspectedMeshTopologyEdge ? {
-      pointA: inspectedMeshTopologyEdge.pointA,
-      pointB: inspectedMeshTopologyEdge.pointB,
-      patchPositions: Array.from(inspectedMeshTopologyEdge.incidentPositions),
+    testWindow.__MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__ = () => activeMeshTopologyInspection ? {
+      pointA: activeMeshTopologyInspection.edge.pointA,
+      pointB: activeMeshTopologyInspection.edge.pointB,
+      patchPositions: Array.from(activeMeshTopologyInspection.patch),
       cameraTarget: viewportDebugPrimary?.camera.target ?? null,
     } : null;
     return () => { delete testWindow.__MATH3D_E2E_MESH_TOPOLOGY_INSPECTION__; };
-  }, [inspectedMeshTopologyEdge, viewportDebugPrimary]);
+  }, [activeMeshTopologyInspection, viewportDebugPrimary]);
   const surfaceInspectorTopologyDeferred =
     surfaceViewerKind !== "implicit" && shouldDeferLargeSurfaceMeshAnalysis(surfaceInspectorTopologyMesh);
   const surfaceInspectorTopologyDetails = useMemo(
@@ -84100,6 +84170,12 @@ case "mobius":
                       meshTopologyFastPreview={surfaceInspectorTopologyFastPreview}
                       meshTopologyInspectedEdge={inspectedMeshTopologyEdge}
                       onInspectMeshTopologyEdge={handleInspectMeshTopologyEdge}
+                      meshTopologyFaceRepair={{
+                        selectedFaceOrdinal: activeMeshTopologyInspection?.faceOrdinal ?? null,
+                        onRemove: canRepairMeshTopology ? handleRemoveMeshTopologyFace : undefined,
+                        onUndo: canUndoMeshFaceRepair ? handleUndoMeshFaceRepair : undefined,
+                        feedback: meshFaceRepairFeedback?.mesh === exactActiveMesh ? meshFaceRepairFeedback : undefined,
+                      }}
                       onSaveFullMeshCopy={saveFullMeshProjectCopy}
                       meshAnalyzeDiagnostics={surfaceMeshAnalyzeDiagnostics}
                       meshBenchmarkVerification={activeSurfaceMeshBenchmarkVerification}

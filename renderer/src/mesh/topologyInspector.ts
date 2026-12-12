@@ -31,6 +31,8 @@ export type MeshTopologyNonManifoldEdge = Readonly<{
   pointA: MeshTopologyEdgePoint;
   pointB: MeshTopologyEdgePoint;
   incidentFaceCount: number;
+  /** Source face ordinals in the same order as the displayed patch. */
+  incidentFaceOrdinals: readonly number[];
   /** Unindexed coordinates of the incident triangles shown in the viewport. */
   incidentPositions: Float32Array;
 }>;
@@ -93,7 +95,7 @@ const formatIndexList = (prefix: string, values: readonly number[], limit: numbe
   return `${listed.join(", ")}${suffix}`;
 };
 
-const readTriangles = (mesh: MeshTopologyInput): Tri[] => {
+const readTriangles = (mesh: MeshTopologyInput, sourceFaceOrdinals?: number[]): Tri[] => {
   const vertexCount = Math.floor(mesh.positions.length / 3);
   const triangles: Tri[] = [];
   if (mesh.indices && mesh.indices.length >= 3) {
@@ -118,6 +120,7 @@ const readTriangles = (mesh: MeshTopologyInput): Tri[] => {
         c !== a
       ) {
         triangles.push([a, b, c]);
+        sourceFaceOrdinals?.push(faceIndex);
       }
     }
     return triangles;
@@ -127,6 +130,7 @@ const readTriangles = (mesh: MeshTopologyInput): Tri[] => {
   for (let faceIndex = 0; faceIndex < faceCount; faceIndex += 1) {
     const base = faceIndex * 3;
     triangles.push([base, base + 1, base + 2]);
+    sourceFaceOrdinals?.push(faceIndex);
   }
   return triangles;
 };
@@ -285,7 +289,8 @@ export const computeMeshTopologyInspector = (
   const rowLimit = Math.max(4, Math.floor(options.rowLimit ?? 18));
   const itemLimit = Math.max(4, Math.floor(options.itemLimit ?? 12));
   const vertexCount = Math.floor(mesh.positions.length / 3);
-  const triangles = readTriangles(mesh);
+  const sourceFaceOrdinals: number[] | undefined = options.includeNonManifoldEdgeExamples ? [] : undefined;
+  const triangles = readTriangles(mesh, sourceFaceOrdinals);
   const faceCount = triangles.length;
   const vertexNeighbors = Array.from({ length: vertexCount }, () => new Set<number>());
   const vertexFaces = Array.from({ length: vertexCount }, () => new Set<number>());
@@ -340,18 +345,20 @@ export const computeMeshTopologyInspector = (
     y: mesh.positions[index * 3 + 1],
     z: mesh.positions[index * 3 + 2],
   });
-  const nonManifoldEdgeExamples = options.includeNonManifoldEdgeExamples
+  const nonManifoldEdgeExamples = sourceFaceOrdinals
     ? nonManifoldEdges.slice(0, NON_MANIFOLD_EDGE_LIMIT).map<MeshTopologyNonManifoldEdge>(({ a, b, faces }) => {
         // These indices address the validated triangle table, so the displayed
         // patch stays correct even if invalid input faces were skipped.
+        const displayedFaces = faces.slice(0, INCIDENT_TRIANGLE_LIMIT);
         const incidentPositions = Float32Array.from(
-          faces.slice(0, INCIDENT_TRIANGLE_LIMIT).flatMap(face =>
+          displayedFaces.flatMap(face =>
             triangles[face].flatMap(vertex => {
               const point = readPoint(vertex);
               return [point.x, point.y, point.z];
             })),
         );
-        return { a, b, pointA: readPoint(a), pointB: readPoint(b), incidentFaceCount: faces.length, incidentPositions };
+        return { a, b, pointA: readPoint(a), pointB: readPoint(b), incidentFaceCount: faces.length,
+          incidentFaceOrdinals: displayedFaces.map(face => sourceFaceOrdinals[face]), incidentPositions };
       })
     : undefined;
   const nonManifoldEdgeCount = nonManifoldEdges.length;

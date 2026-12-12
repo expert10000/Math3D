@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import { computeMeshTopologyInspector } from "./topologyInspector";
+import { removeNonManifoldIncidentFace } from "./nonManifoldFaceRepair";
 
 const makeQuadMesh = (): SurfaceMeshData => ({
   label: "Quad",
@@ -152,18 +153,46 @@ describe("computeMeshTopologyInspector", () => {
     expect(details?.orientabilityLabel).toBe("unknown");
     expect(details?.edgeIncidenceRows.find((row) => row.label === "e0-1")?.flags).toContain("non-manifold");
     expect(details?.nonManifoldEdgeExamples).toMatchObject([{
-      a: 0, b: 1, incidentFaceCount: 3, pointA: { x: 0, y: 0, z: 0 }, pointB: { x: 1, y: 0, z: 0 },
+      a: 0, b: 1, incidentFaceCount: 3, incidentFaceOrdinals: [1, 2, 3],
+      pointA: { x: 0, y: 0, z: 0 }, pointB: { x: 1, y: 0, z: 0 },
     }]);
     expect(Array.from(details!.nonManifoldEdgeExamples![0].incidentPositions)).toEqual(
       Array.from(mesh.indices!, index => Array.from(mesh.positions.subarray(index * 3, index * 3 + 3))).flat(),
     );
   });
 
+  it("removes precisely the selected source face even after the inspector skips an invalid triangle", () => {
+    const fan = makeNonManifoldFan();
+    const mesh = {
+      ...fan,
+      indices: Uint32Array.from([0, 0, 1, ...fan.indices!]),
+      normals: new Float32Array(15),
+      uvs: new Float32Array(10),
+      adjacency: [[1, 2, 3, 4]],
+      meanEdgeLength: 1,
+    };
+    const edge = computeMeshTopologyInspector(mesh, { includeNonManifoldEdgeExamples: true })!.nonManifoldEdgeExamples![0];
+    const repaired = removeNonManifoldIncidentFace(mesh, edge, 2);
+    expect(Array.from(repaired.indices!)).toEqual([0, 0, 1, 0, 1, 2, 0, 1, 4]);
+    expect(Array.from(mesh.indices)).toEqual([0, 0, 1, 0, 1, 2, 1, 0, 3, 0, 1, 4]);
+    expect(repaired.positions).toBe(mesh.positions);
+    expect(repaired.normals).toBe(mesh.normals);
+    expect(repaired.uvs).toBe(mesh.uvs);
+    expect(repaired).toMatchObject({ adjacency: null, meanEdgeLength: null, validation: null });
+    expect(computeMeshTopologyInspector(repaired)?.nonManifoldEdgeCount).toBe(0);
+
+    expect(() => removeNonManifoldIncidentFace(fan, edge, 2)).toThrow("The incident faces changed");
+    expect(() => removeNonManifoldIncidentFace(mesh, edge, 0)).toThrow("Select an indexed face");
+    expect(() => removeNonManifoldIncidentFace({ ...mesh, indices: null }, edge, 2)).toThrow("Select an indexed face");
+  });
+
   it("retains full incidence counts for high-degree edges while returning a bounded triangle patch", () => {
     const positions = Float32Array.from([0, 0, 0, 1, 0, 0, ...Array.from({ length: 10 }, (_, i) => [0, 1, i]).flat()]);
     const indices = Uint32Array.from(Array.from({ length: 10 }, (_, i) => [0, 1, i + 2]).flat());
     const result = computeMeshTopologyInspector({ positions, indices }, { includeNonManifoldEdgeExamples: true });
-    expect(result?.nonManifoldEdgeExamples?.[0]).toMatchObject({ incidentFaceCount: 10 });
+    expect(result?.nonManifoldEdgeExamples?.[0]).toMatchObject({
+      incidentFaceCount: 10, incidentFaceOrdinals: [0, 1, 2, 3, 4, 5, 6, 7],
+    });
     expect(result?.nonManifoldEdgeExamples?.[0].incidentPositions).toHaveLength(8 * 9);
   });
 

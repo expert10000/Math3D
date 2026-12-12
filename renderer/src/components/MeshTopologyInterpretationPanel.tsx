@@ -11,6 +11,13 @@ export type MeshTopologyFastPreview = {
   fullMesh: SurfaceMeshData;
 };
 
+export type MeshTopologyFaceRepairControls = {
+  selectedFaceOrdinal: number | null;
+  onRemove?: () => void;
+  onUndo?: () => void;
+  feedback?: { message: string; error?: boolean };
+};
+
 type ComparisonScope = "active" | "full";
 
 type RecordedInterpretation = {
@@ -38,7 +45,7 @@ const previewMethodLabel = (algorithm: FastPreviewProxyAlgorithm) =>
   algorithm === "triangle-sample" ? "Triangle sample" : "Connected cluster approximation";
 
 export function MeshTopologyInterpretationPanel({
-  mesh, inspectionSource, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge, onSaveFullMeshCopy,
+  mesh, inspectionSource, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge, faceRepair, onSaveFullMeshCopy,
 }: {
   mesh: SurfaceMeshData | null;
   inspectionSource: SurfaceMeshData | null;
@@ -47,7 +54,8 @@ export function MeshTopologyInterpretationPanel({
   indexed: MeshTopologyInspectorDetails | null;
   diagnostics: MeshDiagnosticsAnalysisPayload | null;
   inspectedEdge: MeshTopologyNonManifoldEdge | null;
-  onInspectEdge: (edge: MeshTopologyNonManifoldEdge | null) => void;
+  onInspectEdge: (edge: MeshTopologyNonManifoldEdge | null, faceOrdinal?: number) => void;
+  faceRepair: MeshTopologyFaceRepairControls;
   onSaveFullMeshCopy: (source: SurfaceMeshData) => Promise<string>;
 }) {
   const [toleranceText, setToleranceText] = useState("0.000001");
@@ -185,8 +193,23 @@ export function MeshTopologyInterpretationPanel({
         </li>)}
       </ul>
       {inspectedEdge && <div>
-        <span role="status">Highlighting v{inspectedEdge.a}–v{inspectedEdge.b} and {inspectedEdge.incidentPositions.length / 9} of {inspectedEdge.incidentFaceCount} source triangles.</span>{" "}
+        <span role="status">{faceRepair.selectedFaceOrdinal === null
+          ? `Highlighting v${inspectedEdge.a}–v${inspectedEdge.b} and ${inspectedEdge.incidentPositions.length / 9} of ${inspectedEdge.incidentFaceCount} source triangles.`
+          : `Highlighting v${inspectedEdge.a}–v${inspectedEdge.b} and source triangle f${faceRepair.selectedFaceOrdinal}.`}</span>{" "}
         <button type="button" onClick={() => onInspectEdge(null)}>Clear highlight</button>
+        {scope === "active" && faceRepair.onRemove && inspectedEdge.incidentFaceCount === 3 &&
+          inspectedEdge.incidentFaceOrdinals.length === 3 && <fieldset style={{ marginTop: 6 }}>
+            <legend>Incident faces</legend>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+              {inspectedEdge.incidentFaceOrdinals.map(ordinal => <button key={ordinal} type="button"
+                aria-pressed={ordinal === faceRepair.selectedFaceOrdinal} onClick={() => onInspectEdge(inspectedEdge, ordinal)}>
+                f{ordinal}
+              </button>)}
+              <button type="button" disabled={faceRepair.selectedFaceOrdinal === null}
+                onClick={faceRepair.onRemove}>Remove selected face</button>
+            </div>
+            {faceRepair.selectedFaceOrdinal !== null && <div>Edge incidence after removal: 3 → 2 faces.</div>}
+          </fieldset>}
       </div>}
     </details>;
   };
@@ -218,11 +241,13 @@ export function MeshTopologyInterpretationPanel({
       <button data-testid="mesh-topology-request-comparison" type="button" disabled={!mesh || !document || status === "running"} onClick={() => void requestComparison("active")}>{fastPreview ? "Compare preview interpretations" : "Compare interpretations"}</button>
       {fullMesh && <button data-testid="mesh-topology-request-full-comparison" type="button" disabled={!document || status === "running"} onClick={() => void requestComparison("full")}>Compare full mesh</button>}
       {fullMesh && <button data-testid="mesh-topology-save-full-copy" type="button" disabled={!document || copySave?.status === "saving"} onClick={() => void saveFullMeshCopy(fullMesh)}>Save full mesh copy</button>}
+      {faceRepair.onUndo && <button type="button" onClick={faceRepair.onUndo}>Undo face removal</button>}
       {status === "running" && <button type="button" onClick={cancelComparison}>Cancel comparison</button>}
     </div>
     {currentCopySave && <div data-testid="mesh-topology-full-copy-status" role={currentCopySave.status === "error" ? "alert" : "status"}>{currentCopySave.message}</div>}
     {status !== "idle" && <div role="status">{status === "running" ? "Comparing topology…" : "Comparison cancelled."}</div>}
     {error && <div role="alert">{error}</div>}
+    {faceRepair.feedback && <div role={faceRepair.feedback.error ? "alert" : "status"}>{faceRepair.feedback.message}</div>}
     <div data-testid="mesh-topology-spatial-weld">
       <strong>{fastPreview ? "Preview spatial-weld interpretation" : "Spatial-weld interpretation"}</strong>
       {renderSpatialWeld(activeComparison, mesh, "active")}

@@ -8,7 +8,7 @@ import { SelectionStatsPanel } from "./components/SelectionStatsPanel";
 import { DiskStatsPanel } from "./components/DiskStatsPanel";
 import { UnifiedSelectionInspector } from "./components/UnifiedSelectionInspector";
 import { SharedInspectorShell } from "./components/SharedInspectorShell";
-import { MeshTopologyInterpretationPanel, type MeshTopologyFastPreview } from "./components/MeshTopologyInterpretationPanel";
+import { MeshTopologyInterpretationPanel, type MeshTopologyFaceRepairControls, type MeshTopologyFastPreview } from "./components/MeshTopologyInterpretationPanel";
 import { MeshOperationsPanel, type MeshBooleanOperation, type MeshBooleanStrategy, type MeshOperationHistoryEntry, type MeshOperationPresetId, type MeshOperationSavedPresetSummary, type MeshOperationUiId, type MeshOperationResultSummary } from "./components/MeshOperationsPanel";
 import { ActiveSelectionCard, type ActiveSelectionCardAction, type ActiveSelectionCardProps } from "./components/ActiveSelectionCard";
 import { formatContextEntityLabel } from "./selection/contextualSelectionModel";
@@ -9863,7 +9863,8 @@ export type SurfacesRightPanelProps = {
   meshTopologyInspectionSource: SurfaceMeshData | null;
   meshTopologyFastPreview: MeshTopologyFastPreview | null;
   meshTopologyInspectedEdge: MeshTopologyNonManifoldEdge | null;
-  onInspectMeshTopologyEdge: (edge: MeshTopologyNonManifoldEdge | null) => void;
+  onInspectMeshTopologyEdge: (edge: MeshTopologyNonManifoldEdge | null, faceOrdinal?: number) => void;
+  meshTopologyFaceRepair: MeshTopologyFaceRepairControls;
   onSaveFullMeshCopy: (source: SurfaceMeshData) => Promise<string>;
   meshAnalyzeDiagnostics: MeshAnalyzeDiagnosticsSummary | null;
   meshBenchmarkVerification: MeshBenchmarkVerificationContext | null;
@@ -10152,6 +10153,7 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
   meshTopologyFastPreview,
   meshTopologyInspectedEdge,
   onInspectMeshTopologyEdge,
+  meshTopologyFaceRepair,
   onSaveFullMeshCopy,
   meshAnalyzeDiagnostics,
   meshBenchmarkVerification,
@@ -12897,7 +12899,8 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
               <div style={{ marginTop: 8 }}>{renderTopologyDetails("mesh-inspector-diagnostics-topology")}</div>
             </details>
             <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} inspectionSource={meshTopologyInspectionSource} fastPreview={meshTopologyFastPreview} document={meshKernelDocument}
-              indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge} onSaveFullMeshCopy={onSaveFullMeshCopy} />
+              indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge}
+              faceRepair={meshTopologyFaceRepair} onSaveFullMeshCopy={onSaveFullMeshCopy} />
             {isDevMode && (
               <details style={{ borderTop: "1px solid #e2e8f0", marginTop: 10, paddingTop: 10 }}>
                 <summary style={{ cursor: "pointer", fontWeight: 850, fontSize: 12 }}>Runtime performance and debug</summary>
@@ -14063,7 +14066,8 @@ export const SurfacesRightPanel: React.FC<SurfacesRightPanelProps> = ({
             <div style={{ marginTop: 8 }}>{renderTopologyDetails("mesh-inspector-diagnostics-topology")}</div>
           </details>
           <MeshTopologyInterpretationPanel mesh={meshTopologySourceMesh} inspectionSource={meshTopologyInspectionSource} fastPreview={meshTopologyFastPreview} document={meshKernelDocument}
-            indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge} onSaveFullMeshCopy={onSaveFullMeshCopy} />
+            indexed={meshTopologyDetails} diagnostics={meshAnalyzeDiagnostics} inspectedEdge={meshTopologyInspectedEdge} onInspectEdge={onInspectMeshTopologyEdge}
+            faceRepair={meshTopologyFaceRepair} onSaveFullMeshCopy={onSaveFullMeshCopy} />
         </div>
       )}
 

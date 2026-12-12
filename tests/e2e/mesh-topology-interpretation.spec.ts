@@ -184,6 +184,108 @@ test("full mesh copy protects the fast preview and supports edits on exact 52,00
   }
 });
 
+test("remove one inspected face from the 52,000-face source and undo exactly", async () => {
+  test.setTimeout(360_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    await openTopologyDiagnostics(page, nonManifoldPly(13_000, "localized"), true);
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    await expect(indexed).toContainText("Vertices 3000 · Faces 1000");
+    const preview = await sourceSnapshot(page);
+    await page.getByTestId("mesh-topology-request-full-comparison").click();
+    const fullDefects = page.getByTestId("mesh-topology-full-defects");
+    await fullDefects.locator("summary").click({ timeout: 45_000 });
+    await highlightLocalizedNonManifoldEdge(page, fullDefects);
+    const remove = page.getByRole("button", { name: "Remove selected face" });
+    await expect(remove).toHaveCount(0);
+    await page.getByTestId("mesh-topology-save-full-copy").click();
+    await expect(page.getByTestId("mesh-topology-full-copy-status")).toContainText("Saved");
+    const fullId = await page.evaluate(previewId => {
+      const saved = JSON.parse(localStorage.getItem("math3d.project.v1")!);
+      return saved.workspace.entries.find((entry: { module: string; expected: { id: string } }) =>
+        entry.module === "mesh" && entry.expected.id !== previewId)?.expected.id as string;
+    }, preview.id);
+
+    const projects = freezeControls(page);
+    const compare = page.getByTestId("mesh-topology-request-comparison");
+    const defects = indexed.getByTestId("mesh-topology-active-defects");
+    const openSource = async (id: string) => {
+      await projects.open(id);
+      await expect(page.getByTestId("app-shell")).toHaveAttribute("data-project-document-id", id);
+      await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    };
+    const selectFace = async () => {
+      await compare.click();
+      await expect(indexed).toContainText("Faces 52000", { timeout: 45_000 });
+      await expect(indexed).toContainText(/Boundary edges 9 .* Non-manifold edges 1/);
+      await defects.locator("summary").click();
+      await defects.getByRole("button", { name: /v51996–v51997/ }).click();
+      const choices = defects.getByRole("group", { name: "Incident faces" });
+      await expect(choices.getByRole("button")).toHaveText(["f51996", "f51997", "f51998", "Remove selected face"]);
+      await expect(remove).toBeDisabled();
+      const face = choices.getByRole("button", { name: "f51998", exact: true });
+      await face.click();
+      await expect(face).toHaveAttribute("aria-pressed", "true");
+      await expect(choices).toContainText("Edge incidence after removal: 3 → 2 faces.");
+      await expect.poll(() => inspectionSnapshot(page)).toMatchObject({
+        patchPositions: [156, 432, 0, 157, 432, 0, 156, 432, 1],
+        cameraTarget: { x: expect.closeTo(156.5, 6), y: expect.closeTo(432, 6), z: expect.closeTo(0, 6) },
+      });
+    };
+
+    await openSource(fullId);
+    const original = await sourceSnapshot(page);
+    expect(original.indices).toHaveLength(52_000 * 3);
+    await selectFace();
+    expect(await sourceSnapshot(page)).toEqual(original);
+
+    await openSource(preview.id);
+    await expect(remove).toHaveCount(0);
+    await expect.poll(() => inspectionSnapshot(page)).toBeNull();
+    expect((await sourceSnapshot(page)).checksum).toBe(preview.checksum);
+    await openSource(fullId);
+    await expect(remove).toHaveCount(0);
+    expect(await sourceSnapshot(page)).toEqual(original);
+    await selectFace();
+    await expect.poll(async () => {
+      const pixels = await inspectionPixels(page);
+      return pixels.edge > 20 && pixels.patch > 100;
+    }).toBe(true);
+
+    await remove.click();
+    const undo = page.getByRole("button", { name: "Undo face removal" });
+    await expect(undo).toBeEnabled();
+    await expect(defects).toHaveCount(0);
+    await expect.poll(() => inspectionSnapshot(page)).toBeNull();
+    const repaired = await sourceSnapshot(page);
+    expect(repaired.id).toBe(original.id);
+    expect(repaired.revision).toBe(original.revision + 1);
+    expect(repaired.history.undoDepth).toBe(original.history.undoDepth + 1);
+    expect(repaired.checksum).not.toBe(original.checksum);
+    expect(repaired.selection).toEqual(original.selection);
+    expect(repaired.positions).toEqual(original.positions);
+    const offset = 51_998 * 3;
+    expect(original.indices.slice(offset, offset + 3)).toEqual([51_996, 51_997, 52_000]);
+    expect(repaired.indices).toEqual([...original.indices.slice(0, offset), ...original.indices.slice(offset + 3)]);
+    await compare.click();
+    await expect(indexed).toContainText("Faces 51999", { timeout: 45_000 });
+    await expect(indexed).toContainText(/Boundary edges 7 .* Non-manifold edges 0/);
+
+    await undo.click();
+    await expect(undo).toHaveCount(0);
+    const restored = await sourceSnapshot(page);
+    expect(restored).toMatchObject({
+      id: original.id, checksum: original.checksum, positions: original.positions, indices: original.indices,
+      selection: original.selection, history: { undoDepth: original.history.undoDepth, redoDepth: 1 },
+    });
+    expect(restored.revision).toBeGreaterThan(repaired.revision);
+    await expect.poll(() => inspectionSnapshot(page)).toBeNull();
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("Smooth requires the full mesh and preserves exact lineage and Undo for 52,000 faces", async () => {
   test.setTimeout(360_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
