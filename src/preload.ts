@@ -804,6 +804,13 @@ contextBridge.exposeInMainWorld("sageConsole", {
   cancel: (jobId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke("sage:console:cancel", jobId),
 });
 
+contextBridge.exposeInMainWorld("wolframTorus", Object.freeze({
+  status: (probe = false) => ipcRenderer.invoke("wolfram:torus-status", probe),
+  openSetup: () => ipcRenderer.invoke("wolfram:torus-setup"),
+  run: (request: import("./shared/wolframTorusContract").WolframTorusRequest) => ipcRenderer.invoke("wolfram:torus-run", request),
+  cancel: (jobId: string) => ipcRenderer.invoke("wolfram:torus-cancel", jobId),
+}));
+
 contextBridge.exposeInMainWorld("computeEngines", {
   getStatus: (): Promise<unknown> =>
     ipcRenderer.invoke("compute-engines:get-status"),

@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["packages/core/src/scientificSceneManifest.ts"]
+  "include": ["packages/core/src/scientificSceneManifest.ts", "packages/core/src/wolframTorusContract.ts"]
 }

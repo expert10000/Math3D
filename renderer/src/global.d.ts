@@ -971,6 +971,7 @@ declare global {
       run: (request: { jobId: string; code: string; scope?: string }) => Promise<import("./features/sageLab/sageConsoleTypes").SageConsoleResponse>;
       cancel: (jobId: string) => Promise<{ ok: boolean }>;
     };
+    wolframTorus?: import("@math3d/core/wolframTorusContract").WolframTorusBridge;
     computeEngines?: {
       getStatus: () => Promise<ComputeEngineSnapshot>;
       runAction: (engineId: ComputeEngineId, action: ComputeEngineAction) => Promise<ComputeEngineActionResult>;
