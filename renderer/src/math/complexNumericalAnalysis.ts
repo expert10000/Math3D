@@ -11,7 +11,7 @@ import {
   type ScientificSourceGeneration,
 } from "@math3d/core";
 import { abs, add, C, isFiniteC, scale, sub, type Complex } from "./complex";
-import { complexContourPreflight, createComplexContourBudget, integrateComplexPath, estimateComplexPathWinding } from "./complexContourAnalysis";
+import { complexContourPreflight, createComplexContourBudget, integrateComplexPath, estimateComplexPathWinding, selectComplexContours } from "./complexContourAnalysis";
 import { compileComplexExpressionAstPreview } from "./complexExpr";
 import { inspectRationalFunction } from "./rationalInspector";
 
@@ -19,6 +19,7 @@ export const COMPLEX_NUMERICAL_ALGORITHM_VERSION = "complex-numerical-lab@2" as 
 
 export type ComplexNumericalAnalysisOptions = Readonly<{
   document: ComplexAnalysisDocument;
+  contourIds?: readonly string[];
   probe?: ComplexPoint;
   tolerance?: number;
   artifacts?: readonly AnalysisArtifactHandle[];
@@ -53,8 +54,9 @@ export const publishComplexNumericalAnalysis = (options: ComplexNumericalAnalysi
 
   const inspection = inspectRationalFunction(options.document.function.sourceText);
   const poles = inspection?.error ? [] : inspection?.poles ?? [];
-  const contourRecords = options.document.contours;
-  const preflight = complexContourPreflight(options.document);
+  const contourRecords = selectComplexContours(options.document, options.contourIds);
+  const contourIds = contourRecords.map(record => record.contourId);
+  const preflight = complexContourPreflight(options.document, contourRecords);
   const { nearPole, branchCutCrossings: branchCrossings } = preflight;
   const budget = createComplexContourBudget();
   let refined = C(), quadratureError = 0, complete = contourRecords.length > 0;
@@ -80,7 +82,7 @@ export const publishComplexNumericalAnalysis = (options: ComplexNumericalAnalysi
   if (contourRecords.some(contour => !contour.closed)) warnings.push("Open paths are integrated without a closing edge; winding requires a closed contour.");
   const elapsedMs = Math.max(0, (options.now ?? performance.now()) - started);
   return createAnalysisResultEnvelope({
-    resultId: `complex-numerical:${options.document.identity.revision}:${options.document.identity.structuralHash.slice(-12)}:${structuralHash({ probe, tolerance }).slice(-12)}`,
+    resultId: `complex-numerical:${options.document.identity.revision}:${options.document.identity.structuralHash.slice(-12)}:${structuralHash({ probe, tolerance, contourIds }).slice(-12)}`,
     status: "numerical",
     provenance: {
       source: sourceOf(options.document),
@@ -88,7 +90,7 @@ export const publishComplexNumericalAnalysis = (options: ComplexNumericalAnalysi
         type: "complex.numerical-analysis",
         algorithm: "centered finite differences and bounded adaptive Simpson contour quadrature",
         algorithmVersion: COMPLEX_NUMERICAL_ALGORITHM_VERSION,
-        parameters: { probe, derivativeStep: step, contourCount: contourRecords.length, maximumEvaluations: budget.maximum },
+        parameters: { probe, derivativeStep: step, contourIds, contourCount: contourRecords.length, maximumEvaluations: budget.maximum },
       },
       numericContext: { precision: { decimalDigits: 15 }, tolerance: { absolute: tolerance, relative: tolerance } },
       engine: { name: "Math3D TypeScript numerical kernel", version: "1.0.0" },

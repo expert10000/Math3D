@@ -16,7 +16,18 @@ export function complexContourPath(contour: ComplexContourRecord): readonly Comp
   return first.re === last.re && first.im === last.im ? points : [...points, first];
 }
 
-export function complexContourPreflight(document: ComplexAnalysisDocument) {
+/** Resolve the ordered inputs without detaching them from the document generation. */
+export function selectComplexContours(document: ComplexAnalysisDocument, contourIds?: readonly string[]) {
+  if (contourIds === undefined) return document.contours;
+  const records = new Map<string, ComplexContourRecord | null>();
+  for (const record of document.contours) records.set(record.contourId, records.has(record.contourId) ? null : record);
+  if (new Set(contourIds).size !== contourIds.length || contourIds.some(id => !records.get(id))) {
+    throw new TypeError('Analysis requires distinct, uniquely identified contours in the current document.');
+  }
+  return contourIds.map(id => records.get(id)!);
+}
+
+export function complexContourPreflight(document: ComplexAnalysisDocument, contours = document.contours) {
   const branches: Evaluator[] = [];
   let holomorphic = true;
   const visit = (node: ComplexExpressionAst) => {
@@ -39,7 +50,7 @@ export function complexContourPreflight(document: ComplexAnalysisDocument) {
     if (compiled) branches.push(z => compiled({ z, u: z.re, v: z.im }));
   };
   visit(document.function.normalizedAst);
-  const paths = document.contours.map(complexContourPath);
+  const paths = contours.map(complexContourPath);
   const rational = inspectRationalFunction(document.function.sourceText);
   const poles = rational?.error ? [] : rational?.poles ?? [];
   let branchCutCrossings = 0, nearPole = false;

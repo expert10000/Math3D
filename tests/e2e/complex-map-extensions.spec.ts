@@ -1,8 +1,9 @@
 import { expect,test } from '@playwright/test';
 import {readFile} from 'node:fs/promises';
+import type {AnalysisResultEnvelope} from '@math3d/core';
 import {closeSurfaceApp,launchSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow} from './helpers/surfaceAppHarness';
 
-test('native Contours preserves two editable geometries through a portable Project and a new source',async({},testInfo)=>{
+test('native Contours survives Residue Lab publication, a portable Project and a new source',async({},testInfo)=>{
   test.setTimeout(300_000);
   const projectPath=testInfo.outputPath('complex-contours.math3d.project-package.json');
   const sourceApp=await launchSurfaceApp({MATH3D_E2E:'1'});
@@ -59,6 +60,21 @@ test('native Contours preserves two editable geometries through a portable Proje
     await expect(radius).toHaveValue('0.4');
     await expect(open.locator('option:not([disabled])')).toHaveCount(2);
 
+    const workspace = page.getByRole('banner');
+    await workspace.getByRole('button',{name:'Residue Lab',exact:true}).click();
+    await page.getByRole('button',{name:'1/z',exact:true}).click();
+    await page.getByRole('button',{name:'Residue',exact:true}).last().click();
+    await page.getByRole('tablist',{name:'Inspector categories'}).getByRole('tab',{name:'Provenance'}).click();
+    await page.getByRole('combobox',{name:'Provenance view'}).selectOption('residue');
+    await page.getByTestId('publish-complex-numerical-result').click();
+    await expect(page.getByTestId('complex-numerical-result-inspector')).toContainText(/Analyzed paths 1 · Integral -?0\.0000 \+ 6\.2832i/);
+    await page.getByTestId('analyze-complex-exact-mvp').click();
+    const exact=page.getByTestId('complex-exact-result-inspector');
+    await expect(exact).toContainText('0: pole, order 1, residue 1');
+    await expect(exact).toContainText(/Analyzed paths 1 · Integral -?0\.0000 \+ 6\.2832i/);
+    await workspace.getByRole('button',{name:'Complex map',exact:true}).click();
+    await expect(open.locator('option:not([disabled])')).toHaveCount(2);
+
     await page.getByTestId('projects-toggle').click();
     const project=page.getByTestId('project-explorer-panel');
     await project.getByTestId('project-title').fill('Contour experiments');
@@ -67,7 +83,16 @@ test('native Contours preserves two editable geometries through a portable Proje
     await sourceApp.app.evaluate(({session},target)=>session.defaultSession.once('will-download',(_event,item)=>item.setSavePath(target)),projectPath);
     await project.getByTestId('project-export-resources').click();
     await expect.poll(async()=>(await readFile(projectPath,'utf8').catch(()=>'')).includes('map-contour-2'),{timeout:30000}).toBe(true);
-    expect(await readFile(projectPath,'utf8')).not.toContain('bakedFromParam:Complex_Map');
+    const exported=await readFile(projectPath,'utf8');
+    expect(exported).not.toContain('bakedFromParam:Complex_Map');
+    const bundle:{project:{workspace:{results:AnalysisResultEnvelope[]}}}=JSON.parse(exported);
+    const operations=bundle.project.workspace.results.map(result=>result.provenance.operation);
+    for (const type of ['complex.numerical-analysis','complex.adaptive-contour']) {
+      expect(operations).toContainEqual(expect.objectContaining({
+        type,
+        parameters:expect.objectContaining({contourIds:['explorer-analysis-path-1']}),
+      }));
+    }
   }finally{await closeSurfaceApp(sourceApp);}
 
   const fresh=await launchSurfaceApp({MATH3D_E2E:'1'});

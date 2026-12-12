@@ -6,6 +6,7 @@ import type { ComplexMapTaskResult } from './math/complexMapTasks';
 import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild } from './math/complexMapSweep';
 import { useComplexMapWorkbench } from './components/useComplexMapWorkbench';
 import { isNativeComplexMapContour } from "./math/complexMapSavedContours";
+import { commitComplexExplorerContours } from "./math/complexExplorerContours";
 import { ComplexMathInspector } from './components/ComplexMathInspector';
 import "./math/complexExplorerLayout.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
@@ -869,7 +870,6 @@ import {
 } from "./math/complexMapSweep";
 import { ComplexFunctionPreviewSession } from "./math/complexPreviewArtifacts";
 import {
-  contourRecordFromPoints,
   publishComplexNumericalAnalysis,
 } from "./math/complexNumericalAnalysis";
 import { analyzeComplexExactMvp, type ComplexExactMvpAnalysis } from "./math/complexExactAnalysis";
@@ -965,7 +965,6 @@ import {
   type CanonicalSplineDefinition,
   type SplineCurve,
   type DerivedConstructionObjectDefinition,
-  COMPLEX_COMMAND_TYPES,
   createStableDocumentId,
   createGeometryDocument,
   createEmptyGraph2DDocument,
@@ -38784,7 +38783,7 @@ const App: React.FC = () => {
     message?: string;
   }>(() => ({ revision: complexPreviewSession.commands.document().identity.revision, artifactCount: 0, state: "computing" }));
   const [complexNumericalResult, setComplexNumericalResult] = useState<AnalysisResultEnvelope | null>(null);
-  const publishedComplexNumericalResultsRef = useRef(new Map<string, AnalysisResultEnvelope>());
+  const publishedComplexResultsRef = useRef(new Map<string, AnalysisResultEnvelope>());
   const [complexNumericalError, setComplexNumericalError] = useState<string | null>(null);
   const [complexExactResult, setComplexExactResult] = useState<ComplexExactMvpAnalysis | null>(null);
   const [complexContinuationResult, setComplexContinuationResult] = useState<AnalysisResultEnvelope | null>(null);
@@ -48533,24 +48532,17 @@ const App: React.FC = () => {
       const contourKind: ComplexContourRecord["kind"] =
         otherComplexPathMode === "loop_all" ? "branch-loop" :
           otherComplexPathMode === "figure_eight" ? "figure-eight" : otherComplexPathMode;
-      const contours = otherComplexPathZLoops
-        .filter((loop) => loop.length >= 2)
-        .map((loop, index) => contourRecordFromPoints(
-          `path-${index + 1}`,
-          contourKind,
-          loop.map(([re, im]) => ({ re, im }))
-        ));
-      const document = complexPreviewSession.commands.commit(COMPLEX_COMMAND_TYPES.setContours, contours);
+      const {document, contourIds} = commitComplexExplorerContours(complexPreviewSession.commands, contourKind, otherComplexPathZLoops);
       complexPreviewSession.commands.requestAnalysis(
         `complex-numerical-${document.identity.revision}`,
         "complex.numerical-analysis"
       );
       const published = publishComplexNumericalAnalysis({
-        document,
+        document, contourIds,
         probe: otherComplexSelectedPoint,
         artifacts: [],
       });
-      publishedComplexNumericalResultsRef.current.set(published.resultId, published);
+      publishedComplexResultsRef.current.set(published.resultId, published);
       setComplexNumericalResult(published);
       setComplexNumericalError(null);
     } catch (error) {
@@ -48558,6 +48550,8 @@ const App: React.FC = () => {
     }
   }, [complexPreviewSession, otherComplexPathMode, otherComplexPathZLoops, otherComplexSelectedPoint]);
   const otherComplexNumericalContour = complexNumericalResult?.summary.contour as Readonly<{
+    count: number;
+    integral: C | null;
     samples: number;
     validSamples: number;
     errorEstimate: number | null;
@@ -48569,11 +48563,12 @@ const App: React.FC = () => {
       const contourKind: ComplexContourRecord["kind"] =
         otherComplexPathMode === "loop_all" ? "branch-loop" :
           otherComplexPathMode === "figure_eight" ? "figure-eight" : otherComplexPathMode;
-      const contours = otherComplexPathZLoops.filter((loop) => loop.length >= 2).map((loop, index) =>
-        contourRecordFromPoints(`exact-path-${index + 1}`, contourKind, loop.map(([re, im]) => ({ re, im }))));
-      const document = complexPreviewSession.commands.commit(COMPLEX_COMMAND_TYPES.setContours, contours);
+      const {document, contourIds} = commitComplexExplorerContours(complexPreviewSession.commands, contourKind, otherComplexPathZLoops);
       complexPreviewSession.commands.requestAnalysis(`complex-exact-${document.identity.revision}`, "complex.exact-residue-series");
-      setComplexExactResult(analyzeComplexExactMvp({ document, expansionPoint: otherComplexSelectedPoint, seriesOrder: 6 }));
+      const analysis = analyzeComplexExactMvp({ document, contourIds, expansionPoint: otherComplexSelectedPoint, seriesOrder: 6 });
+      publishedComplexResultsRef.current.set(analysis.symbolic.resultId, analysis.symbolic);
+      publishedComplexResultsRef.current.set(analysis.contour.resultId, analysis.contour);
+      setComplexExactResult(analysis);
       setComplexNumericalError(null);
     } catch (error) {
       setComplexNumericalError(String((error as Error).message ?? error));
@@ -48583,6 +48578,8 @@ const App: React.FC = () => {
   const otherComplexExactSeries = complexExactResult?.symbolic.summary.series as readonly Readonly<{ power: number; coefficient: string }>[] | undefined;
   const otherComplexExactSeriesCenter = complexExactResult?.symbolic.summary.seriesCenter as { re: number; im: number } | undefined;
   const otherComplexAdaptiveContour = complexExactResult?.contour.summary as Readonly<{
+    contourCount: number;
+    integral: C | null;
     errorEstimate: number | null;
     samples: number;
     argumentPrinciple: number | null;
@@ -48591,10 +48588,11 @@ const App: React.FC = () => {
   const analyzeOtherComplexContinuation = useCallback(() => {
     try {
       const contourKind: ComplexContourRecord["kind"] = otherComplexPathMode === "loop_all" ? "branch-loop" : otherComplexPathMode === "figure_eight" ? "figure-eight" : otherComplexPathMode;
-      const contours = otherComplexPathZLoops.filter((loop) => loop.length >= 2).map((loop, index) => contourRecordFromPoints(`continuation-path-${index + 1}`, contourKind, loop.map(([re, im]) => ({ re, im }))));
-      const document = complexPreviewSession.commands.commit(COMPLEX_COMMAND_TYPES.setContours, contours);
+      const {document, contourIds} = commitComplexExplorerContours(complexPreviewSession.commands, contourKind, otherComplexPathZLoops);
       complexPreviewSession.commands.requestAnalysis(`complex-continuation-${document.identity.revision}`, "complex.branch-continuation");
-      setComplexContinuationResult(analyzeAdaptiveComplexContinuation(document).result);
+      const {result} = analyzeAdaptiveComplexContinuation(document, undefined, contourIds);
+      publishedComplexResultsRef.current.set(result.resultId, result);
+      setComplexContinuationResult(result);
       setComplexNumericalError(null);
     } catch (error) {
       setComplexNumericalError(String((error as Error).message ?? error));
@@ -81284,15 +81282,15 @@ case "mobius":
       add("surface", openedCurveConstruction.record.target);
     }
     const ids = new Set(entries.map((entry) => entry.expected.id));
-    const complexNumericalResults = [...publishedComplexNumericalResultsRef.current.values()]
+    const complexAnalysisResults = [...publishedComplexResultsRef.current.values()]
       .filter((result) => ids.has(result.provenance.source.documentId));
     const results = [...volumeExtractionRecords.map((record) => record.result), ...meshAnalysisKernelBridge.results(),
-      ...vectorField3DPointResults, ...vectorField3DRegionResults, ...complexNumericalResults]
+      ...vectorField3DPointResults, ...vectorField3DRegionResults, ...complexAnalysisResults]
       .filter((result) => ids.has(result.provenance.source.documentId));
     const uniqueResults = [...new Map(results.map((result) => [result.resultId, result])).values()];
     const relations = [...volumeExtractionRecords.flatMap((record) => record.relations), ...surfaceHandoffs.flatMap((record) => record.relations),
       ...[...meshOperationDerivationsRef.current.values()].map((derivation) => derivation.relation),
-      ...complexNumericalResults.map((result) => {
+      ...complexAnalysisResults.map((result) => {
         const source = entries.find((entry) => entry.expected.id === result.provenance.source.documentId);
         return createDocumentRelation({
           kind: "analysis-of",
@@ -116913,6 +116911,7 @@ case "mobius":
                                 <div>method: {complexNumericalResult.provenance.operation.algorithm}</div>
                                 <div>tolerance: {complexNumericalResult.provenance.numericContext?.tolerance?.absolute?.toExponential(2) ?? "n/a"}</div>
                                 <div>error estimate: {otherComplexNumericalContour.errorEstimate?.toExponential(3) ?? "unavailable"}</div>
+                                <div>Analyzed paths {otherComplexNumericalContour.count} · Integral {otherComplexNumericalContour.integral ? cToStr(otherComplexNumericalContour.integral) : "unavailable"}</div>
                                 <div>samples: {otherComplexNumericalContour.validSamples} / {otherComplexNumericalContour.samples}</div>
                                 <div>branch crossings: {otherComplexNumericalContour.branchCutCrossings}; near pole: {otherComplexNumericalContour.nearPole ? "yes" : "no"}</div>
                                 {complexNumericalResult.warnings.map((warning, i) => <div key={`numerical-warning:${i}`}>{warning}</div>)}
@@ -116935,6 +116934,7 @@ case "mobius":
                                 ))}
                                 <div>series ({String(complexExactResult.symbolic.summary.seriesStatus ?? "legacy")}, a={otherComplexExactSeriesCenter ? cToStr(otherComplexExactSeriesCenter) : "n/a"}): {otherComplexExactSeries?.map((entry) => `${entry.coefficient}·(z-a)^${entry.power}`).join(" + ") || "none"}</div>
                                 <div>adaptive contour: {complexExactResult.contour.status}; estimated error {otherComplexAdaptiveContour.errorEstimate?.toExponential(3) ?? "unavailable"}; {otherComplexAdaptiveContour.samples} samples</div>
+                                <div>Analyzed paths {otherComplexAdaptiveContour.contourCount} · Integral {otherComplexAdaptiveContour.integral ? cToStr(otherComplexAdaptiveContour.integral) : "unavailable"}</div>
                                 <div>argument principle: {otherComplexAdaptiveContour.argumentPrinciple == null ? "n/a" : otherComplexAdaptiveContour.argumentPrinciple.toFixed(6)}; zeros − poles = {otherComplexAdaptiveContour.zerosMinusPoles ?? "unqualified"}</div>
                                 {[...complexExactResult.symbolic.warnings, ...complexExactResult.contour.warnings].map((warning, i) => <div key={`exact-warning:${i}`}>{warning}</div>)}
                                 <div>Sage differential: structured adapter available (C07)</div>

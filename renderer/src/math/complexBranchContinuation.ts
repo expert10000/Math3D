@@ -1,4 +1,5 @@
-import { createAnalysisResultEnvelope, type AnalysisResultEnvelope, type ComplexAnalysisDocument, type ComplexPoint, type ScientificSourceGeneration } from "@math3d/core";
+import { createAnalysisResultEnvelope, structuralHash, type AnalysisResultEnvelope, type ComplexAnalysisDocument, type ComplexPoint, type ScientificSourceGeneration } from "@math3d/core";
+import { selectComplexContours } from "./complexContourAnalysis";
 
 export const COMPLEX_CONTINUATION_VERSION = "adaptive-complex-path-lifting@1" as const;
 type BranchModel = Readonly<{ name: string; degree: number | null; branchPoints: readonly ComplexPoint[]; infinity: boolean }>;
@@ -50,11 +51,13 @@ const winding = (points: readonly ComplexPoint[], branch: ComplexPoint): number 
   return total / (2 * Math.PI);
 };
 
-export const analyzeAdaptiveComplexContinuation = (document: ComplexAnalysisDocument, now = performance.now()): ComplexContinuationOutcome => {
+export const analyzeAdaptiveComplexContinuation = (document: ComplexAnalysisDocument, now = performance.now(), contourSelection?: readonly string[]): ComplexContinuationOutcome => {
   const started = now;
   const model = modelFor(document);
   const scale = Math.max(document.domain.re.max - document.domain.re.min, document.domain.im.max - document.domain.im.min, 1);
-  const originalPaths = document.contours.map((contour) => contour.points);
+  const contours = selectComplexContours(document, contourSelection);
+  const contourIds = contours.map(contour => contour.contourId);
+  const originalPaths = contours.map((contour) => contour.points);
   const refined = model ? originalPaths.map((path) => refinePath(path, model.branchPoints, scale)) : [];
   const refinedPaths = refined.map((entry) => entry.points);
   const closureTolerance = Math.max(1e-8, scale * 1e-4);
@@ -81,11 +84,11 @@ export const analyzeAdaptiveComplexContinuation = (document: ComplexAnalysisDocu
       : Array.from({ length: degree }, (_, sheet) => `${sheet}->${(sheet + shift) % degree}`)
     : [];
   const result = createAnalysisResultEnvelope({
-    resultId: `complex-continuation:${document.identity.revision}:${document.identity.structuralHash.slice(-12)}`,
+    resultId: `complex-continuation:${document.identity.revision}:${document.identity.structuralHash.slice(-12)}:${structuralHash(contourIds).slice(-12)}`,
     status: model ? "numerical" : "unsupported",
     provenance: {
       source: sourceOf(document),
-      operation: { type: "complex.branch-continuation", algorithm: "adaptive discriminant-aware path lifting", algorithmVersion: COMPLEX_CONTINUATION_VERSION, parameters: { closureTolerance, maximumDepth: 12, model: model?.name ?? "unsupported" } },
+      operation: { type: "complex.branch-continuation", algorithm: "adaptive discriminant-aware path lifting", algorithmVersion: COMPLEX_CONTINUATION_VERSION, parameters: { contourIds, closureTolerance, maximumDepth: 12, model: model?.name ?? "unsupported" } },
       numericContext: { precision: { decimalDigits: precisionDigits }, tolerance: { absolute: closureTolerance, relative: 2e-3 } },
       engine: { name: "Math3D adaptive continuation kernel", version: "1.0.0" }, elapsedMs: Math.max(0, performance.now() - started),
     },

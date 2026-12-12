@@ -1,5 +1,6 @@
 import { COMPLEX_COMMAND_TYPES, type ComplexContourRecord, type ComplexPoint } from '@math3d/core';
 import type { ComplexAnalysisCommandAdapter } from './complexCommandAdapter';
+import { isComplexExplorerAnalysisContour } from './complexExplorerContours';
 import { contourFrame, contourPath, DEFAULT_CONTOUR, windingOfPath, type ContourConfig } from './complexMapScience';
 
 const ID_PREFIX = 'map-contour-';
@@ -37,7 +38,7 @@ export function recordFromComplexMapContour(config: ContourConfig): SavedContour
 
 /** Only shapes that can be represented in the native Contours editor are opened there. */
 export function complexMapContourFromRecord(record: ComplexContourRecord): ContourConfig | null {
-  if (!record.closed || record.innerRadius !== null) return null;
+  if (isComplexExplorerAnalysisContour(record) || !record.closed || record.innerRadius !== null) return null;
   if (record.kind === 'circle' && record.points.length === 0 && record.center && finitePoint(record.center)
     && record.radius !== null && Number.isFinite(record.radius) && record.radius > 0) {
     return {...DEFAULT_CONTOUR, center:{...record.center}, radius:record.radius};

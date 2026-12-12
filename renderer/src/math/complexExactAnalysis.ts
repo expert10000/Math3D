@@ -8,7 +8,7 @@ import {
   type ScientificSourceGeneration,
 } from "@math3d/core";
 import { add, C, isFiniteC } from "./complex";
-import { complexContourPreflight, createComplexContourBudget, integrateComplexPath, estimateComplexPathWinding } from "./complexContourAnalysis";
+import { complexContourPreflight, createComplexContourBudget, integrateComplexPath, estimateComplexPathWinding, selectComplexContours } from "./complexContourAnalysis";
 import { compileComplexExpressionAstPreview } from "./complexExpr";
 
 export const COMPLEX_EXACT_MVP_VERSION = "complex-exact-residue-contour@2" as const;
@@ -97,7 +97,7 @@ const profileFor = (document: ComplexAnalysisDocument, order: number) => {
   return null;
 };
 
-export const analyzeComplexExactMvp = (args: { document: ComplexAnalysisDocument; expansionPoint?: ComplexPoint; seriesOrder?: number; tolerance?: number; now?: number }): ComplexExactMvpAnalysis => {
+export const analyzeComplexExactMvp = (args: { document: ComplexAnalysisDocument; contourIds?: readonly string[]; expansionPoint?: ComplexPoint; seriesOrder?: number; tolerance?: number; now?: number }): ComplexExactMvpAnalysis => {
   const seriesOrder = Math.max(1, Math.min(8, Math.round(args.seriesOrder ?? 6)));
   const profile = profileFor(args.document, seriesOrder);
   const source = sourceOf(args.document);
@@ -140,29 +140,31 @@ export const analyzeComplexExactMvp = (args: { document: ComplexAnalysisDocument
   if (!compiled.fn) throw new TypeError(compiled.error?.message ?? "Complex contour evaluator is unavailable.");
   const evaluate = (point: ComplexPoint) => compiled.fn!({ z: C(point.re, point.im), u: point.re, v: point.im });
   const tolerance = args.tolerance ?? Math.max(1e-10, args.document.sampling.tolerance);
-  const preflight = complexContourPreflight(args.document), budget = createComplexContourBudget();
-  let integral = C(), errorEstimate = 0, complete = args.document.contours.length > 0;
+  const records = selectComplexContours(args.document, args.contourIds);
+  const contourIds = records.map(record => record.contourId);
+  const preflight = complexContourPreflight(args.document, records), budget = createComplexContourBudget();
+  let integral = C(), errorEstimate = 0, complete = records.length > 0;
   let argumentPrinciple = 0, argumentContours = 0;
-  for (let i = 0; i < args.document.contours.length; i++) {
-    const contour = args.document.contours[i]!, path = preflight.paths[i]!;
-    const result = integrateComplexPath(path, evaluate, tolerance / args.document.contours.length, budget);
+  for (let i = 0; i < records.length; i++) {
+    const contour = records[i]!, path = preflight.paths[i]!;
+    const result = integrateComplexPath(path, evaluate, tolerance / records.length, budget);
     if (result.value && result.error != null) { integral = add(integral, result.value); errorEstimate += result.error; }
     else complete = false;
     const winding = contour.closed && preflight.holomorphic && !preflight.branchCutCrossings && !preflight.nearPole ? estimateComplexPathWinding(path, evaluate) : null;
     if (winding != null) { argumentPrinciple += winding; argumentContours++; }
   }
   const roundedArgument = Math.round(argumentPrinciple);
-  const argumentQualified = argumentContours > 0 && argumentContours === args.document.contours.length;
+  const argumentQualified = argumentContours > 0 && argumentContours === records.length;
   const argumentResidual = argumentQualified ? Math.abs(argumentPrinciple - roundedArgument) : null;
   const finiteAggregate = isFiniteC(integral) && Number.isFinite(errorEstimate);
   const integralQualified = complete && finiteAggregate && !preflight.branchCutCrossings && !preflight.nearPole;
   const contourStatus = integralQualified ? "numerical" : "unsupported";
   const contour = createAnalysisResultEnvelope({
-    resultId: `complex-adaptive-contour:${args.document.identity.revision}:${args.document.identity.structuralHash.slice(-12)}:${structuralHash({ tolerance }).slice(-12)}`,
+    resultId: `complex-adaptive-contour:${args.document.identity.revision}:${args.document.identity.structuralHash.slice(-12)}:${structuralHash({ tolerance, contourIds }).slice(-12)}`,
     status: contourStatus,
     provenance: {
       source,
-      operation: { type: "complex.adaptive-contour", algorithm: "bounded adaptive Simpson quadrature and refined coarse/fine phase winding", algorithmVersion: COMPLEX_EXACT_MVP_VERSION, parameters: { contourCount: args.document.contours.length, maximumDepth: 12, maximumEvaluations: budget.maximum } },
+      operation: { type: "complex.adaptive-contour", algorithm: "bounded adaptive Simpson quadrature and refined coarse/fine phase winding", algorithmVersion: COMPLEX_EXACT_MVP_VERSION, parameters: { contourIds, contourCount: records.length, maximumDepth: 12, maximumEvaluations: budget.maximum } },
       numericContext: { precision: { decimalDigits: 15 }, tolerance: { absolute: tolerance, relative: tolerance } },
       engine: { name: "Math3D TypeScript numerical kernel", version: "1.0.0" }, elapsedMs: Math.max(0, (args.now ?? performance.now()) - started),
     },
@@ -174,16 +176,16 @@ export const analyzeComplexExactMvp = (args: { document: ComplexAnalysisDocument
       argumentPrinciple: argumentQualified ? argumentPrinciple : null,
       zerosMinusPoles: argumentQualified ? roundedArgument : null,
       argumentResidual,
-      contourCount: args.document.contours.length,
+      contourCount: records.length,
     },
     warnings: [
-      ...(!args.document.contours.length ? ["No committed contour is available."] : []),
+      ...(!records.length ? ["No committed contour is available."] : []),
       ...(budget.limited ? ["Adaptive contour integration reached its evaluation or subdivision limit."] : []),
       ...(!finiteAggregate ? ["The aggregate contour estimate exceeds the finite numerical range."] : []),
       ...(preflight.branchCutCrossings ? ["Contour crosses a principal branch cut of the evaluated expression; integral and argument principle are unqualified."] : []),
       ...(preflight.nearPole ? ["Contour meets or approaches a known pole; integral and argument principle are unqualified."] : []),
-      ...(args.document.contours.some(contour => !contour.closed) ? ["Open paths are integrated without a closing edge; argument principle requires closed contours."] : []),
-      ...(!argumentQualified && args.document.contours.length ? ["Argument principle is unavailable: every contour must be closed, avoid zeros/poles and cuts, and have agreeing coarse/fine holomorphic phase estimates."] : []),
+      ...(records.some(contour => !contour.closed) ? ["Open paths are integrated without a closing edge; argument principle requires closed contours."] : []),
+      ...(!argumentQualified && records.length ? ["Argument principle is unavailable: every contour must be closed, avoid zeros/poles and cuts, and have agreeing coarse/fine holomorphic phase estimates."] : []),
     ],
     diagnostics: [{ code: "complex.adaptive-contour-status", severity: contourStatus === "numerical" ? "info" : "warning", message: contourStatus === "numerical" ? "Adaptive contour estimate completed with a numerical error estimate, not a certified bound." : "A complete contour integral is unavailable; inspect the qualification warnings." }],
     artifacts: [],
