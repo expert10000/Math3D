@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import type { SurfaceConvergenceRow } from "../../renderer/src/surfaceAnalysis/contracts";
-import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, selectSurfaceFamily, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, openSurfaceGenerator, selectSurfaceFamily,
+  setSurfaceExpression, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { readSurfaceSnapshotFixtures } from "./helpers/surfaceSnapshots";
 
 const workspaceKey = "math3d.surfaceAnalysis.workspace.v1";
@@ -52,19 +53,56 @@ async function openRecordedRegion(convergence: Locator) {
   };
 }
 
-async function downloadConvergenceCsv(ctx: LaunchedSurfaceApp, snapshot: Locator, path: string): Promise<Buffer> {
+async function downloadSurfaceReportFile(ctx: LaunchedSurfaceApp, button: Locator, path: string): Promise<Buffer> {
   await ctx.app.evaluate(({ session }, target) => {
     const download = { state: "pending" };
-    Reflect.set(globalThis, "surfaceConvergenceCsvDownload", download);
+    Reflect.set(globalThis, "surfaceReportDownload", download);
     session.defaultSession.once("will-download", (_event, item) => {
       item.setSavePath(target);
       item.once("done", (_doneEvent, state) => { download.state = state; });
     });
   }, path);
-  await snapshot.getByRole("button", { name: "Download convergence CSV", exact: true }).click();
-  await expect.poll(() => ctx.app.evaluate(() => Reflect.get(globalThis, "surfaceConvergenceCsvDownload").state)).toBe("completed");
+  await button.click();
+  await expect.poll(() => ctx.app.evaluate(() => Reflect.get(globalThis, "surfaceReportDownload").state)).toBe("completed");
   return readFile(path);
 }
+
+test("Surface reports and exports Mesh area for a small-scale implicit formula", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    const { page } = ctx;
+    await openSurfaceGenerator(page);
+    const formula = "10^(-100)*(x*x + y*y + z*z - 0.64)";
+    await setSurfaceExpression(page, formula);
+    await page.getByTestId("surfaces-left-tab-analysis").click();
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    const convergence = report.getByTestId("surface-convergence");
+    const starts = await countConvergenceStarts(page);
+    await convergence.getByRole("button", { name: "Compare resolutions", exact: true }).click();
+    await expect(convergence.getByRole("columnheader", { name: "64", exact: true })).toBeVisible();
+    expect(await starts()).toBe(1);
+
+    const jsonFile = await downloadSurfaceReportFile(ctx, report.getByRole("button", { name: "JSON", exact: true }),
+      test.info().outputPath("scaled-implicit-report.json"));
+    const evidence = JSON.parse(jsonFile.toString("utf8"));
+    expect(evidence.source.definition.expressions.formula).toBe(formula);
+    expect(evidence.data.convergence).toMatchObject({ scope: "whole", method: "implicit-isosurface" });
+    const rows: SurfaceConvergenceRow[] = evidence.data.convergence.rows;
+    expect(rows.map(row => row.resolution)).toEqual([16, 32, 64]);
+    expect(rows[2].measured.meshArea).toBeCloseTo(4 * Math.PI * 0.64, 1);
+    const csv = (await downloadSurfaceReportFile(ctx, report.getByRole("button", { name: "CSV", exact: true }),
+      test.info().outputPath("scaled-implicit-report.csv"))).toString("utf8");
+    const meshCells = convergence.getByTestId("surface-convergence-meshArea").getByRole("cell");
+    for (const [index, row] of rows.entries()) {
+      expect(row.coverage.mesh).toBe((row.resolution + 1) ** 3);
+      expect(row.measured.meshArea).toBeGreaterThan(0);
+      await expect(meshCells.nth(index).locator("strong")).toHaveText(row.measured.meshArea!.toPrecision(6));
+      expect(csv).toContain(`"data.convergence.rows[${index}].measured.meshArea","${row.measured.meshArea}"\r\n`);
+    }
+  } finally { await closeSurfaceApp(ctx); }
+});
 
 test("Surface probes, curve/feature layers and complete reports survive a cold restart exactly", async () => {
   test.setTimeout(300_000);
@@ -197,9 +235,10 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         await expect(recovered.getByTestId("surface-report-overview-H")).toHaveText(savedMeanText);
         await expect(recovered.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
         await expectRecordedConvergence(recovered, recordedConvergence);
-        coldCsv = await downloadConvergenceCsv(ctx, recovered, test.info().outputPath("cold-convergence.csv"));
+        const downloadCsv = recovered.getByRole("button", { name: "Download convergence CSV", exact: true });
+        coldCsv = await downloadSurfaceReportFile(ctx, downloadCsv, test.info().outputPath("cold-convergence.csv"));
         expect(await openRecordedRegion(recovered)).toEqual(liveRegion);
-        const previewCsv = await downloadConvergenceCsv(ctx, recovered, test.info().outputPath("preview-convergence.csv"));
+        const previewCsv = await downloadSurfaceReportFile(ctx, downloadCsv, test.info().outputPath("preview-convergence.csv"));
         expect(previewCsv).toEqual(coldCsv);
         // The Torus fixture uses simple text identifiers and has no analytic reference label.
         const [header, ...lines] = coldCsv.toString("utf8").trimEnd().split("\r\n");
@@ -288,7 +327,8 @@ test("Surface probes, curve/feature layers and complete reports survive a cold r
         await expectRecordedConvergence(recovered, recordedConvergence);
         expect(await openRecordedRegion(recovered)).toEqual(liveRegion);
         expect(coldCsv).toBeDefined();
-        const importedCsv = await downloadConvergenceCsv(ctx, recovered, test.info().outputPath("imported-convergence.csv"));
+        const downloadCsv = recovered.getByRole("button", { name: "Download convergence CSV", exact: true });
+        const importedCsv = await downloadSurfaceReportFile(ctx, downloadCsv, test.info().outputPath("imported-convergence.csv"));
         expect(importedCsv).toEqual(coldCsv);
         expect(await importStarts()).toBe(0);
       }

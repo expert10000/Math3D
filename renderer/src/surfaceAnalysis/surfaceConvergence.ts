@@ -169,7 +169,8 @@ function runImplicit(resolution: number, domain: Extract<CanonicalSurfaceDefinit
   evaluate: (values: Record<string, number>) => number, iso: number): SurfaceConvergenceRow {
   const size = resolution + 1;
   const spacing = domain.min.map((min, index) => (domain.max[index] - min) / resolution) as [number, number, number];
-  const scalars = new Float32Array(size ** 3);
+  // Keep the formula's signs and finite values intact until edge interpolation.
+  const scalars = new Float64Array(size ** 3);
   let finite = 0;
   const point = { x: 0, y: 0, z: 0 };
   for (let k = 0, offset = 0; k < size; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++, offset++) {

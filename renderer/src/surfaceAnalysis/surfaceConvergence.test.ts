@@ -7,6 +7,12 @@ const preset = (familyId: string, domain: { u: { min: number; max: number }; v: 
     expressions: { x: `preset:${familyId}:x`, y: `preset:${familyId}:y`, z: `preset:${familyId}:z` },
     domain: { kind: "parameter", ...domain } });
 
+const implicitStudy = (formula: string) => computeSurfaceConvergence({
+  definition: adaptSurfaceDefinition({ id: "implicit:custom", revision: 1, label: "Custom implicit surface", representation: "implicit",
+    domain: { kind: "spatial-bounds", min: [-1, -1, -1], max: [1, 1, 1] }, formula }),
+  footprint: null,
+});
+
 describe("Surface convergence", () => {
   it("reduces chart and Mesh area errors for the full unit sphere", () => {
     const definition = preset("sphere", { u: { min: -Math.PI, max: Math.PI }, v: { min: 0, max: Math.PI } });
@@ -57,6 +63,34 @@ describe("Surface convergence", () => {
       expect(row.measured.gaussian).toBeNull();
       expect(row.chartMeshDifference).toBeNull();
       expect(row.coverage.mesh).toBe((row.resolution + 1) ** 3);
+    }
+  });
+
+  it.each(["10^100", "10^(-100)"])("keeps implicit Mesh area stable when the level-set equation is scaled by %s", (scale) => {
+    const formula = "x*x + y*y + z*z - 0.64";
+    const baseline = implicitStudy(formula);
+    const scaled = implicitStudy(`${scale}*(${formula})`);
+    expect(scaled.rows.map(row => row.resolution)).toEqual([16, 32, 64]);
+    for (const [index, row] of scaled.rows.entries()) {
+      const expected = baseline.rows[index];
+      expect(row.coverage.mesh).toBe((row.resolution + 1) ** 3);
+      expect(row.meshTriangles).toBe(expected.meshTriangles);
+      expect(row.meshTriangles).toBeGreaterThan(0);
+      expect(row.measured.meshArea).toBeGreaterThan(0);
+      const relativeError = Math.abs(row.measured.meshArea! - expected.measured.meshArea!) / expected.measured.meshArea!;
+      expect(relativeError).toBeLessThan(1e-6);
+      if (index > 0) expect(row.change.meshArea).toBeGreaterThan(0);
+    }
+  });
+
+  it("reports incomplete coverage and withholds implicit Mesh area for nonfinite samples", () => {
+    const { rows } = implicitStudy("sqrt(x) - 0.25");
+    for (const row of rows) {
+      const size = row.resolution + 1;
+      expect(row.coverage).toEqual({ requested: size ** 3, mesh: (row.resolution / 2 + 1) * size ** 2, chart: null, curvature: null });
+      expect(row.meshTriangles).toBe(0);
+      expect(row.measured.meshArea).toBeNull();
+      expect(row.change.meshArea).toBeNull();
     }
   });
 
