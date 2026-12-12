@@ -17,6 +17,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const [thresholdTexts, setThresholdTexts] = useState(["0"]);
   const [locateMatches, setLocateMatches] = useState(false);
   const [rankTiles, setRankTiles] = useState(false);
+  const [countIsoEdges, setCountIsoEdges] = useState(false);
   const [scanMessage, setScanMessage] = useState("");
   const [scanProgress, setScanProgress] = useState(0);
   const [scanBusy, setScanBusy] = useState(false);
@@ -84,8 +85,8 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const scan = async () => {
     const api = window.volumeStream, current = sourceRef.current;
     if (!api || !current || pendingScanRef.current || pendingRef.current || thresholdError ||
-        (rankTiles && (rankingUnavailable || thresholds.length !== 1))) return;
-    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds, locateMatches, rankTiles };
+        (rankTiles && rankingUnavailable) || ((rankTiles || countIsoEdges) && thresholds.length !== 1)) return;
+    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds, locateMatches, rankTiles, countIsoEdges };
     const pending: PendingScan = { request, invalidated: false };
     pendingScanRef.current = pending;
     setScanResult(null);setScanProgress(0);setScanBusy(true);setScanMessage("Scanning whole file…");
@@ -104,8 +105,14 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
       const rankingMatches = request.rankTiles
         ? countsMatch && result.tileRanking && validStreamTileRanking(current, result.tileRanking, result.counts[0].aboveCount)
         : result.tileRanking === undefined;
+      const iso = result.isoCrossings;
+      const isoMatches = request.countIsoEdges ? iso && iso.axisCounts.length === 3 &&
+        iso.axisCounts.every(count => Number.isSafeInteger(count) && count >= 0) &&
+        iso.crossingEdgeCount === iso.axisCounts.reduce((sum, count) => sum + count, 0)
+        : iso === undefined;
       if (result.sourceId !== request.sourceId || result.requestId !== request.requestId ||
-          result.component !== request.component || !countsMatch || !rankingMatches || result.versionToken !== current.versionToken) {
+          result.component !== request.component || !countsMatch || !rankingMatches || !isoMatches ||
+          result.versionToken !== current.versionToken) {
         setScanMessage("Whole-file scan result did not match the source or settings.");
         return;
       }
@@ -187,11 +194,17 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
             invalidateScanSettings("Region ranking changed. Whole-file scan cancelled.");
             setRankTiles(event.target.checked);
           }} /> Rank matching regions</label>
+        <label><input type="checkbox" checked={countIsoEdges} disabled={thresholdTexts.length !== 1}
+          onChange={event=>{
+            invalidateScanSettings("Iso counting changed. Whole-file scan cancelled.");
+            setCountIsoEdges(event.target.checked);
+          }} /> Count iso crossings</label>
         {rankingUnavailable
           ? <span>Region ranking supports up to {source.tileRanking.maxTiles.toLocaleString()} tiles.</span>
           : thresholdTexts.length > 1 && <span>Use one threshold to rank matching regions.</span>}
+        {thresholdTexts.length > 1 && <span>Use one threshold to count iso crossings.</span>}
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          <button type="button" disabled={rankTiles || thresholdTexts.length >= source.maxScanThresholds}
+          <button type="button" disabled={rankTiles || countIsoEdges || thresholdTexts.length >= source.maxScanThresholds}
             onClick={()=>changeThresholds([...thresholdTexts, ""])}>Add threshold</button>
           <button type="button" data-testid="volume-stream-scan" disabled={busy||scanBusy||opening||!!thresholdError} onClick={()=>void scan()}>Scan whole file</button>
           {scanBusy && <button type="button" data-testid="volume-stream-scan-cancel" onClick={()=>cancelScan("Whole-file scan cancelled.")}>Cancel scan</button>}
@@ -246,10 +259,16 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
               </li>)}
             </ol>
           </section>}
+          {scanResult.isoCrossings && <section aria-label="Whole-file iso crossings" data-testid="volume-stream-iso-crossings">
+            <strong>Iso crossings: {scanResult.isoCrossings.crossingEdgeCount.toLocaleString()}</strong>
+            <div>{scanResult.isoCrossings.axisCounts.map((count, axis) =>
+              `${"XYZ"[axis]}: ${count.toLocaleString()}`).join(" · ")}</div>
+          </section>}
           <details><summary>Scan provenance</summary>
             <div style={{overflowWrap:"anywhere"}}>Source version: {scanResult.versionToken}</div>
             <div>Read {scanResult.bytesRead} bytes · largest read {scanResult.maxReadBytes} bytes · voxel bytes returned 0</div>
             {scanResult.tileRanking && <div>Tile counters: {scanResult.tileRanking.counterBytes} bytes</div>}
+            {scanResult.isoCrossings && <div>Neighbor reads: {scanResult.isoCrossings.neighborBytesRead} bytes · read scratch: {scanResult.isoCrossings.scratchBytes} bytes</div>}
           </details>
         </div>}
       </section>

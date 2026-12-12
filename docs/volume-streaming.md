@@ -28,8 +28,20 @@ progress and scalar summary values. All thresholds share one payload pass.
 Duration depends on file size, storage speed, interleaved component count, and
 the number of thresholds. There is one active file operation per window.
 Cancel, close, component or threshold edits, and detected source or
-sidecar changes withhold a pending result. Percentiles, iso edge counts, and
-whole-file scan export are deferred.
+sidecar changes withhold a pending result. Whole-file percentiles and scan
+export are deferred.
+
+### Count iso crossings
+
+With one threshold, select **Count iso crossings** to count strict crossings
+along each source-index axis and in total. Both edge endpoints must be finite
+and on opposite sides of the level. This includes edges that cross read-chunk
+boundaries and the edges between different resident regions.
+
+The optional count uses up to two 1 MiB read buffers. X edges use adjacent
+samples in file order. Y and Z use shifted reads into one reusable buffer,
+so total input reads can reach three times the payload. Scan provenance shows
+the additional neighbor bytes and scratch. Results contain scalar counts.
 
 ### Locate and inspect matches
 

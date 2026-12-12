@@ -31,6 +31,20 @@ async function fixture(name,scalarType="float64",byteOrder="little-endian",forma
   } else await writeFile(primary,bytes);
   await writeFile(sidecar,JSON.stringify(metadata));return {primary,sidecar,values,metadata,width};
 }
+function denseIsoCounts(samples, dimensions, level, sentinel) {
+  const [nx,ny,nz]=dimensions, plane=nx*ny, counts=[0,0,0];
+  for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++) {
+    const index=x+nx*y+plane*z, value=samples[index];
+    if(!Number.isFinite(value)||value===sentinel)continue;
+    for (const [axis, exists, shift] of [[0,x+1<nx,1],[1,y+1<ny,nx],[2,z+1<nz,plane]]) {
+      if(!exists)continue;
+      const next=samples[index+shift];
+      if(Number.isFinite(next)&&next!==sentinel&&Math.min(value,next)<level&&level<Math.max(value,next))counts[axis]++;
+    }
+  }
+  return counts;
+}
+
 async function verifyFixtureScan(store, source, file) {
   const values = file.values.filter((value,index) => index%3 === 1 && value !== file.metadata.missingValueSentinel);
   const thresholds = [file.values[16], Math.min(...values) - 1, Math.max(...values) + 1];
@@ -65,14 +79,18 @@ async function verifyFixtureScan(store, source, file) {
   assert.equal(located.bytesRead, result.bytesRead);
   assert.equal(located.maxReadBytes, result.maxReadBytes);
   assert(!Object.values(located).some(ArrayBuffer.isView));
-  const rank = await store.scan(1, scanRequest(source, { thresholds:[thresholds[0]], locateMatches:true, rankTiles:true }));
+  const rank = await store.scan(1, scanRequest(source, { thresholds:[thresholds[0]], locateMatches:true, rankTiles:true,countIsoEdges:true }));
   assert.deepEqual(rank.counts,[located.counts[0]]);
   const { aboveCount } = result.counts[0];
   assert.deepEqual(rank.tileRanking,{
     matchingTileCount:aboveCount ? 1 : 0, counterBytes:4,
     tiles:aboveCount ? [{origin:[0,0,0],size:file.metadata.dimensions,aboveCount}] : [],
   });
-  assert.equal(rank.bytesRead,result.bytesRead);
+  const reference=denseIsoCounts(file.values.filter((_,index)=>index%3===1),file.metadata.dimensions,thresholds[0],file.metadata.missingValueSentinel);
+  assert.deepEqual(rank.isoCrossings.axisCounts,reference);
+  assert.equal(rank.isoCrossings.crossingEdgeCount,reference.reduce((a,b)=>a+b,0));
+  assert.equal(rank.bytesRead,result.bytesRead+rank.isoCrossings.neighborBytesRead);
+  assert(rank.bytesRead<=3*result.bytesRead);
 }
 
 async function scanFixture() {
@@ -165,6 +183,34 @@ try {
     }
   });
   const whole = await scanFixture();
+  await run("strict Float64 iso counts match dense axes across partial chunks", async () => {
+    const dimensions=[257,129,5], count=dimensions.reduce((a,b)=>a*b,1);
+    const values=[-1e-200,3e-200,0,99,NaN,-Infinity,2,-3];
+    const samples=Float64Array.from({length:count},(_,i)=>values[(i*7+Math.floor(i/17))%values.length]);
+    samples[65_535]=-1e-200;samples[65_536]=3e-200;
+    const bytes=Buffer.alloc(count*16);
+    for(let i=0;i<count;i++) {
+      bytes.writeDoubleBE(500,16*i);
+      bytes.writeDoubleBE(samples[i],16*i+8);
+    }
+    const primary=path.join(root,"iso.raw"), sidecar=path.join(root,"iso.json"), store=new VolumeStreamStore();
+    await writeFile(primary,bytes);
+    await writeFile(sidecar,JSON.stringify({...spatial,dimensions,scalarType:"float64",components:2,
+      byteOrder:"big-endian",missingValueSentinel:99}));
+    try {
+      const source=await store.open(1,[primary,sidecar]);
+      const result=await store.scan(1,scanRequest(source,{thresholds:[0],countIsoEdges:true}));
+      const expected=denseIsoCounts(samples,dimensions,0,99);
+      assert(expected.every(value=>value>0));
+      assert.deepEqual(result.isoCrossings.axisCounts,expected);
+      assert.equal(result.isoCrossings.crossingEdgeCount,expected.reduce((a,b)=>a+b,0));
+      assert.equal(result.bytesRead,bytes.length+result.isoCrossings.neighborBytesRead);
+      assert(result.bytesRead<=3*bytes.length);
+      assert.equal(result.maxReadBytes,1024*1024);
+      assert.equal(result.isoCrossings.scratchBytes,2*1024*1024);
+      assert(!Object.values(result).some(ArrayBuffer.isView));
+    } finally { await store.closeOwner(1); }
+  });
   await run("ranked scan enforces the counter cap and returns only stable leaders", async () => {
     const store = new VolumeStreamStore(), primary=path.join(root,"tile-cap.raw"), sidecar=path.join(root,"tile-cap.json");
     const edge=64, limit=65_536;
@@ -256,6 +302,7 @@ try {
       await assert.rejects(store.scan(1,scanRequest(source,{component:3})),/source component/);
       await assert.rejects(store.scan(1,scanRequest(source,{locateMatches:"true"})),/location option/);
       await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1],rankTiles:true})),/requires one threshold/);
+      await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1],countIsoEdges:true})),/require one threshold/);
       let cancelledAt=0;
       const pending=store.scan(1,scanRequest(source,{thresholds:[0,1,2]}),progress=>{
         cancelledAt=progress.bytesRead;store.cancel(1,source.id,progress.requestId);
@@ -277,7 +324,7 @@ try {
       for(const which of ["primary","sidecar"]){
         const source=await store.open(1,[whole.primary]);
         let modified=false;
-        await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0],locateMatches:true,rankTiles:true}),()=>{
+        await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0],locateMatches:true,rankTiles:true,countIsoEdges:true}),()=>{
           if(modified)return;
           modified=true;
           utimesSync(whole[which],new Date(),new Date(Date.now()+2000));

@@ -15,7 +15,9 @@ export type VolumeStreamOperation = { sourceId: string; requestId: string; compo
 export type VolumeStreamRequest = VolumeStreamOperation & { origin: VolumeStreamTriple; size: VolumeStreamTriple };
 export type VolumeStreamRegion = VolumeStreamRequest & { values: Float32Array | Float64Array;
   bytesRead: number; maxReadBytes: number; sourceBytes: number };
-export type VolumeStreamScanRequest = VolumeStreamOperation & { thresholds: number[]; locateMatches?: boolean; rankTiles?: boolean };
+export type VolumeStreamScanRequest = VolumeStreamOperation & {
+  thresholds: number[]; locateMatches?: boolean; rankTiles?: boolean; countIsoEdges?: boolean;
+};
 export type VolumeStreamScanProgress = {
   sourceId: string;
   requestId: string;
@@ -41,6 +43,12 @@ export type VolumeStreamTileRanking = {
   counterBytes: number;
   tiles: VolumeStreamRankedTile[];
 };
+export type VolumeStreamIsoCrossings = {
+  axisCounts: VolumeStreamTriple;
+  crossingEdgeCount: number;
+  neighborBytesRead: number;
+  scratchBytes: number;
+};
 export type VolumeStreamScan = VolumeStreamOperation & {
   versionToken: string;
   finiteCount: number;
@@ -49,6 +57,7 @@ export type VolumeStreamScan = VolumeStreamOperation & {
   maximum: number | null;
   counts: VolumeThresholdCounts[];
   tileRanking?: VolumeStreamTileRanking;
+  isoCrossings?: VolumeStreamIsoCrossings;
   bytesRead: number;
   maxReadBytes: number;
 };

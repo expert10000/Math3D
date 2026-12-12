@@ -16,6 +16,9 @@ type Source = { descriptor:VolumeStreamSource; file:FileHandle; path:string; sta
 type MatchBucket = { min: VolumeStreamTriple; max: VolumeStreamTriple; first: number };
 const tileAxisCount = (length: number) => Math.ceil(length / RANK_TILE_EDGE);
 const stamp = (value:BigIntStats) => `${value.dev}:${value.ino}:${value.size}:${value.mtimeNs}:${value.ctimeNs}`;
+const oppositeSides = (a: number, b: number) => a !== 0 && b !== 0 && a !== b;
+const isoSide = (value: number, level: number, sentinel: number | null) =>
+  !Number.isFinite(value) || value === sentinel ? 0 : value < level ? -1 : value > level ? 1 : 0;
 
 function rankMatches(counters: Uint32Array, dimensions: VolumeStreamTriple): VolumeStreamTileRanking {
   const [tileNx, tileNy] = dimensions.map(tileAxisCount);
@@ -221,16 +224,18 @@ export class VolumeStreamStore {
   }
 
   async scan(owner: number, request: VolumeStreamScanRequest, onProgress?: (progress: VolumeStreamScanProgress) => void): Promise<VolumeStreamScan> {
-    const { sourceId, requestId, component, thresholds, locateMatches, rankTiles } = request;
+    const { sourceId, requestId, component, thresholds, locateMatches, rankTiles, countIsoEdges } = request;
     const source = this.source(owner, sourceId);
     const { metadata, versionToken, byteLength, maxScanThresholds, tileRanking } = source.descriptor;
     if (!this.validOperation(request, metadata)) throw new Error("Invalid Volume scan request or source component.");
     if (locateMatches !== undefined && typeof locateMatches !== "boolean") throw new Error("Invalid Volume match location option.");
     if (rankTiles !== undefined && typeof rankTiles !== "boolean") throw new Error("Invalid Volume tile ranking option.");
+    if (countIsoEdges !== undefined && typeof countIsoEdges !== "boolean") throw new Error("Invalid Volume iso crossing option.");
     if (!Array.isArray(thresholds) || thresholds.length < 1 || thresholds.length > maxScanThresholds ||
         !Array.from(thresholds).every(Number.isFinite) || new Set(thresholds).size !== thresholds.length)
       throw new Error(`Whole-file Volume scan requires 1–${maxScanThresholds} distinct finite thresholds.`);
     if (rankTiles && thresholds.length !== 1) throw new Error("Volume tile ranking requires one threshold.");
+    if (countIsoEdges && thresholds.length !== 1) throw new Error("Volume iso crossings require one threshold.");
     if (rankTiles && tileRanking.tileCount > tileRanking.maxTiles)
       throw new Error(`Volume tile ranking supports up to ${tileRanking.maxTiles.toLocaleString()} tiles.`);
     const ordered = thresholds.map((threshold, index) => ({ threshold, index })).sort((a, b) => a.threshold - b.threshold);
@@ -250,6 +255,28 @@ export class VolumeStreamStore {
       const tileCounts = rankTiles ? new Uint32Array(tileRanking.tileCount) : null;
       const [nx, ny] = metadata.dimensions, plane = nx * ny;
       const tileNx = tileAxisCount(nx), tileNy = tileAxisCount(ny);
+      const neighbor = countIsoEdges && (ny > 1 || metadata.dimensions[2] > 1) ? Buffer.alloc(maxReadBytes) : null;
+      const axisCounts: VolumeStreamTriple = [0, 0, 0];
+      let neighborBytesRead = 0, previousSide = 0;
+      const countShiftedEdges = neighbor && (() => {
+        const readNeighbor = scalarReader(neighbor, metadata);
+        const tupleCount = payloadBytes / tupleBytes;
+        return async (firstTuple: number, chunkBytes: number, axis: 1 | 2, stride: number) => {
+          const length = Math.min(chunkBytes / tupleBytes, tupleCount - firstTuple - stride);
+          if (length <= 0) return;
+          checkpoint();
+          const shiftedBytes = length * tupleBytes;
+          await exact(source.file, neighbor.subarray(0, shiftedBytes), source.offset + (firstTuple + stride) * tupleBytes);
+          checkpoint();
+          neighborBytesRead += shiftedBytes;
+          for (let i = 0; i < length; i++) {
+            if (axis === 1 && Math.floor((firstTuple + i) / nx) % ny === ny - 1) continue;
+            const offset = i * tupleBytes + componentOffset;
+            const side = isoSide(sample(offset), levels[0], sentinel);
+            if (side && oppositeSides(side, isoSide(readNeighbor(offset), levels[0], sentinel))) axisCounts[axis]++;
+          }
+        };
+      })();
       let minimum = Infinity, maximum = -Infinity;
       while (bytesRead < payloadBytes) {
         checkpoint();
@@ -259,6 +286,13 @@ export class VolumeStreamStore {
         const firstTuple = bytesRead / tupleBytes;
         for (let offset = componentOffset; offset < chunkBytes; offset += tupleBytes) {
           const value = sample(offset);
+          if (countIsoEdges && nx > 1) {
+            const side = isoSide(value, levels[0], sentinel);
+            // The previous sample can live in the preceding read buffer.
+            if (oppositeSides(side, previousSide) &&
+                (firstTuple + (offset - componentOffset) / tupleBytes) % nx !== 0) axisCounts[0]++;
+            previousSide = side;
+          }
           if (!Number.isFinite(value) || value === sentinel) {
             missingCount++;
             continue;
@@ -297,6 +331,10 @@ export class VolumeStreamStore {
             }
           }
         }
+        if (countShiftedEdges) {
+          if (ny > 1) await countShiftedEdges(firstTuple, chunkBytes, 1, nx);
+          if (metadata.dimensions[2] > 1) await countShiftedEdges(firstTuple, chunkBytes, 2, plane);
+        }
         bytesRead += chunkBytes;
         if (onProgress && performance.now() - lastProgress >= 100 && bytesRead < payloadBytes) {
           lastProgress = performance.now();
@@ -333,11 +371,17 @@ export class VolumeStreamStore {
           };
         }
       }
+      const crossingEdgeCount = axisCounts[0] + axisCounts[1] + axisCounts[2];
+      if (!Number.isSafeInteger(crossingEdgeCount) || !Number.isSafeInteger(bytesRead + neighborBytesRead))
+        throw new Error("Volume iso scan exceeded the exact integer range.");
       return {
         sourceId, requestId, component, versionToken, finiteCount, missingCount,
         minimum: finiteCount ? minimum : null, maximum: finiteCount ? maximum : null,
-        counts, bytesRead, maxReadBytes,
+        counts, bytesRead: bytesRead + neighborBytesRead, maxReadBytes,
         ...(tileCounts ? { tileRanking: rankMatches(tileCounts, metadata.dimensions) } : {}),
+        ...(countIsoEdges ? { isoCrossings: {
+          axisCounts, crossingEdgeCount, neighborBytesRead, scratchBytes: buffer.byteLength + (neighbor?.byteLength ?? 0),
+        } } : {}),
       };
     });
   }

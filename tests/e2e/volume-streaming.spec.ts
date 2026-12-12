@@ -326,6 +326,71 @@ test("Volume locates whole-file threshold matches and opens the qualified region
   } finally { await closeSurfaceApp(context); }
 });
 
+test("Volume counts iso edges across a whole-file seam without replacing the displayed region", async () => {
+  test.setTimeout(180_000);
+  let context: LaunchedSurfaceApp | null = null;
+  try {
+    context=await launchSurfaceApp();
+    const {app,page,profileDir}=context;
+    const raw=join(profileDir,"iso-seam.raw"), sidecar=join(profileDir,"iso-seam.json");
+    const file=await open(raw,"w"), chunk=Buffer.alloc(1024*1024);
+    try {
+      for (const value of [-1e-200,3e-200]) {
+        for(let offset=0;offset<chunk.length;offset+=16) {
+          chunk.writeDoubleLE(500,offset);
+          chunk.writeDoubleLE(value,offset+8);
+        }
+        for(let i=0;i<32;i++)await file.writeFile(chunk);
+      }
+    } finally { await file.close(); }
+    await writeFile(sidecar,JSON.stringify({dimensions:[256,128,128],scalarType:"float64",components:2,byteOrder:"little-endian"}));
+    await app.evaluate(({dialog},files)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:files});},[raw,sidecar]);
+    await resizeSurfaceAppWindow(context,1680,1050);
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-volume").click();
+    await page.getByTestId("shared-inspector-tab-provenance").click();
+    const panel=page.getByTestId("volume-streaming-panel"), heading=page.getByTestId("volume-view-switcher");
+    await panel.getByTestId("volume-stream-open").click();
+    await panel.getByLabel("Streamed Volume component").selectOption("1");
+    for (const axis of ["X","Y","Z"]) await panel.getByLabel(`Stream region size ${axis}`).fill("4");
+    await panel.getByTestId("volume-stream-load").click();
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+    await panel.getByRole("checkbox",{name:"Count iso crossings"}).check();
+    await panel.getByRole("checkbox",{name:"Rank matching regions"}).check();
+    const scan=panel.getByTestId("volume-stream-scan"), status=panel.getByTestId("volume-stream-scan-status");
+    const result=panel.getByTestId("volume-stream-scan-result"), iso=panel.getByTestId("volume-stream-iso-crossings");
+    const cancelOnProgress=()=>page.evaluate(()=>{
+      const api=(window as Window & {volumeStream:VolumeStreamApi}).volumeStream;
+      const stop=api.onScanProgress(()=>{
+        stop();
+        document.querySelector<HTMLButtonElement>('[data-testid="volume-stream-scan-cancel"]')?.click();
+      });
+    });
+    await cancelOnProgress();
+    await scan.click();
+    await expect(status).toContainText("cancelled");
+    await expect(scan).toBeEnabled();
+    await expect(iso).toHaveCount(0);
+    await scan.click();
+    await expect(status).toHaveText("Whole-file scan complete.");
+    await expect.poll(async()=>(await iso.locator("strong").innerText()).replace(/[^0-9]/g,"")).toBe("32768");
+    await expect.poll(async()=>(await iso.locator("div").innerText()).split("·").map(axis=>Number(axis.replace(/[^0-9]/g,""))))
+      .toEqual([0,0,32768]);
+    await expect(result.getByRole("region",{name:"Ranked matching regions"})).toContainText("Showing 8 of 8 matching tiles");
+    await result.getByText("Scan provenance",{exact:true}).click();
+    await expect(result).toContainText("read scratch: 2097152 bytes");
+    await expect(result).toContainText("voxel bytes returned 0");
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+    await panel.getByLabel("Whole-file scan threshold",{exact:true}).fill("1");
+    await expect(iso).toHaveCount(0);
+    await utimes(sidecar,new Date(),new Date(Date.now()+3000));
+    await scan.click();
+    await expect(status).toContainText("Volume metadata changed");
+    await expect(iso).toHaveCount(0);
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+  } finally { await closeSurfaceApp(context); }
+});
+
 test("Volume ranks whole-file hotspots and opens a clipped edge tile", async () => {
   test.setTimeout(180_000);
   let context: LaunchedSurfaceApp | null = null;
