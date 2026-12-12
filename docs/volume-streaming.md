@@ -72,6 +72,13 @@ Ranking uses the same payload pass with up to 256 KiB of tile counters in
 addition to the 1 MiB read buffer. Layouts with more than 65,536 tiles can still
 use the counts and bounds scan. The result describes counts in fixed tiles.
 
+Use **Save ranking** to download the ranked results as JSON. After reopening
+the original streamed source, choose **Open saved ranking** to review them
+without another scan. The recorded component, threshold and tile bounds must
+match the source generation and layout. Opening a recorded tile reads only
+that region and verifies its strict above-threshold count before changing the
+viewer. The full-file ranking remains a recorded result.
+
 ## Validation
 
 ```text

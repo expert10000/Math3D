@@ -1,14 +1,40 @@
 import { useEffect, useRef, useState } from "react";
 import type { VolumeDataset } from "../scene/datasets";
 import type {
-  VolumeStreamScan, VolumeStreamScanRequest, VolumeStreamSource, VolumeStreamTriple,
+  VolumeStreamRankedTile, VolumeStreamScan, VolumeStreamScanRequest, VolumeStreamSource, VolumeStreamTileRanking,
+  VolumeStreamTriple,
 } from "../../../src/shared/volumeStreaming";
 import {
   STREAMED_REGION_EDGE, streamedMatchRegion, streamedRegionDataset, validStreamTileRanking, VolumeRegionLoader,
 } from "../volume/streamedRegion";
+import {
+  countStreamedTileAbove, MAX_SAVED_STREAM_RANKING_BYTES, readSavedStreamRanking, writeSavedStreamRanking,
+  type SavedStreamRanking,
+} from "../volume/savedStreamRanking";
 
 const bytes=(count:number)=>`${(count/1024/1024).toLocaleString(undefined,{maximumFractionDigits:2})} MiB`;
 type PendingScan = { request: VolumeStreamScanRequest; invalidated: boolean };
+type RegionTarget = {
+  origin: VolumeStreamTriple; size: VolumeStreamTriple; partial: boolean;
+  recordedMatch?: { component: number; threshold: number; count: number };
+};
+
+function RankedStreamTiles({ ranking, disabled, inspect }: {
+  ranking: VolumeStreamTileRanking; disabled: boolean; inspect: (tile: VolumeStreamRankedTile) => void;
+}) {
+  return <>
+    <div>Showing {ranking.tiles.length} of {ranking.matchingTileCount.toLocaleString()} matching tiles</div>
+    <ol style={{paddingInlineStart:16}}>
+      {ranking.tiles.map((tile, index) => <li key={tile.origin.join(",")}>
+        <strong>{tile.aboveCount.toLocaleString()} above threshold</strong>
+        <div>File indices: {tile.origin.map((start,axis)=>
+          `${"XYZ"[axis]} ${start}–${start+tile.size[axis]-1}`).join(", ")}</div>
+        <button type="button" aria-label={`Inspect ranked region ${index + 1}`}
+          disabled={disabled} onClick={()=>inspect(tile)}>Inspect region</button>
+      </li>)}
+    </ol>
+  </>;
+}
 
 export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dataset:VolumeDataset;onLoad?:(dataset:VolumeDataset)=>void}) {
   const [source,setSource]=useState<VolumeStreamSource|null>(null),[opening,setOpening]=useState(false),[busy,setBusy]=useState(false);
@@ -22,6 +48,9 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const [scanProgress, setScanProgress] = useState(0);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanResult, setScanResult] = useState<VolumeStreamScan | null>(null);
+  const [savedRanking, setSavedRanking] = useState<SavedStreamRanking | null>(null);
+  const [rankingNotice, setRankingNotice] = useState("");
+  const rankingInput = useRef<HTMLInputElement>(null), rankingRead = useRef(0);
   const sourceRef=useRef<VolumeStreamSource|null>(null),loaderRef=useRef<VolumeRegionLoader|null>(null),generation=useRef(0);
   const pendingRef=useRef<{dataset:VolumeDataset; fromScan:boolean}|null>(null);
   const pendingScanRef = useRef<PendingScan | null>(null);
@@ -46,8 +75,14 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
     const { sourceId, requestId } = pending.request;
     void window.volumeStream?.cancel(sourceId, requestId).catch(() => {});
   };
+  const clearSavedRanking = () => {
+    rankingRead.current++;
+    setSavedRanking(null);
+    setRankingNotice("");
+  };
   const openSource=async()=>{
     const api=window.volumeStream;if(!api)return;
+    rankingRead.current++;
     const token=++generation.current;setOpening(true);setMessage("Opening file metadata…");
     try {
       const response=await api.open();
@@ -55,6 +90,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
       if(!response.ok){setMessage(response.error);return;}
       sourceRef.current=response.value;setSource(response.value);setOrigin([0,0,0]);setComponent(0);
       setScanResult(null);setScanMessage("");
+      clearSavedRanking();
       if(response.value.tileRanking.tileCount>response.value.tileRanking.maxTiles)setRankTiles(false);
       setSize(response.value.metadata.dimensions.map(n=>Math.min(64,n)) as VolumeStreamTriple);
       setMessage("File opened. Choose a region and load it for viewing.");
@@ -65,6 +101,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
     const token=++generation.current;
     loaderRef.current?.cancel();cancelScan("Whole-file scan cancelled.");
     const current=sourceRef.current;sourceRef.current=null;setSource(null);setScanResult(null);
+    clearSavedRanking();
     if(current)await window.volumeStream?.close(current.id);
     if(token===generation.current)setMessage("File closed. The loaded region remains available.");
   };
@@ -73,6 +110,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
     else setScanMessage("");
     if (pendingRef.current?.fromScan) invalidate();
     setScanResult(null);
+    clearSavedRanking();
   };
   const changeThresholds = (values: string[]) => {
     invalidateScanSettings("Thresholds changed. Whole-file scan cancelled.");
@@ -89,6 +127,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
     const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds, locateMatches, rankTiles, countIsoEdges };
     const pending: PendingScan = { request, invalidated: false };
     pendingScanRef.current = pending;
+    clearSavedRanking();
     setScanResult(null);setScanProgress(0);setScanBusy(true);setScanMessage("Scanning whole file…");
     const isCurrent = () => pendingScanRef.current === pending && !pending.invalidated && sourceRef.current?.id === current.id;
     try {
@@ -123,24 +162,66 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
       if (pendingScanRef.current === pending) { pendingScanRef.current = null; setScanBusy(false); }
     }
   };
-  const load=async(target?:NonNullable<ReturnType<typeof streamedMatchRegion>>)=>{
+  const openRanking = async (file: File) => {
+    const current = sourceRef.current;
+    if (!current || opening || pendingRef.current || pendingScanRef.current) return;
+    const read = ++rankingRead.current;
+    const isCurrent = () => read === rankingRead.current && sourceRef.current?.id === current.id;
+    try {
+      if (file.size > MAX_SAVED_STREAM_RANKING_BYTES) throw new Error("The hotspot ranking file exceeds 64 KiB.");
+      const text = await file.text();
+      if (!isCurrent()) return;
+      const record = readSavedStreamRanking(text, current);
+      setComponent(record.component);
+      setThresholdTexts([String(record.threshold)]);
+      setRankTiles(true);
+      setLocateMatches(false);
+      setScanResult(null);
+      setScanMessage("");
+      setSavedRanking(record);
+      setRankingNotice("");
+    } catch (error) {
+      if (isCurrent()) setRankingNotice(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const saveRanking = () => {
+    const current = sourceRef.current;
+    if (!current || !scanResult) return;
+    try {
+      const url = URL.createObjectURL(new Blob([writeSavedStreamRanking(current, scanResult)], {type:"application/json"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "math3d-volume-hotspot-ranking.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { setRankingNotice(error instanceof Error ? error.message : String(error)); }
+  };
+  const load=async(target?:RegionTarget)=>{
     const api=window.volumeStream,current=sourceRef.current;
     if(!api||!current||!onLoad||opening||pendingRef.current||pendingScanRef.current)return;
+    rankingRead.current++;
     const region=target??{origin,size};
     const token=generation.current,pending={dataset,fromScan:!!target};pendingRef.current=pending;
     setBusy(true);setMessage(target?.partial?"Reading a partial view around the first match…":"Reading region…");
     const loader=loaderRef.current??=new VolumeRegionLoader(api);
     try {
-      const response=await loader.load({sourceId:current.id,requestId:crypto.randomUUID(),origin:[...region.origin],size:[...region.size],component});
+      const response=await loader.load({sourceId:current.id,requestId:crypto.randomUUID(),origin:[...region.origin],size:[...region.size],
+        component:target?.recordedMatch?.component??component});
       if(token!==generation.current||pendingRef.current!==pending)return;
       if(!response.ok){
-        if(target&&!response.cancelled)setScanResult(null);
+        if(target&&!response.cancelled){setScanResult(null);clearSavedRanking();}
         setMessage(response.error);return;
       }
       if(currentDatasetRef.current!==pending.dataset){setMessage("Active Volume changed. Region result withheld.");return;}
-      const next=streamedRegionDataset(current,response.value);onLoad(next);
+      const next=streamedRegionDataset(current,response.value);
+      const recorded=target?.recordedMatch;
+      if (recorded && countStreamedTileAbove(next.grid.scalars, recorded.threshold) !== recorded.count) {
+        setMessage("The tile count differs from the saved ranking. The current view is still open.");
+        return;
+      }
+      onLoad(next);
       if(target){setOrigin(region.origin);setSize(region.size);}
-      const scope=target?.partial?"Partial view around the first match. ":"";
+      const scope=target?.partial?"Partial view around the first match. ":recorded?"Saved tile count verified. ":"";
       setMessage(`Loaded ${region.size.join(" × ")} region (${bytes(next.grid.scalars.byteLength)}). ${scope}Analysis and export cover this region only.`);
     } catch(error){if(token===generation.current)setMessage(`Region load failed: ${String(error)}`);}
     finally{if(pendingRef.current===pending){pendingRef.current=null;setBusy(false);}}
@@ -158,7 +239,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
     {source&&<>
       <div data-testid="volume-stream-source" style={{fontSize:11,overflowWrap:"anywhere"}}>{source.fileName} · {source.metadata.dimensions.join(" × ")} · {bytes(source.byteLength)} on disk</div>
       <label style={{display:"grid",gap:4,fontSize:11}}>Source component<select aria-label="Streamed Volume component" value={component} disabled={opening} onChange={event=>{
-        invalidate();cancelScan("Source component changed. Whole-file scan cancelled.");setScanResult(null);setComponent(Number(event.target.value));
+        invalidate();cancelScan("Source component changed. Whole-file scan cancelled.");setScanResult(null);clearSavedRanking();setComponent(Number(event.target.value));
       }}>
         {Array.from({length:source.metadata.components},(_,i)=><option key={i} value={i}>Component {i+1} of {source.metadata.components}</option>)}
       </select></label>
@@ -207,10 +288,28 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
           <button type="button" disabled={rankTiles || countIsoEdges || thresholdTexts.length >= source.maxScanThresholds}
             onClick={()=>changeThresholds([...thresholdTexts, ""])}>Add threshold</button>
           <button type="button" data-testid="volume-stream-scan" disabled={busy||scanBusy||opening||!!thresholdError} onClick={()=>void scan()}>Scan whole file</button>
+          <button type="button" disabled={busy||scanBusy||opening} onClick={()=>rankingInput.current?.click()}>Open saved ranking…</button>
+          <input ref={rankingInput} hidden type="file" accept=".json,application/json" aria-label="Saved hotspot ranking file"
+            onChange={event=>{
+              const file=event.currentTarget.files?.[0];
+              event.currentTarget.value="";
+              if(file)void openRanking(file);
+            }} />
           {scanBusy && <button type="button" data-testid="volume-stream-scan-cancel" onClick={()=>cancelScan("Whole-file scan cancelled.")}>Cancel scan</button>}
         </div>
         {scanBusy && <progress aria-label="Whole-file scan progress" max={1} value={scanProgress} style={{width:"100%"}} />}
         <div role="status" data-testid="volume-stream-scan-status">{scanMessage}</div>
+        {rankingNotice&&<div role="alert" data-testid="volume-stream-ranking-notice">{rankingNotice}</div>}
+        {savedRanking&&<section aria-label="Recorded hotspot ranking" data-testid="volume-stream-saved-ranking">
+          <strong>Recorded hotspot ranking</strong>
+          <div>{source.fileName} · Component {savedRanking.component+1} of {source.metadata.components} · Threshold {savedRanking.threshold} {source.metadata.valueUnits}</div>
+          <div>Open a tile to check its count against the source.</div>
+          <section aria-label="Ranked matching regions">
+            <RankedStreamTiles ranking={savedRanking.ranking} disabled={busy||scanBusy||opening||!onLoad}
+              inspect={tile=>void load({...tile,partial:false,
+                recordedMatch:{component:savedRanking.component,threshold:savedRanking.threshold,count:tile.aboveCount}})} />
+          </section>
+        </section>}
         {scanResult && <div data-testid="volume-stream-scan-result">
           <div><strong>Whole-file result</strong> · {source.fileName} · Component {scanResult.component + 1} of {source.metadata.components}</div>
           <div>{source.metadata.dimensions.join(" × ")}{scanResult.counts.length === 1 &&
@@ -248,16 +347,9 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
             })}
           </ul>}
           {scanResult.tileRanking && <section aria-label="Ranked matching regions">
-            <div>Showing {scanResult.tileRanking.tiles.length} of {scanResult.tileRanking.matchingTileCount.toLocaleString()} matching tiles</div>
-            <ol style={{paddingInlineStart:16}}>
-              {scanResult.tileRanking.tiles.map((tile, index) => <li key={tile.origin.join(",")}>
-                <strong>{tile.aboveCount.toLocaleString()} above threshold</strong>
-                <div>File indices: {tile.origin.map((start,axis)=>
-                  `${"XYZ"[axis]} ${start}–${start+tile.size[axis]-1}`).join(", ")}</div>
-                <button type="button" aria-label={`Inspect ranked region ${index + 1}`}
-                  disabled={busy||scanBusy||opening||!onLoad} onClick={()=>void load({...tile,partial:false})}>Inspect region</button>
-              </li>)}
-            </ol>
+            <RankedStreamTiles ranking={scanResult.tileRanking} disabled={busy||scanBusy||opening||!onLoad}
+              inspect={tile=>void load({...tile,partial:false})} />
+            <button type="button" disabled={busy||scanBusy||opening} onClick={saveRanking}>Save ranking</button>
           </section>}
           {scanResult.isoCrossings && <section aria-label="Whole-file iso crossings" data-testid="volume-stream-iso-crossings">
             <strong>Iso crossings: {scanResult.isoCrossings.crossingEdgeCount.toLocaleString()}</strong>

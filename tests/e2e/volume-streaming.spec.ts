@@ -4,6 +4,7 @@ import { mkdtemp,open,readFile,rm,utimes,writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join,resolve,dirname,basename } from "node:path";
 import type { VolumeStreamApi } from "../../src/shared/volumeStreaming";
+import type { SavedStreamRanking } from "../../renderer/src/volume/savedStreamRanking";
 import { closeSurfaceApp,launchSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 test("Volume streams a bounded region from an 8 GiB file, cancels and exports only resident samples",async()=>{
@@ -392,12 +393,13 @@ test("Volume counts iso edges across a whole-file seam without replacing the dis
 });
 
 test("Volume ranks whole-file hotspots and opens a clipped edge tile", async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   let context: LaunchedSurfaceApp | null = null;
   try {
     context = await launchSurfaceApp();
-    const { app, page, profileDir } = context;
-    const raw = join(profileDir,"ranked-hotspots.raw"), sidecar = join(profileDir,"ranked-hotspots.json");
+    const { app, page } = context;
+    const raw = test.info().outputPath("ranked-hotspots.raw"), sidecar = test.info().outputPath("ranked-hotspots.json");
+    const rankingPath = test.info().outputPath("hotspot-ranking.json");
     const [nx,ny,nz] = [260,130,66], payloadBytes = nx*ny*nz*16;
     const file = await open(raw,"w");
     try {
@@ -432,7 +434,6 @@ test("Volume ranks whole-file hotspots and opens a clipped edge tile", async () 
     const panel=page.getByTestId("volume-streaming-panel"), heading=page.getByTestId("volume-view-switcher");
     const status=panel.getByTestId("volume-stream-scan-status"), loadStatus=panel.getByTestId("volume-stream-status");
     const scan=panel.getByTestId("volume-stream-scan"), result=panel.getByTestId("volume-stream-scan-result");
-    const inspector=page.getByTestId("volume-inspector");
     await panel.getByTestId("volume-stream-open").click();
     await panel.getByLabel("Streamed Volume component").selectOption("1");
     for (const axis of ["X","Y","Z"]) await panel.getByLabel(`Stream region size ${axis}`).fill("4");
@@ -468,15 +469,98 @@ test("Volume ranks whole-file hotspots and opens a clipped edge tile", async () 
     await result.getByText("Scan provenance",{exact:true}).click();
     await expect(result).toContainText(`Read ${payloadBytes} bytes · largest read 1048576 bytes · voxel bytes returned 0`);
     await expect(result).toContainText("Tile counters: 120 bytes");
+    await app.evaluate(({session},target)=>session.defaultSession.once("will-download",(_event,item)=>item.setSavePath(target)),rankingPath);
+    await result.getByRole("button",{name:"Save ranking",exact:true}).click();
+    await expect.poll(async()=>{
+      try { return (await readFile(rankingPath)).length; } catch { return 0; }
+    }).toBeGreaterThan(0);
+    const saved: SavedStreamRanking = JSON.parse(await readFile(rankingPath,"utf8"));
+    expect(saved).toMatchObject({component:1,threshold:10,aboveCount:21});
+    expect(saved.ranking.tiles.map(tile=>tile.aboveCount)).toEqual([9,5,5,2]);
     const inspect=(rank:number)=>ranking.getByRole("button",{name:`Inspect ranked region ${rank}`});
     await inspect(3).click();
     await expect(loadStatus).toContainText("Loaded 4 × 2 × 2 region");
     await expect(heading).toContainText("X 256–259, Y 128–129, Z 64–65 · component 2 of 2");
+
+    await threshold.fill("12");
+    await expect(ranking).toHaveCount(0);
+    await scan.click();
+    await expect(ranking).toContainText("Showing 0 of 0 matching tiles");
+    await expect(ranking.getByRole("button",{name:/^Inspect ranked region/})).toHaveCount(0);
+    await threshold.fill("10");
+    await scan.click();
+    await expect(inspect(1)).toBeEnabled();
+    await utimes(sidecar,new Date(),new Date(Date.now()+3000));
+    await inspect(1).click();
+    await expect(loadStatus).toContainText("Volume metadata changed");
+    await expect(ranking).toHaveCount(0);
+    await expect(heading).toContainText("X 256–259, Y 128–129, Z 64–65");
+
+    await closeSurfaceApp(context);
+    context=null;
+    context=await launchSurfaceApp();
+    const reopened = context.page, reopenedApp = context.app;
+    await reopenedApp.evaluate(({dialog},files)=>{
+      dialog.showOpenDialog=async()=>({canceled:false,filePaths:files});
+    },[raw,sidecar]);
+    await resizeSurfaceAppWindow(context,1680,1050);
+    await resetSurfaceAppState(reopened);
+    await reopened.getByTestId("workspace-nav-volume").click();
+    await reopened.getByTestId("shared-inspector-tab-provenance").click();
+    const reopenedPanel = reopened.getByTestId("volume-streaming-panel");
+    const reopenedHeading = reopened.getByTestId("volume-view-switcher");
+    const reopenedStatus = reopenedPanel.getByTestId("volume-stream-status");
+    const savedResult = reopenedPanel.getByTestId("volume-stream-saved-ranking");
+    const notice = reopenedPanel.getByTestId("volume-stream-ranking-notice");
+    const chooseRanking = async (path:string) => {
+      const chooser = reopened.waitForEvent("filechooser");
+      await reopenedPanel.getByRole("button",{name:"Open saved ranking…"}).click();
+      await (await chooser).setFiles(path);
+    };
+    await reopenedPanel.getByTestId("volume-stream-open").click();
+    await expect(reopenedPanel.getByTestId("volume-stream-source")).toContainText("ranked-hotspots.raw");
+    const originalView = await reopenedHeading.innerText();
+    await reopened.evaluate(()=>{
+      const api=(window as Window & {volumeStream:VolumeStreamApi}).volumeStream;
+      api.onScanProgress(()=>{ document.body.dataset.rankingScanStarted="true"; });
+    });
+
+    const invalidPath = test.info().outputPath("invalid-ranking.json");
+    const invalid = structuredClone(saved);
+    invalid.ranking.tiles[2].size[0]++;
+    await writeFile(invalidPath,JSON.stringify(invalid));
+    await chooseRanking(invalidPath);
+    await expect(notice).toContainText("invalid counts or tile bounds");
+    await expect(savedResult).toHaveCount(0);
+    await expect.poll(()=>reopenedHeading.innerText()).toBe(originalView);
+
+    const wrongCountPath = test.info().outputPath("wrong-count-ranking.json");
+    const wrongCount = structuredClone(saved);
+    wrongCount.ranking.tiles[2].aboveCount--;
+    wrongCount.aboveCount--;
+    await writeFile(wrongCountPath,JSON.stringify(wrongCount));
+    await chooseRanking(wrongCountPath);
+    await savedResult.getByRole("button",{name:"Inspect ranked region 3"}).click();
+    await expect(reopenedStatus).toContainText("tile count differs from the saved ranking");
+    await expect.poll(()=>reopenedHeading.innerText()).toBe(originalView);
+
+    await chooseRanking(rankingPath);
+    await expect(savedResult).toContainText("Component 2 of 2 · Threshold 10 K");
+    await expect(savedResult.getByRole("listitem").locator("strong")).toHaveText([
+      "9 above threshold","5 above threshold","5 above threshold","2 above threshold",
+    ]);
+    await expect.poll(()=>reopenedHeading.innerText()).toBe(originalView);
+    await savedResult.getByRole("button",{name:"Inspect ranked region 3"}).click();
+    await expect(reopenedStatus).toContainText("Saved tile count verified.");
+    await expect(reopenedHeading).toContainText("X 256–259, Y 128–129, Z 64–65 · component 2 of 2");
+    await reopenedPanel.getByText("Loaded region read diagnostics",{exact:true}).click();
+    await expect(reopenedPanel.getByTestId("volume-stream-read-diagnostics")).toContainText("Read 256 bytes");
+    await expect(reopened.locator("body")).not.toHaveAttribute("data-ranking-scan-started","true");
     const target=test.info().outputPath("ranked-edge.npy"), metadataPath=test.info().outputPath("ranked-edge.json");
-    await app.evaluate(({dialog},filename)=>{
+    await reopenedApp.evaluate(({dialog},filename)=>{
       dialog.showSaveDialog=async()=>({canceled:false,filePath:filename});
     },target);
-    await inspector.getByRole("button",{name:"Export NPY",exact:true}).click();
+    await reopened.getByTestId("volume-inspector").getByRole("button",{name:"Export NPY",exact:true}).click();
     await expect.poll(async()=>{
       try { return (await readFile(metadataPath)).length; } catch { return 0; }
     }).toBeGreaterThan(0);
@@ -488,18 +572,13 @@ test("Volume ranks whole-file hotspots and opens a clipped edge tile", async () 
     expect(values.filter(value=>value===12)).toHaveLength(5);
     expect(values.filter(value=>value===0)).toHaveLength(11);
 
-    await threshold.fill("12");
-    await expect(ranking).toHaveCount(0);
-    await scan.click();
-    await expect(ranking).toContainText("Showing 0 of 0 matching tiles");
-    await expect(ranking.getByRole("button")).toHaveCount(0);
-    await threshold.fill("10");
-    await scan.click();
-    await expect(inspect(1)).toBeEnabled();
-    await utimes(sidecar,new Date(),new Date(Date.now()+3000));
-    await inspect(1).click();
-    await expect(loadStatus).toContainText("Volume metadata changed");
-    await expect(ranking).toHaveCount(0);
-    await expect(heading).toContainText("X 256–259, Y 128–129, Z 64–65");
+    await reopenedPanel.getByRole("button",{name:"Close file",exact:true}).click();
+    await expect(reopenedStatus).toContainText("File closed");
+    await utimes(raw,new Date(),new Date(Date.now()+3000));
+    await reopenedPanel.getByTestId("volume-stream-open").click();
+    await chooseRanking(rankingPath);
+    await expect(notice).toContainText("different file generation");
+    await expect(savedResult).toHaveCount(0);
+    await expect(reopenedHeading).toContainText("X 256–259, Y 128–129, Z 64–65");
   } finally { await closeSurfaceApp(context); }
 });

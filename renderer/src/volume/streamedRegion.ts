@@ -18,7 +18,9 @@ export function validStreamTileRanking(source: VolumeStreamSource, result: Volum
   const seen = new Set<number>();
   const [tileNx, tileNy] = dimensions.map(length => Math.ceil(length / edge));
   let total = 0, lastCount = Infinity, lastIndex = -1;
-  for (const { origin, size, aboveCount: count } of tiles) {
+  for (const tile of tiles) {
+    if (!tile || typeof tile !== "object") return false;
+    const { origin, size, aboveCount: count } = tile;
     if (!Array.isArray(origin) || origin.length !== 3 || !Array.isArray(size) || size.length !== 3 ||
         !axes.every(axis => Number.isSafeInteger(origin[axis]) && origin[axis] >= 0 &&
           origin[axis] < dimensions[axis] && origin[axis] % edge === 0 &&
