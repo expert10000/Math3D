@@ -1,7 +1,8 @@
 import { ALGEBRA_OPERATION_REGISTRY, analyzeBiquadraticExtensionFromDefinition,
   analyzeQuadraticNumberField, formatSagePadicEntry,
   type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult,
-  type SageNumberFieldPrimeResult, type SagePadicResult, type SagePrimeElement, type SagePrincipalIdealResult } from "@math3d/core";
+  type SageNumberFieldPrimeResult, type SagePadicResult, type SagePrimeElement, type SagePrincipalIdealResult,
+  type SageQuadraticUnitResult } from "@math3d/core";
 import { qualifyAlgebraEvidence, type AlgebraEvidenceQualification } from "./algebraEvidenceQualification";
 import { formatSquarefreeGeneratorImage } from "./numberTheoryStudy";
 
@@ -38,7 +39,8 @@ const gcd = (left: bigint, right: bigint): bigint => {
 export const algebraEvidenceInspectorModel = (project: Math3DProject,
   evidence: ProjectAlgebraEvidence): AlgebraEvidenceInspectorModel => {
   const operation = evidence.request.operation;
-  const title = ALGEBRA_OPERATION_REGISTRY.find((item) => item.id === operation)?.label ?? operation;
+  const title = operation === "sage.numberField.elementDossier" && Object.hasOwn(evidence.request.params, "unitStudy")
+    ? "Real quadratic units" : ALGEBRA_OPERATION_REGISTRY.find((item) => item.id === operation)?.label ?? operation;
   const qualification = qualifyAlgebraEvidence(project, evidence);
   if (!qualification.canUseResult) return {
     qualification, title, result: [], mode: "FAILED", checks: [check("Saved evidence integrity", "failed",
@@ -353,6 +355,24 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
       break;
     }
     case "sage.numberField.elementDossier": {
+      const units = (evidence.result as SageQuadraticUnitResult).units;
+      if (units) {
+        const generator = source?.definition.kind === "number-field" ? source.definition.generator : "a";
+        const display = (element: SagePrimeElement) => formatPrimeElement(element, generator);
+        facts.push(fact("Fundamental unit ε", display(units.fundamentalUnit)), fact("Fundamental unit norm", String(units.norm)));
+        if (units.sample) {
+          const sample = units.sample;
+          facts.push(fact("Field element", display(sample.element)), fact("Element norm to QQ", sample.norm),
+            fact("Unit status", sample.status === "unit" ? "Unit" : sample.status === "nonintegral" ? "Nonintegral" : "Integral nonunit"));
+          if (sample.status === "unit")
+            facts.push(fact("Unit decomposition", `x = ${sample.sign === -1 ? "−" : ""}ε^${sample.exponent}`));
+        }
+        checks.push(check("Quadratic unit identities", "checked",
+          "The generator is an integral unit greater than one at the larger real root. Any sample status and decomposition are checked in the pinned power basis."),
+        check("Fundamental generator", "reported", "Sage supplies the fundamental generator of the real quadratic unit group."));
+        mode = "CHECKED";
+        break;
+      }
       const embeddings = Array.isArray(result.embeddings) ? result.embeddings as Record<string, unknown>[] : [];
       facts.push(fact("Element coefficients", list(result.element)), fact("Norm to QQ", text(result.norm)),
         fact("Trace to QQ", text(result.trace)), fact("Power basis", list(result.basis)),

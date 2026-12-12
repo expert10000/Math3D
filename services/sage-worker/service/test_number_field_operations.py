@@ -29,6 +29,40 @@ def request(operation, field, **arguments):
 
 
 class NumberFieldOperationTests(unittest.TestCase):
+    def test_exact_real_unit_decompositions_in_saved_power_bases(self):
+        operation = "sage.numberField.elementDossier"
+        for constant, fundamental, examples in (
+            ("-5", {"coefficients": ["1", "1"], "denominator": "2"}, (
+                (["11", "5"], "2", 1, 5), (["1", "-1"], "2", -1, -1))),
+            ("-605", {"coefficients": ["11", "1"], "denominator": "22"}, (
+                (["121", "5"], "22", 1, 5),)),
+        ):
+            field, _ = fixture(constant)
+            for coefficients, denominator, sign, exponent in examples:
+                with self.subTest(constant=constant, exponent=exponent):
+                    element = {"coefficients": coefficients, "denominator": denominator}
+                    units = run_payload(request(operation, field, unitStudy=element))["result"]["units"]
+                    self.assertEqual((units["fundamentalUnit"], units["norm"]), (fundamental, -1))
+                    self.assertEqual(units["sample"], {"element": element, "status": "unit", "norm": "-1",
+                        "sign": sign, "exponent": exponent})
+
+    def test_real_unit_status_requires_integrality_and_supports_a_generator_only_request(self):
+        operation = "sage.numberField.elementDossier"
+        field, _ = fixture()
+        units = run_payload(request(operation, field, unitStudy=None))["result"]["units"]
+        self.assertEqual(units, {"fundamentalUnit": {"coefficients": ["1", "1"], "denominator": "2"}, "norm": -1,
+            "sample": None})
+        for coefficients, denominator, norm, status in (
+            (["-21", "8"], "11", "1", "nonintegral"), (["2", "0"], "1", "4", "integral-nonunit"),
+        ):
+            element = {"coefficients": coefficients, "denominator": denominator}
+            result = run_payload(request(operation, field, unitStudy=element))["result"]["units"]["sample"]
+            self.assertEqual(result, {"element": element, "norm": norm, "status": status})
+        for constant in ("1", "-1009"):
+            field, _ = fixture(constant)
+            with self.assertRaisesRegex(ValueError, "positive field discriminant at most 1000"):
+                run_payload(request(operation, field, unitStudy=None))
+
     def test_norm_trace_embeddings_and_degree_product(self):
         field, k = fixture()
         operation = "sage.numberField.elementDossier"

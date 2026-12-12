@@ -9,11 +9,14 @@ import { canonicalJsonByteLength } from "./scientificJobs";
 
 export type SageNumberFieldOperation = "sage.numberField.elementDossier" | "sage.numberField.primeDecomposition";
 export type SagePrimeElement = Readonly<{ coefficients: readonly [string, string]; denominator: string }>;
+export const MAX_SAGE_REAL_UNIT_DISCRIMINANT = 1000;
+const MAX_SAGE_UNIT_EXPONENT = 64;
 type ExactValuation = number | "infinity";
 export type SageNumberFieldInput = Readonly<{
   format: "math3d.sage-number-field-operation"; schemaVersion: 1;
   field: SageAlgebraReconstructionInput;
   element?: readonly [string, string]; prime?: number; elementAtPrime?: SagePrimeElement; principalElement?: SagePrimeElement;
+  unitStudy?: SagePrimeElement | null;
 }>;
 export type SageNumberFieldElementResult = Readonly<{
   format: "math3d.sage-number-field-result"; schemaVersion: 1; operation: "sage.numberField.elementDossier";
@@ -40,7 +43,16 @@ export type SagePrincipalIdealResult = Readonly<{
   principalIdeal: Readonly<{ element: SagePrimeElement; norm: string; clearingInteger: string;
     primes: readonly Readonly<{ prime: number; factors: readonly PrincipalIdealFactor[] }>[] }>;
 }>;
-export type SageNumberFieldResult = SageNumberFieldElementResult | SageNumberFieldPrimeResult | SagePrincipalIdealResult;
+type SageUnitSample = Readonly<{ element: SagePrimeElement; norm: string }> & (
+  Readonly<{ status: "unit"; sign: 1 | -1; exponent: number }> |
+  Readonly<{ status: "nonintegral" | "integral-nonunit" }>);
+export type SageQuadraticUnitResult = Readonly<{
+  format: "math3d.sage-number-field-result"; schemaVersion: 1; operation: "sage.numberField.elementDossier";
+  target: AlgebraObjectRef; definitionHash: StructuralHash;
+  units: Readonly<{ fundamentalUnit: SagePrimeElement; norm: 1 | -1; sample: SageUnitSample | null }>;
+}>;
+export type SageNumberFieldResult = SageNumberFieldElementResult | SageNumberFieldPrimeResult |
+  SagePrincipalIdealResult | SageQuadraticUnitResult;
 
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" &&
   !Array.isArray(value) && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
@@ -97,17 +109,23 @@ export const parseSagePrimeElement = (value: unknown): SagePrimeElement => {
 };
 
 export const parseSageNumberFieldInput = (value: unknown, operation: SageNumberFieldOperation): SageNumberFieldInput => {
+  const units = operation === "sage.numberField.elementDossier" && record(value) && Object.hasOwn(value, "unitStudy");
   const principal = operation === "sage.numberField.primeDecomposition" && record(value) && Object.hasOwn(value, "principalElement");
   const elementAtPrime = operation === "sage.numberField.primeDecomposition" && record(value) &&
     Object.hasOwn(value, "elementAtPrime");
   if (canonicalJsonByteLength(value) > 36 * 1024 || !record(value) ||
-      !exact(value, ["format", "schemaVersion", "field", ...(operation === "sage.numberField.elementDossier" ? ["element"] :
+      !exact(value, ["format", "schemaVersion", "field", ...(operation === "sage.numberField.elementDossier" ? [units ? "unitStudy" : "element"] :
         principal ? ["principalElement"] : ["prime", ...(elementAtPrime ? ["elementAtPrime"] : [])])]) ||
       value.format !== "math3d.sage-number-field-operation" || value.schemaVersion !== 1)
     throw new TypeError("Invalid bounded number-field operation envelope.");
   const field = parseSageAlgebraReconstructionInput(value.field);
-  targetDefinition(field);
-  if (operation === "sage.numberField.elementDossier") {
+  const { facts } = targetDefinition(field);
+  if (units) {
+    const discriminant = Number(facts.fieldDiscriminant);
+    if (discriminant <= 0 || discriminant > MAX_SAGE_REAL_UNIT_DISCRIMINANT)
+      throw new TypeError(`Real quadratic units require a positive field discriminant at most ${MAX_SAGE_REAL_UNIT_DISCRIMINANT}.`);
+    if (value.unitStudy !== null) primeElement(value.unitStudy);
+  } else if (operation === "sage.numberField.elementDossier") {
     if (!elementCoefficients(value.element))
       throw new TypeError("Element requires two canonical integer basis coefficients from -4096 to 4096.");
   } else if (principal) {
@@ -122,11 +140,14 @@ export const parseSageNumberFieldInput = (value: unknown, operation: SageNumberF
 };
 
 export const buildSageNumberFieldInput = (project: Math3DProject, target: AlgebraObjectRef,
-  operation: SageNumberFieldOperation, argument: readonly [string, string] | number | SagePrimeElement,
+  operation: SageNumberFieldOperation, argument: readonly [string, string] | number | SagePrimeElement |
+    Readonly<{ unitStudy: SagePrimeElement | null }>,
   elementAtPrime?: SagePrimeElement): SageNumberFieldInput =>
   parseSageNumberFieldInput({ format: "math3d.sage-number-field-operation", schemaVersion: 1,
     field: buildSageAlgebraReconstructionInput(project, target),
-    ...(operation === "sage.numberField.elementDossier" ? { element: argument } :
+    ...(operation === "sage.numberField.elementDossier"
+      ? record(argument) && Object.hasOwn(argument, "unitStudy") ? argument : { element: argument }
+      :
       typeof argument === "number" ? { prime: argument } : { principalElement: argument }),
     ...(elementAtPrime !== undefined ? { elementAtPrime } : {}) }, operation);
 
@@ -161,6 +182,70 @@ const validateElementNorm = (value: unknown, numeratorNorm: bigint, denominator:
   const [reportedNumerator, reportedDenominator = "1"] = value.split("/");
   if (BigInt(reportedNumerator) * denominator ** 2n !== numeratorNorm * BigInt(reportedDenominator))
     throw new TypeError("Element norm does not match the pinned quadratic polynomial.");
+};
+
+// Coordinates in the pinned power basis, with a common positive denominator.
+type UnitCoordinates = readonly [bigint, bigint, bigint];
+const unitCoordinates = (element: SagePrimeElement): UnitCoordinates =>
+  [BigInt(element.coefficients[0]), BigInt(element.coefficients[1]), BigInt(element.denominator)];
+
+const checkUnitPower = (generator: UnitCoordinates, norm: 1 | -1, sample: UnitCoordinates,
+  exponent: number, sign: 1 | -1, b: bigint, c: bigint): void => {
+  let [u, v, d] = generator;
+  if (exponent < 0) [u, v] = [BigInt(norm) * (u - b * v), -BigInt(norm) * v];
+  let constant = BigInt(sign), linear = 0n, denominator = 1n;
+  for (let step = 0; step < Math.abs(exponent); step += 1) {
+    [constant, linear] = [constant * u - c * linear * v, constant * v + linear * u - b * linear * v];
+    denominator *= d;
+  }
+  const [sampleU, sampleV, sampleD] = sample;
+  if (constant * sampleD !== sampleU * denominator || linear * sampleD !== sampleV * denominator)
+    throw new TypeError("The reported sign and exponent do not reconstruct the selected element.");
+};
+
+const validateQuadraticUnits = (value: unknown, element: SagePrimeElement | null,
+  facts: ReturnType<typeof analyzeQuadraticNumberField>): void => {
+  if (!record(value) || !exact(value, ["fundamentalUnit", "norm", "sample"]) || (value.norm !== 1 && value.norm !== -1))
+    throw new TypeError("Invalid real quadratic unit result.");
+  const unit = value.fundamentalUnit;
+  const coordinate = (item: unknown): item is string => typeof item === "string" && /^(?:0|-?[1-9][0-9]{0,127})$/.test(item);
+  if (!record(unit) || !exact(unit, ["coefficients", "denominator"]) || !Array.isArray(unit.coefficients) ||
+      unit.coefficients.length !== 2 || !coordinate(unit.coefficients[0]) || !coordinate(unit.coefficients[1]) ||
+      !coordinate(unit.denominator) || BigInt(unit.denominator) <= 0n)
+    throw new TypeError("Invalid power-basis coordinates for the fundamental unit.");
+  const coefficients = [unit.coefficients[0], unit.coefficients[1]] as const;
+  const generator = unitCoordinates({ coefficients, denominator: unit.denominator });
+  const [u, v, d] = generator;
+  const [c, b] = facts.coefficients.map(BigInt);
+  const trace = 2n * u - b * v;
+  const offset = trace - 2n * d;
+  const radicalSquare = v * v * BigInt(facts.polynomialDiscriminant);
+  // Compare 2d(ε − 1) = offset + v√Δ in the embedding with the larger root.
+  const aboveOne = v > 0n ? offset >= 0n || radicalSquare > offset * offset
+    : offset > 0n && offset * offset > radicalSquare;
+  if (!aboveOne || trace % d !== 0n || quadraticNorm(coefficients, facts.coefficients) !== BigInt(value.norm) * d ** 2n)
+    throw new TypeError("The fundamental unit must be integral, have the reported norm, and exceed one in the larger-root embedding.");
+  if (element === null) {
+    if (value.sample !== null) throw new TypeError("Unexpected real quadratic unit sample.");
+    return;
+  }
+  const sample = value.sample;
+  const [sampleU, sampleV, sampleD] = unitCoordinates(element);
+  const normNumerator = quadraticNorm(element.coefficients, facts.coefficients);
+  const denominatorSquare = sampleD ** 2n;
+  const integral = (2n * sampleU - b * sampleV) % sampleD === 0n && normNumerator % denominatorSquare === 0n;
+  const isUnit = integral && (normNumerator === denominatorSquare || normNumerator === -denominatorSquare);
+  const status = isUnit ? "unit" : integral ? "integral-nonunit" : "nonintegral";
+  if (!record(sample) || !exact(sample, ["element", "norm", "status", ...(isUnit ? ["sign", "exponent"] : [])]) ||
+      canonicalJsonStringify(sample.element) !== canonicalJsonStringify(element) || sample.status !== status)
+    throw new TypeError("The sample status does not match the pinned real quadratic element.");
+  validateElementNorm(sample.norm, normNumerator, sampleD);
+  if (isUnit) {
+    if ((sample.sign !== 1 && sample.sign !== -1) || typeof sample.exponent !== "number" ||
+        !Number.isInteger(sample.exponent) || Math.abs(sample.exponent) > MAX_SAGE_UNIT_EXPONENT)
+      throw new TypeError("Invalid sign or exponent for the unit decomposition.");
+    checkUnitPower(generator, value.norm, [sampleU, sampleV, sampleD], sample.exponent, sample.sign, b, c);
+  }
 };
 
 const validatePrimeElement = (value: unknown, factors: SageNumberFieldPrimeResult["factors"],
@@ -261,14 +346,16 @@ export const parseSageNumberFieldResult = (value: unknown, input: SageNumberFiel
   const { target, definition, facts } = targetDefinition(input.field);
   const base = ["format", "schemaVersion", "operation", "target", "definitionHash"];
   if (!record(value) || !exact(value, [...base, ...(operation === "sage.numberField.elementDossier"
-    ? ["element", "norm", "trace", "baseDegree", "relativeDegree", "absoluteDegree", "basis", "embeddings"]
+    ? input.unitStudy !== undefined ? ["units"] : ["element", "norm", "trace", "baseDegree", "relativeDegree", "absoluteDegree", "basis", "embeddings"]
     : input.principalElement ? ["principalIdeal"] :
       ["prime", "splitting", "factors", "degreeCheck", ...(input.elementAtPrime ? ["elementAtPrime"] : [])])]) ||
     value.format !== "math3d.sage-number-field-result" || value.schemaVersion !== 1 || value.operation !== operation ||
     !record(value.target) || !exact(value.target, ["objectId", "revision"]) ||
     value.target.objectId !== target.id || value.target.revision !== target.revision ||
     value.definitionHash !== target.contentHash) throw new TypeError("Number-field result identity does not match its pinned object.");
-  if (operation === "sage.numberField.elementDossier") {
+  if (input.unitStudy !== undefined) {
+    validateQuadraticUnits(value.units, input.unitStudy, facts);
+  } else if (operation === "sage.numberField.elementDossier") {
     const element = input.element!, u = BigInt(element[0]), v = BigInt(element[1]);
     const b = BigInt(definition.definingPolynomial[1]);
     const norm = quadraticNorm(element, definition.definingPolynomial).toString();

@@ -2,7 +2,7 @@
 
 import re
 
-from sage.all import ZZ
+from sage.all import AA, ZZ
 
 if __package__:
     from .algebra_reconstruction import _build_algebra, _validated_objects
@@ -14,6 +14,8 @@ FORMAT = "math3d.sage-number-field-operation"
 RESULT_FORMAT = "math3d.sage-number-field-result"
 ELEMENT = "sage.numberField.elementDossier"
 PRIMES = "sage.numberField.primeDecomposition"
+MAX_REAL_UNIT_DISCRIMINANT = 1000
+MAX_UNIT_EXPONENT = 64
 
 
 def _bounded_integer(value):
@@ -91,13 +93,52 @@ def _principal_ideal(field, element):
         "clearingInteger": str(clearing), "primes": groups}
 
 
+def _real_quadratic_units(field, element):
+    if not 0 < field.discriminant() <= MAX_REAL_UNIT_DISCRIMINANT:
+        raise ValueError(f"Real quadratic units require a positive field discriminant at most {MAX_REAL_UNIT_DISCRIMINANT}.")
+    generator = field.gen()
+    embedding = max(field.embeddings(AA), key=lambda candidate: candidate(generator))
+    group = field.unit_group(proof=True)
+    unit, = group.fundamental_units()
+    if embedding(unit) < 0:
+        unit = -unit
+    orientation = -1 if embedding(unit) < 1 else 1
+    unit = unit ** orientation
+    coefficients = [unit[0], unit[1]]
+    denominator = coefficients[0].denominator().lcm(coefficients[1].denominator())
+    encoded = {"coefficients": [str(coefficient * denominator) for coefficient in coefficients],
+        "denominator": str(denominator)}
+    result = {"fundamentalUnit": encoded, "norm": int(unit.norm()), "sample": None}
+    if element is None:
+        return result
+    u, v = map(ZZ, element["coefficients"])
+    sample = (field(u) + v * generator) / ZZ(element["denominator"])
+    norm = sample.norm()
+    details = {"element": element, "norm": str(norm)}
+    if not sample.is_integral():
+        details["status"] = "nonintegral"
+    elif abs(norm) != 1:
+        details["status"] = "integral-nonunit"
+    else:
+        exponent = orientation * int(group.log(sample)[-1])
+        if abs(exponent) > MAX_UNIT_EXPONENT:
+            raise ValueError("The unit exponent exceeds the supported bound.")
+        sign = sample / unit**exponent
+        if sign not in (1, -1):
+            raise ValueError("Sage did not reconstruct the unit from its generator.")
+        details.update({"status": "unit", "sign": int(sign), "exponent": exponent})
+    result["sample"] = details
+    return result
+
+
 def run_number_field_operation(operation, params):
     if type(params) is not dict or params.get("format") != FORMAT or type(params.get("schemaVersion")) is not int or \
             params["schemaVersion"] != 1:
         raise ValueError("Invalid number-field operation envelope.")
     principal = operation == PRIMES and "principalElement" in params
+    units = operation == ELEMENT and "unitStudy" in params
     expected = {"format", "schemaVersion", "field"}
-    expected.add("element" if operation == ELEMENT else "principalElement" if principal else "prime")
+    expected.add("unitStudy" if units else "element" if operation == ELEMENT else "principalElement" if principal else "prime")
     if operation == PRIMES and not principal and "elementAtPrime" in params:
         expected.add("elementAtPrime")
     if set(params) != expected or type(params["field"]) is not dict:
@@ -113,7 +154,9 @@ def run_number_field_operation(operation, params):
     if base is None or base["kind"] != "rational-field":
         raise ValueError("Number field requires a pinned QQ base field.")
     prime_element = None
-    if operation == ELEMENT:
+    if units:
+        unit_sample = None if params["unitStudy"] is None else _fractional_element(params["unitStudy"])
+    elif operation == ELEMENT:
         element = params["element"]
         if not _element_coefficients(element):
             raise ValueError("Element requires two bounded canonical integer coefficients.")
@@ -132,7 +175,9 @@ def run_number_field_operation(operation, params):
     field = _build_algebra(records)[target]
     result = {"format": RESULT_FORMAT, "schemaVersion": 1, "operation": operation,
         "target": params["field"]["target"], "definitionHash": record["contentHash"]}
-    if operation == ELEMENT:
+    if units:
+        result["units"] = _real_quadratic_units(field, unit_sample)
+    elif operation == ELEMENT:
         generator = field.gen()
         value = ZZ(element[0]) + ZZ(element[1]) * generator
         roots = _generator_images(definition["definingPolynomial"])

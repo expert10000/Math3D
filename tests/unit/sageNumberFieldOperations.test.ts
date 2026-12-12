@@ -129,6 +129,49 @@ describe("SAGE-D02–D04 shared number-field operations", () => {
     expect(recipe.stages.every((item) => item.target.objectId === k.id && item.targetHash === k.contentHash)).toBe(true);
   });
 
+  it.each([
+    { constant: "-5", fundamentalUnit: { coefficients: ["1", "1"], denominator: "2" }, sample: {
+      element: { coefficients: ["11", "5"], denominator: "2" }, status: "unit", norm: "-1", sign: 1, exponent: 5 } },
+    { constant: "-5", fundamentalUnit: { coefficients: ["1", "1"], denominator: "2" }, sample: {
+      element: { coefficients: ["1", "-1"], denominator: "2" }, status: "unit", norm: "-1", sign: -1, exponent: -1 } },
+    { constant: "-605", fundamentalUnit: { coefficients: ["11", "1"], denominator: "22" }, sample: {
+      element: { coefficients: ["121", "5"], denominator: "22" }, status: "unit", norm: "-1", sign: 1, exponent: 5 } },
+    { constant: "-5", fundamentalUnit: { coefficients: ["1", "1"], denominator: "2" }, sample: {
+      element: { coefficients: ["-21", "8"], denominator: "11" }, status: "nonintegral", norm: "1" } },
+    { constant: "-5", fundamentalUnit: { coefficients: ["1", "1"], denominator: "2" }, sample: null },
+  ] as const)("saves and rechecks real quadratic units for $constant with sample $sample",
+  ({ constant, fundamentalUnit, sample }) => {
+    const { project, k, target } = setup(constant);
+    const operation = "sage.numberField.elementDossier";
+    const request = buildAlgebraOperationRequest(project, target, operation, "docker", { unitStudy: sample?.element ?? null });
+    const units = { fundamentalUnit, norm: -1, sample };
+    const result = { format: "math3d.sage-number-field-result", schemaVersion: 1, operation, target,
+      definitionHash: k.contentHash, units };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      runtime("d03-units"));
+    expect(parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)))
+      .algebraEvidence?.[0]).toEqual(evidence);
+    const reject = (changed: unknown, reason: RegExp) => {
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: changed, resultHash: structuralHash(changed) },
+        project.identity.id, project.algebraObjects!)).toThrow(reason);
+    };
+    reject({ ...result, units: { ...units, norm: 1 } }, /reported norm/);
+    if (sample?.status === "unit") {
+      reject({ ...result, units: { ...units, sample: { ...sample, exponent: sample.exponent + 1 } } }, /reconstruct/);
+      reject({ ...result, units: { ...units, sample: { ...sample, sign: -sample.sign } } }, /reconstruct/);
+    } else if (sample) {
+      reject({ ...result, units: { ...units, sample: { ...sample, status: "integral-nonunit" } } }, /sample status/);
+    }
+  });
+
+  it("limits the unit workflow to the supported real field discriminants", () => {
+    for (const constant of ["1", "-1009"]) {
+      const { project, target } = setup(constant);
+      expect(() => buildAlgebraOperationRequest(project, target, "sage.numberField.elementDossier", "docker",
+        { unitStudy: null })).toThrow(/positive field discriminant at most 1000/);
+    }
+  });
+
   it("reopens principal fractional ideals with cancelling norm valuations and checks each denominator branch", () => {
     const { project, k, target } = setup();
     const operation = "sage.numberField.primeDecomposition";
