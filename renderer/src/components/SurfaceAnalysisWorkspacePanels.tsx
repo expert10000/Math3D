@@ -18,7 +18,7 @@ import type { DerivedSurfaceMeshRecord } from "../surfaceAnalysis/derivedSurface
 import type { SurfaceAnalysisResult, SurfaceAnalysisResultStore } from "../surfaceAnalysis/infrastructure";
 import { presentSurfaceAnalysisResult } from "../surfaceAnalysis/surfaceResultPresentation";
 import type { SurfaceAnalysisExecutionState } from "../surfaceAnalysis/scheduler";
-import { SURFACE_ANALYSIS_PRESETS, type SurfaceAnalysisPresetLayer } from "../surfaceAnalysis/presets";
+import { SURFACE_ANALYSIS_PRESETS, surfaceAnalysisPresetUnavailableReason, type SurfaceAnalysisPresetLayer } from "../surfaceAnalysis/presets";
 import { SurfaceAnalysisContractCard } from "./SurfaceAnalysisContractCard";
 import type { SurfaceLayerQualification } from "../surfaceAnalysis/surfaceLayerQualification";
 import type { ResultPublication } from "../results/resultPublication";
@@ -90,6 +90,7 @@ export function SurfaceAnalysisComputationPanel({
   onCollectCurveLayers,
   onCollectFeatureLayers,
   chartState,
+  linkedChartAvailable = false,
   parameterChart,
   onComputeChart,
   integralResult,
@@ -150,6 +151,7 @@ export function SurfaceAnalysisComputationPanel({
   onCollectCurveLayers?: () => void;
   onCollectFeatureLayers?: () => void;
   chartState?: "unavailable" | "ready" | "computed";
+  linkedChartAvailable?: boolean;
   parameterChart?: { chart: SurfaceChartPayload; controls: SurfaceChartControls } | null;
   onComputeChart?: () => void;
   integralResult?: SurfaceIntegralPayload | null;
@@ -196,19 +198,25 @@ export function SurfaceAnalysisComputationPanel({
         <div style={{ color: "#64748b", fontSize: 9.5 }}>Build a useful analysis stack without replacing the Surface definition.</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 5 }}>
           {SURFACE_ANALYSIS_PRESETS.map((preset) => {
-            const active = preset.id === activePresetId;
+            const unavailable = surfaceAnalysisPresetUnavailableReason(preset, {
+              chart: chartState !== "unavailable",
+              curvature: curvatureState !== "unavailable",
+              linkedChart: linkedChartAvailable,
+            });
+            const active = !unavailable && preset.id === activePresetId;
             return <button
               key={preset.id}
               type="button"
               data-testid={`surface-analysis-preset-${preset.id}`}
               aria-pressed={active}
               onClick={() => void onApplyPreset?.(preset.id)}
-              disabled={!onApplyPreset}
-              title={preset.description}
+              disabled={!onApplyPreset || !!unavailable}
+              title={unavailable ?? preset.description}
               style={{ border: `1px solid ${active ? "var(--workspace-control-active-border)" : "var(--workspace-control-border)"}`, borderRadius: 7, background: active ? "var(--workspace-control-active-bg)" : "var(--workspace-control-bg)", padding: "6px 7px", display: "grid", gap: 4, textAlign: "left", color: "var(--workspace-control-text)" }}
             >
               <strong style={{ fontSize: 10 }}>{preset.label}</strong>
               <span style={{ color: "#64748b", fontSize: 8.75, lineHeight: 1.25 }}>{preset.description}</span>
+              {unavailable && <span style={{ fontSize: 8.75 }}>{unavailable}</span>}
               <span style={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
                 {preset.layers.map((layer) => <span key={`${preset.id}-${layer}`} style={{ borderRadius: 999, background: active ? "#dbeafe" : "var(--workspace-chip-bg)", padding: "1px 4px", color: "#475467", fontSize: 8 }}>{SURFACE_PRESET_LAYER_LABELS[layer]}</span>)}
               </span>

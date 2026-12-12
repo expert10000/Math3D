@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SURFACE_ANALYSIS_PRESETS, getSurfaceAnalysisPreset, validateSurfaceAnalysisPresets } from "./presets";
+import { SURFACE_ANALYSIS_PRESETS, getSurfaceAnalysisPreset, surfaceAnalysisPresetUnavailableReason, validateSurfaceAnalysisPresets } from "./presets";
 
 describe("Surface Analysis layer presets", () => {
   it("provides a valid preset for each focused Surface workflow", () => {
@@ -11,6 +11,18 @@ describe("Surface Analysis layer presets", () => {
       "surface-features",
       "chart-diagnostics",
     ]));
+  });
+
+  it("qualifies the Gaussian chart preset only when both inputs are available", () => {
+    const preset = getSurfaceAnalysisPreset("gaussian-chart")!;
+    expect(preset).toMatchObject({
+      focus: "chart-diagnostics", chart: true, curvature: { scalar: "K", rangeMode: "symmetric" },
+      layers: ["curvature-field", "chart-grid", "seams", "orientation"],
+    });
+    expect(surfaceAnalysisPresetUnavailableReason(preset, { chart: true, curvature: true, linkedChart: true })).toBeNull();
+    expect(surfaceAnalysisPresetUnavailableReason(preset, { chart: false, curvature: true, linkedChart: false })).toContain("parameter or graph chart");
+    expect(surfaceAnalysisPresetUnavailableReason(preset, { chart: true, curvature: true, linkedChart: false })).toContain("parameter or graph chart");
+    expect(surfaceAnalysisPresetUnavailableReason(preset, { chart: true, curvature: false, linkedChart: true })).toContain("curvature samples");
   });
 
   it("keeps every preset layered and retrievable by stable ID", () => {

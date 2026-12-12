@@ -535,7 +535,7 @@ import { computeSurfaceConvergence, surfaceConvergenceAvailability, type Surface
 import { torusUSeamAvailability, type SurfaceChartBounds } from "./surfaceAnalysis/surfaceChartBounds";
 import type { SurfaceConvergenceWorkerMessage } from "./workers/surfaceConvergenceWorker";
 import type { SurfaceConvergenceControls } from "./components/SurfaceConvergencePanel";
-import { getSurfaceAnalysisPreset } from "./surfaceAnalysis/presets";
+import { getSurfaceAnalysisPreset, surfaceAnalysisPresetUnavailableReason } from "./surfaceAnalysis/presets";
 import { buildSurfaceReport, createSurfaceReportEvidence, surfaceReportEvidenceCsv, surfaceReportEvidenceJson, type SurfaceReportModel } from "./surfaceAnalysis/surfaceReport";
 import { defaultSurfaceReportProbe, evaluateSurfaceReportDifferential } from "./surfaceAnalysis/surfaceReportDifferential";
 import { createSurfaceDifferentialPayload } from "./surfaceAnalysis/differentialGeometry";
@@ -46168,6 +46168,7 @@ const App: React.FC = () => {
   const surfaceProbeCompareBaselineRef = useRef<SurfaceLocalProbePayload | null>(null);
   const [surfaceLayerCompareLabel, setSurfaceLayerCompareLabel] = useState("Choose a layer to set a comparison baseline.");
   const surfaceLayerCompareBaselineRef = useRef<SurfaceCurveResultLayer | SurfaceFeatureResultLayer | null>(null);
+  const [surfaceChartField, setSurfaceChartField] = useState<SurfaceChartField>("metricDeterminant");
   const [surfaceChartOverlayVisibility, setSurfaceChartOverlayVisibility] = useState<Record<"boundary" | "seam" | "orientation-flip" | "degenerate", boolean>>({ boundary: true, seam: true, "orientation-flip": true, degenerate: true });
   const surfaceAnalysisPresetIdentityRef = useRef(activeCanonicalSurfaceDefinition.identity.key);
   const surfaceAnalysisPresetRunRef = useRef(0);
@@ -52356,10 +52357,22 @@ case "mobius":
     setSurfaceAnalysisResultStore((store) => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current, request, payload, computeTimeMs: performance.now() - started, backend: "Surface parameter-domain diagnostics" }));
     setRightPanelTab("inspector");
   }, [activeCanonicalSurfaceDefinition, surfaceChartOverlayVisibility, surfaceChartSamples]);
+  const surfacePresetLinkedChart = (activeCanonicalSurfaceDefinition.domain.kind === "parameter" ||
+    activeCanonicalSurfaceDefinition.domain.kind === "graph") &&
+    lastSurfaceSampleSetRef.current?.sourceKey === activeCanonicalSurfaceDefinition.identity.key &&
+    surfaceChartSamples.length > 0 && surfaceChartSamples.length === surfaceSampleSet?.samples.length &&
+    (!surfaceCurvatureSource || surfaceChartSamples.length === surfaceCurvatureSource.sampleCount);
   const handleApplySurfaceAnalysisPreset = useCallback(async (presetId: string) => {
     const preset = getSurfaceAnalysisPreset(presetId);
     if (!preset) {
       setSurfaceAnalysisPresetStatus(`Unknown Surface Analysis preset: ${presetId}.`);
+      return;
+    }
+    const unavailable = surfaceAnalysisPresetUnavailableReason(preset, {
+      chart: surfaceChartSamples.length > 0, curvature: !!surfaceCurvatureSource, linkedChart: surfacePresetLinkedChart,
+    });
+    if (unavailable) {
+      setSurfaceAnalysisPresetStatus(unavailable);
       return;
     }
     const runToken = ++surfaceAnalysisPresetRunRef.current;
@@ -52397,6 +52410,7 @@ case "mobius":
       if (runToken !== surfaceAnalysisPresetRunRef.current ||
           activeSurfaceCurvatureIdentityRef.current !== activeCanonicalSurfaceDefinition.identity.key) return;
       if (preset.curvature && !curvatureField) {
+        setActiveSurfaceAnalysisPresetId(null);
         setSurfaceAnalysisPresetStatus(`${preset.label} needs curvature samples that are not available for this Surface.`);
         return;
       }
@@ -52412,10 +52426,7 @@ case "mobius":
         curvatureField,
       });
       if (preset.chart) {
-        if (!surfaceChartSamples.length) {
-          setSurfaceAnalysisPresetStatus(`${preset.label} needs a parameterized Surface with chart samples.`);
-          return;
-        }
+        setSurfaceChartField(preset.curvature?.scalar ?? "metricDeterminant");
         const overlays = { boundary: true, seam: true, "orientation-flip": true, degenerate: true } as const;
         setSurfaceChartOverlayVisibility(overlays);
         publishSurfaceChart(overlays);
@@ -52426,6 +52437,7 @@ case "mobius":
       setSurfaceAnalysisPresetStatus(`${preset.label} applied · ${preset.layers.length} layers · ${activeCanonicalSurfaceDefinition.identity.label} revision ${activeCanonicalSurfaceDefinition.identity.surfaceRevision}.`);
     } catch (error) {
       if (runToken !== surfaceAnalysisPresetRunRef.current) return;
+      setActiveSurfaceAnalysisPresetId(null);
       setSurfaceAnalysisPresetStatus(`${preset.label} failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }, [
@@ -52439,6 +52451,8 @@ case "mobius":
     handleSelectSurfaceComputation,
     publishSurfaceChart,
     surfaceChartSamples.length,
+    surfaceCurvatureSource,
+    surfacePresetLinkedChart,
   ]);
   const activeSurfaceChart = activeSurfaceChartPresentation.canUseCurrentValues && activeSurfaceChartResult?.payload?.data.kind === "chart"
     ? activeSurfaceChartResult.payload.data
@@ -83603,7 +83617,6 @@ case "mobius":
   }, [activeCanonicalSurfaceDefinition.identity, surfaceReport.curveLayers, surfaceReport.featureLayers, surfaceSampleSet?.samples]);
   const renderSurfaceReportViewerBar = () => <SurfaceReportViewerBar report={surfaceReport} selectedField={surfaceCurvatureScalar}
     range={surfaceReportRange} palette={colorPalette} onClose={() => setSurfaceReportOpen(false)} />;
-  const [surfaceChartField, setSurfaceChartField] = useState<SurfaceChartField>("metricDeterminant");
   const [surfaceChartLandmarkLayers, setSurfaceChartLandmarkLayers] = useState<readonly SurfaceChartLandmark[]>([]);
   const surfaceChartControls: SurfaceChartControls = {
     field: isCurvatureChartField(surfaceChartField) ? surfaceCurvatureScalar : surfaceChartField,
@@ -83711,6 +83724,7 @@ case "mobius":
                     onCollectCurveLayers={() => handleCollectSurfaceCurveLayers()}
                     onCollectFeatureLayers={() => handleCollectSurfaceFeatureLayers()}
                     chartState={!surfaceChartSamples.length ? "unavailable" : activeSurfaceChart ? "computed" : "ready"}
+                    linkedChartAvailable={surfacePresetLinkedChart}
                     parameterChart={surfaceReport.chart ? { chart: surfaceReport.chart, controls: surfaceChartControls } : null}
                     onComputeChart={() => publishSurfaceChart()}
                     integralResult={activeSurfaceIntegrals}

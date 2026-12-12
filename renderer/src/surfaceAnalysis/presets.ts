@@ -76,10 +76,31 @@ export const SURFACE_ANALYSIS_PRESETS: readonly SurfaceAnalysisPreset[] = [
     layers: ["chart-grid", "seams", "orientation"],
     chart: true,
   },
+  {
+    id: "gaussian-chart",
+    label: "Gaussian chart",
+    description: "Signed Gaussian curvature on the Surface and its parameter chart, with seams and boundaries.",
+    focus: "chart-diagnostics",
+    layers: ["curvature-field", "chart-grid", "seams", "orientation"],
+    curvature: { scalar: "K", palette: "blueRed", rangeMode: "symmetric", directions: false },
+    chart: true,
+  },
 ] as const;
 
 export const getSurfaceAnalysisPreset = (id: string): SurfaceAnalysisPreset | null =>
   SURFACE_ANALYSIS_PRESETS.find((preset) => preset.id === id) ?? null;
+
+export function surfaceAnalysisPresetUnavailableReason(
+  preset: SurfaceAnalysisPreset,
+  available: { chart: boolean; curvature: boolean; linkedChart: boolean },
+): string | null {
+  if (preset.chart && preset.curvature && !available.linkedChart) {
+    return "This preset needs a current parameter or graph chart with paired samples.";
+  }
+  if (preset.chart && !available.chart) return "This preset needs a Surface with chart samples.";
+  if (preset.curvature && !available.curvature) return "This preset needs a Surface with curvature samples.";
+  return null;
+}
 
 export const validateSurfaceAnalysisPresets = (presets = SURFACE_ANALYSIS_PRESETS): string[] => {
   const issues: string[] = [];
