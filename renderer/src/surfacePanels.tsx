@@ -689,6 +689,7 @@ export type SurfacesLeftPanelProps = {
   onExportSurfaceMeshGlb: () => void;
   onChangeSurfaceMeshWeldTolerance: (v: number) => void;
   surfaceMeshEditPreviewNotice: string | null;
+  meshOperationFastPreviewActive: boolean;
   onWeldSurfaceMesh: () => void;
   onUndoWeldSurfaceMesh: () => void;
   canUndoWeldSurfaceMesh: boolean;
@@ -1497,6 +1498,7 @@ export const SurfacesLeftPanel: React.FC<SurfacesLeftPanelProps> = ({
   onExportSurfaceMeshGlb,
   onChangeSurfaceMeshWeldTolerance,
   surfaceMeshEditPreviewNotice,
+  meshOperationFastPreviewActive,
   onWeldSurfaceMesh,
   onUndoWeldSurfaceMesh,
   canUndoWeldSurfaceMesh,
@@ -6437,6 +6439,7 @@ onChangeImplicitExpr,
             <MeshOperationsPanel
               testId="mesh-operation-registry"
               meshReady={meshReady}
+              fastPreviewActive={meshOperationFastPreviewActive}
               activeMeshLabel={surfaceMeshLabel}
               workerReady={meshOperationAvailable && pythonWorkerAvailable}
               workerStatusText={pythonWorkerStatusMessage ?? "worker unavailable"}

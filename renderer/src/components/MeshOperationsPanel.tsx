@@ -139,6 +139,7 @@ export function summarizeMeshOperationResult(
 export type MeshOperationsPanelProps = {
   testId: string;
   meshReady: boolean;
+  fastPreviewActive?: boolean;
   activeMeshLabel?: string | null;
   workerReady: boolean;
   workerStatusText: string;
@@ -275,18 +276,23 @@ const getMeshOperationRowRunLabel = (operation: MeshOperationVisibleRowId | null
   return getMeshOperationRunLabel(operation);
 };
 
+export const MESH_SMOOTH_FULL_SOURCE_REASON =
+  "Smooth requires the full Mesh source. Use Save full mesh copy in Mesh Diagnostics, then open the copy from Projects.";
+
 export function meshOperationRunBlocker(input: {
   operation: MeshOperationVisibleRowId | null; meshReady: boolean; implicitAvailable: boolean;
+  fastPreviewActive?: boolean;
   workerReady: boolean; workerStatusText: string; cgalReady: boolean; cgalStatusText: string;
   booleanStrategy: MeshBooleanStrategy; booleanOperandObjectId: string | null; operationBusy: boolean;
 }): { reason: string; runtime: boolean } | null {
-  const { operation, meshReady, implicitAvailable, workerReady, workerStatusText, cgalReady, cgalStatusText,
+  const { operation, meshReady, implicitAvailable, fastPreviewActive, workerReady, workerStatusText, cgalReady, cgalStatusText,
     booleanStrategy, booleanOperandObjectId, operationBusy } = input;
   if (!operation) return { reason: "Choose an operation.", runtime: false };
   if (operationBusy) return { reason: "Another mesh operation is running.", runtime: false };
   const implicit = operation === "implicit-preview" || operation === "implicit-mesh";
   if (implicit && !implicitAvailable) return { reason: "Open an implicit Surface source first.", runtime: false };
   if (!implicit && !meshReady) return { reason: "Choose a Mesh source first.", runtime: false };
+  if (operation === "smooth" && fastPreviewActive) return { reason: MESH_SMOOTH_FULL_SOURCE_REASON, runtime: false };
   if (BOOLEAN_OPERATION_BY_MESH_OPERATION[operation] && !booleanOperandObjectId)
     return { reason: "Choose a second Mesh operand.", runtime: false };
   const needsCgal = operation === "implicit-mesh" || operation === "cgal-validate" || operation === "cgal-repair" ||
@@ -930,6 +936,7 @@ const MeshRepairValidationComparisonCard: React.FC<{ comparison: MeshRepairValid
 export const MeshOperationsPanel: React.FC<MeshOperationsPanelProps> = ({
   testId,
   meshReady,
+  fastPreviewActive,
   activeMeshLabel,
   workerReady,
   workerStatusText,
@@ -1273,7 +1280,7 @@ export const MeshOperationsPanel: React.FC<MeshOperationsPanelProps> = ({
     validationForActiveMesh.selfIntersection.suspectedPairs === 0;
   const activeMeshValidationBlockers = validationForActiveMesh ? getMeshValidationBlockers(validationForActiveMesh) : [];
   const selectedBooleanStrategyNeedsCgal = booleanStrategy === "auto" || booleanStrategy === "robust";
-  const expandedRunBlocker = meshOperationRunBlocker({ operation: expandedOperation, meshReady, implicitAvailable,
+  const expandedRunBlocker = meshOperationRunBlocker({ operation: expandedOperation, meshReady, implicitAvailable, fastPreviewActive,
     workerReady, workerStatusText, cgalReady, cgalStatusText, booleanStrategy, booleanOperandObjectId, operationBusy });
   const expandedCanRun = !!expandedOperation && !expandedRunBlocker;
   const previewResolution = Math.max(8, Math.min(220, Math.round(implicitResolution)));

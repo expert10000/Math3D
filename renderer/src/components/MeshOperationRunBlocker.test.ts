@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meshOperationRunBlocker } from "./MeshOperationsPanel";
+import { MESH_SMOOTH_FULL_SOURCE_REASON, meshOperationRunBlocker } from "./MeshOperationsPanel";
 
 const ready = {
   operation: "smooth" as const, meshReady: true, implicitAvailable: true, workerReady: true,
@@ -28,5 +28,12 @@ describe("Mesh Run availability", () => {
       reason: "CGAL runtime unavailable: unavailable.", runtime: true,
     });
     expect(meshOperationRunBlocker({ ...ready })).toBeNull();
+  });
+
+  it("requires the full source for Smooth while preserving standalone Validate", () => {
+    expect(meshOperationRunBlocker({ ...ready, fastPreviewActive: true })).toEqual({
+      reason: MESH_SMOOTH_FULL_SOURCE_REASON, runtime: false,
+    });
+    expect(meshOperationRunBlocker({ ...ready, fastPreviewActive: true, operation: "cgal-validate" })).toBeNull();
   });
 });

@@ -219,6 +219,7 @@ import {
 import {
   MeshOperationsPanel,
   MESH_OPERATION_LABELS,
+  MESH_SMOOTH_FULL_SOURCE_REASON,
   summarizeMeshOperationResult,
   type MeshBooleanOperation,
   type MeshBooleanStrategy,
@@ -59190,6 +59191,7 @@ case "mobius":
       files: FileList | File[] | null,
       options?: {
         forceMergeVertices?: boolean;
+        useFullMeshSource?: boolean;
         profileLabel?: string;
         benchmarkModel?: MeshBenchmarkModel | null;
         fastPreviewPresentation?: LargeMeshFastPreviewPresentation;
@@ -59223,23 +59225,24 @@ case "mobius":
         });
         recordMeshPipelineProfilePhase(profileId, "prep:total", benchmarkNowMs() - meshBuildStart);
         const isLargeMesh = surfaceMeshTriangleCount(meshReady) >= LARGE_MESH_FAST_LOAD_TRIANGLE_THRESHOLD;
+        const useFastPreview = isLargeMesh && !options?.useFullMeshSource;
         const fastPreviewPresentation = options?.fastPreviewPresentation ?? {
           algorithm: meshFastPreviewAlgorithm,
           targetTriangles: LARGE_MESH_FAST_PREVIEW_TRIANGLE_TARGET,
         };
         const displayProxyStart = benchmarkNowMs();
-        const meshForApp = isLargeMesh
+        const meshForApp = useFastPreview
           ? buildLargeSurfaceMeshDisplayProxy(
               meshReady,
               fastPreviewPresentation.targetTriangles,
               fastPreviewPresentation.algorithm
             )
           : meshReady;
-        if (isLargeMesh) {
+        if (useFastPreview) {
           recordMeshPipelineProfilePhase(profileId, "app:displayProxy", benchmarkNowMs() - displayProxyStart);
         }
         resetLargeSurfaceMeshFullPreviewForNewLoad(meshReady.label ?? "mesh file");
-        largeSurfaceMeshResolutionCacheRef.current = isLargeMesh
+        largeSurfaceMeshResolutionCacheRef.current = useFastPreview
           ? {
               label: meshReady.label,
               fullMesh: meshReady,
@@ -59255,16 +59258,18 @@ case "mobius":
         if (isLargeMesh) {
           appStageStart = benchmarkNowMs();
           prepareLargeSurfaceMeshInteractiveLoad(
-            mergeVerticesForLoad
-              ? "Large mesh loaded in fast mode; topology adjacency will be computed by analysis tools when needed."
-              : "Large mesh loaded in fast preview mode without interactive vertex weld; run Analyse or the performance suite for exact topology metrics."
+            useFastPreview
+              ? mergeVerticesForLoad
+                ? "Large mesh loaded in fast mode; topology adjacency will be computed by analysis tools when needed."
+                : "Large mesh loaded in fast preview mode without interactive vertex weld; run Analyse or the performance suite for exact topology metrics."
+              : "Full mesh source loaded with fast rendering."
           );
           recordMeshPipelineProfilePhase(profileId, "app:largeMeshMode", benchmarkNowMs() - appStageStart);
         }
         appStageStart = benchmarkNowMs();
         setMeshDataset(meshForApp);
         recordMeshPipelineProfilePhase(profileId, "app:publishDataset", benchmarkNowMs() - appStageStart);
-        if (!meshReady.adjacency && isLargeMesh) {
+        if (!meshReady.adjacency && useFastPreview) {
           setSurfaceMeshTopologyStatus(
             mergeVerticesForLoad
               ? "Large mesh loaded in fast mode; topology adjacency will be computed by analysis tools when needed."
@@ -59350,7 +59355,7 @@ case "mobius":
   }, [handleLoadSurfaceMeshFile]);
 
   const handleLoadSurfaceMeshBenchmarkModel = useCallback(
-    async (modelId: string, options?: { forceMergeVertices?: boolean }) => {
+    async (modelId: string, options?: { forceMergeVertices?: boolean; useFullMeshSource?: boolean }) => {
       const api = typeof window !== "undefined" ? window.meshBenchmarks : undefined;
       const benchmarkLoadingAllowed = isDev || !!window.appRuntime?.e2e;
       if (!benchmarkLoadingAllowed || !api?.load) {
@@ -59388,6 +59393,7 @@ case "mobius":
         });
         const loadedMesh = await handleLoadSurfaceMeshFile([file], {
           forceMergeVertices: options?.forceMergeVertices,
+          useFullMeshSource: options?.useFullMeshSource,
           profileLabel: response.entry.label,
           benchmarkModel: response.entry,
           fastPreviewPresentation,
@@ -59400,7 +59406,7 @@ case "mobius":
         );
         setSurfaceMeshBenchmarkBrowserOpen(false);
         setSurfaceMeshTopologyStatus(
-          isLargeMesh
+          isLargeMesh && !options?.useFullMeshSource
             ? `Loaded benchmark model: ${response.entry.label}. Fast preview mode is active for this large mesh.`
             : `Loaded benchmark model: ${response.entry.label}.`
         );
@@ -59608,7 +59614,8 @@ case "mobius":
           presetId: "bunny-smooth-validate",
           expectedLabel: "08_stanford_bunny.obj",
         });
-        await handleLoadSurfaceMeshBenchmarkModel("stanford-bunny");
+        const source = await handleLoadSurfaceMeshBenchmarkModel("stanford-bunny", { useFullMeshSource: true });
+        if (!source) setMeshOperationAutoRunAfterLoad(null);
         return;
       }
       if (presetId === "decimate-3dbenchy") {
@@ -64349,13 +64356,20 @@ case "mobius":
     refreshCgalHealthAfterWorkerAction,
   ]);
 
+  const getMeshForSmoothOperation = useCallback(() => {
+    if (retainedFullMeshForFastPreview(surfaceMeshData, largeSurfaceMeshResolutionCacheRef.current)) {
+      setMeshOperationError(MESH_SMOOTH_FULL_SOURCE_REASON);
+      return null;
+    }
+    const mesh = getMeshForMeshOperation();
+    if (!mesh) setMeshOperationError("Surface mesh not ready yet.");
+    return mesh;
+  }, [getMeshForMeshOperation, surfaceMeshData]);
+
   const handleMeshOperationSmooth = useCallback(async () => {
     if (meshOperationBusy) return;
-    const mesh = getMeshForMeshOperation();
-    if (!mesh) {
-      setMeshOperationError("Surface mesh not ready yet.");
-      return;
-    }
+    const mesh = getMeshForSmoothOperation();
+    if (!mesh) return;
     const sourceIsCurrent = captureMeshOperationSource("Smooth");
     setMeshOperationBusy(true);
     setMeshOperationError(null);
@@ -64401,7 +64415,7 @@ case "mobius":
   }, [
     captureMeshOperationSource,
     meshOperationBusy,
-    getMeshForMeshOperation,
+    getMeshForSmoothOperation,
     meshOperationSmoothIterations,
     meshOperationSmoothPassband,
     meshOperationOutputModeForRequest,
@@ -64414,11 +64428,8 @@ case "mobius":
     if (meshOperationBusy) return;
     // Smoothing runs in VTK; a stale CGAL health probe must not block it. The
     // subsequent validation request will resolve or report robust-worker status.
-    const mesh = getMeshForMeshOperation();
-    if (!mesh) {
-      setMeshOperationError("Surface mesh not ready yet.");
-      return;
-    }
+    const mesh = getMeshForSmoothOperation();
+    if (!mesh) return;
     const activeMeshLabel = buildActiveMeshLabel();
     let sourceIsCurrent = captureMeshOperationSource("Smooth + validate");
     setMeshOperationBusy(true);
@@ -64511,7 +64522,7 @@ case "mobius":
     applyMeshOperationResultToSurfaceMesh,
     buildActiveMeshLabel,
     focusMeshOperationRow,
-    getMeshForMeshOperation,
+    getMeshForSmoothOperation,
     meshOperationBusy,
     meshOperationOutputModeForRequest,
     meshOperationSmoothIterations,
@@ -81352,6 +81363,7 @@ case "mobius":
                   onExportSurfaceMeshGlb={handleExportSurfaceMeshGlb}
                   onChangeSurfaceMeshWeldTolerance={setSurfaceMeshWeldTolerance}
                   surfaceMeshEditPreviewNotice={surfaceMeshEditPreviewNotice}
+                  meshOperationFastPreviewActive={!!retainedFullMesh}
                   onWeldSurfaceMesh={handleWeldSurfaceMesh}
                   onUndoWeldSurfaceMesh={handleUndoWeldSurfaceMesh}
                   canUndoWeldSurfaceMesh={canUndoWeldSurfaceMesh}
@@ -87967,6 +87979,7 @@ case "mobius":
                         <MeshOperationsPanel
                           testId="mesh-workspace-operation-registry"
                           meshReady={!!surfaceMeshStats}
+                          fastPreviewActive={!!retainedFullMesh}
                           activeMeshLabel={buildActiveMeshLabel()}
                           workerReady={meshOperationServiceReady}
                           workerStatusText={meshOperationServiceStatusText}

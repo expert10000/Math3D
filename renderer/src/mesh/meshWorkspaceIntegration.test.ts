@@ -1,5 +1,6 @@
 import { meshAppCallback as callback } from "../../../tests/helpers/meshAppCallbacks";
 import { describe, expect, it, vi } from "vitest";
+import { MESH_SMOOTH_FULL_SOURCE_REASON } from "../components/MeshOperationsPanel";
 import { retainedFullMeshForFastPreview } from "./fastPreviewProxy";
 import { selectMeshExportSource } from "./meshExport";
 import { captureMeshOperationSourceGuard } from "./meshOperationSourceGuard";
@@ -9,7 +10,7 @@ const preview: SurfaceMeshData = { label: "Preview", source: { kind: "procedural
 const full: SurfaceMeshData = { ...preview, label: "Full", positions: new Float32Array(90) };
 
 const singleStageOperations = ["Repair", "RepairValidate", "Remesh", "CleanNormals", "Decimate", "Smooth", "Validate"];
-function operationHarness(operation: string) {
+function operationHarness(operation: string, fastPreview = false, outputMode = "replace") {
   const sourceA = { documentId: "mesh:a", revision: 1, structuralHash: "sha256:a", generation: 1 };
   const sourceRef: { current: { sourceGeneration: () => typeof sourceA } | null } = { current: { sourceGeneration: () => sourceA } };
   const publicationRef = { current: 1 };
@@ -24,13 +25,21 @@ function operationHarness(operation: string) {
     meshDatasetPublishTraceCounterRef: publicationRef, setMeshOperationError: error,
   })(label);
   const mesh = { ...full, indices: Uint32Array.from([0, 1, 2]) };
+  const retained = { previewMesh: preview, fullMesh: mesh };
+  const largeSurfaceMeshResolutionCacheRef = { current: fastPreview ? retained : null };
+  const getMeshForMeshOperation = vi.fn(() => mesh);
+  const getMeshForSmoothOperation = callback("getMeshForSmoothOperation", {
+    surfaceMeshData: fastPreview ? preview : mesh, retainedFullMeshForFastPreview,
+    largeSurfaceMeshResolutionCacheRef, MESH_SMOOTH_FULL_SOURCE_REASON,
+    getMeshForMeshOperation, setMeshOperationError: error,
+  });
   const worker = vi.fn(() => new Promise((finish, fail) => { stages.push({ finish, fail }); }));
   const run = callback(`handleMeshOperation${operation}`, {
     meshOperationBusy: false, cgalHealthState: { ok: true },
-    getMeshForMeshOperation: () => mesh, buildActiveMeshLabel: () => "Mesh",
+    getMeshForMeshOperation, getMeshForSmoothOperation, buildActiveMeshLabel: () => "Mesh",
     meshDocumentAdapterRef: sourceRef, captureMeshOperationSource: capture,
     setMeshOperationBusy: busy, setMeshOperationError: error,
-    meshOperationOutputModeForRequest: "replace", meshOperationAnalysisKey: () => "mesh-key",
+    meshOperationOutputModeForRequest: outputMode, meshOperationAnalysisKey: () => "mesh-key",
     runMeshOperation: worker,
     summarizeMeshOperationResult: (result: { status: string }) => ({ validation: {}, status: result.status, timestamp: 1 }),
     applyMeshOperationResultToSurfaceMesh: apply, publishMeshOperationResult: publish,
@@ -39,7 +48,8 @@ function operationHarness(operation: string) {
   const result = (status = "success") => ({ status, resultMesh: status === "success" ? mesh : null,
     before: { faceCount: 1 }, after: { faceCount: 1 }, warnings: [], errors: [{ message: "Worker failed" }] });
   const switchSource = () => { sourceRef.current = { sourceGeneration: () => ({ ...sourceA, documentId: "mesh:b" }) }; };
-  return { run, stages, result, switchSource, sourceRef, publicationRef, apply, publish, validation, error, busy, worker };
+  return { run, stages, result, switchSource, sourceRef, publicationRef, apply, publish, validation, error, busy, worker,
+    retained, largeSurfaceMeshResolutionCacheRef, sourceA, getMeshForMeshOperation };
 }
 
 function latestResultHarness(operation: "Validate" | "Repair") {
@@ -130,6 +140,36 @@ describe("Mesh latest-result publication", () => {
 });
 
 describe("Mesh workspace callback integration", () => {
+  it.each([
+    ["Smooth", "replace"], ["Smooth", "new-object"],
+    ["SmoothValidateCurrentMesh", "replace"], ["SmoothValidateCurrentMesh", "new-object"],
+  ])("rejects %s in %s mode before dispatch from a fast preview", async (operation, mode) => {
+    const f = operationHarness(operation, true, mode);
+    await f.run();
+
+    expect(f.error).toHaveBeenLastCalledWith(MESH_SMOOTH_FULL_SOURCE_REASON);
+    expect(f.getMeshForMeshOperation).not.toHaveBeenCalled();
+    expect(f.worker).not.toHaveBeenCalled();
+    expect(f.apply).not.toHaveBeenCalled();
+    expect(f.publish).not.toHaveBeenCalled();
+    expect(f.sourceRef.current?.sourceGeneration()).toBe(f.sourceA);
+    expect(f.largeSurfaceMeshResolutionCacheRef.current).toBe(f.retained);
+  });
+
+  it("validates the full buffers from a fast preview without editing or dropping them", async () => {
+    const f = operationHarness("Validate", true);
+    const pending = f.run();
+    expect(f.worker).toHaveBeenCalledWith(expect.objectContaining({ operation: "cgal-validate" }),
+      { primaryMesh: f.retained.fullMesh });
+    f.stages[0].finish(f.result());
+    await pending;
+
+    expect(f.apply).not.toHaveBeenCalled();
+    expect(f.publish).toHaveBeenCalledOnce();
+    expect(f.largeSurfaceMeshResolutionCacheRef.current).toBe(f.retained);
+    expect(f.sourceRef.current?.sourceGeneration()).toBe(f.sourceA);
+  });
+
   it.each([
     ["handleWeldSurfaceMesh", "welding"],
     ["handleTriangulateSurfaceMesh", "editing"],

@@ -20,3 +20,9 @@ CGAL health probe is stale.
 These checks cover Smooth and the stated Project transfer path. They do not establish that every
 Mesh operation has a late-result guard, nor that optional analysis caches transfer with source
 resources. The M5.4 failure and recovery response is IPC simulated; M5.1 and M5.2 use native workers.
+
+## Fast Preview and Smooth
+
+**Smooth** and **Smooth + Validate Current Mesh** require the complete editable source in either output mode. The Smooth form points to **Save full mesh copy** in Mesh Diagnostics. Standalone Validate can use the retained full buffers while Fast Preview is active. The Bunny preset opens its complete source for its automatic Smooth + Validate run and uses fast rendering in the viewport.
+
+The 52,000-face Electron regression checks both blocked output modes on a 1,000-face preview. It then uses a controlled Smooth worker response to check the full source relation for **New object** and the exact source restored by **Undo** after **Replace**.

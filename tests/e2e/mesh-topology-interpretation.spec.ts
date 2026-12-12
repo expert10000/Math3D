@@ -171,6 +171,95 @@ test("full mesh copy protects the fast preview and supports edits on exact 52,00
   }
 });
 
+test("Smooth requires the full mesh and preserves exact lineage and Undo for 52,000 faces", async () => {
+  test.setTimeout(360_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    await app.app.evaluate(({ ipcMain }) => {
+      const observed: number[] = [];
+      (globalThis as typeof globalThis & { meshSmoothFaceCounts?: number[] }).meshSmoothFaceCounts = observed;
+      ipcMain.removeHandler("mesh:vtk:smooth");
+      ipcMain.handle("mesh:vtk:smooth", (_event, request: { positions: ArrayBuffer; indices: ArrayBuffer }) => {
+        const positions = new Float32Array(request.positions.slice(0));
+        const triCount = request.indices.byteLength / 12;
+        observed.push(triCount);
+        positions[0] += 0.025;
+        return { ok: true, positions: positions.buffer, indices: request.indices, vertexCount: positions.length / 3, triCount };
+      });
+    });
+    const requests = () => app.app.evaluate(() =>
+      (globalThis as typeof globalThis & { meshSmoothFaceCounts?: number[] }).meshSmoothFaceCounts);
+    await openTopologyDiagnostics(page, nonManifoldPly(13_000, "localized"), true);
+    await expect(page.getByTestId("mesh-topology-indexed-source")).toContainText("Vertices 3000 · Faces 1000");
+    const preview = await sourceSnapshot(page);
+    const registry = "mesh-workspace-operation-registry";
+    const card = page.getByTestId(registry);
+    const smoothRow = card.getByTestId(`${registry}-row-smooth`);
+    const run = card.getByTestId(`${registry}-run-smooth`);
+    const lastResult = card.getByTestId(`${registry}-last-result`);
+    const output = card.getByRole("group", { name: "Output", exact: true });
+    const openSmooth = async () => {
+      await page.getByTestId("mesh-panel-tools").click();
+      if (await smoothRow.getAttribute("aria-expanded") !== "true") await smoothRow.click();
+    };
+
+    await openSmooth();
+    for (const mode of ["New object", "Replace"]) {
+      await output.getByLabel(mode, { exact: true }).check();
+      await expect(run).toBeDisabled();
+      await expect(card.getByTestId(`${registry}-run-blocker`)).toContainText("Use Save full mesh copy in Mesh Diagnostics");
+    }
+    expect(await requests()).toEqual([]);
+    expect(await sourceSnapshot(page)).toEqual(preview);
+
+    await page.getByTestId("mesh-topology-save-full-copy").click();
+    await expect(page.getByTestId("mesh-topology-full-copy-status")).toContainText("Saved");
+    const savedCopy = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!));
+    const fullEntry = savedCopy.workspace.entries.find((entry: any) => entry.module === "mesh" && entry.expected.id !== preview.id);
+    const reference = fullEntry.checkpoint.source.resource;
+    expect(reference.indexCount).toBe(52_000 * 3);
+    const controls = freezeControls(page);
+    await controls.open(fullEntry.expected.id);
+    const full = await sourceSnapshot(page);
+    expect(full.id).toBe(fullEntry.expected.id);
+    expect(full.checksum).toBe(reference.checksum);
+    expect(full.indices).toHaveLength(52_000 * 3);
+
+    await openSmooth();
+    await output.getByLabel("New object", { exact: true }).check();
+    await expect(run).toBeEnabled({ timeout: 45_000 });
+    await run.click();
+    await expect(lastResult).toContainText("Output: new-object");
+    const derived = await sourceSnapshot(page);
+    expect(derived.id).not.toBe(full.id);
+    expect(derived.checksum).not.toBe(full.checksum);
+    const savedDerived = await controls.save();
+    const relation = savedDerived.workspace.relations.find((item: any) =>
+      item.kind === "derived-from" && item.target.type === "document" && item.target.generation.documentId === derived.id);
+    expect(relation?.sources).toMatchObject([{ documentId: full.id, revision: full.revision, structuralHash: full.structuralHash }]);
+    expect(savedDerived.workspace.entries.find((entry: any) => entry.expected.id === full.id)?.checkpoint.source.resource.checksum).toBe(full.checksum);
+
+    await controls.open(full.id);
+    expect(await sourceSnapshot(page)).toEqual(full);
+    await openSmooth();
+    await output.getByLabel("Replace", { exact: true }).check();
+    await run.click();
+    await expect(lastResult).toContainText("Output: replace");
+    const replaced = await sourceSnapshot(page);
+    expect(replaced.id).toBe(full.id);
+    expect(replaced.checksum).not.toBe(full.checksum);
+    expect(await requests()).toEqual([52_000, 52_000]);
+
+    const undo = card.getByTestId(`${registry}-quick-undo`);
+    await expect(undo).toBeEnabled();
+    await undo.click();
+    const undone = await sourceSnapshot(page);
+    expect(undone).toMatchObject({ id: full.id, checksum: full.checksum, positions: full.positions, indices: full.indices });
+    expect(undone.revision).toBeGreaterThan(replaced.revision);
+  } finally { await closeSurfaceApp(app); }
+});
+
 type SourceSnapshot = {
   id: string;
   revision: number;
