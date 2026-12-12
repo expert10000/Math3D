@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { analyzeCurveDifferentialGeometry, buildArcLengthTable } from "@math3d/core";
 import { analysisResultKey } from "../analysis/resultStore";
 import { adaptCurveDefinition, createCurveAnalysisResultStore } from "./infrastructure";
+import { curveFromSceneDefinition } from "./curveScene";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace, serializeCurveAnalysisWorkspace } from "./persistence";
 import {
   CURVE_ANALYSIS_PRESETS,
@@ -9,6 +11,7 @@ import {
   compareCurveResultCards,
   createCurveResultExportManifest,
   createCurveResultLifecycleState,
+  curveDistanceTangentSeries,
   curveResultToCsv,
   curveResultToJson,
   curveResultToSvg,
@@ -28,10 +31,14 @@ const definition = (revision = 3) => adaptCurveDefinition({
   units: { position: "m", parameter: "rad", angle: "rad" }, derivatives: { first: "exact", second: "exact", third: "exact", arcLength: "closed-form" },
 });
 const points = Array.from({ length: 33 }, (_, index) => { const angle = index / 32 * Math.PI * 2; return { x: Math.cos(angle), y: Math.sin(angle), z: 0 }; });
+const circle = curveFromSceneDefinition(definition());
+const distanceTable = buildArcLengthTable(circle);
+const differential = analyzeCurveDifferentialGeometry(circle, { arcLengthTable: distanceTable });
+const distanceSpeed = curveDistanceTangentSeries(differential, distanceTable);
 
 describe("Curve scientific result lifecycle", () => {
-  it("keeps source selection separate from six useful analysis-layer presets", () => {
-    expect(CURVE_ANALYSIS_PRESETS.map((preset) => preset.id)).toEqual(["curvature-lab", "frenet-evidence", "bishop-stable-frame", "planar-inflection-map", "spline-continuity", "tube-preparation"]);
+  it("keeps source selection separate from analysis-layer presets", () => {
+    expect(CURVE_ANALYSIS_PRESETS.map((preset) => preset.id)).toEqual(["curvature-lab", "frenet-evidence", "bishop-stable-frame", "planar-inflection-map", "spline-continuity", "tube-preparation", "distance-tangent"]);
     expect(CURVE_ANALYSIS_PRESETS.every((preset) => preset.layers.length > 0)).toBe(true);
     expect(CURVE_ANALYSIS_PRESETS.some((preset) => preset.id.includes("circle"))).toBe(false);
   });
@@ -58,14 +65,29 @@ describe("Curve scientific result lifecycle", () => {
       "planar-inflection-map": { plots: ["curvature", "signed-curvature"], viewport: ["curvature-comb", "inflection-markers", "diagnostics"] },
       "spline-continuity": { plots: ["speed", "curvature"], viewport: ["control-structure"] },
       "tube-preparation": { plots: ["speed", "curvature", "torsion", "sampling-error"], viewport: ["bishop-frame", "samples", "tube-preview"] },
+      "distance-tangent": { plots: ["speed"], viewport: ["tangent-vectors"] },
     } as const;
     for (const preset of CURVE_ANALYSIS_PRESETS) {
       const begun = beginCurveAnalysisPreset(createCurveResultLifecycleState(), definition(), preset.id);
-      const applied = applyCurveAnalysisPreset({ state: begun, store: createCurveAnalysisResultStore(), definition: definition(), points, now: 100 });
+      const applied = applyCurveAnalysisPreset({ state: begun, store: createCurveAnalysisResultStore(), definition: definition(), points, distanceSpeed, now: 100 });
       const presentation = deriveCurveResultPresentation(deriveCurveResultCards(applied.store, definition(), applied.state), definition());
       expect(presentation.plotKeys, preset.id).toEqual(expected[preset.id].plots);
       expect(presentation.viewportEvidence, preset.id).toEqual(expected[preset.id].viewport);
     }
+  });
+
+  it("uses differential speed in the distance preset and refuses missing or stale data", () => {
+    expect(curveDistanceTangentSeries(differential, { ...distanceTable, totalLength: 0 })).toBeNull();
+    expect(curveDistanceTangentSeries(differential, { ...distanceTable, validMask: [1, 0] })).toBeNull();
+    const state = beginCurveAnalysisPreset(createCurveResultLifecycleState(), definition(), "distance-tangent");
+    const input = { state, store: createCurveAnalysisResultStore(), definition: definition(), points };
+    expect(applyCurveAnalysisPreset(input).accepted).toBe(false);
+    expect(applyCurveAnalysisPreset({ ...input, definition: definition(4), distanceSpeed }).accepted).toBe(false);
+    const applied = applyCurveAnalysisPreset({ ...input, distanceSpeed });
+    const [card] = deriveCurveResultCards(applied.store, definition(), applied.state);
+    expect(card).toMatchObject({ variant: "preset:distance-speed", valueUnit: "m / rad" });
+    expect(card.statistics?.mean).toBeCloseTo(1, 5);
+    expect(card.series?.value[0]).toBeCloseTo(1, 5);
   });
 
   it("removes hidden evidence and preserves only pinned current-revision evidence across presets", () => {

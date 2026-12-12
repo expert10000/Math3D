@@ -20,8 +20,7 @@ test("Curves Reports browses evidence, exports, and keeps its linked viewer usab
     await expect(reports.getByRole("button", { name: "Close Curves Reports" })).toBeFocused();
     await reports.getByRole("button", { name: "Open Analysis", exact: true }).last().click();
     await expect(dialog).toHaveCount(0);
-    await page.getByTestId("curve-analysis-preset").selectOption("curvature-lab");
-    await page.getByTestId("curve-apply-analysis-preset").click();
+    await page.getByTestId("curve-analysis-preset-curvature-lab").click();
     await page.getByTestId("curve-panel-reports").click();
     const curvature = reports.getByTestId("curve-report-entry").filter({ has: page.getByText("Curvature", { exact: true }) });
     await curvature.click();
@@ -71,7 +70,7 @@ test("Curves Reports browses evidence, exports, and keeps its linked viewer usab
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId("curve-panel-reports")).toBeFocused();
-    await expect(page.getByTestId("curve-analysis-preset")).toBeEnabled();
+    await expect(page.getByTestId("curve-analysis-preset-curvature-lab")).toBeEnabled();
 
     // Reopen at a narrow width, where the source viewer stacks above the report.
     await resizeSurfaceAppWindow(ctx, 740, 900);

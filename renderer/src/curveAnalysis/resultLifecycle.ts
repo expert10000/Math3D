@@ -1,3 +1,4 @@
+import type { ArcLengthTable, CurveDifferentialField } from "@math3d/core";
 import { analysisResultKey } from "../analysis/resultStore";
 import type { AnalysisResult, AnalysisResultState } from "../analysis/contracts";
 import type { CurveAnalysisWorkspaceDocument } from "./persistence";
@@ -10,7 +11,7 @@ import { createResultPublication } from "../results/resultPublication";
 export type CurveResultLayerAction = "show" | "hide" | "select" | "frame" | "pin" | "unpin" | "save" | "unsave";
 export type CurveResultLayerState = { visible: boolean; selected: boolean; framed: boolean; pinned: boolean; saved: boolean };
 export type CurvePresetState = "current" | "stale";
-export type CurveAnalysisPresetId = "curvature-lab" | "frenet-evidence" | "bishop-stable-frame" | "planar-inflection-map" | "spline-continuity" | "tube-preparation";
+export type CurveAnalysisPresetId = "curvature-lab" | "frenet-evidence" | "bishop-stable-frame" | "planar-inflection-map" | "spline-continuity" | "tube-preparation" | "distance-tangent";
 export type CurveAnalysisPreset = { id: CurveAnalysisPresetId; label: string; description: string; layers: readonly CurvePresetLayer[] };
 type CurvePresetLayer = { kind: CurveResultKind; variant: string; label: string; method: CurveAnalysisMethod; unit: string };
 
@@ -58,7 +59,7 @@ export type CurveResultCard = {
   series: CurveLayerSeries | null;
 };
 
-export type CurveViewportEvidenceKind = "curvature-comb" | "evolute" | "frenet-frame" | "bishop-frame" | "inflection-markers" | "diagnostics" | "control-structure" | "samples" | "tube-preview";
+export type CurveViewportEvidenceKind = "curvature-comb" | "evolute" | "frenet-frame" | "bishop-frame" | "inflection-markers" | "diagnostics" | "control-structure" | "samples" | "tube-preview" | "tangent-vectors";
 export type CurveResultPresentation = {
   resultKeys: string[];
   layerLabels: string[];
@@ -81,6 +82,7 @@ const PRESENTATION_BY_VARIANT: Readonly<Record<string, { plots: readonly CurveSc
   "preset:tube-samples": { plots: ["speed", "sampling-error"], viewport: ["samples"] },
   "preset:tube-frame": { plots: ["curvature", "torsion"], viewport: ["bishop-frame"] },
   "preset:tube-readiness": { plots: [], viewport: ["tube-preview"] },
+  "preset:distance-speed": { plots: ["speed"], viewport: ["tangent-vectors"] },
 };
 
 export const CURVE_ANALYSIS_PRESETS: readonly CurveAnalysisPreset[] = [
@@ -107,18 +109,37 @@ export const CURVE_ANALYSIS_PRESETS: readonly CurveAnalysisPreset[] = [
     { kind: "differential-geometry", variant: "preset:tube-frame", label: "Tube frame", method: "numerical-derivatives", unit: "frame" },
     { kind: "derived-curve-mesh", variant: "preset:tube-readiness", label: "Tube readiness", method: "polyline-estimate", unit: "unitless" },
   ] },
+  { id: "distance-tangent", label: "Distance and tangent", description: "Speed against distance along the curve and tangent arrows in the viewer.", layers: [
+    { kind: "differential-geometry", variant: "preset:distance-speed", label: "Speed along curve", method: "numerical-derivatives", unit: "position-unit / parameter-unit" },
+  ] },
 ] as const;
 
 const DEFAULT_LAYER: CurveResultLayerState = { visible: true, selected: false, framed: false, pinned: false, saved: false };
 export const createCurveResultLifecycleState = (): CurveResultLifecycleState => ({ version: 1, layers: {}, activePreset: null, nextToken: 1, compareKeys: [] });
 
 const finite = (value: number): boolean => Number.isFinite(value);
+export function curveDistanceTangentSeries(field: CurveDifferentialField | null, table: ArcLengthTable | null): CurveLayerSeries | null {
+  if (!field || !table || !finite(table.totalLength) || table.totalLength <= 1e-12
+    || table.validMask?.some(valid => !valid) || field.validityMask.some(valid => !valid)
+    || !field.points.some(point => point.tangent !== null)) return null;
+  const value = field.points.map(point => point.speed ?? NaN);
+  const valid = value.map(finite);
+  return valid.filter(Boolean).length >= 2 ? { parameter: field.points.map(point => point.t), value, valid } : null;
+}
+
 const summarize = (values: readonly number[]) => {
   const usable = values.filter(finite);
   return { minimum: usable.length ? Math.min(...usable) : null, maximum: usable.length ? Math.max(...usable) : null, mean: usable.length ? usable.reduce((sum, value) => sum + value, 0) / usable.length : null, validCount: usable.length, sampleCount: values.length };
 };
 
-const buildLayerPayload = (definition: CanonicalCurveDefinition, layer: CurvePresetLayer, points: readonly { x: number; y: number; z: number }[]): CurveScientificLayerPayload => {
+const buildLayerPayload = (definition: CanonicalCurveDefinition, layer: CurvePresetLayer, points: readonly { x: number; y: number; z: number }[], distanceSpeed?: CurveLayerSeries): CurveScientificLayerPayload => {
+  if (layer.variant === "preset:distance-speed" && distanceSpeed) return {
+    version: 1, kind: "scientific-layer", label: layer.label, method: layer.method,
+    unit: definition.units.position + " / " + definition.units.parameter,
+    statistics: summarize(distanceSpeed.value),
+    uncertainty: { kind: "unknown", absolute: null, note: "The speed and distance axis use numerical curve analysis." },
+    warnings: [...definition.warnings], series: distanceSpeed,
+  };
   const span = definition.domain.max - definition.domain.min;
   const parameter = points.map((_, index) => definition.domain.min + span * (points.length <= 1 ? 0 : index / (points.length - 1)));
   const segment = points.map((point, index) => index === 0 ? 0 : Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y, point.z - points[index - 1].z));
@@ -143,15 +164,17 @@ export const beginCurveAnalysisPreset = (state: CurveResultLifecycleState, defin
   ...state, nextToken: state.nextToken + 1, activePreset: { presetId, curveId: definition.identity.curveId, curveRevision: definition.identity.curveRevision, token: state.nextToken, state: "current" },
 });
 
-export const applyCurveAnalysisPreset = (input: { state: CurveResultLifecycleState; store: CurveAnalysisResultStore; definition: CanonicalCurveDefinition; points: readonly { x: number; y: number; z: number }[]; token?: number; now?: number }): { accepted: boolean; state: CurveResultLifecycleState; store: CurveAnalysisResultStore; resultKeys: string[] } => {
+export const applyCurveAnalysisPreset = (input: { state: CurveResultLifecycleState; store: CurveAnalysisResultStore; definition: CanonicalCurveDefinition; points: readonly { x: number; y: number; z: number }[]; distanceSpeed?: CurveLayerSeries | null; token?: number; now?: number }): { accepted: boolean; state: CurveResultLifecycleState; store: CurveAnalysisResultStore; resultKeys: string[] } => {
   const active = input.state.activePreset;
   if (!active || (input.token != null && input.token !== active.token) || active.curveId !== input.definition.identity.curveId || active.curveRevision !== input.definition.identity.curveRevision) return { accepted: false, state: input.state, store: input.store, resultKeys: [] };
+  if (active.presetId === "distance-tangent" && !input.distanceSpeed)
+    return { accepted: false, state: input.state, store: input.store, resultKeys: [] };
   const preset = CURVE_ANALYSIS_PRESETS.find((candidate) => candidate.id === active.presetId)!;
   let store = input.store; const resultKeys: string[] = []; const layers = Object.fromEntries(Object.entries(input.state.layers).map(([key, layer]) => [key, layer.pinned ? layer : { ...layer, visible: false, selected: false, framed: false }]));
   preset.layers.forEach((layer, index) => {
     const key = analysisResultKey(input.definition.identity, layer.kind, layer.variant); resultKeys.push(key);
     const dependencyKind: CurveResultKind = layer.kind === "curve-samples" || layer.kind === "curve-continuity" ? "curve-definition" : layer.kind === "derived-curve-mesh" ? "curve-samples" : "curve-definition";
-    store = upsertCurveAnalysisResult(store, { kind: layer.kind, variant: layer.variant, identity: input.definition.identity, state: "ready", parameters: { presetId: preset.id, samplingStrategy: input.definition.sampling.strategy, tolerance: input.definition.sampling.tolerance ?? null }, payload: buildLayerPayload(input.definition, layer, input.points), dependencies: [{ kind: dependencyKind, state: "ready" }], computeTimeMs: 0, backend: "Math3D Curve Core", now: (input.now ?? Date.now()) + index });
+    store = upsertCurveAnalysisResult(store, { kind: layer.kind, variant: layer.variant, identity: input.definition.identity, state: "ready", parameters: { presetId: preset.id, samplingStrategy: input.definition.sampling.strategy, tolerance: input.definition.sampling.tolerance ?? null }, payload: buildLayerPayload(input.definition, layer, input.points, input.distanceSpeed ?? undefined), dependencies: [{ kind: dependencyKind, state: "ready" }], computeTimeMs: 0, backend: "Math3D Curve Core", now: (input.now ?? Date.now()) + index });
     layers[key] = { ...(layers[key] ?? DEFAULT_LAYER), visible: true };
   });
   return { accepted: true, store, resultKeys, state: { ...input.state, layers } };
@@ -189,7 +212,7 @@ export const deriveCurveResultPresentation = (cards: readonly CurveResultCard[],
   const visible = cards.filter((card) => card.identity.key === definition.identity.key && card.state === "ready" && card.layer.visible && PRESENTATION_BY_VARIANT[card.variant]).sort((left, right) => variantOrder.indexOf(left.variant) - variantOrder.indexOf(right.variant));
   const unique = <T extends string>(values: readonly T[]): T[] => [...new Set(values)];
   const plotOrder: CurveScalarPlotKey[] = ["speed", "curvature", "signed-curvature", "torsion", "sampling-error"];
-  const viewportOrder: CurveViewportEvidenceKind[] = ["curvature-comb", "evolute", "frenet-frame", "bishop-frame", "inflection-markers", "diagnostics", "control-structure", "samples", "tube-preview"];
+  const viewportOrder: CurveViewportEvidenceKind[] = ["curvature-comb", "evolute", "frenet-frame", "bishop-frame", "inflection-markers", "diagnostics", "control-structure", "samples", "tube-preview", "tangent-vectors"];
   return {
     resultKeys: visible.map((card) => card.resultKey),
     layerLabels: visible.map((card) => card.label),

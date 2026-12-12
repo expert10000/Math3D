@@ -8,6 +8,61 @@ import {
 } from "./helpers/surfaceAppHarness";
 
 test.describe("Curves canonical workspace", () => {
+  test("Distance and tangent card applies current analysis layers without changing the source", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { page } = ctx;
+      await resetSurfaceAppState(page);
+      await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+      await page.getByTestId("curve-panel-scene").click();
+      const scene = page.getByTestId("curve-scene-panel");
+      await scene.getByRole("button", { name: "New 2D Curve", exact: true }).click();
+      await expect(page.getByTestId("curve-scene-active-caption")).toContainText("Curve 1 · parametric · r1");
+      const readScene = () => page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!).scene);
+      const source = await readScene();
+      await page.getByTestId("curve-panel-analysis").click();
+      const frames = page.getByTestId("curve-viewport-display-controls").getByRole("checkbox", { name: "Frames", exact: true });
+      await frames.uncheck();
+      const presets = page.getByRole("group", { name: "Layer presets", exact: true });
+      const card = presets.getByTestId("curve-analysis-preset-distance-tangent");
+      await expect(card).toHaveAttribute("aria-pressed", "false");
+      await card.click();
+      await expect(card).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("button", { name: "s/L", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(frames).toBeChecked();
+      const evidence = page.getByTestId("curve-analysis-viewport-evidence");
+      await expect(evidence).toContainText(/tangent vectors.*glyphs [1-9]\d*/);
+      await expect(page.getByTestId("curve-scalar-plots")).toHaveAttribute("data-series-count", "1");
+      await expect(page.getByTestId("curve-plot-speed")).toHaveAttribute("data-point-count", /[1-9]\d*/);
+      await expect(page.getByTestId("curve-result-card-preset:distance-speed")).toHaveAttribute("data-evidence-status", "current");
+      expect(await readScene()).toEqual(source);
+
+      await page.getByTestId("curve-panel-scene").click();
+      const visible = scene.getByLabel("Visible Curve 1", { exact: true });
+      await visible.uncheck();
+      await page.getByTestId("curve-panel-analysis").click();
+      await expect(card).toBeDisabled();
+      await expect(card).toHaveAttribute("aria-pressed", "false");
+      await expect(evidence).toContainText("glyphs 0");
+      await expect(page.getByTestId("curve-plot-speed")).toHaveCount(0);
+
+      await page.getByTestId("curve-panel-scene").click();
+      await visible.check();
+      await scene.getByLabel("Scene curve y expression", { exact: true }).fill("t*t+t");
+      await scene.getByRole("button", { name: "Apply scene definition", exact: true }).click();
+      await page.getByTestId("curve-panel-analysis").click();
+      await expect(card).toBeEnabled();
+      await expect(card).toHaveAttribute("aria-pressed", "false");
+      await expect(page.getByTestId("curve-active-analysis-preset")).toContainText("stale");
+      await card.click();
+      await expect(card).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("curve-active-analysis-preset")).toContainText("current · Curve r2");
+    } finally {
+      await closeSurfaceApp(ctx);
+    }
+  });
+
   test("orchestrates revision-safe scientific result cards and layered presets", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {
@@ -17,7 +72,7 @@ test.describe("Curves canonical workspace", () => {
       await ctx.page.getByTestId("curve-panel-analysis").click();
       const lifecycle = ctx.page.getByTestId("curve-result-lifecycle");
       await expect(lifecycle).toBeVisible();
-      await expect(lifecycle).toContainText("Analysis-layer presets");
+      await expect(lifecycle.getByRole("group", { name: "Layer presets", exact: true })).toBeVisible();
       const expectUsableCurveViewer = async () => {
         const shell = ctx!.page.getByTestId("curve-viewer-shell");
         const host = ctx!.page.getByTestId("curve-viewer-canvas");
@@ -28,8 +83,7 @@ test.describe("Curves canonical workspace", () => {
         await expect.poll(() => canvas.evaluate((element) => Math.round(element.getBoundingClientRect().height))).toBeGreaterThanOrEqual(250);
       };
       await expectUsableCurveViewer();
-      await ctx.page.getByTestId("curve-analysis-preset").selectOption("curvature-lab");
-      await ctx.page.getByTestId("curve-apply-analysis-preset").click();
+      await ctx.page.getByTestId("curve-analysis-preset-curvature-lab").click();
       await expectUsableCurveViewer();
       await expect(ctx.page.getByTestId("curve-active-analysis-preset")).toContainText("Curvature lab · current · Curve r1");
       const evidence = ctx.page.getByTestId("curve-analysis-visual-evidence");
@@ -62,8 +116,7 @@ test.describe("Curves canonical workspace", () => {
       await curvatureCard.getByRole("button", { name: "Pin" }).click();
       await curvatureCard.getByRole("button", { name: "Save" }).click();
 
-      await ctx.page.getByTestId("curve-analysis-preset").selectOption("bishop-stable-frame");
-      await ctx.page.getByTestId("curve-apply-analysis-preset").click();
+      await ctx.page.getByTestId("curve-analysis-preset-bishop-stable-frame").click();
       await expectUsableCurveViewer();
       const bishopCard = ctx.page.getByTestId("curve-result-card-preset:bishop-frame");
       await expect(evidence).toContainText("Curvature + Bishop frame");
@@ -84,15 +137,13 @@ test.describe("Curves canonical workspace", () => {
       await curvatureCard.getByRole("button", { name: "Unpin" }).click();
       await expect.poll(async () => ctx?.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1") ?? "{}").savedResults?.some((entry: { variant?: string }) => entry.variant?.startsWith("preset:")))).toBe(true);
 
-      await ctx.page.getByTestId("curve-analysis-preset").selectOption("frenet-evidence");
-      await ctx.page.getByTestId("curve-apply-analysis-preset").click();
+      await ctx.page.getByTestId("curve-analysis-preset-frenet-evidence").click();
       await expectUsableCurveViewer();
       await expect(ctx.page.getByTestId("curve-analysis-viewport-evidence")).toContainText(/Frenet frame.*glyphs [1-9]\d*/);
       await expect(ctx.page.getByTestId("curve-frame-kind")).toContainText("frame = frenet");
       await expect(ctx.page.getByTestId("curve-plot-torsion")).toBeVisible();
 
-      await ctx.page.getByTestId("curve-analysis-preset").selectOption("tube-preparation");
-      await ctx.page.getByTestId("curve-apply-analysis-preset").click();
+      await ctx.page.getByTestId("curve-analysis-preset-tube-preparation").click();
       await expectUsableCurveViewer();
       await expect(ctx.page.getByTestId("curve-analysis-viewport-evidence")).toContainText(/Bishop frame, sample points, tube preview.*samples [1-9]\d*.*tube 1/);
       await expect(ctx.page.getByTestId("curve-viewer-canvas").locator("canvas")).toBeVisible();
@@ -102,8 +153,7 @@ test.describe("Curves canonical workspace", () => {
       await ctx.page.getByRole("textbox", { name: "Curve x expression", exact: true }).fill("t");
       await ctx.page.getByRole("textbox", { name: "Curve y expression", exact: true }).fill("t^3");
       await ctx.page.getByTestId("curve-panel-analysis").click();
-      await ctx.page.getByTestId("curve-analysis-preset").selectOption("planar-inflection-map");
-      await ctx.page.getByTestId("curve-apply-analysis-preset").click();
+      await ctx.page.getByTestId("curve-analysis-preset-planar-inflection-map").click();
       await expectUsableCurveViewer();
       await expect(ctx.page.getByTestId("curve-analysis-plot-series")).toContainText("Signed curvature");
       await expect(ctx.page.getByTestId("curve-analysis-viewport-evidence")).toContainText(/inflection markers.*markers [1-9]\d*/);
@@ -113,8 +163,7 @@ test.describe("Curves canonical workspace", () => {
       await ctx.page.getByTestId("curve-panel-gallery").click();
       await ctx.page.getByRole("button", { name: /B-spline demo/ }).first().click();
       await ctx.page.getByTestId("curve-panel-analysis").click();
-      await ctx.page.getByTestId("curve-analysis-preset").selectOption("spline-continuity");
-      await ctx.page.getByTestId("curve-apply-analysis-preset").click();
+      await ctx.page.getByTestId("curve-analysis-preset-spline-continuity").click();
       await expectUsableCurveViewer();
       await expect(ctx.page.getByLabel("Control polygon")).toBeChecked();
       await expect(ctx.page.getByTestId("curve-analysis-viewport-evidence")).toContainText(/control and knot structure.*controls [1-9]\d*/);

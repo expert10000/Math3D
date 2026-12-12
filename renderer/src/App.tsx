@@ -936,6 +936,7 @@ import { MeshReportsPanel } from "./components/MeshReportsPanel";
 import { qualifyCurveResult } from "./curveAnalysis/resultQualification";
 import {
   createCurveResultLifecycleState,
+  curveDistanceTangentSeries,
   deriveCurveResultCards,
   deriveCurveResultPresentation,
   reconcileCurveResultLifecycle,
@@ -10999,6 +11000,7 @@ const CURVE_VIEWPORT_EVIDENCE_LABELS: Record<CurveViewportEvidenceKind, string> 
   "control-structure": "control and knot structure",
   samples: "sample points",
   "tube-preview": "tube preview",
+  "tangent-vectors": "tangent vectors",
 };
 
 const toCurveViewerVec3 = (point: { x: number; y: number; z?: number }): CurveViewerVec3 => ({
@@ -12563,6 +12565,11 @@ const App: React.FC = () => {
   const curveHasCurrentAnalysisPreset = curveResultLifecycle.activePreset?.state === "current"
     && curveResultLifecycle.activePreset.curveId === activeCanonicalCurveDefinition.identity.curveId
     && curveResultLifecycle.activePreset.curveRevision === activeCanonicalCurveDefinition.identity.curveRevision;
+  const curveDistanceSpeed = useMemo(() => activeSceneCurve?.visible === false ? null
+    : curveDistanceTangentSeries(curveDifferentialField, curveRenderState.arcLengthTable),
+  [activeSceneCurve?.visible, curveDifferentialField, curveRenderState.arcLengthTable]);
+  const curveDistanceTangentActive = curveHasCurrentAnalysisPreset
+    && curveResultLifecycle.activePreset?.presetId === "distance-tangent";
   const curveProbeUsesBishopFrame = curveHasCurrentAnalysisPreset
     && (curveResultLifecycle.activePreset?.presetId === "bishop-stable-frame" || curveResultLifecycle.activePreset?.presetId === "tube-preparation");
   const curveDisplayProbe = useMemo<CurveFrameSample | null>(() => {
@@ -12579,10 +12586,14 @@ const App: React.FC = () => {
       frameKind: curveProbeUsesBishopFrame ? "bishop" : point.frenetDefined ? "frenet" : "bishop",
     };
   }, [curveDifferentialProbePoint, curveProbeUsesBishopFrame, curveRenderState.probe]);
-  const curvePresentedScalarPlotRows = useMemo(() => curveHasCurrentAnalysisPreset
-    ? curveScalarPlotRows.filter((row) => curveResultPresentation.plotKeys.includes(row.key))
-    : curveScalarPlotRows,
-  [curveHasCurrentAnalysisPreset, curveResultPresentation.plotKeys, curveScalarPlotRows]);
+  const curveSpeedUnit = activeCanonicalCurveDefinition.units.position + " / " + activeCanonicalCurveDefinition.units.parameter;
+  const curvePresentedScalarPlotRows = useMemo(() => {
+    if (!curveHasCurrentAnalysisPreset) return curveScalarPlotRows;
+    return curveScalarPlotRows.filter(row => curveResultPresentation.plotKeys.includes(row.key)
+        && (row.key !== "speed" || !curveDistanceTangentActive || !!curveDistanceSpeed))
+      .map(row => row.key === "speed" && curveDistanceTangentActive ? { ...row, unit: curveSpeedUnit } : row);
+  }, [curveHasCurrentAnalysisPreset, curveResultPresentation.plotKeys, curveScalarPlotRows,
+    curveDistanceTangentActive, curveDistanceSpeed, curveSpeedUnit]);
   const curveSelectedResultCard = useMemo(() => curveResultPresentation.selectedResultKey
     ? curveResultCards.find((card) => card.resultKey === curveResultPresentation.selectedResultKey) ?? null
     : null,
@@ -12607,6 +12618,11 @@ const App: React.FC = () => {
     if (presetId === "planar-inflection-map" || presetId === "frenet-evidence") setCurveShowDiagnostics(true);
     if (presetId === "spline-continuity") setCurveShowControlPolygon(true);
     if (presetId === "tube-preparation") { setCurveShowSamples(true); setCurveShowPreviews(true); }
+    if (presetId === "distance-tangent") {
+      setCurvePlotDomain("arc-length");
+      setCurveShowFrames(true);
+      setCurveShowTangent(true);
+    }
     setCurveInspectorTab("result");
   };
   const handleCurveResultSelected = (card: CurveResultCard) => {
@@ -12618,10 +12634,15 @@ const App: React.FC = () => {
     setCurveInspectorTab(card.kind === "curve-diagnostics" ? "diagnostics" : card.kind === "curve-samples" ? "sampling" : "result");
   };
   const handleCurveResultFramed = (_card: CurveResultCard) => setCurveViewerResetToken((token) => token + 1);
+  const curveAnalysisTangentGlyphs = useMemo(() => curveDistanceSpeed
+    ? curveDifferentialFrameSamples.filter(sample => sample.tangent != null)
+      .map(sample => ({ ...sample, normal: null, binormal: null }))
+    : [], [curveDifferentialFrameSamples, curveDistanceSpeed]);
   const curveAnalysisFrameGlyphs = curveShowFrames ? curveHasCurrentAnalysisPreset
     ? [
         ...(curveResultPresentation.viewportEvidence.includes("frenet-frame") ? curveDifferentialFrameSamples : []),
         ...(curveResultPresentation.viewportEvidence.includes("bishop-frame") ? curveBishopFrameSamples : []),
+        ...(curveResultPresentation.viewportEvidence.includes("tangent-vectors") ? curveAnalysisTangentGlyphs : []),
       ]
     : curveDifferentialFrameSamples : [];
   const curveAnalysisCombSegments = curveShowComb && curveHasViewportEvidence("curvature-comb") ? curveCurvatureCombSegments : [];
@@ -96558,20 +96579,10 @@ case "mobius":
                         {["Differential geometry", "Moving frames", "Sampling quality", "Diagnostics"].map((label, index) => (
                           <button key={label} type="button" onClick={() => setCurveInspectorTab(index < 2 ? "result" : index === 2 ? "sampling" : "diagnostics")} style={{ textAlign: "left", padding: "9px 10px" }}>{label}</button>
                         ))}
-                        <div style={{ display: "flex", gap: 5, alignItems: "center", fontSize: 10 }}>
-                          <strong>Plot against</strong>
-                          <button type="button" onClick={() => setCurvePlotDomain("parameter")} aria-pressed={curvePlotDomain === "parameter"} style={pill(curvePlotDomain === "parameter")}>t</button>
-                          <button type="button" onClick={() => setCurvePlotDomain("arc-length")} aria-pressed={curvePlotDomain === "arc-length"} style={pill(curvePlotDomain === "arc-length")}>s/L</button>
-                        </div>
-                        <CurveScalarPlots
-                          rows={curvePresentedScalarPlotRows}
-                          domain={curvePlotDomain}
-                          activeParameter={curveProbeU}
-                          onSelect={(u) => setLinkedCurveProbe(u, "plot")}
-                        />
                         <CurveResultLifecyclePanel
                           definition={activeCanonicalCurveDefinition}
                           points={curveRenderState.samplePoints}
+                          distanceSpeed={curveDistanceSpeed}
                           store={curveAnalysisResultStore}
                           lifecycle={curveResultLifecycle}
                           workspace={curveAnalysisWorkspaceDocument}
@@ -96581,7 +96592,19 @@ case "mobius":
                           onPresetApplied={handleCurveAnalysisPresetApplied}
                           onSelectResult={handleCurveResultSelected}
                           onFrameResult={handleCurveResultFramed}
-                        />
+                        >
+                          <div style={{ display: "flex", gap: 5, alignItems: "center", fontSize: 10 }}>
+                            <strong>Plot against</strong>
+                            <button type="button" onClick={() => setCurvePlotDomain("parameter")} aria-pressed={curvePlotDomain === "parameter"} style={pill(curvePlotDomain === "parameter")}>t</button>
+                            <button type="button" onClick={() => setCurvePlotDomain("arc-length")} aria-pressed={curvePlotDomain === "arc-length"} style={pill(curvePlotDomain === "arc-length")}>s/L</button>
+                          </div>
+                          <CurveScalarPlots
+                            rows={curvePresentedScalarPlotRows}
+                            domain={curvePlotDomain}
+                            activeParameter={curveProbeU}
+                            onSelect={(u) => setLinkedCurveProbe(u, "plot")}
+                          />
+                        </CurveResultLifecyclePanel>
                       </div>
                     )}
                     {curveWorkspaceTab === "derived" && (

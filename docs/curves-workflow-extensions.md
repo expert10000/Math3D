@@ -38,6 +38,8 @@ In **Evidence**, select a saved arc-length study and choose **Compare sample bud
 
 Refinement differences and spacing residuals are numerical evidence, not proven error bounds. Retained rows include distance, original parameter, 3D position, interval length and spacing residual.
 
+In **Curves → Analysis → Layer presets**, **Distance and tangent** plots speed against normalized arc length `s/L` and shows tangent arrows on the active curve. The preset needs a visible source with a valid distance axis and tangent samples. Apply it again after changing the source revision.
+
 ## Area of edited Geometry sections
 
 Select the visible boundaries from one Geometry section transfer in **Curves → Scene** and choose **Measure selected section area**. Include each boundary you want in the calculation. The worker measures their current vertices in the recorded section plane and identifies material and holes by containment. The viewer fills the measured material. Editing, hiding or changing the selected boundaries clears the fill.

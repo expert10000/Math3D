@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import type { CurveAnalysisResultStore } from "../curveAnalysis/infrastructure";
@@ -19,6 +19,7 @@ import {
   setCurveComparisonSelection,
   updateCurveResultLayer,
   type CurveAnalysisPresetId,
+  type CurveLayerSeries,
   type CurveResultCard,
   type CurveResultLifecycleState,
 } from "../curveAnalysis/resultLifecycle";
@@ -26,6 +27,7 @@ import {
 export type CurveResultLifecyclePanelProps = {
   definition: CanonicalCurveDefinition;
   points: readonly { x: number; y: number; z: number }[];
+  distanceSpeed: CurveLayerSeries | null;
   store: CurveAnalysisResultStore;
   lifecycle: CurveResultLifecycleState;
   workspace: CurveAnalysisWorkspaceDocument;
@@ -35,6 +37,7 @@ export type CurveResultLifecyclePanelProps = {
   onPresetApplied?: (presetId: CurveAnalysisPresetId) => void;
   onSelectResult?: (card: CurveResultCard) => void;
   onFrameResult?: (card: CurveResultCard) => void;
+  children?: React.ReactNode;
 };
 
 const download = (name: string, contents: string, mime: string) => {
@@ -42,26 +45,48 @@ const download = (name: string, contents: string, mime: string) => {
   const anchor = document.createElement("a"); anchor.href = url; anchor.download = name; anchor.click(); URL.revokeObjectURL(url);
 };
 
-export const CurveResultLifecyclePanel: React.FC<CurveResultLifecyclePanelProps> = ({ definition, points, store, lifecycle, workspace, onStoreChange, onLifecycleChange, onWorkspaceChange, onPresetApplied, onSelectResult, onFrameResult }) => {
-  const [presetId, setPresetId] = useState<CurveAnalysisPresetId>("curvature-lab");
+export const CurveResultLifecyclePanel: React.FC<CurveResultLifecyclePanelProps> = ({ definition, points, distanceSpeed, store, lifecycle, workspace, onStoreChange, onLifecycleChange, onWorkspaceChange, onPresetApplied, onSelectResult, onFrameResult, children }) => {
   const cards = useMemo(() => deriveCurveResultCards(store, definition, lifecycle), [definition, lifecycle, store]);
   const compared = lifecycle.compareKeys.map((key) => cards.find((card) => card.resultKey === key))
     .filter((card): card is NonNullable<typeof card> => !!card && qualifyCurveResult(card, definition).canPublish);
   const comparison = compared.length === 2 ? compareCurveResultCards(compared[0], compared[1]) : null;
-  const apply = () => {
+  const active = lifecycle.activePreset;
+  const activePresetId = active?.state === "current" && active.curveId === definition.identity.curveId
+    && active.curveRevision === definition.identity.curveRevision ? active.presetId : null;
+  const eligible = (id: CurveAnalysisPresetId) => id !== "distance-tangent" || distanceSpeed !== null;
+  const presetStatus = activePresetId && !eligible(activePresetId) ? "unavailable" : active?.state;
+  const apply = (presetId: CurveAnalysisPresetId) => {
+    if (!eligible(presetId)) return;
     const begun = beginCurveAnalysisPreset(lifecycle, definition, presetId);
-    const applied = applyCurveAnalysisPreset({ state: begun, store, definition, points, token: begun.activePreset!.token });
-    onLifecycleChange(applied.state); onStoreChange(applied.store); if (applied.accepted) onPresetApplied?.(presetId);
+    const applied = applyCurveAnalysisPreset({ state: begun, store, definition, points, distanceSpeed, token: begun.activePreset!.token });
+    if (!applied.accepted) return;
+    onLifecycleChange(applied.state); onStoreChange(applied.store); onPresetApplied?.(presetId);
   };
   const changeLayer = (key: string, action: Parameters<typeof updateCurveResultLayer>[2]) => onLifecycleChange(updateCurveResultLayer(lifecycle, key, action));
   return <section data-testid="curve-result-lifecycle" style={{ borderTop: "1px solid #d6deea", paddingTop: 8, display: "grid", gap: 7 }}>
-    <div><strong>Analysis-layer presets</strong><div style={{ color: "#64748b", fontSize: 10 }}>Source presets choose the curve. These presets orchestrate result layers for the current revision.</div></div>
-    <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 5 }}><select data-testid="curve-analysis-preset" value={presetId} onChange={(event) => setPresetId(event.target.value as CurveAnalysisPresetId)}>{CURVE_ANALYSIS_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}</select><button data-testid="curve-apply-analysis-preset" type="button" onClick={apply}>Apply</button></div>
-    {lifecycle.activePreset && <div data-testid="curve-active-analysis-preset" style={{ color: lifecycle.activePreset.state === "stale" ? "#9a3412" : "#166534", fontSize: 10 }}>Preset {CURVE_ANALYSIS_PRESETS.find((preset) => preset.id === lifecycle.activePreset?.presetId)?.label} · {lifecycle.activePreset.state} · Curve r{lifecycle.activePreset.curveRevision}</div>}
+    <strong>Layer presets</strong>
+    <div data-testid="curve-analysis-preset" role="group" aria-label="Layer presets"
+      style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 5 }}>
+      {CURVE_ANALYSIS_PRESETS.map(preset => {
+        const pressed = activePresetId === preset.id && eligible(preset.id);
+        const available = eligible(preset.id);
+        return <button key={preset.id} type="button" data-testid={`curve-analysis-preset-${preset.id}`}
+          disabled={!available} aria-pressed={pressed} onClick={() => apply(preset.id)}
+          style={{ display: "grid", gap: 4, padding: "6px 7px", textAlign: "left", borderRadius: 7,
+            border: `1px solid ${pressed ? "var(--workspace-control-active-border)" : "var(--workspace-control-border)"}`,
+            background: pressed ? "var(--workspace-control-active-bg)" : "var(--workspace-control-bg)", color: "var(--workspace-control-text)" }}>
+          <strong>{preset.label}</strong>
+          <span style={{ fontSize: 10 }}>{available ? preset.description : "Requires a visible curve with a valid distance axis and tangent samples."}</span>
+        </button>;
+      })}
+    </div>
+    {active && <div data-testid="curve-active-analysis-preset" style={{ color: presetStatus === "current" ? "#166534" : "#9a3412", fontSize: 10 }}>Preset {CURVE_ANALYSIS_PRESETS.find(preset => preset.id === active.presetId)?.label} · {presetStatus} · Curve r{active.curveRevision}</div>}
+    {children}
     <div data-testid="curve-result-cards" style={{ display: "grid", gap: 6 }}>
       {cards.length === 0 && <div style={{ color: "#64748b" }}>Apply an analysis preset to create scientific result cards.</div>}
       {cards.map((card) => { const qualification = qualifyCurveResult(card, definition);
         const publication = curveResultPublication(card, definition);
+        const cardPreset = CURVE_ANALYSIS_PRESETS.find(preset => preset.layers.some(layer => layer.variant === card.variant));
         return <article key={card.resultKey} data-testid={`curve-result-card-${card.variant}`}
         data-evidence-status={qualification.status} style={{ border: card.layer.selected ? "2px solid #2563eb" : "1px solid #cbd5e1", borderRadius: 7, padding: 7, background: qualification.status === "current" ? "#fff" : "#fff7ed", display: "grid", gap: 4 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 5 }}><strong>{card.label}</strong><span>{card.state}</span></div>
@@ -89,7 +114,7 @@ export const CurveResultLifecyclePanel: React.FC<CurveResultLifecyclePanelProps>
           <button type="button" aria-pressed={lifecycle.compareKeys.includes(card.resultKey)}
             disabled={!qualification.canPublish}
             onClick={() => onLifecycleChange(setCurveComparisonSelection(lifecycle, card.resultKey))}>Compare</button>
-          <button type="button" onClick={apply}>Recompute</button>
+          {cardPreset && <button type="button" disabled={!eligible(cardPreset.id)} onClick={() => apply(cardPreset.id)}>Recompute</button>}
           <button type="button" onClick={() => { const removed = removeCurveResult(store, lifecycle, card.resultKey); onStoreChange(removed.store); onLifecycleChange(removed.state); }}>Remove</button>
           <button type="button" onClick={() => download(`${card.variant}.svg`, curveResultToSvg(card, definition), "image/svg+xml")}>SVG</button>
         </div>

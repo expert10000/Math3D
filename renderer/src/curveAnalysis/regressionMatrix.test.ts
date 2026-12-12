@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_BEZIER_CURVE, DEFAULT_BSPLINE_CURVE, RATIONAL_NURBS_CIRCLE, analyzeCurveDifferentialGeometry, arcLength, buildArcLengthTable, curveBoundingBox, evaluateSpline, invertArcLengthTable, parameterToArcLength, sampleCurveRobust, validateSplineDefinition, type Curve2D, type Curve3D } from "@math3d/core";
 import { analyzeCurveDiagnostics } from "./diagnostics";
 import { adaptCurveDefinition, createCurveAnalysisResultStore } from "./infrastructure";
-import { CURVE_ANALYSIS_PRESETS, applyCurveAnalysisPreset, beginCurveAnalysisPreset, createCurveResultLifecycleState, curveResultToJson, deriveCurveResultCards, reconcileCurveResultLifecycle } from "./resultLifecycle";
+import { CURVE_ANALYSIS_PRESETS, applyCurveAnalysisPreset, beginCurveAnalysisPreset, createCurveResultLifecycleState, curveDistanceTangentSeries, curveResultToJson, deriveCurveResultCards, reconcileCurveResultLifecycle } from "./resultLifecycle";
 import { CANONICAL_CURVE_FIXTURES, PATHOLOGICAL_CURVE_FIXTURES, scaleAwareTolerance } from "./regressionFixtures";
 
 const range = (min: number, max: number, count = 65) => Array.from({ length: count }, (_, index) => min + (max - min) * index / (count - 1));
@@ -55,7 +55,7 @@ describe("Curves v1 analytic regression matrix", () => {
   it("preserves invalid masks and uncertainty for every pathological family", () => {
     for (const [name, curve] of Object.entries(PATHOLOGICAL_CURVE_FIXTURES)) {
       const sampled = sampleCurveRobust(curve, { tolerance: scaleAwareTolerance(name === "large-coordinate-range" ? 1e12 : 1, 1e-5), minimumSamples: 17, maximumSamples: 2048, maxDepth: 10, discontinuityTolerance: name === "discontinuity" ? 0.1 : undefined });
-      const field = analyzeCurveDifferentialGeometry(curve, { parameters: sampled.samples.map((sample) => sample.t), method: "numerical", tolerance: scaleAwareTolerance(name === "tiny-loop" ? 1e-9 : 1) });
+      const field = analyzeCurveDifferentialGeometry(curve, { parameters: sampled.samples.map((sample) => sample.t), method: "numerical" });
       expect(field.validityMask).toHaveLength(field.points.length); expect(field.uncertaintyMask).toHaveLength(field.points.length); expect(field.uncertaintyMask.every((value) => value === 1), name).toBe(true);
       expect(sampled.samples.length, name).toBeLessThanOrEqual(2048);
     }
@@ -66,8 +66,9 @@ describe("Curves v1 analytic regression matrix", () => {
       const curve = PATHOLOGICAL_CURVE_FIXTURES[name]; const sampled = sampleCurveRobust(curve, { tolerance: 1e-4, minimumSamples: 65, maximumSamples: 4096, discontinuityTolerance: 0.05 });
       const field = analyzeCurveDifferentialGeometry(curve, { parameters: sampled.samples.map((sample) => sample.t), method: "numerical" });
       const identity = adaptCurveDefinition({ id: name, revision: 1, label: name, representation: "parametric", dimension: curve.dimension, domain: { parameter: "t", min: curve.domain.tMin, max: curve.domain.tMax, closed: !!curve.domain.closed, periodic: !!curve.domain.periodic }, expressions: curve.dimension === 2 ? { x: "fixture", y: "fixture" } : { x: "fixture", y: "fixture", z: "fixture" } }).identity;
-      const reportA = analyzeCurveDiagnostics({ identity, curve, field, samplingDiagnostics: sampled.diagnostics, breakpoints: curve.domain.breakpoints, tolerance: 1e-4 });
-      const reportB = analyzeCurveDiagnostics({ identity, curve, field, samplingDiagnostics: sampled.diagnostics, breakpoints: curve.domain.breakpoints, tolerance: 1e-4 });
+      const samplingDiagnostics = sampled.diagnostics.map(({ severity, message }) => severity + ": " + message);
+      const reportA = analyzeCurveDiagnostics({ identity, curve, field, samplingDiagnostics, breakpoints: curve.domain.breakpoints, tolerance: 1e-4 });
+      const reportB = analyzeCurveDiagnostics({ identity, curve, field, samplingDiagnostics, breakpoints: curve.domain.breakpoints, tolerance: 1e-4 });
       expect(reportA.fingerprint, name).toBe(reportB.fingerprint); expect(reportA.entries.length, name).toBeGreaterThan(0);
     }
   });
@@ -75,8 +76,9 @@ describe("Curves v1 analytic regression matrix", () => {
   it("covers preset/export/reload invalidation contracts in one deterministic journey", () => {
     const curve = CANONICAL_CURVE_FIXTURES.circle, definition = adaptCurveDefinition({ id: "matrix-circle", revision: 1, label: "Matrix circle", representation: "parametric", dimension: 2, domain: { parameter: "t", min: 0, max: Math.PI * 2, closed: true, periodic: true }, expressions: { x: "cos(t)", y: "sin(t)" }, sampling: { tolerance: 1e-4 } });
     const sampled = sampleCurveRobust(curve, { tolerance: 1e-4 }); const points = sampled.samples.map((sample) => ({ x: sample.point.x, y: sample.point.y, z: "z" in sample.point ? sample.point.z : 0 }));
+    const distanceSpeed = curveDistanceTangentSeries(analyzeCurveDifferentialGeometry(curve, { arcLengthTable: sampled.arcLengthTable }), sampled.arcLengthTable);
     for (const preset of CURVE_ANALYSIS_PRESETS) {
-      const begun = beginCurveAnalysisPreset(createCurveResultLifecycleState(), definition, preset.id); const result = applyCurveAnalysisPreset({ state: begun, store: createCurveAnalysisResultStore(), definition, points, now: 10 });
+      const begun = beginCurveAnalysisPreset(createCurveResultLifecycleState(), definition, preset.id); const result = applyCurveAnalysisPreset({ state: begun, store: createCurveAnalysisResultStore(), definition, points, distanceSpeed, now: 10 });
       expect(result.accepted, preset.id).toBe(true); const card = deriveCurveResultCards(result.store, definition, result.state)[0]; expect(() => JSON.parse(curveResultToJson(card, definition))).not.toThrow(); expect(reconcileCurveResultLifecycle(result.state, { ...definition, identity: { ...definition.identity, curveRevision: 2, revision: "2", key: "curve:matrix-circle@2" } }).activePreset?.state).toBe("stale");
     }
   });
