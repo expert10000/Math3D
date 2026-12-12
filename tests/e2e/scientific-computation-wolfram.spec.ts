@@ -81,12 +81,12 @@ test("Scientific Computation checks the engine, preserves verified evidence and 
     await expect(compute.getByRole("status")).toContainText("Computation cancelled.");
     await expect(rerun).toBeEnabled();
     await compute.getByRole("button", { name: "Explore Wolfram curvature" }).click();
-    await expect(workspace.locator('[aria-label="Torus Surface viewer"] canvas').first()).toBeVisible();
+    await expect(page.getByTestId("surface-primary-viewer").locator("canvas").first()).toBeVisible();
     await expect(workspace.getByLabel("Wolfram curvature scale")).toContainText("Gaussian curvature");
     await workspace.getByRole("button", { name: "Mean curvature", exact: true }).click();
     await expect(workspace.getByLabel("Wolfram curvature scale")).toContainText("Mean curvature");
-    await workspace.getByRole("button", { name: "Mesh", exact: true }).click();
-    await expect(workspace.locator('[aria-label="Torus Mesh viewer"] canvas').first()).toBeVisible();
+    await page.getByTestId("workspace-nav-mesh").click();
+    await expect(page.getByTestId("surface-primary-viewer").locator("canvas").first()).toBeVisible();
     await expect(workspace.getByLabel("Wolfram curvature scale")).toContainText("Mean curvature");
     await flow.getByRole("button", { name: "Verify", exact: true }).click();
     await expect(workspace.getByLabel("Wolfram verification values")).toContainText("Integrated Gaussian curvature");
@@ -183,11 +183,11 @@ test("an edited torus rejects a delayed old run and exports both verified source
     await again.click();
     await expect.poll(() => ctx.app.evaluate(({ ipcMain }) => ipcMain.listenerCount("fixture:finish-old-torus"))).toBe(1);
 
-    await step("Set up");
+    await step("Source");
     await minor.fill("2");
     await apply.click();
     await expect(workspace).toContainText("R = 3, r = 2 · Revision 2");
-    await step("Explore");
+    await step("Curvature");
     await expect(workspace.getByLabel("Reference curvature scale")).toBeVisible();
     await expect(workspace.getByLabel("Wolfram curvature scale")).toHaveCount(0);
     await step("Record");
@@ -230,7 +230,7 @@ test("an edited torus rejects a delayed old run and exports both verified source
     await step("Record");
     await expect(record.getByLabel("Verified run").locator("option")).toHaveCount(2);
 
-    await step("Set up");
+    await step("Source");
     await minor.fill("1");
     await apply.click();
     await expect(workspace).toContainText("R = 3, r = 1 · Revision 3");
@@ -264,7 +264,7 @@ test("an activated local Wolfram Engine verifies both radius pairs through the d
     await expect(page.getByLabel("Selected ring")).toContainText("K = 0");
 
     const flow = page.getByRole("navigation", { name: "Scientific Computation flow" });
-    await flow.getByRole("button", { name: "Set up" }).click();
+    await flow.getByRole("button", { name: "Source" }).click();
     await page.getByLabel("Minor radius r").fill("2");
     await page.getByRole("button", { name: "Apply radii" }).click();
     await flow.getByRole("button", { name: "Compute" }).click();

@@ -33,9 +33,25 @@
   background: linear-gradient(110deg, var(--scientific-soft-panel), var(--scientific-panel) 65%);
 }
 
-#scientific-computation-workspace[data-native-tools] .scientific-computation-flow-header {
-  border-radius: 9px;
+#scientific-computation-workspace[data-native-tools] {
+  margin: 0 0 12px;
 }
+#scientific-computation-workspace[data-native-tools] .scientific-computation-flow-header {
+  position: static;
+  gap: 8px;
+  padding: 10px;
+}
+#scientific-computation-workspace[data-native-tools] h2 { font-size: 17px; }
+#scientific-computation-workspace[data-native-tools] .scientific-computation-content {
+  display: block;
+  height: auto;
+}
+#scientific-computation-workspace[data-native-tools] .scientific-computation-inspector {
+  overflow: visible;
+  border-left: 0;
+  padding: 10px;
+}
+.torus-workspace-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .scientific-computation-title-row,
 .scientific-computation-phases,
@@ -93,7 +109,6 @@
   background: var(--scientific-soft-panel);
   border-bottom: 1px solid var(--scientific-border);
 }
-#scientific-computation-workspace .torus-open-module { margin-inline-start: auto; font-weight: 600; }
 .scientific-computation-viewport { position: relative; flex: 1; min-height: 280px; }
 .scientific-computation-viewport > div { position: absolute !important; inset: 0; }
 .scientific-computation-inspector {
@@ -107,11 +122,17 @@
 #scientific-computation-workspace .scientific-computation-inspector .wolfram-torus-panel h3 { font: 700 18px/1.3 system-ui, sans-serif; }
 .torus-exact-reference { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--scientific-border); }
 .torus-field-controls { display: flex; flex-wrap: wrap; gap: 6px; }
-.scientific-computation-view .wolfram-torus-legend {
-  padding: 8px 12px;
-  border-top: 1px solid var(--scientific-border);
+#scientific-computation-workspace[data-native-tools] .torus-field-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.scientific-computation-view .wolfram-torus-legend p { margin: 4px 0; color: var(--scientific-secondary); }
+#scientific-computation-workspace[data-native-tools] .torus-field-controls button { min-width: 0; padding: 5px 7px; }
+.scientific-computation-inspector .wolfram-torus-legend {
+  margin: 0 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--scientific-border);
+}
+.scientific-computation-inspector .wolfram-torus-legend p { margin: 4px 0; color: var(--scientific-secondary); }
 .scientific-computation-inspector p, .scientific-computation-inspector dt { color: var(--scientific-secondary); }
 .scientific-computation-inspector dl { display: grid; gap: 12px; margin: 0; }
 .scientific-computation-inspector dd { margin: 2px 0 0; }

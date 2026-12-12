@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isWolframTorusInput, torusReferenceCurvature, torusReferenceMeasurements, TORUS_MAX_RADIUS, type WolframTorusRuntime } from "@math3d/core/wolframTorusContract";
 import { SurfaceViewer, type OverlayPolylineGroup } from "./SurfaceViewer";
 import { createTorusSource, sampleScientificComputationTorus, torusExpressions, torusPrincipalCurvaturesAtRing, torusRingAngle, TORUS_CURVATURE_FIELDS, TORUS_MAJOR_SEGMENTS, type TorusCurvatureField, type TorusSource } from "../journeys/scientificComputationTorus";
@@ -9,6 +10,14 @@ import { WolframTorusChecks, WolframTorusPanel, WolframTorusRecordPanel, type Wo
 import "./scientificComputationWorkspace.css";
 
 export type ScientificComputationView = "surface" | "mesh";
+
+export type TorusViewportPresentation = {
+  sourceHash: string;
+  field: TorusCurvatureField;
+  colors: Float32Array;
+  colorAtParameter: (_u: number, v: number) => ReturnType<typeof colorFromPalette>;
+  ring: OverlayPolylineGroup[];
+};
 const views = [{ id: "surface", label: "Surface" }, { id: "mesh", label: "Mesh" }] as const;
 
 const phases = [
@@ -22,13 +31,19 @@ type Phase = (typeof phases)[number]["id"];
 type Props = {
   view: ScientificComputationView;
   nativeTools: boolean;
+  nativeHost: HTMLDivElement | null;
+  nativeSourceCurrent: boolean;
+  onNativePresentation: (presentation: TorusViewportPresentation | null) => void;
   onViewChange: (view: ScientificComputationView) => void;
   onOpenModule: (view: ScientificComputationView, source: TorusSource, v: number, curvature: TorusCurvatureField) => void;
-  onReturnFromModule: () => void;
+  onOpenNative: (view: ScientificComputationView, source: TorusSource, v: number, curvature: TorusCurvatureField) => void;
+  onOpenGuide: () => void;
   onExit: () => void;
 };
 
-export function ScientificComputationWorkspace({ view, nativeTools, onViewChange, onOpenModule, onReturnFromModule, onExit }: Props) {
+export function ScientificComputationWorkspace({
+  view, nativeTools, nativeHost, nativeSourceCurrent, onNativePresentation, onViewChange, onOpenModule, onOpenNative, onOpenGuide, onExit,
+}: Props) {
   const [phase, setPhase] = useState<Phase>("setup");
   const [curvature, setCurvature] = useState<TorusCurvatureField>("K");
   const [wireframe, setWireframe] = useState(false);
@@ -51,7 +66,7 @@ export function ScientificComputationWorkspace({ view, nativeTools, onViewChange
   const checkSequence = useRef(0);
   const checked = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [nativeTools, nativeHost]);
   const checkEngine = useCallback(async () => {
     checked.current = true;
     const check = ++checkSequence.current;
@@ -84,6 +99,7 @@ export function ScientificComputationWorkspace({ view, nativeTools, onViewChange
     const previous = investigationRef.current;
     const edited = createTorusSource(draftInput, previous.source.identity.revision + 1);
     saveInvestigation({ ...previous, source: edited });
+    if (nativeTools) onOpenModule(view, edited, torusRingAngle(edited.input, ring), curvature);
     if (job.current) cancelTorus();
     else setWolframState({ phase: "idle" });
   }
@@ -155,7 +171,15 @@ export function ScientificComputationWorkspace({ view, nativeTools, onViewChange
         color.toArray(colors, (ring * TORUS_MAJOR_SEGMENTS + point) * 3);
       }
     });
-    return { range, colors };
+    const colorAtParameter = (_u: number, v: number) => {
+      const t = (v / (2 * Math.PI)) * values.length;
+      const base = Math.floor(t);
+      const index = ((base % values.length) + values.length) % values.length;
+      const fraction = t - base;
+      const next = values[(index + 1) % values.length];
+      return colorFromPalette("blueWhiteRed", values[index] + (next - values[index]) * fraction, range);
+    };
+    return { range, colors, colorAtParameter };
   }, [curvature, mesh.positions.length, values]);
   const ringOverlay = useMemo<OverlayPolylineGroup[]>(() => {
     const angle = torusRingAngle(source.input, ring);
@@ -185,35 +209,62 @@ export function ScientificComputationWorkspace({ view, nativeTools, onViewChange
   const showField = phase !== "setup";
   const activeModule = view === "surface" ? "Surfaces" : "Mesh";
 
-  return <section id="scientific-computation-workspace" data-native-tools={nativeTools ? view : undefined}
+  useEffect(() => {
+    onNativePresentation(nativeTools && showField ? {
+      sourceHash: source.identity.structuralHash,
+      field: curvature,
+      colors: paintedField.colors,
+      colorAtParameter: paintedField.colorAtParameter,
+      ring: ringOverlay,
+    } : null);
+  }, [curvature, nativeTools, onNativePresentation, paintedField, ringOverlay, showField, source.identity.structuralHash]);
+
+  const fieldSelector = showField ? <div className="wolfram-torus-legend" aria-label={wolframSamples ? "Wolfram curvature scale" : "Reference curvature scale"}>
+    <div className="torus-field-controls" role="group" aria-label="Curvature field">
+      {(Object.keys(TORUS_CURVATURE_FIELDS) as TorusCurvatureField[]).map(field => <button key={field}
+        type="button" aria-pressed={curvature === field} onClick={() => setCurvature(field)}>
+        {TORUS_CURVATURE_FIELDS[field].label}
+      </button>)}
+    </div>
+    <p>{wolframSamples && result ? `Wolfram Engine ${result.version}` : "Math3D analytic reference"} · {curvatureField.label}</p>
+    {curvature === "k1" ? <p>Constant at {Number(paintedField.range.min.toPrecision(4))} in inverse model units.</p> : <>
+      <div className="wolfram-torus-legend-scale" />
+      <div className="wolfram-torus-legend-values"><span>{Number(paintedField.range.min.toPrecision(4))}</span>
+        <span>{Number(((paintedField.range.min + paintedField.range.max) / 2).toPrecision(4))}</span>
+        <span>{Number(paintedField.range.max.toPrecision(4))}</span></div>
+      <p>{curvature === "K" ? "Inverse squared model units · scale centered at zero" :
+        curvature === "k2" ? "Inverse model units · scale centered at zero" : "Inverse model units · sampled range"}</p>
+    </>}
+  </div> : null;
+
+  const openNative = () => onOpenNative(view, source, torusRingAngle(source.input, ring), curvature);
+  const section = <section id="scientific-computation-workspace" data-native-tools={nativeTools ? view : undefined}
     aria-labelledby="scientific-computation-heading">
     <div className="scientific-computation-flow-header" data-testid="scientific-computation-flow">
       <div className="scientific-computation-title-row">
         <div><h2 id="scientific-computation-heading" ref={heading} tabIndex={-1}>Scientific Computation</h2>
           <p>Torus curvature · R = {major}, r = {minor} · Revision {source.identity.revision}{nativeTools && ` · ${activeModule} working copy`}</p></div>
-        <button type="button" onClick={nativeTools ? onReturnFromModule : onExit}>
-          {nativeTools ? "Back to torus journey" : "Exit Scientific Computation"}
-        </button>
+        <div className="torus-workspace-actions">
+          <button type="button" onClick={nativeTools ? onOpenGuide : openNative}>
+            {nativeTools ? "Guided journey" : "Main workspace"}
+          </button>
+          <button type="button" onClick={onExit}>Exit Scientific Computation</button>
+        </div>
       </div>
       <nav aria-label="Scientific Computation flow" className="scientific-computation-phases">
         {phases.map(item => <button key={item.id} type="button"
-          aria-current={phase === item.id ? "step" : undefined} onClick={() => {
-            if (nativeTools) onReturnFromModule();
-            setPhase(item.id);
-          }}>{item.label}</button>)}
+          aria-current={phase === item.id ? "step" : undefined} onClick={() => setPhase(item.id)}>
+          {nativeTools && item.id === "setup" ? "Source" : nativeTools && item.id === "explore" ? "Curvature" : item.label}
+        </button>)}
       </nav>
     </div>
-    {!nativeTools && <div className="scientific-computation-content">
-      <div className="scientific-computation-view">
+    <div className="scientific-computation-content">
+      {!nativeTools && <div className="scientific-computation-view">
         <nav className="scientific-computation-views" aria-label="Scientific Computation views">
           {views.map(item => <button key={item.id} type="button"
             aria-pressed={item.id === view} onClick={() => onViewChange(item.id)}>{item.label}</button>)}
           {view === "mesh" && <label><input type="checkbox" checked={wireframe}
             onChange={event => setWireframe(event.target.checked)} /> Wireframe</label>}
-          <button type="button" className="torus-open-module"
-            onClick={() => onOpenModule(view, source, torusRingAngle(source.input, ring), curvature)}>
-            Open in {activeModule} <span aria-hidden="true">↗</span>
-          </button>
         </nav>
         <div className="scientific-computation-viewport" aria-label={`Torus ${viewName} viewer`}>
           <SurfaceViewer surfaceId="surface_mesh" surfaceMeshOverride={mesh} surfaceMeshFallbackMode="none"
@@ -221,25 +272,14 @@ export function ScientificComputationWorkspace({ view, nativeTools, onViewChange
             overlayPolylineGroups={showField ? ringOverlay : null}
             lightPreset="neutral" wireframe={view === "mesh" && wireframe} showOverlayControls={false} />
         </div>
-        {showField && <div className="wolfram-torus-legend" aria-label={wolframSamples ? "Wolfram curvature scale" : "Reference curvature scale"}>
-          <div className="torus-field-controls" role="group" aria-label="Curvature field">
-            {(Object.keys(TORUS_CURVATURE_FIELDS) as TorusCurvatureField[]).map(field => <button key={field}
-              type="button" aria-pressed={curvature === field} onClick={() => setCurvature(field)}>
-              {TORUS_CURVATURE_FIELDS[field].label}
-            </button>)}
-          </div>
-          <p>{wolframSamples && result ? `Wolfram Engine ${result.version}` : "Math3D analytic reference"} · {curvatureField.label}</p>
-          {curvature === "k1" ? <p>Constant at {Number(paintedField.range.min.toPrecision(4))} in inverse model units.</p> : <>
-            <div className="wolfram-torus-legend-scale" />
-            <div className="wolfram-torus-legend-values"><span>{Number(paintedField.range.min.toPrecision(4))}</span>
-              <span>{Number(((paintedField.range.min + paintedField.range.max) / 2).toPrecision(4))}</span>
-              <span>{Number(paintedField.range.max.toPrecision(4))}</span></div>
-            <p>{curvature === "K" ? "Inverse squared model units · scale centered at zero" :
-              curvature === "k2" ? "Inverse model units · scale centered at zero" : "Inverse model units · sampled range"}</p>
-          </>}
-        </div>}
-      </div>
+      </div>}
       <aside className="scientific-computation-inspector" aria-label="Scientific Computation task">
+        {nativeTools && !nativeSourceCurrent && <>
+          <p role="status">The viewer has a different working copy. These controls describe the torus source above.</p>
+          <button type="button" onClick={() => onOpenModule(view, source, torusRingAngle(source.input, ring), curvature)}>
+            Show torus source
+          </button>
+        </>}
         {phase === "setup" && <>
           <h3>Parametric torus</h3>
           <form className="torus-radii-form" onSubmit={event => {
@@ -264,10 +304,12 @@ export function ScientificComputationWorkspace({ view, nativeTools, onViewChange
             onRun={() => void runTorus()} onCancel={cancelTorus} onCheck={() => void checkEngine()}
             onSetup={window.wolframTorus ? openSetup : undefined}
             onExplore={() => setPhase("explore")} />
+          {fieldSelector}
           <TorusExactReference />
         </>}
         {phase === "explore" && <>
           <h3>{view === "surface" ? "Surface curvature" : "Sampled torus mesh"}</h3>
+          {fieldSelector}
           <TorusCurvatureProfile values={values} range={paintedField.range} field={curvature} ring={ring} onRingChange={setRing} />
           {!result && <button type="button" onClick={() => setPhase("compute")}>Compute with Wolfram</button>}
           {view === "mesh" && <p>{mesh.positions.length / 3} vertices · {(mesh.indices?.length ?? 0) / 3} triangles</p>}
@@ -281,9 +323,11 @@ export function ScientificComputationWorkspace({ view, nativeTools, onViewChange
           persisted={persisted} onCompute={() => setPhase("compute")} />}
         {(phase === "setup" || (phase === "verify" && !result)) && <dl>{prerequisiteRows.map(([label, value]) =>
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
+        {(phase === "verify" || phase === "record") && fieldSelector}
       </aside>
-    </div>}
+    </div>
   </section>;
+  return nativeTools ? nativeHost && createPortal(section, nativeHost) : section;
 }
 
 function TorusExactReference() {

@@ -358,6 +358,7 @@ type Props = {
   paramResolution?: number;
   colorMode?: ColorMode;
   colorPalette?: ColorPalette;
+  colorAtParameter?: (u: number, v: number) => THREE.Color;
   curvatureDisplayScalar?: "K" | "H" | "k1" | "k2" | "shapeIndex" | "curvedness" | null;
   curvatureDisplayRange?: { min: number; max: number } | null;
   showChartGrid?: boolean;
@@ -1462,6 +1463,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
   paramResolution = 64,
   colorMode = "solid",
   colorPalette = "blueRed",
+  colorAtParameter,
   curvatureDisplayScalar = null,
   curvatureDisplayRange = null,
   showChartGrid = false,
@@ -6679,6 +6681,18 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
       applyHeatmapColors(geom, geodesicHeatmapValues!, colorPalette);
       mat.vertexColors = true;
       mat.color.set("#ffffff");
+    } else if (colorAtParameter && paramState && geom.hasAttribute("uv")) {
+      const uv = geom.getAttribute("uv");
+      const colors = new Float32Array(uv.count * 3);
+      const { uMin, uMax, vMin, vMax } = paramState;
+      for (let index = 0; index < uv.count; index++) {
+        const u = uMin + uv.getX(index) * (uMax - uMin);
+        const v = vMin + uv.getY(index) * (vMax - vMin);
+        colorAtParameter(u, v).toArray(colors, index * 3);
+      }
+      geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      mat.vertexColors = true;
+      mat.color.set("#ffffff");
     } else if (curvatureDisplayScalar && paramState) {
       applyParamCurvatureColors(geom,
         curvatureDisplayScalar === "K" ? "gaussian" : curvatureDisplayScalar === "H" ? "mean" : curvatureDisplayScalar,
@@ -6708,8 +6722,10 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     mat.needsUpdate = true;
   }, [
     colorMode,
+    colorAtParameter,
     curvatureDisplayScalar,
     curvatureDisplayRange,
+    sceneEpoch,
     colorPalette,
     surfaceId,
     materialRoughness,

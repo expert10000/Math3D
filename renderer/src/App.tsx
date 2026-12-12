@@ -184,8 +184,9 @@ import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNav
 import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
 import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportNavigationRequest } from "./components/GeometryReportPanel";
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
-import { ScientificComputationWorkspace, type ScientificComputationView } from "./components/ScientificComputationWorkspace";
+import { ScientificComputationWorkspace, type ScientificComputationView, type TorusViewportPresentation } from "./components/ScientificComputationWorkspace";
 import { sampleScientificComputationTorus, torusExpressions, TORUS_PARAMETER_DOMAIN, type TorusCurvatureField, type TorusSource } from "./journeys/scientificComputationTorus";
+import { loadTorusInvestigation } from "./journeys/runWolframTorus";
 import {geometryJourneyEntryTask,geometryJourneyPath,normalizeGeometryJourney,recordGeometryJourneyCreated,recordGeometryJourneyTransform,enterGeometryJourneyTask,startGeometryJourney,normalizeJourneyTemplate,applyJourneyTransform,geometryJourneyReplaySection,type GeometryJourneyTemplate,type GeometryJourneyState,type GeometryJourneyContext} from "./geometry/geometryJourney";
 import type {JourneyTreeTask} from "./journeys/journeyTreeDefinition";
 import {geometryReportObjectSurface} from "./geometry/reportSurfaceSource";
@@ -79281,12 +79282,14 @@ case "mobius":
     mode === "geometry" && isGeometryStackedLayout && !isPhoneLandscapeLayout && !showGeometryFullWorkbookWorkspace && !geometryScriptDockActive;
   const surfaceDrawerOpen = surfacePanelsAsDrawers ? surfaceDrawerPanel : null;
   const geometryDrawerOpen = geometryPanelsAsDrawers ? geometryDrawerPanel : null;
-  const showSurfacesRightPanel =
+  const [scientificComputationTools, setScientificComputationTools] = useState(false);
+  const scientificTorusInspectorActive = scientificComputationTools && mode === "surfaces" && !cleanScreenshotSurfaceActive;
+  const showSurfacesRightPanel = scientificTorusInspectorActive || (
     !surfacePreviewFocusMode &&
     (mode === "surfaces" ? (surfaceReportOpen || isPresentDisplayMode || showRightPanel) : showRightPanel) &&
     !cleanScreenshotSurfaceActive &&
     (surfaceReportOpen || !activeDockLayout.rightCollapsed) &&
-    (surfaceReportOpen || !activeDockLayout.viewerMaximized);
+    (surfaceReportOpen || !activeDockLayout.viewerMaximized));
   const showSurfaceLeftPanel =
     !cleanScreenshotSurfaceActive &&
     !surfacePreviewFocusMode &&
@@ -79547,7 +79550,7 @@ case "mobius":
     surfaceInspectorTopologyDetails,
     surfaceMeshAnalyzeDiagnostics,
   ]);
-  const statusItems = useMemo(() => {
+  const baseStatusItems = useMemo(() => {
     if (activeGraph2DTarget) return [
       activeGraph2DTarget.document.metadata.title,
       `Graph promotion · ${activeGraph2DTarget.document.format === "math3d.geometry-document" ? "sampled Geometry" : activeGraph2DTarget.document.source.representation}`,
@@ -79936,26 +79939,27 @@ case "mobius":
     meshNewPresetId;
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [scientificComputationView, setScientificComputationView] = useState<ScientificComputationView | null>(null);
-  const [scientificComputationTools, setScientificComputationTools] = useState(false);
+  const [torusNativeHost, setTorusNativeHost] = useState<HTMLDivElement | null>(null);
+  const [torusNativePresentation, setTorusNativePresentation] = useState<TorusViewportPresentation | null>(null);
   const scientificComputationWorkspaceOnly = !!scientificComputationView && !scientificComputationTools;
-  const scientificToolSource = useRef<{ source: TorusSource; v: number; curvature: TorusCurvatureField } | null>(null);
+  const scientificToolSource = useRef<{
+    view: ScientificComputationView;
+    source: TorusSource;
+    mesh: SurfaceMeshData | null;
+    v: number;
+    curvature: TorusCurvatureField;
+  } | null>(null);
   const restoreScientificEditor = useRef<(() => void) | null>(null);
   const returnFromScientificTools = () => {
     restoreScientificEditor.current?.();
     restoreScientificEditor.current = null;
     scientificToolSource.current = null;
+    setTorusNativePresentation(null);
     setScientificComputationTools(false);
   };
   const closeScientificComputation = () => {
     returnFromScientificTools();
     setScientificComputationView(null);
-  };
-  const openScientificComputation = () => {
-    returnFromScientificTools();
-    setProjectsOpen(false);
-    setCasWorkspaceOpen(false);
-    setNumberTheoryWorkspaceOpen(false);
-    setScientificComputationView(view => view ?? "surface");
   };
   const openTorusInModule = (view: ScientificComputationView, source: TorusSource, v: number, curvature: TorusCurvatureField) => {
     if (!restoreScientificEditor.current) {
@@ -79983,12 +79987,14 @@ case "mobius":
         setMeshWorkspaceLeftTab(meshWorkspaceLeftTab);
         setMeshWorkspaceRequestedInspectorTab(meshWorkspaceRequestedInspectorTab);
         setRightPanelTab(rightPanelTab);
+        setSurfaceDrawerPanel(surfaceDrawerPanel);
         setAdditionalActiveId(additionalActiveId); setActiveProjectDocumentId(activeProjectDocumentId);
         setActiveGraph2DTargetId(activeGraph2DTargetId); setRestoredSurfaceAdapter(restoredSurfaceAdapter);
         setProjectMiddleContent(projectMiddleContent);
       };
     }
-    scientificToolSource.current = { source, v, curvature };
+    const mesh = view === "mesh" ? sampleScientificComputationTorus(source.input) : null;
+    scientificToolSource.current = { view, source, mesh, v, curvature };
     leaveProjectDocumentView();
     if (mode !== "surfaces") skipSurfacesAutoBrowseOnModeChangeRef.current = true;
     setMode("surfaces");
@@ -79996,6 +80002,7 @@ case "mobius":
     setSurfacesLeftTab("analysis");
     setSurfacesWorkGalleryOpen(false);
     setRightPanelTab("inspector");
+    if (isSurfaceStackedLayout) setSurfaceDrawerPanel("right");
     setCompareEnabled(false);
     if (view === "surface") {
       setDatasetKind("surface");
@@ -80011,7 +80018,7 @@ case "mobius":
       setParamProbeUV({ u: 0, v });
       setParamProbeToken(token => token + 1);
     } else {
-      setMeshDataset(sampleScientificComputationTorus(source.input), "scientific-computation:torus-working-copy");
+      setMeshDataset(mesh, "scientific-computation:torus-working-copy");
       setDatasetKind("mesh");
       setSurfaceViewerKind("mesh");
       setMeshWorkspaceLeftTab("analyze");
@@ -80020,6 +80027,42 @@ case "mobius":
     setScientificComputationView(view);
     setScientificComputationTools(true);
   };
+  const resumeNativeTorus = (view: ScientificComputationView, source: TorusSource, v: number, curvature: TorusCurvatureField) => {
+    const current = scientificToolSource.current;
+    if (current?.view === view && current.source.identity.structuralHash === source.identity.structuralHash && mode === "surfaces") {
+      setScientificComputationTools(true);
+      if (isSurfaceStackedLayout) setSurfaceDrawerPanel("right");
+    } else openTorusInModule(view, source, v, curvature);
+  };
+  const openScientificComputation = () => {
+    setProjectsOpen(false);
+    setCasWorkspaceOpen(false);
+    setNumberTheoryWorkspaceOpen(false);
+    const current = scientificToolSource.current;
+    if (current) resumeNativeTorus(scientificComputationView ?? current.view, current.source, current.v, current.curvature);
+    else openTorusInModule("surface", loadTorusInvestigation().source, 0, "K");
+  };
+  const torusWorkingCopy = scientificToolSource.current;
+  const nativeTorusExpressions = torusWorkingCopy?.view === "surface" ? torusExpressions(torusWorkingCopy.source.input) : null;
+  const torusNativeSourceCurrent = !!torusWorkingCopy && scientificTorusInspectorActive && (
+    torusWorkingCopy.view === "mesh"
+      ? surfaceViewerKind === "mesh" && !!torusWorkingCopy.mesh && surfaceMeshTopologyViewerMesh === torusWorkingCopy.mesh
+      : surfaceViewerKind === "param" && primaryParamId === "custom" && nativeTorusExpressions != null &&
+        paramXExpr === nativeTorusExpressions.x && paramYExpr === nativeTorusExpressions.y && paramZExpr === nativeTorusExpressions.z &&
+        activeParamLikeDomain.uMin === TORUS_PARAMETER_DOMAIN.uMin && activeParamLikeDomain.uMax === TORUS_PARAMETER_DOMAIN.uMax &&
+        activeParamLikeDomain.vMin === TORUS_PARAMETER_DOMAIN.vMin && activeParamLikeDomain.vMax === TORUS_PARAMETER_DOMAIN.vMax
+  );
+  const currentTorusPresentation = torusNativeSourceCurrent &&
+    torusNativePresentation?.sourceHash === torusWorkingCopy?.source.identity.structuralHash ? torusNativePresentation : null;
+  const statusItems = torusNativeSourceCurrent && torusWorkingCopy ? [
+    torusWorkingCopy.view === "surface" ? "Torus Surface" : "Torus Mesh",
+    `R = ${torusWorkingCopy.source.input.major}, r = ${torusWorkingCopy.source.input.minor} · Revision ${torusWorkingCopy.source.identity.revision}`,
+    ...(torusWorkingCopy.mesh ? [
+      `${(torusWorkingCopy.mesh.positions.length / 3).toLocaleString()} vertices / ${surfaceMeshTriangleCount(torusWorkingCopy.mesh).toLocaleString()} faces`,
+    ] : []),
+    ...baseStatusItems.slice(1).filter(item => item !== unifiedSelectedNode?.name &&
+      item !== `type ${unifiedObjectTypeLabel}` && item !== statusMeshLabel),
+  ] : baseStatusItems;
   const [catenoidSurfaceSelectedStep, setCatenoidSurfaceSelectedStep] = useState<CatenoidSurfaceStep>("curvature");
   const [catenoidMeshReviewStep, setCatenoidMeshReviewStep] = useState<CatenoidMeshReviewStep>("inspect");
   const catenoidSurfaceReturnRef = useRef<{ surfaceId: string; step: CatenoidSurfaceStep;
@@ -83507,6 +83550,7 @@ case "mobius":
                             materialOpacity={materialOpacity}
                             paramResolution={activeParamLikeResolution}
                             colorMode={primaryOverlay.colorMode}
+                            colorAtParameter={currentTorusPresentation?.colorAtParameter}
                             colorPalette={surfaceReportOpen || (activeSurfaceComputation === "curvature-field" && surfaceCurvatureVisible)
                               ? colorPalette : primaryOverlay.colorPalette}
                             curvatureDisplayScalar={(surfaceReportOpen || activeSurfaceComputation === "curvature-field") &&
@@ -83626,7 +83670,7 @@ case "mobius":
                             }
                             geodesicHeatmapValues={geodesicHeatHeatmapValues}
                             geodesicHeatmapEnabled={geodesicHeatHeatmapActive}
-                            overlayPolylineGroups={meshWorkspaceOverlayPolylineGroupsWithDiagnostics}
+                            overlayPolylineGroups={currentTorusPresentation?.ring ?? meshWorkspaceOverlayPolylineGroupsWithDiagnostics}
                             overlayPointSets={meshViewerOverlayPointSetsWithDiagnostics}
                             overlayLabelSets={combinedOverlayLabelSetsWithDiagnostics}
                             overlayMeshGroups={qualifiedMeshOverlayMeshGroups}
@@ -86863,8 +86907,9 @@ case "mobius":
         </>}
       </CollapsibleWorkspaceHeader>
       {scientificComputationView && <ScientificComputationWorkspace view={scientificComputationView}
-        nativeTools={scientificComputationTools} onOpenModule={openTorusInModule} onReturnFromModule={returnFromScientificTools}
-        onViewChange={setScientificComputationView} onExit={() => {
+        nativeTools={scientificComputationTools} nativeHost={torusNativeHost} nativeSourceCurrent={torusNativeSourceCurrent}
+        onNativePresentation={setTorusNativePresentation} onOpenModule={openTorusInModule} onOpenNative={resumeNativeTorus}
+        onOpenGuide={() => setScientificComputationTools(false)} onViewChange={setScientificComputationView} onExit={() => {
           closeScientificComputation();
           requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="workspace-nav-scientific-computation"]')?.focus());
         }} />}
@@ -92906,6 +92951,8 @@ case "mobius":
                     >
                       <div
                         data-testid="surface-primary-viewer"
+                        data-torus-source-revision={torusNativeSourceCurrent ? torusWorkingCopy?.source.identity.revision : undefined}
+                        data-torus-curvature-field={currentTorusPresentation?.field}
                         data-complex-map-camera={surfaceViewerKind === "complex" ? JSON.stringify(viewportDebugPrimary?.camera) : undefined}
                         data-complex-map-highlight-count={surfaceViewerKind === "complex" ? complexMapLinkedPoint?.points.length ?? 0 : undefined}
                         data-complex-map-coloring={complexMapWorkspaceActive ? complexMapPresentation.coloring : undefined}
@@ -93298,7 +93345,7 @@ case "mobius":
                             implicitResolution={implicitResolution}
                             implicitDomainSize={implicitDomainSizeFor(primarySurfaceId)}
                             colorMode={surfaceViewerKind === "complex" ? "solid" : primaryOverlay.colorMode}
-                            surfaceMeshColors={surfaceViewerKind === "complex" ? complexMapPhaseColors : null}
+                            surfaceMeshColors={surfaceViewerKind === "complex" ? complexMapPhaseColors : currentTorusPresentation?.colors ?? null}
                             colorPalette={sampledCurvatureOverlay ? colorPalette : primaryOverlay.colorPalette}
                             showChartGrid={cleanScreenshotSurfaceActive || meshAnalyzeDiagnosticFocusActive ? false : primaryOverlay.showChartGrid}
                             chartGridMode={meshChartGridMode === "meshFace" ? "mesh-face" : "local"}
@@ -93449,7 +93496,8 @@ case "mobius":
                             ? handleSurfaceMeshTopologyGizmoDragEnd
                             : undefined
                         }
-                        overlayPolylineGroups={surfaceViewerKind === "complex" ? complexMapFeatureGeometry?.polylineGroups ?? null : meshWorkspaceOverlayPolylineGroupsWithDiagnostics}
+                        overlayPolylineGroups={surfaceViewerKind === "complex" ? complexMapFeatureGeometry?.polylineGroups ?? null :
+                          currentTorusPresentation?.ring ?? meshWorkspaceOverlayPolylineGroupsWithDiagnostics}
                         overlayPointSets={surfaceViewerKind === "complex" ? complexMapLinkedOverlay : meshViewerOverlayPointSetsWithDiagnostics}
                         overlayLabelSets={combinedOverlayLabelSetsWithDiagnostics}
                         overlayMeshGroups={qualifiedMeshOverlayMeshGroups}
@@ -95148,6 +95196,7 @@ case "mobius":
               )}
               {!surfaceReportOpen && (savedSurfaceModuleActive || savedMeshModuleActive) && <SurfaceProjectDock placement="right" />}
               <div className="native-module-panel-content">
+              {scientificTorusInspectorActive && <div ref={setTorusNativeHost} data-testid="torus-native-inspector" />}
               {surfaceReportOpen ? renderSurfaceReport() : isPresentDisplayMode ? (
                 <div style={{ display: "grid", gap: 8 }}>
                   <div style={{ fontSize: 12, fontWeight: 700 }}>Inspector (compact)</div>
