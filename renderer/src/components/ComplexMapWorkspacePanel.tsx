@@ -3,7 +3,7 @@ import type { ComplexMapSweepSpec } from "../math/complexMapSweep";
 import { type ComplexMapInspector, type ComplexMapLinkedPoint, type MapValue } from "../math/complexMapInspection";
 import { complexMapAnalysisKey, complexMapAnalysisSource } from '../math/complexMapAnalysis';
 
-import { COMPLEX_MAP_FEATURE_COLORS, type ComplexMapPresentation } from "../math/complexMapPresentation";
+import { COMPLEX_MAP_FEATURE_COLORS, DEFAULT_COMPLEX_MAP_PRESENTATION, type ComplexMapPresentation } from "../math/complexMapPresentation";
 import type { ComplexMapFeatures, buildComplexMapFeatureGeometry } from "../math/complexMapFeatures";
 import { ComplexMapLegend } from "./ComplexMapLegend";
 import { nearestComplexMapHover, ComplexMapHoverScheduler } from '../math/complexMapHover';
@@ -28,6 +28,33 @@ type Props = {
   onPresentation: (patch: Partial<ComplexMapPresentation>) => void;
 };
 const fmt = (n: number) => Number.isFinite(n) ? Number(n.toPrecision(5)).toString() : "undefined";
+const COMPLEX_LAYER_PRESETS = [
+  {
+    title: "Phase and planes",
+    description: "Follow phase on the surface and match a domain point to its image.",
+    tab: "map",
+    layers: DEFAULT_COMPLEX_MAP_PRESENTATION,
+  },
+  {
+    title: "Phase and magnitude",
+    description: "Read phase hue together with magnitude rings at |w| = 2ᵏ.",
+    tab: "map",
+    layers: { ...DEFAULT_COMPLEX_MAP_PRESENTATION, magnitudeBands: true, showBranchPoints: false, showCuts: false },
+  },
+  {
+    title: "Zeros, poles and contours",
+    description: "Open Contours with zero, pole and branch markers for interpreting the path.",
+    tab: "contours",
+    layers: { ...DEFAULT_COMPLEX_MAP_PRESENTATION, coloring: "solid" },
+  },
+  {
+    title: "Branch structure",
+    description: "Emphasize branch points and cuts on the current Riemann surface.",
+    tab: "map",
+    riemannOnly: true,
+    layers: { ...DEFAULT_COMPLEX_MAP_PRESENTATION, showZeros: false, showPoles: false },
+  },
+] as const;
 const complex = (w: MapValue) => `${fmt(w.re)} ${w.im < 0 ? "−" : "+"} ${fmt(Math.abs(w.im))}i`;
 
 const EMPTY_LINES:MapValue[][]=[];
@@ -176,6 +203,26 @@ export function ComplexMapWorkspacePanel(props: Props) {
       {props.error && <p role="alert" className="complex-map-error">{props.error}</p>}
       <p data-testid="complex-map-build-status" role="status">{current ? "Surface matches controls" : "Controls changed · rebuild required"}</p>
     </div>
+    <section className="complex-map-card" aria-labelledby="complex-map-layer-presets-title" data-testid="complex-map-layer-presets">
+      <header>
+        <span>ANALYSIS</span>
+        <h3 id="complex-map-layer-presets-title">Layer presets</h3>
+      </header>
+      <div className="complex-map-layer-presets">
+        {COMPLEX_LAYER_PRESETS.filter(preset => !("riemannOnly" in preset) || spec.mapMode === "riemann").map(preset => {
+          const active = current && !props.workbenchProps.showError && props.workbenchProps.workbench.tab === preset.tab &&
+            (Object.keys(preset.layers) as (keyof ComplexMapPresentation)[]).every(key => props.presentation[key] === preset.layers[key]);
+          return <button key={preset.title} type="button" disabled={!current} aria-pressed={active} onClick={() => {
+            props.onPresentation(preset.layers);
+            props.workbenchProps.onShowError(false);
+            props.workbenchProps.workbench.setTab(preset.tab);
+          }}>
+            <strong>{preset.title}</strong>
+            <small>{preset.description}</small>
+          </button>;
+        })}
+      </div>
+    </section>
     <ComplexMapWorkbenchPanel {...props.workbenchProps}/>
     <div className="complex-map-card" data-testid="complex-map-appearance">
       <div className="complex-map-row"><strong>Color & mathematical overlays</strong><select aria-label="Complex map coloring" value={props.presentation.coloring} onChange={(e) => props.onPresentation({ coloring: e.target.value as "phase" | "solid" })}><option value="phase">Phase · arg(w)</option><option value="solid">Solid</option></select></div>

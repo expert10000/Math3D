@@ -26,6 +26,7 @@
 .complex-map-phase-ramp { height: 12px; border-radius: 4px; border: 1px solid #94a3b8; }
 .complex-map-phase-ticks { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .complex-map-phase-legend.is-compact { position: absolute; z-index: 4; left: 12px; bottom: 12px; width: min(230px, calc(100% - 48px)); background: rgba(255,255,255,.94); color: #1e293b; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px; pointer-events: none; box-shadow: 0 2px 8px #0001; }
+.complex-map-primary-viewport .complex-map-phase-legend.is-compact { top: 12px; bottom: auto; width: min(230px, max(110px, calc(100% - 228px))); box-sizing: border-box; }
 .complex-map-phase-legend small { font-size: 10px; line-height: 1.4; }
 .complex-map-feature-key { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; }
 [data-testid="complex-map-inverse-results"] { display: grid; gap: 6px; }
@@ -41,6 +42,9 @@
 .complex-map-gap-band[data-snapshot="2"] { background: #a21caf; }
 .complex-map-gap-band[data-selected=true] { outline: 1px solid currentColor; outline-offset: 1px; }
 .complex-map-workspace button[aria-pressed=true] { color: #075985; background: #e0f2fe; border-color: #0284c7; }
+.complex-map-layer-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 6px; }
+.complex-map-workspace .complex-map-layer-presets button { display: grid; align-content: start; gap: 4px; padding: 8px; text-align: left; }
+.complex-map-layer-presets button[aria-pressed=true] small { color: #075985; }
 .complex-math-inspector { padding: 12px; }
 .complex-math-inspector > details { border-top: 1px solid var(--border, #dbe4f0); padding-top: 12px; }
 .complex-math-inspector .complex-map-card > strong { overflow-wrap: anywhere; }

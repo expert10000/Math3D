@@ -7,6 +7,7 @@ import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type Comp
 import { useComplexMapWorkbench } from './components/useComplexMapWorkbench';
 import { isNativeComplexMapContour } from "./math/complexMapSavedContours";
 import { commitComplexExplorerContours } from "./math/complexExplorerContours";
+import { complexMapOverviewDirection } from "./math/complexMapCamera";
 import { ComplexMathInspector } from './components/ComplexMathInspector';
 import "./math/complexExplorerLayout.css";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
@@ -58125,7 +58126,7 @@ case "mobius":
     const bounds = complexMapBounds(mesh);
     if (!bounds) return;
     if (view !== "fit") {
-      const direction = view === "top" ? new THREE.Vector3(0, 1, 0) : view === "front" ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0.85, 1.12).normalize();
+      const direction = view === "top" ? new THREE.Vector3(0, 1, 0) : view === "front" ? new THREE.Vector3(0, 0, 1) : complexMapOverviewDirection(mesh);
       const position = new THREE.Vector3(bounds.center.x, bounds.center.y, bounds.center.z).addScaledVector(direction, bounds.radius * 6);
       setCameraOverride({ position: { x: position.x, y: position.y, z: position.z }, target: bounds.center, up: view === "top" ? { x: 0, y: 0, z: -1 } : { x: 0, y: 1, z: 0 } });
       setCameraOverrideToken((token) => token + 1);
@@ -58133,6 +58134,10 @@ case "mobius":
     // Fit after both the new mesh bounds and requested orientation have committed.
     requestAnimationFrame(() => requestAnimationFrame(() => setWindowReframeToken((token) => token + 1)));
   }, []);
+  const resetSurfaceViewportCamera = useCallback(() => {
+    setCameraResetToken(token => token + 1);
+    if (complexMapWorkspaceActive && complexMapBuiltMeshRef.current) frameComplexMap(complexMapBuiltMeshRef.current, "iso");
+  }, [complexMapWorkspaceActive, frameComplexMap]);
   const handleComplexMapLinkedPick = useCallback((point: ComplexMapLinkedPoint | null, pin: boolean) => {
     setComplexMapLinkedPoint(point); setComplexMapPointPinned(point != null && pin);
     complexMapPinRef.current = point && pin && complexMapBuiltSpec ? { point, spec: complexMapBuiltSpec } : null;
@@ -73664,7 +73669,7 @@ case "mobius":
           setPreferencesOpen(true);
           return;
         case "view:reset-camera":
-          setCameraResetToken((t) => t + 1);
+          resetSurfaceViewportCamera();
           setGeometryResetToken((t) => t + 1);
           return;
         case "view:front":
@@ -73837,6 +73842,7 @@ case "mobius":
       paramXExpr,
       paramYExpr,
       paramZExpr,
+      resetSurfaceViewportCamera,
       setActiveStageId,
       setCameraOverride,
       setColorMode,
@@ -79460,9 +79466,15 @@ case "mobius":
     !activeDockLayout.rightCollapsed &&
     !activeDockLayout.viewerMaximized;
   const showGeometryLeftPanel = !activeDockLayout.leftCollapsed && !activeDockLayout.viewerMaximized;
-  const surfaceLeftPanelWidth = mode === "surfaces" && isPresentDisplayMode ? Math.min(leftWidth, 280) : leftWidth;
+  const activeSurfaceDockWidth = (showSurfaceLeftPanel ? leftWidth : 0) + (showSurfacesRightPanel ? rightWidth : 0);
+  const complexDockBudget = Math.max(0, viewportSize.width - 600);
+  const complexDockScale = complexMapWorkspaceActive && activeSurfaceDockWidth > complexDockBudget
+    ? complexDockBudget / activeSurfaceDockWidth : 1;
+  const surfaceLeftPanelWidth = mode === "surfaces" && isPresentDisplayMode ? Math.min(leftWidth, 280)
+    : leftWidth * complexDockScale;
   const surfaceRightPanelWidth = mode === "surfaces" && surfaceReportOpen ? Math.min(600, Math.max(390, Math.round(viewportSize.width * .37)))
-    : mode === "surfaces" && isPresentDisplayMode ? Math.min(rightWidth, 280) : rightWidth;
+    : mode === "surfaces" && isPresentDisplayMode ? Math.min(rightWidth, 280)
+    : rightWidth * complexDockScale;
   const geometryRightPanelWidth = Math.min(rightWidth, geometryRightSidePanelWidth);
   const geometryViewerControlsAvailableWidth =
     viewportSize.width -
@@ -92439,7 +92451,11 @@ case "mobius":
                           <button
                             type="button"
                             data-testid="mesh-viewer-fit-mesh"
-                            onClick={() => { if (savedSurfaceModuleActive) setWindowReframeToken(token => token + 1); else handleFitMeshViewport(); }}
+                            onClick={() => {
+                              if (complexMapWorkspaceActive) frameComplexMap(complexMapBuiltMeshRef.current, "fit");
+                              else if (savedSurfaceModuleActive) setWindowReframeToken(token => token + 1);
+                              else handleFitMeshViewport();
+                            }}
                             style={viewerControlButtonStyle(false, meshViewerControlsDensity)}
                             title={savedSurfaceModuleActive ? "Frame this saved Surface in the viewport" : "Frame the active mesh in the viewport"}
                           >
@@ -92450,7 +92466,7 @@ case "mobius":
                           </span>
                           <button
                             type="button"
-                            onClick={() => setCameraResetToken((token) => token + 1)}
+                            onClick={resetSurfaceViewportCamera}
                             style={viewerControlButtonStyle(false, meshViewerControlsDensity)}
                           >
                             {meshViewerControlsDensity === "compact" ? "Reset" : "Reset camera"}
@@ -93139,6 +93155,7 @@ case "mobius":
                         data-complex-map-camera={surfaceViewerKind === "complex" ? JSON.stringify(viewportDebugPrimary?.camera) : undefined}
                         data-complex-map-highlight-count={surfaceViewerKind === "complex" ? complexMapLinkedPoint?.points.length ?? 0 : undefined}
                         data-complex-map-coloring={complexMapWorkspaceActive ? complexMapPresentation.coloring : undefined}
+                        className={complexMapWorkspaceActive ? "complex-map-primary-viewport" : undefined}
                         data-document-id={savedMeshModuleActive ? activeProjectDocumentId ?? undefined : undefined}
                         data-saved-mesh={savedMeshModuleActive || undefined}
                         onContextMenu={handleOpenMeshViewportContextMenu}
@@ -93181,11 +93198,11 @@ case "mobius":
                           </div>
                         )}
                         {surfacePanelsAsDrawers && !cleanScreenshotSurfaceActive && (
-                          <div data-testid="surface-floating-toolbar" style={{ ...floatingToolbarStyle, ...(savedSurfaceModuleActive ? { top: undefined, bottom: 12 } : {}) }}>
+                          <div data-testid="surface-floating-toolbar" style={{ ...floatingToolbarStyle, ...(savedSurfaceModuleActive || complexMapWorkspaceActive ? { top: undefined, bottom: 12 } : {}) }}>
                             <div style={floatingToolbarRowStyle}>
                               <button
                                 type="button"
-                                onClick={() => setCameraResetToken((token) => token + 1)}
+                                onClick={resetSurfaceViewportCamera}
                                 style={floatingToolButtonStyle(false)}
                                 title="Reset camera"
                               >
@@ -93534,6 +93551,7 @@ case "mobius":
                             chartGridMode={meshChartGridMode === "meshFace" ? "mesh-face" : "local"}
                             showOverlayControls={cleanScreenshotSurfaceActive ? false : showInViewportOverlayControls}
                             onRequestHideOverlayControls={() => setShowInViewportOverlayControls(false)}
+                            overlayControlsTop={complexMapWorkspaceActive && showMeshSaveOverlayLauncher ? 50 : undefined}
                             chartGridCountU={chartGridCountU}
                             chartGridCountV={chartGridCountV}
                             implicitOverlay={implicitOverlay}

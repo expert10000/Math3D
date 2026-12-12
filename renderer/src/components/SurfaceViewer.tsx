@@ -1672,6 +1672,7 @@ type Props = {
   onToggleGaussMap?: () => void;
   showOverlayControls?: boolean;
   onRequestHideOverlayControls?: () => void;
+  overlayControlsTop?: number;
   showViewGizmo?: boolean;
   onGaussPoints?: (points: GaussPoint[]) => void;
   gaussHighlightPoint?: { x: number; y: number; z: number } | null;
@@ -1981,6 +1982,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     onToggleGaussMap,
     showOverlayControls = true,
     onRequestHideOverlayControls,
+    overlayControlsTop = 12,
     showViewGizmo = true,
     onGaussPoints,
     gaussHighlightPoint = null,
@@ -12295,9 +12297,10 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
       {showOverlayControls && (sliceUiEnabled || showChartGrid || !!onToggleGaussMap) && (
         <div
+          data-testid="surface-viewport-panel"
           style={{
             position: "absolute",
-            top: 12,
+            top: overlayControlsTop,
             right: 12,
             zIndex: 20,
             borderRadius: 8,
@@ -12735,6 +12738,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
       {showOverlayControls && showViewGizmo && (
         <div
+          data-testid="surface-view-orientation"
           style={{
             position: "absolute",
             left: 12,
