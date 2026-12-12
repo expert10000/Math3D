@@ -162,3 +162,124 @@ test("M3D20 AC04 native Project rejects a late Volume Job and cold-reopens histo
     writeFileSync(test.info().outputPath("native-job-reopened.json"), JSON.stringify(reopened));
   } finally { await closeSurfaceApp(ctx); }
 });
+
+type VolumeCancelTransport = { requestId: string | null; cancelSent: boolean; resultBytes: number; terminated: boolean };
+type VolumeWorkerDebugger = { pausedSession: string | null; error: string | null };
+
+const observeVolumeCancelTransport = () => {
+  const state: VolumeCancelTransport = { requestId: null, cancelSent: false, resultBytes: 0, terminated: false };
+  (window as Window & { volumeCancelTransport?: VolumeCancelTransport }).volumeCancelTransport = state;
+  const post = Worker.prototype.postMessage;
+  const terminate = Worker.prototype.terminate;
+  let volumeWorker: Worker | null = null;
+  Worker.prototype.postMessage = function(this: Worker, message, transfer) {
+    if (message?.type === "run" && message.request?.operation === "marchingCubes") {
+      volumeWorker = this;
+      state.requestId = message.request.requestId;
+      this.addEventListener("message", ({ data }) => {
+        if (data?.type === "result" && data.requestId === state.requestId) {
+          state.resultBytes = data.output.positions.byteLength + data.output.indices.byteLength;
+        }
+      });
+    } else if (this === volumeWorker && message?.type === "cancel" && message.requestId === state.requestId) {
+      state.cancelSent = true;
+    }
+    Reflect.apply(post, this, transfer === undefined ? [message] : [message, transfer]);
+  } as typeof post;
+  Worker.prototype.terminate = function(this: Worker) {
+    if (this === volumeWorker) state.terminated = true;
+    terminate.call(this);
+  };
+};
+
+// Break at a finite-sample check inside marching cubes. The original loop,
+// worker messages and application's Cancel path all run without test substitutes.
+const armVolumeWorkerBreakpoint = async (ctx: LaunchedSurfaceApp) => {
+  await ctx.app.evaluate(async ({ BrowserWindow }) => {
+    const protocol = BrowserWindow.getAllWindows()[0]!.webContents.debugger;
+    const state: VolumeWorkerDebugger = { pausedSession: null, error: null };
+    (globalThis as typeof globalThis & { volumeWorkerDebugger?: VolumeWorkerDebugger }).volumeWorkerDebugger = state;
+    protocol.attach("1.3");
+    protocol.on("message", (_event, method, params, sessionId) => {
+      if (method === "Debugger.paused" && sessionId) {
+        state.pausedSession = sessionId;
+      }
+      if (method !== "Target.attachedToTarget") return;
+      const child: string = params.sessionId;
+      void (async () => {
+        if (params.targetInfo.type === "worker" && params.targetInfo.url.includes("volumeComputationWorker")) {
+          await protocol.sendCommand("Debugger.enable", {}, child);
+          await protocol.sendCommand("Runtime.evaluate", { expression: `(() => {
+            const post = self.postMessage.bind(self), isFinite = Number.isFinite;
+            let validated = false;
+            self.postMessage = (data, ...rest) => {
+              if (data.type === "progress" && data.phase === "validated") validated = true;
+              return post(data, ...rest);
+            };
+            Number.isFinite = value => {
+              if (validated) {
+                validated = false;
+                Number.isFinite = isFinite;
+                debugger;
+              }
+              return isFinite(value);
+            };
+          })()` }, child);
+        }
+        await protocol.sendCommand("Runtime.runIfWaitingForDebugger", {}, child);
+      })().catch(error => { state.error = String(error); });
+    });
+    await protocol.sendCommand("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+  });
+};
+
+test("diagnoses broker settlement and worker disposal after Cancel on a running Volume job", async ({}, testInfo) => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    const page = ctx.page;
+    await page.addInitScript(observeVolumeCancelTransport);
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-volume").click();
+    await armVolumeWorkerBreakpoint(ctx);
+    const controls = page.getByTestId("volume-detailed-controls");
+    await controls.getByTestId("volume-apply-isosurface").click();
+    const readDebugState = () => ctx!.app.evaluate(() =>
+      (globalThis as typeof globalThis & { volumeWorkerDebugger?: VolumeWorkerDebugger }).volumeWorkerDebugger!);
+    const readTransport = () => page.evaluate(() =>
+      (window as Window & { volumeCancelTransport?: VolumeCancelTransport }).volumeCancelTransport!);
+    await expect.poll(async () => {
+      const state = await readDebugState();
+      if (state.error) throw new Error(state.error);
+      return state.pausedSession;
+    }).not.toBeNull();
+
+    const inFlight = await readTransport();
+    expect(inFlight.requestId).toBeTruthy();
+    await controls.getByTestId("volume-cancel-isosurface").click();
+    await expect(controls.getByTestId("volume-isosurface-lifecycle")).toContainText("cancelled");
+    await openComputeCenter(page);
+    const center = page.getByTestId("compute-center");
+    const job = center.getByTestId(`compute-job-${inFlight.requestId}`);
+    await expect(job).toContainText("Cancelled");
+    const settled = await readTransport();
+    expect(settled.resultBytes).toBe(0);
+
+    if (!settled.terminated) {
+      await ctx.app.evaluate(async ({ BrowserWindow }) => {
+        const state = (globalThis as typeof globalThis & { volumeWorkerDebugger?: VolumeWorkerDebugger }).volumeWorkerDebugger!;
+        await BrowserWindow.getAllWindows()[0]!.webContents.debugger.sendCommand("Debugger.resume", {}, state.pausedSession!);
+      });
+    }
+    await expect.poll(async () => (await readTransport()).terminated, { timeout: 20_000 }).toBe(true);
+    await testInfo.attach("volume-cancel-transport", {
+      body: JSON.stringify({ settled, disposed: await readTransport() }, null, 2), contentType: "application/json",
+    });
+    await expect(job).toContainText("Cancelled");
+    await center.getByRole("button", { name: "Close", exact: true }).click();
+    const inspector = await geometry(page);
+    await expect(inspector.getByTestId("volume-derived-result-current")).toHaveCount(0);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(inspector).toContainText("0 entries");
+  } finally { if (ctx) await closeSurfaceApp(ctx); }
+});

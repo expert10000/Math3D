@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { adoptMixedWorkspaceProject, createMixedWorkspaceDocument, createVolumeDocument, type VolumeDocumentSource } from "@math3d/core";
 import { VolumeDocumentAdapter } from "../volume/volumeDocumentAdapter";
+import { buildVolumeGridFromPreset, getVolumePresetDefaultParams, VOLUME_PRESETS } from "../scene/volume/volumePresets";
 import { buildNativeVolumeDataset, nativeVolumeObject, volumeDocumentEditable, volumeEditorSeed, volumeSourceFromEditor } from "./nativeVolumeRestore";
 import { inspectProjectCompatibility } from "./projectTransfer";
 import { verifyMixedWorkspaceReplay, MIXED_REPLAY_FORMATS } from "../kernel/mixedWorkspaceReplay";
@@ -28,6 +29,17 @@ describe("PRJ14 native Volume restoration", () => {
       expect(seed.sampling.extents[0]).toBe(centering === "point" ? 0.5 : 0.75);
     }
   });
+  it.each(VOLUME_PRESETS.filter((preset) => preset.id !== "custom"))("regenerates identical samples for the $id preset", (preset) => {
+    const parameters = getVolumePresetDefaultParams(preset.id);
+    const grid = buildVolumeGridFromPreset(preset.id, { dims: [4, 5, 6], params: parameters, centering: "cell" });
+    const document = make({
+      ...source,
+      recipe: { kind: "analytic-preset", presetId: preset.id, expression: preset.formula, parameters },
+      spatial: { ...source.spatial, dimensions: grid.dims, origin: grid.origin!, spacing: grid.spacing! },
+    });
+    expect(buildNativeVolumeDataset(document).grid.scalars).toEqual(grid.scalars);
+  });
+
   it("keeps unknown annotations, units and no-op source; discards obsolete caches only on validated edits", () => {
     const document = make(), seed = volumeEditorSeed(document);
     expect(volumeSourceFromEditor(document, seed)).toBe(document.source);

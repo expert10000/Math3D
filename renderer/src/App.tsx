@@ -42,7 +42,7 @@ import { topologyEditorSeed, complexEditorSeed, complexSourceFromEditor, scienti
 import { TopologyDiagramCommandAdapter } from "./topology/topologyCommandAdapter";
 import { ComplexAnalysisCommandAdapter } from "./math/complexCommandAdapter";
 import { VolumeProjectEditor } from "./projects/VolumeProjectEditor";
-import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, volumeEditorSeed, volumeDocumentEditable, validateNativeVolumeReplay } from "./projects/nativeVolumeRestore";
+import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, volumeEditorSeed, volumeDocumentEditable, restoreNativeVolumeAdapter } from "./projects/nativeVolumeRestore";
 import { ScientificProjectEditor } from "./projects/ScientificProjectEditor";
 import { MathExpressionInput } from "./math/MathExpressionInput";
 import { verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
@@ -2132,6 +2132,9 @@ const CURVE_PRESET_BY_ID = new Map(CURVE_PRESETS.map((preset) => [preset.id, pre
 
 const WORKBOOK_STORAGE_KEY = "math3d.workbooks.v1";
 const VOLUME_WORKSPACE_STORAGE_KEY = "math3d.volume.workspace.v1";
+const DEFAULT_VOLUME_ANALYSIS_SETTINGS = {
+  isoValue: 0, analysisThreshold: 0, segmentationThreshold: 0, interpolation: "linear", boundaryMode: "clamp",
+} as const;
 const WORKBOOK_ACTIVE_KEY = "math3d.workbooks.active.v1";
 const WORKBOOK_STAGE_KEY = "math3d.workbooks.stage.v1";
 const WORKBOOK_PANEL_KEY = "math3d.workbooks.rightPanel.v1";
@@ -11757,6 +11760,7 @@ const App: React.FC = () => {
   const [restoredTopologyAdapter, setRestoredTopologyAdapter] = useState<TopologyDiagramCommandAdapter | null>(null);
   const [restoredComplexAdapter, setRestoredComplexAdapter] = useState<ComplexAnalysisCommandAdapter | null>(null);
   const [restoredVolumeAdapter, setRestoredVolumeAdapter] = useState<VolumeDocumentAdapter | null>(null);
+  const reopenedKernelVolumesRef = useRef(new Map<string, VolumeDocumentAdapter>());
   const [restoredVolumeRevision, setRestoredVolumeRevision] = useState(0);
   const [additionalActiveId, setAdditionalActiveId] = useState<string | null>(null);
   const [activeProjectDocumentId, setActiveProjectDocumentId] = useState<string | null>(null);
@@ -36442,6 +36446,28 @@ const App: React.FC = () => {
   const prepareCurrentVolumeWorkspaceRestore = useCallback((document: VolumeWorkspaceDocument) =>
     prepareVolumeWorkspaceSource(document, volumeWorkspaceSourcesRef.current,
       {volume:canonicalVolumeObject,dataset:volumeDataset}), [canonicalVolumeObject,volumeDataset]);
+  const applyVolumeDocumentSettings = useCallback((value: CanonicalJsonValue | undefined, restoreDefaults = false) => {
+    const settings = value && typeof value === "object" && !Array.isArray(value)
+      ? value as Readonly<Record<string, CanonicalJsonValue>>
+      : {};
+    const defaults = restoreDefaults ? DEFAULT_VOLUME_ANALYSIS_SETTINGS : undefined;
+    const isoValue = typeof settings.isoValue === "number" ? settings.isoValue : defaults?.isoValue;
+    const analysisThreshold = typeof settings.analysisThreshold === "number" ? settings.analysisThreshold : defaults?.analysisThreshold;
+    const segmentationThreshold = typeof settings.segmentationThreshold === "number" ? settings.segmentationThreshold : defaults?.segmentationThreshold;
+    const interpolation = settings.interpolation === "nearest" || settings.interpolation === "linear" || settings.interpolation === "cubic"
+      ? settings.interpolation : defaults?.interpolation;
+    const boundaryMode = settings.boundaryMode === "clamp" || settings.boundaryMode === "zero" || settings.boundaryMode === "mirror"
+      ? settings.boundaryMode : defaults?.boundaryMode;
+    if (isoValue !== undefined) setVolumeIsoValue(isoValue);
+    if (analysisThreshold !== undefined) setVolumeAnalysisThreshold(analysisThreshold);
+    if (segmentationThreshold !== undefined) setVolumeSegmentationThreshold(segmentationThreshold);
+    if (interpolation !== undefined) {
+      setVolumeInterpolation(interpolation); setVolumeAppliedInterpolation(interpolation);
+    }
+    if (boundaryMode !== undefined) {
+      setVolumeBoundaryMode(boundaryMode); setVolumeAppliedBoundaryMode(boundaryMode);
+    }
+  }, []);
   const applyVolumeWorkspace = useCallback((document: VolumeWorkspaceDocument) => {
     // Complete all fallible validation before changing any source or view state.
     const prepared = prepareCurrentVolumeWorkspaceRestore(document);
@@ -36473,22 +36499,10 @@ const App: React.FC = () => {
     setVolumeDims([...prepared.sampling.dims]);
     setVolumeSampling(prepared.sampling); setVolumeAppliedSampling(prepared.sampling);
     setVolumeCentering(document.volume.spatial.centering); setVolumeAppliedCentering(document.volume.spatial.centering);
-    const settingsValue = document.kernelDocument?.metadata.analysisSettings;
-    const settings = settingsValue && typeof settingsValue === "object" && !Array.isArray(settingsValue)
-      ? settingsValue as Readonly<Record<string, unknown>> : null;
-    if (settings) {
-      if (typeof settings.analysisThreshold === "number") setVolumeAnalysisThreshold(settings.analysisThreshold);
-      if (typeof settings.segmentationThreshold === "number") setVolumeSegmentationThreshold(settings.segmentationThreshold);
-      if (["nearest","linear","cubic"].includes(String(settings.interpolation))) {
-        setVolumeInterpolation(settings.interpolation as VolumeInterpolation); setVolumeAppliedInterpolation(settings.interpolation as VolumeInterpolation);
-      }
-      if (["clamp","zero","mirror"].includes(String(settings.boundaryMode))) {
-        setVolumeBoundaryMode(settings.boundaryMode as VolumeBoundaryMode); setVolumeAppliedBoundaryMode(settings.boundaryMode as VolumeBoundaryMode);
-      }
-    }
+    applyVolumeDocumentSettings(document.kernelDocument?.metadata.analysisSettings);
     setVolumeExtractionRecords(document.extractions);
     applyVolumeWorkspaceView(document);
-  }, [applyVolumeWorkspaceView,prepareCurrentVolumeWorkspaceRestore]);
+  }, [applyVolumeDocumentSettings, applyVolumeWorkspaceView, prepareCurrentVolumeWorkspaceRestore]);
   const canResolveVolumeWorkspaceArtifact = useCallback((id: string) =>
     volumeWorkspaceSourcesRef.current.hasArtifact(id) || id === `source:${volumeDataset.scientific?.externalReference.contentHash}` ||
     volumeExtractionRecords.some(record => record.artifactId === id && volumeDerivedGeometryRef.current.has(record.derivedResultId)),
@@ -80827,8 +80841,10 @@ case "mobius":
     }
     const curveReplay = activeCurveKernelAdapter.replayBundle();
     add("curve", activeCurveKernelAdapter.document(), curveReplay.checkpoint, MIXED_REPLAY_FORMATS.curve, curveReplay as unknown as CanonicalJsonValue);
-    const volumeReplay = activeVolumeKernelAdapter.replayBundle();
-    add("volume", activeVolumeKernelAdapter.document(), volumeReplay.checkpoint, MIXED_REPLAY_FORMATS.volume, volumeReplay as unknown as CanonicalJsonValue);
+    for (const adapter of new Set([activeVolumeKernelAdapter, ...reopenedKernelVolumesRef.current.values()])) {
+      const replay = adapter.replayBundle();
+      add("volume", adapter.document(), replay.checkpoint, MIXED_REPLAY_FORMATS.volume, replay as unknown as CanonicalJsonValue);
+    }
     if (topologyKernelDocument && topologyKernelReplay) add("topology", topologyKernelDocument, topologyKernelReplay.checkpoint.document,
       MIXED_REPLAY_FORMATS.topology, topologyKernelReplay as unknown as CanonicalJsonValue);
     const complexReplay = complexPreviewSession.commands.exportReplay();
@@ -80896,6 +80912,24 @@ case "mobius":
       results: uniqueResults, artifacts, relations: uniqueRelations,
       committedSelection: activeKernelSource ? { state: "committed", source: activeKernelSource, entityIds: activeKernelEvidence?.selectedEntityIds ?? [] } : null,
       constructions }), curveAnalysisWorkspaceRef.current);
+  };
+  const captureKernelWorkspaceForSave = () => {
+    if (activeKernelModule === "volume") {
+      const previous = activeVolumeKernelAdapter.document().metadata.analysisSettings as Readonly<Record<string, CanonicalJsonValue>>;
+      const current = {
+        isoValue: volumeIsoValue, analysisThreshold: volumeAnalysisThreshold, segmentationThreshold: volumeSegmentationThreshold,
+        interpolation: volumeAppliedInterpolation, boundaryMode: volumeAppliedBoundaryMode,
+      };
+      const settings = { ...previous };
+      for (const key of Object.keys(current) as (keyof typeof current)[]) {
+        if (Object.hasOwn(previous, key) || current[key] !== DEFAULT_VOLUME_ANALYSIS_SETTINGS[key]) settings[key] = current[key];
+      }
+      if (canonicalJsonStringify(settings) !== canonicalJsonStringify(previous)) {
+        activeVolumeKernelAdapter.setAnalysisSettings(settings);
+        setVolumeKernelDisplayRevision((value) => value + 1);
+      }
+    }
+    return captureMixedKernelWorkspace();
   };
   getWorkbookDependencyProjectRef.current = () => {
     try {
@@ -82064,6 +82098,7 @@ case "mobius":
   });
 
   const reopenGraphWorkspace = (workspace: MixedWorkspaceDocument) => {
+          reopenedKernelVolumesRef.current.clear();
           restoredProjectRef.current = null; setAdditionalActiveId(null); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null); setRestoredTopologyAdapter(null); setRestoredComplexAdapter(null); setRestoredVolumeAdapter(null);
           regionResultCheckEpoch.current++;
           setVectorField3DRegionResults(workspace.results.filter(result =>
@@ -82106,6 +82141,48 @@ case "mobius":
           }
           setGraph2dPromotions(restored); setActiveGraph2DTargetId(null);
           };
+
+  const activateRestoredVolume = (adapter: VolumeDocumentAdapter, restoreSettings: boolean) => {
+    const document = adapter.document();
+    const seed = volumeEditorSeed(document);
+    if (adapter !== restoredVolumeAdapter) handleCancelVolumeIsosurface();
+    if (restoreSettings) applyVolumeDocumentSettings(document.metadata.analysisSettings, true);
+    volumeRestoredSourceRef.current = null;
+    setRestoredVolumeAdapter(adapter); setRestoredVolumeRevision((value) => value + 1);
+    setVolumeDatasetOverride(null); setVolumeSdfPreview(null); setVolumeSdfPreviewPin(null); setVolumeSdfDiagnostics(null); setVolumeSdfDiagnosticsFingerprint(null); setVolumeDistanceError(null);
+    setVolumePresetId("custom"); setVolumeCustomExpr(seed.expression); setVolumeParams(seed.parameters);
+    setVolumeDims([...seed.spatial.dimensions] as [number, number, number]);
+    setVolumeSampling(seed.sampling); setVolumeAppliedSampling(seed.sampling);
+    setVolumeCentering(seed.spatial.centering); setVolumeAppliedCentering(seed.spatial.centering);
+    setVolumeTargetSpacing([...seed.spatial.spacing] as [number, number, number]);
+    setVolumeSamplingStatus(seed.kind === "payload" ? "Verified scalar samples restored. Edit grid placement and units with Apply source above the viewport." : "Saved recipe and grid restored. Edit with Apply source above the viewport.");
+    setActiveGraph2DTargetId(null); setMode("surfaces"); setDatasetKind("volume");
+    setSurfacesPanelState("work"); setSurfacesLeftTab("object");
+  };
+
+  const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => {
+    const volumes = new Map<string, VolumeDocumentAdapter>();
+    const restoreIssues = new Map<string, string>();
+    for (const entry of workspace.entries) {
+      const document = resolved.get(entry.expected.id);
+      if (document?.format !== "math3d.volume-document") continue;
+      try {
+        volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1]));
+      } catch (error) {
+        restoreIssues.set(document.identity.id, error instanceof Error ? error.message : String(error));
+      }
+    }
+    reopenGraphWorkspace(workspace);
+    reopenedKernelVolumesRef.current = volumes;
+    const focusId = workspace.committedSelection?.source.documentId ?? workspace.activeDocumentIds[0];
+    const volume = focusId ? volumes.get(focusId) : undefined;
+    if (volume) {
+      setProjectMiddleContent(null);
+      setActiveProjectDocumentId(null);
+      activateRestoredVolume(volume, true);
+    }
+    return restoreIssues;
+  };
 
   const projectNavigationRef = useRef(new ProjectNavigation());
   const restoredMeshDatasetRef = useRef<{ documentId: string; sourceHash: string; mesh: SurfaceMeshData } | null>(null);
@@ -82295,19 +82372,10 @@ case "mobius":
       setActiveGraph2DTargetId(null); setMode("surfaces"); setDatasetKind("mesh"); setSurfaceViewerKind("mesh");
       setSurfacesPanelState("work"); setSurfacesLeftTab("object"); return true;
     }
-    const volume = restored?.volumes.get(id);
+    const volume = restored?.volumes.get(id) ?? reopenedKernelVolumesRef.current.get(id);
     if (volume) {
-      const seed = volumeEditorSeed(volume.document());
-      setRestoredVolumeAdapter(volume); setRestoredVolumeRevision((value) => value + 1);
-      setVolumeDatasetOverride(null); setVolumeSdfPreview(null); setVolumeSdfPreviewPin(null); setVolumeSdfDiagnostics(null); setVolumeSdfDiagnosticsFingerprint(null); setVolumeDistanceError(null);
-      setVolumePresetId("custom"); setVolumeCustomExpr(seed.expression); setVolumeParams(seed.parameters);
-      setVolumeDims([...seed.spatial.dimensions] as [number, number, number]);
-      setVolumeSampling(seed.sampling); setVolumeAppliedSampling(seed.sampling);
-      setVolumeCentering(seed.spatial.centering); setVolumeAppliedCentering(seed.spatial.centering);
-      setVolumeTargetSpacing([...seed.spatial.spacing] as [number, number, number]);
-      setVolumeSamplingStatus(seed.kind === "payload" ? "Verified scalar samples restored. Edit grid placement and units with Apply source above the viewport." : "Saved recipe and grid restored. Edit with Apply source above the viewport.");
-      setActiveGraph2DTargetId(null); setMode("surfaces"); setDatasetKind("volume");
-      setSurfacesPanelState("work"); setSurfacesLeftTab("object"); return true;
+      activateRestoredVolume(volume, volume !== restoredVolumeAdapter);
+      return true;
     }
     if (topology) {
       setRestoredTopologyAdapter(topology); setTopologyKernelDocument(topology.document()); setTopologyKernelReplay(topology.exportReplay());
@@ -82470,8 +82538,7 @@ case "mobius":
         meshes.set(document.identity.id, replay ? MeshDocumentAdapter.restoreReplay({ ...replay, resources: buffers }) : MeshDocumentAdapter.restore({ document, resourceBytes: buffers[0]!.bytes }));
       }
       if (document.format === "math3d.volume-document" && volumeDocumentEditable(document)) {
-        validateNativeVolumeReplay(document, entry.replay?.payload as Parameters<typeof VolumeDocumentAdapter.fromReplayBundle>[0] | undefined, resources);
-        volumes.set(document.identity.id, entry.replay ? VolumeDocumentAdapter.fromReplayBundle(entry.replay.payload as Parameters<typeof VolumeDocumentAdapter.fromReplayBundle>[0]) : new VolumeDocumentAdapter(document));
+        volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1], resources));
       }
       if (document.format === "math3d.topology-document" && scientificDocumentEditable(document)) { topologyEditorSeed(document); topologies.set(document.identity.id, entry.replay ? TopologyDiagramCommandAdapter.restore(entry.replay.payload as Parameters<typeof TopologyDiagramCommandAdapter.restore>[0]) : TopologyDiagramCommandAdapter.fromDocument(document)); }
       if (document.format === "math3d.complex-analysis-document" && scientificDocumentEditable(document)) complexes.set(document.identity.id, entry.replay ? ComplexAnalysisCommandAdapter.restore(entry.replay.payload as Parameters<typeof ComplexAnalysisCommandAdapter.restore>[0]) : new ComplexAnalysisCommandAdapter(document));
@@ -84281,6 +84348,8 @@ case "mobius":
           else { setSurfacesPanelState("work"); setSurfacesLeftTab("analysis"); setMeshWorkspaceRequestedInspectorTab("analysis"); if (route === "mesh") setMeshWorkspaceLeftTab("analyze"); }
         }}
         onReopen={reopenGraphWorkspace}
+        onReopenMixedWorkspace={reopenMixedKernelWorkspace}
+        captureForSave={captureKernelWorkspaceForSave}
         onRestoreProject={reopenProjectWorkspace}
         resourceReader={readCurrentProjectResource}
         graphDocumentId={graph2dDocument.identity.id}
@@ -86946,7 +87015,7 @@ case "mobius":
         <span>Projects → Save project keeps these edits.</span>
       </div>}
       {restoredTopologyAdapter && mode === "topology" && <div data-testid="project-topology-editor" style={{ padding: "6px 14px" }}>Saved Topology · {restoredTopologyAdapter.current().name} · {restoredTopologyAdapter.document().identity.id} · Projects → Save project keeps these edits.</div>}
-      {nativeVolumeActive && activeKernelModule === "volume" && <VolumeProjectEditor key={restoredVolumeAdapter!.document().identity.id} adapter={restoredVolumeAdapter!} onRestore={() => navigateRestoredDocument(restoredVolumeAdapter!.document().identity.id, "volume")} />}
+      {nativeVolumeActive && activeKernelModule === "volume" && <VolumeProjectEditor key={restoredVolumeAdapter!.document().identity.id} adapter={restoredVolumeAdapter!} onRestore={(restoreSettings = false) => activateRestoredVolume(restoredVolumeAdapter!, restoreSettings)} />}
       {restoredComplexAdapter && activeKernelModule === "complex" && <ScientificProjectEditor adapter={restoredComplexAdapter} spec={complexMapSpec} onChange={updateComplexMapSpec} onRestore={() => navigateRestoredDocument(restoredComplexAdapter.document().identity.id, "complex")} />}
       {restoredComplexAdapter && activeKernelModule === "complex" && restoredComplexAdapter.document().provenance.graphSource &&
         <Graph2DComplexLinkPanel target={restoredComplexAdapter.document()}
@@ -94902,7 +94971,7 @@ case "mobius":
                         gradientShading={volumeGradientShading}
                         renderWindow={volumeRenderWindow}
                         directRenderStatus={volumeDirectRenderStatus}
-                        definitionError={volumeCustomCompiled.error}
+                        definitionError={nativeVolumeActive ? null : volumeCustomCompiled.error}
                         computeDiagnostics={volumeComputeDiagnostics}
                         derivedResults={volumeDerivedResults}
                         derivedQualifications={volumeDerivedQualifications}

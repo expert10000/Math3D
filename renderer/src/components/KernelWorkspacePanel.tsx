@@ -52,6 +52,7 @@ export type KernelWorkspacePanelProps = {
   captureNoteSelection?: () => NoteSelectionDescriptor | null;
   captureProjectThumbnail?: () => Promise<string>;
   capture: () => MixedWorkspaceDocument;
+  captureForSave: () => MixedWorkspaceDocument;
   activeModule: KernelWorkspaceModule | null;
   activeProjectDocumentId?: string | null;
   activeEvidence: ViewerProvenanceEvidence | null;
@@ -65,15 +66,17 @@ export type KernelWorkspacePanelProps = {
   onOpenAnalysis?: (id: string, module: KernelWorkspaceModule, route: ProjectAnalysisRoute, workspace: MixedWorkspaceDocument, resources?: VerifiedProjectResources) => void;
   canNavigateDocument?: (id: string, module: KernelWorkspaceModule) => boolean;
   onReopen?: (workspace: MixedWorkspaceDocument) => void;
+  onReopenMixedWorkspace: (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => ReadonlyMap<string, string>;
   resourceReader?: ProjectResourceReader;
   onRestoreProject?: (workspace: MixedWorkspaceDocument, resources?: VerifiedProjectResources, owner?: Math3DProject) => void;
   graphDocumentId?: string;
 };
 
-export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ projectNavigation, projectsOpen, onProjectsOpenChange, onCurrentProjectChange, verifiedQuantumScene, onImportQuantumScene, onOpenCasGallery, onOpenScientificScene, onImportScientificScene, onOpenQuantumScene, onVerifyQuantumSceneDocument, onRelinkQuantumScene, verifiedScientificScene, onRelinkScientificScene, captureActiveWorkbook, onOpenWorkbook, onViewProjectWorkbook, onViewProjectDetail, noteRequest, studyRequest, resultRequest, pairRequest, regionResultStatuses, captureNoteSelection, captureProjectThumbnail, capture, activeModule, activeProjectDocumentId, activeEvidence, artifactAvailable, onNavigateModule, onNavigateDocument, onOpenAlgebra, onOpenAnalysis, canNavigateDocument, onReopen, onRestoreProject, graphDocumentId, resourceReader }) => {
+export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ projectNavigation, projectsOpen, onProjectsOpenChange, onCurrentProjectChange, verifiedQuantumScene, onImportQuantumScene, onOpenCasGallery, onOpenScientificScene, onImportScientificScene, onOpenQuantumScene, onVerifyQuantumSceneDocument, onRelinkQuantumScene, verifiedScientificScene, onRelinkScientificScene, captureActiveWorkbook, onOpenWorkbook, onViewProjectWorkbook, onViewProjectDetail, noteRequest, studyRequest, resultRequest, pairRequest, regionResultStatuses, captureNoteSelection, captureProjectThumbnail, capture, captureForSave, activeModule, activeProjectDocumentId, activeEvidence, artifactAvailable, onNavigateModule, onNavigateDocument, onOpenAlgebra, onOpenAnalysis, canNavigateDocument, onReopen, onReopenMixedWorkspace, onRestoreProject, graphDocumentId, resourceReader }) => {
   const [open, setOpen] = useState(false);
   const [reopened, setReopened] = useState<MixedWorkspaceDocument | null>(null);
   const [message, setMessage] = useState("No mixed workspace opened.");
+  const [volumeRestoreIssues, setVolumeRestoreIssues] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [platform] = useState(probeRendererPlatformCapabilities);
   const [handoffSession, setHandoffSession] = useState<{ project: MixedWorkspaceDocument; baseRevision: string | null } | null>(() => {
     try { const raw = localStorage.getItem(HANDOFF_KEY); if (!raw) return null;
@@ -86,8 +89,8 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
       setHandoffSession(manifest?.projectId === graphDocumentId ? { project: manifest.project, baseRevision: manifest.baseRevision } : null);
     } catch { setHandoffSession(null); }
   }, [graphDocumentId]);
-  const checkpointWorkspace = () => {
-    const workspace = capture(), resolved = verifyMixedWorkspaceReplay(workspace);
+  const checkpointWorkspace = (workspace = capture()) => {
+    const resolved = verifyMixedWorkspaceReplay(workspace);
     return createMixedWorkspaceDocument({ ...workspace, entries: workspace.entries.map((entry) => {
       const document = resolved.get(entry.expected.id)!;
       return { ...entry, checkpoint: document, expected: document.identity, replay: null };
@@ -120,19 +123,25 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
       localStorage.setItem(HANDOFF_KEY, serializeWorkspaceProjectHandoff({ ...incoming, baseRevision: incoming.projectRevision }));
       onReopen?.(incoming.project);
       setHandoffSession({ project: incoming.project, baseRevision: incoming.projectRevision });
+      setVolumeRestoreIssues(new Map());
       setReopened(incoming.project);
       setMessage("Opened Graph handoff. Previous workspace saved locally; compatible result inputs and companions retained. Domain artifacts remain external.");
     } catch (error) { setMessage(`Graph import failed: ${(error as Error).message}`); }
   };
   const save = () => {
     try {
-      let workspace = capture();
+      let workspace = captureForSave();
       verifyMixedWorkspaceReplay(workspace);
       if (handoffSession) {
-        const live = checkpointWorkspace();
-        workspace = createMixedWorkspaceDocument({ ...mergeGraph2DHandoffCheckpoint(handoffSession.project, live), constructions: live.constructions });
+        const live = checkpointWorkspace(workspace);
+        const merged = mergeGraph2DHandoffCheckpoint(handoffSession.project, live);
+        const volumes = new Map(workspace.entries.filter((entry) => entry.module === "volume")
+          .map((entry) => [entry.expected.id, entry]));
+        workspace = createMixedWorkspaceDocument({ ...merged, constructions: live.constructions,
+          entries: merged.entries.map((entry) => volumes.get(entry.expected.id) ?? entry) });
       }
       localStorage.setItem(STORAGE_KEY, serializeMixedWorkspaceDocument(workspace));
+      setVolumeRestoreIssues(new Map());
       setReopened(workspace);
       setMessage(`Saved ${workspace.entries.length} canonical document(s) and ${workspace.relations.length} relation(s).`);
     } catch (error) { setMessage(`Save failed: ${error instanceof Error ? error.message : String(error)}`); }
@@ -142,8 +151,8 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
       const text = localStorage.getItem(STORAGE_KEY);
       if (!text) { setMessage("No mixed workspace has been saved in this runtime."); return; }
       const workspace = parseMixedWorkspaceDocument(text);
-      verifyMixedWorkspaceReplay(workspace);
-      onReopen?.(workspace);
+      const resolved = verifyMixedWorkspaceReplay(workspace);
+      setVolumeRestoreIssues(onReopenMixedWorkspace(workspace, resolved));
       setReopened(workspace);
       setMessage(`Reopened and replay-verified ${workspace.entries.length} canonical document(s). Domain artifacts remain external.`);
     } catch (error) { setMessage(`Reopen failed: ${error instanceof Error ? error.message : String(error)}`); }
@@ -190,18 +199,25 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
         {reopened && <div data-testid="kernel-workspace-reopened" style={{ display: "grid", gap: 5 }}>
           <div>{reopened.entries.length} documents · {reopened.results.length} results · {reopened.relations.length} relations</div>
           <div>{availability?.missingArtifactIds.length ?? 0} missing artifacts · {availability?.unavailableResultIds.length ?? 0} unavailable results</div>
-          {reopened.entries.map((entry) => <div key={entry.expected.id} data-testid={`kernel-workspace-entry-${entry.module}`}>
-            <button type="button" onClick={() => onNavigateDocument ? onNavigateDocument(entry.expected.id, entry.module) : onNavigateModule?.(entry.module)} disabled={!onNavigateModule && !onNavigateDocument}>
-              {entry.module} r{entry.expected.revision}
-            </button> <span style={{ wordBreak: "break-all" }}>{entry.expected.id}</span>
-          </div>)}
+          {reopened.entries.map((entry) => {
+            const restoreIssue = volumeRestoreIssues.get(entry.expected.id);
+            return <div key={entry.expected.id} data-testid={`kernel-workspace-entry-${entry.module}`}>
+              <button type="button" onClick={() => onNavigateDocument ? onNavigateDocument(entry.expected.id, entry.module) : onNavigateModule?.(entry.module)}
+                disabled={!!restoreIssue || (!onNavigateModule && !onNavigateDocument)}>
+                {entry.module} r{entry.expected.revision}
+              </button> <span style={{ wordBreak: "break-all" }}>{entry.expected.id}</span>
+              {restoreIssue && <div>Volume editor unavailable. {restoreIssue}</div>}
+            </div>;
+          })}
           {index && reopened.relations.map((relation) => {
             const paths = traceViewerLineage(index, relation.target, (id) => sourceById.get(id) ?? null);
             const root = paths[0]?.root;
             const targetModule = root ? moduleById.get(root.documentId) : null;
             return <div key={relation.relationId} data-testid="kernel-workspace-lineage">
               {relation.kind} · {relation.operation} · {paths[0]?.steps[0]?.status ?? relation.status}
-              {targetModule && <button type="button" onClick={() => onNavigateModule?.(targetModule)} disabled={!onNavigateModule}>Go to {targetModule} source</button>}
+              {root && targetModule && <button type="button"
+                onClick={() => targetModule === "volume" && onNavigateDocument ? onNavigateDocument(root.documentId, targetModule) : onNavigateModule?.(targetModule)}
+                disabled={volumeRestoreIssues.has(root.documentId) || !onNavigateModule}>Go to {targetModule} source</button>}
             </div>;
           })}
         </div>}

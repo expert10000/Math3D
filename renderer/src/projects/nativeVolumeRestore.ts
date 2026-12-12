@@ -1,10 +1,11 @@
 import { canonicalJsonStringify, createVolumeDocument, type VolumeDocument, type VolumeDocumentSource } from "@math3d/core";
 import { compileExpression } from "../math/expression";
 import type { VolumeDataset } from "../scene/datasets";
+import { VOLUME_PRESETS } from "../scene/volume/volumePresets";
 import { samplingFromBounds } from "../scene/volume/volumeSampling";
 import { adaptVolumeObject, type VolumeRevisionTracker } from "../volume/infrastructure";
 import type { VolumeSource } from "../volume/contracts";
-import type { VolumeReplayBundle } from "../volume/volumeDocumentAdapter";
+import { VolumeDocumentAdapter, type VolumeReplayBundle } from "../volume/volumeDocumentAdapter";
 import type { ManagedVolumeArray } from "../volume/typedArrayStore";
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -49,6 +50,16 @@ export const volumeEditorSeed = (document: VolumeDocument) => {
   const parameters = recipe.parameters as Record<string, number>;
   if (Object.keys(parameters).length > 64 || Object.entries(parameters).some(([key, value]) => !/^[A-Za-z_][A-Za-z_0-9]*$/.test(key) || ["x", "y", "z", "pi", "e"].includes(key) || !Number.isFinite(value)))
     throw new TypeError("Unsupported Volume recipe parameters.");
+  const sampling = samplingFor(spatial);
+  // Shipped presets can use algorithms whose displayed formula is descriptive.
+  // An authored expression in the same document is evaluated on its own terms.
+  const preset = recipe.kind === "analytic-preset"
+    ? VOLUME_PRESETS.find((entry) => entry.id !== "custom" && entry.id === recipe.presetId && entry.formula === recipe.expression)
+    : undefined;
+  if (preset) {
+    return { kind: "recipe" as const, expression: recipe.expression, parameters: { ...parameters }, spatial, sampling,
+      fn: ({ x, y, z }: Record<string, number>) => preset.sample(x!, y!, z!, parameters) };
+  }
   const expression = recipe.expression.replace(/^\s*F\s*=\s*/i, "").trim();
   // The legacy expression evaluator has permissive stack defaults and inherited
   // object keys. Exclude incomplete expressions and non-mathematical identifiers
@@ -59,7 +70,7 @@ export const volumeEditorSeed = (document: VolumeDocument) => {
   const compiled = compileExpression(expression, ["x", "y", "z", ...Object.keys(parameters)]);
   if (!compiled.fn) throw new TypeError(compiled.error?.message ?? "Unsupported Volume expression.");
   return { kind: "recipe" as const, expression: recipe.expression, parameters: { ...parameters }, spatial,
-    sampling: samplingFor(spatial), fn: compiled.fn };
+    sampling, fn: compiled.fn };
 };
 
 export const volumeDocumentEditable = (document: VolumeDocument) => {
@@ -97,6 +108,11 @@ export const validateNativeVolumeReplay = (document: VolumeDocument, replay?: Vo
       if (!checkedPayloads.has(payloadKey)) { readNativeVolumeValues(candidate, resources); checkedPayloads.add(payloadKey); }
     }
   }
+};
+
+export const restoreNativeVolumeAdapter = (document: VolumeDocument, replay?: VolumeReplayBundle, resources?: VolumeResourceReader) => {
+  validateNativeVolumeReplay(document, replay, resources);
+  return replay ? VolumeDocumentAdapter.fromReplayBundle(replay) : new VolumeDocumentAdapter(document);
 };
 
 /** Opening retains cached-payload references; a source edit explicitly discards old sample caches. */
