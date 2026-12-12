@@ -46,7 +46,7 @@ export class VolumeDocumentAdapter {
   }
   document(): VolumeDocument { return this.#kernel.query((state) => state) as VolumeDocument; }
   sourceGeneration(): ScientificSourceGeneration {
-    const { id, revision, structuralHash } = this.document().identity;
+    const { id, revision, structuralHash } = this.#kernel.query((state) => state.identity);
     return { documentId: id, revision, structuralHash, generation: revision };
   }
   history() { return this.#kernel.historyStatus(); }

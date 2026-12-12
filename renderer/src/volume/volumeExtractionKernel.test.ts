@@ -6,9 +6,9 @@ import { readProjectWorkbook } from "../projects/projectWorkbookBinding";
 import { captureProjectResources, exportProjectPackage, parseProjectPackage } from "../projects/projectResources";
 import { projectStudyWorkbookReferences } from "../projects/projectStudyReferences";
 import { prepareVolumeMeshStudy, volumeMeshJourneyOptions } from "../projects/volumeMeshStudy";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptAnalyticVolume } from "./infrastructure";
-import { createVolumeJobRequest, executeVolumeJobRequest, type VolumeWorkerInbound, type VolumeWorkerOutbound } from "./computation";
+import { createVolumeJobRequest, executeVolumeJobRequest, VOLUME_MEMORY_LIMITS, type VolumeWorkerInbound, type VolumeWorkerOutbound } from "./computation";
 import { VolumeWorkerCoordinator, type VolumeWorkerLike } from "./workerCoordinator";
 import { VolumeDocumentAdapter, volumeDocumentFromLegacyObject } from "./volumeDocumentAdapter";
 import { VolumeExtractionKernelBridge, locateVolumeExtractionVertex, parseVolumeExtraction, promoteVolumeExtraction, serializeVolumeExtraction, volumeExtractionStatus } from "./volumeExtractionKernel";
@@ -35,6 +35,7 @@ const view: VolumeWorkspaceViewState = {
 class InlineWorker implements VolumeWorkerLike {
   readonly listeners = new Set<(event: MessageEvent<VolumeWorkerOutbound>) => void>();
   readonly cancelled = new Set<string>();
+  terminated = false;
   postMessage(message: VolumeWorkerInbound) {
     if (message.type === "cancel") { this.cancelled.add(message.requestId); return; }
     void executeVolumeJobRequest(message.request, (value) => this.emit(value), () => this.cancelled.has(message.request.requestId))
@@ -42,7 +43,7 @@ class InlineWorker implements VolumeWorkerLike {
   }
   addEventListener(_type: "message", listener: (event: MessageEvent<VolumeWorkerOutbound>) => void) { this.listeners.add(listener); }
   removeEventListener(_type: "message", listener: (event: MessageEvent<VolumeWorkerOutbound>) => void) { this.listeners.delete(listener); }
-  terminate() { /* no-op */ }
+  terminate() { this.terminated = true; }
   emit(value: VolumeWorkerOutbound) { queueMicrotask(() => this.listeners.forEach((listener) => listener({ data: value } as MessageEvent<VolumeWorkerOutbound>))); }
 }
 
@@ -62,6 +63,7 @@ describe("GK15 Volume extraction kernel", () => {
     expect(artifact.meshResourceId).toMatch(/^m3d:/);
     expect(jobs.resources()).toHaveLength(1);
     expect(artifact.output.positions!.length).toBeGreaterThan(0);
+    expect(artifact.output).toEqual((await executeVolumeJobRequest(request)).output);
     const geometry = { positions: artifact.output.positions!, indices: artifact.output.indices!, normals: computeVolumeIsosurfaceNormals(volume, grid, artifact.output.positions!).normals };
     const record = bridge.publish(request, artifact, geometry, source, "iso:volume-gk15:1:0")!;
     expect(record.surface.source.representation).toBe("mesh-backed");
@@ -157,6 +159,33 @@ describe("GK15 Volume extraction kernel", () => {
     const request = createVolumeJobRequest({ requestId: "unsafe-volume", operation: "marchingCubes", volume, grid, parameters: { isoValue: 0 } });
     expect(() => jobs.submit({ ...request, dimensions: [10_000, 10_000, 10_000] })).toThrow();
     jobs.dispose();
+  });
+
+  it("terminates a running extraction at the broker deadline and publishes a fresh retry", async () => {
+    vi.useFakeTimers();
+    const adapter = new VolumeDocumentAdapter(volumeDocumentFromLegacyObject(volume));
+    const blocked = new InlineWorker();
+    const post = vi.spyOn(blocked, "postMessage").mockImplementation(() => undefined);
+    const workers = [blocked, new InlineWorker()];
+    const coordinator = new VolumeWorkerCoordinator(() => workers.shift()!);
+    const jobs = new VolumeIsosurfaceScientificJob(() => adapter, coordinator);
+    try {
+      const request = createVolumeJobRequest({ requestId: "volume-deadline", operation: "marchingCubes",
+        volume, grid, parameters: { isoValue: 0 } });
+      const handle = jobs.submit(request);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(post).toHaveBeenCalledOnce();
+      expect(blocked.terminated).toBe(false);
+      await vi.advanceTimersByTimeAsync(VOLUME_MEMORY_LIMITS.defaultTimeoutMs);
+      expect(await handle.promise).toMatchObject({ artifact: null, broker: { ok: false, code: "deadline-exceeded" } });
+      expect(blocked.terminated).toBe(true);
+      expect(jobs.resources()).toEqual([]);
+      expect(coordinator.cache.summary().entries).toBe(0);
+      const retry = await jobs.submit({ ...request, requestId: "volume-deadline-retry" }).promise;
+      expect(retry.broker.ok).toBe(true);
+      expect(retry.artifact?.output).toEqual((await executeVolumeJobRequest(request)).output);
+      expect(retry.artifact?.profile.cacheHit).toBe(false);
+    } finally { jobs.dispose(); vi.useRealTimers(); }
   });
 
   it("does not retain a Mesh resource after a cancelled isosurface extraction", async () => {

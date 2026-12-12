@@ -47,6 +47,67 @@ describe("M3D20-10 Volume worker stress", () => {
     expect(worker.terminated).toBe(true);
   });
 
+  it("interrupts only the owned extraction and rejects packets from replaced transports", async () => {
+    const shared = new ControlledWorker(), first = new ControlledWorker(), retry = new ControlledWorker();
+    const workers = [shared, first, retry];
+    const coordinator = new VolumeWorkerCoordinator(() => workers.shift()!);
+    try {
+      const histogram = coordinator.submit(request(0));
+      const extraction = { ...request(1), operation: "marchingCubes" as const };
+      const interrupted = coordinator.submit(extraction);
+      const late = [...first.listeners][0]!;
+      interrupted.cancel();
+      expect(await interrupted.promise).toMatchObject({ state: "cancelled" });
+      expect(first.terminated).toBe(true);
+      expect(first.messages.map(message => message.type)).toEqual(["run"]);
+      expect(shared.terminated).toBe(false);
+
+      const next = coordinator.submit(extraction);
+      interrupted.cancel();
+      late({ data: { type: "result", requestId: extraction.requestId, volumeRevision: 1, sampledGridRevision: 1,
+        output: { histogram: Uint32Array.of(99) }, wallTimeMs: 1, peakWorkingSetBytes: 16, warnings: [] } } as MessageEvent<VolumeWorkerOutbound>);
+      expect(retry.terminated).toBe(false);
+      expect(coordinator.cache.summary().entries).toBe(0);
+      shared.result("storm-0", 3);
+      retry.result("storm-1", 4);
+      expect((await histogram.promise).output.histogram?.[0]).toBe(3);
+      expect((await next.promise).output.histogram?.[0]).toBe(4);
+    } finally { coordinator.dispose(); }
+  });
+
+  it("stops a stale extraction and scopes cache hits to its exact source generation", async () => {
+    const created: ControlledWorker[] = [];
+    const coordinator = new VolumeWorkerCoordinator(() => {
+      const worker = new ControlledWorker();
+      created.push(worker);
+      return worker;
+    });
+    let generation = 1;
+    const run = (index: number) => {
+      const atSubmission = generation;
+      return coordinator.submit({ ...request(index), operation: "marchingCubes", parameters: { isoValue: 0 } }, {
+        source: { cacheKey: String(atSubmission), isCurrent: () => atSubmission === generation },
+      });
+    };
+    try {
+      const stale = run(0);
+      generation = 2;
+      coordinator.invalidateStaleExtractions();
+      expect(created[0]!.terminated).toBe(true);
+      expect(await stale.promise).toMatchObject({ state: "stale" });
+      created[0]!.result("storm-0", 99);
+      expect(coordinator.cache.summary().entries).toBe(0);
+      const current = run(1);
+      created[1]!.result("storm-1", 2);
+      expect((await current.promise).output.histogram?.[0]).toBe(2);
+      expect((await run(2).promise).profile.cacheHit).toBe(true);
+      generation = 3;
+      const next = run(3);
+      created[2]!.result("storm-3", 3);
+      expect((await next.promise).output.histogram?.[0]).toBe(3);
+    } finally { coordinator.dispose(); }
+  });
+
   it("refuses a rapid source edit and fails all in-flight operations on worker exit", async () => {
     let revision = 1;
     const workers = [new ControlledWorker(), new ControlledWorker()];

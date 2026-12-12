@@ -35112,7 +35112,7 @@ const App: React.FC = () => {
     }
     return adapter;
   }, [canonicalVolumeObject.identity.volumeId, volumeKernelRestoreToken, nativeVolumeActive, restoredVolumeAdapter]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (nativeVolumeActive) return;
     const before = activeVolumeKernelAdapter.document().identity.revision;
     const after = activeVolumeKernelAdapter.syncLegacyObject(canonicalVolumeObject).identity.revision;
@@ -36249,7 +36249,6 @@ const App: React.FC = () => {
     qualifyVolumeDerivedResult(result, canonicalVolumeObject, { isoValue: volumeIsoValue }, volumeDerivedGeometryRef.current.has(result.id)),
   ])), [canonicalVolumeObject, volumeDerivedResults, volumeIsoValue]);
   const volumeKernelAdapterRef = useRef(activeVolumeKernelAdapter);
-  volumeKernelAdapterRef.current = activeVolumeKernelAdapter;
   const volumeExtractionBridgeRef = useRef<VolumeExtractionKernelBridge | null>(null);
   if (!volumeExtractionBridgeRef.current) volumeExtractionBridgeRef.current = new VolumeExtractionKernelBridge(() => volumeKernelAdapterRef.current);
   const volumeWorkerRevisionRef = useRef({
@@ -36257,11 +36256,6 @@ const App: React.FC = () => {
     volumeRevision: canonicalVolumeObject.identity.volumeRevision,
     sampledGridRevision: canonicalVolumeObject.identity.sampledGridRevision,
   });
-  volumeWorkerRevisionRef.current = {
-    volumeId: canonicalVolumeObject.identity.volumeId,
-    volumeRevision: canonicalVolumeObject.identity.volumeRevision,
-    sampledGridRevision: canonicalVolumeObject.identity.sampledGridRevision,
-  };
   const volumeWorkerCoordinatorRef = useRef<ReturnType<typeof createBrowserVolumeWorkerCoordinator> | null>(null);
   if (!volumeWorkerCoordinatorRef.current) {
     volumeWorkerCoordinatorRef.current = createBrowserVolumeWorkerCoordinator((volumeId) => {
@@ -36274,7 +36268,6 @@ const App: React.FC = () => {
   const volumeScientificJobRef = useRef<VolumeIsosurfaceScientificJob | null>(null);
   if (!volumeScientificJobRef.current) volumeScientificJobRef.current = new VolumeIsosurfaceScientificJob(() => volumeKernelAdapterRef.current, volumeWorkerCoordinatorRef.current);
   const activeVolumeWorkerHandleRef = useRef<{ requestId: string; cancel: () => void } | null>(null);
-  const cancelledVolumeWorkerRequestIdRef = useRef<string | null>(null);
   const volumeWorkerRequestCounterRef = useRef(0);
   const [volumeComputeRuntime, setVolumeComputeRuntime] = useState<{
     lifecycle: VolumeJobLifecycle | "idle";
@@ -36294,7 +36287,17 @@ const App: React.FC = () => {
       }, 0);
     };
   }, []);
-  useEffect(() => volumeExtractionBridgeRef.current?.invalidate(), [activeVolumeKernelAdapter, canonicalVolumeObject.identity.key]);
+  const volumeSourceRevision = activeVolumeKernelAdapter.sourceGeneration().revision;
+  useLayoutEffect(() => {
+    volumeKernelAdapterRef.current = activeVolumeKernelAdapter;
+    volumeWorkerRevisionRef.current = {
+      volumeId: canonicalVolumeObject.identity.volumeId,
+      volumeRevision: canonicalVolumeObject.identity.volumeRevision,
+      sampledGridRevision: canonicalVolumeObject.identity.sampledGridRevision,
+    };
+    volumeScientificJobRef.current?.invalidateSource();
+    volumeExtractionBridgeRef.current?.invalidate();
+  }, [activeVolumeKernelAdapter, volumeSourceRevision, canonicalVolumeObject.identity.key]);
   useEffect(() => {
     const parameters = { isoValue: volumeIsoValue };
     setVolumeDerivedResults((previous) => previous.map((result) =>
@@ -36320,7 +36323,6 @@ const App: React.FC = () => {
     if (!jobs) return;
     const iso = typeof isoOverride === "number" ? isoOverride : volumeIsoValue;
     activeVolumeWorkerHandleRef.current?.cancel();
-    cancelledVolumeWorkerRequestIdRef.current = null;
     setVolumeShowIsosurface(true);
     const requestId = `volume-isosurface:${canonicalVolumeObject.identity.volumeId}:${canonicalVolumeObject.identity.volumeRevision}:${++volumeWorkerRequestCounterRef.current}`;
     const request = createVolumeJobRequest({
@@ -36349,13 +36351,14 @@ const App: React.FC = () => {
     if (activeVolumeWorkerHandleRef.current?.requestId !== handle.requestId) return;
     const artifact = outcome.artifact;
     activeVolumeWorkerHandleRef.current = null;
-    if (cancelledVolumeWorkerRequestIdRef.current === handle.requestId) {
-      cancelledVolumeWorkerRequestIdRef.current = null;
-      setVolumeComputeRuntime((previous) => ({ ...previous, lifecycle: "cancelled", progress: 0, message: "Isosurface extraction cancelled." }));
+    if (!outcome.broker.ok) {
+      const { code, message } = outcome.broker;
+      const lifecycle = code === "stale-source" ? "stale" : code === "cancelled" ? "cancelled" : "failed";
+      setVolumeComputeRuntime((previous) => ({ ...previous, lifecycle, progress: 0, message, lastProfile: null }));
       return;
     }
-    if (!outcome.broker.ok || artifact?.state !== "complete" || !artifact.output.positions?.length || !artifact.output.indices?.length) {
-      setVolumeComputeRuntime((previous) => ({ ...previous, lifecycle: artifact?.state ?? "failed", progress: 0, message: artifact?.failure?.message ?? (!outcome.broker.ok ? outcome.broker.message : "The isosurface produced no triangles."), lastProfile: artifact?.profile ?? null }));
+    if (artifact?.state !== "complete" || !artifact.output.positions?.length || !artifact.output.indices?.length) {
+      setVolumeComputeRuntime((previous) => ({ ...previous, lifecycle: artifact?.state ?? "failed", progress: 0, message: artifact?.failure?.message ?? "The isosurface produced no triangles.", lastProfile: artifact?.profile ?? null }));
       return;
     }
     const normalResult = computeVolumeIsosurfaceNormals(canonicalVolumeObject, volumeDataset.grid, artifact.output.positions);
@@ -36417,7 +36420,6 @@ const App: React.FC = () => {
   const handleCancelVolumeIsosurface = useCallback(() => {
     const active = activeVolumeWorkerHandleRef.current;
     if (!active) return;
-    cancelledVolumeWorkerRequestIdRef.current = active.requestId;
     active.cancel();
     setVolumeComputeRuntime((previous) => ({ ...previous, lifecycle: "cancelled", progress: 0, message: "Isosurface extraction cancelled." }));
   }, []);
@@ -82559,7 +82561,6 @@ case "mobius":
   const activateRestoredVolume = (adapter: VolumeDocumentAdapter, restoreSettings: boolean) => {
     const document = adapter.document();
     const seed = volumeEditorSeed(document);
-    if (adapter !== restoredVolumeAdapter) handleCancelVolumeIsosurface();
     if (restoreSettings) applyVolumeDocumentSettings(document.metadata.analysisSettings, true);
     volumeRestoredSourceRef.current = null;
     setRestoredVolumeAdapter(adapter); setRestoredVolumeRevision((value) => value + 1);

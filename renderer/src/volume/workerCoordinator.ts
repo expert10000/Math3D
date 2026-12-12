@@ -24,11 +24,28 @@ export type VolumeWorkerLike = {
 export type VolumeRevisionSnapshot = { volumeRevision: number; sampledGridRevision: number };
 export type VolumeWorkerSubmitOptions = {
   timeoutMs?: number;
+  deadlineAt?: number;
+  source?: { cacheKey: string; isCurrent: () => boolean };
   onProgress?: (progress: VolumeJobProgress) => void;
   onLifecycle?: (state: VolumeJobLifecycle) => void;
 };
 export type VolumeWorkerHandle = { requestId: string; promise: Promise<VolumeJobArtifact>; cancel: () => void };
-type Pending = { request: VolumeJobRequest; cacheKey: string; resolve: (artifact: VolumeJobArtifact) => void; timer: ReturnType<typeof setTimeout>; options: VolumeWorkerSubmitOptions };
+type Transport = {
+  worker: VolumeWorkerLike;
+  dispose: () => void;
+};
+type Pending = {
+  request: VolumeJobRequest;
+  operationKey: string;
+  cacheKey: string;
+  cacheStorageKey: string;
+  dedicated: boolean;
+  transport: Transport | null;
+  deadlineAt: number;
+  timer: ReturnType<typeof setTimeout>;
+  options: VolumeWorkerSubmitOptions;
+  resolve: (artifact: VolumeJobArtifact) => void;
+};
 
 const failureArtifact = (request: VolumeJobRequest, cacheKey: string, state: "cancelled" | "stale" | "failed", failure: VolumeJobFailure): VolumeJobArtifact => ({
   artifactId: `${request.requestId}:${state}`,
@@ -46,19 +63,12 @@ const failureArtifact = (request: VolumeJobRequest, cacheKey: string, state: "ca
 });
 
 export class VolumeWorkerCoordinator {
-  private worker: VolumeWorkerLike | null = null;
+  private sharedTransport: Transport | null = null;
   private readonly pending = new Map<string, Pending>();
-  private readonly latestByOperation = new Map<string, string>();
   // Keep cache keys, not a second set of potentially large output arrays.
   private readonly lastValidByOperation = new Map<string, string>();
-  private readonly listener = (event: MessageEvent<VolumeWorkerOutbound>) => this.receive(event.data);
-  private readonly workerError = (event: ErrorEvent) => {
-    event.preventDefault?.();
-    this.failWorker(event.message || "Volume worker exited unexpectedly.");
-  };
-  private readonly workerMessageError = () => this.failWorker("Volume worker response could not be read.");
-  private readonly workerFactory: () => VolumeWorkerLike;
   readonly cache: VolumeJobCache;
+  private readonly workerFactory: () => VolumeWorkerLike;
   private readonly currentRevision: (volumeId: string) => VolumeRevisionSnapshot | null;
   private readonly idleTimeoutMs: number;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -78,83 +88,81 @@ export class VolumeWorkerCoordinator {
 
   submit(request: VolumeJobRequest, options: VolumeWorkerSubmitOptions = {}): VolumeWorkerHandle {
     if (this.disposed) throw new Error("Volume worker coordinator is disposed.");
-    if (this.pending.has(request.requestId)) throw new Error(`Volume worker request ${request.requestId} is already active.`);
-    const { requestId: _requestId, scalars: _scalars, meshPositions: _meshPositions, meshIndices: _meshIndices, ...cacheInput } = request;
+    const { requestId, scalars, meshPositions, meshIndices, ...cacheInput } = request;
+    if (this.pending.has(requestId)) throw new Error(`Volume worker request ${requestId} is already active.`);
+    const scope = options.source?.cacheKey;
     const cacheKey = volumeJobCacheKey(cacheInput);
-    const revision = this.currentRevision(request.volumeId);
-    if (revision && (revision.volumeRevision !== request.volumeRevision || revision.sampledGridRevision !== request.sampledGridRevision)) {
-      options.onLifecycle?.("stale");
-      return { requestId: request.requestId, promise: Promise.resolve(failureArtifact(request, cacheKey, "stale",
-        { code: "STALE_REVISION", message: "Volume source changed before this worker request was admitted.", retryable: true })), cancel: () => undefined };
+    const cacheStorageKey = scope ? `${scope}:${cacheKey}` : cacheKey;
+    const reject = (state: "failed" | "stale", failure: VolumeJobFailure): VolumeWorkerHandle => {
+      options.onLifecycle?.(state);
+      return { requestId, promise: Promise.resolve(failureArtifact(request, cacheKey, state, failure)), cancel: () => undefined };
+    };
+    if (!this.isCurrent(request, options)) {
+      return reject("stale", { code: "STALE_REVISION", message: "Volume source changed before this worker request was admitted.", retryable: true });
+    }
+    const timeoutMs = options.timeoutMs ?? VOLUME_MEMORY_LIMITS.defaultTimeoutMs;
+    const deadlineAt = options.deadlineAt ?? Date.now() + timeoutMs;
+    if (Date.now() >= deadlineAt) {
+      return reject("failed", { code: "TIMEOUT", message: "Volume worker deadline was exceeded.", retryable: true });
     }
     const memory = volumeJobMemoryPlan(request);
     if (memory.level === "rejected") {
-      options.onLifecycle?.("failed");
-      return {
-        requestId: request.requestId,
-        promise: Promise.resolve(failureArtifact(request, cacheKey, "failed", { code: "MEMORY_LIMIT", message: memory.message, retryable: false })),
-        cancel: () => undefined,
-      };
+      return reject("failed", { code: "MEMORY_LIMIT", message: memory.message, retryable: false });
     }
     const operationKey = `${request.volumeId}:${request.operation}`;
-    for (const [id, active] of this.pending) {
-      if (`${active.request.volumeId}:${active.request.operation}` === operationKey) this.cancel(id);
+    for (const active of this.pending.values()) {
+      if (active.operationKey === operationKey) this.cancel(active.request.requestId);
     }
-    this.latestByOperation.set(operationKey, request.requestId);
-    const cached = this.cache.get(cacheKey);
+    const cached = this.cache.get(cacheStorageKey);
     if (cached) {
-      this.lastValidByOperation.set(operationKey, cacheKey);
+      this.lastValidByOperation.set(operationKey, cacheStorageKey);
       options.onLifecycle?.("complete");
-      return { requestId: request.requestId, promise: Promise.resolve(cached), cancel: () => undefined };
+      return { requestId, promise: Promise.resolve(cached), cancel: () => undefined };
     }
+
     this.clearIdleTimer();
+    let resolve!: Pending["resolve"];
+    const promise = new Promise<VolumeJobArtifact>((settle) => { resolve = settle; });
+    const timer = setTimeout(() => this.timeOut(active), Math.max(0, deadlineAt - Date.now()));
+    const active: Pending = {
+      request, operationKey, cacheKey, cacheStorageKey, deadlineAt, timer, options, resolve,
+      // Marching cubes is synchronous inside the worker. A worker owned by one
+      // extraction can be interrupted without terminating another operation.
+      dedicated: request.operation === "marchingCubes",
+      transport: null,
+    };
+    this.pending.set(requestId, active);
     options.onLifecycle?.("queued");
-    let cancel: () => void = () => undefined;
-    const promise = new Promise<VolumeJobArtifact>((resolve) => {
-      const timer = setTimeout(() => {
-        const active = this.pending.get(request.requestId);
-        if (!active) return;
-        this.pending.delete(request.requestId);
-        try { this.worker?.postMessage({ type: "cancel", requestId: request.requestId }); }
-        catch { this.failWorker("Volume worker failed while cancelling a timed-out request."); }
-        active.options.onLifecycle?.("failed");
-        resolve(failureArtifact(request, cacheKey, "failed", { code: "TIMEOUT", message: `Volume worker timed out after ${options.timeoutMs ?? VOLUME_MEMORY_LIMITS.defaultTimeoutMs} ms.`, retryable: true }));
-        this.scheduleIdleTermination();
-      }, options.timeoutMs ?? VOLUME_MEMORY_LIMITS.defaultTimeoutMs);
-      this.pending.set(request.requestId, { request, cacheKey, resolve, timer, options });
-      try {
-        if (!this.worker) {
-          this.worker = this.workerFactory();
-          this.worker.addEventListener("message", this.listener);
-          this.worker.onerror = this.workerError;
-          this.worker.onmessageerror = this.workerMessageError;
-        }
-        const scalars = request.scalars.slice();
-        const meshPositions = request.meshPositions ? new Float32Array(request.meshPositions) : undefined;
-        const meshIndices = request.meshIndices ? new Uint32Array(request.meshIndices) : undefined;
-        const transfer: Transferable[] = [scalars.buffer];
-        if (meshPositions) transfer.push(meshPositions.buffer);
-        if (meshIndices) transfer.push(meshIndices.buffer);
-        this.worker.postMessage({ type: "run", request: { ...request, scalars, meshPositions, meshIndices } }, transfer);
-        options.onLifecycle?.("running");
-      } catch (error) {
-        this.failWorker(error instanceof Error ? error.message : String(error));
-      }
-      cancel = () => this.cancel(request.requestId);
-    });
-    return { requestId: request.requestId, promise, cancel };
+    if (this.pending.get(requestId) !== active) return { requestId, promise, cancel: () => undefined };
+    try {
+      active.transport = active.dedicated ? this.openTransport() : this.sharedTransport ??= this.openTransport();
+      const scalarCopy = scalars.slice();
+      const positionCopy = meshPositions && new Float32Array(meshPositions);
+      const indexCopy = meshIndices && new Uint32Array(meshIndices);
+      const transfer: Transferable[] = [scalarCopy.buffer];
+      if (positionCopy) transfer.push(positionCopy.buffer);
+      if (indexCopy) transfer.push(indexCopy.buffer);
+      active.transport.worker.postMessage({
+        type: "run", request: { ...request, scalars: scalarCopy, meshPositions: positionCopy, meshIndices: indexCopy },
+      }, transfer);
+      if (this.pending.get(requestId) === active) options.onLifecycle?.("running");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (active.transport) this.failTransport(active.transport, message);
+      else this.finishFailure(active, "failed", { code: "WORKER_FAILURE", message, retryable: true });
+    }
+    return { requestId, promise, cancel: () => this.cancelPending(active) };
   }
 
   cancel(requestId: string): void {
     const active = this.pending.get(requestId);
-    if (!active) return;
-    clearTimeout(active.timer);
-    this.pending.delete(requestId);
-    try { this.worker?.postMessage({ type: "cancel", requestId }); }
-    catch { this.failWorker("Volume worker failed during cancellation."); }
-    active.options.onLifecycle?.("cancelled");
-    active.resolve(failureArtifact(active.request, active.cacheKey, "cancelled", { code: "CANCELLED", message: "Volume worker request cancelled.", retryable: true }));
-    this.scheduleIdleTermination();
+    if (active) this.cancelPending(active);
+  }
+
+  invalidateStaleExtractions(): void {
+    for (const active of this.pending.values()) {
+      if (active.dedicated && !this.isCurrent(active.request, active.options)) this.rejectStale(active);
+    }
   }
 
   getLastValid(volumeId: string, operation: VolumeJobRequest["operation"]): VolumeJobArtifact | null {
@@ -163,77 +171,127 @@ export class VolumeWorkerCoordinator {
   }
 
   diagnostics() {
-    return { activeJobs: this.pending.size, cache: this.cache.summary(), backend: this.worker ? "native-worker" as const : "idle" as const };
+    return { activeJobs: this.pending.size, cache: this.cache.summary(),
+      backend: this.sharedTransport || [...this.pending.values()].some((job) => job.transport) ? "native-worker" as const : "idle" as const };
   }
 
   dispose(): void {
     this.disposed = true;
-    for (const requestId of [...this.pending.keys()]) this.cancel(requestId);
-    this.terminateWorker();
+    for (const active of this.pending.values()) this.cancelPending(active);
+    this.closeSharedTransport();
     this.cache.clear();
-    this.latestByOperation.clear();
     this.lastValidByOperation.clear();
   }
 
+  private isCurrent(request: VolumeJobRequest, options: VolumeWorkerSubmitOptions): boolean {
+    const revision = this.currentRevision(request.volumeId);
+    return (!revision || (revision.volumeRevision === request.volumeRevision && revision.sampledGridRevision === request.sampledGridRevision))
+      && (options.source?.isCurrent() ?? true);
+  }
+
+  private cancelPending(active: Pending): void {
+    this.finishFailure(active, "cancelled", { code: "CANCELLED", message: "Volume worker request cancelled.", retryable: true }, true);
+  }
+
+  private timeOut(active: Pending): void {
+    this.finishFailure(active, "failed", { code: "TIMEOUT", message: "Volume worker deadline was exceeded.", retryable: true }, true);
+  }
+
+  private rejectStale(active: Pending): void {
+    this.finishFailure(active, "stale", { code: "STALE_REVISION", message: "Volume source changed before the worker result could publish.", retryable: true }, true);
+  }
+
+  private detach(active: Pending): boolean {
+    if (this.pending.get(active.request.requestId) !== active) return false;
+    this.pending.delete(active.request.requestId);
+    clearTimeout(active.timer);
+    if (active.dedicated) active.transport?.dispose();
+    this.scheduleIdleTermination();
+    return true;
+  }
+
+  private finishFailure(active: Pending, state: "cancelled" | "stale" | "failed", failure: VolumeJobFailure, interrupt = false): void {
+    if (!this.detach(active)) return;
+    if (interrupt && !active.dedicated && active.transport) {
+      try { active.transport.worker.postMessage({ type: "cancel", requestId: active.request.requestId }); }
+      catch { this.failTransport(active.transport, "Volume worker failed during cancellation."); }
+    }
+    active.resolve(failureArtifact(active.request, active.cacheKey, state, failure));
+    active.options.onLifecycle?.(state);
+  }
+
   private clearIdleTimer(): void {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
     this.idleTimer = null;
   }
 
   private scheduleIdleTermination(): void {
-    if (this.pending.size || !this.worker || this.disposed) return;
+    if (this.pending.size || !this.sharedTransport || this.disposed) return;
     this.clearIdleTimer();
-    this.idleTimer = setTimeout(() => this.terminateWorker(), this.idleTimeoutMs);
+    this.idleTimer = setTimeout(() => this.closeSharedTransport(), this.idleTimeoutMs);
   }
 
-  private terminateWorker(): void {
+  private closeSharedTransport(): void {
     this.clearIdleTimer();
-    if (!this.worker) return;
-    this.worker.removeEventListener("message", this.listener);
-    this.worker.onerror = null;
-    this.worker.onmessageerror = null;
-    this.worker.terminate();
-    this.worker = null;
+    const transport = this.sharedTransport;
+    this.sharedTransport = null;
+    transport?.dispose();
   }
 
-  private failWorker(message: string): void {
+  private openTransport(): Transport {
+    const worker = this.workerFactory();
+    const listener = (event: MessageEvent<VolumeWorkerOutbound>) => this.receive(transport, event.data);
+    let disposed = false;
+    const transport: Transport = {
+      worker,
+      dispose: () => {
+        if (disposed) return;
+        disposed = true;
+        worker.removeEventListener("message", listener);
+        worker.onerror = null;
+        worker.onmessageerror = null;
+        worker.terminate();
+      },
+    };
+    worker.addEventListener("message", listener);
+    worker.onerror = (event: ErrorEvent) => {
+      event.preventDefault?.();
+      this.failTransport(transport, event.message || "Volume worker exited unexpectedly.");
+    };
+    worker.onmessageerror = () => this.failTransport(transport, "Volume worker response could not be read.");
+    return transport;
+  }
+
+  private failTransport(transport: Transport, message: string): void {
+    if (transport === this.sharedTransport) this.closeSharedTransport();
     for (const active of this.pending.values()) {
-      clearTimeout(active.timer);
-      active.options.onLifecycle?.("failed");
-      active.resolve(failureArtifact(active.request, active.cacheKey, "failed",
-        { code: "WORKER_FAILURE", message, retryable: true }));
+      if (active.transport === transport) this.finishFailure(active, "failed", { code: "WORKER_FAILURE", message, retryable: true });
     }
-    this.pending.clear();
-    this.terminateWorker();
   }
 
-  private receive(message: VolumeWorkerOutbound): void {
+  private receive(transport: Transport, message: VolumeWorkerOutbound): void {
     const active = this.pending.get(message.requestId);
-    if (!active) return;
-    const revision = this.currentRevision(active.request.volumeId);
-    const operationKey = `${active.request.volumeId}:${active.request.operation}`;
-    const stale = this.latestByOperation.get(operationKey) !== message.requestId || (revision != null && (revision.volumeRevision !== message.volumeRevision || revision.sampledGridRevision !== message.sampledGridRevision));
-    if (message.type === "progress") {
-      if (!stale) {
-        active.options.onLifecycle?.("progressive");
-        active.options.onProgress?.(message);
-      }
+    if (!active || active.transport !== transport) return;
+    if (!this.isCurrent(active.request, active.options) || active.request.volumeRevision !== message.volumeRevision ||
+        active.request.sampledGridRevision !== message.sampledGridRevision) {
+      this.rejectStale(active);
       return;
     }
-    clearTimeout(active.timer);
-    this.pending.delete(message.requestId);
-    this.scheduleIdleTermination();
-    if (stale) {
-      active.options.onLifecycle?.("stale");
-      active.resolve(failureArtifact(active.request, active.cacheKey, "stale", { code: "STALE_REVISION", message: "A newer Volume revision or request superseded this worker result.", retryable: true }));
+    if (Date.now() >= active.deadlineAt) {
+      this.timeOut(active);
+      return;
+    }
+    if (message.type === "progress") {
+      active.options.onLifecycle?.("progressive");
+      active.options.onProgress?.(message);
       return;
     }
     if (message.type === "error") {
-      const state = message.code === "CANCELLED" ? "cancelled" : "failed";
-      active.options.onLifecycle?.(state);
-      active.resolve(failureArtifact(active.request, active.cacheKey, state, { code: message.code, message: message.message, retryable: message.retryable }));
+      this.finishFailure(active, message.code === "CANCELLED" ? "cancelled" : "failed",
+        { code: message.code, message: message.message, retryable: message.retryable });
       return;
     }
+    this.detach(active);
     const artifact: VolumeJobArtifact = {
       artifactId: `${active.cacheKey}:${message.requestId}`,
       cacheKey: active.cacheKey,
@@ -253,11 +311,11 @@ export class VolumeWorkerCoordinator {
       warnings: [...message.warnings],
       createdAt: Date.now(),
     };
-    this.cache.set(active.cacheKey, artifact);
-    if (this.cache.peek(active.cacheKey)) this.lastValidByOperation.set(operationKey, active.cacheKey);
-    else this.lastValidByOperation.delete(operationKey);
-    active.options.onLifecycle?.("complete");
+    this.cache.set(active.cacheStorageKey, artifact);
+    if (this.cache.peek(active.cacheStorageKey)) this.lastValidByOperation.set(active.operationKey, active.cacheStorageKey);
+    else this.lastValidByOperation.delete(active.operationKey);
     active.resolve(artifact);
+    active.options.onLifecycle?.("complete");
   }
 }
 

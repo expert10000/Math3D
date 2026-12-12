@@ -6,7 +6,7 @@ import type { VolumeDocumentAdapter } from "./volumeDocumentAdapter";
 import { observeBrokerJob, recordScientificJobEvent, registerBrokerDiscovery } from "../features/computeCenter/scientificJobTelemetry";
 
 export const VOLUME_ISOSURFACE_OPERATION = "volume.contour";
-type Pending = { request: VolumeJobRequest; source: ScientificSourceGeneration; onProgress?: (progress: VolumeJobProgress) => void; onLifecycle?: (lifecycle: VolumeJobLifecycle) => void; artifact?: VolumeJobArtifact };
+type Pending = { request: VolumeJobRequest; source: ScientificSourceGeneration; deadlineAt: number; onProgress?: (progress: VolumeJobProgress) => void; onLifecycle?: (lifecycle: VolumeJobLifecycle) => void; artifact?: VolumeJobArtifact };
 export type VolumeScientificOutcome = { artifact: VolumeJobArtifact | null; broker: ScientificBrokerOutcome };
 export type VolumeScientificHandle = { requestId: string; promise: Promise<VolumeScientificOutcome>; cancel: () => void };
 
@@ -40,7 +40,11 @@ export class VolumeIsosurfaceScientificJob {
       backends: [{
         backendId: "volume-native-worker", backendVersion: "1", transport: "worker", priority: 100, supportsCancellation: true,
         discover: () => ({ available: true, operations: [{ operationType: VOLUME_ISOSURFACE_OPERATION, retrySafety: "never", maxInputBytes: 64 * 1024, maxOutputBytes: 64 * 1024, maxMemoryBytes: VOLUME_MEMORY_LIMITS.hardBytes, maxWorkUnits: 100_000_000 }] }),
-        execute: (request) => this.#service.submit(request),
+        execute: async (request) => {
+          const outcome = await this.#service.submit(request);
+          if (!outcome.ok) this.#handles.get(request.jobId)?.cancel();
+          return outcome;
+        },
         cancel: (jobId) => { this.#service.cancel(jobId); this.#handles.get(jobId)?.cancel(); },
       }],
     });
@@ -51,6 +55,10 @@ export class VolumeIsosurfaceScientificJob {
   executionCapabilities() { return this.#execution.discoverCapabilities(); }
   cancel(jobId: string) { return this.#execution.cancel(jobId); }
   resources() { this.#pruneStaleResources(this.#adapter().sourceGeneration()); return this.#resources.list(); }
+  invalidateSource() {
+    this.#coordinator.invalidateStaleExtractions();
+    this.#pruneStaleResources(this.#adapter().sourceGeneration());
+  }
   dispose() {
     this.#unregisterDiscovery();
     for (const jobId of this.#pending.keys()) this.cancel(jobId);
@@ -63,16 +71,18 @@ export class VolumeIsosurfaceScientificJob {
     const plan = createVolumeMemoryPlan(request.operation, request.dimensions, request.scalars.byteLength);
     if (plan.level === "rejected") throw new RangeError(plan.message);
     const jobId = request.requestId;
+    if (this.#pending.has(jobId)) throw new TypeError(`Volume extraction '${jobId}' is already active.`);
     const source = this.#adapter().sourceGeneration();
     this.#pruneStaleResources(source);
-    const pending: Pending = { request, source, ...options };
-    this.#pending.set(jobId, pending);
+    const deadlineAt = Date.now() + VOLUME_MEMORY_LIMITS.defaultTimeoutMs;
     const job = createScientificJobRequest({
       jobId, source,
       operation: { type: VOLUME_ISOSURFACE_OPERATION, payload: { volumeId: request.volumeId, volumeRevision: request.volumeRevision, sampledGridRevision: request.sampledGridRevision, isoValue: Number(request.parameters.isoValue ?? 0), backend: request.backend } },
-      limits: { deadlineAt: Date.now() + VOLUME_MEMORY_LIMITS.defaultTimeoutMs + 1_000, maxInputBytes: 64 * 1024, maxOutputBytes: 64 * 1024,
+      limits: { deadlineAt, maxInputBytes: 64 * 1024, maxOutputBytes: 64 * 1024,
         maxMemoryBytes: Math.max(16 * 1024 * 1024, plan.peakWorkingSetBytes), maxWorkUnits: 100_000_000 },
     });
+    const pending: Pending = { request, source, deadlineAt, ...options };
+    this.#pending.set(jobId, pending);
     const promise = observeBrokerJob(jobId, VOLUME_ISOSURFACE_OPERATION, this.#execution.submit(job)).then((broker): VolumeScientificOutcome => {
       if (!broker.ok) {
         this.#resources.releaseOwner(jobId);
@@ -92,12 +102,23 @@ export class VolumeIsosurfaceScientificJob {
     context.consumeWork(pending.request.dimensions[0] * pending.request.dimensions[1] * pending.request.dimensions[2]);
     context.reserveMemory(plan.peakWorkingSetBytes);
     try {
-      const handle = this.#coordinator.submit(pending.request, { onLifecycle: pending.onLifecycle, onProgress: (progress) => {
-        context.reportProgress({ completed: progress.progress, total: 1, message: progress.phase });
-        pending.onProgress?.(progress);
-      } });
+      const { source } = pending;
+      const handle = this.#coordinator.submit(pending.request, {
+        deadlineAt: pending.deadlineAt,
+        source: {
+          cacheKey: `${source.documentId}@${source.revision}:${source.structuralHash}:${source.generation}`,
+          isCurrent: () => matchesScientificSourceGeneration(source, this.#adapter().sourceGeneration()),
+        },
+        onLifecycle: pending.onLifecycle,
+        onProgress: (progress) => {
+          try { context.reportProgress({ completed: progress.progress, total: 1, message: progress.phase }); }
+          catch { return; } // The service has signalled settlement and will stop the transport.
+          pending.onProgress?.(progress);
+        },
+      });
       this.#handles.set(jobId, handle);
       let artifact = await handle.promise;
+      context.checkpoint();
       if (artifact.state === "complete" && artifact.output.positions && artifact.output.indices) {
         const stored = this.#resources.retain(jobId, encodeM3DMeshResource({
           positions: artifact.output.positions,
