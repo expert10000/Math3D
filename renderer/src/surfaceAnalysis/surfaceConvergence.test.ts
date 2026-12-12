@@ -42,6 +42,55 @@ describe("Surface convergence", () => {
     }
   });
 
+  it("measures a narrow Plane rectangle independently of the source's display sampling", () => {
+    const chartBounds = { horizontalMin: 0.201, horizontalMax: 0.211, verticalMin: 0.4, verticalMax: 0.6 };
+    const domain = { kind: "parameter", u: { min: 0, max: 1 }, v: { min: 0, max: 1 } } as const;
+    const study = (resolution: number) => computeSurfaceConvergence({
+      definition: adaptSurfaceDefinition({ id: "patch-plane", revision: resolution, representation: "parametric", label: "Plane",
+        expressions: { x: "u", y: "v", z: "0" }, domain, sampling: { uSegments: resolution, vSegments: resolution } }),
+      footprint: null, chartBounds,
+    });
+    const coarse = study(20);
+    expect(study(64)).toEqual(coarse);
+    expect(coarse).toMatchObject({
+      scope: "chart-bounds", footprint: null, domain: { kind: "parameter", u: { min: 0.201, max: 0.211 }, v: { min: 0.4, max: 0.6 } },
+    });
+    expect(coarse.rows.map(row => row.resolution)).toEqual([16, 32, 64]);
+    for (const row of coarse.rows) {
+      expect(row.coverage.chart).toBe(row.resolution ** 2);
+      expect(row.measured.area).toBeCloseTo(0.002, 8);
+      expect(row.measured.meshArea).toBeCloseTo(0.002, 8);
+      expect(row.measured.gaussian).toBeCloseTo(0, 8);
+    }
+  });
+
+  it("resamples a curved Torus rectangle with the expected area and curvature integral", () => {
+    const definition = preset("torus", { u: { min: -Math.PI, max: Math.PI }, v: { min: -1, max: 1 } });
+    const result = computeSurfaceConvergence({ definition, footprint: null,
+      chartBounds: { horizontalMin: 0, horizontalMax: Math.PI / 2, verticalMin: -Math.PI / 6, verticalMax: Math.PI / 6 } });
+    const finest = result.rows[2];
+    expect(result.reference).toBeNull();
+    expect(finest.coverage.curvature).toBe(4096);
+    expect(Math.abs(finest.measured.area! / 1.5441529284924824 - 1)).toBeLessThan(0.001);
+    expect(finest.measured.gaussian).toBeCloseTo(Math.PI / 2, 3);
+  });
+
+  it("supports graph x/y bounds and rejects bounds that are reversed, outside the chart or nonfinite", () => {
+    const definition = adaptSurfaceDefinition({ id: "patch-graph", revision: 1, representation: "explicit", label: "Plane graph",
+      formula: "0", domain: { kind: "graph", x: { min: 0, max: 1 }, y: { min: 2, max: 3 } } });
+    const chartBounds = { horizontalMin: 0.25, horizontalMax: 0.5, verticalMin: 2.2, verticalMax: 2.4 };
+    const input = { definition, footprint: null, chartBounds };
+    const result = computeSurfaceConvergence(input);
+    expect(result.domain).toMatchObject({ kind: "graph", x: { min: 0.25, max: 0.5 }, y: { min: 2.2, max: 2.4 } });
+    expect(result.rows[2].measured.area).toBeCloseTo(0.05, 8);
+    expect(() => computeSurfaceConvergence({ ...input, chartBounds: { ...chartBounds, horizontalMax: 0.2 } }))
+      .toThrow("Maximum must be greater than minimum.");
+    expect(() => computeSurfaceConvergence({ ...input, chartBounds: { ...chartBounds, verticalMin: 1.9 } }))
+      .toThrow("Enter a value between 2 and 3.");
+    expect(() => computeSurfaceConvergence({ ...input, chartBounds: { ...chartBounds, horizontalMin: NaN } }))
+      .toThrow("Enter a finite number.");
+  });
+
   it("compares the trimmed Torus without applying a closed-surface reference", () => {
     const definition = preset("torus", { u: { min: -Math.PI, max: Math.PI }, v: { min: -1, max: 1 } });
     const result = computeSurfaceConvergence({ definition, footprint: null });

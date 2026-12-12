@@ -525,6 +525,7 @@ import { createSurfaceChartEvidence, editSurfaceChartOverlay, serializeSurfaceCh
 import { createSurfaceChartDiagnostics, createSurfaceChartPayload, type SurfaceChartSample } from "./surfaceAnalysis/surfaceChartDiagnostics";
 import { computeSurfaceIntegrals } from "./surfaceAnalysis/surfaceIntegrals";
 import { computeSurfaceConvergence, surfaceConvergenceAvailability, type SurfaceConvergenceInput } from "./surfaceAnalysis/surfaceConvergence";
+import type { SurfaceChartBounds } from "./surfaceAnalysis/surfaceChartBounds";
 import type { SurfaceConvergenceWorkerMessage } from "./workers/surfaceConvergenceWorker";
 import type { SurfaceConvergenceControls } from "./components/SurfaceConvergencePanel";
 import { getSurfaceAnalysisPreset } from "./surfaceAnalysis/presets";
@@ -83124,10 +83125,11 @@ case "mobius":
     }
     return { parameterCoordinates, selected: selectionMask.selected.slice() };
   }, [convergenceAvailability.selection, selectionMask, surfaceChartSamples, surfaceSampleSet?.samples]);
-  const runSurfaceConvergence = (scope: "whole" | "selection") => {
+  const runSurfaceConvergence = (scope: "whole" | "selection" | SurfaceChartBounds) => {
     if (surfaceConvergenceJob.current || !convergenceAvailability.whole || (scope === "selection" && !convergenceFootprint)) return;
     const definition = activeCanonicalSurfaceDefinition;
-    const input: SurfaceConvergenceInput = { definition, footprint: scope === "selection" ? convergenceFootprint : null };
+    const chartBounds = typeof scope === "object" ? scope : undefined;
+    const input: SurfaceConvergenceInput = { definition, footprint: scope === "selection" ? convergenceFootprint : null, chartBounds };
     const job: { worker: Worker | null } = { worker: null };
     const started = performance.now();
     surfaceConvergenceJob.current = job;
@@ -83144,7 +83146,7 @@ case "mobius":
       const method = result.method === "implicit-isosurface" ? "mesh-approximation" : "composite";
       const request = createSurfaceAnalysisRequest({ requestId: `surface-convergence:${definition.identity.key}:${Date.now()}`,
         kind: "surface-convergence", definition, domain: "surface", method,
-        parameters: { scope: result.scope, resolutionCount: result.rows.length },
+        parameters: { scope: result.scope, resolutionCount: result.rows.length, ...chartBounds },
         requestedOutputs: ["resolution estimates", "coverage", "successive changes", "Mesh area comparison"] });
       const payload: SurfaceAnalysisPayload = { version: 1, surfaceId: definition.identity.surfaceId,
         surfaceRevision: definition.identity.surfaceRevision, representation: definition.representation,
@@ -83179,13 +83181,16 @@ case "mobius":
       runInRenderer();
     }
   };
+  const convergenceDomain = activeCanonicalSurfaceDefinition.domain;
   const surfaceConvergenceControls: SurfaceConvergenceControls = {
     result: surfaceReport.convergence,
     status: surfaceReport.sections.find(section => section.kind === "surface-convergence")?.status,
     wholeAvailable: convergenceAvailability.whole,
     selectionAvailable: !!convergenceFootprint,
+    chartPatch: convergenceAvailability.selection && (convergenceDomain.kind === "graph" || convergenceDomain.kind === "parameter")
+      ? { sourceKey: activeCanonicalSurfaceDefinition.identity.key, domain: convergenceDomain, onRun: runSurfaceConvergence } : undefined,
     availability: convergenceAvailability.selection && !convergenceFootprint
-      ? "Run the whole chart, or select mapped samples in the chart or curvature histogram to study a region."
+      ? "Run the whole chart, enter chart bounds, or select mapped samples in the chart or curvature histogram."
       : convergenceAvailability.reason,
     error: surfaceConvergenceError,
     progress: surfaceConvergenceProgress,

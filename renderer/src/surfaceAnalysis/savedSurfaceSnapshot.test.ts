@@ -7,6 +7,7 @@ import { createSurfaceLocalProbe } from "./surfaceProbe";
 import { createSurfaceCurveLayer, createSurfaceFeatureLayer } from "./surfaceResultLayers";
 import { buildSurfaceReport } from "./surfaceReport";
 import { computeSurfaceIntegrals } from "./surfaceIntegrals";
+import { computeSurfaceConvergence } from "./surfaceConvergence";
 import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
 import { captureSavedSurfaceSnapshot, exportPortableSurfaceSnapshot, importPortableSurfaceSnapshot,
@@ -147,6 +148,21 @@ describe("Exact saved Surface snapshots", () => {
     expect(recovered.every(value => Object.is(value, 0.125))).toBe(true);
     expect(imported.snapshot).toBe(snapshot);
   }, 30_000);
+
+  it("round-trips chart bounds and rejects a saved rectangle outside its source chart", () => {
+    const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1", sections: [], recordedSections: 1, omittedSections: 8 });
+    const convergence = computeSurfaceConvergence({ definition, footprint: null,
+      chartBounds: { horizontalMin: 0.201, horizontalMax: 0.211, verticalMin: 0.4, verticalMax: 0.6 } });
+    const report = { ...buildSurfaceReport(definition, input.store), convergence };
+    const snapshot = captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, report);
+    const imported = importPortableSurfaceSnapshot(exportPortableSurfaceSnapshot({ ...input.reference, snapshot }));
+    expect(readSavedSurfaceSnapshot(imported).snapshot?.report?.convergence).toEqual(convergence);
+
+    const invalid = { ...report, convergence: { ...convergence, domain: {
+      kind: "parameter" as const, u: { min: -0.1, max: 0.211 }, v: { min: 0.4, max: 0.6 },
+    } } };
+    expect(() => captureSavedSurfaceSnapshot(input.reference, definition, input.result, input.store, invalid)).toThrow(/inconsistent/i);
+  });
 
   it("rejects malformed probe and source fields that would be unsafe to render from a portable file", () => {
     const input = fixture();

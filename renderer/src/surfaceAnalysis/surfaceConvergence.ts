@@ -6,10 +6,12 @@ import type { SurfaceId } from "../components/SurfaceViewer";
 import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow } from "./contracts";
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
+import { restrictSurfaceChartDomain, surfaceChartAxes, type SurfaceChartBounds, type SurfaceChartDomain } from "./surfaceChartBounds";
 
 export type SurfaceConvergenceInput = {
   definition: CanonicalSurfaceDefinition;
   footprint: SurfaceConvergencePayload["footprint"];
+  chartBounds?: SurfaceChartBounds;
 };
 export const SURFACE_CONVERGENCE_LEVELS = [16, 32, 64] as const;
 const chartFamilies = ["plane", "sphere", "cylinder", "hyperbolicParaboloid", "torus", "catenoid"];
@@ -194,29 +196,39 @@ function runImplicit(resolution: number, domain: Extract<CanonicalSurfaceDefinit
 }
 
 function referenceFor(input: SurfaceConvergenceInput) {
-  const { definition, footprint } = input;
+  const { definition, footprint, chartBounds } = input;
   const domain = definition.domain;
   const close = (a: number, b: number) => Math.abs(a - b) <= 1e-8;
-  if (footprint || !presetMarkerMatches(definition, "sphere") || domain.kind !== "parameter" ||
+  if (footprint || chartBounds || !presetMarkerMatches(definition, "sphere") || domain.kind !== "parameter" ||
       !close(domain.u.max - domain.u.min, 2 * Math.PI) || !close(domain.v.min, 0) || !close(domain.v.max, Math.PI)) return null;
   return { area: 4 * Math.PI, gaussian: 4 * Math.PI, label: "Full built-in unit sphere · analytic reference" };
 }
 
 export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progress?: (complete: number) => void): SurfaceConvergencePayload {
-  const { definition, footprint } = input;
+  const { definition, footprint, chartBounds } = input;
   const domain = definition.domain;
   const chart = chartEvaluator(definition);
+  let patchDomain: SurfaceChartDomain | undefined;
+  if (chartBounds) {
+    if (!chart || footprint || (domain.kind !== "graph" && domain.kind !== "parameter")) {
+      throw new Error("Measuring by chart bounds requires a supported graph or parameter chart.");
+    }
+    patchDomain = restrictSurfaceChartDomain(domain, chartBounds);
+  }
   let evaluateRow: (resolution: number) => SurfaceConvergenceRow;
   let method: SurfaceConvergencePayload["method"];
   let notes: string[];
   if (chart) {
     method = "chart-midpoint";
     const includes = regionClassifier(footprint);
-    evaluateRow = (resolution) => runChart(resolution, chart, includes);
+    const axes = patchDomain && surfaceChartAxes(patchDomain);
+    const studyChart = axes ? { ...chart, axis: { u: axes.horizontal, v: axes.vertical } } : chart;
+    evaluateRow = (resolution) => runChart(resolution, studyChart, includes);
     notes = [
       `Chart midpoint quadrature using ${chart.derivatives}. Two triangles per valid parameter cell approximate Mesh area.`,
       footprint ? "The selection footprint is frozen in UV using the nearest original sample row and column. Each grid includes cells whose centers fall inside that footprint."
-        : "Every grid covers the same recorded chart domain.",
+        : chartBounds ? "Every grid covers the entered chart rectangle."
+          : "Every grid covers the same recorded chart domain.",
       "Changes are signed differences from the previous complete run. Mesh minus chart uses complete results on the same cells.",
     ];
   } else if (definition.representation === "implicit" && domain.kind === "spatial-bounds" && !footprint) {
@@ -242,5 +254,6 @@ export function computeSurfaceConvergence(input: SurfaceConvergenceInput, progre
     rows.push(row);
     progress?.(rows.length);
   }
-  return { kind: "convergence", scope: footprint ? "selection" : "whole", domain, footprint, method, rows, reference: referenceFor(input), notes };
+  return { kind: "convergence", scope: chartBounds ? "chart-bounds" : footprint ? "selection" : "whole",
+    domain: patchDomain ?? domain, footprint, method, rows, reference: referenceFor(input), notes };
 }

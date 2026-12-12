@@ -1,4 +1,6 @@
 import type { SurfaceConvergencePayload, SurfaceConvergenceQuantity } from "../surfaceAnalysis/contracts";
+import { surfaceChartAxes, type SurfaceChartBounds, type SurfaceChartDomain } from "../surfaceAnalysis/surfaceChartBounds";
+import { SurfaceChartBoundsForm } from "./SurfaceChartBoundsForm";
 import { SurfaceConvergenceRegion } from "./SurfaceConvergenceRegion";
 
 export type SurfaceConvergenceControls = {
@@ -6,6 +8,7 @@ export type SurfaceConvergenceControls = {
   status?: "current" | "historical" | "unavailable";
   wholeAvailable: boolean;
   selectionAvailable: boolean;
+  chartPatch?: { sourceKey: string; domain: SurfaceChartDomain; onRun: (bounds: SurfaceChartBounds) => void };
   availability: string;
   progress: number | null;
   error?: string | null;
@@ -22,7 +25,7 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
   controls: SurfaceConvergenceControls;
   lengthUnit: string;
 }) {
-  const { result, status, progress } = controls;
+  const { result, status, progress, chartPatch } = controls;
   return <section className="surface-convergence" data-testid="surface-convergence" aria-label="Surface convergence and Mesh comparison">
     <h3>Convergence &amp; Mesh comparison</h3>
     <div className="surface-convergence-actions">
@@ -31,6 +34,8 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
       {progress !== null && <button type="button" onClick={controls.onCancel}>Cancel</button>}
     </div>
     <p>{controls.availability}</p>
+    {chartPatch && <SurfaceChartBoundsForm key={chartPatch.sourceKey} domain={chartPatch.domain}
+      busy={progress !== null} onRun={chartPatch.onRun} />}
     {progress !== null && <p role="status">Evaluating fixed domain · {progress} / 3 resolutions</p>}
     {controls.error && <p role="alert">{controls.error}</p>}
     {status === "historical" && <p role="status">The study belongs to a previous source revision. Recompute to see values.</p>}
@@ -40,6 +45,9 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
 
 export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: SurfaceConvergencePayload; lengthUnit: string }) {
   const areaUnit = `${lengthUnit}²`;
+  const { domain } = result;
+  const patchAxes = result.scope === "chart-bounds" && (domain.kind === "parameter" || domain.kind === "graph")
+    ? surfaceChartAxes(domain) : null;
   const fields: ReadonlyArray<[SurfaceConvergenceQuantity, string, string]> = [
     ["area", "Chart area", areaUnit],
     ["meshArea", "Mesh area", areaUnit],
@@ -47,9 +55,14 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
     ["mean", "∫H dA", lengthUnit],
   ];
   return <>
-    <p data-testid="surface-convergence-scope"><strong>{result.scope === "selection" ? "Selected region snapshot" : "Whole recorded domain"}</strong>
+    <p data-testid="surface-convergence-scope"><strong>{result.scope === "chart-bounds" ? "Chart-bounds patch"
+      : result.scope === "selection" ? "Selected region snapshot" : "Whole recorded domain"}</strong>
       {result.footprint && ` · ${result.footprint.selected.reduce((count, flag) => count + Number(!!flag), 0).toLocaleString()} original samples`}
       {" · "}{result.method === "chart-midpoint" ? "Parameter grids" : "Implicit volume grids"}</p>
+    {patchAxes && <p data-testid="surface-convergence-patch-bounds">
+      {patchAxes.horizontal.label} [{patchAxes.horizontal.min}, {patchAxes.horizontal.max}] ·{" "}
+      {patchAxes.vertical.label} [{patchAxes.vertical.min}, {patchAxes.vertical.max}]
+    </p>}
     <SurfaceConvergenceRegion result={result} />
     <div className="surface-convergence-table">
       <table aria-label="Surface convergence by resolution">

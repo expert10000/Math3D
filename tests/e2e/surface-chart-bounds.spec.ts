@@ -1,0 +1,168 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import type { CanonicalSurfaceDefinition, SurfaceConvergencePayload } from "../../renderer/src/surfaceAnalysis/contracts";
+import { closeSurfaceApp, launchSurfaceApp, openParametricSurface, resizeSurfaceAppWindow, selectSurfaceFamily,
+  type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { readSurfaceSnapshotFixtures } from "./helpers/surfaceSnapshots";
+
+type ExportedSurfaceReport = {
+  source: Pick<CanonicalSurfaceDefinition, "identity" | "sampling">;
+  data: { convergence: SurfaceConvergencePayload | null } | null;
+};
+
+async function openIntegrals(page: Page) {
+  await page.getByTestId("surfaces-left-tab-analysis").click();
+  await page.getByTestId("surface-computation-surface-integrals").click();
+  return page.getByTestId("surface-integrals-compute").getByTestId("surface-convergence");
+}
+
+async function openSamplingEditor(page: Page) {
+  const editor = page.getByTestId("surface-formula-editor-sheet");
+  if (!await editor.isVisible()) await page.getByRole("button", { name: "Surface editor", exact: true }).first().click();
+  const advanced = editor.getByRole("button", { name: /^Advanced settings/ });
+  if ((await advanced.getAttribute("aria-expanded")) !== "true") await advanced.click();
+  return editor;
+}
+
+async function setDisplaySampling(page: Page, resolution: number) {
+  const editor = await openSamplingEditor(page);
+  const density = editor.getByRole("spinbutton", { name: "Mesh density", exact: true });
+  await density.fill(String(resolution));
+  await expect(density).toHaveValue(String(resolution));
+  await editor.getByRole("button", { name: "Close", exact: true }).click();
+}
+
+async function enterBounds(convergence: Locator, bounds: readonly number[]) {
+  const form = convergence.getByTestId("surface-chart-bounds");
+  if ((await form.getAttribute("open")) === null) {
+    await form.getByText("Measure by chart bounds", { exact: true }).click();
+  }
+  const axes = ["u minimum", "u maximum", "v minimum", "v maximum"];
+  for (const [index, name] of axes.entries()) {
+    await form.getByRole("spinbutton", { name, exact: true }).fill(String(bounds[index]));
+  }
+  return form;
+}
+
+async function exportReport(ctx: LaunchedSurfaceApp, report: Locator, path: string) {
+  await ctx.app.evaluate(({ session }, target) => {
+    const download = { state: "pending" };
+    Reflect.set(globalThis, "surfaceChartBoundsReportDownload", download);
+    session.defaultSession.once("will-download", (_event, item) => {
+      item.setSavePath(target);
+      item.once("done", (_doneEvent, state) => { download.state = state; });
+    });
+  }, path);
+  await report.getByRole("button", { name: "JSON", exact: true }).click();
+  await expect.poll(() => ctx.app.evaluate(() => Reflect.get(globalThis, "surfaceChartBoundsReportDownload").state)).toBe("completed");
+  return JSON.parse(await readFile(path, "utf8")) as ExportedSurfaceReport;
+}
+
+test("Surface measures a narrow Plane chart patch, marks stale results and restores the saved study", async () => {
+  test.setTimeout(300_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    await page.getByRole("button", { name: "Edit custom σ(u,v)", exact: true }).first().click();
+    const editor = await openSamplingEditor(page);
+    for (const [label, value] of [["x(u,v)", "u"], ["y(u,v)", "v"], ["z(u,v)", "0"]]) {
+      await editor.getByRole("textbox", { name: label, exact: true }).fill(value);
+    }
+    for (const [label, value] of [["U min", "0"], ["U max", "1"], ["V min", "0"], ["V max", "1"]]) {
+      await editor.getByRole("spinbutton", { name: label, exact: true }).fill(value);
+    }
+    await setDisplaySampling(page, 20);
+    const convergence = await openIntegrals(page);
+    const identity = page.getByTestId("surface-analysis-contract-identity");
+    const coarseIdentity = await identity.innerText();
+    const patch = [0.201, 0.211, 0.4, 0.6];
+    const form = await enterBounds(convergence, [0.201, 0.2, 0.4, 0.6]);
+    const measure = form.getByRole("button", { name: "Measure patch", exact: true });
+    const maxU = form.getByRole("spinbutton", { name: "u maximum", exact: true });
+    await measure.click();
+    await expect(maxU).toHaveAttribute("aria-invalid", "true");
+    await expect(maxU).toBeFocused();
+    await expect(form.getByText("Maximum must be greater than minimum.")).toBeVisible();
+    await expect(convergence.getByRole("table", { name: "Surface convergence by resolution" })).toHaveCount(0);
+    await expect(convergence.getByText(/Evaluating fixed domain/)).toHaveCount(0);
+
+    await enterBounds(convergence, [0.201, 0.211, 0.4, 999]);
+    await measure.click();
+    const maxV = form.getByRole("spinbutton", { name: "v maximum", exact: true });
+    await expect(maxV).toHaveAttribute("aria-invalid", "true");
+    await expect(form.getByText(/Enter a value between/)).toBeVisible();
+    await expect(convergence.getByRole("table", { name: "Surface convergence by resolution" })).toHaveCount(0);
+    await expect(convergence.getByText(/Evaluating fixed domain/)).toHaveCount(0);
+
+    await enterBounds(convergence, patch);
+    await measure.click();
+    const values = convergence.getByTestId("surface-convergence-area").locator("td strong");
+    await expect(values).toHaveText(["0.00200000", "0.00200000", "0.00200000"]);
+    await expect(convergence.getByTestId("surface-convergence-patch-bounds")).toHaveText("u [0.201, 0.211] · v [0.4, 0.6]");
+
+    await setDisplaySampling(page, 64);
+    await expect(identity).not.toHaveText(coarseIdentity);
+    await expect(convergence.getByRole("status")).toContainText("previous source revision");
+    await expect(values).toHaveCount(0);
+    await enterBounds(convergence, patch);
+    await measure.click();
+    await expect(values).toHaveText(["0.00200000", "0.00200000", "0.00200000"]);
+
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    await expect(report.getByTestId("surface-convergence-patch-bounds")).toHaveText("u [0.201, 0.211] · v [0.4, 0.6]");
+    const json = await exportReport(ctx, report, test.info().outputPath("plane-chart-bounds.json"));
+    expect(json.source.sampling).toMatchObject({ uSegments: 64, vSegments: 64 });
+    const study = json.data?.convergence;
+    expect(study).toMatchObject({
+      scope: "chart-bounds", footprint: null, domain: { kind: "parameter", u: { min: 0.201, max: 0.211 }, v: { min: 0.4, max: 0.6 } },
+    });
+    expect(study?.rows.map(row => row.resolution)).toEqual([16, 32, 64]);
+    for (const row of study!.rows) expect(row.measured.area).toBeCloseTo(0.002, 8);
+
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    await expect(page.getByTestId("surface-snapshot-storage-busy")).toHaveCount(0);
+    const [saved] = await readSurfaceSnapshotFixtures(page);
+    const archive = JSON.parse(JSON.parse(saved.snapshot).body);
+    expect(archive.report.definition.identity).toEqual(json.source.identity);
+    expect(archive.report.convergence).toEqual(study);
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await selectSurfaceFamily(ctx.page, "implicit");
+    await ctx.page.getByRole("button", { name: /^Edit custom f\(x,y,z\)$/i }).first().click();
+    const tabs = ctx.page.getByRole("button", { name: /^Show Scene\/Object tabs$/i }).first();
+    if (await tabs.isVisible()) await tabs.click();
+    await ctx.page.getByTestId("surfaces-left-tab-analysis").click();
+    await ctx.page.getByTestId("surface-saved-results").locator(":scope > summary").click();
+    await ctx.page.getByTestId("surface-saved-result").getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const snapshot = ctx.page.getByTestId("surface-saved-snapshot");
+    const recorded = snapshot.getByTestId("surface-saved-convergence");
+    await recorded.getByText("Recorded convergence", { exact: true }).click();
+    await expect(recorded.getByTestId("surface-convergence-patch-bounds")).toHaveText("u [0.201, 0.211] · v [0.4, 0.6]");
+    await expect(recorded.getByTestId("surface-convergence-area").locator("td strong")).toHaveText(["0.00200000", "0.00200000", "0.00200000"]);
+    await expect(snapshot.getByText(/^Read-only recorded data/)).toContainText(`${json.source.identity.surfaceId}@${json.source.identity.surfaceRevision}`);
+    expect(await readSurfaceSnapshotFixtures(ctx.page)).toEqual([saved]);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("Surface measures a curved Torus chart patch in the native Integrals tool", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await openParametricSurface(ctx.page);
+    const convergence = await openIntegrals(ctx.page);
+    const form = await enterBounds(convergence, [0, Math.PI / 2, -Math.PI / 6, Math.PI / 6]);
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+    const value = convergence.getByTestId("surface-convergence-area").locator("td strong").last();
+    await expect(value).toBeVisible();
+    expect(Math.abs(Number(await value.innerText()) / 1.5441529284924824 - 1)).toBeLessThan(0.001);
+  } finally { await closeSurfaceApp(ctx); }
+});
