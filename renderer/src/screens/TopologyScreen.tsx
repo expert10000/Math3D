@@ -5,6 +5,7 @@ import { DiagramCellDeletionDialog } from "../topology/DiagramCellDeletionDialog
 import { OpenSetsExplorer } from "../topology/OpenSetsExplorer";
 import { FiniteSourceEditor } from "../topology/FiniteSourceEditor";
 import { AlgebraOneChainInspector, type AlgebraOneChainDraft } from "../topology/AlgebraOneChainInspector";
+import { SurfaceBoundaryHomologyPanel, type SurfaceBoundaryHomologyDraft } from "../topology/SurfaceBoundaryHomologyPanel";
 import { useTopologyPreview, TopologyPreviewStatus, migrateTopologyDocumentInWorker } from "../topology/useTopologyPreview";
 import type { TopologyPreview } from "../topology/previewOperation";
 import { prepareTopologyIntegerHomologyFromAuthority } from "../topology/algebraPublication";
@@ -1370,6 +1371,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   const [integerHomologyState, setIntegerHomologyState] = useState<TopologyIntegerHomologyUiState>({ status: "idle" });
   const [algebraMatrixSelection, setAlgebraMatrixSelection] = useState<AlgebraMatrixSelection | null>(null);
   const [oneChainDraft, setOneChainDraft] = useState<{ sourceKey: string; value: AlgebraOneChainDraft } | null>(null);
+  const [relativeHomologyDraft, setRelativeHomologyDraft] = useState<{ sourceKey: string; value: SurfaceBoundaryHomologyDraft } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingVertexIdRef = useRef<string | null>(null);
   const draggingStartDiagramRef = useRef<FundamentalDiagram | null>(null);
@@ -1380,8 +1382,11 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   const integerHomologyJobSequenceRef = useRef(0);
   const previewDocument = useMemo(() => topologyCommandAdapterRef.current!.document(), [diagram, commandHistoryState]);
   const previewJob = useTopologyPreview(previewDocument, initialPreview);
-  const oneChainSourceKey = JSON.stringify(previewDocument.identity);
-  useEffect(() => setOneChainDraft(null), [oneChainSourceKey]);
+  const analysisSourceKey = JSON.stringify(previewDocument.identity);
+  useEffect(() => {
+    setOneChainDraft(null);
+    setRelativeHomologyDraft(null);
+  }, [analysisSourceKey]);
   const migrationController = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController(); migrationController.current = controller;
@@ -3064,10 +3069,10 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
         </section>
 
         {chainOperators.status === "exact" && chainOperators.value && chainHomology.status === "exact" && chainHomology.value ? (
-          <AlgebraOneChainInspector key={oneChainSourceKey}
+          <AlgebraOneChainInspector key={analysisSourceKey}
             operators={chainOperators.value} smith={chainHomology.value.integer.smith.boundary2}
-            draft={oneChainDraft?.sourceKey === oneChainSourceKey ? oneChainDraft.value : undefined}
-            onChange={(value) => setOneChainDraft({ sourceKey: oneChainSourceKey, value })}
+            draft={oneChainDraft?.sourceKey === analysisSourceKey ? oneChainDraft.value : undefined}
+            onChange={(value) => setOneChainDraft({ sourceKey: analysisSourceKey, value })}
             sourceCellId={(dimension, cellId) => canonicalSourceReference(dimension, cellId)?.cellId}
             onInspectCell={inspectCanonicalCell} />
         ) : (
@@ -3477,6 +3482,14 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
               ))}
             </>
           )}
+          <SurfaceBoundaryHomologyPanel key={analysisSourceKey}
+            source={currentPreview.build.topologyObject}
+            certificate={currentPreview.build.surfaceClassification}
+            hasFormalCertificate={algebraAuthority.status === "exact" && !!formalSurface?.report?.eligible}
+            document={previewDocument}
+            draft={relativeHomologyDraft?.sourceKey === analysisSourceKey ? relativeHomologyDraft.value : undefined}
+            onChange={(value) => setRelativeHomologyDraft({ sourceKey: analysisSourceKey, value })}
+            onInspectCell={inspectCanonicalCell} />
         </section>
       </div>
     );
@@ -5827,7 +5840,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
 
   const renderCenterView = () => {
     if (activeView === "open-sets") return <OpenSetsExplorer />;
-    if (activeView === "author") return <VisualCellAuthor diagram={diagram} sourceKey={oneChainSourceKey}
+    if (activeView === "author") return <VisualCellAuthor diagram={diagram} sourceKey={analysisSourceKey}
       tracePreview={buildStale ? null : previewJob.value?.build ?? null} onInspectCell={inspectCanonicalCell}
       history={commandHistoryState} onUndo={handleUndo} onRedo={handleRedo} onAlgebra={() => setActiveView("algebra")} onDelete={requestCellDeletion} onChange={(next) => {
       setDiagramAndDraft(next, { pushHistory: true }); setBuildMode("editor");

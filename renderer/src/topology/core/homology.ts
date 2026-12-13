@@ -192,7 +192,7 @@ const makeMod2Group = (
 });
 
 const computeExactHomologyWithinBudget = (
-  object: TopologyObject,
+  object: Pick<TopologyObject, "canonical" | "provenance">,
   boundaryResult: TopologyResult<CellularBoundaryOperators>
 ): TopologyResult<TopologyHomologyAnalysis> => {
   const boundary = boundaryResult.value;
@@ -316,7 +316,7 @@ const computeExactHomologyWithinBudget = (
 };
 
 export const computeExactHomology = (
-  object: TopologyObject,
+  object: Pick<TopologyObject, "canonical" | "provenance">,
   boundaryResult: TopologyResult<CellularBoundaryOperators>
 ): TopologyResult<TopologyHomologyAnalysis> => {
   try {

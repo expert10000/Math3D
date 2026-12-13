@@ -284,3 +284,80 @@ test("applies Topology layer presets to the current realization without editing 
     await expect(boundaryLoop).toHaveCount(0);
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("computes exact homology relative to one or all certified surface boundary components", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const preset = (id: string) => page.getByTestId("topology-preset-card-" + id).click();
+    const panel = page.getByRole("region", { name: "Relative homology", exact: true });
+    const run = panel.getByRole("button", { name: "Analyze relative to boundary", exact: true });
+    const results = panel.getByTestId("topology-boundary-relative-result");
+    const group = (dimension: number) => results.getByTestId("topology-boundary-relative-h" + dimension);
+    const showGroups = async (expected: string[]) => {
+      await expect(results.locator("strong")).toHaveText(expected.map((value, dimension) => `H${dimension}(X, A; Z) ≅ ${value}`));
+    };
+
+    await preset("cylinder");
+    await expect(page.getByTestId("topology-source-undo")).toBeDisabled();
+    await expect(page.getByTestId("topology-source-redo")).toBeDisabled();
+    await view("Algebra View");
+    await expect(run).toBeEnabled();
+    const source = page.getByTestId("topology-source-provenance").locator("[title]").first();
+    const canonical = page.getByTestId("topology-canonical-provenance");
+    const sourceHash = (await source.getAttribute("title"))!;
+    const canonicalHash = (await canonical.getAttribute("title"))!;
+    await run.press("Enter");
+    await showGroups(["0", "Z", "Z"]);
+    await group(1).getByRole("button", { name: "1 · qE1", exact: true }).click();
+    await expect(page.getByTestId("topology-complex-selected-cell")).toContainText("1-cell qE1");
+    await view("Algebra View");
+    await showGroups(["0", "Z", "Z"]);
+
+    await panel.getByRole("combobox", { name: "Relative to", exact: true }).selectOption({ label: "Boundary component 1" });
+    await expect(panel).toContainText("Edges in A: qE0.");
+    await expect(results).toHaveCount(0);
+    await run.click();
+    await showGroups(["0", "0", "0"]);
+    await expect(source).toHaveAttribute("title", sourceHash);
+    await expect(canonical).toHaveAttribute("title", canonicalHash);
+    await view("Diagram View");
+    await expect(page.getByTestId("topology-source-undo")).toBeDisabled();
+    await expect(page.getByTestId("topology-source-redo")).toBeDisabled();
+
+    await view("Visual Cell Authoring");
+    const author = page.getByTestId("topology-visual-author");
+    const tool = (name: string) => author.getByRole("button", { name, exact: true });
+    await tool("Place vertex").click();
+    await author.getByLabel("Cell vertex X", { exact: true }).fill("0.25");
+    await author.getByLabel("Cell vertex Y", { exact: true }).fill("0.75");
+    await tool("Add vertex at coordinates").click();
+    await expect(author.getByTestId("topology-visual-counts")).toContainText("5 vertices");
+    await view("Algebra View");
+    await expect(panel).toContainText("A certified surface with exact cellular data is required.");
+    await expect(results).toHaveCount(0);
+    await view("Visual Cell Authoring");
+    await tool("Undo cell edit").click();
+    await view("Algebra View");
+    await expect(run).toBeEnabled();
+    await expect(results).toHaveCount(0);
+    await expect(panel.getByRole("combobox", { name: "Relative to" })).toHaveValue("all");
+
+    await view("Preset mode");
+    await preset("mobius_from_rectangle");
+    await view("Algebra View");
+    await run.click();
+    await showGroups(["0", "Z/2Z", "0"]);
+    await expect(group(1)).toContainText("Order 2 representative");
+    await expect(group(1).getByRole("button", { name: "1 · qE1", exact: true })).toBeVisible();
+
+    await preset("torus_square");
+    await view("Algebra View");
+    await expect(panel).toContainText("This certified surface has no boundary.");
+    await expect(results).toHaveCount(0);
+    await expect(run).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});

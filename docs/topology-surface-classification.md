@@ -46,3 +46,9 @@ only when eligible, boundary/orientation evidence, and the result provenance. Fa
 edge or vertex prerequisites expose both canonical-cell inspection and direct
 Diagram-source location controls. Existing teaching labels and realizations remain
 available but cannot promote themselves to computed classification.
+
+In the classification panel, **Analyze relative to boundary** computes integral
+H₀, H₁, and H₂ for a certified surface relative to one or all boundary components.
+The selected edges and their endpoints form the subcomplex A. The computation
+uses the original signed incidences modulo A. Select a generator term to inspect
+its canonical cell. Changing the source or using Undo clears the analysis.

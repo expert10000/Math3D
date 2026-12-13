@@ -6,7 +6,7 @@ export const TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS = Object.freeze({
   maxAttachmentOccurrences: 4096,
 });
 
-export const synchronousExactBudgetDiagnostic = (object: TopologyObject): TopologyDiagnostic | null => {
+export const synchronousExactBudgetDiagnostic = (object: Pick<TopologyObject, "canonical">): TopologyDiagnostic | null => {
   const { vertices, edges, faces } = object.canonical;
   const occurrences = faces.reduce((sum, face) => sum + face.attachment.length, 0);
   if (Math.max(vertices.length, edges.length, faces.length) <= TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxChainDimension &&

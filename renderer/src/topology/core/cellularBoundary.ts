@@ -79,16 +79,21 @@ const multiplyBigIntMatrices = (
   return product;
 };
 
-const buildMatrices = (complex: CanonicalTopologyComplex): CellularBoundaryOperators => {
-  const c0 = complex.vertices.map((cell) => cell.id);
-  const c1 = complex.edges.map((cell) => cell.id);
+const buildMatrices = (
+  complex: CanonicalTopologyComplex,
+  relativeTo?: { vertexIds: ReadonlySet<string>; edgeIds: ReadonlySet<string> },
+): CellularBoundaryOperators => {
+  const vertices = relativeTo ? complex.vertices.filter(({ id }) => !relativeTo.vertexIds.has(id)) : complex.vertices;
+  const edges = relativeTo ? complex.edges.filter(({ id }) => !relativeTo.edgeIds.has(id)) : complex.edges;
+  const c0 = vertices.map((cell) => cell.id);
+  const c1 = edges.map((cell) => cell.id);
   const c2 = complex.faces.map((cell) => cell.id);
   const vertexIndex = new Map(c0.map((cellId, index) => [cellId, index]));
   const edgeIndex = new Map(c1.map((cellId, index) => [cellId, index]));
   const boundary1 = zeroMatrix(c0.length, c1.length);
   const boundary2 = zeroMatrix(c1.length, c2.length);
 
-  complex.edges.forEach((edge, column) => {
+  edges.forEach((edge, column) => {
     const sourceRow = vertexIndex.get(edge.endpoints[0]);
     const targetRow = vertexIndex.get(edge.endpoints[1]);
     if (sourceRow !== undefined) boundary1[sourceRow][column] -= 1n;
@@ -127,6 +132,17 @@ const buildMatrices = (complex: CanonicalTopologyComplex): CellularBoundaryOpera
       nonzeroEntries,
     },
   };
+};
+
+/** Project the exact incidence to C(X,A), with A the selected edges and their endpoints. */
+export const buildCellularBoundaryOperatorsRelativeToEdges = (
+  complex: CanonicalTopologyComplex,
+  edgeIds: ReadonlySet<string>,
+): CellularBoundaryOperators => {
+  const selected = complex.edges.filter(({ id }) => edgeIds.has(id));
+  if (selected.length !== edgeIds.size) throw new TypeError("The relative boundary contains an unknown canonical edge.");
+  const vertexIds = new Set(selected.flatMap(({ endpoints }) => endpoints));
+  return buildMatrices(complex, { vertexIds, edgeIds });
 };
 
 export const buildExactCellularBoundaryOperators = (
