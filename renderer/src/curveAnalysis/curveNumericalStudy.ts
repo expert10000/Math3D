@@ -5,6 +5,7 @@ import type { CanonicalCurveDefinition } from "./contracts";
 import { executeArcLengthBudgetComparison, type ArcLengthBudgetComparisonRequest } from "./curveArcLengthBudgetComparison";
 import { executeFitRecheck } from "./curveFitRecheck";
 import { measureCurveSectionArea, type CurveSectionAreaResult, type CurveSectionAreaSource } from "./curveSectionArea";
+import { measureCurvePlaneCrossings, type CurvePlaneCrossingResult, type CurvePlaneSettings } from "./curvePlaneCrossings";
 
 export type CurveNumericalSource = { name: string; definition: CanonicalCurveDefinition };
 export type CurveNumericalRequest = ({ tolerance: number; budget: number } & (
@@ -12,7 +13,8 @@ export type CurveNumericalRequest = ({ tolerance: number; budget: number } & (
     | { kind: "distance"; source: CurveNumericalSource; count: number }
     | ArcLengthBudgetComparisonRequest
 )) | { kind: "fit-recheck"; definition: CanonicalCurveDefinition }
-    | { kind: "section-area"; sources: CurveSectionAreaSource[] };
+    | { kind: "section-area"; sources: CurveSectionAreaSource[] }
+    | { kind: "plane-crossings"; definition: CanonicalCurveDefinition; settings: CurvePlaneSettings };
 type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "coverageB" | "samplesA" | "samplesB" | "samplingLimited" | "contacts"> & {
     closestDistance: number | null;
 };
@@ -22,6 +24,7 @@ export type CurveNumericalResult = { evidence: CurveWorkflowEvidence; notice: st
     | { kind: "distance-unavailable" }
     | { kind: "distance-budget-comparison" | "fit-recheck" }
     | ({ kind: "section-area" } & CurveSectionAreaResult)
+    | ({ kind: "plane-crossings" } & CurvePlaneCrossingResult)
 );
 export type CurveNumericalMessage =
     { type: "progress"; phase: string } | { type: "result"; result: CurveNumericalResult } | { type: "error"; message: string };
@@ -42,6 +45,10 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
     if (request.kind === "section-area") {
         progress("Measuring selected section boundaries");
         return { kind: request.kind, ...measureCurveSectionArea(request.sources), notice: "Section area ready." };
+    }
+    if (request.kind === "plane-crossings") {
+        progress("Scanning the active Curve for plane crossings");
+        return { kind: request.kind, ...measureCurvePlaneCrossings(request.definition, request.settings), notice: "Plane crossing study ready." };
     }
     const { tolerance, budget } = request;
     if (request.kind === "distance-budget-comparison") {
