@@ -14,7 +14,7 @@ import {
   createMixedWorkspaceDocument, createWorkspaceProjectHandoff, serializeWorkspaceProjectHandoff, parseWorkspaceProjectHandoff,
   graph2DCompanionCheckpoint, mergeGraph2DHandoffCheckpoint, assertWorkspaceHandoffCanReplace,
 } from "@math3d/core";
-import { verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
+import { checkpointMixedWorkspace, verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
 import { probeRendererPlatformCapabilities } from "../kernel/rendererPlatformCapabilities";
 import { ProjectWorkspacePanel } from "./ProjectWorkspacePanel";
 import type { Workbook } from "@math3d/workbook";
@@ -90,14 +90,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
       setHandoffSession(manifest?.projectId === graphDocumentId ? { project: manifest.project, baseRevision: manifest.baseRevision } : null);
     } catch { setHandoffSession(null); }
   }, [graphDocumentId]);
-  const checkpointWorkspace = (workspace = capture()) => {
-    const resolved = verifyMixedWorkspaceReplay(workspace);
-    return createMixedWorkspaceDocument({ ...workspace, entries: workspace.entries.map((entry) => {
-      const document = resolved.get(entry.expected.id)!;
-      return { ...entry, checkpoint: document, expected: document.identity, replay: null };
-    }) });
-  };
-  const captureGraph = () => mergeGraph2DHandoffCheckpoint(handoffSession?.project ?? null, graph2DCompanionCheckpoint(checkpointWorkspace()));
+  const captureGraph = () => mergeGraph2DHandoffCheckpoint(handoffSession?.project ?? null, graph2DCompanionCheckpoint(checkpointMixedWorkspace(capture())));
   const exportGraph = () => {
     try {
       const project = captureGraph(), manifest = createWorkspaceProjectHandoff(project, {
@@ -132,14 +125,14 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
   const save = () => {
     try {
       let workspace = captureForSave();
-      verifyMixedWorkspaceReplay(workspace);
-      if (handoffSession) {
-        const live = checkpointWorkspace(workspace);
+      const resolved = verifyMixedWorkspaceReplay(workspace);
+      if (handoffSession && workspace.entries.filter((entry) => entry.module === "graph2d").length === 1) {
+        const live = checkpointMixedWorkspace(workspace, resolved);
         const merged = mergeGraph2DHandoffCheckpoint(handoffSession.project, live);
-        const volumes = new Map(workspace.entries.filter((entry) => entry.module === "volume")
+        const replayEntries = new Map(workspace.entries.filter((entry) => entry.module === "volume" || entry.module === "graph2d")
           .map((entry) => [entry.expected.id, entry]));
         workspace = createMixedWorkspaceDocument({ ...merged, constructions: live.constructions,
-          entries: merged.entries.map((entry) => volumes.get(entry.expected.id) ?? entry) });
+          entries: merged.entries.map((entry) => replayEntries.get(entry.expected.id) ?? entry) });
       }
       localStorage.setItem(STORAGE_KEY, serializeMixedWorkspaceDocument(workspace));
       setVolumeRestoreIssues(new Map());

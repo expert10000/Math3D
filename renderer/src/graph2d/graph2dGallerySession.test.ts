@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createGraph2DWorkspaceProject, createMixedWorkspaceDocument, createWorkspaceProjectHandoff, getGraph2DPresetCatalog,
   instantiateGraph2DPreset, serializeWorkspaceProjectHandoff, parseWorkspaceProjectHandoff, promoteGraph2DToCurve,
-  analyzeGraph2DDerivative, type Graph2DDocument } from "@math3d/core";
+  analyzeGraph2DDerivative, serializeMixedWorkspaceDocument, type CanonicalJsonValue, type Graph2DDocument } from "@math3d/core";
+import { Graph2DCommandAdapter } from "@math3d/kernel";
+import { MIXED_REPLAY_FORMATS } from "../kernel/mixedWorkspaceReplay";
 import { launchGraphGalleryPreset, resumeGraphGalleryCheckpoint, listGraphGalleryCheckpoints, listGraphGalleryPresetCopies } from "./graph2dGallerySession";
 
 const storage = () => {
@@ -37,9 +39,16 @@ describe("gallery checkpoint launch transaction",()=>{
   it("resumes the last durable gallery copy after restart instead of treating it as another fresh launch",()=>{
     const s=storage(),old=scene(),preset=getGraph2DPresetCatalog().get("line-comparison")!;
     const first=launchGraphGalleryPreset(()=>old.workspace,preset,"restart",s),id=first.entries[0]!.expected.id;
+    const commands = new Graph2DCommandAdapter(first.entries[0]!.checkpoint as Graph2DDocument);
+    const edited = commands.commitViewport({ ...commands.document().display.viewport, xMin: -2.5 });
+    const replay = commands.exportReplay();
+    const mixed = createMixedWorkspaceDocument({ ...first, entries: [{ module: "graph2d",
+      checkpoint: replay.checkpoint.document, expected: edited.identity,
+      replay: { format: MIXED_REPLAY_FORMATS.graph2d, payload: replay as unknown as CanonicalJsonValue } }] });
+    s.setItem("math3d.mixed-workspace.v1", serializeMixedWorkspaceDocument(mixed));
     expect(listGraphGalleryPresetCopies(s,"math3d:graph2d:new-session","Empty")[0]).toMatchObject({id,presetId:preset.id,active:false});
     const restored=resumeGraphGalleryCheckpoint(()=>old.workspace,id,s);
-    expect(restored.entries).toEqual(first.entries);
+    expect(restored.entries).toEqual([{ module: "graph2d", checkpoint: edited, expected: edited.identity, replay: null }]);
     expect(listGraphGalleryPresetCopies(s,id,preset.title)[0]).toMatchObject({id,active:true});
   });
   it("preserves imported companions/results/ancestry and clears ancestry for a fresh preset",()=>{

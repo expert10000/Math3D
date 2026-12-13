@@ -1,9 +1,9 @@
-import { canonicalJsonStringify, createMixedWorkspaceDocument, createGraph2DWorkspaceProject, createWorkspaceProjectHandoff, graph2DCompanionCheckpoint,
+import { canonicalJsonStringify, createGraph2DWorkspaceProject, createWorkspaceProjectHandoff, graph2DCompanionCheckpoint,
   instantiateGraph2DPreset, mergeGraph2DHandoffCheckpoint, parseMixedWorkspaceDocument, parseWorkspaceProjectHandoff,
   serializeMixedWorkspaceDocument, serializeWorkspaceProjectHandoff, serializeGraph2DDocument,
   inspectGraph2DPersonalPreset, forkGraph2DPersonalPreset, type Graph2DPersonalPresetPreview,
   type Graph2DPreset, type MixedWorkspaceDocument } from "@math3d/core";
-import { verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
+import { checkpointMixedWorkspace, verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
 import { forkGraph2DWorkspaceProject, Graph2DPointTableStore } from "@math3d/core";
 import { GRAPH_GALLERY_PREFERENCES_KEY,parseGraphGalleryPreferences,recordGraphGalleryRecent } from "./graph2dGalleryPreferences";
 
@@ -82,10 +82,7 @@ const writeTransaction = (storage: Storage, writes: readonly [string,string][]) 
   }
 };
 const currentCheckpoint = (capture: () => MixedWorkspaceDocument, storage: Storage) => {
-  const live=capture(), resolved=verifyMixedWorkspaceReplay(live);
-  const checkpoint=createMixedWorkspaceDocument({...live,entries:live.entries.map(entry=>{
-    const document=resolved.get(entry.expected.id)!;return {...entry,checkpoint:document,expected:document.identity,replay:null};
-  })});
+  const checkpoint=checkpointMixedWorkspace(capture());
   const stored=storage.getItem(HANDOFF_KEY), session=stored ? parseWorkspaceProjectHandoff(stored) : null;
   const matching=session?.projectId===graph(checkpoint).identity.id ? session : null;
   return { workspace:mergeGraph2DHandoffCheckpoint(matching?.project ?? null,graph2DCompanionCheckpoint(checkpoint)),baseRevision:matching?.baseRevision ?? null };
@@ -124,7 +121,7 @@ export const resumeGraphGalleryCheckpoint = (capture: () => MixedWorkspaceDocume
   if(!listGraphGalleryCheckpoints(storage).some(entry=>entry.id===id)) {
     const origin=storedOrigin(storage),raw=storage.getItem(WORKSPACE_KEY);
     if(!raw)throw new Error("Graph checkpoint is unavailable.");
-    const workspace=parseMixedWorkspaceDocument(raw);
+    const workspace=checkpointMixedWorkspace(parseMixedWorkspaceDocument(raw));
     if(graph(workspace).identity.id!==id)throw new Error("Graph checkpoint is unavailable for this identity.");
     const handoff=storage.getItem(HANDOFF_KEY),manifest=handoff?parseWorkspaceProjectHandoff(handoff):null;
     return activate(capture,workspace,manifest?.projectId===id?manifest.baseRevision:null,storage,[],
@@ -156,7 +153,11 @@ const readPersonalGraphWorkspace = (capture: () => MixedWorkspaceDocument, id: s
     if (raw) { const checkpoint = JSON.parse(raw);
       if (checkpoint.format !== "math3d.graph2d-gallery-checkpoint" || ![1, 2].includes(checkpoint.version)) throw new Error("Invalid saved Graph project.");
       source = parseMixedWorkspaceDocument(JSON.stringify(checkpoint.workspace));
-    } else { const saved = storage.getItem(WORKSPACE_KEY); if (!saved) throw new Error("Saved Graph project unavailable."); source = parseMixedWorkspaceDocument(saved); }
+    } else {
+      const saved = storage.getItem(WORKSPACE_KEY);
+      if (!saved) throw new Error("Saved Graph project unavailable.");
+      source = checkpointMixedWorkspace(parseMixedWorkspaceDocument(saved));
+    }
     if (graph(source).identity.id !== id) throw new Error("Saved Graph identity mismatch.");
   }
   return source;

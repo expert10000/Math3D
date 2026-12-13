@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState } from "./helpers/surfaceAppHarness";
-import { editGraph, graphEditor, openGraphType, saveGraphEditor } from "./helpers/graphAuthoring";
+import { editGraph, graphEditor, openGraphType, savedGraphDocument, savedMixedGraphEntries, saveGraphEditor } from "./helpers/graphAuthoring";
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 const {createGraph2DWorkspaceProject,createMixedWorkspaceDocument,getGraph2DPresetCatalog,instantiateGraph2DPreset,
@@ -108,8 +108,8 @@ test("GGL04 desktop browse/preview creates independent editable scenes and resum
     await graphEditor(page).getByRole("button", { name: "Cancel" }).click();
     await page.getByTestId("kernel-workspace-toggle").click();await page.getByTestId("kernel-workspace-save").click();
     await expect(page.getByTestId("kernel-workspace-message")).toContainText("Saved");
-    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
-    expect(saved.entries.find((e:{module:string})=>e.module==="graph2d").checkpoint.source.objects[0].expression.source).toBe("3*x");
+    const [entry] = await savedMixedGraphEntries(page);
+    expect(savedGraphDocument(entry).source.objects[0]).toMatchObject({ expression: { source: "3*x" } });
   } finally {await closeSurfaceApp(app);}
 });
 
@@ -139,7 +139,8 @@ test("GGL06 preserves imported results/companions, recovers storage failure, and
     await editGraph(page, "Unit slope");await graphEditor(page).getByLabel("Function expression").fill("4*x");await saveGraphEditor(page);
     await page.getByTestId("main-viewer").focus();await page.keyboard.press("Control+z");
     await page.getByTestId("kernel-workspace-toggle").click();await page.getByTestId("kernel-workspace-save").click();
-    expect((await page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!))).entries.find((e:{module:string})=>e.module==="graph2d").checkpoint.source.objects[0].expression.source).toBe("x");
+    const [undone] = await savedMixedGraphEntries(page);
+    expect(savedGraphDocument(undone).source.objects[0]).toMatchObject({ expression: { source: "x" } });
     await page.getByTestId("kernel-workspace-toggle").click();await page.getByTestId("main-viewer").focus();await page.keyboard.press("Control+y");
     await page.getByTestId("kernel-workspace-toggle").click();
     const path=resolve(`output/ggl06-gallery-${Date.now()}.handoff.json`);await app.app.evaluate(({session},savePath)=>session.defaultSession.once("will-download",(_event,item)=>item.setSavePath(savePath)),path);

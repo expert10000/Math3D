@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
 import { resolve } from "node:path";
+import { savedGraphDocument, savedMixedGraphEntries } from "./helpers/graphAuthoring";
 const { graph2DScreenToWorld } = require(resolve("packages/core/src/index.ts"));
 
 test("GGL10 Electron interactive presets preserve edited copies, undo a single scrub and keep wheel focus", async ({}, info) => {
@@ -9,7 +10,7 @@ test("GGL10 Electron interactive presets preserve edited copies, undo a single s
     const page = app.page; await resetSurfaceAppState(page); await page.setViewportSize({ width: 1440, height: 900 });
     const openMore = async () => { const menu = page.locator("details.graph2d-toolbar-menu");
       if (await menu.getAttribute("open") === null) await menu.locator("summary").click(); };
-    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!).entries.find((e: { module: string }) => e.module === "graph2d").checkpoint);
+    const saved = async () => savedGraphDocument((await savedMixedGraphEntries(page))[0]);
     const save = async () => { await page.getByTestId("kernel-workspace-toggle").click(); await page.getByTestId("kernel-workspace-save").click();
       await expect(page.getByTestId("kernel-workspace-message")).toContainText("Saved"); await page.getByTestId("kernel-workspace-toggle").click(); };
     const open = async () => { await page.getByTestId("graph-gallery-open").click(); const gallery = page.getByTestId("graph-gallery");

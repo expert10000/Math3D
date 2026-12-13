@@ -111,9 +111,16 @@ export class Graph2DCommandAdapter {
     for (const transaction of bundle.transactions) {
       if (ids.has(transaction.transactionId)) throw new TypeError("Duplicate Graph replay transaction.");
       ids.add(transaction.transactionId);
+      const before = adapter.document();
       const result = adapter.#kernel.transact({ transactionId: transaction.transactionId, commands: transaction.commands,
         mode: "replay", history: { kind: "reversible", inverseCommands: transaction.inverseCommands } });
       if (!result.ok || result.event.stateHash !== transaction.stateHash) throw new TypeError("Graph replay transaction failed verification.");
+      const inverse = projectCommandTransaction({ document: adapter.document() }, transaction.inverseCommands, graph2dCommandDefinitions, "replay");
+      if (!inverse.ok) throw new TypeError("Graph replay inverse failed verification.");
+      const restored = inverse.state.document;
+      // Undo restores the previous document content while source revisions advance.
+      if (structuralHash({ ...restored, identity: { ...restored.identity, revision: before.identity.revision } }) !== structuralHash(before))
+        throw new TypeError("Graph replay inverse failed verification.");
       adapter.#transactions.push(clone(transaction)); adapter.#cursor++;
     }
     while (adapter.#cursor > bundle.cursor) if (!adapter.undo()) throw new TypeError("Cannot restore Graph undo cursor.");

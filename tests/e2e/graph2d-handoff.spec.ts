@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState } from "./helpers/surfaceAppHarness";
-import { editGraph, graphEditor, openGraphType, saveGraphEditor } from "./helpers/graphAuthoring";
+import { editGraph, graphEditor, openGraphType, savedGraphDocument, savedMixedGraphEntries, saveGraphEditor } from "./helpers/graphAuthoring";
 // Playwright's source transformer loads these workspace packages; their types are checked by the renderer/mobile gates.
 const { parseWorkspaceProjectHandoff } = require(resolve("packages/core/src/index.ts"));
 const { importMobileGraph, readMobileGraph, updateStoredMobileGraph } = require(resolve("apps/mobile/src/models/mobileGraphProject.ts"));
@@ -49,8 +49,10 @@ test("G2D33 desktop file handoff returns mobile h and rejects later desktop dive
     await app.page.getByTestId("graph2d-handoff-import").setInputFiles({ name: "stale.handoff.json", mimeType: "application/json", buffer: Buffer.from(returned) });
     await expect(app.page.getByTestId("kernel-workspace-message")).toContainText("Handoff conflict");
     await app.page.getByTestId("kernel-workspace-save").click();
-    const saved = await app.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
-    const graph = saved.entries.find((entry: { module: string }) => entry.module === "graph2d").checkpoint;
+    await expect(app.page.getByTestId("kernel-workspace-message")).toContainText("Saved");
+    const [entry] = await savedMixedGraphEntries(app.page);
+    expect(entry.replay?.format).toBe("math3d.graph2d-replay.v1");
+    const graph = savedGraphDocument(entry);
     expect(graph.identity.id).toBe(original.projectId);
     expect(graph.source.objects[0]).toMatchObject({ expression: { source: "3*x" } });
     expect(graph.source.objects).toHaveLength(3);

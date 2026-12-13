@@ -19,6 +19,22 @@ describe("Graph2D viewport kernel history", () => {
     expect(adapter.undo()?.display.viewport).toEqual(document.display.viewport);
     expect(adapter.redo()?.display.viewport).toEqual(preview3);
   });
+
+  it("rejects a valid viewport inverse that would undo to different content", () => {
+    const document = createEmptyGraph2DDocument("viewport-inverse");
+    const adapter = new Graph2DCommandAdapter(document);
+    const viewport = { ...document.display.viewport, xMin: document.display.viewport.xMin - 1 };
+    adapter.commitViewport(viewport);
+    const replay = adapter.exportReplay();
+    expect(Graph2DCommandAdapter.restore(replay).undo()).toEqual(document);
+
+    const [transaction] = replay.transactions;
+    const [inverse] = transaction!.inverseCommands;
+    const corrupt = { ...replay, transactions: [{ ...transaction!, inverseCommands: [
+      { ...inverse!, command: { ...inverse!.command, payload: { viewport } } },
+    ] }] };
+    expect(() => Graph2DCommandAdapter.restore(corrupt)).toThrow("Graph replay inverse failed verification.");
+  });
 });
 
 describe("Graph2D authoring kernel history", () => {

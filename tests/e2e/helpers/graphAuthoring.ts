@@ -1,4 +1,19 @@
 import { expect, type Page } from "@playwright/test";
+import { resolve } from "node:path";
+import type { Graph2DDocument, MixedWorkspaceDocument, MixedWorkspaceEntry } from "@math3d/core";
+import type { Graph2DReplayBundle } from "@math3d/kernel";
+
+export async function savedMixedGraphEntries(page: Page): Promise<MixedWorkspaceEntry[]> {
+  const workspace: MixedWorkspaceDocument = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
+  return workspace.entries.filter(entry => entry.module === "graph2d");
+}
+
+export function savedGraphDocument(entry: MixedWorkspaceEntry): Graph2DDocument {
+  if (entry.checkpoint.format !== "math3d.graph2d-document") throw new Error("Expected a saved Graph entry.");
+  if (!entry.replay) return entry.checkpoint;
+  const { Graph2DCommandAdapter } = require(resolve("packages/kernel/src/graph2dCommandAdapter.ts")) as typeof import("@math3d/kernel");
+  return Graph2DCommandAdapter.restore(entry.replay.payload as unknown as Graph2DReplayBundle).document();
+}
 
 export const graphEditor = (page: Page) => page.getByRole("dialog", { name: /^(Create graph|Edit .+)$/ });
 

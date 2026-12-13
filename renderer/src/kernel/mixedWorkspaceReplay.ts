@@ -1,5 +1,5 @@
 import {
-  replayMixedWorkspaceDocument,
+  createMixedWorkspaceDocument, replayMixedWorkspaceDocument,
   type MixedWorkspaceDocument, type MixedWorkspaceEntry, type MixedWorkspaceReplayAdapters,
 } from "@math3d/core";
 import { CurveDocumentAdapter, type CurveReplayBundle } from "../curveAnalysis/curveDocumentAdapter";
@@ -24,8 +24,13 @@ const requireFormat = (entry: MixedWorkspaceEntry, expected: string): void => {
   if (entry.replay?.format !== expected) throw new TypeError(`Unsupported ${entry.module} replay format.`);
 };
 
+export const restoreMixedGraphReplay = (entry: MixedWorkspaceEntry): Graph2DCommandAdapter => {
+  requireFormat(entry, MIXED_REPLAY_FORMATS.graph2d);
+  return Graph2DCommandAdapter.restore(entry.replay!.payload as unknown as Graph2DReplayBundle);
+};
+
 export const mixedWorkspaceReplayAdapters: MixedWorkspaceReplayAdapters = {
-  graph2d: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.graph2d); return Graph2DCommandAdapter.restore(entry.replay!.payload as unknown as Graph2DReplayBundle).document(); },
+  graph2d: (entry) => restoreMixedGraphReplay(entry).document(),
   mesh: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.mesh); return meshReplayState(entry.replay!.payload as unknown as MeshReplayBundle).document; },
   geometry: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.geometry); return GeometryDocumentAdapter.restore(entry.replay!.payload as GeometryReplayBundle).document(); },
   curve: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.curve); return CurveDocumentAdapter.fromReplayBundle(entry.replay!.payload as CurveReplayBundle).document(); },
@@ -37,3 +42,9 @@ export const mixedWorkspaceReplayAdapters: MixedWorkspaceReplayAdapters = {
 
 export const verifyMixedWorkspaceReplay = (document: MixedWorkspaceDocument) =>
   replayMixedWorkspaceDocument(document, mixedWorkspaceReplayAdapters);
+
+export const checkpointMixedWorkspace = (workspace: MixedWorkspaceDocument, resolved = verifyMixedWorkspaceReplay(workspace)) =>
+  createMixedWorkspaceDocument({ ...workspace, entries: workspace.entries.map((entry) => {
+    const document = resolved.get(entry.expected.id)!;
+    return { ...entry, checkpoint: document, expected: document.identity, replay: null };
+  }) });

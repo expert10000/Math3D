@@ -50,7 +50,7 @@ import { VolumeProjectEditor } from "./projects/VolumeProjectEditor";
 import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, volumeEditorSeed, volumeDocumentEditable, restoreNativeVolumeAdapter } from "./projects/nativeVolumeRestore";
 import { ScientificProjectEditor } from "./projects/ScientificProjectEditor";
 import { MathExpressionInput } from "./math/MathExpressionInput";
-import { verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
+import { restoreMixedGraphReplay, verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
 // src/App.tsx
 import { AdditionalProjectSession } from "./projects/additionalProjectSession";
 import { capturedCurveSources } from "./projects/capturedCurveSources";
@@ -23944,6 +23944,7 @@ const App: React.FC = () => {
     acceptGraph2DPromotion(next);
   };
   const graph2dAdapterRef = useRef<Graph2DCommandAdapter | null>(null);
+  const reopenedKernelGraphsRef = useRef(new Map<string, Graph2DCommandAdapter>());
   if (!graph2dAdapterRef.current) graph2dAdapterRef.current = new Graph2DCommandAdapter(graph2dDocument);
   const commitGraph2DViewport = useCallback((viewport: Graph2DViewport) => {
     setGraph2dDocument(graph2dAdapterRef.current!.commitViewport(viewport));
@@ -81197,7 +81198,7 @@ case "mobius":
       entityIds: activeGraph2DTarget ? [] : activeKernelModule === "geometry" ? geometryMultiSelectionSet.keys : activeKernelModule === "mesh" ? meshMultiSelectionSet.keys :
         activeKernelModule === "curve" ? activeCurveKernelAdapter.document().selection.controlIds : [] },
   }) : null;
-  const captureMixedKernelWorkspace = (includeRestored = true): MixedWorkspaceDocument => {
+  const captureMixedKernelWorkspace = ({ includeRestored = true, captureGraphHistory = false } = {}): MixedWorkspaceDocument => {
     const restored = restoredProjectRef.current;
     if (restored && includeRestored) {
       if (restoredComplexAdapter === complexPreviewSession.commands) complexPreviewSession.synchronize(complexMapSpec);
@@ -81262,7 +81263,7 @@ case "mobius":
           entries.push({ module: "field", checkpoint: field, expected: field.identity, replay: null });
       // Capture newly selected native documents and their derived publications,
       // while keeping unrelated editors outside the opened project.
-      const live = captureMixedKernelWorkspace(false);
+      const live = captureMixedKernelWorkspace({ includeRestored: false, captureGraphHistory });
       const owned = new Set(entries.map((entry) => entry.expected.id));
       if (activeKernelDocument && !additionalActiveId) owned.add(activeKernelDocument.identity.id);
       let changed = true;
@@ -81356,7 +81357,13 @@ case "mobius":
     const complexReplay = complexPreviewSession.commands.exportReplay();
     add("complex", complexPreviewSession.commands.document(), complexReplay.checkpoint.document,
       MIXED_REPLAY_FORMATS.complex, complexReplay as unknown as CanonicalJsonValue);
-    add("graph2d", graph2dDocument);
+    if (captureGraphHistory) {
+      for (const adapter of new Set([graph2dAdapterRef.current!, ...reopenedKernelGraphsRef.current.values()])) {
+        const document = adapter.document(), replay = adapter.exportReplay();
+        if (replay.transactions.length) add("graph2d", document, replay.checkpoint.document, MIXED_REPLAY_FORMATS.graph2d, replay as unknown as CanonicalJsonValue);
+        else add("graph2d", document);
+      }
+    } else add("graph2d", graph2dDocument);
     add("vector3d", vectorField3DDocument);
     add("vector2d", vectorField2DDocument);
     for (const scientificFieldDocument of scientificFieldDocuments) add("field", scientificFieldDocument);
@@ -81435,7 +81442,7 @@ case "mobius":
         setVolumeKernelDisplayRevision((value) => value + 1);
       }
     }
-    return captureMixedKernelWorkspace();
+    return captureMixedKernelWorkspace({ captureGraphHistory: true });
   };
   getWorkbookDependencyProjectRef.current = () => {
     try {
@@ -82603,7 +82610,8 @@ case "mobius":
     geometryRenderTraceLastRef.current = snapshot;
   });
 
-  const reopenGraphWorkspace = (workspace: MixedWorkspaceDocument) => {
+  const reopenGraphWorkspace = (workspace: MixedWorkspaceDocument, graphAdapter?: Graph2DCommandAdapter) => {
+          reopenedKernelGraphsRef.current.clear();
           reopenedKernelVolumesRef.current.clear();
           restoredProjectRef.current = null; setAdditionalActiveId(null); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null); setRestoredTopologyAdapter(null); setRestoredComplexAdapter(null); setRestoredVolumeAdapter(null);
           regionResultCheckEpoch.current++;
@@ -82630,9 +82638,9 @@ case "mobius":
             .map(entry => entry.checkpoint).filter((item): item is import("@math3d/core").QuantumFieldDocument =>
               item.format === "math3d.quantum-field-document"));
           setScientificFieldOpenRequest(null);
-          const graph = workspace.entries.find((entry) => entry.checkpoint.format === "math3d.graph2d-document")?.checkpoint;
-          if (!graph || graph.format !== "math3d.graph2d-document") return;
-          graph2dAdapterRef.current = new Graph2DCommandAdapter(graph); setGraph2dDocument(graph);
+          const graph = graphAdapter?.document() ?? workspace.entries.find((entry) => entry.module === "graph2d")?.checkpoint;
+          if (graph?.format !== "math3d.graph2d-document") return;
+          graph2dAdapterRef.current = graphAdapter ?? new Graph2DCommandAdapter(graph); setGraph2dDocument(graph);
           const restored: Graph2DAnyPromotion[] = [];
           for (const relation of workspace.relations) {
             if (!relation.operation.startsWith("graph2d.") || relation.target.type !== "document") continue;
@@ -82666,10 +82674,14 @@ case "mobius":
   };
 
   const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => {
+    const graphs = new Map<string, Graph2DCommandAdapter>();
     const volumes = new Map<string, VolumeDocumentAdapter>();
     const restoreIssues = new Map<string, string>();
     for (const entry of workspace.entries) {
       const document = resolved.get(entry.expected.id);
+      if (document?.format === "math3d.graph2d-document") {
+        graphs.set(document.identity.id, entry.replay ? restoreMixedGraphReplay(entry) : new Graph2DCommandAdapter(document));
+      }
       if (document?.format !== "math3d.volume-document") continue;
       try {
         volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1]));
@@ -82677,9 +82689,11 @@ case "mobius":
         restoreIssues.set(document.identity.id, error instanceof Error ? error.message : String(error));
       }
     }
-    reopenGraphWorkspace(workspace);
-    reopenedKernelVolumesRef.current = volumes;
     const focusId = workspace.committedSelection?.source.documentId ?? workspace.activeDocumentIds[0];
+    const focusedGraph = focusId ? graphs.get(focusId) : undefined;
+    reopenGraphWorkspace(workspace, focusedGraph ?? graphs.values().next().value);
+    reopenedKernelGraphsRef.current = graphs;
+    reopenedKernelVolumesRef.current = volumes;
     const volume = focusId ? volumes.get(focusId) : undefined;
     if (volume) {
       setProjectMiddleContent(null);
@@ -82810,7 +82824,7 @@ case "mobius":
       setScientificFieldOpenRequest({ document: field, token: ++scientificFieldRequestSerial.current });
       setMode("graphs"); return true;
     }
-    const graph = restored?.graphs.get(id);
+    const graph = module === "graph2d" ? restored?.graphs.get(id) ?? reopenedKernelGraphsRef.current.get(id) : undefined;
     if (graph) {
       graph2dAdapterRef.current = graph; setGraph2dDocument(graph.document());
       setAdditionalActiveId(null); setActiveGraph2DTargetId(null); setMode("graphs"); return true;
@@ -83038,7 +83052,7 @@ case "mobius":
     const promoted = new Set(workspace.relations.filter((relation) => relation.operation.startsWith("graph2d.") && relation.target.type === "document").map((relation) => relation.target.type === "document" ? relation.target.generation.documentId : ""));
     for (const entry of workspace.entries) {
       const document = resolved.get(entry.expected.id)!;
-      if (document.format === "math3d.graph2d-document") graphs.set(document.identity.id, entry.replay ? Graph2DCommandAdapter.restore(entry.replay.payload as unknown as import("@math3d/kernel").Graph2DReplayBundle) : new Graph2DCommandAdapter(document));
+      if (document.format === "math3d.graph2d-document") graphs.set(document.identity.id, entry.replay ? restoreMixedGraphReplay(entry) : new Graph2DCommandAdapter(document));
       if (document.format === "math3d.mesh-document" && meshDocumentEditable(document)) {
         const references = new Map<string, import("@math3d/core").MeshResourceReference>([[document.source.resource.id, document.source.resource]]);
         const replay = entry.replay?.payload as unknown as MeshReplayBundle | undefined;
@@ -84920,7 +84934,7 @@ case "mobius":
           setProjectMiddleContent({ kind: "workbook", workbook, focusBlockId: blockId });
         }}
         onViewProjectDetail={() => setProjectMiddleContent({ kind: "project-detail" })}
-        canNavigateDocument={(id, module) => (module === "mesh" && liveProjectMeshCopies()?.has(id)) || restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
+        canNavigateDocument={(id, module) => (module === "mesh" && liveProjectMeshCopies()?.has(id)) || (module === "graph2d" && reopenedKernelGraphsRef.current.has(id)) || restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
           geometry: geometryKernelAdapterRef.current?.document().identity.id,
           mesh: meshKernelDocument?.identity.id,
           surface: (restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom" ? restoredSurfaceAdapter : surfaceDocumentAdapters.get(activeCanonicalSurfaceDefinition.identity.surfaceId))?.document().identity.id,
