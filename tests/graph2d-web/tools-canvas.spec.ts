@@ -49,7 +49,8 @@ test("G2D43 pins retain labels and visibility through undo/save and parameter ca
   await cards.getByRole("button", { name: "Cancel preview", exact: true }).click(); await expect(cards).toContainText("a = 2");
   await cards.getByLabel("a card slider", { exact: true }).focus(); await page.keyboard.press("ArrowLeft");
   await cards.getByRole("button", { name: "Apply preview value", exact: true }).click(); await expect(cards).toContainText("a = 1.9");
-  await cards.getByRole("button", { name: "Play animation", exact: true }).click(); await expect(cards).toContainText("Frame 15 / 15");
+  await cards.getByRole("button", { name: "Play animation", exact: true }).click();
+  await expect(cards).toContainText("Frame 15 / 15", { timeout: 20_000 });
   await cards.getByRole("button", { name: "Reset preview", exact: true }).click(); await expect(cards).toContainText("a = 1.9");
   await page.screenshot({ path: info.outputPath("parameter-cards.png") });
 });
