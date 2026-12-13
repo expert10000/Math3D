@@ -57,6 +57,8 @@ In **Mesh → Analysis → Layer presets**, **Largest component** runs the same 
 
 On two separate unit tetrahedra with opposite winding, Diagnostics shows +1/6 and −1/6 mesh units³. **Mesh Reports → Overview** shows a net signed shell contribution of zero with a cancellation warning. Removing one face withholds the net and reports one of two qualified shells. Shell integrals do not establish the volume of a geometric union or classify cavities.
 
+Select a closed, consistently wound shell and choose **Reverse winding** to preview its signed-volume change. **Apply winding reversal** reverses only those triangles and their stored vertex normals in one undoable edit. Positions and UVs are preserved. In the two-tetrahedron fixture, reversing the second shell changes its contribution to +1/6 and the net to 1/3 mesh units³. A source change clears the preview. Components with shared indexed vertices require a separate topology edit before reversal.
+
 ## Editing the full source
 
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.

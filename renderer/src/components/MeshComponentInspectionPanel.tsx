@@ -3,6 +3,7 @@ import type { MeshFaceComponent } from "../mesh/meshFaceComponents";
 import { SHELL_VOLUME_REASON, type MeshShellVolume } from "../mesh/meshShellVolumes";
 
 const PAGE_SIZE = 24;
+const signedVolume = (value: number) => `${value > 0 ? "+" : ""}${Number(value.toPrecision(7))}`;
 
 export type MeshComponentInspectionControls = {
   components?: readonly MeshFaceComponent[];
@@ -15,10 +16,17 @@ export type MeshComponentInspectionControls = {
   onCancel: () => void;
   onSelect: (component: MeshFaceComponent | null) => void;
   onSave: () => Promise<string>;
+  winding: {
+    onPreview?: () => void;
+    previewVolume?: number;
+    error?: string;
+    onApply: () => void;
+    onCancel: () => void;
+  };
 };
 
 export function MeshComponentInspectionPanel({ controls }: { controls: MeshComponentInspectionControls }) {
-  const { components, volumes, selected, running, error, unavailableReason, onFind, onCancel, onSelect, onSave } = controls;
+  const { components, volumes, selected, running, error, unavailableReason, onFind, onCancel, onSelect, onSave, winding } = controls;
   const [page, setPage] = useState(0);
   const [saveState, setSaveState] = useState<{
     selection: MeshFaceComponent; status: "saving" | "saved" | "error"; message: string;
@@ -58,7 +66,7 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
             </button>
             {volume && <div data-testid="mesh-component-volume">{volume.reason
               ? `Volume unavailable · ${SHELL_VOLUME_REASON[volume.reason]}`
-              : `Signed ${volume.signedVolume > 0 ? "+" : ""}${Number(volume.signedVolume.toPrecision(7))} · Magnitude ${Number(Math.abs(volume.signedVolume).toPrecision(7))} mesh units³`}</div>}
+              : `Signed ${signedVolume(volume.signedVolume)} · Magnitude ${Number(Math.abs(volume.signedVolume).toPrecision(7))} mesh units³`}</div>}
           </li>;
         })}
       </ul>
@@ -68,10 +76,23 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
         <button type="button" disabled={end >= components.length} onClick={() => setPage(page + 1)}>Next components</button>
       </div>}
     </>}
-    {selected && <div>
-      <button type="button" disabled={saveState?.status === "saving"} onClick={() => void saveComponent()}>Save component to Projects</button>{" "}
-      <button type="button" onClick={() => onSelect(null)}>Clear component highlight</button>
-    </div>}
+    {selected && <>
+      <div>
+        <button type="button" disabled={saveState?.status === "saving"} onClick={() => void saveComponent()}>Save component to Projects</button>{" "}
+        <button type="button" onClick={() => onSelect(null)}>Clear component highlight</button>{" "}
+        <button type="button" disabled={!winding.onPreview || winding.previewVolume !== undefined}
+          title={winding.onPreview ? undefined : "Reverse winding requires a closed shell with consistent winding."}
+          onClick={winding.onPreview}>Reverse winding</button>
+      </div>
+      {winding.error && <div role="alert">{winding.error}</div>}
+      {winding.previewVolume !== undefined && <div data-testid="mesh-component-winding-preview" style={{ display: "grid", gap: 4 }}>
+        <div role="status">Signed volume {signedVolume(winding.previewVolume)} → {signedVolume(-winding.previewVolume)} mesh units³</div>
+        <div>
+          <button type="button" onClick={winding.onApply}>Apply winding reversal</button>{" "}
+          <button type="button" onClick={winding.onCancel}>Cancel winding preview</button>
+        </div>
+      </div>}
+    </>}
     {save && <div role={save.status === "error" ? "alert" : "status"}>{save.message}</div>}
   </section>;
 }

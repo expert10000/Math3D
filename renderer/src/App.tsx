@@ -1106,6 +1106,7 @@ import {
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
+import { prepareMeshShellWinding, reverseMeshShellWinding, type MeshShellWindingPlan } from "./mesh/meshShellWinding";
 import { removeNonManifoldIncidentFace } from "./mesh/nonManifoldFaceRepair";
 import { appendPlanarBoundaryCap, MAX_BOUNDARY_CAP_EDGES, preparePlanarBoundaryCap, type PlanarBoundaryCap } from "./mesh/planarBoundaryCap";
 import { captureMeshOperationSourceGuard } from "./mesh/meshOperationSourceGuard";
@@ -2888,6 +2889,8 @@ const countMeshConnectedComponents = (mesh: SurfaceMeshData | null): number | nu
 
 const toMeshDataset = (mesh: SurfaceMeshData | null): MeshDataset | null =>
   mesh ? { kind: "mesh", surfaceType: "mesh", mesh } : null;
+
+type MeshTopologyEditLabel = "face removal" | "boundary cap" | "winding reversal";
 
 const meshKernelEditKind = (operation: string): MeshEditKind | "preview" | null => {
   if (operation.startsWith("mesh-large:") || operation.includes("history-preview") || operation.startsWith("mesh-benchmark:")) return "preview";
@@ -68022,7 +68025,7 @@ case "mobius":
     adapter: MeshDocumentAdapter;
     mesh: SurfaceMeshData;
     transactionId: string;
-    edit: "face removal" | "boundary cap";
+    edit: MeshTopologyEditLabel;
   } | null>(null);
   const [meshTopologyFeedback, setMeshTopologyFeedback] = useState<{
     mesh: SurfaceMeshData;
@@ -68053,6 +68056,14 @@ case "mobius":
     meshComponentSource, meshComponentSource ? meshKernelDocument : null, currentTopologyAdapter, focusMeshComponent,
   );
   const { selected: inspectedMeshComponent, select: selectMeshComponent, cancel: cancelMeshComponentInspection } = meshComponents;
+  const [meshWindingPreview, setMeshWindingPreview] = useState<{
+    selection: NonNullable<typeof inspectedMeshComponent>;
+    result: { plan: MeshShellWindingPlan } | { error: string };
+  } | null>(null);
+  const activeMeshWindingPreview = meshWindingPreview?.selection === inspectedMeshComponent ? meshWindingPreview : null;
+  useEffect(() => {
+    setMeshWindingPreview(current => current?.selection === inspectedMeshComponent ? current : null);
+  }, [inspectedMeshComponent]);
   const meshTopologyInspectionOverlays = useMemo(() => {
     if (inspectedMeshComponent) {
       const { positions, indices } = inspectedMeshComponent.copy;
@@ -68120,7 +68131,7 @@ case "mobius":
   }, [topologyInspectionMesh, meshKernelDocument, canRepairMeshTopology, cancelMeshComponentInspection, selectMeshComponent]);
   const commitMeshTopologyEdit = useCallback((
     adapter: MeshDocumentAdapter, mesh: SurfaceMeshData, operation: string,
-    parameters: Readonly<Record<string, CanonicalJsonValue>>, edit: "face removal" | "boundary cap", message: string,
+    parameters: Readonly<Record<string, CanonicalJsonValue>>, edit: MeshTopologyEditLabel, message: string,
   ) => {
     setMeshDataset(mesh, operation, parameters);
     const { cursor, transactions } = adapter.replayBundle();
@@ -68180,6 +68191,31 @@ case "mobius":
       setMeshTopologyFeedback({ mesh, message: (error as Error).message, error: true });
     }
   }, [activeMeshBoundaryCap, currentTopologyAdapter, commitMeshTopologyEdit]);
+  const handlePreviewMeshWinding = useCallback(() => {
+    const selection = inspectedMeshComponent;
+    if (!selection || !currentTopologyAdapter(selection.mesh, selection.document)) return;
+    try {
+      const plan = prepareMeshShellWinding(selection.mesh, selection.faces, selection.volume);
+      setMeshWindingPreview({ selection, result: { plan } });
+    } catch (error) {
+      setMeshWindingPreview({ selection, result: { error: (error as Error).message } });
+    }
+  }, [inspectedMeshComponent, currentTopologyAdapter]);
+  const handleApplyMeshWinding = useCallback(() => {
+    if (!activeMeshWindingPreview || !("plan" in activeMeshWindingPreview.result)) return;
+    const { selection, result: { plan } } = activeMeshWindingPreview;
+    const { mesh, document, component } = selection;
+    const adapter = currentTopologyAdapter(mesh, document);
+    if (!adapter) return;
+    try {
+      const reversed = reverseMeshShellWinding(mesh, plan);
+      commitMeshTopologyEdit(adapter, reversed, "mesh-topology:face-reverse-winding",
+        { firstFace: component.firstFace, faceCount: component.faceCount }, "winding reversal",
+        `Reversed winding on ${component.faceCount} faces. Inspect components to update the volume measurements.`);
+    } catch (error) {
+      setMeshWindingPreview({ selection, result: { error: (error as Error).message } });
+    }
+  }, [activeMeshWindingPreview, currentTopologyAdapter, commitMeshTopologyEdit]);
   const undoableMeshTopologyEdit = canRepairMeshTopology && meshTopologyUndo &&
     meshTopologyUndo.adapter === meshDocumentAdapterRef.current && meshTopologyUndo.mesh === exactActiveMesh
     ? meshTopologyUndo : null;
@@ -68199,8 +68235,12 @@ case "mobius":
     setMeshKernelDocument(document);
     setMeshDataset(restored, "mesh-op:history-preview");
     setMeshTopologyUndo(null);
-    setMeshTopologyFeedback({ mesh: restored, message: edit === "boundary cap"
-      ? "Boundary cap undone." : "Face removal undone. Run Compare interpretations to recheck topology." });
+    const message = {
+      "boundary cap": "Boundary cap undone.",
+      "face removal": "Face removal undone. Run Compare interpretations to recheck topology.",
+      "winding reversal": "Winding reversal undone.",
+    }[edit];
+    setMeshTopologyFeedback({ mesh: restored, message });
   }, [undoableMeshTopologyEdit, meshKernelDocument, currentTopologyAdapter, setMeshDataset]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
@@ -68237,8 +68277,8 @@ case "mobius":
   }, [inspectedMeshComponent, viewportDebugPrimary]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
-    const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_SOURCE__?: () => unknown };
-    testWindow.__MATH3D_E2E_MESH_TOPOLOGY_SOURCE__ = () => {
+    const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_SOURCE__?: (includeAttributes?: boolean) => unknown };
+    testWindow.__MATH3D_E2E_MESH_TOPOLOGY_SOURCE__ = (includeAttributes = false) => {
       const document = meshDocumentAdapterRef.current?.document();
       const mesh = meshDocumentAdapterRef.current?.mesh();
       return document && mesh ? {
@@ -68250,6 +68290,7 @@ case "mobius":
         history: meshDocumentAdapterRef.current!.history(),
         positions: Array.from(mesh.positions),
         indices: Array.from(mesh.indices ?? []),
+        ...(includeAttributes ? { normals: Array.from(mesh.normals ?? []), uvs: Array.from(mesh.uvs ?? []) } : {}),
       } : null;
     };
     return () => { delete testWindow.__MATH3D_E2E_MESH_TOPOLOGY_SOURCE__; };
@@ -84651,6 +84692,16 @@ case "mobius":
                           onCancel: meshComponents.cancel,
                           onSelect: meshComponents.select,
                           onSave: saveSelectedMeshComponent,
+                          winding: {
+                            onPreview: inspectedMeshComponent && inspectedMeshComponent.volume.signedVolume !== null
+                              ? handlePreviewMeshWinding : undefined,
+                            previewVolume: activeMeshWindingPreview && "plan" in activeMeshWindingPreview.result
+                              ? activeMeshWindingPreview.result.plan.signedVolume : undefined,
+                            error: activeMeshWindingPreview && "error" in activeMeshWindingPreview.result
+                              ? activeMeshWindingPreview.result.error : undefined,
+                            onApply: handleApplyMeshWinding,
+                            onCancel: () => setMeshWindingPreview(null),
+                          },
                         },
                         faceRepair: {
                           selectedFaceOrdinal: activeMeshTopologyInspection?.faceOrdinal ?? null,

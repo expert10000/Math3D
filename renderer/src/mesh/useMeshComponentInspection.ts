@@ -6,7 +6,12 @@ import type { SurfaceMeshData } from "./surfaceMesh";
 
 type Source = { mesh: SurfaceMeshData; document: MeshDocument };
 type Result = Source & MeshFaceComponentInspection;
-type Selection = Source & { component: MeshFaceComponent; copy: SurfaceMeshData };
+type Selection = Source & {
+  component: MeshFaceComponent;
+  faces: Uint32Array;
+  volume: MeshFaceComponentInspection["volumes"][number];
+  copy: SurfaceMeshData;
+};
 
 export function useMeshComponentInspection(
   mesh: SurfaceMeshData | null,
@@ -41,10 +46,12 @@ export function useMeshComponentInspection(
   const selectFrom = useCallback((source: Result, component: MeshFaceComponent) => {
     if (!isCurrent(source.mesh, source.document)) return;
     const { offset, faceCount, firstFace } = component;
+    const faces = source.groups.faces.subarray(offset, offset + faceCount);
+    const volume = source.volumes[source.groups.components.indexOf(component)];
     const suffix = ` · Component f${firstFace}`;
     const label = source.mesh.label.slice(0, 160 - suffix.length) + suffix;
-    const copy = copyMeshFaceComponent(source.mesh, source.groups.faces.subarray(offset, offset + faceCount), label);
-    setSelection({ mesh: source.mesh, document: source.document, component, copy });
+    const copy = copyMeshFaceComponent(source.mesh, faces, label);
+    setSelection({ mesh: source.mesh, document: source.document, component, faces, volume, copy });
     focus(copy);
   }, [focus, isCurrent]);
 

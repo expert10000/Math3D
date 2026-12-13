@@ -28,6 +28,7 @@ test("full mesh copy protects the fast preview and supports edits on exact 52,00
     const previewComponents = indexed.getByTestId("mesh-topology-components");
     await expect(previewComponents.getByRole("button", { name: "Inspect components" })).toBeDisabled();
     await expect(previewComponents).toContainText("Save and open the full mesh copy");
+    await expect(previewComponents.getByRole("button", { name: "Reverse winding" })).toHaveCount(0);
     await page.getByTestId("mesh-workspace-left-tab-operations").click();
     const previewWeld = page.getByTestId("mesh-workspace-weld");
     const faceCounts = await page.evaluate(() => [1_000, 52_000].map(count => count.toLocaleString()));
@@ -508,27 +509,38 @@ test("Mesh Analysis largest-component layer preset frames the current indexed me
   }
 });
 
+function oppositeShellsPly(variant: "closed" | "open" | "shared vertex" = "closed") {
+  const first = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const second = variant === "shared vertex"
+    ? [[-1, 0, 0], [0, -1, 0], [0, 0, -1]]
+    : [[3, 0, 0], [4, 0, 0], [3, 1, 0], [3, 0, 1]];
+  const points = [...first, ...second].map((point, i) =>
+    [...point, ...(i < 4 ? [0.25, 0.5, 0.75] : [-0.5, 0.25, 0.75]), i / 8, (7 - i) / 8].join(" "));
+  const faces = [
+    [0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3],
+    [4, 5, 6], [4, 7, 5], [5, 7, 6], [6, 7, 4],
+  ];
+  if (variant === "open") faces.pop();
+  const records = faces.map(face => {
+    const indices = variant === "shared vertex" ? face.map(i => i === 4 ? 0 : i > 4 ? i - 1 : i) : face;
+    return `3 ${indices.join(" ")}`;
+  });
+  return {
+    name: `shells-${variant.replace(" ", "-")}.ply`,
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from([
+      "ply", "format ascii 1.0", `element vertex ${points.length}`, "property float x", "property float y", "property float z",
+      "property float nx", "property float ny", "property float nz", "property float s", "property float t",
+      `element face ${faces.length}`, "property list uchar int vertex_indices", "end_header", ...points, ...records, "",
+    ].join("\n")),
+  };
+}
+
 test("Mesh audits signed shell volumes and qualifies the Reports total", async () => {
   test.setTimeout(240_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
   try {
     const { page } = app;
-    const fixture = (open = false) => {
-      const faces = [
-        "3 0 2 1", "3 0 1 3", "3 1 2 3", "3 2 0 3",
-        "3 4 5 6", "3 4 7 5", "3 5 7 6", "3 6 7 4",
-      ];
-      if (open) faces.pop();
-      return {
-        name: open ? "open-and-closed-shells.ply" : "opposite-shell-winding.ply",
-        mimeType: "application/octet-stream",
-        buffer: Buffer.from([
-          "ply", "format ascii 1.0", "element vertex 8", "property float x", "property float y", "property float z",
-          `element face ${faces.length}`, "property list uchar int vertex_indices", "end_header",
-          "0 0 0", "1 0 0", "0 1 0", "0 0 1", "3 0 0", "4 0 0", "3 1 0", "3 0 1", ...faces, "",
-        ].join("\n")),
-      };
-    };
     const indexed = page.getByTestId("mesh-topology-indexed-source");
     const components = page.getByTestId("mesh-topology-components");
     const inspect = components.getByRole("button", { name: "Inspect components" });
@@ -540,7 +552,7 @@ test("Mesh audits signed shell volumes and qualifies the Reports total", async (
       __MATH3D_E2E_MESH_COMPONENT__?: () => unknown;
     }).__MATH3D_E2E_MESH_COMPONENT__?.() ?? null);
 
-    await openTopologyDiagnostics(page, fixture());
+    await openTopologyDiagnostics(page, oppositeShellsPly());
     await expect(indexed).toContainText("Vertices 8 · Faces 8");
     const before = await sourceSnapshot(page);
     await inspect.click();
@@ -569,7 +581,7 @@ test("Mesh audits signed shell volumes and qualifies the Reports total", async (
     await expect(volumes).toHaveCount(0);
     await expect.poll(componentView).toBeNull();
 
-    await openTopologyDiagnostics(page, fixture(true));
+    await openTopologyDiagnostics(page, oppositeShellsPly("open"));
     await expect(indexed).toContainText("Vertices 8 · Faces 7");
     await inspect.click();
     await expect(volumes).toHaveText([
@@ -579,6 +591,99 @@ test("Mesh audits signed shell volumes and qualifies the Reports total", async (
     await page.getByTestId("mesh-panel-reports").click();
     await expect(net.getByRole("cell", { name: "Unavailable", exact: true })).toBeVisible();
     await expect(overview).toContainText("1 of 2");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("reverse one closed shell in Mesh Diagnostics and undo its exact winding", async () => {
+  test.setTimeout(360_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const components = page.getByTestId("mesh-topology-components");
+    const inspect = components.getByRole("button", { name: "Inspect components" });
+    const selectSecond = async (faces = 4) => {
+      await inspect.click();
+      await components.getByRole("button", { name: `Component 2 · ${faces} faces` }).click();
+    };
+    const reverse = components.getByRole("button", { name: "Reverse winding", exact: true });
+    const preview = components.getByTestId("mesh-component-winding-preview");
+    const apply = preview.getByRole("button", { name: "Apply winding reversal" });
+    const undo = page.getByRole("button", { name: "Undo winding reversal" });
+    const report = page.getByTestId("mesh-report-workspace");
+    const overview = report.getByTestId("mesh-report-overview");
+
+    await openTopologyDiagnostics(page, oppositeShellsPly());
+    await expect(indexed).toContainText("Vertices 8 · Faces 8");
+    const before = await sourceSnapshot(page, true);
+    expect(before.normals).toHaveLength(24);
+    expect(before.uvs).toHaveLength(16);
+    await selectSecond();
+    await reverse.click();
+    await expect(preview.getByRole("status")).toHaveText("Signed volume -0.1666667 → +0.1666667 mesh units³");
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+    await preview.getByRole("button", { name: "Cancel winding preview" }).click();
+    await expect(apply).toHaveCount(0);
+    await reverse.click();
+    await apply.click();
+    await expect(undo).toBeEnabled();
+    const edited = await sourceSnapshot(page, true);
+    const affectedVertices = new Set(before.indices.slice(12));
+    const expectedIndices = [...before.indices];
+    for (let i = 12; i < expectedIndices.length; i += 3) {
+      [expectedIndices[i + 1], expectedIndices[i + 2]] = [expectedIndices[i + 2], expectedIndices[i + 1]];
+    }
+    expect(edited).toMatchObject({
+      id: before.id, revision: before.revision + 1,
+      positions: before.positions, indices: expectedIndices, uvs: before.uvs,
+      normals: before.normals!.map((value, i) => affectedVertices.has(Math.floor(i / 3)) ? -value : value),
+      history: { undoDepth: before.history.undoDepth + 1 },
+    });
+    expect(edited.checksum).not.toBe(before.checksum);
+    await inspect.click();
+    await expect(components.getByTestId("mesh-component-volume")).toHaveText([
+      "Signed +0.1666667 · Magnitude 0.1666667 mesh units³",
+      "Signed +0.1666667 · Magnitude 0.1666667 mesh units³",
+    ]);
+    await page.getByTestId("mesh-panel-reports").click();
+    const net = overview.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Net signed shell contribution" }) });
+    await expect(net.getByRole("cell", { name: "0.3333333", exact: true })).toBeVisible();
+    await expect(overview).not.toContainText("Opposite signed shell contributions can cancel.");
+    await report.getByRole("button", { name: "Close reports", exact: true }).click();
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await undo.click();
+    const restored = await sourceSnapshot(page, true);
+    expect(restored).toMatchObject({
+      id: before.id, checksum: before.checksum, selection: before.selection, positions: before.positions,
+      indices: before.indices, uvs: before.uvs, normals: before.normals, history: { undoDepth: before.history.undoDepth, redoDepth: 1 },
+    });
+    expect(restored.revision).toBeGreaterThan(edited.revision);
+
+    await selectSecond();
+    await reverse.click();
+    await expect(apply).toBeVisible();
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true }).click();
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(apply).toHaveCount(0);
+    expect(await sourceSnapshot(page)).toMatchObject({ id: before.id, indices: before.indices });
+    expect((await sourceSnapshot(page)).revision).toBeGreaterThan(restored.revision);
+
+    await openTopologyDiagnostics(page, oppositeShellsPly("open"));
+    await expect(indexed).toContainText("Vertices 8 · Faces 7");
+    await selectSecond(3);
+    await expect(reverse).toBeDisabled();
+    await expect(apply).toHaveCount(0);
+
+    await openTopologyDiagnostics(page, oppositeShellsPly("shared vertex"));
+    await expect(indexed).toContainText("Vertices 7 · Faces 8");
+    const shared = await sourceSnapshot(page);
+    await selectSecond();
+    await reverse.click();
+    await expect(components.getByRole("alert")).toHaveText("This shell shares indexed vertices with another component.");
+    await expect(apply).toHaveCount(0);
+    expect(await sourceSnapshot(page)).toEqual(shared);
   } finally {
     await closeSurfaceApp(app);
   }
@@ -682,6 +787,8 @@ type SourceSnapshot = {
   history: { undoDepth: number; redoDepth: number };
   positions: number[];
   indices: number[];
+  normals?: number[];
+  uvs?: number[];
 };
 
 type InspectionSnapshot = {
@@ -735,13 +842,15 @@ async function highlightLocalizedNonManifoldEdge(page: Page, defectList: Locator
   return edge;
 }
 
-async function sourceSnapshot(page: Page): Promise<SourceSnapshot> {
-  return page.evaluate(() => {
-    const hook = (window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_SOURCE__?: () => SourceSnapshot | null }).__MATH3D_E2E_MESH_TOPOLOGY_SOURCE__;
-    const result = hook?.();
+async function sourceSnapshot(page: Page, includeAttributes = false): Promise<SourceSnapshot> {
+  return page.evaluate(include => {
+    const hook = (window as Window & {
+      __MATH3D_E2E_MESH_TOPOLOGY_SOURCE__?: (includeAttributes?: boolean) => SourceSnapshot | null;
+    }).__MATH3D_E2E_MESH_TOPOLOGY_SOURCE__;
+    const result = hook?.(include);
     if (!result) throw new Error("Mesh source snapshot unavailable");
     return result;
-  });
+  }, includeAttributes);
 }
 
 async function openTopologyDiagnostics(page: Page, file: Parameters<Locator["setInputFiles"]>[0], useTriangleSample = false) {
