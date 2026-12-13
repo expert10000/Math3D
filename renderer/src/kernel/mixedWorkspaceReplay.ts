@@ -29,11 +29,16 @@ export const restoreMixedGraphReplay = (entry: MixedWorkspaceEntry): Graph2DComm
   return Graph2DCommandAdapter.restore(entry.replay!.payload as unknown as Graph2DReplayBundle);
 };
 
+export const restoreMixedCurveReplay = (entry: MixedWorkspaceEntry): CurveDocumentAdapter => {
+  requireFormat(entry, MIXED_REPLAY_FORMATS.curve);
+  return CurveDocumentAdapter.fromReplayBundle(entry.replay!.payload as CurveReplayBundle);
+};
+
 export const mixedWorkspaceReplayAdapters: MixedWorkspaceReplayAdapters = {
   graph2d: (entry) => restoreMixedGraphReplay(entry).document(),
   mesh: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.mesh); return meshReplayState(entry.replay!.payload as unknown as MeshReplayBundle).document; },
   geometry: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.geometry); return GeometryDocumentAdapter.restore(entry.replay!.payload as GeometryReplayBundle).document(); },
-  curve: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.curve); return CurveDocumentAdapter.fromReplayBundle(entry.replay!.payload as CurveReplayBundle).document(); },
+  curve: (entry) => restoreMixedCurveReplay(entry).document(),
   surface: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.surface); return SurfaceDocumentAdapter.fromReplayBundle(entry.replay!.payload as SurfaceReplayBundle).document(); },
   volume: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.volume); return VolumeDocumentAdapter.fromReplayBundle(entry.replay!.payload as VolumeReplayBundle).document(); },
   topology: (entry) => { requireFormat(entry, MIXED_REPLAY_FORMATS.topology); return TopologyDiagramCommandAdapter.restore(entry.replay!.payload as TopologyReplayBundle).document(); },

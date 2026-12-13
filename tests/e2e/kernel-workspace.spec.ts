@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { MixedWorkspaceEntry } from "@math3d/core";
-import type { Graph2DReplayBundle } from "@math3d/kernel";
+import { resolve } from "node:path";
+import type { MixedWorkspaceDocument, MixedWorkspaceEntry } from "@math3d/core";
+import type { CurveReplayBundle, Graph2DReplayBundle } from "@math3d/kernel";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { editGraph, graphEditor, openGraphType, savedGraphDocument, savedMixedGraphEntries, saveGraphEditor } from "./helpers/graphAuthoring";
 import { exerciseMultipleGraphs } from "./helpers/projectContinuation";
@@ -26,13 +27,13 @@ async function reopenMixedWorkspace(page: Page) {
   await page.getByTestId("kernel-workspace-toggle").click();
 }
 
-async function openMixedGraphRow(page: Page, entry: MixedWorkspaceEntry, revision = entry.expected.revision) {
+async function openMixedDocumentRow(page: Page, entry: MixedWorkspaceEntry, revision = entry.expected.revision) {
   await page.getByTestId("kernel-workspace-toggle").click();
-  const row = page.getByTestId("kernel-workspace-entry-graph2d").filter({ hasText: entry.expected.id });
+  const row = page.getByTestId(`kernel-workspace-entry-${entry.module}`).filter({ hasText: entry.expected.id });
   await row.getByRole("button").click();
   const evidence = page.getByTestId("kernel-active-evidence");
   await expect(evidence).toContainText(entry.expected.id);
-  await expect(evidence).toContainText(new RegExp(`graph2d · current · revision ${revision}(?!\\d)`));
+  await expect(evidence).toContainText(new RegExp(`${entry.module} · current · revision ${revision}(?!\\d)`));
   await page.getByTestId("kernel-workspace-toggle").click();
 }
 
@@ -71,7 +72,7 @@ test("mixed workspace Graph reopens the saved redo cursor after Electron restart
     page = ctx.page;
     await page.setViewportSize({ width: 1440, height: 900 });
     await reopenMixedWorkspace(page);
-    await openMixedGraphRow(page, saved);
+    await openMixedDocumentRow(page, saved);
     await expect(graphExpression(page)).toContainText("x^2");
     await saveMixedWorkspace(page);
     expect((await savedMixedGraphEntries(page))[0].expected).toEqual(saved.expected);
@@ -103,7 +104,7 @@ test("mixed workspace Graph reopens the saved redo cursor after Electron restart
       localStorage.setItem("math3d.mixed-workspace.v1", JSON.stringify(workspace));
     }, { validWorkspace, legacyEntry });
     await reopenMixedWorkspace(page);
-    await openMixedGraphRow(page, legacyEntry);
+    await openMixedDocumentRow(page, legacyEntry);
     await expect(graphExpression(page)).toContainText("x^2");
     await graphHistoryKey(page, "Control+y");
     await expect(graphExpression(page)).toContainText("x^2");
@@ -131,15 +132,15 @@ test("mixed workspace Graph rows retain independent histories across Electron re
     const page = ctx.page;
     await page.setViewportSize({ width: 1440, height: 900 });
     await reopenMixedWorkspace(page);
-    await openMixedGraphRow(page, b);
+    await openMixedDocumentRow(page, b);
     await expect(graphExpression(page)).toContainText("x^2");
     await graphHistoryKey(page, "Control+y");
     await expect(graphExpression(page)).toContainText("3*x");
-    await openMixedGraphRow(page, a);
+    await openMixedDocumentRow(page, a);
     await expect(graphExpression(page)).toContainText("x*x+2");
     await graphHistoryKey(page, "Control+z");
     await expect(graphExpression(page)).toContainText("x^2");
-    await openMixedGraphRow(page, b, b.expected.revision + 1);
+    await openMixedDocumentRow(page, b, b.expected.revision + 1);
     await expect(graphExpression(page)).toContainText("3*x");
 
     await saveMixedWorkspace(page);
@@ -151,6 +152,107 @@ test("mixed workspace Graph rows retain independent histories across Electron re
     expect(currentA.source.objects[0]).toMatchObject({ expression: { source: "x^2" } });
     expect(currentB.identity.revision).toBe(b.expected.revision + 1);
     expect(currentB.source.objects[0]).toMatchObject({ expression: { source: "3*x" } });
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("mixed workspace Curve restores the native editor and redo cursor across Electron restarts", async () => {
+  test.setTimeout(300_000);
+  const core: typeof import("@math3d/core") = require(resolve("packages/core/src/index.ts"));
+  const curve = core.createCurveDocument({
+    stableKey: "kernel-parametric-curve",
+    source: {
+      representation: "parametric", dimension: 3,
+      domain: { parameter: "s", min: -2, max: 2, closed: false, periodic: false },
+      units: { position: "m", parameter: "s", angle: "rad" }, orientation: {}, derivatives: null,
+      definition: { familyId: "custom", expressions: { x: "s", y: "s*s", z: "sin(s)" } },
+      dependencies: [],
+    },
+    metadata: { title: "Native Curve" },
+  });
+  const workspace = core.createMixedWorkspaceDocument({
+    entries: [{ module: "curve", checkpoint: curve, expected: curve.identity, replay: null }],
+    activeDocumentIds: [curve.identity.id], results: [], artifacts: [], relations: [], constructions: [], committedSelection: null,
+  });
+  const project = core.createMath3DProject(workspace, { stableKey: "kernel-native-curve", title: "Native Curve fixture" });
+  const yExpression = (page: Page) => page.getByLabel("Curve y expression", { exact: true });
+  const readSavedCurve = async (page: Page) => {
+    const saved: MixedWorkspaceDocument = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
+    return saved.entries.find(entry => entry.expected.id === curve.identity.id)!;
+  };
+
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    let page = ctx.page;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("projects-toggle").click();
+    const projects = page.getByTestId("project-explorer-panel");
+    await projects.getByTestId("project-import-file").setInputFiles({
+      name: "native-curve.math3d.project.json", mimeType: "application/json",
+      buffer: Buffer.from(core.serializeMath3DProject(project)),
+    });
+    await expect(projects.getByTestId("project-import-open")).toBeEnabled();
+    await projects.getByTestId("project-import-open").click();
+    await expect(page.getByTestId("app-shell")).toHaveAttribute("data-project-document-id", curve.identity.id);
+    await projects.getByRole("button", { name: "Close project explorer" }).click();
+
+    await expect(yExpression(page)).toHaveValue("t*t");
+    await yExpression(page).fill("t*t*t");
+    await page.getByTestId("project-editor-undo").click();
+    await expect(yExpression(page)).toHaveValue("t*t");
+    await saveMixedWorkspace(page);
+    const undone = await readSavedCurve(page);
+    expect(undone.expected.id).toBe(curve.identity.id);
+    expect(undone.expected.revision).toBe(curve.identity.revision + 2);
+    expect(undone.expected.structuralHash).toBe(curve.identity.structuralHash);
+    expect(undone.replay?.format).toBe("math3d.curve-replay.v1");
+    const undoReplay = undone.replay!.payload as CurveReplayBundle;
+    expect(undoReplay.transactions).toHaveLength(undoReplay.cursor + 1);
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    page = ctx.page;
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, undone);
+    await expect(page.getByTestId("project-editor-history")).toContainText("Kernel workspace → Save mixed workspace");
+    await expect(yExpression(page)).toHaveValue("t*t");
+    await expect(page.getByLabel("Curve z expression", { exact: true })).toHaveValue("sin(t)");
+    await page.getByTestId("project-editor-redo").click();
+    await expect(yExpression(page)).toHaveValue("t*t*t");
+    await saveMixedWorkspace(page);
+    const redone = await readSavedCurve(page);
+    expect(redone.expected.id).toBe(curve.identity.id);
+    expect(redone.expected.revision).toBe(undone.expected.revision + 1);
+    expect(redone.expected.structuralHash).not.toBe(undone.expected.structuralHash);
+    const redoReplay = redone.replay!.payload as CurveReplayBundle;
+    expect(redoReplay.checkpoint.source.domain).toEqual(curve.source.domain);
+    expect(redoReplay.cursor).toBe(redoReplay.transactions.length);
+
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    page = ctx.page;
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, redone);
+    await expect(yExpression(page)).toHaveValue("t*t*t");
+
+    await page.getByTestId("project-editor-undo").click();
+    await expect(yExpression(page)).toHaveValue("t*t");
+    await page.evaluate(id => {
+      const storageKey = "math3d.mixed-workspace.v1";
+      const stored = JSON.parse(localStorage.getItem(storageKey)!);
+      const entry = stored.entries.find((item: MixedWorkspaceEntry) => item.expected.id === id);
+      const transaction = entry.replay.payload.transactions.at(-1);
+      transaction.inverse.command.payload = transaction.forward.command.payload;
+      localStorage.setItem(storageKey, JSON.stringify(stored));
+    }, curve.identity.id);
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await page.getByTestId("kernel-workspace-reopen").click();
+    await expect(page.getByTestId("kernel-workspace-message")).toContainText("Reopen failed: Curve replay inverse does not restore");
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await expect(yExpression(page)).toHaveValue("t*t");
+    await page.getByTestId("project-editor-redo").click();
+    await expect(yExpression(page)).toHaveValue("t*t*t");
   } finally { await closeSurfaceApp(ctx); }
 });
 

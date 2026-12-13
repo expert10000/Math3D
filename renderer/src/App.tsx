@@ -50,7 +50,7 @@ import { VolumeProjectEditor } from "./projects/VolumeProjectEditor";
 import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, volumeEditorSeed, volumeDocumentEditable, restoreNativeVolumeAdapter } from "./projects/nativeVolumeRestore";
 import { ScientificProjectEditor } from "./projects/ScientificProjectEditor";
 import { MathExpressionInput } from "./math/MathExpressionInput";
-import { restoreMixedGraphReplay, verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
+import { restoreMixedCurveReplay, restoreMixedGraphReplay, verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
 // src/App.tsx
 import { AdditionalProjectSession } from "./projects/additionalProjectSession";
 import { capturedCurveSources } from "./projects/capturedCurveSources";
@@ -11786,6 +11786,7 @@ const App: React.FC = () => {
   const [topologyMeshSnapshotHandoff, setTopologyMeshSnapshotHandoff] = useState<TopologyMeshSnapshotHandoff | null>(null);
   const [curvePresetCategoryFilter, setCurvePresetCategoryFilter] = useState<CurvePresetCategory | "all">("all");
   const [restoredCurveAdapter, setRestoredCurveAdapter] = useState<CurveDocumentAdapter | null>(null);
+  const reopenedKernelCurvesRef = useRef(new Map<string, CurveDocumentAdapter>());
   const [restoredSurfaceAdapter, setRestoredSurfaceAdapter] = useState<SurfaceDocumentAdapter | null>(null);
   const [restoredTopologyAdapter, setRestoredTopologyAdapter] = useState<TopologyDiagramCommandAdapter | null>(null);
   const [restoredComplexAdapter, setRestoredComplexAdapter] = useState<ComplexAnalysisCommandAdapter | null>(null);
@@ -81412,8 +81413,10 @@ case "mobius":
       const replay = surfaceAdapter.replayBundle();
       add("surface", surfaceAdapter.document(), replay.checkpoint, MIXED_REPLAY_FORMATS.surface, replay as unknown as CanonicalJsonValue);
     }
-    const curveReplay = activeCurveKernelAdapter.replayBundle();
-    add("curve", activeCurveKernelAdapter.document(), curveReplay.checkpoint, MIXED_REPLAY_FORMATS.curve, curveReplay as unknown as CanonicalJsonValue);
+    for (const adapter of new Set([activeCurveKernelAdapter, ...reopenedKernelCurvesRef.current.values()])) {
+      const replay = adapter.replayBundle();
+      add("curve", adapter.document(), replay.checkpoint, MIXED_REPLAY_FORMATS.curve, replay as unknown as CanonicalJsonValue);
+    }
     for (const adapter of new Set([activeVolumeKernelAdapter, ...reopenedKernelVolumesRef.current.values()])) {
       const replay = adapter.replayBundle();
       add("volume", adapter.document(), replay.checkpoint, MIXED_REPLAY_FORMATS.volume, replay as unknown as CanonicalJsonValue);
@@ -82678,6 +82681,7 @@ case "mobius":
 
   const reopenGraphWorkspace = (workspace: MixedWorkspaceDocument, graphAdapter?: Graph2DCommandAdapter) => {
           reopenedKernelGraphsRef.current.clear();
+          reopenedKernelCurvesRef.current.clear();
           reopenedKernelVolumesRef.current.clear();
           restoredProjectRef.current = null; setAdditionalActiveId(null); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null); setRestoredTopologyAdapter(null); setRestoredComplexAdapter(null); setRestoredVolumeAdapter(null);
           regionResultCheckEpoch.current++;
@@ -82741,12 +82745,19 @@ case "mobius":
 
   const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => {
     const graphs = new Map<string, Graph2DCommandAdapter>();
+    const curves = new Map<string, CurveDocumentAdapter>();
     const volumes = new Map<string, VolumeDocumentAdapter>();
     const restoreIssues = new Map<string, string>();
     for (const entry of workspace.entries) {
       const document = resolved.get(entry.expected.id);
       if (document?.format === "math3d.graph2d-document") {
         graphs.set(document.identity.id, entry.replay ? restoreMixedGraphReplay(entry) : new Graph2DCommandAdapter(document));
+      }
+      if (document?.format === "math3d.curve-document" && document.source.representation === "parametric" && nativeDocumentEditable(document)) {
+        // Checkpoint-only Graph companions still open through their promotion viewer.
+        const isGraphCompanion = !entry.replay && workspace.relations.some(relation =>
+          relation.operation.startsWith("graph2d.") && relation.target.type === "document" && relation.target.generation.documentId === document.identity.id);
+        if (!isGraphCompanion) curves.set(document.identity.id, entry.replay ? restoreMixedCurveReplay(entry) : new CurveDocumentAdapter(document));
       }
       if (document?.format !== "math3d.volume-document") continue;
       try {
@@ -82759,6 +82770,7 @@ case "mobius":
     const focusedGraph = focusId ? graphs.get(focusId) : undefined;
     reopenGraphWorkspace(workspace, focusedGraph ?? graphs.values().next().value);
     reopenedKernelGraphsRef.current = graphs;
+    reopenedKernelCurvesRef.current = curves;
     reopenedKernelVolumesRef.current = volumes;
     const volume = focusId ? volumes.get(focusId) : undefined;
     if (volume) {
@@ -82792,10 +82804,10 @@ case "mobius":
     }
   };
   const navigateRestoredDocument = (id: string, module: KernelWorkspaceModule): boolean => {
-    // Native Project curves have their own replay adapters. The scene entries
-    // synthesized from them are for display and must not intercept navigation.
-    const savedCurve = restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.additional.has(id);
-    const authored = module === "curve" ? curveSceneNavigationTarget(curveAnalysisWorkspaceRef.current.scene, id, !!savedCurve) : null;
+    // Saved Curve adapters take precedence over their scene display copies.
+    const curve = module === "curve" ? restoredProjectRef.current?.curves.get(id) ?? reopenedKernelCurvesRef.current.get(id) : undefined;
+    const savedCurve = !!curve || !!restoredProjectRef.current?.additional.has(id);
+    const authored = module === "curve" ? curveSceneNavigationTarget(curveAnalysisWorkspaceRef.current.scene, id, savedCurve) : null;
     if (authored) { const state=curveAnalysisWorkspaceRef.current;const next={...state,scene:{...state.scene,activeId:authored.id,selectedIds:state.scene.selectedIds.includes(authored.id)?state.scene.selectedIds:[...state.scene.selectedIds,authored.id]}};curveAnalysisWorkspaceRef.current=next;setCurveAnalysisWorkspaceDocument(next);setCurveImportedSection(null);setAdditionalActiveId(null);setRestoredCurveAdapter(null);setCurveWorkspaceTab("scene");setMode("curves");return true; }
     const currentProject = activeNotebookProjectRef.current;
     if (module === "mesh" && activeProjectDocumentId && currentProject?.metadata.tags?.includes("catenoid-evidence") &&
@@ -82921,7 +82933,7 @@ case "mobius":
       setAdditionalVersion((v) => v + 1); return true;
     }
     setAdditionalActiveId(null);
-    const curve = restored?.curves.get(id), surface = restored?.surfaces.get(id), geometry = restored?.geometries.get(id);
+    const surface = restored?.surfaces.get(id), geometry = restored?.geometries.get(id);
     const topology = restored?.topologies.get(id), complex = restored?.complexes.get(id);
     const mesh = restored?.meshes.get(id) ?? liveMeshCopy;
     if (mesh) {
@@ -83026,7 +83038,8 @@ case "mobius":
     }
     if (curve) {
       const seed = curveEditorSeed(curve.document());
-      // The Project scene may contain a display copy of this native curve.
+      if (!restored) setActiveProjectDocumentId(null);
+      // The scene may contain a display copy of this native curve.
       // Clear its selection so the native source editor and replay adapter stay active.
       setCurveAnalysisWorkspaceDocument(workspace => ({ ...workspace, scene: { ...workspace.scene, activeId: null } }));
       setRestoredCurveAdapter(curve); setActiveGraph2DTargetId(null); setCurveImportedSection(null);
@@ -83149,7 +83162,7 @@ case "mobius":
       }
       // Edited promotion companions keep their own saved Curve history on return.
       if (promoted.has(document.identity.id) && !(document.format === "math3d.curve-document" && entry.replay)) continue;
-      if (document.format === "math3d.curve-document" && nativeDocumentEditable(document)) curves.set(document.identity.id, entry.replay ? CurveDocumentAdapter.fromReplayBundle(entry.replay.payload as Parameters<typeof CurveDocumentAdapter.fromReplayBundle>[0]) : new CurveDocumentAdapter(document));
+      if (document.format === "math3d.curve-document" && nativeDocumentEditable(document)) curves.set(document.identity.id, entry.replay ? restoreMixedCurveReplay(entry) : new CurveDocumentAdapter(document));
       if (document.format === "math3d.surface-document" && nativeDocumentEditable(document)) surfaces.set(document.identity.id, entry.replay ? SurfaceDocumentAdapter.fromReplayBundle(entry.replay.payload as Parameters<typeof SurfaceDocumentAdapter.fromReplayBundle>[0]) : new SurfaceDocumentAdapter(document));
     }
     const checkpoint = createMixedWorkspaceDocument({ ...workspace, entries: workspace.entries.map((entry) => ({ ...entry, checkpoint: resolved.get(entry.expected.id)!, replay: null })) });
@@ -85010,7 +85023,7 @@ case "mobius":
           setProjectMiddleContent({ kind: "workbook", workbook, focusBlockId: blockId });
         }}
         onViewProjectDetail={() => setProjectMiddleContent({ kind: "project-detail" })}
-        canNavigateDocument={(id, module) => (module === "mesh" && liveProjectMeshCopies()?.has(id)) || (module === "graph2d" && reopenedKernelGraphsRef.current.has(id)) || restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
+        canNavigateDocument={(id, module) => (module === "mesh" && liveProjectMeshCopies()?.has(id)) || (module === "graph2d" && reopenedKernelGraphsRef.current.has(id)) || (module === "curve" && reopenedKernelCurvesRef.current.has(id)) || restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
           geometry: geometryKernelAdapterRef.current?.document().identity.id,
           mesh: meshKernelDocument?.identity.id,
           surface: (restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom" ? restoredSurfaceAdapter : surfaceDocumentAdapters.get(activeCanonicalSurfaceDefinition.identity.surfaceId))?.document().identity.id,
@@ -87801,7 +87814,8 @@ case "mobius":
           source={restoredComplexAdapter.document().provenance.graphSource!.documentId === graph2dDocument.identity.id
             ? graph2dDocument : restoredProjectRef.current?.graphs.get(restoredComplexAdapter.document().provenance.graphSource!.documentId)?.document() ?? null}
           onRefresh={refreshPlacedGraphComplexContour} />}
-      {restoredProjectRef.current && (mode === "curves" && activeCurveKernelAdapter === restoredCurveAdapter || mode === "surfaces" && surfaceViewerKind === "param" && paramSurfaceId === "custom" && restoredSurfaceAdapter) && <div data-testid="project-editor-history" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "6px 14px" }}>
+      {(mode === "curves" && activeCurveKernelAdapter === restoredCurveAdapter ||
+        restoredProjectRef.current && mode === "surfaces" && surfaceViewerKind === "param" && paramSurfaceId === "custom" && restoredSurfaceAdapter) && <div data-testid="project-editor-history" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "6px 14px" }}>
         <span>Saved document · {mode === "curves" ? restoredCurveAdapter?.document().metadata.title : restoredSurfaceAdapter?.document().metadata.title}</span>
         <button type="button" data-testid="project-editor-undo" onClick={() => { const adapter = mode === "curves" ? restoredCurveAdapter! : restoredSurfaceAdapter!; adapter.undo(); navigateRestoredDocument(adapter.document().identity.id, mode === "curves" ? "curve" : "surface"); }}>Undo document</button>
         <button type="button" data-testid="project-editor-redo" onClick={() => { const adapter = mode === "curves" ? restoredCurveAdapter! : restoredSurfaceAdapter!; adapter.redo(); navigateRestoredDocument(adapter.document().identity.id, mode === "curves" ? "curve" : "surface"); }}>Redo document</button>
@@ -87813,7 +87827,7 @@ case "mobius":
           <MathExpressionInput label="z(u,v)" ariaLabel="Surface z expression" profile="real" variables={["u", "v"]}
             inputTestId="project-surface-z" value={paramZExpr} onChange={setParamZExpr} />
         </div>}
-        <span>Projects → Save project keeps these edits.</span>
+        <span>{restoredProjectRef.current ? "Projects → Save project keeps these edits." : "Kernel workspace → Save mixed workspace keeps these edits."}</span>
       </div>}
       {nativeSavedSurface && restoredProjectRef.current && <SavedMeshAnalysisPanel
         resolutionSupported={supportsSavedSurfaceResolution(nativeSavedSurface)}

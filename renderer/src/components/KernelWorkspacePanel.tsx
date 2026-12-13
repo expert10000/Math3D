@@ -129,7 +129,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
       if (handoffSession && workspace.entries.filter((entry) => entry.module === "graph2d").length === 1) {
         const live = checkpointMixedWorkspace(workspace, resolved);
         const merged = mergeGraph2DHandoffCheckpoint(handoffSession.project, live);
-        const replayEntries = new Map(workspace.entries.filter((entry) => entry.module === "volume" || entry.module === "graph2d")
+        const replayEntries = new Map(workspace.entries.filter((entry) => entry.module === "volume" || entry.module === "graph2d" || entry.module === "curve")
           .map((entry) => [entry.expected.id, entry]));
         workspace = createMixedWorkspaceDocument({ ...merged, constructions: live.constructions,
           entries: merged.entries.map((entry) => replayEntries.get(entry.expected.id) ?? entry) });
