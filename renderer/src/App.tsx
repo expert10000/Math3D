@@ -1109,6 +1109,8 @@ import {
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
+import { useMeshComponentCrossings } from "./mesh/useMeshComponentCrossings";
+import { meshCrossingFacePatch, type MeshCrossingPair } from "./mesh/meshComponentCrossings";
 import {
   prepareMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding, reverseMeshShellWinding,
   type MeshShellWindingPlan, type MeshShellWindingRepair,
@@ -68082,16 +68084,19 @@ case "mobius":
   const canCapMeshBoundary = canRepairMeshTopology && !!surfaceInspectorTopologyDetails;
   const activeMeshBoundaryCap = canCapMeshBoundary && meshBoundaryCapDraft?.mesh === exactActiveMesh &&
     meshBoundaryCapDraft.document === meshKernelDocument ? meshBoundaryCapDraft : null;
+  const frameMeshTopologyTarget = useCallback((target: THREE.Vector3, radius: number) => {
+    const position = new THREE.Vector3(1, 0.68, 1.18).normalize().multiplyScalar(Math.max(0.25, 3.4 * radius)).add(target);
+    setCameraOverride({ position, target, up: { x: 0, y: 1, z: 0 } });
+    setCameraOverrideToken(token => token + 1);
+  }, []);
   const focusMeshComponent = useCallback((copy: SurfaceMeshData) => {
     setMeshTopologyInspection(null);
     setMeshBoundaryCapDraft(null);
     const bounds = new THREE.Box3().setFromArray(copy.positions);
     const target = bounds.getCenter(new THREE.Vector3());
     const radius = bounds.getSize(new THREE.Vector3()).length() / 2;
-    const position = new THREE.Vector3(1, 0.68, 1.18).normalize().multiplyScalar(Math.max(0.25, 3.4 * radius)).add(target);
-    setCameraOverride({ position, target, up: { x: 0, y: 1, z: 0 } });
-    setCameraOverrideToken(token => token + 1);
-  }, []);
+    frameMeshTopologyTarget(target, radius);
+  }, [frameMeshTopologyTarget]);
   const meshComponentSource = canRepairMeshTopology && exactActiveMesh?.indices?.length ? exactActiveMesh : null;
   const meshComponents = useMeshComponentInspection(
     meshComponentSource, meshComponentSource ? meshKernelDocument : null, currentTopologyAdapter, focusMeshComponent,
@@ -68106,7 +68111,36 @@ case "mobius":
   useEffect(() => {
     setMeshWindingPreview(current => current?.selection === inspectedMeshComponent ? current : null);
   }, [inspectedMeshComponent]);
+  const focusMeshCrossing = useCallback((mesh: SurfaceMeshData, pair: MeshCrossingPair) => {
+    if (!mesh.indices) return;
+    setMeshTopologyInspection(null);
+    setMeshBoundaryCapDraft(null);
+    setMeshWindingPreview(null);
+    const target = new THREE.Vector3().addVectors(...pair.segment).multiplyScalar(0.5);
+    const radius = Math.max(...[pair.firstFace, pair.secondFace].flatMap(face => {
+      const patch = meshCrossingFacePatch(mesh.positions, mesh.indices!, face);
+      return [0, 3, 6].map(offset => Math.hypot(
+        patch[offset] - target.x, patch[offset + 1] - target.y, patch[offset + 2] - target.z,
+      ));
+    }));
+    frameMeshTopologyTarget(target, radius);
+  }, [frameMeshTopologyTarget]);
+  const meshCrossings = useMeshComponentCrossings(meshComponents.current, currentTopologyAdapter, focusMeshCrossing);
+  const { activeHighlight: activeMeshCrossing, clearHighlight: clearMeshCrossingHighlight } = meshCrossings;
+  const meshCrossingSource = meshCrossings.current?.source.mesh;
+  useEffect(() => clearMeshCrossingHighlight(), [inspectedMeshComponent, clearMeshCrossingHighlight]);
   const meshTopologyInspectionOverlays = useMemo(() => {
+    if (activeMeshCrossing && meshCrossingSource?.indices) {
+      const { positions, indices } = meshCrossingSource;
+      const patches: OverlayMeshGroup[] = [
+        { positions: meshCrossingFacePatch(positions, indices, activeMeshCrossing.firstFace), color: 0x0891b2,
+          opacity: 0.66, doubleSided: true, depthTest: false, depthWrite: false, renderOrder: 220 },
+        { positions: meshCrossingFacePatch(positions, indices, activeMeshCrossing.secondFace), color: 0xf59e0b,
+          opacity: 0.66, doubleSided: true, depthTest: false, depthWrite: false, renderOrder: 221 },
+      ];
+      const lines: OverlayPolylineGroup[] = [{ lines: [activeMeshCrossing.segment], color: 0xe11d48, opacity: 0.98, widthPixels: 5 }];
+      return { lines, patches };
+    }
     if (windingResult?.kind === "repair") {
       const { source, faces } = windingResult.plan;
       const patch = new Float32Array(faces.length * 9);
@@ -68143,7 +68177,7 @@ case "mobius":
       positions: patch, color: 0xf59e0b, opacity: 0.55, doubleSided: true, depthWrite: false, renderOrder: 220,
     }];
     return { lines, patches };
-  }, [windingResult, inspectedMeshComponent, activeMeshBoundaryCap, activeMeshTopologyInspection]);
+  }, [activeMeshCrossing, meshCrossingSource, windingResult, inspectedMeshComponent, activeMeshBoundaryCap, activeMeshTopologyInspection]);
   useEffect(() => {
     setMeshTopologyInspection(current =>
       current?.mesh === topologyInspectionMesh && current?.document === meshKernelDocument ? current : null);
@@ -68250,6 +68284,7 @@ case "mobius":
   const handlePreviewMeshWinding = useCallback((kind: "reverse" | "repair") => {
     const selection = inspectedMeshComponent;
     if (!selection || !currentTopologyAdapter(selection.mesh, selection.document)) return;
+    clearMeshCrossingHighlight();
     try {
       const { mesh, faces, volume } = selection;
       const result = kind === "repair"
@@ -68259,7 +68294,7 @@ case "mobius":
     } catch (error) {
       setMeshWindingPreview({ selection, result: { kind: "error", message: (error as Error).message } });
     }
-  }, [inspectedMeshComponent, currentTopologyAdapter]);
+  }, [inspectedMeshComponent, currentTopologyAdapter, clearMeshCrossingHighlight]);
   const handleApplyMeshWinding = useCallback(() => {
     if (!activeMeshWindingPreview || activeMeshWindingPreview.result.kind === "error") return;
     const { selection, result } = activeMeshWindingPreview;
@@ -68341,6 +68376,16 @@ case "mobius":
     } : null;
     return () => { delete testWindow.__MATH3D_E2E_MESH_COMPONENT__; };
   }, [inspectedMeshComponent, viewportDebugPrimary, windingResult, meshTopologyInspectionOverlays]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
+    const testWindow = window as Window & { __MATH3D_E2E_MESH_CROSSING__?: () => unknown };
+    testWindow.__MATH3D_E2E_MESH_CROSSING__ = () => activeMeshCrossing ? {
+      ...activeMeshCrossing,
+      patches: meshTopologyInspectionOverlays?.patches.map(patch => Array.from(patch.positions)),
+      cameraTarget: viewportDebugPrimary?.camera.target ?? null,
+    } : null;
+    return () => { delete testWindow.__MATH3D_E2E_MESH_CROSSING__; };
+  }, [activeMeshCrossing, meshTopologyInspectionOverlays, viewportDebugPrimary]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
     const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_SOURCE__?: (includeAttributes?: boolean) => unknown };
@@ -84773,6 +84818,19 @@ case "mobius":
                           onCancel: meshComponents.cancel,
                           onSelect: meshComponents.select,
                           onSave: saveSelectedMeshComponent,
+                          crossings: {
+                            first: meshCrossings.current?.first,
+                            second: meshCrossings.current?.second,
+                            result: meshCrossings.crossings,
+                            highlight: activeMeshCrossing,
+                            running: meshCrossings.running,
+                            error: meshCrossings.error,
+                            onChoose: meshCrossings.choose,
+                            onRun: () => void meshCrossings.run(),
+                            onCancel: meshCrossings.cancel,
+                            onInspect: meshCrossings.inspect,
+                            onClear: clearMeshCrossingHighlight,
+                          },
                           winding: {
                             onReverse: inspectedMeshComponent && inspectedMeshComponent.volume.signedVolume !== null
                               ? () => handlePreviewMeshWinding("reverse") : undefined,

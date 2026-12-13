@@ -5,7 +5,7 @@ import { findMeshFaceComponents, type MeshFaceComponentInspection } from "./mesh
 import type { SurfaceMeshData } from "./surfaceMesh";
 
 type Source = { mesh: SurfaceMeshData; document: MeshDocument };
-type Result = Source & MeshFaceComponentInspection;
+export type MeshComponentInspectionResult = Source & MeshFaceComponentInspection;
 type Selection = Source & {
   component: MeshFaceComponent;
   faces: Uint32Array;
@@ -19,7 +19,7 @@ export function useMeshComponentInspection(
   isCurrent: (mesh: SurfaceMeshData, document: MeshDocument) => unknown,
   focus: (mesh: SurfaceMeshData) => void,
 ) {
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<MeshComponentInspectionResult | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +43,7 @@ export function useMeshComponentInspection(
     };
   }, [mesh, document]);
 
-  const selectFrom = useCallback((source: Result, component: MeshFaceComponent) => {
+  const selectFrom = useCallback((source: MeshComponentInspectionResult, component: MeshFaceComponent) => {
     if (!isCurrent(source.mesh, source.document)) return;
     const { offset, faceCount, firstFace } = component;
     const faces = source.groups.faces.subarray(offset, offset + faceCount);

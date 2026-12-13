@@ -61,6 +61,10 @@ Select a closed, consistently wound shell and choose **Reverse winding** to prev
 
 For an inconsistently wound shell, **Repair winding** highlights the fewest triangles that need to flip and shows the predicted signed volume. If both orientations require the same number of flips, the first source face keeps its winding. **Apply winding repair** recomputes the selected shell’s stored normals in one undoable edit. A tetrahedron with one reversed face goes from three inconsistent edges and unavailable volume to zero inconsistent edges and +1/6 mesh units³. The adjacent shell keeps its original buffers. The repair requires a closed, orientable shell with exclusive indexed vertices.
 
+In **Inspect components**, select two full indexed components using **Use selected as first** and **Use selected as second**, then choose **Check crossings**. Select a face pair to highlight both source triangles and frame the crossing segment in the viewport. The check leaves the source and edit history intact. Changing the source revision clears the result.
+
+The check looks for transverse intersection segments through both triangle interiors. Coplanar overlap and touch-only contact are outside its scope. It checks up to 1,000,000 face pairs in the background, lists up to 32 examples, and reports incomplete coverage if it reaches the limit before checking every pair.
+
 ## Editing the full source
 
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.

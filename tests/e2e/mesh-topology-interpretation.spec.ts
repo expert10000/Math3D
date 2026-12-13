@@ -402,6 +402,100 @@ test("preview and cap the open cube in Mesh Diagnostics and undo exactly", async
   }
 });
 
+test("Mesh checks crossings between components and clears stale face highlights", async () => {
+  test.setTimeout(360_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    const formatCount = (count: number) => page.evaluate(count => count.toLocaleString(), count);
+    const check = async (faceCount = 1) => {
+      const components = page.getByTestId("mesh-topology-indexed-source").getByTestId("mesh-topology-components");
+      await components.getByRole("button", { name: "Inspect components" }).click();
+      await expect(components).toContainText("2 edge-connected face components");
+      const crossings = components.getByTestId("mesh-component-crossings");
+      const run = crossings.getByRole("button", { name: "Check crossings" });
+      const componentSize = `${await formatCount(faceCount)} ${faceCount === 1 ? "face" : "faces"}`;
+      await expect(run).toBeDisabled();
+      await components.getByRole("button", { name: `Component 1 · ${componentSize}` }).click();
+      await crossings.getByRole("button", { name: "Use selected as first" }).click();
+      await expect(run).toBeDisabled();
+      await components.getByRole("button", { name: `Component 2 · ${componentSize}` }).click();
+      await crossings.getByRole("button", { name: "Use selected as second" }).click();
+      await run.click();
+      return crossings;
+    };
+    const crossingView = () => page.evaluate(() => (window as Window & {
+      __MATH3D_E2E_MESH_CROSSING__?: () => unknown;
+    }).__MATH3D_E2E_MESH_CROSSING__?.() ?? null);
+
+    await openTopologyDiagnostics(page, resolve("tests/assets/meshes/problematic/20_self_intersection.obj"));
+    await expect(page.getByTestId("mesh-topology-indexed-source")).toContainText("Vertices 6 · Faces 2");
+    const before = await sourceSnapshot(page, true);
+    const crossings = await check();
+    await expect(crossings.getByRole("status")).toHaveText("1 proper crossing · Coverage complete · 1 of 1 face pairs checked");
+    const facePair = crossings.getByRole("button", { name: "f0 × f1" });
+    await facePair.click();
+    await expect(facePair).toHaveAttribute("aria-pressed", "true");
+    const patch = (face: number) => before.indices.slice(face * 3, face * 3 + 3)
+      .flatMap(vertex => before.positions.slice(vertex * 3, vertex * 3 + 3));
+    await expect.poll(crossingView).toMatchObject({
+      firstFace: 0, secondFace: 1, patches: [patch(0), patch(1)],
+      cameraTarget: { x: expect.closeTo(0, 6), y: expect.closeTo(.15, 6), z: expect.closeTo(0, 6) },
+    });
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+    await crossings.getByRole("button", { name: "Clear crossing highlight" }).click();
+    await expect.poll(crossingView).toBeNull();
+    await facePair.click();
+    await expect.poll(crossingView).not.toBeNull();
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Normalize scale", exact: true }).click();
+    await expect.poll(async () => (await sourceSnapshot(page)).revision).toBeGreaterThan(before.revision);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(crossings).toHaveCount(0);
+    await expect.poll(crossingView).toBeNull();
+    const edited = await sourceSnapshot(page);
+    expect(edited).toMatchObject({ id: before.id, indices: before.indices });
+    expect(edited.checksum).not.toBe(before.checksum);
+
+    await openTopologyDiagnostics(page, {
+      name: "disjoint-with-overlapping-bounds.obj",
+      mimeType: "text/plain",
+      buffer: Buffer.from(["v 0 0 0", "v 2 0 0", "v 0 2 0", "v 1 1.4 -1", "v 1 1.4 1", "v 1 1.9 0",
+        "f 1 2 3", "f 4 5 6", ""].join("\n")),
+    });
+    await expect(page.getByTestId("mesh-topology-indexed-source")).toContainText("Vertices 6 · Faces 2");
+    const disjointBefore = await sourceSnapshot(page, true);
+    const disjoint = await check();
+    await expect(disjoint.getByRole("status")).toHaveText("0 proper crossings · Coverage complete · 1 of 1 face pairs checked");
+    await expect(disjoint.getByRole("button", { name: /^f\d+ × f\d+$/ })).toHaveCount(0);
+    expect(await sourceSnapshot(page, true)).toEqual(disjointBefore);
+
+    // Two disjoint fans, each of 1,001 edge-connected faces.
+    const fanFaces = 1_001;
+    const fan = (center: number, base: number) => {
+      const vertices = Array.from({ length: fanFaces + 1 }, (_, step) => {
+        const angle = 2 * Math.PI * step / (fanFaces + 1);
+        return `v ${center + Math.cos(angle)} ${Math.sin(angle)} 0`;
+      });
+      const faces = Array.from({ length: fanFaces }, (_, step) => `f ${base} ${base + step + 1} ${base + step + 2}`);
+      return [`v ${center} 0 0`, ...vertices, ...faces];
+    };
+    await openTopologyDiagnostics(page, {
+      name: "crossings-budget.obj", mimeType: "text/plain",
+      buffer: Buffer.from([...fan(0, 1), ...fan(4, fanFaces + 3), ""].join("\n")),
+    });
+    await expect(page.getByTestId("mesh-topology-indexed-source")).toContainText("Vertices 2006 · Faces 2002");
+    const limited = await check(fanFaces);
+    const checkedPairs = await formatCount(1_000_000);
+    const totalPairs = await formatCount(1_002_001);
+    await expect(limited.getByRole("status")).toHaveText(
+      `0 proper crossings · Coverage incomplete (check limit reached) · ${checkedPairs} of ${totalPairs} face pairs checked`,
+      { timeout: 30_000 },
+    );
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("inspect and save one component from the native Mesh Diagnostics viewer", async () => {
   test.setTimeout(240_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });

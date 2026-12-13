@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import type { MeshFaceComponent } from "../mesh/meshFaceComponents";
 import { SHELL_VOLUME_REASON, type MeshShellVolume } from "../mesh/meshShellVolumes";
+import { MeshComponentCrossingsPanel, type MeshComponentCrossingsControls } from "./MeshComponentCrossingsPanel";
 
 const PAGE_SIZE = 24;
 const signedVolume = (value: number) => `${value > 0 ? "+" : ""}${Number(value.toPrecision(7))}`;
@@ -16,6 +17,7 @@ export type MeshComponentInspectionControls = {
   onCancel: () => void;
   onSelect: (component: MeshFaceComponent | null) => void;
   onSave: () => Promise<string>;
+  crossings: MeshComponentCrossingsControls;
   winding: {
     onReverse?: () => void;
     onRepair?: () => void;
@@ -27,7 +29,7 @@ export type MeshComponentInspectionControls = {
 };
 
 export function MeshComponentInspectionPanel({ controls }: { controls: MeshComponentInspectionControls }) {
-  const { components, volumes, selected, running, error, unavailableReason, onFind, onCancel, onSelect, onSave, winding } = controls;
+  const { components, volumes, selected, running, error, unavailableReason, onFind, onCancel, onSelect, onSave, winding, crossings } = controls;
   const [page, setPage] = useState(0);
   const [saveState, setSaveState] = useState<{
     selection: MeshFaceComponent; status: "saving" | "saved" | "error"; message: string;
@@ -98,5 +100,7 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
       </div>}
     </>}
     {save && <div role={save.status === "error" ? "alert" : "status"}>{save.message}</div>}
+    {components && components.length > 1 &&
+      <MeshComponentCrossingsPanel components={components} selected={selected} controls={crossings} />}
   </section>;
 }
