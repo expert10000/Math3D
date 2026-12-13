@@ -180,7 +180,8 @@ export function createVolumeFeatureReports(volume: VolumeObject, workspace: Volu
     ...Object.entries(c.metrics.norms).map(([name, value]) => row(name, value, valueUnit)),
     row("Correlation", c.metrics.correlation, "dimensionless"), row("Changed voxels", c.metrics.changedVoxelCount, "count"),
     row("Changed fraction", c.metrics.changedFraction, "dimensionless"), row("Source A", c.provenance.volumeA), row("Source B", c.provenance.volumeB),
-    row("Alignment", c.provenance.alignmentPolicy), row("Interpolation", c.provenance.interpolation), row("Target grid", c.provenance.target),
+    row("Alignment", c.provenance.alignmentPolicy), row("Interpolation", c.provenance.interpolation),
+    row("Coordinate units and conversion", c.provenance.coordinates), row("Target grid", c.provenance.target),
   ] : [], "Captured A and active B scalar comparison. Source/settings qualification is supplied by the comparison workspace.", {
     status: live && comparisonMatches ? "current" : c ? "stale" : "unavailable", parameters: { alignment: comparison.alignment, threshold: comparison.threshold },
     reason: comparison.error ?? (comparisonMatches ? "Both source captures and active comparison settings match." : "Capture a baseline and run Compare for the current sources and settings."),

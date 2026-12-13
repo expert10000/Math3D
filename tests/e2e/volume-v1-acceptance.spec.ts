@@ -266,6 +266,94 @@ test.describe("Volume v1 acceptance", () => {
     }
   });
 
+  test("Volume Compare aligns metric units and refuses incompatible declarations", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const heading = page.getByTestId("volume-view-switcher");
+      const compare = inspector.getByTestId("volume-comparison-card");
+      const run = compare.getByTestId("volume-compare-run");
+      const alignment = compare.getByLabel("Volume comparison alignment");
+      const detail = (label: string) => compare.locator(".volume-inspector-row")
+        .filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+      const payload = Buffer.alloc(8 * 8);
+      for (let i = 0; i < 8; i++) payload.writeDoubleLE(i % 2, i * 8);
+      const sourceMm = { origin: [10, 0, 0], spacing: [1, 1, 1], positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab" };
+      const sourceM = { ...sourceMm, origin: [0.01, 0, 0], spacing: [0.001, 0.001, 0.001], positionUnits: "m" };
+      const importRaw = async (name: string, spatial: typeof sourceMm) => {
+        const raw = test.info().outputPath(`${name}.raw`);
+        const sidecar = test.info().outputPath(`${name}.json`);
+        await writeFile(raw, payload);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [2, 2, 2], scalarType: "float64", components: 1, centering: "point", byteOrder: "little-endian", ...spatial,
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(heading).toContainText(name);
+        await page.getByTestId("shared-inspector-tab-analysis").click();
+        await inspector.getByLabel("Analysis view").selectOption("compare");
+      };
+      const exportResult = async (format: "CSV" | "JSON") => {
+        const destination = test.info().outputPath(`metric-volume-comparison.${format.toLowerCase()}`);
+        await app.evaluate(({ session }, target) => {
+          session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target));
+        }, destination);
+        await compare.getByRole("button", { name: `Export ${format}`, exact: true }).click();
+        return destination;
+      };
+      const readExport = (file: string) => readFile(file, "utf8").catch(() => "");
+
+      await importRaw("compare-mm", sourceMm);
+      await compare.getByTestId("volume-compare-capture-a").click();
+      await importRaw("compare-m-equivalent", sourceM);
+      await alignment.selectOption("exact-grid");
+      await run.click();
+      await expect(detail("Finite / missing pairs")).toHaveText("8 / 0");
+      await expect(detail("RMSE")).toHaveText("0");
+      await expect(detail("Coordinates")).toHaveText("lab · mm");
+      await expect(detail("Position scale to target")).toHaveText("A ×1 · B ×1000");
+      const csv = await exportResult("CSV");
+      await expect.poll(() => readExport(csv)).toContain('"volumeBPositionScale","1000"');
+      expect(await readExport(csv)).toContain('"targetPositionUnits","mm"');
+
+      await importRaw("compare-m-coarser", { ...sourceM, spacing: [1, 1, 1] });
+      await run.click();
+      await expect(compare.getByRole("alert")).toContainText("Volume grids are incompatible");
+      await alignment.selectOption("resample-b-to-a");
+      await run.click();
+      await expect(detail("Finite / missing pairs")).toHaveText("8 / 0");
+      await expect(detail("RMSE")).toHaveText(/^0[.,]706$/);
+      const json = await exportResult("JSON");
+      const readComparison = async () => {
+        try { return JSON.parse(await readExport(json)).comparison; } catch { return null; }
+      };
+      await expect.poll(readComparison).toMatchObject({ metrics: { finitePairCount: 8, missingPairCount: 0 }, provenance: {
+        alignmentPolicy: "resample-b-to-a", interpolation: "trilinear",
+        coordinates: { targetPositionUnits: "mm", volumeB: { positionUnits: "m", scaleToTarget: 1000 }, valueUnits: "K" },
+      } });
+      expect((await readComparison()).metrics.norms.rmse).toBeCloseTo(0.999 / Math.SQRT2, 14);
+
+      await importRaw("compare-celsius", { ...sourceMm, valueUnits: "°C" });
+      await run.click();
+      await expect(compare.getByRole("alert")).toContainText("matching scalar units");
+      await expect(compare.getByRole("button", { name: "Export JSON", exact: true })).toBeDisabled();
+      await importRaw("compare-scanner", { ...sourceMm, coordinateSystem: "scanner" });
+      await run.click();
+      await expect(compare.getByRole("alert")).toContainText("matching coordinate systems");
+      await expect(compare.getByRole("button", { name: "Export CSV", exact: true })).toBeDisabled();
+    } finally {
+      await closeSurfaceApp(ctx);
+    }
+  });
+
   test("segmentation withholds old measurements and exports source-qualified evidence", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {

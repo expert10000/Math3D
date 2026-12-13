@@ -4,6 +4,7 @@ import { adaptDenseGridVolume } from "./infrastructure";
 import { compareVolumeLabels, compareVolumes, createVolumeComparisonResultStore, getVolumeComparisonResult, publishVolumeComparison } from "./comparison";
 import { connectedComponentsLabelMap, thresholdVolumeMask } from "./segmentation";
 import { createVolumeTypedArrayStore } from "./typedArrayStore";
+import { publishVolumeComparisonEvidence } from "./comparisonPublication";
 const grid=(dims:[number,number,number],fn:(x:number,y:number,z:number)=>number,origin:[number,number,number]=[0,0,0]):VolumeGrid=>{const scalars=new Float32Array(dims[0]*dims[1]*dims[2]);for(let z=0;z<dims[2];z++)for(let y=0;y<dims[1];y++)for(let x=0;x<dims[0];x++)scalars[x+dims[0]*(y+dims[1]*z)]=fn(x,y,z);return{dims,scalars,origin,spacing:[1,1,1]};};
 const volume=(id:string,data:VolumeGrid)=>adaptDenseGridVolume({id,label:id,sourceLabel:id,dataset:{kind:"volume",grid:data},grid:data,tracker:new Map()});
 describe("Volume comparison",()=>{
@@ -40,4 +41,68 @@ it("preserves valid pairs when resampling beside a missing corner", () => {
   expect(result.metrics).toMatchObject({ finitePairCount: 7, missingPairCount: 1, changedVoxelCount: 0, norms: { rmse: 0 } });
   expect(store.get(result.fields.alignedB)).toEqual(Float64Array.of(0, 0.5, 10, 10.5, 100, 100.5, 110, NaN));
   expect(store.get(result.fields.signedDifference)).toEqual(Float32Array.of(0, 0, 0, 0, 0, 0, 0, NaN));
+});
+
+describe("Volume comparison coordinates", () => {
+  const ramp: VolumeGrid = { dims: [2, 2, 2], origin: [0, 0, 0], spacing: [1, 1, 1],
+    scalars: Float64Array.of(0, 1, 0, 1, 0, 1, 0, 1) };
+  const input = (id: string, data: VolumeGrid, positionUnits: string, valueUnits = "K", coordinateSystem = "lab") => ({
+    grid: data,
+    volume: adaptDenseGridVolume({ id, label: id, sourceLabel: id, dataset: { kind: "volume", grid: data },
+      grid: data, tracker: new Map(), positionUnits, valueUnits, coordinateSystem }),
+  });
+
+  it("matches the same physical grid across metric units and records both conversions", () => {
+    const a = input("mm", { ...ramp, origin: [10, 20, 30], spacing: [-1, 2, 3] }, "mm");
+    const b = input("m", { ...ramp, origin: [0.01, 0.02, 0.03], spacing: [-0.001, 0.002, 0.003] }, "m");
+    const summary = compareVolumes({ a, b, alignment: "exact-grid", store: createVolumeTypedArrayStore() });
+    expect(summary.metrics).toMatchObject({ finitePairCount: 8, missingPairCount: 0, norms: { rmse: 0 } });
+    const coordinates = {
+      coordinateSystem: "lab", targetPositionUnits: "mm", valueUnits: "K",
+      volumeA: { positionUnits: "mm", scaleToTarget: 1 }, volumeB: { positionUnits: "m", scaleToTarget: 1000 },
+    };
+    expect(summary.provenance).toMatchObject({ coordinates, interpolation: "none", target: { origin: [10, 20, 30], spacing: [-1, 2, 3] } });
+    expect(b.grid).toMatchObject({ origin: [0.01, 0.02, 0.03], spacing: [-0.001, 0.002, 0.003] });
+    const exported = publishVolumeComparisonEvidence(a.volume, b.volume, {
+      aKey: a.volume.identity.key, bKey: b.volume.identity.key, summary,
+    });
+    expect(JSON.parse(exported.reportJson!).comparison.provenance.coordinates).toEqual(coordinates);
+    expect(exported.csv).toContain('"volumeBPositionScale","1000"');
+    expect(exported.csv).toContain('"targetPositionUnits","mm"');
+  });
+
+  it("rejects equal numeric spacings in different units unless explicitly resampling", () => {
+    const a = input("mm", ramp, "mm"), b = input("m", ramp, "m");
+    const store = createVolumeTypedArrayStore();
+    expect(() => compareVolumes({ a, b, alignment: "exact-grid", store })).toThrow(/incompatible/);
+    expect(() => compareVolumes({ a, b, alignment: "reject-incompatible", store })).toThrow(/incompatible/);
+    const result = compareVolumes({ a, b, alignment: "resample-b-to-a", store });
+    expect(result.provenance).toMatchObject({ interpolation: "trilinear", coordinates: { targetPositionUnits: "mm" } });
+    expect(result.metrics).toMatchObject({ finitePairCount: 8, missingPairCount: 0 });
+    expect(result.metrics.norms.rmse).toBeCloseTo(0.999 / Math.SQRT2, 14);
+    expect(store.get(result.fields.alignedB)).toEqual(Float64Array.of(0, 0.001, 0, 0.001, 0, 0.001, 0, 0.001));
+  });
+
+  it("uses the position units of the common target and keeps resampling domain checks", () => {
+    const a = input("mm", ramp, "mm"), b = input("m", ramp, "m");
+    const { scalars: _scalars, ...commonTarget } = b.grid;
+    const result = compareVolumes({ a, b, alignment: "common-target-grid", commonTarget, store: createVolumeTypedArrayStore() });
+    expect(result.provenance.coordinates).toMatchObject({ targetPositionUnits: "m", volumeA: { scaleToTarget: 0.001 } });
+    expect(result.metrics).toMatchObject({ finitePairCount: 1, missingPairCount: 7, norms: { rmse: 0 } });
+  });
+
+  it("refuses incompatible declarations and unrepresentable coordinate conversions", () => {
+    const a = input("mm", ramp, "mm");
+    for (const [b, reason] of [
+      [input("scanner", ramp, "mm", "K", "scanner"), /matching coordinate systems/],
+      [input("celsius", ramp, "mm", "°C"), /matching scalar units/],
+      [input("index", ramp, "index"), /cannot convert position units/],
+      [input("far", { ...ramp, origin: [1e308, 0, 0] }, "m"), /outside numeric range/],
+    ] as const) {
+      expect(() => compareVolumes({ a, b, alignment: "resample-b-to-a", store: createVolumeTypedArrayStore() })).toThrow(reason);
+    }
+    const tinyA = input("tiny-m", { ...ramp, spacing: [1e-13, 1, 1] }, "m");
+    const tinyB = input("tiny-nm", { ...ramp, spacing: [0.001, 1e9, 1e9] }, "nm");
+    expect(() => compareVolumes({ a: tinyA, b: tinyB, alignment: "exact-grid", store: createVolumeTypedArrayStore() })).toThrow(/incompatible/);
+  });
 });

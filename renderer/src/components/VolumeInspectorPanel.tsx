@@ -982,6 +982,9 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
           {comparisonSummary && (
             <div style={{ border: "1px solid #93c5fd", borderRadius: 7, padding: 7, background: "#eff6ff", display: "grid", gap: 5 }}>
               <DetailRow label="Alignment used" value={`${comparisonSummary.provenance.alignmentPolicy} · ${comparisonSummary.provenance.interpolation}`} />
+              <DetailRow label="Coordinates" value={`${comparisonSummary.provenance.coordinates.coordinateSystem} · ${comparisonSummary.provenance.coordinates.targetPositionUnits}`} />
+              <DetailRow label="Position scale to target" value={`A ×${comparisonSummary.provenance.coordinates.volumeA.scaleToTarget} · B ×${comparisonSummary.provenance.coordinates.volumeB.scaleToTarget}`} />
+              <DetailRow label="Scalar units" value={comparisonSummary.provenance.coordinates.valueUnits} />
               <DetailRow label="Finite / missing pairs" value={`${comparisonSummary.metrics.finitePairCount.toLocaleString()} / ${comparisonSummary.metrics.missingPairCount.toLocaleString()}`} />
               <DetailRow label="Mean signed Δ" value={formatNumber(comparisonSummary.metrics.signedMeanDifference ?? Number.NaN)} />
               <DetailRow label="Mean |Δ|" value={formatNumber(comparisonSummary.metrics.absoluteMeanDifference ?? Number.NaN)} />

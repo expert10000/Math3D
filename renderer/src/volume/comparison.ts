@@ -22,11 +22,19 @@ export type VolumeComparisonMetrics = {
   changedVoxelCount: number;
   changedFraction: number;
 };
+type VolumeComparisonCoordinates = {
+  coordinateSystem: string;
+  targetPositionUnits: string;
+  valueUnits: string;
+  volumeA: { positionUnits: string; scaleToTarget: number };
+  volumeB: { positionUnits: string; scaleToTarget: number };
+};
 export type VolumeComparisonProvenance = {
   volumeA: { id: string; volumeRevision: number; sampledGridRevision: number };
   volumeB: { id: string; volumeRevision: number; sampledGridRevision: number };
   alignmentPolicy: VolumeAlignmentPolicy;
   interpolation: "none" | "trilinear";
+  coordinates: VolumeComparisonCoordinates;
   target: { dimensions: [number, number, number]; origin: [number, number, number]; spacing: [number, number, number]; direction: number[] };
   createdAt: number;
 };
@@ -61,15 +69,19 @@ export type VolumeComparisonIdentity = AnalysisIdentity & {
 export type VolumeComparisonResultStore = AnalysisResultStore<"volume-comparison", VolumeComparisonIdentity>;
 export type VolumeComparisonResult = AnalysisResult<VolumeComparisonSummary, "volume-comparison", VolumeComparisonIdentity>;
 
-const sameNumbers = (a: readonly number[] | undefined, b: readonly number[] | undefined, fallback: readonly number[]) => {
+const sameNumbers = (a: readonly number[] | undefined, b: readonly number[] | undefined, fallback: readonly number[],
+  tolerance = (_a: number, _b: number) => 1e-12) => {
   const left = a ?? fallback;
   const right = b ?? fallback;
-  return left.length === right.length && left.every((value, index) => Math.abs(value - right[index]) <= 1e-12);
+  return left.length === right.length && left.every((value, index) =>
+    Number.isFinite(value) && Number.isFinite(right[index]) && Math.abs(value - right[index]) <= tolerance(value, right[index]));
 };
+// Keep conversion roundoff tolerance proportional to coordinates that may be expressed in very small units.
+const positionTolerance = (a: number, b: number) => Math.min(1e-12, (8 * Number.EPSILON) * Math.max(Math.abs(a), Math.abs(b)));
 export const volumeGridsExactlyAligned = (a: VolumeGrid, b: VolumeGrid): boolean =>
   a.dims.every((value, index) => value === b.dims[index]) &&
-  sameNumbers(a.origin, b.origin, [0, 0, 0]) &&
-  sameNumbers(a.spacing, b.spacing, [1, 1, 1]) &&
+  sameNumbers(a.origin, b.origin, [0, 0, 0], positionTolerance) &&
+  sameNumbers(a.spacing, b.spacing, [1, 1, 1], positionTolerance) &&
   sameNumbers(a.direction, b.direction, [1, 0, 0, 0, 1, 0, 0, 0, 1]) &&
   (a.centering ?? "point") === (b.centering ?? "point");
 
@@ -126,17 +138,71 @@ const storage = (handle: string, data: Float32Array | Float64Array | Uint8Array)
   components: 1,
   ownership: "managed-memory",
 });
+
+const lengthInMetres = new Map([
+  ["km", 1e3], ["m", 1], ["cm", 1e-2], ["mm", 1e-3],
+  ["µm", 1e-6], ["μm", 1e-6], ["um", 1e-6], ["nm", 1e-9],
+]);
+
+function positionScale(from: string, to: string): number {
+  if (from === to) return 1;
+  const source = lengthInMetres.get(from), target = lengthInMetres.get(to);
+  if (source === undefined || target === undefined) {
+    throw new Error(`Volume Compare cannot convert position units “${from}” to “${to}”. Use matching units or supported metric lengths.`);
+  }
+  return source / target;
+}
+
+function comparisonCoordinates(a: VolumeObject, b: VolumeObject, targetPositionUnits: string): VolumeComparisonCoordinates {
+  const left = a.spatial, right = b.spatial;
+  if (left.coordinateSystem !== right.coordinateSystem) {
+    throw new Error(`Volume Compare requires matching coordinate systems. A uses “${left.coordinateSystem}” and B uses “${right.coordinateSystem}”.`);
+  }
+  if (left.valueUnits !== right.valueUnits) {
+    throw new Error(`Volume Compare requires matching scalar units. A uses “${left.valueUnits}” and B uses “${right.valueUnits}”.`);
+  }
+  return {
+    coordinateSystem: left.coordinateSystem,
+    targetPositionUnits,
+    valueUnits: left.valueUnits,
+    volumeA: { positionUnits: left.positionUnits, scaleToTarget: positionScale(left.positionUnits, targetPositionUnits) },
+    volumeB: { positionUnits: right.positionUnits, scaleToTarget: positionScale(right.positionUnits, targetPositionUnits) },
+  };
+}
+
+function gridInComparisonUnits(grid: VolumeGrid, scale: number): VolumeGrid {
+  if (scale === 1) return grid;
+  const convert = (tuple: [number, number, number]) => tuple.map(value => {
+    const converted = value * scale;
+    if (!Number.isFinite(converted) || (value !== 0 && converted === 0)) {
+      throw new Error("The converted Volume grid origin or spacing is outside numeric range.");
+    }
+    return converted;
+  }) as [number, number, number];
+  return { ...grid, origin: convert(grid.origin ?? [0, 0, 0]), spacing: convert(grid.spacing ?? [1, 1, 1]) };
+}
+
 export const compareVolumes = (args: {
   a: VolumeComparisonInput;
   b: VolumeComparisonInput;
   alignment: VolumeAlignmentPolicy;
   store: VolumeTypedArrayStore;
-  commonTarget?: Omit<VolumeGrid, "scalars">;
+  /** Common-target geometry is expressed in B's position units unless another target unit is supplied. */
+  commonTarget?: Omit<VolumeGrid, "scalars"> & { positionUnits?: string };
   changeThreshold?: number;
   relativeEpsilon?: number;
   now?: number;
 }): VolumeComparisonSummary => {
-  const aligned = alignVolumePair(args.a.grid, args.b.grid, args.alignment, args.commonTarget);
+  const targetUnits = args.alignment === "common-target-grid"
+    ? args.commonTarget?.positionUnits ?? args.b.volume.spatial.positionUnits
+    : args.a.volume.spatial.positionUnits;
+  const coordinates = comparisonCoordinates(args.a.volume, args.b.volume, targetUnits);
+  const aligned = alignVolumePair(
+    gridInComparisonUnits(args.a.grid, coordinates.volumeA.scaleToTarget),
+    gridInComparisonUnits(args.b.grid, coordinates.volumeB.scaleToTarget),
+    args.alignment,
+    args.commonTarget,
+  );
   const count = aligned.a.length;
   const signed = new Float32Array(count);
   const absolute = new Float32Array(count);
@@ -181,6 +247,7 @@ export const compareVolumes = (args: {
       volumeB: { id: args.b.volume.identity.volumeId, volumeRevision: args.b.volume.identity.volumeRevision, sampledGridRevision: args.b.volume.identity.sampledGridRevision },
       alignmentPolicy: args.alignment,
       interpolation: aligned.interpolation,
+      coordinates,
       target: { dimensions: [...aligned.target.dims], origin: [...(aligned.target.origin ?? [0,0,0])], spacing: [...(aligned.target.spacing ?? [1,1,1])], direction: [...(aligned.target.direction ?? [1,0,0,0,1,0,0,0,1])] },
       createdAt: stamp,
     },
