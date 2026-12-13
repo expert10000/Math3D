@@ -505,7 +505,7 @@ import {
   type SurfaceAnalysisExecutionState,
 } from "./surfaceAnalysis/scheduler";
 import { runSurfaceCurvatureWorker } from "./surfaceAnalysis/surfaceCurvatureWorkerClient";
-import { compareSurfaceLocalProbes, createSurfaceLocalProbe, createSurfaceProbePayload } from "./surfaceAnalysis/surfaceProbe";
+import { compareSurfaceLocalProbes, createSurfaceLocalProbe, createSurfaceLocalProbeFromDifferential, createSurfaceProbePayload } from "./surfaceAnalysis/surfaceProbe";
 import {
   compareSurfaceResultLayers,
   createSurfaceCurveLayer,
@@ -562,7 +562,10 @@ import {
 import {
   createMeasuredChartPatchMesh,
   createSurfaceMeshForHandoff,
+  evaluateMeasuredTorusPatchVertex,
   measuredChartPatchMeshSummary,
+  measuredTorusPatchVertexParameter,
+  MEASURED_CHART_PATCH_MESH_METHOD,
   type SurfaceMeshGeometry,
 } from "./surfaceAnalysis/surfaceMeshHandoff";
 import {
@@ -1758,8 +1761,14 @@ type CameraSyncState = {
   target: { x: number; y: number; z: number };
   up: { x: number; y: number; z: number };
 };
+type SurfaceMeshVertexProbe = NonNullable<ReturnType<typeof evaluateMeasuredTorusPatchVertex>> & { sourceKey: string };
+
 type SurfaceMeshAnalysisHandoff = {
   recorded?: true;
+  patchProbe?: {
+    definition: Parameters<typeof evaluateMeasuredTorusPatchVertex>[0];
+    mesh: ReturnType<MeshDocumentAdapter["sourceGeneration"]>;
+  };
   record: DerivedSurfaceMeshRecord;
   payload: SurfaceDerivedMeshPayload;
   sourceViewerKind: SurfaceViewerKind;
@@ -42721,6 +42730,7 @@ const App: React.FC = () => {
   }, [selectionMode, selectionUseUV]);
 
   const clearInspect = useCallback(() => {
+    setSurfaceMeshVertexProbe(null);
     setInspectIdx(null);
     setInspectPos(null);
     setInspectNormal(null);
@@ -43124,6 +43134,8 @@ const App: React.FC = () => {
 
   // probe
   const [probeEnabled, setProbeEnabled] = useState(false);
+  const [pendingSurfaceMeshVertexProbe, setPendingSurfaceMeshVertexProbe] = useState<SurfaceMeshVertexProbe | null>(null);
+  const [surfaceMeshVertexProbe, setSurfaceMeshVertexProbe] = useState<SurfaceMeshVertexProbe | null>(null);
   useEffect(() => {
     const shortcutModes = ["object", "face", "edge", "vertex"] as const;
     const handleSelectionModeShortcut = (event: KeyboardEvent) => {
@@ -43501,7 +43513,7 @@ const App: React.FC = () => {
     if (paramResolution > 40) setParamResolution(40);
     if (showContours) setShowContours(false);
     if (showPrincipalProjections) setShowPrincipalProjections(false);
-    if (probeEnabled && !guardedPreset?.probe && !surfaceReportOpen) setProbeEnabled(false);
+    if (probeEnabled && !guardedPreset?.probe && !surfaceReportOpen && !pendingSurfaceMeshVertexProbe && !surfaceMeshVertexProbe) setProbeEnabled(false);
     if (showPrincipalDirections && !guardedPreset?.curvature?.directions) setShowPrincipalDirections(false);
     if (showPrincipalLines && !guardedPreset?.curves?.principal) setShowPrincipalLines(false);
     if (showCurvatureLines && !guardedPreset?.curves?.principal) setShowCurvatureLines(false);
@@ -43520,6 +43532,8 @@ const App: React.FC = () => {
   }, [
     torusPerformanceGuardActive,
     activeSurfaceAnalysisPresetId,
+    pendingSurfaceMeshVertexProbe,
+    surfaceMeshVertexProbe,
     paramResolution,
     showContours,
     showPrincipalProjections,
@@ -50745,6 +50759,7 @@ case "mobius":
   /* ---------- probe reset rules ---------- */
   useEffect(() => {
     // changing surface/mode makes previous probe misleading
+    setSurfaceMeshVertexProbe(null);
     setProbeInfo(null);
     setProbeCurv(null);
     setParamProbeCurv(null);
@@ -50757,6 +50772,7 @@ case "mobius":
 
   useEffect(() => {
     if (!probeEnabled) {
+      setSurfaceMeshVertexProbe(null);
       setProbeInfo(null);
       setProbeCurv(null);
       setParamProbeCurv(null);
@@ -50767,6 +50783,9 @@ case "mobius":
 
   const handleProbe = useCallback(
     (info: ProbeInfo) => {
+      setSurfaceMeshVertexProbe((previous) => previous && info.uv &&
+        Math.abs(previous.parameter[0] - info.uv.u) <= 1e-12 &&
+        Math.abs(previous.parameter[1] - info.uv.v) <= 1e-12 ? previous : null);
       setProbeInfo(info);
       setProbeStamp((t) => t + 1);
 
@@ -52000,8 +52019,28 @@ case "mobius":
     setRightPanelTab("inspector");
   }, [activeCanonicalSurfaceDefinition, activeSavedSurfaceBinding, handleProbe, surfaceCurvatureSource, surfaceMeshCurvatures?.normals, surfaceSampleSet?.samples, surfaceViewerKind]);
 
+  useEffect(() => {
+    if (!pendingSurfaceMeshVertexProbe) return;
+    setPendingSurfaceMeshVertexProbe(null);
+    const { parameter: [u, v], sourceKey } = pendingSurfaceMeshVertexProbe;
+    if (surfaceViewerKind !== "param" || activeCanonicalSurfaceDefinition.identity.key !== sourceKey) {
+      setSurfaceDerivedMeshStatus("The Torus source revision changed. Bake the patch again to probe its vertices.");
+      return;
+    }
+    setSurfaceMeshVertexProbe(pendingSurfaceMeshVertexProbe);
+    setParamProbeUV({ u, v });
+    setParamProbeToken(token => token + 1);
+    handleSelectSurfaceComputation("surface-probe");
+    setSurfaceProbeEvidenceVisible(true);
+    setRightPanelTab("inspector");
+  }, [activeCanonicalSurfaceDefinition.identity.key, handleSelectSurfaceComputation, pendingSurfaceMeshVertexProbe, surfaceViewerKind]);
+
+  const transferredSurfaceDifferential = surfaceMeshVertexProbe?.sourceKey === activeCanonicalSurfaceDefinition.identity.key
+    ? surfaceMeshVertexProbe.differential : null;
   const canonicalSurfaceProbe = useMemo<SurfaceLocalProbePayload | null>(() => {
     if (!probeEnabled || !probeInfo) return null;
+    const probeId = `probe-${activeCanonicalSurfaceDefinition.identity.surfaceRevision}-${probeStamp}`;
+    if (transferredSurfaceDifferential) return createSurfaceLocalProbeFromDifferential(probeId, transferredSurfaceDifferential, surfaceProbeAngleDeg);
     const source = surfaceCurvatureSource;
     let sampleIndex = -1;
     if (source) {
@@ -52049,7 +52088,7 @@ case "mobius":
           ? { kind: "mesh" as const, vertexIndex: probeInfo.vertexIndex, faceIndex: probeInfo.faceIndex, meshKey: probeInfo.meshKey }
           : { kind: "world" as const };
     return createSurfaceLocalProbe({
-      probeId: `probe-${activeCanonicalSurfaceDefinition.identity.surfaceRevision}-${probeStamp}`,
+      probeId,
       domainCoordinate,
       position: [probeInfo.point.x, probeInfo.point.y, probeInfo.point.z],
       normal: [probeInfo.normal.x, probeInfo.normal.y, probeInfo.normal.z],
@@ -52065,11 +52104,11 @@ case "mobius":
       umbilic: paramProbeCurv?.isUmbilic ?? false,
       mapping: { sampleIndex: sampleIndex >= 0 ? sampleIndex : undefined, vertexIndex: probeInfo.vertexIndex, faceIndex: probeInfo.faceIndex, meshKey: probeInfo.meshKey },
     }, surfaceProbeAngleDeg);
-  }, [activeCanonicalSurfaceDefinition.identity.surfaceRevision, activeCanonicalSurfaceDefinition.representation, paramProbeCurv, probeCurv, probeEnabled, probeInfo, probeStamp, surfaceCurvatureSource, surfaceProbeAngleDeg]);
+  }, [activeCanonicalSurfaceDefinition.identity.surfaceRevision, activeCanonicalSurfaceDefinition.representation, paramProbeCurv, probeCurv, probeEnabled, probeInfo, probeStamp, surfaceCurvatureSource, surfaceProbeAngleDeg, transferredSurfaceDifferential]);
 
   const surfaceProbeMethod: SurfaceAnalysisMethod = activeCanonicalSurfaceDefinition.representation === "mesh-backed"
     ? "mesh-approximation"
-    : probeCurv ? "numerical-derivatives" : "surface-sampling";
+    : transferredSurfaceDifferential?.method ?? (probeCurv ? "numerical-derivatives" : "surface-sampling");
   const surfaceReportDifferentialPoint = useMemo(() => {
     if (!surfaceReportOpen || !canonicalSurfaceProbe) return null;
     const coordinate = canonicalSurfaceProbe.domainCoordinate;
@@ -52178,6 +52217,7 @@ case "mobius":
     anchor.click(); URL.revokeObjectURL(url);
   }, [activeSurfaceProbeEvidence, activeSurfaceProbePresentation.canUseCurrentValues, canonicalSurfaceProbe]);
   const handleReplaySurfaceProbe = useCallback((probe: SurfaceLocalProbePayload) => {
+    setSurfaceMeshVertexProbe(null);
     const normal = probe.normal ?? [0, 1, 0];
     setProbeEnabled(true);
     setActiveSurfaceComputation("surface-probe");
@@ -52938,8 +52978,15 @@ case "mobius":
         meanCurvature: `${lengthUnit}⁻¹`,
       },
     }));
+    setMeshDataset(mesh, analysis ? "surface-handoff:open-analysis" : "surface-handoff:show-live");
+    const meshSource = meshDocumentAdapterRef.current?.sourceGeneration();
+    const patchProbe = !recorded && analysis && meshSource && record.identity.state === "frozen-snapshot" &&
+      record.identity.tessellation.method === MEASURED_CHART_PATCH_MESH_METHOD &&
+      record.identity.source.surfaceId === "param:torus"
+      ? { definition: activeCanonicalSurfaceDefinition, mesh: meshSource } : undefined;
     setSurfaceMeshAnalysisHandoff({
       ...(recorded ? { recorded: true } : {}),
+      patchProbe,
       record,
       payload,
       sourceViewerKind: surfaceViewerKind,
@@ -52951,7 +52998,6 @@ case "mobius":
     });
     derivedProjectSurfaceRef.current = activeSavedSurfaceBinding?.generation.id ?? null;
     if (derivedProjectSurfaceRef.current) { setAdditionalActiveId(null); setActiveProjectDocumentId(null); }
-    setMeshDataset(mesh, analysis ? "surface-handoff:open-analysis" : "surface-handoff:show-live");
     setSurfaceViewerKind("mesh");
     setDatasetKind("mesh");
     setCompareEnabled(false);
@@ -52977,7 +53023,7 @@ case "mobius":
       setCameraOverrideToken((token) => token + 1);
     }
     setSurfaceDerivedMeshStatus(`${analysis ? "Opened in Mesh Analysis" : "Showing live Mesh"}: ${record.label} · ${record.identity.state} · ${mapping.state} selection mapping · ${camera && !recorded ? "camera framing transferred" : "mesh fitted"}.`);
-  }, [activeCanonicalSurfaceDefinition.units, activeSavedSurfaceBinding, activeSavedSurfaceSession, cameraOverride, cameraSync, compareEnabled, compareParamId, compareSurfaceId, inspectIdx, paramSurfaceId, restoredSurfaceAdapter, selectionMask?.selected, setMeshDataset, surfaceDocumentAdapters, surfaceMeshKernelHandoff, surfaceViewerKind]);
+  }, [activeCanonicalSurfaceDefinition, activeSavedSurfaceBinding, activeSavedSurfaceSession, cameraOverride, cameraSync, compareEnabled, compareParamId, compareSurfaceId, inspectIdx, paramSurfaceId, restoredSurfaceAdapter, selectionMask?.selected, setMeshDataset, surfaceDocumentAdapters, surfaceMeshKernelHandoff, surfaceViewerKind]);
 
   const handleShowLiveSurfaceMesh = useCallback(() => {
     const live = activeSourceDerivedMeshRecords.find((record) => record.identity.state === "live-current");
@@ -53009,7 +53055,7 @@ case "mobius":
     setSurfaceDerivedMeshStatus(`${workflow === "remesh" ? "Remesh" : "Robust Mesh"} opened in the shared Mesh Analysis backend workflow. Source revision ${route.sourceRevision} remains attached; run and inspect detailed parameters, validation, warnings, timing, and logs there.`);
   }, [activeCanonicalSurfaceDefinition.representation, activeSurfaceDerivedMeshRecord, focusMeshOperationRow, openDerivedSurfaceMesh]);
 
-  const handleReturnToSurfaceSource = useScopedCallback(() => {
+  const handleReturnToSurfaceSource = useScopedCallback((vertexProbe?: SurfaceMeshVertexProbe) => {
     const handoff = surfaceMeshAnalysisHandoff;
     if (!handoff) return;
     const selectedMeshVertex = surfaceMeshInspectPick?.vertexIndex ?? inspectIdx;
@@ -53031,7 +53077,9 @@ case "mobius":
     }
     setCompareSurfaceId(handoff.comparison.surfaceId);
     setCompareParamId(handoff.comparison.paramId);
-    setCompareEnabled(handoff.comparison.enabled);
+    // The transferred point belongs to the live Torus, independently of any comparison snapshot.
+    setCompareEnabled(!vertexProbe && handoff.comparison.enabled);
+    if (vertexProbe) setPendingSurfaceMeshVertexProbe(vertexProbe);
     if (handoff.recorded) {
       setSurfaceDerivedMeshStatus("Returned to the previous Surface.");
     } else {
@@ -53040,6 +53088,37 @@ case "mobius":
     }
     setSurfaceMeshAnalysisHandoff(null);
   }, [inspectIdx, selectSurfaceChartIndices, surfaceMeshAnalysisHandoff, surfaceMeshInspectPick?.vertexIndex]);
+
+  const patchProbeHandoff = surfaceMeshAnalysisHandoff?.patchProbe;
+  const patchProbeSource = patchProbeHandoff?.definition;
+  const selectedPatchVertex = surfaceMeshTopologyPickMode === "vertex" && !surfaceMeshTopologySelectionCleared
+    ? surfaceMeshTopologyVertexIndex : null;
+  const patchProbeParameter = patchProbeSource && surfaceMeshAnalysisHandoff
+    ? measuredTorusPatchVertexParameter(patchProbeSource, surfaceMeshAnalysisHandoff.payload, selectedPatchVertex) : null;
+  let patchProbeDisabledReason = "";
+  if (patchProbeHandoff && patchProbeSource) {
+    const { domain, sampling, identity } = patchProbeSource;
+    const revision = surfaceRevisionTrackerRef.current.get(identity.surfaceId);
+    if (!meshKernelDocument || !matchesScientificSourceGeneration(patchProbeHandoff.mesh, viewerSourceFromDocument(meshKernelDocument)) ||
+        surfaceMeshTopologyViewerMesh !== surfaceMeshData) {
+      patchProbeDisabledReason = "The active Mesh differs from the original patch.";
+    } else if (paramSurfaceId !== "torus" || identity.key !== surfaceMeshAnalysisHandoff?.record.identity.source.key ||
+        revision?.revision !== identity.surfaceRevision || revision.fingerprint !== patchProbeSource.fingerprint ||
+        domain.kind !== "parameter" || domain.u.min !== activeParamDomain.uMin || domain.u.max !== activeParamDomain.uMax ||
+        domain.v.min !== activeParamDomain.vMin || domain.v.max !== activeParamDomain.vMax ||
+        sampling.uSegments !== paramResolution) {
+      patchProbeDisabledReason = "The Torus source revision has changed. Bake the patch again to probe its vertices.";
+    } else if (!patchProbeParameter) {
+      patchProbeDisabledReason = "Select a mesh vertex to probe its chart coordinates.";
+    }
+  }
+  const handleProbeSelectedPatchVertex = useScopedCallback(() => {
+    const meshSource = meshDocumentAdapterRef.current?.sourceGeneration();
+    if (patchProbeDisabledReason || !patchProbeHandoff || !patchProbeSource || !patchProbeParameter ||
+        !meshSource || !matchesScientificSourceGeneration(patchProbeHandoff.mesh, meshSource)) return;
+    const point = evaluateMeasuredTorusPatchVertex(patchProbeSource, patchProbeParameter);
+    if (point) handleReturnToSurfaceSource({ ...point, sourceKey: patchProbeSource.identity.key });
+  }, [handleReturnToSurfaceSource]);
 
   const handleRegenerateVolumeDerivedResult = useCallback((id: string) => {
     const result = volumeDerivedResults.find((entry) => entry.id === id);
@@ -84045,7 +84124,11 @@ case "mobius":
                       mappedSelectionCount: surfaceMeshAnalysisHandoff.meshSelectionIndices.length,
                       patchBounds: measuredChartPatchMeshSummary(surfaceMeshAnalysisHandoff.record),
                       recorded: surfaceMeshAnalysisHandoff.recorded,
-                      onReturn: handleReturnToSurfaceSource,
+                      onReturn: () => handleReturnToSurfaceSource(),
+                      vertexProbe: patchProbeHandoff ? {
+                        disabledReason: patchProbeDisabledReason,
+                        onProbe: handleProbeSelectedPatchVertex,
+                      } : undefined,
                     } : null}
                   />);
   const renderNativeParamSurfaceViewer = () => (<ParamSurfaceViewer

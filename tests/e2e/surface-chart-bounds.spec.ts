@@ -323,6 +323,94 @@ test("Surface bakes a full-turn Torus band with two rims and keeps a nearly full
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Mesh probes an exact live-baked Torus vertex and withholds edited or stale handoffs", async () => {
+  test.setTimeout(240_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    await setDisplaySampling(page, 30);
+    const convergence = await openIntegrals(page);
+    const sourceIdentity = await page.getByTestId("surface-analysis-contract-identity").innerText();
+    const form = await enterBounds(convergence, [-Math.PI, Math.PI, -Math.PI / 6, Math.PI / 6]);
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+    const bake = convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true });
+    const handoff = page.getByTestId("surface-mesh-source-handoff");
+    const probeVertex = handoff.getByRole("button", { name: "Probe selected vertex on Surface", exact: true });
+    await expect(bake).toBeEnabled();
+
+    const workerUrls: string[] = [];
+    page.on("worker", worker => workerUrls.push(worker.url()));
+    await bake.click();
+    await expect(handoff).toContainText("64 intervals per axis · u seam stitched");
+
+    const topology = page.getByTestId("mesh-workspace-left-tab-topology");
+    const analyze = page.getByTestId("mesh-workspace-left-tab-analyze");
+    await topology.click();
+    const advanced = page.getByTestId("mesh-topology-advanced-ids").first();
+    if (await advanced.getAttribute("open") === null) await advanced.locator("summary").click();
+    await page.getByTestId("mesh-topology-compact-pick-face").click();
+    await analyze.click();
+    await expect(probeVertex).toBeDisabled();
+    await expect(probeVertex).toHaveAccessibleDescription("Select a mesh vertex to probe its chart coordinates.");
+
+    await topology.click();
+    await page.getByTestId("mesh-topology-compact-pick-vertex").click();
+    if (await advanced.getAttribute("open") === null) await advanced.locator("summary").click();
+    const vertexId = advanced.getByLabel("Advanced vertex id");
+    await vertexId.fill("1");
+    await vertexId.fill("0");
+    await analyze.click();
+    await expect(probeVertex).toBeEnabled();
+    await probeVertex.click();
+
+    await expect(page.getByTestId("surface-analysis-contract-identity")).toHaveText(sourceIdentity);
+    const probe = page.getByTestId("surface-local-probe-result");
+    await expect(probe).toContainText(/K \/ H:\s*0\.\d+/);
+    const json = await captureDownload(ctx, probe.getByRole("button", { name: "Export JSON", exact: true }),
+      test.info().outputPath("torus-baked-vertex-probe.json"));
+    const evidence = JSON.parse(json);
+    expect(evidence.source.identity).toMatchObject({
+      surfaceId: "param:torus", surfaceRevision: Number(sourceIdentity.match(/revision (\d+)/)?.[1]),
+    });
+    expect(evidence.result.method).toBe("numerical-derivatives");
+    expect(evidence.probe.domainCoordinate).toEqual({ kind: "uv", u: -Math.PI, v: -Math.PI / 6 });
+    expect(evidence.probe.position[0]).toBeCloseTo(-1.8330127018922193, 10);
+    expect(evidence.probe.position[1]).toBeCloseTo(0, 10);
+    expect(evidence.probe.position[2]).toBeCloseTo(-0.25, 10);
+    expect(Math.abs(evidence.probe.gaussianCurvature - 0.9449202429316944)).toBeLessThan(1e-4);
+    await page.keyboard.press("Escape");
+    await expect(probe).toHaveCount(0);
+
+    await openIntegrals(page);
+    await bake.click();
+    const before = await meshBufferBytes(page);
+    await topology.click();
+    await page.getByTestId("mesh-topology-compact-pick-face").click();
+    if (await advanced.getAttribute("open") === null) await advanced.locator("summary").click();
+    const faceId = advanced.getByLabel("Advanced face id");
+    await faceId.fill("1");
+    await faceId.fill("0");
+    await page.getByRole("button", { name: "Subdivide Face", exact: true }).filter({ visible: true }).first().click();
+    await expect.poll(async () => (await meshBufferBytes(page)).revision).toBeGreaterThan(before.revision);
+    await page.getByTestId("mesh-topology-compact-pick-vertex").click();
+    await analyze.click();
+    await expect(probeVertex).toBeDisabled();
+    await expect(probeVertex).toHaveAccessibleDescription("The active Mesh differs from the original patch.");
+
+    await handoff.getByRole("button", { name: "Open Surface Source", exact: true }).click();
+    await setDisplaySampling(page, 28);
+    await expect(page.getByTestId("surface-analysis-contract-identity")).not.toHaveText(sourceIdentity);
+    await page.getByTestId("surface-derived-mesh-record").selectOption({ label: "Torus · measured chart patch · frozen-snapshot" });
+    await page.getByTestId("surface-derived-mesh-open-analysis").click();
+    await expect(probeVertex).toBeDisabled();
+    await expect(probeVertex).toHaveAccessibleDescription("The Torus source revision has changed. Bake the patch again to probe its vertices.");
+    expect(workerUrls.filter(url => /surfaceConvergenceWorker/.test(url))).toEqual([]);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Surface bakes the measured Torus seam patch as one open Mesh and returns to the study", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
@@ -431,6 +519,7 @@ test("Surface opens a byte-identical recorded Torus band after restart and porta
       await section.getByRole("button", { name: "Open recorded mesh in Mesh", exact: true }).click();
       const source = page.getByTestId("surface-mesh-source-handoff");
       await expect(source).toContainText("From saved Surface report");
+      await expect(source.getByTestId("surface-mesh-probe-source-vertex")).toHaveCount(0);
       await expect(source).toContainText(`Torus · source revision ${(saved.identity as { surfaceRevision: number }).surfaceRevision}`);
       await expect(source.getByTestId("surface-mesh-patch-bounds")).toHaveText(
         `u [${-Math.PI}, ${Math.PI}] · v [${vMin}, ${vMax}] · 64 intervals per axis · u seam stitched`,

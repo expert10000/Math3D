@@ -140,6 +140,7 @@ export function SurfaceAnalysisComputationPanel({
     patchBounds?: string;
     recorded?: boolean;
     onReturn: () => void;
+    vertexProbe?: { disabledReason: string; onProbe: () => void };
   } | null;
   curvatureState?: "unavailable" | "ready" | "computed";
   curvatureExecution?: "idle" | SurfaceAnalysisExecutionState;
@@ -242,6 +243,17 @@ export function SurfaceAnalysisComputationPanel({
           <button type="button" data-testid="surface-mesh-return-source" onClick={surfaceSourceHandoff.onReturn}>
             {surfaceSourceHandoff.recorded ? "Back to Surface" : "Open Surface Source"}
           </button>
+          {surfaceSourceHandoff.vertexProbe && <>
+            <button type="button" data-testid="surface-mesh-probe-source-vertex"
+              disabled={!!surfaceSourceHandoff.vertexProbe.disabledReason}
+              aria-describedby={surfaceSourceHandoff.vertexProbe.disabledReason ? "surface-mesh-probe-availability" : undefined}
+              onClick={surfaceSourceHandoff.vertexProbe.onProbe}>
+              Probe selected vertex on Surface
+            </button>
+            {surfaceSourceHandoff.vertexProbe.disabledReason && <span id="surface-mesh-probe-availability" style={{ color: "#475467", fontSize: 9.5 }}>
+              {surfaceSourceHandoff.vertexProbe.disabledReason}
+            </span>}
+          </>}
         </section>
       )}
       {selected === "curvature-field" && (

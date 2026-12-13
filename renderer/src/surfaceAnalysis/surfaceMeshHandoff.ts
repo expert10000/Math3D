@@ -2,6 +2,7 @@ import type { SurfaceMeshData, SurfaceMeshSource } from "../mesh/surfaceMesh";
 import type { CanonicalSurfaceDefinition, SurfaceDerivedMeshPayload } from "./contracts";
 import { compactDerivedSurfaceMesh, createDerivedSurfaceMeshPayload, type DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
 import type { SurfaceChartPatchMesh } from "./surfaceConvergence";
+import { evaluateSurfaceReportDifferential, presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
 
 export const MEASURED_CHART_PATCH_MESH_METHOD = "measured-chart-patch";
 
@@ -23,6 +24,34 @@ export function createMeasuredChartPatchMesh(definition: CanonicalSurfaceDefinit
     correspondence: { parameterCoordinates },
   });
   return { label, payload, record: compactDerivedSurfaceMesh(payload, label, "frozen"), geometry: { positions, indices } };
+}
+
+/** Only the live built-in Torus has a certified evaluator for this handoff. */
+export function measuredTorusPatchVertexParameter(
+  definition: CanonicalSurfaceDefinition,
+  payload: SurfaceDerivedMeshPayload,
+  vertexIndex: number | null,
+): readonly [number, number] | null {
+  const { identity, correspondence } = payload;
+  if (identity.tessellation.method !== MEASURED_CHART_PATCH_MESH_METHOD ||
+      identity.source.key !== definition.identity.key || !presetMarkerMatches(definition, "torus") ||
+      vertexIndex === null || !Number.isInteger(vertexIndex) || vertexIndex < 0 || vertexIndex >= payload.vertexCount ||
+      correspondence.parameterCoordinates?.length !== payload.vertexCount * 2) return null;
+  const u = correspondence.parameterCoordinates[2 * vertexIndex];
+  const v = correspondence.parameterCoordinates[2 * vertexIndex + 1];
+  return Number.isFinite(u) && Number.isFinite(v) ? [u, v] : null;
+}
+
+export function evaluateMeasuredTorusPatchVertex(
+  definition: CanonicalSurfaceDefinition,
+  parameter: readonly [number, number],
+) {
+  const evaluate = representedNumericPreset(definition);
+  if (!evaluate || !presetMarkerMatches(definition, "torus")) return null;
+  const differential = evaluateSurfaceReportDifferential({ definition, parameter, position: evaluate(...parameter) });
+  return differential?.masks.valid && differential.jet && differential.normal ? {
+    differential, parameter,
+  } : null;
 }
 
 export type SurfaceMeshHandoffRole = "live" | "snapshot" | "detached";
