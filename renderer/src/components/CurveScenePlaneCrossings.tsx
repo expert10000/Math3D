@@ -3,7 +3,8 @@ import { createCurveWorkspaceAttachment } from "@math3d/core";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { curvePlainJson } from "../curveAnalysis/curveScene";
 import { appendWorkflowEvidence } from "../curveAnalysis/curveSceneEvidence";
-import { PLANE_CROSSING_SAMPLES, type CurvePlaneCrossingResult } from "../curveAnalysis/curvePlaneCrossings";
+import { PLANE_CROSSING_SAMPLES, type CurveDatumPlane, type CurvePlaneCrossingResult } from "../curveAnalysis/curvePlaneCrossings";
+import { clipActiveScenePolyline, isDatumClippablePolyline, type DatumClipSide } from "../curveAnalysis/curvePolylineDatumClip";
 import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClient";
 
 const initialPlane = { x: "0", y: "0", z: "1", offset: "0", tolerance: "0.00000001", samples: String(PLANE_CROSSING_SAMPLES.initial) };
@@ -20,11 +21,14 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
     const [form, setForm] = useState(initialPlane);
     const [phase, setPhase] = useState("");
     const [notice, setNotice] = useState("");
+    const [side, setSide] = useState<DatumClipSide>("positive");
+    const [clipNotice, setClipNotice] = useState("");
     const [retained, setRetained] = useState<{ key: string; result: CurvePlaneCrossingResult } | null>(null);
     const pending = useRef<AbortController | null>(null);
     const active = workspace.scene.entries.find(entry => entry.id === workspace.scene.activeId);
     const definition = active?.definition;
     const canStudy = visible && active?.visible && definition?.dimension === 3;
+    const canClip = canStudy && definition && isDatumClippablePolyline(definition);
     const key = JSON.stringify([active?.id, definition?.identity.curveRevision, definition?.fingerprint, active?.visible, form]);
     const latest = useRef({ key, visible });
     latest.current = { key, visible };
@@ -41,17 +45,21 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
         setNotice("");
     }, [key, visible]);
 
+    const datum = (): CurveDatumPlane => ({
+        normal: [numberInput(form.x), numberInput(form.y), numberInput(form.z)], offset: numberInput(form.offset),
+    });
+
     const run = async () => {
         if (!canStudy || !definition || pending.current) return;
         const job = new AbortController();
         pending.current = job;
         setPhase("Preparing the plane crossing study");
         setNotice("");
+        setClipNotice("");
         try {
             const result = await runCurveNumericalStudy({
                 kind: "plane-crossings", definition,
-                settings: { normal: [numberInput(form.x), numberInput(form.y), numberInput(form.z)], offset: numberInput(form.offset),
-                    tolerance: numberInput(form.tolerance), samples: numberInput(form.samples) },
+                settings: { ...datum(), tolerance: numberInput(form.tolerance), samples: numberInput(form.samples) },
             }, job.signal, next => {
                 if (pending.current === job) setPhase(next);
             });
@@ -69,8 +77,26 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
         }
     };
 
+    const clip = () => {
+        if (!canClip || !active || pending.current) return;
+        setNotice("");
+        try {
+            const result = clipActiveScenePolyline(workspace, datum(), side);
+            if (!result) {
+                setClipNotice("The selected side contains no nonzero-length portions.");
+                return;
+            }
+            onChange(result.workspace);
+            const count = result.created;
+            setClipNotice(`Created ${count} clipped ${count === 1 ? "curve" : "curves"} from ${active.name}.`);
+        } catch (error) {
+            setClipNotice(error instanceof Error ? error.message : String(error));
+        }
+    };
+
     const save = () => {
         if (!result || saved || phase) return;
+        setClipNotice("");
         try {
             const next = appendWorkflowEvidence(workspace, result.evidence);
             createCurveWorkspaceAttachment(curvePlainJson(next));
@@ -83,7 +109,7 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
 
     const field = (name: keyof typeof initialPlane, label: string, step = "any") =>
         <label key={name}>{label}<input type="number" step={step} value={form[name]}
-            onChange={event => setForm({ ...form, [name]: event.target.value })}/></label>;
+            onChange={event => { setForm({ ...form, [name]: event.target.value }); setClipNotice(""); }}/></label>;
     const unit = definition?.units.position;
     return <section className="curve-scene-tool" data-testid="curve-scene-plane-crossings">
         <fieldset>
@@ -91,6 +117,14 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
             {normalFields.map(axis => field(axis, `Plane normal ${axis}`))}
             {field("offset", "Plane offset d")}
         </fieldset>
+        {canClip && <fieldset>
+            <legend>Clip recorded polyline</legend>
+            <label>Keep side<select value={side} onChange={event => { setSide(event.target.value as DatumClipSide); setClipNotice(""); }}>
+                <option value="positive">Positive · n · p ≥ d</option>
+                <option value="negative">Negative · n · p ≤ d</option>
+            </select></label>
+            <button type="button" disabled={!!phase} onClick={clip}>Create clipped curves</button>
+        </fieldset>}
         {field("tolerance", unit ? `Plane tolerance (${unit})` : "Plane tolerance")}
         {field("samples", "Plane sample budget", "1")}
         <div className="curve-scene-actions">
@@ -111,6 +145,6 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
                 </tr>)}</tbody>
             </table></div>}
         </>}
-        {(phase || notice) && <p role="status">{phase || notice}</p>}
+        {(phase || notice || clipNotice) && <p role="status">{phase || notice || clipNotice}</p>}
     </section>;
 }

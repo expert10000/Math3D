@@ -7,12 +7,13 @@ export const PLANE_CROSSING_SAMPLES = { min: 65, max: 4096, initial: 513 };
 const MAX_CROSSING_BRACKETS = 256;
 const MAX_REFINEMENT_STEPS = 48;
 
-export type CurvePlaneSettings = { normal: [number, number, number]; offset: number; tolerance: number; samples: number };
+export type CurveDatumPlane = { normal: [number, number, number]; offset: number };
+export type CurvePlaneSettings = CurveDatumPlane & { tolerance: number; samples: number };
 type PlaneSample = { t: number; point: Vec3; signed: number };
 type Crossing = { t: number; point: Vec3; direction: "Negative to positive" | "Positive to negative"; residual: number };
 type ParameterInterval = [number, number];
 
-function planeSampler(curve: Curve3D, { normal, offset }: CurvePlaneSettings) {
+export function datumPlaneSignedDistance({ normal, offset }: CurveDatumPlane) {
     const [x, y, z] = normal;
     const scale = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
     if (!Number.isFinite(scale) || scale === 0 || !Number.isFinite(offset))
@@ -22,9 +23,15 @@ function planeSampler(curve: Curve3D, { normal, offset }: CurvePlaneSettings) {
     const shift = (offset / length) / scale;
     if (!Number.isFinite(shift)) throw new Error("The plane offset is outside the supported numeric range.");
 
+    const unitX = nx / length, unitY = ny / length, unitZ = nz / length;
+    return (point: Vec3) => unitX * point.x + unitY * point.y + unitZ * point.z - shift;
+}
+
+function planeSampler(curve: Curve3D, plane: CurveDatumPlane) {
+    const distance = datumPlaneSignedDistance(plane);
     return (t: number): PlaneSample | null => {
         const point = curve.eval(t);
-        const signed = (nx / length) * point.x + (ny / length) * point.y + (nz / length) * point.z - shift;
+        const signed = distance(point);
         return [point.x, point.y, point.z, signed].every(Number.isFinite) ? { t, point, signed } : null;
     };
 }
