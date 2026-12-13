@@ -1,6 +1,7 @@
 import type { VolumeGrid } from "../datasets";
 import type { Image2D, PolylineSet } from "../renderPrimitives";
 import { marchingSquares } from "../../math/marchingSquares";
+import { sampleVolumeGridAtIndex } from "./volumeSampling";
 import {
   volumeDirectionColumns,
   volumeGridIndexToWorld,
@@ -372,34 +373,7 @@ export function gridIndexToWorld(
 }
 
 export function sampleGridTrilinear(grid: VolumeGrid, world: [number, number, number]): number {
-  const [fx, fy, fz] = worldToGridIndex(grid, world);
-  const x0 = Math.floor(fx);
-  const y0 = Math.floor(fy);
-  const z0 = Math.floor(fz);
-  const x1 = x0 + 1;
-  const y1 = y0 + 1;
-  const z1 = z0 + 1;
-  const tx = fx - x0;
-  const ty = fy - y0;
-  const tz = fz - z0;
-
-  const scalars = grid.scalars;
-  const c000 = scalars[gridIndex(grid, x0, y0, z0)] ?? 0;
-  const c100 = scalars[gridIndex(grid, x1, y0, z0)] ?? 0;
-  const c010 = scalars[gridIndex(grid, x0, y1, z0)] ?? 0;
-  const c110 = scalars[gridIndex(grid, x1, y1, z0)] ?? 0;
-  const c001 = scalars[gridIndex(grid, x0, y0, z1)] ?? 0;
-  const c101 = scalars[gridIndex(grid, x1, y0, z1)] ?? 0;
-  const c011 = scalars[gridIndex(grid, x0, y1, z1)] ?? 0;
-  const c111 = scalars[gridIndex(grid, x1, y1, z1)] ?? 0;
-
-  const c00 = lerp(c000, c100, tx);
-  const c10 = lerp(c010, c110, tx);
-  const c01 = lerp(c001, c101, tx);
-  const c11 = lerp(c011, c111, tx);
-  const c0 = lerp(c00, c10, ty);
-  const c1 = lerp(c01, c11, ty);
-  return lerp(c0, c1, tz);
+  return sampleVolumeGridAtIndex(grid, worldToGridIndex(grid, world), "linear", "clamp");
 }
 
 export function gradientVectorAt(grid: VolumeGrid, world: [number, number, number]): [number, number, number] {

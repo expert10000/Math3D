@@ -28,3 +28,16 @@ it("compares Float64 scalar samples without rounding before differences", () => 
   expect(result.metrics.norms.rmse).toBe(1);
   expect(store.get(result.fields.alignedB)).toBeInstanceOf(Float64Array);
 });
+
+it("preserves valid pairs when resampling beside a missing corner", () => {
+  const a: VolumeGrid = { dims: [2, 2, 2], spacing: [0.5, 1, 1],
+    scalars: Float64Array.of(0, 0.5, 10, 10.5, 100, 100.5, 110, 110.5) };
+  const b: VolumeGrid = { dims: [2, 2, 2], spacing: [1, 1, 1],
+    scalars: Float64Array.of(0, 1, 10, 11, 100, 101, 110, NaN) };
+  const store = createVolumeTypedArrayStore();
+  const result = compareVolumes({ a: { volume: volume("a", a), grid: a }, b: { volume: volume("b", b), grid: b },
+    alignment: "resample-b-to-a", store });
+  expect(result.metrics).toMatchObject({ finitePairCount: 7, missingPairCount: 1, changedVoxelCount: 0, norms: { rmse: 0 } });
+  expect(store.get(result.fields.alignedB)).toEqual(Float64Array.of(0, 0.5, 10, 10.5, 100, 100.5, 110, NaN));
+  expect(store.get(result.fields.signedDifference)).toEqual(Float32Array.of(0, 0, 0, 0, 0, 0, 0, NaN));
+});

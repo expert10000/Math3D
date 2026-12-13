@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
@@ -177,6 +177,90 @@ test.describe("Volume v1 acceptance", () => {
           Math.round(snapshot.width / 2 + offset * imageSpan))];
         return redAt(-0.21) - redAt(0.21);
       }).toBeGreaterThan(40);
+    } finally {
+      await closeSurfaceApp(ctx);
+    }
+  });
+
+  test("Volume Compare and slice probes retain valid samples next to missing data", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const analysis = page.getByTestId("shared-inspector-tab-analysis");
+      const heading = page.getByTestId("volume-view-switcher");
+      const detail = (card: Locator, label: string) => card.locator(".volume-inspector-row")
+        .filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+      const importRaw = async (name: string, xSpacing: number, values: number[]) => {
+        const raw = test.info().outputPath(`${name}.raw`);
+        const sidecar = test.info().outputPath(`${name}.json`);
+        const payload = Buffer.alloc(values.length * 8);
+        values.forEach((value, index) => payload.writeDoubleLE(value, index * 8));
+        await writeFile(raw, payload);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [2, 2, 2], spacing: [xSpacing, 1, 1], scalarType: "float64", components: 1,
+          centering: "point", byteOrder: "little-endian", missingValuePolicy: "sentinel", missingValueSentinel: -999,
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(heading).toContainText(name);
+      };
+
+      await importRaw("linear-reference-a", 0.5, [0, 0.5, 10, 10.5, 100, 100.5, 110, 110.5]);
+      await analysis.click();
+      await inspector.getByLabel("Analysis view").selectOption("compare");
+      await inspector.getByTestId("volume-compare-capture-a").click();
+      await importRaw("linear-missing-b", 1, [0, 1, 10, 11, 100, 101, 110, -999]);
+      await analysis.click();
+      await inspector.getByLabel("Analysis view").selectOption("compare");
+      const compare = inspector.getByTestId("volume-comparison-card");
+      await compare.getByLabel("Volume comparison alignment").selectOption("resample-b-to-a");
+      await compare.getByTestId("volume-compare-run").click();
+      await expect(detail(compare, "Finite / missing pairs")).toHaveText("7 / 1");
+      await expect(detail(compare, "RMSE")).toHaveText("0");
+
+      const report = test.info().outputPath("linear-volume-comparison.json");
+      await app.evaluate(({ session }, target) => {
+        session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target));
+      }, report);
+      await compare.getByRole("button", { name: "Export JSON", exact: true }).click();
+      await expect.poll(async () => {
+        try { return JSON.parse(await readFile(report, "utf8")); } catch { return null; }
+      }).toMatchObject({ comparison: {
+        metrics: { finitePairCount: 7, missingPairCount: 1, norms: { rmse: 0 } },
+        provenance: { alignmentPolicy: "resample-b-to-a", interpolation: "trilinear" },
+      } });
+
+      await page.getByTestId("shared-inspector-tab-selection").click();
+      const probe = inspector.getByTestId("volume-slice-card");
+      const snap = probe.getByTestId("volume-navigation-snap");
+      await probe.getByTestId("volume-navigation-linked").check();
+      await snap.check();
+      await heading.getByRole("button", { name: "Quad", exact: true }).click();
+      await probe.getByTestId("volume-reset-probe").click();
+      await expect(detail(probe, "Voxel")).toHaveText("(1, 1, 1)");
+      await page.getByTestId("volume-slice-viewer-yz").press("ArrowLeft");
+      await expect(detail(probe, "Voxel")).toHaveText("(0, 1, 1)");
+      await expect(detail(probe, "Components")).toHaveText("(110)");
+
+      await snap.uncheck();
+      await expect(detail(probe, "Components")).toHaveText("(110)");
+      await page.getByRole("button", { name: "Focus XY pane" }).click();
+      await page.getByTestId("volume-slice-viewer-xy").locator("canvas").first().click();
+      // The center of the XY plane at Z = 1 gives the missing corner positive weight.
+      await expect(detail(probe, "Components")).toHaveText("(n/a)");
+      const [x, y, z] = (await detail(probe, "Continuous index").innerText())
+        .slice(1, -1).split(", ").map(value => Number(value.replace(",", ".")));
+      expect(x).toBeGreaterThan(0);
+      expect(y).toBeGreaterThan(0);
+      expect(z).toBe(1);
     } finally {
       await closeSurfaceApp(ctx);
     }

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { VolumeGrid } from "../scene/datasets";
+import { sampleGridTrilinear } from "../scene/volume/sliceVolume";
 import { buildVolumeGridFromPreset } from "../scene/volume/volumePresets";
 import {
   dimensionsForSpacing,
   planVolumeAllocation,
   reportVolumeNonFinite,
   resampleVolumeGrid,
+  sampleVolumeGridAtIndex,
   samplingFromBounds,
   samplingSpacing,
   type VolumeSamplingScalarType,
@@ -75,6 +78,37 @@ describe("Volume sampling and allocation planning", () => {
     expect(target.spacing).toEqual([0.5, 0.5, 0.5]);
     expect(target.scalars[2 + 5 * (2 + 5 * 2)]).toBeCloseTo(0, 6);
     expect(target.scalars[4 + 5 * (4 + 5 * 0)]).toBeCloseTo(2 * 1 + 3 * 1 - -1, 6);
+  });
+
+  it("uses only the nonzero weights of a lattice point, line, or plane", () => {
+    const source: VolumeGrid = { dims: [2, 2, 2], scalars: Float64Array.of(0, 1, 10, 11, 100, 101, 110, NaN) };
+    for (const sample of [sampleGridTrilinear, (grid: VolumeGrid, index: [number, number, number]) =>
+      sampleVolumeGridAtIndex(grid, index, "linear", "clamp")]) {
+      expect(sample(source, [0, 1, 1])).toBe(110);
+      expect(sample(source, [0, 0.5, 1])).toBe(105);
+      expect(sample(source, [0, 0.5, 0.5])).toBe(55);
+      expect(sample(source, [0.5, 1, 1])).toBeNaN();
+      expect(sample(source, [1, 1, 1])).toBeNaN();
+    }
+  });
+
+  it("interpolates finite Float64 endpoints even if their difference overflows", () => {
+    const source: VolumeGrid = { dims: [2, 1, 1], scalars: Float64Array.of(-1e308, 1e308) };
+    expect(sampleGridTrilinear(source, [0, 0, 0])).toBe(-1e308);
+    expect(sampleGridTrilinear(source, [0.5, 0, 0])).toBe(0);
+    expect(sampleVolumeGridAtIndex(source, [0.5, 0, 0], "linear", "clamp")).toBe(0);
+    expect(sampleGridTrilinear(source, [1, 0, 0])).toBe(1e308);
+    expect(sampleGridTrilinear(source, [NaN, 0, 0])).toBeNaN();
+  });
+
+  it("retains boundary rules while propagating non-finite neighbors with positive weight", () => {
+    const source: VolumeGrid = { dims: [2, 1, 1], scalars: Float64Array.of(4, 8) };
+    expect(sampleVolumeGridAtIndex(source, [-0.5, 0, 0], "linear", "clamp")).toBe(4);
+    expect(sampleVolumeGridAtIndex(source, [-0.5, 0, 0], "linear", "zero")).toBe(2);
+    expect(sampleVolumeGridAtIndex(source, [-0.5, 0, 0], "linear", "mirror")).toBe(6);
+    source.scalars[1] = Infinity;
+    expect(sampleGridTrilinear(source, [0, 0, 0])).toBe(4);
+    expect(sampleGridTrilinear(source, [0.5, 0, 0])).toBeNaN();
   });
 
   it("reports explicit non-finite and missing sample bounds", () => {

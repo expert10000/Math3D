@@ -74,6 +74,19 @@ describe("Volume navigation and probes", () => {
     expect(reading.gradient[2]).toBeCloseTo(4, 5);
   });
 
+  it("reads a snapped voxel exactly and withholds an interpolated value that needs a missing neighbor", () => {
+    const dataset: VolumeDataset = { kind: "volume", grid: { dims: [2, 2, 2], direction, origin: [10, -2, 5], spacing: [-2, 3, 4],
+      scalars: Float64Array.of(0, 1, 10, 11, 100, 101, 110, NaN) } };
+    const volume = adaptDenseGridVolume({ id: "missing-corner", label: "Missing corner", sourceLabel: "fixture",
+      dataset, grid: dataset.grid, tracker: new Map() });
+    const nearVoxel = volumeGridIndexToWorld(dataset.grid, [0.25, 1, 1]);
+    const snapped = readVolumeProbe(dataset, volume, nearVoxel, true);
+    expect(snapped.voxelIndex).toEqual([0, 1, 1]);
+    expect(snapped.components).toEqual([110]);
+    expect(readVolumeProbe(dataset, volume, nearVoxel, false).components[0]).toBeNaN();
+    expect(readVolumeProbe(dataset, volume, volumeGridIndexToWorld(dataset.grid, [1, 1, 1]), true).components[0]).toBeNaN();
+  });
+
   it("labels analytic gradients and preserves probe revision records", () => {
     const dataset: VolumeDataset = {
       kind: "volume",

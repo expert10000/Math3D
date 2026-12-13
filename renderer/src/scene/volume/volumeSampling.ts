@@ -241,6 +241,33 @@ const cubic = (p0: number, p1: number, p2: number, p3: number, t: number): numbe
   return ((a * t + b) * t + c) * t + p1;
 };
 
+const interpolateVolumeSamples = (lower: number, upper: number, fraction: number): number => {
+  if (fraction === 1) return upper;
+  if (!Number.isFinite(lower) || !Number.isFinite(upper)) return Number.NaN;
+  const difference = upper - lower;
+  // Opposite-sign Float64 endpoints can have an overflowing difference and a finite blend.
+  return Number.isFinite(difference) ? lower + difference * fraction : lower * (1 - fraction) + upper * fraction;
+};
+
+function sampleLinearVolumeAtIndex(grid: VolumeGrid, index: [number, number, number], boundary: VolumeBoundaryMode): number {
+  const [x, y, z] = index;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return Number.NaN;
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+  const tx = x - i, ty = y - j, tz = z - k;
+  // A lattice plane, edge, or vertex samples only the endpoints with nonzero weight.
+  const sampleRow = (row: number, plane: number) => {
+    const lower = gridValue(grid, i, row, plane, boundary);
+    return tx === 0 ? lower : interpolateVolumeSamples(lower, gridValue(grid, i + 1, row, plane, boundary), tx);
+  };
+  const samplePlane = (plane: number) => {
+    const lower = sampleRow(j, plane);
+    return ty === 0 ? lower : interpolateVolumeSamples(lower, sampleRow(j + 1, plane), ty);
+  };
+  const lower = samplePlane(k);
+  const value = tz === 0 ? lower : interpolateVolumeSamples(lower, samplePlane(k + 1), tz);
+  return Number.isFinite(value) ? value : Number.NaN;
+}
+
 export function sampleVolumeGridAtIndex(
   grid: VolumeGrid,
   index: [number, number, number],
@@ -248,24 +275,9 @@ export function sampleVolumeGridAtIndex(
   boundary: VolumeBoundaryMode
 ): number {
   if (interpolation === "nearest") return gridValue(grid, Math.round(index[0]), Math.round(index[1]), Math.round(index[2]), boundary);
+  if (interpolation === "linear") return sampleLinearVolumeAtIndex(grid, index, boundary);
   const base = index.map(Math.floor) as [number, number, number];
   const fraction = [index[0] - base[0], index[1] - base[1], index[2] - base[2]] as [number, number, number];
-  if (interpolation === "linear") {
-    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-    const zValues: number[] = [];
-    for (let z = 0; z < 2; z += 1) {
-      const yValues: number[] = [];
-      for (let y = 0; y < 2; y += 1) {
-        yValues.push(lerp(
-          gridValue(grid, base[0], base[1] + y, base[2] + z, boundary),
-          gridValue(grid, base[0] + 1, base[1] + y, base[2] + z, boundary),
-          fraction[0]
-        ));
-      }
-      zValues.push(lerp(yValues[0], yValues[1], fraction[1]));
-    }
-    return lerp(zValues[0], zValues[1], fraction[2]);
-  }
   const zValues: number[] = [];
   for (let z = -1; z <= 2; z += 1) {
     const yValues: number[] = [];

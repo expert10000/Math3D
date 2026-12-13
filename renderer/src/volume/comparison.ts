@@ -1,7 +1,7 @@
 import type { AnalysisIdentity, AnalysisResult, AnalysisResultStore } from "../analysis/contracts";
 import { createAnalysisResultStore, getAnalysisResult, upsertAnalysisResult } from "../analysis/resultStore";
 import type { VolumeGrid } from "../scene/datasets";
-import { sampleGridTrilinear } from "../scene/volume/sliceVolume";
+import { sampleVolumeGridAtIndex } from "../scene/volume/volumeSampling";
 import type { VolumeObject, VolumeStorageRef } from "./contracts";
 import type { IntegerVolumeLabelMap } from "./segmentation";
 import { volumeGridIndexToWorld, volumeIndexInside, volumeWorldToGridIndex } from "./spatial";
@@ -90,7 +90,9 @@ const resampleTo = (source: VolumeGrid, target: Omit<VolumeGrid, "scalars">): Fl
         const index = x + target.dims[0] * (y + target.dims[1] * z);
         const world = volumeGridIndexToWorld(targetGrid, [x, y, z]);
         const sourceIndex = volumeWorldToGridIndex(source, world);
-        values[index] = volumeIndexInside(source.dims, sourceIndex) ? sampleGridTrilinear(source, world) : Number.NaN;
+        values[index] = volumeIndexInside(source.dims, sourceIndex)
+          ? sampleVolumeGridAtIndex(source, sourceIndex, "linear", "clamp")
+          : Number.NaN;
       }
     }
   }

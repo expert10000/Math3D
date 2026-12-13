@@ -1,5 +1,6 @@
 import type { VolumeDataset } from "../scene/datasets";
-import { gradientVectorAt, sampleGridTrilinear } from "../scene/volume/sliceVolume";
+import { gradientVectorAt } from "../scene/volume/sliceVolume";
+import { sampleVolumeGridAtIndex } from "../scene/volume/volumeSampling";
 import type { VolumeObject } from "./contracts";
 import {
   clampVolumeIndex,
@@ -123,7 +124,7 @@ export const readVolumeProbe = (
     continuousIndex: sampleIndex,
     voxelIndex: nearestVolumeVoxel(grid.dims, sampleIndex),
     world: sampleWorld,
-    components: [sampleGridTrilinear(grid, sampleWorld)],
+    components: [sampleVolumeGridAtIndex(grid, sampleIndex, "linear", "clamp")],
     gradient,
     gradientMagnitude,
     gradientMethod: exactGradient ? "analytic" : "central-difference",
