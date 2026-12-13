@@ -19,23 +19,54 @@ function irregularGrid(): VolumeGrid {
 }
 
 function regionDigest(result: ReturnType<typeof measureThresholdRegion>): string {
-  const { mask, labels, ...summary } = result;
+  const { mask, labels, physicalVolume, surfaceContactArea, components, ...summary } = result;
   return createHash("sha256")
     .update(mask)
     .update(new Uint8Array(labels.buffer))
-    .update(JSON.stringify(summary))
+    .update(JSON.stringify({...summary,components:components.map(({physicalVolume,surfaceContactArea,...rest})=>rest)}))
     .digest("hex");
 }
 
-// Exact outputs from 5a598dfe. The irregular affine grid exposes traversal
-// order changes in centroid and contact-area accumulation.
+// Reference from c1d4fef4, excluding the volume and area corrected below.
 const reference: Record<number, string> = {
-  "6": "fcca8bba44223ae52069c5e0ecbc9c6476b06518c1d303e15ec658595179089c",
-  "18": "2c32a54f3019fcb34952a5fd39fff3169def6f3be8f6e70aa7632ce979319e9e",
-  "26": "0a287d5ce3ac90fdb8c79b8294ae76eb48d39d74b699c17d363a1a38d6e9a5d7"
+  "6": "2a159113ec9b7147d6f538e33156c04388405c8f270264178546ecef90d49074",
+  "18": "9e54ed8f9e350775742d4ee6642bc8ae1b4be27ee79725a3f8b83abba6f67ae9",
+  "26": "52646c977d574ab2f3c3b01adc40301bfcfbfc01f845cd2dca12dd90db1d722e"
+};
+const pairGrid: VolumeGrid = {
+  dims:[4,3,2], spacing:[-1,2,3], origin:[10,20,30], centering:"cell",
+  scalars:Float64Array.from({length:24},(_,index)=>index<2?5:0),
 };
 
 describe("threshold region measurements", () => {
+  it("measures physical volume and exposed area on a sheared, signed grid", () => {
+    const region=measureThresholdRegion({...pairGrid,direction:[2,1,0,0,1,0,0,0,1]},1);
+    expect(region.physicalVolume).toBe(24);
+    // Two YZ faces of area 6√2, four XZ faces of area 6, four XY faces of area 4.
+    expect(region.surfaceContactArea).toBeCloseTo(40+12*Math.sqrt(2),12);
+    expect(region.components).toHaveLength(1);
+    expect(region.components[0]).toMatchObject({voxelCount:2,physicalVolume:24,centroid:[9,20,30]});
+    expect(region.components[0].surfaceContactArea).toBe(region.surfaceContactArea);
+  });
+
+  it.each([
+    {label:"identity",direction:undefined},
+    {label:"rotation",direction:[0,-1,0,1,0,0,0,0,1]},
+    {label:"reflection",direction:[-1,0,0,0,1,0,0,0,1]},
+  ] satisfies {label:string;direction:VolumeGrid["direction"]}[])("retains the orthogonal reference for $label", ({direction}) => {
+    const region=measureThresholdRegion({...pairGrid,direction},1);
+    expect(region.physicalVolume).toBe(12);
+    expect(region.surfaceContactArea).toBe(32);
+    expect([...region.labels]).toEqual([1,1,...new Array(22).fill(0)]);
+  });
+
+  it("refuses singular cell geometry and measures outside the finite numeric range", () => {
+    expect(()=>measureThresholdRegion({...pairGrid,direction:[1,1,0,0,0,0,0,0,1]},1)).toThrow(/grid transform/i);
+    expect(()=>measureThresholdRegion({...pairGrid,spacing:[1e200,1e200,1]},1)).toThrow(/grid transform/i);
+    expect(()=>measureThresholdRegion({...pairGrid,spacing:[1e100,1e100,1e108]},1)).toThrow(/measurements exceed/i);
+    expect(()=>measureThresholdRegion({...pairGrid,spacing:[1e154,1e154,1e-154]},1)).toThrow(/measurements exceed/i);
+  });
+
   it.each(neighborhoods)("preserves masks, labels and summaries for %i-neighbor traversal", neighborhood => {
     const grid = irregularGrid();
     const original = grid.scalars.slice();

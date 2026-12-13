@@ -81,6 +81,22 @@ export const volumeDirectionColumns = (grid: Pick<VolumeGrid, "direction">): [Vo
   ];
 };
 
+/** Volume and the three pairs of face areas for one physical grid cell. */
+export function volumeGridCellMeasures(grid: Pick<VolumeGrid, "spacing" | "direction">) {
+  const spacing = grid.spacing ?? [1, 1, 1];
+  const [x, y, z] = volumeDirectionColumns(grid).map(([a, b, c], axis): VolumePoint3 => [
+    a * spacing[axis], b * spacing[axis], c * spacing[axis],
+  ]);
+  const cross = ([ax, ay, az]: VolumePoint3, [bx, by, bz]: VolumePoint3): VolumePoint3 => [
+    ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx,
+  ];
+  const normalX = cross(y, z);
+  return {
+    voxelVolume: Math.abs(x[0] * normalX[0] + x[1] * normalX[1] + x[2] * normalX[2]),
+    faceAreas: [Math.hypot(...normalX), Math.hypot(...cross(z, x)), Math.hypot(...cross(x, y))] as VolumePoint3,
+  };
+}
+
 /** Convert derivatives along the physical index axes into a world-space gradient. */
 export const volumeLocalGradientToWorld = (
   grid: Pick<VolumeGrid, "direction">,

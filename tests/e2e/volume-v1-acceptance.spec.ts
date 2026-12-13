@@ -4,6 +4,81 @@ import { PNG } from "pngjs";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 test.describe("Volume v1 acceptance", () => {
+  test("Volume measures and exports threshold regions in the full affine grid", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const analysisTab = page.getByTestId("shared-inspector-tab-analysis");
+      const heading = page.getByTestId("volume-view-switcher");
+      const bytes = Buffer.alloc(24 * 8);
+      bytes.writeDoubleLE(5, 0);
+      bytes.writeDoubleLE(5, 8);
+      const importRaw = async (name: string, direction: number[]) => {
+        const raw = test.info().outputPath(`${name}.raw`);
+        const sidecar = test.info().outputPath(`${name}.json`);
+        await writeFile(raw, bytes);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [4, 3, 2], spacing: [-1, 2, 3], origin: [10, 20, 30], direction,
+          centering: "cell", positionUnits: "mm", scalarType: "float64", components: 1, byteOrder: "little-endian",
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(heading).toContainText(`${name}.raw`);
+      };
+      await importRaw("sheared-region", [2,1,0,0,1,0,0,0,1]);
+      await analysisTab.click();
+      const view = inspector.getByLabel("Analysis view");
+      await view.selectOption("analysis");
+      const analysis = inspector.getByTestId("volume-analysis-card");
+      const analysisStatus = analysis.getByTestId("volume-analysis-status");
+      const reportButton = analysis.getByRole("button", { name: "Export JSON", exact: true });
+      await analysis.getByLabel("Volume analysis threshold").fill("1");
+      await analysis.getByTestId("volume-run-analysis").click();
+      await expect(analysisStatus).toHaveText("Volume analysis complete.");
+      await expect(analysis).toContainText("2 voxels · 24 mm³");
+      await expect(analysis).toContainText(/Boundary area\s*56[.,]971 mm²/);
+
+      const target = test.info().outputPath("affine-region-analysis.json");
+      await app.evaluate(({ session }, filename) => {
+        session.defaultSession.once("will-download", (_event, item) => item.setSavePath(filename));
+      }, target);
+      await reportButton.click();
+      await expect.poll(async () => {
+        try { return (await readFile(target)).length; } catch { return 0; }
+      }).toBeGreaterThan(0);
+      const report = JSON.parse(await readFile(target, "utf8"));
+      const region = report.analysis.region;
+      expect(region).toMatchObject({ voxelCount: 2, physicalVolume: 24, centroid: [9,20,30] });
+      expect(region.surfaceContactArea).toBeCloseTo(40 + 12 * Math.sqrt(2), 12);
+      expect(region.components[0]).toMatchObject({ physicalVolume: 24, surfaceContactArea: region.surfaceContactArea });
+      expect(report.publication.summary.region).toMatchObject({ physicalVolume: 24, surfaceContactArea: region.surfaceContactArea });
+
+      await view.selectOption("segmentation");
+      const labels = inspector.getByTestId("volume-segmentation-card");
+      await labels.getByLabel("Volume segmentation threshold").fill("1");
+      await labels.getByTestId("volume-segmentation-preview").click();
+      await labels.getByTestId("volume-segmentation-apply").click();
+      await expect(labels.getByTestId("volume-segmentation-status")).toContainText("current");
+      await expect(labels.getByTestId("volume-segmentation-label")).toContainText("2 voxels · 24 mm³");
+
+      await importRaw("singular-region", [1,1,0,0,0,0,0,0,1]);
+      await analysisTab.click();
+      await view.selectOption("analysis");
+      await analysis.getByTestId("volume-run-analysis").click();
+      await expect(analysisStatus).toContainText("grid transform is singular");
+      await expect(reportButton).toBeDisabled();
+      await expect(analysis.getByText("Boundary area", { exact: true })).toHaveCount(0);
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
   test("Volume layer presets apply viewer settings on the current source", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {

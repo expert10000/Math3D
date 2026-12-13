@@ -1,5 +1,11 @@
 # Full Volume analysis responsiveness
 
+Threshold-region volume and boundary area use the sampled grid's full spatial
+transform. Region volume sums the volumes of the selected voxel cells.
+Boundary area sums their exposed grid faces, including faces at the edge of
+the sampled grid. Analysis withholds results when cell measures are singular
+or the physical volume or area cannot be represented.
+
 The Analysis inspector's **Layer presets** apply settings to the current
 Volume. **Linked contours** opens linked slices with contours and automatic
 contrast. **Iso-aligned regions** opens Quad and copies the current iso level

@@ -31,7 +31,10 @@ export const publishVolumeAnalysisEvidence = (
     independentCheck: summary ? "Snapshot identity, threshold and iso value match the current Volume and settings." : "Snapshot identity or analysis settings do not match the current Volume.",
     summary: summary ? {
       statistics: summary.statistics,
-      region: { threshold: summary.region.threshold, voxelCount: summary.region.voxelCount, physicalVolume: summary.region.physicalVolume, components: summary.region.components.length },
+      region: {
+        threshold: summary.region.threshold, voxelCount: summary.region.voxelCount, physicalVolume: summary.region.physicalVolume,
+        surfaceContactArea: summary.region.surfaceContactArea, components: summary.region.components.length,
+      },
       criticalPointCount: summary.criticalPoints.length,
       iso: summary.iso,
       derivativeMethod: summary.derivatives.method,
@@ -49,6 +52,7 @@ export const publishVolumeAnalysisEvidence = (
     ["standardDeviation", summary.statistics.standardDeviation],
     ["regionVoxelCount", summary.region.voxelCount],
     ["regionPhysicalVolume", summary.region.physicalVolume],
+    ["regionSurfaceContactArea", summary.region.surfaceContactArea],
     ["regionComponentCount", summary.region.components.length],
     ["criticalPointCount", summary.criticalPoints.length],
     ["isoCrossingEdgeCount", summary.iso.crossingEdgeCount],

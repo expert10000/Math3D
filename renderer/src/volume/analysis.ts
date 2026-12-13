@@ -10,7 +10,7 @@ import {
 } from "../analysis/resultStore";
 import type { VolumeGrid } from "../scene/datasets";
 import type { VolumeObject, VolumeStorageRef } from "./contracts";
-import { IDENTITY_VOLUME_DIRECTION, volumeGridIndexToWorld, volumeLocalGradientToWorld } from "./spatial";
+import { IDENTITY_VOLUME_DIRECTION, volumeGridCellMeasures, volumeGridIndexToWorld, volumeLocalGradientToWorld } from "./spatial";
 import type { ManagedVolumeArray } from "./typedArrayStore";
 import { VolumeTypedArrayStore } from "./typedArrayStore";
 
@@ -413,6 +413,9 @@ export const measureThresholdRegion = (
   neighborhood: 6 | 18 | 26 = 6,
   maximumComponents = Number.POSITIVE_INFINITY,
 ): VolumeRegionMeasurements => {
+  const { voxelVolume, faceAreas: [areaX, areaY, areaZ] } = volumeGridCellMeasures(grid);
+  if ([voxelVolume, areaX, areaY, areaZ].some(value => !Number.isFinite(value) || value <= 0))
+    throw new RangeError("The Volume grid transform is singular or its cell measures cannot be represented.");
   const [nx, ny, nz] = grid.dims;
   const plane = nx * ny, count = plane * nz;
   const mask = new Uint8Array(count), labels = new Uint32Array(count);
@@ -430,8 +433,6 @@ export const measureThresholdRegion = (
   const [sx, sy, sz] = grid.spacing ?? [1, 1, 1];
   const [ox, oy, oz] = grid.origin ?? [0, 0, 0];
   const [d00, d01, d02, d10, d11, d12, d20, d21, d22] = grid.direction ?? IDENTITY_VOLUME_DIRECTION;
-  const voxelVolume = Math.abs(sx * sy * sz);
-  const areaX = Math.abs(sy * sz), areaY = Math.abs(sx * sz), areaZ = Math.abs(sx * sy);
   const seedLimit = selected === 0 ? 0 : count;
   const components: VolumeConnectedRegion[] = []; let label = 0;
   for (let seed = 0; seed < seedLimit; seed += 1) {
@@ -500,7 +501,11 @@ export const measureThresholdRegion = (
     bounds.min[axis]=Math.min(bounds.min[axis],component.bounds.min[axis]);
     bounds.max[axis]=Math.max(bounds.max[axis],component.bounds.max[axis]);
   }
-  return { threshold: { low, high }, neighborhood, voxelCount, physicalVolume: voxelCount*voxelVolume, centroid, bounds, surfaceContactArea: components.reduce((sum,c)=>sum+c.surfaceContactArea,0), components, mask, labels };
+  const physicalVolume = voxelCount * voxelVolume;
+  const surfaceContactArea = components.reduce((sum, component) => sum + component.surfaceContactArea, 0);
+  if (!Number.isFinite(physicalVolume) || !Number.isFinite(surfaceContactArea))
+    throw new RangeError("Volume region measurements exceed the finite numeric range.");
+  return { threshold: { low, high }, neighborhood, voxelCount, physicalVolume, centroid, bounds, surfaceContactArea, components, mask, labels };
 };
 
 export const findVolumeCriticalPoints = (grid: VolumeGrid, derivatives: VolumeDerivativeFields, tolerance: number, maximumCandidates = Number.POSITIVE_INFINITY): VolumeCriticalPoint[] => {
