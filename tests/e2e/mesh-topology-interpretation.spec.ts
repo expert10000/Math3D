@@ -707,9 +707,10 @@ test("Mesh Analysis largest-component layer preset frames the current indexed me
   }
 });
 
-function oppositeShellsPly(variant: "closed" | "open" | "shared vertex" | "inconsistent" = "closed") {
+function oppositeShellsPly(variant: "closed" | "open" | "shared vertex" | "shared vertex with boundary" | "inconsistent" = "closed") {
   const first = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  const second = variant === "shared vertex"
+  const sharesVertex = variant === "shared vertex" || variant === "shared vertex with boundary";
+  const second = sharesVertex
     ? [[-1, 0, 0], [0, -1, 0], [0, 0, -1]]
     : [[3, 0, 0], [4, 0, 0], [3, 1, 0], [3, 0, 1]];
   const points = [...first, ...second].map((point, i) =>
@@ -718,10 +719,10 @@ function oppositeShellsPly(variant: "closed" | "open" | "shared vertex" | "incon
     [0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3],
     [4, 5, 6], [4, 7, 5], [5, 7, 6], [6, 7, 4],
   ];
-  if (variant === "open") faces.pop();
+  if (variant === "open" || variant === "shared vertex with boundary") faces.pop();
   if (variant === "inconsistent") faces[0] = [0, 1, 2];
   const records = faces.map(face => {
-    const indices = variant === "shared vertex" ? face.map(i => i === 4 ? 0 : i > 4 ? i - 1 : i) : face;
+    const indices = sharesVertex ? face.map(i => i === 4 ? 0 : i > 4 ? i - 1 : i) : face;
     return `3 ${indices.join(" ")}`;
   });
   return {
@@ -734,6 +735,94 @@ function oppositeShellsPly(variant: "closed" | "open" | "shared vertex" | "incon
     ].join("\n")),
   };
 }
+
+test("Mesh splits one closed fan from a pinched vertex and undoes exactly", async () => {
+  test.setTimeout(360_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const splitPanel = indexed.getByTestId("mesh-topology-vertex-split");
+    const apply = splitPanel.getByRole("button", { name: "Split shared vertex" });
+    const inspect = indexed.getByRole("button", { name: "Inspect components" });
+    const volumes = indexed.getByTestId("mesh-component-volume");
+    const signedVolumes = Array.from({ length: 2 }, () => "Signed +0.1666667 · Magnitude 0.1666667 mesh units³");
+    const view = () => page.evaluate(() => (window as Window & {
+      __MATH3D_E2E_MESH_VERTEX_SPLIT__?: () => unknown;
+    }).__MATH3D_E2E_MESH_VERTEX_SPLIT__?.() ?? null);
+    const chooseVertex = async () => {
+      if (await splitPanel.getAttribute("open") === null) await splitPanel.locator("summary").click();
+      await splitPanel.getByRole("button", { name: "v0", exact: true }).click();
+    };
+
+    await openTopologyDiagnostics(page, oppositeShellsPly("shared vertex"));
+    await expect(indexed).toContainText("Vertices 7 · Faces 8 · Edges 12");
+    await expect(indexed).toContainText("Non-manifold vertices 1");
+    const original = await sourceSnapshot(page, true);
+    expect(original.normals).toHaveLength(21);
+    expect(original.uvs).toHaveLength(14);
+    await inspect.click();
+    await expect(volumes).toHaveText(signedVolumes);
+    await chooseVertex();
+    const fan1 = splitPanel.getByRole("button", { name: "Fan 1 · 3 faces" });
+    const fan2 = splitPanel.getByRole("button", { name: "Fan 2 · 3 faces" });
+    await expect(fan2).toHaveAttribute("aria-pressed", "true");
+    await fan1.click();
+    await expect(fan1).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(view).toMatchObject({
+      vertex: 0, movedFan: 0, patchColors: [0xa855f7, 0x0891b2],
+      cameraTarget: { x: expect.closeTo(0, 6), y: expect.closeTo(0, 6), z: expect.closeTo(0, 6) },
+    });
+    expect(await sourceSnapshot(page, true)).toEqual(original);
+
+    await apply.click();
+    await expect(indexed).toContainText("Vertices 8 · Faces 8 · Edges 12");
+    await expect(indexed).toContainText("Non-manifold vertices 0 · Closed yes · Watertight yes");
+    await expect(indexed).toContainText("Euler characteristic 4");
+    await expect.poll(view).toBeNull();
+    const split = await sourceSnapshot(page, true);
+    expect(split).toMatchObject({
+      id: original.id, revision: original.revision + 1,
+      indices: original.indices.map((vertex, slot) => vertex === 0 && slot < 12 ? 7 : vertex),
+      positions: [...original.positions, ...original.positions.slice(0, 3)],
+      normals: [...original.normals!, ...original.normals!.slice(0, 3)],
+      uvs: [...original.uvs!, ...original.uvs!.slice(0, 2)],
+      history: { undoDepth: original.history.undoDepth + 1 },
+    });
+    expect(split.checksum).not.toBe(original.checksum);
+    await inspect.click();
+    await expect(volumes).toHaveText(signedVolumes);
+    await indexed.getByRole("button", { name: "Component 1 · 4 faces", exact: true }).click();
+    await indexed.getByRole("button", { name: "Reverse winding" }).click();
+    await expect(indexed.getByTestId("mesh-component-winding-preview")).toContainText("Signed volume +0.1666667 → -0.1666667");
+    await indexed.getByRole("button", { name: "Cancel winding preview" }).click();
+    expect(await sourceSnapshot(page, true)).toEqual(split);
+    await page.getByRole("button", { name: "Undo vertex split" }).click();
+    await expect(indexed).toContainText("Vertices 7 · Faces 8 · Edges 12");
+    const restored = await sourceSnapshot(page, true);
+    expect(restored).toMatchObject({
+      id: original.id, checksum: original.checksum, indices: original.indices, positions: original.positions,
+      normals: original.normals, uvs: original.uvs, history: { undoDepth: original.history.undoDepth, redoDepth: 1 },
+    });
+    await chooseVertex();
+    await expect(apply).toBeEnabled();
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Normalize scale", exact: true }).click();
+    await expect.poll(async () => (await sourceSnapshot(page)).revision).toBeGreaterThan(restored.revision);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(apply).toHaveCount(0);
+    await expect.poll(view).toBeNull();
+
+    await openTopologyDiagnostics(page, oppositeShellsPly("shared vertex with boundary"));
+    await expect(indexed).toContainText("Vertices 7 · Faces 7");
+    const open = await sourceSnapshot(page, true);
+    await chooseVertex();
+    await expect(splitPanel.getByRole("alert")).toHaveText("Splitting requires exactly two closed triangle fans at this vertex.");
+    await expect(apply).toHaveCount(0);
+    expect(await sourceSnapshot(page, true)).toEqual(open);
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
 
 test("Mesh audits signed shell volumes and qualifies the Reports total", async () => {
   test.setTimeout(240_000);

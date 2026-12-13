@@ -1125,6 +1125,7 @@ import {
 import { removeNonManifoldIncidentFace } from "./mesh/nonManifoldFaceRepair";
 import { appendPlanarBoundaryCap, capCrossingsAllowApply, MAX_BOUNDARY_CAP_EDGES, preparePlanarBoundaryCap, type PlanarBoundaryCap } from "./mesh/planarBoundaryCap";
 import { usePlanarCapCrossingCheck } from "./mesh/usePlanarCapCrossingCheck";
+import { prepareMeshVertexSplit, splitMeshVertex, type MeshVertexFanIndex, type MeshVertexSplitPlan } from "./mesh/meshVertexSplit";
 import { captureMeshOperationSourceGuard } from "./mesh/meshOperationSourceGuard";
 import { captureMeshBooleanOperandGuard, type MeshBooleanSceneSnapshot } from "./mesh/meshBooleanOperandGuard";
 import {
@@ -2912,7 +2913,7 @@ const countMeshConnectedComponents = (mesh: SurfaceMeshData | null): number | nu
 const toMeshDataset = (mesh: SurfaceMeshData | null): MeshDataset | null =>
   mesh ? { kind: "mesh", surfaceType: "mesh", mesh } : null;
 
-type MeshTopologyEditLabel = "face removal" | "boundary cap" | "winding reversal" | "winding repair";
+type MeshTopologyEditLabel = "face removal" | "boundary cap" | "winding reversal" | "winding repair" | "vertex split";
 
 const meshKernelEditKind = (operation: string): MeshEditKind | "preview" | null => {
   if (operation.startsWith("mesh-large:") || operation.includes("history-preview") || operation.startsWith("mesh-benchmark:")) return "preview";
@@ -68199,6 +68200,17 @@ case "mobius":
   const canApplyMeshBoundaryCap = capCrossingsAllowApply(
     meshBoundaryCapCrossings?.kind === "result" ? meshBoundaryCapCrossings.result : undefined,
   );
+  const [meshVertexSplit, setMeshVertexSplit] = useState<{
+    mesh: SurfaceMeshData;
+    document: MeshDocument;
+    vertex: number;
+    movedFan: MeshVertexFanIndex;
+    result: { plan: MeshVertexSplitPlan; patches: Float32Array[] } | { error: string };
+  } | null>(null);
+  const activeMeshVertexSplit = canRepairMeshTopology && meshVertexSplit?.mesh === exactActiveMesh &&
+    meshVertexSplit.document === meshKernelDocument ? meshVertexSplit : null;
+  const meshVertexSplitResult = activeMeshVertexSplit?.result;
+  const meshVertexSplitPlan = meshVertexSplitResult && "plan" in meshVertexSplitResult ? meshVertexSplitResult.plan : undefined;
   const frameMeshTopologyTarget = useCallback((target: THREE.Vector3, radius: number) => {
     const position = new THREE.Vector3(1, 0.68, 1.18).normalize().multiplyScalar(Math.max(0.25, 3.4 * radius)).add(target);
     setCameraOverride({ position, target, up: { x: 0, y: 1, z: 0 } });
@@ -68207,6 +68219,7 @@ case "mobius":
   const focusMeshComponent = useCallback((copy: SurfaceMeshData) => {
     setMeshTopologyInspection(null);
     setMeshBoundaryCapDraft(null);
+    setMeshVertexSplit(null);
     const bounds = new THREE.Box3().setFromArray(copy.positions);
     const target = bounds.getCenter(new THREE.Vector3());
     const radius = bounds.getSize(new THREE.Vector3()).length() / 2;
@@ -68231,6 +68244,7 @@ case "mobius":
     setMeshTopologyInspection(null);
     setMeshBoundaryCapDraft(null);
     setMeshWindingPreview(null);
+    setMeshVertexSplit(null);
     const target = new THREE.Vector3().addVectors(...pair.segment).multiplyScalar(0.5);
     const radius = Math.max(...[pair.firstFace, pair.secondFace].flatMap(face => {
       const patch = meshCrossingFacePatch(mesh.positions, mesh.indices!, face);
@@ -68245,6 +68259,13 @@ case "mobius":
   const meshCrossingSource = meshCrossings.current?.source.mesh;
   useEffect(() => clearMeshCrossingHighlight(), [inspectedMeshComponent, clearMeshCrossingHighlight]);
   const meshTopologyInspectionOverlays = useMemo(() => {
+    if (activeMeshVertexSplit && "patches" in activeMeshVertexSplit.result) {
+      const patches: OverlayMeshGroup[] = activeMeshVertexSplit.result.patches.map((positions, fan) => ({
+        positions, color: fan === activeMeshVertexSplit.movedFan ? 0xa855f7 : 0x0891b2,
+        opacity: 0.7, doubleSided: true, depthTest: false, depthWrite: false, renderOrder: 220 + fan,
+      }));
+      return { lines: [], patches };
+    }
     if (activeMeshCrossing && meshCrossingSource?.indices) {
       const { positions, indices } = meshCrossingSource;
       const patches: OverlayMeshGroup[] = [
@@ -68292,7 +68313,7 @@ case "mobius":
       positions: patch, color: 0xf59e0b, opacity: 0.55, doubleSided: true, depthWrite: false, renderOrder: 220,
     }];
     return { lines, patches };
-  }, [activeMeshCrossing, meshCrossingSource, windingResult, inspectedMeshComponent, activeMeshBoundaryCap, activeMeshTopologyInspection]);
+  }, [activeMeshVertexSplit, activeMeshCrossing, meshCrossingSource, windingResult, inspectedMeshComponent, activeMeshBoundaryCap, activeMeshTopologyInspection]);
   useEffect(() => {
     setMeshTopologyInspection(current =>
       current?.mesh === topologyInspectionMesh && current?.document === meshKernelDocument ? current : null);
@@ -68305,12 +68326,17 @@ case "mobius":
     setMeshBoundaryCapDraft(current =>
       canCapMeshBoundary && current?.mesh === exactActiveMesh && current?.document === meshKernelDocument ? current : null);
   }, [canCapMeshBoundary, exactActiveMesh, meshKernelDocument]);
+  useEffect(() => {
+    setMeshVertexSplit(current =>
+      canRepairMeshTopology && current?.mesh === exactActiveMesh && current?.document === meshKernelDocument ? current : null);
+  }, [canRepairMeshTopology, exactActiveMesh, meshKernelDocument]);
   const handleInspectMeshTopologyEdge = useCallback((edge: MeshTopologyNonManifoldEdge | null, faceOrdinal: number | null = null) => {
     if (edge) {
       cancelMeshComponentInspection();
       selectMeshComponent(null);
     }
     setMeshBoundaryCapDraft(null);
+    setMeshVertexSplit(null);
     if (!edge || !topologyInspectionMesh || !meshKernelDocument) {
       setMeshTopologyInspection(null);
       return;
@@ -68344,6 +68370,54 @@ case "mobius":
     if (transactionId) setMeshTopologyUndo({ adapter, mesh, transactionId, edit });
     setMeshTopologyFeedback({ mesh, message });
   }, [setMeshDataset]);
+  const handleInspectMeshVertexSplit = useCallback((vertex: number | null) => {
+    setMeshVertexSplit(null);
+    if (vertex === null || !canRepairMeshTopology || !exactActiveMesh?.indices || !meshKernelDocument ||
+        !surfaceInspectorTopologyDetails?.nonManifoldVertexOrdinals.includes(vertex) ||
+        !currentTopologyAdapter(exactActiveMesh, meshKernelDocument)) return;
+    cancelMeshComponentInspection();
+    selectMeshComponent(null);
+    clearMeshCrossingHighlight();
+    setMeshTopologyInspection(null);
+    setMeshBoundaryCapDraft(null);
+    setMeshTopologyFeedback(null);
+    const mesh = exactActiveMesh;
+    const target = new THREE.Vector3().fromArray(mesh.positions, vertex * 3);
+    let radius = Math.max(0, mesh.meanEdgeLength || 0);
+    const selection = { mesh, document: meshKernelDocument, vertex, movedFan: 1 as const };
+    try {
+      const plan = prepareMeshVertexSplit(mesh, vertex);
+      const patches = plan.fans.map(fan => {
+        const patch = new Float32Array(fan.length * 9);
+        fan.forEach((slot, face) => patch.set(meshCrossingFacePatch(mesh.positions, mesh.indices!, Math.floor(slot / 3)), face * 9));
+        for (let i = 0; i < patch.length; i += 3) {
+          radius = Math.max(radius, Math.hypot(patch[i] - target.x, patch[i + 1] - target.y, patch[i + 2] - target.z));
+        }
+        return patch;
+      });
+      setMeshVertexSplit({ ...selection, result: { plan, patches } });
+    } catch (error) {
+      setMeshVertexSplit({ ...selection, result: { error: (error as Error).message } });
+    }
+    if (Number.isFinite(target.lengthSq())) frameMeshTopologyTarget(target, radius);
+  }, [canRepairMeshTopology, exactActiveMesh, meshKernelDocument, surfaceInspectorTopologyDetails, currentTopologyAdapter,
+    cancelMeshComponentInspection, selectMeshComponent, clearMeshCrossingHighlight, frameMeshTopologyTarget]);
+  const handleApplyMeshVertexSplit = useCallback(() => {
+    if (!activeMeshVertexSplit || !meshVertexSplitPlan) return;
+    const { mesh, document, vertex, movedFan } = activeMeshVertexSplit;
+    const adapter = currentTopologyAdapter(mesh, document);
+    if (!adapter) return;
+    try {
+      const split = splitMeshVertex(mesh, meshVertexSplitPlan, movedFan);
+      const duplicate = mesh.positions.length / 3;
+      const slots = meshVertexSplitPlan.fans[movedFan];
+      commitMeshTopologyEdit(adapter, split, "mesh-topology:vertex-split",
+        { vertex, duplicate, firstMovedFace: Math.floor(slots[0] / 3), movedFaceCount: slots.length },
+        "vertex split", `Split v${vertex}. Fan ${movedFan + 1} now uses v${duplicate}.`);
+    } catch (error) {
+      setMeshTopologyFeedback({ mesh, message: (error as Error).message, error: true });
+    }
+  }, [activeMeshVertexSplit, meshVertexSplitPlan, currentTopologyAdapter, commitMeshTopologyEdit]);
   const handleRemoveMeshTopologyFace = useCallback(() => {
     const selected = activeMeshTopologyInspection;
     if (!canRepairMeshTopology || !selected || selected.faceOrdinal === null) return;
@@ -68364,6 +68438,7 @@ case "mobius":
       selectMeshComponent(null);
     }
     setMeshBoundaryCapDraft(null);
+    setMeshVertexSplit(null);
     setMeshTopologyInspection(null);
     setMeshTopologyFeedback(null);
     if (!loop || !canCapMeshBoundary || !exactActiveMesh || !meshKernelDocument ||
@@ -68451,6 +68526,7 @@ case "mobius":
       "face removal": "Face removal undone. Run Compare interpretations to recheck topology.",
       "winding reversal": "Winding reversal undone.",
       "winding repair": "Winding repair undone.",
+      "vertex split": "Vertex split undone.",
     }[edit];
     setMeshTopologyFeedback({ mesh: restored, message });
   }, [undoableMeshTopologyEdit, meshKernelDocument, currentTopologyAdapter, setMeshDataset]);
@@ -68501,6 +68577,17 @@ case "mobius":
     } : null;
     return () => { delete testWindow.__MATH3D_E2E_MESH_CROSSING__; };
   }, [activeMeshCrossing, meshTopologyInspectionOverlays, viewportDebugPrimary]);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
+    const testWindow = window as Window & { __MATH3D_E2E_MESH_VERTEX_SPLIT__?: () => unknown };
+    testWindow.__MATH3D_E2E_MESH_VERTEX_SPLIT__ = () => activeMeshVertexSplit ? {
+      vertex: activeMeshVertexSplit.vertex,
+      movedFan: activeMeshVertexSplit.movedFan,
+      patchColors: meshTopologyInspectionOverlays?.patches.map(patch => patch.color),
+      cameraTarget: viewportDebugPrimary?.camera.target ?? null,
+    } : null;
+    return () => { delete testWindow.__MATH3D_E2E_MESH_VERTEX_SPLIT__; };
+  }, [activeMeshVertexSplit, meshTopologyInspectionOverlays, viewportDebugPrimary]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
     const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_SOURCE__?: (includeAttributes?: boolean) => unknown };
@@ -85024,6 +85111,17 @@ case "mobius":
                         faceRepair: {
                           selectedFaceOrdinal: activeMeshTopologyInspection?.faceOrdinal ?? null,
                           onRemove: canRepairMeshTopology ? handleRemoveMeshTopologyFace : undefined,
+                        },
+                        vertexSplit: {
+                          candidates: canRepairMeshTopology ? surfaceInspectorTopologyDetails?.nonManifoldVertexOrdinals : undefined,
+                          vertex: activeMeshVertexSplit?.vertex,
+                          fans: meshVertexSplitPlan ? [meshVertexSplitPlan.fans[0].length, meshVertexSplitPlan.fans[1].length] : undefined,
+                          movedFan: activeMeshVertexSplit?.movedFan,
+                          error: meshVertexSplitResult && "error" in meshVertexSplitResult ? meshVertexSplitResult.error : undefined,
+                          onSelect: handleInspectMeshVertexSplit,
+                          onChooseFan: movedFan => setMeshVertexSplit(current => current === activeMeshVertexSplit && current
+                            ? { ...current, movedFan } : current),
+                          onApply: handleApplyMeshVertexSplit,
                         },
                         boundaryCap: {
                           onPreview: canCapMeshBoundary ? handlePreviewMeshBoundaryCap : undefined,

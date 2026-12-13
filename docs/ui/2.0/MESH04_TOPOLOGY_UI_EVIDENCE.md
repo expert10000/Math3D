@@ -47,6 +47,12 @@ The open-top cube begins with 10 triangles, four boundary edges, and Euler chara
 
 The preview checks the proposed cap triangles against faces of the full indexed source in the background, up to 1,000,000 face pairs. **Apply cap** requires a complete check with zero proper crossings for the current loop and mesh revision. A blocked cap names the first crossing source face. A tetrahedron piercing the open cube's cap produces three crossings, while moving the tetrahedron up by 0.5 units permits the two-triangle cap. Coplanar overlap away from the rim, touching, intersections along a cap diagonal and crossings between two source faces are outside this check.
 
+## Split a shared indexed vertex
+
+On the full editable mesh, open **Mesh → Diagnostics → Indexed source → Inspect nonmanifold vertices**. Select a vertex to focus it. If the vertex joins exactly two closed triangle fans, choose which fan should use the duplicate vertex. The violet fan shows the faces whose indices will change. **Split shared vertex** commits one edit and **Undo vertex split** restores the original resource.
+
+On two tetrahedra joined at one vertex, the split changes seven vertices to eight and one nonmanifold vertex to zero. The eight triangles retain their coordinates, attributes and winding. The shells still touch geometrically at the original point. Vertices with boundary fans, branched links or more than two closed fans are outside this repair.
+
 ## Inspect and save one component
 
 In **Mesh → Diagnostics → Indexed source**, **Inspect components** groups triangles by shared indexed edges in the background. Selecting a result highlights and frames it in the main viewport. **Save component to Projects** creates an editable study from that component, with compact indices, the source vertex attributes, and a relation to the exact source revision. The original source and its edit history are preserved. For a sampled preview, save and open the full mesh copy first.

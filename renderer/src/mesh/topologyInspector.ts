@@ -48,6 +48,7 @@ export type MeshTopologyInspectorDetails = {
   readonly nonManifoldEdgeCount: number;
   readonly nonManifoldEdgeExamples?: readonly MeshTopologyNonManifoldEdge[];
   readonly nonManifoldVertexCount: number;
+  readonly nonManifoldVertexOrdinals: readonly number[];
   readonly connectedComponentCount: number;
   readonly eulerCharacteristic: number;
   readonly hasBoundary: boolean;
@@ -468,6 +469,7 @@ export const computeMeshTopologyInspector = (
     nonManifoldEdgeCount,
     nonManifoldEdgeExamples,
     nonManifoldVertexCount,
+    nonManifoldVertexOrdinals: [...nonManifoldVertices],
     connectedComponentCount: computeConnectedComponents(vertexNeighbors),
     eulerCharacteristic,
     hasBoundary,

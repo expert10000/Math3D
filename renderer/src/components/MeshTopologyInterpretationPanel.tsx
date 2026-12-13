@@ -8,6 +8,7 @@ import type { MeshDiagnosticsAnalysisPayload } from "../mesh/analysisResultStore
 import type { FastPreviewProxyAlgorithm } from "../mesh/fastPreviewProxy";
 import { compareMeshTopologyInWorker, type MeshTopologyComparison, type MeshTopologyComparisonCounts } from "../mesh/meshTopologyComparison";
 import { MeshComponentInspectionPanel, type MeshComponentInspectionControls } from "./MeshComponentInspectionPanel";
+import { MeshVertexSplitPanel, type MeshVertexSplitControls } from "./MeshVertexSplitPanel";
 
 export type MeshTopologyFastPreview = {
   algorithm: FastPreviewProxyAlgorithm;
@@ -16,6 +17,7 @@ export type MeshTopologyFastPreview = {
 
 export type MeshTopologyEditControls = {
   components: MeshComponentInspectionControls;
+  vertexSplit: MeshVertexSplitControls;
   faceRepair: {
     selectedFaceOrdinal: number | null;
     onRemove?: () => void;
@@ -267,6 +269,7 @@ export function MeshTopologyInterpretationPanel({
       {indexed && <div>Euler characteristic {indexed.eulerCharacteristic}</div>}
       {document && <div>{fastPreview ? "Active preview document" : "Document"} {document.identity.id} · revision {document.identity.revision} · resource {document.source.resource.checksum} · structural hash {document.identity.structuralHash}</div>}
       {renderIndexedEdges(activeComparison, mesh, "active")}
+      <MeshVertexSplitPanel controls={edit.vertexSplit} />
       {mesh && <MeshComponentInspectionPanel controls={edit.components} />}
     </div>
     {closedLoops.length > 0 && <details data-testid="mesh-topology-boundary-cap">
