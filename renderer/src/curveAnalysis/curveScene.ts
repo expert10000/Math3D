@@ -1,5 +1,5 @@
 import { registerCurveReportSource } from "./curveReportSource";
-import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, structuralHash, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, previewDerivedCurve, resolveCurveJoinEndpoints, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurveParameters, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
+import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, structuralHash, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, previewDerivedCurve, resolveCurveJoinEndpoints, CURVE_JOIN_SEAM_PARAMETER, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurveParameters, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
 import { evaluateCurveRecipe, readCurveRecipe, type CurveRecipe } from "./curveRecipe";
 import { compileExpression } from "../math/expression";
 import { createCurveIdentity } from "./infrastructure";
@@ -95,11 +95,13 @@ export function scenePolylinePath(definition: CanonicalCurveDefinition): readonl
     return needsClosingEdge ? [...vertices, first] : vertices;
 }
 
+const CURVE_RECIPE_DEPTH_LIMIT = 12;
+
 export function curveFromSceneDefinition(d: CanonicalCurveDefinition, depth = 0): AnyCurve {
     return registerCurveReportSource(evaluateSceneCurveDefinition(d, depth), { kind: "definition", definition: d });
 }
 function evaluateSceneCurveDefinition(d: CanonicalCurveDefinition, depth: number): AnyCurve {
-    if(depth>12) throw new Error("Curve recipe nesting exceeds 12 generations. Sample an intermediate curve as a new independent source.");
+    if (depth > CURVE_RECIPE_DEPTH_LIMIT) throw new Error("Curve recipe nesting exceeds 12 generations. Sample an intermediate curve as a new independent source.");
     if(readCurveRecipe(d)) return evaluateCurveRecipe(d, input => curveFromSceneDefinition(input, depth+1));
     const domain = { tMin: d.domain.min, tMax: d.domain.max, closed: d.domain.closed, periodic: d.domain.periodic };
     if (["bezier", "b-spline", "nurbs"].includes(d.representation)) {
@@ -179,17 +181,37 @@ function describeJoin({ selected, tolerance }: JoinEndpoints, [first, second]: r
     return `${first.identity.label} ${selected.reverseA ? "start" : "end"} ${point(selected.a)} → ${second.identity.label} ${selected.reverseB ? "end" : "start"} ${point(selected.b)}. Endpoint gap ${gap} · Tolerance ${format(tolerance)} ${unit}.`;
 }
 
-export function retainedCurveJoinGap(definition: CanonicalCurveDefinition) {
-    const recipe = readCurveRecipe(definition);
-    if (recipe?.operation !== "join" || recipe.inputs.length !== 2) return null;
-    const [first, second] = recipe.inputs;
-    const endpoints = resolveCurveJoinEndpoints(curveFromSceneDefinition(first, 1), curveFromSceneDefinition(second, 1),
-        (recipe.parameters ?? {}) as DerivedCurveParameters);
-    return joinOutsideTolerance(endpoints) ? {
-        gap: Number.isFinite(endpoints.selected.distance) ? endpoints.selected.distance : null,
-        tolerance: endpoints.tolerance,
-        message: `Global distance is unavailable across the stored join. ${describeJoin(endpoints, recipe.inputs)}`,
-    } : null;
+export function retainedCurveJoinGap(definition: CanonicalCurveDefinition, domain: AnyCurve["domain"]) {
+    let { tMin: lo, tMax: hi } = domain;
+    for (let depth = 0; depth <= CURVE_RECIPE_DEPTH_LIMIT; depth++) {
+        const recipe = readCurveRecipe(definition);
+        if (!recipe) return null;
+        const [first, second] = recipe.inputs;
+        if (recipe.operation === "join") {
+            // The evaluator takes the left branch at the seam itself. An interval
+            // starting at the seam still jumps if it also samples its right side.
+            if (!second || lo > CURVE_JOIN_SEAM_PARAMETER || hi <= CURVE_JOIN_SEAM_PARAMETER) return null;
+            const endpoints = resolveCurveJoinEndpoints(curveFromSceneDefinition(first, depth + 1), curveFromSceneDefinition(second, depth + 1),
+                (recipe.parameters ?? {}) as DerivedCurveParameters);
+            if (!joinOutsideTolerance(endpoints)) return null;
+            const { label, curveRevision } = definition.identity;
+            const archivedJoin = depth ? `Saved join ${label} r${curveRevision}. ` : "";
+            return {
+                gap: Number.isFinite(endpoints.selected.distance) ? endpoints.selected.distance : null,
+                tolerance: endpoints.tolerance,
+                message: `Global distance is unavailable across the stored join. ${archivedJoin}${describeJoin(endpoints, recipe.inputs)}`,
+            };
+        }
+        if (recipe.operation === "reverse") {
+            const inputDomain = curveFromSceneDefinition(first, depth + 1).domain;
+            const centerSum = inputDomain.tMin + inputDomain.tMax;
+            [lo, hi] = [centerSum - hi, centerSum - lo];
+        } else if (recipe.operation !== "trim" && recipe.operation !== "split") {
+            return null;
+        }
+        definition = first;
+    }
+    return null;
 }
 
 export function buildSceneRecipeEntry(scene:CurveSceneState,preview:DerivedCurvePreview,branchIndex:number,options:{id?:string;name?:string;revision?:number}={}):CurveSceneEntry {

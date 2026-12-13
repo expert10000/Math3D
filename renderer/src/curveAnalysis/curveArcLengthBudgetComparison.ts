@@ -41,9 +41,9 @@ export function executeArcLengthBudgetComparison(
         throw new Error(`Enter a whole-number sample budget above ${budget} and at most ${ARC_LENGTH_SAMPLE_BUDGET.max}.`);
 
     const { definition, name } = source;
-    const joinGap = retainedCurveJoinGap(definition);
-    if (joinGap) throw new Error(joinGap.message);
     const curve = curveFromSceneDefinition(definition);
+    const joinGap = retainedCurveJoinGap(definition, curve.domain);
+    if (joinGap) throw new Error(joinGap.message);
     progress(`Measuring the saved source with a budget of ${budget} samples`);
     const baseline = analyzeArcLengthWorkflow(curve, { tolerance, count, budget });
     progress(`Measuring the saved source with a budget of ${higherBudget} samples`);

@@ -113,6 +113,7 @@ export type DerivedCurveRequest = {
 };
 
 const EPS = 1e-10;
+export const CURVE_JOIN_SEAM_PARAMETER = 1;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const point3 = (point: CurvePoint): Vec3 => ({ x: point.x, y: point.y, z: isVec3Point(point) ? point.z : 0 });
 const from3 = (point: Vec3, dimension: 2 | 3): CurvePoint => dimension === 2 ? { x: point.x, y: point.y } : point;
@@ -250,9 +251,9 @@ export const createDerivedCurveCollection = (request: DerivedCurveRequest): Deri
       const alpha = reverse ? 1 - u : u;
       return curve.domain.tMin + alpha * (curve.domain.tMax - curve.domain.tMin);
     };
-    const joined = curveWithEval(request, source, 0, joinedDomain, (t) => t <= 1
+    const joined = curveWithEval(request, source, 0, joinedDomain, (t) => t <= CURVE_JOIN_SEAM_PARAMETER
       ? source.eval(mapParameter(source, t, selected.reverseA))
-      : second.eval(mapParameter(second, t - 1, selected.reverseB)), warnings);
+      : second.eval(mapParameter(second, t - CURVE_JOIN_SEAM_PARAMETER, selected.reverseB)), warnings);
     return { ...result(request, [joined], warnings), joinEndpoints };
   }
 

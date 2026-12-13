@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { adaptCurveDefinition } from "./infrastructure";
-import { addSceneCurve, emptyCurveScene, scenePreview, commitScenePreview, curveFromSceneDefinition, editSceneCurve, sceneOriginStatus, curveSceneDocument } from "./curveScene";
+import { addSceneCurve, emptyCurveScene, scenePreview, commitScenePreview, curveFromSceneDefinition, editSceneCurve, sceneOriginStatus, curveSceneDocument, type CurveSceneState } from "./curveScene";
 import { regenerateSceneCurve, setSceneRecipeState, regenerateSceneDependents } from "./curveSceneRecipes";
 import { readCurveRecipe } from "./curveRecipe";
 import { runtimeCurveFromDocument } from "./curveConstructionGeometry";
@@ -20,6 +20,18 @@ const lines = (x: string) => ({
 });
 const measure = (definition: ReturnType<typeof line>) =>
     executeCurveNumericalStudy({ kind: "distance", source: { definition, name: "Joined lines" }, tolerance: 1e-4, budget: 512, count: 5 });
+
+function legacyJoin() {
+    const scene = lines("3+t");
+    const joined = commitScenePreview(scene, scenePreview(scene, "join", { tolerance: 2 }));
+    const entry = joined.entries[2];
+    const historical = { ...readCurveRecipe(entry.definition)!, parameters: { tolerance: 1e-5 } };
+    // Model a join saved before the authoring tolerance was enforced.
+    const definition = { ...entry.definition, source: { ...entry.definition.source, settings: { recipe: JSON.stringify(historical) } } };
+    const legacy = editSceneCurve(joined, entry.id, { definition });
+    legacy.entries[2].origin!.parameters = historical.parameters;
+    return legacy;
+}
 
 describe("persistent evaluator recipes", () => {
     it("blocks separated endpoint pairs and measures two mating 1 m lines as a 2 m path", () => {
@@ -43,13 +55,8 @@ describe("persistent evaluator recipes", () => {
     });
 
     it("reopens a historical disconnected join without measuring its jump as arc length", () => {
-        const scene = lines("3+t");
-        const joined = commitScenePreview(scene, scenePreview(scene, "join", { tolerance: 2 }));
+        const joined = legacyJoin();
         const entry = joined.entries[2];
-        const historical = { ...readCurveRecipe(entry.definition)!, parameters: { tolerance: 1e-5 } };
-        // Model a join saved before the authoring tolerance was enforced.
-        entry.definition.source = { ...entry.definition.source, settings: { recipe: JSON.stringify(historical) } };
-        entry.origin!.parameters = historical.parameters;
         const serialized = serializeCurveAnalysisWorkspace(createCurveAnalysisWorkspaceDocument({ scene: joined }));
         const reopened = parseCurveAnalysisWorkspace(serialized).scene.entries[2];
         const curve = curveFromSceneDefinition(reopened.definition);
@@ -66,6 +73,46 @@ describe("persistent evaluator recipes", () => {
             kind: "distance-budget-comparison", source: { name: reopened.name, definition: reopened.definition },
             sourceEvidenceId: "older-arc-length", tolerance: 1e-4, count: 5, budget: 512, higherBudget: 1024,
         })).toThrow(/Endpoint gap 2 m/);
+    });
+
+    it("traces archived join gaps through reversed, trimmed and split intervals", () => {
+        const legacy = legacyJoin();
+        const joined = legacy.entries[2];
+        const derive = (scene: CurveSceneState, operation: "reverse" | "trim" | "split", parameters = {}) =>
+            commitScenePreview(scene, scenePreview(scene, operation, parameters));
+        const reversed = derive(legacy, "reverse");
+        const crossing = derive(legacy, "trim", { interval: [.5, 1.5] });
+        const interior = derive(legacy, "trim", { interval: [1.25, 2] });
+        const split = derive(legacy, "split", { parameter: 1 });
+        const firstReversedHalf = derive(reversed, "trim", { interval: [0, 1] });
+        const secondReversedHalf = derive(reversed, "trim", { interval: [1, 2] });
+        const reversedShortLeft = derive(derive(legacy, "trim", { interval: [.75, 1] }), "reverse");
+
+        for (const scene of [reversed, crossing, split, firstReversedHalf]) {
+            // Editing the live input to mate now must not repair the archived jump.
+            const changed = editSceneCurve(scene, "B", { definition: line("B", "1+t") });
+            expect(sceneOriginStatus(changed.entries[2], changed)).toBe("stale");
+            const entry = changed.entries.at(-1)!;
+            const output = measure(entry.definition);
+            expect(output).toMatchObject({ kind: "distance-unavailable", evidence: { rows: [],
+                summary: { "Global distance axis available": false, "Join endpoint gap": 2, "Join tolerance": 1e-5 } } });
+            expect(output.notice).toContain(`Saved join ${joined.name} r${joined.definition.identity.curveRevision}.`);
+            expect(archivedArcLengthStudy(output.evidence)).toBeNull();
+        }
+
+        const reversedSource = reversed.entries.at(-1)!;
+        expect(() => executeCurveNumericalStudy({
+            kind: "distance-budget-comparison", source: reversedSource, sourceEvidenceId: "older-reversed-study",
+            tolerance: 1e-4, count: 5, budget: 512, higherBudget: 1024,
+        })).toThrow(/Endpoint gap 2 m/);
+
+        const continuousPaths = [[split.entries.at(-2)!, 1], [interior.entries.at(-1)!, .75],
+            [secondReversedHalf.entries.at(-1)!, 1], [reversedShortLeft.entries.at(-1)!, .25]] as const;
+        for (const [entry, length] of continuousPaths) {
+            const output = measure(entry.definition);
+            expect(output).toMatchObject({ kind: "distance", study: { complete: true, length } });
+            expect(archivedArcLengthStudy(output.evidence)).not.toBeNull();
+        }
     });
 
     it("retains trim evaluation at unsampled parameters and round-trips its native source", () => {

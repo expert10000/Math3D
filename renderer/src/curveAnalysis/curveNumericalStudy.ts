@@ -91,7 +91,8 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
     const {count} = request;
     const effectiveBudget = Math.max(ARC_LENGTH_SAMPLE_BUDGET.min, budget);
     const settings = { tolerance, refinementTolerance: tolerance / 4, count, budget: effectiveBudget };
-    const joinGap = retainedCurveJoinGap(definition);
+    const curve = curveFromSceneDefinition(definition);
+    const joinGap = retainedCurveJoinGap(definition, curve.domain);
     if (joinGap) {
         const evidence = makeWorkflowEvidence({
             kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings,
@@ -104,7 +105,7 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
         return { kind: "distance-unavailable", evidence, notice: joinGap.message };
     }
     progress("Computing arc length and equal-distance samples");
-    const study = analyzeArcLengthWorkflow(curveFromSceneDefinition(definition), { tolerance, count, budget: effectiveBudget });
+    const study = analyzeArcLengthWorkflow(curve, { tolerance, count, budget: effectiveBudget });
     const evidence = makeWorkflowEvidence({ kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings, method: study.method, warnings: study.warnings,
         summary: {
             "Fine length estimate": study.length, "Coarse length estimate": study.coarseLength, "Successive difference": study.difference,
