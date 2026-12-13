@@ -141,6 +141,8 @@ export type VolumeInspectorPanelProps = {
   onRedoSegmentation: () => void;
   onUpdateSegmentationLabel: (id: number, patch: Partial<Omit<VolumeLabelDefinition, "id">>) => void;
   onExportSegmentation: (format: "json" | "csv" | "receipt") => void;
+  onExportLabelBoundary: (id: number) => void;
+  segmentationBoundaryNotice: { message: string; error: boolean } | null;
   ioStatus: string;
   onImportScientificVolume: () => void;
   onLoadStreamedRegion?: (dataset: VolumeDataset) => void;
@@ -352,6 +354,8 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   onRedoSegmentation,
   onUpdateSegmentationLabel,
   onExportSegmentation,
+  onExportLabelBoundary,
+  segmentationBoundaryNotice,
   ioStatus,
   onImportScientificVolume,
   onLoadStreamedRegion,
@@ -883,6 +887,9 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
           {labelComparison && <DetailRow label="Label changes" value={`${labelComparison.changedVoxels.toLocaleString()} / ${labelComparison.totalVoxels.toLocaleString()} voxels · confusion matrix in Reports`} />}
           <DetailRow label="Labels" value={segmentationQualification.showValues ? segmentationLabels.length : "withheld"} />
           <DetailRow label="History buffers" value={`${segmentationHistory.undoDepth} undo · ${segmentationHistory.redoDepth} redo · ${formatBytes(segmentationHistory.ownedBytes)}`} />
+          {segmentationBoundaryNotice && <div role={segmentationBoundaryNotice.error ? "alert" : "status"} data-testid="volume-label-boundary-notice">
+            {segmentationBoundaryNotice.message}
+          </div>}
           {segmentationLabels.length ? segmentationLabels.map((label) => {
             const stats = segmentationQualification.showValues ? segmentationStats.find((entry) => entry.label === label.id) : null;
             return (
@@ -895,6 +902,8 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
                 <div style={{ display: "flex", gap: 10, fontSize: 10 }}>
                   <label><input type="checkbox" checked={label.visible} disabled={!segmentationQualification.canEdit} onChange={(event) => onUpdateSegmentationLabel(label.id, { visible: event.target.checked })} /> Visible</label>
                   <label><input type="checkbox" checked={label.locked} disabled={!segmentationQualification.canEdit} onChange={(event) => onUpdateSegmentationLabel(label.id, { locked: event.target.checked })} /> Locked</label>
+                  {spatial.centering === "cell" && <button type="button" disabled={segmentationQualification.status !== "current"}
+                    onClick={() => onExportLabelBoundary(label.id)}>Export boundary OBJ</button>}
                 </div>
               </div>
             );

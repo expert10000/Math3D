@@ -923,6 +923,8 @@ import { createBrowserVolumeAnalysisWorker, VOLUME_ANALYSIS_MEASURE, VOLUME_SCAL
 import { installVolumeAnalysis, isVolumeScalarSummaryCurrent, pruneVolumeAnalysisArrays, type VolumeAnalysisScope, type VolumeScalarSummary } from "./volume/analysisWorker";
 import { compareVolumeLabels, type VolumeLabelComparison } from "./volume/comparison";
 import type { IntegerVolumeLabelMap } from "./volume/segmentation";
+import { volumeLabelBoundaryObj } from "./volume/labelBoundary";
+import { volumeGridCellMeasures } from "./volume/spatial";
 import { publishVolumeComparisonEvidence } from "./volume/comparisonPublication";
 import { qualifyVolumeDerivedResult } from "./volume/derivedQualification";
 import { publishVolumeDerivedEvidence } from "./volume/derivedPublication";
@@ -36107,10 +36109,14 @@ const App: React.FC = () => {
   const volumeSegmentationSessionRef = useRef(new VolumeSegmentationSession());
   const [volumeSegmentationVersion, setVolumeSegmentationVersion] = useState(0);
   const [volumeSegmentationThreshold, setVolumeSegmentationThreshold] = useState(0);
+  const [volumeLabelBoundaryNotice, setVolumeLabelBoundaryNotice] = useState<{ message: string; error: boolean } | null>(null);
   useEffect(() => {
     volumeSegmentationSessionRef.current.clear();
     setVolumeSegmentationVersion((version) => version + 1);
   }, [canonicalVolumeObject.identity.key]);
+  useEffect(() => {
+    setVolumeLabelBoundaryNotice(null);
+  }, [canonicalVolumeObject.identity.key, volumeSegmentationVersion, volumeSegmentationThreshold]);
   const volumeSegmentationMap = useMemo(() =>
     volumeSegmentationSessionRef.current.preview()?.result ?? volumeSegmentationSessionRef.current.current(),
   [volumeSegmentationVersion]);
@@ -36138,6 +36144,11 @@ const App: React.FC = () => {
     setVolumeLabelComparison({ key: canonicalVolumeObject.identity.key, map: volumeSegmentationMap, result });
   };
   const handlePreviewVolumeSegmentation = useCallback(() => {
+    const { voxelVolume } = volumeGridCellMeasures(volumeDataset.grid);
+    if (!Number.isFinite(voxelVolume) || voxelVolume <= 0) {
+      setVolumeLabelBoundaryNotice({ message: "Segmentation requires a finite, nondegenerate Volume grid transform.", error: true });
+      return;
+    }
     const mask = thresholdVolumeMask(volumeDataset.grid, volumeSegmentationThreshold, Number.POSITIVE_INFINITY, {
       sourceVolumeId: canonicalVolumeObject.identity.volumeId,
       sourceVolumeRevision: canonicalVolumeObject.identity.volumeRevision,
@@ -36170,6 +36181,21 @@ const App: React.FC = () => {
     const body = format === "csv" ? evidence.csv : format === "receipt" ? evidence.receiptJson : evidence.reportJson;
     downloadTextFile(body, `math3d-volume-segmentation-r${canonicalVolumeObject.identity.volumeRevision}${format === "receipt" ? "-receipt" : ""}.${format === "csv" ? "csv" : "json"}`, format === "csv" ? "text/csv" : "application/json");
   }, [canonicalVolumeObject, volumeSegmentationThreshold]);
+  const handleExportVolumeLabelBoundary = useCallback((labelId: number) => {
+    try {
+      const boundary = volumeLabelBoundaryObj({
+        map: volumeSegmentationMap, source: canonicalVolumeObject, threshold: volumeSegmentationThreshold,
+        preview: volumeSegmentationHistory.hasPreview, labelId,
+      });
+      downloadTextFile(boundary.text, `math3d-volume-label-${labelId}-r${canonicalVolumeObject.identity.volumeRevision}.obj`);
+      setVolumeLabelBoundaryNotice({
+        message: `Exported ${boundary.vertexCount.toLocaleString()} vertices and ${boundary.triangleCount.toLocaleString()} triangles.`,
+        error: false,
+      });
+    } catch (error) {
+      setVolumeLabelBoundaryNotice({ message: error instanceof Error ? error.message : String(error), error: true });
+    }
+  }, [canonicalVolumeObject, volumeSegmentationMap, volumeSegmentationThreshold, volumeSegmentationHistory.hasPreview]);
   const [volumeScientificIoStatus, setVolumeScientificIoStatus] = useState("Ready to import or export a scientific Volume.");
   const handleImportScientificVolume = useCallback(async () => {
     const api = window.volumeFiles;
@@ -96105,6 +96131,8 @@ case "mobius":
                         }}
                         onUpdateSegmentationLabel={handleUpdateVolumeSegmentationLabel}
                         onExportSegmentation={handleExportVolumeSegmentation}
+                        onExportLabelBoundary={handleExportVolumeLabelBoundary}
+                        segmentationBoundaryNotice={volumeLabelBoundaryNotice}
                         ioStatus={volumeScientificIoStatus}
                         onImportScientificVolume={() => void handleImportScientificVolume()}
                         onLoadStreamedRegion={handleLoadStreamedVolumeRegion}

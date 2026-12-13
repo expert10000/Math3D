@@ -354,6 +354,89 @@ test.describe("Volume v1 acceptance", () => {
     }
   });
 
+  test("Volume exports a current cell label boundary and reopens it as a closed Mesh", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp({ MATH3D_E2E: "1" });
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const payload = Buffer.alloc(16);
+      payload.writeDoubleLE(5, 0);
+      payload.writeDoubleLE(5, 8);
+      const importRaw = async (name: string, direction: number[]) => {
+        const raw = test.info().outputPath(`${name}.raw`);
+        const sidecar = test.info().outputPath(`${name}.json`);
+        await writeFile(raw, payload);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [2, 1, 1], scalarType: "float64", components: 1, byteOrder: "little-endian", centering: "cell",
+          positionUnits: "mm", coordinateSystem: "lab", origin: [10, 20, 30], spacing: [-1, 2, 3], direction,
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(page.getByTestId("volume-view-switcher")).toContainText(name);
+        await page.getByTestId("shared-inspector-tab-analysis").click();
+        await inspector.getByLabel("Analysis view").selectOption("segmentation");
+      };
+
+      await importRaw("label-boundary-sheared", [2, 1, 0, 0, 1, 0, 0, 0, 1]);
+      const labels = inspector.getByTestId("volume-segmentation-card");
+      const threshold = labels.getByLabel("Volume segmentation threshold");
+      const preview = labels.getByTestId("volume-segmentation-preview");
+      const exportButton = labels.getByRole("button", { name: "Export boundary OBJ", exact: true });
+      await threshold.fill("1");
+      await preview.click();
+      await expect(exportButton).toBeDisabled();
+      await labels.getByTestId("volume-segmentation-apply").click();
+      await expect(labels.getByTestId("volume-segmentation-label")).toContainText("2 voxels · 24 mm³");
+      await expect(exportButton).toBeEnabled();
+
+      const target = test.info().outputPath("label-boundary-sheared.obj");
+      await app.evaluate(({ session }, file) => {
+        session.defaultSession.once("will-download", (_event, item) => item.setSavePath(file));
+      }, target);
+      await exportButton.click();
+      await expect(labels.getByTestId("volume-label-boundary-notice")).toHaveText("Exported 12 vertices and 20 triangles.");
+      const readObj = () => readFile(target, "utf8").catch(() => "");
+      await expect.poll(async () => (await readObj()).match(/^f /gm)?.length ?? 0).toBe(20);
+      const obj = await readObj();
+      expect(obj.match(/^v /gm)).toHaveLength(12);
+      const provenance = JSON.parse(obj.split("\n")[1].slice("# provenance ".length));
+      expect(provenance).toMatchObject({
+        labelId: 1, threshold: 1, positionUnits: "mm", coordinateSystem: "lab",
+        sourceVolumeRevision: expect.any(Number), sourceSampledGridRevision: expect.any(Number),
+        grid: { dimensions: [2, 1, 1], origin: [10, 20, 30], spacing: [-1, 2, 3], direction: [2, 1, 0, 0, 1, 0, 0, 0, 1] },
+      });
+
+      await threshold.fill("2");
+      await expect(labels.getByTestId("volume-segmentation-status")).toContainText("stale");
+      await expect(exportButton).toBeDisabled();
+      await importRaw("label-boundary-singular", [1, 1, 0, 0, 0, 0, 0, 0, 1]);
+      await expect(exportButton).toHaveCount(0);
+      await preview.click();
+      await expect(labels.getByTestId("volume-label-boundary-notice")).toContainText("nondegenerate Volume grid transform");
+
+      await page.getByTestId("workspace-nav-mesh").click();
+      await page.getByRole("button", { name: "Mesh tools", exact: true }).first().click();
+      await page.getByTestId("mesh-workspace-source-summary").getByRole("button", { name: "+ Add" }).click();
+      const importer = page.getByTestId("mesh-workspace-open-mesh-file");
+      await importer.getByRole("checkbox", { name: "Weld coincident vertices" }).uncheck();
+      await importer.locator('input[type="file"]').setInputFiles(target);
+      await page.getByTestId("shared-inspector-tab-diagnostics").click();
+      const mesh = page.getByTestId("mesh-topology-indexed-source");
+      await expect(mesh).toContainText("Vertices 12 · Faces 20");
+      await expect(mesh).toContainText("Boundary edges 0 · Boundary loops 0 · Non-manifold edges 0");
+      await expect(mesh).toContainText("Closed yes · Watertight yes");
+    } finally {
+      await closeSurfaceApp(ctx);
+    }
+  });
+
   test("segmentation withholds old measurements and exports source-qualified evidence", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {

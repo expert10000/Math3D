@@ -91,8 +91,10 @@ export function volumeGridCellMeasures(grid: Pick<VolumeGrid, "spacing" | "direc
     ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx,
   ];
   const normalX = cross(y, z);
+  const signedVoxelVolume = x[0] * normalX[0] + x[1] * normalX[1] + x[2] * normalX[2];
   return {
-    voxelVolume: Math.abs(x[0] * normalX[0] + x[1] * normalX[1] + x[2] * normalX[2]),
+    signedVoxelVolume,
+    voxelVolume: Math.abs(signedVoxelVolume),
     faceAreas: [Math.hypot(...normalX), Math.hypot(...cross(z, x)), Math.hypot(...cross(x, y))] as VolumePoint3,
   };
 }

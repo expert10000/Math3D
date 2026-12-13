@@ -46,6 +46,7 @@ Desktop RAW/NPY sources also support [file-backed regions](volume-streaming.md):
 - Index order is `x + nx * (y + ny * z)` and component layout is interleaved.
 - Direction is a row-major index-to-world 3×3 matrix. Origin, spacing, direction, centering, coordinate system, position units, value units, scalar type, component count, and missing-value policy are canonical metadata.
 - Scalar interpolation may be nearest or linear. Masks and labels always use nearest-neighbor interpolation.
+- For an applied label on a cell-centered grid, **Inspector → Analysis → Masks & Labels → Export boundary OBJ** writes the exposed voxel faces in world coordinates. It includes the loaded grid exterior and records the source revision, label, and units. The export accepts up to 2,097,152 loaded cells and 100,000 exposed faces.
 - Non-finite values are reported and excluded from finite statistics. Empty and zero-range inputs remain explicit states.
 - Compare requires matching coordinate-system labels and scalar units. It converts supported metric position units (km, m, cm, mm, µm and nm) before applying the selected alignment policy. Exact grid and resample B→A use A's position units. The common-target mode uses the B grid and its units. Comparison exports record the units and scales. Categorical comparison is exact-grid only.
 - Isosurface results record algorithm/version, backend, input transform, normals method, topology/area/volume metrics, memory profile, and source grid revision.

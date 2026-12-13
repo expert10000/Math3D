@@ -1,7 +1,7 @@
 import { marchingCubesVolume } from "../math/marchingCubes";
 import type { VolumeGrid } from "../scene/datasets";
 import type { SurfaceMesh } from "../scene/renderPrimitives";
-import { volumeGridIndexToWorld } from "./spatial";
+import { volumeGridCellMeasures, volumeGridIndexToWorld } from "./spatial";
 
 export type VolumeConnectivity = 6 | 18 | 26;
 export type VolumeRoi = { min: [number, number, number]; max: [number, number, number] } | Uint8Array | null;
@@ -77,10 +77,7 @@ export const labelStatistics = (
   grid: Pick<VolumeGrid, "spacing" | "origin" | "direction" | "centering">,
 ): VolumeLabelStatistics[] => {
   assertLength(map.dimensions, map.data.length);
-  const [a,b,c,d,e,f,g,h,i] = grid.direction ?? [1,0,0,0,1,0,0,0,1];
-  const determinant = a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g);
-  const voxelVolume = Math.abs(determinant *
-    (grid.spacing?.[0] ?? 1) * (grid.spacing?.[1] ?? 1) * (grid.spacing?.[2] ?? 1));
+  const { voxelVolume } = volumeGridCellMeasures(grid);
   if (!Number.isFinite(voxelVolume) || voxelVolume <= 0) throw new Error("Label statistics require a nondegenerate Volume grid transform.");
   type Accumulator = { count: number; sum: [number,number,number]; min: [number,number,number]; max: [number,number,number] };
   const byLabel = new Map<number, Accumulator>();
