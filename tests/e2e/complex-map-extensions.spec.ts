@@ -139,6 +139,112 @@ test('native Contours survives Residue Lab publication, a portable Project and a
   }finally{await closeSurfaceApp(fresh);}
 });
 
+test('Complex Map compares two saved contours without changing the working path', async () => {
+  test.setTimeout(360_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    await panel.getByRole('button', { name: '1/z', exact: true }).click();
+    const ready = () => expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 });
+    await ready();
+    await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+    const shape = lab.getByLabel('Contour shape', { exact: true });
+    const center = lab.getByLabel('Contour center real', { exact: true });
+    const radius = lab.getByLabel('Contour radius', { exact: true });
+    const saved = lab.getByTestId('complex-map-saved-contours');
+    const opened = saved.getByRole('combobox', { name: 'Open saved contour', exact: true });
+    const save = saved.getByRole('button', { name: 'Save contour', exact: true });
+    await center.fill('1.2');
+    await radius.fill('0.4');
+    await save.click();
+    await expect(opened).toHaveValue('map-contour-1');
+
+    await shape.selectOption('polygon');
+    await lab.getByRole('button', { name: 'Clear vertices', exact: true }).click();
+    const plane = panel.getByTestId('complex-map-z-plane');
+    await plane.scrollIntoViewIfNeeded();
+    const box = (await plane.boundingBox())!;
+    // The default [-2, 2] domain has an 8% margin in the linked plane.
+    for (const [re, im] of [[-.5, -.5], [0, .5], [.5, -.5]]) {
+      await plane.click({ position: { x: box.width * (.5 + .8 * re / 4.32), y: box.height * (.5 - .8 * im / 4.32) } });
+    }
+    await lab.getByRole('button', { name: 'Finish contour', exact: true }).click();
+    await save.click();
+    await expect(opened).toHaveValue('map-contour-2');
+
+    await shape.selectOption('circle');
+    await center.fill('0.4');
+    await save.click();
+    await expect(opened).toHaveValue('map-contour-3');
+    await radius.fill('0.62');
+    await expect(lab.getByTestId('complex-map-contour-integral')).toContainText('+ 6.2832i');
+    const revision = await saved.getAttribute('data-document-revision');
+
+    const comparison = lab.getByRole('region', { name: 'Compare saved contours' });
+    const selectA = comparison.getByRole('combobox', { name: 'Contour A', exact: true });
+    const selectB = comparison.getByRole('combobox', { name: 'Contour B', exact: true });
+    const results = comparison.getByTestId('complex-map-contour-comparison-results');
+    const a = results.getByTestId('complex-map-contour-comparison-a');
+    const b = results.getByTestId('complex-map-contour-comparison-b');
+    const difference = results.getByTestId('complex-map-contour-comparison-difference');
+    const pathA = plane.getByTestId('complex-map-z-comparison-path-a');
+    const pathB = plane.getByTestId('complex-map-z-comparison-path-b');
+    await selectA.selectOption('map-contour-1');
+    await expect(selectB.locator('option[value="map-contour-1"]')).toHaveAttribute('disabled', '');
+    await selectB.selectOption('map-contour-2');
+    await expect(difference).toContainText('− 6.2832i');
+    await expect(a).toContainText('Image winding about 0: 0');
+    await expect(b).toContainText('Image winding about 0: 1');
+    await expect(a).toContainText('Estimated quadrature error');
+    await expect(b).toContainText('Estimated quadrature error');
+    const components = (await a.getByText(/^Integral ≈/).innerText()).match(/≈ (\S+) [−+] (\S+)i/);
+    expect(components).toBeTruthy();
+    expect(Math.hypot(Number(components![1]), Number(components![2]))).toBeLessThan(1e-7);
+    await expect(b).toContainText('− 6.2832i');
+    await expect(pathA).toHaveText('A');
+    await expect(pathB).toHaveText('B');
+    const originalA = await pathA.locator('path').getAttribute('d');
+    const originalB = await pathB.locator('path').getAttribute('d');
+
+    await selectB.selectOption('map-contour-3');
+    await expect(a).toContainText('Integral ≈');
+    await expect(b).toContainText('A known pole lies on or near the contour.');
+    await expect(b).toContainText('Image winding about 0: unresolved');
+    await expect(difference).toContainText('unavailable until both integrals qualify');
+    await selectB.selectOption('map-contour-2');
+    await selectB.selectOption('map-contour-3');
+    await selectB.selectOption('map-contour-2');
+    await expect(difference).toContainText('− 6.2832i');
+    await expect(pathA.locator('path')).toHaveAttribute('d', originalA!);
+    await expect(pathB.locator('path')).toHaveAttribute('d', originalB!);
+    await expect(radius).toHaveValue('0.62');
+    await expect(opened).toHaveValue('map-contour-3');
+    await expect(saved).toHaveAttribute('data-document-revision', revision!);
+
+    await panel.getByLabel('Live update', { exact: true }).uncheck();
+    await panel.getByLabel('Complex map function', { exact: true }).fill('2/z');
+    await expect(results).toHaveCount(0);
+    await expect(pathA).toHaveCount(0);
+    await expect(pathB).toHaveCount(0);
+    await expect(comparison.getByRole('status')).toContainText('Build the current map');
+    await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
+    await ready();
+    await expect(difference).toContainText('− 12.566i');
+    await expect(pathA.locator('path')).toHaveAttribute('d', originalA!);
+    await expect(pathB.locator('path')).toHaveAttribute('d', originalB!);
+    await expect(opened).toHaveValue('map-contour-3');
+    await expect(radius).toHaveValue('0.62');
+    await saved.getByRole('button', { name: 'Reload saved contour', exact: true }).click();
+    await expect(radius).toHaveValue('0.4');
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex Map integrates circular arcs and withholds an integral at off-sample pole contact',async()=>{
   test.setTimeout(180_000);
   const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});

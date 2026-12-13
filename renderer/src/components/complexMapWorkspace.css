@@ -41,6 +41,9 @@
 .complex-map-gap-band { position: absolute; inset-block: 2px; min-width: 2px; background: #0369a1; }
 .complex-map-gap-band[data-snapshot="2"] { background: #a21caf; }
 .complex-map-gap-band[data-selected=true] { outline: 1px solid currentColor; outline-offset: 1px; }
+.complex-map-comparison { display: grid; gap: 8px; border-block-start: 1px solid var(--border, #dbe4f0); padding-block-start: 10px; }
+.complex-map-comparison-results { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.complex-map-comparison-results > div { border: 1px solid var(--border, #dbe4f0); border-radius: 6px; padding: 8px; overflow-wrap: anywhere; }
 .complex-map-workspace button[aria-pressed=true] { color: #075985; background: #e0f2fe; border-color: #0284c7; }
 .complex-map-layer-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 6px; }
 .complex-map-workspace .complex-map-layer-presets button { display: grid; align-content: start; gap: 4px; padding: 8px; text-align: left; }

@@ -190,7 +190,7 @@ function distanceToContourSegments(point:Complex,path:readonly Complex[]){
   return distance;
 }
 
-export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig){
+export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig,options?:{includeDeformationEvents?:boolean}){
   const path=contourPath(config),fn=mapFunction(spec),mapped=path.map(fn);
   const circle=config.kind==='circle'?contourFrame(config):null;
   const base=createComplexMapInspector({...spec,mapMode:'standard'});
@@ -222,7 +222,7 @@ export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig){
     crossesCut?unresolvedWinding('cut'):
     estimateContourWinding(config,fn,touchesCut);
   const events:{at:number;z:Complex}[]=[];
-  for(const pole of singularities){
+  for(const pole of options?.includeDeformationEvents===false?[]:singularities){
     let before=windingOfPath(contourPath(config,128,0),pole.point);
     for(let i=1;i<=40;i++){
       const after=windingOfPath(contourPath(config,128,i/40),pole.point);

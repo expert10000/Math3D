@@ -3,7 +3,7 @@ import { buildComplexMapSweep, DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMap
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
 import { analyzeContour, computeComplexSeries, DEFAULT_CONTOUR, DEFAULT_SERIES, parameterFamilySpec } from './complexMapScience';
 import { complexMapAnalysisSource } from './complexMapAnalysis';
-import { computeComplexMapTask, computeComplexMapMesh, computeComplexMapPlaneGrid, computeComplexMapTools, computeComplexMapOverlays, computeComplexMapSnapshotSlice, complexMapTaskTransferBuffers, restoreComplexMapSeries, type ComplexMapTask } from './complexMapTasks';
+import { compareComplexMapContours, computeComplexMapTask, computeComplexMapMesh, computeComplexMapPlaneGrid, computeComplexMapTools, computeComplexMapOverlays, computeComplexMapSnapshotSlice, complexMapTaskTransferBuffers, restoreComplexMapSeries, type ComplexMapTask } from './complexMapTasks';
 import { ComplexMapTaskWorkerClient, type ComplexMapTaskPort } from './complexMapTaskWorkerClient';
 import { COMPLEX_MAP_TASK_VERSION, type ComplexMapTaskRequest } from '../workers/complexMapTaskProtocol';
 import { buildComplexMapPhaseColors } from './complexMapPresentation';
@@ -15,6 +15,19 @@ const spec: ComplexMapSweepSpec = {
 };
 const mesh: ComplexMapTask = {kind:'mesh',spec,options:DEFAULT_COMPLEX_MAP_MESH_OPTIONS};
 const toolInput={source:complexMapAnalysisSource(spec),tab:'series' as const,contour:DEFAULT_CONTOUR,series:DEFAULT_SERIES,snapshots:[]};
+const outsideCircle = { ...DEFAULT_CONTOUR, center: { re: 1.2, im: 0 }, radius: .4 };
+const touchingCircle = { ...outsideCircle, center: { re: .4, im: 0 } };
+const clockwiseTriangle = {
+  ...DEFAULT_CONTOUR,
+  kind: 'polygon' as const,
+  vertices: [{ re: -.5, im: -.5 }, { re: 0, im: .5 }, { re: .5, im: -.5 }],
+};
+const contourComparison = {
+  kind: 'contour-comparison',
+  source: complexMapAnalysisSource({ ...spec, fExpr: '1/z' }),
+  a: outsideCircle,
+  b: clockwiseTriangle,
+} satisfies ComplexMapTask;
 const sliceSources=computeComplexMapTools({...toolInput,tab:'families',snapshots:[-1,-.8].map(parameter=>({
   spec:{...spec,...parameterFamilySpec(3,parameter)},parameter,family:3,
 }))}).snapshotFeatures;
@@ -222,6 +235,26 @@ describe('Complex calculations across a data-only worker boundary',()=>{
   });
 });
 
+describe('saved contour comparison', () => {
+  it('keeps the integrals and image windings separate and subtracts A from B', () => {
+    const { source, a, b } = contourComparison;
+    const result = compareComplexMapContours(source, a, b);
+    expect(result.a).toMatchObject({ integral: { qualified: true, value: { re: expect.closeTo(0, 7), im: expect.closeTo(0, 7) } }, winding: 0 });
+    expect(result.b).toMatchObject({ integral: { qualified: true, value: { re: expect.closeTo(0, 7), im: expect.closeTo(-2 * Math.PI, 7) } }, winding: 1 });
+    expect(result.difference?.value).toEqual({ re: expect.closeTo(0, 7), im: expect.closeTo(-2 * Math.PI, 7) });
+    expect(result.difference?.error).toBe(result.a.integral.error + result.b.integral.error);
+    expect(compareComplexMapContours(source, b, a).difference?.value.im).toBeCloseTo(2 * Math.PI, 7);
+  });
+
+  it('keeps valid evidence when the other path touches a pole', () => {
+    const result = compareComplexMapContours(contourComparison.source, outsideCircle, touchingCircle);
+    expect(result.a).toMatchObject({ integral: { qualified: true }, winding: 0 });
+    expect(result.b).toMatchObject({ integral: { qualified: false }, winding: null, windingIssue: 'pole' });
+    expect(result.b.path.length).toBeGreaterThan(3);
+    expect(result.difference).toBeNull();
+  });
+});
+
 describe('Complex calculation worker lifecycle',()=>{
   const tasks:ComplexMapTask[]=[{kind:'colors',spec,uvs:new Float32Array([0,0,1,1]),bands:false,tolerance:.025},mesh,{kind:'grid',spec},{kind:'tools',input:toolInput},{kind:'overlays',input:{built:spec,tools:null,series:DEFAULT_SERIES,tab:'families',family:0}},{kind:'inverse',spec,target:{re:1,im:0},allSheets:true}];
   it.each(tasks)('round-trips $kind results and releases the owned worker',async task=>{
@@ -246,6 +279,17 @@ describe('Complex calculation worker lifecycle',()=>{
     const mismatch=client.run({kind:'snapshot-slice',sources:sliceSources,imaginary:3});
     ports[2].send({...ports[2].response(),result:{imaginary:4,slices:[null,null]}});
     await expect(mismatch).rejects.toThrow('requested coordinate');
+  });
+  it('cancels a superseded contour comparison and delivers evidence for the new ordered pair', async () => {
+    const { client, ports } = fixture();
+    const old = client.run({ ...contourComparison, b: touchingCircle }).catch(error => error.name);
+    const oldReply = ports[0].response();
+    const saved = ports[0].onmessage!;
+    const latest = client.run(contourComparison);
+    expect(await old).toBe('AbortError');
+    saved.call(ports[0] as unknown as Worker, new MessageEvent('message', { data: oldReply }));
+    ports[1].send();
+    expect((await latest).difference?.value.im).toBeCloseTo(-2 * Math.PI, 7);
   });
   it('requires matching request identity, kind, version and result shape',async()=>{
     const {client,ports}=fixture();const promise=client.run(mesh),reply=ports[0].response();let settled=false;void promise.then(()=>{settled=true;});

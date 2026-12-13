@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { ComplexMapSweepSpec } from "../math/complexMapSweep";
+import type { ComplexMapTaskResult } from "../math/complexMapTasks";
 import { type ComplexMapInspector, type ComplexMapLinkedPoint, type MapValue } from "../math/complexMapInspection";
 import { complexMapAnalysisKey, complexMapAnalysisSource } from '../math/complexMapAnalysis';
 
@@ -59,13 +60,14 @@ const complex = (w: MapValue) => `${fmt(w.re)} ${w.im < 0 ? "−" : "+"} ${fmt(M
 
 const EMPTY_LINES:MapValue[][]=[];
 type PlaneFeature = { kind: "zero" | "pole" | "branch"; value: MapValue; evidence: string };
-function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, features, cuts, target, extras, tiles }: {
+function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, features, cuts, target, extras, tiles, contourComparison }: {
   name: "Z" | "W"; bounds: [number, number, number, number]; lines: MapValue[][];
   point: MapValue | null; enabled: boolean; pinned: boolean;
   onPick: (value: MapValue, pin: boolean) => void;
   features: PlaneFeature[]; cuts: MapValue[][]; target?: MapValue | null;
   extras?: {points:MapValue[];color:string;dashed?:boolean}[];
   tiles?: {z:MapValue;size:MapValue;error:number}[];
+  contourComparison?: ComplexMapTaskResult<'contour-comparison'> | null;
 }) {
   const [x0, x1, y0, y1] = bounds;
   const latestPick=useRef({onPick,enabled,pinned});latestPick.current={onPick,enabled,pinned};
@@ -101,7 +103,20 @@ function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, feat
           }).join(" ");
           return <path key={i} d={d} fill="none" stroke={i % 2 ? "#d97706" : "#0284c7"} strokeWidth="1.1" />;
         })}
-        {extras?.map((line,i)=><path key={`extra${i}`} data-testid={`complex-map-${name.toLowerCase()}-lab-path`} d={line.points.map((p,k)=>`${k?'L':'M'}${x(p.re)},${y(p.im)}`).join(' ')} fill="none" stroke={line.color} strokeWidth="2.5" strokeDasharray={line.dashed?'4 3':undefined}/>)}
+        {extras?.map((line,i)=><path key={`extra${i}`} data-testid={`complex-map-${name.toLowerCase()}-lab-path`} d={line.points.map((p,k)=>`${k?'L':'M'}${x(p.re)},${y(p.im)}`).join(' ')} fill="none" stroke={line.color} strokeWidth="2.5" strokeDasharray={line.dashed?'4 3':undefined} opacity={contourComparison ? .35 : undefined}/>)}
+        {contourComparison && (['a', 'b'] as const).map(side => {
+          const points = contourComparison[side].path;
+          if (!points.length) return null;
+          const first = points[0];
+          const isA = side === 'a';
+          const color = isA ? '#155e75' : '#6d28d9';
+          return <g key={side} data-testid={`complex-map-z-comparison-path-${side}`} pointerEvents="none">
+            <path d={points.map((p, index) => `${index ? 'L' : 'M'}${x(p.re).toFixed(2)},${y(p.im).toFixed(2)}`).join(' ')}
+              fill="none" stroke={color} strokeWidth="2.5" strokeDasharray={isA ? undefined : '5 3'} />
+            <text x={x(first.re) + (isA ? -4 : 4)} y={y(first.im) + (isA ? -5 : 11)} textAnchor={isA ? 'end' : 'start'}
+              fill={color} stroke="white" strokeWidth="2.5" paintOrder="stroke" fontSize="11" fontWeight="bold">{side.toUpperCase()}</text>
+          </g>;
+        })}
         <g pointerEvents="none" data-testid={`complex-map-${name.toLowerCase()}-features`}>
           {cuts.map((line, i) => <path key={`cut-${i}`} d={line.map((p, k) => `${k ? "L" : "M"}${x(p.re)},${y(p.im)}`).join(" ")} fill="none" stroke={COMPLEX_MAP_FEATURE_COLORS.cut} strokeWidth="2" strokeDasharray="4 2" />)}
           {features.map((feature, i) => <g key={i} data-feature-kind={feature.kind} transform={`translate(${x(feature.value.re)},${y(feature.value.im)})`} stroke={COMPLEX_MAP_FEATURE_COLORS[feature.kind]} strokeWidth="2" fill="white">
@@ -109,10 +124,10 @@ function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, feat
             {feature.kind === "zero" ? <circle r="4" /> : feature.kind === "pole" ? <path d="M-5 -5L5 5M-5 5L5 -5" /> : <path d="M0 -6L6 0L0 6L-6 0Z" />}
           </g>)}
         </g>
-  </g>}),[name,x0,x1,y0,y1,lines,features,cuts,extras,tiles]);
+  </g>}),[name,x0,x1,y0,y1,lines,features,cuts,extras,tiles,contourComparison]);
   const visible = point && x(point.re) >= 24 && x(point.re) <= 216 && y(point.im) >= 24 && y(point.im) <= 216;
   return <figure className="complex-map-plane">
-    <figcaption>{name === "Z" ? "Z-plane · domain" : "W-plane · image"}</figcaption>
+    <figcaption>{name === "Z" ? "Z-plane · domain" : "W-plane · image"}{contourComparison && " · A solid, B dashed"}</figcaption>
     <svg data-testid={`complex-map-${name.toLowerCase()}-plane`} data-static-generation={staticGeometry.generation} viewBox="0 0 240 240" role="img" aria-label={`${name}-plane linked inspection`}
       onPointerLeave={()=>scheduler.current!.cancel()} onPointerCancel={()=>scheduler.current!.cancel()} onPointerMove={(e) => pick(e, false)} onPointerDown={(e) => { if (e.button === 0) pick(e, true); }}>
       <defs><clipPath id={`complex-map-${name}-clip`}><rect x="24" y="24" width="192" height="192" /></clipPath></defs>
@@ -251,7 +266,7 @@ export function ComplexMapWorkspacePanel(props: Props) {
       <small>Plane grids show sheet {inspector ? inspector.activeSheet + 1 : 1}. Hover to preview; click to pin. A W-plane click refines inverse candidates and lists alternatives.</small>
       {props.pinStatus && <small role="status" data-testid="complex-map-pin-status">{props.pinStatus}</small>}
       <div className="complex-map-plane-pair">
-        <LinkedPlane name="Z" extras={props.workbenchProps.workbench.visuals.zLines} tiles={props.workbenchProps.workbench.errorTiles} bounds={[zCenterU - zHalf, zCenterU + zHalf, zCenterV - zHalf, zCenterV + zHalf]} lines={grid.zLines} point={point ? { re: point.u, im: point.v } : null} enabled={current} pinned={pinned} onPick={chooseZ} features={zFeatures} cuts={props.presentation.showCuts ? props.features?.cuts ?? EMPTY_LINES : EMPTY_LINES} />
+        <LinkedPlane name="Z" extras={props.workbenchProps.workbench.visuals.zLines} contourComparison={props.workbenchProps.workbench.contourComparison.value} tiles={props.workbenchProps.workbench.errorTiles} bounds={[zCenterU - zHalf, zCenterU + zHalf, zCenterV - zHalf, zCenterV + zHalf]} lines={grid.zLines} point={point ? { re: point.u, im: point.v } : null} enabled={current} pinned={pinned} onPick={chooseZ} features={zFeatures} cuts={props.presentation.showCuts ? props.features?.cuts ?? EMPTY_LINES : EMPTY_LINES} />
         <LinkedPlane name="W" extras={props.workbenchProps.workbench.visuals.wLines} bounds={[-grid.extent, grid.extent, -grid.extent, grid.extent]} lines={grid.wLines} point={point?.value ?? null} enabled={current&&gridJob.state==='ready'} pinned={pinned} onPick={chooseW} features={wFeatures} cuts={props.featureGeometry?.wCuts ?? EMPTY_LINES} target={inverseTarget} />
       </div>
       <div className="complex-map-fields"><label>Probe Re(z)<input aria-label="Probe real coordinate" type="number" value={probeU} onChange={(e) => setProbeU(e.target.value)} /></label><label>Probe Im(z)<input aria-label="Probe imaginary coordinate" type="number" value={probeV} onChange={(e) => setProbeV(e.target.value)} /></label></div>

@@ -17,6 +17,61 @@ const windingExplanations = {
   'near-zero':'The mapped contour passes through or close to zero at a sample.',
   'phase-budget':'Phase sampling did not support a stable winding within the refinement limit.',
 };
+
+function SavedContourComparison({ workbench: w }: { workbench: ComplexMapWorkbench }) {
+  const { comparisonA, comparisonB, contourComparison: job } = w;
+  const results = job.value;
+  return <section className="complex-map-comparison" aria-labelledby="complex-map-contour-comparison-title" data-testid="complex-map-contour-comparison">
+    <h3 id="complex-map-contour-comparison-title">Compare saved contours</h3>
+    {!w.comparisonSupported ? <small>Available for standard maps.</small>
+      : w.savedContours.length < 2 ? <small>Save two contours to compare their integrals and image windings.</small>
+      : <>
+        <div className="complex-map-fields">
+          {(['a', 'b'] as const).map(side => {
+            const selected = side === 'a' ? comparisonA : comparisonB;
+            const other = side === 'a' ? comparisonB : comparisonA;
+            return <label key={side}>Contour {side.toUpperCase()}
+              <select value={selected?.contourId ?? ''} onChange={event => w.selectContourForComparison(side, event.target.value)}>
+                <option value="">Choose a contour</option>
+                {w.savedContours.map(record => <option key={record.contourId} value={record.contourId} disabled={record.contourId === other?.contourId}>
+                  {complexMapSavedContourLabel(record)}
+                </option>)}
+              </select>
+            </label>;
+          })}
+        </div>
+        {comparisonA && comparisonB && !results && <div role="status" data-state={job.state}>
+          {job.state === 'running' ? <>Computing both contours… <button type="button" onClick={job.cancel}>Cancel comparison</button></>
+            : job.state === 'error' || job.state === 'cancelled' ? <>
+              {job.error ?? 'Comparison cancelled.'} <button type="button" onClick={job.retry}>Retry comparison</button>
+            </> : 'Build the current map to compare the selected contours.'}
+        </div>}
+        {results && <div data-testid="complex-map-contour-comparison-results">
+          <div className="complex-map-comparison-results">
+            {(['a', 'b'] as const).map(side => {
+              const { integral, winding, windingIssue, notes } = results[side];
+              const windingNote = windingIssue && windingExplanations[windingIssue];
+              return <div key={side} data-testid={`complex-map-contour-comparison-${side}`}>
+                <strong>Contour {side.toUpperCase()} · {side === 'a' ? 'solid' : 'dashed'}</strong>
+                <p>Integral {integral.qualified ? `≈ ${complexText(integral.value)}` : 'unavailable'}</p>
+                <small>{integral.qualified ? `Estimated quadrature error ${integral.error.toExponential(2)}`
+                  : integral.limited ? 'Quadrature limit reached.' : notes}</small>
+                <p>Image winding about 0: {winding ?? 'unresolved'}</p>
+                {windingNote && (integral.qualified || windingNote !== notes) && <small>{windingNote}</small>}
+              </div>;
+            })}
+          </div>
+          <p data-testid="complex-map-contour-comparison-difference">
+            <strong>I<sub>B</sub> − I<sub>A</sub></strong> {results.difference
+              ? `≈ ${complexText(results.difference.value)} · sum of estimated quadrature errors ${results.difference.error.toExponential(2)}`
+              : results.a.integral.qualified && results.b.integral.qualified
+                ? 'unavailable at this numerical scale.' : 'unavailable until both integrals qualify.'}
+          </p>
+        </div>}
+      </>}
+  </section>;
+}
+
 export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
   const {workbench:w,meshOptions:o,onMeshOptions:set}=props;
   const contourResult=w.contourResult;
@@ -72,6 +127,7 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       </div>
       {w.savedContourMessage&&<small role="status">{w.savedContourMessage}</small>}
     </div>
+    <SavedContourComparison workbench={w} />
     {contourResult&&<div data-testid="complex-map-contour-result">
       <p data-testid="complex-map-contour-integral">∮ f(z) dz {contourResult.integral.qualified?`≈ ${complexText(contourResult.integral.value)}`:'unavailable · unqualified contour'}</p>
       {contourResult.integral.evaluations>0&&<small>

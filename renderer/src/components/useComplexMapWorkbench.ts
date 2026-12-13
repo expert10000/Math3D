@@ -23,6 +23,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   const [authoring,setAuthoring]=useState(false);
   const [sessionMessage,setSessionMessage]=useState('');
   const [savedContourSelection,setSavedContourSelection]=useState({commands,id:null as string|null,message:''});
+  const [comparisonSelection, setComparisonSelection] = useState({ a: '', b: '' });
   const subscribeToDocument=useCallback((listener:()=>void)=>commands.subscribe(listener),[commands]);
   const readRevision=useCallback(()=>commands.revision(),[commands]);
   const contourDocumentRevision=useSyncExternalStore(subscribeToDocument,readRevision);
@@ -36,6 +37,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     setContour(first?complexMapContourFromRecord(first)??DEFAULT_CONTOUR:DEFAULT_CONTOUR);
     setAuthoring(false);
     setSavedContourSelection({commands,id:first?.contourId??null,message:''});
+    setComparisonSelection({ a: '', b: '' });
   },[commands]);
 
   function openSavedContour(id:string) {
@@ -91,6 +93,21 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   // Hide old mathematical results while new inputs are waiting for a build.
   const contourSource=useMemo(()=>currentContourDocument&&built&&complexMapAnalysisKey(built)===complexMapAnalysisKey(spec)
     ?complexMapAnalysisSource(built):null,[built,spec,currentContourDocument]);
+  const comparisonA = currentContourDocument ? savedContours.find(record => record.contourId === comparisonSelection.a) : undefined;
+  const comparisonB = currentContourDocument ? savedContours.find(record => record.contourId === comparisonSelection.b) : undefined;
+  const comparisonSupported = spec.mapMode === 'standard' && !spec.algebraicEquation;
+  const comparisonTask = useMemo((): Extract<ComplexMapTask, { kind: 'contour-comparison' }> | null => {
+    if (!active || tab !== 'contours' || !comparisonSupported || !contourSource || !comparisonA || !comparisonB || comparisonA === comparisonB) return null;
+    const a = complexMapContourFromRecord(comparisonA);
+    const b = complexMapContourFromRecord(comparisonB);
+    return a && b ? { kind: 'contour-comparison', source: contourSource, a, b } : null;
+  }, [active, tab, comparisonSupported, contourSource, comparisonA, comparisonB]);
+  const comparisonKey = useMemo(() => comparisonTask
+    ? JSON.stringify([comparisonSelection.a, comparisonSelection.b, comparisonTask]) : undefined,
+  [comparisonSelection, comparisonTask]);
+  const contourComparison = useComplexMapTask(comparisonTask, comparisonKey);
+  const selectContourForComparison = (side: 'a' | 'b', id: string) =>
+    setComparisonSelection(previous => ({ ...previous, [side]: id }));
   const source=tab==='families'?familySource:tab==='contours'?contourSource:analysis?.source??null;
   const toolTask:Extract<ComplexMapTask,{kind:'tools'}>|null=active&&source&&tab!=='map'?{kind:'tools',input:{source,tab,contour,series,snapshots:tab==='families'?snapshots:[]}}:null;
   const toolKey=toolTask&&tab==='families'?JSON.stringify([comparisonGeneration,toolTask])
@@ -114,6 +131,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   };
   return {toolJob,overlayJob,analysisState:analysisJob.state,analysisError:analysisJob.error,cancelSourceAnalysis:analysisJob.cancel,retrySourceAnalysis:analysisJob.retry,analysisGeneration:analysis?.generation??0,tab,setTab,contour,setContour,series,setSeries,family,setFamily,parameter,applyParameter,playing,setPlaying,snapshots,setSnapshots,canSaveSnapshot,saveSnapshot,restoreSnapshot,openComparison,snapshotFeatures,familyFeatures,equation,setEquation,authoring,setAuthoring,sessionMessage,setSessionMessage,contourResult,seriesResult,critical,discriminant,continuation,visuals,errorTiles,planeAction,
     savedContours,openedContour,openSavedContour,saveContour,contourDocumentRevision,
+    contourComparison, comparisonA, comparisonB, comparisonSupported, selectContourForComparison,
     canSaveContour:currentContourDocument&&contourDraft!==null&&!authoring,
     savedContourMessage:currentContourDocument?savedContourSelection.message:'',
   };

@@ -39,6 +39,21 @@ export function computeComplexMapTools(input: ComplexMapToolInput) {
   return {contourResult,seriesData,continuation,snapshotFeatures};
 }
 export type ComplexMapToolData = ReturnType<typeof computeComplexMapTools>;
+
+export function compareComplexMapContours(source: ComplexMapSweepSpec, a: ContourConfig, b: ContourConfig) {
+  const analyze = (contour: ContourConfig) => {
+    const { path, integral, winding, windingIssue, notes } = analyzeContour(source, contour, { includeDeformationEvents: false });
+    return { path, integral, winding, windingIssue, notes };
+  };
+  const first = analyze(a);
+  const second = analyze(b);
+  const value = sub(second.integral.value, first.integral.value);
+  const error = first.integral.error + second.integral.error;
+  const difference = first.integral.qualified && second.integral.qualified &&
+    [value.re, value.im, error].every(Number.isFinite) ? { value, error } : null;
+  return { a: first, b: second, difference };
+}
+
 export type ComplexMapOverlayInput = {built: ComplexMapSweepSpec; tools: ComplexMapToolData|null; series: SeriesConfig; tab: string; family: number};
 type PlaneLine={points:MapValue[];color:string;dashed?:boolean};
 
@@ -275,6 +290,7 @@ export type ComplexMapTask =
  | {kind:'mesh'; spec:ComplexMapSweepSpec; options:ComplexMapMeshOptions}
  | {kind:'grid'; spec:ComplexMapSweepSpec}
  | {kind:'tools'; input:ComplexMapToolInput}
+ | {kind:'contour-comparison'; source:ComplexMapSweepSpec; a:ContourConfig; b:ContourConfig}
  | {kind:'overlays'; input:ComplexMapOverlayInput}
  | {kind:'snapshot-slice'; sources:SnapshotSliceSource[]; imaginary:number}
  | {kind:'inverse'; spec:ComplexMapSweepSpec; target:MapValue; allSheets:boolean};
@@ -283,6 +299,7 @@ export type ComplexMapTaskResults = {
  mesh: ReturnType<typeof computeComplexMapMesh> & {preparedMesh:SurfaceMeshData};
  grid: ReturnType<typeof computeComplexMapPlaneGrid>;
  tools: ComplexMapToolData;
+ 'contour-comparison': ReturnType<typeof compareComplexMapContours>;
  overlays: ReturnType<typeof computeComplexMapOverlays>;
  'snapshot-slice': ReturnType<typeof computeComplexMapSnapshotSlice>;
  inverse: ReturnType<typeof findComplexMapPreimages>;
@@ -312,6 +329,7 @@ export function computeComplexMapTask(task:ComplexMapTask):ComplexMapTaskResults
  }
  case 'grid':return computeComplexMapPlaneGrid(task.spec);
  case 'tools':return computeComplexMapTools(task.input);
+ case 'contour-comparison':return compareComplexMapContours(task.source,task.a,task.b);
  case 'overlays':return computeComplexMapOverlays(task.input);
  case 'snapshot-slice':return computeComplexMapSnapshotSlice(task.sources,task.imaginary);
  case 'inverse':return findComplexMapPreimages(task.spec,task.target,{allVisibleSheets:task.allSheets});

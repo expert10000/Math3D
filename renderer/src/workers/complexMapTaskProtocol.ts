@@ -1,12 +1,16 @@
 import type { ComplexMapTask } from '../math/complexMapTasks';
 import { SNAPSHOT_BREAK_REASONS } from '../math/complexMapSnapshotGaps';
-export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/7';
+export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/8';
 export type ComplexMapTaskRequest = { version: string; requestId: number; key: string; task: ComplexMapTask };
 
 const validSlice = (slice: Record<string,any> | null) => Number.isFinite(slice?.imaginary) && Array.isArray(slice?.intervals)
   && slice.intervals.every((range: Record<string,any>) => Number.isFinite(range?.start) && Number.isFinite(range?.end)
     && range.start <= range.end && Array.isArray(range.reasons) && range.reasons.length > 0
     && range.reasons.every(reason => SNAPSHOT_BREAK_REASONS.includes(reason)));
+
+const validContourComparisonSide = (side: Record<string,any> | null) => Array.isArray(side?.path)
+  && typeof side?.integral?.qualified === 'boolean' && typeof side?.notes === 'string'
+  && (side.winding === null || Number.isInteger(side.winding));
 
 /** Cheap envelope checks; numerical validation stays inside the worker kernels. */
 export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: unknown): boolean {
@@ -20,6 +24,10 @@ export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: u
       return Array.isArray(data.zLines) && Array.isArray(data.wLines) && Array.isArray(data.candidates) && Number.isFinite(data.extent) && data.extent > 0 && !!index && index.points instanceof Float64Array && index.bounds instanceof Float64Array && index.children instanceof Int32Array && index.samples instanceof Uint32Array && index.points.length===index.samples.length*2 && index.bounds.length===index.samples.length*4 && index.children.length===index.samples.length*2;
     }
     case 'tools': return 'contourResult' in data && 'seriesData' in data && 'continuation' in data && Array.isArray(data.snapshotFeatures) && (data.seriesData === null || (Array.isArray(data.seriesData?.coefficients) && !('evaluate' in data.seriesData)));
+    case 'contour-comparison': return validContourComparisonSide(data.a) && validContourComparisonSide(data.b)
+      && (data.difference === null || (data.a.integral.qualified && data.b.integral.qualified
+        && Number.isFinite(data.difference?.value?.re) && Number.isFinite(data.difference?.value?.im)
+        && Number.isFinite(data.difference?.error) && data.difference.error >= 0));
     case 'overlays': return !!data.visuals && ['zLines', 'wLines', 'surfaceLines'].every(key => Array.isArray(data.visuals[key])) && Array.isArray(data.errorTiles) && Array.isArray(data.snapshotGaps) && data.snapshotGaps.every(gaps => Array.isArray(gaps) && gaps.every(validSlice));
     case 'snapshot-slice': return Number.isFinite(data.imaginary) && Array.isArray(data.slices) && data.slices.length >= 1 && data.slices.length <= 2
       && data.slices.every(slice => slice === null || (validSlice(slice) && slice.imaginary === data.imaginary));
