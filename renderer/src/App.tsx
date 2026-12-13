@@ -83,6 +83,8 @@ import { algebraReproManifestMarkdown, createAlgebraReproManifest } from "./work
 import { freezeWorkbookSnapshot, workbookSnapshotQualification } from "@math3d/workbook";
 import { rerunNotebookAnalysis } from "./workbook/notebookRerun";
 import { analyzeSavedMesh, appendSavedMeshAnalysis, type SavedMeshAnalysisKind } from "./projects/savedMeshAnalysis";
+import { appendProjectAnalysisResult } from "./projects/projectAnalysisResult";
+import { createSavedVolumeThresholdMeasurement, type VolumeThresholdAnalysisSnapshot } from "./projects/savedVolumeThresholdMeasurement";
 import { SavedMeshAnalysisPanel } from "./projects/SavedMeshAnalysisPanel";
 import { surfaceStudySource, type SurfaceStudyPresetId } from "./projects/surfaceStudyPresets";
 import { createSurfaceStudySweep, readSurfaceStudyRun } from "./projects/surfaceStudySweep";
@@ -1402,7 +1404,6 @@ import {
   type VolumeObject,
   type PinnedVolumeProbe,
   type VolumeComputeDiagnostics,
-  type VolumeAnalysisSummary,
   type VolumeAlignmentPolicy,
   type VolumeComparisonInput,
   type VolumeComparisonSummary,
@@ -35988,17 +35989,17 @@ const App: React.FC = () => {
   const [volumeInspectorRequest, setVolumeInspectorRequest] = useState<{
     documentId: string; token: number; view: "analysis" | "reports";
   } | null>(null);
-  const [volumeAnalysisSnapshot, setVolumeAnalysisSnapshot] = useState<{
-    identityKey: string;
-    threshold: number;
-    isoValue: number;
-    summary: VolumeAnalysisSummary;
-  } | null>(null);
-  const currentVolumeAnalysisSummary = volumeAnalysisSnapshot?.identityKey === canonicalVolumeObject.identity.key &&
-    volumeAnalysisSnapshot?.threshold === volumeAnalysisThreshold && volumeAnalysisSnapshot?.isoValue === volumeIsoValue &&
+  const savingVolumeMeasurementRef = useRef(false);
+  const [savingVolumeMeasurement, setSavingVolumeMeasurement] = useState(false);
+  const [volumeAnalysisSnapshot, setVolumeAnalysisSnapshot] = useState<VolumeThresholdAnalysisSnapshot | null>(null);
+  const volumeAnalysisSource = activeVolumeKernelAdapter.sourceGeneration();
+  const currentVolumeAnalysisSnapshot = volumeAnalysisSnapshot?.identityKey === canonicalVolumeObject.identity.key &&
+    volumeAnalysisSnapshot.threshold === volumeAnalysisThreshold && volumeAnalysisSnapshot.isoValue === volumeIsoValue &&
+    matchesScientificSourceGeneration(volumeAnalysisSnapshot.source, volumeAnalysisSource) &&
     canonicalVolumeObject.state === "current"
-    ? volumeAnalysisSnapshot.summary
+    ? volumeAnalysisSnapshot
     : null;
+  const currentVolumeAnalysisSummary = currentVolumeAnalysisSnapshot?.summary ?? null;
   const [volumeScalarSummary, setVolumeScalarSummary] = useState<VolumeScalarSummary | null>(null);
   const currentVolumeScalarSummary = volumeScalarSummary && isVolumeScalarSummaryCurrent(volumeScalarSummary, canonicalVolumeObject, volumeIsoValue)
     ? volumeScalarSummary : null;
@@ -36009,7 +36010,7 @@ const App: React.FC = () => {
   const volumeAnalysisOwnedHandlesRef = useRef(new Set<string>());
   const volumeScalarSummaryToken = JSON.stringify([canonicalVolumeObject.identity.key, canonicalVolumeObject.provenance.sampledGridFingerprint,
     canonicalVolumeObject.state, volumeIsoValue]);
-  const volumeAnalysisToken = JSON.stringify([volumeScalarSummaryToken, volumeAnalysisThreshold]);
+  const volumeAnalysisToken = JSON.stringify([volumeScalarSummaryToken, volumeAnalysisThreshold, volumeAnalysisSource]);
   const volumeAnalysisTokensRef = useRef({ full: volumeAnalysisToken, summary: volumeScalarSummaryToken });
   volumeAnalysisTokensRef.current = { full: volumeAnalysisToken, summary: volumeScalarSummaryToken };
   useEffect(() => {
@@ -36034,6 +36035,7 @@ const App: React.FC = () => {
     if (canonicalVolumeObject.state !== "current") { setVolumeAnalysisMessage("Resolve the Volume source before running analysis."); return; }
     setVolumeAnalysisBusy(true); setVolumeAnalysisProgress(0); setVolumeAnalysisMessage("Preparing Volume analysis");
     const token = volumeAnalysisTokensRef.current[scope];
+    const sourceAtSubmission = activeVolumeKernelAdapter.sourceGeneration();
     const client = volumeAnalysisWorkerRef.current ??= createBrowserVolumeAnalysisWorker();
     const handle = client.run({ scope, volume: canonicalVolumeObject, grid: volumeDataset.grid,
       threshold: volumeAnalysisThreshold, isoValue: volumeIsoValue }, {
@@ -36057,7 +36059,8 @@ const App: React.FC = () => {
         } else {
           installVolumeAnalysis(packet, volumeStorageStoreRef.current, volumeAnalysisOwnedHandlesRef.current);
           const { summary } = packet;
-          setVolumeAnalysisSnapshot({ identityKey: canonicalVolumeObject.identity.key, threshold: volumeAnalysisThreshold, isoValue: volumeIsoValue, summary });
+          setVolumeAnalysisSnapshot({ identityKey: canonicalVolumeObject.identity.key, threshold: volumeAnalysisThreshold,
+            isoValue: volumeIsoValue, source: sourceAtSubmission, elapsedMs: packet.timing.executionMs, summary });
           setVolumeAnalysisResultStore(previous => publishVolumeAnalysis(previous, canonicalVolumeObject, summary));
           outputArrayBytes = packet.arrays.reduce((sum, { data }) => sum + data.byteLength, 0);
           setVolumeAnalysisMessage("Volume analysis complete.");
@@ -36086,7 +36089,7 @@ const App: React.FC = () => {
       } catch (error) { setVolumeAnalysisMessage(`Volume analysis failed: ${error instanceof Error ? error.message : String(error)}`); }
       finally { volumeAnalysisHandleRef.current = null; setVolumeAnalysisBusy(false); }
     });
-  }, [canonicalVolumeObject, volumeAnalysisThreshold, volumeDataset.grid, volumeIsoValue]);
+  }, [activeVolumeKernelAdapter, canonicalVolumeObject, volumeAnalysisThreshold, volumeDataset.grid, volumeIsoValue]);
   const handleExportVolumeScalarSummary = useCallback(() => {
     if (!currentVolumeScalarSummary) return;
     const report = { format: "math3d.volume-statistics-iso-counts", version: 1, ...currentVolumeScalarSummary };
@@ -83501,6 +83504,62 @@ case "mobius":
     setAdditionalVersion(value => value + 1);
     return next.adapter.document().identity.id;
   };
+  const canSaveVolumeProjectMeasurement = nativeVolumeActive && !!activeNotebookProjectRef.current &&
+    restoredProjectRef.current?.volumes.get(volumeAnalysisSource.documentId) === activeVolumeKernelAdapter;
+  const saveVolumeProjectMeasurement = async () => {
+    const owner = activeNotebookProjectRef.current;
+    const restored = restoredProjectRef.current;
+    const snapshot = currentVolumeAnalysisSnapshot;
+    if (!canSaveVolumeProjectMeasurement || !owner || !restored || !snapshot || savingVolumeMeasurementRef.current) return;
+    savingVolumeMeasurementRef.current = true;
+    setSavingVolumeMeasurement(true);
+    try {
+      const result = createSavedVolumeThresholdMeasurement(snapshot, activeVolumeKernelAdapter.sourceGeneration(),
+        canonicalVolumeObject.spatial.positionUnits, canonicalVolumeObject.spatial.valueUnits);
+      const payloadKey = projectPayloadKey(owner.identity.id);
+      const savedBytes = localStorage.getItem(payloadKey);
+      const activeBytes = localStorage.getItem(PROJECT_STORAGE_KEY);
+      const saved = savedBytes ? parseMath3DProject(savedBytes) : owner;
+      if (saved.identity.structuralHash !== owner.identity.structuralHash)
+        throw new Error("The saved Project changed. Reopen it before saving the measurement.");
+      if (saved.workspace.results.some(item => item.resultId === result.resultId)) {
+        setVolumeAnalysisMessage("This threshold measurement is already saved in the Project.");
+        return;
+      }
+
+      const workspace = captureMixedKernelWorkspace();
+      const entry = workspace.entries.find(item => item.module === "volume" && item.expected.id === snapshot.source.documentId);
+      if (!entry || !matchesScientificSourceGeneration(snapshot.source, viewerSourceFromDocument({ identity: entry.expected })))
+        throw new Error("The measurement source does not match the Project workspace.");
+      const next = replaceMath3DProjectWorkspace(saved, appendProjectAnalysisResult(workspace, result));
+      const resources = await captureProjectResourcesAsync(next, readCurrentProjectResource);
+      const validateBeforeCommit = () => {
+        if (activeNotebookProjectRef.current !== owner || restoredProjectRef.current !== restored ||
+          localStorage.getItem(PROJECT_STORAGE_KEY) !== activeBytes || localStorage.getItem(payloadKey) !== savedBytes)
+          throw new Error("The active Project changed. Try again in the intended Project.");
+        if (volumeAnalysisTokensRef.current.full !== volumeAnalysisToken ||
+          !matchesScientificSourceGeneration(snapshot.source, volumeKernelAdapterRef.current.sourceGeneration()))
+          throw new Error("Volume source or analysis settings changed. Run analysis again.");
+      };
+      await commitProjectResources(next, resources, () => saveLibraryProject(localStorage, next, Date.now(), undefined,
+        savedBytes === null ? {} : { expectedBytes: savedBytes }), undefined, undefined, { validateBeforeCommit });
+      if (activeNotebookProjectRef.current === owner && restoredProjectRef.current === restored) {
+        restored.workspace = appendProjectAnalysisResult(restored.workspace, result);
+        restored.resources = resources;
+        activeNotebookProjectRef.current = next;
+        activeNotebookProjectResourcesRef.current = resources;
+        setNotebookProjectVersion(value => value + 1);
+        window.dispatchEvent(new Event("math3d:project-saved-externally"));
+        setVolumeAnalysisMessage("Threshold measurement saved in the Project.");
+      }
+    } catch (error) {
+      setVolumeAnalysisMessage(`Threshold measurement could not be saved: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      savingVolumeMeasurementRef.current = false;
+      setSavingVolumeMeasurement(false);
+    }
+  };
+
   const saveLinkedMeshAnalysis = (id: string, kind: SavedMeshAnalysisKind, endpoints?: { start: number; end: number }) => {
     const restored = restoredProjectRef.current, adapter = restored?.meshes.get(id);
     if (!restored || !adapter) throw new TypeError("Open a saved Mesh first.");
@@ -96016,6 +96075,10 @@ case "mobius":
                         onExportScalarSummary={handleExportVolumeScalarSummary}
                         onChangeAnalysisThreshold={setVolumeAnalysisThreshold}
                         onExportAnalysis={handleExportVolumeAnalysis}
+                        saveThresholdMeasurement={canSaveVolumeProjectMeasurement ? {
+                          disabled: !currentVolumeAnalysisSnapshot || volumeAnalysisBusy || savingVolumeMeasurement,
+                          onSave: () => void saveVolumeProjectMeasurement(),
+                        } : undefined}
                         segmentationThreshold={volumeSegmentationThreshold}
                         segmentationQualification={volumeSegmentationQualification}
                         segmentationLabels={volumeSegmentationMap?.labels ?? []}

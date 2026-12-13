@@ -1,0 +1,32 @@
+import { createAnalysisResultEnvelope, matchesScientificSourceGeneration, structuralHash,
+  type AnalysisResultEnvelope, type ScientificSourceGeneration } from "@math3d/core";
+import type { VolumeAnalysisSnapshot } from "../volume/analysisPublication";
+
+export type VolumeThresholdAnalysisSnapshot = VolumeAnalysisSnapshot & { source: ScientificSourceGeneration; elapsedMs: number };
+
+export function createSavedVolumeThresholdMeasurement(
+  snapshot: VolumeThresholdAnalysisSnapshot,
+  currentSource: ScientificSourceGeneration,
+  positionUnits: string,
+  valueUnits: string,
+): AnalysisResultEnvelope {
+  if (!matchesScientificSourceGeneration(snapshot.source, currentSource) || snapshot.summary.region.threshold.low !== snapshot.threshold)
+    throw new TypeError("Volume source or analysis settings changed. Run analysis again.");
+  const region = snapshot.summary.region;
+  const parameters = {
+    threshold: { low: region.threshold.low, high: region.threshold.high === Infinity ? "infinity" : region.threshold.high },
+    neighborhood: region.neighborhood,
+  };
+  const operation = { type: "volume.saved.threshold-region", algorithm: "threshold-connected-grid-cells", algorithmVersion: "1", parameters };
+  return createAnalysisResultEnvelope({
+    resultId: `saved-volume-threshold:${structuralHash({ source: snapshot.source, operation }).slice(7)}`,
+    status: "numerical",
+    provenance: { source: snapshot.source, operation, engine: { name: "Math3D Volume analysis worker", version: "1" },
+      numericContext: { precision: { binaryBits: 53 } }, elapsedMs: snapshot.elapsedMs },
+    summary: {
+      voxelCount: region.voxelCount, componentCount: region.components.length, physicalVolume: region.physicalVolume,
+      surfaceContactArea: region.surfaceContactArea, centroid: region.centroid, positionUnits, valueUnits,
+    },
+    warnings: [], diagnostics: [], artifacts: [],
+  });
+}

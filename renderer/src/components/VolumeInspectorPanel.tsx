@@ -122,6 +122,7 @@ export type VolumeInspectorPanelProps = {
   onExportScalarSummary: () => void;
   onChangeAnalysisThreshold: (value: number) => void;
   onExportAnalysis: (format: "json" | "csv" | "receipt") => void;
+  saveThresholdMeasurement?: { disabled: boolean; onSave: () => void };
   segmentationThreshold: number;
   segmentationQualification: VolumeSegmentationQualification;
   segmentationLabels: readonly VolumeLabelDefinition[];
@@ -332,6 +333,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   onExportScalarSummary,
   onChangeAnalysisThreshold,
   onExportAnalysis,
+  saveThresholdMeasurement,
   segmentationThreshold,
   segmentationQualification,
   segmentationLabels,
@@ -806,6 +808,10 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
             <button type="button" onClick={() => onExportAnalysis("json")} disabled={!analysisSummary}>Export JSON</button>
             <button type="button" onClick={() => onExportAnalysis("csv")} disabled={!analysisSummary}>Export CSV</button>
             <button type="button" onClick={() => onExportAnalysis("receipt")}>Receipt</button>
+            {saveThresholdMeasurement && (
+              <button type="button" data-testid="volume-save-project-threshold" disabled={saveThresholdMeasurement.disabled}
+                onClick={saveThresholdMeasurement.onSave}>Save threshold measurement to Project</button>
+            )}
           </div>
           {analysisBusy && <progress aria-label="Volume analysis progress" max={1} value={analysisProgress} style={{width:"100%"}} />}
           {analysisMessage && <div role="status" data-testid="volume-analysis-status" style={{fontSize:11}}>{analysisMessage}</div>}

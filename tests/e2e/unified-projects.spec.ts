@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { readFileSync, existsSync } from "node:fs";
 import { runNamedProjectRoundTrip } from "./helpers/namedProjectRoundTrip";
 import { meshResourceFixture, inspectMeshPackage, scalarVolumeResourceFixture, rotatedScalarVolumeResourceFixture, inspectScalarVolumePackage } from "./helpers/meshProjectResources";
-import type { ProjectResourceSidecar } from "@math3d/core";
+import type { AnalysisResultEnvelope, Math3DProject, ProjectResourceSidecar } from "@math3d/core";
 const projectCore = require(resolve("packages/core/src/index.ts"));
 
 const showProjectGallery = async (page: import("@playwright/test").Page) => {
@@ -267,7 +267,7 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     }).toBe(true);
     return readFileSync(path, "utf8");
   };
-  const analyze = async (app: LaunchedSurfaceApp, filename: string) => {
+  const open = async (app: LaunchedSurfaceApp) => {
     const { page } = app;
     const panel = page.getByTestId("project-explorer-panel");
     await expect(panel.getByTestId("project-import-open")).toBeEnabled();
@@ -279,11 +279,16 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     await editor.locator("summary").click();
     expect(JSON.parse(await editor.getByTestId("project-volume-spatial").inputValue())).toEqual(fixture.document.source.spatial);
     await editor.locator("summary").click();
-
+  };
+  const showAnalysis = async (app: LaunchedSurfaceApp) => {
+    const { page } = app;
     await page.getByTestId("shared-inspector-tab-analysis").click();
     const inspector = page.getByTestId("volume-inspector");
     await inspector.getByLabel("Analysis view").selectOption("analysis");
-    const analysis = inspector.getByTestId("volume-analysis-card");
+    return inspector.getByTestId("volume-analysis-card");
+  };
+  const analyze = async (app: LaunchedSurfaceApp, filename: string) => {
+    const analysis = await showAnalysis(app);
     await expect(analysis.getByLabel("Volume analysis threshold")).toHaveValue("1");
     await analysis.getByTestId("volume-run-analysis").click();
     await expect(analysis.getByTestId("volume-analysis-status")).toHaveText("Volume analysis complete.");
@@ -291,6 +296,26 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     await expect(analysis).toContainText(/Boundary area\s*32 mm²/);
     const report = JSON.parse(await download(app, filename, () => analysis.getByRole("button", { name: "Export JSON", exact: true }).click()));
     expect(report.analysis.region).toMatchObject({ voxelCount: 2, physicalVolume: 12, surfaceContactArea: 32, centroid: [10,20.5,30] });
+  };
+
+  const readSaved = (app: LaunchedSurfaceApp): Promise<Math3DProject> =>
+    app.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!));
+  const inspectResult = async (app: LaunchedSurfaceApp, result: AnalysisResultEnvelope, current: boolean) => {
+    const panel = await showProjectGallery(app.page);
+    await panel.getByTestId("project-detail-toggle").click();
+    await panel.getByTestId("project-detail-tab-results").click();
+    const browser = panel.getByTestId("project-results-browser");
+    await browser.getByTestId(`project-result-select-${result.resultId}`).click();
+    await expect(browser.getByTestId("project-result-axis-integrity")).toContainText(current ? "Snapshot current" : "Historical source");
+    if (current) {
+      const detail = browser.getByTestId("project-result-detail");
+      const value = (key: string) => detail.locator("dl > div")
+        .filter({ has: app.page.getByText(key, { exact: true }) }).locator("dd");
+      await expect(value("centroid")).toContainText("20.5");
+      await expect(value("physicalVolume")).toHaveText("12");
+      await expect(value("surfaceContactArea")).toHaveText("32");
+    } else await expect(browser.getByTestId("project-result-values-withheld")).toBeVisible();
+    await panel.getByRole("button", { name: "Close project explorer" }).click();
   };
 
   let ctx: LaunchedSurfaceApp | null = null;
@@ -315,7 +340,28 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     await panel.getByTestId("project-import-cancel").click();
 
     await upload(ctx, fixture.raw);
+    await open(ctx);
+    const saveMeasure = ctx.page.getByTestId("volume-save-project-threshold");
+    await showAnalysis(ctx);
+    await expect(saveMeasure).toBeDisabled();
     await analyze(ctx, "before-transfer-analysis.json");
+    await saveMeasure.click();
+    await expect(ctx.page.getByTestId("volume-analysis-status")).toHaveText("Threshold measurement saved in the Project.");
+    const saved = await readSaved(ctx);
+    expect(saved.workspace.results).toHaveLength(1);
+    const [measurement] = saved.workspace.results;
+    expect(measurement.provenance.source).toEqual(projectCore.viewerSourceFromDocument(fixture.document));
+    expect(measurement.provenance.operation.parameters).toEqual({ threshold: { low: 1, high: "infinity" }, neighborhood: 6 });
+    expect(measurement.summary).toEqual({ voxelCount: 2, componentCount: 1, physicalVolume: 12, surfaceContactArea: 32,
+      centroid: [10, 20.5, 30], positionUnits: "mm", valueUnits: "density" });
+    expect(measurement.artifacts).toEqual([]);
+    expect(saved.workspace.relations).toContainEqual(expect.objectContaining({
+      kind: "analysis-of", sources: [measurement.provenance.source],
+      target: { type: "result", resultId: measurement.resultId, resultType: "volume.saved.threshold-region" },
+    }));
+    await saveMeasure.click();
+    await expect(ctx.page.getByTestId("volume-analysis-status")).toContainText("already saved");
+    expect(await readSaved(ctx)).toEqual(saved);
     panel = await showProjectGallery(ctx.page);
     const exported = await download(ctx, "oriented-roundtrip.resources.json", () => panel.getByTestId("project-export-resources").click());
     const [transferred] = inspectScalarVolumePackage(exported);
@@ -328,6 +374,11 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     await closeSurfaceApp(ctx);
     ctx = await start();
     await upload(ctx, exported);
+    await open(ctx);
+    expect((await readSaved(ctx)).workspace.results).toEqual([measurement]);
+    await showAnalysis(ctx);
+    await expect(ctx.page.getByTestId("volume-save-project-threshold")).toBeDisabled();
+    await inspectResult(ctx, measurement, true);
     await analyze(ctx, "after-transfer-analysis.json");
     panel = await showProjectGallery(ctx.page);
     const reopened = await download(ctx, "oriented-reopened.resources.json", () => panel.getByTestId("project-export-resources").click());
@@ -337,6 +388,29 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     expect(resaved.bytes).toEqual(transferred.bytes);
     const reopenedPackage: { resources: ProjectResourceSidecar[] } = JSON.parse(reopened);
     expect(reopenedPackage.resources.find((resource) => resource.id === fixture.document.source.payload!.handle)?.checksum).toBe(fixture.checksum);
+
+    await panel.getByRole("button", { name: "Close project explorer" }).click();
+    const editor = ctx.page.getByTestId("project-volume-editor");
+    await editor.locator("summary").click();
+    await editor.getByTestId("project-volume-spatial").fill(JSON.stringify({ ...fixture.document.source.spatial, origin: [12, 20, 30] }));
+    await editor.getByTestId("project-volume-apply").click();
+    await expect(editor).toContainText(`revision ${fixture.document.identity.revision + 1}`);
+    const analysis = await showAnalysis(ctx);
+    const saveUpdatedMeasure = analysis.getByTestId("volume-save-project-threshold");
+    await expect(saveUpdatedMeasure).toBeDisabled();
+    await analysis.getByTestId("volume-run-analysis").click();
+    await expect(analysis.getByTestId("volume-analysis-status")).toHaveText("Volume analysis complete.");
+    await saveUpdatedMeasure.click();
+    await expect(analysis.getByTestId("volume-analysis-status")).toHaveText("Threshold measurement saved in the Project.");
+    const updated = await readSaved(ctx);
+    const currentIdentity = updated.workspace.entries[0].expected;
+    expect(currentIdentity.revision).toBe(fixture.document.identity.revision + 1);
+    expect(updated.workspace.results).toHaveLength(2);
+    expect(updated.workspace.results).toContainEqual(measurement);
+    const nextMeasurement = updated.workspace.results.find(item => item.resultId !== measurement.resultId);
+    expect(nextMeasurement?.provenance.source).toEqual(projectCore.viewerSourceFromDocument({ identity: currentIdentity }));
+    expect(nextMeasurement?.summary.centroid).toEqual([12, 20.5, 30]);
+    await inspectResult(ctx, measurement, false);
   } finally { await closeSurfaceApp(ctx); }
 });
 

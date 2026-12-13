@@ -1,4 +1,4 @@
-import { createAnalysisResultEnvelope, createDocumentRelation, createMixedWorkspaceDocument, structuralHash, type AnalysisResultEnvelope, type CanonicalJsonValue, type MixedWorkspaceDocument } from "@math3d/core";
+import { createAnalysisResultEnvelope, structuralHash, type AnalysisResultEnvelope, type CanonicalJsonValue } from "@math3d/core";
 import type { MeshDocumentAdapter } from "../mesh/meshDocumentAdapter";
 import { computeMeshQualityReport } from "../mesh/meshQualityReport";
 import { computeMeshDifferentialGeometry } from "../mesh/meshDifferentialGeometry";
@@ -55,9 +55,4 @@ export const analyzeSavedMesh = (adapter: MeshDocumentAdapter, kind: SavedMeshAn
   });
 };
 
-export const appendSavedMeshAnalysis = (workspace: MixedWorkspaceDocument, result: AnalysisResultEnvelope): MixedWorkspaceDocument => {
-  if (workspace.results.some(previous => previous.resultId === result.resultId)) return workspace;
-  const relation = createDocumentRelation({ kind: "analysis-of", sources: [result.provenance.source], sourceOrder: "ordered", target: { type: "result", resultId: result.resultId, resultType: result.provenance.operation.type },
-    operation: result.provenance.operation.type, parameters: result.provenance.operation.parameters });
-  return createMixedWorkspaceDocument({ ...workspace, results: [...workspace.results, result], relations: [...workspace.relations, relation] });
-};
+export { appendProjectAnalysisResult as appendSavedMeshAnalysis } from "./projectAnalysisResult";
