@@ -689,6 +689,8 @@ import {
 } from "./geometry/geometryMeshRelations";
 import { computeMeshSection, sectionControlsForWorldPlane, sectionPlaneNormalFromPreset, type SectionPlanePreset } from "./geometry/meshSection";
 import { GeometrySectionPlanePicker } from "./components/GeometrySectionPlanePicker";
+import { GeometrySectionAreaProfile } from "./components/GeometrySectionAreaProfile";
+import { useSectionAreaProfile } from "./geometry/useSectionAreaProfile";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
 import { buildSectionSolidMesh } from "./geometry/sectionSolidMesh";
@@ -18226,6 +18228,11 @@ const App: React.FC = () => {
       tolerance,
     };
   }, [geometrySectionCustomNormal, geometrySectionPlaneOffset, geometrySectionPlanePreset, geometrySectionMesh]);
+  const sectionAreaProfile = useSectionAreaProfile(
+    geometryMode === "procedural" ? geometrySectionMesh : null,
+    geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal) ? null : geometrySectionPreview,
+    geometrySelectedSceneMesh ? geometryObjectRevisionById[geometrySelectedSceneMesh.id] ?? 0 : 0,
+  );
   const sectionVolumeView = geometryMode === "procedural" && geometrySelectedSceneMesh?.id === geometrySectionVolumeView?.sourceId
     ? geometrySectionVolumeView?.view ?? null : null;
   const sectionVolumesEnabled = sectionVolumeView !== null;
@@ -107665,6 +107672,14 @@ case "mobius":
                               {geometrySectionPreview.section.faceAligned && <div>Face-aligned section</div>}
                               <div data-testid="geometry-section-length"><strong>curve length:</strong> {fmt(geometrySectionPreview.section.curveLength)}</div>
                               <div data-testid="geometry-section-area"><strong>area:</strong> {formatSectionArea(geometrySectionPreview.section.area)}</div>
+                              <GeometrySectionAreaProfile
+                                offset={geometrySectionPlaneOffset}
+                                result={sectionAreaProfile.result}
+                                pending={sectionAreaProfile.pending}
+                                blockedReason={sectionAreaProfile.blockedReason}
+                                onSample={sectionAreaProfile.run}
+                                onSelectOffset={setGeometrySectionPlaneOffset}
+                              />
                               {geometrySectionPreview.section.areaUnavailableReason && <div role="status">{geometrySectionPreview.section.areaUnavailableReason}</div>}
                               {geometrySectionShowCap && geometrySectionPreview.section.regions.length > 0 && !geometrySectionCap &&
                                 <div role="status">The section cap could not be triangulated reliably.</div>}

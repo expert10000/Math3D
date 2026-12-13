@@ -1,0 +1,71 @@
+.geometry-section-profile {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.geometry-section-profile > button {
+  justify-self: start;
+}
+
+.geometry-section-profile p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.geometry-section-profile-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  font: 13px system-ui, sans-serif;
+  fill: var(--text);
+  border: 1px solid var(--workspace-control-border);
+  border-radius: 6px;
+  background: var(--workspace-section-bg);
+}
+
+.geometry-section-profile-axes {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.geometry-section-profile-line {
+  fill: none;
+  stroke: var(--workspace-control-active-border);
+  stroke-width: 2;
+}
+
+.geometry-section-profile-marker {
+  cursor: pointer;
+}
+
+.geometry-section-profile-gap {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.geometry-section-profile-dot {
+  fill: var(--workspace-control-active-border);
+  stroke: var(--workspace-section-bg);
+  stroke-width: 1;
+}
+
+.geometry-section-profile-marker:hover :is(.geometry-section-profile-dot, .geometry-section-profile-gap),
+.geometry-section-profile-marker[data-selected="true"] :is(.geometry-section-profile-dot, .geometry-section-profile-gap) {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.geometry-section-profile-pick {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.geometry-section-profile-pick select {
+  max-width: 100%;
+}

@@ -204,6 +204,82 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry samples a section area profile and moves the live cut", async ({}, info) => {
+  test.setTimeout(180000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    const expand = page.getByTestId("geometry-mode-workflow-expand");
+    if (await expand.isVisible()) await expand.click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd polyhedron as taper family=pyramid n=4 radius=1.4142135623730951 height=2 name=Taper\n" +
+      "add plane as sheet width=2 height=2 z=3 name=Sheet\nselect taper");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+
+    const analysis = page.getByTestId("geometry-professional-panel-analysis");
+    await analysis.click();
+    const profile = page.getByRole("region", { name: "Section area profile", exact: true });
+    const run = profile.getByRole("button", { name: "Sample area profile", exact: true });
+    const chart = profile.getByRole("img", { name: "Sampled material area by section offset" });
+    const sample = profile.getByRole("combobox", { name: "Profile sample", exact: true });
+    const point = (index: number) => profile.getByTestId(`geometry-section-profile-point-${index}`);
+    const offset = page.getByLabel("Section offset", { exact: true });
+    const area = page.getByTestId("geometry-section-area");
+    const plane = page.getByLabel("Section plane", { exact: true });
+    await run.click();
+    await expect(chart).toBeVisible({ timeout: 20_000 });
+    await expect(profile.getByTestId(/^geometry-section-profile-point-/)).toHaveCount(17);
+    await expect(point(4).locator("title")).toHaveText("Offset -0.5 · area 2.25");
+    await expect(point(8).locator("title")).toHaveText("Offset 0 · area 1");
+    await expect(point(12).locator("title")).toHaveText("Offset 0.5 · area 0.25");
+    await expect(point(16)).toHaveAttribute("data-available", "true");
+    await expect(point(16).locator("title")).toHaveText("Offset 1 · area 0");
+
+    await point(4).click();
+    await expect(offset).toHaveValue("-0.5");
+    await expect(area).toHaveText("area: 2.2500");
+    await expect(point(4)).toHaveAttribute("data-selected", "true");
+    await sample.selectOption("12");
+    await expect(offset).toHaveValue("0.5");
+    await expect(area).toHaveText("area: 0.2500");
+    await expect(point(12)).toHaveAttribute("data-selected", "true");
+    await profile.screenshot({ path: info.outputPath("geometry-section-area-profile.png") });
+
+    await page.getByTestId("geometry-professional-tool-modify").click();
+    const positionZ = page.getByTestId("geometry-transform-position-z");
+    await positionZ.fill("2");
+    await expect(positionZ).toHaveValue("2");
+    await analysis.click();
+    await expect(chart).toHaveCount(0);
+    await run.click();
+    await expect(chart).toBeVisible({ timeout: 20_000 });
+    await expect(point(12).locator("title")).toHaveText("Offset 0.5 · area 0.25");
+    await plane.selectOption("yz");
+    await expect(chart).toHaveCount(0);
+
+    await page.getByTestId("geometry-professional-panel-scene").click();
+    await page.getByTestId("scene-tree-rows").first().getByText("Sheet", { exact: true }).click();
+    await analysis.click();
+    await expect(chart).toHaveCount(0);
+    await run.click();
+    await expect(chart).toBeVisible({ timeout: 20_000 });
+    await expect(point(8)).toHaveAttribute("data-available", "false");
+    await expect(profile.getByTestId("geometry-section-profile-line")).toHaveAttribute("d", "");
+    await expect(point(8).locator("title")).toContainText("boundary is open");
+    await sample.selectOption("8");
+    await expect(offset).toHaveValue("0");
+    await expect(profile.getByLabel("Selected profile sample")).toContainText("boundary is open");
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry applies a construction plane to independently selected solids", async () => {
   test.setTimeout(180000);
   let app: LaunchedSurfaceApp | null = null;
@@ -276,7 +352,15 @@ test("Geometry applies a construction plane to independently selected solids", a
 
     await applyTo("Centered", Math.SQRT1_2);
     await expectVolumes(1, 7, 2 * Math.SQRT2);
+    await page.getByRole("button", { name: "Sample area profile", exact: true }).click();
+    const obliquePoint = page.getByTestId("geometry-section-profile-point-12");
+    await expect(obliquePoint.locator("title")).toHaveText("Offset 0.70711 · area 2.8284", { timeout: 20_000 });
+    await obliquePoint.click();
+    expect(Number(await offset.inputValue())).toBeCloseTo(Math.SQRT1_2, 12);
+    await expectVolumes(1, 7, 2 * Math.SQRT2);
+
     await applyTo("Shifted", Math.SQRT1_2 / 2);
+    await expect(obliquePoint).toHaveCount(0);
     await expectVolumes(2.25, 5.75, 3 * Math.SQRT2);
     const appliedOffset = await offset.inputValue();
 
