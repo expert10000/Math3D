@@ -4,6 +4,12 @@ import type {SurfaceMeshData} from "../mesh/surfaceMesh";
 type Face={triangle:Triangle;normal:Vector3;bounds:Box3;center:Vector3};
 type Node={bounds:Box3;faces?:Face[];left?:Node;right?:Node};
 type Hit={distance:number;point:Vector3;normal:Vector3};
+type BoundaryMesh = Pick<SurfaceMeshData, "positions" | "indices">;
+
+export function surfaceBoundaryFitsVerificationLimits(mesh: BoundaryMesh): boolean {
+  const vertexCount = mesh.positions.length / 3;
+  return vertexCount <= 150_000 && (mesh.indices?.length ?? vertexCount) <= 600_000;
+}
 export const boundaryPositionKey = (x:number,y:number,z:number,epsilon:number) =>
   `${Math.round(x/epsilon)},${Math.round(y/epsilon)},${Math.round(z/epsilon)}`;
 function facesCross(a:Face,b:Face,epsilon:number){
@@ -45,9 +51,9 @@ export class SurfaceColorSpatial {
   readonly componentCount:number;
   readonly boundaryReason:string;
   readonly reason:string;
-  constructor(mesh:SurfaceMeshData,{countComponents=false}:{countComponents?:boolean}={}){
+  constructor(mesh:BoundaryMesh,{countComponents=false}:{countComponents?:boolean}={}){
+    if(!surfaceBoundaryFitsVerificationLimits(mesh))throw new Error("Opposite-wall and reference queries support up to 200,000 triangles. Use a smaller analysis tessellation.");
     const count=mesh.positions.length/3,ids=mesh.indices?Array.from(mesh.indices):Array.from({length:count},(_,i)=>i);
-    if(count>150000||ids.length>600000)throw new Error("Opposite-wall and reference queries support up to 200,000 triangles. Use a smaller analysis tessellation.");
     const points=Array.from({length:count},(_,i)=>new Vector3().fromArray(mesh.positions,i*3));
     const bounds=new Box3().setFromPoints(points),size=bounds.getSize(new Vector3()).length();
     this.epsilon=Math.max(size*1e-8,1e-12);

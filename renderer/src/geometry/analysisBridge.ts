@@ -2,6 +2,7 @@ import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { promoteGeometryToMesh } from "./meshPromotionContract";
 import { evaluateGeometryMeshReadiness, type GeometryMeshReadinessReport } from "./meshReadiness";
 import {geometryMeshPositionIdentities} from "./meshPositionIdentity";
+import { SurfaceColorSpatial, surfaceBoundaryFitsVerificationLimits } from "./surfaceColorSpatial";
 
 export type GeometryAnalysisSnapshot = {
   id: string;
@@ -158,7 +159,12 @@ export const createGeometryAnalysisSnapshot = (args: {
   };
 };
 
-export const computeGeometryAnalysisBasicMetrics = (mesh: Pick<SurfaceMeshData, "positions" | "indices">): GeometryAnalysisBasicMetrics => {
+export const ENCLOSED_VOLUME_WITHHELD = "Enclosed volume withheld:";
+
+export const computeGeometryAnalysisBasicMetrics = (
+  mesh: Pick<SurfaceMeshData, "positions" | "indices">,
+  { verifyBoundary = false } = {},
+): GeometryAnalysisBasicMetrics => {
   const triangles = enumerateTriangles(mesh);
   let area = 0;
   let signedVolume = 0;
@@ -224,9 +230,20 @@ export const computeGeometryAnalysisBasicMetrics = (mesh: Pick<SurfaceMeshData, 
     if (Number.isFinite(tetra6)) signedVolume += tetra6 / 6;
   }
   volumeEligible &&= Number.isFinite(signedVolume) && [...incidence.values()].every(edge => edge.count === 2 && edge.orientation === 0);
+  let volumeReason: string | null = volumeEligible
+    ? null
+    : "finite, nondegenerate, closed, consistently oriented manifold triangles are required.";
+  if (!volumeReason && verifyBoundary) {
+    if (!surfaceBoundaryFitsVerificationLimits(mesh)) {
+      volumeReason = "Boundary verification exceeded its mesh-size limit. Reduce the display tessellation and try again.";
+    } else {
+      const boundary = new SurfaceColorSpatial(mesh);
+      if (!boundary.closedOriented) volumeReason = boundary.boundaryReason;
+    }
+  }
   return {
-    volume: volumeEligible && Number.isFinite(signedVolume) ? Math.abs(signedVolume) : null,
-    ...(!volumeEligible ? { volumeReason: "Enclosed volume withheld: finite, nondegenerate, closed, consistently oriented manifold triangles are required." } : {}),
+    volume: volumeReason === null ? Math.abs(signedVolume) : null,
+    ...(volumeReason ? { volumeReason: `${ENCLOSED_VOLUME_WITHHELD} ${volumeReason}` } : {}),
     area,
     centroid:
       centroidCount > 0

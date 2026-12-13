@@ -36,6 +36,8 @@ import {
 } from "./analysisBridge";
 import {
   GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
+  GEOMETRY_BASIC_METRICS_ALGORITHM,
+  GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION,
   GEOMETRY_SECTION_IMPLEMENTATION_VERSION,
   createGeometryAnalysisIdentity,
   geometryAnalysisResultKey,
@@ -262,7 +264,8 @@ export const createGeometryAnalysisRequest = (input: {
   },
   parameters: { ...input.parameters, geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
     ...(input.kind === "intrinsic-geometry" ? {intrinsicSolverVersion:GEOMETRY_INTRINSIC_SOLVER_VERSION} : {}),
-    ...(input.kind === "section-analysis" ? {sectionImplementationVersion: GEOMETRY_SECTION_IMPLEMENTATION_VERSION} : {}) },
+    ...(input.kind === "section-analysis" ? {sectionImplementationVersion: GEOMETRY_SECTION_IMPLEMENTATION_VERSION} : {}),
+    ...(input.kind === "basic-metrics" ? {basicMetricsImplementationVersion: GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION} : {}) },
   precision: {
     mode: input.precision?.mode ?? "double",
     digits: Math.max(1, Math.floor(input.precision?.digits ?? 12)),
@@ -277,6 +280,7 @@ export const geometryAnalysisRequestParameters = (request: GeometryAnalysisReque
   geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
   ...(request.kind === "intrinsic-geometry" ? {intrinsicSolverVersion:GEOMETRY_INTRINSIC_SOLVER_VERSION} : {}),
   ...(request.kind === "section-analysis" ? {sectionImplementationVersion: GEOMETRY_SECTION_IMPLEMENTATION_VERSION} : {}),
+  ...(request.kind === "basic-metrics" ? {basicMetricsImplementationVersion: GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION} : {}),
   domain: request.domain,
   sampling: request.sampling as unknown as AnalysisParameterValue,
   precision: request.precision as unknown as AnalysisParameterValue,
@@ -299,7 +303,7 @@ const tuple = (value: { x: number; y: number; z: number }): readonly [number, nu
 
 const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryAnalysisDomainImplementation]> = [
   ["basic-metrics", ({ snapshot }) => {
-    const basicMetrics = computeGeometryAnalysisBasicMetrics(snapshot.mesh);
+    const basicMetrics = computeGeometryAnalysisBasicMetrics(snapshot.mesh, { verifyBoundary: true });
     const outputs: GeometryAnalysisOutput[] = [
       ...(basicMetrics.volume === null ? [] : [{ id: "volume", label: "Volume", kind: "scalar" as const, value: basicMetrics.volume, unit: "scene-unit³" }]),
       { id: "area", label: "Area", kind: "scalar", value: basicMetrics.area, unit: "scene-unit²" },
@@ -317,7 +321,7 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
       ],
     });
     return {
-      algorithm: "triangulated-object-metrics-v2",
+      algorithm: GEOMETRY_BASIC_METRICS_ALGORITHM,
       outputs,
       summary: { volume: basicMetrics.volume, area: basicMetrics.area },
       warnings: [...(basicMetrics.volumeReason ? [basicMetrics.volumeReason] : []), ...snapshot.readiness.notes.slice(0, 4)],

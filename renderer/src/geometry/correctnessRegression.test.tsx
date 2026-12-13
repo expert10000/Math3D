@@ -10,7 +10,7 @@ import { computeGeometryReportJob, DEFAULT_REPORT_OPTIONS } from "./reportComput
 import { buildGeometryReport } from "./geometryReport";
 import { evaluateExactCurveFrame } from "./exactCurveAnalysis";
 import { geometryConstructionCurve } from "./constructionAnalysisSource";
-import { createGeometryObject } from "./proceduralObjects";
+import { createGeometryObject, GEOMETRY_OBJECT_REGISTRY } from "./proceduralObjects";
 import { analyzeIntrinsicGeometry } from "./intrinsicGeometry";
 import { getGeometryExactSurfacePreset } from "./exactSurfaceAnalysis";
 import { geometryReportObjectSurface } from "./reportSurfaceSource";
@@ -91,6 +91,75 @@ describe("Geometry scientific correctness regressions", () => {
     expect(computeGeometryAnalysisBasicMetrics(mesh).volume).toBeCloseTo(1/6,10);
     [mesh.indices![0],mesh.indices![1]]=[mesh.indices![1],mesh.indices![0]];
     expect(computeGeometryAnalysisBasicMetrics(mesh).volume).toBeNull();
+  });
+
+  it("handles display meshes beyond the boundary verification limit without losing area or bounds", () => {
+    const source = tetra();
+    const positions = new Float32Array(150_001 * 3);
+    positions.set(source.positions);
+    const metrics = computeGeometryAnalysisBasicMetrics({ ...source, positions }, { verifyBoundary: true });
+
+    expect(metrics.volume).toBeNull();
+    expect(metrics.volumeReason).toMatch(/Enclosed volume withheld:.*verification exceeded its mesh-size limit/);
+    expect(metrics.area).toBeCloseTo((3 + Math.sqrt(3)) / 2, 10);
+    expect(metrics.bounds).toEqual({ min: [0, 0, 0], max: [1, 1, 1] });
+  });
+
+  it("qualifies enclosed volume consistently in Basic Metrics and Reports", () => {
+    const registry = createGeometryAnalysisRegistry();
+    const source = createGeometryObject("polyhedron", "prism");
+    const shape = GEOMETRY_OBJECT_REGISTRY.polyhedron;
+
+    for (const [twist, volume] of [[120, null], [0, 4]] as const) {
+      source.params = { ...source.params, family: "prism", n: 4, radius: 1, height: 2, cap: true, twistAngle: twist };
+      const geometry = shape.build(source.params);
+      const mesh: SurfaceMeshData = {
+        label: "Square prism", source: { kind: "proceduralObjects" },
+        positions: Float32Array.from(geometry.getAttribute("position").array),
+        indices: Uint32Array.from(geometry.getIndex()!.array),
+      };
+      geometry.dispose();
+
+      const snapshot = createGeometryAnalysisSnapshot({ mesh, sourceObjectId: source.id, sourceObjectName: mesh.label,
+        snapshotSequence: 1 });
+      const request = createGeometryAnalysisRequest({ id: "prism-quick", kind: "basic-metrics", snapshot,
+        sourceRevision: twist, domain: "object", requestedOutputs: ["scalar", "table"] });
+      const quick = executeGeometryAnalysisRequest({ request, snapshot, registry, store: createGeometryAnalysisResultStore() });
+      const report = computeGeometryReportJob({ id: "prism-report", sourceId: source.id, sourceName: mesh.label,
+        sourceRevision: twist, object: source, mesh, section: "measurements", options: DEFAULT_REPORT_OPTIONS });
+
+      for (const payload of [quick.result.payload!, report.payload!]) {
+        expect(payload.basicMetrics?.volume).toBe(volume);
+        expect(payload.basicMetrics?.area).toBeGreaterThan(15);
+        expect(payload.basicMetrics?.bounds).not.toBeNull();
+        expect(payload.outputs.map(output => output.id)).toEqual(volume === null
+          ? ["area", "centroid", "bounds"] : ["volume", "area", "centroid", "bounds"]);
+        if (volume === null) expect(payload.warnings).toContain("Enclosed volume withheld: The boundary has intersecting triangles.");
+      }
+    }
+  });
+
+  it("requires volume requalification for saved Basic Metrics from the prior implementation", () => {
+    const snapshot = createGeometryAnalysisSnapshot({ mesh: tetra(), sourceObjectId: "solid", sourceObjectName: "Solid", snapshotSequence: 1 });
+    const request = createGeometryAnalysisRequest({ id: "new", kind: "basic-metrics", snapshot, sourceRevision: 0,
+      domain: "object", requestedOutputs: ["scalar"] });
+    const registry = createGeometryAnalysisRegistry();
+    const fresh = executeGeometryAnalysisRequest({ request, snapshot, registry, store: createGeometryAnalysisResultStore() });
+    const parameters = { ...fresh.result.parameters };
+    delete parameters.basicMetricsImplementationVersion;
+    const payload = structuredClone(fresh.result.payload!);
+    payload.provenance.algorithm = "triangulated-object-metrics-v2";
+    const legacy = upsertGeometryAnalysisResult(createGeometryAnalysisResultStore(), {
+      identity: fresh.result.identity, kind: "basic-metrics", state: "ready", parameters, payload,
+    });
+    expect(Object.values(invalidateObsoleteGeometryAnalysisResults(legacy).entries)[0]).toMatchObject({ state: "stale", payload });
+    expect(markGeometryAnalysisRecordStale({
+      kind: "basic-metrics", lifecycle: "saved", parameters, sourceRevision: 0, warnings: [], payload,
+    } as unknown as GeometryAnalysisInspectorRecord, 0)).toMatchObject({ lifecycle: "stale", payload });
+    const recomputed = executeGeometryAnalysisRequest({ request, snapshot, registry, store: legacy });
+    expect(recomputed.cacheHit).toBe(false);
+    expect(recomputed.result.payload?.basicMetrics?.volume).toBeCloseTo(1 / 6, 12);
+    expect(invalidateObsoleteGeometryAnalysisResults(recomputed.store)).toBe(recomputed.store);
   });
 
   it("labels legacy object-basis mesh measurements as discrete", () => {

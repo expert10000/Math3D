@@ -1,4 +1,5 @@
-import { geometryAnalysisIsObsolete, GEOMETRY_ANALYSIS_UPGRADE_WARNING } from "./analysisInfrastructure";
+import { geometryAnalysisIsObsolete, GEOMETRY_ANALYSIS_UPGRADE_WARNING, GEOMETRY_BASIC_METRICS_ALGORITHM } from "./analysisInfrastructure";
+import { ENCLOSED_VOLUME_WITHHELD } from "./analysisBridge";
 import type { ModuleWorkspaceFeature } from "../components/moduleWorkspaceFeatures";
 import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysisPipeline";
@@ -66,6 +67,11 @@ export type GeometryReportModel = Readonly<{
   lineageGroups: readonly GeometryReportLineageGroup[];
   edge: GeometryReportEdge | null;
 }>;
+
+const measurementScalar = (result: GeometryReportResult | undefined, id: "area" | "volume"): number | null => {
+  const output = result?.outputs.find(entry => entry.id === id);
+  return output?.kind === "scalar" ? output.value : null;
+};
 
 const reportStatus = (state: string, recorded: number, current: number | null): GeometryReportStatus => {
   if (current === null) return "broken";
@@ -143,11 +149,10 @@ export function buildGeometryReport(input: {
     const objectId = node.objectId!;
     const related = results.filter(result => result.sourceId === objectId);
     const metrics = related.find(result=>result.kind==="basic-metrics"&&result.status==="current");
-    const scalar = (id:string) => {const output=metrics?.outputs.find(output=>output.id===id);return output?.kind==="scalar"?output.value:null;};
     return { id: objectId, label: node.label, revision: sceneRevisionById.get(objectId) ?? null,
       status: node.status, currentResults: related.filter(result => result.status === "current").length,
       affectedResults: related.filter(result => ["stale","broken","unavailable"].includes(result.status)).length,
-      area:scalar("area"),volume:scalar("volume") };
+      area:measurementScalar(metrics, "area"),volume:measurementScalar(metrics, "volume") };
   });
   const selectedRevision = input.selectedObjectId ? sceneRevisionById.get(input.selectedObjectId) ?? null : null;
   const lineageGroups = sources.map(source => {
@@ -197,8 +202,43 @@ export function createGeometryReportEvidence(model: GeometryReportModel, created
 }
 export type GeometryReportEvidence = ReturnType<typeof createGeometryReportEvidence>;
 
-export const geometryReportEvidenceJson = (evidence: ReturnType<typeof createGeometryReportEvidence>) =>
-  JSON.stringify(evidence, null, 2) + "\n";
+/** Present older snapshots as historical evidence without changing the stored snapshot. */
+export function qualifySavedGeometryReportMeasurements(evidence: GeometryReportEvidence): GeometryReportEvidence {
+  const staleBySource = new Map<string, number>();
+  const staleByFeature = new Map<string, number>();
+  const results = evidence.results.map(result => {
+    if (result?.kind !== "basic-metrics" || result.status !== "current" || result.method === GEOMETRY_BASIC_METRICS_ALGORITHM)
+      return result;
+    staleBySource.set(result.sourceId, (staleBySource.get(result.sourceId) ?? 0) + 1);
+    staleByFeature.set(result.featureId, (staleByFeature.get(result.featureId) ?? 0) + 1);
+    return { ...result, status: "stale" as const, reason: GEOMETRY_ANALYSIS_UPGRADE_WARNING, outputs: [], omittedValues: true };
+  });
+  if (!staleBySource.size) return evidence;
+
+  return {
+    ...evidence,
+    results,
+    sources: (evidence.sources ?? []).map(source => {
+      const changed = staleBySource.get(source.id);
+      if (!changed) return source;
+      const metrics = results.find(result => result?.sourceId === source.id &&
+        result.kind === "basic-metrics" && result.status === "current");
+      return {
+        ...source,
+        currentResults: Math.max(0, source.currentResults - changed),
+        affectedResults: source.affectedResults + changed,
+        area: measurementScalar(metrics, "area"),
+        volume: measurementScalar(metrics, "volume"),
+      };
+    }),
+    features: evidence.features.map(feature => ({
+      ...feature, currentCount: Math.max(0, feature.currentCount - (staleByFeature.get(feature.id) ?? 0)),
+    })),
+  };
+}
+
+export const geometryReportEvidenceJson = (evidence: GeometryReportEvidence) =>
+  JSON.stringify(qualifySavedGeometryReportMeasurements(evidence), null, 2) + "\n";
 
 const csvCell = (value: unknown): string => {
   const raw = value == null ? "" : typeof value === "string" ? value : JSON.stringify(value);
@@ -206,7 +246,8 @@ const csvCell = (value: unknown): string => {
   return `"${safe.replaceAll('"', '""')}"`;
 };
 
-export function geometryReportEvidenceCsv(evidence: ReturnType<typeof createGeometryReportEvidence>): string {
+export function geometryReportEvidenceCsv(recordedEvidence: GeometryReportEvidence): string {
+  const evidence = qualifySavedGeometryReportMeasurements(recordedEvidence);
   const rows: unknown[][] = [["type", "feature", "source", "revision", "status", "quantity", "value", "unit", "method", "reason"]];
   for(const figure of normalizeReportFigures(evidence.figures))rows.push(["figure","",figure.sourceId??"scene",figure.sourceRevision,reportFigureFreshness(figure,evidence.sources??[]),
     figure.sourceLabel,figure.view,"",figure.fingerprint??"viewer capture",figure.caption]);
@@ -217,6 +258,11 @@ export function geometryReportEvidenceCsv(evidence: ReturnType<typeof createGeom
   for (const result of evidence.results) {
     if (!result.outputs.length) rows.push(["analysis", result.featureId, result.sourceId, result.sourceRevision,
       result.status, result.label, "", "", result.method, result.reason]);
+    if (result.kind === "basic-metrics" && result.status === "current") {
+      const withheld = result.warnings.find(warning => warning.startsWith(ENCLOSED_VOLUME_WITHHELD));
+      if (withheld) rows.push(["warning", result.featureId, result.sourceId, result.sourceRevision,
+        result.status, "Enclosed volume", "", "", result.method, withheld]);
+    }
     for (const output of result.outputs) {
       const value = output.kind === "curve" ? { points: output.points, closed: output.closed }
         : output.kind === "table" ? { columns: output.columns, rows: output.rows } : output.value;

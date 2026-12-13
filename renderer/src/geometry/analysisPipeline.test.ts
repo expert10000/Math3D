@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import { createGeometryAnalysisSnapshot } from "./analysisBridge";
 import {
+  GEOMETRY_BASIC_METRICS_ALGORITHM,
   createGeometryAnalysisRegistry,
   createGeometryAnalysisResultStore,
   getGeometryAnalysisResult,
@@ -94,7 +95,7 @@ describe("Geometry AnalysisRequest pipeline", () => {
       identity: { revision: "8" },
       payload: {
         summary: { area: 0.5 },
-        provenance: { algorithm: "triangulated-object-metrics-v2", sourceRevision: 8 },
+        provenance: { algorithm: GEOMETRY_BASIC_METRICS_ALGORITHM, sourceRevision: 8 },
       },
     });
     expect(first.result.payload?.outputs.map((output) => output.kind)).toEqual(["scalar", "point", "table"]);

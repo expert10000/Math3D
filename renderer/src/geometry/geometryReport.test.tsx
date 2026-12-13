@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "../components/moduleWorkspaceFeatures";
 import { GeometryReportPanel } from "../components/GeometryReportPanel";
-import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
+import { GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION, GEOMETRY_BASIC_METRICS_ALGORITHM, GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION, type GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAtlasModel, GeometryAtlasNode } from "./constructionLineageAtlas";
-import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv } from "./geometryReport";
+import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson, qualifySavedGeometryReportMeasurements } from "./geometryReport";
 
 const source: GeometryAtlasNode = { id: "object:box", label: "Box", lane: "source", kind: "geometry-object",
   status: "current", objectId: "box", currentRevision: 2 };
@@ -14,11 +14,13 @@ const atlas: GeometryAtlasModel = { nodes: [source, { id: "product:mesh", label:
 const result = (kind: string, revision: number, id: string, label: string, value: number) => ({
   kind, variant: "default", state: "ready", identity: { key: `geometry:box@${revision}`, revision: String(revision),
     label: "Box", sourceLabel: "Geometry object Box", sourceObjectId: "box", snapshotId: `box-r${revision}` },
-  createdAt: 1, updatedAt: revision, parameters: {geometryImplementationVersion:2}, error: null, progress: null, dependencies: [],
+  createdAt: 1, updatedAt: revision, parameters: { geometryImplementationVersion: GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION,
+    ...(kind === "basic-metrics" ? { basicMetricsImplementationVersion: GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION } : {}) },
+  error: null, progress: null, dependencies: [],
   parameterHash: "", resultVersion: 1, computeTimeMs: 1, backend: "test backend",
   payload: { request: { target: { sourceRevision: revision }, parameters: {} },
     sourceSnapshot: { sourceObjectName: "Box" }, outputs: [{ id, label, kind: "scalar", value, unit: "scene-unit²" }],
-    warnings: [], provenance: { algorithm: "test method" } },
+    warnings: [], provenance: { algorithm: kind === "basic-metrics" ? GEOMETRY_BASIC_METRICS_ALGORITHM : "test method" } },
 });
 
 describe("Geometry Report", () => {
@@ -43,6 +45,38 @@ describe("Geometry Report", () => {
     expect(evidence.selectedEdge).toMatchObject({ vertices: [2, 4], length: 1.25, method: "display mesh vertex distance" });
     expect(evidence.lineage[0]).toMatchObject({ status: "frozen", sourceRevision: 1 });
     expect(evidence.lineageGroups).toEqual([{ sourceId: "box", descendantIds: [] }]);
+  });
+
+  it("labels prequalification snapshots stale in saved report exports without modifying the record", () => {
+    const current = createGeometryReportEvidence(model);
+    const base = current.results.find(result => result.kind === "basic-metrics")!;
+    const recorded = {
+      ...current,
+      results: [{ ...base, method: "triangulated-object-metrics-v2", outputs: [
+        ...base.outputs, { id: "volume", label: "Volume", kind: "scalar" as const, value: 0.8452994, unit: "scene-unit³" },
+      ] }, ...current.results.filter(result => result !== base)],
+      sources: current.sources.map(entry => ({ ...entry, volume: 0.8452994 })),
+    };
+    const qualified = qualifySavedGeometryReportMeasurements(recorded);
+    expect(qualified.results[0]).toMatchObject({
+      status: "stale", reason: expect.stringContaining("Recompute"), outputs: [], omittedValues: true,
+    });
+    expect(qualified.sources[0]).toMatchObject({ area: null, volume: null, currentResults: 0, affectedResults: 2 });
+    expect(geometryReportEvidenceJson(recorded)).not.toContain("0.8452994");
+    expect(geometryReportEvidenceCsv(recorded)).not.toContain("0.8452994");
+    expect(recorded.results[0]).toMatchObject({ status: "current", omittedValues: false });
+    expect(recorded.sources[0].volume).toBe(0.8452994);
+  });
+
+  it("exports the volume refusal while preserving current surface measurements", () => {
+    const evidence = createGeometryReportEvidence(model);
+    const refusal = "Enclosed volume withheld: The boundary has intersecting triangles.";
+    const updated = { ...evidence, results: evidence.results.map(result => result.kind === "basic-metrics"
+      ? { ...result, warnings: [refusal] } : result) };
+    const csv = geometryReportEvidenceCsv(updated);
+    expect(csv).toContain('"Area","6"');
+    expect(csv).toContain(refusal);
+    expect(geometryReportEvidenceJson(updated)).toContain(refusal);
   });
 
   it("renders analysis, lineage and registry with a selected-edge distinction", () => {

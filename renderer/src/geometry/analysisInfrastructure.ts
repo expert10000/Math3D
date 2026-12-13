@@ -25,6 +25,8 @@ import {
 import type { GeometryAnalysisSnapshot } from "./analysisBridge";
 
 export const GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION = 2;
+export const GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION = 3;
+export const GEOMETRY_BASIC_METRICS_ALGORITHM = `triangulated-object-metrics-v${GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION}`;
 export const GEOMETRY_SECTION_IMPLEMENTATION_VERSION = 3;
 export const GEOMETRY_ANALYSIS_UPGRADE_WARNING = "Geometry analysis implementation changed. Recompute to use current numerical qualification.";
 
@@ -177,6 +179,7 @@ export const invalidateGeometryAnalysisResult = (
 
 export const geometryAnalysisIsObsolete = (kind: string, parameters: AnalysisParameters) =>
   parameters.geometryImplementationVersion !== GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION ||
+  (kind === "basic-metrics" && parameters.basicMetricsImplementationVersion !== GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION) ||
   (kind === "section-analysis" && parameters.sectionImplementationVersion !== GEOMETRY_SECTION_IMPLEMENTATION_VERSION);
 
 /** Retain old evidence, but do not let an earlier implementation remain viewport-current. */

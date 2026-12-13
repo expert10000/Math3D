@@ -2,7 +2,8 @@ import { useMemo, useState, useRef, useEffect, useLayoutEffect } from "react";
 import type { GeometryAnalysisOutput } from "../geometry/analysisPipeline";
 import type { GeometryReportEvidence, GeometryReportModel, GeometryReportResult } from "../geometry/geometryReport";
 import "./geometryReportPanel.css";
-import { createGeometryReportEvidence } from "../geometry/geometryReport";
+import { createGeometryReportEvidence, qualifySavedGeometryReportMeasurements } from "../geometry/geometryReport";
+import { GEOMETRY_ANALYSIS_UPGRADE_WARNING } from "../geometry/analysisInfrastructure";
 import { GeometryReportComparison } from "./GeometryReportComparison";
 import { GEOMETRY_EXACT_SURFACE_PRESETS } from "../geometry/exactSurfaceAnalysis";
 import { GEOMETRY_EXACT_CURVE_PRESETS } from "../geometry/exactCurveAnalysis";
@@ -115,11 +116,12 @@ function ResultCard({ result, onSelectResult,onActivateEvidence }: { result: Geo
   </details>;
 }
 
-export function GeometryReportPanel({ model, viewerImage, savedReports, onClose, onSelectObject, onFocusObject, onSelectResult, onOpenAtlas,
+export function GeometryReportPanel({ model, viewerImage, savedReports: recordedReports, onClose, onSelectObject, onFocusObject, onSelectResult, onOpenAtlas,
   onOpenFeature, onComputeSection, onSave, onExport, onExportSaved, onPrint, notice,
   options=DEFAULT_REPORT_OPTIONS,onOptionsChange,queue=[],busy=false,onRunQueue,onCancelQueue,expanded=false,onExpandedChange,
   width=52,onWidthChange,studySettings,onStudySettingsChange,evidencePanel,onActivateEvidence,onResolveFailure,resolutionPreview,
   resolveImageObject,figures=[],onFiguresChange,onFigurePreviewsChange,onOpenObjectView,onCaptureViewerFigure,navigationRequest,onReturnToJourney }: Props) {
+  const savedReports = useMemo(() => recordedReports.map(qualifySavedGeometryReportMeasurements), [recordedReports]);
   const [tab, setTab] = useState<"analysis" | "views" | "lineage" | "registry" | "saved" | "compare">("analysis");
   const [localView,setLocalView]=useState<ReportObjectView>("isometric");
   const [expandedSavedFigures,setExpandedSavedFigures]=useState<ReadonlySet<number>>(new Set());
@@ -369,7 +371,9 @@ export function GeometryReportPanel({ model, viewerImage, savedReports, onClose,
         <div className="geometry-report-section-head"><div><span>VERSIONED SNAPSHOTS</span><h3>Saved reports</h3></div></div>
         {savedReports.map((snapshot, index) => <div className="geometry-report-saved" key={`${snapshot.createdAt}-${index}`}>
           <span><strong>{snapshot.scope.selectedObjectName ?? "Scene"} · r{snapshot.scope.selectedRevision ?? "—"}</strong>
-            <small>{snapshot.createdAt} · {snapshot.results.length} result records · {snapshot.features.length} registry features</small></span>
+            <small>{snapshot.createdAt} · {snapshot.results.length} result records · {snapshot.features.length} registry features</small>
+            {snapshot.results.some(result => result?.kind === "basic-metrics" && result.reason === GEOMETRY_ANALYSIS_UPGRADE_WARNING) &&
+              <small>Measurements need recomputing with the current volume check.</small>}</span>
           <button type="button" onClick={() => onExportSaved(index)}>JSON</button>
           {!!normalizeReportFigures(snapshot.figures).length&&<details className="geometry-report-saved-figures" onToggle={event=>{const open=event.currentTarget.open;setExpandedSavedFigures(previous=>{const next=new Set(previous);if(open)next.add(index);else next.delete(index);return next;});}}><summary>Recorded figures ({normalizeReportFigures(snapshot.figures).length})</summary>
             {expandedSavedFigures.has(index)&&<GeometryReportFigureGallery figures={normalizeReportFigures(snapshot.figures)} sources={model.sources} resolveObject={resolveImageObject}/>}</details>}
