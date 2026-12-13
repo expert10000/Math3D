@@ -1,4 +1,5 @@
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
+import type { Vec3 } from "./types";
 import { promoteGeometryToMesh } from "./meshPromotionContract";
 import { evaluateGeometryMeshReadiness, type GeometryMeshReadinessReport } from "./meshReadiness";
 import {geometryMeshPositionIdentities} from "./meshPositionIdentity";
@@ -17,7 +18,9 @@ export type GeometryAnalysisBasicMetrics = {
   volume: number | null;
   volumeReason?: string;
   area: number;
-  centroid: { x: number; y: number; z: number } | null;
+  surfaceCentroid: Vec3 | null;
+  centerOfMass: Vec3 | null;
+  centerOfMassReason?: string;
   bounds: { min: [number, number, number]; max: [number, number, number] } | null;
 };
 
@@ -160,6 +163,17 @@ export const createGeometryAnalysisSnapshot = (args: {
 };
 
 export const ENCLOSED_VOLUME_WITHHELD = "Enclosed volume withheld:";
+export const CENTER_OF_MASS_WITHHELD = "Center of mass withheld:";
+
+function pointFromMoment(moment: Vec3, weight: number, origin: Vec3): Vec3 | null {
+  if (!Number.isFinite(weight) || weight === 0) return null;
+  const point = {
+    x: origin.x + moment.x / weight,
+    y: origin.y + moment.y / weight,
+    z: origin.z + moment.z / weight,
+  };
+  return Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z) ? point : null;
+}
 
 export const computeGeometryAnalysisBasicMetrics = (
   mesh: Pick<SurfaceMeshData, "positions" | "indices">,
@@ -168,53 +182,57 @@ export const computeGeometryAnalysisBasicMetrics = (
   const triangles = enumerateTriangles(mesh);
   let area = 0;
   let signedVolume = 0;
-  let cx = 0;
-  let cy = 0;
-  let cz = 0;
-  let centroidCount = 0;
+  let absoluteTetraVolume = 0;
+  const surfaceMoment = { x: 0, y: 0, z: 0 };
+  const volumeMoment = { x: 0, y: 0, z: 0 };
   const positions = mesh.positions;
   const identities = geometryMeshPositionIdentities(mesh);
   const incidence = new Map<string, { count: number; orientation: number }>();
   let volumeEligible = positions.length % 3 === 0
     && triangles.length > 0 && triangles.length * 3 === (mesh.indices?.length ?? positions.length / 3);
-  const origin = positions.length >= 3 ? [positions[0], positions[1], positions[2]] : [0, 0, 0];
-  const vertexCount = Math.floor((positions?.length ?? 0) / 3);
+  let firstFinitePoint: Vec3 | null = null;
+  const vertexCount = Math.floor(positions.length / 3);
   for (let i = 0; i < vertexCount; i += 1) {
     const p = i * 3;
     const x = Number(positions[p] ?? Number.NaN);
     const y = Number(positions[p + 1] ?? Number.NaN);
     const z = Number(positions[p + 2] ?? Number.NaN);
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) { volumeEligible = false; continue; }
-    cx += x;
-    cy += y;
-    cz += z;
-    centroidCount += 1;
+    firstFinitePoint ??= { x, y, z };
   }
+  // Integrate in local coordinates to avoid translation-dependent cancellation.
+  const origin = firstFinitePoint ?? { x: 0, y: 0, z: 0 };
   for (const tri of triangles) {
     const a3 = tri.a * 3;
     const b3 = tri.b * 3;
     const c3 = tri.c * 3;
-    const ax = Number(positions[a3] ?? 0);
-    const ay = Number(positions[a3 + 1] ?? 0);
-    const az = Number(positions[a3 + 2] ?? 0);
-    const bx = Number(positions[b3] ?? 0);
-    const by = Number(positions[b3 + 1] ?? 0);
-    const bz = Number(positions[b3 + 2] ?? 0);
-    const cxTri = Number(positions[c3] ?? 0);
-    const cyTri = Number(positions[c3 + 1] ?? 0);
-    const czTri = Number(positions[c3 + 2] ?? 0);
-    const abx = bx - ax;
-    const aby = by - ay;
-    const abz = bz - az;
-    const acx = cxTri - ax;
-    const acy = cyTri - ay;
-    const acz = czTri - az;
+    const ax = positions[a3] - origin.x;
+    const ay = positions[a3 + 1] - origin.y;
+    const az = positions[a3 + 2] - origin.z;
+    const bx = positions[b3] - origin.x;
+    const by = positions[b3 + 1] - origin.y;
+    const bz = positions[b3 + 2] - origin.z;
+    const cx = positions[c3] - origin.x;
+    const cy = positions[c3 + 1] - origin.y;
+    const cz = positions[c3 + 2] - origin.z;
+    const abx = positions[b3] - positions[a3];
+    const aby = positions[b3 + 1] - positions[a3 + 1];
+    const abz = positions[b3 + 2] - positions[a3 + 2];
+    const acx = positions[c3] - positions[a3];
+    const acy = positions[c3 + 1] - positions[a3 + 1];
+    const acz = positions[c3 + 2] - positions[a3 + 2];
     const crossX = aby * acz - abz * acy;
     const crossY = abz * acx - abx * acz;
     const crossZ = abx * acy - aby * acx;
     const triArea = 0.5 * Math.hypot(crossX, crossY, crossZ);
-    if (Number.isFinite(triArea)) area += triArea;
-    if (!Number.isFinite(triArea) || triArea <= 0) volumeEligible = false;
+    if (Number.isFinite(triArea) && triArea > 0) {
+      area += triArea;
+      surfaceMoment.x += triArea / 3 * (ax + bx + cx);
+      surfaceMoment.y += triArea / 3 * (ay + by + cy);
+      surfaceMoment.z += triArea / 3 * (az + bz + cz);
+    } else {
+      volumeEligible = false;
+    }
     for (const [a, b] of [[tri.a, tri.b], [tri.b, tri.c], [tri.c, tri.a]]) {
       const left = identities[a], right = identities[b];
       if (left === right) volumeEligible = false;
@@ -224,35 +242,51 @@ export const computeGeometryAnalysisBasicMetrics = (
       edge.orientation += left < right ? 1 : -1;
       incidence.set(key, edge);
     }
-    // A local origin avoids cancellation when a closed object is translated far from zero.
-    const [ox, oy, oz] = origin;
-    const tetra6 = (ax-ox) * ((by-oy) * (czTri-oz) - (bz-oz) * (cyTri-oy)) + (ay-oy) * ((bz-oz) * (cxTri-ox) - (bx-ox) * (czTri-oz)) + (az-oz) * ((bx-ox) * (cyTri-oy) - (by-oy) * (cxTri-ox));
-    if (Number.isFinite(tetra6)) signedVolume += tetra6 / 6;
+    const tetraVolume = (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6;
+    if (Number.isFinite(tetraVolume)) {
+      signedVolume += tetraVolume;
+      if (verifyBoundary) {
+        // The signed tetrahedron has the local origin as its fourth vertex.
+        absoluteTetraVolume += Math.abs(tetraVolume);
+        volumeMoment.x += tetraVolume / 4 * (ax + bx + cx);
+        volumeMoment.y += tetraVolume / 4 * (ay + by + cy);
+        volumeMoment.z += tetraVolume / 4 * (az + bz + cz);
+      }
+    } else {
+      volumeEligible = false;
+    }
   }
   volumeEligible &&= Number.isFinite(signedVolume) && [...incidence.values()].every(edge => edge.count === 2 && edge.orientation === 0);
   let volumeReason: string | null = volumeEligible
     ? null
     : "finite, nondegenerate, closed, consistently oriented manifold triangles are required.";
+  let centerOfMass: Vec3 | null = null;
+  let centerOfMassReason: string | null = null;
   if (!volumeReason && verifyBoundary) {
     if (!surfaceBoundaryFitsVerificationLimits(mesh)) {
       volumeReason = "Boundary verification exceeded its mesh-size limit. Reduce the display tessellation and try again.";
     } else {
-      const boundary = new SurfaceColorSpatial(mesh);
-      if (!boundary.closedOriented) volumeReason = boundary.boundaryReason;
+      const boundary = new SurfaceColorSpatial(mesh, { countComponents: true });
+      if (!boundary.closedOriented) {
+        volumeReason = boundary.boundaryReason;
+      } else if (boundary.componentCount !== 1) {
+        centerOfMassReason = "Requires one connected solid boundary.";
+      } else {
+        const roundoffLimit = absoluteTetraVolume * Number.EPSILON * 64;
+        if (Math.abs(signedVolume) > roundoffLimit) {
+          centerOfMass = pointFromMoment(volumeMoment, signedVolume, origin);
+        }
+        if (!centerOfMass) centerOfMassReason = "The volume moment could not be measured reliably on this mesh.";
+      }
     }
   }
   return {
     volume: volumeReason === null ? Math.abs(signedVolume) : null,
     ...(volumeReason ? { volumeReason: `${ENCLOSED_VOLUME_WITHHELD} ${volumeReason}` } : {}),
     area,
-    centroid:
-      centroidCount > 0
-        ? {
-            x: cx / centroidCount,
-            y: cy / centroidCount,
-            z: cz / centroidCount,
-          }
-        : null,
+    surfaceCentroid: pointFromMoment(surfaceMoment, area, origin),
+    centerOfMass,
+    ...(centerOfMassReason ? { centerOfMassReason: `${CENTER_OF_MASS_WITHHELD} ${centerOfMassReason}` } : {}),
     bounds: meshBounds(positions),
   };
 };

@@ -102,6 +102,8 @@ describe("Geometry scientific correctness regressions", () => {
     expect(metrics.volume).toBeNull();
     expect(metrics.volumeReason).toMatch(/Enclosed volume withheld:.*verification exceeded its mesh-size limit/);
     expect(metrics.area).toBeCloseTo((3 + Math.sqrt(3)) / 2, 10);
+    expect(metrics.surfaceCentroid).not.toBeNull();
+    expect(metrics.centerOfMass).toBeNull();
     expect(metrics.bounds).toEqual({ min: [0, 0, 0], max: [1, 1, 1] });
   });
 
@@ -133,22 +135,26 @@ describe("Geometry scientific correctness regressions", () => {
         expect(payload.basicMetrics?.area).toBeGreaterThan(15);
         expect(payload.basicMetrics?.bounds).not.toBeNull();
         expect(payload.outputs.map(output => output.id)).toEqual(volume === null
-          ? ["area", "centroid", "bounds"] : ["volume", "area", "centroid", "bounds"]);
+          ? ["area", "surface-centroid", "bounds"] : ["volume", "area", "surface-centroid", "center-of-mass", "bounds"]);
+        expect(payload.basicMetrics?.surfaceCentroid).not.toBeNull();
+        if (volume === null) expect(payload.basicMetrics?.centerOfMass).toBeNull();
         if (volume === null) expect(payload.warnings).toContain("Enclosed volume withheld: The boundary has intersecting triangles.");
       }
     }
   });
 
-  it("requires volume requalification for saved Basic Metrics from the prior implementation", () => {
+  it("recomputes saved Basic Metrics that used a vertex centroid", () => {
     const snapshot = createGeometryAnalysisSnapshot({ mesh: tetra(), sourceObjectId: "solid", sourceObjectName: "Solid", snapshotSequence: 1 });
     const request = createGeometryAnalysisRequest({ id: "new", kind: "basic-metrics", snapshot, sourceRevision: 0,
       domain: "object", requestedOutputs: ["scalar"] });
     const registry = createGeometryAnalysisRegistry();
     const fresh = executeGeometryAnalysisRequest({ request, snapshot, registry, store: createGeometryAnalysisResultStore() });
     const parameters = { ...fresh.result.parameters };
-    delete parameters.basicMetricsImplementationVersion;
+    parameters.basicMetricsImplementationVersion = 3;
     const payload = structuredClone(fresh.result.payload!);
-    payload.provenance.algorithm = "triangulated-object-metrics-v2";
+    payload.provenance.algorithm = "triangulated-object-metrics-v3";
+    payload.outputs = payload.outputs.filter(output => !["surface-centroid", "center-of-mass"].includes(output.id));
+    payload.outputs.push({ id: "centroid", label: "Centroid", kind: "point", value: [0.25, 0.25, 0.25] });
     const legacy = upsertGeometryAnalysisResult(createGeometryAnalysisResultStore(), {
       identity: fresh.result.identity, kind: "basic-metrics", state: "ready", parameters, payload,
     });

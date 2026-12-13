@@ -25,7 +25,7 @@ import {
 import type { GeometryAnalysisSnapshot } from "./analysisBridge";
 
 export const GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION = 2;
-export const GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION = 3;
+export const GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION = 4;
 export const GEOMETRY_BASIC_METRICS_ALGORITHM = `triangulated-object-metrics-v${GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION}`;
 export const GEOMETRY_SECTION_IMPLEMENTATION_VERSION = 3;
 export const GEOMETRY_ANALYSIS_UPGRADE_WARNING = "Geometry analysis implementation changed. Recompute to use current numerical qualification.";

@@ -1,8 +1,34 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { readFile } from "node:fs/promises";
 import type { GeometryReportEvidence } from "../../renderer/src/geometry/geometryReport";
 import { launchSurfaceApp, closeSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+
+function geometryReportExportCapture(page: Page) {
+  const captureExports = () => page.evaluate(() => {
+    const blobs = new Map<string, Blob>();
+    const create = URL.createObjectURL.bind(URL), click = HTMLAnchorElement.prototype.click;
+    const state = window as Window & { geometryReportExports?: Record<string, Promise<string>> };
+    const exports: Record<string, Promise<string>> = {};
+    state.geometryReportExports = exports;
+    URL.createObjectURL = (body: Blob | MediaSource) => {
+      const url = create(body);
+      if (body instanceof Blob) blobs.set(url, body);
+      return url;
+    };
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      const blob = blobs.get(this.href);
+      if (!this.download.startsWith("geometry-report-") || !blob) return click.call(this);
+      const key = this.download.startsWith("geometry-report-saved-") ? "saved" : this.download.split(".").at(-1)!;
+      exports[key] = blob.text();
+    };
+  });
+  const readExport = (key: string) => page.evaluate((format) => {
+    const state = window as Window & { geometryReportExports?: Record<string, Promise<string>> };
+    return state.geometryReportExports?.[format] ?? null;
+  }, key);
+  return { captureExports, readExport };
+}
 
 test("Geometry measures and isolates both sides of a solid section in the main viewer", async ({}, info) => {
   test.setTimeout(240000);
@@ -481,6 +507,70 @@ test("Geometry applies a construction plane to independently selected solids", a
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry measures the surface centroid and center of mass of the gallery Pyramid", async () => {
+  test.setTimeout(180000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    const expand = page.getByTestId("geometry-mode-workflow-expand");
+    if (await expand.isVisible()) await expand.click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-professional-action-gallery").click();
+    await page.getByTestId("geometry-gallery-search").fill("Pyramid");
+    await page.getByTestId("geometry-gallery-quick-add-pyramid").click();
+    await page.getByTestId("geometry-professional-panel-object").click();
+    const left = page.getByTestId("geometry-left-panel");
+    await left.getByRole("spinbutton", { name: "Radius", exact: true }).fill(String(Math.SQRT2));
+    await left.getByRole("spinbutton", { name: "Height", exact: true }).fill("2");
+
+    await page.getByTestId("geometry-professional-panel-analysis").click();
+    await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
+    const quick = page.getByTestId("geometry-analysis-active-result");
+    await expect(quick.getByText("Surface centroid:", { exact: true }).locator("..")).toContainText(", -0.5393)");
+    await expect(quick.getByText("Center of mass (uniform density):", { exact: true }).locator("..")).toContainText(", -0.5000)");
+
+    const { captureExports, readExport } = geometryReportExportCapture(page);
+    await page.getByTestId("geometry-open-report").click();
+    const report = page.getByTestId("geometry-report");
+    const measurements = report.getByTestId("geometry-report-section-measurements");
+    await measurements.getByRole("button", { name: "Recompute", exact: true }).click();
+    const ready = measurements.locator('.geometry-report-result[data-status="current"]')
+      .filter({ hasText: "Center of mass (uniform density)" });
+    await expect(ready.first()).toContainText("Surface centroid");
+    await captureExports();
+    const menu = report.locator(".geometry-report-export");
+    await menu.locator("summary").click();
+    await menu.getByRole("button", { name: "JSON", exact: true }).click();
+    const evidence = JSON.parse((await readExport("json"))!) as GeometryReportEvidence;
+    const current = evidence.results.filter(result => result.kind === "basic-metrics" && result.status === "current");
+    expect(current.length).toBeGreaterThan(0);
+
+    await menu.getByRole("button", { name: "CSV", exact: true }).click();
+    const csv = await readExport("csv");
+    const surfaceZ = (-1 - Math.sqrt(5) / 3) / (1 + Math.sqrt(5));
+    for (const result of current) {
+      for (const [id, label, z] of [
+        ["surface-centroid", "Surface centroid", surfaceZ],
+        ["center-of-mass", "Center of mass (uniform density)", -0.5],
+      ] as const) {
+        const coordinate = result.outputs.find(output => output.id === id);
+        if (coordinate?.kind !== "point") throw new Error(`Missing exported point ${id}`);
+        expect(coordinate.label).toBe(label);
+        expect(coordinate.value[0]).toBeCloseTo(0, 6);
+        expect(coordinate.value[1]).toBeCloseTo(0, 6);
+        expect(coordinate.value[2]).toBeCloseTo(z, 6);
+        expect(csv).toContain(`"${label}","${JSON.stringify(coordinate.value)}","scene-unit"`);
+      }
+    }
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry withholds the twisted Prism volume in Basic Metrics and exported reports", async () => {
   test.setTimeout(240000);
   let app: LaunchedSurfaceApp | null = null;
@@ -512,28 +602,7 @@ test("Geometry withholds the twisted Prism volume in Basic Metrics and exported 
     await expect(quick).toContainText("Unavailable for this mesh");
     await expect(quick).toContainText("18.7502");
 
-    const captureExports = () => page.evaluate(() => {
-      const blobs = new Map<string, Blob>();
-      const create = URL.createObjectURL.bind(URL), click = HTMLAnchorElement.prototype.click;
-      const state = window as Window & { geometryVolumeExports?: Record<string, Promise<string>> };
-      const exports: Record<string, Promise<string>> = {};
-      state.geometryVolumeExports = exports;
-      URL.createObjectURL = (body: Blob | MediaSource) => {
-        const url = create(body);
-        if (body instanceof Blob) blobs.set(url, body);
-        return url;
-      };
-      HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
-        const blob = blobs.get(this.href);
-        if (!this.download.startsWith("geometry-report-") || !blob) return click.call(this);
-        const key = this.download.startsWith("geometry-report-saved-") ? "saved" : this.download.split(".").at(-1)!;
-        exports[key] = blob.text();
-      };
-    });
-    const readExport = (key: string) => page.evaluate((format) => {
-      const state = window as Window & { geometryVolumeExports?: Record<string, Promise<string>> };
-      return state.geometryVolumeExports?.[format] ?? null;
-    }, key);
+    const { captureExports, readExport } = geometryReportExportCapture(page);
 
     await page.getByTestId("geometry-open-report").click();
     const report = page.getByTestId("geometry-report");
@@ -550,7 +619,7 @@ test("Geometry withholds the twisted Prism volume in Basic Metrics and exported 
     expect(current.length).toBeGreaterThan(0);
     for (const result of current) {
       expect(result.warnings).toContain(refusal);
-      expect(result.outputs.map(output => output.id)).toEqual(["area", "centroid", "bounds"]);
+      expect(result.outputs.map(output => output.id)).toEqual(["area", "surface-centroid", "bounds"]);
     }
     expect(evidence.sources.find(source => source.id === "prism")?.volume).toBeNull();
     await menu.getByRole("button", { name: "CSV", exact: true }).click();
@@ -562,18 +631,20 @@ test("Geometry withholds the twisted Prism volume in Basic Metrics and exported 
     await analysis.click();
     await basic.click();
     await expect(quick).toContainText("Volume: 4.0000");
+    await expect(quick.getByText("Center of mass (uniform density):", { exact: true }).locator("..")).toContainText("0.0000)");
     await expect(quick).not.toContainText(refusal);
 
-    const legacy = { ...evidence, results: [{ ...current[0], method: "triangulated-object-metrics-v2",
-      outputs: [...current[0].outputs, { id: "volume", label: "Volume", kind: "scalar", value: 0.8452994, unit: "scene-unit³" }],
-    }], sources: evidence.sources.map(source => source.id === "prism" ? { ...source, volume: 0.8452994 } : source) };
+    const legacy = { ...evidence, results: [{ ...current[0], method: "triangulated-object-metrics-v3",
+      outputs: [...current[0].outputs.filter(output => output.id !== "surface-centroid"),
+        { id: "centroid", label: "Centroid", kind: "point", value: [0, 0, 0], unit: "scene-unit" }],
+    }] };
     await page.evaluate(serialized => localStorage.setItem("math3d.geometry.reports.v1", serialized), JSON.stringify([legacy]));
     await page.reload();
     await openGeometry();
     await analysis.click();
     await page.getByTestId("geometry-open-report").click();
     await report.getByRole("tab", { name: "Saved (1)", exact: true }).click();
-    await expect(report.getByText("Measurements need recomputing with the current volume check.", { exact: true })).toBeVisible();
+    await expect(report.getByText("Measurements need recomputing with the current analysis.", { exact: true })).toBeVisible();
     await captureExports();
     await report.locator(".geometry-report-saved").getByRole("button", { name: "JSON", exact: true }).click();
     const archived = JSON.parse((await readExport("saved"))!) as GeometryReportEvidence;
@@ -620,7 +691,8 @@ test("Geometry withholds open-sheet volume in the Inspector, worker report and s
     await report.getByRole("button", { name: "Save", exact: true }).click();
     const evidence = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.geometry.reports.v1") ?? "[]")[0]);
     const metrics = evidence.results.find((result: any) => result.kind === "basic-metrics" && result.status === "current");
-    expect(metrics.outputs.some((output: any) => output.id === "volume")).toBe(false);
+    expect(metrics.outputs.some((output: any) => output.id === "volume" || output.id === "center-of-mass")).toBe(false);
+    expect(metrics.outputs.find((output: any) => output.id === "surface-centroid").value).toEqual([0, 0, 5]);
     expect(metrics.outputs.find((output: any) => output.id === "area").value).toBe(4);
     expect(evidence.sources.find((source: any) => source.id === "sheet").volume).toBeNull();
     await page.screenshot({ path: info.outputPath("geometry-open-sheet-qualified.png"), fullPage: true });

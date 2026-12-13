@@ -373,7 +373,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports: recorded
           <span><strong>{snapshot.scope.selectedObjectName ?? "Scene"} · r{snapshot.scope.selectedRevision ?? "—"}</strong>
             <small>{snapshot.createdAt} · {snapshot.results.length} result records · {snapshot.features.length} registry features</small>
             {snapshot.results.some(result => result?.kind === "basic-metrics" && result.reason === GEOMETRY_ANALYSIS_UPGRADE_WARNING) &&
-              <small>Measurements need recomputing with the current volume check.</small>}</span>
+              <small>Measurements need recomputing with the current analysis.</small>}</span>
           <button type="button" onClick={() => onExportSaved(index)}>JSON</button>
           {!!normalizeReportFigures(snapshot.figures).length&&<details className="geometry-report-saved-figures" onToggle={event=>{const open=event.currentTarget.open;setExpandedSavedFigures(previous=>{const next=new Set(previous);if(open)next.add(index);else next.delete(index);return next;});}}><summary>Recorded figures ({normalizeReportFigures(snapshot.figures).length})</summary>
             {expandedSavedFigures.has(index)&&<GeometryReportFigureGallery figures={normalizeReportFigures(snapshot.figures)} sources={model.sources} resolveObject={resolveImageObject}/>}</details>}

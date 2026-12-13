@@ -47,25 +47,24 @@ describe("Geometry Report", () => {
     expect(evidence.lineageGroups).toEqual([{ sourceId: "box", descendantIds: [] }]);
   });
 
-  it("labels prequalification snapshots stale in saved report exports without modifying the record", () => {
+  it("labels saved vertex centroid reports stale without modifying the record", () => {
     const current = createGeometryReportEvidence(model);
     const base = current.results.find(result => result.kind === "basic-metrics")!;
     const recorded = {
       ...current,
-      results: [{ ...base, method: "triangulated-object-metrics-v2", outputs: [
-        ...base.outputs, { id: "volume", label: "Volume", kind: "scalar" as const, value: 0.8452994, unit: "scene-unit³" },
+      results: [{ ...base, method: "triangulated-object-metrics-v3", outputs: [
+        ...base.outputs, { id: "centroid", label: "Centroid", kind: "point" as const, value: [0, 0, -0.6] as const, unit: "scene-unit" },
       ] }, ...current.results.filter(result => result !== base)],
-      sources: current.sources.map(entry => ({ ...entry, volume: 0.8452994 })),
     };
     const qualified = qualifySavedGeometryReportMeasurements(recorded);
     expect(qualified.results[0]).toMatchObject({
       status: "stale", reason: expect.stringContaining("Recompute"), outputs: [], omittedValues: true,
     });
     expect(qualified.sources[0]).toMatchObject({ area: null, volume: null, currentResults: 0, affectedResults: 2 });
-    expect(geometryReportEvidenceJson(recorded)).not.toContain("0.8452994");
-    expect(geometryReportEvidenceCsv(recorded)).not.toContain("0.8452994");
+    expect(geometryReportEvidenceJson(recorded)).not.toContain("-0.6");
+    expect(geometryReportEvidenceCsv(recorded)).not.toContain("-0.6");
     expect(recorded.results[0]).toMatchObject({ status: "current", omittedValues: false });
-    expect(recorded.sources[0].volume).toBe(0.8452994);
+    expect(recorded.results[0].outputs.at(-1)).toMatchObject({ id: "centroid", value: [0, 0, -0.6] });
   });
 
   it("exports the volume refusal while preserving current surface measurements", () => {

@@ -107202,7 +107202,7 @@ case "mobius":
                                   : "n/a"}
                               </div>
                               <div>
-                                <strong>Centroid:</strong>{" "}
+                                <strong>Mean vertex position:</strong>{" "}
                                 {geometrySelectedSceneMeshInfo.centroid
                                   ? `(${fmt(geometrySelectedSceneMeshInfo.centroid.x)}, ${fmt(geometrySelectedSceneMeshInfo.centroid.y)}, ${fmt(geometrySelectedSceneMeshInfo.centroid.z)})`
                                   : "n/a"}
@@ -107882,10 +107882,16 @@ case "mobius":
                                         <div><strong>Volume:</strong> {geometrySelectedQuickAnalysisResult.basicMetrics.volume === null ? "Unavailable for this mesh" : fmt(geometrySelectedQuickAnalysisResult.basicMetrics.volume)}</div>
                                         <div><strong>Area:</strong> {fmt(geometrySelectedQuickAnalysisResult.basicMetrics.area)}</div>
                                         <div>
-                                          <strong>Centroid:</strong>{" "}
-                                          {geometrySelectedQuickAnalysisResult.basicMetrics.centroid
-                                            ? `(${fmt(geometrySelectedQuickAnalysisResult.basicMetrics.centroid.x)}, ${fmt(geometrySelectedQuickAnalysisResult.basicMetrics.centroid.y)}, ${fmt(geometrySelectedQuickAnalysisResult.basicMetrics.centroid.z)})`
-                                            : "n/a"}
+                                          <strong>Surface centroid:</strong>{" "}
+                                          {geometrySelectedQuickAnalysisResult.basicMetrics.surfaceCentroid
+                                            ? `(${fmt(geometrySelectedQuickAnalysisResult.basicMetrics.surfaceCentroid.x)}, ${fmt(geometrySelectedQuickAnalysisResult.basicMetrics.surfaceCentroid.y)}, ${fmt(geometrySelectedQuickAnalysisResult.basicMetrics.surfaceCentroid.z)})`
+                                            : "Unavailable for this mesh"}
+                                        </div>
+                                        <div>
+                                          <strong>Center of mass (uniform density):</strong>{" "}
+                                          {geometrySelectedQuickAnalysisResult.basicMetrics.centerOfMass
+                                            ? `(${fmt(geometrySelectedQuickAnalysisResult.basicMetrics.centerOfMass.x)}, ${fmt(geometrySelectedQuickAnalysisResult.basicMetrics.centerOfMass.y)}, ${fmt(geometrySelectedQuickAnalysisResult.basicMetrics.centerOfMass.z)})`
+                                            : "Unavailable for this mesh"}
                                         </div>
                                       </div>
                                     )}

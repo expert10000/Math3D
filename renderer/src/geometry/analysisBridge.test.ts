@@ -39,11 +39,58 @@ describe("analysisBridge", () => {
   });
 
   it("computes basic metrics for tetra mesh", () => {
-    const metrics = computeGeometryAnalysisBasicMetrics(tetraMesh());
-    expect(metrics.volume).toBeGreaterThan(0);
-    expect(metrics.area).toBeGreaterThan(0);
-    expect(metrics.centroid).not.toBeNull();
+    const metrics = computeGeometryAnalysisBasicMetrics(tetraMesh(), { verifyBoundary: true });
+    expect(metrics.volume).toBeCloseTo(1 / 6, 12);
+    expect(metrics.area).toBeCloseTo((3 + Math.sqrt(3)) / 2, 12);
+    const surfaceCoordinate = (2 + Math.sqrt(3)) / (3 * (3 + Math.sqrt(3)));
+    expect(metrics.surfaceCentroid?.x).toBeCloseTo(surfaceCoordinate, 12);
+    expect(metrics.surfaceCentroid?.y).toBeCloseTo(surfaceCoordinate, 12);
+    expect(metrics.surfaceCentroid?.z).toBeCloseTo(surfaceCoordinate, 12);
+    expect(metrics.centerOfMass).toEqual({ x: 0.25, y: 0.25, z: 0.25 });
     expect(metrics.bounds).not.toBeNull();
+  });
+
+  it("preserves the area-weighted centroid under uneven subdivision of an open sheet", () => {
+    const corners = [0, 0, 7, 4, 0, 7, 4, 2, 7, 0, 2, 7];
+    const quad = mesh(corners, [0, 1, 2, 0, 2, 3]);
+    const split = mesh([...corners, 3, 0.5, 7], [0, 1, 4, 1, 2, 4, 2, 0, 4, 0, 2, 3]);
+    for (const sheet of [quad, split]) {
+      const metrics = computeGeometryAnalysisBasicMetrics(sheet, { verifyBoundary: true });
+      expect(metrics).toMatchObject({ area: 8, surfaceCentroid: { x: 2, y: 1, z: 7 }, volume: null, centerOfMass: null });
+    }
+  });
+
+  it("translates both centroids and accepts reversing the entire solid winding", () => {
+    const tetra = tetraMesh();
+    const reference = computeGeometryAnalysisBasicMetrics(tetra, { verifyBoundary: true });
+    const translation = { x: 100_000, y: -200_000, z: 300_000 };
+    for (let i = 0; i < tetra.positions.length; i += 3) {
+      tetra.positions[i] += translation.x;
+      tetra.positions[i + 1] += translation.y;
+      tetra.positions[i + 2] += translation.z;
+    }
+    const indices = tetra.indices!.slice();
+    for (let i = 0; i < indices.length; i += 3) {
+      [indices[i], indices[i + 1]] = [indices[i + 1], indices[i]];
+    }
+
+    const metrics = computeGeometryAnalysisBasicMetrics({ ...tetra, indices }, { verifyBoundary: true });
+    expect(metrics.volume).toBeCloseTo(1 / 6, 12);
+    for (const axis of ["x", "y", "z"] as const) {
+      expect(metrics.surfaceCentroid?.[axis]).toBeCloseTo(reference.surfaceCentroid![axis] + translation[axis], 10);
+      expect(metrics.centerOfMass?.[axis]).toBe(reference.centerOfMass![axis] + translation[axis]);
+    }
+  });
+
+  it("withholds the center of mass for multiple closed boundary components", () => {
+    const tetra = tetraMesh();
+    const second = Array.from(tetra.positions, (coordinate, i) => coordinate + (i % 3 === 0 ? 4 : 0));
+    const both = mesh([...tetra.positions, ...second], [...tetra.indices!, ...Array.from(tetra.indices!, index => index + 4)]);
+    const metrics = computeGeometryAnalysisBasicMetrics(both, { verifyBoundary: true });
+    expect(metrics.volume).toBeCloseTo(1 / 3, 12);
+    expect(metrics.surfaceCentroid).not.toBeNull();
+    expect(metrics.centerOfMass).toBeNull();
+    expect(metrics.centerOfMassReason).toMatch(/one connected solid boundary/);
   });
 
   it("computes topology summary for tetra mesh", () => {

@@ -308,7 +308,12 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
       ...(basicMetrics.volume === null ? [] : [{ id: "volume", label: "Volume", kind: "scalar" as const, value: basicMetrics.volume, unit: "scene-unit³" }]),
       { id: "area", label: "Area", kind: "scalar", value: basicMetrics.area, unit: "scene-unit²" },
     ];
-    if (basicMetrics.centroid) outputs.push({ id: "centroid", label: "Centroid", kind: "point", value: tuple(basicMetrics.centroid), unit: "scene-unit" });
+    if (basicMetrics.surfaceCentroid) outputs.push({
+      id: "surface-centroid", label: "Surface centroid", kind: "point", value: tuple(basicMetrics.surfaceCentroid), unit: "scene-unit",
+    });
+    if (basicMetrics.centerOfMass) outputs.push({
+      id: "center-of-mass", label: "Center of mass (uniform density)", kind: "point", value: tuple(basicMetrics.centerOfMass), unit: "scene-unit",
+    });
     if (basicMetrics.bounds) outputs.push({
       id: "bounds",
       label: "Bounds",
@@ -324,7 +329,8 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
       algorithm: GEOMETRY_BASIC_METRICS_ALGORITHM,
       outputs,
       summary: { volume: basicMetrics.volume, area: basicMetrics.area },
-      warnings: [...(basicMetrics.volumeReason ? [basicMetrics.volumeReason] : []), ...snapshot.readiness.notes.slice(0, 4)],
+      warnings: [basicMetrics.volumeReason, basicMetrics.centerOfMassReason, ...snapshot.readiness.notes.slice(0, 4)]
+        .filter((warning): warning is string => warning !== undefined),
       basicMetrics,
     };
   }],

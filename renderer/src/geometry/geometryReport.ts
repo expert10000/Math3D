@@ -1,5 +1,5 @@
 import { geometryAnalysisIsObsolete, GEOMETRY_ANALYSIS_UPGRADE_WARNING, GEOMETRY_BASIC_METRICS_ALGORITHM } from "./analysisInfrastructure";
-import { ENCLOSED_VOLUME_WITHHELD } from "./analysisBridge";
+import { CENTER_OF_MASS_WITHHELD, ENCLOSED_VOLUME_WITHHELD } from "./analysisBridge";
 import type { ModuleWorkspaceFeature } from "../components/moduleWorkspaceFeatures";
 import type { GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysisPipeline";
@@ -259,9 +259,11 @@ export function geometryReportEvidenceCsv(recordedEvidence: GeometryReportEviden
     if (!result.outputs.length) rows.push(["analysis", result.featureId, result.sourceId, result.sourceRevision,
       result.status, result.label, "", "", result.method, result.reason]);
     if (result.kind === "basic-metrics" && result.status === "current") {
-      const withheld = result.warnings.find(warning => warning.startsWith(ENCLOSED_VOLUME_WITHHELD));
-      if (withheld) rows.push(["warning", result.featureId, result.sourceId, result.sourceRevision,
-        result.status, "Enclosed volume", "", "", result.method, withheld]);
+      for (const [prefix, label] of [[ENCLOSED_VOLUME_WITHHELD, "Enclosed volume"], [CENTER_OF_MASS_WITHHELD, "Center of mass"]]) {
+        const withheld = result.warnings.find(warning => warning.startsWith(prefix));
+        if (withheld) rows.push(["warning", result.featureId, result.sourceId, result.sourceRevision,
+          result.status, label, "", "", result.method, withheld]);
+      }
     }
     for (const output of result.outputs) {
       const value = output.kind === "curve" ? { points: output.points, closed: output.closed }
