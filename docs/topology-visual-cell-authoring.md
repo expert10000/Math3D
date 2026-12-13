@@ -62,6 +62,12 @@ walk, it tries permutations on three points that satisfy every face relation.
 A nonidentity loop image proves the loop cannot contract. The bounded search
 supports up to four presentation generators. An exhausted search is inconclusive.
 
+**Find contraction** searches closed traces of up to 32 edge occurrences. A
+verified result shows each removed backtrack or replacement of a longer signed
+face segment by its shorter complementary path. Select a step's cell to inspect
+it in Complex View. Reaching the search budget or exhausting the available
+shortening moves leaves the result inconclusive.
+
 Mouse dragging previews vertex positions locally and commits once on release. Vertex
 coordinates, vertex/edge selection and attachment construction are also keyboard
 accessible. When deleting a vertex or edge in either editor, review the exact

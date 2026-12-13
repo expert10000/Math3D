@@ -5,6 +5,7 @@ import {
   type BoundaryComponentSelection, type BoundaryRelativeHomology, type BoundaryRelativeOneChain,
 } from "./core/surfaceBoundaryHomology";
 import type { TopologyObject, TopologyResult } from "./core/contracts";
+import { findLoopContraction, isLoopContractionResult, type LoopContractionInput, type LoopContractionResult } from "./core/loopContraction";
 import { findLoopWitness, isLoopWitnessResult, type LoopWitnessInput, type LoopWitnessResult } from "./core/loopWitness";
 import type { SurfaceClassificationReport } from "./core/surfaceClassification";
 import { migrateTopologyDocument, type LoadedTopologyDocument } from "./documentFormat";
@@ -23,17 +24,20 @@ export type TopologyPreviewPayload =
   | { kind: "migrate"; value: unknown }
   | ({ kind: "relative-boundary" } & BoundaryRelativePayload)
   | ({ kind: "relative-trace"; terms: BoundaryRelativeOneChain["terms"] } & BoundaryRelativePayload)
-  | { kind: "loop-witness"; input: LoopWitnessInput };
+  | { kind: "loop-witness"; input: LoopWitnessInput }
+  | { kind: "loop-contraction"; input: LoopContractionInput };
 export type TopologyPreviewOutput =
   | { kind: "preview"; preview: TopologyPreview }
   | { kind: "migrate"; loaded: LoadedTopologyDocument | null }
   | { kind: "relative-boundary"; result: TopologyResult<BoundaryRelativeHomology> }
   | { kind: "relative-trace"; result: TopologyResult<BoundaryRelativeOneChain> }
-  | { kind: "loop-witness"; result: LoopWitnessResult };
+  | { kind: "loop-witness"; result: LoopWitnessResult }
+  | { kind: "loop-contraction"; result: LoopContractionResult };
 
 export const executeTopologyPreview = (payload: TopologyPreviewPayload): TopologyPreviewOutput => {
   if (payload?.kind === "migrate") return { kind: "migrate", loaded: migrateTopologyDocument(payload.value) };
   if (payload?.kind === "loop-witness") return { kind: "loop-witness", result: findLoopWitness(payload.input) };
+  if (payload?.kind === "loop-contraction") return { kind: "loop-contraction", result: findLoopContraction(payload.input) };
   if (payload?.kind === "relative-boundary") {
     return { kind: "relative-boundary", result: computeBoundaryRelativeHomology(payload.source, payload.certificate, payload.selection) };
   }
@@ -58,6 +62,7 @@ export const isTopologyPreviewOutput = (value: unknown): value is TopologyPrevie
   const output = value as TopologyPreviewOutput;
   if (output?.kind === "migrate") return output.loaded === null || !!output.loaded?.diagram && !!output.loaded?.buildResult;
   if (output?.kind === "loop-witness") return isLoopWitnessResult(output.result);
+  if (output?.kind === "loop-contraction") return isLoopContractionResult(output.result);
   if (output?.kind === "relative-boundary") {
     if (output.result?.status === "exact") return output.result.value?.groups?.length === 3;
     return (output.result?.status === "unsupported" || output.result?.status === "failed") && Array.isArray(output.result.diagnostics);

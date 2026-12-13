@@ -631,6 +631,9 @@ test("finds a noncontractibility witness for the Klein commutator and rejects a 
     const witness = trace.getByRole("region", { name: "Noncontractibility witness", exact: true });
     const run = witness.getByRole("button", { name: "Find noncontractibility witness", exact: true });
     const verdict = witness.getByRole("status");
+    const contraction = trace.getByRole("region", { name: "Loop contraction", exact: true });
+    const findContraction = contraction.getByRole("button", { name: "Find contraction", exact: true });
+    const contractionVerdict = contraction.getByRole("status");
     const direction = trace.getByRole("combobox", { name: "Next traversal direction", exact: true });
     const traverse = (id: string) => author.getByTestId("topology-visual-edge-" + id).press("Enter");
 
@@ -651,6 +654,9 @@ test("finds a noncontractibility witness for the Klein commutator and rejects a 
       .toHaveText(["g1 · qE0 maps to (1 2)", "g2 · qE1 maps to (1 2 3)"]);
     await witness.getByText("The face relator maps to the identity", { exact: true }).click();
     await expect(witness.getByRole("button", { name: "qF0", exact: true })).toBeVisible();
+    await findContraction.click();
+    await expect(contractionVerdict).toHaveText("No length-decreasing contraction found. The result is inconclusive.");
+    await expect(verdict).toContainText("The loop cannot contract.");
     await expect(tool("Undo cell edit")).toBeDisabled();
     await expect(tool("Redo cell edit")).toBeDisabled();
 
@@ -678,10 +684,54 @@ test("finds a noncontractibility witness for the Klein commutator and rejects a 
     await traverse("b");
     await run.click();
     await expect(verdict).toHaveText("Broken join 1 → 2. Occurrence 1 ends at qV0. Occurrence 2 starts at qV1.");
+    await findContraction.click();
+    await expect(contractionVerdict).toHaveText("Broken join 1 → 2. Occurrence 1 ends at qV0. Occurrence 2 starts at qV1.");
     await tool("Undo cell edit").click();
     await expect(author.getByTestId("topology-visual-counts")).toHaveText("Source cells: 4 vertices · 4 edges · 1 faces.");
     await expect(tool("Undo cell edit")).toBeDisabled();
     await expect(tool("Redo cell edit")).toBeEnabled();
     await expect(verdict).toHaveCount(0);
+    await expect(contractionVerdict).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("replays signed contraction moves across both triangles of an authored disk", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    await view("Editor mode");
+    const finite = page.getByTestId("topology-finite-source-editor");
+    await finite.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    await finite.getByLabel("Finite source vertices", { exact: true }).fill("v0 v1 v2 v3");
+    await finite.getByLabel("Finite source edges", { exact: true }).fill("a v0 v1\nb v1 v2\nc v2 v3\nd v3 v0\nx v0 v2");
+    await finite.getByLabel("Finite source faces", { exact: true }).fill("left: a b x^-1\nright: x c d");
+    await finite.getByRole("button", { name: "Apply finite source", exact: true }).click();
+    await view("Visual Cell Authoring");
+    const author = page.getByTestId("topology-visual-author");
+    const tool = (name: string) => author.getByRole("button", { name, exact: true });
+    const counts = author.getByTestId("topology-visual-counts");
+    const diskCounts = "Source cells: 4 vertices · 5 edges · 2 faces.";
+    await expect(counts).toHaveText(diskCounts);
+    await tool("Trace 1-chain").click();
+    const trace = author.getByRole("region", { name: "Trace integral 1-chain", exact: true });
+    const panel = trace.getByRole("region", { name: "Loop contraction", exact: true });
+    const traverse = (id: string) => author.getByTestId("topology-visual-edge-" + id).press("Enter");
+    for (const id of ["a", "b", "c", "d"]) await traverse(id);
+    await panel.getByRole("button", { name: "Find contraction", exact: true }).click();
+    await expect(panel.getByRole("status")).toHaveText("The loop contracts. Verified 2 signed moves.");
+    const moves = panel.getByRole("list", { name: "Verified contraction moves" });
+    await expect(moves.locator("code")).toHaveText(["a b c d → x c d", "x c d → ∅"]);
+    await expect(moves.getByRole("button", { name: "Inspect face qF0", exact: true })).toBeVisible();
+    await moves.getByRole("button", { name: "Inspect face qF1", exact: true }).click();
+    await expect(page.getByTestId("topology-complex-selected-cell")).toContainText("2-cell qF1");
+    await view("Visual Cell Authoring");
+    await expect(counts).toHaveText(diskCounts);
+    await tool("Undo cell edit").click();
+    await expect(counts).not.toHaveText(diskCounts);
+    await expect(tool("Undo cell edit")).toBeDisabled();
+    await expect(tool("Redo cell edit")).toBeEnabled();
   } finally { await closeSurfaceApp(ctx); }
 });

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { ScientificSourceGeneration } from "@math3d/core";
-import { formatLoopWitnessPermutation, LOOP_WITNESS_MAX_GENERATORS, type LoopWitnessResult } from "./core/loopWitness";
-import { isTopologyPreviewOutput } from "./previewOperation";
+import { LOOP_CONTRACTION_MAX_OCCURRENCES } from "./core/loopContraction";
+import { formatLoopWitnessPermutation, LOOP_WITNESS_MAX_GENERATORS } from "./core/loopWitness";
+import type { BrokenQuotientWalk } from "./core/orderedQuotientWalk";
+import { isTopologyPreviewOutput, type TopologyPreviewOutput } from "./previewOperation";
 import { projectSourceEdgeOccurrences } from "./projectSourceOneChain";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge as HalfEdge, QuotientBuildResult } from "./types";
 import { startTopologyPreviewJob } from "./useTopologyPreview";
@@ -13,12 +15,18 @@ type Props = {
   trace: readonly HalfEdge[];
   onInspectCell: (dimension: 0 | 1 | 2, id: string) => void;
 };
-type CurrentRun = Pick<Props, "trace" | "preview"> & (
-  { kind: "pending" } | { kind: "checked"; result: LoopWitnessResult } | { kind: "failed"; message: string }
-);
+type LoopCheck = "loop-witness" | "loop-contraction";
+type RunStage = { kind: "pending" } | { kind: "checked"; output: Extract<TopologyPreviewOutput, { kind: LoopCheck }> } |
+  { kind: "failed"; message: string };
+type CurrentRun = Pick<Props, "trace" | "preview"> & RunStage;
+
+const WalkGapStatus = ({ gap }: { gap: BrokenQuotientWalk }) => <div role="status">
+  <strong>{gap.closing ? "Closing gap" : "Broken join"} {gap.after} → {gap.before}.</strong>{" "}
+  Occurrence {gap.after} ends at {gap.end}. Occurrence {gap.before} starts at {gap.start}.
+</div>;
 
 export const LoopWitnessPanel = ({ diagram, preview, source, trace, onInspectCell }: Props) => {
-  const [run, setRun] = useState<CurrentRun | null>(null);
+  const [runs, setRuns] = useState<Partial<Record<LoopCheck, CurrentRun>>>({});
   const active = useRef<ReturnType<typeof startTopologyPreviewJob> | null>(null);
   const latestSource = useRef(source);
   latestSource.current = source;
@@ -29,50 +37,67 @@ export const LoopWitnessPanel = ({ diagram, preview, source, trace, onInspectCel
   }, [trace, preview]);
 
   const exact = preview.fundamentalGroup;
-  if (exact.status !== "exact" || !exact.value) return null;
-  const { generators, relators, spanningTreeEdgeIds } = exact.value;
-  const available = generators.length <= LOOP_WITNESS_MAX_GENERATORS;
-  const current = run?.trace === trace && run.preview === preview ? run : null;
-  const result = current?.kind === "checked" ? current.result : undefined;
-  const check = async () => {
-    if (!available || !trace.length || active.current) return;
-    const context = { trace, preview };
+  const presentation = exact.status === "exact" ? exact.value : undefined;
+  const witnessAvailable = !!presentation && presentation.generators.length <= LOOP_WITNESS_MAX_GENERATORS;
+  const contractionAvailable = preview.cellularBoundaryOperators.status === "exact" && trace.length <= LOOP_CONTRACTION_MAX_OCCURRENCES;
+  const canonical = preview.topologyObject.canonical;
+  const current = (kind: LoopCheck) => {
+    const run = runs[kind];
+    return run?.trace === trace && run.preview === preview ? run : null;
+  };
+  const witness = current("loop-witness");
+  const contraction = current("loop-contraction");
+  const busy = witness?.kind === "pending" || contraction?.kind === "pending";
+  const result = witness?.kind === "checked" && witness.output.kind === "loop-witness" ? witness.output.result : undefined;
+  const proof = contraction?.kind === "checked" && contraction.output.kind === "loop-contraction" ? contraction.output.result : undefined;
+  const check = async (kind: LoopCheck) => {
+    if (!trace.length || active.current || (kind === "loop-witness" ? !witnessAvailable : !contractionAvailable)) return;
+    const setRun = (stage: RunStage) => setRuns((previous) => ({ ...previous, [kind]: { trace, preview, ...stage } }));
     let job: ReturnType<typeof startTopologyPreviewJob>;
     try {
-      job = startTopologyPreviewJob({
-        kind: "loop-witness",
-        input: {
-          edges: preview.topologyObject.canonical.edges.map(({ id, endpoints }) => ({ id, endpoints })),
-          trace: projectSourceEdgeOccurrences(diagram, preview, trace),
-          presentation: { generators, spanningTreeEdgeIds, relators: relators.map(({ canonicalFaceId, freelyReduced }) => ({ canonicalFaceId, freelyReduced })) },
-        },
-      }, source, () => latestSource.current);
+      const walk = {
+        edges: canonical.edges.map(({ id, endpoints }) => ({ id, endpoints })),
+        trace: projectSourceEdgeOccurrences(diagram, preview, trace),
+      };
+      if (kind === "loop-witness" && presentation) {
+        const { generators, spanningTreeEdgeIds, relators } = presentation;
+        job = startTopologyPreviewJob({
+          kind,
+          input: { ...walk, presentation: { generators, spanningTreeEdgeIds, relators: relators.map(({ canonicalFaceId, freelyReduced }) => ({ canonicalFaceId, freelyReduced })) } },
+        }, source, () => latestSource.current);
+      } else {
+        job = startTopologyPreviewJob({
+          kind: "loop-contraction", input: { ...walk, faces: canonical.faces.map(({ id, attachment }) => ({ id, attachment })) },
+        }, source, () => latestSource.current);
+      }
     } catch (reason) {
-      setRun({ ...context, kind: "failed", message: reason instanceof Error ? reason.message : String(reason) });
+      setRun({ kind: "failed", message: reason instanceof Error ? reason.message : String(reason) });
       return;
     }
 
     active.current = job;
-    setRun({ ...context, kind: "pending" });
+    setRun({ kind: "pending" });
     const outcome = await job.outcome;
     if (active.current !== job) return;
     active.current = null;
     const output: unknown = outcome.ok ? outcome.output : null;
-    setRun(isTopologyPreviewOutput(output) && output.kind === "loop-witness"
-      ? { ...context, kind: "checked", result: output.result }
-      : { ...context, kind: "failed", message: outcome.ok ? "The witness search returned an invalid result." : outcome.message });
+    setRun(isTopologyPreviewOutput(output) && output.kind === kind
+      ? { kind: "checked", output }
+      : { kind: "failed", message: outcome.ok ? "The loop search returned an invalid result." : outcome.message });
   };
 
-  return <section aria-label="Noncontractibility witness" style={{ display: "grid", gap: 6, borderTop: "1px solid #bfdbfe", paddingTop: 8 }}>
-    <button type="button" disabled={!trace.length || !available || current?.kind === "pending"}
-      style={{ justifySelf: "start" }} onClick={() => void check()}>Find noncontractibility witness</button>
-    {!available && <div>The S₃ search supports up to {LOOP_WITNESS_MAX_GENERATORS} presentation generators.</div>}
-    {current?.kind === "pending" && <div role="status">Searching permutations on three points…</div>}
-    {current?.kind === "failed" && <div role="alert">{current.message}</div>}
-    {result?.kind === "broken-walk" && <div role="status">
-      <strong>{result.closing ? "Closing gap" : "Broken join"} {result.after} → {result.before}.</strong>{" "}
-      Occurrence {result.after} ends at {result.end}. Occurrence {result.before} starts at {result.start}.
-    </div>}
+  const edgeNames = new Map(canonical.edges.map(({ id, name }) => [id, name || id]));
+  const formatWalk = (walk: readonly HalfEdge[]) =>
+    walk.map(({ edgeId, direction }) => (edgeNames.get(edgeId) ?? edgeId) + (direction === -1 ? "⁻¹" : "")).join(" ") || "∅";
+  const sectionStyle = { display: "grid", gap: 6, borderTop: "1px solid #bfdbfe", paddingTop: 8 };
+  return <>
+    {presentation && <section aria-label="Noncontractibility witness" style={sectionStyle}>
+    <button type="button" disabled={!trace.length || !witnessAvailable || busy}
+      style={{ justifySelf: "start" }} onClick={() => void check("loop-witness")}>Find noncontractibility witness</button>
+    {!witnessAvailable && <div>The S₃ search supports up to {LOOP_WITNESS_MAX_GENERATORS} presentation generators.</div>}
+    {witness?.kind === "pending" && <div role="status">Searching permutations on three points…</div>}
+    {witness?.kind === "failed" && <div role="alert">{witness.message}</div>}
+    {result?.kind === "broken-walk" && <WalkGapStatus gap={result} />}
     {result && result.kind !== "broken-walk" && <div style={{ overflowWrap: "anywhere" }}>Loop word {result.word}</div>}
     {result?.kind === "inconclusive" && <div role="status">
       No S₃ witness found after {result.assignments} assignments. The result is inconclusive.
@@ -98,5 +123,28 @@ export const LoopWitnessPanel = ({ diagram, preview, source, trace, onInspectCel
         </ul>
       </details> : <div>The presentation has no face relators.</div>}
     </>}
-  </section>;
+    </section>}
+    {preview.cellularBoundaryOperators.status === "exact" && <section aria-label="Loop contraction" style={sectionStyle}>
+      <button type="button" disabled={!trace.length || !contractionAvailable || busy}
+        style={{ justifySelf: "start" }} onClick={() => void check("loop-contraction")}>Find contraction</button>
+      {trace.length > LOOP_CONTRACTION_MAX_OCCURRENCES && <div>Trace up to {LOOP_CONTRACTION_MAX_OCCURRENCES} edge occurrences for this search.</div>}
+      {contraction?.kind === "pending" && <div role="status">Searching length-decreasing moves…</div>}
+      {contraction?.kind === "failed" && <div role="alert">{contraction.message}</div>}
+      {proof?.kind === "broken-walk" && <WalkGapStatus gap={proof} />}
+      {proof?.kind === "inconclusive" && <div role="status">
+        {proof.limited ? "The search reached its budget." : "No length-decreasing contraction found."} The result is inconclusive.
+      </div>}
+      {proof?.kind === "contraction" && <>
+        <div role="status"><strong>The loop contracts.</strong> Verified {proof.steps.length} signed moves.</div>
+        <ol aria-label="Verified contraction moves" style={{ paddingInlineStart: 20, marginBlock: 4 }}>
+          {proof.steps.map((step, index) => <li key={index} style={{ marginBlock: 4, overflowWrap: "anywhere" }}>
+            <code>{formatWalk(step.before)} → {formatWalk(step.after)}</code>{" "}
+            {step.kind === "face"
+              ? <button type="button" onClick={() => onInspectCell(2, step.faceId)}>Inspect face {step.faceId}</button>
+              : <button type="button" onClick={() => onInspectCell(1, step.before[step.at]!.edgeId)}>Inspect backtrack edge</button>}
+          </li>)}
+        </ol>
+      </>}
+    </section>}
+  </>;
 };

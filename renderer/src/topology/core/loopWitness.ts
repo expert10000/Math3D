@@ -1,13 +1,13 @@
 import type { FundamentalDiagramBoundaryHalfEdge } from "../types";
-import type { CanonicalTopologyEdge } from "./contracts";
 import { TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS } from "./exactAnalysisBudget";
 import type { FundamentalGroupLetter, FundamentalGroupPresentation, FundamentalGroupRelator } from "./fundamentalGroup";
+import { findQuotientWalkGap, isBrokenQuotientWalk, type BrokenQuotientWalk, type QuotientEdgeEndpoints } from "./orderedQuotientWalk";
 
 export const LOOP_WITNESS_MAX_GENERATORS = 4;
 type Permutation = readonly [number, number, number];
 
 export type LoopWitnessInput = {
-  edges: Pick<CanonicalTopologyEdge, "id" | "endpoints">[];
+  edges: QuotientEdgeEndpoints[];
   trace: FundamentalDiagramBoundaryHalfEdge[];
   presentation: Pick<FundamentalGroupPresentation, "generators" | "spanningTreeEdgeIds"> & {
     relators: Pick<FundamentalGroupRelator, "canonicalFaceId" | "freelyReduced">[];
@@ -15,7 +15,7 @@ export type LoopWitnessInput = {
 };
 
 export type LoopWitnessResult =
-  | { kind: "broken-walk"; after: number; before: number; end: string; start: string; closing: boolean }
+  | BrokenQuotientWalk
   | { kind: "inconclusive"; word: string; assignments: number }
   | {
     kind: "witness";
@@ -42,8 +42,7 @@ export const isLoopWitnessResult = (value: unknown): value is LoopWitnessResult 
   const result = value as LoopWitnessResult | undefined;
   switch (result?.kind) {
     case "broken-walk":
-      return Number.isInteger(result.after) && Number.isInteger(result.before) &&
-        typeof result.end === "string" && typeof result.start === "string" && typeof result.closing === "boolean";
+      return isBrokenQuotientWalk(result);
     case "inconclusive":
       return typeof result.word === "string" && Number.isInteger(result.assignments);
     case "witness":
@@ -76,18 +75,8 @@ export const formatLoopWitnessPermutation = (permutation: Permutation): string =
 export const findLoopWitness = ({ edges, trace, presentation }: LoopWitnessInput): LoopWitnessResult => {
   const limit = TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxAttachmentOccurrences;
   if (trace.length < 1 || trace.length > limit) throw new RangeError(`Trace between 1 and ${limit} edge occurrences.`);
-  const edgeById = new Map(edges.map((edge) => [edge.id, edge]));
-  const endpoints = trace.map(({ edgeId, direction }, index) => {
-    const edge = edgeById.get(edgeId);
-    if (!edge || (direction !== 1 && direction !== -1)) throw new TypeError(`Invalid canonical edge at occurrence ${index + 1}.`);
-    const [from, to] = edge.endpoints;
-    return direction === 1 ? { start: from, end: to } : { start: to, end: from };
-  });
-  for (const [index, { end }] of endpoints.entries()) {
-    const before = (index + 1) % endpoints.length;
-    const { start } = endpoints[before]!;
-    if (end !== start) return { kind: "broken-walk", after: index + 1, before: before + 1, end, start, closing: before === 0 };
-  }
+  const gap = findQuotientWalkGap(new Map(edges.map((edge) => [edge.id, edge])), trace);
+  if (gap) return gap;
 
   const { generators, relators, spanningTreeEdgeIds } = presentation;
   if (generators.length > LOOP_WITNESS_MAX_GENERATORS) {
