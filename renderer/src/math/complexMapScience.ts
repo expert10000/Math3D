@@ -315,40 +315,103 @@ export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig,opt
 }
 export type SeriesConfig={kind:'taylor'|'laurent';center:Complex;order:number;radius:number};
 export const DEFAULT_SERIES:SeriesConfig={kind:'taylor',center:C(),order:6,radius:.75};
+const TAYLOR_NEGATIVE_MODES = 8;
+const TAYLOR_RELATIVE_TOLERANCE = 1e-7;
+type SeriesModes = {modes:Complex[];amplitude:number};
+
 export function computeComplexSeries(spec:ComplexMapSweepSpec,config:SeriesConfig){
-  const fn=mapFunction(spec),order=Math.max(1,Math.min(16,Math.round(config.order))),r=config.radius;
+  const fn=mapFunction(spec),r=config.radius;
+  const order=Number.isFinite(config.order)?Math.max(1,Math.min(16,Math.round(config.order))):DEFAULT_SERIES.order;
+  const taylor=config.kind==='taylor';
   const failure=(error:string)=>({coefficients:[] as {power:number;value:Complex}[],evaluate:(_:Complex):Complex|null=>null,error,agreement:Infinity,inner:0,outer:Infinity,knownBounds:false});
+  const taylorFailure=(reason:string)=>failure(`Taylor coefficients withheld. ${reason} Reduce the radius or try Laurent.`);
   if(!(r>0)||!Number.isFinite(r))return failure('Choose a finite, positive coefficient radius.');
   if(spec.algebraicEquation)return failure('Series requires a single function branch; choose a direct function.');
-  if(config.kind==='taylor'&&!fn(config.center))return failure('Taylor center must have a finite function value.');
+  const centerValue=taylor?fn(config.center):null;
+  if(taylor&&!centerValue)return failure('Taylor center must have a finite function value.');
+  const rational=spec.inputMode==='fz'?inspectRationalFunction(spec.fExpr):null;
+  const knownBounds=!!rational&&!rational.error&&spec.mapMode==='standard';
+  const distances=(rational?.poles??[]).map(p=>abs(sub(p.point,config.center))).sort((a,b)=>a-b);
+  const inner=taylor?0:Math.max(0,...distances.filter(d=>d<r)),outer=Math.min(Infinity,...distances.filter(d=>d>r));
+  if(distances.some(d=>Math.abs(d-r)<1e-6*(1+r)))return failure('Coefficient circle meets a known singularity.');
+  if(taylor&&distances.some(d=>d<=r))return failure('Taylor coefficient circle encloses a pole. Reduce the radius or use Laurent.');
+
   for(let i=0;i<12;i++){
     const z=add(config.center,C(r*Math.cos(i/12*2*Math.PI),r*Math.sin(i/12*2*Math.PI))),local=localComplexAnalysis(fn,z);
     if(!local||local.cr>1e-5||local.agreement>1e-3)return failure('A holomorphic branch could not be verified numerically around the coefficient circle.');
   }
   const inspector=createComplexMapInspector({...spec,mapMode:'standard'}),branches=getComplexMapBranches(spec,(u,v)=>inspector.evaluate(u,v)?.value??null);
-  const coefficients=(samples:number)=>{
-    const circle=Array.from({length:samples+1},(_,i)=>add(config.center,C(r*Math.cos(i/samples*2*Math.PI),r*Math.sin(i/samples*2*Math.PI))));
-    if(circle.some((z,i)=>!fn(z)||(i>0&&branches.some(b=>complexMapTriangleTouchesCut([b.evaluate(circle[i-1].re,circle[i-1].im),b.evaluate(z.re,z.im),b.evaluate(z.re,z.im)],b.angle)))))return null;
-    const values=circle.slice(0,-1).map(z=>fn(z)!);
-    return Array.from({length:order+(config.kind==='laurent'?order:0)+1},(_,i)=>{
-      const power=i-(config.kind==='laurent'?order:0);let value=C();
-      for(let j=0;j<samples;j++){const angle=-power*j/samples*2*Math.PI;value=add(value,mul(values[j],C(Math.cos(angle),Math.sin(angle))));}
-      return {power,value:scale(value,1/(samples*r**power))};
+  const lowestMode=taylor?-TAYLOR_NEGATIVE_MODES:-order;
+  const firstCoefficient=taylor?TAYLOR_NEGATIVE_MODES:0;
+  const sampleModes=(radius:number,samples:number):SeriesModes|null=>{
+    const circle=Array.from({length:samples},(_,i)=>add(config.center,circleOffset(radius,i/samples)));
+    const values:Complex[]=[];
+    let amplitude=0;
+    for(let i=0;i<samples;i++){
+      const z=circle[i],previous=circle[(i+samples-1)%samples];
+      const value=fn(z);
+      if(!value||branches.some(b=>{
+        const a=b.evaluate(previous.re,previous.im),end=b.evaluate(z.re,z.im);
+        return complexMapTriangleTouchesCut([a,end,end],b.angle);
+      }))return null;
+      amplitude=Math.max(amplitude,abs(value));
+      values.push(scale(value,1/samples));
+    }
+    // Keep modes in sampled value units (a_k r^k) until qualification finishes.
+    const modes=Array.from({length:order-lowestMode+1},(_,i)=>{
+      const power=lowestMode+i;
+      let value=C();
+      for(let j=0;j<samples;j++){
+        const angle=-power*j/samples*2*Math.PI;
+        value=add(value,mul(values[j],C(Math.cos(angle),Math.sin(angle))));
+      }
+      return value;
     });
+    if(!Number.isFinite(amplitude)||modes.some(mode=>![mode.re,mode.im].every(Number.isFinite)))return null;
+    return {modes,amplitude};
   };
-  const coarse=coefficients(256),fine=coefficients(512);if(!coarse||!fine)return failure('Coefficient circle leaves the domain, meets an undefined point, or crosses a cut.');
-  const rational=spec.inputMode==='fz'?inspectRationalFunction(spec.fExpr):null;
-  const knownBounds=!!rational&&!rational.error&&spec.mapMode==='standard';
-  const distances=(rational?.poles??[]).map(p=>abs(sub(p.point,config.center))).sort((a,b)=>a-b);
-  const inner=config.kind==='laurent'?Math.max(0,...distances.filter(d=>d<r)):0,outer=Math.min(Infinity,...distances.filter(d=>d>r));
-  if(distances.some(d=>Math.abs(d-r)<1e-6*(1+r)))return failure('Coefficient circle meets a known singularity.');
-  if(config.kind==='taylor'&&distances.some(d=>d<=r))return failure('Taylor coefficient circle encloses a pole. Reduce the radius or use Laurent.');
-  const agreement=Math.max(...fine.map((c,i)=>abs(sub(c.value,coarse[i].value))*r**c.power));
+  const coarse=sampleModes(r,256),fine=sampleModes(r,512);
+  if(!coarse||!fine)return failure('Coefficient circle leaves the domain, meets an undefined point, crosses a cut, or exceeds the finite numerical range.');
+  if(taylor&&centerValue){
+    const agrees=(a:Complex,b:Complex,amplitude:number)=>{
+      const difference=abs(sub(a,b));
+      return difference===0||(amplitude>0&&difference/amplitude<=TAYLOR_RELATIVE_TOLERANCE);
+    };
+    const gridsAgree=(a:SeriesModes,b:SeriesModes)=>
+      a.modes.every((mode,i)=>agrees(mode,b.modes[i],Math.max(a.amplitude,b.amplitude)));
+    if(!gridsAgree(coarse,fine))return taylorFailure('The coefficient-circle sampling grids disagree.');
+    if(!agrees(fine.modes[firstCoefficient],centerValue,Math.max(fine.amplitude,abs(centerValue)))){
+      return taylorFailure('The constant coefficient disagrees with the function value at the center.');
+    }
+    if(fine.modes.slice(0,firstCoefficient).some(mode=>!agrees(mode,C(),fine.amplitude))){
+      return taylorFailure('The coefficient circle has significant negative Fourier modes.');
+    }
+
+    const innerRadius=r/2;
+    const innerCoarse=innerRadius>0?sampleModes(innerRadius,256):null;
+    const innerFine=innerRadius>0?sampleModes(innerRadius,512):null;
+    if(!innerCoarse||!innerFine||!gridsAgree(innerCoarse,innerFine)){
+      return taylorFailure('The inner-circle samples do not support a stable expansion.');
+    }
+    if(innerFine.modes.slice(0,firstCoefficient).some(mode=>!agrees(mode,C(),innerFine.amplitude))){
+      return taylorFailure('The inner circle has significant negative Fourier modes.');
+    }
+    const amplitude=Math.max(fine.amplitude,innerFine.amplitude);
+    if(innerFine.modes.slice(firstCoefficient).some((mode,power)=>
+      !agrees(mode,scale(fine.modes[firstCoefficient+power],.5**power),amplitude)
+    ))return taylorFailure('The estimated coefficients disagree across the two radii.');
+  }
+  const coefficients=fine.modes.slice(firstCoefficient).map((value,index)=>{
+    const power=lowestMode+firstCoefficient+index;
+    return {power,value:scale(value,1/r**power)};
+  });
+  if(coefficients.some(({value})=>![value.re,value.im].every(Number.isFinite)))return failure('Series coefficients exceed the finite numerical range.');
+  const agreement=Math.max(...fine.modes.slice(firstCoefficient).map((mode,i)=>abs(sub(mode,coarse.modes[firstCoefficient+i]))));
   const evaluate=(z:Complex)=>{
     const delta=sub(z,config.center);if(abs(delta)===0&&config.kind==='laurent')return null;
-    let value=C();for(const c of fine){let power=C(1);for(let k=0;k<Math.abs(c.power);k++)power=mul(power,c.power>=0?delta:div(C(1),delta));value=add(value,mul(c.value,power));}return value;
+    let value=C();for(const c of coefficients){let power=C(1);for(let k=0;k<Math.abs(c.power);k++)power=mul(power,c.power>=0?delta:div(C(1),delta));value=add(value,mul(c.value,power));}return value;
   };
-  return {coefficients:fine,evaluate,error:null,agreement,inner,outer,knownBounds};
+  return {coefficients,evaluate,error:null,agreement,inner,outer,knownBounds};
 }
 export const FAMILY_TEMPLATES = [
   {id:'quadratic-shift',label:'z² − a',expression:'z^2-($a)',algebraic:false},

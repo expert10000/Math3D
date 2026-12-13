@@ -545,6 +545,63 @@ test('Complex Map reads scientific coefficients and reopens small family paramet
   }finally{await closeSurfaceApp(ctx);}
 });
 
+test('Complex Map Series qualifies Taylor before drawing estimates', async () => {
+  test.setTimeout(240_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    await panel.getByRole('button', { name: 'exp(z)', exact: true }).click();
+    const buildStatus = panel.getByTestId('complex-map-build-status');
+    await expect(buildStatus).toHaveText('Surface matches controls', { timeout: 30000 });
+    await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
+    await lab.getByRole('button', { name: 'Series', exact: true }).click();
+    const result = lab.getByTestId('complex-map-series-result');
+    const radius = lab.getByLabel('Coefficient circle radius', { exact: true });
+    const seriesType = lab.getByLabel('Series type', { exact: true });
+    const coefficients = result.locator('summary');
+    const tiles = panel.getByTestId('complex-map-z-static-geometry').locator(':scope > rect');
+    const setFunction = async (value: string) => {
+      await panel.getByLabel('Complex map function', { exact: true }).fill(value);
+      await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
+      await expect(buildStatus).toHaveText('Surface matches controls', { timeout: 30000 });
+    };
+
+    await expect(result).toContainText('half the radius', { timeout: 30000 });
+    await expect.poll(() => tiles.count(), { timeout: 30000 }).toBeGreaterThan(0);
+
+    await setFunction('exp(z)/(z-0.25)');
+    await expect(result.getByRole('alert')).toContainText('disagrees with the function value at the center', { timeout: 30000 });
+    await expect(coefficients).toHaveCount(0);
+    await expect(tiles).toHaveCount(0);
+
+    await radius.fill('0.125');
+    await expect(coefficients).toBeVisible({ timeout: 30000 });
+    await coefficients.click();
+    await expect(result.getByText(/^\(z−c\)\^0: -4 /)).toBeVisible();
+    await expect(result.getByText(/^\(z−c\)\^1: -20 /)).toBeVisible();
+    await expect.poll(() => tiles.count(), { timeout: 30000 }).toBeGreaterThan(0);
+
+    await radius.fill('0.75');
+    await expect(result.getByRole('alert')).toBeVisible({ timeout: 30000 });
+    await seriesType.selectOption('laurent');
+    await expect(coefficients).toBeVisible({ timeout: 30000 });
+    await coefficients.click();
+    await expect(result.getByText(/^\(z−c\)\^-1: 1\.2840? /)).toBeVisible();
+
+    await seriesType.selectOption('taylor');
+    await setFunction('z*exp(z^2)/(z^2-0.0625)');
+    await expect(result.getByRole('alert')).toContainText('significant negative Fourier modes', { timeout: 30000 });
+    await expect(coefficients).toHaveCount(0);
+    await expect(tiles).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex map extensions link adaptive sampling, contours, series, families and algebraic roots',async()=>{
   test.setTimeout(180000);
   const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});

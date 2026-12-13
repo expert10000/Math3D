@@ -280,6 +280,40 @@ describe('complex analysis workbench calculations',()=>{
     expect(computeComplexSeries({...spec,fExpr:'log(z)'},DEFAULT_SERIES).error).toBeTruthy();
     expect(computeComplexSeries({...spec,fExpr:'abs(z)'},DEFAULT_SERIES).error).toBeTruthy();
   });
+  it('withholds Taylor estimates past a mixed-expression pole while preserving either valid expansion',()=>{
+    const source={...spec,fExpr:'exp(z)/(z-0.25)'};
+    const outside=computeComplexSeries(source,DEFAULT_SERIES);
+    expect(outside.error).toContain('disagrees with the function value at the center');
+    expect(outside.coefficients).toEqual([]);
+    expect(outside.evaluate({re:0,im:0})).toBeNull();
+
+    const inside=computeComplexSeries(source,{...DEFAULT_SERIES,radius:.125});
+    expect(inside.error).toBeNull();
+    expect(inside.coefficients[0].value.re).toBeCloseTo(-4,10);
+    expect(inside.coefficients[1].value.re).toBeCloseTo(-20,10);
+
+    const laurent=computeComplexSeries(source,{...DEFAULT_SERIES,kind:'laurent'});
+    expect(laurent.error).toBeNull();
+    expect(laurent.coefficients.find(c=>c.power===-1)?.value.re).toBeCloseTo(Math.exp(.25),10);
+  });
+  it('detects negative modes even when symmetric poles leave the center check in agreement',()=>{
+    const source={...spec,fExpr:'z*exp(z^2)/(z^2-0.0625)'};
+    const outside=computeComplexSeries(source,DEFAULT_SERIES);
+    expect(outside.error).toContain('significant negative Fourier modes');
+    expect(outside.coefficients).toEqual([]);
+    const inside=computeComplexSeries(source,{...DEFAULT_SERIES,radius:.125});
+    expect(inside.error).toBeNull();
+    expect(inside.coefficients[0].value.re).toBeCloseTo(0,10);
+    expect(inside.coefficients[1].value.re).toBeCloseTo(-16,10);
+  });
+  it('uses the second radius when the center and the first eight negative modes agree',()=>{
+    // On the outer circle the negative powers start at -9. The inner circle
+    // lies within the ring of poles and sees different positive coefficients.
+    const source={...spec,fExpr:'z*exp(z^10)/(z^10-0.5^10)'};
+    const result=computeComplexSeries(source,DEFAULT_SERIES);
+    expect(result.error).toContain('disagree across the two radii');
+    expect(result.coefficients).toEqual([]);
+  });
   it('substitutes parameters without evaluating arbitrary strings',()=>{
     expect(parameterFamilySpec(0,-.5).fExpr).toContain('-0.500');
     const p={...spec,...parameterFamilySpec(0,1)};expect(createComplexMapInspector(p).evaluate(1,0)!.value.re).toBeCloseTo(0);

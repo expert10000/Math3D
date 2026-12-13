@@ -105,7 +105,11 @@ details**.
   integrals and winding when opened.
 - **Taylor/Laurent explorer** accepts center, order (1–16), and coefficient-circle
   radius. Clicking the Z-plane changes the center. Coefficients use 256/512-sample
-  Cauchy/Fourier estimates with an agreement indicator. The Z-plane heat map shows
+  Cauchy/Fourier estimates with an agreement indicator. Taylor estimates must
+  agree with the center value and across the chosen radius and half that radius.
+  The first eight negative Fourier modes must also be near zero on both circles.
+  Failed checks withhold the coefficients and heat map. Finite sampling can miss
+  singularities. The Z-plane heat map shows
   relative truncation error; a violet mapped circle and 3D approximation trace
   compare the expansion with the function. Supported rational expressions give
   a convergence disk/annulus from their poles; other singularity bounds are

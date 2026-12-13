@@ -121,6 +121,15 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     expect(three.visuals.wLines).toEqual(one.visuals.wLines);
     expect(three.visuals.surfaceLines[0][0].y).toBeCloseTo(3*one.visuals.surfaceLines[0][0].y,10);
   });
+  it('keeps unqualified Taylor coefficients out of cloned worker results and overlays',()=>{
+    const built={...spec,fExpr:'exp(z)/(z-0.25)'};
+    const tools=structuredClone(computeComplexMapTools({...toolInput,source:complexMapAnalysisSource(built)}));
+    expect(tools.seriesData?.error).toContain('Taylor coefficients withheld');
+    expect(tools.seriesData?.coefficients).toEqual([]);
+    const overlays=computeComplexMapOverlays({built,tools,series:DEFAULT_SERIES,tab:'series',family:0});
+    expect(overlays.errorTiles).toEqual([]);
+    expect(overlays.visuals).toEqual({zLines:[],wLines:[],surfaceLines:[]});
+  });
   it.each([.53,.5])('reports and splits a saved family pole at z = -%s',parameter=>{
     const source={...spec,fExpr:`(z-${parameter})/(z+${parameter})`,outputMode:'both' as const,wScale:3};
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter,family:2}]});
