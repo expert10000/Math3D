@@ -6,7 +6,8 @@ import type { SurfaceId } from "../components/SurfaceViewer";
 import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow } from "./contracts";
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
-import { restrictSurfaceChartDomain, surfaceChartAxes, torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain } from "./surfaceChartBounds";
+import { restrictSurfaceChartDomain, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartAxes, torusChartPatchMeshTopology,
+  torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain } from "./surfaceChartBounds";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
 export type SurfaceConvergenceInput = {
@@ -25,7 +26,7 @@ export type SurfaceChartPatchMesh = {
 
 type CaptureChartMesh = (grid: Omit<SurfaceChartPatchMesh, "bounds">) => void;
 
-export const SURFACE_CONVERGENCE_LEVELS = [16, 32, 64] as const;
+export const SURFACE_CONVERGENCE_LEVELS = [16, 32, SURFACE_PATCH_MESH_RESOLUTION] as const;
 const chartFamilies = ["plane", "sphere", "cylinder", "hyperbolicParaboloid", "torus", "catenoid"];
 const exactFamily = (family: string) => family === "hyperbolicParaboloid" ? "saddle" : family;
 const compileCoordinates = (expressions: Readonly<Record<string, string>> | undefined) => {
@@ -277,14 +278,10 @@ export function computeSurfaceConvergence(
       seam = { axis: "u", start: chartBounds.horizontalMin, end: chartBounds.horizontalMax, period: domain.u.max - domain.u.min };
     }
   }
-  const fullTurn = 2 * Math.PI * (1 - 16 * Number.EPSILON);
-  const stitchU = periodicTorusU && chartBounds !== undefined && !chartBounds.crossUSeam && domain.kind === "parameter" &&
-    chartBounds.horizontalMin === domain.u.min && chartBounds.horizontalMax === domain.u.max;
-  const capturePatch = chartBounds && patchDomain?.kind === "parameter" && onPatchMesh && presetMarkerMatches(definition, "torus") &&
-    (stitchU || patchDomain.u.max - patchDomain.u.min < fullTurn) && patchDomain.v.max - patchDomain.v.min < fullTurn
+  const meshTopology = patchDomain && onPatchMesh && torusChartPatchMeshTopology(definition, patchDomain, !!seam);
+  const capturePatch = chartBounds && onPatchMesh && meshTopology
     ? (grid: Omit<SurfaceChartPatchMesh, "bounds">) => onPatchMesh({ ...grid, bounds: chartBounds })
     : undefined;
-  const finest = SURFACE_CONVERGENCE_LEVELS.at(-1);
   let evaluateRow: (resolution: number) => SurfaceConvergenceRow;
   let method: SurfaceConvergencePayload["method"];
   let notes: string[];
@@ -305,10 +302,11 @@ export function computeSurfaceConvergence(
         }
         capturePatch(grid);
       } : undefined;
-      evaluateRow = (resolution) => runChart(resolution, wrappedChart, includes, resolution === finest ? captureWrapped : undefined);
+      evaluateRow = (resolution) => runChart(resolution, wrappedChart, includes,
+        resolution === SURFACE_PATCH_MESH_RESOLUTION ? captureWrapped : undefined);
     } else {
       evaluateRow = (resolution) =>
-        runChart(resolution, studyChart, includes, resolution === finest ? capturePatch : undefined, stitchU);
+        runChart(resolution, studyChart, includes, resolution === SURFACE_PATCH_MESH_RESOLUTION ? capturePatch : undefined, meshTopology === "u-band");
     }
     notes = [
       `Chart midpoint quadrature using ${chart.derivatives}. Two triangles per valid parameter cell approximate Mesh area.`,

@@ -1,5 +1,5 @@
 /** Runtime checks at the portable-file boundary; no expressions or geometry are evaluated. */
-import { torusUSeamAvailability } from "./surfaceChartBounds";
+import { SURFACE_PATCH_MESH_RESOLUTION, torusChartPatchMeshTopology, torusUSeamAvailability } from "./surfaceChartBounds";
 import { presetMarkerMatches } from "./surfaceReportDifferential";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
@@ -153,6 +153,41 @@ const convergence = (value: any, sourceDefinition: any) => object(value) && valu
     object(row.coverage) && count(row.coverage.requested) && ["chart", "curvature", "mesh"].every(key => nullable(row.coverage[key], count))) &&
   patchGaussBonnet(value, sourceDefinition);
 
+const recordedPatchMesh = (mesh: any, report: RecordValue): boolean => {
+  const study = report.convergence;
+  if (!object(mesh) || study?.scope !== "chart-bounds" || study.domain.kind !== "parameter" ||
+      !surfaceSnapshotDefinitionShape(report.definition) || !object(mesh.bounds) ||
+      mesh.resolution !== SURFACE_PATCH_MESH_RESOLUTION) return false;
+  const { u, v } = study.domain;
+  const seam = study.seam;
+  const { bounds, resolution } = mesh;
+  if (bounds.horizontalMin !== (seam?.start ?? u.min) || bounds.horizontalMax !== (seam?.end ?? u.max) ||
+      bounds.verticalMin !== v.min || bounds.verticalMax !== v.max || bounds.crossUSeam !== (seam ? true : undefined)) return false;
+  const topology = torusChartPatchMeshTopology(report.definition, study.domain, !!seam);
+  if (!topology || mesh.stitchedU !== (topology === "u-band" ? true : undefined)) return false;
+  const cells = resolution ** 2;
+  const row = study.rows.at(-1);
+  if (row?.resolution !== resolution || row.coverage.requested !== cells || row.coverage.chart !== cells ||
+      row.coverage.mesh !== cells || row.meshTriangles !== 2 * cells || !finite(row.measured.meshArea) || row.measured.meshArea <= 0) return false;
+
+  const width = resolution + (topology === "disk" ? 1 : 0);
+  const vertices = width * (resolution + 1);
+  if (!arrayFields(mesh, Float32Array, { positions: 3 * vertices }) || !mesh.positions.every(finite) ||
+      !arrayFields(mesh, Float64Array, { parameterCoordinates: 2 * vertices }) || !mesh.parameterCoordinates.every(finite) ||
+      !arrayFields(mesh, Uint32Array, { indices: 6 * cells })) return false;
+
+  // This version records the actual oriented cell faces from the measured grid.
+  for (let cell = 0; cell < cells; cell++) {
+    const column = cell % resolution;
+    const start = Math.floor(cell / resolution) * width;
+    const a = start + column, b = start + (column + 1) % width;
+    const c = a + width, d = b + width, offset = 6 * cell;
+    if (mesh.indices[offset] !== a || mesh.indices[offset + 1] !== b || mesh.indices[offset + 2] !== d ||
+        mesh.indices[offset + 3] !== a || mesh.indices[offset + 4] !== d || mesh.indices[offset + 5] !== c) return false;
+  }
+  return true;
+};
+
 export const surfaceSnapshotResultShape = (value: any) => object(value) && count(value.resultVersion) && value.resultVersion > 0 && finite(value.createdAt) &&
   finite(value.updatedAt) && string(value.parameterHash) && string(value.backend) && object(value.parameters) && json(value.parameters) &&
   Array.isArray(value.dependencies) && value.dependencies.every((entry: any) => object(entry) && string(entry.kind) && string(entry.state) &&
@@ -165,6 +200,7 @@ export const surfaceSnapshotReportShape = (value: any) => object(value) && strin
     nullable(section.method, string) && nullable(section.resultVersion, count) && nullable(section.sourceRevision, count) && strings(section.warnings)) &&
   nullable(value.curvature, curvature) && nullable(value.differential, differential) && nullable(value.probe, surfaceSnapshotProbeShape) &&
   nullable(value.chart, chart) && nullable(value.integrals, integrals) && nullable(value.convergence, study => convergence(study, value.definition)) &&
+  (value.recordedPatchMesh === undefined || recordedPatchMesh(value.recordedPatchMesh, value)) &&
   nullable(value.preset, entry => object(entry) && string(entry.id) && string(entry.label) && Array.isArray(entry.outputs) &&
     entry.outputs.every((output: any) => object(output) && string(output.layer) && typeof output.available === "boolean")) &&
   Array.isArray(value.derivedMeshes) && value.derivedMeshes.every((mesh: any) => object(mesh) && string(mesh.label) && count(mesh.vertexCount) && count(mesh.faceCount) &&

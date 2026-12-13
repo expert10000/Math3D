@@ -1,6 +1,7 @@
 import type { SurfaceMeshData, SurfaceMeshSource } from "../mesh/surfaceMesh";
-import type { SurfaceDerivedMeshPayload } from "./contracts";
-import type { DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
+import type { CanonicalSurfaceDefinition, SurfaceDerivedMeshPayload } from "./contracts";
+import { compactDerivedSurfaceMesh, createDerivedSurfaceMeshPayload, type DerivedSurfaceMeshRecord } from "./derivedSurfaceMesh";
+import type { SurfaceChartPatchMesh } from "./surfaceConvergence";
 
 export const MEASURED_CHART_PATCH_MESH_METHOD = "measured-chart-patch";
 
@@ -10,6 +11,18 @@ export function measuredChartPatchMeshSummary({ identity }: DerivedSurfaceMeshRe
   const u = crossUSeam ? `u start ${horizontalMin} → end ${horizontalMax} (crosses u seam)` : `u [${horizontalMin}, ${horizontalMax}]`;
   const stitched = stitchedU === true ? " · u seam stitched" : "";
   return `${u} · v [${verticalMin}, ${verticalMax}] · ${intervals} intervals per axis${stitched}`;
+}
+
+export function createMeasuredChartPatchMesh(definition: CanonicalSurfaceDefinition, mesh: SurfaceChartPatchMesh, meshId?: string) {
+  const { bounds, resolution, positions, indices, parameterCoordinates, stitchedU } = mesh;
+  const label = `${definition.identity.label} · measured chart patch`;
+  const payload = createDerivedSurfaceMeshPayload({
+    definition, label, meshId, vertexCount: positions.length / 3, faceCount: indices.length / 3,
+    method: MEASURED_CHART_PATCH_MESH_METHOD, backend: { id: "native" }, state: "frozen-snapshot",
+    settings: { ...bounds, crossUSeam: !!bounds.crossUSeam, intervals: resolution, ...(stitchedU ? { stitchedU } : {}) },
+    correspondence: { parameterCoordinates },
+  });
+  return { label, payload, record: compactDerivedSurfaceMesh(payload, label, "frozen"), geometry: { positions, indices } };
 }
 
 export type SurfaceMeshHandoffRole = "live" | "snapshot" | "detached";

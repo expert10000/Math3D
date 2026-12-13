@@ -11,6 +11,8 @@ export type SurfaceChartBounds = {
   crossUSeam?: true;
 };
 
+export const SURFACE_PATCH_MESH_RESOLUTION = 64;
+
 export const TORUS_U_SEAM_UNAVAILABLE = "Crossing the u seam requires a full-turn Torus u domain.";
 
 export type TorusUSeamAvailability = "full-turn" | "trimmed" | null;
@@ -20,6 +22,19 @@ export function torusUSeamAvailability(definition: CanonicalSurfaceDefinition): 
   const { u } = definition.domain;
   const turn = 2 * Math.PI;
   return u.periodic && Math.abs(u.max - u.min - turn) <= 16 * Number.EPSILON * turn ? "full-turn" : "trimmed";
+}
+
+/** The only patch topologies supported by the measured Mesh handoff. */
+export function torusChartPatchMeshTopology(
+  definition: CanonicalSurfaceDefinition, patch: SurfaceDomain, crossesUSeam: boolean,
+): "disk" | "u-band" | null {
+  const { domain } = definition;
+  const fullTurn = 2 * Math.PI * (1 - 16 * Number.EPSILON);
+  if (domain.kind !== "parameter" || patch.kind !== "parameter" || !presetMarkerMatches(definition, "torus") ||
+      patch.v.max - patch.v.min >= fullTurn) return null;
+  if (!crossesUSeam && patch.u.min === domain.u.min && patch.u.max === domain.u.max &&
+      torusUSeamAvailability(definition) === "full-turn") return "u-band";
+  return patch.u.max - patch.u.min < fullTurn ? "disk" : null;
 }
 
 export function surfaceChartAxes(domain: SurfaceChartDomain) {

@@ -35,7 +35,9 @@ class SnapshotReportBoundary extends Component<{ children: ReactNode }, { failed
   render() { return this.state.failed ? <div role="alert">The saved report preview is unavailable. Inspect or export the recorded data below.</div> : this.props.children; }
 }
 
-function SavedReport({ snapshot }: { snapshot: SavedSurfaceSnapshot }) {
+function SavedReport({ snapshot, onOpenRecordedMesh }: {
+  snapshot: SavedSurfaceSnapshot; onOpenRecordedMesh?: (snapshot: SavedSurfaceSnapshot) => void;
+}) {
   const view = snapshot.reportView;
   const [field, setField] = useState(view?.field ?? "K");
   if (!snapshot.report) return null;
@@ -48,12 +50,15 @@ function SavedReport({ snapshot }: { snapshot: SavedSurfaceSnapshot }) {
     <label>Saved report field <select aria-label="Saved report field" value={field} onChange={event => setField(event.target.value as typeof field)}>
       {["K", "H", "k1", "k2", "shapeIndex", "curvedness"].map(value => <option key={value}>{value}</option>)}
     </select></label>
-    <p>Section statuses and display settings below were recorded at save time. Live computation and viewer actions are disabled.</p>
+    <p>Section statuses and display settings below were recorded at save time.</p>
     <details className="surface-snapshot-convergence" data-testid="surface-saved-convergence">
       <summary>Recorded convergence</summary>
       {convergence ? <div className="surface-convergence">
         {convergence.rows.length > 0 && <div className="surface-convergence-actions">
           <button type="button" onClick={() => downloadRecordedSurfaceConvergence(snapshot)}>Download convergence CSV</button>
+          {snapshot.report.recordedPatchMesh && onOpenRecordedMesh && <button type="button" onClick={() => onOpenRecordedMesh(snapshot)}>
+            Open recorded mesh in Mesh
+          </button>}
         </div>}
         <SurfaceConvergenceEvidence result={convergence} lengthUnit={definition.units.length} />
         {warnings.length > 0 && <ul aria-label="Recorded convergence warnings">
@@ -74,8 +79,9 @@ function SavedReport({ snapshot }: { snapshot: SavedSurfaceSnapshot }) {
   </>;
 }
 
-export function SurfaceSavedSnapshotInspector({ reference, version, onClose }: {
+export function SurfaceSavedSnapshotInspector({ reference, version, onClose, onOpenRecordedMesh }: {
   reference: SavedSurfaceResultReference; version?: SurfaceSnapshotVersionInfo; onClose: () => void;
+  onOpenRecordedMesh?: (snapshot: SavedSurfaceSnapshot) => void;
 }) {
   const versionHeading = useRef<HTMLDivElement>(null);
   useEffect(() => { if (version) versionHeading.current?.focus(); }, [version]);
@@ -110,7 +116,7 @@ export function SurfaceSavedSnapshotInspector({ reference, version, onClose }: {
         <SnapshotValues label="Statistics" value={layer.statistics} /><SnapshotValues label="Parameters" value={layer.parameters} />
       </div>)}
     </div>}
-    {snapshot.report && <SnapshotReportBoundary key={`${snapshot.result.resultVersion}:${snapshot.result.updatedAt}`}><SavedReport snapshot={snapshot} /></SnapshotReportBoundary>}
+    {snapshot.report && <SnapshotReportBoundary key={`${snapshot.result.resultVersion}:${snapshot.result.updatedAt}`}><SavedReport snapshot={snapshot} onOpenRecordedMesh={onOpenRecordedMesh} /></SnapshotReportBoundary>}
     <SnapshotValues label="Complete saved data and provenance" value={snapshot} />
   </section>;
 }

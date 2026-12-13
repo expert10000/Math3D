@@ -6,6 +6,7 @@ import { parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace,
 import { presentSurfaceAnalysisResult } from "./surfaceResultPresentation";
 import { qualifySurfaceLayerResult } from "./surfaceLayerQualification";
 import type { SurfaceReportModel } from "./surfaceReport";
+import type { SurfaceChartPatchMesh } from "./surfaceConvergence";
 import type { ColorPalette } from "@math3d/core";
 import type { SurfaceCurvatureScalar } from "../components/SurfaceAnalysisWorkspacePanels";
 import type { ReportRangeMode } from "./surfaceReportInteraction";
@@ -19,12 +20,14 @@ const NUMBER_TAG = "$surfaceNumber";
 const arrays = { Float64Array, Float32Array, Uint32Array, Int32Array, Uint16Array, Int16Array, Uint8Array, Int8Array, Uint8ClampedArray };
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
+type SavedSurfaceReport = SurfaceReportModel & { recordedPatchMesh?: SurfaceChartPatchMesh };
+
 export type SavedSurfaceSnapshot = Readonly<{
   version: 1;
   definition: CanonicalSurfaceDefinition;
   result: SurfaceAnalysisResult;
   targetId?: string;
-  report?: SurfaceReportModel;
+  report?: SavedSurfaceReport;
   reportView?: { field: SurfaceCurvatureScalar; palette: ColorPalette; rangeMode: ReportRangeMode;
     range: { min: number; max: number } | null; viewerImage: string | null };
 }>;
@@ -128,7 +131,7 @@ function validate(snapshot: SavedSurfaceSnapshot, reference: SavedSurfaceResultR
 
 /** Freeze exactly the requested target. Do not retain siblings occupying a mutable default slot. */
 export function captureSavedSurfaceSnapshot(reference: SavedSurfaceResultReference, definition: CanonicalSurfaceDefinition,
-  result: SurfaceAnalysisResult, store: SurfaceAnalysisResultStore, report?: SurfaceReportModel, reportView?: SavedSurfaceSnapshot["reportView"],
+  result: SurfaceAnalysisResult, store: SurfaceAnalysisResultStore, report?: SavedSurfaceReport, reportView?: SavedSurfaceSnapshot["reportView"],
   maximumCharacters = MAX_SURFACE_SNAPSHOT_CHARACTERS): string {
   if (!Number.isSafeInteger(maximumCharacters) || maximumCharacters < 1 || maximumCharacters > MAX_SURFACE_ARTIFACT_BYTES) fail();
   if (!presentSurfaceAnalysisResult(definition, result, store).canUseCurrentValues ||

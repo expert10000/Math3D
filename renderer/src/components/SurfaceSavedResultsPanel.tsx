@@ -1,3 +1,4 @@
+import type { SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
 import type { CanonicalSurfaceDefinition } from "../surfaceAnalysis/contracts";
 import type { SurfaceAnalysisResultStore } from "../surfaceAnalysis/infrastructure";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
@@ -21,6 +22,7 @@ export type SurfaceSavedResultsControls = {
   selectedSnapshot?: SavedSurfaceResultReference | null;
   selectedSnapshotVersion?: SurfaceSnapshotVersionInfo;
   onCloseSnapshot?: () => void;
+  onOpenRecordedMesh?: (snapshot: SavedSurfaceSnapshot) => void;
   message?: SurfaceSavedResultMessage | null;
   busy?: boolean;
   onImport?: (file: File) => void | Promise<void>;
@@ -35,7 +37,7 @@ function SnapshotFileInput({ label, name = label, disabled, onFile }: {
     onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void onFile(file); }} /></label>;
 }
 
-export function SurfaceSavedResultsPanel({ definition, store, references, onInspect, onInspectVersion, onRecompute, onForget, selectedSnapshot, selectedSnapshotVersion, onCloseSnapshot, message, busy, onImport, repairTargets = [], onRepair }:
+export function SurfaceSavedResultsPanel({ definition, store, references, onInspect, onInspectVersion, onRecompute, onForget, selectedSnapshot, selectedSnapshotVersion, onCloseSnapshot, onOpenRecordedMesh, message, busy, onImport, repairTargets = [], onRepair }:
   SurfaceSavedResultsControls & { definition: CanonicalSurfaceDefinition; store: SurfaceAnalysisResultStore }) {
   return <><SurfaceSavedResultStatus message={message} />
     {busy && <div role="status" data-testid="surface-snapshot-storage-busy">Working with saved snapshots…</div>}
@@ -80,6 +82,7 @@ export function SurfaceSavedResultsPanel({ definition, store, references, onInsp
     </ul>
   </details>
     {selectedSnapshot && <SurfaceSavedSnapshotInspector key={selectedSnapshot.snapshotArtifact?.id ?? selectedSnapshot.id}
-      reference={selectedSnapshot} version={selectedSnapshotVersion} onClose={onCloseSnapshot ?? (() => {})} />}
+      reference={selectedSnapshot} version={selectedSnapshotVersion} onClose={onCloseSnapshot ?? (() => {})}
+      onOpenRecordedMesh={onOpenRecordedMesh} />}
   </>;
 }

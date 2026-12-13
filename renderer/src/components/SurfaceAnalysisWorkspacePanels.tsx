@@ -138,6 +138,7 @@ export function SurfaceAnalysisComputationPanel({
     comparisonTarget: string;
     mappedSelectionCount: number;
     patchBounds?: string;
+    recorded?: boolean;
     onReturn: () => void;
   } | null;
   curvatureState?: "unavailable" | "ready" | "computed";
@@ -232,12 +233,15 @@ export function SurfaceAnalysisComputationPanel({
       </button>
       {surfaceSourceHandoff && (
         <section data-testid="surface-mesh-source-handoff" style={{ border: "1px solid #86b7fe", borderRadius: 8, background: "#eff6ff", padding: 8, display: "grid", gap: 5 }}>
-          <strong style={{ fontSize: 10.5 }}>Surface source</strong>
+          <strong style={{ fontSize: 10.5 }}>{surfaceSourceHandoff.recorded ? "From saved Surface report" : "Surface source"}</strong>
           <span style={{ color: "#475467", fontSize: 9.5 }}>{surfaceSourceHandoff.label} · source revision {surfaceSourceHandoff.sourceRevision}</span>
-          <span style={{ color: "#475467", fontSize: 9.5 }}>{surfaceSourceHandoff.meshState} · mesh revision {surfaceSourceHandoff.meshRevision} · {surfaceSourceHandoff.units} · {surfaceSourceHandoff.mappedSelectionCount} mapped selection</span>
+          <span style={{ color: "#475467", fontSize: 9.5 }}>{surfaceSourceHandoff.meshState} · mesh revision {surfaceSourceHandoff.meshRevision} · {surfaceSourceHandoff.units}
+            {!surfaceSourceHandoff.recorded && ` · ${surfaceSourceHandoff.mappedSelectionCount} mapped selection`}</span>
           {surfaceSourceHandoff.patchBounds && <span data-testid="surface-mesh-patch-bounds">{surfaceSourceHandoff.patchBounds}</span>}
-          <span style={{ color: "#475467", fontSize: 9.5 }}>Comparison target: {surfaceSourceHandoff.comparisonTarget}</span>
-          <button type="button" data-testid="surface-mesh-return-source" onClick={surfaceSourceHandoff.onReturn}>Open Surface Source</button>
+          {!surfaceSourceHandoff.recorded && <span style={{ color: "#475467", fontSize: 9.5 }}>Comparison target: {surfaceSourceHandoff.comparisonTarget}</span>}
+          <button type="button" data-testid="surface-mesh-return-source" onClick={surfaceSourceHandoff.onReturn}>
+            {surfaceSourceHandoff.recorded ? "Back to Surface" : "Open Surface Source"}
+          </button>
         </section>
       )}
       {selected === "curvature-field" && (

@@ -560,8 +560,8 @@ import {
   type SurfaceDerivedMeshBackendWorkflow,
 } from "./surfaceAnalysis/derivedMeshBackendBridge";
 import {
+  createMeasuredChartPatchMesh,
   createSurfaceMeshForHandoff,
-  MEASURED_CHART_PATCH_MESH_METHOD,
   measuredChartPatchMeshSummary,
   type SurfaceMeshGeometry,
 } from "./surfaceAnalysis/surfaceMeshHandoff";
@@ -1757,6 +1757,7 @@ type CameraSyncState = {
   up: { x: number; y: number; z: number };
 };
 type SurfaceMeshAnalysisHandoff = {
+  recorded?: true;
   record: DerivedSurfaceMeshRecord;
   payload: SurfaceDerivedMeshPayload;
   sourceViewerKind: SurfaceViewerKind;
@@ -51902,7 +51903,7 @@ case "mobius":
     setSurfaceMeshTopologyStatus(`${classification} region selected: ${indices.length.toLocaleString()} samples; focused sample #${indices[0]}.`);
   }, [activeSurfaceCurvatureField, activeSurfaceCurvaturePresentation.canUseCurrentValues, surfaceSampleSet?.samples]);
   const handleSaveSurfaceSnapshot = useCallback((reference: SavedSurfaceResultReference, result: SurfaceAnalysisResult,
-    report?: SurfaceReportModel, reportView?: SavedSurfaceSnapshot["reportView"]): Promise<boolean> => saveSurfaceSnapshotArtifact(() => ({
+    report?: SavedSurfaceSnapshot["report"], reportView?: SavedSurfaceSnapshot["reportView"]): Promise<boolean> => saveSurfaceSnapshotArtifact(() => ({
       ...reference, snapshot: captureSavedSurfaceSnapshot(reference, activeCanonicalSurfaceDefinition, result,
         surfaceAnalysisResultStore, report, reportView, MAX_SURFACE_ARTIFACT_BYTES),
     })), [activeCanonicalSurfaceDefinition, surfaceAnalysisResultStore, saveSurfaceSnapshotArtifact]);
@@ -52879,7 +52880,9 @@ case "mobius":
     setSurfaceDerivedMeshStatus(`${mapping.state}: ${mapping.sourceIndices.length} source samples mapped. ${mapping.explanation}`);
   }, [activeDerivedSurfaceMeshPayload, inspectIdx, selectSurfaceChartIndices]);
 
-  const openDerivedSurfaceMesh = useCallback((record: DerivedSurfaceMeshRecord, analysis: boolean) => {
+  const openDerivedSurfaceMesh = useCallback((record: DerivedSurfaceMeshRecord, analysis: boolean, recorded?: {
+    payload: SurfaceDerivedMeshPayload; geometry: SurfaceMeshGeometry; units: SurfaceAnalysisPayload["units"];
+  }) => {
     if (record.identity.state === "stale") {
       setSurfaceDerivedMeshStatus("This Surface-to-Mesh relation is stale; regenerate from the current Surface before opening it.");
       return;
@@ -52894,8 +52897,8 @@ case "mobius":
         }
       }
     }
-    const payload = surfaceDerivedMeshPayloadCacheRef.current.get(record.identity.meshId);
-    const geometry = surfaceDerivedMeshGeometryCacheRef.current.get(record.identity.meshId);
+    const payload = recorded?.payload ?? surfaceDerivedMeshPayloadCacheRef.current.get(record.identity.meshId);
+    const geometry = recorded?.geometry ?? surfaceDerivedMeshGeometryCacheRef.current.get(record.identity.meshId);
     if (!payload || !geometry) {
       setSurfaceDerivedMeshStatus("This saved record contains compact provenance only. Regenerate the live tessellation before opening its geometry.");
       return;
@@ -52916,23 +52919,25 @@ case "mobius":
         return;
       }
     }
-    const sourceIndices = selectionMask?.selected
+    const sourceIndices = recorded ? new Uint32Array() : selectionMask?.selected
       ? Uint32Array.from(Array.from(selectionMask.selected, (selected, index) => selected ? index : -1).filter((index) => index >= 0))
       : inspectIdx != null ? Uint32Array.of(inspectIdx) : new Uint32Array();
     const mapping = mapSourceSelectionToDerivedMesh(payload.correspondence, sourceIndices);
     const camera = surfaceCameraSnapshotRef.current ?? cameraSync ?? cameraOverride;
+    const lengthUnit = (recorded?.units ?? activeCanonicalSurfaceDefinition.units).length;
     const mesh = applySurfaceMeshOps(createSurfaceMeshForHandoff({
       record,
       payload,
       geometry,
       units: {
-        length: activeCanonicalSurfaceDefinition.units.length,
-        area: `${activeCanonicalSurfaceDefinition.units.length}²`,
-        gaussianCurvature: `${activeCanonicalSurfaceDefinition.units.length}⁻²`,
-        meanCurvature: `${activeCanonicalSurfaceDefinition.units.length}⁻¹`,
+        length: lengthUnit,
+        area: `${lengthUnit}²`,
+        gaussianCurvature: `${lengthUnit}⁻²`,
+        meanCurvature: `${lengthUnit}⁻¹`,
       },
     }));
     setSurfaceMeshAnalysisHandoff({
+      ...(recorded ? { recorded: true } : {}),
       record,
       payload,
       sourceViewerKind: surfaceViewerKind,
@@ -52962,11 +52967,14 @@ case "mobius":
       setSurfaceMeshInspectPick({ point, normal, meshKey: "workspace:active", vertexIndex: meshVertex });
       setSurfaceMeshTopologyPickMode("vertex");
     }
-    if (camera) {
+    if (recorded) {
+      setCameraOverride(null);
+      setCameraResetToken(token => token + 1);
+    } else if (camera) {
       setCameraOverride(camera);
       setCameraOverrideToken((token) => token + 1);
     }
-    setSurfaceDerivedMeshStatus(`${analysis ? "Opened in Mesh Analysis" : "Showing live Mesh"}: ${record.label} · ${record.identity.state} · ${mapping.state} selection mapping · ${camera ? "camera framing transferred" : "mesh fitted"}.`);
+    setSurfaceDerivedMeshStatus(`${analysis ? "Opened in Mesh Analysis" : "Showing live Mesh"}: ${record.label} · ${record.identity.state} · ${mapping.state} selection mapping · ${camera && !recorded ? "camera framing transferred" : "mesh fitted"}.`);
   }, [activeCanonicalSurfaceDefinition.units, activeSavedSurfaceBinding, activeSavedSurfaceSession, cameraOverride, cameraSync, compareEnabled, compareParamId, compareSurfaceId, inspectIdx, paramSurfaceId, restoredSurfaceAdapter, selectionMask?.selected, setMeshDataset, surfaceDocumentAdapters, surfaceMeshKernelHandoff, surfaceViewerKind]);
 
   const handleShowLiveSurfaceMesh = useCallback(() => {
@@ -53022,8 +53030,12 @@ case "mobius":
     setCompareSurfaceId(handoff.comparison.surfaceId);
     setCompareParamId(handoff.comparison.paramId);
     setCompareEnabled(handoff.comparison.enabled);
-    setSurfaceDerivedMeshSelectedId(handoff.record.identity.meshId);
-    setSurfaceDerivedMeshStatus(`Returned to ${handoff.record.identity.source.label} revision ${handoff.record.identity.source.surfaceRevision}; ${mapped.state} mapped selection restored.`);
+    if (handoff.recorded) {
+      setSurfaceDerivedMeshStatus("Returned to the previous Surface.");
+    } else {
+      setSurfaceDerivedMeshSelectedId(handoff.record.identity.meshId);
+      setSurfaceDerivedMeshStatus(`Returned to ${handoff.record.identity.source.label} revision ${handoff.record.identity.source.surfaceRevision}; ${mapped.state} mapped selection restored.`);
+    }
     setSurfaceMeshAnalysisHandoff(null);
   }, [inspectIdx, selectSurfaceChartIndices, surfaceMeshAnalysisHandoff, surfaceMeshInspectPick?.vertexIndex]);
 
@@ -83633,16 +83645,7 @@ case "mobius":
       setSurfaceConvergenceError("The source document is unavailable. Reopen the Surface before baking this patch.");
       return;
     }
-    const { bounds, resolution, positions, indices, parameterCoordinates, stitchedU } = currentPatchMesh;
-    const label = `${definition.identity.label} · measured chart patch`;
-    const geometry = { positions, indices };
-    const payload = createDerivedSurfaceMeshPayload({
-      definition, label, vertexCount: positions.length / 3, faceCount: indices.length / 3,
-      method: MEASURED_CHART_PATCH_MESH_METHOD, backend: { id: "native" }, state: "frozen-snapshot",
-      settings: { ...bounds, crossUSeam: !!bounds.crossUSeam, intervals: resolution, ...(stitchedU ? { stitchedU } : {}) },
-      correspondence: { parameterCoordinates },
-    });
-    const record = compactDerivedSurfaceMesh(payload, label, "frozen");
+    const { label, payload, record, geometry } = createMeasuredChartPatchMesh(definition, currentPatchMesh);
     const hasHandoff = !!surfaceMeshKernelHandoff.record(payload.meshId);
     try {
       const published = surfaceMeshKernelHandoff.publish({ record, payload, geometry, sources: [source] });
@@ -83663,6 +83666,16 @@ case "mobius":
     setSurfaceReportOpen(false);
     setSurfaceConvergenceError(null);
     openDerivedSurfaceMesh(record, true);
+  };
+  const openRecordedSurfacePatch = (snapshot: SavedSurfaceSnapshot) => {
+    const mesh = snapshot.report?.recordedPatchMesh;
+    if (!mesh) return;
+    const { definition } = snapshot;
+    const copyId = `${definition.identity.key}:recorded-patch:${crypto.randomUUID()}`;
+    const { record, payload, geometry } = createMeasuredChartPatchMesh(definition, mesh, copyId);
+    setSurfaceReportOpen(false);
+    closeSurfaceSavedSnapshot();
+    openDerivedSurfaceMesh(record, true, { payload, geometry, units: definition.units });
   };
   const surfaceConvergenceControls: SurfaceConvergenceControls = {
     result: surfaceReport.convergence,
@@ -83749,12 +83762,13 @@ case "mobius":
     const identity = definition.identity;
     const saved = await handleSaveSurfaceSnapshot({ id: `saved:${identity.key}:surface-report`, resultKey: `${identity.key}:surface-report:default`,
       kind: "surface-report", variant: "default", identity, label: `Surface report · ${identity.label} · revision ${identity.surfaceRevision}`,
-      visible: true, resultReceipt: surfaceResultReceipt(result) }, result, surfaceReport,
+      visible: true, resultReceipt: surfaceResultReceipt(result) }, result,
+      currentPatchMesh ? { ...surfaceReport, recordedPatchMesh: currentPatchMesh } : surfaceReport,
       { field: surfaceCurvatureScalar, palette: colorPalette, rangeMode: surfaceCurvatureRangeMode, range: surfaceReportRange, viewerImage: surfaceReportViewerImage });
     if (saved && surfaceSnapshotSourceKeyRef.current === identity.key) setSurfaceAnalysisResultStore(store => publishSurfaceAnalysisResult({ store, registry: surfaceAnalysisRegistryRef.current,
       request, payload, backend: "Surface report assembly", now }));
   }, [activeCanonicalSurfaceDefinition, surfaceReport, surfaceAnalysisResultStore, handleSaveSurfaceSnapshot, surfaceCurvatureScalar,
-    colorPalette, surfaceCurvatureRangeMode, surfaceReportRange, surfaceReportViewerImage]);
+    colorPalette, surfaceCurvatureRangeMode, surfaceReportRange, surfaceReportViewerImage, currentPatchMesh]);
   const handleExportSurfaceReport = useCallback((format: "json" | "csv") => {
     const evidence = createSurfaceReportEvidence(surfaceReport);
     const content = format === "json" ? surfaceReportEvidenceJson(evidence) : surfaceReportEvidenceCsv(evidence);
@@ -83985,6 +83999,7 @@ case "mobius":
                         : "none",
                       mappedSelectionCount: surfaceMeshAnalysisHandoff.meshSelectionIndices.length,
                       patchBounds: measuredChartPatchMeshSummary(surfaceMeshAnalysisHandoff.record),
+                      recorded: surfaceMeshAnalysisHandoff.recorded,
                       onReturn: handleReturnToSurfaceSource,
                     } : null}
                   />);
@@ -84483,7 +84498,7 @@ case "mobius":
                         onInspect: handleInspectSavedSurfaceResult, onRecompute: handleRecomputeSavedSurfaceResult,
                         onForget: handleForgetSavedSurfaceResult, selectedSnapshot: surfaceSavedSnapshot,
                         onInspectVersion: handleInspectSurfaceSnapshotVersion, selectedSnapshotVersion: surfaceSavedSnapshotVersion,
-                        onCloseSnapshot: closeSurfaceSavedSnapshot, message: surfaceSavedResultMessage,
+                        onCloseSnapshot: closeSurfaceSavedSnapshot, onOpenRecordedMesh: openRecordedSurfacePatch, message: surfaceSavedResultMessage,
                         busy: surfaceSnapshotBusy, onImport: handleImportSurfaceSnapshot,
                         repairTargets: surfaceSnapshotRepairTargets, onRepair: handleRepairSurfaceSnapshot }}
                       probeRows={probeInfo ? [

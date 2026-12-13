@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { analysisResultKey } from "../analysis/resultStore";
 import { adaptSurfaceDefinition, createSurfaceAnalysisRegistry, createSurfaceAnalysisRequest, createSurfaceAnalysisResultStore,
   getSurfaceAnalysisResult, publishSurfaceAnalysisResult } from "./infrastructure";
@@ -6,8 +6,9 @@ import type { SurfaceAnalysisPayload, SurfaceResultKind } from "./contracts";
 import { createSurfaceLocalProbe } from "./surfaceProbe";
 import { createSurfaceCurveLayer, createSurfaceFeatureLayer } from "./surfaceResultLayers";
 import { buildSurfaceReport } from "./surfaceReport";
+import { createMeasuredChartPatchMesh, createSurfaceMeshForHandoff } from "./surfaceMeshHandoff";
 import { computeSurfaceIntegrals } from "./surfaceIntegrals";
-import { computeSurfaceConvergence } from "./surfaceConvergence";
+import { computeSurfaceConvergence, type SurfaceChartPatchMesh } from "./surfaceConvergence";
 import { surfaceSnapshotReportShape } from "./surfaceSnapshotValidation";
 import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
@@ -21,20 +22,23 @@ import { IndexedDBSurfaceSnapshotArtifacts, loadSurfaceSnapshotReference, persis
 const definition = adaptSurfaceDefinition({ id: "snapshot-plane", revision: 3, label: "Plane", representation: "parametric",
   expressions: { x: "u", y: "v", z: "0" }, domain: { kind: "parameter", u: { min: 0, max: 1 }, v: { min: 0, max: 1 } } });
 const registry = createSurfaceAnalysisRegistry();
-const payload = (data: SurfaceAnalysisPayload["data"]): SurfaceAnalysisPayload => ({ version: 1, surfaceId: definition.identity.surfaceId,
-  surfaceRevision: 3, representation: "parametric", method: "surface-sampling", units: definition.units, orientation: definition.orientation, warnings: [], data });
+const payload = (data: SurfaceAnalysisPayload["data"], source = definition): SurfaceAnalysisPayload => ({ version: 1, surfaceId: source.identity.surfaceId,
+  surfaceRevision: source.identity.surfaceRevision, representation: source.representation, method: "surface-sampling",
+  units: source.units, orientation: source.orientation, warnings: [], data });
 const probe = createSurfaceLocalProbe({ probeId: "probe-a", domainCoordinate: { kind: "uv", u: 0.125, v: 0.75 },
   position: [0.125, 0.75, -0], normal: [0, 0, 1], principalCurvatures: [2, -1],
   principalDirections: [[1, 0, 0], [0, 1, 0]], firstFundamentalForm: [1, 0, 1], secondFundamentalForm: [2, 0, -1] }, 73);
-function fixture(kind: SurfaceResultKind = "surface-probe", data: SurfaceAnalysisPayload["data"] = probe, targetId: string | undefined = probe.probeId) {
+function fixture(kind: SurfaceResultKind = "surface-probe", data: SurfaceAnalysisPayload["data"] = probe,
+  targetId: string | undefined = probe.probeId, source = definition) {
   let store = publishSurfaceAnalysisResult({ store: createSurfaceAnalysisResultStore(), registry,
-    request: createSurfaceAnalysisRequest({ requestId: "source", kind: "surface-definition", definition, domain: "surface", method: "surface-sampling" }),
-    payload: payload({ kind: "summary", values: {} }), now: 10 });
+    request: createSurfaceAnalysisRequest({ requestId: "source", kind: "surface-definition", definition: source, domain: "surface", method: "surface-sampling" }),
+    payload: payload({ kind: "summary", values: {} }, source), now: 10 });
   store = publishSurfaceAnalysisResult({ store, registry,
-    request: createSurfaceAnalysisRequest({ requestId: "result", kind, definition, domain: "surface", method: "surface-sampling" }), payload: payload(data), now: 20 });
-  const result = getSurfaceAnalysisResult(store, definition.identity, kind)!;
-  const reference: SavedSurfaceResultReference = { id: "saved", resultKey: analysisResultKey(definition.identity, kind), kind, variant: "default",
-    identity: definition.identity, label: "Saved", visible: true, targetId,
+    request: createSurfaceAnalysisRequest({ requestId: "result", kind, definition: source, domain: "surface", method: "surface-sampling" }),
+    payload: payload(data, source), now: 20 });
+  const result = getSurfaceAnalysisResult(store, source.identity, kind)!;
+  const reference: SavedSurfaceResultReference = { id: "saved", resultKey: analysisResultKey(source.identity, kind), kind, variant: "default",
+    identity: source.identity, label: "Saved", visible: true, targetId,
     resultReceipt: { resultVersion: result.resultVersion, updatedAt: result.updatedAt, parameterHash: result.parameterHash } };
   return { store, result, reference };
 }
@@ -191,6 +195,51 @@ describe("Exact saved Surface snapshots", () => {
     expect(surfaceSnapshotReportShape({ ...report, convergence: { ...convergence, seam: { ...seam, end: -2.7 } } })).toBe(false);
     expect(surfaceSnapshotReportShape({ ...report, definition: { ...torus, domain: { ...domain, u: { ...domain.u, min: -2.8, max: 2.8 } } } }))
       .toBe(false);
+  });
+
+  it.each(["band", "seam disk"] as const)("round-trips an exact Torus %s mesh and protects the saved grid from edits", (shape) => {
+    const torus = adaptSurfaceDefinition({ id: "snapshot-torus", revision: 3, representation: "parametric", label: "Torus",
+      familyId: "torus", expressions: { x: "preset:torus:x", y: "preset:torus:y", z: "preset:torus:z" },
+      domain: { kind: "parameter", u: { min: -Math.PI, max: Math.PI, periodic: true }, v: { min: -1, max: 1 } } });
+    const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1",
+      sections: [], recordedSections: 1, omittedSections: 8 }, undefined, torus);
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    const chartBounds = {
+      verticalMin: -Math.PI / 6, verticalMax: Math.PI / 6,
+      ...(shape === "band" ? { horizontalMin: -Math.PI, horizontalMax: Math.PI }
+        : { horizontalMin: 5 * Math.PI / 6, horizontalMax: -5 * Math.PI / 6, crossUSeam: true as const }),
+    };
+    const convergence = computeSurfaceConvergence({ definition: torus, footprint: null, chartBounds }, undefined, capture);
+    const [[mesh]] = capture.mock.calls;
+    const report = { ...buildSurfaceReport(torus, input.store), convergence };
+    const save = (recordedPatchMesh?: SurfaceChartPatchMesh) => captureSavedSurfaceSnapshot(
+      input.reference, torus, input.result, input.store, { ...report, recordedPatchMesh },
+    );
+    const legacy = save();
+    const snapshot = save(mesh);
+    expect(snapshot.length - legacy.length).toBeLessThan(290_000);
+    const imported = importPortableSurfaceSnapshot(exportPortableSurfaceSnapshot({ ...input.reference, snapshot }));
+    const saved = readSavedSurfaceSnapshot(imported).snapshot!;
+    expect(saved.definition.identity).toEqual(torus.identity);
+    const archived = saved.report!.recordedPatchMesh!;
+    for (const key of ["positions", "indices", "parameterCoordinates"] as const) {
+      expect(new Uint8Array(archived[key].buffer)).toEqual(new Uint8Array(mesh[key].buffer));
+    }
+    const derived = createMeasuredChartPatchMesh(saved.definition, archived, "independent-copy");
+    const opened = createSurfaceMeshForHandoff(derived);
+    opened.positions[0] += 1;
+    opened.indices![0] += 1;
+    expect(archived.positions[0]).toBe(mesh.positions[0]);
+    expect(archived.indices[0]).toBe(mesh.indices[0]);
+    expect(readSavedSurfaceSnapshot({ ...input.reference, snapshot: legacy }).snapshot?.report?.recordedPatchMesh).toBeUndefined();
+
+    const indices = mesh.indices.slice();
+    indices[2] = 0xffffffff;
+    expect(() => save({ ...mesh, indices })).toThrow(/inconsistent/i);
+    indices[2] = 4;
+    expect(() => save({ ...mesh, indices })).toThrow(/inconsistent/i);
+    expect(() => save({ ...mesh, bounds: { ...mesh.bounds, verticalMax: 0.6 } })).toThrow(/inconsistent/i);
+    expect(() => save({ ...mesh, positions: mesh.positions.slice(1) })).toThrow(/inconsistent/i);
   });
 
   it("rejects malformed probe and source fields that would be unsafe to render from a portable file", () => {
