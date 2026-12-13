@@ -8,19 +8,20 @@ export const MEASURED_CHART_PATCH_MESH_METHOD = "measured-chart-patch";
 
 export function measuredChartPatchMeshSummary({ identity }: DerivedSurfaceMeshRecord): string | undefined {
   if (identity.tessellation.method !== MEASURED_CHART_PATCH_MESH_METHOD) return;
-  const { horizontalMin, horizontalMax, verticalMin, verticalMax, crossUSeam, intervals, stitchedU } = identity.tessellation.settings;
+  const { horizontalMin, horizontalMax, verticalMin, verticalMax, crossUSeam, intervals, stitchedU, stitchedV } = identity.tessellation.settings;
   const u = crossUSeam ? `u start ${horizontalMin} → end ${horizontalMax} (crosses u seam)` : `u [${horizontalMin}, ${horizontalMax}]`;
-  const stitched = stitchedU === true ? " · u seam stitched" : "";
+  const stitched = stitchedV === true ? " · u and v seams stitched" : stitchedU === true ? " · u seam stitched" : "";
   return `${u} · v [${verticalMin}, ${verticalMax}] · ${intervals} intervals per axis${stitched}`;
 }
 
 export function createMeasuredChartPatchMesh(definition: CanonicalSurfaceDefinition, mesh: SurfaceChartPatchMesh, meshId?: string) {
-  const { bounds, resolution, positions, indices, parameterCoordinates, stitchedU } = mesh;
+  const { bounds, resolution, positions, indices, parameterCoordinates, stitchedU, stitchedV } = mesh;
   const label = `${definition.identity.label} · measured chart patch`;
   const payload = createDerivedSurfaceMeshPayload({
     definition, label, meshId, vertexCount: positions.length / 3, faceCount: indices.length / 3,
     method: MEASURED_CHART_PATCH_MESH_METHOD, backend: { id: "native" }, state: "frozen-snapshot",
-    settings: { ...bounds, crossUSeam: !!bounds.crossUSeam, intervals: resolution, ...(stitchedU ? { stitchedU } : {}) },
+    settings: { ...bounds, crossUSeam: !!bounds.crossUSeam, intervals: resolution,
+      ...(stitchedU ? { stitchedU } : {}), ...(stitchedV ? { stitchedV } : {}) },
     correspondence: { parameterCoordinates },
   });
   return { label, payload, record: compactDerivedSurfaceMesh(payload, label, "frozen"), geometry: { positions, indices } };

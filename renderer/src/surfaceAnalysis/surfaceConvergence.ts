@@ -7,7 +7,8 @@ import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergenceP
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
 import { restrictSurfaceChartDomain, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartAxes, torusChartPatchMeshTopology,
-  torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain } from "./surfaceChartBounds";
+  surfaceChartPatchMeshGrid, torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain,
+  type SurfaceChartPatchMeshTopology } from "./surfaceChartBounds";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
 export type SurfaceConvergenceInput = {
@@ -22,6 +23,7 @@ export type SurfaceChartPatchMesh = {
   indices: Uint32Array;
   parameterCoordinates: Float64Array;
   stitchedU?: true;
+  stitchedV?: true;
 };
 
 type CaptureChartMesh = (grid: Omit<SurfaceChartPatchMesh, "bounds">) => void;
@@ -137,12 +139,12 @@ function triangleArea(a: SurfaceDifferentialVec3, b: SurfaceDifferentialVec3, c:
 
 function captureChartMesh(
   points: SurfaceDifferentialVec3[], indices: Uint32Array, resolution: number,
-  uAt: (i: number) => number, vAt: (i: number) => number, capture: CaptureChartMesh, stitchU: boolean,
+  uAt: (i: number) => number, vAt: (i: number) => number, capture: CaptureChartMesh, topology: SurfaceChartPatchMeshTopology,
 ) {
   const size = resolution + 1;
-  const width = stitchU ? resolution : size;
-  // A certified full turn has one vertex per row at the seam. Keep its lower-u representative.
-  const vertices = Array.from({ length: width * size }, (_, i): SurfaceDifferentialVec3 => {
+  const { width, height, stitchedU, stitchedV } = surfaceChartPatchMeshGrid(topology, resolution);
+  // Keep the lower endpoint's representative on each certified seam.
+  const vertices = Array.from({ length: width * height }, (_, i): SurfaceDifferentialVec3 => {
     const [x, y, z] = points[Math.floor(i / width) * size + i % width];
     return [Math.fround(x), Math.fround(y), Math.fround(z)];
   });
@@ -154,23 +156,24 @@ function captureChartMesh(
     parameterCoordinates[2 * i] = uAt(i % width);
     parameterCoordinates[2 * i + 1] = vAt(Math.floor(i / width));
   }
-  if (stitchU) {
-    // Preserve the measured faces and winding. The last column in each row maps to its first.
+  if (stitchedU || stitchedV) {
+    // Preserve face order and winding while identifying the final row or column with its first.
     for (let i = 0; i < indices.length; i++) {
       const index = indices[i];
-      indices[i] = Math.floor(index / size) * width + (index % size) % width;
+      indices[i] = (Math.floor(index / size) % height) * width + (index % size) % width;
     }
   }
   // A positive-area triangle can collapse when converted to Mesh's Float32 buffers.
   for (let i = 0; i < indices.length; i += 3) {
     if (!(triangleArea(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]) > 0)) return;
   }
-  capture({ resolution, positions, indices, parameterCoordinates, ...(stitchU ? { stitchedU: true } : {}) });
+  capture({ resolution, positions, indices, parameterCoordinates,
+    ...(stitchedU ? { stitchedU: true } : {}), ...(stitchedV ? { stitchedV: true } : {}) });
 }
 
 function runChart(
   resolution: number, evaluator: NonNullable<ReturnType<typeof chartEvaluator>>,
-  includes: (u: number, v: number) => boolean, capture?: CaptureChartMesh, stitchU = false,
+  includes: (u: number, v: number) => boolean, capture?: CaptureChartMesh, topology: SurfaceChartPatchMeshTopology = "disk",
 ): SurfaceConvergenceRow {
   const { axis, evaluate, derivative } = evaluator;
   const du = (axis.u.max - axis.u.min) / resolution;
@@ -215,7 +218,7 @@ function runChart(
   const chartMeshDifference = coverage.requested > 0 && coverage.chart === coverage.requested && coverage.mesh === coverage.requested
     ? meshArea - area : null;
   if (indices && capture && coverage.chart === resolution ** 2 && meshTriangles === indices.length / 3) {
-    captureChartMesh(points, indices, resolution, uAt, vAt, capture, stitchU);
+    captureChartMesh(points, indices, resolution, uAt, vAt, capture, topology);
   }
   return { resolution, measured, change: emptyValues(), coverage, meshTriangles, chartMeshDifference };
 }
@@ -306,7 +309,8 @@ export function computeSurfaceConvergence(
         resolution === SURFACE_PATCH_MESH_RESOLUTION ? captureWrapped : undefined);
     } else {
       evaluateRow = (resolution) =>
-        runChart(resolution, studyChart, includes, resolution === SURFACE_PATCH_MESH_RESOLUTION ? capturePatch : undefined, meshTopology === "u-band");
+        runChart(resolution, studyChart, includes,
+          resolution === SURFACE_PATCH_MESH_RESOLUTION ? capturePatch : undefined, meshTopology ?? "disk");
     }
     notes = [
       `Chart midpoint quadrature using ${chart.derivatives}. Two triangles per valid parameter cell approximate Mesh area.`,

@@ -24,17 +24,29 @@ export function torusUSeamAvailability(definition: CanonicalSurfaceDefinition): 
   return u.periodic && isFullTorusTurn(u.min, u.max) ? "full-turn" : "trimmed";
 }
 
+export type SurfaceChartPatchMeshTopology = "disk" | "u-band" | "closed-torus";
+
+const usesFullSourceTurn = (axis: SurfaceAxisDomain, source: SurfaceAxisDomain) =>
+  source.periodic && axis.min === source.min && axis.max === source.max && isFullTorusTurn(source.min, source.max);
+
 /** The only patch topologies supported by the measured Mesh handoff. */
 export function torusChartPatchMeshTopology(
   definition: CanonicalSurfaceDefinition, patch: SurfaceDomain, crossesUSeam: boolean,
-): "disk" | "u-band" | null {
+): SurfaceChartPatchMeshTopology | null {
   const { domain } = definition;
+  if (domain.kind !== "parameter" || patch.kind !== "parameter" || !presetMarkerMatches(definition, "torus")) return null;
   const fullTurn = 2 * Math.PI * (1 - 16 * Number.EPSILON);
-  if (domain.kind !== "parameter" || patch.kind !== "parameter" || !presetMarkerMatches(definition, "torus") ||
-      patch.v.max - patch.v.min >= fullTurn) return null;
-  if (!crossesUSeam && patch.u.min === domain.u.min && patch.u.max === domain.u.max &&
-      torusUSeamAvailability(definition) === "full-turn") return "u-band";
+  const stitchU = !crossesUSeam && usesFullSourceTurn(patch.u, domain.u);
+  if (stitchU && usesFullSourceTurn(patch.v, domain.v)) return "closed-torus";
+  if (patch.v.max - patch.v.min >= fullTurn) return null;
+  if (stitchU) return "u-band";
   return patch.u.max - patch.u.min < fullTurn ? "disk" : null;
+}
+
+export function surfaceChartPatchMeshGrid(topology: SurfaceChartPatchMeshTopology, resolution: number) {
+  const stitchedU = topology !== "disk";
+  const stitchedV = topology === "closed-torus";
+  return { width: resolution + Number(!stitchedU), height: resolution + Number(!stitchedV), stitchedU, stitchedV };
 }
 
 export function surfaceChartAxes(domain: SurfaceChartDomain) {

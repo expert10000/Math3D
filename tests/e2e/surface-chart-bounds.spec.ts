@@ -547,6 +547,109 @@ async function meshBufferBytes(page: Page) {
     indices: Buffer.from(Uint32Array.from(mesh.indices).buffer).toString("base64") };
 }
 
+test("Surface bakes and reopens the exact closed Torus from both certified periods", async () => {
+  test.setTimeout(360_000);
+  const env = { MATH3D_E2E: "1", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    const min = -Math.PI;
+    const max = Math.PI;
+    ctx = await launchSurfaceApp(env);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    const editor = await openSamplingEditor(page);
+    await editor.getByRole("spinbutton", { name: "V min", exact: true }).fill(String(min));
+    await editor.getByRole("spinbutton", { name: "V max", exact: true }).fill(String(max));
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+
+    const convergence = await openIntegrals(page);
+    const bounds = await enterBounds(convergence, [min, max, min, max]);
+    await bounds.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true })).toBeEnabled();
+
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    await expect(page.getByTestId("surface-snapshot-storage-busy")).toHaveCount(0);
+    const [saved] = await readSurfaceSnapshotFixtures(page);
+    const revision = (saved.identity as { surfaceRevision: number }).surfaceRevision;
+    const { report: archived } = JSON.parse(JSON.parse(saved.snapshot).body);
+    const recorded = archived.recordedPatchMesh;
+    const exact = { positions: recorded.positions.bytes as string, indices: recorded.indices.bytes as string };
+    expect(recorded).toMatchObject({ resolution: 64, stitchedU: true, stitchedV: true,
+      bounds: { horizontalMin: min, horizontalMax: max, verticalMin: min, verticalMax: max } });
+    expect(archived.definition.identity.surfaceRevision).toBe(revision);
+    expect(archived.convergence.rows.at(-1).measured.meshArea).toBeCloseTo(27.596075521210444, 7);
+    const uv = Buffer.from(recorded.parameterCoordinates.bytes, "base64");
+    expect(uv.length).toBe(4096 * 16);
+    const readUV = (byte: number) => recorded.parameterCoordinates.endian === "LE"
+      ? uv.readDoubleLE(byte) : uv.readDoubleBE(byte);
+    expect([readUV(0), readUV(8)]).toEqual([min, min]);
+    expect([readUV(uv.length - 16), readUV(uv.length - 8)]).toEqual(Array(2).fill(min + 63 * (max - min) / 64));
+
+    const captureConvergenceWorkers = (meshPage: Page) => {
+      const urls: string[] = [];
+      meshPage.on("worker", worker => { if (/surfaceConvergenceWorker/.test(worker.url())) urls.push(worker.url()); });
+      return urls;
+    };
+    const assertClosedMesh = async (meshPage: Page, fromSaved: boolean) => {
+      const handoff = meshPage.getByTestId("surface-mesh-source-handoff");
+      await expect(handoff).toContainText(fromSaved ? "From saved Surface report" : "frozen-snapshot");
+      await expect(handoff).toContainText(`Torus · source revision ${revision}`);
+      await expect(handoff.getByTestId("surface-mesh-patch-bounds")).toHaveText(
+        `u [${min}, ${max}] · v [${min}, ${max}] · 64 intervals per axis · u and v seams stitched`,
+      );
+      await meshPage.getByTestId("shared-inspector-tab-diagnostics").click();
+      const indexed = meshPage.getByTestId("mesh-topology-indexed-source");
+      await expect(indexed).toContainText("Vertices 4096 · Faces 8192 · Edges 12288");
+      await expect(indexed).toContainText("Boundary edges 0 · Boundary loops 0 · Non-manifold edges 0 · Components 1");
+      await expect(indexed).toContainText("Closed yes · Watertight yes");
+      expect(await meshBufferBytes(meshPage)).toMatchObject(exact);
+    };
+
+    const liveWorkers = captureConvergenceWorkers(page);
+    await report.getByRole("button", { name: "Bake patch and open in Mesh", exact: true }).click();
+    await assertClosedMesh(page, false);
+    const components = page.getByTestId("mesh-topology-components");
+    await components.getByRole("button", { name: "Inspect components" }).click();
+    await expect(components.getByTestId("mesh-component-volume")).toHaveText("Signed +6.886555 · Magnitude 6.886555 mesh units³");
+    expect(liveWorkers).toEqual([]);
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+
+    ctx = await launchSurfaceApp(env, profile);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const list = await openSavedResultsOnImplicit(ctx.page);
+    const restartWorkers = captureConvergenceWorkers(ctx.page);
+    await list.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const portablePath = test.info().outputPath("closed-torus-portable.json");
+    await captureDownload(ctx, ctx.page.getByRole("button", { name: "Export portable snapshot", exact: true }), portablePath);
+    const openRecordedMesh = async (savedPage: Page) => {
+      const recordedConvergence = savedPage.getByTestId("surface-saved-convergence");
+      await recordedConvergence.getByText("Recorded convergence", { exact: true }).click();
+      await recordedConvergence.getByRole("button", { name: "Open recorded mesh in Mesh", exact: true }).click();
+    };
+    await openRecordedMesh(ctx.page);
+    await assertClosedMesh(ctx.page, true);
+    expect(restartWorkers).toEqual([]);
+    expect(await readSurfaceSnapshotFixtures(ctx.page)).toEqual([saved]);
+    await closeSurfaceApp(ctx); ctx = null;
+
+    ctx = await launchSurfaceApp(env);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await openSavedResultsOnImplicit(ctx.page);
+    const importWorkers = captureConvergenceWorkers(ctx.page);
+    await ctx.page.getByLabel("Import Surface snapshot", { exact: true }).setInputFiles(portablePath);
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("Portable Surface snapshot imported");
+    await openRecordedMesh(ctx.page);
+    await assertClosedMesh(ctx.page, true);
+    expect(importWorkers).toEqual([]);
+    expect((await readSurfaceSnapshotFixtures(ctx.page)).map(entry => entry.snapshot)).toEqual([saved.snapshot]);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Surface opens a byte-identical recorded Torus band after restart and portable import", async () => {
   test.setTimeout(360_000);
   const env = { MATH3D_E2E: "1", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
