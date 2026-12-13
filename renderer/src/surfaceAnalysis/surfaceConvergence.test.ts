@@ -121,6 +121,7 @@ describe("Surface convergence", () => {
     const mesh = capture.mock.calls[0][0];
     expect(mesh.bounds).toEqual(chartBounds);
     expect(mesh.resolution).toBe(64);
+    expect(mesh.stitchedU).toBeUndefined();
     expect(mesh.parameterCoordinates[0]).toBe(start);
     expect(mesh.parameterCoordinates.at(-2)).toBeCloseTo(end, 14);
     const topology = computeMeshTopologyInspector(mesh)!;
@@ -135,7 +136,46 @@ describe("Surface convergence", () => {
     expect(Math.abs(area - finest.measured.meshArea!)).toBeLessThan(1e-6);
   });
 
-  it("offers a bake only for a complete disk that can be represented in Mesh precision", () => {
+  it("stitches a complete Torus u period into one annular mesh and keeps a nearly full turn open", () => {
+    const u = { min: -Math.PI, max: Math.PI, periodic: true };
+    const definition = preset("torus", { u, v: { min: -1, max: 1 } });
+    const chartBounds = { horizontalMin: u.min, horizontalMax: u.max, verticalMin: -Math.PI / 6, verticalMax: Math.PI / 6 };
+    const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
+    const input = { definition, footprint: null, chartBounds };
+    const result = computeSurfaceConvergence(input, undefined, capture);
+    expect(result).toEqual(computeSurfaceConvergence(input));
+    expect(capture).toHaveBeenCalledTimes(1);
+    const mesh = capture.mock.calls[0][0];
+    expect(mesh).toMatchObject({ bounds: chartBounds, resolution: 64, stitchedU: true });
+    expect(mesh.parameterCoordinates).toHaveLength(2 * 4160);
+    expect(mesh.parameterCoordinates[0]).toBe(u.min);
+    expect(mesh.parameterCoordinates[126]).toBeLessThan(u.max);
+    expect(mesh.parameterCoordinates[128]).toBe(u.min);
+    const topology = computeMeshTopologyInspector(mesh)!;
+    expect(topology).toMatchObject({
+      vertexCount: 4160, faceCount: 8192, edgeCount: 12352, boundaryEdgeCount: 128,
+      connectedComponentCount: 1, nonManifoldEdgeCount: 0, closed: false,
+    });
+    expect(topology.boundaryLoops).toHaveLength(2);
+    const quality = computeMeshQualityReport(mesh);
+    expect(quality.topology.degenerateFaceCount).toBe(0);
+    const area = quality.fields.face.triangleArea.reduce((sum, value) => sum + value, 0);
+    expect(result.rows[2].measured.meshArea).toBeCloseTo(6.17339074457412, 12);
+    expect(Math.abs(area - result.rows[2].measured.meshArea!)).toBeLessThan(1e-6);
+
+    capture.mockClear();
+    const nearlyFull = { ...chartBounds, horizontalMax: Math.PI - 0.001 };
+    computeSurfaceConvergence({ ...input, chartBounds: nearlyFull }, undefined, capture);
+    expect(capture).toHaveBeenCalledTimes(1);
+    const openMesh = capture.mock.calls[0][0];
+    expect(openMesh.bounds).toEqual(nearlyFull);
+    expect(openMesh.stitchedU).toBeUndefined();
+    const openTopology = computeMeshTopologyInspector(openMesh)!;
+    expect(openTopology).toMatchObject({ vertexCount: 4225, faceCount: 8192, boundaryEdgeCount: 256, nonManifoldEdgeCount: 0 });
+    expect(openTopology.boundaryLoops).toHaveLength(1);
+  });
+
+  it("skips a bake for an uncertified period, full-turn v spans or triangles that collapse in Mesh precision", () => {
     const turn = { min: -Math.PI, max: Math.PI, periodic: true };
     const definition = preset("torus", { u: turn, v: turn });
     const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
@@ -143,8 +183,11 @@ describe("Surface convergence", () => {
       computeSurfaceConvergence({ definition, footprint: null, chartBounds: {
         horizontalMin, horizontalMax, verticalMin, verticalMax,
       } }, undefined, capture);
-    expect(run(-Math.PI, Math.PI, -0.5, 0.5).rows[2].meshTriangles).toBe(8192);
+    const uncertified = preset("torus", { u: { ...turn, periodic: false }, v: turn });
+    const chartBounds = { horizontalMin: -Math.PI, horizontalMax: Math.PI, verticalMin: -0.5, verticalMax: 0.5 };
+    computeSurfaceConvergence({ definition: uncertified, footprint: null, chartBounds }, undefined, capture);
     expect(run(-0.5, 0.5, -Math.PI, Math.PI).rows[2].meshTriangles).toBe(8192);
+    expect(run(-Math.PI, Math.PI, -Math.PI, Math.PI).rows[2].meshTriangles).toBe(8192);
     const narrow = run(0.5, 0.5000000001, 0.5, 0.5000000001);
     expect(narrow.rows[2].measured.meshArea).toBeGreaterThan(0);
     expect(capture).not.toHaveBeenCalled();

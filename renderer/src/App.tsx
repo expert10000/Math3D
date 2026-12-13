@@ -83585,13 +83585,13 @@ case "mobius":
       setSurfaceConvergenceError("The source document is unavailable. Reopen the Surface before baking this patch.");
       return;
     }
-    const { bounds, resolution, positions, indices, parameterCoordinates } = currentPatchMesh;
+    const { bounds, resolution, positions, indices, parameterCoordinates, stitchedU } = currentPatchMesh;
     const label = `${definition.identity.label} · measured chart patch`;
     const geometry = { positions, indices };
     const payload = createDerivedSurfaceMeshPayload({
       definition, label, vertexCount: positions.length / 3, faceCount: indices.length / 3,
       method: MEASURED_CHART_PATCH_MESH_METHOD, backend: { id: "native" }, state: "frozen-snapshot",
-      settings: { ...bounds, crossUSeam: !!bounds.crossUSeam, intervals: resolution },
+      settings: { ...bounds, crossUSeam: !!bounds.crossUSeam, intervals: resolution, ...(stitchedU ? { stitchedU } : {}) },
       correspondence: { parameterCoordinates },
     });
     const record = compactDerivedSurfaceMesh(payload, label, "frozen");

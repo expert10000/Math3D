@@ -269,6 +269,55 @@ test("Surface measures and saves one continuous Torus patch across the u seam", 
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Surface bakes a full-turn Torus band with two rims and keeps a nearly full turn open", async () => {
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    const convergence = await openIntegrals(page);
+    const identity = await page.getByTestId("surface-analysis-contract-identity").innerText();
+    const revision = (await page.getByTestId("surface-representation-source").innerText()).match(/revision (\d+)/)?.[1];
+    expect(revision).toBeDefined();
+    const vMin = -Math.PI / 6, vMax = Math.PI / 6;
+    const cases = [
+      { end: Math.PI, vertices: 4160, edges: 12352, boundaryEdges: 128, loops: 2, stitched: " · u seam stitched" },
+      { end: Math.PI - 0.001, vertices: 4225, edges: 12416, boundaryEdges: 256, loops: 1, stitched: "" },
+    ];
+    const workerUrls: string[] = [];
+    page.on("worker", worker => workerUrls.push(worker.url()));
+    for (const fixture of cases) {
+      const form = await enterBounds(convergence, [-Math.PI, fixture.end, vMin, vMax]);
+      await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+      const bounds = `u [${-Math.PI}, ${fixture.end}] · v [${vMin}, ${vMax}]`;
+      await expect(convergence.getByTestId("surface-convergence-patch-bounds")).toHaveText(bounds);
+      const area = convergence.getByTestId("surface-convergence-meshArea").locator("td strong").last();
+      const measuredArea = await area.innerText();
+      if (fixture.loops === 2) expect(Math.abs(Number(measuredArea) - 6.17339074457412)).toBeLessThan(1e-6);
+      workerUrls.length = 0;
+      await convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true }).click();
+      const source = page.getByTestId("surface-mesh-source-handoff");
+      await expect(source).toContainText(`Torus · source revision ${revision}`);
+      await expect(source.getByTestId("surface-mesh-patch-bounds")).toHaveText(
+        `${bounds} · 64 intervals per axis${fixture.stitched}`,
+      );
+
+      await page.getByTestId("shared-inspector-tab-diagnostics").click();
+      const indexed = page.getByTestId("mesh-topology-indexed-source");
+      await expect(indexed).toContainText(`Vertices ${fixture.vertices} · Faces 8192 · Edges ${fixture.edges}`);
+      await expect(indexed).toContainText(`Boundary edges ${fixture.boundaryEdges} · Boundary loops ${fixture.loops} · Non-manifold edges 0 · Components 1`);
+      await expect(indexed).toContainText("Closed no · Watertight no");
+      await source.getByRole("button", { name: "Open Surface Source", exact: true }).click();
+      await openIntegrals(page);
+      await expect(page.getByTestId("surface-analysis-contract-identity")).toHaveText(identity);
+      await expect(convergence.getByTestId("surface-convergence-patch-bounds")).toHaveText(bounds);
+      await expect(area).toHaveText(measuredArea);
+      expect(workerUrls.filter(url => /surfaceConvergenceWorker/.test(url))).toEqual([]);
+    }
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Surface bakes the measured Torus seam patch as one open Mesh and returns to the study", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {
@@ -278,17 +327,10 @@ test("Surface bakes the measured Torus seam patch as one open Mesh and returns t
     await openParametricSurface(page);
     const convergence = await openIntegrals(page);
     const vMin = -Math.PI / 6, vMax = Math.PI / 6;
-    const form = await enterBounds(convergence, [-Math.PI, Math.PI, vMin, vMax]);
-    const measure = form.getByRole("button", { name: "Measure patch", exact: true });
-    const bake = convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true });
-    const bounds = convergence.getByTestId("surface-convergence-patch-bounds");
-    await measure.click();
-    await expect(bounds).toContainText(`u [${-Math.PI}, ${Math.PI}]`);
-    await expect(bake).toHaveCount(0);
-
     const start = 5 * Math.PI / 6, end = -5 * Math.PI / 6;
-    await enterBounds(convergence, [start, end, vMin, vMax], true);
-    await measure.click();
+    const form = await enterBounds(convergence, [start, end, vMin, vMax], true);
+    const bake = convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true });
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
     await expect(bake).toBeEnabled();
     const identity = await page.getByTestId("surface-analysis-contract-identity").innerText();
     const area = convergence.getByTestId("surface-convergence-meshArea").locator("td strong").last();

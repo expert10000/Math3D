@@ -6,9 +6,10 @@ export const MEASURED_CHART_PATCH_MESH_METHOD = "measured-chart-patch";
 
 export function measuredChartPatchMeshSummary({ identity }: DerivedSurfaceMeshRecord): string | undefined {
   if (identity.tessellation.method !== MEASURED_CHART_PATCH_MESH_METHOD) return;
-  const { horizontalMin, horizontalMax, verticalMin, verticalMax, crossUSeam, intervals } = identity.tessellation.settings;
+  const { horizontalMin, horizontalMax, verticalMin, verticalMax, crossUSeam, intervals, stitchedU } = identity.tessellation.settings;
   const u = crossUSeam ? `u start ${horizontalMin} → end ${horizontalMax} (crosses u seam)` : `u [${horizontalMin}, ${horizontalMax}]`;
-  return `${u} · v [${verticalMin}, ${verticalMax}] · ${intervals} intervals per axis`;
+  const stitched = stitchedU === true ? " · u seam stitched" : "";
+  return `${u} · v [${verticalMin}, ${verticalMax}] · ${intervals} intervals per axis${stitched}`;
 }
 
 export type SurfaceMeshHandoffRole = "live" | "snapshot" | "detached";
