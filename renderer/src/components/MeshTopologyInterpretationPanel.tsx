@@ -3,6 +3,7 @@ import type { MeshDocument } from "@math3d/core";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import type { MeshTopologyBoundaryLoop, MeshTopologyInspectorDetails, MeshTopologyNonManifoldEdge } from "../mesh/topologyInspector";
 import { MAX_BOUNDARY_CAP_EDGES } from "../mesh/planarBoundaryCap";
+import type { PlanarCapCrossingCheck } from "../mesh/usePlanarCapCrossingCheck";
 import type { MeshDiagnosticsAnalysisPayload } from "../mesh/analysisResultStore";
 import type { FastPreviewProxyAlgorithm } from "../mesh/fastPreviewProxy";
 import { compareMeshTopologyInWorker, type MeshTopologyComparison, type MeshTopologyComparisonCounts } from "../mesh/meshTopologyComparison";
@@ -23,6 +24,7 @@ export type MeshTopologyEditControls = {
     onPreview?: (loop: MeshTopologyBoundaryLoop | null) => void;
     activeLoop?: MeshTopologyBoundaryLoop;
     triangleCount?: number;
+    crossingCheck: PlanarCapCrossingCheck | null;
     onApply?: () => void;
   };
   undo: { label: string; run: () => void } | null;
@@ -56,6 +58,23 @@ const inputFaceCount = ({ positions, indices }: SurfaceMeshData) =>
 const previewMethodLabel = (algorithm: FastPreviewProxyAlgorithm) =>
   algorithm === "triangle-sample" ? "Triangle sample" : "Connected cluster approximation";
 
+function capCrossingFeedback(check: PlanarCapCrossingCheck) {
+  if (check.kind === "checking") return { message: "Checking cap triangles against the indexed source…" };
+  if (check.kind === "error") return { blocked: true, message: `Cap crossing check failed. ${check.message}` };
+  const { count, examples, complete, checkedPairs, totalPairs } = check.result;
+  const coverage = `${checkedPairs.toLocaleString()} of ${totalPairs.toLocaleString()} face pairs checked`;
+  if (count > 0) {
+    const crossingCount = `${count.toLocaleString()} proper ${count === 1 ? "crossing" : "crossings"}`;
+    const first = examples[0];
+    return {
+      blocked: true,
+      message: `${complete ? "" : "At least "}${crossingCount} with the source mesh.${first ? ` First blocking source face f${first.secondFace}.` : ""}`,
+    };
+  }
+  if (!complete) return { blocked: true, message: `Cap crossing check incomplete (${coverage}).` };
+  return { message: `No proper crossings (${coverage}).` };
+}
+
 export function MeshTopologyInterpretationPanel({
   mesh, inspectionSource, fastPreview, document, indexed, diagnostics, inspectedEdge, onInspectEdge, edit, onSaveFullMeshCopy,
 }: {
@@ -71,6 +90,7 @@ export function MeshTopologyInterpretationPanel({
   onSaveFullMeshCopy: (source: SurfaceMeshData) => Promise<string>;
 }) {
   const { faceRepair, boundaryCap } = edit;
+  const capFeedback = boundaryCap.crossingCheck ? capCrossingFeedback(boundaryCap.crossingCheck) : null;
   const [toleranceText, setToleranceText] = useState("0.000001");
   const [results, setResults] = useState<Partial<Record<ComparisonScope, RecordedInterpretation>>>({});
   const [error, setError] = useState<string | null>(null);
@@ -265,9 +285,14 @@ export function MeshTopologyInterpretationPanel({
         {capPageStart + 1}–{capPageEnd} of {closedLoops.length}{" "}
         <button type="button" disabled={capPageEnd >= closedLoops.length} onClick={() => setCapPage(page => page + 1)}>Next loops</button>
       </div>}
-      {boundaryCap.onApply && <>
-        <p role="status">Previewing {boundaryCap.activeLoop?.label} with {boundaryCap.triangleCount} cap triangles.</p>
-        <button type="button" onClick={boundaryCap.onApply}>Apply cap</button>{" "}
+      {boundaryCap.activeLoop && <>
+        <p role="status">Previewing {boundaryCap.activeLoop.label} with {boundaryCap.triangleCount} cap triangles.</p>
+        {capFeedback && <p data-testid="mesh-boundary-cap-crossing-check"
+          role={capFeedback.blocked ? "alert" : undefined} aria-live={capFeedback.blocked ? undefined : "polite"}>
+          {capFeedback.message}
+        </p>}
+        <p>Checks crossings through triangle interiors. Coplanar overlap away from the rim, touching and intersections along a cap diagonal are outside this check.</p>
+        <button type="button" disabled={!boundaryCap.onApply} onClick={boundaryCap.onApply}>Apply cap</button>{" "}
         <button type="button" onClick={() => boundaryCap.onPreview?.(null)}>Clear cap preview</button>
       </>}
     </details>}

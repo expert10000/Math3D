@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { appendPlanarBoundaryCap, preparePlanarBoundaryCap } from "./planarBoundaryCap";
+import { checkMeshComponentCrossings } from "./meshComponentCrossings";
+import { appendPlanarBoundaryCap, capCrossingsAllowApply, planarCapCrossingRequest, preparePlanarBoundaryCap } from "./planarBoundaryCap";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import { computeMeshTopologyInspector } from "./topologyInspector";
 
@@ -45,6 +46,33 @@ describe("planar boundary cap", () => {
       watertight: true, eulerCharacteristic: 2, orientationConsistent: true,
     });
     expect(() => preparePlanarBoundaryCap(capped, loop)).toThrow(/no longer belongs/);
+  });
+
+  it.each([
+    { zShift: 0, blockingFaces: [11, 12, 13] },
+    { zShift: 0.5, blockingFaces: [] },
+  ])("checks new triangles against the full source with tetrahedron offset $zShift", ({ zShift, blockingFaces }) => {
+    const cube = openCube();
+    const mesh = makeMesh([
+      ...cube.positions,
+      0.125, 0.375, 0.75 + zShift, 0.25, 0.375, 0.75 + zShift, 0.125, 0.5, 0.75 + zShift,
+      0.15625, 0.40625, 1.25 + zShift,
+    ], [...cube.indices!, 8, 10, 9, 8, 9, 11, 9, 10, 11, 10, 8, 11]);
+    const [rim] = computeMeshTopologyInspector(mesh)!.boundaryLoops;
+    const cap = preparePlanarBoundaryCap(mesh, rim);
+    const { positions, indices, first, second } = planarCapCrossingRequest(mesh, cap);
+    expect(first).toEqual(Uint32Array.of(14, 15));
+    expect(second).toEqual(Uint32Array.from({ length: 14 }, (_, face) => face));
+    const result = checkMeshComponentCrossings(positions, indices, first, second);
+    expect(result).toMatchObject({ complete: true, checkedPairs: 28, totalPairs: 28, count: blockingFaces.length });
+    expect(result.examples.map(pair => pair.secondFace)).toEqual(blockingFaces);
+    expect(capCrossingsAllowApply(result)).toBe(blockingFaces.length === 0);
+    expect(mesh.indices).toHaveLength(42);
+
+    const partial = checkMeshComponentCrossings(positions, indices, first, second, 1);
+    expect(partial).toMatchObject({ complete: false, checkedPairs: 1, totalPairs: 28, count: 0 });
+    expect(capCrossingsAllowApply(partial)).toBe(false);
+    expect(capCrossingsAllowApply(undefined)).toBe(false);
   });
 
   it("refuses warped, self-crossing and overlapping planar boundaries", () => {

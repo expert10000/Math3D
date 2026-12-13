@@ -1121,7 +1121,8 @@ import {
   type MeshShellWindingPlan, type MeshShellWindingRepair,
 } from "./mesh/meshShellWinding";
 import { removeNonManifoldIncidentFace } from "./mesh/nonManifoldFaceRepair";
-import { appendPlanarBoundaryCap, MAX_BOUNDARY_CAP_EDGES, preparePlanarBoundaryCap, type PlanarBoundaryCap } from "./mesh/planarBoundaryCap";
+import { appendPlanarBoundaryCap, capCrossingsAllowApply, MAX_BOUNDARY_CAP_EDGES, preparePlanarBoundaryCap, type PlanarBoundaryCap } from "./mesh/planarBoundaryCap";
+import { usePlanarCapCrossingCheck } from "./mesh/usePlanarCapCrossingCheck";
 import { captureMeshOperationSourceGuard } from "./mesh/meshOperationSourceGuard";
 import { captureMeshBooleanOperandGuard, type MeshBooleanSceneSnapshot } from "./mesh/meshBooleanOperandGuard";
 import {
@@ -68168,6 +68169,10 @@ case "mobius":
   const canCapMeshBoundary = canRepairMeshTopology && !!surfaceInspectorTopologyDetails;
   const activeMeshBoundaryCap = canCapMeshBoundary && meshBoundaryCapDraft?.mesh === exactActiveMesh &&
     meshBoundaryCapDraft.document === meshKernelDocument ? meshBoundaryCapDraft : null;
+  const meshBoundaryCapCrossings = usePlanarCapCrossingCheck(activeMeshBoundaryCap);
+  const canApplyMeshBoundaryCap = capCrossingsAllowApply(
+    meshBoundaryCapCrossings?.kind === "result" ? meshBoundaryCapCrossings.result : undefined,
+  );
   const frameMeshTopologyTarget = useCallback((target: THREE.Vector3, radius: number) => {
     const position = new THREE.Vector3(1, 0.68, 1.18).normalize().multiplyScalar(Math.max(0.25, 3.4 * radius)).add(target);
     setCameraOverride({ position, target, up: { x: 0, y: 1, z: 0 } });
@@ -68353,7 +68358,7 @@ case "mobius":
   }, [canCapMeshBoundary, exactActiveMesh, meshKernelDocument, surfaceInspectorTopologyDetails, currentTopologyAdapter,
     cancelMeshComponentInspection, selectMeshComponent]);
   const handleApplyMeshBoundaryCap = useCallback(() => {
-    if (!activeMeshBoundaryCap) return;
+    if (!activeMeshBoundaryCap || !canApplyMeshBoundaryCap) return;
     const { mesh, document, loop, cap } = activeMeshBoundaryCap;
     const adapter = currentTopologyAdapter(mesh, document);
     if (!adapter) return;
@@ -68364,7 +68369,7 @@ case "mobius":
     } catch (error) {
       setMeshTopologyFeedback({ mesh, message: (error as Error).message, error: true });
     }
-  }, [activeMeshBoundaryCap, currentTopologyAdapter, commitMeshTopologyEdit]);
+  }, [activeMeshBoundaryCap, canApplyMeshBoundaryCap, currentTopologyAdapter, commitMeshTopologyEdit]);
   const handlePreviewMeshWinding = useCallback((kind: "reverse" | "repair") => {
     const selection = inspectedMeshComponent;
     if (!selection || !currentTopologyAdapter(selection.mesh, selection.document)) return;
@@ -84998,7 +85003,8 @@ case "mobius":
                           onPreview: canCapMeshBoundary ? handlePreviewMeshBoundaryCap : undefined,
                           activeLoop: activeMeshBoundaryCap?.loop,
                           triangleCount: activeMeshBoundaryCap ? activeMeshBoundaryCap.cap.indices.length / 3 : undefined,
-                          onApply: activeMeshBoundaryCap ? handleApplyMeshBoundaryCap : undefined,
+                          crossingCheck: meshBoundaryCapCrossings,
+                          onApply: canApplyMeshBoundaryCap ? handleApplyMeshBoundaryCap : undefined,
                         },
                         feedback: meshTopologyFeedback?.mesh === exactActiveMesh ? meshTopologyFeedback : undefined,
                         undo: undoableMeshTopologyEdit && { label: `Undo ${undoableMeshTopologyEdit.edit}`, run: handleUndoMeshTopologyEdit },

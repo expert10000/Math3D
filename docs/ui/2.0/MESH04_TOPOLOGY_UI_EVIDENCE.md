@@ -43,7 +43,9 @@ On the editable indexed source, an edge with exactly three incident faces lets y
 
 On an editable indexed mesh with indexed topology available in Diagnostics, expand **Cap a boundary loop** and choose a closed loop with 3–12 edges. The viewport draws its rim and prospective triangles. **Apply cap** adds the triangles as one Mesh revision, using the existing vertices and opposing the source-face winding along the rim. **Undo boundary cap** restores the original resource. A source change clears the preview.
 
-The open-top cube begins with 10 triangles, four boundary edges, and Euler characteristic 1. Its two cap triangles produce 12 triangles, zero boundary edges, consistent winding, and Euler characteristic 2. Qualification rejects nonplanar loops, crossing boundaries, inconsistent rim winding, and coplanar overlap at the boundary. The first version checks one rim at a time. Full-mesh intersection testing and large meshes that defer indexed topology are outside this workflow.
+The open-top cube begins with 10 triangles, four boundary edges, and Euler characteristic 1. Its two cap triangles produce 12 triangles, zero boundary edges, consistent winding, and Euler characteristic 2. Qualification rejects nonplanar loops, crossing boundaries, inconsistent rim winding, and coplanar overlap at the boundary.
+
+The preview checks the proposed cap triangles against faces of the full indexed source in the background, up to 1,000,000 face pairs. **Apply cap** requires a complete check with zero proper crossings for the current loop and mesh revision. A blocked cap names the first crossing source face. A tetrahedron piercing the open cube's cap produces three crossings, while moving the tetrahedron up by 0.5 units permits the two-triangle cap. Coplanar overlap away from the rim, touching, intersections along a cap diagonal and crossings between two source faces are outside this check.
 
 ## Inspect and save one component
 

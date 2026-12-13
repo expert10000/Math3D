@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
+import type { MeshComponentCrossingsReply, MeshComponentCrossingsRequest } from "../../renderer/src/mesh/meshComponentCrossingsWorkerClient";
 import type { MeshTopologyComparisonReply, MeshTopologyComparisonRequest } from "../../renderer/src/mesh/meshTopologyComparison";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { freezeControls } from "./helpers/projectFreeze";
@@ -397,6 +398,109 @@ test("preview and cap the open cube in Mesh Diagnostics and undo exactly", async
     await choices.click();
     await apply.click();
     await expect(indexed).toContainText("Boundary edges 128 · Boundary loops 32");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("Mesh blocks a piercing cap and requires a complete check for the current loop", async () => {
+  test.setTimeout(240_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    const fixture = (tetraOffset?: number) => {
+      const points = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+      const faces = [[0, 2, 1], [0, 3, 2], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+      const extraPoints = tetraOffset === undefined ? points.map(([x, y, z]) => [x + 2, y, z]) : [
+        [0.125, 0.375, 0.75 + tetraOffset], [0.25, 0.375, 0.75 + tetraOffset], [0.125, 0.5, 0.75 + tetraOffset],
+        [0.15625, 0.40625, 1.25 + tetraOffset],
+      ];
+      const extraFaces = tetraOffset === undefined ? faces : [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
+      return {
+        name: `cap-crossing-${tetraOffset ?? "two-loops"}.obj`, mimeType: "text/plain",
+        buffer: Buffer.from([
+          ...[...points, ...extraPoints].map(point => `v ${point.join(" ")}`),
+          ...faces.map(face => `f ${face.map(vertex => vertex + 1).join(" ")}`),
+          ...extraFaces.map(face => `f ${face.map(vertex => vertex + points.length + 1).join(" ")}`), "",
+        ].join("\n")),
+      };
+    };
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const section = page.getByTestId("mesh-topology-boundary-cap");
+    const first = section.getByRole("button", { name: "Preview loop 1 · 4 edges", exact: true });
+    const second = section.getByRole("button", { name: "Preview loop 2 · 4 edges", exact: true });
+    const apply = section.getByRole("button", { name: "Apply cap" });
+    const feedback = section.getByTestId("mesh-boundary-cap-crossing-check");
+    const open = async (data: ReturnType<typeof fixture>, faceCount: number) => {
+      await openTopologyDiagnostics(page, data);
+      await expect(indexed).toContainText(`Faces ${faceCount} ·`);
+      if (await section.getAttribute("open") === null) await section.locator("summary").click();
+    };
+
+    await open(fixture(0), 14);
+    const piercing = await sourceSnapshot(page, true);
+    await first.click();
+    await expect(feedback).toHaveText("3 proper crossings with the source mesh. First blocking source face f11.");
+    await expect(apply).toBeDisabled();
+    expect(await sourceSnapshot(page, true)).toEqual(piercing);
+
+    await open(fixture(0.5), 14);
+    await expect.poll(async () => (await sourceSnapshot(page)).id).not.toBe(piercing.id);
+    const clear = await sourceSnapshot(page, true);
+    await first.click();
+    await expect(feedback).toHaveText("No proper crossings (28 of 28 face pairs checked).");
+    await apply.click();
+    await expect(indexed).toContainText("Vertices 12 · Faces 16");
+    await expect(indexed).toContainText("Boundary edges 0 · Boundary loops 0");
+    expect((await sourceSnapshot(page)).history.undoDepth).toBe(clear.history.undoDepth + 1);
+    await page.getByRole("button", { name: "Undo boundary cap" }).click();
+    expect(await sourceSnapshot(page, true)).toMatchObject({
+      checksum: clear.checksum, positions: clear.positions, indices: clear.indices,
+      normals: clear.normals, uvs: clear.uvs, history: { undoDepth: clear.history.undoDepth },
+    });
+
+    await open(fixture(), 20);
+    const twoLoops = await sourceSnapshot(page);
+    type CapJob = { terminated: boolean; reply: (complete: boolean) => void };
+    type CapTestWindow = Window & { capJobs?: CapJob[] };
+    // Hold replies to verify that switching loops cancels the old request and cannot unlock Apply.
+    await page.evaluate(() => {
+      const jobs: CapJob[] = [];
+      (window as CapTestWindow).capJobs = jobs;
+      const RealWorker = window.Worker;
+      window.Worker = class extends RealWorker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          if (!String(url).includes("meshComponentCrossingsWorker")) return;
+          const terminate = this.terminate.bind(this);
+          this.postMessage = (data: MeshComponentCrossingsRequest) => {
+            const callback = this.onmessage;
+            const totalPairs = data.first.length * data.second.length;
+            const job: CapJob = { terminated: false, reply: complete => {
+              const reply: MeshComponentCrossingsReply = { ok: true, result: {
+                count: 0, examples: [], complete, checkedPairs: complete ? totalPairs : 1, totalPairs,
+              } };
+              callback?.call(this, new MessageEvent("message", { data: reply }));
+            } };
+            this.terminate = () => { job.terminated = true; terminate(); };
+            jobs.push(job);
+          };
+        }
+      };
+    });
+    await first.click();
+    await expect(feedback).toHaveText("Checking cap triangles against the indexed source…");
+    await expect(apply).toBeDisabled();
+    await expect.poll(() => page.evaluate(() => (window as CapTestWindow).capJobs?.length)).toBe(1);
+    await second.click();
+    await expect.poll(() => page.evaluate(() => (window as CapTestWindow).capJobs?.map(job => job.terminated))).toEqual([true, false]);
+    await page.evaluate(() => (window as CapTestWindow).capJobs![0].reply(true));
+    await expect(feedback).toHaveText("Checking cap triangles against the indexed source…");
+    await expect(apply).toBeDisabled();
+    await page.evaluate(() => (window as CapTestWindow).capJobs![1].reply(false));
+    await expect(feedback).toHaveText("Cap crossing check incomplete (1 of 40 face pairs checked).");
+    await expect(apply).toBeDisabled();
+    expect(await sourceSnapshot(page)).toEqual(twoLoops);
   } finally {
     await closeSurfaceApp(app);
   }

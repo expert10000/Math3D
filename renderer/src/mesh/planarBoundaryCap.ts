@@ -1,4 +1,6 @@
 import { ShapeUtils, Vector2, Vector3 } from "three";
+import type { MeshComponentCrossings } from "./meshComponentCrossings";
+import type { MeshComponentCrossingsRequest } from "./meshComponentCrossingsWorkerClient";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import type { MeshTopologyBoundaryLoop } from "./topologyInspector";
 
@@ -140,10 +142,31 @@ export function preparePlanarBoundaryCap(mesh: SurfaceMeshData, loop: MeshTopolo
   return { indices: Uint32Array.from(capIndices), outline: [...outline, outline[0]], patch, viewDirection };
 }
 
-export function appendPlanarBoundaryCap(mesh: SurfaceMeshData, cap: PlanarBoundaryCap): SurfaceMeshData {
+function indicesWithCap(mesh: SurfaceMeshData, cap: PlanarBoundaryCap): Uint32Array {
   if (!mesh.indices) throw new Error("The source mesh is no longer indexed.");
   const indices = new Uint32Array(mesh.indices.length + cap.indices.length);
   indices.set(mesh.indices);
   indices.set(cap.indices, mesh.indices.length);
+  return indices;
+}
+
+export function planarCapCrossingRequest(mesh: SurfaceMeshData, cap: PlanarBoundaryCap): MeshComponentCrossingsRequest {
+  const indices = indicesWithCap(mesh, cap);
+  const capFaceCount = cap.indices.length / 3;
+  const sourceFaceCount = indices.length / 3 - capFaceCount;
+  return {
+    positions: mesh.positions,
+    indices,
+    first: Uint32Array.from({ length: capFaceCount }, (_, face) => sourceFaceCount + face),
+    second: Uint32Array.from({ length: sourceFaceCount }, (_, face) => face),
+  };
+}
+
+export function capCrossingsAllowApply(result: MeshComponentCrossings | undefined): boolean {
+  return result?.complete === true && result.count === 0;
+}
+
+export function appendPlanarBoundaryCap(mesh: SurfaceMeshData, cap: PlanarBoundaryCap): SurfaceMeshData {
+  const indices = indicesWithCap(mesh, cap);
   return { ...mesh, indices, adjacency: null, meanEdgeLength: null, validation: null };
 }
