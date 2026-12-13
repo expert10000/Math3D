@@ -359,6 +359,16 @@ export const computeMeshSection = (
   };
 };
 
+export function sectionControlsForWorldPlane(
+  plane: SectionPlane,
+  center: Vec3,
+): { normal: Vec3; offset: number } | null {
+  const normal = normalize(plane.normal);
+  if (!normal) return null;
+  const offset = dot(sub(plane.origin, center), normal);
+  return Number.isFinite(offset) ? { normal, offset } : null;
+}
+
 export const sectionPlaneNormalFromPreset = (
   preset: SectionPlanePreset,
   customNormal: Vec3

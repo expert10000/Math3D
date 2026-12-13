@@ -4,7 +4,7 @@ import { createMath3DProject, createMixedWorkspaceDocument, parseMath3DProject, 
 import { attachCurveWorkspace, CURVE_SCENE_SOURCE_LIMIT, curveFromSceneDefinition, emptyCurveScene, identifySceneDefinition, type CurveSceneState } from "../curveAnalysis/curveScene";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace } from "../curveAnalysis/persistence";
 import { appendSectionToCurveScene, geometrySectionCurveVertices } from "../curveAnalysis/geometrySectionHandoff";
-import { computeMeshSection, sectionPlaneNormalFromPreset, type SectionPlane } from "./meshSection";
+import { computeMeshSection, sectionControlsForWorldPlane, sectionPlaneNormalFromPreset, type SectionPlane } from "./meshSection";
 import { triangulateSectionCap } from "./meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid } from "./sectionVolumes";
 import { findSectionVolumeOffset } from "./sectionVolumeTarget";
@@ -125,6 +125,39 @@ describe("Geometry section handoff to Curves", () => {
     const exactFit = appendSectionToCurveScene(withTwoSlots, cut, source, plane);
     expect(exactFit.entries).toHaveLength(CURVE_SCENE_SOURCE_LIMIT);
     expect(exactFit.entries.slice(0, -2)).toEqual(withTwoSlots.entries);
+  });
+});
+
+describe("Geometry section from a world-space construction plane", () => {
+  it.each([
+    { z: 0, offset: Math.SQRT1_2, area: 2 * Math.SQRT2, positive: 1, negative: 7 },
+    { z: 0.5, offset: Math.SQRT1_2 / 2, area: 3 * Math.SQRT2, positive: 2.25, negative: 5.75 },
+  ])("cuts the box centered at z=$z along x + z = 1", ({ z, offset, area, positive, negative }) => {
+    const center = { x: 0, y: 0, z };
+    const constructedPlane = { origin: { x: 2, y: -1, z: -1 }, normal: { x: 2, y: 0, z: 2 } };
+    const controls = sectionControlsForWorldPlane(constructedPlane, center);
+    expect(controls?.offset).toBeCloseTo(offset, 12);
+    if (!controls) throw new Error("Missing section controls");
+    const { normal } = controls;
+    const plane = { origin: { x: center.x + normal.x * controls.offset, y: center.y, z: center.z + normal.z * controls.offset }, normal };
+    const box = new BoxGeometry(2, 2, 2).translate(0, 0, z);
+    const mesh = mkMesh(Array.from(box.attributes.position.array), Array.from(box.index!.array));
+    box.dispose();
+    const section = computeMeshSection(mesh, plane, 1e-6);
+    expect(section.area).toBeCloseTo(area, 10);
+    const volumes = measureSectionVolumes(qualifySectionSolid(mesh), plane, section, 1e-6);
+    if ("reason" in volumes) throw new Error(volumes.reason);
+    expect(volumes.volume.positive).toBeCloseTo(positive, 10);
+    expect(volumes.volume.negative).toBeCloseTo(negative, 10);
+  });
+
+  it("preserves normal orientation and rejects invalid planes and target centers", () => {
+    const center = { x: 0, y: 0, z: 0 };
+    const plane = { origin: { x: 2, y: 0, z: 0 }, normal: { x: -9, y: 0, z: 0 } };
+    expect(sectionControlsForWorldPlane(plane, center)).toEqual({ normal: { x: -1, y: 0, z: 0 }, offset: -2 });
+    expect(sectionControlsForWorldPlane({ ...plane, normal: center }, center)).toBeNull();
+    expect(sectionControlsForWorldPlane({ ...plane, origin: { ...center, y: Infinity } }, center)).toBeNull();
+    expect(sectionControlsForWorldPlane(plane, { ...center, z: NaN })).toBeNull();
   });
 });
 

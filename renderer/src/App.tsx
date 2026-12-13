@@ -687,7 +687,8 @@ import {
   type GeometryMeshRelation,
   type GeometryTessellationPreset,
 } from "./geometry/geometryMeshRelations";
-import { computeMeshSection, sectionPlaneNormalFromPreset, type SectionPlanePreset } from "./geometry/meshSection";
+import { computeMeshSection, sectionControlsForWorldPlane, sectionPlaneNormalFromPreset, type SectionPlanePreset } from "./geometry/meshSection";
+import { GeometrySectionPlanePicker } from "./components/GeometrySectionPlanePicker";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
 import { buildSectionSolidMesh } from "./geometry/sectionSolidMesh";
@@ -29750,6 +29751,35 @@ const App: React.FC = () => {
     setGeometryRightPanelTab("provenance");
     setGeometryInspectorPanelTab("dependencies");
   }, []);
+  const applyGeometrySectionPlaneControls = useCallback((normal: Vec3, offset: number) => {
+    setGeometrySectionPlanePreset("custom");
+    setGeometrySectionCustomNormal(normal);
+    setGeometrySectionPlaneOffset(offset);
+    setGeometrySectionShowCurve(true);
+  }, []);
+  const geometrySectionConstructionPlanes = useMemo(() => {
+    if (!geometrySectionPreview) return [];
+    return geometryDerivedConstructions.filter(geometryDerivedConstructionIsPlaneResult).map((entry) => {
+      const evaluation = geometryDerivedConstructionOverlays.byId.get(entry.id);
+      const frozen = evaluation?.dependencyState === "frozen";
+      const eligible = evaluation?.status === "valid" && (evaluation.dependencyState === "valid" || frozen);
+      const controls = eligible && evaluation.origin && evaluation.direction
+        ? sectionControlsForWorldPlane({ origin: evaluation.origin, normal: evaluation.direction }, geometrySectionPreview.center)
+        : null;
+      const label = `${geometryDerivedConstructionName(entry)} · ${evaluation?.sourceObjectName ?? entry.sourceObjectId}${frozen ? " · frozen" : ""}`;
+      return { id: entry.id, label, controls, available: controls !== null };
+    });
+  }, [geometryDerivedConstructions, geometryDerivedConstructionOverlays.byId, geometrySectionPreview]);
+  const handleCopyConstructionPlaneToSection = (derivedId: string) => {
+    const plane = geometrySectionConstructionPlanes.find((entry) => entry.id === derivedId);
+    if (!plane?.controls) {
+      setGeometrySectionSaveStatus("The construction plane is unavailable. The section was kept.");
+      return;
+    }
+    applyGeometrySectionPlaneControls(plane.controls.normal, plane.controls.offset);
+    setGeometrySectionSourceDerivedId(null);
+    setGeometrySectionSaveStatus(`Section plane copied from ${plane.label}.`);
+  };
   const handleUseDerivedPlaneForSectionSliceById = useCallback((derivedId: string) => {
     const selected = geometryDerivedConstructionOverlays.byId.get(derivedId) ?? null;
     if (!selected) {
@@ -29788,32 +29818,20 @@ const App: React.FC = () => {
           z: 0.5 * (bounds.min[2] + bounds.max[2]),
         }
       : { x: 0, y: 0, z: 0 };
-    const dirLen = Math.hypot(selected.direction.x, selected.direction.y, selected.direction.z);
-    if (!Number.isFinite(dirLen) || dirLen < 1e-9) {
-      setGeometryCreateActionStatus("Derived plane direction is invalid.");
+    const controls = sectionControlsForWorldPlane({ origin: selected.origin, normal: selected.direction }, center);
+    if (!controls) {
+      setGeometryCreateActionStatus("Derived plane is invalid.");
       return;
     }
-    const normal = {
-      x: selected.direction.x / dirLen,
-      y: selected.direction.y / dirLen,
-      z: selected.direction.z / dirLen,
-    };
-    const offset =
-      (selected.origin.x - center.x) * normal.x +
-      (selected.origin.y - center.y) * normal.y +
-      (selected.origin.z - center.z) * normal.z;
 
     setGeometrySelectedObjectId(selected.object.sourceObjectId);
-    setGeometrySectionPlanePreset("custom");
-    setGeometrySectionCustomNormal(normal);
-    setGeometrySectionPlaneOffset(offset);
-    setGeometrySectionShowCurve(true);
+    applyGeometrySectionPlaneControls(controls.normal, controls.offset);
     setGeometrySectionSourceDerivedId(derivedId);
     setGeometryProceduralPanelTab("analysis");
     setGeometryCreateActionStatus(
       `Section plane set from derived object "${selected.typeLabel}" on ${selected.sourceObjectName}.`
     );
-  }, [geometryDerivedConstructionOverlays.byId, resolveGeometrySceneMeshById]);
+  }, [applyGeometrySectionPlaneControls, geometryDerivedConstructionOverlays.byId, resolveGeometrySceneMeshById]);
   const handleUseSelectedDerivedPlaneForSectionSlice = useCallback(() => {
     const selectedId = geometrySelectedDerivedConstructionId;
     if (!selectedId) {
@@ -107559,6 +107577,8 @@ case "mobius":
                             onChange={(e) => setGeometrySectionPlaneOffset(Number(e.target.value))}
                             disabled={!geometrySectionPreview}
                           />
+                          {geometrySectionPreview && <GeometrySectionPlanePicker
+                            planes={geometrySectionConstructionPlanes} onApply={handleCopyConstructionPlaneToSection} />}
                           {geometrySelectedSceneMesh && <GeometrySectionVolumeTarget
                             key={geometrySelectedSceneMesh.id} onFind={handleFindGeometrySectionOffset} />}
                           {geometrySectionPlanePreset === "custom" && (

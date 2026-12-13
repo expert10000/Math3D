@@ -204,6 +204,115 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry applies a construction plane to independently selected solids", async () => {
+  test.setTimeout(180000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp({ MATH3D_E2E: "1" });
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    const expand = page.getByTestId("geometry-mode-workflow-expand");
+    if (await expand.isVisible()) await expand.click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as guide width=2 height=2 depth=2 x=1 name=Guide\n" +
+      "add box as centered width=2 height=2 depth=2 name=Centered\n" +
+      "add box as shifted width=2 height=2 depth=2 z=0.5 name=Shifted\nselect guide");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+
+    const construct = page.getByRole("button", { name: "Construct", exact: true }).filter({ visible: true }).first();
+    await construct.click();
+    await page.getByTestId("geometry-construct-panel-tab-create").filter({ visible: true }).first().click();
+    const planes = page.getByTestId("geometry-construct-category-planes");
+    if (await planes.getAttribute("open") === null) await planes.locator("summary").click();
+    await planes.getByTestId("geometry-plane-method-through-3-points").click();
+    // The Guide vertices are (2,-1,-1), (2,1,-1), and (0,-1,1).
+    for (const [label, vertexIndex] of [["Point A", 3], ["Point B", 1], ["Point C", 7]] as const) {
+      await planes.getByRole("button", { name: label, exact: true }).click();
+      const pick = await page.evaluate((index) => {
+        const picker = (window as Window & {
+          __MATH3D_E2E_GEOMETRY_PICK__?: {
+            commitGeometryPick: (request: { kind: "vertex"; objectId: string; vertexIndex: number }) => { ok: boolean; error?: string };
+          };
+        }).__MATH3D_E2E_GEOMETRY_PICK__;
+        return picker?.commitGeometryPick({ kind: "vertex", objectId: "guide", vertexIndex: index });
+      }, vertexIndex);
+      expect(pick?.ok, pick?.error).toBe(true);
+    }
+    const createPlane = planes.getByTestId("geometry-plane-create-button");
+    await expect(createPlane).toBeEnabled();
+    await createPlane.click();
+
+    const scene = page.getByTestId("geometry-professional-panel-scene");
+    const analysis = page.getByTestId("geometry-professional-panel-analysis");
+    const rows = page.getByTestId("scene-tree-rows").first();
+    const chooser = page.getByRole("combobox", { name: "Construction plane", exact: true });
+    const planeOption = (label: string) => chooser.locator("option").filter({ hasText: label });
+    const apply = page.getByRole("button", { name: "Use construction plane", exact: true });
+    const offset = page.getByLabel("Section offset", { exact: true });
+    const expectVolumes = async (positive: number, negative: number, area: number) => {
+      await expect(page.getByTestId("geometry-section-positive-volume")).toHaveText(positive.toPrecision(7));
+      await expect(page.getByTestId("geometry-section-negative-volume")).toHaveText(negative.toPrecision(7));
+      await expect(page.getByTestId("geometry-section-area")).toHaveText(`area: ${area.toFixed(4)}`);
+    };
+    const applyTo = async (name: string, expectedOffset: number) => {
+      await scene.click();
+      await rows.getByText(name, { exact: true }).click();
+      await analysis.click();
+      await expect(planeOption("Plane Through 3 Points · Guide · frozen")).not.toHaveAttribute("disabled", "");
+      await chooser.selectOption({ label: "Plane Through 3 Points · Guide · frozen" });
+      await apply.click();
+      await expect(page.getByTestId("app-status-bar")).toContainText(name);
+      await expect(page.getByLabel("Section plane", { exact: true })).toHaveValue("custom");
+      expect(Number(await offset.inputValue())).toBeCloseTo(expectedOffset, 12);
+      await expect(page.getByLabel("Show curve", { exact: true })).toBeChecked();
+      await expect(page.getByRole("button", { name: "Create mesh from this side", exact: true })).toHaveCount(0);
+      await page.getByRole("button", { name: "Measure both sides", exact: true }).click();
+    };
+
+    await applyTo("Centered", Math.SQRT1_2);
+    await expectVolumes(1, 7, 2 * Math.SQRT2);
+    await applyTo("Shifted", Math.SQRT1_2 / 2);
+    await expectVolumes(2.25, 5.75, 3 * Math.SQRT2);
+    const appliedOffset = await offset.inputValue();
+
+    await construct.click();
+    await page.getByTestId("geometry-construct-panel-tab-tree").filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: "Unfreeze", exact: true }).click();
+    const invalidPlane = planeOption("Plane Through 3 Points · Guide · unavailable");
+    await analysis.click();
+    await expect(invalidPlane).toHaveAttribute("disabled", "");
+    await expect(apply).toBeDisabled();
+    await expect(offset).toHaveValue(appliedOffset);
+    await expectVolumes(2.25, 5.75, 3 * Math.SQRT2);
+
+    await scene.click();
+    const guide = rows.locator("[data-scene-node-id]").filter({ has: page.getByText("Guide", { exact: true }) });
+    await guide.getByTitle("Actions").click();
+    await guide.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(guide).toHaveCount(0);
+    await analysis.click();
+    await expect(planeOption("Plane Through 3 Points · guide · unavailable")).toHaveAttribute("disabled", "");
+    await expect(apply).toBeDisabled();
+    await expect(offset).toHaveValue(appliedOffset);
+    await expectVolumes(2.25, 5.75, 3 * Math.SQRT2);
+
+    await page.getByLabel("Section view", { exact: true }).selectOption("positive");
+    await page.getByRole("button", { name: "Create mesh from this side", exact: true }).click();
+    const provenance = page.getByTestId("geometry-section-mesh-provenance");
+    await expect(provenance).toContainText(/Shifted · source revision \d+ · positive section side/);
+    await expect(provenance).toContainText(/Plane origin \(0\.2500, 0\.0000, 0\.7500\)/);
+    await analysis.click();
+    await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
+    await expect(page.getByTestId("geometry-analysis-active-result")).toContainText("Volume: 2.2500");
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry withholds open-sheet volume in the Inspector, worker report and saved evidence", async ({}, info) => {
   let app: LaunchedSurfaceApp | null = null;
   try {
