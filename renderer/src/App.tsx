@@ -3158,8 +3158,11 @@ const cloneGeometryPromotionMetadata = (
   promotion: GeometryToMeshPromotionMetadata | null | undefined
 ): GeometryToMeshPromotionMetadata | null => {
   if (!promotion) return null;
+  const { sectionCut, ...metadata } = promotion;
+  const clonedSectionCut = cloneSectionCutProvenance(sectionCut);
   return {
-    ...promotion,
+    ...metadata,
+    ...(clonedSectionCut ? { sectionCut: clonedSectionCut } : {}),
     sourceGeometryKind: promotion.sourceGeometryKind ?? "procedural-object",
     sourceRevision: Number.isFinite(promotion.sourceRevision) ? promotion.sourceRevision : 0,
     relationId: promotion.relationId ?? null,
@@ -3169,7 +3172,6 @@ const cloneGeometryPromotionMetadata = (
       ...(promotion.tessellationPreset ?? {}),
     },
     sourceOperationHistory: [...(promotion.sourceOperationHistory ?? [])],
-    sectionCut: cloneSectionCutProvenance(promotion.sectionCut),
     bounds: promotion.bounds
       ? { min: [...promotion.bounds.min] as [number, number, number], max: [...promotion.bounds.max] as [number, number, number] }
       : null,

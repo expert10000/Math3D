@@ -1,4 +1,4 @@
-import { _electron as electron, type ElectronApplication } from "playwright";
+import { _electron as electron, type ElectronApplication, type Page } from "playwright";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -66,6 +66,11 @@ export async function launchRepoElectron(options: ElectronLaunchOptions): Promis
     env: definedEnvironment(env),
     executablePath,
   });
+  const reportRendererErrors = (page: Page) => {
+    page.on("pageerror", (error) => console.error("Renderer error:", error.stack ?? error.message));
+  };
+  app.on("window", reportRendererErrors);
+  for (const page of app.windows()) reportRendererErrors(page);
   const expectedVersion = providedEnv?.MATH3D_RELEASE20_EXPECTED_VERSION;
   if (expectedVersion) {
     if (!packagedExecutable) {
