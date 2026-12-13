@@ -29,6 +29,14 @@ export function contourFrame(config:ContourConfig,t=config.deformation) {
   return {center:add(config.center,scale(config.translation,t)),radius:config.radius*stretch,stretch};
 }
 
+type CircleGeometry = { center: Complex; radius: number };
+
+function circleTurnsAround(circle: CircleGeometry, point: Complex) {
+  const radius = Math.abs(circle.radius);
+  const offset = abs(sub(point, circle.center)) - radius;
+  return Math.abs(offset) < 1e-5 * (1 + radius) ? null : offset < 0 ? 1 : 0;
+}
+
 const circleOffset = (radius:number,fraction:number) => {
   const angle=fraction*2*Math.PI;
   return C(radius*Math.cos(angle),radius*Math.sin(angle));
@@ -76,13 +84,18 @@ type ContourWinding = { winding:number|null; windingIssue:WindingIssue|null; win
 const unresolvedWinding = (windingIssue:WindingIssue,windingSamples=0):ContourWinding =>
   ({winding:null,windingIssue,windingSamples});
 
-function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesCut:(a:Complex,b:Complex)=>boolean):ContourWinding {
+function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesCut:(a:Complex,b:Complex)=>boolean,guardTarget=false):ContourWinding {
   const sampler=contourSampler(config);
   if(!sampler)return unresolvedWinding('open');
   let samples=0;
   const measureGrid = (divisions:number,staggered:boolean) => {
     const start=sampler.pointAt(0,0);
     let previous=start,firstPhase=0,lastPhase=0,total=0,maxStep=0;
+    let firstImage:Complex|undefined, previousImage:Complex|undefined, nearTarget=false;
+    const checkSpan = (a:Complex|undefined,b:Complex|undefined) => {
+      // Small phase steps alone can miss contact at an even-multiplicity zero.
+      if (guardTarget && a && b && Math.min(abs(a),abs(b)) <= abs(sub(a,b))) nearTarget=true;
+    };
     const accumulate = (phase:number) => {
       const difference=phase-lastPhase;
       const step=Math.atan2(Math.sin(difference),Math.cos(difference));
@@ -101,18 +114,21 @@ function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesC
         if(!image||!Number.isFinite(image.re)||!Number.isFinite(image.im))return {issue:'undefined'} as const;
         if(abs(image)<WINDING_ZERO_TOLERANCE)return {issue:'near-zero'} as const;
         const phase=Math.atan2(image.im,image.re);
-        if(edge===0&&i===0)firstPhase=lastPhase=phase;
+        if(edge===0&&i===0){firstPhase=lastPhase=phase;firstImage=image;}
         else{
           if(touchesCut(previous,z))return {issue:'cut'} as const;
+          checkSpan(previousImage,image);
           accumulate(phase);
         }
         previous=z;
+        previousImage=image;
       }
     }
     if(touchesCut(previous,start))return {issue:'cut'} as const;
+    checkSpan(previousImage,firstImage);
     accumulate(firstPhase);
     const turns=total/(2*Math.PI),integer=Math.round(turns);
-    const winding=maxStep<=MAX_WINDING_PHASE_STEP&&Math.abs(turns-integer)<1e-5 ? integer||0 : null;
+    const winding=!nearTarget&&maxStep<=MAX_WINDING_PHASE_STEP&&Math.abs(turns-integer)<1e-5 ? integer||0 : null;
     return {winding,issue:null} as const;
   };
   for(let divisions=Math.ceil(INITIAL_WINDING_STEPS/sampler.edges);
@@ -129,6 +145,56 @@ function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesC
   }
   return unresolvedWinding('phase-budget',samples);
 }
+
+type CirclePreimageCount = ContourWinding & { poleMultiplicity: number | null; count: number | null; issue?: string };
+
+/** Estimate the argument-principle count for a fixed counterclockwise circle. */
+export function countComplexCirclePreimages(spec: ComplexMapSweepSpec, circle: CircleGeometry, target: Complex): CirclePreimageCount {
+  const unavailable = (issue: string): CirclePreimageCount => ({
+    winding: null, windingIssue: null, windingSamples: 0, poleMultiplicity: null, count: null, issue,
+  });
+  if (spec.mapMode !== 'standard' || spec.algebraicEquation || spec.inputMode !== 'fz') {
+    return unavailable('Preimage counts require a standard rational function f(z).');
+  }
+  const { center, radius } = circle;
+  if (![center.re, center.im, radius, target.re, target.im].every(Number.isFinite) || radius <= 0) {
+    return unavailable('Choose a finite target and a circle with a positive radius.');
+  }
+  if (![spec.uMin, spec.uMax, spec.vMin, spec.vMax].every(Number.isFinite)) {
+    return unavailable('Build a map with a finite domain.');
+  }
+  if (center.re - radius < Math.min(spec.uMin, spec.uMax) || center.re + radius > Math.max(spec.uMin, spec.uMax)
+    || center.im - radius < Math.min(spec.vMin, spec.vMax) || center.im + radius > Math.max(spec.vMin, spec.vMax)) {
+    return unavailable('The saved circle must lie inside the built domain.');
+  }
+  const rational = inspectRationalFunction(spec.fExpr);
+  if (!rational || rational.error) {
+    return unavailable(rational?.unresolvedCancellation && rational.error
+      ? rational.error : 'Rational pole information is unavailable for this map.');
+  }
+  let poleMultiplicity = 0;
+  for (const pole of rational.poles) {
+    const turns = circleTurnsAround(circle, pole.point);
+    if (turns === null) return { ...unresolvedWinding('pole'), poleMultiplicity: null, count: null };
+    poleMultiplicity += turns * pole.order;
+  }
+  const removableTurns = rational.removable.map(point => circleTurnsAround(circle, point.point));
+  if (removableTurns.includes(null)) return unavailable('A removable point lies on or near the saved circle.');
+
+  const evaluate = mapFunction(spec);
+  const winding = estimateContourWinding({ ...DEFAULT_CONTOUR, center, radius }, z => {
+    const image = evaluate(z);
+    return image && sub(image, target);
+  }, () => false, true);
+  if (winding.winding === null) return { ...winding, poleMultiplicity, count: null };
+  if (removableTurns.includes(1)) {
+    return { ...winding, poleMultiplicity, count: null, issue: 'The saved circle contains a removable point in the original function.' };
+  }
+  const count = winding.winding + poleMultiplicity;
+  return count >= 0 ? { ...winding, poleMultiplicity, count }
+    : { ...winding, poleMultiplicity, count: null, issue: 'The winding disagrees with the enclosed pole estimate.' };
+}
+
 const MAX_QUADRATURE_EVALUATIONS = 20000;
 
 /** Adaptive Simpson on each parametrized span. Each local parameter runs from zero to one. */
@@ -208,11 +274,8 @@ export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig,opt
   }
   const rational=!spec.algebraicEquation&&spec.inputMode==='fz'?inspectRationalFunction(spec.fExpr):null;
   const singularities=rational?.poles??[];
-  const contactTolerance=1e-5*(1+Math.abs(circle?.radius??config.radius));
-  const turnsAround=circle?(point:Complex)=>{
-    const offset=abs(sub(point,circle.center))-Math.abs(circle.radius);
-    return Math.abs(offset)<contactTolerance?null:offset<0?1:0;
-  }:(point:Complex)=>windingOfPath(path,point);
+  const contactTolerance=1e-5*(1+Math.abs(config.radius));
+  const turnsAround=circle?(point:Complex)=>circleTurnsAround(circle,point):(point:Complex)=>windingOfPath(path,point);
   const nearPole=singularities.some(p=>circle?turnsAround(p.point)===null:distanceToContourSegments(p.point,path)<contactTolerance);
   const integral=circle?(nearPole
     ?{value:C(),error:0,evaluations:0,qualified:false,limited:false}

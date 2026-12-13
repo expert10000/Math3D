@@ -18,6 +18,49 @@ const windingExplanations = {
   'phase-budget':'Phase sampling did not support a stable winding within the refinement limit.',
 };
 
+function SavedCirclePreimages({ workbench: w }: { workbench: ComplexMapWorkbench }) {
+  const { re, im } = w.preimageTargetFields;
+  const { preimageAvailability: availability, preimageJob: job } = w;
+  const target = { re: Number(re), im: Number(im) };
+  const validTarget = re.trim() !== '' && im.trim() !== '' && [target.re, target.im].every(Number.isFinite);
+  const unavailable = {
+    map: 'Choose a standard rational function f(z).',
+    circle: 'Save or open a circle to count preimages inside it.',
+    draft: 'Reload the saved circle or replace it with the edited geometry.',
+    build: 'Build the current map to use the saved circle.',
+  };
+  return <section className="complex-map-comparison" aria-labelledby="complex-map-circle-preimages-title">
+    <h3 id="complex-map-circle-preimages-title">Preimages inside circle</h3>
+    {availability !== 'ready' ? <small>{unavailable[availability]}</small> : <>
+      {w.openedContour && <small>{complexMapSavedContourLabel(w.openedContour)}</small>}
+      <form className="complex-map-comparison-results" onSubmit={event => {
+        event.preventDefault();
+        if (validTarget) w.setPreimageTarget(target);
+      }}>
+        <label>Target Re(w)<input aria-label="Target Re(w)" type="number" step="any" value={re}
+          onChange={event => w.editPreimageTarget('re', event.target.value)} /></label>
+        <label>Target Im(w)<input aria-label="Target Im(w)" type="number" step="any" value={im}
+          onChange={event => w.editPreimageTarget('im', event.target.value)} /></label>
+        <button type="submit" disabled={!validTarget || job.state === 'running'}>Count preimages</button>
+      </form>
+      {job.state === 'running' && <div role="status">Measuring target winding… <button type="button" onClick={job.cancel}>Cancel count</button></div>}
+      {(job.state === 'error' || job.state === 'cancelled') && <div role="status">
+        {job.error ?? 'Count cancelled.'} <button type="button" onClick={job.retry}>Retry count</button>
+      </div>}
+      {job.value && w.preimageTarget && <div role="status" data-testid="complex-map-circle-preimage-result">
+        <p>Target {complexText(w.preimageTarget)}</p>
+        <p>Image winding about target: {job.value.winding ?? 'unresolved'}</p>
+        {job.value.poleMultiplicity !== null && <p>Enclosed pole multiplicity: {job.value.poleMultiplicity}</p>}
+        <p><strong>Estimated preimages: {job.value.count ?? 'unresolved'}</strong></p>
+        {job.value.issue ? <small>{job.value.issue}</small>
+          : job.value.windingIssue && <small>{job.value.windingIssue === 'near-zero'
+            ? 'The target lies on or near the mapped circle.' : windingExplanations[job.value.windingIssue]}</small>}
+        {job.value.count !== null && <small>Counts multiplicity using numerical winding and rational pole estimates.</small>}
+      </div>}
+    </>}
+  </section>;
+}
+
 function SavedContourComparison({ workbench: w }: { workbench: ComplexMapWorkbench }) {
   const { comparisonA, comparisonB, contourComparison: job } = w;
   const results = job.value;
@@ -127,6 +170,7 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       </div>
       {w.savedContourMessage&&<small role="status">{w.savedContourMessage}</small>}
     </div>
+    <SavedCirclePreimages workbench={w} />
     <SavedContourComparison workbench={w} />
     {contourResult&&<div data-testid="complex-map-contour-result">
       <p data-testid="complex-map-contour-integral">∮ f(z) dz {contourResult.integral.qualified?`≈ ${complexText(contourResult.integral.value)}`:'unavailable · unqualified contour'}</p>

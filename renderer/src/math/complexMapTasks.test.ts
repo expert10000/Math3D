@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildComplexMapSweep, DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapSweepSpec } from './complexMapSweep';
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
-import { analyzeContour, computeComplexSeries, DEFAULT_CONTOUR, DEFAULT_SERIES, parameterFamilySpec } from './complexMapScience';
+import { analyzeContour, computeComplexSeries, countComplexCirclePreimages, DEFAULT_CONTOUR, DEFAULT_SERIES, parameterFamilySpec } from './complexMapScience';
 import { complexMapAnalysisSource } from './complexMapAnalysis';
 import { compareComplexMapContours, computeComplexMapTask, computeComplexMapMesh, computeComplexMapPlaneGrid, computeComplexMapTools, computeComplexMapOverlays, computeComplexMapSnapshotSlice, complexMapTaskTransferBuffers, restoreComplexMapSeries, type ComplexMapTask } from './complexMapTasks';
 import { ComplexMapTaskWorkerClient, type ComplexMapTaskPort } from './complexMapTaskWorkerClient';
@@ -255,6 +255,54 @@ describe('saved contour comparison', () => {
   });
 });
 
+describe('preimage counts in a saved circle', () => {
+  const circle = { center: { re: 0, im: 0 }, radius: 1 };
+  const reciprocal = { ...spec, fExpr: '1/z' };
+  it.each([[.5, -1, 0], [2, 0, 1], [1.01, 0, 1]])('counts the target %s with enclosed pole multiplicity', (re, winding, count) => {
+    expect(countComplexCirclePreimages(reciprocal, circle, { re, im: 0 })).toMatchObject({
+      winding, poleMultiplicity: 1, count,
+    });
+  });
+
+  it('counts multiple preimages with their multiplicity', () => {
+    expect(countComplexCirclePreimages({ ...spec, fExpr: '1/z^2' }, circle, { re: 2, im: 0 })).toMatchObject({
+      winding: 0, poleMultiplicity: 2, count: 2,
+    });
+  });
+
+  it('keeps target contact unresolved, including an off-sample double contact', () => {
+    expect(countComplexCirclePreimages(reciprocal, circle, { re: 1, im: 0 })).toMatchObject({
+      winding: null, windingIssue: 'near-zero', count: null,
+    });
+    const theta = .37;
+    expect(countComplexCirclePreimages(reciprocal, circle, { re: Math.cos(theta), im: -Math.sin(theta) })).toMatchObject({
+      winding: null, count: null,
+    });
+    const doubled = countComplexCirclePreimages({ ...spec, fExpr: '(z^2-z+1)^2+2' }, circle, { re: 2, im: 0 });
+    expect(doubled).toMatchObject({ winding: null, count: null });
+    expect(doubled.windingSamples).toBeGreaterThan(0);
+    expect(doubled.windingSamples).toBeLessThanOrEqual(32768);
+    expect(analyzeContour(reciprocal, DEFAULT_CONTOUR).integral.value.im).toBeCloseTo(2 * Math.PI, 7);
+  });
+
+  it('withholds a count when the circle touches a pole, leaves the domain, or encloses a hole', () => {
+    const target = { re: 1, im: 0 };
+    expect(countComplexCirclePreimages(reciprocal, { ...circle, center: { re: .6, im: .8 } }, target)).toMatchObject({
+      winding: null, windingIssue: 'pole', poleMultiplicity: null, count: null,
+    });
+    expect(countComplexCirclePreimages(reciprocal, circle, target)).toMatchObject({ count: null });
+    expect(countComplexCirclePreimages({ ...reciprocal, uMax: .5 }, circle, target)).toMatchObject({
+      winding: null, count: null, issue: 'The saved circle must lie inside the built domain.',
+    });
+    expect(countComplexCirclePreimages({ ...spec, fExpr: '(z^2-0.25)/(z-0.5)' }, circle, target)).toMatchObject({
+      winding: 1, count: null, issue: expect.stringContaining('removable point'),
+    });
+    expect(countComplexCirclePreimages({ ...spec, fExpr: 'exp(z)' }, circle, target)).toMatchObject({
+      winding: null, count: null, issue: expect.stringContaining('Rational pole information'),
+    });
+  });
+});
+
 describe('Complex calculation worker lifecycle',()=>{
   const tasks:ComplexMapTask[]=[{kind:'colors',spec,uvs:new Float32Array([0,0,1,1]),bands:false,tolerance:.025},mesh,{kind:'grid',spec},{kind:'tools',input:toolInput},{kind:'overlays',input:{built:spec,tools:null,series:DEFAULT_SERIES,tab:'families',family:0}},{kind:'inverse',spec,target:{re:1,im:0},allSheets:true}];
   it.each(tasks)('round-trips $kind results and releases the owned worker',async task=>{
@@ -290,6 +338,23 @@ describe('Complex calculation worker lifecycle',()=>{
     saved.call(ports[0] as unknown as Worker, new MessageEvent('message', { data: oldReply }));
     ports[1].send();
     expect((await latest).difference?.value.im).toBeCloseTo(-2 * Math.PI, 7);
+  });
+  it('discards a late preimage count for a previous target', async () => {
+    const { client, ports } = fixture();
+    const task = {
+      kind: 'circle-preimages',
+      source: { ...spec, fExpr: '1/z' },
+      circle: { center: { re: 0, im: 0 }, radius: 1 },
+      target: { re: .5, im: 0 },
+    } satisfies ComplexMapTask;
+    const previous = client.run(task).catch(error => error.name);
+    const reply = ports[0].response();
+    const saved = ports[0].onmessage!;
+    const current = client.run({ ...task, target: { re: 2, im: 0 } });
+    expect(await previous).toBe('AbortError');
+    saved.call(ports[0] as unknown as Worker, new MessageEvent('message', { data: reply }));
+    ports[1].send();
+    await expect(current).resolves.toMatchObject({ winding: 0, poleMultiplicity: 1, count: 1 });
   });
   it('requires matching request identity, kind, version and result shape',async()=>{
     const {client,ports}=fixture();const promise=client.run(mesh),reply=ports[0].response();let settled=false;void promise.then(()=>{settled=true;});

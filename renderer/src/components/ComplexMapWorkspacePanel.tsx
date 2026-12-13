@@ -60,11 +60,12 @@ const complex = (w: MapValue) => `${fmt(w.re)} ${w.im < 0 ? "−" : "+"} ${fmt(M
 
 const EMPTY_LINES:MapValue[][]=[];
 type PlaneFeature = { kind: "zero" | "pole" | "branch"; value: MapValue; evidence: string };
-function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, features, cuts, target, extras, tiles, contourComparison }: {
+function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, features, cuts, target, countTarget, extras, tiles, contourComparison }: {
   name: "Z" | "W"; bounds: [number, number, number, number]; lines: MapValue[][];
   point: MapValue | null; enabled: boolean; pinned: boolean;
   onPick: (value: MapValue, pin: boolean) => void;
   features: PlaneFeature[]; cuts: MapValue[][]; target?: MapValue | null;
+  countTarget?: MapValue | null;
   extras?: {points:MapValue[];color:string;dashed?:boolean}[];
   tiles?: {z:MapValue;size:MapValue;error:number}[];
   contourComparison?: ComplexMapTaskResult<'contour-comparison'> | null;
@@ -126,8 +127,9 @@ function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, feat
         </g>
   </g>}),[name,x0,x1,y0,y1,lines,features,cuts,extras,tiles,contourComparison]);
   const visible = point && x(point.re) >= 24 && x(point.re) <= 216 && y(point.im) >= 24 && y(point.im) <= 216;
+  const countTargetVisible = countTarget && countTarget.re >= x0 && countTarget.re <= x1 && countTarget.im >= y0 && countTarget.im <= y1;
   return <figure className="complex-map-plane">
-    <figcaption>{name === "Z" ? "Z-plane · domain" : "W-plane · image"}{contourComparison && " · A solid, B dashed"}</figcaption>
+    <figcaption>{name === "Z" ? "Z-plane · domain" : "W-plane · image"}{contourComparison && " · A solid, B dashed"}{countTargetVisible && " · diamond marks count target"}</figcaption>
     <svg data-testid={`complex-map-${name.toLowerCase()}-plane`} data-static-generation={staticGeometry.generation} viewBox="0 0 240 240" role="img" aria-label={`${name}-plane linked inspection`}
       onPointerLeave={()=>scheduler.current!.cancel()} onPointerCancel={()=>scheduler.current!.cancel()} onPointerMove={(e) => pick(e, false)} onPointerDown={(e) => { if (e.button === 0) pick(e, true); }}>
       <defs><clipPath id={`complex-map-${name}-clip`}><rect x="24" y="24" width="192" height="192" /></clipPath></defs>
@@ -135,11 +137,17 @@ function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, feat
       <g clipPath={`url(#complex-map-${name}-clip)`}>
         {staticGeometry.drawing}
           {target && <circle data-testid="complex-map-inverse-target" cx={x(target.re)} cy={y(target.im)} r="9" fill="none" stroke="#db2777" strokeDasharray="2 2" />}
+        {countTargetVisible && <g data-testid="complex-map-circle-preimage-target" pointerEvents="none"
+          transform={`translate(${x(countTarget.re)},${y(countTarget.im)})`}>
+          <title>{`Preimage count target ${complex(countTarget)}`}</title>
+          <path d="M0 -7L7 0L0 7L-7 0Z" fill="#fffbeb" stroke="#b45309" strokeWidth="2" />
+        </g>}
         {visible && <g data-testid={`complex-map-${name.toLowerCase()}-marker`}><circle cx={x(point.re)} cy={y(point.im)} r="5" fill="#db2777" stroke="white" strokeWidth="2" /><path d={`M${x(point.re) - 9} ${y(point.im)}h18 M${x(point.re)} ${y(point.im) - 9}v18`} stroke="#db2777" /></g>}
       </g>
       <g fill="currentColor" fontSize="10"><text x="24" y="231">{fmt(x0)}</text><text x="216" y="231" textAnchor="end">{fmt(x1)}</text><text x="22" y="18">{fmt(y1)}i</text><text x="22" y="211" textAnchor="end">{fmt(y0)}i</text><text x="217" y="18" textAnchor="end">Re({name.toLowerCase()})</text></g>
     </svg>
     {point && !visible && <small>Selected point lies outside this view.</small>}
+    {countTarget && !countTargetVisible && <small data-testid="complex-map-circle-preimage-target-offscreen">Preimage count target lies outside this view.</small>}
   </figure>;
 }
 
@@ -267,7 +275,7 @@ export function ComplexMapWorkspacePanel(props: Props) {
       {props.pinStatus && <small role="status" data-testid="complex-map-pin-status">{props.pinStatus}</small>}
       <div className="complex-map-plane-pair">
         <LinkedPlane name="Z" extras={props.workbenchProps.workbench.visuals.zLines} contourComparison={props.workbenchProps.workbench.contourComparison.value} tiles={props.workbenchProps.workbench.errorTiles} bounds={[zCenterU - zHalf, zCenterU + zHalf, zCenterV - zHalf, zCenterV + zHalf]} lines={grid.zLines} point={point ? { re: point.u, im: point.v } : null} enabled={current} pinned={pinned} onPick={chooseZ} features={zFeatures} cuts={props.presentation.showCuts ? props.features?.cuts ?? EMPTY_LINES : EMPTY_LINES} />
-        <LinkedPlane name="W" extras={props.workbenchProps.workbench.visuals.wLines} bounds={[-grid.extent, grid.extent, -grid.extent, grid.extent]} lines={grid.wLines} point={point?.value ?? null} enabled={current&&gridJob.state==='ready'} pinned={pinned} onPick={chooseW} features={wFeatures} cuts={props.featureGeometry?.wCuts ?? EMPTY_LINES} target={inverseTarget} />
+        <LinkedPlane name="W" extras={props.workbenchProps.workbench.visuals.wLines} bounds={[-grid.extent, grid.extent, -grid.extent, grid.extent]} lines={grid.wLines} point={point?.value ?? null} enabled={current&&gridJob.state==='ready'} pinned={pinned} onPick={chooseW} features={wFeatures} cuts={props.featureGeometry?.wCuts ?? EMPTY_LINES} target={inverseTarget} countTarget={props.workbenchProps.workbench.preimageTarget} />
       </div>
       <div className="complex-map-fields"><label>Probe Re(z)<input aria-label="Probe real coordinate" type="number" value={probeU} onChange={(e) => setProbeU(e.target.value)} /></label><label>Probe Im(z)<input aria-label="Probe imaginary coordinate" type="number" value={probeV} onChange={(e) => setProbeV(e.target.value)} /></label></div>
       <button type="button" disabled={!current} onClick={() => {

@@ -4,7 +4,7 @@ import { buildComplexMapSweep, type ComplexMapSweepSpec, type ComplexMapMeshOpti
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
 import { getComplexMapBranches, complexMapTriangleTouchesCut } from './complexMapBranches';
 import { matchAlgebraicRoots, continueAlgebraicPath, findAlgebraicDiscriminant } from './complexAlgebraic';
-import { analyzeContour, computeComplexSeries, findComplexCriticalPoints, parameterFamilyFeatures, type ContourConfig, type SeriesConfig } from './complexMapScience';
+import { analyzeContour, computeComplexSeries, countComplexCirclePreimages, findComplexCriticalPoints, parameterFamilyFeatures, type ContourConfig, type SeriesConfig } from './complexMapScience';
 import { findComplexMapPreimages } from './complexMapInverse';
 import { computeAdjacency, computeMeanEdgeLength, computeVertexNormals, validateMesh } from '../mesh/meshOps';
 import type { SurfaceMeshData } from '../mesh/surfaceMesh';
@@ -291,6 +291,7 @@ export type ComplexMapTask =
  | {kind:'grid'; spec:ComplexMapSweepSpec}
  | {kind:'tools'; input:ComplexMapToolInput}
  | {kind:'contour-comparison'; source:ComplexMapSweepSpec; a:ContourConfig; b:ContourConfig}
+ | {kind:'circle-preimages'; source:ComplexMapSweepSpec; circle:Pick<ContourConfig,'center'|'radius'>; target:MapValue}
  | {kind:'overlays'; input:ComplexMapOverlayInput}
  | {kind:'snapshot-slice'; sources:SnapshotSliceSource[]; imaginary:number}
  | {kind:'inverse'; spec:ComplexMapSweepSpec; target:MapValue; allSheets:boolean};
@@ -300,6 +301,7 @@ export type ComplexMapTaskResults = {
  grid: ReturnType<typeof computeComplexMapPlaneGrid>;
  tools: ComplexMapToolData;
  'contour-comparison': ReturnType<typeof compareComplexMapContours>;
+ 'circle-preimages': ReturnType<typeof countComplexCirclePreimages>;
  overlays: ReturnType<typeof computeComplexMapOverlays>;
  'snapshot-slice': ReturnType<typeof computeComplexMapSnapshotSlice>;
  inverse: ReturnType<typeof findComplexMapPreimages>;
@@ -330,6 +332,7 @@ export function computeComplexMapTask(task:ComplexMapTask):ComplexMapTaskResults
  case 'grid':return computeComplexMapPlaneGrid(task.spec);
  case 'tools':return computeComplexMapTools(task.input);
  case 'contour-comparison':return compareComplexMapContours(task.source,task.a,task.b);
+ case 'circle-preimages':return countComplexCirclePreimages(task.source,task.circle,task.target);
  case 'overlays':return computeComplexMapOverlays(task.input);
  case 'snapshot-slice':return computeComplexMapSnapshotSlice(task.sources,task.imaginary);
  case 'inverse':return findComplexMapPreimages(task.spec,task.target,{allVisibleSheets:task.allSheets});

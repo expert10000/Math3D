@@ -245,6 +245,78 @@ test('Complex Map compares two saved contours without changing the working path'
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test('Complex Map counts preimages of W targets inside a saved circle', async () => {
+  test.setTimeout(300_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    await panel.getByRole('button', { name: '1/z', exact: true }).click();
+    await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 });
+    await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+    const study = lab.getByRole('region', { name: 'Preimages inside circle' });
+    await expect(study).toContainText('Save or open a circle');
+    const saved = lab.getByTestId('complex-map-saved-contours');
+    await saved.getByRole('button', { name: 'Save contour', exact: true }).click();
+    const opened = saved.getByRole('combobox', { name: 'Open saved contour', exact: true });
+    await expect(opened).toHaveValue('map-contour-1');
+    const revision = await saved.getAttribute('data-document-revision');
+
+    await panel.getByLabel('Probe real coordinate', { exact: true }).fill('0.75');
+    await panel.getByLabel('Probe imaginary coordinate', { exact: true }).fill('0.25');
+    await panel.getByRole('button', { name: 'Inspect coordinates', exact: true }).click();
+    const pin = panel.getByTestId('complex-map-point-values');
+    await expect(pin).toHaveAttribute('data-u', '0.75');
+    await expect(panel.getByRole('button', { name: 'Unpin point', exact: true })).toBeEnabled();
+    const integral = lab.getByTestId('complex-map-contour-integral');
+    await expect(integral).toContainText('+ 6.2832i');
+    const originalIntegral = await integral.textContent();
+    const targetInput = study.getByLabel('Target Re(w)', { exact: true });
+    const run = study.getByRole('button', { name: 'Count preimages', exact: true });
+    const result = study.getByTestId('complex-map-circle-preimage-result');
+    const target = panel.getByTestId('complex-map-w-plane').getByTestId('complex-map-circle-preimage-target');
+
+    await targetInput.fill('0.5');
+    await run.click();
+    await expect(result).toContainText('Image winding about target: -1');
+    await expect(result).toContainText('Enclosed pole multiplicity: 1');
+    await expect(result).toContainText('Estimated preimages: 0');
+    await expect(target.locator('title')).toHaveText('Preimage count target 0.5 + 0i');
+
+    await targetInput.fill('2');
+    await expect(result).toHaveCount(0);
+    await run.click();
+    await expect(result).toContainText('Image winding about target: 0');
+    await expect(result).toContainText('Estimated preimages: 1');
+
+    await targetInput.fill('1');
+    await run.click();
+    await expect(result).toContainText('Image winding about target: unresolved');
+    await expect(result).toContainText('Estimated preimages: unresolved');
+    await expect(result).toContainText('The target lies on or near the mapped circle.');
+    await expect(integral).toHaveText(originalIntegral!);
+    await expect(pin).toHaveAttribute('data-u', '0.75');
+    await expect(pin).toHaveAttribute('data-v', '0.25');
+    await expect(panel.getByRole('button', { name: 'Unpin point', exact: true })).toBeEnabled();
+    await expect(opened).toHaveValue('map-contour-1');
+    await expect(saved).toHaveAttribute('data-document-revision', revision!);
+    await expect(panel.getByLabel('Complex map function', { exact: true })).toHaveValue('1/z');
+
+    const radius = lab.getByLabel('Contour radius', { exact: true });
+    await radius.fill('0.9');
+    await expect(study).toContainText('Reload the saved circle or replace it');
+    await expect(result).toHaveCount(0);
+    await saved.getByRole('button', { name: 'Reload saved contour', exact: true }).click();
+    await expect(radius).toHaveValue('1');
+    await expect(saved).toHaveAttribute('data-document-revision', revision!);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex Map integrates circular arcs and withholds an integral at off-sample pole contact',async()=>{
   test.setTimeout(180_000);
   const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});

@@ -24,6 +24,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   const [sessionMessage,setSessionMessage]=useState('');
   const [savedContourSelection,setSavedContourSelection]=useState({commands,id:null as string|null,message:''});
   const [comparisonSelection, setComparisonSelection] = useState({ a: '', b: '' });
+  const [preimageRequest, setPreimageRequest] = useState({ fields: { re: '0', im: '0' }, target: null as MapValue | null });
   const subscribeToDocument=useCallback((listener:()=>void)=>commands.subscribe(listener),[commands]);
   const readRevision=useCallback(()=>commands.revision(),[commands]);
   const contourDocumentRevision=useSyncExternalStore(subscribeToDocument,readRevision);
@@ -38,6 +39,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
     setAuthoring(false);
     setSavedContourSelection({commands,id:first?.contourId??null,message:''});
     setComparisonSelection({ a: '', b: '' });
+    setPreimageRequest({ fields: { re: '0', im: '0' }, target: null });
   },[commands]);
 
   function openSavedContour(id:string) {
@@ -108,6 +110,22 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   const contourComparison = useComplexMapTask(comparisonTask, comparisonKey);
   const selectContourForComparison = (side: 'a' | 'b', id: string) =>
     setComparisonSelection(previous => ({ ...previous, [side]: id }));
+  const savedCircle = openedContour?.kind === 'circle' ? openedContour : undefined;
+  const workingCircle = contourDraft?.kind === 'circle' ? contourDraft : undefined;
+  const preimageAvailability: 'map' | 'circle' | 'draft' | 'build' | 'ready' = !comparisonSupported || spec.inputMode !== 'fz' ? 'map'
+    : !savedCircle ? 'circle'
+    : !workingCircle || workingCircle.radius !== savedCircle.radius ||
+      workingCircle.center?.re !== savedCircle.center?.re || workingCircle.center?.im !== savedCircle.center?.im ? 'draft'
+    : !contourSource ? 'build' : 'ready';
+  const preimageTarget = active && tab === 'contours' && preimageAvailability === 'ready' ? preimageRequest.target : null;
+  const preimageTask: Extract<ComplexMapTask, {kind:'circle-preimages'}> | null =
+    preimageTarget && contourSource && savedCircle?.center && savedCircle.radius !== null
+      ? { kind: 'circle-preimages', source: contourSource, circle: { center: savedCircle.center, radius: savedCircle.radius }, target: preimageTarget }
+      : null;
+  const preimageJob = useComplexMapTask(preimageTask);
+  const editPreimageTarget = (part: 're' | 'im', value: string) =>
+    setPreimageRequest(previous => ({ fields: { ...previous.fields, [part]: value }, target: null }));
+  const setPreimageTarget = (target: MapValue) => setPreimageRequest(previous => ({ ...previous, target }));
   const source=tab==='families'?familySource:tab==='contours'?contourSource:analysis?.source??null;
   const toolTask:Extract<ComplexMapTask,{kind:'tools'}>|null=active&&source&&tab!=='map'?{kind:'tools',input:{source,tab,contour,series,snapshots:tab==='families'?snapshots:[]}}:null;
   const toolKey=toolTask&&tab==='families'?JSON.stringify([comparisonGeneration,toolTask])
@@ -132,6 +150,7 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   return {toolJob,overlayJob,analysisState:analysisJob.state,analysisError:analysisJob.error,cancelSourceAnalysis:analysisJob.cancel,retrySourceAnalysis:analysisJob.retry,analysisGeneration:analysis?.generation??0,tab,setTab,contour,setContour,series,setSeries,family,setFamily,parameter,applyParameter,playing,setPlaying,snapshots,setSnapshots,canSaveSnapshot,saveSnapshot,restoreSnapshot,openComparison,snapshotFeatures,familyFeatures,equation,setEquation,authoring,setAuthoring,sessionMessage,setSessionMessage,contourResult,seriesResult,critical,discriminant,continuation,visuals,errorTiles,planeAction,
     savedContours,openedContour,openSavedContour,saveContour,contourDocumentRevision,
     contourComparison, comparisonA, comparisonB, comparisonSupported, selectContourForComparison,
+    preimageAvailability, preimageTarget, preimageTargetFields: preimageRequest.fields, editPreimageTarget, setPreimageTarget, preimageJob,
     canSaveContour:currentContourDocument&&contourDraft!==null&&!authoring,
     savedContourMessage:currentContourDocument?savedContourSelection.message:'',
   };
