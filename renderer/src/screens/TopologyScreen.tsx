@@ -6,6 +6,7 @@ import { OpenSetsExplorer } from "../topology/OpenSetsExplorer";
 import { FiniteSourceEditor } from "../topology/FiniteSourceEditor";
 import { AlgebraOneChainInspector, type AlgebraOneChainDraft } from "../topology/AlgebraOneChainInspector";
 import { SurfaceBoundaryHomologyPanel, type SurfaceBoundaryHomologyDraft } from "../topology/SurfaceBoundaryHomologyPanel";
+import { SimplicialCupProductPanel } from "../topology/SimplicialCupProductPanel";
 import { useTopologyPreview, TopologyPreviewStatus, migrateTopologyDocumentInWorker, previewSource } from "../topology/useTopologyPreview";
 import type { TopologyPreview } from "../topology/previewOperation";
 import { prepareTopologyIntegerHomologyFromAuthority } from "../topology/algebraPublication";
@@ -3302,6 +3303,9 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
         ) : (
           <div style={{ color: "#b91c1c" }}>Exact homology is unavailable.</div>
         )}
+
+        <SimplicialCupProductPanel key={`cup-products-${analysisSourceKey}`} preview={currentPreview.build}
+          document={previewDocument} onInspectCell={inspectCanonicalCell} />
 
         <section
           data-testid="topology-fundamental-group"

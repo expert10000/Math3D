@@ -118,11 +118,15 @@ const makeIntegralGroup = (
 
 type BinaryReduction = { rank: number; pivots: number[]; rows: number[][] };
 
-const reduceMod2 = (input: number[][], columnCount = input[0]?.length ?? 0): BinaryReduction => {
+export const reduceMod2 = (
+  input: number[][],
+  columnCount = input[0]?.length ?? 0,
+  pivotColumnCount = columnCount,
+): BinaryReduction => {
   const rows = input.map((row) => Array.from({ length: columnCount }, (_, column) => (row[column] ?? 0) & 1));
   const pivots: number[] = [];
   let pivotRow = 0;
-  for (let column = 0; column < columnCount && pivotRow < rows.length; column += 1) {
+  for (let column = 0; column < pivotColumnCount && pivotRow < rows.length; column += 1) {
     const found = rows.findIndex((row, index) => index >= pivotRow && row[column] === 1);
     if (found < 0) continue;
     [rows[pivotRow], rows[found]] = [rows[found], rows[pivotRow]];

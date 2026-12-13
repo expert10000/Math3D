@@ -81,6 +81,14 @@ This preserves the distinction between:
 - exact algebra artifacts and results; and
 - illustrative display realizations.
 
+## Mod-2 cup products
+
+**Cup products over F₂** in Algebra View shows H¹ × H¹ → H² for a finite
+abstract simplicial complex. The calculation uses the canonical vertex order
+on each triangle and the basis dual to the displayed mod-2 homology cycles.
+The table supports up to eight basis classes in each degree. The panel checks
+the quotient incidence before computing and clears the table on source changes.
+
 ## Verification boundary
 
 The T09 unit contract covers exact coefficient/source locate-back, integral group and

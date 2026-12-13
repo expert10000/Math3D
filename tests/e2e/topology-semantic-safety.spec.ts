@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { cupProductTorus, cupProductWedge } from "../fixtures/topology-v1/simplicialCupProductFixtures";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 test.describe("Topology semantic safety", () => {
@@ -359,5 +360,60 @@ test("computes exact homology relative to one or all certified surface boundary 
     await expect(panel).toContainText("This certified surface has no boundary.");
     await expect(results).toHaveCount(0);
     await expect(run).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("distinguishes matching homology with mod-2 cup products on authored simplicial complexes", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    await page.getByTestId("topology-preset-card-torus_square").click();
+    await view("Algebra View");
+    const panel = page.getByRole("region", { name: "Cup products over F₂", exact: true });
+    const compute = panel.getByRole("button", { name: "Compute cup products", exact: true });
+    const result = panel.getByRole("region", { name: "Cup-product result", exact: true });
+    const table = result.getByRole("table", { name: "Degree-one cup products", exact: true });
+    await expect(panel).toContainText("The quotient contains a loop edge.");
+    await expect(compute).toHaveCount(0);
+
+    await view("Editor mode");
+    const finite = page.getByTestId("topology-finite-source-editor");
+    await finite.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    await finite.getByLabel("Finite source kind", { exact: true }).selectOption("simplicial");
+    const apply = async (fixture: typeof cupProductTorus) => {
+      await finite.getByLabel("Complex name", { exact: true }).fill(fixture.name);
+      await finite.getByLabel("Finite source vertices", { exact: true }).fill(fixture.vertices);
+      await finite.getByLabel("Finite source edges", { exact: true }).fill(fixture.edges);
+      await finite.getByLabel("Finite source faces", { exact: true }).fill(fixture.faces);
+      await finite.getByRole("button", { name: "Apply finite source", exact: true }).click();
+      await expect(compute).toBeEnabled();
+      await expect(page.getByTestId("topology-algebra-z-h1").locator("strong").first()).toHaveText("H1(X; Z) ≅ Z^2");
+      await expect(page.getByTestId("topology-algebra-z-h2").locator("strong").first()).toHaveText("H2(X; Z) ≅ Z");
+    };
+
+    await apply(cupProductTorus);
+    await compute.press("Enter");
+    await expect(table.getByRole("cell")).toHaveText(["0", "β1", "β1", "0"]);
+    await result.getByText("Cohomology bases", { exact: true }).click();
+    await expect(result).toContainText("α1 is dual to H1-mod2-1.");
+    await expect(result).toContainText("β1 is dual to H2-mod2-1.");
+
+    await apply(cupProductWedge);
+    await expect(result).toHaveCount(0);
+    await compute.click();
+    await expect(table.getByRole("cell")).toHaveText(["0", "0", "0", "0"]);
+    await result.getByText("Cohomology bases", { exact: true }).click();
+    await result.getByRole("button", { name: "qF0", exact: true }).click();
+    await expect(page.getByTestId("topology-complex-selected-cell")).toContainText("2-cell qF0");
+    await view("Diagram View");
+    await page.getByTestId("topology-source-undo").click();
+    await view("Algebra View");
+    await expect(compute).toBeEnabled();
+    await expect(result).toHaveCount(0);
+    await compute.click();
+    await expect(table.getByRole("cell")).toHaveText(["0", "β1", "β1", "0"]);
   } finally { await closeSurfaceApp(ctx); }
 });
