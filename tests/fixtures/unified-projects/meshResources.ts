@@ -61,6 +61,29 @@ export const scalarVolumeResourceFixture = () => {
   const resources = captureProjectResources(project, (item) => bytes[docs.findIndex((document) => document.source.payload!.handle === item.id)] ?? null);
   return { project, docs, result, raw: exportProjectPackage(project, resources) };
 };
+export const rotatedScalarVolumeResourceFixture = (direction: readonly number[] = [0,-1,0,1,0,0,0,0,1]) => {
+  const values = Array.from({ length: 24 }, (_, index) => index < 2 ? 5 : 0);
+  const bytes = new Uint8Array(values.length * 4);
+  const sampleView = new DataView(bytes.buffer);
+  values.forEach((value, index) => sampleView.setFloat32(index * 4, value, true));
+  const document = createVolumeDocument({
+    stableKey: ["prj16-rotated-volume", direction],
+    metadata: { title: "Oriented scalar acquisition", analysisSettings: { analysisThreshold: 1 } },
+    source: {
+      representation: "dense-scalar-grid", recipe: { kind: "dense-grid", sourceLabel: "oriented-acquisition.raw" },
+      spatial: { dimensions: [4,3,2], origin: [10,20,30], spacing: [1,2,3], direction, centering: "cell",
+        coordinateSystem: "RAS", positionUnits: "mm", valueUnits: "density" },
+      dependencies: [], payload: { handle: "prj16-oriented-samples", byteLength: bytes.length, scalarType: "float32", components: 1 },
+    },
+  });
+  const project = createMath3DProject(createMixedWorkspaceDocument({
+    entries: [{ module: "volume", checkpoint: document, expected: document.identity, replay: null }],
+    activeDocumentIds: [document.identity.id], constructions: [], results: [], relations: [], artifacts: [], committedSelection: null,
+  }), { stableKey: ["prj16-oriented-transfer", direction], title: "Oriented Volume transfer" });
+  const resources = captureProjectResources(project, () => bytes);
+  return { document, project, values, checksum: resources.sidecars()[0]!.checksum, raw: exportProjectPackage(project, resources) };
+};
+
 export const inspectScalarVolumePackage = (raw: string) => {
   const { project, resources } = parseProjectPackage(raw);
   return project.workspace.entries.map((entry) => {

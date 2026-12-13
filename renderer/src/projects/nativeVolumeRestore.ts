@@ -7,6 +7,7 @@ import { adaptVolumeObject, type VolumeRevisionTracker } from "../volume/infrast
 import type { VolumeSource } from "../volume/contracts";
 import { VolumeDocumentAdapter, type VolumeReplayBundle } from "../volume/volumeDocumentAdapter";
 import type { ManagedVolumeArray } from "../volume/typedArrayStore";
+import type { VolumeMatrix3 } from "../volume/spatial";
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 type Triple = [number, number, number];
@@ -22,6 +23,22 @@ const scalarCodecs = {
   uint8: { size: 1, read: (view: DataView, offset: number) => view.getUint8(offset), array: Uint8Array },
 };
 const codecFor = (name: string) => Object.hasOwn(scalarCodecs, name) ? scalarCodecs[name as keyof typeof scalarCodecs] : null;
+
+/** Allow rounded direction cosines without rewriting the saved grid. */
+const isProperRotation = (direction: readonly number[]): boolean => {
+  if (direction.length !== 9 || !direction.every(Number.isFinite)) return false;
+  const [a, b, c, d, e, f, g, h, i] = direction as VolumeMatrix3;
+  const tolerance = 1e-6;
+  const determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  return Math.abs(determinant - 1) <= tolerance &&
+    Math.abs(a * a + b * b + c * c - 1) <= tolerance &&
+    Math.abs(d * d + e * e + f * f - 1) <= tolerance &&
+    Math.abs(g * g + h * h + i * i - 1) <= tolerance &&
+    Math.abs(a * d + b * e + c * f) <= tolerance &&
+    Math.abs(a * g + b * h + c * i) <= tolerance &&
+    Math.abs(d * g + e * h + f * i) <= tolerance;
+};
+
 const samplingFor = (spatial: VolumeDocumentSource["spatial"]) => {
   const min = spatial.origin.map((value, axis) => value - (spatial.centering === "cell" ? spatial.spacing[axis]! / 2 : 0)) as Triple;
   const max = min.map((value, axis) => value + spatial.spacing[axis]! * (spatial.dimensions[axis]! - (spatial.centering === "point" ? 1 : 0))) as Triple;
@@ -36,7 +53,7 @@ export const volumeEditorSeed = (document: VolumeDocument) => {
     const payload = source.payload, codec = payload && codecFor(payload.scalarType);
     if (source.dependencies.length || !payload || payload.components !== 1 || !codec ||
         !spatial.dimensions.every((value) => Number.isSafeInteger(value) && value >= 2 && value <= 128) ||
-        !spatial.spacing.every((value) => value > 0) || !spatial.direction.every((value, index) => value === IDENTITY[index]) ||
+        !spatial.spacing.every((value) => value > 0) || !isProperRotation(spatial.direction) ||
         payload.byteLength !== spatial.dimensions.reduce((product, value) => product * value, 1) * codec.size)
       throw new TypeError("This dense Volume needs a different sampler or grid adapter.");
     return { kind: "payload" as const, expression: "", parameters: {} as Record<string, number>, spatial, sampling: samplingFor(spatial), fn: null };

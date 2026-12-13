@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createMath3DProject, createMixedWorkspaceDocument, createVolumeDocument, type VolumeDocumentSource } from "@math3d/core";
-import { VolumeDocumentAdapter } from "../volume/volumeDocumentAdapter";
+import { VolumeDocumentAdapter, type VolumeReplayBundle } from "../volume/volumeDocumentAdapter";
+import { measureThresholdRegion } from "../volume/analysis";
 import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, validateNativeVolumeReplay, volumeEditorSeed, volumeSourceFromEditor } from "./nativeVolumeRestore";
 import { captureProjectResources, exportProjectPackage, parseProjectPackage, projectResourceInventory } from "./projectResources";
 import { inspectProjectCompatibility } from "./projectTransfer";
 
 const spatial: VolumeDocumentSource["spatial"] = { dimensions: [2,2,2], origin: [4,-2,1], spacing: [0.5,2,3], direction: [1,0,0,0,1,0,0,0,1], centering: "cell", coordinateSystem: "RAS", positionUnits: "mm", valueUnits: "density" };
-const make = (scalarType = "float32", byteLength = 32) => createVolumeDocument({ stableKey: `dense-${scalarType}`, metadata: { title: "Measured scalar samples" }, source: { representation: "dense-scalar-grid", recipe: { kind: "dense-grid", sourceLabel: "experiment.raw", importRef: "experiment.raw", annotation: "retain" }, spatial, dependencies: [], payload: { handle: `samples-${scalarType}`, byteLength, scalarType, components: 1 } } });
+const make = (scalarType = "float32", byteLength = 32, layout = spatial) => createVolumeDocument({ stableKey: `dense-${scalarType}`, metadata: { title: "Measured scalar samples" }, source: { representation: "dense-scalar-grid", recipe: { kind: "dense-grid", sourceLabel: "experiment.raw", importRef: "experiment.raw", annotation: "retain" }, spatial: layout, dependencies: [], payload: { handle: `samples-${scalarType}`, byteLength, scalarType, components: 1 } } });
 const projectFor = (adapter: VolumeDocumentAdapter) => {
   const replay = adapter.replayBundle();
   return createMath3DProject(createMixedWorkspaceDocument({ entries: [{ module: "volume", checkpoint: replay.checkpoint, expected: adapter.document().identity, replay: { format: "math3d.volume-replay.v1", payload: replay as never } }], activeDocumentIds: [adapter.document().identity.id], constructions: [], results: [], relations: [], artifacts: [], committedSelection: null }), { stableKey: "dense-contract" });
@@ -49,10 +50,47 @@ describe("PRJ16 verified dense scalar Volume restoration", () => {
     restored.undo(); expect(restored.document().source.spatial).toEqual(spatial); restored.redo();
     expect([...buildNativeVolumeDataset(restored.document(), exported.resources).grid.scalars]).toEqual([1,2,3,4,5,6,7,8]);
   });
+  it("keeps verified samples and exact world-space measurements through a rotated grid edit and replay", () => {
+    const originalSpatial = { ...spatial, dimensions: [4, 3, 2] as const, origin: [10, 20, 30] as const, spacing: [1, 2, 3] as const };
+    const document = make("float32", 96, originalSpatial);
+    const adapter = new VolumeDocumentAdapter(document);
+    const bytes = new Uint8Array(96);
+    const samples = new DataView(bytes.buffer);
+    samples.setFloat32(0, 5, true);
+    samples.setFloat32(4, 5, true);
+    const rotatedSpatial = { ...originalSpatial, direction: [0,-1,0,1,0,0,0,0,1] };
+    const initial = adapter.document();
+    adapter.commitSource(volumeSourceFromEditor(initial, { ...volumeEditorSeed(initial), spatial: rotatedSpatial }));
+    const project = projectFor(adapter);
+    const resources = captureProjectResources(project, () => bytes);
+    const reopened = parseProjectPackage(exportProjectPackage(project, resources));
+    expect(inspectProjectCompatibility(reopened.project, { resources: reopened.resources }).canOpenWorkspace).toBe(true);
+    const replay = reopened.project.workspace.entries[0]!.replay!.payload as VolumeReplayBundle;
+    const restored = VolumeDocumentAdapter.fromReplayBundle(replay);
+    validateNativeVolumeReplay(restored.document(), replay, reopened.resources);
+    expect(restored.document()).toEqual(adapter.document());
+    const dataset = buildNativeVolumeDataset(restored.document(), reopened.resources);
+    expect(dataset.grid.direction).toEqual(rotatedSpatial.direction);
+    expect(reopened.resources.bytes({ kind: "volume-payload", id: document.source.payload!.handle })).toEqual(bytes);
+    expect(measureThresholdRegion(dataset.grid, 1)).toMatchObject({
+      voxelCount: 2, physicalVolume: 12, surfaceContactArea: 32, centroid: [10, 20.5, 30],
+    });
+    expect(restored.undo().source.spatial).toEqual(originalSpatial);
+    expect(restored.redo().source.spatial).toEqual(rotatedSpatial);
+    const rounded = [0.7071068,-0.7071068,0,0.7071068,0.7071068,0,0,0,1];
+    const draft = volumeEditorSeed(restored.document());
+    expect(volumeSourceFromEditor(restored.document(), { ...draft, spatial: { ...rotatedSpatial, direction: rounded } }).spatial.direction).toEqual(rounded);
+  });
+
   it("rejects resized grids, unsupported samplers and invalid values before an edit or activation", () => {
     const document = make(), seed = volumeEditorSeed(document), adapter = new VolumeDocumentAdapter(document);
     expect(() => volumeSourceFromEditor(document, { ...seed, spatial: { ...spatial, dimensions: [3,2,2] } })).toThrow("fixed");
-    expect(() => volumeSourceFromEditor(document, { ...seed, spatial: { ...spatial, direction: [0,-1,0,1,0,0,0,0,1] } })).toThrow("different");
+    for (const direction of [
+      [1,1,0,0,0,0,0,0,1], // singular
+      [1,1,0,0,1,0,0,0,1], // shear
+      [-1,0,0,0,1,0,0,0,1], // reflection
+      [2,0,0,0,0.5,0,0,0,1], // non-unit scale with determinant one
+    ]) expect(() => volumeSourceFromEditor(document, { ...seed, spatial: { ...spatial, direction } })).toThrow("different");
     expect(() => readNativeVolumeValues(document)).toThrow("Missing");
     expect(() => readNativeVolumeValues(document, { bytes: () => new Uint8Array(4) })).toThrow("invalid");
     const invalid = new Uint8Array(new Float32Array([Infinity,2,3,4,5,6,7,8]).buffer);

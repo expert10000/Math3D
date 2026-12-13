@@ -11,6 +11,7 @@ export const disconnectedPatchResourceFixture: () => { project: any; document: a
 export const inspectMeshPackage: (raw: string) => { document: any; selection: string[]; positions: number[]; indices: number[]; normals: number[]; uvs: number[]; resourceCount: number }[] = compiled.exports.inspectMeshPackage;
 export const pointResourceFixture: () => { project: any; raw: string } = compiled.exports.pointResourceFixture;
 export const scalarVolumeResourceFixture: () => { project: any; docs: any[]; result: any; raw: string } = compiled.exports.scalarVolumeResourceFixture;
+export const rotatedScalarVolumeResourceFixture: typeof import("../../fixtures/unified-projects/meshResources").rotatedScalarVolumeResourceFixture = compiled.exports.rotatedScalarVolumeResourceFixture;
 export const inspectScalarVolumePackage: (raw: string) => { document: any; values: number[]; bytes: number[] }[] = compiled.exports.inspectScalarVolumePackage;
 
 export const mixedLegacyResourceFixture: () => { project: any; raw: string } = compiled.exports.mixedLegacyResourceFixture;

@@ -2,11 +2,12 @@ import { additionalRepresentationFixture, exerciseAdditionalEditors, checkReopen
 import { exerciseRepresentationStarters } from "./helpers/projectRepresentationStarters";
 import { exerciseMultipleGraphs, checkMultipleGraphHistory, exerciseDependencyRefresh, exerciseExtendedRefresh } from "./helpers/projectContinuation";
 import { expect, test } from "@playwright/test";
-import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { resolve } from "node:path";
 import { readFileSync, existsSync } from "node:fs";
 import { runNamedProjectRoundTrip } from "./helpers/namedProjectRoundTrip";
-import { meshResourceFixture, inspectMeshPackage, scalarVolumeResourceFixture, inspectScalarVolumePackage } from "./helpers/meshProjectResources";
+import { meshResourceFixture, inspectMeshPackage, scalarVolumeResourceFixture, rotatedScalarVolumeResourceFixture, inspectScalarVolumePackage } from "./helpers/meshProjectResources";
+import type { ProjectResourceSidecar } from "@math3d/core";
 const projectCore = require(resolve("packages/core/src/index.ts"));
 
 const showProjectGallery = async (page: import("@playwright/test").Page) => {
@@ -237,6 +238,107 @@ test("PRJ16 restores verified scalar Volume bytes, grid edits and history across
 });
 
 
+
+test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements across independent transfer", async () => {
+  test.setTimeout(300_000);
+  const fixture = rotatedScalarVolumeResourceFixture();
+  const singular = rotatedScalarVolumeResourceFixture([1,1,0,0,0,0,0,0,1]);
+  const start = async () => {
+    const app = await launchSurfaceApp();
+    await resetSurfaceAppState(app.page);
+    await resizeSurfaceAppWindow(app, 1680, 1050);
+    return app;
+  };
+  const upload = async (app: LaunchedSurfaceApp, raw: string) => {
+    const panel = await showProjectGallery(app.page);
+    await panel.getByTestId("project-import-file").setInputFiles({
+      name: "oriented-volume.resources.json", mimeType: "application/json", buffer: Buffer.from(raw),
+    });
+    return panel;
+  };
+  const download = async (app: LaunchedSurfaceApp, name: string, trigger: () => Promise<void>) => {
+    const path = test.info().outputPath(name);
+    await app.app.evaluate(({ session }, filename) => {
+      session.defaultSession.once("will-download", (_event, item) => item.setSavePath(filename));
+    }, path);
+    await trigger();
+    await expect.poll(() => {
+      try { return !!JSON.parse(readFileSync(path, "utf8")); } catch { return false; }
+    }).toBe(true);
+    return readFileSync(path, "utf8");
+  };
+  const analyze = async (app: LaunchedSurfaceApp, filename: string) => {
+    const { page } = app;
+    const panel = page.getByTestId("project-explorer-panel");
+    await expect(panel.getByTestId("project-import-open")).toBeEnabled();
+    await panel.getByTestId("project-import-open").click();
+    await expect(page.getByTestId("project-volume-payload")).toContainText("float32");
+    await panel.getByRole("button", { name: "Close project explorer" }).click();
+    const editor = page.getByTestId("project-volume-editor");
+    await expect(editor).toContainText(`revision ${fixture.document.identity.revision}`);
+    await editor.locator("summary").click();
+    expect(JSON.parse(await editor.getByTestId("project-volume-spatial").inputValue())).toEqual(fixture.document.source.spatial);
+    await editor.locator("summary").click();
+
+    await page.getByTestId("shared-inspector-tab-analysis").click();
+    const inspector = page.getByTestId("volume-inspector");
+    await inspector.getByLabel("Analysis view").selectOption("analysis");
+    const analysis = inspector.getByTestId("volume-analysis-card");
+    await expect(analysis.getByLabel("Volume analysis threshold")).toHaveValue("1");
+    await analysis.getByTestId("volume-run-analysis").click();
+    await expect(analysis.getByTestId("volume-analysis-status")).toHaveText("Volume analysis complete.");
+    await expect(analysis).toContainText("2 voxels · 12 mm³");
+    await expect(analysis).toContainText(/Boundary area\s*32 mm²/);
+    const report = JSON.parse(await download(app, filename, () => analysis.getByRole("button", { name: "Export JSON", exact: true }).click()));
+    expect(report.analysis.region).toMatchObject({ voxelCount: 2, physicalVolume: 12, surfaceContactArea: 32, centroid: [10,20.5,30] });
+  };
+
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await start();
+    let panel = await upload(ctx, JSON.stringify(fixture.project));
+    await expect(panel.getByTestId("project-import-preview")).toContainText("Required source sidecars are missing or unverified");
+    await expect(panel.getByTestId("project-import-open")).toBeDisabled();
+    await panel.getByTestId("project-import-cancel").click();
+
+    const corrupt: { resources: ProjectResourceSidecar[] } = JSON.parse(fixture.raw);
+    const bytes = Buffer.from(corrupt.resources[0].data, "base64");
+    bytes[0] ^= 1;
+    corrupt.resources[0].data = bytes.toString("base64");
+    panel = await upload(ctx, JSON.stringify(corrupt));
+    await expect(panel.getByTestId("project-message")).toContainText("rejected");
+    await expect(ctx.page.getByTestId("project-volume-editor")).toHaveCount(0);
+
+    panel = await upload(ctx, singular.raw);
+    await expect(panel.getByTestId("project-import-preview")).toContainText("preview only");
+    await expect(panel.getByTestId("project-import-open")).toBeDisabled();
+    await panel.getByTestId("project-import-cancel").click();
+
+    await upload(ctx, fixture.raw);
+    await analyze(ctx, "before-transfer-analysis.json");
+    panel = await showProjectGallery(ctx.page);
+    const exported = await download(ctx, "oriented-roundtrip.resources.json", () => panel.getByTestId("project-export-resources").click());
+    const [transferred] = inspectScalarVolumePackage(exported);
+    expect(transferred.document.identity).toEqual(fixture.document.identity);
+    expect(transferred.document.source.spatial).toEqual(fixture.document.source.spatial);
+    expect(transferred.values).toEqual(fixture.values);
+    const exportedPackage: { resources: ProjectResourceSidecar[] } = JSON.parse(exported);
+    expect(exportedPackage.resources.find((resource) => resource.id === fixture.document.source.payload!.handle)?.checksum).toBe(fixture.checksum);
+
+    await closeSurfaceApp(ctx);
+    ctx = await start();
+    await upload(ctx, exported);
+    await analyze(ctx, "after-transfer-analysis.json");
+    panel = await showProjectGallery(ctx.page);
+    const reopened = await download(ctx, "oriented-reopened.resources.json", () => panel.getByTestId("project-export-resources").click());
+    const [resaved] = inspectScalarVolumePackage(reopened);
+    expect(resaved.document.identity).toEqual(fixture.document.identity);
+    expect(resaved.document.source.spatial).toEqual(fixture.document.source.spatial);
+    expect(resaved.bytes).toEqual(transferred.bytes);
+    const reopenedPackage: { resources: ProjectResourceSidecar[] } = JSON.parse(reopened);
+    expect(reopenedPackage.resources.find((resource) => resource.id === fixture.document.source.payload!.handle)?.checksum).toBe(fixture.checksum);
+  } finally { await closeSurfaceApp(ctx); }
+});
 
 test("PRJ15 transfers verified Mesh buffers, preserves history through a cold restart, and rolls back resource imports", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
