@@ -204,6 +204,88 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry gallery Pyramid measures enclosed volume and creates both qualified section halves", async () => {
+  test.setTimeout(240000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    const expand = page.getByTestId("geometry-mode-workflow-expand");
+    if (await expand.isVisible()) await expand.click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-professional-action-gallery").click();
+    await page.getByTestId("geometry-gallery-search").fill("Pyramid");
+    await page.getByTestId("geometry-gallery-quick-add-pyramid").click();
+
+    const analysis = page.getByTestId("geometry-professional-panel-analysis");
+    const objectPanel = page.getByTestId("geometry-professional-panel-object");
+    const scene = page.getByTestId("geometry-professional-panel-scene");
+    const left = page.getByTestId("geometry-left-panel");
+    const provenance = page.getByTestId("geometry-section-mesh-provenance");
+    const area = page.getByTestId("geometry-section-area");
+    const offset = page.getByLabel("Section offset", { exact: true });
+    const target = page.getByLabel("Positive-side volume target (%)", { exact: true });
+    const find = page.getByRole("button", { name: "Find offset", exact: true });
+    const measure = page.getByRole("button", { name: "Measure both sides", exact: true });
+    const view = page.getByLabel("Section view", { exact: true });
+    const create = page.getByRole("button", { name: "Create mesh from this side", exact: true });
+    const expectVolume = async (value: string) => {
+      await analysis.click();
+      await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
+      await expect(page.getByTestId("geometry-analysis-active-result")).toContainText(`Volume: ${value}`);
+    };
+    const selectPyramid = async () => {
+      await scene.click();
+      await page.getByTestId("scene-tree-rows").first().getByText("Pyramid", { exact: true }).click();
+    };
+
+    await objectPanel.click();
+    await expect(left.getByLabel("Cap", { exact: true })).toBeChecked();
+    await left.getByRole("spinbutton", { name: "Radius", exact: true }).fill(String(Math.SQRT2));
+    await left.getByRole("spinbutton", { name: "Height", exact: true }).fill("2");
+    await expectVolume("2.6667");
+
+    await offset.fill("-1");
+    await expect(area).toHaveText("area: 4.0000");
+    await expect(left.getByText("Face-aligned section", { exact: true })).toBeVisible();
+
+    await target.fill("25");
+    await find.click();
+    expect(Number(await offset.inputValue())).toBeCloseTo(1 - Math.cbrt(2), 8);
+    await expect(page.getByTestId("geometry-section-positive-share")).toHaveText("25.0000%");
+    await expect(page.getByTestId("geometry-section-positive-volume")).toHaveText("0.6666666");
+    await expect(page.getByTestId("geometry-section-negative-volume")).toHaveText("2.000000");
+    await view.selectOption("positive");
+    await create.click();
+    await expect(provenance).toContainText(/Pyramid · source revision \d+ · positive section side/);
+    await expectVolume("0.6667");
+
+    await selectPyramid();
+    await analysis.click();
+    await measure.click();
+    await view.selectOption("negative");
+    await create.click();
+    await expect(provenance).toContainText(/Pyramid · source revision \d+ · negative section side/);
+    await expectVolume("2.0000");
+
+    await selectPyramid();
+    await objectPanel.click();
+    await left.getByLabel("Cap", { exact: true }).uncheck();
+    await analysis.click();
+    const validOffset = await offset.inputValue();
+    await find.click();
+    await expect(page.getByTestId("geometry-section-target-error")).toContainText("closed");
+    await expect(offset).toHaveValue(validOffset);
+    await expect(view).toHaveCount(0);
+    await expect(create).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry samples a section area profile and moves the live cut", async ({}, info) => {
   test.setTimeout(180000);
   let app: LaunchedSurfaceApp | null = null;
@@ -236,6 +318,7 @@ test("Geometry samples a section area profile and moves the live cut", async ({}
     await run.click();
     await expect(chart).toBeVisible({ timeout: 20_000 });
     await expect(profile.getByTestId(/^geometry-section-profile-point-/)).toHaveCount(17);
+    await expect(point(0).locator("title")).toHaveText("Offset -1 · area 4");
     await expect(point(4).locator("title")).toHaveText("Offset -0.5 · area 2.25");
     await expect(point(8).locator("title")).toHaveText("Offset 0 · area 1");
     await expect(point(12).locator("title")).toHaveText("Offset 0.5 · area 0.25");

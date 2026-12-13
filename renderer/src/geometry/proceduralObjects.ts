@@ -526,8 +526,9 @@ const buildPyramidGeometry = (n: number, radius: number, height: number, cap = t
   positions.push(0, 0, h * 0.5);
   const indices: number[] = [];
   if (cap) {
+    // The base faces -Z. Its rim edges run opposite to the adjacent side faces.
     for (let i = 1; i + 1 < sides; i++) {
-      indices.push(0, i, i + 1);
+      indices.push(0, i + 1, i);
     }
   }
   for (let i = 0; i < sides; i++) {

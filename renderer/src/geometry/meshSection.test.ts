@@ -11,6 +11,8 @@ import { findSectionVolumeOffset } from "./sectionVolumeTarget";
 import { buildSectionSolidMesh } from "./sectionSolidMesh";
 import { computeMeshTopologyInspector } from "../mesh/topologyInspector";
 import { computeGeometryAnalysisBasicMetrics } from "./analysisBridge";
+import { GEOMETRY_GALLERY_CARD_BY_ID } from "./objectGalleryCatalog";
+import { GEOMETRY_OBJECT_REGISTRY } from "./proceduralObjects";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 
 const mkMesh = (positions: number[], indices: number[]): Pick<SurfaceMeshData, "positions" | "indices"> => ({
@@ -173,19 +175,67 @@ describe("Geometry section side volumes", () => {
     return { section, result: measureSectionVolumes(qualify(mesh), plane, section, tolerance) };
   };
 
-  it("finds a nonlinear 25 percent volume cut on a square pyramid", () => {
-    const pyramid = mkMesh([-1,-1,-1, 1,-1,-1, 1,1,-1, -1,1,-1, 0,0,1],
-      [0,2,1, 0,3,2, 0,1,4, 1,2,4, 2,3,4, 3,0,4]);
+  const galleryPyramid = (overrides: Record<string, number | boolean | string> = {}) => {
+    const recipe = GEOMETRY_GALLERY_CARD_BY_ID.get("pyramid")?.presets.find(({ id }) => id === "pyramid:square")?.recipe;
+    if (!recipe) throw new Error("Missing square pyramid gallery recipe.");
+    const entry = GEOMETRY_OBJECT_REGISTRY[recipe.type];
+    const geometry = entry.build({ ...entry.defaultParams, ...recipe.params, radius: Math.SQRT2, height: 2, ...overrides });
+    const mesh = mkMesh(Array.from(geometry.getAttribute("position").array), Array.from(geometry.getIndex()!.array));
+    geometry.dispose();
+    return mesh;
+  };
+
+  it("qualifies the gallery square pyramid and builds both halves of a 25 percent cut", () => {
+    const pyramid = galleryPyramid();
+    expect(computeMeshTopologyInspector(pyramid)).toMatchObject({ watertight: true, orientationConsistent: true });
+    expect(computeGeometryAnalysisBasicMetrics(pyramid).volume).toBeCloseTo(8 / 3, 6);
+    const base = computeMeshSection(pyramid, boxAt(-1));
+    expect(base.faceAligned).toBe(true);
+    expect(base.area).toBeCloseTo(4, 6);
+
     const tolerance = 1e-6;
     const target = findSectionVolumeOffset({ solid: qualify(pyramid), displayMesh: pyramid,
       center: centerCut.origin, normal: centerCut.normal, tolerance, targetPercent: 25 });
     if ("reason" in target) throw new Error(target.reason);
     expect(target.offset).toBeCloseTo(1 - Math.cbrt(2), 8);
     expect(target.percent).toBeCloseTo(25, 7);
-    const { result } = split(pyramid, boxAt(target.offset));
+    const plane = boxAt(target.offset);
+    const { result, section } = split(pyramid, plane);
     if ("reason" in result) throw new Error(result.reason);
-    expect(result.volume.positive).toBeCloseTo(2 / 3, 8);
-    expect(result.volume.negative).toBeCloseTo(2, 8);
+    for (const [side, volume] of [["positive", 2 / 3], ["negative", 2]] as const) {
+      expect(result.volume[side]).toBeCloseTo(volume, 6);
+      const half = buildSectionSolidMesh(result, section, plane, side, tolerance);
+      if ("reason" in half) throw new Error(half.reason);
+      expect(computeMeshTopologyInspector(half.buffers)).toMatchObject({ watertight: true, orientationConsistent: true });
+      expect(computeGeometryAnalysisBasicMetrics(half.buffers).volume).toBeCloseTo(volume, 6);
+    }
+  });
+
+  it.each([
+    { end: "top", radius: Math.SQRT2, topRadius: 0, capOffset: -1 },
+    { end: "base", radius: 0, topRadius: Math.SQRT2, capOffset: 1 },
+  ])("qualifies the frustum with a zero $end radius", ({ radius, topRadius, capOffset }) => {
+    const frustum = galleryPyramid({ family: "frustum", radius, topRadius });
+    expect(computeMeshTopologyInspector(frustum)).toMatchObject({ watertight: true, orientationConsistent: true });
+    expect(computeGeometryAnalysisBasicMetrics(frustum).volume).toBeCloseTo(8 / 3, 6);
+    const cap = computeMeshSection(frustum, boxAt(capOffset));
+    expect(cap.faceAligned).toBe(true);
+    expect(cap.area).toBeCloseTo(4, 6);
+    const { result } = split(frustum, boxAt(0));
+    if ("reason" in result) throw new Error(result.reason);
+    const nearCap = capOffset < 0 ? result.volume.negative : result.volume.positive;
+    const nearTip = capOffset < 0 ? result.volume.positive : result.volume.negative;
+    expect(nearCap).toBeCloseTo(7 / 3, 6);
+    expect(nearTip).toBeCloseTo(1 / 3, 6);
+  });
+
+  it("keeps the uncapped gallery pyramid ineligible for enclosed volume", () => {
+    const pyramid = galleryPyramid({ cap: false });
+    expect(computeMeshTopologyInspector(pyramid).boundaryEdgeCount).toBe(4);
+    expect(computeGeometryAnalysisBasicMetrics(pyramid).volume).toBeNull();
+    const target = findSectionVolumeOffset({ solid: qualify(pyramid), displayMesh: pyramid,
+      center: centerCut.origin, normal: centerCut.normal, tolerance: 1e-6, targetPercent: 25 });
+    expect(target).toMatchObject({ reason: expect.stringContaining("closed") });
   });
 
   it.each([1, -1])("finds the 6 and 18 split of a hollow tube with normal %s", direction => {
