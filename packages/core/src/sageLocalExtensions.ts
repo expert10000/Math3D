@@ -93,6 +93,52 @@ export const summarizeSageLocalExtensionPrimes = (project: Math3DProject, target
   }) };
 };
 
+/** Prime ideals in the maximal order. For an imaginary quadratic field the norm is positive definite. */
+export const inspectImaginaryQuadraticPrime = (project: Math3DProject, target: AlgebraObjectRef, prime: number) => {
+  if (!primes.has(prime)) throw new TypeError("Inspect an odd prime from 3 to 31.");
+  const { facts } = targetDefinition(buildSageAlgebraReconstructionInput(project, target));
+  const discriminant = BigInt(facts.fieldDiscriminant);
+  if (discriminant >= 0n) throw new TypeError("Prime ideal inspection requires an imaginary quadratic field.");
+
+  // ω = (s + √D)/2 generates the maximal order and satisfies ω² − sω + c = 0.
+  const s = discriminant % 4n === 0n ? 0n : 1n;
+  const c = (s * s - discriminant) / 4n;
+  const p = BigInt(prime);
+  const roots: bigint[] = [];
+  for (let r = 0n; r < p; r += 1n) {
+    if ((r * r - s * r + c) % p === 0n) roots.push(r);
+  }
+  const { multiplier, offset, denominator } = squarefreeLocalGenerator(facts);
+  const scale = BigInt(multiplier);
+  const divisor = BigInt(denominator);
+  // In the integral basis, √d is ω when s = 0 and 2ω − 1 otherwise.
+  const originalGenerator = [(BigInt(offset) - s * scale) / divisor, (1n + s) * scale / divisor] as const;
+  const splitting = quadraticPrimeSplitting(facts.fieldDiscriminant, prime);
+
+  if (splitting === "inert") return { originalGenerator, splitting, ideals: [
+    { residue: null, norm: p * p, generator: [p, 0n] as const },
+  ] };
+
+  const candidates: (readonly [bigint, bigint])[] = [];
+  // 4N(x + yω) = (2x + sy)² + |D|y². Negating the element allows y ≥ 0.
+  // The squares bound both loops, so this enumerates all norm-p elements up to sign.
+  const fourP = 4n * p;
+  for (let y = 0n; -discriminant * y * y <= fourP; y += 1n) {
+    const square = fourP + discriminant * y * y;
+    for (let u = 0n; u * u <= square; u += 1n) {
+      if (u * u !== square || (u - s * y) % 2n !== 0n) continue;
+      candidates.push([(u - s * y) / 2n, y]);
+      if (u !== 0n) candidates.push([(-u - s * y) / 2n, y]);
+    }
+  }
+
+  return { originalGenerator, splitting, ideals: roots.map((residue) => ({
+    residue, norm: p,
+    // Membership and equal ideal norms imply that the element generates (p, ω − residue).
+    generator: candidates.find(([x, y]) => (x + residue * y) % p === 0n) ?? null,
+  })) };
+};
+
 export const parseSageLocalExtensionInput = (value: unknown): SageLocalExtensionInput => {
   if (!object(value) || !exact(value, ["format", "schemaVersion", "field", "prime", "precision"]) ||
       value.format !== SAGE_LOCAL_EXTENSION_FORMAT || value.schemaVersion !== 1 ||

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState,
@@ -60,6 +60,29 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
       revision: 1, label: "L", definition: { kind: "number-field",
         baseField: { objectId: q.id, revision: 1 }, definingPolynomial: ["-13", "0", "1"], generator: "b" } });
     project = core.upsertMath3DProjectAlgebraObject(project, l);
+    const imaginary = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Imaginary"),
+      revision: 1, label: "Scaled imaginary field", definition: { kind: "number-field",
+        baseField: { objectId: q.id, revision: 1 }, definingPolynomial: ["45", "0", "1"], generator: "b" } });
+    project = core.upsertMath3DProjectAlgebraObject(project, imaginary);
+    const checkPrimeIdeals = async (local: Locator) => {
+      await local.getByLabel("Saved quadratic field").selectOption(imaginary.id);
+      await expect(local).toContainText("Pinned field: Scaled imaginary field@1");
+      const before = calls;
+      const detail = local.getByRole("region", { name: "Prime ideal inspection" });
+      await local.getByRole("button", { name: "Inspect prime ideals for p=3", exact: true }).click();
+      await expect(detail).toBeFocused();
+      await expect(detail).toContainText("b = 3ω");
+      await expect(detail.getByRole("listitem")).toHaveText([
+        "(3, ω − 1) · Nonprincipal · Ideal norm 3",
+        "(3, ω − 2) · Nonprincipal · Ideal norm 3",
+      ]);
+      await local.getByRole("button", { name: "Inspect prime ideals for p=29", exact: true }).click();
+      await expect(detail.getByRole("listitem")).toHaveText([
+        "(29, ω − 13) · Principal · Generator 3 + 2ω · Ideal norm 29",
+        "(29, ω − 16) · Principal · Generator -3 + 2ω · Ideal norm 29",
+      ]);
+      expect(calls).toBe(before);
+    };
     const install = async (raw: string) => {
       await ctx!.page.evaluate(({ id, title, raw }) => {
         localStorage.setItem("math3d.project.v1", raw);
@@ -102,6 +125,9 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(local.getByRole("button", { name: "Run and save local extensions" })).toBeDisabled();
     expect(calls).toBe(callsBeforePreview);
     expect(computedPrimes).toEqual([]);
+    await checkPrimeIdeals(local);
+    await local.getByLabel("Saved quadratic field").selectOption(k.id);
+    await expect(local.getByRole("region", { name: "Prime ideal inspection" })).toHaveCount(0);
 
     online = true;
     await ctx.page.getByTestId("number-theory-workspace").getByRole("button", { name: "Retry", exact: true }).click();
@@ -183,6 +209,9 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(reopened).toContainText("Pinned field: L@1");
     await expect(reopenedSplitPreset).toBeDisabled();
     await expect(evaluation).toHaveCount(0);
+    await checkPrimeIdeals(reopened);
+    const afterInspection = core.parseMath3DProject(await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1")));
+    expect(afterInspection.algebraEvidence).toEqual(imported.algebraEvidence);
 
     const revised = core.createAlgebraObjectRecord({ id: k.id, revision: 2, label: "K", definition: {
       ...k.definition, definingPolynomial: ["-45", "0", "1"],

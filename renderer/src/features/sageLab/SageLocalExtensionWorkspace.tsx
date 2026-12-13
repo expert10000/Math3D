@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLocalExtensionInput,
-  summarizeSageLocalExtensionPrimes, translateSageLocalExtensionPolynomial,
+  inspectImaginaryQuadraticPrime, summarizeSageLocalExtensionPrimes, translateSageLocalExtensionPolynomial,
   type AlgebraObjectRef, type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { formatSquarefreeGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
@@ -16,6 +16,14 @@ type Props = { project: Math3DProject | null;
   onSelectStudy: (id: string | null) => void;
   onSaveEvidence: (evidence: ProjectAlgebraEvidence) => void | Promise<void> };
 
+function formatIntegralElement([x, y]: readonly [bigint, bigint]): string {
+  if (y === 0n) return String(x);
+  const magnitude = y < 0n ? -y : y;
+  const term = magnitude === 1n ? "ω" : `${magnitude}ω`;
+  if (x === 0n) return y < 0n ? `−${term}` : term;
+  return `${x} ${y < 0n ? "−" : "+"} ${term}`;
+}
+
 export default function SageLocalExtensionWorkspace({ project, selected, runtimeBlock, preferredFieldId, focusEvaluation,
   onCreateField, onSelectField, onSelectStudy, onSaveEvidence }: Props) {
   const [fieldId, setFieldId] = useState("");
@@ -23,9 +31,11 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const [precision, setPrecision] = useState("8");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [inspection, setInspection] = useState<{ fieldId: string; revision: number; prime: number } | null>(null);
   const primeInput = useRef<HTMLInputElement>(null);
   const savedResult = useRef<HTMLElement>(null);
   const evaluationSection = useRef<HTMLElement>(null);
+  const idealInspection = useRef<HTMLElement>(null);
   const active = useRef<SageOperationHandle | null>(null);
   const generation = useRef(0);
   const cancel = () => {
@@ -63,6 +73,14 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
       return { error: error instanceof Error ? error.message : String(error) };
     }
   }, [project, record]);
+  const imaginary = !!preview?.table && BigInt(preview.table.fieldDiscriminant) < 0n;
+  const inspectedPrime = inspection && inspection.fieldId === record?.id && inspection.revision === record.revision
+    ? inspection.prime : null;
+  const idealResult = useMemo(() => {
+    if (inspectedPrime === null || !imaginary || !project || !record) return null;
+    return inspectImaginaryQuadraticPrime(project, { objectId: record.id, revision: record.revision }, inspectedPrime);
+  }, [imaginary, inspectedPrime, project, record]);
+  useEffect(() => { if (inspectedPrime !== null) idealInspection.current?.focus(); }, [inspectedPrime]);
   const draftPrime = preview?.table?.rows.find((row) => row.prime === Number(prime));
   const draftPrecision = /^[0-9]+$/.test(precision.trim()) ? Number(precision) : null;
   const savedByPrime = new Map<number, string>();
@@ -135,7 +153,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           onChange={(event) => {
             const field = fields.find((entry) => entry.id === event.target.value)?.revisions.at(-1);
             if (field) onSelectField?.({ objectId: field.id, revision: field.revision });
-            setFieldId(event.target.value); setMessage(""); onSelectStudy(null);
+            setFieldId(event.target.value); setMessage(""); setInspection(null); onSelectStudy(null);
           }}>
           {!chosen && <option value="" disabled>Select a field</option>}
           {fields.map((entry) => <option key={entry.id} value={entry.id}>
@@ -202,10 +220,23 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
         <h3>Prime splitting</h3>
         <p>Exact splitting from field discriminant {preview.table.fieldDiscriminant} for {record?.label}@{record?.revision}.
           Saved models match the field revision and precision in the form.</p>
+        {idealResult && record?.definition.kind === "number-field" && <section className="sage-study"
+          id="quadratic-prime-inspection" ref={idealInspection} tabIndex={-1} aria-label="Prime ideal inspection">
+          <h4>Prime ideals above {inspectedPrime} · {record.label}@{record.revision}</h4>
+          <p>Integral basis (1, ω), with {record.definition.generator} = {formatIntegralElement(idealResult.originalGenerator)}.</p>
+          <ul>{idealResult.ideals.map(({ residue, norm, generator }) => <li key={String(residue)}>
+            <strong>{residue === null ? `(${inspectedPrime})` : `(${inspectedPrime}, ω − ${residue})`}</strong>
+            {generator ? ` · Principal · Generator ${formatIntegralElement(generator)}` : " · Nonprincipal"}
+            { ` · Ideal norm ${norm}` }
+          </li>)}</ul>
+          {idealResult.ideals.some(({ generator }) => generator === null) && <small>
+            The exact norm equation has no integral element that generates the indicated ideal.
+          </small>}
+        </section>}
         <div className="sage-study-table">
           <table aria-label="Quadratic prime splitting">
             <thead><tr><th scope="col">Prime</th><th scope="col">Splitting</th><th scope="col">Expected (e, f)</th>
-              <th scope="col">Local model</th></tr></thead>
+              <th scope="col">Local model</th>{imaginary && <th scope="col">Prime ideals</th>}</tr></thead>
             <tbody>{preview.table.rows.map(({ prime: rowPrime, splitting, branchDegrees, localModelAvailable, usesSquarefreeGenerator }) => {
               const saved = savedByPrime.has(rowPrime);
               return <tr key={rowPrime}>
@@ -217,6 +248,13 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
                     {saved ? "Open saved study" : "Use prime"}
                   </button>{usesSquarefreeGenerator && <div>Uses a squarefree generator</div>}</>
                   : "Local model unavailable."}</td>
+                {imaginary && <td><button type="button" aria-label={`Inspect prime ideals for p=${rowPrime}`}
+                  aria-expanded={inspectedPrime === rowPrime}
+                  aria-controls={inspectedPrime === rowPrime ? "quadratic-prime-inspection" : undefined}
+                  onClick={() => {
+                    if (inspectedPrime === rowPrime) setInspection(null);
+                    else if (record) setInspection({ fieldId: record.id, revision: record.revision, prime: rowPrime });
+                  }}>Inspect prime ideals</button></td>}
               </tr>;
             })}</tbody>
           </table>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
-  createProjectAlgebraEvidence, createProjectAlgebraObjectId, evaluateSageSplitLocalElement, parseMath3DProject,
+  createProjectAlgebraEvidence, createProjectAlgebraObjectId, evaluateSageSplitLocalElement, inspectImaginaryQuadraticPrime, parseMath3DProject,
   parseProjectAlgebraEvidence, parseSageLocalExtensionResult, buildSageLocalExtensionInput,
   serializeMath3DProject, structuralHash, summarizeSageLocalExtensionPrimes, type SageLocalExtensionResult,
   translateSageLocalExtensionPolynomial, upsertMath3DProjectAlgebraObject,
@@ -25,6 +25,42 @@ const setup = (constant = "-5", linear = "0") => {
 };
 
 describe("SAGE-G03 quadratic local extensions", () => {
+  it.each([["5", 1n], ["45", 3n]])("inspects prime ideals in the maximal order of x² + %s", (constant, scale) => {
+    const { project, target } = setup(constant);
+    const inspect = (prime: number) => inspectImaginaryQuadraticPrime(project, target, prime);
+    expect(inspect(3)).toEqual({ originalGenerator: [0n, scale], splitting: "split", ideals: [
+      { residue: 1n, norm: 3n, generator: null },
+      { residue: 2n, norm: 3n, generator: null },
+    ] });
+    expect(inspect(29).ideals).toEqual([
+      { residue: 13n, norm: 29n, generator: [3n, 2n] },
+      { residue: 16n, norm: 29n, generator: [-3n, 2n] },
+    ]);
+    expect(inspect(5)).toMatchObject({ splitting: "ramified", ideals: [
+      { residue: 0n, norm: 5n, generator: [0n, 1n] },
+    ] });
+    expect(inspect(11)).toMatchObject({ splitting: "inert", ideals: [
+      { residue: null, norm: 121n, generator: [11n, 0n] },
+    ] });
+    expect(() => inspect(2)).toThrow(/odd prime/);
+    expect(() => inspect(9)).toThrow(/odd prime/);
+    expect(() => inspect(37)).toThrow(/odd prime/);
+  });
+
+  it("uses the half-integral basis even for a shifted generator", () => {
+    const { project, target } = setup("58", "-5");
+    const inspect = (prime: number) => inspectImaginaryQuadraticPrime(project, target, prime);
+    expect(inspect(3)).toEqual({ originalGenerator: [1n, 3n], splitting: "split", ideals: [
+      { residue: 0n, norm: 3n, generator: null },
+      { residue: 1n, norm: 3n, generator: null },
+    ] });
+    expect(inspect(23)).toMatchObject({ splitting: "ramified", ideals: [
+      { residue: 12n, norm: 23n, generator: [-1n, 2n] },
+    ] });
+    const real = setup();
+    expect(() => inspectImaginaryQuadraticPrime(real.project, real.target, 3)).toThrow(/imaginary quadratic field/);
+  });
+
   it("summarizes all ten supported odd primes using the field discriminant", () => {
     const { project, target } = setup();
     const summary = summarizeSageLocalExtensionPrimes(project, target);
