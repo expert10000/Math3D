@@ -27,9 +27,14 @@ export function CurveSceneRecipesPanel({ workspace, onChange, onPreview }: {
     {operation === "offset" && <label>Offset distance<input aria-label="Recipe offset distance" type="number" step="0.01" value={distance} onChange={e => setDistance(Number(e.target.value))}/></label>}
     <label>Operation tolerance<input aria-label="Recipe tolerance" type="number" min="0.000000001" step="0.00001" value={tolerance} onChange={e => setTolerance(Number(e.target.value))}/></label>
     <p>Trim/split use the original parameter domain. Join uses the two selected sources in order. Other operations use the active source.</p>
-    <div className="curve-scene-actions"><button onClick={() => run(() => { const p = scenePreview(selection(), operation, parameters()); onPreview(p.branches[0] ?? null); setNotice(`${p.status}; ${p.branches.length} branches. ${p.warnings.map(w => w.message).join(" ")}`); })}>Preview recipe</button>
-      <button onClick={() => run(() => { const p = scenePreview(selection(), operation, parameters()); if (!p.branches.length || p.status === "error")
-        throw new Error(p.warnings.map(w => w.message).join(" ")); change(commitScenePreview(scene, p)); onPreview(null); })}>Commit evaluator recipe</button>
+    <div className="curve-scene-actions"><button onClick={() => run(() => {
+        onPreview(null);
+        const p = scenePreview(selection(), operation, parameters());
+        onPreview(p.branches[0] ?? null);
+        setNotice([`${p.status}; ${p.branches.length} branches.`, p.joinDescription, ...p.warnings.map(w => w.message)].filter(Boolean).join(" "));
+    })}>Preview recipe</button>
+      <button onClick={() => run(() => { onPreview(null); const p = scenePreview(selection(), operation, parameters()); if (!p.branches.length || p.status === "error")
+        throw new Error(p.warnings.map(w => w.message).join(" ")); change(commitScenePreview(scene, p)); })}>Commit evaluator recipe</button>
       <button onClick={() => run(() => change(regenerateSceneDependents(scene)))}>Regenerate stale recipes</button></div>
     {active?.origin && <><p>{active.name}: {active.origin.operation} · {active.origin.state ?? "live"} · branch {active.origin.branch + 1}</p>
       <label>Retained recipe parameters<textarea aria-label="Retained recipe parameters" defaultValue={JSON.stringify(active.origin.parameters, null, 2)} key={`${active.id}:${active.definition.identity.curveRevision}`} onBlur={e => { try {

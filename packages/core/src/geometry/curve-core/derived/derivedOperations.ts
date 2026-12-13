@@ -63,6 +63,7 @@ export type DerivedCurveWarningCode =
   | "cusp"
   | "offset-singularity"
   | "ambiguous-join"
+  | "join-endpoint-gap"
   | "incompatible-dimension"
   | "backend-unavailable"
   | "degenerate-input";
@@ -94,6 +95,7 @@ export type DerivedCurveResultCollection = {
   branches: DerivedCurve[];
   warnings: DerivedCurveWarning[];
   sourceCurves: ReadonlyArray<{ curveId: string; revision: number }>;
+  joinEndpoints?: ReturnType<typeof resolveCurveJoinEndpoints>;
 };
 
 export type DerivedCurvePreview = DerivedCurveResultCollection & {
@@ -115,6 +117,20 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const point3 = (point: CurvePoint): Vec3 => ({ x: point.x, y: point.y, z: isVec3Point(point) ? point.z : 0 });
 const from3 = (point: Vec3, dimension: 2 | 3): CurvePoint => dimension === 2 ? { x: point.x, y: point.y } : point;
 const stableId = (request: DerivedCurveRequest, branch: number) => `${request.id}:branch-${branch}`;
+
+export function resolveCurveJoinEndpoints(first: AnyCurve, second: AnyCurve, parameters: DerivedCurveParameters = {}) {
+  const startA = first.eval(first.domain.tMin), endA = first.eval(first.domain.tMax);
+  const startB = second.eval(second.domain.tMin), endB = second.eval(second.domain.tMax);
+  const candidates = [
+    { reverseA: false, reverseB: false, a: endA, b: startB },
+    { reverseA: false, reverseB: true, a: endA, b: endB },
+    { reverseA: true, reverseB: false, a: startA, b: startB },
+    { reverseA: true, reverseB: true, a: startA, b: endB },
+  ].map((candidate) => ({ ...candidate, distance: distancePoint(candidate.a, candidate.b) })).sort((a, b) => a.distance - b.distance);
+  const tolerance = parameters.tolerance ?? 1e-5;
+  const index = clamp(Math.round(parameters.branch ?? 0), 0, candidates.length - 1);
+  return { selected: candidates[index], tolerance, ambiguous: candidates[1].distance - candidates[0].distance <= tolerance };
+}
 
 const curveWithEval = (
   request: DerivedCurveRequest,
@@ -226,15 +242,9 @@ export const createDerivedCurveCollection = (request: DerivedCurveRequest): Deri
     const second = request.sources[1]?.curve;
     if (!second) return result(request, [], [{ code: "degenerate-input", message: "Join requires two source curves." }], "error");
     if (second.dimension !== source.dimension) return result(request, [], [{ code: "incompatible-dimension", message: "Joined curves must have the same dimension." }], "error");
-    const candidates = [
-      { reverseA: false, reverseB: false, a: source.eval(source.domain.tMax), b: second.eval(second.domain.tMin) },
-      { reverseA: false, reverseB: true, a: source.eval(source.domain.tMax), b: second.eval(second.domain.tMax) },
-      { reverseA: true, reverseB: false, a: source.eval(source.domain.tMin), b: second.eval(second.domain.tMin) },
-      { reverseA: true, reverseB: true, a: source.eval(source.domain.tMin), b: second.eval(second.domain.tMax) },
-    ].map((candidate) => ({ ...candidate, distance: distancePoint(candidate.a, candidate.b) })).sort((a, b) => a.distance - b.distance);
-    const tolerance = parameters.tolerance ?? 1e-5;
-    if (candidates[1].distance - candidates[0].distance <= tolerance) warnings.push({ code: "ambiguous-join", message: "Multiple endpoint pairings are within the join tolerance." });
-    const selected = candidates[parameters.branch == null ? 0 : clamp(Math.round(parameters.branch), 0, candidates.length - 1)];
+    const joinEndpoints = resolveCurveJoinEndpoints(source, second, parameters);
+    const { selected, ambiguous } = joinEndpoints;
+    if (ambiguous) warnings.push({ code: "ambiguous-join", message: "Multiple endpoint pairings are within the join tolerance." });
     const joinedDomain = normalizeCurveDomain({ tMin: 0, tMax: 2, closed: false, periodic: false });
     const mapParameter = (curve: AnyCurve, u: number, reverse: boolean) => {
       const alpha = reverse ? 1 - u : u;
@@ -243,7 +253,7 @@ export const createDerivedCurveCollection = (request: DerivedCurveRequest): Deri
     const joined = curveWithEval(request, source, 0, joinedDomain, (t) => t <= 1
       ? source.eval(mapParameter(source, t, selected.reverseA))
       : second.eval(mapParameter(second, t - 1, selected.reverseB)), warnings);
-    return result(request, [joined], warnings);
+    return { ...result(request, [joined], warnings), joinEndpoints };
   }
 
   let outputDomain = domain;

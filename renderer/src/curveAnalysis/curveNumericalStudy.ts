@@ -1,4 +1,4 @@
-import { curveFromSceneDefinition } from "./curveScene";
+import { curveFromSceneDefinition, retainedCurveJoinGap } from "./curveScene";
 import { analyzeArcLengthWorkflow, analyzeCurveContacts, ARC_LENGTH_SAMPLE_BUDGET, type ArcLengthWorkflow, type CurveContactStudy } from "./curveNumericalWorkflows";
 import { makeWorkflowEvidence, workflowSource, type CurveWorkflowEvidence } from "./curveWorkflowEvidence";
 import type { CanonicalCurveDefinition } from "./contracts";
@@ -19,6 +19,7 @@ type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "c
 export type CurveNumericalResult = { evidence: CurveWorkflowEvidence; notice: string } & (
     { kind: "contacts"; study: CurveContactStudy; requested: ContactGridSummary | null }
     | { kind: "distance"; definition: CanonicalCurveDefinition; study: ArcLengthWorkflow }
+    | { kind: "distance-unavailable" }
     | { kind: "distance-budget-comparison" | "fit-recheck" }
     | ({ kind: "section-area" } & CurveSectionAreaResult)
 );
@@ -88,10 +89,23 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
     }
     const {definition, name} = request.source;
     const {count} = request;
-    progress("Computing arc length and equal-distance samples");
     const effectiveBudget = Math.max(ARC_LENGTH_SAMPLE_BUDGET.min, budget);
+    const settings = { tolerance, refinementTolerance: tolerance / 4, count, budget: effectiveBudget };
+    const joinGap = retainedCurveJoinGap(definition);
+    if (joinGap) {
+        const evidence = makeWorkflowEvidence({
+            kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings,
+            method: "Checked the chosen endpoints of the retained join recipe before measuring distance.",
+            warnings: [joinGap.message],
+            summary: { "Global distance axis available": false, "Join endpoint gap": joinGap.gap,
+                "Join tolerance": joinGap.tolerance, "Position unit": definition.units.position },
+            columns: [], rows: [], series: [],
+        });
+        return { kind: "distance-unavailable", evidence, notice: joinGap.message };
+    }
+    progress("Computing arc length and equal-distance samples");
     const study = analyzeArcLengthWorkflow(curveFromSceneDefinition(definition), { tolerance, count, budget: effectiveBudget });
-    const evidence = makeWorkflowEvidence({ kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings: { tolerance, refinementTolerance: tolerance / 4, count, budget: effectiveBudget }, method: study.method, warnings: study.warnings,
+    const evidence = makeWorkflowEvidence({ kind: "arc-length", label: `Arc-length study: ${name}`, sources: [workflowSource(definition)], settings, method: study.method, warnings: study.warnings,
         summary: {
             "Fine length estimate": study.length, "Coarse length estimate": study.coarseLength, "Successive difference": study.difference,
             "Requested observed chord excess": study.coarseChordExcess, "Refined observed chord excess": study.fineChordExcess,

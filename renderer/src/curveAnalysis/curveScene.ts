@@ -1,5 +1,5 @@
 import { registerCurveReportSource } from "./curveReportSource";
-import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, structuralHash, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, previewDerivedCurve, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
+import { buildSplineCurve, createSplineDefinition, createDocumentIdentity, createCurveDocument, canonicalJsonStringify, structuralHash, createCurveWorkspaceAttachment, createMixedWorkspaceDocument, sampleUniform, previewDerivedCurve, resolveCurveJoinEndpoints, type AnyCurve, type CanonicalJsonValue, type CurveDocument, type MixedWorkspaceDocument, type DerivedCurveParameters, type DerivedCurvePreview, type DerivedCurveOperation } from "@math3d/core";
 import { evaluateCurveRecipe, readCurveRecipe, type CurveRecipe } from "./curveRecipe";
 import { compileExpression } from "../math/expression";
 import { createCurveIdentity } from "./infrastructure";
@@ -165,8 +165,37 @@ export function editSceneCurve(scene: CurveSceneState, id: string, patch: Partia
 }
 export const sceneOriginStatus = (entry: CurveSceneEntry, scene: CurveSceneState) => !entry.origin ? "source" : entry.origin.state === "frozen" ? "frozen" : entry.origin.state === "detached" ? "detached" : entry.origin.sources.some(s => !scene.entries.some(e => e.id === s.id)) ? "missing-source"
     : entry.origin.sources.some(s => scene.entries.find(e => e.id === s.id)?.definition.identity.curveRevision !== s.revision) ? "stale" : "recorded";
+
+type JoinEndpoints = ReturnType<typeof resolveCurveJoinEndpoints>;
+
+const joinOutsideTolerance = ({ selected, tolerance }: JoinEndpoints) =>
+    !Number.isFinite(selected.distance) || !(selected.distance <= tolerance);
+
+function describeJoin({ selected, tolerance }: JoinEndpoints, [first, second]: readonly CanonicalCurveDefinition[]) {
+    const format = (value: number) => Number.isFinite(value) ? String(Number(value.toPrecision(8))) : "unavailable";
+    const point = (p: typeof selected.a) => `(${[p.x, p.y, ...("z" in p ? [p.z as number] : [])].map(format).join(", ")})`;
+    const unit = first.units.position;
+    const gap = Number.isFinite(selected.distance) ? `${format(selected.distance)} ${unit}` : "unavailable";
+    return `${first.identity.label} ${selected.reverseA ? "start" : "end"} ${point(selected.a)} → ${second.identity.label} ${selected.reverseB ? "end" : "start"} ${point(selected.b)}. Endpoint gap ${gap} · Tolerance ${format(tolerance)} ${unit}.`;
+}
+
+export function retainedCurveJoinGap(definition: CanonicalCurveDefinition) {
+    const recipe = readCurveRecipe(definition);
+    if (recipe?.operation !== "join" || recipe.inputs.length !== 2) return null;
+    const [first, second] = recipe.inputs;
+    const endpoints = resolveCurveJoinEndpoints(curveFromSceneDefinition(first, 1), curveFromSceneDefinition(second, 1),
+        (recipe.parameters ?? {}) as DerivedCurveParameters);
+    return joinOutsideTolerance(endpoints) ? {
+        gap: Number.isFinite(endpoints.selected.distance) ? endpoints.selected.distance : null,
+        tolerance: endpoints.tolerance,
+        message: `Global distance is unavailable across the stored join. ${describeJoin(endpoints, recipe.inputs)}`,
+    } : null;
+}
+
 export function buildSceneRecipeEntry(scene:CurveSceneState,preview:DerivedCurvePreview,branchIndex:number,options:{id?:string;name?:string;revision?:number}={}):CurveSceneEntry {
     if(preview.status==="error"||preview.status==="capability-required"||preview.request.sources.some(source=>scene.entries.find(entry=>entry.id===source.curveId)?.definition.identity.curveRevision!==source.revision))throw new Error("A preview source changed or the operation failed. Generate a new preview before committing.");
+    if (preview.joinEndpoints && joinOutsideTolerance(preview.joinEndpoints))
+        throw new Error("The selected join endpoints must meet within the operation tolerance.");
     const branch=preview.branches[branchIndex],source=scene.entries.find(e=>e.id===preview.request.sources[0]?.curveId)?.definition;
     if(!branch||!source)throw new Error("The requested recipe branch or source is missing.");
     const points=sampleUniform(branch,257).map(r=>"z" in r.point?[r.point.x,r.point.y,r.point.z]:[r.point.x,r.point.y]);
@@ -192,7 +221,7 @@ export function commitScenePreview(scene:CurveSceneState,preview:DerivedCurvePre
     const entries=[...scene.entries,...preview.branches.map((_,index)=>buildSceneRecipeEntry(scene,preview,index))],activeId=entries.at(-1)!.id;
     return parseCurveScene({...scene,entries,activeId,selectedIds:[activeId]});
 }
-export function scenePreview(scene: CurveSceneState, operation: DerivedCurveOperation, parameters: Record<string, unknown> = {}): DerivedCurvePreview {
+export function scenePreview(scene: CurveSceneState, operation: DerivedCurveOperation, parameters: Record<string, unknown> = {}): DerivedCurvePreview & { joinDescription?: string } {
     if(!parameters||typeof parameters!=="object"||Array.isArray(parameters)||Object.values(parameters).some(v=>typeof v==="number"&&!Number.isFinite(v))||parameters.tolerance!==undefined&&(!(typeof parameters.tolerance==="number")||parameters.tolerance<=0))throw new Error("Recipe parameters require finite numbers and a positive tolerance.");
     const definitions = scene.selectedIds.map(id => scene.entries.find(e => e.id === id)!.definition);
     if (definitions.some(d => d.units.position !== definitions[0].units.position || d.coordinateSystem !== definitions[0].coordinateSystem))
@@ -203,7 +232,16 @@ export function scenePreview(scene: CurveSceneState, operation: DerivedCurveOper
     const domain=sources[0].curve.domain;
     if(operation==="trim"&&parameters.interval!==undefined){const interval=parameters.interval as number[];if(!Array.isArray(interval)||interval.length!==2||!interval.every(Number.isFinite)||interval[0]<domain.tMin||interval[1]>domain.tMax||interval[1]<=interval[0])throw new Error("The trim interval must have positive extent inside the source domain.");}
     if(operation==="split"&&parameters.parameter!==undefined&&(typeof parameters.parameter!=="number"||parameters.parameter<=domain.tMin||parameters.parameter>=domain.tMax))throw new Error("The split parameter must be strictly inside the source domain.");
-    return previewDerivedCurve({ id: `preview-${operation}-${sources.map(s => s.curveId).join("-")}`, name: `${operation} of selected curves`, operation, sources, parameters: { tolerance: 1e-5, ...parameters } });
+    if (operation === "join" && parameters.branch !== undefined && typeof parameters.branch !== "number")
+        throw new Error("The join pairing must be numeric.");
+    const preview = previewDerivedCurve({ id: `preview-${operation}-${sources.map(s => s.curveId).join("-")}`, name: `${operation} of selected curves`, operation, sources, parameters: { tolerance: 1e-5, ...parameters } });
+    if (!preview.joinEndpoints) return preview;
+    const joinDescription = describeJoin(preview.joinEndpoints, definitions);
+    if (joinOutsideTolerance(preview.joinEndpoints))
+        return { ...preview, status: "error", branches: [], warnings: [
+            { code: "join-endpoint-gap", message: `The selected join endpoints must meet within the operation tolerance. ${joinDescription}` },
+        ] };
+    return { ...preview, joinDescription };
 }
 export function attachCurveWorkspace(workspace: MixedWorkspaceDocument, state: CurveAnalysisWorkspaceDocument): MixedWorkspaceDocument {
     const entries = [...workspace.entries];

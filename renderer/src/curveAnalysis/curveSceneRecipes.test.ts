@@ -5,8 +5,69 @@ import { regenerateSceneCurve, setSceneRecipeState, regenerateSceneDependents } 
 import { readCurveRecipe } from "./curveRecipe";
 import { runtimeCurveFromDocument } from "./curveConstructionGeometry";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace, serializeCurveAnalysisWorkspace } from "./persistence";
+import { executeCurveNumericalStudy } from "./curveNumericalStudy";
+import { archivedArcLengthStudy } from "./curveArcLengthBudgetComparison";
+
 const source = () => addSceneCurve(emptyCurveScene(), adaptCurveDefinition({ id: "draft", label: "Parabola", revision: 1, representation: "parametric", dimension: 2, expressions: { x: "t", y: "t*t" }, domain: { parameter: "t", min: 0, max: 1, closed: false, periodic: false } }), null, { id: "A" });
+const line = (id: string, x: string) => adaptCurveDefinition({
+    id, label: id, revision: 1, representation: "parametric", dimension: 2, expressions: { x, y: "0" },
+    domain: { parameter: "t", min: 0, max: 1, closed: false, periodic: false },
+    units: { position: "m", parameter: "unitless", angle: "rad" },
+});
+const lines = (x: string) => ({
+    ...addSceneCurve(addSceneCurve(emptyCurveScene(), line("A", "t"), null, { id: "A" }), line("B", x), null, { id: "B" }),
+    selectedIds: ["A", "B"],
+});
+const measure = (definition: ReturnType<typeof line>) =>
+    executeCurveNumericalStudy({ kind: "distance", source: { definition, name: "Joined lines" }, tolerance: 1e-4, budget: 512, count: 5 });
+
 describe("persistent evaluator recipes", () => {
+    it("blocks separated endpoint pairs and measures two mating 1 m lines as a 2 m path", () => {
+        const separated = lines("3+t");
+        const rejected = scenePreview(separated, "join");
+        expect(rejected).toMatchObject({ status: "error", branches: [] });
+        expect(rejected.warnings[0].message).toContain("A end (1, 0) → B start (3, 0). Endpoint gap 2 m · Tolerance 0.00001 m.");
+        expect(() => commitScenePreview(separated, rejected)).toThrow();
+
+        const mated = lines("2-t");
+        const preview = scenePreview(mated, "join");
+        expect(preview.joinDescription).toContain("A end (1, 0) → B end (1, 0). Endpoint gap 0 m");
+        expect(scenePreview(mated, "join", { branch: 1 }).status).toBe("error");
+        const joined = commitScenePreview(mated, preview);
+        const output = measure(joined.entries[2].definition);
+        expect(output).toMatchObject({ kind: "distance", study: { complete: true, length: 2 } });
+
+        const changed = editSceneCurve(joined, "B", { definition: line("B", "3+t") });
+        expect(() => regenerateSceneCurve(changed, joined.activeId!)).toThrow(/Endpoint gap 2 m/);
+        expect(changed.entries[2]).toEqual(joined.entries[2]);
+    });
+
+    it("reopens a historical disconnected join without measuring its jump as arc length", () => {
+        const scene = lines("3+t");
+        const joined = commitScenePreview(scene, scenePreview(scene, "join", { tolerance: 2 }));
+        const entry = joined.entries[2];
+        const historical = { ...readCurveRecipe(entry.definition)!, parameters: { tolerance: 1e-5 } };
+        // Model a join saved before the authoring tolerance was enforced.
+        entry.definition.source = { ...entry.definition.source, settings: { recipe: JSON.stringify(historical) } };
+        entry.origin!.parameters = historical.parameters;
+        const serialized = serializeCurveAnalysisWorkspace(createCurveAnalysisWorkspaceDocument({ scene: joined }));
+        const reopened = parseCurveAnalysisWorkspace(serialized).scene.entries[2];
+        const curve = curveFromSceneDefinition(reopened.definition);
+        expect(curve.eval(1)).toEqual({ x: 1, y: 0 });
+        expect(curve.eval(1.25)).toEqual({ x: 3.25, y: 0 });
+        expect(reopened.previewPoints).toEqual(entry.previewPoints);
+
+        const output = measure(reopened.definition);
+        expect(output).toMatchObject({ kind: "distance-unavailable", evidence: { rows: [], series: [],
+            summary: { "Global distance axis available": false, "Join endpoint gap": 2, "Join tolerance": 1e-5 } } });
+        expect(output.evidence.summary).not.toHaveProperty("Fine length estimate");
+        expect(archivedArcLengthStudy(output.evidence)).toBeNull();
+        expect(() => executeCurveNumericalStudy({
+            kind: "distance-budget-comparison", source: { name: reopened.name, definition: reopened.definition },
+            sourceEvidenceId: "older-arc-length", tolerance: 1e-4, count: 5, budget: 512, higherBudget: 1024,
+        })).toThrow(/Endpoint gap 2 m/);
+    });
+
     it("retains trim evaluation at unsampled parameters and round-trips its native source", () => {
         const scene = source(), next = commitScenePreview(scene, scenePreview(scene, "trim", { interval: [.1, .9] })), entry = next.entries.at(-1)!;
         expect(entry.definition.representation).toBe("derived");

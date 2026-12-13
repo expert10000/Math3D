@@ -28,7 +28,8 @@ export function runCurveNumericalStudy(request: CurveNumericalRequest, signal: A
             worker.onmessage = ({ data }: MessageEvent<CurveNumericalMessage>) => {
                 if (data?.type === "progress") onProgress(data.phase);
                 else if (data?.type === "error") fail(new Error(data.message));
-                else if (data?.type === "result" && data.result?.kind === request.kind)
+                else if (data?.type === "result" && (data.result?.kind === request.kind
+                    || (request.kind === "distance" && data.result?.kind === "distance-unavailable")))
                     finish(() => resolve(data.result));
                 else fail(new Error("Curve laboratory worker returned an unexpected result."));
             };

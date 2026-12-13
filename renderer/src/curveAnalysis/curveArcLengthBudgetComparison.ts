@@ -1,5 +1,5 @@
 import type { CurveNumericalSource } from "./curveNumericalStudy";
-import { curveFromSceneDefinition } from "./curveScene";
+import { curveFromSceneDefinition, retainedCurveJoinGap } from "./curveScene";
 import { analyzeArcLengthWorkflow, ARC_LENGTH_SAMPLE_BUDGET, type ArcLengthWorkflow } from "./curveNumericalWorkflows";
 import { makeWorkflowEvidence, workflowSource, type CurveWorkflowEvidence } from "./curveWorkflowEvidence";
 
@@ -20,6 +20,8 @@ export function archivedArcLengthStudy(evidence: CurveWorkflowEvidence): Archive
     const { settings, sources } = evidence;
     if (evidence.kind !== "arc-length" || sources.length !== 1 || !settings || typeof settings !== "object" || !("budget" in settings))
         return null;
+    if ("Join tolerance" in evidence.summary && evidence.summary["Global distance axis available"] === false)
+        return null;
     const { operation, tolerance, budget, count } = settings;
     // Earlier distance studies could store the entered budget below the worker's minimum.
     const effectiveBudget = typeof budget === "number" && Number.isFinite(budget) ? Math.max(ARC_LENGTH_SAMPLE_BUDGET.min, budget) : NaN;
@@ -39,6 +41,8 @@ export function executeArcLengthBudgetComparison(
         throw new Error(`Enter a whole-number sample budget above ${budget} and at most ${ARC_LENGTH_SAMPLE_BUDGET.max}.`);
 
     const { definition, name } = source;
+    const joinGap = retainedCurveJoinGap(definition);
+    if (joinGap) throw new Error(joinGap.message);
     const curve = curveFromSceneDefinition(definition);
     progress(`Measuring the saved source with a budget of ${budget} samples`);
     const baseline = analyzeArcLengthWorkflow(curve, { tolerance, count, budget });

@@ -33,6 +33,8 @@ function refreshRecipes(scene: CurveSceneState, targets: {
                 throw new Error("Unlock the Curve before regeneration.");
             const origin = current.origin!, settings = parameters ?? origin.parameters as Record<string, unknown>;
             const preview = scenePreview({ ...next, selectedIds: origin.sources.map(s => s.id) }, origin.operation as DerivedCurveOperation, settings);
+            if (preview.status === "error" && preview.warnings.length)
+                throw new Error(preview.warnings.map(w => w.message).join(" "));
             if (!preview.branches[origin.branch])
                 throw new Error("The requested recipe branch no longer exists; retain the historical Curve and create a new branch.");
             const generated = buildSceneRecipeEntry(next, preview, origin.branch, { id: current.id, name: current.name, revision: current.definition.identity.curveRevision + 1 });

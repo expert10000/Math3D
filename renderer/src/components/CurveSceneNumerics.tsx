@@ -117,6 +117,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
     const splitIndex = inspection && contactResult && selectedContact
         && contactSplitCandidate(scene, contactResult, contactRun, selectedContact.index) ? selectedContact.index : null;
     const arc = retained?.result.kind === "distance" ? retained.result : null;
+    const distanceUnavailable = retained?.key === key && retained.result.kind === "distance-unavailable";
     const trimProblem = arc && (retained?.key === key ? distanceTrimProblem(workspace, arc) : "Rerun the distance study for the current inputs.");
     const startDistance = trimStart ? Number(trimStart) : NaN;
     const endDistance = trimEnd ? Number(trimEnd) : NaN;
@@ -172,6 +173,10 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
         }}>Split both at crossing</button>}
       </>}</> : <>
       <label>Equal-distance count<input aria-label="Equal-distance count" type="number" min="2" max="512" value={count} onChange={e => setCount(Number(e.target.value))}/></label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain arc length</button>
+      {distanceUnavailable && <fieldset disabled>
+        <legend>Trim by distance</legend>
+        <button type="button">Create trimmed curve</button>
+      </fieldset>}
       {arc && <>
         <p>Requested length {arc.study.coarseLength.toPrecision(8)} {arc.definition.units.position} · {arc.study.coarseSamples} samples · coverage {percent(arc.study.coarseCoverage)}</p>
         <p>Refined length {arc.study.length.toPrecision(8)} {arc.definition.units.position} · {arc.study.nodes.length} samples · coverage {percent(arc.study.coverage)}</p>

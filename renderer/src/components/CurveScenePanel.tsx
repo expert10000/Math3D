@@ -96,7 +96,12 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
       <label>Group selected<input aria-label="Curve selection group" value={group} maxLength={80} onChange={e => setGroup(e.target.value)}/></label><button onClick={() => run(() => { let next = scene; for (const id of scene.selectedIds)
             next = editSceneCurve(next, id, { group: group.trim() }); change(next); })}>Apply group</button>
       <h4>Multi-source operations</h4><p>Selected order: {scene.selectedIds.map(id => scene.entries.find(e => e.id === id)?.name).join(" → ") || "None"}</p>
-      <div className="curve-scene-actions"><button onClick={() => run(() => { const p = scenePreview(scene, "join"); setPreview(p); onPreview(p.branches[0] ?? null); setNotice(p.warnings.map(w => w.message).join(" ")); })}>Preview selected join</button>
+      <div className="curve-scene-actions"><button onClick={() => run(() => {
+          setPreview(null); onPreview(null);
+          const p = scenePreview(scene, "join");
+          setPreview(p); onPreview(p.branches[0] ?? null);
+          setNotice([p.joinDescription, ...p.warnings.map(w => w.message)].filter(Boolean).join(" "));
+      })}>Preview selected join</button>
         <button disabled={!preview || !preview.branches.length || preview.status === "error" || preview.status === "capability-required"} onClick={() => run(() => { change(commitScenePreview(scene, preview!)); setPreview(null); onPreview(null); })}>Commit scene derivative</button>
         <button onClick={() => run(() => { const finding = sceneIntersections(scene); onChange({ ...workspace, sceneFindings: [...workspace.sceneFindings, finding].slice(-64) }); setNotice(`${finding.points.length} sampled crossing candidates. ${finding.method}`); })}>Inspect selected intersections</button></div>
       {preview && <p>{preview.status} · {preview.branches.length} output branches · sources retain IDs and revisions.</p>}
