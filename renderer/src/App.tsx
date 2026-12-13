@@ -1109,7 +1109,10 @@ import {
 import { exportMeshToGLB, exportMeshToOBJ, exportMeshToPLY, selectMeshExportSource } from "./mesh/meshExport";
 import { MeshDocumentAdapter } from "./mesh/meshDocumentAdapter";
 import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
-import { prepareMeshShellWinding, reverseMeshShellWinding, type MeshShellWindingPlan } from "./mesh/meshShellWinding";
+import {
+  prepareMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding, reverseMeshShellWinding,
+  type MeshShellWindingPlan, type MeshShellWindingRepair,
+} from "./mesh/meshShellWinding";
 import { removeNonManifoldIncidentFace } from "./mesh/nonManifoldFaceRepair";
 import { appendPlanarBoundaryCap, MAX_BOUNDARY_CAP_EDGES, preparePlanarBoundaryCap, type PlanarBoundaryCap } from "./mesh/planarBoundaryCap";
 import { captureMeshOperationSourceGuard } from "./mesh/meshOperationSourceGuard";
@@ -2893,7 +2896,7 @@ const countMeshConnectedComponents = (mesh: SurfaceMeshData | null): number | nu
 const toMeshDataset = (mesh: SurfaceMeshData | null): MeshDataset | null =>
   mesh ? { kind: "mesh", surfaceType: "mesh", mesh } : null;
 
-type MeshTopologyEditLabel = "face removal" | "boundary cap" | "winding reversal";
+type MeshTopologyEditLabel = "face removal" | "boundary cap" | "winding reversal" | "winding repair";
 
 const meshKernelEditKind = (operation: string): MeshEditKind | "preview" | null => {
   if (operation.startsWith("mesh-large:") || operation.includes("history-preview") || operation.startsWith("mesh-benchmark:")) return "preview";
@@ -68084,13 +68087,28 @@ case "mobius":
   const { selected: inspectedMeshComponent, select: selectMeshComponent, cancel: cancelMeshComponentInspection } = meshComponents;
   const [meshWindingPreview, setMeshWindingPreview] = useState<{
     selection: NonNullable<typeof inspectedMeshComponent>;
-    result: { plan: MeshShellWindingPlan } | { error: string };
+    result: { kind: "reverse"; plan: MeshShellWindingPlan } | { kind: "repair"; plan: MeshShellWindingRepair } | { kind: "error"; message: string };
   } | null>(null);
   const activeMeshWindingPreview = meshWindingPreview?.selection === inspectedMeshComponent ? meshWindingPreview : null;
+  const windingResult = activeMeshWindingPreview?.result;
   useEffect(() => {
     setMeshWindingPreview(current => current?.selection === inspectedMeshComponent ? current : null);
   }, [inspectedMeshComponent]);
   const meshTopologyInspectionOverlays = useMemo(() => {
+    if (windingResult?.kind === "repair") {
+      const { source, faces } = windingResult.plan;
+      const patch = new Float32Array(faces.length * 9);
+      faces.forEach((face, i) => {
+        for (let corner = 0; corner < 3; corner++) {
+          const offset = source.indices![face * 3 + corner] * 3;
+          patch.set(source.positions.subarray(offset, offset + 3), i * 9 + corner * 3);
+        }
+      });
+      const patches: OverlayMeshGroup[] = [{
+        positions: patch, color: 0xf59e0b, opacity: 0.75, doubleSided: true, depthTest: false, depthWrite: false, renderOrder: 220,
+      }];
+      return { lines: [], patches };
+    }
     if (inspectedMeshComponent) {
       const { positions, indices } = inspectedMeshComponent.copy;
       const patches: OverlayMeshGroup[] = [{
@@ -68113,7 +68131,7 @@ case "mobius":
       positions: patch, color: 0xf59e0b, opacity: 0.55, doubleSided: true, depthWrite: false, renderOrder: 220,
     }];
     return { lines, patches };
-  }, [inspectedMeshComponent, activeMeshBoundaryCap, activeMeshTopologyInspection]);
+  }, [windingResult, inspectedMeshComponent, activeMeshBoundaryCap, activeMeshTopologyInspection]);
   useEffect(() => {
     setMeshTopologyInspection(current =>
       current?.mesh === topologyInspectionMesh && current?.document === meshKernelDocument ? current : null);
@@ -68217,29 +68235,34 @@ case "mobius":
       setMeshTopologyFeedback({ mesh, message: (error as Error).message, error: true });
     }
   }, [activeMeshBoundaryCap, currentTopologyAdapter, commitMeshTopologyEdit]);
-  const handlePreviewMeshWinding = useCallback(() => {
+  const handlePreviewMeshWinding = useCallback((kind: "reverse" | "repair") => {
     const selection = inspectedMeshComponent;
     if (!selection || !currentTopologyAdapter(selection.mesh, selection.document)) return;
     try {
-      const plan = prepareMeshShellWinding(selection.mesh, selection.faces, selection.volume);
-      setMeshWindingPreview({ selection, result: { plan } });
+      const { mesh, faces, volume } = selection;
+      const result = kind === "repair"
+        ? { kind, plan: prepareMeshShellWindingRepair(mesh, faces, volume) } as const
+        : { kind, plan: prepareMeshShellWinding(mesh, faces, volume) } as const;
+      setMeshWindingPreview({ selection, result });
     } catch (error) {
-      setMeshWindingPreview({ selection, result: { error: (error as Error).message } });
+      setMeshWindingPreview({ selection, result: { kind: "error", message: (error as Error).message } });
     }
   }, [inspectedMeshComponent, currentTopologyAdapter]);
   const handleApplyMeshWinding = useCallback(() => {
-    if (!activeMeshWindingPreview || !("plan" in activeMeshWindingPreview.result)) return;
-    const { selection, result: { plan } } = activeMeshWindingPreview;
+    if (!activeMeshWindingPreview || activeMeshWindingPreview.result.kind === "error") return;
+    const { selection, result } = activeMeshWindingPreview;
     const { mesh, document, component } = selection;
     const adapter = currentTopologyAdapter(mesh, document);
     if (!adapter) return;
     try {
-      const reversed = reverseMeshShellWinding(mesh, plan);
-      commitMeshTopologyEdit(adapter, reversed, "mesh-topology:face-reverse-winding",
-        { firstFace: component.firstFace, faceCount: component.faceCount }, "winding reversal",
-        `Reversed winding on ${component.faceCount} faces. Inspect components to update the volume measurements.`);
+      const repaired = result.kind === "repair";
+      const updated = repaired ? repairMeshShellWinding(mesh, result.plan) : reverseMeshShellWinding(mesh, result.plan);
+      const faceCount = result.plan.faces.length;
+      commitMeshTopologyEdit(adapter, updated, repaired ? "mesh-topology:face-repair-winding" : "mesh-topology:face-reverse-winding",
+        { firstFace: component.firstFace, faceCount }, repaired ? "winding repair" : "winding reversal",
+        `${repaired ? "Repaired" : "Reversed"} winding on ${faceCount} ${faceCount === 1 ? "face" : "faces"}. Inspect components to update the volume measurements.`);
     } catch (error) {
-      setMeshWindingPreview({ selection, result: { error: (error as Error).message } });
+      setMeshWindingPreview({ selection, result: { kind: "error", message: (error as Error).message } });
     }
   }, [activeMeshWindingPreview, currentTopologyAdapter, commitMeshTopologyEdit]);
   const undoableMeshTopologyEdit = canRepairMeshTopology && meshTopologyUndo &&
@@ -68265,6 +68288,7 @@ case "mobius":
       "boundary cap": "Boundary cap undone.",
       "face removal": "Face removal undone. Run Compare interpretations to recheck topology.",
       "winding reversal": "Winding reversal undone.",
+      "winding repair": "Winding repair undone.",
     }[edit];
     setMeshTopologyFeedback({ mesh: restored, message });
   }, [undoableMeshTopologyEdit, meshKernelDocument, currentTopologyAdapter, setMeshDataset]);
@@ -68298,9 +68322,13 @@ case "mobius":
       positions: Array.from(inspectedMeshComponent.copy.positions),
       indices: Array.from(inspectedMeshComponent.copy.indices ?? []),
       cameraTarget: viewportDebugPrimary?.camera.target ?? null,
+      ...(windingResult?.kind === "repair" ? {
+        repairFaces: Array.from(windingResult.plan.faces),
+        repairPatch: Array.from(meshTopologyInspectionOverlays?.patches[0].positions ?? []),
+      } : {}),
     } : null;
     return () => { delete testWindow.__MATH3D_E2E_MESH_COMPONENT__; };
-  }, [inspectedMeshComponent, viewportDebugPrimary]);
+  }, [inspectedMeshComponent, viewportDebugPrimary, windingResult, meshTopologyInspectionOverlays]);
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
     const testWindow = window as Window & { __MATH3D_E2E_MESH_TOPOLOGY_SOURCE__?: (includeAttributes?: boolean) => unknown };
@@ -84731,12 +84759,16 @@ case "mobius":
                           onSelect: meshComponents.select,
                           onSave: saveSelectedMeshComponent,
                           winding: {
-                            onPreview: inspectedMeshComponent && inspectedMeshComponent.volume.signedVolume !== null
-                              ? handlePreviewMeshWinding : undefined,
-                            previewVolume: activeMeshWindingPreview && "plan" in activeMeshWindingPreview.result
-                              ? activeMeshWindingPreview.result.plan.signedVolume : undefined,
-                            error: activeMeshWindingPreview && "error" in activeMeshWindingPreview.result
-                              ? activeMeshWindingPreview.result.error : undefined,
+                            onReverse: inspectedMeshComponent && inspectedMeshComponent.volume.signedVolume !== null
+                              ? () => handlePreviewMeshWinding("reverse") : undefined,
+                            onRepair: inspectedMeshComponent?.volume.reason === "inconsistent-winding"
+                              ? () => handlePreviewMeshWinding("repair") : undefined,
+                            preview: windingResult && windingResult.kind !== "error" ? {
+                              kind: windingResult.kind,
+                              signedVolume: windingResult.plan.signedVolume,
+                              faceCount: windingResult.plan.faces.length,
+                            } : undefined,
+                            error: windingResult?.kind === "error" ? windingResult.message : undefined,
                             onApply: handleApplyMeshWinding,
                             onCancel: () => setMeshWindingPreview(null),
                           },

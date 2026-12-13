@@ -509,7 +509,7 @@ test("Mesh Analysis largest-component layer preset frames the current indexed me
   }
 });
 
-function oppositeShellsPly(variant: "closed" | "open" | "shared vertex" = "closed") {
+function oppositeShellsPly(variant: "closed" | "open" | "shared vertex" | "inconsistent" = "closed") {
   const first = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
   const second = variant === "shared vertex"
     ? [[-1, 0, 0], [0, -1, 0], [0, 0, -1]]
@@ -521,6 +521,7 @@ function oppositeShellsPly(variant: "closed" | "open" | "shared vertex" = "close
     [4, 5, 6], [4, 7, 5], [5, 7, 6], [6, 7, 4],
   ];
   if (variant === "open") faces.pop();
+  if (variant === "inconsistent") faces[0] = [0, 1, 2];
   const records = faces.map(face => {
     const indices = variant === "shared vertex" ? face.map(i => i === 4 ? 0 : i > 4 ? i - 1 : i) : face;
     return `3 ${indices.join(" ")}`;
@@ -684,6 +685,89 @@ test("reverse one closed shell in Mesh Diagnostics and undo its exact winding", 
     await expect(components.getByRole("alert")).toHaveText("This shell shares indexed vertices with another component.");
     await expect(apply).toHaveCount(0);
     expect(await sourceSnapshot(page)).toEqual(shared);
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("repair one inconsistent shell in Mesh Diagnostics and undo the exact edit", async () => {
+  test.setTimeout(360_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    await openTopologyDiagnostics(page, oppositeShellsPly("inconsistent"));
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const components = page.getByTestId("mesh-topology-components");
+    const inspect = components.getByRole("button", { name: "Inspect components" });
+    const volumes = components.getByTestId("mesh-component-volume");
+    const chooseFirst = async () => {
+      await inspect.click();
+      await components.getByRole("button", { name: "Component 1 · 4 faces" }).click();
+    };
+    const repair = components.getByRole("button", { name: "Repair winding", exact: true });
+    const preview = components.getByTestId("mesh-component-winding-preview");
+    const apply = preview.getByRole("button", { name: "Apply winding repair" });
+    const undo = page.getByRole("button", { name: "Undo winding repair" });
+    const report = page.getByTestId("mesh-report-workspace");
+    const inconsistentEdges = report.getByRole("row").filter({
+      has: page.getByRole("rowheader", { name: "Inconsistent interior edges", exact: true }),
+    });
+    const readRepair = () => page.evaluate(() => (window as Window & {
+      __MATH3D_E2E_MESH_COMPONENT__?: () => unknown;
+    }).__MATH3D_E2E_MESH_COMPONENT__?.() ?? null);
+
+    await expect(indexed).toContainText("Vertices 8 · Faces 8");
+    const before = await sourceSnapshot(page, true);
+    await page.getByTestId("mesh-panel-reports").click();
+    await expect(inconsistentEdges.getByRole("cell", { name: "3", exact: true })).toBeVisible();
+    await report.getByRole("button", { name: "Close reports", exact: true }).click();
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await chooseFirst();
+    await expect(volumes.first()).toHaveText("Volume unavailable · Inconsistent winding");
+    await expect(components.getByRole("button", { name: "Reverse winding", exact: true })).toBeDisabled();
+    await repair.click();
+    await expect(preview.getByRole("status")).toHaveText("1 triangle to flip · Predicted signed volume +0.1666667 mesh units³");
+    await expect.poll(readRepair).toMatchObject({
+      repairFaces: [0],
+      repairPatch: before.indices.slice(0, 3).flatMap(vertex => before.positions.slice(vertex * 3, vertex * 3 + 3)),
+    });
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+    await apply.click();
+    await expect(undo).toBeEnabled();
+    const edited = await sourceSnapshot(page, true);
+    const expectedIndices = [...before.indices];
+    [expectedIndices[1], expectedIndices[2]] = [expectedIndices[2], expectedIndices[1]];
+    const n = Math.fround(-1 / Math.sqrt(3));
+    expect(edited).toMatchObject({
+      id: before.id, revision: before.revision + 1, history: { undoDepth: before.history.undoDepth + 1 },
+      indices: expectedIndices, positions: before.positions, uvs: before.uvs,
+      normals: [n, n, n, 1, 0, 0, 0, 1, 0, 0, 0, 1, ...before.normals!.slice(12)],
+    });
+    await inspect.click();
+    await expect(volumes).toHaveText([
+      "Signed +0.1666667 · Magnitude 0.1666667 mesh units³",
+      "Signed -0.1666667 · Magnitude 0.1666667 mesh units³",
+    ]);
+    await page.getByTestId("mesh-panel-reports").click();
+    await expect(inconsistentEdges.getByRole("cell", { name: "0", exact: true })).toBeVisible();
+    await report.getByRole("button", { name: "Close reports", exact: true }).click();
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await undo.click();
+    const restored = await sourceSnapshot(page, true);
+    expect(restored).toMatchObject({
+      id: before.id, checksum: before.checksum, positions: before.positions, indices: before.indices,
+      normals: before.normals, uvs: before.uvs, history: { undoDepth: before.history.undoDepth, redoDepth: 1 },
+    });
+
+    await chooseFirst();
+    await repair.click();
+    await expect(apply).toBeEnabled();
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true }).click();
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(apply).toHaveCount(0);
+    const centered = await sourceSnapshot(page);
+    expect(centered.indices).toEqual(before.indices);
+    expect(centered.revision).toBeGreaterThan(restored.revision);
   } finally {
     await closeSurfaceApp(app);
   }

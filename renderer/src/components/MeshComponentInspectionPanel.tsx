@@ -17,8 +17,9 @@ export type MeshComponentInspectionControls = {
   onSelect: (component: MeshFaceComponent | null) => void;
   onSave: () => Promise<string>;
   winding: {
-    onPreview?: () => void;
-    previewVolume?: number;
+    onReverse?: () => void;
+    onRepair?: () => void;
+    preview?: { kind: "reverse" | "repair"; signedVolume: number; faceCount: number };
     error?: string;
     onApply: () => void;
     onCancel: () => void;
@@ -80,15 +81,18 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
       <div>
         <button type="button" disabled={saveState?.status === "saving"} onClick={() => void saveComponent()}>Save component to Projects</button>{" "}
         <button type="button" onClick={() => onSelect(null)}>Clear component highlight</button>{" "}
-        <button type="button" disabled={!winding.onPreview || winding.previewVolume !== undefined}
-          title={winding.onPreview ? undefined : "Reverse winding requires a closed shell with consistent winding."}
-          onClick={winding.onPreview}>Reverse winding</button>
+        <button type="button" disabled={!winding.onReverse || !!winding.preview}
+          title={winding.onReverse ? undefined : "Reverse winding requires a closed shell with consistent winding."}
+          onClick={winding.onReverse}>Reverse winding</button>
+        {winding.onRepair && <button type="button" disabled={!!winding.preview} onClick={winding.onRepair}>Repair winding</button>}
       </div>
       {winding.error && <div role="alert">{winding.error}</div>}
-      {winding.previewVolume !== undefined && <div data-testid="mesh-component-winding-preview" style={{ display: "grid", gap: 4 }}>
-        <div role="status">Signed volume {signedVolume(winding.previewVolume)} → {signedVolume(-winding.previewVolume)} mesh units³</div>
+      {winding.preview && <div data-testid="mesh-component-winding-preview" style={{ display: "grid", gap: 4 }}>
+        <div role="status">{winding.preview.kind === "repair"
+          ? `${winding.preview.faceCount} ${winding.preview.faceCount === 1 ? "triangle" : "triangles"} to flip · Predicted signed volume ${signedVolume(winding.preview.signedVolume)} mesh units³`
+          : `Signed volume ${signedVolume(winding.preview.signedVolume)} → ${signedVolume(-winding.preview.signedVolume)} mesh units³`}</div>
         <div>
-          <button type="button" onClick={winding.onApply}>Apply winding reversal</button>{" "}
+          <button type="button" onClick={winding.onApply}>{winding.preview.kind === "repair" ? "Apply winding repair" : "Apply winding reversal"}</button>{" "}
           <button type="button" onClick={winding.onCancel}>Cancel winding preview</button>
         </div>
       </div>}

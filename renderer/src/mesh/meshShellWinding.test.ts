@@ -3,7 +3,9 @@ import { MeshDocumentAdapter } from "./meshDocumentAdapter";
 import { computeMeshFaceComponents } from "./meshFaceComponents";
 import { meshReportGeometry } from "./meshReportBundle";
 import { measureMeshShellVolumes } from "./meshShellVolumes";
-import { prepareMeshShellWinding, reverseMeshShellWinding } from "./meshShellWinding";
+import {
+  prepareMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding, reverseMeshShellWinding,
+} from "./meshShellWinding";
 import type { SurfaceMeshData } from "./surfaceMesh";
 
 const mesh: SurfaceMeshData = {
@@ -67,5 +69,77 @@ describe("reverse selected shell winding", () => {
     [inconsistentIndices[13], inconsistentIndices[14]] = [inconsistentIndices[14], inconsistentIndices[13]];
     expect(() => planSecond({ ...mesh, indices: inconsistentIndices })).toThrow("requires a closed, consistently wound indexed shell");
     expect(() => reverseMeshShellWinding({ ...mesh }, planSecond(mesh))).toThrow("The selected shell changed");
+  });
+});
+
+function withFlippedFaces(source: SurfaceMeshData, faces: number[]): SurfaceMeshData {
+  const indices = source.indices!.slice();
+  for (const face of faces) {
+    const offset = face * 3;
+    [indices[offset + 1], indices[offset + 2]] = [indices[offset + 2], indices[offset + 1]];
+  }
+  return { ...source, indices };
+}
+
+function planFirstRepair(source: SurfaceMeshData) {
+  const { groups, volumes } = inspect(source);
+  const index = groups.components.findIndex(component => component.firstFace === 0);
+  const { offset, faceCount } = groups.components[index];
+  return prepareMeshShellWindingRepair(source, groups.faces.subarray(offset, offset + faceCount), volumes[index]);
+}
+
+describe("repair selected shell winding", () => {
+  it("chooses one flip, restores signed volume, and updates only local normals in one undoable edit", () => {
+    const inconsistent = withFlippedFaces(mesh, [0]);
+    const adapter = MeshDocumentAdapter.fromMesh(inconsistent);
+    const before = adapter.document();
+    const inconsistentEdges = (source: SurfaceMeshData) =>
+      meshReportGeometry(source).topology.find(row => row.quantity === "Inconsistent interior edges")?.value;
+    expect(inconsistentEdges(inconsistent)).toBe(3);
+    expect(inspect(inconsistent).volumes[0]).toMatchObject({ reason: "inconsistent-winding" });
+    const plan = planFirstRepair(inconsistent);
+    expect(Array.from(plan.faces)).toEqual([0]);
+    expect(plan.signedVolume).toBe(1 / 6);
+    const repaired = repairMeshShellWinding(inconsistent, plan);
+    expect(repaired.indices).toEqual(mesh.indices);
+    expect(repaired.positions).toBe(inconsistent.positions);
+    expect(repaired.uvs).toBe(inconsistent.uvs);
+    const n = -1 / Math.sqrt(3);
+    expect(repaired.normals).toEqual(Float32Array.from([n, n, n, 1, 0, 0, 0, 1, 0, 0, 0, 1, ...mesh.normals!.subarray(12)]));
+    expect(inconsistentEdges(repaired)).toBe(0);
+    expect(inspect(repaired).volumes.map(volume => volume.signedVolume)).toEqual([1 / 6, -1 / 6]);
+    const edited = adapter.replaceMesh(repaired, "face-edit", { traceOperation: "mesh-topology:face-repair-winding" });
+    expect(edited.identity.revision).toBe(before.identity.revision + 1);
+    expect(adapter.history().undoDepth).toBe(1);
+    expect(adapter.undo()?.source.resource.checksum).toBe(before.source.resource.checksum);
+    expect(adapter.mesh()).toMatchObject({ indices: inconsistent.indices, normals: mesh.normals });
+    expect(() => repairMeshShellWinding({ ...inconsistent }, plan)).toThrow("The selected shell changed");
+  });
+
+  it("keeps the first face in a tie and recomputes finite normals at small scales", () => {
+    const tied = withFlippedFaces(mesh, [0, 1]);
+    const plan = planFirstRepair(tied);
+    expect(Array.from(plan.faces)).toEqual([2, 3]);
+    expect(plan.signedVolume).toBe(-1 / 6);
+    const tiny = { ...tied, positions: mesh.positions.map(value => value * 1e-12) };
+    expect(repairMeshShellWinding(tiny, planFirstRepair(tiny)).normals?.every(Number.isFinite)).toBe(true);
+  });
+
+  it("refuses open, nonorientable and shared-vertex shells", () => {
+    const inconsistent = withFlippedFaces(mesh, [0]);
+    expect(() => planFirstRepair({ ...inconsistent, indices: inconsistent.indices!.filter((_, i) => i < 9 || i >= 12) }))
+      .toThrow("requires a closed indexed shell");
+    const shared = { ...inconsistent, indices: inconsistent.indices!.map(index => index === 4 ? 0 : index) };
+    expect(() => planFirstRepair(shared)).toThrow("This shell shares indexed vertices");
+
+    // The six-vertex triangulation of the projective plane is closed and nonorientable.
+    const nonorientable = {
+      ...mesh, normals: null, uvs: null,
+      positions: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 2, -2, 3]),
+      indices: Uint32Array.from([0, 1, 2, 0, 1, 3, 0, 2, 4, 0, 3, 5, 0, 4, 5,
+        1, 2, 5, 1, 3, 4, 1, 4, 5, 2, 3, 4, 2, 3, 5]),
+    };
+    expect(inspect(nonorientable).volumes[0]).toMatchObject({ reason: "inconsistent-winding" });
+    expect(() => planFirstRepair(nonorientable)).toThrow("The selected shell is nonorientable");
   });
 });
