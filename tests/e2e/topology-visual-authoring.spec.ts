@@ -617,3 +617,71 @@ test("checks signed canvas traces relative to the selected certified boundary", 
     await expect(page.getByTestId("topology-complex-selected-cell")).toContainText("2-cell qF0");
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("finds a noncontractibility witness for the Klein commutator and rejects a disconnected walk", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const author = page.getByTestId("topology-visual-author");
+    const tool = (name: string) => author.getByRole("button", { name, exact: true });
+    const trace = author.getByRole("region", { name: "Trace integral 1-chain", exact: true });
+    const witness = trace.getByRole("region", { name: "Noncontractibility witness", exact: true });
+    const run = witness.getByRole("button", { name: "Find noncontractibility witness", exact: true });
+    const verdict = witness.getByRole("status");
+    const direction = trace.getByRole("combobox", { name: "Next traversal direction", exact: true });
+    const traverse = (id: string) => author.getByTestId("topology-visual-edge-" + id).press("Enter");
+
+    await page.getByTestId("topology-preset-card-klein_bottle_square").click();
+    await view("Visual Cell Authoring");
+    await tool("Trace 1-chain").click();
+    await traverse("e0");
+    await traverse("e1");
+    await direction.selectOption("-1");
+    await traverse("e0");
+    await traverse("e1");
+    await trace.getByRole("button", { name: "Check traced chain", exact: true }).click();
+    await expect(trace.getByTestId("topology-one-chain-verdict")).toHaveText("The cycle bounds.");
+    await expect(run).toBeEnabled();
+    await run.press("Enter");
+    await expect(verdict).toHaveText("The loop cannot contract. Its image in S₃ is (1 2 3).");
+    await expect(witness.getByRole("list", { name: "Generator images" }).getByRole("listitem"))
+      .toHaveText(["g1 · qE0 maps to (1 2)", "g2 · qE1 maps to (1 2 3)"]);
+    await witness.getByText("The face relator maps to the identity", { exact: true }).click();
+    await expect(witness.getByRole("button", { name: "qF0", exact: true })).toBeVisible();
+    await expect(tool("Undo cell edit")).toBeDisabled();
+    await expect(tool("Redo cell edit")).toBeDisabled();
+
+    await trace.getByRole("button", { name: "Clear trace", exact: true }).click();
+    await expect(verdict).toHaveCount(0);
+    await direction.selectOption("1");
+    for (let index = 0; index < 6; index++) await traverse("e1");
+    await run.click();
+    await expect(verdict).toHaveText("No S₃ witness found after 36 assignments. The result is inconclusive.");
+    await expect(tool("Undo cell edit")).toBeDisabled();
+
+    await view("Diagram View");
+    await view("Editor mode");
+    const finite = page.getByTestId("topology-finite-source-editor");
+    await finite.getByText("Finite CW / simplicial authoring", { exact: true }).click();
+    await finite.getByLabel("Finite source vertices", { exact: true }).fill("v w");
+    await finite.getByLabel("Finite source edges", { exact: true }).fill("a v v\nb w w\nc v w");
+    await finite.getByLabel("Finite source faces", { exact: true }).fill("");
+    await finite.getByRole("button", { name: "Apply finite source", exact: true }).click();
+    await view("Visual Cell Authoring");
+    await expect(author.getByTestId("topology-visual-counts")).toHaveText("Source cells: 2 vertices · 3 edges · 0 faces.");
+    await tool("Trace 1-chain").click();
+    await expect(verdict).toHaveCount(0);
+    await traverse("a");
+    await traverse("b");
+    await run.click();
+    await expect(verdict).toHaveText("Broken join 1 → 2. Occurrence 1 ends at qV0. Occurrence 2 starts at qV1.");
+    await tool("Undo cell edit").click();
+    await expect(author.getByTestId("topology-visual-counts")).toHaveText("Source cells: 4 vertices · 4 edges · 1 faces.");
+    await expect(tool("Undo cell edit")).toBeDisabled();
+    await expect(tool("Redo cell edit")).toBeEnabled();
+    await expect(verdict).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});

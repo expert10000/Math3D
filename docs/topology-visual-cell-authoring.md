@@ -56,6 +56,12 @@ computes the current cycle minus the reference. A filling proves the two cycles
 represent the same integral homology class. An obstruction proves their classes
 differ. Source changes and Undo clear the reference and comparison.
 
+**Find noncontractibility witness** checks the order of the edge occurrences
+in the quotient and identifies the first broken join or closing gap. For a closed
+walk, it tries permutations on three points that satisfy every face relation.
+A nonidentity loop image proves the loop cannot contract. The bounded search
+supports up to four presentation generators. An exhausted search is inconclusive.
+
 Mouse dragging previews vertex positions locally and commits once on release. Vertex
 coordinates, vertex/edge selection and attachment construction are also keyboard
 accessible. When deleting a vertex or edge in either editor, review the exact

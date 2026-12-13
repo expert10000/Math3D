@@ -5843,10 +5843,10 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
     if (activeView === "author") {
       const currentPreview = buildStale ? null : previewJob.value;
       const authority = currentPreview?.authority;
-      const relativeSource = authority?.status === "exact" && authority.surfaceClassification.report?.eligible
-        ? previewSource(previewDocument) : null;
+      const canCheckRelativeTrace = authority?.status === "exact" && !!authority.surfaceClassification.report?.eligible;
       return <VisualCellAuthor diagram={diagram} sourceKey={analysisSourceKey}
-        tracePreview={currentPreview?.build ?? null} relativeTraceSource={relativeSource} onInspectCell={inspectCanonicalCell}
+        tracePreview={currentPreview?.build ?? null} traceSource={currentPreview ? previewSource(previewDocument) : null}
+        canCheckRelativeTrace={canCheckRelativeTrace} onInspectCell={inspectCanonicalCell}
         history={commandHistoryState} onUndo={handleUndo} onRedo={handleRedo} onAlgebra={() => setActiveView("algebra")} onDelete={requestCellDeletion} onChange={(next) => {
         setDiagramAndDraft(next, { pushHistory: true }); setBuildMode("editor");
         setAnimationPlan(null); setSelectedFaceId(next.faces[0]?.id ?? "");

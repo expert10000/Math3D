@@ -13,7 +13,8 @@ type Props = {
   diagram: FundamentalDiagram;
   sourceKey: string;
   tracePreview: QuotientBuildResult | null;
-  relativeTraceSource: ScientificSourceGeneration | null;
+  traceSource: ScientificSourceGeneration | null;
+  canCheckRelativeTrace: boolean;
   onInspectCell: (dimension: 0 | 1 | 2, cellId: string) => void;
   onChange: (diagram: FundamentalDiagram) => void;
   onDelete: (cell: CellSelection) => void;
@@ -45,7 +46,7 @@ const occurrenceLabel = (index: number, token: FundamentalDiagramBoundaryHalfEdg
   `#${index + 1} ${token.edgeId} (${token.direction === 1 ? "forward" : "reverse"})`;
 
 export const VisualCellAuthor = ({
-  diagram, sourceKey, tracePreview, relativeTraceSource, onInspectCell, onChange, onDelete, onUndo, onRedo, history, onAlgebra,
+  diagram, sourceKey, tracePreview, traceSource, canCheckRelativeTrace, onInspectCell, onChange, onDelete, onUndo, onRedo, history, onAlgebra,
 }: Props) => {
   const [mode, setMode] = useState<Mode>("move");
   const [chosen, setChosen] = useState<string[]>([]);
@@ -211,7 +212,8 @@ export const VisualCellAuthor = ({
       if (editedFaceId !== undefined) setMode("move");
       clearPendingCell();
     }}>{editedFaceId === undefined ? "Cancel pending cell" : "Cancel face edit"}</button>}
-    {mode === "trace" && <VisualOneChainTrace key={sourceKey} diagram={diagram} preview={tracePreview} relativeSource={relativeTraceSource}
+    {mode === "trace" && <VisualOneChainTrace key={sourceKey} diagram={diagram} preview={tracePreview}
+      source={traceSource} canCheckRelative={canCheckRelativeTrace}
       trace={attachment} direction={direction} onDirection={setDirection} onChange={(next) => {
         replaceAttachment(next);
         setError(null);

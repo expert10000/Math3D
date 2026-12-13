@@ -7,6 +7,7 @@ import {
 } from "./core/integralOneChain";
 import { OneChainDecomposition, OneChainEvidence } from "./OneChainEvidence";
 import { RelativeOneChainTrace } from "./RelativeOneChainTrace";
+import { LoopWitnessPanel } from "./LoopWitnessPanel";
 import { projectSourceOneChain } from "./projectSourceOneChain";
 import { VisualFaceOccurrences } from "./VisualFaceOccurrences";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge as HalfEdge, Orientation, QuotientBuildResult } from "./types";
@@ -14,7 +15,8 @@ import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge as HalfEdge
 type Props = {
   diagram: FundamentalDiagram;
   preview: QuotientBuildResult | null;
-  relativeSource: ScientificSourceGeneration | null;
+  source: ScientificSourceGeneration | null;
+  canCheckRelative: boolean;
   trace: HalfEdge[];
   direction: Orientation;
   onDirection: (direction: Orientation) => void;
@@ -48,7 +50,9 @@ const traceWord = (trace: readonly HalfEdge[]) =>
 const chainTerms = (terms: ExactCellularChain["coefficients"]) =>
   terms.length ? terms.map(({ cellId, coefficient }) => `${coefficient} · ${cellId}`).join(", ") : "0";
 
-export const VisualOneChainTrace = ({ diagram, preview, relativeSource, trace, direction, onDirection, onChange, onInspectCell }: Props) => {
+export const VisualOneChainTrace = ({
+  diagram, preview, source, canCheckRelative, trace, direction, onDirection, onChange, onInspectCell,
+}: Props) => {
   const [checked, setChecked] = useState<CheckedTrace | null>(null);
   const [reference, setReference] = useState<ReferenceTrace | null>(null);
   const [comparison, setComparison] = useState<TraceComparison | null>(null);
@@ -133,8 +137,10 @@ export const VisualOneChainTrace = ({ diagram, preview, relativeSource, trace, d
     {checkedCycle?.decomposition && <OneChainDecomposition decomposition={checkedCycle.decomposition}
       cellLabel={cellLabel} onInspectCell={onInspectCell} />}
     {checkedCycle?.decompositionError && <div role="alert">H₁ coordinates unavailable. {checkedCycle.decompositionError}</div>}
-    {preview && relativeSource && <RelativeOneChainTrace diagram={diagram} preview={preview} source={relativeSource}
+    {preview && source && canCheckRelative && <RelativeOneChainTrace diagram={diagram} preview={preview} source={source}
       trace={trace} cellLabel={cellLabel} onInspectCell={onInspectCell} />}
+    {preview && source && <LoopWitnessPanel diagram={diagram} preview={preview} source={source}
+      trace={trace} onInspectCell={onInspectCell} />}
     <div role="group" aria-label="Compare traced cycles" style={{ display: "grid", gap: 6, borderTop: "1px solid #bfdbfe", paddingTop: 8 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         <button type="button" disabled={!checkedCycle} onClick={pin}>Set reference</button>
