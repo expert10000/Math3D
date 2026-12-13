@@ -539,3 +539,81 @@ test("decomposes a traced cycle in the displayed integral H1 basis and verifies 
     await emptyTrace();
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("checks signed canvas traces relative to the selected certified boundary", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const preset = (id: string) => page.getByTestId("topology-preset-card-" + id).click();
+    const author = page.getByTestId("topology-visual-author");
+    const tool = (name: string) => author.getByRole("button", { name, exact: true });
+    const panel = author.getByRole("region", { name: "Trace integral 1-chain", exact: true });
+    const relative = panel.getByRole("region", { name: "Relative trace", exact: true });
+    const selection = relative.getByRole("combobox", { name: "Relative to", exact: true });
+    const check = relative.getByRole("button", { name: "Check relative to boundary", exact: true });
+    const verdict = relative.getByRole("status");
+    const traverse = (id: string) => author.getByTestId("topology-visual-edge-" + id).press("Enter");
+    const undo = tool("Undo cell edit");
+    const redo = tool("Redo cell edit");
+
+    await preset("cylinder");
+    await view("Visual Cell Authoring");
+    await expect(undo).toBeDisabled();
+    await author.getByTestId("topology-visual-vertex-v0").press("Enter");
+    await author.getByLabel("Cell vertex X", { exact: true }).fill("-1.0");
+    await tool("Move selected vertex").click();
+    await expect(undo).toBeEnabled();
+    await expect(redo).toBeDisabled();
+    await tool("Trace 1-chain").click();
+    await traverse("e1");
+    await panel.getByRole("button", { name: "Check traced chain", exact: true }).click();
+    await expect(panel.getByTestId("topology-one-chain-boundary").getByRole("listitem")).toHaveCount(2);
+    await expect(check).toBeEnabled();
+    await check.press("Enter");
+    await expect(verdict).toContainText("infinite order");
+    await expect(relative.getByTestId("topology-relative-trace-projection")).toHaveText("Chain modulo A 1 · qE1");
+    const obstruction = relative.getByTestId("topology-one-chain-obstruction");
+    await expect(obstruction).toContainText("evaluates to 1");
+    await expect(obstruction.getByRole("button", { name: /^qE1/ })).toBeVisible();
+
+    await selection.selectOption({ label: "Boundary component 1" });
+    await expect(verdict).toHaveCount(0);
+    await check.click();
+    await expect(verdict).toContainText("nonzero vertex boundary outside the selected components");
+    const remaining = relative.getByTestId("topology-one-chain-boundary").getByRole("listitem");
+    await expect(remaining).toHaveCount(1);
+    await expect(remaining).toContainText("1 · qV1");
+    await selection.selectOption("all");
+    await expect(verdict).toHaveCount(0);
+    await check.click();
+    await expect(obstruction).toContainText("evaluates to 1");
+    await traverse("e1");
+    await expect(verdict).toHaveCount(0);
+    await check.click();
+    await expect(obstruction).toContainText("evaluates to 2");
+    await undo.click();
+    await expect(undo).toBeDisabled();
+    await expect(redo).toBeEnabled();
+    await expect(panel.getByTestId("topology-visual-chain-source")).toHaveText("Source trace (empty)");
+    await expect(check).toBeDisabled();
+    await expect(verdict).toHaveCount(0);
+
+    await view("Diagram View");
+    await view("Preset mode");
+    await preset("mobius_from_rectangle");
+    await view("Visual Cell Authoring");
+    await tool("Trace 1-chain").click();
+    await traverse("e1");
+    await check.click();
+    await expect(verdict).toContainText("order 2");
+    const filling = relative.getByTestId("topology-one-chain-filling");
+    await expect(filling.getByRole("listitem")).toHaveText("1 · qF0 · f0");
+    await expect(undo).toBeDisabled();
+    await expect(redo).toBeDisabled();
+    await filling.getByRole("button", { name: "qF0 · f0", exact: true }).click();
+    await expect(page.getByTestId("topology-complex-selected-cell")).toContainText("2-cell qF0");
+  } finally { await closeSurfaceApp(ctx); }
+});

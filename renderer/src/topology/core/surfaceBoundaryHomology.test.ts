@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { TOPOLOGY_PRESET_BY_ID } from "../presets";
+import { projectSourceOneChain } from "../projectSourceOneChain";
 import { buildQuotientPipeline } from "../quotientBuilder";
 import { buildCellularBoundaryOperatorsRelativeToEdges } from "./cellularBoundary";
-import { computeBoundaryRelativeHomology, getCertifiedBoundaryComponents } from "./surfaceBoundaryHomology";
+import { checkBoundaryRelativeOneChain, computeBoundaryRelativeHomology, getCertifiedBoundaryComponents } from "./surfaceBoundaryHomology";
 
 const preset = (id: string) => buildQuotientPipeline(TOPOLOGY_PRESET_BY_ID.get(id)!.buildDiagram());
 
@@ -47,5 +48,44 @@ describe("homology relative to certified boundary components", () => {
       expect(computeBoundaryRelativeHomology(cylinder.topologyObject, surfaceClassification, "all")).toMatchObject({ status: "unsupported" });
     }
     expect(computeBoundaryRelativeHomology(cylinder.topologyObject, cylinder.surfaceClassification, 2)).toMatchObject({ status: "unsupported" });
+  });
+});
+
+describe("signed traces relative to the selected surface boundary", () => {
+  const term = (cellId: string, coefficient = "1") => ({ cellId, coefficient });
+
+  it("finds the cylinder's generator modulo both rims and each remaining signed endpoint modulo one", () => {
+    const diagram = TOPOLOGY_PRESET_BY_ID.get("cylinder")!.buildDiagram();
+    const build = buildQuotientPipeline(diagram);
+    const terms = projectSourceOneChain(diagram, build, [{ edgeId: "e1", direction: 1 }, { edgeId: "e0", direction: 1 }]);
+    const check = (selection: "all" | number) => checkBoundaryRelativeOneChain(build.topologyObject, build.surfaceClassification, selection, terms);
+    expect(check("all")).toMatchObject({
+      status: "exact",
+      value: { terms: [term("qE1")], evidence: { kind: "infinite-order", evaluation: "1", cocycle: [term("qE1")] } },
+    });
+    expect(check(0).value).toEqual({ terms: [term("qE1")], evidence: { kind: "not-cycle", boundary: [term("qV1")] } });
+    expect(check(1).value).toEqual({
+      terms: [term("qE0"), term("qE1")], evidence: { kind: "not-cycle", boundary: [term("qV0", "-1")] },
+    });
+  });
+
+  it("verifies the signed Möbius filling for the minimum multiple and for a doubled trace", () => {
+    const { topologyObject, surfaceClassification } = preset("mobius_from_rectangle");
+    const check = (coefficient: string) => checkBoundaryRelativeOneChain(
+      topologyObject, surfaceClassification, "all", [term("qE1", coefficient)],
+    );
+    expect(check("-1")).toMatchObject({
+      status: "exact", value: { evidence: { kind: "finite-order", order: "2", filling: [term("qF0", "-1")] } },
+    });
+    expect(check("2").value?.evidence).toEqual({ kind: "finite-order", order: "1", filling: [term("qF0")] });
+  });
+
+  it("withholds relative evidence for a closed surface or stale certificate", () => {
+    const torus = preset("torus_square");
+    const cylinder = preset("cylinder");
+    expect(checkBoundaryRelativeOneChain(torus.topologyObject, torus.surfaceClassification, "all", [term("qE0")]))
+      .toMatchObject({ status: "unsupported" });
+    expect(checkBoundaryRelativeOneChain(cylinder.topologyObject, torus.surfaceClassification, "all", [term("qE1")]))
+      .toMatchObject({ status: "unsupported" });
   });
 });

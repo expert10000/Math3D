@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { ScientificSourceGeneration } from "@math3d/core";
 import { applyVisualCellEdit, emptyVisualDiagram, inspectVisualAttachment, visualAttachmentPath, visualCellLayout, type CellPoint, type VisualAttachmentGap, type VisualCellEdit } from "./visualCellAuthoring";
 import type { CellSelection } from "./editorTools";
 import { VisualFaceOccurrences } from "./VisualFaceOccurrences";
@@ -12,6 +13,7 @@ type Props = {
   diagram: FundamentalDiagram;
   sourceKey: string;
   tracePreview: QuotientBuildResult | null;
+  relativeTraceSource: ScientificSourceGeneration | null;
   onInspectCell: (dimension: 0 | 1 | 2, cellId: string) => void;
   onChange: (diagram: FundamentalDiagram) => void;
   onDelete: (cell: CellSelection) => void;
@@ -42,7 +44,9 @@ const pointOnCurve = (points: readonly CellPoint[], t: number): CellPoint => {
 const occurrenceLabel = (index: number, token: FundamentalDiagramBoundaryHalfEdge) =>
   `#${index + 1} ${token.edgeId} (${token.direction === 1 ? "forward" : "reverse"})`;
 
-export const VisualCellAuthor = ({ diagram, sourceKey, tracePreview, onInspectCell, onChange, onDelete, onUndo, onRedo, history, onAlgebra }: Props) => {
+export const VisualCellAuthor = ({
+  diagram, sourceKey, tracePreview, relativeTraceSource, onInspectCell, onChange, onDelete, onUndo, onRedo, history, onAlgebra,
+}: Props) => {
   const [mode, setMode] = useState<Mode>("move");
   const [chosen, setChosen] = useState<string[]>([]);
   const [selected, setSelected] = useState<CellSelection | null>(null);
@@ -207,7 +211,7 @@ export const VisualCellAuthor = ({ diagram, sourceKey, tracePreview, onInspectCe
       if (editedFaceId !== undefined) setMode("move");
       clearPendingCell();
     }}>{editedFaceId === undefined ? "Cancel pending cell" : "Cancel face edit"}</button>}
-    {mode === "trace" && <VisualOneChainTrace key={sourceKey} diagram={diagram} preview={tracePreview}
+    {mode === "trace" && <VisualOneChainTrace key={sourceKey} diagram={diagram} preview={tracePreview} relativeSource={relativeTraceSource}
       trace={attachment} direction={direction} onDirection={setDirection} onChange={(next) => {
         replaceAttachment(next);
         setError(null);

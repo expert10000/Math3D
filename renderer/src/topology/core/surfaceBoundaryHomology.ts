@@ -1,8 +1,12 @@
-import { buildCellularBoundaryOperatorsRelativeToEdges } from "./cellularBoundary";
+import {
+  buildCellularBoundaryOperatorsRelativeToEdges, decodeExactIntegerMatrix, type CellularBoundaryOperators,
+} from "./cellularBoundary";
 import type { TopologyObject, TopologyResult } from "./contracts";
 import { synchronousExactBudgetDiagnostic } from "./exactAnalysisBudget";
-import { computeExactHomology, type TopologyHomologyAnalysis } from "./homology";
+import { computeExactHomology, type ExactCellularChain, type TopologyHomologyAnalysis } from "./homology";
+import { checkIntegralOneChain, type IntegralOneChainCheck } from "./integralOneChain";
 import { createTopologyResult } from "./provenance";
+import { smithNormalForm } from "./smithNormalForm";
 import type { SurfaceClassificationReport } from "./surfaceClassification";
 
 type CanonicalSource = Pick<TopologyObject, "canonical" | "provenance">;
@@ -10,6 +14,10 @@ type SurfaceCertificate = TopologyResult<SurfaceClassificationReport>;
 export type BoundaryComponentSelection = "all" | number;
 export type BoundaryRelativeHomology = {
   groups: TopologyHomologyAnalysis["integer"]["groups"];
+};
+export type BoundaryRelativeOneChain = {
+  terms: ExactCellularChain["coefficients"];
+  evidence: IntegralOneChainCheck;
 };
 
 /** Components of the certified boundary graph, in canonical edge order. */
@@ -43,15 +51,15 @@ export const getCertifiedBoundaryComponents = (
   return components.length === report.boundaryComponents ? components : null;
 };
 
-export const computeBoundaryRelativeHomology = (
+const buildBoundaryRelativeOperators = (
   source: CanonicalSource,
   certificate: SurfaceCertificate,
   selection: BoundaryComponentSelection,
-): TopologyResult<BoundaryRelativeHomology> => {
+): TopologyResult<CellularBoundaryOperators> => {
   const provenance = {
     sourceRevision: source.provenance.source.revision,
-    method: "relative cellular homology over Z with Smith normal form",
-    algorithmVersion: "surface-boundary-relative-homology@1",
+    method: "quotient cellular boundary operators",
+    algorithmVersion: "surface-boundary-relative-operators@1",
   };
   const components = getCertifiedBoundaryComponents(source, certificate);
   const selected = selection === "all" ? components?.flat() : components?.[selection];
@@ -77,14 +85,48 @@ export const computeBoundaryRelativeHomology = (
       }],
     });
   }
-  const homology = computeExactHomology(source, createTopologyResult({
-    ...provenance, method: "quotient cellular boundary operators", status: "exact", value: operators,
-  }));
+  return createTopologyResult({ ...provenance, status: "exact", value: operators });
+};
+
+export const computeBoundaryRelativeHomology = (
+  source: CanonicalSource,
+  certificate: SurfaceCertificate,
+  selection: BoundaryComponentSelection,
+): TopologyResult<BoundaryRelativeHomology> => {
+  const operators = buildBoundaryRelativeOperators(source, certificate, selection);
+  const homology = operators.status === "exact" ? computeExactHomology(source, operators) : undefined;
   return createTopologyResult({
-    ...provenance,
-    status: homology.status,
-    diagnostics: homology.diagnostics,
-    value: homology.value && { groups: homology.value.integer.groups },
+    sourceRevision: source.provenance.source.revision,
+    method: "relative cellular homology over Z with Smith normal form",
+    algorithmVersion: "surface-boundary-relative-homology@1",
+    status: homology?.status ?? operators.status,
+    diagnostics: homology?.diagnostics ?? operators.diagnostics,
+    value: homology?.value && { groups: homology.value.integer.groups },
     assumptions: ["The subcomplex is the selected certified boundary edges and their endpoint vertices."],
   });
+};
+
+/** Project the already-signed canonical trace modulo the selected boundary and verify its evidence. */
+export const checkBoundaryRelativeOneChain = (
+  source: CanonicalSource,
+  certificate: SurfaceCertificate,
+  selection: BoundaryComponentSelection,
+  canonicalTerms: readonly ExactCellularChain["coefficients"][number][],
+): TopologyResult<BoundaryRelativeOneChain> => {
+  const relative = buildBoundaryRelativeOperators(source, certificate, selection);
+  const provenance = {
+    sourceRevision: relative.sourceRevision,
+    method: "exact integral 1-chain check modulo the selected boundary",
+    algorithmVersion: "surface-boundary-relative-trace@1",
+  };
+  if (relative.status !== "exact" || !relative.value) {
+    return createTopologyResult({ ...provenance, status: relative.status, diagnostics: relative.diagnostics });
+  }
+  const operators = relative.value;
+  const survivingEdges = new Set(operators.chainCellIds.c1);
+  const removedEdges = new Set(source.canonical.edges.filter(({ id }) => !survivingEdges.has(id)).map(({ id }) => id));
+  const terms = canonicalTerms.filter(({ cellId }) => !removedEdges.has(cellId));
+  const smith = smithNormalForm(decodeExactIntegerMatrix(operators.boundary2), operators.chainCellIds.c2.length);
+  const evidence = checkIntegralOneChain(operators, smith, terms);
+  return createTopologyResult({ ...provenance, status: "exact", value: { terms, evidence } });
 };

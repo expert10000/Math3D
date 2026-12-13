@@ -45,6 +45,11 @@ Algebra View. Free coordinates are signed integers, and torsion coordinates are
 shown modulo the generator's order. The verified reconstruction filling has
 boundary equal to the trace minus the displayed generator combination.
 
+On a certified surface with boundary, **Check relative to boundary** checks the
+same trace after choosing one or all boundary components. Their edges and
+endpoints form the subcomplex A. The result shows signed endpoints outside A,
+or the trace's integral order with a filling or obstruction modulo A.
+
 After checking a cycle, use **Set reference** to keep it while you clear or edit
 the current trace. **Compare with reference** checks both vertex boundaries and
 computes the current cycle minus the reference. A filling proves the two cycles

@@ -1,7 +1,8 @@
 import { normalizeTopologyDocument, type TopologyDocument } from "@math3d/core";
 import { deriveTopologyAlgebraAuthority, type TopologyAlgebraAuthority } from "./algebraPublication";
 import {
-  computeBoundaryRelativeHomology, type BoundaryComponentSelection, type BoundaryRelativeHomology,
+  checkBoundaryRelativeOneChain, computeBoundaryRelativeHomology,
+  type BoundaryComponentSelection, type BoundaryRelativeHomology, type BoundaryRelativeOneChain,
 } from "./core/surfaceBoundaryHomology";
 import type { TopologyObject, TopologyResult } from "./core/contracts";
 import type { SurfaceClassificationReport } from "./core/surfaceClassification";
@@ -11,24 +12,30 @@ import type { FundamentalDiagram, QuotientBuildResult } from "./types";
 
 export const TOPOLOGY_PREVIEW_OPERATION = "topology.diagram-preview";
 export type TopologyPreview = { build: QuotientBuildResult; authority: TopologyAlgebraAuthority };
+type BoundaryRelativePayload = {
+  source: Pick<TopologyObject, "canonical" | "provenance">;
+  certificate: TopologyResult<SurfaceClassificationReport>;
+  selection: BoundaryComponentSelection;
+};
 export type TopologyPreviewPayload =
   | { kind: "preview"; document: TopologyDocument }
   | { kind: "migrate"; value: unknown }
-  | {
-    kind: "relative-boundary";
-    source: Pick<TopologyObject, "canonical" | "provenance">;
-    certificate: TopologyResult<SurfaceClassificationReport>;
-    selection: BoundaryComponentSelection;
-  };
+  | ({ kind: "relative-boundary" } & BoundaryRelativePayload)
+  | ({ kind: "relative-trace"; terms: BoundaryRelativeOneChain["terms"] } & BoundaryRelativePayload);
 export type TopologyPreviewOutput =
   | { kind: "preview"; preview: TopologyPreview }
   | { kind: "migrate"; loaded: LoadedTopologyDocument | null }
-  | { kind: "relative-boundary"; result: TopologyResult<BoundaryRelativeHomology> };
+  | { kind: "relative-boundary"; result: TopologyResult<BoundaryRelativeHomology> }
+  | { kind: "relative-trace"; result: TopologyResult<BoundaryRelativeOneChain> };
 
 export const executeTopologyPreview = (payload: TopologyPreviewPayload): TopologyPreviewOutput => {
   if (payload?.kind === "migrate") return { kind: "migrate", loaded: migrateTopologyDocument(payload.value) };
   if (payload?.kind === "relative-boundary") {
     return { kind: "relative-boundary", result: computeBoundaryRelativeHomology(payload.source, payload.certificate, payload.selection) };
+  }
+  if (payload?.kind === "relative-trace") {
+    const { source, certificate, selection, terms } = payload;
+    return { kind: "relative-trace", result: checkBoundaryRelativeOneChain(source, certificate, selection, terms) };
   }
   if (payload?.kind !== "preview") throw new TypeError("Invalid Topology preview operation.");
   const normalized = normalizeTopologyDocument(payload.document);
@@ -49,6 +56,17 @@ export const isTopologyPreviewOutput = (value: unknown): value is TopologyPrevie
   if (output?.kind === "relative-boundary") {
     if (output.result?.status === "exact") return output.result.value?.groups?.length === 3;
     return (output.result?.status === "unsupported" || output.result?.status === "failed") && Array.isArray(output.result.diagnostics);
+  }
+  if (output?.kind === "relative-trace") {
+    const result = output.result;
+    if (result?.status !== "exact") {
+      return (result?.status === "unsupported" || result?.status === "failed") && Array.isArray(result.diagnostics);
+    }
+    const evidence = result.value?.evidence;
+    return Array.isArray(result.value?.terms) &&
+      ((evidence?.kind === "not-cycle" && Array.isArray(evidence.boundary)) ||
+       (evidence?.kind === "finite-order" && typeof evidence.order === "string" && Array.isArray(evidence.filling)) ||
+       (evidence?.kind === "infinite-order" && typeof evidence.evaluation === "string" && Array.isArray(evidence.cocycle)));
   }
   return output?.kind === "preview" && !!output.preview?.build?.topologyObject?.canonical &&
     Array.isArray(output.preview.build.realizations) && ["exact", "unsupported", "failed"].includes(output.preview.authority?.status);
