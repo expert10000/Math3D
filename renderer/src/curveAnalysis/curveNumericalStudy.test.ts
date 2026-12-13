@@ -36,7 +36,7 @@ describe("Curve laboratory worker", () => {
         const input = source("Parabola", "t*t");
         const settings = { tolerance: .0001, budget: 256, count: 17 };
         const output = executeCurveNumericalStudy({ kind: "distance", source: input, ...settings });
-        if (output.kind !== "distance") throw new Error("Expected distance study.");
+        if (output.kind !== "distance" || output.study.kind !== "adaptive-chords") throw new Error("Expected adaptive distance study.");
         expect(output.study).toEqual(analyzeArcLengthWorkflow(curveFromSceneDefinition(input.definition), settings));
         const evidence = parseWorkflowEvidence(output.evidence);
         expect(evidence.rows).toHaveLength(17);
@@ -52,7 +52,7 @@ describe("Curve laboratory worker", () => {
         const output = executeCurveNumericalStudy({
             kind: "distance", source: source("Parabola", "t*t"), tolerance: 1e-9, budget: 128, count: 3,
         });
-        if (output.kind !== "distance") throw new Error("Expected distance study.");
+        if (output.kind !== "distance" || output.study.kind !== "adaptive-chords") throw new Error("Expected adaptive distance study.");
         expect(output.study).toMatchObject({ complete: true, sameGrid: true, difference: 0, sampleBudgetLimited: true });
         expect(output.study.fineChordExcess).toBeGreaterThan(1e-9 / 4);
         const evidence = parseWorkflowEvidence(output.evidence);
@@ -149,7 +149,7 @@ describe("Curve laboratory worker", () => {
         const output = executeCurveNumericalStudy({
             kind: "distance", source: { name: "Arches", definition }, budget: 8192, tolerance: .02, count: 17,
         });
-        if (output.kind !== "distance") throw new Error("Expected distance study.");
+        if (output.kind !== "distance" || output.study.kind !== "adaptive-chords") throw new Error("Expected adaptive distance study.");
         const { study } = output;
         // Each span is x = u, y = u(1 - u), translated along x.
         const expected = spanCount * (Math.SQRT2 + Math.asinh(1)) / 2;

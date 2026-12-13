@@ -271,6 +271,7 @@ export function analyzeCurveContacts(a: AnyCurve, b: AnyCurve, options: {
         warnings: [...as.warnings, ...(as === bs ? [] : bs.warnings), "Finite sampling cannot certify completeness, exact contact, or a global minimum. Near-contact rows are distinguished from refined crossings/tangencies.", ...(contacts.some(({ contact }) => contact.kind === "singular-contact") ? ["A contact has a stationary source tangent; no regular crossing/tangency classification is claimed there."] : []), ...(contacts.length >= 256 || overlapIntervals.length > 256 ? ["The 256 candidate limit was reached; refine or restrict the domains."] : [])] };
 }
 export type ArcLengthWorkflow = {
+    kind: "adaptive-chords";
     tolerance: number;
     count: number;
     nodes: CurveNode[];
@@ -301,7 +302,7 @@ export type ArcLengthWorkflow = {
     warnings: string[];
     method: string;
 };
-function chordDistances(nodes: CurveNode[]): number[] {
+export function chordDistances(nodes: Pick<CurveNode, "p" | "valid">[]): number[] {
     const cumulative = [0];
     for (let i = 1; i < nodes.length; i++) {
         const a = nodes[i - 1], b = nodes[i];
@@ -321,14 +322,19 @@ function localLength(curve: AnyCurve, a: number, b: number) {
     return total;
 }
 
-function invertRetainedDistance(curve: AnyCurve, nodes: CurveNode[], cumulative: number[], s: number) {
-    const total = cumulative.at(-1)!;
+export function distanceSegmentEnd(cumulative: readonly number[], s: number) {
     let low = 1, high = cumulative.length - 1;
     while (low < high) {
         const mid = Math.floor((low + high) / 2);
         if (cumulative[mid] < s) low = mid + 1;
         else high = mid;
     }
+    return low;
+}
+
+function invertRetainedDistance(curve: AnyCurve, nodes: CurveNode[], cumulative: number[], s: number) {
+    const total = cumulative.at(-1)!;
+    const low = distanceSegmentEnd(cumulative, s);
     const node = s === 0 ? nodes[0] : s === total ? nodes.at(-1)! : s === cumulative[low] ? nodes[low] : null;
     if (node) return { t: node.t, position: node.p };
     const base = nodes[low - 1].t, right = nodes[low].t;
@@ -411,7 +417,7 @@ export function analyzeArcLengthWorkflow(curve: AnyCurve, options: {
         ? Math.abs(length - coarseLength) : null;
     const sampleBudgetLimited = coarse.sampleBudgetLimited || fine.sampleBudgetLimited;
     const residuals = equalSamples.slice(1).map(s => s.residual), seamGap = distance(safeEval(curve, curve.domain.tMin), safeEval(curve, curve.domain.tMax));
-    return { tolerance, count, nodes: fine.nodes, length, coarseLength, difference, coverage: fine.coverage, coarseCoverage: coarse.coverage,
+    return { kind: "adaptive-chords", tolerance, count, nodes: fine.nodes, length, coarseLength, difference, coverage: fine.coverage, coarseCoverage: coarse.coverage,
         coarseChordExcess: coarseCovered ? coarse.chordExcess : null, fineChordExcess: fineCovered && !inversionFailed ? fine.chordExcess : null,
         coarseSamples: coarse.nodes.length, sameGrid, samplingLimited: coarse.samplingLimited || fine.samplingLimited, sampleBudgetLimited, complete, seamGap,
         spacing: { max: residuals.length ? Math.max(...residuals.map(Math.abs)) : 0, rms: residuals.length ? Math.hypot(...residuals) / Math.sqrt(residuals.length) : 0 }, equalSamples,

@@ -16,8 +16,8 @@ function setup(budget = 4096, expressions = helixExpressions, closed = false) {
     });
     const scene = addSceneCurve(emptyCurveScene(), definition, null, { id: "helix" });
     const result = executeCurveNumericalStudy({ kind: "distance", source: scene.entries[0], budget, tolerance: 1e-4, count: 17 });
-    if (result.kind !== "distance") throw new Error("Expected a distance study.");
-    return { result, workspace: createCurveAnalysisWorkspaceDocument({ scene, sceneEvidence: [result.evidence] }) };
+    if (result.kind !== "distance" || result.study.kind !== "adaptive-chords") throw new Error("Expected an adaptive distance study.");
+    return { result: { ...result, study: result.study }, workspace: createCurveAnalysisWorkspaceDocument({ scene, sceneEvidence: [result.evidence] }) };
 }
 
 describe("trim a Scene curve using a retained distance study", () => {

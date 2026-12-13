@@ -6,6 +6,7 @@ import { executeArcLengthBudgetComparison, type ArcLengthBudgetComparisonRequest
 import { executeFitRecheck } from "./curveFitRecheck";
 import { measureCurveSectionArea, type CurveSectionAreaResult, type CurveSectionAreaSource } from "./curveSectionArea";
 import { measureCurvePlaneCrossings, type CurvePlaneCrossingResult, type CurvePlaneSettings } from "./curvePlaneCrossings";
+import { analyzeRecordedEdgeDistance, isRecordedPolylineDistance, type RecordedEdgeDistanceStudy } from "./curveRecordedEdgeDistance";
 
 export type CurveNumericalSource = { name: string; definition: CanonicalCurveDefinition };
 export type CurveNumericalRequest = ({ tolerance: number; budget: number } & (
@@ -20,7 +21,7 @@ type ContactGridSummary = Pick<CurveContactStudy, "tolerance" | "coverageA" | "c
 };
 export type CurveNumericalResult = { evidence: CurveWorkflowEvidence; notice: string } & (
     { kind: "contacts"; study: CurveContactStudy; requested: ContactGridSummary | null }
-    | { kind: "distance"; definition: CanonicalCurveDefinition; study: ArcLengthWorkflow }
+    | { kind: "distance"; definition: CanonicalCurveDefinition; study: ArcLengthWorkflow | RecordedEdgeDistanceStudy }
     | { kind: "distance-unavailable" }
     | { kind: "distance-budget-comparison" | "fit-recheck" }
     | ({ kind: "section-area" } & CurveSectionAreaResult)
@@ -96,6 +97,25 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
     }
     const {definition, name} = request.source;
     const {count} = request;
+    if (isRecordedPolylineDistance(definition)) {
+        progress("Measuring recorded edges and locating equal-distance samples");
+        const study = analyzeRecordedEdgeDistance(definition, count);
+        const evidence = makeWorkflowEvidence({
+            kind: "arc-length", label: `Recorded-edge distance: ${name}`, sources: [workflowSource(definition)],
+            settings: { operation: "recorded-edge-distance", count },
+            method: "Summed the stored polyline edges and inverted cumulative segment lengths by linear interpolation.",
+            warnings: study.complete ? [] : ["A global distance axis requires a finite, nonzero recorded length."],
+            summary: { "Recorded-edge length": Number.isFinite(study.length) ? study.length : null,
+                "Recorded segments": study.segments, "Global distance axis available": study.complete,
+                "Position unit": definition.units.position },
+            columns: ["t", "s", "x", "y", "z"],
+            rows: study.equalSamples.map(({ t, s, position }) => [t, s, position.x, position.y, position.z]),
+            series: [],
+        });
+        return { kind: "distance", definition, study, evidence, notice: study.complete
+            ? `Retained ${study.equalSamples.length} equal-distance samples from recorded edges.`
+            : "Recorded length has no usable global distance axis." };
+    }
     const effectiveBudget = Math.max(ARC_LENGTH_SAMPLE_BUDGET.min, budget);
     const settings = { tolerance, refinementTolerance: tolerance / 4, count, budget: effectiveBudget };
     const curve = curveFromSceneDefinition(definition);

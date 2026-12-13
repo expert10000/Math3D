@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
-import { curveFromSceneDefinition } from "../curveAnalysis/curveScene";
-import { distance as pointDistance, invertWorkflowDistance, type Point3 } from "../curveAnalysis/curveNumericalWorkflows";
+import { distance as pointDistance, type Point3 } from "../curveAnalysis/curveNumericalWorkflows";
+import { isRecordedPolylineDistance } from "../curveAnalysis/curveRecordedEdgeDistance";
 import { visibleCurveContact, type CurveContactInspection } from "../curveAnalysis/curveContactInspection";
 import { contactSplitCandidate, type ContactResult, type ContactRun } from "../curveAnalysis/curveContactSplit";
-import { distanceTrimProblem, validDistanceTrimRange, type DistanceResult } from "../curveAnalysis/curveDistanceTrim";
+import { distanceTrimProblem, retainedDistanceProbe, validDistanceTrimRange, type DistanceResult } from "../curveAnalysis/curveDistanceTrim";
 import { workflowSeriesSvg, type CurveWorkflowEvidence } from "../curveAnalysis/curveWorkflowEvidence";
 import type { CurveNumericalRequest, CurveNumericalResult, CurveNumericalSource } from "../curveAnalysis/curveNumericalStudy";
 import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClient";
@@ -40,13 +40,14 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
     const pending = useRef<AbortController | null>(null);
     const scene = workspace.scene;
     const active = scene.entries.find(entry => entry.id === scene.activeId);
+    const recordedDistance = mode === "distance" && !!active && isRecordedPolylineDistance(active.definition);
     const sources = contactMode === "self" ? (active ? [active] : []) : scene.selectedIds.flatMap(id => {
         const entry = scene.entries.find(candidate => candidate.id === id);
         return entry ? [entry] : [];
     });
     const key = JSON.stringify(mode === "contacts"
         ? [mode, tolerance, budget, contactMode, refine, sources.map(source => [generation(source), source.name])]
-        : [mode, tolerance, budget, count, active && [generation(active), active.name]]);
+        : [mode, recordedDistance ? null : [tolerance, budget], count, active && [generation(active), active.name]]);
     const latest = useRef({ key, onEvidence, visible });
     latest.current = { key, onEvidence, visible };
     const canInspectContacts = !!onInspectContact && visible && !phase && retained?.key === key && sources.every(source => source.visible);
@@ -117,6 +118,8 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
     const splitIndex = inspection && contactResult && selectedContact
         && contactSplitCandidate(scene, contactResult, contactRun, selectedContact.index) ? selectedContact.index : null;
     const arc = retained?.result.kind === "distance" ? retained.result : null;
+    const adaptive = arc?.study.kind === "adaptive-chords" ? arc.study : null;
+    const distanceMax = arc && Number.isFinite(arc.study.length) ? arc.study.length : undefined;
     const distanceUnavailable = retained?.key === key && retained.result.kind === "distance-unavailable";
     const trimProblem = arc && (retained?.key === key ? distanceTrimProblem(workspace, arc) : "Rerun the distance study for the current inputs.");
     const startDistance = trimStart ? Number(trimStart) : NaN;
@@ -127,8 +130,10 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
         && active.definition.identity.curveRevision === arc.definition.identity.curveRevision
         && active.definition.fingerprint === arc.definition.fingerprint);
     return <section className="curve-scene-tool" data-testid={`curve-scene-${mode}`}><h4>{mode === "contacts" ? "Adaptive contacts and closest points" : "Arc length, equal-distance samples and probes"}</h4>
-    <label>{mode === "contacts" ? "Geometric tolerance" : "Arc-length refinement target"}<input aria-label={`${mode} tolerance`} type="number" min="0.000000001" step="0.0001" value={tolerance} onChange={e => setTolerance(Number(e.target.value))}/></label>
-    <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>
+    {!recordedDistance && <>
+      <label>{mode === "contacts" ? "Geometric tolerance" : "Arc-length refinement target"}<input aria-label={`${mode} tolerance`} type="number" min="0.000000001" step="0.0001" value={tolerance} onChange={e => setTolerance(Number(e.target.value))}/></label>
+      <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>
+    </>}
     {mode === "contacts" ? <><label>Contact analysis<select aria-label="Contact analysis mode" value={contactMode} onChange={e => setContactMode(e.target.value as typeof contactMode)}><option value="pair">Pair intersections / tangencies / overlaps</option><option value="self">Active curve self-intersections</option><option value="closest">3D closest points</option></select></label>
       <label><input type="checkbox" checked={refine} onChange={e => setRefine(e.target.checked)}/>Compare with tolerance/4</label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain contacts</button>
       {contacts && contactResult && <>
@@ -178,18 +183,20 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
         <button type="button">Create trimmed curve</button>
       </fieldset>}
       {arc && <>
-        <p>Requested length {arc.study.coarseLength.toPrecision(8)} {arc.definition.units.position} · {arc.study.coarseSamples} samples · coverage {percent(arc.study.coarseCoverage)}</p>
-        <p>Refined length {arc.study.length.toPrecision(8)} {arc.definition.units.position} · {arc.study.nodes.length} samples · coverage {percent(arc.study.coverage)}</p>
-        <p>Empirical difference {arc.study.difference?.toPrecision(5) ?? "unavailable"}{arc.study.samplingLimited && " · sampling limited"}</p>
-        {arc.study.fineChordExcess !== null && <p>Additional length seen in refined probes {arc.study.fineChordExcess.toPrecision(5)} {arc.definition.units.position}
-          {" · "}refined target {(arc.study.tolerance / 4).toPrecision(5)} {arc.definition.units.position}</p>}
-        {arc.study.sampleBudgetLimited && <p>The sample budget limited arc-length refinement. The estimate may still change with more samples.</p>}
-        {arc.study.sameGrid && <p>Both tolerances used the same sample grid. A zero difference does not establish accuracy.</p>}
-        <label>Distance from start ({arc.definition.units.position})<input aria-label="Distance probe" type="number" min="0" max={arc.study.length} step="0.01" value={distance} onChange={e => setDistance(Number(e.target.value))}/></label>
+        {adaptive ? <>
+          <p>Requested length {adaptive.coarseLength.toPrecision(8)} {arc.definition.units.position} · {adaptive.coarseSamples} samples · coverage {percent(adaptive.coarseCoverage)}</p>
+          <p>Refined length {adaptive.length.toPrecision(8)} {arc.definition.units.position} · {adaptive.nodes.length} samples · coverage {percent(adaptive.coverage)}</p>
+          <p>Empirical difference {adaptive.difference?.toPrecision(5) ?? "unavailable"}{adaptive.samplingLimited && " · sampling limited"}</p>
+          {adaptive.fineChordExcess !== null && <p>Additional length seen in refined probes {adaptive.fineChordExcess.toPrecision(5)} {arc.definition.units.position}
+            {" · "}refined target {(adaptive.tolerance / 4).toPrecision(5)} {arc.definition.units.position}</p>}
+          {adaptive.sampleBudgetLimited && <p>The sample budget limited arc-length refinement. The estimate may still change with more samples.</p>}
+          {adaptive.sameGrid && <p>Both tolerances used the same sample grid. A zero difference does not establish accuracy.</p>}
+        </> : arc.study.kind === "recorded-edges" && <p>Recorded-edge length {distanceMax ?? "unavailable"} {arc.definition.units.position} · {arc.study.segments} segments</p>}
+        <label>Distance from start ({arc.definition.units.position})<input aria-label="Distance probe" type="number" min="0" max={distanceMax} step={adaptive ? "0.01" : "any"} value={distance} onChange={e => setDistance(Number(e.target.value))}/></label>
         <button disabled={!canProbe} onClick={() => { try {
                 if (!canProbe)
                     throw new Error("The source changed. Recompute the arc-length study before probing.");
-                const probe = invertWorkflowDistance(curveFromSceneDefinition(arc.definition), arc.study.nodes, distance);
+                const probe = retainedDistanceProbe(arc)(distance);
                 onProbe?.((probe.t - arc.definition.domain.min) / (arc.definition.domain.max - arc.definition.domain.min));
                 setNotice(`Distance ${distance}: t=${probe.t.toPrecision(9)}, position ${JSON.stringify(probe.position)}`);
             }
@@ -198,9 +205,9 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
             } }}>Probe retained distance</button>
         <fieldset>
           <legend>Trim by distance</legend>
-          <label>Start distance ({arc.definition.units.position})<input type="number" min="0" max={arc.study.length} step="any"
+          <label>Start distance ({arc.definition.units.position})<input type="number" min="0" max={distanceMax} step="any"
             value={trimStart} onChange={event => setTrimStart(event.target.value)}/></label>
-          <label>End distance ({arc.definition.units.position})<input type="number" min="0" max={arc.study.length} step="any"
+          <label>End distance ({arc.definition.units.position})<input type="number" min="0" max={distanceMax} step="any"
             value={trimEnd} onChange={event => setTrimEnd(event.target.value)}/></label>
           <button type="button" disabled={!canTrim} onClick={() => {
               if (!canTrim) return;
@@ -213,7 +220,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
           }}>Create trimmed curve</button>
           {trimProblem && <p>{trimProblem}</p>}
         </fieldset>
-        {!!arc.study.equalSamples.length && <div dangerouslySetInnerHTML={{ __html: workflowSeriesSvg({ label: "Interval-spacing residual", xLabel: "distance", yLabel: arc.definition.units.position, points: arc.study.equalSamples.map(s => ({ x: s.s, y: s.residual })) }) }}/>}</>}
+        {!!adaptive?.equalSamples.length && <div dangerouslySetInnerHTML={{ __html: workflowSeriesSvg({ label: "Interval-spacing residual", xLabel: "distance", yLabel: arc.definition.units.position, points: adaptive.equalSamples.map(s => ({ x: s.s, y: s.residual })) }) }}/>}</>}
     </>}
     {phase && <div aria-live="polite">
       <span>{phase}</span>
