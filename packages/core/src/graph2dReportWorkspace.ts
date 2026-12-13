@@ -22,7 +22,7 @@ export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
 export type GraphReportSettings = { min: number; max: number; tolerance: number; maxEvaluations: number;
   secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number;
   regressionModel?: Graph2DRegressionModel; smoothing?: number; fitAmplitude?: number; fitRate?: number; fitMidpoint?: number;
-  eventLevel?: number; sweepMetric?: "integral" | "arc-length" | "zero-count";
+  eventLevel?: number; eventDirection?: "both" | "rising" | "falling"; sweepMetric?: "integral" | "arc-length" | "zero-count";
   refinementLevels?: number; parameter2?: string; parameter2Min?: number; parameter2Max?: number; mapSize?: number };
 export type GraphReportTarget = { label: string; objectId: string; point?: { x: number; y: number };
   interval?: { min: number; max: number }; secondaryObjectId?: string };
@@ -53,6 +53,7 @@ export function validateGraphReportSettings(s: GraphReportSettings): void {
   if (s.regressionModel !== undefined && !["linear", "quadratic", "cubic", "quartic", "spline", "exponential-decay", "logistic-growth"].includes(s.regressionModel) ||
       [s.smoothing, s.fitAmplitude, s.fitRate, s.fitMidpoint, s.eventLevel].some(n => n !== undefined && !Number.isFinite(n)) ||
       s.smoothing !== undefined && (s.smoothing < 0 || s.smoothing > 1e6) ||
+      s.eventDirection !== undefined && !["both", "rising", "falling"].includes(s.eventDirection) ||
       s.sweepMetric !== undefined && !["integral", "arc-length", "zero-count"].includes(s.sweepMetric)) throw new TypeError("Invalid report fitting, event or sweep settings.");
 }
 /** One bounded, synchronous kernel invocation; the host runs it in a killable worker. */

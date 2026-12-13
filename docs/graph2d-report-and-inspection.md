@@ -41,6 +41,23 @@ events can be missed. Bracket width is not a certified event-time error. Equilib
 retain the current bounded x/y region and local linearization qualifications; a linear
 center does not establish nonlinear stability or periodicity.
 
+For **Time-dependent ODE** sources, **ODE events and equilibria** joins the two integration
+directions into one physical IVP before finding crossings. A seed on the level is retained
+once; events are ordered by increasing time and can be filtered with **Scalar ODE crossing
+direction → Both directions / Rising only / Falling only**. Bounds are time t, while the
+horizontal event level is the state x(t). Isolated one-sided initial/end hits are included
+with an explicit quality label; sampled tangencies are omitted from directional crossings.
+Constant-level intervals are non-isolated and make the event search incomplete.
+
+The scalar result displays requested, achieved and covered time intervals, with backward
+and forward termination reasons. Uncovered requested time or a truncated event table makes
+the search incomplete, even when integration stopped normally at a state guard. A requested
+subwindow fully reached before that guard can still be complete. Saved Project reports,
+CSV and publication HTML retain the same coverage, direction, trajectory and source identity.
+The RK4 sampler and its tolerance are unchanged; there is no event-time refinement or
+certified absence of crossings between samples. These changes apply to scalar time ODEs;
+linked trajectories and phase portraits keep their existing report behavior.
+
 Measurement sweeps compare signed integrals, arc lengths or bounded zero-candidate counts
 across saved parameter controls. Each sample has an explicit interval, status and available
 error estimate. Incomplete samples are excluded from the plotted study curve. Compare also

@@ -72,6 +72,7 @@ export * from "./graph2dTrajectory";
 export * from "./graph2dPhasePortrait";
 export * from "./graph2dVectorFieldAnalysis";
 export * from "./graph2dTimeOde";
+export * from "./graph2dTimeOdeEvents";
 export * from "./graph2dPhaseLinearization";
 export * from "./graph2dParametric";
 export * from "./graph2dPolar";

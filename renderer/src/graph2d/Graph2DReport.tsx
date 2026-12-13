@@ -53,6 +53,19 @@ function StudyChart({ result }: { result: GraphReportResult }) {
     <text x="4" y="25">{maxY.toPrecision(4)}</text><text x="4" y="180">{minY.toPrecision(4)}</text>
   </svg><figcaption>{result.operation === "sweep" || result.operation === "sweep-metrics" ? `Horizontal: ${result.settings.parameter}; vertical: ${result.operation === "sweep" ? `y at x=${result.settings.fixedX}` : result.settings.sweepMetric ?? "integral"}.` : result.operation === "regression" ? "Horizontal: authored data x; vertical: fitted y." : "Horizontal: authored x; vertical: f(x) − g(x)."} Sampled geometry; gaps retained.</figcaption></figure>;
 }
+function ScalarOdeCoverage({ result }: { result: GraphReportResult }) {
+  if (result.publication?.publication.provenance.operation.type !== "graph2d.time-ode-events") return null;
+  const summary = result.publication.publication.summary as Record<string, unknown>;
+  const range = (value: unknown) => {
+    const r = value as { min?: unknown; max?: unknown } | null;
+    return r && typeof r.min === "number" && Number.isFinite(r.min) && typeof r.max === "number" && Number.isFinite(r.max) ?
+      `[${Number(r.min.toPrecision(8))}, ${Number(r.max.toPrecision(8))}]` : "Unavailable";
+  };
+  return <section aria-label="Scalar ODE search coverage" data-scalar-direction={typeof summary.direction === "string" ? summary.direction : undefined}><div className="graph2d-report-fit-metrics">
+    {(["requestedInterval", "achievedInterval", "coveredInterval"] as const).map(key => <div key={key}><small>{({ requestedInterval: "Requested t", achievedInterval: "Achieved t", coveredInterval: "Covered t" })[key]}</small><strong>{range(summary[key])}</strong></div>)}
+  </div><p className="graph2d-report-attention">Crossing filter: {String(summary.direction ?? "Unavailable")} · {typeof summary.publishedCrossings === "number" ? summary.publishedCrossings : "Unavailable"} matching sampled crossings · backward: {String(summary.backwardStop ?? "Unavailable")} · forward: {String(summary.forwardStop ?? "Unavailable")}.
+    {result.status === "unsupported" ? " Search unavailable for these time bounds." : result.status === "incomplete" ? " Search incomplete; inspect uncovered time, level contacts or event limits in the evidence." : " Finite sampled observations; absence between samples is not established."}</p></section>;
+}
 export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
   open: boolean; document: Graph2DDocument; selectionEpoch?: number; analyses: readonly Graph2DPublicationTable[]; context: Graph2DProbeContext;
@@ -259,7 +272,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         const valid = graphReportResultCurrent(document, result);
         return <article className="graph2d-report-evidence" key={result.id} data-result-id={result.id} data-selected={focusedResult === result.id} data-status={valid ? result.status : "historical"}>
           <div className="graph2d-report-result-heading"><div><small>{family(result)} · {result.operation === "workspace" ? "WORKSPACE" : "REPORT JOB"}</small><h3>{result.label}</h3><p>{result.method}</p></div><strong className="graph2d-report-badge">{valid ? result.status : "historical — values withheld"}</strong></div>
-          {valid && <><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+          {valid && <><ScalarOdeCoverage result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
             {result.publication && <p>Original kernel settings: {JSON.stringify(result.publication.publication.provenance.operation.parameters)}</p>}</details>
             {result.status === "unsupported" && <p className="graph2d-report-attention">{result.warnings.find(w => /requires|missing|unverified|unavailable|undefined|outside|Choose|Select|needs/.test(w)) ?? result.warnings.at(-1) ?? "No compatible analysis is available for this source."}</p>}
             {family(result) === "Fitting" && <div className="graph2d-report-fit-metrics">{["n", "sse", "residualSD", "rSquared", "excluded"].map(key => { const summary = result.publication?.publication.summary as Record<string, unknown> | undefined; const value = summary?.[key]; return typeof value === "number" || value === null ? <div key={key}><small>{({ n: "Observations", sse: "SSE", residualSD: "Residual SD", rSquared: "R²", excluded: "Excluded rows" })[key]}</small><strong>{typeof value === "number" ? Number(value.toPrecision(6)) : "Unavailable"}</strong></div> : null; })}</div>}
@@ -290,6 +303,11 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
           onChange={e => setOperations(old => e.target.checked ? [...old, operation] : old.filter(o => o !== operation))} />{names[operation]}</label>)}</fieldset>
         <div className="graph2d-report-options"><label>Evaluation coordinate x / t / θ<input type="number" step="any" value={Number.isFinite(settings.fixedX) ? settings.fixedX : ""} onChange={e => setSettings(s => ({ ...s, fixedX: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>
           {operations.includes("ode") && <label>Event horizontal level y<input type="number" step="any" value={settings.eventLevel ?? 0} onChange={e => setSettings(s => ({ ...s, eventLevel: e.target.valueAsNumber }))} /></label>}</div>
+        {operations.includes("ode") && document.source.objects.some(o => o.kind === "time-ode" && (scope === "scene" || o.id === document.selection.objectId)) && <>
+          <label>Scalar ODE crossing direction<select aria-label="Scalar ODE crossing direction" value={settings.eventDirection ?? "both"} onChange={e => setSettings(s => ({ ...s, eventDirection: e.target.value as GraphReportSettings["eventDirection"] }))}>
+            <option value="both">Both directions</option><option value="rising">Rising only</option><option value="falling">Falling only</option></select></label>
+          <p>For scalar time ODEs, the bounds above are time t and the horizontal event level is state x(t). One IVP has one trajectory, including its shared seed once. Direction uses increasing physical time. Requested and achieved coverage are retained; truncated searches are incomplete. One-sided endpoint hits are labelled. This filter applies only to scalar time ODEs; event times remain sample-interpolated.</p>
+        </>}
         {operations.includes("regression") && <div className="graph2d-report-options"><label>Fitting model<select aria-label="Fitting model" value={settings.regressionModel ?? "linear"} onChange={e => setSettings(s => ({ ...s, regressionModel: e.target.value as GraphReportSettings["regressionModel"] }))}>{["linear", "quadratic", "cubic", "quartic", "spline", "exponential-decay", "logistic-growth"].map(m => <option key={m}>{m}</option>)}</select></label>
           {(["smoothing", "fitAmplitude", "fitRate", "fitMidpoint"] as const).map(key => <label key={key}>{({ smoothing: "Spline smoothing", fitAmplitude: "Initial amplitude / capacity", fitRate: "Initial rate", fitMidpoint: "Initial midpoint" })[key]}<input type="number" step="any" value={settings[key] ?? (key === "smoothing" ? .001 : key === "fitMidpoint" ? 0 : 1)} onChange={e => setSettings(s => ({ ...s, [key]: e.target.valueAsNumber }))} /></label>)}</div>}
         {(tab === "Compare" || operations.some(o => o === "comparison" || o === "intersections" || o === "sweep" || o === "sweep-metrics" || o === "study-map")) && <div className="graph2d-report-options">

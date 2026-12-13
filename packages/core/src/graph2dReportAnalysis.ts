@@ -13,7 +13,7 @@ import { evaluateGraph2DExpression } from "./graph2dExpression";
 import { analyzeGraph2DRegression } from "./graph2dRegression";
 import type { Graph2DPointRow } from "./graph2dPointSeries";
 import { sampleGraph2DTrajectory } from "./graph2dTrajectory";
-import { sampleGraph2DTimeOde } from "./graph2dTimeOde";
+import { analyzeGraph2DTimeOdeEvents } from "./graph2dTimeOdeEvents";
 import { sampleGraph2DPhasePortrait, analyzeGraph2DPhasePortrait } from "./graph2dPhasePortrait";
 import { analyzeGraph2DIntegral } from "./graph2dIntegral";
 import { analyzeGraph2DArcLength } from "./graph2dArcLength";
@@ -111,6 +111,18 @@ export function computeGraphReportExtension(document: Graph2DDocument, object: G
       `Coefficients (kernel basis): ${a.coefficients.join(", ")}.${"center" in a ? ` z=(x−${a.center})/${a.scale}; coefficients are powers of z.` : ""}`,
       "Report displays the first 256 residual rows; the original checked source table is unchanged. Fitting uses the authored data domain, not the Report interval.");
   } else if (op === "ode") {
+    if (object.kind === "time-ode") {
+      const a = analyzeGraph2DTimeOdeEvents({ document, objectId, interval: { min: s.min, max: s.max },
+        level: s.eventLevel ?? 0, direction: s.eventDirection ?? "both", maxEvaluations: s.maxEvaluations });
+      result.id = a.resultId; result.status = a.status; result.method = a.method;
+      result.columns = ["Kind", "Trajectory", "Time t", "Plot x = t", "State x(t)", "Detail", "Direction", "Bracket width (t)"];
+      result.rows = [["Integration", 1, object.seed.t, object.seed.t, object.seed.x,
+        `Requested t [${s.min}, ${s.max}]; achieved t ${a.achievedInterval ? `[${a.achievedInterval.min}, ${a.achievedInterval.max}]` : "unavailable"}; covered t ${a.coveredInterval ? `[${a.coveredInterval.min}, ${a.coveredInterval.max}]` : "unavailable"}; uncovered t ${a.uncoveredIntervals.map(i => `[${i.min}, ${i.max}]`).join(", ") || "none"}; backward ${a.backwardStop}; forward ${a.forwardStop}; crossing filter ${a.direction}; level ${a.level}; ${a.events.length} matching sampled crossings; ${a.status}.`, "not applicable", null],
+        ...a.events.map(e => ["Crossing estimate", 1, e.t, e.t, e.state, e.quality, e.direction, e.bracket.max - e.bracket.min])];
+      result.targets = a.status === "unsupported" ? [] : [pointTarget("Scalar IVP initial condition", { x: object.seed.t, y: object.seed.x }),
+        ...a.events.map(e => pointTarget(`${e.direction} crossing at t=${e.t.toPrecision(6)}`, { x: e.t, y: e.state }))];
+      result.segments = a.segments.slice(); publication(a); return;
+    }
     const viewport = { ...document.display.viewport, xScale: undefined, yScale: undefined };
     let artifact: Graph2DSamplingArtifact;
     result.columns = ["Kind", "Branch", "Coordinate / time", "x", "y", "Detail"];
@@ -119,10 +131,7 @@ export function computeGraphReportExtension(document: Graph2DDocument, object: G
     const add = (kind: string, branch: number, t: number | null, point: { x: number; y: number }, detail: string) => {
       result.rows.push([kind, branch, t, point.x, point.y, detail]); result.targets.push(pointTarget(`${kind} · branch ${branch}`, point));
     };
-    if (object.kind === "time-ode") {
-      const a = sampleGraph2DTimeOde({ object, variables, viewport, maxSamples: s.maxEvaluations }); artifact = a;
-      add("Integration", 1, object.seed.t, { x: object.seed.t, y: object.seed.x }, `backward ${a.backward?.stop ?? "unavailable"}; forward ${a.forward?.stop ?? "unavailable"}`);
-    } else if (object.kind === "trajectory") {
+    if (object.kind === "trajectory") {
       const field = document.source.objects.find(o => o.id === object.sourceFieldId);
       if (field?.kind !== "slope-field") return unsupported("Trajectory slope-field source is missing.");
       const a = sampleGraph2DTrajectory({ object, field, variables, viewport, maxSamples: s.maxEvaluations }); artifact = a;
