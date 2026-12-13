@@ -10,6 +10,7 @@ import type { ProjectAlgebraObjectEntry } from "./projectAlgebraRegistry";
 
 export const SAGE_LOCAL_EXTENSION_FORMAT = "math3d.sage-local-extension" as const;
 export const SAGE_LOCAL_EXTENSION_RESULT_FORMAT = "math3d.sage-local-extension-result" as const;
+export const MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT = 1000;
 export type SageLocalExtensionInput = Readonly<{ format: typeof SAGE_LOCAL_EXTENSION_FORMAT; schemaVersion: 1;
   field: SageAlgebraReconstructionInput; prime: number; precision: number }>;
 export type SageLocalExtensionBranch = Readonly<{
@@ -93,16 +94,16 @@ export const summarizeSageLocalExtensionPrimes = (project: Math3DProject, target
   }) };
 };
 
-/** Prime ideals in the maximal order. For an imaginary quadratic field the norm is positive definite. */
-export const inspectImaginaryQuadraticPrime = (project: Math3DProject, target: AlgebraObjectRef, prime: number) => {
-  if (!primes.has(prime)) throw new TypeError("Inspect an odd prime from 3 to 31.");
-  const { facts } = targetDefinition(buildSageAlgebraReconstructionInput(project, target));
-  const discriminant = BigInt(facts.fieldDiscriminant);
-  if (discriminant >= 0n) throw new TypeError("Prime ideal inspection requires an imaginary quadratic field.");
-
+function quadraticIntegralBasisPolynomial(discriminant: bigint) {
   // ω = (s + √D)/2 generates the maximal order and satisfies ω² − sω + c = 0.
   const s = discriminant % 4n === 0n ? 0n : 1n;
-  const c = (s * s - discriminant) / 4n;
+  return [s, (s * s - discriminant) / 4n] as const;
+}
+
+function inspectImaginaryPrime(facts: QuadraticNumberFieldFacts, prime: number) {
+  const discriminant = BigInt(facts.fieldDiscriminant);
+  if (discriminant >= 0n) throw new TypeError("Prime ideal inspection requires an imaginary quadratic field.");
+  const [s, c] = quadraticIntegralBasisPolynomial(discriminant);
   const p = BigInt(prime);
   const roots: bigint[] = [];
   for (let r = 0n; r < p; r += 1n) {
@@ -137,6 +138,86 @@ export const inspectImaginaryQuadraticPrime = (project: Math3DProject, target: A
     // Membership and equal ideal norms imply that the element generates (p, ω − residue).
     generator: candidates.find(([x, y]) => (x + residue * y) % p === 0n) ?? null,
   })) };
+}
+
+/** Prime ideals in the maximal order. For an imaginary quadratic field the norm is positive definite. */
+export const inspectImaginaryQuadraticPrime = (project: Math3DProject, target: AlgebraObjectRef, prime: number) => {
+  if (!primes.has(prime)) throw new TypeError("Inspect an odd prime from 3 to 31.");
+  const { facts } = targetDefinition(buildSageAlgebraReconstructionInput(project, target));
+  return inspectImaginaryPrime(facts, prime);
+};
+
+function imaginaryQuadraticClassNumber(discriminant: bigint): number {
+  // For a fundamental discriminant, the primitive reduced positive forms count ideal classes.
+  let classes = 0;
+  for (let a = 1n; 3n * a * a <= -discriminant; a += 1n) {
+    for (let b = -a; b <= a; b += 1n) {
+      const numerator = b * b - discriminant;
+      if (numerator % (4n * a) !== 0n) continue;
+      const c = numerator / (4n * a);
+      if (a > c || (b < 0n && (b === -a || a === c))) continue;
+      classes += 1;
+    }
+  }
+  return classes;
+}
+
+function splitIdealPowerGenerator(index: bigint, root: bigint, trace: bigint, constant: bigint) {
+  // (index, ω − root) is an integral lattice basis of the split prime power.
+  // Reduce its norm form divided by the index, applying each basis change to the lattice.
+  let a = index, b = trace - 2n * root, c = (root * root - trace * root + constant) / index;
+  let first: readonly [bigint, bigint] = [index, 0n];
+  let second: readonly [bigint, bigint] = [-root, 1n];
+  while (true) {
+    const shift = (a - b - modulo(a - b, 2n * a)) / (2n * a);
+    c += shift * (b + a * shift);
+    b += 2n * a * shift;
+    second = [second[0] + shift * first[0], second[1] + shift * first[1]];
+    // Now −a < b ≤ a. If a ≤ c, a is the least nonzero norm in the reduced form.
+    if (a <= c) return a === 1n ? first : null;
+    [a, b, c] = [c, -b, a];
+    [first, second] = [second, [-first[0], -first[1]]];
+  }
+}
+
+/** Find the order of one prime-ideal class and an exact generator of that power. */
+export const inspectImaginaryQuadraticPrimePower = (project: Math3DProject, target: AlgebraObjectRef,
+  prime: number, residue: bigint | null) => {
+  if (!primes.has(prime)) throw new TypeError("Inspect an odd prime from 3 to 31.");
+  const { facts } = targetDefinition(buildSageAlgebraReconstructionInput(project, target));
+  const discriminant = BigInt(facts.fieldDiscriminant);
+  if (discriminant >= 0n || -discriminant > BigInt(MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT))
+    throw new TypeError(`This calculation requires an imaginary quadratic field of absolute discriminant at most ${MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT}.`);
+  const { ideals, splitting } = inspectImaginaryPrime(facts, prime);
+  const ideal = ideals.find((branch) => branch.residue === residue);
+  if (!ideal) throw new TypeError("Select an exact prime ideal of the pinned field.");
+  const classNumber = imaginaryQuadraticClassNumber(discriminant);
+  if (ideal.generator) return { exponent: 1, generator: ideal.generator, norm: ideal.norm, classNumber };
+  const p = BigInt(prime);
+  // A nonprincipal ramified prime ideal squares to (p).
+  if (splitting === "ramified") return { exponent: 2, generator: [p, 0n] as const, norm: p * p, classNumber };
+  if (residue === null) throw new TypeError("Expected a split residue for the nonprincipal prime ideal.");
+
+  const [s, c] = quadraticIntegralBasisPolynomial(discriminant);
+  let root = residue, index = p;
+  for (let exponent = 2; exponent <= classNumber; exponent += 1) {
+    // A simple root has one lift to the next p-power, identifying this same ideal branch.
+    const nextIndex = index * p;
+    const liftedRoot = Array.from({ length: prime }, (_, digit) => root + index * BigInt(digit))
+      .find((candidate) => (candidate * candidate - s * candidate + c) % nextIndex === 0n);
+    if (liftedRoot === undefined) throw new TypeError("Could not lift the split prime ideal residue.");
+    root = liftedRoot;
+    index = nextIndex;
+    // The order divides the class number. Check its divisors in increasing order.
+    if (classNumber % exponent !== 0) continue;
+    const generator = splitIdealPowerGenerator(index, root, s, c);
+    if (!generator) continue;
+    const [x, y] = generator;
+    if ((x + root * y) % index !== 0n || x * x + s * x * y + c * y * y !== index)
+      throw new TypeError("The generator did not verify against the exact prime ideal power.");
+    return { exponent, generator, norm: index, classNumber };
+  }
+  throw new TypeError("Could not certify a principal power within the field class number.");
 };
 
 export const parseSageLocalExtensionInput = (value: unknown): SageLocalExtensionInput => {

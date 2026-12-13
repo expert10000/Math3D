@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLocalExtensionInput,
-  inspectImaginaryQuadraticPrime, summarizeSageLocalExtensionPrimes, translateSageLocalExtensionPolynomial,
+  inspectImaginaryQuadraticPrime, inspectImaginaryQuadraticPrimePower, MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT,
+  summarizeSageLocalExtensionPrimes, translateSageLocalExtensionPolynomial,
   type AlgebraObjectRef, type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { formatSquarefreeGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
@@ -32,6 +33,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [inspection, setInspection] = useState<{ fieldId: string; revision: number; prime: number } | null>(null);
+  const [principalPower, setPrincipalPower] = useState<{ source: string; residue: bigint | null } &
+    ({ result: ReturnType<typeof inspectImaginaryQuadraticPrimePower> } | { error: string }) | null>(null);
   const primeInput = useRef<HTMLInputElement>(null);
   const savedResult = useRef<HTMLElement>(null);
   const evaluationSection = useRef<HTMLElement>(null);
@@ -73,7 +76,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
       return { error: error instanceof Error ? error.message : String(error) };
     }
   }, [project, record]);
-  const imaginary = !!preview?.table && BigInt(preview.table.fieldDiscriminant) < 0n;
+  const fieldDiscriminant = Number(preview?.table?.fieldDiscriminant);
+  const imaginary = fieldDiscriminant < 0;
   const inspectedPrime = inspection && inspection.fieldId === record?.id && inspection.revision === record.revision
     ? inspection.prime : null;
   const idealResult = useMemo(() => {
@@ -81,6 +85,18 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
     return inspectImaginaryQuadraticPrime(project, { objectId: record.id, revision: record.revision }, inspectedPrime);
   }, [imaginary, inspectedPrime, project, record]);
   useEffect(() => { if (inspectedPrime !== null) idealInspection.current?.focus(); }, [inspectedPrime]);
+  const canFindPrincipalPower = imaginary && -fieldDiscriminant <= MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT;
+  const powerSource = record && inspectedPrime !== null ? `${record.id}@${record.revision}:${record.contentHash}:${inspectedPrime}` : null;
+  const findPrincipalPower = (residue: bigint | null) => {
+    if (!project || !record || inspectedPrime === null || !powerSource) return;
+    try {
+      const result = inspectImaginaryQuadraticPrimePower(project, { objectId: record.id, revision: record.revision },
+        inspectedPrime, residue);
+      setPrincipalPower({ source: powerSource, residue, result });
+    } catch (error) {
+      setPrincipalPower({ source: powerSource, residue, error: error instanceof Error ? error.message : String(error) });
+    }
+  };
   const draftPrime = preview?.table?.rows.find((row) => row.prime === Number(prime));
   const draftPrecision = /^[0-9]+$/.test(precision.trim()) ? Number(precision) : null;
   const savedByPrime = new Map<number, string>();
@@ -224,14 +240,27 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           id="quadratic-prime-inspection" ref={idealInspection} tabIndex={-1} aria-label="Prime ideal inspection">
           <h4>Prime ideals above {inspectedPrime} · {record.label}@{record.revision}</h4>
           <p>Integral basis (1, ω), with {record.definition.generator} = {formatIntegralElement(idealResult.originalGenerator)}.</p>
-          <ul>{idealResult.ideals.map(({ residue, norm, generator }) => <li key={String(residue)}>
-            <strong>{residue === null ? `(${inspectedPrime})` : `(${inspectedPrime}, ω − ${residue})`}</strong>
-            {generator ? ` · Principal · Generator ${formatIntegralElement(generator)}` : " · Nonprincipal"}
-            { ` · Ideal norm ${norm}` }
-          </li>)}</ul>
+          <ul>{idealResult.ideals.map(({ residue, norm, generator }) => {
+            const label = residue === null ? `(${inspectedPrime})` : `(${inspectedPrime}, ω − ${residue})`;
+            const power = principalPower?.source === powerSource && principalPower.residue === residue ? principalPower : null;
+            return <li key={String(residue)}>
+              <span data-testid="prime-ideal-summary"><strong>{label}</strong>
+                {generator ? ` · Principal · Generator ${formatIntegralElement(generator)}` : " · Nonprincipal"}
+                { ` · Ideal norm ${norm}` }
+              </span>
+              {canFindPrincipalPower && <div>
+                <button type="button" aria-label={`Find first principal power for ${label}`}
+                  onClick={() => findPrincipalPower(residue)}>Find first principal power</button>
+                {power && <div role="status">{ "result" in power
+                  ? `Least exponent k = ${power.result.exponent} · Generator of this power ${formatIntegralElement(power.result.generator)} · Norm ${power.result.norm} · Field class number ${power.result.classNumber}`
+                  : power.error}</div>}
+              </div>}
+            </li>;
+          })}</ul>
           {idealResult.ideals.some(({ generator }) => generator === null) && <small>
             The exact norm equation has no integral element that generates the indicated ideal.
           </small>}
+          {!canFindPrincipalPower && <p>First principal power is available for absolute field discriminants up to {MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT}.</p>}
         </section>}
         <div className="sage-study-table">
           <table aria-label="Quadratic prime splitting">

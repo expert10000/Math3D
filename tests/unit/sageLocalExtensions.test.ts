@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, evaluateSageSplitLocalElement, inspectImaginaryQuadraticPrime, parseMath3DProject,
+  inspectImaginaryQuadraticPrimePower,
   parseProjectAlgebraEvidence, parseSageLocalExtensionResult, buildSageLocalExtensionInput,
   serializeMath3DProject, structuralHash, summarizeSageLocalExtensionPrimes, type SageLocalExtensionResult,
   translateSageLocalExtensionPolynomial, upsertMath3DProjectAlgebraObject,
@@ -59,6 +60,40 @@ describe("SAGE-G03 quadratic local extensions", () => {
     ] });
     const real = setup();
     expect(() => inspectImaginaryQuadraticPrime(real.project, real.target, 3)).toThrow(/imaginary quadratic field/);
+  });
+
+  it.each([
+    { constant: "54", linear: "-3", classNumber: 3, exponent: 3, norm: 27n,
+      witnesses: [[-3n, 2n], [1n, 2n]] },
+    { constant: "18", linear: "-1", classNumber: 7, exponent: 7, norm: 2187n,
+      witnesses: [[45n, 2n], [47n, -2n]] },
+  ])("certifies the least power in both exact split branches for class number $classNumber",
+    ({ constant, linear, classNumber, exponent, norm, witnesses }) => {
+      const { project, target } = setup(constant, linear);
+      for (const [index, residue] of [0n, 1n].entries()) {
+        const result = inspectImaginaryQuadraticPrimePower(project, target, 3, residue);
+        const [u, v] = witnesses[index];
+        expect(result).toMatchObject({ classNumber, exponent, norm });
+        expect([[u, v], [-u, -v]]).toContainEqual(result.generator);
+      }
+    });
+
+  it("uses the order of the ideal class and recognizes principal and ramified ideals", () => {
+    const power = (constant: string, prime: number, residue: bigint | null) => {
+      const { project, target } = setup(constant);
+      return inspectImaginaryQuadraticPrimePower(project, target, prime, residue);
+    };
+    expect(power("21", 5, 2n)).toMatchObject({ classNumber: 4, exponent: 2, norm: 25n });
+    expect(power("14", 3, 1n)).toMatchObject({ classNumber: 4, exponent: 4, norm: 81n });
+    expect(power("5", 29, 13n)).toEqual({ classNumber: 2, exponent: 1, norm: 29n, generator: [3n, 2n] });
+    expect(power("5", 11, null)).toEqual({ classNumber: 2, exponent: 1, norm: 121n, generator: [11n, 0n] });
+    const { project, target } = setup("4", "-1");
+    expect(inspectImaginaryQuadraticPrimePower(project, target, 3, 2n))
+      .toEqual({ classNumber: 2, exponent: 2, norm: 9n, generator: [3n, 0n] });
+    expect(() => power("5", 3, null)).toThrow(/select an exact prime ideal/i);
+    expect(() => power("5", 2, 1n)).toThrow(/odd prime/);
+    expect(() => power("253", 3, 1n)).toThrow(/discriminant at most 1000/);
+    expect(() => power("-5", 3, null)).toThrow(/imaginary quadratic field/);
   });
 
   it("summarizes all ten supported odd primes using the field discriminant", () => {

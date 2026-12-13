@@ -64,6 +64,20 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
       revision: 1, label: "Scaled imaginary field", definition: { kind: "number-field",
         baseField: { objectId: q.id, revision: 1 }, definingPolynomial: ["45", "0", "1"], generator: "b" } });
     project = core.upsertMath3DProjectAlgebraObject(project, imaginary);
+    const powerFields = [
+      { label: "Scaled field of discriminant -23", polynomial: ["54", "-3", "1"], exponent: 3, norm: 27,
+        witnesses: [/(-3 \+ 2ω|3 − 2ω)/, /(1 \+ 2ω|-1 − 2ω)/] },
+      { label: "Field of discriminant -71", polynomial: ["18", "-1", "1"], exponent: 7, norm: 2187,
+        witnesses: [/(45 \+ 2ω|-45 − 2ω)/, /(47 − 2ω|-47 \+ 2ω)/] },
+    ].map((example) => {
+      const field = core.createAlgebraObjectRecord({
+        id: core.createProjectAlgebraObjectId(project.identity.id, example.label), revision: 1, label: example.label,
+        definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
+          definingPolynomial: example.polynomial, generator: "c" },
+      });
+      project = core.upsertMath3DProjectAlgebraObject(project, field);
+      return { ...example, field };
+    });
     const checkPrimeIdeals = async (local: Locator) => {
       await local.getByLabel("Saved quadratic field").selectOption(imaginary.id);
       await expect(local).toContainText("Pinned field: Scaled imaginary field@1");
@@ -72,16 +86,37 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
       await local.getByRole("button", { name: "Inspect prime ideals for p=3", exact: true }).click();
       await expect(detail).toBeFocused();
       await expect(detail).toContainText("b = 3ω");
-      await expect(detail.getByRole("listitem")).toHaveText([
+      await expect(detail.getByTestId("prime-ideal-summary")).toHaveText([
         "(3, ω − 1) · Nonprincipal · Ideal norm 3",
         "(3, ω − 2) · Nonprincipal · Ideal norm 3",
       ]);
       await local.getByRole("button", { name: "Inspect prime ideals for p=29", exact: true }).click();
-      await expect(detail.getByRole("listitem")).toHaveText([
+      await expect(detail.getByTestId("prime-ideal-summary")).toHaveText([
         "(29, ω − 13) · Principal · Generator 3 + 2ω · Ideal norm 29",
         "(29, ω − 16) · Principal · Generator -3 + 2ω · Ideal norm 29",
       ]);
       expect(calls).toBe(before);
+    };
+    const checkPrincipalPowers = async (local: Locator) => {
+      for (const { field, label, exponent, norm, witnesses } of powerFields) {
+        await local.getByLabel("Saved quadratic field").selectOption(field.id);
+        await expect(local).toContainText(`Pinned field: ${label}@1`);
+        const before = calls;
+        const detail = local.getByRole("region", { name: "Prime ideal inspection" });
+        await local.getByRole("button", { name: "Inspect prime ideals for p=3", exact: true }).click();
+        if (exponent === 3) await expect(detail).toContainText("c = 3ω");
+        for (const [residue, witness] of witnesses.entries()) {
+          const branch = detail.getByRole("listitem").filter({ hasText: `(3, ω − ${residue})` });
+          await expect(branch.getByTestId("prime-ideal-summary")).toContainText("Nonprincipal");
+          await branch.getByRole("button", { name: /Find first principal power/ }).click();
+          const result = branch.getByRole("status");
+          await expect(result).toContainText(`Least exponent k = ${exponent}`);
+          await expect(result).toContainText(`Norm ${norm}`);
+          await expect(result).toContainText(witness);
+          await expect(detail.getByRole("status")).toHaveCount(1);
+        }
+        expect(calls).toBe(before);
+      }
     };
     const install = async (raw: string) => {
       await ctx!.page.evaluate(({ id, title, raw }) => {
@@ -126,6 +161,7 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     expect(calls).toBe(callsBeforePreview);
     expect(computedPrimes).toEqual([]);
     await checkPrimeIdeals(local);
+    await checkPrincipalPowers(local);
     await local.getByLabel("Saved quadratic field").selectOption(k.id);
     await expect(local.getByRole("region", { name: "Prime ideal inspection" })).toHaveCount(0);
 
@@ -210,6 +246,7 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(reopenedSplitPreset).toBeDisabled();
     await expect(evaluation).toHaveCount(0);
     await checkPrimeIdeals(reopened);
+    await checkPrincipalPowers(reopened);
     const afterInspection = core.parseMath3DProject(await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1")));
     expect(afterInspection.algebraEvidence).toEqual(imported.algebraEvidence);
 
