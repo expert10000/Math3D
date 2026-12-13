@@ -11,6 +11,7 @@ import type { ProjectAlgebraObjectEntry } from "./projectAlgebraRegistry";
 export const SAGE_LOCAL_EXTENSION_FORMAT = "math3d.sage-local-extension" as const;
 export const SAGE_LOCAL_EXTENSION_RESULT_FORMAT = "math3d.sage-local-extension-result" as const;
 export const MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT = 1000;
+export const MAX_IMAGINARY_QUADRATIC_NORM_TARGET = 4096;
 export type SageLocalExtensionInput = Readonly<{ format: typeof SAGE_LOCAL_EXTENSION_FORMAT; schemaVersion: 1;
   field: SageAlgebraReconstructionInput; prime: number; precision: number }>;
 export type SageLocalExtensionBranch = Readonly<{
@@ -100,6 +101,45 @@ function quadraticIntegralBasisPolynomial(discriminant: bigint) {
   return [s, (s * s - discriminant) / 4n] as const;
 }
 
+function originalGeneratorInIntegralBasis(facts: QuadraticNumberFieldFacts, trace: bigint) {
+  const { multiplier, offset, denominator } = squarefreeLocalGenerator(facts);
+  const scale = BigInt(multiplier);
+  const divisor = BigInt(denominator);
+  // In the integral basis, √d is ω when the trace of ω is 0 and 2ω − 1 otherwise.
+  return [(BigInt(offset) - trace * scale) / divisor, (1n + trace) * scale / divisor] as const;
+}
+
+function imaginaryQuadraticNormCandidates(discriminant: bigint, trace: bigint, norm: bigint) {
+  const candidates: (readonly [bigint, bigint])[] = [];
+  // 4N(x + yω) = (2x + sy)² + |D|y². Negating the element allows y ≥ 0.
+  // Both loops exhaust the finite bounds. With y = 0 they already list both signs.
+  const fourNorm = 4n * norm;
+  for (let y = 0n; -discriminant * y * y <= fourNorm; y += 1n) {
+    const square = fourNorm + discriminant * y * y;
+    for (let u = 0n; u * u <= square; u += 1n) {
+      if (u * u !== square || (u - trace * y) % 2n !== 0n) continue;
+      candidates.push([(u - trace * y) / 2n, y]);
+      if (u !== 0n) candidates.push([(-u - trace * y) / 2n, y]);
+    }
+  }
+  return candidates;
+}
+
+/** Enumerate every integral element of the given norm in the pinned imaginary quadratic field. */
+export const solveImaginaryQuadraticIntegralNorm = (project: Math3DProject, target: AlgebraObjectRef, norm: string) => {
+  if (typeof norm !== "string" || !/^(?:0|-?[1-9][0-9]{0,3})$/.test(norm) ||
+      Math.abs(Number(norm)) > MAX_IMAGINARY_QUADRATIC_NORM_TARGET)
+    throw new TypeError(`Enter an integer target norm from −${MAX_IMAGINARY_QUADRATIC_NORM_TARGET} to ${MAX_IMAGINARY_QUADRATIC_NORM_TARGET}.`);
+  const { facts } = targetDefinition(buildSageAlgebraReconstructionInput(project, target));
+  const discriminant = BigInt(facts.fieldDiscriminant);
+  if (discriminant >= 0n) throw new TypeError("This solver requires an imaginary quadratic field.");
+  const [trace] = quadraticIntegralBasisPolynomial(discriminant);
+  const targetNorm = BigInt(norm);
+  const solutions = imaginaryQuadraticNormCandidates(discriminant, trace, targetNorm)
+    .flatMap(([x, y]) => y === 0n ? [[x, y] as const] : [[x, y] as const, [-x, -y] as const]);
+  return { targetNorm, solutions, originalGenerator: originalGeneratorInIntegralBasis(facts, trace) };
+};
+
 function inspectImaginaryPrime(facts: QuadraticNumberFieldFacts, prime: number) {
   const discriminant = BigInt(facts.fieldDiscriminant);
   if (discriminant >= 0n) throw new TypeError("Prime ideal inspection requires an imaginary quadratic field.");
@@ -109,30 +149,14 @@ function inspectImaginaryPrime(facts: QuadraticNumberFieldFacts, prime: number) 
   for (let r = 0n; r < p; r += 1n) {
     if ((r * r - s * r + c) % p === 0n) roots.push(r);
   }
-  const { multiplier, offset, denominator } = squarefreeLocalGenerator(facts);
-  const scale = BigInt(multiplier);
-  const divisor = BigInt(denominator);
-  // In the integral basis, √d is ω when s = 0 and 2ω − 1 otherwise.
-  const originalGenerator = [(BigInt(offset) - s * scale) / divisor, (1n + s) * scale / divisor] as const;
+  const originalGenerator = originalGeneratorInIntegralBasis(facts, s);
   const splitting = quadraticPrimeSplitting(facts.fieldDiscriminant, prime);
 
   if (splitting === "inert") return { originalGenerator, splitting, ideals: [
     { residue: null, norm: p * p, generator: [p, 0n] as const },
   ] };
 
-  const candidates: (readonly [bigint, bigint])[] = [];
-  // 4N(x + yω) = (2x + sy)² + |D|y². Negating the element allows y ≥ 0.
-  // The squares bound both loops, so this enumerates all norm-p elements up to sign.
-  const fourP = 4n * p;
-  for (let y = 0n; -discriminant * y * y <= fourP; y += 1n) {
-    const square = fourP + discriminant * y * y;
-    for (let u = 0n; u * u <= square; u += 1n) {
-      if (u * u !== square || (u - s * y) % 2n !== 0n) continue;
-      candidates.push([(u - s * y) / 2n, y]);
-      if (u !== 0n) candidates.push([(-u - s * y) / 2n, y]);
-    }
-  }
-
+  const candidates = imaginaryQuadraticNormCandidates(discriminant, s, p);
   return { originalGenerator, splitting, ideals: roots.map((residue) => ({
     residue, norm: p,
     // Membership and equal ideal norms imply that the element generates (p, ω − residue).

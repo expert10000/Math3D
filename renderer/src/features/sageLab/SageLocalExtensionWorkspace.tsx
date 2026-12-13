@@ -6,7 +6,7 @@ import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLo
   type AlgebraObjectRef, type ImaginaryQuadraticPrimeBranchRef, type Math3DProject,
   type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
-import { formatSquarefreeGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
+import { formatIntegralElement, formatSquarefreeGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
 import SageSplitLocalEvaluation from "./SageSplitLocalEvaluation";
 
 type Props = { project: Math3DProject | null;
@@ -18,14 +18,6 @@ type Props = { project: Math3DProject | null;
   onSelectField?: (target: AlgebraObjectRef) => void;
   onSelectStudy: (id: string | null) => void;
   onSaveEvidence: (evidence: ProjectAlgebraEvidence) => void | Promise<void> };
-
-function formatIntegralElement([x, y]: readonly [bigint, bigint]): string {
-  if (y === 0n) return String(x);
-  const magnitude = y < 0n ? -y : y;
-  const term = magnitude === 1n ? "ω" : `${magnitude}ω`;
-  if (x === 0n) return y < 0n ? `−${term}` : term;
-  return `${x} ${y < 0n ? "−" : "+"} ${term}`;
-}
 
 function formatPrimeIdeal(prime: number | null, residue: bigint | null): string {
   return residue === null ? `(${prime})` : `(${prime}, ω − ${residue})`;

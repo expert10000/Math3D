@@ -4,7 +4,7 @@ import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOper
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, evaluateSageSplitLocalElement, inspectImaginaryQuadraticPrime, parseMath3DProject,
   inspectImaginaryQuadraticPrimePower,
   parseProjectAlgebraEvidence, parseSageLocalExtensionResult, buildSageLocalExtensionInput,
-  serializeMath3DProject, structuralHash, summarizeSageLocalExtensionPrimes, type SageLocalExtensionResult,
+  serializeMath3DProject, solveImaginaryQuadraticIntegralNorm, structuralHash, summarizeSageLocalExtensionPrimes, type SageLocalExtensionResult,
   translateSageLocalExtensionPolynomial, upsertMath3DProjectAlgebraObject,
 } from "../../packages/core/src/index";
 import inert from "../fixtures/sage-local-x2minus5-p3-sage95.json";
@@ -26,6 +26,38 @@ const setup = (constant = "-5", linear = "0") => {
 };
 
 describe("SAGE-G03 quadratic local extensions", () => {
+  it.each([["6", "-1", 1n], ["54", "-3", 3n]])("solves imaginary quadratic norms in the integral basis for x² + (%s)",
+    (constant, linear, scale) => {
+      const { project, target } = setup(constant, linear);
+      const solve = (norm: string) => solveImaginaryQuadraticIntegralNorm(project, target, norm);
+      const result = solve("39");
+      expect(result).toMatchObject({ targetNorm: 39n, originalGenerator: [0n, scale] });
+      expect(result.solutions).toHaveLength(4);
+      expect(result.solutions).toEqual(expect.arrayContaining([[3n, 2n], [-3n, -2n], [5n, -2n], [-5n, 2n]]));
+      for (const [x, y] of result.solutions) expect(x * x + x * y + 6n * y * y).toBe(39n);
+      for (const norm of ["3", "13", "-39", "-4096"]) expect(solve(norm).solutions).toEqual([]);
+      expect(solve("0").solutions).toEqual([[0n, 0n]]);
+      for (const norm of ["4097", "-4097", "3.5", "1e2", ""])
+        expect(() => solve(norm)).toThrow(/integer target norm/);
+    });
+
+  it("counts every Gaussian and Eisenstein unit exactly once and accepts the positive bound", () => {
+    const gaussian = setup("1");
+    const solveGaussian = (norm: string) => solveImaginaryQuadraticIntegralNorm(gaussian.project, gaussian.target, norm);
+    const gaussianUnits = solveGaussian("1").solutions;
+    expect(gaussianUnits).toHaveLength(4);
+    expect(gaussianUnits).toEqual(expect.arrayContaining([[1n, 0n], [-1n, 0n], [0n, 1n], [0n, -1n]]));
+    const boundary = solveGaussian("4096");
+    expect(boundary.solutions).toHaveLength(4);
+    expect(boundary.solutions).toEqual(expect.arrayContaining([[64n, 0n], [-64n, 0n], [0n, 64n], [0n, -64n]]));
+    const eisenstein = setup("1", "-1");
+    const eisensteinUnits = solveImaginaryQuadraticIntegralNorm(eisenstein.project, eisenstein.target, "1").solutions;
+    expect(eisensteinUnits).toHaveLength(6);
+    expect(eisensteinUnits).toEqual(expect.arrayContaining([[1n, 0n], [-1n, 0n], [0n, 1n], [0n, -1n], [1n, -1n], [-1n, 1n]]));
+    const real = setup();
+    expect(() => solveImaginaryQuadraticIntegralNorm(real.project, real.target, "1")).toThrow(/imaginary quadratic field/);
+  });
+
   it.each([["5", 1n], ["45", 3n]])("inspects prime ideals in the maximal order of x² + %s", (constant, scale) => {
     const { project, target } = setup(constant);
     const inspect = (prime: number) => inspectImaginaryQuadraticPrime(project, target, prime);

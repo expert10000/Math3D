@@ -44,6 +44,7 @@ import SageAlgebraComparison from "./SageAlgebraComparison";
 import SageAlgebraGallery from "./SageAlgebraGallery";
 import type { SagePaletteAction } from "./sageCommandPaletteModel";
 import SageObjectOperations from "./SageObjectOperations";
+import SageImaginaryNormSolver from "./SageImaginaryNormSolver";
 import SageRecipes from "./SageRecipes";
 import SageAlgebraEvidenceInspector from "./SageAlgebraEvidenceInspector";
 import { algebraEvidenceInspectorModel } from "./algebraEvidenceInspectorModel";
@@ -826,7 +827,10 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
         verification: <SageAlgebraEvidenceInspector model={evidenceModel} section="verification" />,
         execution: <SageAlgebraEvidenceInspector model={evidenceModel} section="execution" />,
       } : undefined,
-      operations: <SageObjectOperations project={project} selectedEvidenceId={selectedEvidenceId}
+      operations: <>{isNumberTheory && project && chosen?.record.definition.kind === "number-field" &&
+        <SageImaginaryNormSolver key={`${project.identity.id}:${chosen.record.id}@${chosen.record.revision}:${chosen.record.contentHash}`}
+          project={project} field={chosen.record} />}
+      <SageObjectOperations project={project} selectedEvidenceId={selectedEvidenceId}
         requestedOperation={commandOperation?.valuationPrime !== undefined && analysisPreset?.source !== presetSource
           ? null : commandOperation}
         onChangeTool={isNumberTheory ? () => {
@@ -836,7 +840,7 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
         onInspectEvidence={inspectEvidence} onSaveEvidence={async (evidence) => {
           await onSaveEvidence(evidence);
           inspectEvidence(evidence.id);
-        }} target={chosen ? { objectId: chosen.record.id, revision: chosen.record.revision } : null} />,
+        }} target={chosen ? { objectId: chosen.record.id, revision: chosen.record.revision } : null} /></>,
       recipes: <SageRecipes project={project} target={chosen ? { objectId: chosen.record.id,
         revision: chosen.record.revision } : null} onSaveRecipe={onSaveRecipe}
         requestedRecipe={commandRecipe}

@@ -23,6 +23,14 @@ export function formatSquarefreeGeneratorImage({ multiplier, offset, denominator
   return denominator === 1 ? numerator : `(${numerator})/${denominator}`;
 }
 
+export function formatIntegralElement([x, y]: readonly [bigint, bigint]): string {
+  if (y === 0n) return String(x);
+  const magnitude = y < 0n ? -y : y;
+  const term = magnitude === 1n ? "ω" : `${magnitude}ω`;
+  if (x === 0n) return y < 0n ? `−${term}` : term;
+  return `${x} ${y < 0n ? "−" : "+"} ${term}`;
+}
+
 export function numberTheoryStudyLabel(project: Math3DProject | null, evidence: ProjectAlgebraEvidence) {
   if (numberTheoryStudyKind(evidence) === "padic") {
     const { a, b, domain, prime, precision, hensel } = parseSagePadicInput(evidence.request.params);
