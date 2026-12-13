@@ -43,6 +43,22 @@ samples in file order. Y and Z use shifted reads into one reusable buffer,
 so total input reads can reach three times the payload. Scan provenance shows
 the additional neighbor bytes and scratch. Results contain scalar counts.
 
+### Measure a threshold region
+
+For a cell-centered file and one threshold, select **Measure threshold region**
+and choose **Scan whole file**. The result gives the physical volume of finite
+cells strictly above the threshold in the selected component. It splits exposed
+grid-face area into faces against known unselected cells, faces against missing
+samples, and faces at the file exterior. Areas and volumes use the full grid
+transform, including signed spacing and shear. Shared faces between selected
+cells contribute zero area, even across read chunks or viewer-region bounds.
+
+The measurement shares the two read buffers and shifted reads with **Count iso
+crossings** when both options are enabled. It uses up to 2 MiB of input scratch
+and reads at most three times the payload. The scan returns a scalar summary
+and leaves the displayed region available. Cancel, scan setting changes, and
+detected source changes withhold pending results.
+
 ### Locate and inspect matches
 
 Select **Locate matches above each threshold** before scanning to get exact,

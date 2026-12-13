@@ -5,7 +5,7 @@ import type {
   VolumeStreamTriple,
 } from "../../../src/shared/volumeStreaming";
 import {
-  STREAMED_REGION_EDGE, streamedMatchRegion, streamedRegionDataset, validStreamTileRanking, VolumeRegionLoader,
+  STREAMED_REGION_EDGE, streamedMatchRegion, streamedRegionDataset, streamedThresholdRegionMeasures, validStreamTileRanking, VolumeRegionLoader,
 } from "../volume/streamedRegion";
 import {
   countStreamedTileAbove, MAX_SAVED_STREAM_RANKING_BYTES, readSavedStreamRanking, writeSavedStreamRanking,
@@ -13,6 +13,7 @@ import {
 } from "../volume/savedStreamRanking";
 
 const bytes=(count:number)=>`${(count/1024/1024).toLocaleString(undefined,{maximumFractionDigits:2})} MiB`;
+const measureText=(value:number)=>value.toLocaleString(undefined,{maximumSignificantDigits:9});
 type PendingScan = { request: VolumeStreamScanRequest; invalidated: boolean };
 type RegionTarget = {
   origin: VolumeStreamTriple; size: VolumeStreamTriple; partial: boolean;
@@ -44,6 +45,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const [locateMatches, setLocateMatches] = useState(false);
   const [rankTiles, setRankTiles] = useState(false);
   const [countIsoEdges, setCountIsoEdges] = useState(false);
+  const [measureThresholdRegion, setMeasureThresholdRegion] = useState(false);
   const [scanMessage, setScanMessage] = useState("");
   const [scanProgress, setScanProgress] = useState(0);
   const [scanBusy, setScanBusy] = useState(false);
@@ -92,6 +94,7 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
       setScanResult(null);setScanMessage("");
       clearSavedRanking();
       if(response.value.tileRanking.tileCount>response.value.tileRanking.maxTiles)setRankTiles(false);
+      if(response.value.metadata.centering!=="cell")setMeasureThresholdRegion(false);
       setSize(response.value.metadata.dimensions.map(n=>Math.min(64,n)) as VolumeStreamTriple);
       setMessage("File opened. Choose a region and load it for viewing.");
     } catch(error){if(token===generation.current)setMessage(`Open failed: ${String(error)}`);}
@@ -123,8 +126,9 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
   const scan = async () => {
     const api = window.volumeStream, current = sourceRef.current;
     if (!api || !current || pendingScanRef.current || pendingRef.current || thresholdError ||
-        (rankTiles && rankingUnavailable) || ((rankTiles || countIsoEdges) && thresholds.length !== 1)) return;
-    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds, locateMatches, rankTiles, countIsoEdges };
+        (rankTiles && rankingUnavailable) || ((rankTiles || countIsoEdges || measureThresholdRegion) && thresholds.length !== 1)) return;
+    const request = { sourceId: current.id, requestId: crypto.randomUUID(), component, thresholds, locateMatches,
+      rankTiles, countIsoEdges, measureThresholdRegion };
     const pending: PendingScan = { request, invalidated: false };
     pendingScanRef.current = pending;
     clearSavedRanking();
@@ -151,8 +155,13 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
         : iso === undefined;
       if (result.sourceId !== request.sourceId || result.requestId !== request.requestId ||
           result.component !== request.component || !countsMatch || !rankingMatches || !isoMatches ||
+          !!result.thresholdRegion !== request.measureThresholdRegion ||
           result.versionToken !== current.versionToken) {
         setScanMessage("Whole-file scan result did not match the source or settings.");
+        return;
+      }
+      if (result.thresholdRegion && !streamedThresholdRegionMeasures(current.metadata, result.thresholdRegion, result.counts[0].aboveCount)) {
+        setScanMessage("Threshold-region measures cannot be represented for this Volume grid transform.");
         return;
       }
       setScanResult(result);setScanMessage("Whole-file scan complete.");
@@ -227,6 +236,9 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
     finally{if(pendingRef.current===pending){pendingRef.current=null;setBusy(false);}}
   };
   const valid=source&&size.every((n,i)=>Number.isSafeInteger(n)&&n>0&&n<=STREAMED_REGION_EDGE&&Number.isSafeInteger(origin[i])&&origin[i]>=0&&origin[i]+n<=source.metadata.dimensions[i]);
+  const physicalRegion = source && scanResult?.thresholdRegion
+    ? streamedThresholdRegionMeasures(source.metadata, scanResult.thresholdRegion, scanResult.counts[0].aboveCount) : null;
+  const neighborRead = scanResult?.isoCrossings ?? scanResult?.thresholdRegion;
   return <div hidden={hidden}><section data-testid="volume-streaming-panel" style={{border:"1px solid #d8e2ef",borderRadius:10,padding:12,display:"grid",gap:9}}>
     <strong>File-backed regions</strong>
     <span style={{fontSize:11}}>View large RAW and C-order NPY files by loading regions of up to {STREAMED_REGION_EDGE} samples per axis.</span>
@@ -280,12 +292,19 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
             invalidateScanSettings("Iso counting changed. Whole-file scan cancelled.");
             setCountIsoEdges(event.target.checked);
           }} /> Count iso crossings</label>
+        <label><input type="checkbox" checked={measureThresholdRegion}
+          disabled={source.metadata.centering!=="cell" || thresholdTexts.length!==1} onChange={event=>{
+            invalidateScanSettings("Threshold region measurement changed. Whole-file scan cancelled.");
+            setMeasureThresholdRegion(event.target.checked);
+          }} /> Measure threshold region</label>
+        {source.metadata.centering!=="cell" && <span>Threshold-region measures require cell-centered samples.</span>}
+        {source.metadata.centering==="cell" && thresholdTexts.length>1 && <span>Use one threshold to measure a region.</span>}
         {rankingUnavailable
           ? <span>Region ranking supports up to {source.tileRanking.maxTiles.toLocaleString()} tiles.</span>
           : thresholdTexts.length > 1 && <span>Use one threshold to rank matching regions.</span>}
         {thresholdTexts.length > 1 && <span>Use one threshold to count iso crossings.</span>}
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          <button type="button" disabled={rankTiles || countIsoEdges || thresholdTexts.length >= source.maxScanThresholds}
+          <button type="button" disabled={rankTiles || countIsoEdges || measureThresholdRegion || thresholdTexts.length >= source.maxScanThresholds}
             onClick={()=>changeThresholds([...thresholdTexts, ""])}>Add threshold</button>
           <button type="button" data-testid="volume-stream-scan" disabled={busy||scanBusy||opening||!!thresholdError} onClick={()=>void scan()}>Scan whole file</button>
           <button type="button" disabled={busy||scanBusy||opening} onClick={()=>rankingInput.current?.click()}>Open saved ranking…</button>
@@ -356,11 +375,19 @@ export function VolumeStreamingPanel({hidden,dataset,onLoad}:{hidden:boolean;dat
             <div>{scanResult.isoCrossings.axisCounts.map((count, axis) =>
               `${"XYZ"[axis]}: ${count.toLocaleString()}`).join(" · ")}</div>
           </section>}
+          {physicalRegion && <section aria-label="Whole-file threshold region" data-testid="volume-stream-threshold-region">
+            <strong>Threshold region · strictly above</strong>
+            <div>Volume: {measureText(physicalRegion.physicalVolume)} {source.metadata.positionUnits}³</div>
+            <div>Total exposed face area: {measureText(physicalRegion.totalArea)} {source.metadata.positionUnits}²</div>
+            <div>Against known unselected cells: {measureText(physicalRegion.knownArea)} {source.metadata.positionUnits}²</div>
+            <div>Against missing samples: {measureText(physicalRegion.missingArea)} {source.metadata.positionUnits}²</div>
+            <div>At file exterior: {measureText(physicalRegion.exteriorArea)} {source.metadata.positionUnits}²</div>
+          </section>}
           <details><summary>Scan provenance</summary>
             <div style={{overflowWrap:"anywhere"}}>Source version: {scanResult.versionToken}</div>
             <div>Read {scanResult.bytesRead} bytes · largest read {scanResult.maxReadBytes} bytes · voxel bytes returned 0</div>
             {scanResult.tileRanking && <div>Tile counters: {scanResult.tileRanking.counterBytes} bytes</div>}
-            {scanResult.isoCrossings && <div>Neighbor reads: {scanResult.isoCrossings.neighborBytesRead} bytes · read scratch: {scanResult.isoCrossings.scratchBytes} bytes</div>}
+            {neighborRead && <div>Neighbor reads: {neighborRead.neighborBytesRead} bytes · read scratch: {neighborRead.scratchBytes} bytes</div>}
           </details>
         </div>}
       </section>

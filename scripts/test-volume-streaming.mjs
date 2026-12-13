@@ -45,6 +45,27 @@ function denseIsoCounts(samples, dimensions, level, sentinel) {
   return counts;
 }
 
+function denseThresholdRegionFaces(samples, dimensions, level, sentinel) {
+  const [nx,ny,nz]=dimensions, strides=[1,nx,nx*ny];
+  const faces={known:[0,0,0],missing:[0,0,0],exterior:[0,0,0]};
+  const missing=value=>!Number.isFinite(value)||value===sentinel;
+  for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++) {
+    const index=x+nx*(y+ny*z), value=samples[index];
+    if(missing(value)||value<=level)continue;
+    const coordinates=[x,y,z];
+    for(let axis=0;axis<3;axis++)for(const step of [-1,1]) {
+      const position=coordinates[axis]+step;
+      if(position<0||position>=dimensions[axis])faces.exterior[axis]++;
+      else {
+        const neighbor=samples[index+step*strides[axis]];
+        if(missing(neighbor))faces.missing[axis]++;
+        else if(neighbor<=level)faces.known[axis]++;
+      }
+    }
+  }
+  return faces;
+}
+
 async function verifyFixtureScan(store, source, file) {
   const values = file.values.filter((value,index) => index%3 === 1 && value !== file.metadata.missingValueSentinel);
   const thresholds = [file.values[16], Math.min(...values) - 1, Math.max(...values) + 1];
@@ -183,7 +204,65 @@ try {
     }
   });
   const whole = await scanFixture();
-  await run("strict Float64 iso counts match dense axes across partial chunks", async () => {
+  await run("threshold region distinguishes known and missing faces across a read and tile seam", async () => {
+    const dimensions=[192,128,4], count=192*128*4, tupleBytes=16;
+    const firstHit=65_535, secondHit=65_536, neighbor=firstHit+192;
+    const bytes=Buffer.alloc(count*tupleBytes);
+    for(let i=0;i<count;i++) bytes.writeDoubleBE(500,i*tupleBytes);
+    for(const i of [firstHit,secondHit]) bytes.writeDoubleBE(5,i*tupleBytes+8);
+    bytes.writeDoubleBE(1,neighbor*tupleBytes+8);
+    const primary=path.join(root,"threshold-region.raw"), sidecar=path.join(root,"threshold-region.json");
+    const store=new VolumeStreamStore();
+    await writeFile(sidecar,JSON.stringify({...spatial,dimensions,components:2,scalarType:"float64",byteOrder:"big-endian",
+      origin:[10,20,30],spacing:[-1,2,3],direction:[2,1,0,0,1,0,0,0,1],missingValueSentinel:99}));
+    try {
+      for (const [value,known,missing] of [[1,[2,4,4],[0,0,0]],[99,[2,3,4],[0,1,0]],[NaN,[2,3,4],[0,1,0]]]) {
+        bytes.writeDoubleBE(value,neighbor*tupleBytes+8);
+        await writeFile(primary,bytes);
+        const source=await store.open(1,[primary,sidecar]);
+        const result=await store.scan(1,scanRequest(source,{thresholds:[1],rankTiles:true,countIsoEdges:true,measureThresholdRegion:true}));
+        assert.equal(result.counts[0].aboveCount,2);
+        assert.equal(result.counts[0].equalCount, value === 1 ? 1 : 0);
+        assert.equal(result.missingCount, value === 1 ? 0 : 1);
+        assert.deepEqual(result.tileRanking.tiles.map(tile=>tile.aboveCount),[1,1]);
+        assert.deepEqual(result.thresholdRegion.faceCounts,{known,missing,exterior:[0,0,0]});
+        assert.deepEqual(result.isoCrossings.axisCounts,[2,3,4]);
+        const neighborBytesRead=(2*count-192-192*128)*tupleBytes;
+        assert.equal(result.bytesRead,bytes.length+neighborBytesRead);
+        assert.equal(result.thresholdRegion.neighborBytesRead,neighborBytesRead);
+        assert.equal(result.thresholdRegion.scratchBytes,2*1024*1024);
+        assert.equal(result.maxReadBytes,1024*1024);
+        assert(result.bytesRead<=3*bytes.length);
+        assert(!Object.values(result).some(ArrayBuffer.isView));
+        await store.close(1,source.id);
+      }
+    } finally { await store.closeOwner(1); }
+  });
+  await run("cell-centered NPY measures file-exterior faces including singleton axes", async () => {
+    const primary=path.join(root,"threshold-edge.npy"), sidecar=path.join(root,"threshold-edge.json"), store=new VolumeStreamStore();
+    let header="{'descr': '<f8', 'fortran_order': False, 'shape': (1, 1, 2), }";
+    header+=" ".repeat((16-((10+header.length+1)%16))%16)+"\n";
+    const prefix=Buffer.from([0x93,78,85,77,80,89,1,0,header.length&255,header.length>>8]);
+    const payload=Buffer.alloc(16);
+    payload.writeDoubleLE(5,0);
+    payload.writeDoubleLE(1,8);
+    await writeFile(primary,Buffer.concat([prefix,Buffer.from(header),payload]));
+    const scan={component:0,thresholds:[1],measureThresholdRegion:true};
+    try {
+      const points=await store.open(1,[primary]);
+      await assert.rejects(store.scan(1,scanRequest(points,scan)),/cell-centered/);
+      await writeFile(sidecar,JSON.stringify({dimensions:[2,1,1],scalarType:"float64",centering:"cell"}));
+      const cells=await store.open(1,[primary,sidecar]);
+      const result=await store.scan(1,scanRequest(cells,scan));
+      assert.equal(result.counts[0].aboveCount,1);
+      assert.equal(result.bytesRead,payload.length);
+      assert.deepEqual(result.thresholdRegion,{
+        faceCounts:{known:[1,0,0],missing:[0,0,0],exterior:[1,2,2]},
+        neighborBytesRead:0,scratchBytes:payload.length,
+      });
+    } finally { await store.closeOwner(1); }
+  });
+  await run("Float64 iso counts and threshold faces match dense reference across partial chunks", async () => {
     const dimensions=[257,129,5], count=dimensions.reduce((a,b)=>a*b,1);
     const values=[-1e-200,3e-200,0,99,NaN,-Infinity,2,-3];
     const samples=Float64Array.from({length:count},(_,i)=>values[(i*7+Math.floor(i/17))%values.length]);
@@ -199,11 +278,14 @@ try {
       byteOrder:"big-endian",missingValueSentinel:99}));
     try {
       const source=await store.open(1,[primary,sidecar]);
-      const result=await store.scan(1,scanRequest(source,{thresholds:[0],countIsoEdges:true}));
+      const result=await store.scan(1,scanRequest(source,{thresholds:[0],countIsoEdges:true,measureThresholdRegion:true}));
       const expected=denseIsoCounts(samples,dimensions,0,99);
       assert(expected.every(value=>value>0));
       assert.deepEqual(result.isoCrossings.axisCounts,expected);
       assert.equal(result.isoCrossings.crossingEdgeCount,expected.reduce((a,b)=>a+b,0));
+      const faces=denseThresholdRegionFaces(samples,dimensions,0,99);
+      assert(Object.values(faces).every(group=>group.every(count=>count>0)));
+      assert.deepEqual(result.thresholdRegion.faceCounts,faces);
       assert.equal(result.bytesRead,bytes.length+result.isoCrossings.neighborBytesRead);
       assert(result.bytesRead<=3*bytes.length);
       assert.equal(result.maxReadBytes,1024*1024);
@@ -303,8 +385,9 @@ try {
       await assert.rejects(store.scan(1,scanRequest(source,{locateMatches:"true"})),/location option/);
       await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1],rankTiles:true})),/requires one threshold/);
       await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1],countIsoEdges:true})),/require one threshold/);
+      await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0,1],measureThresholdRegion:true})),/require one threshold/);
       let cancelledAt=0;
-      const pending=store.scan(1,scanRequest(source,{thresholds:[0,1,2]}),progress=>{
+      const pending=store.scan(1,scanRequest(source,{thresholds:[0],measureThresholdRegion:true}),progress=>{
         cancelledAt=progress.bytesRead;store.cancel(1,source.id,progress.requestId);
       });
       await assert.rejects(store.read(1,request(source)),/already running/);
@@ -324,7 +407,8 @@ try {
       for(const which of ["primary","sidecar"]){
         const source=await store.open(1,[whole.primary]);
         let modified=false;
-        await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0],locateMatches:true,rankTiles:true,countIsoEdges:true}),()=>{
+        await assert.rejects(store.scan(1,scanRequest(source,{thresholds:[0],locateMatches:true,rankTiles:true,countIsoEdges:true,
+          measureThresholdRegion:true}),()=>{
           if(modified)return;
           modified=true;
           utimesSync(whole[which],new Date(),new Date(Date.now()+2000));

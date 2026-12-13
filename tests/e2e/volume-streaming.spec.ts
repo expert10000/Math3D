@@ -344,7 +344,7 @@ test("Volume counts iso edges across a whole-file seam without replacing the dis
         for(let i=0;i<32;i++)await file.writeFile(chunk);
       }
     } finally { await file.close(); }
-    await writeFile(sidecar,JSON.stringify({dimensions:[256,128,128],scalarType:"float64",components:2,byteOrder:"little-endian"}));
+    await writeFile(sidecar,JSON.stringify({dimensions:[256,128,128],scalarType:"float64",components:2,byteOrder:"little-endian",centering:"cell"}));
     await app.evaluate(({dialog},files)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:files});},[raw,sidecar]);
     await resizeSurfaceAppWindow(context,1680,1050);
     await resetSurfaceAppState(page);
@@ -358,6 +358,7 @@ test("Volume counts iso edges across a whole-file seam without replacing the dis
     await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
     await panel.getByRole("checkbox",{name:"Count iso crossings"}).check();
     await panel.getByRole("checkbox",{name:"Rank matching regions"}).check();
+    await panel.getByRole("checkbox",{name:"Measure threshold region"}).check();
     const scan=panel.getByTestId("volume-stream-scan"), status=panel.getByTestId("volume-stream-scan-status");
     const result=panel.getByTestId("volume-stream-scan-result"), iso=panel.getByTestId("volume-stream-iso-crossings");
     const cancelOnProgress=()=>page.evaluate(()=>{
@@ -372,6 +373,7 @@ test("Volume counts iso edges across a whole-file seam without replacing the dis
     await expect(status).toContainText("cancelled");
     await expect(scan).toBeEnabled();
     await expect(iso).toHaveCount(0);
+    await expect(panel.getByTestId("volume-stream-threshold-region")).toHaveCount(0);
     await scan.click();
     await expect(status).toHaveText("Whole-file scan complete.");
     await expect.poll(async()=>(await iso.locator("strong").innerText()).replace(/[^0-9]/g,"")).toBe("32768");
@@ -388,6 +390,77 @@ test("Volume counts iso edges across a whole-file seam without replacing the dis
     await scan.click();
     await expect(status).toContainText("Volume metadata changed");
     await expect(iso).toHaveCount(0);
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+  } finally { await closeSurfaceApp(context); }
+});
+
+test("Volume measures the whole-file threshold region with physical face categories", async () => {
+  test.setTimeout(180_000);
+  let context: LaunchedSurfaceApp | null = null;
+  try {
+    context=await launchSurfaceApp();
+    const {app,page,profileDir}=context;
+    const raw=join(profileDir,"threshold-region.raw"), sidecar=join(profileDir,"threshold-region.json");
+    const dimensions=[192,128,4], payload=Buffer.alloc(192*128*4*16);
+    for (let offset=0;offset<payload.length;offset+=16) payload.writeDoubleLE(500,offset);
+    for (const index of [65_535,65_536]) payload.writeDoubleLE(5,index*16+8);
+    const yNeighbor=(65_535+192)*16+8;
+    payload.writeDoubleLE(1,yNeighbor);
+    await writeFile(raw,payload);
+    await writeFile(sidecar,JSON.stringify({dimensions,scalarType:"float64",components:2,byteOrder:"little-endian",
+      centering:"cell",origin:[10,20,30],spacing:[-1,2,3],direction:[2,1,0,0,1,0,0,0,1],positionUnits:"mm",
+      missingValuePolicy:"sentinel",missingValueSentinel:99}));
+    await app.evaluate(({dialog},files)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:files});},[raw,sidecar]);
+    await resizeSurfaceAppWindow(context,1680,1050);
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-volume").click();
+    await page.getByTestId("shared-inspector-tab-provenance").click();
+    const panel=page.getByTestId("volume-streaming-panel"), heading=page.getByTestId("volume-view-switcher");
+    const openFile=panel.getByTestId("volume-stream-open"), component=panel.getByLabel("Streamed Volume component");
+    const measure=panel.getByRole("checkbox",{name:"Measure threshold region"});
+    const threshold=panel.getByLabel("Whole-file scan threshold",{exact:true});
+    const scan=panel.getByTestId("volume-stream-scan"), status=panel.getByTestId("volume-stream-scan-status");
+    const result=panel.getByTestId("volume-stream-scan-result"), region=panel.getByTestId("volume-stream-threshold-region");
+    await openFile.click();
+    await component.selectOption("1");
+    for (const axis of ["X","Y","Z"]) await panel.getByLabel(`Stream region size ${axis}`).fill("4");
+    await panel.getByTestId("volume-stream-load").click();
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+    await threshold.fill("1");
+    await measure.check();
+    await expect(panel.getByRole("button",{name:"Add threshold",exact:true})).toBeDisabled();
+    await scan.click();
+    await expect(status).toHaveText("Whole-file scan complete.");
+    await expect(region).toContainText("Volume: 24 mm³");
+    await expect(region).toContainText(/Total exposed face area: 56[.,]9705627 mm²/);
+    await expect(region).toContainText(/Against known unselected cells: 56[.,]9705627 mm²/);
+    await expect(region).toContainText("Against missing samples: 0 mm²");
+    await expect(region).toContainText("At file exterior: 0 mm²");
+    await result.getByText("Scan provenance",{exact:true}).click();
+    await expect(result).toContainText("Read 4322304 bytes · largest read 1048576 bytes · voxel bytes returned 0");
+    await expect(result).toContainText("read scratch: 2097152 bytes");
+    await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
+
+    await panel.getByRole("button",{name:"Close file",exact:true}).click();
+    await expect(panel).toContainText("File closed. The loaded region remains available.");
+    await expect(region).toHaveCount(0);
+    payload.writeDoubleLE(99,yNeighbor);
+    await writeFile(raw,payload);
+    await openFile.click();
+    await component.selectOption("1");
+    await measure.check();
+    await scan.click();
+    await expect(status).toHaveText("Whole-file scan complete.");
+    await expect(region).toContainText("Volume: 24 mm³");
+    await expect(region).toContainText(/Total exposed face area: 56[.,]9705627 mm²/);
+    await expect(region).toContainText(/Against known unselected cells: 50[.,]9705627 mm²/);
+    await expect(region).toContainText("Against missing samples: 6 mm²");
+    await threshold.fill("2");
+    await expect(region).toHaveCount(0);
+    await utimes(sidecar,new Date(),new Date(Date.now()+3000));
+    await scan.click();
+    await expect(status).toContainText("Volume metadata changed");
+    await expect(region).toHaveCount(0);
     await expect(heading).toContainText("X 0–3, Y 0–3, Z 0–3");
   } finally { await closeSurfaceApp(context); }
 });

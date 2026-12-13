@@ -1,11 +1,31 @@
 import type { VolumeDataset } from "../scene/datasets";
 import type {
   VolumeStreamApi, VolumeStreamMatchBounds, VolumeStreamRequest, VolumeStreamRegion, VolumeStreamResponse,
-  VolumeStreamSource, VolumeStreamTileRanking, VolumeStreamTriple,
+  VolumeStreamMetadata, VolumeStreamSource, VolumeStreamThresholdRegion, VolumeStreamTileRanking, VolumeStreamTriple,
 } from "../../../src/shared/volumeStreaming";
+import { volumeGridCellMeasures } from "./spatial";
 
 export const STREAMED_REGION_EDGE = 128;
 const axes = [0, 1, 2] as const;
+
+export function streamedThresholdRegionMeasures(
+  metadata: VolumeStreamMetadata, region: VolumeStreamThresholdRegion, aboveCount: number,
+) {
+  const { known, missing, exterior } = region.faceCounts;
+  const groups = [known, missing, exterior];
+  if (metadata.centering !== "cell" || !Number.isSafeInteger(aboveCount) || aboveCount < 0 ||
+      !groups.every(group => Array.isArray(group) && group.length === 3 &&
+        group.every(count => Number.isSafeInteger(count) && count >= 0)) ||
+      !axes.every(axis => known[axis] + missing[axis] + exterior[axis] <= 2 * aboveCount)) return null;
+
+  const { voxelVolume, faceAreas } = volumeGridCellMeasures(metadata);
+  if (![voxelVolume, ...faceAreas].every(value => Number.isFinite(value) && value > 0)) return null;
+  const area = (counts: VolumeStreamTriple) => axes.reduce<number>((sum, axis) => sum + counts[axis] * faceAreas[axis], 0);
+  const knownArea = area(known), missingArea = area(missing), exteriorArea = area(exterior);
+  const physicalVolume = aboveCount * voxelVolume, totalArea = knownArea + missingArea + exteriorArea;
+  if (![physicalVolume, totalArea].every(Number.isFinite)) return null;
+  return { physicalVolume, knownArea, missingArea, exteriorArea, totalArea };
+}
 
 export function validStreamTileRanking(source: VolumeStreamSource, result: VolumeStreamTileRanking, aboveCount: number) {
   const { edge, tileCount, maxTiles, maxResults } = source.tileRanking;

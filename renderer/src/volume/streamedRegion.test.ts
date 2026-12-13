@@ -1,6 +1,7 @@
 import { describe,expect,it,vi } from "vitest";
-import { streamedMatchRegion,streamedRegionDataset,validStreamTileRanking,VolumeRegionLoader } from "./streamedRegion";
-import type { VolumeStreamApi,VolumeStreamRegion,VolumeStreamRequest,VolumeStreamResponse,VolumeStreamSource,VolumeStreamTileRanking } from "../../../src/shared/volumeStreaming";
+import { streamedMatchRegion,streamedRegionDataset,streamedThresholdRegionMeasures,validStreamTileRanking,VolumeRegionLoader } from "./streamedRegion";
+import type { VolumeStreamApi,VolumeStreamMetadata,VolumeStreamRegion,VolumeStreamRequest,VolumeStreamResponse,
+  VolumeStreamSource,VolumeStreamThresholdRegion,VolumeStreamTileRanking } from "../../../src/shared/volumeStreaming";
 import { adaptDenseGridVolume } from "./infrastructure";
 import { scientificDatasetExport } from "./scientificIO";
 const source:VolumeStreamSource={id:"capability",versionToken:"generation",fileName:"huge.raw",format:"raw",byteLength:8*1024**3,maxScanThresholds:16,metadata:{
@@ -9,6 +10,34 @@ const source:VolumeStreamSource={id:"capability",versionToken:"generation",fileN
   tileRanking:{edge:64,tileCount:4096,maxTiles:65_536,maxResults:8}};
 const request=(requestId="one"):VolumeStreamRequest=>({sourceId:source.id,requestId,origin:[10,20,30],size:[2,3,4],component:1});
 const region=(req=request()):VolumeStreamRegion=>({...req,values:Float64Array.from({length:24},(_,i)=>2**40+i*.25),bytesRead:384,maxReadBytes:32,sourceBytes:source.byteLength});
+
+describe("whole-file threshold region measures", () => {
+  const metadata:VolumeStreamMetadata={...source.metadata,spacing:[-1,2,3],direction:[2,1,0,0,1,0,0,0,1]};
+  const scratch={neighborBytesRead:0,scratchBytes:0};
+
+  it("uses the signed and sheared basis and preserves area when a neighbor goes missing", () => {
+    const first=streamedThresholdRegionMeasures(metadata,{...scratch,
+      faceCounts:{known:[2,4,4],missing:[0,0,0],exterior:[0,0,0]}},2);
+    const reclassified=streamedThresholdRegionMeasures(metadata,{...scratch,
+      faceCounts:{known:[2,3,4],missing:[0,1,0],exterior:[0,0,0]}},2);
+    expect(first).toMatchObject({physicalVolume:24,missingArea:0,exteriorArea:0});
+    expect(first?.knownArea).toBeCloseTo(40+12*Math.sqrt(2),12);
+    expect(reclassified).toMatchObject({physicalVolume:24,missingArea:6,exteriorArea:0});
+    expect(reclassified?.knownArea).toBeCloseTo(34+12*Math.sqrt(2),12);
+    expect(reclassified?.totalArea).toBeCloseTo(first!.totalArea,12);
+  });
+
+  it("uses only exterior faces for a one-cell reflected file and checks the result before publishing", () => {
+    const packet:VolumeStreamThresholdRegion={...scratch,faceCounts:{known:[0,0,0],missing:[0,0,0],exterior:[2,2,2]}};
+    const reflected:VolumeStreamMetadata={...source.metadata,spacing:[-1,2,3]};
+    expect(streamedThresholdRegionMeasures(reflected,packet,1))
+      .toEqual({physicalVolume:6,knownArea:0,missingArea:0,exteriorArea:22,totalArea:22});
+    expect(streamedThresholdRegionMeasures(reflected,packet,0)).toBeNull();
+    expect(streamedThresholdRegionMeasures({...metadata,centering:"point"},packet,1)).toBeNull();
+    expect(streamedThresholdRegionMeasures({...metadata,direction:[1,0,0,1,0,0,0,0,1]},packet,1)).toBeNull();
+    expect(streamedThresholdRegionMeasures({...metadata,spacing:[Number.MAX_VALUE,2,3]},packet,1)).toBeNull();
+  });
+});
 
 it("qualifies ranked region replies with clipped edges, exact counts and stable ordering", () => {
   const rankedSource: VolumeStreamSource = {
