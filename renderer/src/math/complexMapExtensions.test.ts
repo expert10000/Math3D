@@ -5,6 +5,7 @@ import {buildAdaptiveComplexMap} from './complexMapAdaptive';
 import {DEFAULT_COMPLEX_MAP_MESH_OPTIONS as options,type ComplexMapSweepSpec} from './complexMapSweep';
 import {createComplexMapInspector,complexMapSheetAtFace} from './complexMapInspection';
 import {inspectRationalFunction} from './rationalInspector';
+import {analyzeComplexMapFeatures} from './complexMapFeatures';
 import {analyzeContour,computeComplexSeries,DEFAULT_CONTOUR,DEFAULT_SERIES,localComplexAnalysis,parameterFamilySpec,findComplexCriticalPoints} from './complexMapScience';
 const spec:ComplexMapSweepSpec={inputMode:'fz',fExpr:'z^2',reExpr:'u',imExpr:'v',uMin:-3,uMax:3,vMin:-3,vMax:3,nu:24,nv:24,sweepAxis:'u',outputMode:'sweep',wScale:1,clampAbs:null,showIsolines:false,isolinesCountU:7,isolinesCountV:7,mapMode:'standard',sheetCount:2,sheetMode:'all',sheetIndex:0,branchCutAngle:0};
 describe('adaptive complex surfaces',()=>{
@@ -36,6 +37,69 @@ describe('adaptive complex surfaces',()=>{
   });
 });
 describe('complex analysis workbench calculations',()=>{
+  it.each(['1+1/(z-1)', 'z/(z-1)'])('uses the plotted expression precedence for %s', fExpr => {
+    const source = { ...spec, fExpr };
+    expect(inspectRationalFunction(fExpr)).toMatchObject({
+      numeratorExpr: 'z', denominatorExpr: 'z - 1',
+      zeros: [{ point: C(0), order: 1 }],
+      poles: [{ point: C(1), order: 1 }],
+    });
+    expect(analyzeComplexMapFeatures(source).points).toEqual([
+      { kind: 'zero', z: C(0), order: 1, evidence: 'rational root estimate' },
+      { kind: 'pole', z: C(1), order: 1, evidence: 'rational pole estimate' },
+    ]);
+    expect(analyzeContour(source, { ...DEFAULT_CONTOUR, radius: .25 })).toMatchObject({
+      winding: 1, argumentPrediction: 1, integral: { qualified: true },
+    });
+  });
+
+  it('combines polynomial fractions and detects contact with a pole between circle samples', () => {
+    const fExpr = '1/z+2/(z-1)';
+    const rational = inspectRationalFunction(fExpr);
+    expect(rational).toMatchObject({
+      numeratorExpr: '3 * z - 1', denominatorExpr: 'z^2 - z',
+      zeros: [{ point: C(1 / 3), order: 1 }],
+      poles: expect.arrayContaining([{ point: C(0), order: 1 }, { point: C(1), order: 1 }]),
+    });
+    expect(rational?.poles).toHaveLength(2);
+    const source = { ...spec, fExpr };
+    expect(analyzeContour(source, { ...DEFAULT_CONTOUR, center: C(-.8, -.6) })).toMatchObject({
+      nearPole: true, winding: null, windingIssue: 'pole', argumentPrediction: null,
+      integral: { qualified: false, evaluations: 0 },
+    });
+    const difference = inspectRationalFunction('2/(z-1)-1/z');
+    expect(difference).toMatchObject({ numeratorExpr: 'z + 1', denominatorExpr: 'z^2 - z' });
+  });
+
+  it('preserves removable points when terms share a denominator', () => {
+    const fExpr = '1/(z-1)+(z-2)/(z-1)';
+    expect(inspectRationalFunction(fExpr)).toMatchObject({
+      zeros: [], poles: [], removable: [{ point: C(1), order: 1 }],
+    });
+    const inspector = createComplexMapInspector({ ...spec, fExpr });
+    expect(inspector.evaluate(1, 0)).toBeNull();
+    expect(inspector.evaluate(0, 0)?.value).toEqual(C(1));
+  });
+
+  it('keeps coefficient scale and signs in a rational diagnostic', () => {
+    expect(inspectRationalFunction('1e-12*z+1e-12')).toMatchObject({ zeros: [{ point: C(-1), order: 1 }] });
+    expect(inspectRationalFunction('1/(1-z)')?.reducedExpression).toBe('(-(1)) / ((z - 1))');
+  });
+
+  it.each([
+    ['exp(z)', 'Function calls'],
+    ['1/(1/z)', 'Nested polynomial reciprocals'],
+    ['z+i', "Unsupported token 'i'"],
+    ['z^12*z^13', 'degrees up to'],
+    ['1/(z-z)', 'Denominator is zero'],
+    ['1/z-1/z', 'identically zero'],
+  ])('leaves %s unclassified by rational diagnostics', (fExpr, message) => {
+    expect(inspectRationalFunction(fExpr)).toMatchObject({ error: expect.stringContaining(message), zeros: [], poles: [] });
+    const source = { ...spec, fExpr };
+    expect(analyzeComplexMapFeatures(source).notes).toContain('Zero search is numerical and may be incomplete. General pole classification is unavailable.');
+    expect(analyzeContour(source, { ...DEFAULT_CONTOUR, radius: .25 }).argumentPrediction).toBeNull();
+  });
+
   it('gives decimal-equivalent Complex Map values, winding, and rational diagnostics',()=>{
     for (const fExpr of ['1e-3*z+0.002','0.001*z+0.002']) {
       const source={...spec,fExpr};

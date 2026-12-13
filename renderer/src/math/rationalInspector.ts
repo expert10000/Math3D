@@ -1,5 +1,6 @@
-import { readComplexDecimalLiteral } from "@math3d/core";
+import { parseComplexExpressionAst, type ComplexExpressionAst } from "@math3d/core";
 import { C, type Complex } from "./complex";
+import { normalizeComplexFunctionExpr } from "./complexMapEvaluation";
 
 export type RationalRoot = {
   point: Complex;
@@ -17,18 +18,14 @@ export type RationalInspection = {
   error?: string;
 };
 
-type Token =
-  | { kind: "num"; value: number }
-  | { kind: "var" }
-  | { kind: "op"; value: "+" | "-" | "*" | "^" }
-  | { kind: "lp" }
-  | { kind: "rp" };
-
 type Poly = number[]; // ascending coefficients: c0 + c1 z + c2 z^2 + ...
+type PolynomialFraction = { numerator: Poly; denominator: Poly };
 
 type Cx = { re: number; im: number };
 
 const EPS = 1e-9;
+const MAX_POLYNOMIAL_DEGREE = 24;
+const unitDenominator: Poly = [1];
 
 const cAdd = (a: Cx, b: Cx): Cx => ({ re: a.re + b.re, im: a.im + b.im });
 const cSub = (a: Cx, b: Cx): Cx => ({ re: a.re - b.re, im: a.im - b.im });
@@ -43,34 +40,27 @@ const cDiv = (a: Cx, b: Cx): Cx => {
 };
 const cAbs = (z: Cx) => Math.hypot(z.re, z.im);
 
-const isNearZero = (v: number) => Math.abs(v) < EPS;
-
 const normalizePoly = (p: Poly): Poly => {
+  if (!p.every(Number.isFinite)) throw new Error("Polynomial coefficients exceed the finite numerical range.");
   const out = p.slice();
-  while (out.length > 1 && isNearZero(out[out.length - 1])) out.pop();
+  while (out.length > 1 && out[out.length - 1] === 0) out.pop();
   if (!out.length) return [0];
   return out;
 };
 
-const polyAdd = (a: Poly, b: Poly): Poly => {
+const polyAdd = (a: Poly, b: Poly, sign = 1): Poly => {
   const n = Math.max(a.length, b.length);
   const out = new Array<number>(n).fill(0);
   for (let i = 0; i < n; i++) {
-    out[i] = (a[i] ?? 0) + (b[i] ?? 0);
-  }
-  return normalizePoly(out);
-};
-
-const polySub = (a: Poly, b: Poly): Poly => {
-  const n = Math.max(a.length, b.length);
-  const out = new Array<number>(n).fill(0);
-  for (let i = 0; i < n; i++) {
-    out[i] = (a[i] ?? 0) - (b[i] ?? 0);
+    out[i] = (a[i] ?? 0) + sign * (b[i] ?? 0);
   }
   return normalizePoly(out);
 };
 
 const polyMul = (a: Poly, b: Poly): Poly => {
+  if (a.length + b.length - 2 > MAX_POLYNOMIAL_DEGREE) {
+    throw new Error(`Rational inspection supports polynomial degrees up to ${MAX_POLYNOMIAL_DEGREE}.`);
+  }
   const out = new Array<number>(a.length + b.length - 1).fill(0);
   for (let i = 0; i < a.length; i++) {
     for (let j = 0; j < b.length; j++) {
@@ -93,183 +83,60 @@ const polyPow = (base: Poly, exponent: number): Poly => {
   return normalizePoly(out);
 };
 
-const sanitizeExpr = (src: string) => {
-  let out = src.trim();
-  out = out.replace(/^f\s*\(\s*z\s*\)\s*=\s*/i, "");
-  out = out.replace(/^w\s*=\s*/i, "");
-  return out.trim();
+const polynomial = (numerator: Poly): PolynomialFraction => ({ numerator, denominator: unitDenominator });
+
+const makeFraction = (numerator: Poly, denominator: Poly): PolynomialFraction => {
+  if (denominator.length > 1) return { numerator, denominator };
+  if (denominator[0] === 0) throw new Error("Denominator is zero.");
+  return polynomial(normalizePoly(numerator.map(coefficient => coefficient / denominator[0])));
 };
 
-const splitTopLevelRational = (src: string): { numerator: string; denominator: string } => {
-  let depth = 0;
-  let slash = -1;
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-    if (ch === "(") depth++;
-    else if (ch === ")") depth--;
-    else if (ch === "/" && depth === 0) {
-      if (slash >= 0) {
-        throw new Error("Only one top-level division is supported for rational inspection.");
+const samePolynomial = (a: Poly, b: Poly) => a.length === b.length && a.every((value, i) => value === b[i]);
+
+function normalizeRationalAst(ast: ComplexExpressionAst): PolynomialFraction {
+  switch (ast.type) {
+    case "number": return polynomial([ast.value]);
+    case "variable": return polynomial([0, 1]);
+    case "constant": throw new Error("Unsupported token '" + ast.name + "'.");
+    case "call": throw new Error("Function calls are unsupported in rational inspection.");
+    case "unary": {
+      const { numerator, denominator } = normalizeRationalAst(ast.argument);
+      return { numerator: numerator.map(coefficient => -coefficient), denominator };
+    }
+    case "binary": {
+      const a = normalizeRationalAst(ast.left);
+      const b = normalizeRationalAst(ast.right);
+      switch (ast.operator) {
+        case "+":
+        case "-": {
+          const sign = ast.operator === "+" ? 1 : -1;
+          if (samePolynomial(a.denominator, b.denominator)) {
+            return { numerator: polyAdd(a.numerator, b.numerator, sign), denominator: a.denominator };
+          }
+          return makeFraction(
+            polyAdd(polyMul(a.numerator, b.denominator), polyMul(b.numerator, a.denominator), sign),
+            polyMul(a.denominator, b.denominator)
+          );
+        }
+        case "*": return makeFraction(polyMul(a.numerator, b.numerator), polyMul(a.denominator, b.denominator));
+        case "/": {
+          if (b.denominator.length > 1 || (a.denominator.length > 1 && b.numerator.length > 1)) {
+            throw new Error("Nested polynomial reciprocals are unsupported in rational inspection.");
+          }
+          return makeFraction(a.numerator, polyMul(a.denominator, b.numerator));
+        }
+        case "^": {
+          const exponent = b.numerator[0];
+          if (a.denominator.length > 1 || b.denominator.length > 1 || b.numerator.length !== 1 ||
+              !Number.isInteger(exponent) || exponent < 0 || exponent > MAX_POLYNOMIAL_DEGREE) {
+            throw new Error("Rational inspection supports polynomial powers with integer exponents from 0 to " + MAX_POLYNOMIAL_DEGREE + ".");
+          }
+          return polynomial(polyPow(a.numerator, exponent));
+        }
       }
-      slash = i;
     }
   }
-  if (depth !== 0) throw new Error("Mismatched parentheses.");
-  if (slash < 0) return { numerator: src, denominator: "1" };
-  const numerator = src.slice(0, slash).trim() || "0";
-  const denominator = src.slice(slash + 1).trim() || "1";
-  return { numerator, denominator };
-};
-
-const stripOuterParens = (src: string): string => {
-  let out = src;
-  while (out.startsWith("(") && out.endsWith(")")) {
-    let depth = 0;
-    let wraps = true;
-    for (let i = 0; i < out.length; i++) {
-      const ch = out[i];
-      if (ch === "(") depth++;
-      else if (ch === ")") depth--;
-      if (depth === 0 && i < out.length - 1) {
-        wraps = false;
-        break;
-      }
-    }
-    if (!wraps) break;
-    out = out.slice(1, -1).trim();
-  }
-  return out;
-};
-
-const tokenize = (src: string): Token[] => {
-  const tokens: Token[] = [];
-  let i = 0;
-  const push = (t: Token) => tokens.push(t);
-
-  while (i < src.length) {
-    const ch = src[i];
-    if (/\s/.test(ch)) { i++; continue; }
-    if ((ch >= "0" && ch <= "9") || ch === ".") {
-      const raw = readComplexDecimalLiteral(src, i) ?? ch;
-      const value = Number(raw);
-      if (!Number.isFinite(value)) throw new Error(`Invalid number '${raw}'.`);
-      i += raw.length;
-      push({ kind: "num", value });
-      continue;
-    }
-    if (ch === "z" || ch === "Z") {
-      push({ kind: "var" });
-      i++;
-      continue;
-    }
-    if (ch === "+" || ch === "-" || ch === "*" || ch === "^") {
-      push({ kind: "op", value: ch });
-      i++;
-      continue;
-    }
-    if (ch === "(") {
-      push({ kind: "lp" });
-      i++;
-      continue;
-    }
-    if (ch === ")") {
-      push({ kind: "rp" });
-      i++;
-      continue;
-    }
-    throw new Error(`Unsupported token '${ch}'.`);
-  }
-
-  const out: Token[] = [];
-  const isValueEnd = (t: Token) => t.kind === "num" || t.kind === "var" || t.kind === "rp";
-  const isValueStart = (t: Token) => t.kind === "num" || t.kind === "var" || t.kind === "lp";
-  for (let k = 0; k < tokens.length; k++) {
-    const a = tokens[k];
-    out.push(a);
-    const b = tokens[k + 1];
-    if (!b) continue;
-    if (isValueEnd(a) && isValueStart(b)) {
-      out.push({ kind: "op", value: "*" });
-    }
-  }
-  return out;
-};
-
-const parsePolynomial = (src: string): Poly => {
-  const tokens = tokenize(src);
-  let idx = 0;
-
-  const peek = () => tokens[idx] ?? null;
-  const consume = () => tokens[idx++] ?? null;
-
-  const parseExpression = (): Poly => {
-    let left = parseTerm();
-    while (true) {
-      const t = peek();
-      if (!t || t.kind !== "op" || (t.value !== "+" && t.value !== "-")) break;
-      consume();
-      const right = parseTerm();
-      left = t.value === "+" ? polyAdd(left, right) : polySub(left, right);
-    }
-    return left;
-  };
-
-  const parseTerm = (): Poly => {
-    let left = parsePower();
-    while (true) {
-      const t = peek();
-      if (!t || t.kind !== "op" || t.value !== "*") break;
-      consume();
-      const right = parsePower();
-      left = polyMul(left, right);
-    }
-    return left;
-  };
-
-  const parsePower = (): Poly => {
-    let base = parseUnary();
-    const t = peek();
-    if (t && t.kind === "op" && t.value === "^") {
-      consume();
-      const expPoly = parseUnary();
-      if (expPoly.length !== 1) throw new Error("Exponent must be a constant integer.");
-      const exp = expPoly[0];
-      if (!Number.isInteger(exp) || exp < 0 || exp > 24) {
-        throw new Error("Exponent must be an integer between 0 and 24.");
-      }
-      base = polyPow(base, exp);
-    }
-    return base;
-  };
-
-  const parseUnary = (): Poly => {
-    const t = peek();
-    if (t && t.kind === "op" && (t.value === "+" || t.value === "-")) {
-      consume();
-      const rhs = parseUnary();
-      return t.value === "+" ? rhs : rhs.map((c) => -c);
-    }
-    return parsePrimary();
-  };
-
-  const parsePrimary = (): Poly => {
-    const t = consume();
-    if (!t) throw new Error("Unexpected end of expression.");
-    if (t.kind === "num") return [t.value];
-    if (t.kind === "var") return [0, 1];
-    if (t.kind === "lp") {
-      const inside = parseExpression();
-      const close = consume();
-      if (!close || close.kind !== "rp") throw new Error("Missing closing parenthesis.");
-      return inside;
-    }
-    throw new Error("Unexpected token while parsing polynomial.");
-  };
-
-  const out = normalizePoly(parseExpression());
-  if (idx !== tokens.length) throw new Error("Unexpected trailing tokens.");
-  return out;
-};
+}
 
 const evalPoly = (poly: Poly, z: Cx): Cx => {
   let out: Cx = { re: 0, im: 0 };
@@ -315,22 +182,19 @@ const durandKernerRoots = (poly: Poly): Cx[] => {
   const degree = p.length - 1;
   if (degree <= 0) return [];
   if (degree === 1) {
-    const a = p[1];
-    if (Math.abs(a) <= EPS) return [];
-    return [{ re: -p[0] / a, im: 0 }];
+    const root = -p[0] / p[1];
+    if (!Number.isFinite(root)) throw new Error("Numerical polynomial root exceeds the finite range.");
+    return [{ re: root, im: 0 }];
   }
 
   const lead = p[degree];
-  if (Math.abs(lead) <= EPS) return [];
-
-  const maxCoeff = p.slice(0, degree).reduce((m, c) => Math.max(m, Math.abs(c)), 0);
-  const radius = 1 + maxCoeff / Math.max(EPS, Math.abs(lead));
+  const polyMonic = normalizePoly(p.map((c) => c / lead));
+  const maxCoeff = polyMonic.slice(0, degree).reduce((m, c) => Math.max(m, Math.abs(c)), 0);
+  const radius = 1 + maxCoeff;
   let roots: Cx[] = Array.from({ length: degree }, (_, k) => {
     const t = (2 * Math.PI * k) / degree;
     return { re: radius * Math.cos(t), im: radius * Math.sin(t) };
   });
-
-  const polyMonic = p.map((c) => c / lead);
 
   for (let iter = 0; iter < 120; iter++) {
     let maxDelta = 0;
@@ -407,60 +271,45 @@ const fmtRootFactor = (root: Complex, order: number) => {
 };
 
 const buildReducedExpression = (zeros: RationalRoot[], poles: RationalRoot[], leadNumerator: number, leadDenominator: number) => {
-  const constant = leadNumerator / Math.max(EPS, leadDenominator);
+  const constant = leadNumerator / leadDenominator;
+  if (!Number.isFinite(constant)) throw new Error("Leading coefficient ratio exceeds the finite numerical range.");
   const numFactors = zeros.map((root) => fmtRootFactor(root.point, root.order));
   const denFactors = poles.map((root) => fmtRootFactor(root.point, root.order));
-
-  const constantIsOne = Math.abs(constant - 1) < 1e-8;
-  const constantIsMinusOne = Math.abs(constant + 1) < 1e-8;
 
   const numCore = numFactors.length ? numFactors.join(" * ") : "1";
   const denCore = denFactors.length ? denFactors.join(" * ") : "1";
 
   let numExpr = numCore;
-  if (!constantIsOne) {
-    if (constantIsMinusOne) numExpr = `-(${numCore})`;
-    else numExpr = `${fmtNumber(constant)} * ${numCore}`;
+  if (constant !== 1) {
+    if (constant === -1) numExpr = `-(${numCore})`;
+    else numExpr = `${constant} * ${numCore}`;
   }
 
   if (!denFactors.length) return numExpr;
   return `(${numExpr}) / (${denCore})`;
 };
 
+function formatPolynomial(poly: Poly): string {
+  let expression = "";
+  for (let degree = poly.length - 1; degree >= 0; degree--) {
+    const coefficient = poly[degree];
+    if (coefficient === 0) continue;
+    const magnitude = Math.abs(coefficient);
+    const variable = degree === 0 ? "" : degree === 1 ? "z" : `z^${degree}`;
+    const term = variable && magnitude === 1 ? variable : variable ? `${magnitude} * ${variable}` : String(magnitude);
+    expression += expression ? (coefficient < 0 ? " - " : " + ") + term : (coefficient < 0 ? "-" : "") + term;
+  }
+  return expression || "0";
+}
+
 export const inspectRationalFunction = (expr: string): RationalInspection | null => {
+  const normalizedExpr = normalizeComplexFunctionExpr(expr);
   try {
-    const normalizedExpr = stripOuterParens(sanitizeExpr(expr));
-    if (!normalizedExpr) {
-      return {
-        normalizedExpr,
-        numeratorExpr: "",
-        denominatorExpr: "",
-        zeros: [],
-        poles: [],
-        removable: [],
-        reducedExpression: "",
-        error: "Expression is empty.",
-      };
-    }
-
-    const split = splitTopLevelRational(normalizedExpr);
-    const numeratorExpr = stripOuterParens(split.numerator);
-    const denominatorExpr = stripOuterParens(split.denominator);
-
-    const numerator = parsePolynomial(numeratorExpr);
-    const denominator = parsePolynomial(denominatorExpr);
-
-    if (normalizePoly(denominator).length === 1 && Math.abs(denominator[0]) < EPS) {
-      return {
-        normalizedExpr,
-        numeratorExpr,
-        denominatorExpr,
-        zeros: [],
-        poles: [],
-        removable: [],
-        reducedExpression: "",
-        error: "Denominator is zero.",
-      };
+    const parsed = parseComplexExpressionAst(normalizedExpr, ["z"]);
+    if (!parsed.ast) throw new Error(parsed.error?.message ?? "Invalid rational expression.");
+    const { numerator, denominator } = normalizeRationalAst(parsed.ast);
+    if (numerator.length === 1 && numerator[0] === 0) {
+      throw new Error("An identically zero expression has no isolated zeros to classify.");
     }
 
     const zeroRootsRaw = durandKernerRoots(numerator);
@@ -481,8 +330,8 @@ export const inspectRationalFunction = (expr: string): RationalInspection | null
 
     return {
       normalizedExpr,
-      numeratorExpr,
-      denominatorExpr,
+      numeratorExpr: formatPolynomial(numerator),
+      denominatorExpr: formatPolynomial(denominator),
       zeros: canceled.zeros,
       poles: canceled.poles,
       removable: canceled.removable,
@@ -490,7 +339,7 @@ export const inspectRationalFunction = (expr: string): RationalInspection | null
     };
   } catch (error) {
     return {
-      normalizedExpr: sanitizeExpr(expr),
+      normalizedExpr,
       numeratorExpr: "",
       denominatorExpr: "",
       zeros: [],

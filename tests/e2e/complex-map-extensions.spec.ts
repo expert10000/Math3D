@@ -285,6 +285,66 @@ test('Complex Map integrates circular arcs and withholds an integral at off-samp
   }finally{await closeSurfaceApp(ctx);}
 });
 
+test('Complex Map uses parsed rational sums for features and Contours', async () => {
+  test.setTimeout(300_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    const inspector = page.getByTestId('complex-math-inspector');
+    const features = panel.getByTestId('complex-map-z-features');
+    const winding = lab.getByTestId('complex-map-contour-winding');
+    const result = lab.getByTestId('complex-map-contour-result');
+    const ready = () => expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 });
+    const setFunction = async (value: string) => {
+      await panel.getByLabel('Complex map function', { exact: true }).fill(value);
+      await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
+      await ready();
+      await expect(lab.getByTestId('complex-map-analysis-status')).toHaveAttribute('data-state', 'ready', { timeout: 30000 });
+    };
+    await panel.getByRole('button', { name: '1/z', exact: true }).click();
+    await ready();
+    await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
+    await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+    const radius = lab.getByLabel('Contour radius', { exact: true });
+    await radius.fill('0.25');
+
+    for (const expression of ['1+1/(z-1)', 'z/(z-1)']) {
+      await setFunction(expression);
+      await expect(inspector).toContainText('zero at 0 + 0i · order 1');
+      await expect(inspector).toContainText('pole at 1 + 0i · order 1');
+      await expect(features.locator('[data-feature-kind="zero"]')).toHaveCount(1);
+      await expect(features.locator('[data-feature-kind="pole"]')).toHaveCount(1);
+      await expect(winding).toHaveText('Image winding about 0: 1');
+      await expect(result).toContainText('Rational zeros − poles inside: 1');
+    }
+
+    await setFunction('1/z+2/(z-1)');
+    await expect(inspector).toContainText('pole at 0 + 0i · order 1');
+    await expect(inspector).toContainText('pole at 1 + 0i · order 1');
+    await expect(features.locator('[data-feature-kind="pole"]')).toHaveCount(2);
+    await lab.getByLabel('Contour center real', { exact: true }).fill('-0.8');
+    await lab.getByLabel('Contour center imaginary', { exact: true }).fill('-0.6');
+    await radius.fill('1');
+    await expect(result).toContainText('A known pole lies on or near the contour.');
+    await expect(lab.getByTestId('complex-map-contour-integral')).toContainText('unavailable');
+    await expect(winding).toHaveText('Image winding about 0: unresolved');
+
+    await setFunction('exp(z)');
+    await expect(features.locator('[data-feature-kind="pole"]')).toHaveCount(0);
+    const summary = panel.getByTestId('complex-map-feature-summary');
+    await summary.locator('summary').click();
+    await expect(summary.getByText('Zero search is numerical and may be incomplete. General pole classification is unavailable.')).toBeVisible();
+    await expect(winding).toHaveText('Image winding about 0: 0');
+    await expect(result.getByText(/Rational zeros − poles inside/)).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex Map reads scientific coefficients and reopens small family parameters',async()=>{
   test.setTimeout(180_000);
   const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});
