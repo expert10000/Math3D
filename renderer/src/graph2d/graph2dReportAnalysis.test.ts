@@ -26,8 +26,9 @@ it("measures parametric traversal and checks parametric/polar differentials at a
   const differential = computeGraphReport(document, id, "differential", { ...settings, fixedX: 0 });
   expect(differential.rows[0]![3]).toBeCloseTo(1); expect(differential.rows[0]![4]).toBeCloseTo(1);
   const length = computeGraphReport(document, id, "parametric-length", { ...settings, min: 0, max: 2 * Math.PI });
-  expect(length.rows[0]![2]).toBeCloseTo(2 * Math.PI, 2);
-  expect(computeGraphReport(document, id, "parametric-length", { ...settings, maxEvaluations: 32 }).status).toBe("unsupported");
+  expect(length.rows[0]![2]).toBeCloseTo(2 * Math.PI, 6);
+  const limited = computeGraphReport(document, id, "parametric-length", { ...settings, maxEvaluations: 32 });
+  expect(limited.status).toBe("incomplete"); expect(limited.rows[0]![2]).toBeNull();
   const polar = create({ type: "create-polar", draft: { label: "Polar ring", rExpression: "2", domain: bounds(0, 2 * Math.PI), style } });
   const a = computeGraphReport(polar, polar.source.objects[0]!.id, "differential", { ...settings, fixedX: 0 });
   expect(a.rows[0]![4]).toBeCloseTo(.5);

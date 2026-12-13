@@ -6,7 +6,8 @@ import { analyzeGraph2DIntervals } from "./graph2dIntervals";
 import { analyzeGraph2DLocalDifferential } from "./graph2dDifferential";
 import { analyzeGraph2DParametricLocalDifferential } from "./graph2dParametricDifferential";
 import { analyzeGraph2DPolarLocalDifferential } from "./graph2dPolarDifferential";
-import { evaluateGraph2DParametric, sampleGraph2DParametric } from "./graph2dParametric";
+import { evaluateGraph2DParametric } from "./graph2dParametric";
+import { analyzeGraph2DParametricArcLength } from "./graph2dParametricArcLength";
 import { evaluateGraph2DPolar } from "./graph2dPolar";
 import { evaluateGraph2DExpression } from "./graph2dExpression";
 import { analyzeGraph2DRegression } from "./graph2dRegression";
@@ -19,7 +20,7 @@ import { analyzeGraph2DArcLength } from "./graph2dArcLength";
 import { previewGraph2DParameterValues } from "./graph2dParameters";
 import { graph2DPublicationAnalysisTable } from "./graph2dPublication";
 import type { AnalysisResultEnvelope } from "./analysisResults";
-import type { Graph2DSamplingArtifact, Graph2DSampleSegment } from "./graph2dSampling";
+import type { Graph2DSamplingArtifact } from "./graph2dSampling";
 
 /** Additional Report operations adapt existing kernels; no result is inferred from screen pixels. */
 export function computeGraphReportExtension(document: Graph2DDocument, object: Graph2DGraphObject,
@@ -86,20 +87,13 @@ export function computeGraphReportExtension(document: Graph2DDocument, object: G
     publication(a);
   } else if (op === "parametric-length") {
     if (object.kind !== "parametric") return unsupported("Parametric traversal length requires x(t), y(t). Use Arc length for explicit and polar sources.");
-    if (interval.min >= interval.max || s.maxEvaluations < 96) return unsupported("Choose an overlapping parameter interval and at least 96 work units.");
-    const budget = Math.floor(s.maxEvaluations / 3), tolerancePx = Math.max(.05, Math.min(1, s.tolerance * 1000));
-    const sample = (maxSamples: number, tolerancePx: number) => sampleGraph2DParametric({ object: { ...object, domain: { ...object.domain, ...interval,
-      includeMin: interval.min !== object.domain.min || object.domain.includeMin, includeMax: interval.max !== object.domain.max || object.domain.includeMax } }, variables,
-      viewport: { ...document.display.viewport, xScale: undefined, yScale: undefined }, width: 800, height: 500, policy: { maxSamples, maxDepth: 16, tolerancePx } });
-    const coarse = sample(budget, tolerancePx * 2), fine = sample(budget * 2, tolerancePx);
-    const length = (segments: readonly Graph2DSampleSegment[]) => segments.reduce((sum, segment) => sum + segment.points.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - segment.points[i]!.x, p.y - segment.points[i]!.y), 0), 0);
-    const valid = coarse.converged && fine.converged && !fine.diagnostics.length && fine.segments.length > 0;
-    result.status = valid ? "complete" : "incomplete"; result.method = "two-resolution adaptive polygonal traversal length";
-    result.columns = ["From t", "To t", "Length estimate", "Resolution difference", "Samples", "Status"];
-    result.rows = [[interval.min, interval.max, fine.segments.length ? length(fine.segments) : null, valid ? Math.abs(length(fine.segments) - length(coarse.segments)) : null,
-      coarse.samplesEvaluated + fine.samplesEvaluated, result.status]];
-    result.segments = fine.segments.slice(); result.targets = [{ label: "Parametric traversal interval", objectId, interval }];
-    result.warnings.push("Polygonal length is an approximation, not quadrature with a certified error bound. Resolution difference is a heuristic; incomplete/gapped traversals do not establish total length.");
+    if (interval.min >= interval.max) return unsupported("Choose an overlapping parameter interval.");
+    const a = analyzeGraph2DParametricArcLength({ document, objectId, interval, tolerance: s.tolerance, maxEvaluations: s.maxEvaluations });
+    result.id = a.resultId; result.status = a.status; result.method = a.method;
+    result.columns = ["From t", "To t", "Length estimate", "Estimated quadrature error", "Speed evaluations", "Status"];
+    result.rows = [[interval.min, interval.max, a.value, a.errorEstimate, a.evaluations, a.status]];
+    result.targets = a.status === "unsupported" ? [] : [{ label: "Parametric traversal interval", objectId, interval }];
+    publication(a);
   } else if (op === "regression") {
     if (object.kind !== "point-series") return unsupported("Fitting requires a point series and its original checksum-checked table.");
     if (!rows) return unsupported("Original point-table sidecar is missing or unverified. Display samples are never used as fitting data.");

@@ -17,9 +17,17 @@ for the current source; computed results have their separate 48-result cap.
 **Compute compatible analyses** runs suitable operations for the selected source or scene.
 Explicit functions gain first/second derivatives at a chosen coordinate and bounded
 monotonicity/concavity partitions. Parametric/polar differentials expose speed/slope,
-curvature, tangent, normal and singular/unresolved states. Parametric traversal length is
-a two-resolution adaptive polygonal estimate; its resolution difference is a heuristic,
-not a quadrature error bound or proof of total length across gaps.
+curvature, tangent, normal and singular/unresolved states. Parametric traversal length
+integrates the authored speed `sqrt(x'(t)^2 + y'(t)^2)` using bounded adaptive Simpson
+quadrature, independently of the viewport and plotted samples. Bounds are parameter `t`;
+tolerance is absolute length tolerance. Repeated traversal counts toward the total, and
+finite zero-speed points are valid. Both coordinate first derivatives must be supported
+by the symbolic rules. Missing derivatives are explicitly unsupported; undefined samples,
+excluded endpoints or exhausted budgets withhold the full length and error estimate.
+The budget counts speed samples (at most four expression evaluations each), up to 12,000.
+Refinement errors are estimated, not certified. Improper endpoint limits are not inferred.
+Saved polygonal results retain their original method; new results have versioned quadrature
+provenance and matching Report/publication values. The display sampler remains approximate.
 
 Fitting supports the existing polynomial, smoothing-spline, exponential and logistic
 kernels with original checksum-checked tables. Model parameters, normalized polynomial

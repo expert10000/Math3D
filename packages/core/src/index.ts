@@ -109,6 +109,7 @@ export * from "./graph2dIntersections";
 export * from "./graph2dUnresolvedCoverage";
 export * from "./graph2dNumericalDataset";
 export * from "./graph2dArcLength";
+export * from "./graph2dParametricArcLength";
 export * from "./graph2dPolarMeasurements";
 export * from "./geometryDocument";
 export * from "./geometryCommands";
