@@ -246,7 +246,9 @@ export function analyzeContour(spec:ComplexMapSweepSpec,config:ContourConfig,opt
     if(valid)residuePrediction=prediction;
   }
   const argumentPrediction=rational&&!rational.error&&spec.mapMode==='standard'&&!nearPole?[...rational.zeros.map(p=>({p,sign:1})),...rational.poles.map(p=>({p,sign:-1}))].reduce<number|null>((total,{p,sign})=>{const turns=turnsAround(p.point);return total==null||turns==null?null:total+turns*p.order*sign;},0):null;
-  return {path,mapped,integral:{...integral,qualified},...winding,residuePrediction,argumentPrediction,events,crossesCut,nearPole,notes:spec.algebraicEquation?'Use root continuation for algebraic contours.':nearPole?'A known pole lies on or near the contour.':detectedCut?'Sampling detected a possible branch-cut crossing.':mapped.some(w=>!w)?'Contour leaves the domain or meets an undefined point.':'Numerical quadrature and winding. Singularity search may be incomplete.'};
+  const contourNote=spec.algebraicEquation?'Use root continuation for algebraic contours.':nearPole?'A known pole lies on or near the contour.':detectedCut?'Sampling detected a possible branch-cut crossing.':mapped.some(w=>!w)?'Contour leaves the domain or meets an undefined point.':'Numerical quadrature and winding. Singularity search may be incomplete.';
+  const notes=rational?.unresolvedCancellation&&rational.error?`${contourNote} ${rational.error}`:contourNote;
+  return {path,mapped,integral:{...integral,qualified},...winding,residuePrediction,argumentPrediction,events,crossesCut,nearPole,notes};
 }
 export type SeriesConfig={kind:'taylor'|'laurent';center:Complex;order:number;radius:number};
 export const DEFAULT_SERIES:SeriesConfig={kind:'taylor',center:C(),order:6,radius:.75};

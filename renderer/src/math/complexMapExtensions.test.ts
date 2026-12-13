@@ -37,6 +37,62 @@ describe('adaptive complex surfaces',()=>{
   });
 });
 describe('complex analysis workbench calculations',()=>{
+  it('keeps a nearby zero separate from a genuine pole in features and contour predictions', () => {
+    const fExpr = '(z-0.5015)/(z-0.5)';
+    const source = { ...spec, fExpr };
+    expect(inspectRationalFunction(fExpr)).toMatchObject({
+      zeros: [{ point: C(.5015), order: 1 }],
+      poles: [{ point: C(.5), order: 1 }],
+      removable: [],
+    });
+    expect(analyzeComplexMapFeatures(source).points).toMatchObject([
+      { kind: 'zero', z: C(.5015), order: 1 },
+      { kind: 'pole', z: C(.5), order: 1 },
+    ]);
+
+    const smallCircle = analyzeContour(source, { ...DEFAULT_CONTOUR, center: C(.5), radius: .001 });
+    expect(smallCircle).toMatchObject({ winding: -1, argumentPrediction: -1, integral: { qualified: true } });
+    const expectedIntegral = C(0, -.003 * Math.PI);
+    expect(abs(sub(smallCircle.integral.value, expectedIntegral))).toBeLessThan(1e-9);
+    expect(smallCircle.residuePrediction).not.toBeNull();
+    expect(abs(sub(smallCircle.residuePrediction!, expectedIntegral))).toBeLessThan(1e-9);
+
+    const tangent = analyzeContour(source, { ...DEFAULT_CONTOUR, center: C(.44, -.08), radius: .1 });
+    expect(tangent).toMatchObject({
+      nearPole: true, winding: null, windingIssue: 'pole', argumentPrediction: null, residuePrediction: null,
+      integral: { qualified: false, evaluations: 0 },
+    });
+  });
+
+  it('deflates a verified linear factor and keeps the remaining zero', () => {
+    const fExpr = '(z^2-0.25)/(z-0.5)';
+    expect(inspectRationalFunction(fExpr)).toMatchObject({
+      zeros: [{ point: C(-.5), order: 1 }], poles: [], removable: [{ point: C(.5), order: 1 }],
+    });
+    expect(analyzeComplexMapFeatures({ ...spec, fExpr }).notes).toContain('Rational removable point at 0.5 · order 1.');
+    expect(createComplexMapInspector({ ...spec, fExpr }).evaluate(.5, 0)).toBeNull();
+    expect(inspectRationalFunction('(z-0.5)*(z-0.5009765625)/(z-0.5)')).toMatchObject({
+      zeros: [{ point: C(.5009765625), order: 1 }], poles: [], removable: [{ point: C(.5), order: 1 }],
+    });
+    expect(inspectRationalFunction('2*(z^2-1)/(z^2-1)')).toMatchObject({
+      zeros: [], poles: [], removable: expect.arrayContaining([{ point: C(-1), order: 1 }, { point: C(1), order: 1 }]),
+    });
+  });
+
+  it.each([
+    ['(z^2-0.25000000000001)/(z-0.5)', 0],
+    ['(z^2-0.25150225)/(z^2-0.25)', -1],
+  ])('keeps independent numerical contour results for an unresolved pair in %s', (fExpr, winding) => {
+    const source = { ...spec, fExpr };
+    expect(inspectRationalFunction(fExpr)).toMatchObject({
+      unresolvedCancellation: true, error: expect.stringContaining('Nearby zero and pole'), removable: [],
+    });
+    expect(analyzeContour(source, { ...DEFAULT_CONTOUR, center: C(.5), radius: .001 })).toMatchObject({
+      winding, integral: { qualified: true }, argumentPrediction: null, residuePrediction: null,
+      notes: expect.stringContaining('Nearby zero and pole'),
+    });
+  });
+
   it.each(['1+1/(z-1)', 'z/(z-1)'])('uses the plotted expression precedence for %s', fExpr => {
     const source = { ...spec, fExpr };
     expect(inspectRationalFunction(fExpr)).toMatchObject({

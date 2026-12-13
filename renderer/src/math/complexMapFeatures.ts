@@ -1,7 +1,7 @@
 import type { ComplexMapSweepSpec } from "./complexMapSweep";
 import { createComplexMapInspector, type MapValue, type MapPoint3 } from "./complexMapInspection";
 import { getComplexMapBranches, complexMapAstSource, complexMapTriangleTouchesCut } from "./complexMapBranches";
-import { inspectRationalFunction } from "./rationalInspector";
+import { formatRoot, inspectRationalFunction } from "./rationalInspector";
 import { findComplexMapPreimages } from "./complexMapInverse";
 import { marchingSquares } from "./marchingSquares";
 import type { ComplexMapPresentation } from "./complexMapPresentation";
@@ -32,10 +32,16 @@ export function analyzeComplexMapFeatures(spec: ComplexMapSweepSpec): ComplexMap
       if (root.order % degree === 0) add({ kind: "pole", z: root.point, order: root.order / degree, evidence: "rational pole estimate" });
     }
     notes.push("Rational zeros and poles are numerical root estimates.");
+    if (spec.mapMode === "standard") {
+      for (const root of rational.removable) {
+        if (inside(spec, root.point)) notes.push(`Rational removable point at ${formatRoot(root.point)} · order ${root.order}.`);
+      }
+    }
   } else {
     const zeros = findComplexMapPreimages(spec, { re: 0, im: 0 }, { maximumEvaluations: 12_000, maximumSeeds: 24, allVisibleSheets: false });
     for (const root of zeros.solutions) add({ kind: "zero", z: { re: root.u, im: root.v }, evidence: `numerical zero · residual ${root.inverse!.residual.toExponential(1)}` });
     notes.push("Zero search is numerical and may be incomplete. General pole classification is unavailable.");
+    if (rational?.unresolvedCancellation && rational.error) notes.push(rational.error);
   }
   const inspector = createComplexMapInspector(spec);
   const baseInspector = createComplexMapInspector({ ...spec, mapMode: "standard" });

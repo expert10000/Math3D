@@ -16,6 +16,7 @@ export type RationalInspection = {
   removable: RationalRoot[];
   reducedExpression: string;
   error?: string;
+  unresolvedCancellation?: true;
 };
 
 type Poly = number[]; // ascending coefficients: c0 + c1 z + c2 z^2 + ...
@@ -26,6 +27,8 @@ type Cx = { re: number; im: number };
 const EPS = 1e-9;
 const MAX_POLYNOMIAL_DEGREE = 24;
 const unitDenominator: Poly = [1];
+const NEAR_ROOT_DISTANCE = 2e-3;
+const UNRESOLVED_CANCELLATION = "Nearby zero and pole estimates could not be classified as distinct or removable.";
 
 const cAdd = (a: Cx, b: Cx): Cx => ({ re: a.re + b.re, im: a.im + b.im });
 const cSub = (a: Cx, b: Cx): Cx => ({ re: a.re - b.re, im: a.im - b.im });
@@ -147,6 +150,7 @@ const evalPoly = (poly: Poly, z: Cx): Cx => {
 };
 
 const clusterRoots = (roots: Cx[], eps: number): RationalRoot[] => {
+  if (roots.length === 1) return [{ point: roots[0], order: 1 }];
   const clusters: Array<{ center: Cx; members: Cx[] }> = [];
   for (const root of roots) {
     if (!Number.isFinite(root.re) || !Number.isFinite(root.im)) continue;
@@ -184,7 +188,7 @@ const durandKernerRoots = (poly: Poly): Cx[] => {
   if (degree === 1) {
     const root = -p[0] / p[1];
     if (!Number.isFinite(root)) throw new Error("Numerical polynomial root exceeds the finite range.");
-    return [{ re: root, im: 0 }];
+    return [{ re: root === 0 ? 0 : root, im: 0 }];
   }
 
   const lead = p[degree];
@@ -222,34 +226,90 @@ const durandKernerRoots = (poly: Poly): Cx[] => {
   return roots;
 };
 
-const cancelCommonRoots = (zeros: RationalRoot[], poles: RationalRoot[]): {
-  zeros: RationalRoot[];
-  poles: RationalRoot[];
-  removable: RationalRoot[];
-} => {
-  const rem: RationalRoot[] = [];
-  const nextZeros = zeros.map((entry) => ({ ...entry }));
-  const nextPoles = poles.map((entry) => ({ ...entry }));
-  const tol = 2e-3;
+/** Scale finite binary64 coefficients by a common power of two without rounding. */
+function integerCoefficients(poly: Poly): bigint[] {
+  const view = new DataView(new ArrayBuffer(8));
+  let minimumExponent = Infinity;
+  const parts = poly.map(value => {
+    view.setFloat64(0, value);
+    const bits = view.getBigUint64(0);
+    const exponentBits = Number((bits >> 52n) & 0x7ffn);
+    const exponent = (exponentBits || 1) - 1075;
+    const mantissa = (bits & ((1n << 52n) - 1n)) | (exponentBits ? 1n << 52n : 0n);
+    if (mantissa) minimumExponent = Math.min(minimumExponent, exponent);
+    return { exponent, coefficient: bits >> 63n ? -mantissa : mantissa };
+  });
+  return parts.map(({ exponent, coefficient }) => coefficient ? coefficient << BigInt(exponent - minimumExponent) : 0n);
+}
 
-  for (const z of nextZeros) {
-    for (const p of nextPoles) {
-      if (z.order <= 0 || p.order <= 0) continue;
-      const d = cAbs(cSub(z.point, p.point));
-      if (d > tol) continue;
-      const cut = Math.min(z.order, p.order);
-      z.order -= cut;
-      p.order -= cut;
-      rem.push({ point: { ...z.point }, order: cut });
+const absInteger = (value: bigint) => value < 0n ? -value : value;
+
+/** Evaluate d^n P(-c/d) exactly for the linear factor c + d z. The degree
+ * limit and the finite binary64 exponent range bound the integer work. */
+function classifyLinearFactor(poly: Poly, linear: Poly): "common" | "distinct" | "unresolved" {
+  const p = integerCoefficients(poly);
+  const [c, d] = integerCoefficients(linear);
+  const rootNumerator = -c;
+  let remainder = p[p.length - 1];
+  let magnitude = absInteger(remainder);
+  let scale = 1n;
+  for (let i = p.length - 2; i >= 0; i--) {
+    scale *= d;
+    const term = p[i] * scale;
+    remainder = remainder * rootNumerator + term;
+    magnitude = magnitude * absInteger(rootNumerator) + absInteger(term);
+  }
+  if (remainder === 0n) return "common";
+  // A tiny nonzero remainder may come from the rounded polynomial expansion.
+  return (absInteger(remainder) << 42n) <= magnitude ? "unresolved" : "distinct";
+}
+
+function divideByCertifiedRoot(poly: Poly, root: number): Poly {
+  const quotient = poly.slice(1);
+  for (let i = quotient.length - 2; i >= 0; i--) quotient[i] += root * quotient[i + 1];
+  return normalizePoly(quotient);
+}
+
+function proportionalPolynomials(a: Poly, b: Poly): boolean {
+  if (a.length !== b.length) return false;
+  const left = integerCoefficients(a), right = integerCoefficients(b);
+  return left.every((value, i) => value * right[right.length - 1] === right[i] * left[left.length - 1]);
+}
+
+function inspectPolynomialFactors(numerator: Poly, denominator: Poly): Pick<RationalInspection, "zeros" | "poles" | "removable"> | null {
+  const removable: RationalRoot[] = [];
+  let zeroPolynomial = numerator;
+  let polePolynomial = denominator;
+  const oneFactorIsLinear = numerator.length > 1 && denominator.length > 1 &&
+    (denominator.length === 2 || numerator.length === 2);
+  if (oneFactorIsLinear) {
+    const linearDenominator = denominator.length === 2;
+    const linear = linearDenominator ? denominator : numerator;
+    const other = linearDenominator ? numerator : denominator;
+    const classification = classifyLinearFactor(other, linear);
+    if (classification === "unresolved") return null;
+    if (classification === "common") {
+      const [point] = durandKernerRoots(linear);
+      removable.push({ point, order: 1 });
+      if (linearDenominator) {
+        zeroPolynomial = divideByCertifiedRoot(numerator, point.re);
+        polePolynomial = unitDenominator;
+      } else {
+        zeroPolynomial = unitDenominator;
+        polePolynomial = divideByCertifiedRoot(denominator, point.re);
+      }
     }
   }
-
-  return {
-    zeros: nextZeros.filter((entry) => entry.order > 0),
-    poles: nextPoles.filter((entry) => entry.order > 0),
-    removable: rem,
-  };
-};
+  const zeroRoots = durandKernerRoots(zeroPolynomial);
+  const poleRoots = durandKernerRoots(polePolynomial);
+  const rootScale = Math.max(1, ...zeroRoots.map(cAbs), ...poleRoots.map(cAbs));
+  const clusterTol = Math.max(1e-4, rootScale * 4e-4);
+  const poles = clusterRoots(poleRoots, clusterTol);
+  if (!oneFactorIsLinear && zeroRoots.some(z => poleRoots.some(p => cAbs(cSub(z, p)) <= NEAR_ROOT_DISTANCE))) {
+    return proportionalPolynomials(numerator, denominator) ? { zeros: [], poles: [], removable: poles } : null;
+  }
+  return { zeros: clusterRoots(zeroRoots, clusterTol), poles, removable };
+}
 
 const fmtNumber = (value: number) => {
   if (!Number.isFinite(value)) return "NaN";
@@ -312,29 +372,27 @@ export const inspectRationalFunction = (expr: string): RationalInspection | null
       throw new Error("An identically zero expression has no isolated zeros to classify.");
     }
 
-    const zeroRootsRaw = durandKernerRoots(numerator);
-    const poleRootsRaw = durandKernerRoots(denominator);
-    const rootScale = Math.max(1, ...zeroRootsRaw.map(cAbs), ...poleRootsRaw.map(cAbs));
-    const clusterTol = Math.max(1e-4, rootScale * 4e-4);
-
-    const zeroRoots = clusterRoots(zeroRootsRaw, clusterTol);
-    const poleRoots = clusterRoots(poleRootsRaw, clusterTol);
-    const canceled = cancelCommonRoots(zeroRoots, poleRoots);
+    const numeratorExpr = formatPolynomial(numerator);
+    const denominatorExpr = formatPolynomial(denominator);
+    const factors = inspectPolynomialFactors(numerator, denominator);
+    if (!factors) return {
+      normalizedExpr, numeratorExpr, denominatorExpr,
+      zeros: [], poles: [], removable: [], reducedExpression: "",
+      unresolvedCancellation: true, error: UNRESOLVED_CANCELLATION,
+    };
 
     const reducedExpression = buildReducedExpression(
-      canceled.zeros,
-      canceled.poles,
+      factors.zeros,
+      factors.poles,
       numerator[numerator.length - 1] ?? 1,
       denominator[denominator.length - 1] ?? 1
     );
 
     return {
       normalizedExpr,
-      numeratorExpr: formatPolynomial(numerator),
-      denominatorExpr: formatPolynomial(denominator),
-      zeros: canceled.zeros,
-      poles: canceled.poles,
-      removable: canceled.removable,
+      numeratorExpr,
+      denominatorExpr,
+      ...factors,
       reducedExpression,
     };
   } catch (error) {
