@@ -4,6 +4,8 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { captureSurfaceEvaluatorSettings, graphSurfaceDomain } from "./liveSurfaceDefinition";
 import { adaptSurfaceDefinition, resolveSurfaceRevision, surfaceAdapterFingerprint } from "./infrastructure";
+import { wrapFlagsFor } from "../components/ParamSurfaceViewer";
+import { evaluateSurfaceReportDifferential, representedNumericPreset } from "./surfaceReportDifferential";
 
 const appSource = ts.createSourceFile("App.tsx", readFileSync(new URL("../App.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
@@ -43,7 +45,8 @@ function canonicalSurfaceRender() {
     activeSavedSurfaceBinding: null, activeSavedSurfaceDocument: null, surfaceViewerKind: "param", paramSurfaceId: "rotationalGraph",
     activeGraphDomain: { xSpan: 2, ySpan: 3 }, activeWeierstrassDomain: { uMin: -1, uMax: 1, vMin: -1, vMax: 1 }, safeImplicitBakeBounds: {},
     activeParamDomain: { uMin: 0, uMax: 2 * Math.PI, vMin: -1, vMax: 1 }, paramResolution: 20,
-    PARAM_SURFACES_META: [], WEIERSTRASS_PRESETS: [], wrapFlagsFor: () => ({ wrapU: true, wrapV: false }), paramSurfaceSourceKindFor: () => "constructed",
+    PARAM_SURFACES_META: [], WEIERSTRASS_PRESETS: [], wrapFlagsFor,
+    paramSurfaceSourceKindFor: (id: string) => id === "torus" ? "parametric" : "constructed",
     rotationalProfileMode: "formula", rotationalProfileRExpr: "1", rotationalProfileZExpr: "v", rotationalProfilePointsText: "",
     rotationalAxisOrigin: { x: 0, y: 0, z: 0 }, rotationalAxisDirection: { x: 0, y: 0, z: 1 }, splineSurfaceSettings: {},
     rmfRibbonTwistEnabled: false, rmfRibbonTwistTurns: 1, surfaceRevisionTrackerRef: { current: new Map() },
@@ -69,6 +72,37 @@ describe("Live canonical Surface memo wiring", () => {
       surfaceRevisionTrackerRef: { current: new Map([[selected.identity.surfaceId,
         { fingerprint: selected.fingerprint, revision: selected.identity.surfaceRevision }]]) } });
     expect(reopened.render().identity.key).toBe(selected.identity.key);
+  });
+
+  it("qualifies each built-in Torus axis and uses boundary stencils for trimmed endpoints", () => {
+    const { context, render } = canonicalSurfaceRender();
+    context.paramSurfaceId = "torus";
+    context.activeParamDomain = { uMin: -Math.PI, uMax: Math.PI, vMin: -1, vMax: 1 };
+    const band = render();
+    expect(band.domain).toMatchObject({ u: { periodic: true }, v: { periodic: false } });
+
+    const check = (definition: typeof band, parameter: readonly [number, number], boundary: boolean) => {
+      const expected = representedNumericPreset(definition)!(...parameter);
+      const point = evaluateSurfaceReportDifferential({ definition, parameter, position: expected });
+      expect(point?.masks).toMatchObject({ valid: true, boundary, uncertain: false });
+      point!.jet!.position.forEach((value, axis) => expect(value).toBeCloseTo(expected[axis], 10));
+      const cosV = Math.cos(parameter[1]);
+      expect(Math.abs(point!.gaussianCurvature! - cosV / (0.5 * (1.4 + 0.5 * cosV)))).toBeLessThan(1e-4);
+    };
+    check(band, [-Math.PI, -1], true);
+    check(band, [-Math.PI, 1], true);
+    check(band, [Math.PI, 0], false);
+
+    context.activeParamDomain = { ...context.activeParamDomain, uMin: -0.5, uMax: 0.5 };
+    const patch = render();
+    expect(patch.identity.surfaceRevision).toBe(band.identity.surfaceRevision + 1);
+    expect(patch.domain).toMatchObject({ u: { periodic: false }, v: { periodic: false } });
+    check(patch, [0.5, 0], true);
+
+    context.activeParamDomain = { ...context.activeParamDomain, vMin: -Math.PI, vMax: Math.PI };
+    const vBand = render();
+    expect(vBand.domain).toMatchObject({ u: { periodic: false }, v: { periodic: true } });
+    check(vBand, [0, Math.PI], false);
   });
 
   it("responds immediately to profile and axis edits in the actual App memo", () => {

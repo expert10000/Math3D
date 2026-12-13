@@ -323,6 +323,72 @@ test("Surface bakes a full-turn Torus band with two rims and keeps a nearly full
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Surface probes Torus rims as boundaries and reports only certified seams", async () => {
+  test.setTimeout(240_000);
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    const workerUrls: string[] = [];
+    page.on("worker", worker => workerUrls.push(worker.url()));
+
+    // The full-u band has 64 vertices per row. The open patch has 65.
+    const fixtures = [
+      { bounds: [-Math.PI, Math.PI, -1, 1], seams: "u", u: -Math.PI,
+        picks: [{ vertex: 0, v: -1 }, { vertex: 64 * 64, v: 1 }] },
+      { bounds: [-0.5, 0.5, -1, 1], seams: "none", u: 0.5,
+        picks: [{ vertex: 32 * 65 + 64, v: 0 }] },
+    ];
+    for (const fixture of fixtures) {
+      if (fixture.seams === "none") {
+        const editor = await openSamplingEditor(page);
+        await editor.getByRole("spinbutton", { name: "U min", exact: true }).fill("-0.5");
+        await editor.getByRole("spinbutton", { name: "U max", exact: true }).fill("0.5");
+        await editor.getByRole("button", { name: "Close", exact: true }).click();
+      }
+      await page.getByTestId("surfaces-left-tab-analysis").click();
+      await page.getByTestId("surface-computation-chart-diagnostics").click();
+      await page.getByTestId("surface-chart-compute-button").click();
+      await expect(page.getByTestId("surface-chart-result")).toContainText(`Periodic seams: ${fixture.seams} ·`);
+
+      const convergence = await openIntegrals(page);
+      const form = await enterBounds(convergence, fixture.bounds);
+      await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+      const bake = convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true });
+      await expect(bake).toBeEnabled();
+      workerUrls.length = 0;
+      for (const { vertex, v } of fixture.picks) {
+        await bake.click();
+        await page.getByTestId("mesh-workspace-left-tab-topology").click();
+        await page.getByTestId("mesh-topology-compact-pick-vertex").click();
+        const advanced = page.getByTestId("mesh-topology-advanced-ids").first();
+        if (await advanced.getAttribute("open") === null) await advanced.locator("summary").click();
+        const vertexId = advanced.getByLabel("Advanced vertex id");
+        await vertexId.fill("1");
+        await vertexId.fill(String(vertex));
+        await page.getByTestId("mesh-workspace-left-tab-analyze").click();
+        await page.getByTestId("surface-mesh-source-handoff")
+          .getByRole("button", { name: "Probe selected vertex on Surface", exact: true }).click();
+
+        const probe = page.getByTestId("surface-local-probe-result");
+        const json = await captureDownload(ctx, probe.getByRole("button", { name: "Export JSON", exact: true }),
+          test.info().outputPath(`torus-edge-${vertex}.json`));
+        const evidence = JSON.parse(json);
+        const cosV = Math.cos(v);
+        const radius = 1.4 + 0.5 * cosV;
+        const expected = [radius * Math.cos(fixture.u), radius * Math.sin(fixture.u), 0.5 * Math.sin(v)];
+        expect(evidence.probe.domainCoordinate).toEqual({ kind: "uv", u: fixture.u, v });
+        expected.forEach((coordinate, axis) => expect(evidence.probe.position[axis]).toBeCloseTo(coordinate, 8));
+        expect(Math.abs(evidence.probe.gaussianCurvature - cosV / (0.5 * radius))).toBeLessThan(1e-4);
+        await openIntegrals(page);
+      }
+      expect(workerUrls.filter(url => /surfaceConvergenceWorker/.test(url))).toEqual([]);
+    }
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Mesh probes an exact live-baked Torus vertex and withholds edited or stale handoffs", async () => {
   test.setTimeout(240_000);
   let ctx: LaunchedSurfaceApp | null = null;

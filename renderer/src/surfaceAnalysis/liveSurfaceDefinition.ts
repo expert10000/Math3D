@@ -5,6 +5,12 @@ import type { SurfaceDomain } from "./contracts";
 
 export const SURFACE_EVALUATOR_CONTRACT_VERSION = 2;
 
+/** Torus endpoint identification applies to exactly one angular period. */
+export function isFullTorusTurn(min: number, max: number): boolean {
+  const turn = 2 * Math.PI;
+  return Math.abs(max - min - turn) <= 16 * Number.EPSILON * turn;
+}
+
 /** The graph controls store half extents, as do the viewer and baker. */
 export function graphSurfaceDomain(domain: { xSpan: number; ySpan: number }): Extract<SurfaceDomain, { kind: "graph" }> {
   return { kind: "graph", x: { min: -domain.xSpan, max: domain.xSpan, label: "x" },

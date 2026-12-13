@@ -200,7 +200,9 @@ describe("Exact saved Surface snapshots", () => {
   it.each(["band", "seam disk"] as const)("round-trips an exact Torus %s mesh and protects the saved grid from edits", (shape) => {
     const torus = adaptSurfaceDefinition({ id: "snapshot-torus", revision: 3, representation: "parametric", label: "Torus",
       familyId: "torus", expressions: { x: "preset:torus:x", y: "preset:torus:y", z: "preset:torus:z" },
-      domain: { kind: "parameter", u: { min: -Math.PI, max: Math.PI, periodic: true }, v: { min: -1, max: 1 } } });
+      // The old Torus band incorrectly recorded the partial v extent as periodic.
+      domain: { kind: "parameter", u: { min: -Math.PI, max: Math.PI, periodic: true },
+        v: { min: -1, max: 1, periodic: shape === "band" } } });
     const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1",
       sections: [], recordedSections: 1, omittedSections: 8 }, undefined, torus);
     const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
@@ -220,7 +222,9 @@ describe("Exact saved Surface snapshots", () => {
     expect(snapshot.length - legacy.length).toBeLessThan(290_000);
     const imported = importPortableSurfaceSnapshot(exportPortableSurfaceSnapshot({ ...input.reference, snapshot }));
     const saved = readSavedSurfaceSnapshot(imported).snapshot!;
-    expect(saved.definition.identity).toEqual(torus.identity);
+    expect(imported.snapshot).toBe(snapshot);
+    expect(saved.definition).toEqual(torus);
+    expect(saved.report?.definition.domain).toEqual(torus.domain);
     const archived = saved.report!.recordedPatchMesh!;
     for (const key of ["positions", "indices", "parameterCoordinates"] as const) {
       expect(new Uint8Array(archived[key].buffer)).toEqual(new Uint8Array(mesh[key].buffer));

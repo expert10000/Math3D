@@ -44492,7 +44492,7 @@ const App: React.FC = () => {
       };
     } else if (surfaceViewerKind === "param") {
       const label = PARAM_SURFACES_META.find((entry) => entry.id === paramSurfaceId)?.label ?? paramSurfaceId;
-      const wrap = wrapFlagsFor(paramSurfaceId);
+      const wrap = wrapFlagsFor(paramSurfaceId, activeParamDomain);
       const domain = {
         kind: "parameter" as const,
         u: { min: activeParamDomain.uMin, max: activeParamDomain.uMax, label: "u", periodic: wrap.wrapU },

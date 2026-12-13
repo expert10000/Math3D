@@ -77,7 +77,7 @@ const surfaceBoundaryLines = (samples: readonly SurfaceChartSample[], u: Surface
     line((sample) => Math.abs(sample.parameter[0] - u.max) <= uTol, 1),
     line((sample) => Math.abs(sample.parameter[1] - v.min) <= vTol, 0),
     line((sample) => Math.abs(sample.parameter[1] - v.max) <= vTol, 0),
-  ].filter((entry) => entry.length >= 2);
+  ];
 };
 
 export const createSurfaceChartDiagnostics = (args: {
@@ -121,10 +121,11 @@ export const createSurfaceChartDiagnostics = (args: {
     [[u.min, v.min], [u.min, v.max]], [[u.max, v.min], [u.max, v.max]],
     [[u.min, v.min], [u.max, v.min]], [[u.min, v.max], [u.max, v.max]],
   ];
-  const boundarySurface = surfaceBoundaryLines(samples, u, v);
-  const seamParameter: Vec2[][] = [];
-  if (u.periodic) seamParameter.push([[u.min, v.min], [u.min, v.max]], [[u.max, v.min], [u.max, v.max]]);
-  if (v.periodic) seamParameter.push([[u.min, v.min], [u.max, v.min]], [[u.min, v.max], [u.max, v.max]]);
+  const surfaceEdges = surfaceBoundaryLines(samples, u, v);
+  const isSeam = [u.periodic, u.periodic, v.periodic, v.periodic];
+  const boundarySurface = surfaceEdges.filter((edge) => edge.length >= 2);
+  const seamParameter = boundaryParameter.filter((_, index) => isSeam[index]);
+  const seamSurface = surfaceEdges.filter((edge, index) => isSeam[index] && edge.length >= 2);
   const pointLines = (indices: Uint32Array): Vec3[][] => Array.from(indices, (index) => [samples[index].position, samples[index].position]);
   const visibility = { boundary: true, seam: true, "orientation-flip": true, degenerate: true, ...args.overlayVisibility };
   const flip = indicesWhere(orientationFlipMask); const degenerate = indicesWhere(degeneracyMask); const nearDegenerateIndices = indicesWhere(nearDegeneracyMask);
@@ -139,7 +140,7 @@ export const createSurfaceChartDiagnostics = (args: {
     regions: { invalid: indicesWhere(invalidMask), degenerate, nearDegenerate: nearDegenerateIndices, orientationFlip: flip },
     overlays: [
       { kind: "boundary", label: "Chart boundary", visible: visibility.boundary, parameterPolylines: boundaryParameter, surfacePolylines: boundarySurface, sampleIndices: new Uint32Array() },
-      { kind: "seam", label: "Periodic seams", visible: visibility.seam, parameterPolylines: seamParameter, surfacePolylines: (u.periodic || v.periodic) ? boundarySurface : [], sampleIndices: new Uint32Array() },
+      { kind: "seam", label: "Periodic seams", visible: visibility.seam, parameterPolylines: seamParameter, surfacePolylines: seamSurface, sampleIndices: new Uint32Array() },
       { kind: "orientation-flip", label: "Orientation flips", visible: visibility["orientation-flip"], parameterPolylines: [], surfacePolylines: pointLines(flip), sampleIndices: flip },
       { kind: "degenerate", label: "Degenerate regions", visible: visibility.degenerate, parameterPolylines: [], surfacePolylines: pointLines(degenerateOverlayIndices), sampleIndices: degenerateOverlayIndices },
     ],

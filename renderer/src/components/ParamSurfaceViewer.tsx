@@ -23,6 +23,7 @@ import { buildStreamlineSegments, buildVertexAdjacency, traceStreamlineBidirecti
 import { buildVertexAdjacency as buildRidgeAdjacency, detectRidgeValleySegments } from "../math/ridgeValley";
 import { stitchRidgeValleyCurves } from "../math/ridgeValleyStitch";
 import { marchingSquares } from "../math/marchingSquares";
+import { isFullTorusTurn } from "../surfaceAnalysis/liveSurfaceDefinition";
 import {
   buildWeierstrassSurface,
   type WeierstrassBuildResult,
@@ -1366,8 +1367,11 @@ type ViewerState = {
   ) => void;
 };
 
-export function wrapFlagsFor(surfaceId: ParamSurfaceId, binding?: { wrapU: boolean; wrapV: boolean } | null) {
+export function wrapFlagsFor(surfaceId: ParamSurfaceId, domain: ParamDomain, binding?: { wrapU: boolean; wrapV: boolean } | null) {
   if (binding) return { wrapU: binding.wrapU, wrapV: binding.wrapV };
+  if (surfaceId === "torus") {
+    return { wrapU: isFullTorusTurn(domain.uMin, domain.uMax), wrapV: isFullTorusTurn(domain.vMin, domain.vMax) };
+  }
   // wrapping in (u,v) domain space
   // wrapU: parameter is periodic (angle)
   // wrapV: parameter is periodic (angle)
@@ -1384,7 +1388,6 @@ export function wrapFlagsFor(surfaceId: ParamSurfaceId, binding?: { wrapU: boole
     surfaceId === "catenoid" ||
     surfaceId === "sphere" ||
     surfaceId === "ellipsoid" ||
-    surfaceId === "torus" ||
     surfaceId === "mobius" ||
     surfaceId === "kleinBottle" ||
     surfaceId === "expCone" ||
@@ -1403,7 +1406,7 @@ export function wrapFlagsFor(surfaceId: ParamSurfaceId, binding?: { wrapU: boole
     surfaceId === "tubeClosed" ||
     surfaceId === "tubeOpen";
 
-  const wrapV = surfaceId === "torus" || surfaceId === "kleinBottle" || surfaceId === "tubeClosed";
+  const wrapV = surfaceId === "kleinBottle" || surfaceId === "tubeClosed";
 
   // NOTE: helicoidUV: v is not “just angle” because z=v, so NO wrapping.
   return { wrapU, wrapV };
@@ -3370,7 +3373,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     onSampleSet?.(sampleSet);
     };
     if (onParamGeodesicState && mesh) {
-      const wrap = wrapFlagsFor(surfaceId, documentBinding);
+      const wrap = wrapFlagsFor(surfaceId, { uMin, uMax, vMin, vMax }, documentBinding);
       const paramWorld = (u: number, v: number, target?: THREE.Vector3) => {
         const t = target ?? new THREE.Vector3();
         paramFunc(u, v, t);
@@ -4696,7 +4699,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
 
       if (dedupUVs.length < 2) return null;
 
-      const { wrapU, wrapV } = wrapFlagsFor(surfaceId, documentBinding);
+      const { wrapU, wrapV } = wrapFlagsFor(surfaceId, { uMin, uMax, vMin, vMax }, documentBinding);
       const unwrapped: { u: number; v: number }[] = [];
       let prev = dedupUVs[0];
       unwrapped.push({ u: prev.u, v: prev.v });
@@ -4787,7 +4790,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
       stepScale?: number;
     }): THREE.Vector3[] | null => {
       if (!uvAttr || rawUVs.length !== rawPoints.length) return null;
-      const { wrapU, wrapV } = wrapFlagsFor(surfaceId, documentBinding);
+      const { wrapU, wrapV } = wrapFlagsFor(surfaceId, { uMin, uMax, vMin, vMax }, documentBinding);
       const unwrapDelta = (a: number, b: number, range: number, wrap: boolean) => {
         let d = b - a;
         if (wrap && Number.isFinite(range) && range > 0) {
@@ -6237,7 +6240,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     if (!state) return;
 
     const { paramFunc, uMin, uMax, vMin, vMax } = state;
-    const { wrapU, wrapV } = wrapFlagsFor(surfaceId, documentBinding);
+    const { wrapU, wrapV } = wrapFlagsFor(surfaceId, { uMin, uMax, vMin, vMax }, documentBinding);
     const uCount = Math.max(2, Math.round(chartGridCountU));
     const vCount = Math.max(2, Math.round(chartGridCountV));
     const steps: number = 120;
@@ -6812,7 +6815,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
       dv: geoDir.dv * vRange,
     };
 
-    const { wrapU, wrapV } = wrapFlagsFor(surfaceId, documentBinding);
+    const { wrapU, wrapV } = wrapFlagsFor(surfaceId, { uMin, uMax, vMin, vMax }, documentBinding);
 
     const eps = 1e-4 * Math.min(Math.abs(uRange), Math.abs(vRange));
     const h = 0.02; // integration step in "t"
@@ -6928,7 +6931,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     fontSize: 11,
     cursor: "pointer",
   });
-  const chartWrapFlags = wrapFlagsFor(surfaceId, documentBinding);
+  const chartWrapFlags = wrapFlagsFor(surfaceId, paramDomain ?? getDomain(surfaceId), documentBinding);
   const chartSeamSupported = chartWrapFlags.wrapU || chartWrapFlags.wrapV;
   const selectedSurfaceCellMasked = !!(
     selectedSurfaceCellInfo && surfaceCellMaskedIds.has(selectedSurfaceCellInfo.id)

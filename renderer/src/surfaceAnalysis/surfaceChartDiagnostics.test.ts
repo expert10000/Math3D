@@ -25,7 +25,11 @@ describe("Surface chart diagnostics", () => {
     const result = createSurfaceChartDiagnostics({ definition, samples: grid((u, v) => [u, v, 0]) });
     expect(result.domain.periodicSeams).toEqual(["u"]);
     expect(result.overlays.find((entry) => entry.kind === "boundary")?.surfacePolylines).toHaveLength(4);
-    expect(result.overlays.find((entry) => entry.kind === "seam")?.parameterPolylines).toHaveLength(2);
+    const seam = result.overlays.find((entry) => entry.kind === "seam");
+    expect(seam?.parameterPolylines).toEqual([[[0, 0], [0, 1]], [[1, 0], [1, 1]]]);
+    expect(seam?.surfacePolylines).toEqual([
+      [[0, 0, 0], [0, 0.5, 0], [0, 1, 0]], [[1, 0, 0], [1, 0.5, 0], [1, 1, 0]],
+    ]);
     expect(result.atlas).toMatchObject({ version: 1, overlaps: [] });
   });
 

@@ -1,5 +1,6 @@
 import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceDomain } from "./contracts";
 import { presetMarkerMatches } from "./surfaceReportDifferential";
+import { isFullTorusTurn } from "./liveSurfaceDefinition";
 
 export type SurfaceChartDomain = Extract<SurfaceDomain, { kind: "graph" | "parameter" }>;
 
@@ -20,8 +21,7 @@ export type TorusUSeamAvailability = "full-turn" | "trimmed" | null;
 export function torusUSeamAvailability(definition: CanonicalSurfaceDefinition): TorusUSeamAvailability {
   if (definition.domain.kind !== "parameter" || !presetMarkerMatches(definition, "torus")) return null;
   const { u } = definition.domain;
-  const turn = 2 * Math.PI;
-  return u.periodic && Math.abs(u.max - u.min - turn) <= 16 * Number.EPSILON * turn ? "full-turn" : "trimmed";
+  return u.periodic && isFullTorusTurn(u.min, u.max) ? "full-turn" : "trimmed";
 }
 
 /** The only patch topologies supported by the measured Mesh handoff. */
