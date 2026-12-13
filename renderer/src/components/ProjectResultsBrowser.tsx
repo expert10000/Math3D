@@ -25,6 +25,8 @@ import { projectResultSourceLink } from "../projects/projectResultSourceLink";
 import { presentProjectResultVerification } from "../projects/projectResultVerification";
 import { projectResultActionPolicy } from "../projects/projectResultActionPolicy";
 import { ResultPublicationActions } from "../results/ResultPublicationActions";
+import { SAVED_VOLUME_THRESHOLD_OPERATION } from "../projects/savedVolumeThresholdMeasurement";
+import { ProjectSavedVolumeMeasurementCheck } from "./ProjectSavedVolumeMeasurementCheck";
 
 const ProjectSavedMeshGenerationPreview = React.lazy(() => import("./ProjectSavedMeshGenerationPreview").then(module => ({ default: module.ProjectSavedMeshGenerationPreview })));
 
@@ -196,8 +198,11 @@ export const ProjectResultsBrowser: React.FC<Props> = ({ project, inspection, ti
           <p data-testid="project-result-claim">Mathematical claim: <strong>{resultClaim!.label}</strong>
             {` · ${resultClaim!.meaning}`}
             {resultStatus?.missingArtifactIds.length ? ` · ${resultStatus.missingArtifactIds.length} unavailable artifact(s)` : ""}</p>
-          <p data-testid="project-result-verification" data-scope={resultVerification!.scope}>
-            Independent check: <strong>{resultVerification!.label}</strong> · {resultVerification!.detail}</p>
+          {result.provenance.operation.type === SAVED_VOLUME_THRESHOLD_OPERATION.type ?
+            <ProjectSavedVolumeMeasurementCheck key={`${project.identity.id}:${project.identity.structuralHash}:${result.resultId}`}
+              project={project} resultId={result.resultId} /> :
+            <p data-testid="project-result-verification" data-scope={resultVerification!.scope}>
+              Independent check: <strong>{resultVerification!.label}</strong> · {resultVerification!.detail}</p>}
           <p>Recorded status: <strong>{result.status}</strong>{resultStatus?.missingArtifactIds.length ? ` · ${resultStatus.missingArtifactIds.length} unavailable artifact(s)` : ""}</p>
           {resultCard && <div data-testid="project-result-card-axes" className="project-results-links">
             {(["execution", "integrity", "mathematics"] as const).map(axis =>

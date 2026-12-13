@@ -1,0 +1,73 @@
+import { matchesScientificSourceGeneration, viewerSourceFromDocument,
+  type CanonicalJsonValue, type Math3DProject } from "@math3d/core";
+import { verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
+import { measureThresholdRegion } from "../volume/analysis";
+import { VOLUME_ANALYSIS_METADATA_LIMIT } from "../volume/analysisWorker";
+import { buildNativeVolumeDataset } from "./nativeVolumeRestore";
+import type { VerifiedProjectResources } from "./projectResources";
+import { SAVED_VOLUME_THRESHOLD_OPERATION, summarizeVolumeThresholdMeasurement } from "./savedVolumeThresholdMeasurement";
+
+const MAX_VERIFICATION_SAMPLES = 262_144;
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const finiteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+const sameNumber = (recorded: unknown, recomputed: number): boolean =>
+  finiteNumber(recorded) && Math.abs(recorded - recomputed) <= 32 * Number.EPSILON * Math.max(Math.abs(recorded), Math.abs(recomputed));
+
+export type SavedVolumeThresholdDifference = {
+  field: string;
+  recorded: CanonicalJsonValue | undefined;
+  recomputed: CanonicalJsonValue;
+};
+
+export async function verifySavedVolumeThresholdMeasurement(
+  project: Math3DProject,
+  resultId: string,
+  readArchive: (project: Math3DProject) => Promise<VerifiedProjectResources>,
+) {
+  const result = project.workspace.results.find(item => item.resultId === resultId);
+  const supported = SAVED_VOLUME_THRESHOLD_OPERATION;
+  const operation = result?.provenance.operation;
+  if (result?.status !== "numerical" || operation?.type !== supported.type ||
+    operation.algorithm !== supported.algorithm || operation.algorithmVersion !== supported.algorithmVersion)
+    throw new TypeError("This saved result does not use a supported Volume threshold measurement.");
+
+  const parameters = operation.parameters;
+  if (!record(parameters) || !record(parameters.threshold)) throw new TypeError("The recorded threshold or connectivity is invalid.");
+  const { low, high: recordedHigh } = parameters.threshold;
+  const high = recordedHigh === "infinity" ? Infinity : recordedHigh;
+  const neighborhood = parameters.neighborhood;
+  if (!finiteNumber(low) || !(high === Infinity || finiteNumber(high)) || high < low ||
+    (neighborhood !== 6 && neighborhood !== 18 && neighborhood !== 26))
+    throw new TypeError("The recorded threshold or connectivity is invalid.");
+
+  const source = result.provenance.source;
+  const document = verifyMixedWorkspaceReplay(project.workspace).get(source.documentId);
+  if (!document || !matchesScientificSourceGeneration(source, viewerSourceFromDocument(document)))
+    throw new TypeError("The recorded Volume source generation is stale or unavailable.");
+  if (document.format !== "math3d.volume-document" || document.source.representation !== "dense-scalar-grid" ||
+    document.source.recipe.kind !== "dense-grid" || document.source.payload?.components !== 1)
+    throw new TypeError("Verification requires a saved single-component dense scalar Volume.");
+  if (document.source.spatial.dimensions.reduce((size, dimension) => size * dimension, 1) > MAX_VERIFICATION_SAMPLES)
+    throw new RangeError("Volume threshold verification supports up to 262,144 samples.");
+
+  const resources = await readArchive(project);
+  if (!resources.verifiedFor(project)) throw new TypeError("The verified source archive belongs to a different Project snapshot.");
+  const { grid } = buildNativeVolumeDataset(document, resources);
+  const region = measureThresholdRegion(grid, low, high, neighborhood, VOLUME_ANALYSIS_METADATA_LIMIT);
+  const { positionUnits, valueUnits } = document.source.spatial;
+  // Match the native Volume adapter's unit labels without resampling the grid.
+  const summary = summarizeVolumeThresholdMeasurement(region, positionUnits.trim() || "unit", valueUnits.trim() || "unitless");
+  const differences: SavedVolumeThresholdDifference[] = [];
+  for (const [field, recomputed] of Object.entries(summary)) {
+    const recorded = result.summary[field];
+    const matches = Array.isArray(recomputed)
+      ? Array.isArray(recorded) && recorded.length === recomputed.length &&
+        recomputed.every((value, index) => sameNumber(recorded[index], value))
+      : typeof recomputed === "number" && (field === "physicalVolume" || field === "surfaceContactArea")
+        ? sameNumber(recorded, recomputed)
+        : recorded === recomputed;
+    if (!matches) differences.push({ field, recorded, recomputed });
+  }
+  return { summary, differences };
+}

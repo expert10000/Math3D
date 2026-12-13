@@ -25,7 +25,7 @@ const open = (): Promise<IDBDatabase> => new Promise((resolve, reject) => {
 });
 
 /** Binary sidecars have their own transactional disk store, outside localStorage's small JSON quota. */
-export const loadProjectResources = async (project: Math3DProject): Promise<VerifiedProjectResources> => {
+export const loadProjectResources = async (project: Math3DProject, options: { primaryOnly?: boolean } = {}): Promise<VerifiedProjectResources> => {
   const db = await open();
   try {
     const record = await new Promise<Record | undefined>((resolve, reject) => {
@@ -34,7 +34,7 @@ export const loadProjectResources = async (project: Math3DProject): Promise<Veri
         if (request.result) { resolve(request.result as Record); return; }
         // A previous Open may have left a backup for an older revision of the
         // same Project. It cannot supply anything to a resource-free revision.
-        if (projectResourceInventory(project).length === 0) { resolve(undefined); return; }
+        if (options.primaryOnly || projectResourceInventory(project).length === 0) { resolve(undefined); return; }
         const savedSlot = localStorage.getItem(BACKUP_SLOT_KEY);
         const backup = store.get(BACKUP_SLOTS.includes(savedSlot as typeof BACKUP_SLOTS[number]) ? savedSlot! : "before-open");
         backup.onsuccess = () => resolve(backup.result?.projectId === project.identity.id ? backup.result as Record : undefined);

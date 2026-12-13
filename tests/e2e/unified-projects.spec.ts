@@ -300,12 +300,16 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
 
   const readSaved = (app: LaunchedSurfaceApp): Promise<Math3DProject> =>
     app.page.evaluate(() => JSON.parse(localStorage.getItem("math3d.project.v1")!));
-  const inspectResult = async (app: LaunchedSurfaceApp, result: AnalysisResultEnvelope, current: boolean) => {
+  const showSavedResult = async (app: LaunchedSurfaceApp, resultId: string) => {
     const panel = await showProjectGallery(app.page);
     await panel.getByTestId("project-detail-toggle").click();
     await panel.getByTestId("project-detail-tab-results").click();
     const browser = panel.getByTestId("project-results-browser");
-    await browser.getByTestId(`project-result-select-${result.resultId}`).click();
+    await browser.getByTestId(`project-result-select-${resultId}`).click();
+    return { panel, browser };
+  };
+  const inspectResult = async (app: LaunchedSurfaceApp, result: AnalysisResultEnvelope, current: boolean) => {
+    const { panel, browser } = await showSavedResult(app, result.resultId);
     await expect(browser.getByTestId("project-result-axis-integrity")).toContainText(current ? "Snapshot current" : "Historical source");
     if (current) {
       const detail = browser.getByTestId("project-result-detail");
@@ -315,6 +319,10 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
       await expect(value("physicalVolume")).toHaveText("12");
       await expect(value("surfaceContactArea")).toHaveText("32");
     } else await expect(browser.getByTestId("project-result-values-withheld")).toBeVisible();
+    const status = browser.getByTestId("project-result-verification");
+    await browser.getByRole("button", { name: "Verify measurement", exact: true }).click();
+    await expect(status).toContainText(current ? "The recomputed measurement matches" : "generation is stale or unavailable");
+    await expect(status).toHaveAttribute("data-scope", current ? "recomputed" : "unavailable");
     await panel.getByRole("button", { name: "Close project explorer" }).click();
   };
 
@@ -411,6 +419,51 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     expect(nextMeasurement?.provenance.source).toEqual(projectCore.viewerSourceFromDocument({ identity: currentIdentity }));
     expect(nextMeasurement?.summary.centroid).toEqual([12, 20.5, 30]);
     await inspectResult(ctx, measurement, false);
+
+    const archive = JSON.parse(exported) as { project: Math3DProject; resources: ProjectResourceSidecar[] };
+    const alteredMeasurement = { ...measurement, summary: { ...measurement.summary, physicalVolume: 13 } };
+    const review = projectCore.createMath3DProject({ ...archive.project.workspace, results: [alteredMeasurement] },
+      { stableKey: "volume-threshold-verification-review", title: "Volume threshold verification review" }) as Math3DProject;
+    await upload(ctx, JSON.stringify({ ...archive, project: review }));
+    await open(ctx);
+    const beforeCheck = await readSaved(ctx);
+    const { browser } = await showSavedResult(ctx, measurement.resultId);
+    const verify = browser.getByRole("button", { name: "Verify measurement", exact: true });
+    const status = browser.getByTestId("project-result-verification");
+    await verify.click();
+    await expect(status).toContainText("The recomputed measurement differs");
+    const differences = browser.getByTestId("project-volume-measurement-differences").getByRole("listitem");
+    await expect(differences).toHaveText(["Physical volume · recorded 13 · recomputed 12"]);
+    expect(await readSaved(ctx)).toEqual(beforeCheck);
+
+    const damageArchive = async (missing: boolean) => ctx!.page.evaluate(({ id, missing }) => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open("math3d.project-resources.v1", 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const transaction = db.transaction("projects", "readwrite");
+        transaction.oncomplete = () => { db.close(); resolve(); };
+        transaction.onabort = () => { db.close(); reject(transaction.error ?? new Error("Unable to alter the test resource archive.")); };
+        const store = transaction.objectStore("projects");
+        if (missing) { store.delete(id); return; }
+        const read = store.get(id);
+        read.onsuccess = () => {
+          const entry = read.result;
+          if (!entry?.resources[0]?.bytes.length) { transaction.abort(); return; }
+          entry.resources[0].bytes[0] ^= 1;
+          store.put(entry);
+        };
+      };
+    }), { id: review.identity.id, missing });
+    await damageArchive(false);
+    await verify.click();
+    await expect(status).toContainText("Resource checksum does not match");
+    await expect(differences).toHaveCount(0);
+    await damageArchive(true);
+    await verify.click();
+    await expect(status).toContainText("Missing or invalid Volume source resource");
+    await expect(status).toHaveAttribute("data-scope", "unavailable");
+    expect(await readSaved(ctx)).toEqual(beforeCheck);
   } finally { await closeSurfaceApp(ctx); }
 });
 
