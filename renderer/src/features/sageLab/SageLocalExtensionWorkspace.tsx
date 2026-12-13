@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLocalExtensionInput,
-  inspectImaginaryQuadraticPrime, inspectImaginaryQuadraticPrimePower, MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT,
+  compareImaginaryQuadraticPrimeClasses, inspectImaginaryQuadraticPrime, inspectImaginaryQuadraticPrimePower,
+  MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT,
   summarizeSageLocalExtensionPrimes, translateSageLocalExtensionPolynomial,
-  type AlgebraObjectRef, type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
+  type AlgebraObjectRef, type ImaginaryQuadraticPrimeBranchRef, type Math3DProject,
+  type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { formatSquarefreeGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
 import SageSplitLocalEvaluation from "./SageSplitLocalEvaluation";
@@ -25,6 +27,17 @@ function formatIntegralElement([x, y]: readonly [bigint, bigint]): string {
   return `${x} ${y < 0n ? "−" : "+"} ${term}`;
 }
 
+function formatPrimeIdeal(prime: number | null, residue: bigint | null): string {
+  return residue === null ? `(${prime})` : `(${prime}, ω − ${residue})`;
+}
+
+function formatClassComparison(result: ReturnType<typeof compareImaginaryQuadraticPrimeClasses>): string {
+  if (!result.equivalent) return "Distinct ideal classes";
+  const { coefficients, denominator } = result.multiplier;
+  const alpha = `(${formatIntegralElement(coefficients)})/${denominator}`;
+  return `Same ideal class · P = (α)Q with α = ${alpha} · Norm ${result.norm.join("/")}`;
+}
+
 export default function SageLocalExtensionWorkspace({ project, selected, runtimeBlock, preferredFieldId, focusEvaluation,
   onCreateField, onSelectField, onSelectStudy, onSaveEvidence }: Props) {
   const [fieldId, setFieldId] = useState("");
@@ -35,6 +48,9 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const [inspection, setInspection] = useState<{ fieldId: string; revision: number; prime: number } | null>(null);
   const [principalPower, setPrincipalPower] = useState<{ source: string; residue: bigint | null } &
     ({ result: ReturnType<typeof inspectImaginaryQuadraticPrimePower> } | { error: string }) | null>(null);
+  const [classReference, setClassReference] = useState<ImaginaryQuadraticPrimeBranchRef | null>(null);
+  const [classComparison, setClassComparison] = useState<{ prime: number; residue: bigint } &
+    ({ result: ReturnType<typeof compareImaginaryQuadraticPrimeClasses> } | { error: string }) | null>(null);
   const primeInput = useRef<HTMLInputElement>(null);
   const savedResult = useRef<HTMLElement>(null);
   const evaluationSection = useRef<HTMLElement>(null);
@@ -95,6 +111,25 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
       setPrincipalPower({ source: powerSource, residue, result });
     } catch (error) {
       setPrincipalPower({ source: powerSource, residue, error: error instanceof Error ? error.message : String(error) });
+    }
+  };
+  const reference = classReference?.field.objectId === record?.id && classReference?.field.revision === record?.revision
+    ? classReference : null;
+  const chooseClassReference = (residue: bigint) => {
+    if (!record || inspectedPrime === null) return;
+    const alreadySelected = reference?.prime === inspectedPrime && reference.residue === residue;
+    setClassReference(alreadySelected ? null
+      : { field: { objectId: record.id, revision: record.revision }, prime: inspectedPrime, residue });
+    setClassComparison(null);
+  };
+  const compareClasses = (residue: bigint) => {
+    if (!project || !reference || !record || inspectedPrime === null) return;
+    try {
+      const result = compareImaginaryQuadraticPrimeClasses(project, reference,
+        { field: { objectId: record.id, revision: record.revision }, prime: inspectedPrime, residue });
+      setClassComparison({ prime: inspectedPrime, residue, result });
+    } catch (error) {
+      setClassComparison({ prime: inspectedPrime, residue, error: error instanceof Error ? error.message : String(error) });
     }
   };
   const draftPrime = preview?.table?.rows.find((row) => row.prime === Number(prime));
@@ -170,6 +205,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
             const field = fields.find((entry) => entry.id === event.target.value)?.revisions.at(-1);
             if (field) onSelectField?.({ objectId: field.id, revision: field.revision });
             setFieldId(event.target.value); setMessage(""); setInspection(null); onSelectStudy(null);
+            setClassReference(null); setClassComparison(null);
           }}>
           {!chosen && <option value="" disabled>Select a field</option>}
           {fields.map((entry) => <option key={entry.id} value={entry.id}>
@@ -240,9 +276,13 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           id="quadratic-prime-inspection" ref={idealInspection} tabIndex={-1} aria-label="Prime ideal inspection">
           <h4>Prime ideals above {inspectedPrime} · {record.label}@{record.revision}</h4>
           <p>Integral basis (1, ω), with {record.definition.generator} = {formatIntegralElement(idealResult.originalGenerator)}.</p>
+          {reference && <p>Class comparison reference P = {formatPrimeIdeal(reference.prime, reference.residue)}.
+            {reference.prime === inspectedPrime && " Inspect a degree-one branch above another prime to compare."}</p>}
           <ul>{idealResult.ideals.map(({ residue, norm, generator }) => {
-            const label = residue === null ? `(${inspectedPrime})` : `(${inspectedPrime}, ω − ${residue})`;
+            const label = formatPrimeIdeal(inspectedPrime, residue);
             const power = principalPower?.source === powerSource && principalPower.residue === residue ? principalPower : null;
+            const comparison = reference && classComparison?.prime === inspectedPrime && classComparison.residue === residue
+              ? classComparison : null;
             return <li key={String(residue)}>
               <span data-testid="prime-ideal-summary"><strong>{label}</strong>
                 {generator ? ` · Principal · Generator ${formatIntegralElement(generator)}` : " · Nonprincipal"}
@@ -254,6 +294,18 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
                 {power && <div role="status">{ "result" in power
                   ? `Least exponent k = ${power.result.exponent} · Generator of this power ${formatIntegralElement(power.result.generator)} · Norm ${power.result.norm} · Field class number ${power.result.classNumber}`
                   : power.error}</div>}
+              </div>}
+              {canFindPrincipalPower && residue !== null && <div>
+                <button type="button" aria-label={`Use ${label} as class comparison reference`}
+                  aria-pressed={reference?.prime === inspectedPrime && reference?.residue === residue}
+                  onClick={() => chooseClassReference(residue)}>Use as comparison reference</button>
+                {reference && reference.prime !== inspectedPrime && <button type="button"
+                  aria-label={`Compare ${label} with reference`} onClick={() => compareClasses(residue)}>
+                  Compare with reference
+                </button>}
+                {comparison && <div role="status">
+                  {"result" in comparison ? formatClassComparison(comparison.result) : comparison.error}
+                </div>}
               </div>}
             </li>;
           })}</ul>

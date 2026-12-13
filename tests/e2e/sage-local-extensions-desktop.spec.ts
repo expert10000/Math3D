@@ -118,6 +118,37 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
         expect(calls).toBe(before);
       }
     };
+    const checkIdealClasses = async (local: Locator) => {
+      const [scaled, other] = powerFields;
+      await local.getByLabel("Saved quadratic field").selectOption(scaled.field.id);
+      await expect(local).toContainText(`Pinned field: ${scaled.label}@1`);
+      const before = calls;
+      const detail = local.getByRole("region", { name: "Prime ideal inspection" });
+      await local.getByRole("button", { name: "Inspect prime ideals for p=3", exact: true }).click();
+      await expect(detail).toContainText("c = 3ω");
+      const useReference = detail.getByRole("button", { name: "Use (3, ω − 0) as class comparison reference", exact: true });
+      await useReference.click();
+      await expect(useReference).toHaveAttribute("aria-pressed", "true");
+      await expect(detail.getByRole("button", { name: /Compare .* with reference/ })).toHaveCount(0);
+
+      await local.getByRole("button", { name: "Inspect prime ideals for p=13", exact: true }).click();
+      await expect(detail).toContainText("Class comparison reference P = (3, ω − 0)");
+      const equivalent = detail.getByRole("listitem").filter({ hasText: "(13, ω − 9)" });
+      const distinct = detail.getByRole("listitem").filter({ hasText: "(13, ω − 5)" });
+      await equivalent.getByRole("button", { name: /Compare .* with reference/ }).click();
+      await expect(equivalent.getByRole("status")).toContainText("Same ideal class · P = (α)Q");
+      await expect(equivalent.getByRole("status")).toContainText(/(3 \+ 2ω|-3 − 2ω)\)\/13/);
+      await expect(equivalent.getByRole("status")).toContainText("Norm 3/13");
+      await distinct.getByRole("button", { name: /Compare .* with reference/ }).click();
+      await expect(distinct.getByRole("status")).toHaveText("Distinct ideal classes");
+      await expect(equivalent.getByRole("status")).toHaveCount(0);
+      expect(calls).toBe(before);
+
+      await local.getByLabel("Saved quadratic field").selectOption(other.field.id);
+      await local.getByRole("button", { name: "Inspect prime ideals for p=3", exact: true }).click();
+      await expect(detail.getByRole("button", { name: /Compare .* with reference/ })).toHaveCount(0);
+      await expect(detail).not.toContainText("Class comparison reference");
+    };
     const install = async (raw: string) => {
       await ctx!.page.evaluate(({ id, title, raw }) => {
         localStorage.setItem("math3d.project.v1", raw);
@@ -162,6 +193,7 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     expect(computedPrimes).toEqual([]);
     await checkPrimeIdeals(local);
     await checkPrincipalPowers(local);
+    await checkIdealClasses(local);
     await local.getByLabel("Saved quadratic field").selectOption(k.id);
     await expect(local.getByRole("region", { name: "Prime ideal inspection" })).toHaveCount(0);
 
@@ -247,6 +279,7 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(evaluation).toHaveCount(0);
     await checkPrimeIdeals(reopened);
     await checkPrincipalPowers(reopened);
+    await checkIdealClasses(reopened);
     const afterInspection = core.parseMath3DProject(await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1")));
     expect(afterInspection.algebraEvidence).toEqual(imported.algebraEvidence);
 

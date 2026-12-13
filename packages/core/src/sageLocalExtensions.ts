@@ -162,8 +162,8 @@ function imaginaryQuadraticClassNumber(discriminant: bigint): number {
   return classes;
 }
 
-function splitIdealPowerGenerator(index: bigint, root: bigint, trace: bigint, constant: bigint) {
-  // (index, ω − root) is an integral lattice basis of the split prime power.
+function principalQuadraticIdealGenerator(index: bigint, root: bigint, trace: bigint, constant: bigint) {
+  // (index, ω − root) is the integral basis of the ideal lattice.
   // Reduce its norm form divided by the index, applying each basis change to the lattice.
   let a = index, b = trace - 2n * root, c = (root * root - trace * root + constant) / index;
   let first: readonly [bigint, bigint] = [index, 0n];
@@ -180,14 +180,24 @@ function splitIdealPowerGenerator(index: bigint, root: bigint, trace: bigint, co
   }
 }
 
+function generatesQuadraticIdeal([x, y]: readonly [bigint, bigint], index: bigint, root: bigint,
+  trace: bigint, constant: bigint): boolean {
+  return (x + root * y) % index === 0n && x * x + trace * x * y + constant * y * y === index;
+}
+
+function boundedImaginaryDiscriminant(facts: QuadraticNumberFieldFacts): bigint {
+  const discriminant = BigInt(facts.fieldDiscriminant);
+  if (discriminant >= 0n || -discriminant > BigInt(MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT))
+    throw new TypeError(`This calculation requires an imaginary quadratic field of absolute discriminant at most ${MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT}.`);
+  return discriminant;
+}
+
 /** Find the order of one prime-ideal class and an exact generator of that power. */
 export const inspectImaginaryQuadraticPrimePower = (project: Math3DProject, target: AlgebraObjectRef,
   prime: number, residue: bigint | null) => {
   if (!primes.has(prime)) throw new TypeError("Inspect an odd prime from 3 to 31.");
   const { facts } = targetDefinition(buildSageAlgebraReconstructionInput(project, target));
-  const discriminant = BigInt(facts.fieldDiscriminant);
-  if (discriminant >= 0n || -discriminant > BigInt(MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT))
-    throw new TypeError(`This calculation requires an imaginary quadratic field of absolute discriminant at most ${MAX_IMAGINARY_QUADRATIC_POWER_DISCRIMINANT}.`);
+  const discriminant = boundedImaginaryDiscriminant(facts);
   const { ideals, splitting } = inspectImaginaryPrime(facts, prime);
   const ideal = ideals.find((branch) => branch.residue === residue);
   if (!ideal) throw new TypeError("Select an exact prime ideal of the pinned field.");
@@ -210,14 +220,47 @@ export const inspectImaginaryQuadraticPrimePower = (project: Math3DProject, targ
     index = nextIndex;
     // The order divides the class number. Check its divisors in increasing order.
     if (classNumber % exponent !== 0) continue;
-    const generator = splitIdealPowerGenerator(index, root, s, c);
+    const generator = principalQuadraticIdealGenerator(index, root, s, c);
     if (!generator) continue;
-    const [x, y] = generator;
-    if ((x + root * y) % index !== 0n || x * x + s * x * y + c * y * y !== index)
+    if (!generatesQuadraticIdeal(generator, index, root, s, c))
       throw new TypeError("The generator did not verify against the exact prime ideal power.");
     return { exponent, generator, norm: index, classNumber };
   }
   throw new TypeError("Could not certify a principal power within the field class number.");
+};
+
+export type ImaginaryQuadraticPrimeBranchRef = Readonly<{ field: AlgebraObjectRef; prime: number; residue: bigint }>;
+
+/** Compare P and Q by deciding whether P times the conjugate of Q is principal. */
+export const compareImaginaryQuadraticPrimeClasses = (project: Math3DProject,
+  left: ImaginaryQuadraticPrimeBranchRef, right: ImaginaryQuadraticPrimeBranchRef) => {
+  if (left.field.objectId !== right.field.objectId || left.field.revision !== right.field.revision)
+    throw new TypeError("Compare ideals from the same pinned field revision.");
+  if (!primes.has(left.prime) || !primes.has(right.prime) || left.prime === right.prime)
+    throw new TypeError("Compare ideals over two distinct supported odd primes from 3 to 31.");
+
+  const { facts } = targetDefinition(buildSageAlgebraReconstructionInput(project, left.field));
+  const [s, c] = quadraticIntegralBasisPolynomial(boundedImaginaryDiscriminant(facts));
+  const isDegreeOneBranch = ({ prime, residue }: ImaginaryQuadraticPrimeBranchRef) => {
+    const p = BigInt(prime);
+    return typeof residue === "bigint" && residue >= 0n && residue < p &&
+      (residue * residue - s * residue + c) % p === 0n;
+  };
+  if (!isDegreeOneBranch(left) || !isDegreeOneBranch(right))
+    throw new TypeError("Select exact degree-one prime branches of the pinned field.");
+
+  const p = BigInt(left.prime), q = BigInt(right.prime);
+  const index = p * q;
+  // Coprimality gives one root modulo pq that belongs to P and the conjugate of Q.
+  const root = Array.from({ length: right.prime }, (_, digit) => left.residue + p * BigInt(digit))
+    .find((candidate) => (candidate - (s - right.residue)) % q === 0n);
+  if (root === undefined) throw new TypeError("Could not combine the two prime ideal residues.");
+  const generator = principalQuadraticIdealGenerator(index, root, s, c);
+  if (!generator) return { equivalent: false as const };
+  if (!generatesQuadraticIdeal(generator, index, root, s, c))
+    throw new TypeError("The generator did not verify against the exact product ideal.");
+  // Q times its conjugate is (q), so dividing the product generator by q gives P = (α)Q.
+  return { equivalent: true as const, multiplier: { coefficients: generator, denominator: q }, norm: [p, q] as const };
 };
 
 export const parseSageLocalExtensionInput = (value: unknown): SageLocalExtensionInput => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest,
+import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest, compareImaginaryQuadraticPrimeClasses,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
   createProjectAlgebraEvidence, createProjectAlgebraObjectId, evaluateSageSplitLocalElement, inspectImaginaryQuadraticPrime, parseMath3DProject,
   inspectImaginaryQuadraticPrimePower,
@@ -94,6 +94,43 @@ describe("SAGE-G03 quadratic local extensions", () => {
     expect(() => power("5", 2, 1n)).toThrow(/odd prime/);
     expect(() => power("253", 3, 1n)).toThrow(/discriminant at most 1000/);
     expect(() => power("-5", 3, null)).toThrow(/imaginary quadratic field/);
+  });
+
+  it.each([["6", "-1"], ["54", "-3"]])("compares split ideal classes in the field x² + (%s) with linear term %s",
+    (constant, linear) => {
+      const { project, target } = setup(constant, linear);
+      const left = { field: target, prime: 3, residue: 0n };
+      const right = { field: target, prime: 13, residue: 9n };
+      const sameClass = compareImaginaryQuadraticPrimeClasses(project, left, right);
+      expect(sameClass).toMatchObject({ equivalent: true, multiplier: { denominator: 13n }, norm: [3n, 13n] });
+      if (!sameClass.equivalent) throw new Error("The reference ideals have the same class.");
+      expect([[3n, 2n], [-3n, -2n]]).toContainEqual(sameClass.multiplier.coefficients);
+      expect(compareImaginaryQuadraticPrimeClasses(project, left, { ...right, residue: 5n }))
+        .toEqual({ equivalent: false });
+      const reversed = compareImaginaryQuadraticPrimeClasses(project, right, left);
+      expect(reversed).toMatchObject({ equivalent: true, multiplier: { denominator: 3n }, norm: [13n, 3n] });
+      if (!reversed.equivalent) throw new Error("The reverse comparison must also give a multiplier.");
+      expect([[5n, -2n], [-5n, 2n]]).toContainEqual(reversed.multiplier.coefficients);
+    });
+
+  it("compares ramified branches and rejects unsupported comparisons", () => {
+    const { project, target, q } = setup("4", "-1");
+    const left = { field: target, prime: 3, residue: 2n };
+    const right = { field: target, prime: 5, residue: 3n };
+    const sameClass = compareImaginaryQuadraticPrimeClasses(project, left, right);
+    expect(sameClass).toMatchObject({ equivalent: true, multiplier: { denominator: 5n }, norm: [3n, 5n] });
+    if (!sameClass.equivalent) throw new Error("The ramified ideals have the same class.");
+    expect([[-1n, 2n], [1n, -2n]]).toContainEqual(sameClass.multiplier.coefficients);
+    for (const field of [{ ...target, revision: 2 }, { objectId: q.id, revision: 1 }])
+      expect(() => compareImaginaryQuadraticPrimeClasses(project, left, { ...right, field })).toThrow(/same pinned field revision/);
+    expect(() => compareImaginaryQuadraticPrimeClasses(project, left, left)).toThrow(/distinct supported odd primes/);
+    expect(() => compareImaginaryQuadraticPrimeClasses(project, left, { ...right, prime: 2 })).toThrow(/distinct supported odd primes/);
+    for (const candidate of [{ ...right, residue: 8n }, { ...right, residue: 0n }, { ...right, prime: 7, residue: 0n }])
+      expect(() => compareImaginaryQuadraticPrimeClasses(project, left, candidate)).toThrow(/degree-one prime branches/);
+    for (const unsupported of [setup("253"), setup()]) {
+      expect(() => compareImaginaryQuadraticPrimeClasses(unsupported.project, { ...left, field: unsupported.target },
+        { ...right, field: unsupported.target })).toThrow(/imaginary quadratic field of absolute discriminant at most 1000/);
+    }
   });
 
   it("summarizes all ten supported odd primes using the field discriminant", () => {
