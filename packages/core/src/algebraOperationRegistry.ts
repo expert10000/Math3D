@@ -55,7 +55,7 @@ export type AlgebraOperationArguments = {
   "sage.numberTheory.gcd": Readonly<{ values: readonly string[] }>;
   "sage.numberTheory.modInverse": Readonly<{ a: string }>;
   "sage.numberField.elementDossier": Readonly<{ element: readonly [string, string] }> |
-    Readonly<{ unitStudy: SagePrimeElement | null }>;
+    Readonly<{ unitStudy: SagePrimeElement | null }> | Readonly<{ normEquation: string }>;
   "sage.numberField.primeDecomposition": Readonly<{ prime: number; elementAtPrime?: SagePrimeElement }> |
     Readonly<{ principalElement: SagePrimeElement }>;
   "sage.polynomial.factor": Readonly<{ polynomial: string }>;
@@ -302,7 +302,10 @@ export const buildAlgebraOperationRequest = <K extends AlgebraOperationId>(proje
     params = { a: input.a, modulus: record.definition.modulus };
   } else if (id === "sage.numberField.elementDossier" || id === "sage.numberField.primeDecomposition") {
     if (id === "sage.numberField.elementDossier") {
-      if (exact(input, ["unitStudy"]))
+      if (exact(input, ["normEquation"]))
+        params = buildSageNumberFieldInput(project, target, id,
+          { normEquation: input.normEquation as string }) as unknown as Record<string, unknown>;
+      else if (exact(input, ["unitStudy"]))
         params = buildSageNumberFieldInput(project, target, id,
           { unitStudy: input.unitStudy as SagePrimeElement | null }) as unknown as Record<string, unknown>;
       else {

@@ -93,7 +93,7 @@ def _principal_ideal(field, element):
         "clearingInteger": str(clearing), "primes": groups}
 
 
-def _real_quadratic_units(field, element):
+def _real_quadratic_generator(field):
     if not 0 < field.discriminant() <= MAX_REAL_UNIT_DISCRIMINANT:
         raise ValueError(f"Real quadratic units require a positive field discriminant at most {MAX_REAL_UNIT_DISCRIMINANT}.")
     generator = field.gen()
@@ -103,16 +103,23 @@ def _real_quadratic_units(field, element):
     if embedding(unit) < 0:
         unit = -unit
     orientation = -1 if embedding(unit) < 1 else 1
-    unit = unit ** orientation
-    coefficients = [unit[0], unit[1]]
+    return group, unit ** orientation, orientation
+
+
+def _power_basis_coordinates(element):
+    coefficients = [element[0], element[1]]
     denominator = coefficients[0].denominator().lcm(coefficients[1].denominator())
-    encoded = {"coefficients": [str(coefficient * denominator) for coefficient in coefficients],
+    return {"coefficients": [str(coefficient * denominator) for coefficient in coefficients],
         "denominator": str(denominator)}
-    result = {"fundamentalUnit": encoded, "norm": int(unit.norm()), "sample": None}
+
+
+def _real_quadratic_units(field, element):
+    group, unit, orientation = _real_quadratic_generator(field)
+    result = {"fundamentalUnit": _power_basis_coordinates(unit), "norm": int(unit.norm()), "sample": None}
     if element is None:
         return result
     u, v = map(ZZ, element["coefficients"])
-    sample = (field(u) + v * generator) / ZZ(element["denominator"])
+    sample = (field(u) + v * field.gen()) / ZZ(element["denominator"])
     norm = sample.norm()
     details = {"element": element, "norm": str(norm)}
     if not sample.is_integral():
@@ -131,14 +138,26 @@ def _real_quadratic_units(field, element):
     return result
 
 
+def _norm_equation(field, target):
+    _, unit, _ = _real_quadratic_generator(field)
+    step = unit if unit.norm() == 1 else unit**2
+    representatives = field.elements_of_norm(ZZ(target), proof=True)
+    if len(representatives) > 128:
+        raise ValueError("The norm equation exceeds the supported number of solution families.")
+    return {"targetNorm": target, "step": _power_basis_coordinates(step),
+        "representatives": [_power_basis_coordinates(element) for element in representatives]}
+
+
 def run_number_field_operation(operation, params):
     if type(params) is not dict or params.get("format") != FORMAT or type(params.get("schemaVersion")) is not int or \
             params["schemaVersion"] != 1:
         raise ValueError("Invalid number-field operation envelope.")
     principal = operation == PRIMES and "principalElement" in params
     units = operation == ELEMENT and "unitStudy" in params
+    equation = operation == ELEMENT and "normEquation" in params
     expected = {"format", "schemaVersion", "field"}
-    expected.add("unitStudy" if units else "element" if operation == ELEMENT else "principalElement" if principal else "prime")
+    expected.add("normEquation" if equation else "unitStudy" if units else
+        "element" if operation == ELEMENT else "principalElement" if principal else "prime")
     if operation == PRIMES and not principal and "elementAtPrime" in params:
         expected.add("elementAtPrime")
     if set(params) != expected or type(params["field"]) is not dict:
@@ -154,7 +173,11 @@ def run_number_field_operation(operation, params):
     if base is None or base["kind"] != "rational-field":
         raise ValueError("Number field requires a pinned QQ base field.")
     prime_element = None
-    if units:
+    if equation:
+        target_norm = params["normEquation"]
+        if not _bounded_integer(target_norm) or target_norm == "0":
+            raise ValueError("Enter a nonzero integer target norm from -4096 to 4096.")
+    elif units:
         unit_sample = None if params["unitStudy"] is None else _fractional_element(params["unitStudy"])
     elif operation == ELEMENT:
         element = params["element"]
@@ -175,7 +198,9 @@ def run_number_field_operation(operation, params):
     field = _build_algebra(records)[target]
     result = {"format": RESULT_FORMAT, "schemaVersion": 1, "operation": operation,
         "target": params["field"]["target"], "definitionHash": record["contentHash"]}
-    if units:
+    if equation:
+        result["normEquation"] = _norm_equation(field, target_norm)
+    elif units:
         result["units"] = _real_quadratic_units(field, unit_sample)
     elif operation == ELEMENT:
         generator = field.gen()

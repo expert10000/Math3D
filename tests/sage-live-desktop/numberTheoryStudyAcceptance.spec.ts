@@ -795,31 +795,11 @@ test("live Sage checks quadratic element valuations and principal ideals and reo
   } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => proxy.close(() => done())); }
 });
 
-test("live Sage saves real quadratic unit decompositions and opens them offline", async () => {
-  test.setTimeout(300_000);
+async function startNumberFieldTestWorker() {
   const healthResponse = await fetch(new URL("/health", serviceUrl), { signal: AbortSignal.timeout(30_000) });
   expect(healthResponse.ok).toBe(true);
   const workerHealth = await healthResponse.json();
   expect(workerHealth).toMatchObject({ available: true, operations: expect.arrayContaining(["sage.numberField.elementDossier"]) });
-  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("real-quadratic-units-plane"),
-    { stableKey: "real-quadratic-units", title: "Real quadratic units" });
-  const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
-    revision: 1, label: "Q", definition: { kind: "rational-field" } });
-  project = core.upsertMath3DProjectAlgebraObject(project, q);
-  const examples = [
-    { label: "Real field", generator: "a", constant: "-5", u: "11", v: "5", d: "2",
-      fundamental: "(1 + 1·a)/2", norm: "-1", status: "Unit" },
-    { label: "Scaled real field", generator: "b", constant: "-605", u: "121", v: "5", d: "22",
-      fundamental: "(11 + 1·b)/22", norm: "-1", status: "Unit" },
-    { label: "Nonintegral example", generator: "c", constant: "-5", u: "-21", v: "8", d: "11",
-      fundamental: "(1 + 1·c)/2", norm: "1", status: "Nonintegral" },
-  ].map((example) => {
-    const field = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, example.generator),
-      revision: 1, label: example.label, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
-        definingPolynomial: [example.constant, "0", "1"], generator: example.generator } });
-    project = core.upsertMath3DProjectAlgebraObject(project, field);
-    return { ...example, field };
-  });
   let online = true;
   let sageRuns = 0;
   const proxy = createServer(async (request, response) => {
@@ -844,22 +824,53 @@ test("live Sage saves real quadratic unit decompositions and opens them offline"
     }
   });
   await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+  const address = proxy.address();
+  if (!address || typeof address === "string") throw new Error("Sage test proxy did not bind.");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    runs: () => sageRuns,
+    disconnect: () => { online = false; },
+    close: () => new Promise<void>((done) => proxy.close(() => done())),
+  };
+}
+
+async function selectNumberFieldOperations(workspace: Locator, label: string) {
+  await workspace.getByRole("button", { name: "Structures", exact: true }).click();
+  await workspace.getByTestId("cas-structures-explorer").locator(".sage-structure-list")
+    .getByRole("button", { name: new RegExp(`^${label} @1`) }).click();
+  await workspace.getByRole("button", { name: "Operations", exact: true }).click();
+  return workspace.getByTestId("cas-object-operations");
+}
+
+test("live Sage saves real quadratic unit decompositions and opens them offline", async () => {
+  test.setTimeout(300_000);
+  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("real-quadratic-units-plane"),
+    { stableKey: "real-quadratic-units", title: "Real quadratic units" });
+  const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+    revision: 1, label: "Q", definition: { kind: "rational-field" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, q);
+  const examples = [
+    { label: "Real field", generator: "a", constant: "-5", u: "11", v: "5", d: "2",
+      fundamental: "(1 + 1·a)/2", norm: "-1", status: "Unit" },
+    { label: "Scaled real field", generator: "b", constant: "-605", u: "121", v: "5", d: "22",
+      fundamental: "(11 + 1·b)/22", norm: "-1", status: "Unit" },
+    { label: "Nonintegral example", generator: "c", constant: "-5", u: "-21", v: "8", d: "11",
+      fundamental: "(1 + 1·c)/2", norm: "1", status: "Nonintegral" },
+  ].map((example) => {
+    const field = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, example.generator),
+      revision: 1, label: example.label, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
+        definingPolynomial: [example.constant, "0", "1"], generator: example.generator } });
+    project = core.upsertMath3DProjectAlgebraObject(project, field);
+    return { ...example, field };
+  });
+  const worker = await startNumberFieldTestWorker();
   let ctx: LaunchedSurfaceApp | null = null;
   try {
-    const address = proxy.address();
-    if (!address || typeof address === "string") throw new Error("Sage test proxy did not bind.");
     const open = async (raw: string) => {
-      ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` });
+      ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: worker.url });
       await resetSurfaceAppState(ctx.page);
       await openNumberTheoryProject(ctx, project, raw);
       return ctx.page.getByTestId("number-theory-workspace");
-    };
-    const select = async (workspace: Locator, label: string) => {
-      await workspace.getByRole("button", { name: "Structures", exact: true }).click();
-      await workspace.getByTestId("cas-structures-explorer").locator(".sage-structure-list")
-        .getByRole("button", { name: new RegExp(`^${label} @1`) }).click();
-      await workspace.getByRole("button", { name: "Operations", exact: true }).click();
-      return workspace.getByTestId("cas-object-operations");
     };
     const verify = async (workspace: Locator, example: typeof examples[number]) => {
       const evidence = workspace.getByTestId("cas-evidence-result");
@@ -875,7 +886,7 @@ test("live Sage saves real quadratic unit decompositions and opens them offline"
     };
     const workspace = await open(core.serializeMath3DProject(project));
     for (const example of examples) {
-      const operations = await select(workspace, example.label);
+      const operations = await selectNumberFieldOperations(workspace, example.label);
       await operations.getByRole("button", { name: "Select Norm, trace and embeddings" }).click();
       await operations.getByRole("checkbox", { name: "Real quadratic units" }).check();
       await expect(operations.getByLabel("Constant coefficient u")).toHaveCount(0);
@@ -892,15 +903,86 @@ test("live Sage saves real quadratic unit decompositions and opens them offline"
     if (!raw) throw new Error("Saved unit Project is missing.");
     const saved = core.parseMath3DProject(raw);
     expect(saved.algebraEvidence).toHaveLength(examples.length);
-    expect(sageRuns).toBe(examples.length);
+    expect(worker.runs()).toBe(examples.length);
     await closeSurfaceApp(ctx); ctx = null;
-    online = false;
+    worker.disconnect();
     const reopened = await open(raw);
     for (const example of examples) {
-      const operations = await select(reopened, example.label);
+      const operations = await selectNumberFieldOperations(reopened, example.label);
       await operations.getByRole("button", { name: "Inspect saved result" }).click();
       await verify(reopened, example);
     }
-    expect(sageRuns).toBe(examples.length);
-  } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => proxy.close(() => done())); }
+    expect(worker.runs()).toBe(examples.length);
+  } finally { await closeSurfaceApp(ctx); await worker.close(); }
+});
+
+test("live Sage solves integral norm equations and reopens both outcomes offline", async () => {
+  test.setTimeout(240_000);
+  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("norm-equations-plane"),
+    { stableKey: "norm-equations", title: "Integral norm equations" });
+  const parent = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+    revision: 1, label: "Q", definition: { kind: "rational-field" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, parent);
+  const examples = [
+    { label: "Norm eleven field", generator: "a", norm: "11", families: 2 },
+    { label: "Norm three field", generator: "b", norm: "3", families: 0 },
+  ].map((example) => {
+    const field = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, example.generator),
+      revision: 1, label: example.label, definition: { kind: "number-field", baseField: { objectId: parent.id, revision: 1 },
+        definingPolynomial: ["-5", "0", "1"], generator: example.generator } });
+    project = core.upsertMath3DProjectAlgebraObject(project, field);
+    return { ...example, field };
+  });
+  const worker = await startNumberFieldTestWorker();
+  let ctx: LaunchedSurfaceApp | null = null;
+  const open = async (raw: string) => {
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: worker.url });
+    await resetSurfaceAppState(ctx.page);
+    await openNumberTheoryProject(ctx, project, raw);
+    return ctx.page.getByTestId("number-theory-workspace");
+  };
+  const verify = async (workspace: Locator, example: typeof examples[number]) => {
+    const evidence = workspace.getByTestId("cas-evidence-result");
+    const fact = (name: string) => evidence.locator("dt").filter({ hasText: new RegExp(`^${name}$`) })
+      .locator("xpath=following-sibling::dd");
+    await expect(evidence.getByRole("heading", { name: "Norm equation" })).toBeVisible();
+    await expect(fact("Target norm")).toHaveText(example.norm);
+    await expect(fact("Norm-one step η")).toHaveText(`(3 + 1·${example.generator})/2`);
+    await expect(fact("Solution families").getByRole("listitem")).toHaveCount(example.families);
+    if (example.families === 0) await expect(fact("Solution families")).toHaveText("No integral solutions");
+    else await expect(fact("Elements in each family")).toContainText("±r·η^n");
+  };
+  try {
+    const workspace = await open(core.serializeMath3DProject(project));
+    for (const example of examples) {
+      const operations = await selectNumberFieldOperations(workspace, example.label);
+      await operations.getByRole("button", { name: "Select Norm, trace and embeddings" }).click();
+      await operations.getByRole("checkbox", { name: "Solve norm equation" }).check();
+      await expect(operations.getByRole("checkbox", { name: "Real quadratic units" })).not.toBeChecked();
+      await operations.getByLabel("Target norm m").fill(example.norm);
+      await operations.getByRole("button", { name: "Run and save evidence" }).click();
+      await expect(operations.getByTestId("cas-object-run-status")).toContainText("Saved Norm equation evidence",
+        { timeout: 60_000 });
+      await verify(workspace, example);
+    }
+    const raw = await workspace.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
+    if (!raw) throw new Error("Saved norm equation Project is missing.");
+    const saved = core.parseMath3DProject(raw);
+    expect(saved.algebraEvidence).toHaveLength(examples.length);
+    for (const example of examples) {
+      const evidence = saved.algebraEvidence.find((item: any) => item.request.target.objectId === example.field.id);
+      expect(evidence.request.params.normEquation).toBe(example.norm);
+      expect(evidence.result.normEquation.representatives).toHaveLength(example.families);
+    }
+    expect(worker.runs()).toBe(examples.length);
+    await closeSurfaceApp(ctx); ctx = null;
+    worker.disconnect();
+    const reopened = await open(raw);
+    for (const example of examples) {
+      const operations = await selectNumberFieldOperations(reopened, example.label);
+      await operations.getByRole("button", { name: "Inspect saved result" }).click();
+      await verify(reopened, example);
+    }
+    expect(worker.runs()).toBe(examples.length);
+  } finally { await closeSurfaceApp(ctx); await worker.close(); }
 });

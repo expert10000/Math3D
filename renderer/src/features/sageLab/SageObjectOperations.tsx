@@ -60,7 +60,9 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
   const [input, setInput] = useState("");
   const [primeElement, setPrimeElement] = useState<SagePrimeElement | null>(null);
   const [factorPrincipal, setFactorPrincipal] = useState(false);
-  const [realUnits, setRealUnits] = useState(false);
+  const [realStudy, setRealStudy] = useState<"units" | "equation" | null>(null);
+  const [normTarget, setNormTarget] = useState("11");
+  const realUnits = realStudy === "units";
   const [otherId, setOtherId] = useState("");
   const [budgetProfile, setBudgetProfile] = useState<SageIdealBudgetProfile>("standard");
   const [expandedAcknowledged, setExpandedAcknowledged] = useState(false);
@@ -82,7 +84,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
   useEffect(() => { void refresh(); return () => { generation.current += 1; active.current?.cancel(); }; }, []);
   useEffect(() => { generation.current += 1; active.current?.cancel(); active.current = null;
     setRunning(false); setSelected(null); setInput(""); setMessage("");
-    setPrimeElement(null); setFactorPrincipal(false); setRealUnits(false);
+    setPrimeElement(null); setFactorPrincipal(false); setRealStudy(null); setNormTarget("11");
     setBudgetProfile("standard"); setExpandedAcknowledged(false);
   }, [project?.identity.id, target?.objectId, target?.revision]);
   useEffect(() => { if (requestedOperation) { setSelected(requestedOperation.id); setMessage("");
@@ -90,7 +92,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
     setInput(prime === undefined ? "" : String(prime));
     setPrimeElement(prime === undefined ? null : { coefficients: ["0", "1"], denominator: "1" });
     setFactorPrincipal(false);
-    setRealUnits(false);
+    setRealStudy(null);
     setBudgetProfile("standard"); setExpandedAcknowledged(false); }
   }, [requestedOperation?.token]);
   if (!project || !target) return <section data-testid="cas-object-operations" role="status" style={{ fontSize: 12 }}>
@@ -139,7 +141,8 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
     const token = ++generation.current;
     try {
       const request = buildAlgebraOperationRequest(project, target, current.definition.id,
-        current.readyBackend, parseArguments(current.definition.id, input, {
+        current.readyBackend, elementDossier && realStudy === "equation" ? { normEquation: normTarget.trim() } :
+          parseArguments(current.definition.id, input, {
           objectId: other.id, revision: other.record.revision }, budgetProfile, primeElement, factorPrincipal, realUnits));
       const handle = sageExecutionRegistry.run({ operation: request.operation, params: request.params,
         backend: request.backend });
@@ -148,6 +151,8 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
       const { response, broker } = await handle.promise;
       if (token !== generation.current) return;
       if (!broker.ok || !response.success) {
+        if (Object.hasOwn(request.params, "normEquation") && response.error?.includes("fields do not match its typed envelope"))
+          throw new Error("Update the direct Sage worker to solve integral norm equations.");
         if (Object.hasOwn(request.params, "unitStudy") && response.error?.includes("fields do not match its typed envelope"))
           throw new Error("Update the direct Sage worker to calculate real quadratic units.");
         if (request.params.principalElement && response.error?.includes("fields do not match its typed envelope"))
@@ -162,7 +167,8 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
         response.result, { engine: "sagemath", version: response.engineVersion, backend: request.backend,
           jobId: handle.jobId, elapsedMs: response.elapsedMs ?? 0, warnings: response.warnings });
       await onSaveEvidence(evidence);
-      const label = Object.hasOwn(request.params, "unitStudy") ? "Real quadratic units" : current.definition.label;
+      const label = Object.hasOwn(request.params, "normEquation") ? "Norm equation" :
+        Object.hasOwn(request.params, "unitStudy") ? "Real quadratic units" : current.definition.label;
       if (token === generation.current) setMessage(`Saved ${label} evidence to Project (${handle.jobId}).`);
     } catch (error) { if (token === generation.current) setMessage(String((error as Error).message ?? error)); }
     finally { if (token === generation.current) { active.current = null; setRunning(false); } }
@@ -190,7 +196,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
             : item.definition.id === "sage.numberField.primeDecomposition" ? "5"
               : item.definition.id === "sage.galois.analyze" && targetRecord?.definition.kind === "polynomial-ring"
                 ? `${targetRecord.definition.variables[0]}^4-2` : "");
-          setPrimeElement(null); setFactorPrincipal(false); setRealUnits(false);
+          setPrimeElement(null); setFactorPrincipal(false); setRealStudy(null);
           setBudgetProfile("standard"); setExpandedAcknowledged(false); setMessage(""); }}
         style={{ textAlign: "left", fontWeight: 600 }}>{item.definition.label}</button>
       <span style={{ color: item.readyBackend ? "#16703b" : "#9a3412", fontSize: 11 }}>
@@ -225,8 +231,16 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
       {elementDossier && <>
         <label><input type="checkbox" checked={realUnits} disabled={running || !supportsRealUnits}
           aria-describedby={!supportsRealUnits ? "sage-real-units-bound" : undefined}
-          onChange={(event) => { setRealUnits(event.target.checked); setPrimeElement(null); setMessage(""); }} />
+          onChange={(event) => { setRealStudy(event.target.checked ? "units" : null); setPrimeElement(null); setMessage(""); }} />
           {" "}Real quadratic units</label>
+        <label><input type="checkbox" checked={realStudy === "equation"} disabled={running || !supportsRealUnits}
+          aria-describedby={!supportsRealUnits ? "sage-real-units-bound" : undefined}
+          onChange={(event) => { setRealStudy(event.target.checked ? "equation" : null); setPrimeElement(null); setMessage(""); }} />
+          {" "}Solve norm equation</label>
+        {realStudy === "equation" && <label>Target norm m
+          <input style={field} disabled={running} value={normTarget}
+            onChange={(event) => setNormTarget(event.target.value)} />
+        </label>}
         {!supportsRealUnits && <small id="sage-real-units-bound">Requires a positive field discriminant at most {MAX_SAGE_REAL_UNIT_DISCRIMINANT}.</small>}
       </>}
       {selected !== "sage.algebra.reconstruct" && selected !== "sage.group.dossier" && selected !== "sage.module.invariantFactors" && selected !== "sage.chain.homology" && selected !== "sage.algebra.inspectDomains" &&
@@ -234,7 +248,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
         selected !== "sage.ideal.syzygies" && selected !== "sage.ideal.hilbertSeries" &&
         selected !== "sage.ideal.radical" && selected !== "sage.ideal.primaryDecomposition" &&
         selected !== "sage.ideal.hilbertPolynomial" &&
-        !(selected === "sage.numberField.primeDecomposition" && factorPrincipal) && !realUnits &&
+        !(selected === "sage.numberField.primeDecomposition" && factorPrincipal) && !realStudy &&
         <label>{selected === "sage.ideal.eliminate" ? "Variables to eliminate, comma separated" :
           selected === "sage.ideal.membership" ? "Polynomial to test" :
           selected === "sage.group.actionCharacters" ? "Action point (1 through the saved permutation degree)" :
@@ -289,7 +303,8 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
     <div><strong>Saved evidence for this structure ({saved.length})</strong>
       <div style={{ maxHeight: 240, overflowY: "auto", marginTop: 4 }}>
       {saved.map((item) => <div key={item.id} style={{ borderTop: "1px solid #e2e8f0", padding: 6 }}>
-        {Object.hasOwn(item.request.params, "unitStudy") ? "Real quadratic units" : item.request.operation}
+        {Object.hasOwn(item.request.params, "normEquation") ? "Norm equation" :
+          Object.hasOwn(item.request.params, "unitStudy") ? "Real quadratic units" : item.request.operation}
         {" "}· revision {item.request.target.revision} · Sage {item.runtime.version} · {item.runtime.backend}
         {item.request.target.revision !== target.revision ? " · historical revision"
           : targetStale ? " · stale parent definition" : ""}

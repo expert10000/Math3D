@@ -29,6 +29,40 @@ def request(operation, field, **arguments):
 
 
 class NumberFieldOperationTests(unittest.TestCase):
+    def test_solve_integral_norm_equations_in_real_quadratic_fields(self):
+        operation = "sage.numberField.elementDossier"
+        field, _ = fixture()
+        x = PolynomialRing(QQ, "x").gen()
+        number_field = NumberField(x**2 - 5, "a")
+
+        def decode(element):
+            u, v = map(int, element["coefficients"])
+            return (number_field(u) + v * number_field.gen()) / int(element["denominator"])
+
+        for target, family_count in (("11", 2), ("3", 0), ("-1", 1)):
+            with self.subTest(target=target):
+                result = run_payload(request(operation, field, normEquation=target))["result"]["normEquation"]
+                self.assertEqual(result["targetNorm"], target)
+                self.assertEqual(result["step"], {"coefficients": ["3", "1"], "denominator": "2"})
+                representatives = [decode(element) for element in result["representatives"]]
+                self.assertEqual(len(representatives), family_count)
+                self.assertEqual(len({number_field.ideal(value) for value in representatives}), family_count)
+                for value in representatives:
+                    self.assertTrue(value.is_integral())
+                    self.assertEqual(value.norm(), int(target))
+                    self.assertEqual((value * decode(result["step"])).norm(), int(target))
+
+    def test_norm_equation_rejects_bad_targets_and_unsupported_fields(self):
+        operation = "sage.numberField.elementDossier"
+        field, _ = fixture()
+        for target in ("0", "4097", "-4097", "3.5"):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "nonzero integer target norm"):
+                run_payload(request(operation, field, normEquation=target))
+        for constant in ("1", "-1009"):
+            field, _ = fixture(constant)
+            with self.subTest(constant=constant), self.assertRaisesRegex(ValueError, "positive field discriminant"):
+                run_payload(request(operation, field, normEquation="11"))
+
     def test_exact_real_unit_decompositions_in_saved_power_bases(self):
         operation = "sage.numberField.elementDossier"
         for constant, fundamental, examples in (

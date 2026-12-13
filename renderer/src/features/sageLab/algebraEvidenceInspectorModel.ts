@@ -2,7 +2,7 @@ import { ALGEBRA_OPERATION_REGISTRY, analyzeBiquadraticExtensionFromDefinition,
   analyzeQuadraticNumberField, formatSagePadicEntry,
   type Math3DProject, type ProjectAlgebraEvidence, type SageLocalExtensionResult,
   type SageNumberFieldPrimeResult, type SagePadicResult, type SagePrimeElement, type SagePrincipalIdealResult,
-  type SageQuadraticUnitResult } from "@math3d/core";
+  type SageNormEquationResult, type SageQuadraticUnitResult } from "@math3d/core";
 import { qualifyAlgebraEvidence, type AlgebraEvidenceQualification } from "./algebraEvidenceQualification";
 import { formatSquarefreeGeneratorImage } from "./numberTheoryStudy";
 
@@ -39,8 +39,9 @@ const gcd = (left: bigint, right: bigint): bigint => {
 export const algebraEvidenceInspectorModel = (project: Math3DProject,
   evidence: ProjectAlgebraEvidence): AlgebraEvidenceInspectorModel => {
   const operation = evidence.request.operation;
-  const title = operation === "sage.numberField.elementDossier" && Object.hasOwn(evidence.request.params, "unitStudy")
-    ? "Real quadratic units" : ALGEBRA_OPERATION_REGISTRY.find((item) => item.id === operation)?.label ?? operation;
+  const title = operation === "sage.numberField.elementDossier" && Object.hasOwn(evidence.request.params, "normEquation")
+    ? "Norm equation" : operation === "sage.numberField.elementDossier" && Object.hasOwn(evidence.request.params, "unitStudy")
+      ? "Real quadratic units" : ALGEBRA_OPERATION_REGISTRY.find((item) => item.id === operation)?.label ?? operation;
   const qualification = qualifyAlgebraEvidence(project, evidence);
   if (!qualification.canUseResult) return {
     qualification, title, result: [], mode: "FAILED", checks: [check("Saved evidence integrity", "failed",
@@ -355,10 +356,23 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
       break;
     }
     case "sage.numberField.elementDossier": {
+      const generator = source?.definition.kind === "number-field" ? source.definition.generator : "a";
+      const display = (element: SagePrimeElement) => formatPrimeElement(element, generator);
+      const equation = (evidence.result as SageNormEquationResult).normEquation;
+      if (equation) {
+        const { targetNorm, step, representatives } = equation;
+        facts.push(fact("Target norm", targetNorm), fact("Norm-one step η", display(step)),
+          fact("Solution families", representatives.length ? representatives.map(display) : "No integral solutions"));
+        if (representatives.length)
+          facts.push(fact("Elements in each family", "±r·η^n for a representative r and any integer n"));
+        checks.push(check("Norm equation identities", "checked",
+          "Each displayed representative is integral with the exact target norm. η is an integral unit of norm one."),
+        check("Solution family completeness", "reported", "Sage supplies the representatives modulo units of norm one."));
+        mode = "CHECKED";
+        break;
+      }
       const units = (evidence.result as SageQuadraticUnitResult).units;
       if (units) {
-        const generator = source?.definition.kind === "number-field" ? source.definition.generator : "a";
-        const display = (element: SagePrimeElement) => formatPrimeElement(element, generator);
         facts.push(fact("Fundamental unit ε", display(units.fundamentalUnit)), fact("Fundamental unit norm", String(units.norm)));
         if (units.sample) {
           const sample = units.sample;

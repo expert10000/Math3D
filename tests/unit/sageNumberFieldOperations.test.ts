@@ -172,6 +172,42 @@ describe("SAGE-D02–D04 shared number-field operations", () => {
     }
   });
 
+  it("reopens norm equation evidence and rejects forged representatives and steps", () => {
+    const { project, k, target } = setup();
+    const operation = "sage.numberField.elementDossier";
+    const request = buildAlgebraOperationRequest(project, target, operation, "docker", { normEquation: "11" });
+    const step = { coefficients: ["3", "1"], denominator: "2" };
+    const representatives = [{ coefficients: ["-7", "1"], denominator: "2" }, { coefficients: ["4", "-1"], denominator: "1" }];
+    const normEquation = { targetNorm: "11", step, representatives };
+    const result = { format: "math3d.sage-number-field-result", schemaVersion: 1, operation, target,
+      definitionHash: k.contentHash, normEquation };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      runtime("d03-norm-equation"));
+    expect(parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)))
+      .algebraEvidence?.[0]).toEqual(evidence);
+    const reject = (equation: typeof normEquation, reason: RegExp) => {
+      const changed = { ...result, normEquation: equation };
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: changed, resultHash: structuralHash(changed) },
+        project.identity.id, project.algebraObjects!)).toThrow(reason);
+    };
+    reject({ ...normEquation, representatives: [step] }, /exact target norm/);
+    // This element has norm 11 and nonintegral trace.
+    reject({ ...normEquation, representatives: [{ coefficients: ["-124", "53"], denominator: "11" }] }, /must be integral/);
+    reject({ ...normEquation, representatives: [representatives[0], representatives[0]] }, /Duplicate/);
+    reject({ ...normEquation, step: { coefficients: ["1", "1"], denominator: "2" } }, /reported norm/);
+    reject({ ...normEquation, step: { coefficients: ["3", "-1"], denominator: "2" } }, /exceed one/);
+
+    const emptyRequest = buildAlgebraOperationRequest(project, target, operation, "docker", { normEquation: "3" });
+    const empty = { ...result, normEquation: { targetNorm: "3", step, representatives: [] } };
+    const noSolutions = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, emptyRequest, empty,
+      runtime("d03-norm-equation-empty"));
+    expect(parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, noSolutions)))
+      .algebraEvidence?.[0]).toEqual(noSolutions);
+    for (const normEquation of ["0", "4097", "-4097", "3.5"])
+      expect(() => buildAlgebraOperationRequest(project, target, operation, "docker", { normEquation }))
+        .toThrow(/nonzero integer target norm/);
+  });
+
   it("reopens principal fractional ideals with cancelling norm valuations and checks each denominator branch", () => {
     const { project, k, target } = setup();
     const operation = "sage.numberField.primeDecomposition";
