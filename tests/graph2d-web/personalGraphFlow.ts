@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { editGraph, graphEditor, saveGraphEditor } from "../e2e/helpers/graphAuthoring";
+import { editGraph, graphEditor, savedGraphDocument, savedMixedGraphEntries, saveGraphEditor } from "../e2e/helpers/graphAuthoring";
 
 export async function checkPersonalGraphFlow(page: Page) {
   const functions = page.getByLabel("Graph functions", { exact: true });
@@ -16,15 +16,16 @@ export async function checkPersonalGraphFlow(page: Page) {
   await page.getByTestId("kernel-workspace-toggle").click();
   await page.getByTestId("kernel-workspace-save").click();
   await page.getByTestId("kernel-workspace-toggle").click();
-  const original = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
-  const originalGraph = original.entries.find((e: { module: string }) => e.module === "graph2d").checkpoint;
+  const [originalEntry] = await savedMixedGraphEntries(page);
+  const originalGraph = savedGraphDocument(originalEntry);
+  expect(originalGraph.display.pinnedProbes).toMatchObject([{ label: "Saved observation" }]);
   await page.getByTestId("graph-gallery-open").click(); const gallery = page.getByTestId("graph-gallery");
   await gallery.getByRole("button", { name: "My Graphs", exact: true }).click();
   await gallery.getByLabel("Reusable copy title", { exact: true }).fill("My reusable parabola");
   await gallery.getByRole("button", { name: "Save current as reusable copy", exact: true }).click();
   await expect(gallery).not.toBeVisible();
-  const copied = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
-  const copyGraph = copied.entries.find((e: { module: string }) => e.module === "graph2d").checkpoint;
+  const [copyEntry] = await savedMixedGraphEntries(page);
+  const copyGraph = savedGraphDocument(copyEntry);
   expect(copyGraph.identity.id).not.toBe(originalGraph.identity.id);
   expect(copyGraph.source).toEqual(originalGraph.source);
   expect(copyGraph.display.pinnedProbes).toEqual(originalGraph.display.pinnedProbes);
@@ -44,10 +45,10 @@ export async function checkPersonalGraphFlow(page: Page) {
   await gallery.getByRole("button", { name: "My Graphs", exact: true }).click();
   await expect(favorite).toHaveAttribute("aria-pressed", "true");
   await gallery.getByRole("button", { name: `Open project ${originalGraph.metadata.title}`, exact: true }).click();
-  const reopened = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
-  expect(reopened.entries.find((e: { module: string }) => e.module === "graph2d").checkpoint.source).toEqual(originalGraph.source);
+  const [reopened] = await savedMixedGraphEntries(page);
+  expect(savedGraphDocument(reopened).source).toEqual(originalGraph.source);
   await page.getByTestId("graph-gallery-open").click(); await gallery.getByRole("button", { name: "My Graphs", exact: true }).click();
   await gallery.getByRole("button", { name: "Open project My reusable parabola", exact: true }).click();
-  const edited = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
-  expect(edited.entries.find((e: { module: string }) => e.module === "graph2d").checkpoint.source.objects[0].expression.source).toBe("3*x");
+  const [edited] = await savedMixedGraphEntries(page);
+  expect(savedGraphDocument(edited).source.objects[0]).toMatchObject({ expression: { source: "3*x" } });
 }
