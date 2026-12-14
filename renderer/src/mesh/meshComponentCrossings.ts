@@ -24,6 +24,8 @@ export type MeshComponentCrossings = {
   checkedPairs: number;
   totalPairs: number;
   complete: boolean;
+  /** Includes pairs separated by the sweep as well as pairs checked individually. */
+  resolvedPairs?: number;
 };
 
 export function meshCrossingFacePatch(positions: Float32Array, indices: Uint32Array, face: number): Float32Array {
@@ -119,4 +121,43 @@ export function checkMeshComponentCrossings(
     }
   }
   return { count, examples, checkedPairs: checked, totalPairs, complete: checked === totalPairs };
+}
+
+export function checkMeshComponentSelfCrossings(
+  positions: Float32Array, indices: Uint32Array, faceOrdinals: Uint32Array,
+  budget = MAX_CROSSING_PAIR_CHECKS,
+): MeshComponentCrossings {
+  const bounds = new Box3();
+  const faces = Array.from(faceOrdinals, ordinal => {
+    const face = readFace(positions, indices, ordinal);
+    bounds.union(face.bounds);
+    return { ordinal, face };
+  });
+  const size = bounds.getSize(new Vector3());
+  const axis = size.x >= size.y && size.x >= size.z ? "x" : size.y >= size.z ? "y" : "z";
+  faces.sort((a, b) => a.face.bounds.min[axis] - b.face.bounds.min[axis] || a.ordinal - b.ordinal);
+
+  const examples: MeshCrossingPair[] = [];
+  const totalPairs = faces.length * Math.max(0, faces.length - 1) / 2;
+  let count = 0, checkedPairs = 0, resolvedPairs = 0;
+  for (let i = 0; i + 1 < faces.length; i++) {
+    const a = faces[i];
+    let j = i + 1;
+    for (; j < faces.length && faces[j].face.bounds.min[axis] <= a.face.bounds.max[axis]; j++) {
+      if (checkedPairs >= budget) return { count, examples, checkedPairs, resolvedPairs, totalPairs, complete: false };
+      checkedPairs++;
+      resolvedPairs++;
+      const b = faces[j];
+      // Shared vertices can be endpoints of a proper crossing. The predicate excludes contact alone.
+      const segment = properCrossing(a.face, b.face);
+      if (!segment) continue;
+      count++;
+      if (examples.length < MAX_EXAMPLES) examples.push({
+        firstFace: Math.min(a.ordinal, b.ordinal), secondFace: Math.max(a.ordinal, b.ordinal), segment,
+      });
+    }
+    // Every remaining bound starts beyond this face along the sweep axis.
+    resolvedPairs += faces.length - j;
+  }
+  return { count, examples, checkedPairs, resolvedPairs, totalPairs, complete: true };
 }

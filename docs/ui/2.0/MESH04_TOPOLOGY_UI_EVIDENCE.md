@@ -73,6 +73,10 @@ In **Inspect components**, select two full indexed components using **Use select
 
 The check looks for transverse intersection segments through both triangle interiors. Coplanar overlap and touch-only contact are outside its scope. It checks up to 1,000,000 face pairs in the background, lists up to 32 examples, and reports incomplete coverage if it reaches the limit before checking every pair.
 
+To inspect folds within one component, select it and use **Check self-crossings**. The folded six-face triangular bipyramid gives two proper crossings, `f1 × f3` and `f1 × f5`. Moving its second apex across the base plane clears both. Each pair can be framed in the viewport. Changing the selected component or source revision clears the result.
+
+The self-crossing check counts unique face pairs. It resolves separated pairs by sorting face bounds along one axis and checks up to 1,000,000 remaining candidates. The 2,000-face strip resolves all 1,999,000 pairs after 4,996 individual checks. Reaching the limit before resolving every pair reports incomplete coverage. Proper crossings can start at a shared vertex. Coplanar overlap and touch-only contact are outside this check.
+
 ## Editing the full source
 
 **Weld and replace active mesh** requires the full source when a fast preview is loaded. The Weld controls show both face counts and the path to **Save full mesh copy**. Open the copy from Projects to weld it. The native regression checks that Weld records the full resource checksum and that Undo restores the original 52,000 faces and checksum.

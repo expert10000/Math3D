@@ -100,7 +100,7 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
       </div>}
     </>}
     {save && <div role={save.status === "error" ? "alert" : "status"}>{save.message}</div>}
-    {components && components.length > 1 &&
+    {components && components.length > 0 &&
       <MeshComponentCrossingsPanel components={components} selected={selected} controls={crossings} />}
   </section>;
 }

@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { MeshDocument } from "@math3d/core";
 import type { MeshFaceComponent } from "./meshFaceComponents";
 import type { MeshComponentCrossings, MeshCrossingPair } from "./meshComponentCrossings";
-import { findMeshComponentCrossings } from "./meshComponentCrossingsWorkerClient";
+import { findMeshComponentCrossings, findMeshComponentSelfCrossings } from "./meshComponentCrossingsWorkerClient";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import type { MeshComponentInspectionResult } from "./useMeshComponentInspection";
 
@@ -12,81 +12,102 @@ type Selection = {
   first?: MeshFaceComponent;
   second?: MeshFaceComponent;
 };
+type CheckTarget =
+  | { kind: "between"; pair: Selection }
+  | { kind: "self"; source: MeshComponentInspectionResult; component: MeshFaceComponent };
+type CheckStatus = { target: CheckTarget } & (
+  | { phase: "running" }
+  | { phase: "done"; crossings: MeshComponentCrossings }
+  | { phase: "error"; message: string }
+);
 
 export function useMeshComponentCrossings(
   source: MeshComponentInspectionResult | null,
+  selected: MeshFaceComponent | undefined,
   isCurrent: (mesh: SurfaceMeshData, document: MeshDocument) => unknown,
   focus: (mesh: SurfaceMeshData, pair: MeshCrossingPair) => void,
 ) {
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [result, setResult] = useState<{ selection: Selection; crossings: MeshComponentCrossings } | null>(null);
-  const [highlight, setHighlight] = useState<{ selection: Selection; pair: MeshCrossingPair } | null>(null);
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const job = useRef<AbortController | null>(null);
+  const [status, setStatus] = useState<CheckStatus | null>(null);
+  const [highlight, setHighlight] = useState<{ target: CheckTarget; pair: MeshCrossingPair } | null>(null);
+  const job = useRef<{ target: CheckTarget; controller: AbortController } | null>(null);
   const current = selection?.source === source ? selection : null;
-  const crossings = current && result?.selection === current ? result.crossings : null;
-  const activeHighlight = current && highlight?.selection === current ? highlight.pair : null;
+  const target = status?.target;
+  const active = target && (target.kind === "between"
+    ? target.pair === current : target.source === source && target.component === selected) ? status : null;
+  const activeHighlight = active && highlight?.target === active.target ? highlight.pair : null;
 
-  const cancel = useCallback(() => {
-    job.current?.abort();
+  const abortJob = useCallback(() => {
+    job.current?.controller.abort();
     job.current = null;
-    setRunning(false);
   }, []);
+  const cancel = useCallback(() => {
+    abortJob();
+    setStatus(null);
+    setHighlight(null);
+  }, [abortJob]);
   const clearHighlight = useCallback(() => setHighlight(null), []);
   useLayoutEffect(() => {
     setSelection(null);
-    setResult(null);
-    setHighlight(null);
-    setRunning(false);
-    setError(null);
-    return () => {
-      job.current?.abort();
-      job.current = null;
-    };
-  }, [source]);
+    cancel();
+    return abortJob;
+  }, [source, cancel, abortJob]);
+  useLayoutEffect(() => {
+    if (job.current?.target.kind === "self" && job.current.target.component !== selected) abortJob();
+    setStatus(current => current?.target.kind === "self" && current.target.component !== selected ? null : current);
+    setHighlight(current => current?.target.kind === "self" && current.target.component !== selected ? null : current);
+  }, [selected, abortJob]);
 
   const choose = useCallback((side: Side, component: MeshFaceComponent) => {
     if (!source || !source.groups.components.includes(component) || !isCurrent(source.mesh, source.document)) return;
     if (component === current?.[side === "first" ? "second" : "first"] || component === current?.[side]) return;
     cancel();
     setSelection({ ...current, source, [side]: component });
-    setResult(null);
-    setHighlight(null);
-    setError(null);
   }, [source, current, cancel, isCurrent]);
 
-  const run = useCallback(async () => {
-    if (!current?.first || !current.second || job.current) return;
-    const { mesh, document, groups } = current.source;
+  const start = useCallback(async (target: CheckTarget, first: MeshFaceComponent, second?: MeshFaceComponent) => {
+    if (job.current) return;
+    const { mesh, document, groups } = target.kind === "self" ? target.source : target.pair.source;
     if (!mesh.indices || !isCurrent(mesh, document)) return;
     const faces = ({ offset, faceCount }: MeshFaceComponent) => groups.faces.subarray(offset, offset + faceCount);
-    const request = new AbortController();
+    const request = { target, controller: new AbortController() };
     job.current = request;
-    setRunning(true);
-    setResult(null);
+    setStatus({ target, phase: "running" });
     setHighlight(null);
-    setError(null);
+    const { signal } = request.controller;
     try {
-      const crossings = await findMeshComponentCrossings(mesh.positions, mesh.indices, faces(current.first), faces(current.second), request.signal);
-      if (job.current === request && isCurrent(mesh, document)) setResult({ selection: current, crossings });
+      const crossings = second
+        ? await findMeshComponentCrossings(mesh.positions, mesh.indices, faces(first), faces(second), signal)
+        : await findMeshComponentSelfCrossings(mesh.positions, mesh.indices, faces(first), signal);
+      if (job.current === request) setStatus(isCurrent(mesh, document) ? { target, phase: "done", crossings } : null);
     } catch (error) {
-      if (job.current === request) setError((error as Error).message);
+      if (job.current === request) setStatus({ target, phase: "error", message: (error as Error).message });
     } finally {
-      if (job.current === request) {
-        job.current = null;
-        setRunning(false);
-      }
+      if (job.current === request) job.current = null;
     }
-  }, [current, isCurrent]);
+  }, [isCurrent]);
+  const run = useCallback(() => {
+    if (current?.first && current.second) void start({ kind: "between", pair: current }, current.first, current.second);
+  }, [current, start]);
+  const runSelf = useCallback(() => {
+    if (!source || !selected || selected.faceCount < 2 || !source.groups.components.includes(selected)) return;
+    void start({ kind: "self", source, component: selected }, selected);
+  }, [source, selected, start]);
 
   const inspect = useCallback((pair: MeshCrossingPair) => {
-    if (!current || !crossings?.examples.includes(pair)) return;
-    const { mesh, document } = current.source;
+    if (active?.phase !== "done" || !active.crossings.examples.includes(pair)) return;
+    const { target } = active;
+    const { mesh, document } = target.kind === "self" ? target.source : target.pair.source;
     if (!isCurrent(mesh, document)) return;
-    setHighlight({ selection: current, pair });
+    setHighlight({ target, pair });
     focus(mesh, pair);
-  }, [current, crossings, isCurrent, focus]);
+  }, [active, isCurrent, focus]);
 
-  return { current, crossings, activeHighlight, running, error, choose, run, cancel, inspect, clearHighlight };
+  return {
+    current, activeHighlight, choose, run, runSelf, cancel, inspect, clearHighlight,
+    self: active?.target.kind === "self",
+    crossings: active?.phase === "done" ? active.crossings : null,
+    running: active?.phase === "running",
+    error: active?.phase === "error" ? active.message : null,
+  };
 }

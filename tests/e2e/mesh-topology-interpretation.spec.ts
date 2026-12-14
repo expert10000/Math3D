@@ -506,6 +506,88 @@ test("Mesh blocks a piercing cap and requires a complete check for the current l
   }
 });
 
+test("Mesh checks proper self-crossings within one indexed shell", async () => {
+  test.setTimeout(300_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    const components = page.getByTestId("mesh-topology-indexed-source").getByTestId("mesh-topology-components");
+    const crossings = components.getByTestId("mesh-component-crossings");
+    const select = components.getByRole("button", { name: "Component 1 · 6 faces", exact: true });
+    const run = crossings.getByRole("button", { name: "Check self-crossings" });
+    const crossingView = () => page.evaluate(() => (window as Window & {
+      __MATH3D_E2E_MESH_CROSSING__?: () => unknown;
+    }).__MATH3D_E2E_MESH_CROSSING__?.() ?? null);
+    const open = async (folded: boolean) => {
+      await openTopologyDiagnostics(page, {
+        name: `${folded ? "folded" : "corrected"}-bipyramid.obj`, mimeType: "text/plain",
+        buffer: Buffer.from(["v 0 0 0", "v 2 0 0", "v 0 2 0", "v 0.25 0.25 2",
+          folded ? "v 1.5 0.25 1" : "v 0.5 0.5 -1",
+          "f 1 2 4", "f 2 3 4", "f 3 1 4", "f 2 1 5", "f 3 2 5", "f 1 3 5", ""].join("\n")),
+      });
+      await expect(page.getByTestId("mesh-topology-indexed-source")).toContainText("Vertices 5 · Faces 6");
+      await components.getByRole("button", { name: "Inspect components" }).click();
+      await expect(components).toContainText("1 edge-connected face component");
+      await expect(run).toBeDisabled();
+      await select.click();
+    };
+
+    await open(true);
+    const before = await sourceSnapshot(page, true);
+    await run.click();
+    const status = crossings.getByRole("status");
+    await expect(status).toHaveText("2 proper crossings · Coverage complete · 15 of 15 face pairs resolved");
+    for (const [secondFace, x, y] of [[3, 1.6, .1], [5, .6, 1.1]]) {
+      const row = crossings.getByRole("button", { name: `f1 × f${secondFace}` });
+      await row.click();
+      await expect(row).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(crossingView).toMatchObject({
+        firstFace: 1, secondFace, cameraTarget: { x: expect.closeTo(x, 6), y: expect.closeTo(y, 6), z: expect.closeTo(.4, 6) },
+      });
+    }
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+    await components.getByRole("button", { name: "Clear component highlight" }).click();
+    await expect(status).toHaveCount(0);
+    await expect.poll(crossingView).toBeNull();
+    await select.click();
+    await expect(status).toHaveCount(0);
+    await run.click();
+    await expect(status).toContainText("2 proper crossings");
+    await crossings.getByRole("button", { name: "f1 × f3" }).click();
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Normalize scale", exact: true }).click();
+    await expect.poll(async () => (await sourceSnapshot(page)).revision).toBeGreaterThan(before.revision);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(crossings).toHaveCount(0);
+    await expect.poll(crossingView).toBeNull();
+
+    await open(false);
+    const corrected = await sourceSnapshot(page, true);
+    await run.click();
+    await expect(status).toHaveText("0 proper crossings · Coverage complete · 15 of 15 face pairs resolved");
+    expect(await sourceSnapshot(page, true)).toEqual(corrected);
+
+    const quads = 1_000;
+    const vertices = Array.from({ length: quads + 1 }, (_, x) => [`v ${x} 0 0`, `v ${x} 1 0`]).flat();
+    const faces = Array.from({ length: quads }, (_, x) => {
+      const a = 2 * x + 1;
+      return [`f ${a} ${a + 2} ${a + 1}`, `f ${a + 1} ${a + 2} ${a + 3}`];
+    }).flat();
+    await openTopologyDiagnostics(page, {
+      name: "self-crossing-planar-strip.obj", mimeType: "text/plain", buffer: Buffer.from([...vertices, ...faces, ""].join("\n")),
+    });
+    await expect(page.getByTestId("mesh-topology-indexed-source")).toContainText("Vertices 2002 · Faces 2000");
+    const strip = await sourceSnapshot(page);
+    await components.getByRole("button", { name: "Inspect components" }).click();
+    const [formatFaces, formatPairs] = await page.evaluate(() => [2_000, 1_999_000].map(count => count.toLocaleString()));
+    await components.getByRole("button", { name: `Component 1 · ${formatFaces} faces`, exact: true }).click();
+    await run.click();
+    await expect(status).toHaveText(`0 proper crossings · Coverage complete · ${formatPairs} of ${formatPairs} face pairs resolved`);
+    expect(await sourceSnapshot(page)).toEqual(strip);
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("Mesh checks crossings between components and clears stale face highlights", async () => {
   test.setTimeout(360_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });

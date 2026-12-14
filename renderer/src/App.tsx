@@ -68254,9 +68254,9 @@ case "mobius":
     }));
     frameMeshTopologyTarget(target, radius);
   }, [frameMeshTopologyTarget]);
-  const meshCrossings = useMeshComponentCrossings(meshComponents.current, currentTopologyAdapter, focusMeshCrossing);
+  const meshCrossings = useMeshComponentCrossings(meshComponents.current, inspectedMeshComponent?.component, currentTopologyAdapter, focusMeshCrossing);
   const { activeHighlight: activeMeshCrossing, clearHighlight: clearMeshCrossingHighlight } = meshCrossings;
-  const meshCrossingSource = meshCrossings.current?.source.mesh;
+  const meshCrossingSource = meshComponents.current?.mesh;
   useEffect(() => clearMeshCrossingHighlight(), [inspectedMeshComponent, clearMeshCrossingHighlight]);
   const meshTopologyInspectionOverlays = useMemo(() => {
     if (activeMeshVertexSplit && "patches" in activeMeshVertexSplit.result) {
@@ -85087,8 +85087,10 @@ case "mobius":
                             highlight: activeMeshCrossing,
                             running: meshCrossings.running,
                             error: meshCrossings.error,
+                            self: meshCrossings.self,
                             onChoose: meshCrossings.choose,
-                            onRun: () => void meshCrossings.run(),
+                            onRun: meshCrossings.run,
+                            onRunSelf: meshCrossings.runSelf,
                             onCancel: meshCrossings.cancel,
                             onInspect: meshCrossings.inspect,
                             onClear: clearMeshCrossingHighlight,

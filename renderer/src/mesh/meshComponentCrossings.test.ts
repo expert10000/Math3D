@@ -1,11 +1,57 @@
 import { describe, expect, it } from "vitest";
-import { checkMeshComponentCrossings, MAX_CROSSING_PAIR_CHECKS, meshCrossingFacePatch } from "./meshComponentCrossings";
+import { checkMeshComponentCrossings, checkMeshComponentSelfCrossings, MAX_CROSSING_PAIR_CHECKS, meshCrossingFacePatch } from "./meshComponentCrossings";
+import { computeMeshFaceComponents } from "./meshFaceComponents";
 
 const crossing = [-1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -.5, -1, 0, -.5, 1, 0, .8, 0];
 const horizontal = [0, 0, 0, 2, 0, 0, 0, 2, 0];
 const indices = Uint32Array.of(0, 1, 2, 3, 4, 5);
 const first = Uint32Array.of(0);
 const second = Uint32Array.of(1);
+
+const bipyramidIndices = Uint32Array.of(0, 1, 3, 1, 2, 3, 2, 0, 3, 1, 0, 4, 2, 1, 4, 0, 2, 4);
+const bipyramid = (apex: readonly number[]) => Float32Array.of(0, 0, 0, 2, 0, 0, 0, 2, 0, .25, .25, 2, ...apex);
+
+describe("proper crossings within one indexed component", () => {
+  const { components, faces } = computeMeshFaceComponents(bipyramidIndices, 5);
+
+  it("finds both unique crossing pairs of the folded bipyramid, including pairs that share a vertex", () => {
+    expect(components).toHaveLength(1);
+    const positions = bipyramid([1.5, .25, 1]);
+    const result = checkMeshComponentSelfCrossings(positions, bipyramidIndices, faces);
+    expect(result).toMatchObject({ complete: true, count: 2, resolvedPairs: 15, totalPairs: 15 });
+    expect(result.examples.map(pair => [pair.firstFace, pair.secondFace]).sort()).toEqual([[1, 3], [1, 5]]);
+    for (const pair of result.examples) {
+      expect(pair.segment).toContainEqual({ x: expect.closeTo(1.2, 6), y: expect.closeTo(.2, 6), z: expect.closeTo(.8, 6) });
+    }
+    expect(positions).toEqual(bipyramid([1.5, .25, 1]));
+    expect(bipyramidIndices).toEqual(Uint32Array.of(0, 1, 3, 1, 2, 3, 2, 0, 3, 1, 0, 4, 2, 1, 4, 0, 2, 4));
+  });
+
+  it("excludes ordinary shared edges and vertices on the corrected bipyramid", () => {
+    expect(checkMeshComponentSelfCrossings(bipyramid([.5, .5, -1]), bipyramidIndices, faces))
+      .toMatchObject({ complete: true, count: 0, resolvedPairs: 15, totalPairs: 15, examples: [] });
+  });
+
+  it("reports incomplete coverage when the candidate budget runs out", () => {
+    const result = checkMeshComponentSelfCrossings(bipyramid([1.5, .25, 1]), bipyramidIndices, faces, 1);
+    expect(result).toMatchObject({ complete: false, checkedPairs: 1, totalPairs: 15 });
+    expect(result.resolvedPairs).toBeLessThan(15);
+  });
+
+  it("resolves all 1,999,000 pairs on an edge-connected strip with 4,996 candidate checks", () => {
+    const quads = 1_000;
+    const positions = Float32Array.from(Array.from({ length: quads + 1 }, (_, x) => [x, 0, 0, x, 1, 0]).flat());
+    const indices = Uint32Array.from(Array.from({ length: quads }, (_, x) => {
+      const a = 2 * x;
+      return [a, a + 2, a + 1, a + 1, a + 2, a + 3];
+    }).flat());
+    const strip = computeMeshFaceComponents(indices, positions.length / 3);
+    expect(strip.components).toHaveLength(1);
+    expect(checkMeshComponentSelfCrossings(positions, indices, strip.faces)).toEqual({
+      count: 0, examples: [], complete: true, checkedPairs: 4_996, resolvedPairs: 1_999_000, totalPairs: 1_999_000,
+    });
+  });
+});
 
 describe("proper crossings between indexed face components", () => {
   it("finds the crossing segment and patches of the two source faces", () => {
