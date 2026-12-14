@@ -86962,7 +86962,12 @@ case "mobius":
               )}
               {mode === "geometry" && !isPhoneViewerPriorityLayout && (
                 <nav id="geometry-workspace-tools" className="geometry-workspace-toolbar" aria-label="Geometry tools"
-                  data-testid="geometry-professional-shell" hidden={!geometryToolbarVisible}>
+                  data-testid="geometry-professional-shell" hidden={!geometryToolbarVisible}
+                  onKeyDown={event => {
+                    if (event.key !== "Escape" || !geometryToolbarGroup) return;
+                    event.stopPropagation();
+                    closeGeometryToolbarGroup(geometryToolbarGroup);
+                  }}>
                   <div className="geometry-primary-tools">
                     {([
                       ["Scene", "scene", "panel-scene"],
@@ -86999,22 +87004,17 @@ case "mobius":
                         Journey <WorkspaceSubmenuChevron expanded={geometryModeWorkflowOpen} />
                       </button>
                     </>}
-                    <div className="geometry-toolbar-groups"
-                      onBlur={event => {
-                        if (!event.currentTarget.contains(event.relatedTarget)) closeGeometryToolbarGroup();
-                      }}
-                      onKeyDown={event => {
-                        if (event.key !== "Escape" || !geometryToolbarGroup) return;
-                        event.stopPropagation();
-                        closeGeometryToolbarGroup(geometryToolbarGroup);
-                      }}>
+                    <div className="geometry-toolbar-groups">
                       {GEOMETRY_TOOLBAR_GROUPS.map(({ id, label }) => (
                         <button key={id} type="button" id={`geometry-toolbar-${id}`} data-testid={`geometry-toolbar-${id}`}
                           aria-expanded={geometryToolbarGroup === id} aria-controls={`geometry-toolbar-${id}-contents`}
                           onClick={() => setGeometryToolbarGroup(current => current === id ? null : id)}>
-                          {label} <WorkspaceSubmenuChevron expanded={geometryToolbarGroup === id} />
+                          {label}
                         </button>
                       ))}
+                    </div>
+                  </div>
+                  <div className="geometry-toolbar-inline" data-testid="geometry-toolbar-inline" hidden={!geometryToolbarGroup}>
                     <div id="geometry-toolbar-mode-contents" className="geometry-toolbar-group-panel" role="group"
                       aria-labelledby="geometry-toolbar-mode" hidden={geometryToolbarGroup !== "mode"}>
                       {GEOMETRY_WORKSPACE_MODES.map(({ id, label }) => (
@@ -87096,7 +87096,7 @@ case "mobius":
                         })}
                       </div>
                   {geometryProfessionalExpandedGroup && (
-                    <div style={topNavContextBarStyle} data-testid="geometry-professional-expanded-group">
+                    <div data-testid="geometry-professional-expanded-group">
                       {GEOMETRY_PROFESSIONAL_EXPANDED_GROUPS.filter(
                         (group) => group.id === geometryProfessionalExpandedGroup
                       ).map((group) => (
@@ -87143,7 +87143,6 @@ case "mobius":
                       </button>
                     ))}
                   </div>
-                    </div>
                   </div>
                 </nav>
               )}

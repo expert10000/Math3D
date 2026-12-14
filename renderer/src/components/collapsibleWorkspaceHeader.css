@@ -189,7 +189,7 @@
 }
 
 .geometry-workspace-toolbar {
-  position: relative;
+  container: geometry-toolbar / inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -212,6 +212,11 @@
   align-items: center;
   gap: 3px;
   min-width: 0;
+}
+
+.geometry-toolbar-options {
+  order: 2;
+  margin-inline-start: auto;
 }
 
 .geometry-primary-tools > button,
@@ -254,33 +259,40 @@
   outline-offset: 1px;
 }
 
-.geometry-toolbar-group-panel {
-  position: absolute;
-  top: calc(100% + 3px);
-  right: 0;
-  width: max-content;
-  max-width: min(520px, 100%);
-  max-height: min(65vh, 480px);
-  box-sizing: border-box;
-  overflow: auto;
-  z-index: 80;
-  padding: 9px;
-  border: 1px solid var(--workspace-control-border);
-  border-radius: 8px;
-  background: var(--panel-strong);
-  box-shadow: var(--shadow-soft);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
+.geometry-toolbar-inline {
+  order: 1;
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 8px;
 }
 
+.geometry-toolbar-group-panel {
+  display: flex;
+  align-items: center;
+  min-height: 29px;
+  width: max-content;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.geometry-toolbar-inline[hidden],
 .geometry-toolbar-group-panel[hidden] {
   display: none;
 }
 
 .geometry-toolbar-group-panel > [data-testid="geometry-professional-expanded-group"] {
-  flex-basis: 100%;
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 5px;
+}
+
+@container geometry-toolbar (max-width: 1000px) {
+  .geometry-toolbar-inline {
+    order: 3;
+    flex-basis: 100%;
+  }
 }
 
 .geometry-context-rows > .geometry-context-tools {
@@ -317,6 +329,10 @@
 
 .geometry-density-compact .geometry-workspace-toolbar {
   min-height: 31px;
+}
+
+.geometry-density-compact .geometry-toolbar-group-panel {
+  min-height: 25px;
 }
 
 .geometry-density-compact .geometry-workspace-toolbar :is(.geometry-primary-tools > button, .geometry-toolbar-options > button, .geometry-toolbar-groups > button, select) {

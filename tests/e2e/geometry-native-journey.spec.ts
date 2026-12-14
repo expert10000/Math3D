@@ -61,8 +61,16 @@ test("Geometry workspace densities reclaim the top of the desktop viewport", asy
     const panels = page.getByTestId("geometry-toolbar-panels");
     const actions = page.getByTestId("geometry-toolbar-actions");
     const toolbarTools = page.getByTestId("geometry-toolbar-tools");
+    const inlineTools = page.getByTestId("geometry-toolbar-inline");
     await panels.click();
-    await expect(page.getByTestId("geometry-professional-panel-object")).toBeVisible();
+    await expect(panels.locator(".workspace-submenu-indicator")).toHaveCount(0);
+    const objectPanel = inlineTools.getByTestId("geometry-professional-panel-object");
+    await expect(objectPanel).toBeVisible();
+    await expect(toolbar.getByRole("button", { name: "Scene", exact: true })).toBeVisible();
+    const toolbarBounds = (await toolbar.boundingBox())!;
+    const commandBounds = (await objectPanel.boundingBox())!;
+    expect(commandBounds.y).toBeGreaterThanOrEqual(toolbarBounds.y);
+    expect(commandBounds.y + commandBounds.height).toBeLessThanOrEqual(toolbarBounds.y + toolbarBounds.height);
     expect(await viewerTop()).toBeCloseTo(compactTop, 0);
     await actions.click();
     await expect(page.getByTestId("geometry-professional-panel-object")).toBeHidden();
@@ -80,6 +88,9 @@ test("Geometry workspace densities reclaim the top of the desktop viewport", asy
     await expect(journey).toBeHidden();
     await resizeSurfaceAppWindow(app, 980, 800);
     await expect(density).toBeVisible();
+    await panels.click();
+    await expect(inlineTools).toBeVisible();
+    await expect(objectPanel).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     console.log(`Geometry viewport top at 1680×1000 (CSS px) — Guided ${guidedTop}, Standard ${standardTop}, Compact ${compactTop}`);
   } finally {
