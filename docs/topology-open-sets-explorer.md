@@ -40,6 +40,20 @@ give an edge.
 and opens Algebra View for exact homology. Families that fail an axiom and
 order complexes of dimension greater than two have no build action available.
 
+### Continuous self-maps
+
+In the **Order complex** panel, choose an image for every point and select
+**Check self-map**. A failure identifies two comparable points whose images
+violate the specialization preorder. A continuous map also shows how it moves
+each class of indistinguishable points.
+
+For an order complex of dimension at most two with integral H₂ of rank one, the
+checker gives the exact multiplier on H₂. Expand **Inspect signed triangle
+evidence** to see a generator and its image as integer chains. On the six-point
+sphere, identity gives +1, swapping the two maximal points gives −1, and a
+constant map gives 0. Editing the topology or point images clears the result.
+The check leaves the editable incidence diagram and its history intact.
+
 ## Import and export
 
 The **Import / export finite topology** panel downloads the current proposed family

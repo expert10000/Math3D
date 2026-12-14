@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { FiniteSelfMapPanel } from "./FiniteSelfMapPanel";
 import { FiniteTopologyTransfer } from "./FiniteTopologyTransfer";
 import { buildFiniteOrderComplexDiagram, previewFiniteOrderComplex } from "./finiteOrderComplex";
 import { finiteSubsetCount, finiteSubsetLattice, formatFiniteSubset, generateFiniteTopology, normalizeFiniteFamily, parseFiniteUniverse, validateFiniteTopology, type ClosureWitness } from "./finiteTopology";
@@ -176,6 +177,7 @@ export const OpenSetsExplorer = ({ onBuildOrderComplex }: { onBuildOrderComplex?
         }
       }}>Build order complex</button>
       {buildError?.source === state && <div role="alert">{buildError.message}</div>}
+      {validation.valid && <FiniteSelfMapPanel key={JSON.stringify(elements)} elements={elements} validation={validation} />}
     </section>
     <section style={card}><h3 style={{ marginTop: 0 }}>Subset inclusion diagram</h3>
       <p>Higher sets contain lower sets. Each line adds one element. Filled nodes belong to T; select a node to toggle it.</p>

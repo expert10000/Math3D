@@ -177,3 +177,68 @@ test("builds editable order complexes from open sets and undoes each handoff", a
     await expect(h(1)).toHaveText("H1(X; Z) ≅ Z^2");
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("checks finite self-maps on the order complex without editing the source", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const source = page.getByTestId("topology-source-provenance").locator("[title]").first();
+    const undo = page.getByTestId("topology-source-undo");
+    await expect(undo).toBeDisabled();
+    const initialHash = await source.getAttribute("title");
+    expect(initialHash).toBeTruthy();
+
+    await page.getByRole("button", { name: "Open Sets & Topologies", exact: true }).click();
+    const explorer = page.getByTestId("topology-open-sets-explorer");
+    const transfer = explorer.getByTestId("topology-finite-transfer");
+    await transfer.getByText("Import / export finite topology", { exact: true }).click();
+    const universe = ["a", "b", "c", "d", "e", "f"];
+    const openSets = [0, 16, 32, 48, 52, 56, 60, 61, 62, 63].map((mask) => universe.filter((_, i) => mask & (1 << i)));
+    await transfer.getByLabel("Finite-topology import JSON", { exact: true }).fill(
+      JSON.stringify({ format: "math3d-finite-topology", version: 1, universe, openSets }),
+    );
+    await transfer.getByRole("button", { name: "Import JSON", exact: true }).click();
+
+    const panel = explorer.getByRole("region", { name: "Check a self-map", exact: true });
+    const check = panel.getByRole("button", { name: "Check self-map", exact: true });
+    const multiplier = panel.getByTestId("topology-self-map-multiplier");
+    const assignImage = (from: string, label: string) => panel.getByRole("combobox", { name: `Image of ${from}`, exact: true }).selectOption({ label });
+    const checkMap = () => check.press("Enter");
+    await checkMap();
+    await expect(multiplier).toHaveText("Induced H₂ multiplier +1");
+    await assignImage("e", "f");
+    await expect(multiplier).toHaveCount(0);
+    await assignImage("f", "e");
+    await checkMap();
+    await expect(multiplier).toHaveText("Induced H₂ multiplier -1");
+    await panel.getByText("Inspect signed triangle evidence", { exact: true }).click();
+    await expect(panel.getByText(/^Image f∗/)).toBeVisible();
+
+    for (const from of universe) await assignImage(from, "e");
+    await checkMap();
+    await expect(multiplier).toHaveText("Induced H₂ multiplier 0");
+    await panel.getByText("Inspect signed triangle evidence", { exact: true }).click();
+    await expect(panel.locator("dd").last()).toHaveText("0");
+
+    for (const from of universe) await assignImage(from, from);
+    await assignImage("a", "e");
+    await assignImage("e", "a");
+    await checkMap();
+    await expect(panel.getByRole("status")).toContainText("a ≤ c has images e ≰ c");
+    await expect(multiplier).toHaveCount(0);
+    await explorer.getByRole("button", { name: "Indiscrete", exact: true }).click();
+    await expect(panel.getByRole("status")).toBeEmpty();
+    await checkMap();
+    await expect(panel.getByRole("status")).toContainText("{a, b, c, d, e, f} → {a, b, c, d, e, f}");
+    await expect(panel.getByRole("status")).toContainText("H₂ = 0");
+    await expect(multiplier).toHaveCount(0);
+    await explorer.getByRole("button", { name: "Clear family", exact: true }).click();
+    await expect(panel).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Diagram View", exact: true }).click();
+    await expect(source).toHaveAttribute("title", initialHash!);
+    await expect(undo).toBeDisabled();
+  } finally { await closeSurfaceApp(ctx); }
+});
