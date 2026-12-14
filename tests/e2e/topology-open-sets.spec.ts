@@ -109,3 +109,71 @@ test("shows minimal neighborhoods and highlights one without editing the open fa
     await expect(explorer.getByTestId("topology-open-sets-union")).toContainText("{a} ∪ {b} = {a, b} ∉ T");
   } finally { await closeSurfaceApp(ctx); }
 });
+
+test("builds editable order complexes from open sets and undoes each handoff", async () => {
+  const ctx = await launchSurfaceApp();
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("workspace-nav-topology").click();
+    const view = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const explorer = page.getByTestId("topology-open-sets-explorer");
+    const orderComplex = explorer.getByRole("region", { name: "Order complex", exact: true });
+    const build = orderComplex.getByRole("button", { name: "Build order complex", exact: true });
+    const counts = page.getByTestId("topology-count-source");
+    const source = page.getByTestId("topology-source-provenance").locator("[title]").first();
+    const undo = page.getByTestId("topology-source-undo");
+    const h = (degree: number) => page.getByTestId(`topology-algebra-z-h${degree}`).locator("strong").first();
+    const importFamily = async (universe: string[], openSets: string[][]) => {
+      const transfer = explorer.getByTestId("topology-finite-transfer");
+      const importField = transfer.getByLabel("Finite-topology import JSON", { exact: true });
+      if (!await importField.isVisible()) await transfer.getByText("Import / export finite topology", { exact: true }).click();
+      await importField.fill(JSON.stringify({ format: "math3d-finite-topology", version: 1, universe, openSets }));
+      await transfer.getByRole("button", { name: "Import JSON", exact: true }).click();
+    };
+
+    await page.getByTestId("topology-preset-card-torus_square").click();
+    await view("Algebra View");
+    await expect(h(1)).toHaveText("H1(X; Z) ≅ Z^2");
+    const initialHash = (await source.getAttribute("title"))!;
+
+    await view("Open Sets & Topologies");
+    await importFamily(["a", "b", "c"], [[], ["a"], ["b"], ["a", "b", "c"]]);
+    await expect(orderComplex).toContainText("Complete a valid topology");
+    await expect(build).toBeDisabled();
+    await importFamily(["a", "b", "c", "d"], [[], ["d"], ["c", "d"], ["b", "c", "d"], ["a", "b", "c", "d"]]);
+    await expect(orderComplex).toContainText("requires a 3-simplex");
+    await expect(build).toBeDisabled();
+
+    const spherePoints = ["a", "b", "c", "d", "e", "f"];
+    const sphereOpens = [0, 16, 32, 48, 52, 56, 60, 61, 62, 63]
+      .map((mask) => spherePoints.filter((_, index) => mask & (1 << index)));
+    await importFamily(spherePoints, sphereOpens);
+    await expect(orderComplex.getByTestId("topology-order-complex-counts")).toHaveText("6 vertices · 12 edges · 8 triangles");
+    await expect(build).toBeEnabled();
+    await build.press("Enter");
+    await expect(page.getByRole("button", { name: "Algebra View", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(counts).toContainText("V 6, E 12, F 8");
+    await expect(h(0)).toHaveText("H0(X; Z) ≅ Z");
+    await expect(h(1)).toHaveText("H1(X; Z) ≅ 0");
+    await expect(h(2)).toHaveText("H2(X; Z) ≅ Z");
+    const sphereHash = (await source.getAttribute("title"))!;
+
+    await view("Open Sets & Topologies");
+    await importFamily(["a", "b", "c"], [[], ["a", "b", "c"]]);
+    await expect(orderComplex.getByRole("listitem")).toHaveText(["p0 = {a, b, c}"]);
+    await expect(orderComplex.getByTestId("topology-order-complex-counts")).toHaveText("1 vertex · 0 edges · 0 triangles");
+    await build.click();
+    await expect(counts).toContainText("V 1, E 0, F 0");
+    await expect(h(2)).toHaveText("H2(X; Z) ≅ 0");
+
+    await view("Diagram View");
+    await undo.click();
+    await expect(source).toHaveAttribute("title", sphereHash);
+    await undo.click();
+    await expect(source).toHaveAttribute("title", initialHash);
+    await expect(undo).toBeDisabled();
+    await view("Algebra View");
+    await expect(h(1)).toHaveText("H1(X; Z) ≅ Z^2");
+  } finally { await closeSurfaceApp(ctx); }
+});

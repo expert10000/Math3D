@@ -1259,17 +1259,21 @@ export const TopologyScreen: React.FC<TopologyScreenProps> = (props) => {
   const [document] = useState(() => adapter.document());
   const [exploreOpenSets, setExploreOpenSets] = useState(false);
   const job = useTopologyPreview(document);
-  if (!job.value || exploreOpenSets) return <div style={{ padding: 16, overflow: "auto", flex: 1 }}>
+  if (!job.value) return <div style={{ padding: 16, overflow: "auto", flex: 1 }}>
     <h2>Topology Module</h2>
     <button type="button" onClick={() => setExploreOpenSets((value) => !value)}>{exploreOpenSets ? "Diagram View" : "Open Sets & Topologies"}</button>
     {exploreOpenSets ? <OpenSetsExplorer /> : <TopologyPreviewStatus job={job} />}
   </div>;
-  return <TopologyWorkspace {...props} previewAdapter={adapter} initialPreview={job.value} />;
+  return <TopologyWorkspace {...props} previewAdapter={adapter} initialPreview={job.value}
+    initialView={exploreOpenSets ? "open-sets" : "diagram"} />;
 };
 
-const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: TopologyDiagramCommandAdapter; initialPreview: TopologyPreview }> = ({
+const TopologyWorkspace: React.FC<TopologyScreenProps & {
+  previewAdapter: TopologyDiagramCommandAdapter; initialPreview: TopologyPreview; initialView: TopologyView;
+}> = ({
   previewAdapter,
   initialPreview,
+  initialView,
   commandAdapter,
   onKernelDocumentChange,
   onKernelReplayChange,
@@ -1291,7 +1295,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   const [builtSignature, setBuiltSignature] = useState(() => JSON.stringify(diagram));
   const [savedSignature, setSavedSignature] = useState(() => JSON.stringify(diagram));
   const [commandHistoryState, setCommandHistoryState] = useState(() => commandAdapter?.historyState() ?? { undoCount: 0, redoCount: 0 });
-  const [activeView, setActiveView] = useState<TopologyView>("diagram");
+  const [activeView, setActiveView] = useState<TopologyView>(initialView);
   const [pendingDeletion, setPendingDeletion] = useState<{ plan: DiagramCellDeletion; view: TopologyView } | null>(null);
   const deletionPreview = pendingDeletion?.view === activeView && pendingDeletion.plan.source === diagram
     ? pendingDeletion.plan : null;
@@ -1579,6 +1583,21 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
     if (options?.markSaved) {
       setSavedSignature(nextSignature);
     }
+  };
+
+  const applyFiniteIncidenceSource = (next: FundamentalDiagram) => {
+    setDiagramAndDraft(next, { pushHistory: true });
+    setBuildMode("editor");
+    setAnimationPlan(null);
+    setSelectedFaceId(next.faces[0]?.id ?? "");
+    setSelectedVertexId(null);
+    setSelectedEdgeId(null);
+    setPendingEdgeStartId(null);
+    setSelectedCanonicalCell(null);
+    setAuthoringError(null);
+    clearDiagnosticsFocus();
+    setActiveView("algebra");
+    setDocStatus(`Applied '${next.name}' as one undoable finite incidence source. Computing its exact preview…`);
   };
 
   const applyDiagramNarrativeDefaults = (next: FundamentalDiagram) => {
@@ -5843,7 +5862,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
   };
 
   const renderCenterView = () => {
-    if (activeView === "open-sets") return <OpenSetsExplorer />;
+    if (activeView === "open-sets") return <OpenSetsExplorer onBuildOrderComplex={applyFiniteIncidenceSource} />;
     if (activeView === "author") {
       const currentPreview = buildStale ? null : previewJob.value;
       const authority = currentPreview?.authority;
@@ -6584,15 +6603,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & { previewAdapter: Topolo
           )}
           {buildMode === "editor" && (
             <div style={{ display: "grid", gap: 8 }}>
-              <FiniteSourceEditor onApply={(next) => {
-                setDiagramAndDraft(next, { pushHistory: true });
-                setAnimationPlan(null);
-                setSelectedFaceId(next.faces[0]?.id ?? "");
-                setSelectedVertexId(null); setSelectedEdgeId(null); setPendingEdgeStartId(null);
-                setAuthoringError(null); clearDiagnosticsFocus();
-                setActiveView("algebra");
-                setDocStatus(`Applied '${next.name}' as one undoable finite incidence source. Computing its exact preview…`);
-              }} />
+              <FiniteSourceEditor onApply={applyFiniteIncidenceSource} />
               <div
                 data-testid="topology-guided-word-authoring"
                 style={{ border: "1px solid #bfdbfe", borderRadius: 8, background: "#f8fbff", padding: 8, display: "grid", gap: 6 }}

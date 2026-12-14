@@ -28,6 +28,18 @@ neighborhood, since exactly the same open sets contain those points. A space is
 Use **Show neighborhood** to highlight a set in the subset diagram while keeping
 the current family. Changing the family or importing an example clears the highlight.
 
+## Order complexes
+
+The **Order complex** panel previews the simplicial complex of the T₀ quotient.
+Each group of indistinguishable points gives one vertex. A class is below
+another when its minimal open neighborhood contains that class. Every strict
+chain gives a simplex, so even comparable classes with a class in between
+give an edge.
+
+**Build order complex** applies the preview as one undoable editable source
+and opens Algebra View for exact homology. Families that fail an axiom and
+order complexes of dimension greater than two have no build action available.
+
 ## Import and export
 
 The **Import / export finite topology** panel downloads the current proposed family

@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { FiniteTopologyTransfer } from "./FiniteTopologyTransfer";
+import { buildFiniteOrderComplexDiagram, previewFiniteOrderComplex } from "./finiteOrderComplex";
 import { finiteSubsetCount, finiteSubsetLattice, formatFiniteSubset, generateFiniteTopology, normalizeFiniteFamily, parseFiniteUniverse, validateFiniteTopology, type ClosureWitness } from "./finiteTopology";
+import type { FundamentalDiagram } from "./types";
 
 const STORAGE_KEY = "math3d.topology.openSets.v1";
 type ExplorerState = { elements: string[]; family: number[] };
@@ -17,19 +19,22 @@ const initialState = (): ExplorerState => {
 };
 const card = { padding: 12, border: "1px solid #cbd5e1", borderRadius: 10, background: "#fff" };
 
-export const OpenSetsExplorer = () => {
+export const OpenSetsExplorer = ({ onBuildOrderComplex }: { onBuildOrderComplex?: (diagram: FundamentalDiagram) => void }) => {
   const [state, setState] = useState(initialState);
   const { elements, family } = state;
   const [draft, setDraft] = useState(() => elements.join(", "));
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<DiagramHighlight | null>(null);
+  const [buildError, setBuildError] = useState<{ source: ExplorerState; message: string } | null>(null);
   const witnessHighlight = highlight?.kind === "counterexample" ? highlight.witness : null;
   const neighborhoodHighlight = highlight?.kind === "neighborhood" ? highlight.mask : null;
   const neighborhoodsHeadingId = useId();
+  const orderComplexHeadingId = useId();
   const count = finiteSubsetCount(elements.length), full = count - 1;
   const selected = useMemo(() => new Set(family), [family]);
   const validation = useMemo(() => validateFiniteTopology(elements.length, family), [elements.length, family]);
+  const orderComplex = useMemo(() => previewFiniteOrderComplex(validation), [validation]);
   const neighborhoods = validation.minimalNeighborhoods;
   const lattice = useMemo(() => finiteSubsetLattice(elements.length), [elements.length]);
   const compact = elements.length > 3 || elements.some((entry) => entry.length > 2);
@@ -142,6 +147,36 @@ export const OpenSetsExplorer = () => {
         <div role="status">{neighborhoodHighlight !== null && <>Highlighted {label(neighborhoodHighlight)} in the subset diagram.</>}</div>
       </> : <p>The universe has no points.</p>}
     </section>}
+    <section style={card} aria-labelledby={orderComplexHeadingId}>
+      <h3 id={orderComplexHeadingId} style={{ marginTop: 0 }}>Order complex</h3>
+      {orderComplex.kind === "invalid" && <p>Complete a valid topology to build its order complex.</p>}
+      {orderComplex.kind === "higher-dimensional" && <>
+        <p>The longest strict chain requires a {orderComplex.dimension}-simplex. The editable order complex supports dimension at most two.</p>
+        <p>{orderComplex.longestChain.map(({ points }) => formatFiniteSubset(elements, points)).join(" < ")}</p>
+      </>}
+      {orderComplex.kind === "ready" && <>
+        <p>Each vertex represents one class of indistinguishable points. Strict chains of classes give the simplices.</p>
+        <p data-testid="topology-order-complex-counts">
+          {orderComplex.classes.length} {orderComplex.classes.length === 1 ? "vertex" : "vertices"} ·{" "}
+          {orderComplex.edges.length} {orderComplex.edges.length === 1 ? "edge" : "edges"} ·{" "}
+          {orderComplex.triangles.length} {orderComplex.triangles.length === 1 ? "triangle" : "triangles"}
+        </p>
+        {orderComplex.classes.length > 0 && <ul aria-label="Order complex vertices" style={{ overflowWrap: "anywhere" }}>
+          {orderComplex.classes.map(({ id, points }) => <li key={id}>{id} = {formatFiniteSubset(elements, points)}</li>)}
+        </ul>}
+        <p>Building replaces the editable source in one undoable edit and opens Algebra View.</p>
+        {!onBuildOrderComplex && <p>The editable workspace must finish loading before you can apply this preview.</p>}
+      </>}
+      <button type="button" disabled={!onBuildOrderComplex || orderComplex.kind !== "ready"} onClick={() => {
+        if (!onBuildOrderComplex || orderComplex.kind !== "ready") return;
+        try {
+          onBuildOrderComplex(buildFiniteOrderComplexDiagram(elements, orderComplex));
+        } catch (reason) {
+          setBuildError({ source: state, message: reason instanceof Error ? reason.message : String(reason) });
+        }
+      }}>Build order complex</button>
+      {buildError?.source === state && <div role="alert">{buildError.message}</div>}
+    </section>
     <section style={card}><h3 style={{ marginTop: 0 }}>Subset inclusion diagram</h3>
       <p>Higher sets contain lower sets. Each line adds one element. Filled nodes belong to T; select a node to toggle it.</p>
       {witnessHighlight && <p data-testid="topology-open-sets-focus">Counterexample: blue A = {label(witnessHighlight.left)}, amber B = {label(witnessHighlight.right)}, red missing result = {label(witnessHighlight.missing)}.</p>}
