@@ -122,8 +122,15 @@ export function createVolumeScientificReport(store: VolumeAnalysisResultStore, v
       break;
     }
     case "critical-points": {
-      const p = result.payload as Pick<VolumeAnalysisSummary, "criticalPoints">;
-      method = "Interior samples with small gradient magnitude; classification uses Hessian diagonal signs.";
+      const p = result.payload as Pick<VolumeAnalysisSummary, "criticalPoints" | "criticalClassification">;
+      if (p.criticalClassification?.method === "world-hessian-eigenvalue-signs") {
+        method = "Interior samples with small gradient magnitude, classified by eigenvalue signs of the full world-space Hessian.";
+        add("Relative eigenvalue tolerance", p.criticalClassification.relativeEigenvalueTolerance, "dimensionless");
+        warnings.push("Near-zero eigenvalue signs are unresolved at the recorded fraction of the largest absolute Hessian eigenvalue.");
+      } else {
+        method = "Interior samples with small gradient magnitude; classification uses Hessian diagonal signs.";
+        warnings.push("Recompute to classify with the full Hessian. Diagonal signs alone do not establish definiteness.");
+      }
       add("Candidates", p.criticalPoints.length);
       for (const kind of ["minimum-candidate", "maximum-candidate", "saddle-candidate", "degenerate"] as const)
         add(kind, p.criticalPoints.filter(point => point.classification === kind).length);
@@ -132,7 +139,7 @@ export function createVolumeScientificReport(store: VolumeAnalysisResultStore, v
       if (typeof result.parameters.criticalTolerance === "number") add("Gradient tolerance", result.parameters.criticalTolerance,
         `${volume.spatial.valueUnits}/${positionUnit}`);
       else warnings.push("Search tolerance was not retained in this result.");
-      warnings.push("Candidates are not certified stationary points. Hessian diagonal signs do not establish definiteness.");
+      warnings.push("Candidates are not certified stationary points.");
       break;
     }
     case "iso-statistics": {

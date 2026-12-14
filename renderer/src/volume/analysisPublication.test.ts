@@ -18,7 +18,9 @@ describe("Volume analysis publication", () => {
     const current = publishVolumeAnalysisEvidence(volume, snapshot, settings);
     expect(current.publication.assessment.status).toBe("recorded");
     expect(current.csv).toContain('"finiteCount","27"');
-    expect(current.reportJson).toContain('"analysis"');
+    const classifier = { method: "world-hessian-eigenvalue-signs", relativeEigenvalueTolerance: 1e-6 };
+    expect(JSON.parse(current.reportJson!).analysis.criticalClassification).toEqual(classifier);
+    expect(current.publication.summary?.criticalClassification).toEqual(classifier);
 
     grid.scalars[0] = 99;
     const changed = makeVolume(3);

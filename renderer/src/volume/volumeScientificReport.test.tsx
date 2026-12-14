@@ -61,6 +61,15 @@ describe("Volume scientific reports", () => {
     expect(report().measurements.find(row => row.quantity === "Mean")?.value).toBe(31.5);
     expect(report(2).warnings.join()).toContain("grid estimates");
     expect(report(3).warnings.join()).toContain("not certified");
+    expect(report(3).method).toContain("eigenvalue signs of the full world-space Hessian");
+    expect(report(3).measurements).toContainEqual({ quantity: "Relative eigenvalue tolerance", value: 1e-6, unit: "dimensionless" });
+  });
+  it("keeps the recorded method of legacy diagonal-sign results", () => {
+    const [key, result] = entries[3];
+    const legacy = { ...result, payload: { criticalPoints: summary.criticalPoints } };
+    const report = createVolumeScientificReport(store, volume, legacy, key, settings);
+    expect(report.method).toContain("Hessian diagonal signs");
+    expect(report.measurements.some(row => row.quantity === "Relative eigenvalue tolerance")).toBe(false);
   });
   it("withholds values from changed settings, sources, missing payloads and stale dependencies in every export", () => {
     for (const source of [ { ...volume, state: "stale" as const },

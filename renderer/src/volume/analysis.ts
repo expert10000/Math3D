@@ -101,6 +101,17 @@ export type VolumeCriticalPoint = {
   classification: "minimum-candidate" | "maximum-candidate" | "saddle-candidate" | "degenerate";
 };
 
+type VolumeCriticalClassification = Readonly<{
+  method: "world-hessian-eigenvalue-signs";
+  relativeEigenvalueTolerance: number;
+}>;
+
+const criticalClassification: VolumeCriticalClassification = {
+  method: "world-hessian-eigenvalue-signs",
+  // Leave near-zero eigenvalues unresolved at the precision of the stored Float32 Hessian.
+  relativeEigenvalueTolerance: 1e-6,
+};
+
 export type VolumeIsoStatistics = {
   isoValue: number;
   belowCount: number;
@@ -117,6 +128,7 @@ export type VolumeAnalysisSummary = {
   criticalPoints: VolumeCriticalPoint[];
   iso: VolumeIsoStatistics;
   criticalTolerance?: number;
+  criticalClassification?: VolumeCriticalClassification;
 };
 
 export type VolumeAnalysisResultStore = AnalysisResultStore<VolumeAnalysisResultKind, VolumeAnalysisIdentity>;
@@ -508,9 +520,46 @@ export const measureThresholdRegion = (
   return { threshold: { low, high }, neighborhood, voxelCount, physicalVolume, centroid, bounds, surfaceContactArea, components, mask, labels };
 };
 
+function classifyHessian(h: Float32Array, offset: number): VolumeCriticalPoint["classification"] {
+  const scale = Math.max(Math.abs(h[offset]), Math.abs(h[offset + 1]), Math.abs(h[offset + 2]),
+    Math.abs(h[offset + 3]), Math.abs(h[offset + 4]), Math.abs(h[offset + 5]));
+  if (!Number.isFinite(scale) || scale === 0) return "degenerate";
+  const xx = h[offset] / scale, yy = h[offset + 1] / scale, zz = h[offset + 2] / scale;
+  const xy = h[offset + 3] / scale, xz = h[offset + 4] / scale, yz = h[offset + 5] / scale;
+  let smallest = Math.min(xx, yy, zz), largest = Math.max(xx, yy, zz);
+  if (xy !== 0 || xz !== 0 || yz !== 0) {
+    // The characteristic cubic of a traceless symmetric 3x3 matrix has three real roots.
+    // Center and normalize it before evaluating the smallest and largest roots.
+    const mean = (xx + yy + zz) / 3;
+    const spread = Math.hypot(xx - mean, yy - mean, zz - mean, Math.SQRT2 * xy, Math.SQRT2 * xz, Math.SQRT2 * yz) / Math.sqrt(6);
+    const a = (xx - mean) / spread, d = (yy - mean) / spread, f = (zz - mean) / spread;
+    const b = xy / spread, c = xz / spread, e = yz / spread;
+    const halfDeterminant = (a * (d * f - e * e) - b * (b * f - c * e) + c * (b * e - c * d)) / 2;
+    const angle = Math.acos(Math.max(-1, Math.min(1, halfDeterminant))) / 3;
+    smallest = mean + 2 * spread * Math.cos(angle + 2 * Math.PI / 3);
+    largest = mean + 2 * spread * Math.cos(angle);
+  }
+  const tolerance = criticalClassification.relativeEigenvalueTolerance * Math.max(Math.abs(smallest), Math.abs(largest));
+  if (smallest > tolerance) return "minimum-candidate";
+  if (largest < -tolerance) return "maximum-candidate";
+  if (smallest < -tolerance && largest > tolerance) return "saddle-candidate";
+  return "degenerate";
+}
+
 export const findVolumeCriticalPoints = (grid: VolumeGrid, derivatives: VolumeDerivativeFields, tolerance: number, maximumCandidates = Number.POSITIVE_INFINITY): VolumeCriticalPoint[] => {
-  const result: VolumeCriticalPoint[] = []; const [nx,ny,nz]=grid.dims;
-  for(let z=1;z<nz-1;z+=1) for(let y=1;y<ny-1;y+=1) for(let x=1;x<nx-1;x+=1){const i=indexOf(grid.dims,x,y,z);if(!derivatives.validMask[i]||derivatives.gradientMagnitude[i]>tolerance)continue;if(result.length>=maximumCandidates)throw new RangeError("Too many critical-point candidates for full Volume analysis. Reduce sampling or the critical tolerance.");const h=derivatives.hessian.subarray(i*6,i*6+6);const diagonal=[h[0],h[1],h[2]];const classification=diagonal.every(v=>v>0)?"minimum-candidate":diagonal.every(v=>v<0)?"maximum-candidate":diagonal.some(v=>v>0)&&diagonal.some(v=>v<0)?"saddle-candidate":"degenerate";result.push({voxel:[x,y,z],world:volumeGridIndexToWorld(grid,[x,y,z]),value:grid.scalars[i],gradientMagnitude:derivatives.gradientMagnitude[i],classification});}
+  const result: VolumeCriticalPoint[] = [];
+  const [nx, ny, nz] = grid.dims;
+  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const index = indexOf(grid.dims, x, y, z);
+    const gradientMagnitude = derivatives.gradientMagnitude[index];
+    if (!derivatives.validMask[index] || !Number.isFinite(gradientMagnitude) || gradientMagnitude > tolerance) continue;
+    if (result.length >= maximumCandidates) {
+      throw new RangeError("Too many critical-point candidates for full Volume analysis. Reduce sampling or the critical tolerance.");
+    }
+    const voxel: VolumeCriticalPoint["voxel"] = [x, y, z];
+    result.push({ voxel, world: volumeGridIndexToWorld(grid, voxel), value: grid.scalars[index], gradientMagnitude,
+      classification: classifyHessian(derivatives.hessian, index * 6) });
+  }
   return result;
 };
 
@@ -580,7 +629,23 @@ export const runVolumeAnalysis = (args: RunVolumeAnalysisOptions): VolumeAnalysi
   const isoStatistics=computeVolumeIsoStatistics(args.grid,iso);
   const prefix=`volume-analysis:${args.volume.identity.volumeId}@${args.volume.identity.volumeRevision}:${args.volume.identity.sampledGridRevision}:${args.now??Date.now()}`;
   const bind=(suffix:string,data:ManagedVolumeArray,components:number)=>{const ref=storageRef(`${prefix}:${suffix}`,data,components);args.store.bind(`${prefix}:${suffix}`,ref,data);return ref;};
-  return { statistics, derivatives:{gradient:bind("gradient",derivatives.gradient,3),gradientMagnitude:bind("gradient-magnitude",derivatives.gradientMagnitude,1),hessian:bind("hessian",derivatives.hessian,6),laplacian:bind("laplacian",derivatives.laplacian,1),validMask:bind("valid-mask",derivatives.validMask,1),boundaryMask:bind("boundary-mask",derivatives.boundaryMask,1),method:derivatives.method}, region:{...region,mask:bind("region-mask",region.mask,1),labels:bind("region-labels",region.labels,1)},criticalPoints,iso:isoStatistics,criticalTolerance};
+  return {
+    statistics,
+    derivatives: {
+      gradient: bind("gradient", derivatives.gradient, 3),
+      gradientMagnitude: bind("gradient-magnitude", derivatives.gradientMagnitude, 1),
+      hessian: bind("hessian", derivatives.hessian, 6),
+      laplacian: bind("laplacian", derivatives.laplacian, 1),
+      validMask: bind("valid-mask", derivatives.validMask, 1),
+      boundaryMask: bind("boundary-mask", derivatives.boundaryMask, 1),
+      method: derivatives.method,
+    },
+    region: { ...region, mask: bind("region-mask", region.mask, 1), labels: bind("region-labels", region.labels, 1) },
+    criticalPoints,
+    iso: isoStatistics,
+    criticalTolerance,
+    criticalClassification: { ...criticalClassification },
+  };
 };
 
 export const publishVolumeAnalysis = (store: VolumeAnalysisResultStore, volume: VolumeObject, summary: VolumeAnalysisSummary, now=Date.now()): VolumeAnalysisResultStore => {
@@ -593,7 +658,10 @@ export const publishVolumeAnalysis = (store: VolumeAnalysisResultStore, volume: 
   let next=upsertAnalysisResult(store,{...common,kind:"volume-statistics",payload:summary.statistics},{lineageKey:id=>id.volumeId,maxResults:40,maxHistory:120});
   next=upsertAnalysisResult(next,{...common,kind:"derivative-fields",payload:summary.derivatives},{lineageKey:id=>id.volumeId,maxResults:40,maxHistory:120});
   next=upsertAnalysisResult(next,{...common,kind:"threshold-region",payload:summary.region},{lineageKey:id=>id.volumeId,maxResults:40,maxHistory:120});
-  next=upsertAnalysisResult(next,{...common,kind:"critical-points",payload:{criticalPoints:summary.criticalPoints}},{lineageKey:id=>id.volumeId,maxResults:40,maxHistory:120});
+  next=upsertAnalysisResult(next,{...common,kind:"critical-points",payload:{
+    criticalPoints: summary.criticalPoints,
+    ...(summary.criticalClassification && { criticalClassification: summary.criticalClassification }),
+  }},{lineageKey:id=>id.volumeId,maxResults:40,maxHistory:120});
   return upsertAnalysisResult(next,{...common,kind:"iso-statistics",payload:summary.iso},{lineageKey:id=>id.volumeId,maxResults:40,maxHistory:120});
 };
 

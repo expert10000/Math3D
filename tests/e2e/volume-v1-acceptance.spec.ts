@@ -79,6 +79,76 @@ test.describe("Volume v1 acceptance", () => {
     } finally { await closeSurfaceApp(ctx); }
   });
 
+  test("Volume reports a mixed-curvature saddle on a rotated sampled grid", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      const raw = test.info().outputPath("mixed-curvature.raw");
+      const sidecar = test.info().outputPath("mixed-curvature.json");
+      const c = Math.SQRT1_2;
+      const payload = Buffer.alloc(125 * 8);
+      for (let k = 0; k < 5; k++) for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
+        const x = c * (i - j), y = c * (i + j - 4), z = k - 2;
+        payload.writeDoubleLE(x * x + y * y + z * z + 4 * x * y, (i + 5 * (j + 5 * k)) * 8);
+      }
+      await writeFile(raw, payload);
+      await writeFile(sidecar, JSON.stringify({
+        dimensions: [5, 5, 5], scalarType: "float64", components: 1, centering: "point", byteOrder: "little-endian",
+        origin: [0, -4 * c, -2], spacing: [1, 1, 1], direction: [c, -c, 0, c, c, 0, 0, 0, 1],
+      }));
+      await app.evaluate(({ dialog }, files) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+      }, [raw, sidecar]);
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      await page.getByTestId("shared-inspector-tab-provenance").click();
+      await inspector.getByTestId("volume-import-scientific").click();
+      await expect(page.getByTestId("volume-view-switcher")).toContainText("mixed-curvature.raw");
+      await page.getByTestId("shared-inspector-tab-analysis").click();
+      await inspector.getByLabel("Analysis view").selectOption("analysis");
+      const analysis = inspector.getByTestId("volume-analysis-card");
+      await analysis.getByTestId("volume-run-analysis").click();
+      await expect(analysis.getByTestId("volume-analysis-status")).toHaveText("Volume analysis complete.");
+      await analysis.getByTestId("volume-open-reports").click();
+      const reports = page.getByTestId("volume-reports");
+      await reports.getByTestId("volume-report-entry").filter({ hasText: "Critical-point candidates" }).click();
+      const detail = reports.getByTestId("volume-report-detail");
+      await expect(detail).toHaveAttribute("data-evidence-status", "current");
+      await expect(detail).toContainText("eigenvalue signs of the full world-space Hessian");
+      await expect(detail.getByTestId("volume-report-chart-critical-types")).toContainText("classification method recorded in this report");
+      const table = detail.getByTestId("volume-report-measurements");
+      const displayedValue = (quantity: string) => table.getByRole("row")
+        .filter({ has: page.getByRole("rowheader", { name: quantity, exact: true }) }).getByRole("cell").first();
+      await expect(displayedValue("Candidates")).toHaveText("1");
+      await expect(displayedValue("minimum-candidate")).toHaveText("0");
+      await expect(displayedValue("saddle-candidate")).toHaveText("1");
+      await expect(displayedValue("Relative eigenvalue tolerance")).toHaveText("0.000001");
+
+      const target = test.info().outputPath("mixed-curvature.report.json");
+      await app.evaluate(({ session }, filename) => {
+        session.defaultSession.once("will-download", (_event, item) => item.setSavePath(filename));
+      }, target);
+      await reports.getByRole("button", { name: "Export report JSON", exact: true }).click();
+      await expect.poll(async () => {
+        try { return JSON.parse(await readFile(target, "utf8")); } catch { return null; }
+      }).toMatchObject({
+        title: "Critical-point candidates", qualification: { status: "current" },
+        method: expect.stringContaining("eigenvalue signs of the full world-space Hessian"),
+        measurements: expect.arrayContaining([
+          { quantity: "minimum-candidate", value: 0, unit: "count" },
+          { quantity: "saddle-candidate", value: 1, unit: "count" },
+          { quantity: "Relative eigenvalue tolerance", value: 1e-6, unit: "dimensionless" },
+          expect.objectContaining({ quantity: "Candidate details (first 64)", value: [
+            expect.objectContaining({ voxel: [2, 2, 2], world: [0, 0, 0], classification: "saddle-candidate" }),
+          ] }),
+        ]),
+      });
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
   test("Volume layer presets apply viewer settings on the current source", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {

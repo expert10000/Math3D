@@ -121,7 +121,7 @@ export function volumeReportCharts(report: VolumeScientificReport): VolumeReport
     { label: "Below", value: count("Below") ?? NaN, color: "#457cab" }, { label: "Equal", value: count("Equal") ?? NaN, color: "#c78c42" }, { label: "Above", value: count("Above") ?? NaN, color: "#159a95" },
   ], "Finite samples only. Equality uses the recorded sampled values; this is not an enclosed-volume estimate.");
   if (kind === "critical-points") composition("critical-types", "Critical candidate classes", ["minimum-candidate", "maximum-candidate", "saddle-candidate", "degenerate"].map((label, i) => ({ label, value: count(label) ?? NaN, color: palette[i] })),
-    "Sampled candidates only. Classification uses Hessian diagonal signs and is not a stationary-point certification.");
+    "Counts of sampled candidates for the classification method recorded in this report.");
   if (kind === "slices") ranges("slice-ranges", "Orthogonal slice ranges", ["x", "y", "z"].map(axis => ({ label: `${axis.toUpperCase()} slice`, min: `${axis} min`, mean: `${axis} mean`, max: `${axis} max` })),
     "Line: minimum to maximum. Dot: mean. Each row summarizes its own recorded pane index, not the whole volume.");
   if (kind === "sampling") {

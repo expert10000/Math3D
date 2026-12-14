@@ -36,6 +36,7 @@ export const publishVolumeAnalysisEvidence = (
         surfaceContactArea: summary.region.surfaceContactArea, components: summary.region.components.length,
       },
       criticalPointCount: summary.criticalPoints.length,
+      ...(summary.criticalClassification && { criticalClassification: summary.criticalClassification }),
       iso: summary.iso,
       derivativeMethod: summary.derivatives.method,
     } : null,

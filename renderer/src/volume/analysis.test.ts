@@ -3,6 +3,7 @@ import type { VolumeGrid } from "../scene/datasets";
 import { adaptDenseGridVolume } from "./infrastructure";
 import { computeVolumeDerivativeFields, computeVolumeStatistics, computeVolumeIsoStatistics, createVolumeAnalysisIdentity, createVolumeAnalysisResultStore, findVolumeCriticalPoints, getVolumeAnalysisResult, measureThresholdRegion, publishVolumeAnalysis, runVolumeAnalysis } from "./analysis";
 import { createVolumeTypedArrayStore } from "./typedArrayStore";
+import { volumeGridIndexToWorld } from "./spatial";
 
 const gridFrom = (dims:[number,number,number],spacing:[number,number,number],fn:(x:number,y:number,z:number)=>number):VolumeGrid=>{const scalars=new Float32Array(dims[0]*dims[1]*dims[2]);for(let z=0;z<dims[2];z+=1)for(let y=0;y<dims[1];y+=1)for(let x=0;x<dims[0];x+=1)scalars[x+dims[0]*(y+dims[1]*z)]=fn(x*spacing[0],y*spacing[1],z*spacing[2]);return{dims,spacing,origin:[0,0,0],scalars};};
 
@@ -14,6 +15,55 @@ describe("volume analysis",()=>{
   it("keeps dense fields behind managed handles and stales prior revisions in shared history",()=>{const data=gridFrom([5,5,5],[1,1,1],(x,y,z)=>x+y+z);const tracker=new Map();const make=(label:string,now:number)=>adaptDenseGridVolume({id:"analysis-fixture",label,sourceLabel:label,dataset:{kind:"volume",grid:data},grid:data,tracker,now});const buffers=createVolumeTypedArrayStore();let resultStore=createVolumeAnalysisResultStore();const v1=make("v1",1);const summary=runVolumeAnalysis({volume:v1,grid:data,store:buffers,threshold:5,now:2});expect(buffers.has(summary.derivatives.gradient)).toBe(true);resultStore=publishVolumeAnalysis(resultStore,v1,summary,3);expect(getVolumeAnalysisResult(resultStore,createVolumeAnalysisIdentity(v1),"volume-statistics")?.state).toBe("ready");data.scalars[0]=99;const v2=make("v2",4);const summary2=runVolumeAnalysis({volume:v2,grid:data,store:buffers,threshold:5,now:5});resultStore=publishVolumeAnalysis(resultStore,v2,summary2,6);expect(Object.values(resultStore.entries).some(entry=>entry.identity.volumeRevision===1&&entry.state==="stale")).toBe(true);expect(JSON.stringify(resultStore.entries)).not.toContain("gradientMagnitude\":[");});
 });
 
+
+describe("critical candidates classified by the full Hessian", () => {
+  function sample(field: (x: number, y: number, z: number) => number, rotated = false): VolumeGrid {
+    const c = Math.SQRT1_2;
+    const grid: VolumeGrid = {
+      dims: [5, 5, 5], spacing: [1, 1, 1], scalars: new Float64Array(125),
+      origin: rotated ? [0, -4 * c, -2] : [-2, -2, -2],
+      direction: rotated ? [c, -c, 0, c, c, 0, 0, 0, 1] : undefined,
+    };
+    for (let z = 0; z < 5; z++) for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
+      grid.scalars[x + 5 * (y + 5 * z)] = field(...volumeGridIndexToWorld(grid, [x, y, z]));
+    }
+    return grid;
+  }
+
+  it.each([false, true])("finds exactly one saddle in the mixed quadratic (rotated grid %s)", rotated => {
+    // The xy block has eigenvalues -2 and 6 even though both diagonals are +2.
+    const grid = sample((x, y, z) => x * x + y * y + z * z + 4 * x * y, rotated);
+    const fields = computeVolumeDerivativeFields(grid);
+    expect(Array.from(fields.hessian.slice(62 * 6, 63 * 6))).toEqual([2, 2, 2, 4, 0, 0]);
+    expect(findVolumeCriticalPoints(grid, fields, 1e-5)).toEqual([
+      expect.objectContaining({ voxel: [2, 2, 2], world: [0, 0, 0], classification: "saddle-candidate" }),
+    ]);
+  });
+
+  it("distinguishes definite curvature from semidefinite and unresolved near-zero curvature", () => {
+    for (const [field, expected] of [
+      [(x: number, y: number, z: number) => x * x + y * y + z * z + x * y, "minimum-candidate"],
+      [(x: number, y: number, z: number) => 0.5 * x * x + y * y + 50 * z * z + x * y + 5 * x * z + 2 * y * z,
+        "minimum-candidate"],
+      [(x: number, y: number, z: number) => -(x * x + y * y + z * z + x * y), "maximum-candidate"],
+      [(x: number, y: number, z: number) => (x + y) ** 2 + z * z, "degenerate"],
+      [(x: number, y: number, z: number) => x * x + y * y + 1e-8 * z * z, "degenerate"],
+      [(x: number, y: number, z: number) => x * x - y * y + 1e-8 * z * z, "saddle-candidate"],
+    ] as const) {
+      const grid = sample(field);
+      const points = findVolumeCriticalPoints(grid, computeVolumeDerivativeFields(grid), 1e-5);
+      expect(points.find(point => point.voxel.every(index => index === 2))?.classification).toBe(expected);
+    }
+  });
+
+  it("keeps the curvature classification under large changes of scalar scale", () => {
+    for (const scale of [1e-30, 1e30]) {
+      const grid = sample((x, y, z) => scale * (x * x + y * y + z * z + 4 * x * y));
+      const points = findVolumeCriticalPoints(grid, computeVolumeDerivativeFields(grid), 0);
+      expect(points.map(point => point.classification)).toEqual(["saddle-candidate"]);
+    }
+  });
+});
 
 describe("world-space derivative correctness", () => {
   it("uses one-sided mixed stencils at every boundary voxel", () => {
