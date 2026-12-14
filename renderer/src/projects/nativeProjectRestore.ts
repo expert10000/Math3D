@@ -1,5 +1,6 @@
-import { type CurveDocument, type CurveDocumentSource, type SurfaceDocument, type SurfaceDocumentSource } from "@math3d/core";
+import { SURFACE_COMMAND_TYPES, type CurveDocument, type CurveDocumentSource, type SurfaceDocument, type SurfaceDocumentSource } from "@math3d/core";
 import { compileExpression } from "../math/expression";
+import { SurfaceDocumentAdapter, type SurfaceReplayBundle } from "../surfaceAnalysis/surfaceDocumentAdapter";
 
 const renameParameter = (expression: string, from: string, to: string) => expression.replace(/[A-Za-z_][A-Za-z_0-9]*/g, (word) => word === from ? to : word);
 const expression = (value: string | undefined, variables: string[]) => {
@@ -58,4 +59,18 @@ export const surfaceSourceFromEditor = (saved: SurfaceDocumentSource, formulas: 
 };
 export const nativeDocumentEditable = (document: CurveDocument | SurfaceDocument) => {
   try { if (document.format === "math3d.curve-document") curveEditorSeed(document); else surfaceEditorSeed(document); return true; } catch { return false; }
+};
+
+export const restoreNativeSurfaceAdapter = (document: SurfaceDocument, replay?: SurfaceReplayBundle): SurfaceDocumentAdapter => {
+  surfaceEditorSeed(document);
+  if (!replay) return new SurfaceDocumentAdapter(document);
+  const adapter = SurfaceDocumentAdapter.fromReplayBundle(replay);
+  // Undo and redo must keep the document within the same editor's supported sources.
+  const history = adapter.replayBundle();
+  surfaceEditorSeed(history.checkpoint);
+  for (const { forward } of history.transactions) {
+    if (forward.command.type === SURFACE_COMMAND_TYPES.replaceSource)
+      surfaceEditorSeed({ ...document, source: forward.command.payload as SurfaceDocumentSource });
+  }
+  return adapter;
 };

@@ -42,7 +42,7 @@ import { stageFullMeshProjectCopy, stageMeshComponentProjectCopy } from "./proje
 import { mergeProjectLiveWorkspace } from "./projects/projectTransfer";
 import type { MeshReplayBundle } from "./mesh/meshReplay";
 import { geometryEditorSeed as restoredGeometryEditorSeed, geometryDocumentEditable, geometrySourceFromEditor, geometryDisplayFromEditor, retainConstructionSource } from "./projects/nativeGeometryRestore";
-import { curveEditorSeed, curveSourceFromEditor, surfaceEditorSeed, surfaceSourceFromEditor, nativeDocumentEditable } from "./projects/nativeProjectRestore";
+import { curveEditorSeed, curveSourceFromEditor, surfaceEditorSeed, surfaceSourceFromEditor, nativeDocumentEditable, restoreNativeSurfaceAdapter } from "./projects/nativeProjectRestore";
 import { topologyEditorSeed, complexEditorSeed, complexSourceFromEditor, scientificDocumentEditable } from "./projects/nativeScientificRestore";
 import { TopologyDiagramCommandAdapter } from "./topology/topologyCommandAdapter";
 import { ComplexAnalysisCommandAdapter } from "./math/complexCommandAdapter";
@@ -11813,6 +11813,7 @@ const App: React.FC = () => {
   const [restoredCurveAdapter, setRestoredCurveAdapter] = useState<CurveDocumentAdapter | null>(null);
   const reopenedKernelCurvesRef = useRef(new Map<string, CurveDocumentAdapter>());
   const [restoredSurfaceAdapter, setRestoredSurfaceAdapter] = useState<SurfaceDocumentAdapter | null>(null);
+  const reopenedKernelSurfacesRef = useRef(new Map<string, SurfaceDocumentAdapter>());
   const [restoredTopologyAdapter, setRestoredTopologyAdapter] = useState<TopologyDiagramCommandAdapter | null>(null);
   const [restoredComplexAdapter, setRestoredComplexAdapter] = useState<ComplexAnalysisCommandAdapter | null>(null);
   const [restoredVolumeAdapter, setRestoredVolumeAdapter] = useState<VolumeDocumentAdapter | null>(null);
@@ -81575,10 +81576,11 @@ case "mobius":
   }) : null;
   const captureMixedKernelWorkspace = ({ includeRestored = true, captureGraphHistory = false } = {}): MixedWorkspaceDocument => {
     const restored = restoredProjectRef.current;
+    if (includeRestored && restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom")
+      restoredSurfaceAdapter.commitSource(surfaceSourceFromEditor(restoredSurfaceAdapter.document().source, { x: paramXExpr, y: paramYExpr, z: paramZExpr }, activeParamDomain));
     if (restored && includeRestored) {
       if (restoredComplexAdapter === complexPreviewSession.commands) complexPreviewSession.synchronize(complexMapSpec);
       if (activeCurveKernelAdapter === restoredCurveAdapter) activeCurveKernelAdapter.commitSource(curveSourceFromEditor(activeCurveKernelAdapter.document().source, activeCurveFormulas, activeCurveDomain));
-      if (restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom") restoredSurfaceAdapter.commitSource(surfaceSourceFromEditor(restoredSurfaceAdapter.document().source, { x: paramXExpr, y: paramYExpr, z: paramZExpr }, activeParamDomain));
       const activeGeometry = geometryKernelAdapterRef.current!;
       if (restored.geometries.has(activeGeometry.document().identity.id) &&
           !(SAGE_LOCUS_GEOMETRY_EXTENSION in activeGeometry.document().source.extensions)) {
@@ -81717,9 +81719,10 @@ case "mobius":
     // projections have internal mesh IDs and are rebuilt from those documents.
     const derivedSurfaceProjection = (surfaceViewerKind === "mesh" || surfaceViewerKind === "complex")
       && surfaceAdapter?.document().source.representation === "mesh-backed";
-    if (surfaceAdapter && !derivedSurfaceProjection) {
-      const replay = surfaceAdapter.replayBundle();
-      add("surface", surfaceAdapter.document(), replay.checkpoint, MIXED_REPLAY_FORMATS.surface, replay as unknown as CanonicalJsonValue);
+    for (const adapter of new Set([derivedSurfaceProjection ? undefined : surfaceAdapter, ...reopenedKernelSurfacesRef.current.values()])) {
+      if (!adapter) continue;
+      const replay = adapter.replayBundle();
+      add("surface", adapter.document(), replay.checkpoint, MIXED_REPLAY_FORMATS.surface, replay as unknown as CanonicalJsonValue);
     }
     for (const adapter of new Set([activeCurveKernelAdapter, ...reopenedKernelCurvesRef.current.values()])) {
       const replay = adapter.replayBundle();
@@ -82990,6 +82993,7 @@ case "mobius":
   const reopenGraphWorkspace = (workspace: MixedWorkspaceDocument, graphAdapter?: Graph2DCommandAdapter) => {
           reopenedKernelGraphsRef.current.clear();
           reopenedKernelCurvesRef.current.clear();
+          reopenedKernelSurfacesRef.current.clear();
           reopenedKernelVolumesRef.current.clear();
           restoredProjectRef.current = null; setAdditionalActiveId(null); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null); setRestoredTopologyAdapter(null); setRestoredComplexAdapter(null); setRestoredVolumeAdapter(null);
           regionResultCheckEpoch.current++;
@@ -83054,6 +83058,7 @@ case "mobius":
   const reopenMixedKernelWorkspace = (workspace: MixedWorkspaceDocument, resolved: ReturnType<typeof verifyMixedWorkspaceReplay>) => {
     const graphs = new Map<string, Graph2DCommandAdapter>();
     const curves = new Map<string, CurveDocumentAdapter>();
+    const surfaces = new Map<string, SurfaceDocumentAdapter>();
     const volumes = new Map<string, VolumeDocumentAdapter>();
     const restoreIssues = new Map<string, string>();
     for (const entry of workspace.entries) {
@@ -83067,6 +83072,15 @@ case "mobius":
           relation.operation.startsWith("graph2d.") && relation.target.type === "document" && relation.target.generation.documentId === document.identity.id);
         if (!isGraphCompanion) curves.set(document.identity.id, entry.replay ? restoreMixedCurveReplay(entry) : new CurveDocumentAdapter(document));
       }
+      if (document?.format === "math3d.surface-document" && document.source.representation === "parametric" &&
+        !document.source.definition.sourceIds?.length && !document.source.definition.meshId &&
+        !workspace.relations.some(relation => relation.target.type === "document" && relation.target.generation.documentId === document.identity.id)) {
+        try {
+          surfaces.set(document.identity.id, restoreNativeSurfaceAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeSurfaceAdapter>[1]));
+        } catch (error) {
+          restoreIssues.set(document.identity.id, error instanceof Error ? error.message : String(error));
+        }
+      }
       if (document?.format !== "math3d.volume-document") continue;
       try {
         volumes.set(document.identity.id, restoreNativeVolumeAdapter(document, entry.replay?.payload as Parameters<typeof restoreNativeVolumeAdapter>[1]));
@@ -83079,6 +83093,7 @@ case "mobius":
     reopenGraphWorkspace(workspace, focusedGraph ?? graphs.values().next().value);
     reopenedKernelGraphsRef.current = graphs;
     reopenedKernelCurvesRef.current = curves;
+    reopenedKernelSurfacesRef.current = surfaces;
     reopenedKernelVolumesRef.current = volumes;
     const volume = focusId ? volumes.get(focusId) : undefined;
     if (volume) {
@@ -83241,7 +83256,8 @@ case "mobius":
       setAdditionalVersion((v) => v + 1); return true;
     }
     setAdditionalActiveId(null);
-    const surface = restored?.surfaces.get(id), geometry = restored?.geometries.get(id);
+    const surface = module === "surface" ? restored?.surfaces.get(id) ?? reopenedKernelSurfacesRef.current.get(id) : undefined;
+    const geometry = restored?.geometries.get(id);
     const topology = restored?.topologies.get(id), complex = restored?.complexes.get(id);
     const mesh = restored?.meshes.get(id) ?? liveMeshCopy;
     if (mesh) {
@@ -83358,6 +83374,7 @@ case "mobius":
     }
     if (surface) {
       const seed = surfaceEditorSeed(surface.document());
+      if (!restored) setActiveProjectDocumentId(null);
       setRestoredSurfaceAdapter(surface); setActiveGraph2DTargetId(null);
       setUnifiedTreeSelectedId("def:param:custom");
       setParamSurfaceId("custom"); setParamXExpr(seed.x); setParamYExpr(seed.y); setParamZExpr(seed.z);
@@ -85432,7 +85449,9 @@ case "mobius":
           setProjectMiddleContent({ kind: "workbook", workbook, focusBlockId: blockId });
         }}
         onViewProjectDetail={() => setProjectMiddleContent({ kind: "project-detail" })}
-        canNavigateDocument={(id, module) => (module === "mesh" && liveProjectMeshCopies()?.has(id)) || (module === "graph2d" && reopenedKernelGraphsRef.current.has(id)) || (module === "curve" && reopenedKernelCurvesRef.current.has(id)) || restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
+        canNavigateDocument={(id, module) => (module === "mesh" && liveProjectMeshCopies()?.has(id)) || (module === "graph2d" && reopenedKernelGraphsRef.current.has(id)) || (module === "curve" && reopenedKernelCurvesRef.current.has(id)) ||
+          (module === "surface" && reopenedKernelSurfacesRef.current.has(id)) ||
+          restoredProjectRef.current?.graphs.has(id) || restoredProjectRef.current?.workspace.entries.some(entry => (entry.module === "vector3d" || entry.module === "vector2d" || entry.module === "field") && entry.expected.id === id) || restoredProjectRef.current?.additional.has(id) || restoredProjectRef.current?.curves.has(id) || restoredProjectRef.current?.surfaces.has(id) || restoredProjectRef.current?.geometries.has(id) || restoredProjectRef.current?.topologies.has(id) || restoredProjectRef.current?.complexes.has(id) || restoredProjectRef.current?.volumes.has(id) || restoredProjectRef.current?.meshes.has(id) || graph2dPromotions.some((item) => item.document.identity.id === id) || ({
           geometry: geometryKernelAdapterRef.current?.document().identity.id,
           mesh: meshKernelDocument?.identity.id,
           surface: (restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom" ? restoredSurfaceAdapter : surfaceDocumentAdapters.get(activeCanonicalSurfaceDefinition.identity.surfaceId))?.document().identity.id,
@@ -88224,7 +88243,8 @@ case "mobius":
             ? graph2dDocument : restoredProjectRef.current?.graphs.get(restoredComplexAdapter.document().provenance.graphSource!.documentId)?.document() ?? null}
           onRefresh={refreshPlacedGraphComplexContour} />}
       {(mode === "curves" && activeCurveKernelAdapter === restoredCurveAdapter ||
-        restoredProjectRef.current && mode === "surfaces" && surfaceViewerKind === "param" && paramSurfaceId === "custom" && restoredSurfaceAdapter) && <div data-testid="project-editor-history" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "6px 14px" }}>
+        mode === "surfaces" && datasetKind === "surface" && surfaceViewerKind === "param" && paramSurfaceId === "custom" && restoredSurfaceAdapter &&
+        (restoredProjectRef.current || reopenedKernelSurfacesRef.current.get(restoredSurfaceAdapter.document().identity.id) === restoredSurfaceAdapter)) && <div data-testid="project-editor-history" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "6px 14px" }}>
         <span>Saved document · {mode === "curves" ? restoredCurveAdapter?.document().metadata.title : restoredSurfaceAdapter?.document().metadata.title}</span>
         <button type="button" data-testid="project-editor-undo" onClick={() => { const adapter = mode === "curves" ? restoredCurveAdapter! : restoredSurfaceAdapter!; adapter.undo(); navigateRestoredDocument(adapter.document().identity.id, mode === "curves" ? "curve" : "surface"); }}>Undo document</button>
         <button type="button" data-testid="project-editor-redo" onClick={() => { const adapter = mode === "curves" ? restoredCurveAdapter! : restoredSurfaceAdapter!; adapter.redo(); navigateRestoredDocument(adapter.document().identity.id, mode === "curves" ? "curve" : "surface"); }}>Redo document</button>

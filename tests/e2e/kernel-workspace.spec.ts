@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import type { MixedWorkspaceDocument, MixedWorkspaceEntry } from "@math3d/core";
-import type { CurveReplayBundle, Graph2DReplayBundle } from "@math3d/kernel";
+import type { MixedWorkspaceDocument, MixedWorkspaceEntry, SurfaceDocumentSource } from "@math3d/core";
+import type { CurveReplayBundle, Graph2DReplayBundle, SurfaceReplayBundle } from "@math3d/kernel";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { editGraph, graphEditor, openGraphType, savedGraphDocument, savedMixedGraphEntries, saveGraphEditor } from "./helpers/graphAuthoring";
 import { exerciseMultipleGraphs } from "./helpers/projectContinuation";
@@ -253,6 +253,107 @@ test("mixed workspace Curve restores the native editor and redo cursor across El
     await expect(yExpression(page)).toHaveValue("t*t");
     await page.getByTestId("project-editor-redo").click();
     await expect(yExpression(page)).toHaveValue("t*t*t");
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("mixed workspace Surface restores the native helicoid editor and its redo history after restart", async () => {
+  test.setTimeout(300_000);
+  const core: typeof import("@math3d/core") = require(resolve("packages/core/src/index.ts"));
+  const surface = core.createSurfaceDocument({
+    stableKey: "kernel-parametric-helicoid", metadata: { title: "Native helicoid" },
+    source: {
+      representation: "parametric", definition: { familyId: "custom", expressions: { x: "v*cos(u)", y: "v*sin(u)", z: "u" } },
+      domain: { kind: "parameter", u: { min: -2, max: 2, periodic: false }, v: { min: -1, max: 1, periodic: false } },
+      parameters: {}, units: { length: "m" }, orientation: { sign: 1 }, branchPolicy: null,
+    },
+  });
+  const workspace = core.createMixedWorkspaceDocument({
+    entries: [{ module: "surface", checkpoint: surface, expected: surface.identity, replay: null }],
+    activeDocumentIds: [surface.identity.id], results: [], artifacts: [], relations: [], constructions: [], committedSelection: null,
+  });
+  const project = core.createMath3DProject(workspace, { stableKey: "kernel-native-helicoid", title: "Native helicoid fixture" });
+  const z = (page: Page) => page.getByTestId("project-surface-z");
+  const readSavedSurface = async (page: Page) => {
+    const saved: MixedWorkspaceDocument = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
+    return saved.entries.find(entry => entry.expected.id === surface.identity.id)!;
+  };
+
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    let page = ctx.page;
+    await resetSurfaceAppState(page);
+    await page.getByTestId("projects-toggle").click();
+    const projects = page.getByTestId("project-explorer-panel");
+    await projects.getByTestId("project-import-file").setInputFiles({
+      name: "helicoid.math3d.project.json", mimeType: "application/json",
+      buffer: Buffer.from(core.serializeMath3DProject(project)),
+    });
+    await expect(projects.getByTestId("project-import-open")).toBeEnabled();
+    await projects.getByTestId("project-import-open").click();
+    await expect(page.getByTestId("app-shell")).toHaveAttribute("data-project-document-id", surface.identity.id);
+    await projects.getByRole("button", { name: "Close project explorer" }).click();
+    await expect(z(page)).toHaveValue("u");
+    await z(page).fill("0.5*u");
+    await page.getByTestId("project-editor-undo").click();
+    await expect(z(page)).toHaveValue("u");
+    await saveMixedWorkspace(page);
+    const undone = await readSavedSurface(page);
+    expect(undone.expected).toMatchObject({ id: surface.identity.id, revision: surface.identity.revision + 2,
+      structuralHash: surface.identity.structuralHash });
+    expect(undone.replay?.format).toBe("math3d.surface-replay.v1");
+    const undoReplay = undone.replay!.payload as SurfaceReplayBundle;
+    expect(undoReplay.transactions).toHaveLength(undoReplay.cursor + 1);
+    expect(undoReplay.checkpoint.source.domain).toEqual(surface.source.domain);
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    page = ctx.page;
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, undone);
+    await expect(page.getByTestId("project-editor-history")).toContainText("Kernel workspace → Save mixed workspace");
+    await expect(page.getByTestId("project-surface-x")).toHaveValue("v*cos(u)");
+    await expect(page.getByTestId("project-surface-y")).toHaveValue("v*sin(u)");
+    await expect(z(page)).toHaveValue("u");
+    await saveMixedWorkspace(page);
+    expect(await readSavedSurface(page)).toEqual(undone);
+
+    await page.getByTestId("project-editor-redo").click();
+    await expect(z(page)).toHaveValue("0.5*u");
+    await saveMixedWorkspace(page);
+    const redone = await readSavedSurface(page);
+    expect(redone.expected).toMatchObject({ id: surface.identity.id, revision: undone.expected.revision + 1 });
+    expect(redone.expected.structuralHash).not.toBe(undone.expected.structuralHash);
+    const redoReplay = redone.replay!.payload as SurfaceReplayBundle;
+    expect(redoReplay.cursor).toBe(redoReplay.transactions.length);
+    const tailSource = redoReplay.transactions.at(-1)!.forward.command.payload as SurfaceDocumentSource;
+    expect(tailSource.domain).toEqual(surface.source.domain);
+    expect(tailSource.definition.expressions?.z).toBe("0.5*u");
+
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    page = ctx.page;
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, redone);
+    await expect(z(page)).toHaveValue("0.5*u");
+    await page.getByTestId("project-editor-undo").click();
+    await expect(z(page)).toHaveValue("u");
+    await page.evaluate(id => {
+      const storageKey = "math3d.mixed-workspace.v1";
+      const stored = JSON.parse(localStorage.getItem(storageKey)!);
+      const entry = stored.entries.find((item: MixedWorkspaceEntry) => item.expected.id === id);
+      const transaction = entry.replay.payload.transactions.at(-1);
+      transaction.inverse.command.payload = transaction.forward.command.payload;
+      localStorage.setItem(storageKey, JSON.stringify(stored));
+    }, surface.identity.id);
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await page.getByTestId("kernel-workspace-reopen").click();
+    await expect(page.getByTestId("kernel-workspace-message")).toContainText("Reopen failed: Surface replay inverse does not restore");
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await expect(z(page)).toHaveValue("u");
+    await page.getByTestId("project-editor-redo").click();
+    await expect(z(page)).toHaveValue("0.5*u");
   } finally { await closeSurfaceApp(ctx); }
 });
 

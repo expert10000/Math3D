@@ -16,6 +16,7 @@ import {
 } from "@math3d/core";
 import { checkpointMixedWorkspace, verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
 import { probeRendererPlatformCapabilities } from "../kernel/rendererPlatformCapabilities";
+import { nativeDocumentEditable } from "../projects/nativeProjectRestore";
 import { ProjectWorkspacePanel } from "./ProjectWorkspacePanel";
 import type { Workbook } from "@math3d/workbook";
 import type { NoteSelectionDescriptor } from "../projects/projectNoteTargets";
@@ -77,7 +78,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
   const [open, setOpen] = useState(false);
   const [reopened, setReopened] = useState<MixedWorkspaceDocument | null>(null);
   const [message, setMessage] = useState("No mixed workspace opened.");
-  const [volumeRestoreIssues, setVolumeRestoreIssues] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [restoreIssues, setRestoreIssues] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [platform] = useState(probeRendererPlatformCapabilities);
   const [handoffSession, setHandoffSession] = useState<{ project: MixedWorkspaceDocument; baseRevision: string | null } | null>(() => {
     try { const raw = localStorage.getItem(HANDOFF_KEY); if (!raw) return null;
@@ -117,7 +118,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
       localStorage.setItem(HANDOFF_KEY, serializeWorkspaceProjectHandoff({ ...incoming, baseRevision: incoming.projectRevision }));
       onReopen?.(incoming.project);
       setHandoffSession({ project: incoming.project, baseRevision: incoming.projectRevision });
-      setVolumeRestoreIssues(new Map());
+      setRestoreIssues(new Map());
       setReopened(incoming.project);
       setMessage("Opened Graph handoff. Previous workspace saved locally; compatible result inputs and companions retained. Domain artifacts remain external.");
     } catch (error) { setMessage(`Graph import failed: ${(error as Error).message}`); }
@@ -129,13 +130,14 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
       if (handoffSession && workspace.entries.filter((entry) => entry.module === "graph2d").length === 1) {
         const live = checkpointMixedWorkspace(workspace, resolved);
         const merged = mergeGraph2DHandoffCheckpoint(handoffSession.project, live);
-        const replayEntries = new Map(workspace.entries.filter((entry) => entry.module === "volume" || entry.module === "graph2d" || entry.module === "curve")
+        const replayEntries = new Map(workspace.entries.filter((entry) => entry.module === "volume" || entry.module === "graph2d" || entry.module === "curve" ||
+          entry.checkpoint.format === "math3d.surface-document" && nativeDocumentEditable(entry.checkpoint))
           .map((entry) => [entry.expected.id, entry]));
         workspace = createMixedWorkspaceDocument({ ...merged, constructions: live.constructions,
           entries: merged.entries.map((entry) => replayEntries.get(entry.expected.id) ?? entry) });
       }
       localStorage.setItem(STORAGE_KEY, serializeMixedWorkspaceDocument(workspace));
-      setVolumeRestoreIssues(new Map());
+      setRestoreIssues(new Map());
       setReopened(workspace);
       setMessage(`Saved ${workspace.entries.length} canonical document(s) and ${workspace.relations.length} relation(s).`);
     } catch (error) { setMessage(`Save failed: ${error instanceof Error ? error.message : String(error)}`); }
@@ -146,7 +148,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
       if (!text) { setMessage("No mixed workspace has been saved in this runtime."); return; }
       const workspace = parseMixedWorkspaceDocument(text);
       const resolved = verifyMixedWorkspaceReplay(workspace);
-      setVolumeRestoreIssues(onReopenMixedWorkspace(workspace, resolved));
+      setRestoreIssues(onReopenMixedWorkspace(workspace, resolved));
       setReopened(workspace);
       setMessage(`Reopened and replay-verified ${workspace.entries.length} canonical document(s). Domain artifacts remain external.`);
     } catch (error) { setMessage(`Reopen failed: ${error instanceof Error ? error.message : String(error)}`); }
@@ -194,13 +196,13 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
           <div>{reopened.entries.length} documents · {reopened.results.length} results · {reopened.relations.length} relations</div>
           <div>{availability?.missingArtifactIds.length ?? 0} missing artifacts · {availability?.unavailableResultIds.length ?? 0} unavailable results</div>
           {reopened.entries.map((entry) => {
-            const restoreIssue = volumeRestoreIssues.get(entry.expected.id);
+            const restoreIssue = restoreIssues.get(entry.expected.id);
             return <div key={entry.expected.id} data-testid={`kernel-workspace-entry-${entry.module}`}>
               <button type="button" onClick={() => onNavigateDocument ? onNavigateDocument(entry.expected.id, entry.module) : onNavigateModule?.(entry.module)}
                 disabled={!!restoreIssue || (!onNavigateModule && !onNavigateDocument)}>
                 {entry.module} r{entry.expected.revision}
               </button> <span style={{ wordBreak: "break-all" }}>{entry.expected.id}</span>
-              {restoreIssue && <div>Volume editor unavailable. {restoreIssue}</div>}
+              {restoreIssue && <div>{entry.module === "surface" ? "Surface" : "Volume"} editor unavailable. {restoreIssue}</div>}
             </div>;
           })}
           {index && reopened.relations.map((relation) => {
@@ -211,7 +213,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ proj
               {relation.kind} · {relation.operation} · {paths[0]?.steps[0]?.status ?? relation.status}
               {root && targetModule && <button type="button"
                 onClick={() => targetModule === "volume" && onNavigateDocument ? onNavigateDocument(root.documentId, targetModule) : onNavigateModule?.(targetModule)}
-                disabled={volumeRestoreIssues.has(root.documentId) || !onNavigateModule}>Go to {targetModule} source</button>}
+                disabled={restoreIssues.has(root.documentId) || !onNavigateModule}>Go to {targetModule} source</button>}
             </div>;
           })}
         </div>}
