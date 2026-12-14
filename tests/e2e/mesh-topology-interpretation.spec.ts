@@ -403,8 +403,8 @@ test("preview and cap the open cube in Mesh Diagnostics and undo exactly", async
   }
 });
 
-test("Mesh blocks a piercing cap and requires a complete check for the current loop", async () => {
-  test.setTimeout(240_000);
+test("Mesh blocks piercing and coplanar caps and requires a complete check for the current loop", async () => {
+  test.setTimeout(300_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
   try {
     const { page } = app;
@@ -444,11 +444,19 @@ test("Mesh blocks a piercing cap and requires a complete check for the current l
     await expect(apply).toBeDisabled();
     expect(await sourceSnapshot(page, true)).toEqual(piercing);
 
-    await open(fixture(0.5), 14);
+    await open(fixture(0.25), 14);
     await expect.poll(async () => (await sourceSnapshot(page)).id).not.toBe(piercing.id);
+    const resting = await sourceSnapshot(page, true);
+    await first.click();
+    await expect(feedback).toHaveText("1 coplanar overlap with the source mesh. First overlapping source face f10.");
+    await expect(apply).toBeDisabled();
+    expect(await sourceSnapshot(page, true)).toEqual(resting);
+
+    await open(fixture(0.75), 14);
+    await expect.poll(async () => (await sourceSnapshot(page)).id).not.toBe(resting.id);
     const clear = await sourceSnapshot(page, true);
     await first.click();
-    await expect(feedback).toHaveText("No proper crossings (28 of 28 face pairs checked).");
+    await expect(feedback).toHaveText("No proper crossings or coplanar overlaps (28 of 28 face pairs checked).");
     await apply.click();
     await expect(indexed).toContainText("Vertices 12 · Faces 16");
     await expect(indexed).toContainText("Boundary edges 0 · Boundary loops 0");
@@ -479,6 +487,7 @@ test("Mesh blocks a piercing cap and requires a complete check for the current l
             const job: CapJob = { terminated: false, reply: complete => {
               const reply: MeshComponentCrossingsReply = { ok: true, result: {
                 count: 0, examples: [], complete, checkedPairs: complete ? totalPairs : 1, totalPairs,
+                coplanarOverlap: { count: 0, firstSourceFace: null },
               } };
               callback?.call(this, new MessageEvent("message", { data: reply }));
             } };

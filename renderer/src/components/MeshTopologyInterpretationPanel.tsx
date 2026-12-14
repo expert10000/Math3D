@@ -63,18 +63,23 @@ const previewMethodLabel = (algorithm: FastPreviewProxyAlgorithm) =>
 function capCrossingFeedback(check: PlanarCapCrossingCheck) {
   if (check.kind === "checking") return { message: "Checking cap triangles against the indexed source…" };
   if (check.kind === "error") return { blocked: true, message: `Cap crossing check failed. ${check.message}` };
-  const { count, examples, complete, checkedPairs, totalPairs } = check.result;
+  const { count, examples, complete, checkedPairs, totalPairs, coplanarOverlap } = check.result;
   const coverage = `${checkedPairs.toLocaleString()} of ${totalPairs.toLocaleString()} face pairs checked`;
+  const findings: string[] = [];
+  const prefix = complete ? "" : "At least ";
   if (count > 0) {
     const crossingCount = `${count.toLocaleString()} proper ${count === 1 ? "crossing" : "crossings"}`;
     const first = examples[0];
-    return {
-      blocked: true,
-      message: `${complete ? "" : "At least "}${crossingCount} with the source mesh.${first ? ` First blocking source face f${first.secondFace}.` : ""}`,
-    };
+    findings.push(`${prefix}${crossingCount} with the source mesh.${first ? ` First blocking source face f${first.secondFace}.` : ""}`);
   }
+  if (coplanarOverlap.count > 0) {
+    const { count, firstSourceFace } = coplanarOverlap;
+    const face = firstSourceFace === null ? "" : ` First overlapping source face f${firstSourceFace}.`;
+    findings.push(`${prefix}${count.toLocaleString()} coplanar ${count === 1 ? "overlap" : "overlaps"} with the source mesh.${face}`);
+  }
+  if (findings.length) return { blocked: true, message: findings.join(" ") };
   if (!complete) return { blocked: true, message: `Cap crossing check incomplete (${coverage}).` };
-  return { message: `No proper crossings (${coverage}).` };
+  return { message: `No proper crossings or coplanar overlaps (${coverage}).` };
 }
 
 export function MeshTopologyInterpretationPanel({
@@ -294,7 +299,7 @@ export function MeshTopologyInterpretationPanel({
           role={capFeedback.blocked ? "alert" : undefined} aria-live={capFeedback.blocked ? undefined : "polite"}>
           {capFeedback.message}
         </p>}
-        <p>Checks crossings through triangle interiors. Coplanar overlap away from the rim, touching and intersections along a cap diagonal are outside this check.</p>
+        <p>Checks proper crossings and coplanar area overlap. Edge and point contact are allowed. Transverse crossings along a cap diagonal can go undetected.</p>
         <button type="button" disabled={!boundaryCap.onApply} onClick={boundaryCap.onApply}>Apply cap</button>{" "}
         <button type="button" onClick={() => boundaryCap.onPreview?.(null)}>Clear cap preview</button>
       </>}

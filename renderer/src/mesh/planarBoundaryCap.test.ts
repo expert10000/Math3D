@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkMeshComponentCrossings } from "./meshComponentCrossings";
+import { checkMeshCapIntersections } from "./meshComponentCrossings";
 import { appendPlanarBoundaryCap, capCrossingsAllowApply, planarCapCrossingRequest, preparePlanarBoundaryCap } from "./planarBoundaryCap";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import { computeMeshTopologyInspector } from "./topologyInspector";
@@ -49,9 +49,10 @@ describe("planar boundary cap", () => {
   });
 
   it.each([
-    { zShift: 0, blockingFaces: [11, 12, 13] },
-    { zShift: 0.5, blockingFaces: [] },
-  ])("checks new triangles against the full source with tetrahedron offset $zShift", ({ zShift, blockingFaces }) => {
+    { fixture: "piercing", zShift: 0, blockingFaces: [11, 12, 13], overlap: null },
+    { fixture: "resting", zShift: 0.25, blockingFaces: [], overlap: 10 },
+    { fixture: "lifted", zShift: 0.75, blockingFaces: [], overlap: null },
+  ])("checks new triangles against the full source with a $fixture tetrahedron", ({ zShift, blockingFaces, overlap }) => {
     const cube = openCube();
     const mesh = makeMesh([
       ...cube.positions,
@@ -63,16 +64,34 @@ describe("planar boundary cap", () => {
     const { positions, indices, first, second } = planarCapCrossingRequest(mesh, cap);
     expect(first).toEqual(Uint32Array.of(14, 15));
     expect(second).toEqual(Uint32Array.from({ length: 14 }, (_, face) => face));
-    const result = checkMeshComponentCrossings(positions, indices, first, second);
-    expect(result).toMatchObject({ complete: true, checkedPairs: 28, totalPairs: 28, count: blockingFaces.length });
+    const result = checkMeshCapIntersections(positions, indices, first, second);
+    expect(result).toMatchObject({
+      complete: true, checkedPairs: 28, totalPairs: 28, count: blockingFaces.length,
+      coplanarOverlap: { count: overlap === null ? 0 : 1, firstSourceFace: overlap },
+    });
     expect(result.examples.map(pair => pair.secondFace)).toEqual(blockingFaces);
-    expect(capCrossingsAllowApply(result)).toBe(blockingFaces.length === 0);
+    expect(capCrossingsAllowApply(result)).toBe(blockingFaces.length === 0 && overlap === null);
     expect(mesh.indices).toHaveLength(42);
 
-    const partial = checkMeshComponentCrossings(positions, indices, first, second, 1);
+    const partial = checkMeshCapIntersections(positions, indices, first, second, 1);
     expect(partial).toMatchObject({ complete: false, checkedPairs: 1, totalPairs: 28, count: 0 });
     expect(capCrossingsAllowApply(partial)).toBe(false);
     expect(capCrossingsAllowApply(undefined)).toBe(false);
+  });
+
+  it.each([
+    ["edge", [0, 0, 1, 1, 0, 1, .5, -.5, 1]],
+    ["point", [0, 0, 1, -.5, -1, 1, 0, -.5, 1]],
+  ])("qualifies a cap that only touches an existing face at an %s", (_contact, triangle) => {
+    const cube = openCube();
+    const mesh = makeMesh([...cube.positions, ...triangle], [...cube.indices!, 8, 9, 10]);
+    const rim = computeMeshTopologyInspector(mesh)!.boundaryLoops.find(loop => loop.edgeCount === 4)!;
+    const cap = preparePlanarBoundaryCap(mesh, rim);
+    const { positions, indices, first, second } = planarCapCrossingRequest(mesh, cap);
+    const result = checkMeshCapIntersections(positions, indices, first, second);
+    expect(result).toMatchObject({ complete: true, checkedPairs: 22, totalPairs: 22, count: 0,
+      coplanarOverlap: { count: 0, firstSourceFace: null } });
+    expect(capCrossingsAllowApply(result)).toBe(true);
   });
 
   it("refuses warped, self-crossing and overlapping planar boundaries", () => {

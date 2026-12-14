@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkMeshComponentCrossings, checkMeshComponentSelfCrossings, MAX_CROSSING_PAIR_CHECKS, meshCrossingFacePatch } from "./meshComponentCrossings";
+import { checkMeshCapIntersections, checkMeshComponentCrossings, checkMeshComponentSelfCrossings, MAX_CROSSING_PAIR_CHECKS, meshCrossingFacePatch } from "./meshComponentCrossings";
 import { computeMeshFaceComponents } from "./meshFaceComponents";
 
 const crossing = [-1, -1, 0, 1, -1, 0, 0, 1, 0, 0, -.5, -1, 0, -.5, 1, 0, .8, 0];
@@ -7,6 +7,20 @@ const horizontal = [0, 0, 0, 2, 0, 0, 0, 2, 0];
 const indices = Uint32Array.of(0, 1, 2, 3, 4, 5);
 const first = Uint32Array.of(0);
 const second = Uint32Array.of(1);
+
+describe("coplanar area overlap in the cap check", () => {
+  it.each([
+    ["coincident triangles with opposite winding", [0, 2, 0, 2, 0, 0, 0, 0, 0], true],
+    ["a partial overlap between crossing edges", [1, -1, 0, 3, -1, 0, 1, 1, 0], true],
+    ["disjoint coplanar triangles with overlapping bounds", [2, 2, 0, 2, 1.1, 0, 1.1, 2, 0], false],
+    ["parallel triangles at separate heights", [0, 0, 1, 2, 0, 1, 0, 2, 1], false],
+  ])("classifies %s", (_label, triangle, overlaps) => {
+    const positions = Float32Array.from([...horizontal, ...triangle]);
+    const result = checkMeshCapIntersections(positions, indices, first, second);
+    expect(result).toMatchObject({ complete: true, count: 0, checkedPairs: 1,
+      coplanarOverlap: { count: overlaps ? 1 : 0, firstSourceFace: overlaps ? 1 : null } });
+  });
+});
 
 const bipyramidIndices = Uint32Array.of(0, 1, 3, 1, 2, 3, 2, 0, 3, 1, 0, 4, 2, 1, 4, 0, 2, 4);
 const bipyramid = (apex: readonly number[]) => Float32Array.of(0, 0, 0, 2, 0, 0, 0, 2, 0, .25, .25, 2, ...apex);

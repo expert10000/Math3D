@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { MeshComponentCrossings } from "./meshComponentCrossings";
-import { findMeshComponentCrossings } from "./meshComponentCrossingsWorkerClient";
+import type { MeshCapIntersectionCheck } from "./meshComponentCrossings";
+import { findMeshCapIntersections } from "./meshComponentCrossingsWorkerClient";
 import { planarCapCrossingRequest, type PlanarBoundaryCap } from "./planarBoundaryCap";
 import type { SurfaceMeshData } from "./surfaceMesh";
 
@@ -8,7 +8,7 @@ type CapPreview = { mesh: SurfaceMeshData; cap: PlanarBoundaryCap };
 export type PlanarCapCrossingCheck =
   | { kind: "checking" }
   | { kind: "error"; message: string }
-  | { kind: "result"; result: MeshComponentCrossings };
+  | { kind: "result"; result: MeshCapIntersectionCheck };
 
 export function usePlanarCapCrossingCheck(preview: CapPreview | null): PlanarCapCrossingCheck | null {
   const [checked, setChecked] = useState<{
@@ -22,8 +22,7 @@ export function usePlanarCapCrossingCheck(preview: CapPreview | null): PlanarCap
     const request = new AbortController();
     void (async () => {
       try {
-        const { positions, indices, first, second } = planarCapCrossingRequest(preview.mesh, preview.cap);
-        const result = await findMeshComponentCrossings(positions, indices, first, second, request.signal);
+        const result = await findMeshCapIntersections(planarCapCrossingRequest(preview.mesh, preview.cap), request.signal);
         if (!request.signal.aborted) setChecked({ preview, check: { kind: "result", result } });
       } catch (error) {
         if (!request.signal.aborted) {

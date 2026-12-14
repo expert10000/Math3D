@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { checkMeshComponentCrossings, checkMeshComponentSelfCrossings } from "../mesh/meshComponentCrossings";
+import { checkMeshCapIntersections, checkMeshComponentCrossings, checkMeshComponentSelfCrossings } from "../mesh/meshComponentCrossings";
 import type { MeshComponentCrossingsReply, MeshCrossingWorkerRequest } from "../mesh/meshComponentCrossingsWorkerClient";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -9,7 +9,7 @@ scope.onmessage = ({ data }: MessageEvent<MeshCrossingWorkerRequest>) => {
     const { positions, indices } = data;
     const result = "faces" in data
       ? checkMeshComponentSelfCrossings(positions, indices, data.faces)
-      : checkMeshComponentCrossings(positions, indices, data.first, data.second);
+      : (data.checkCoplanarArea ? checkMeshCapIntersections : checkMeshComponentCrossings)(positions, indices, data.first, data.second);
     const reply: MeshComponentCrossingsReply = { ok: true, result };
     scope.postMessage(reply);
   } catch (error) {

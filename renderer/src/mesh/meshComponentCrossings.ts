@@ -28,6 +28,10 @@ export type MeshComponentCrossings = {
   resolvedPairs?: number;
 };
 
+export type MeshCapIntersectionCheck = MeshComponentCrossings & {
+  coplanarOverlap: { count: number; firstSourceFace: number | null };
+};
+
 export function meshCrossingFacePatch(positions: Float32Array, indices: Uint32Array, face: number): Float32Array {
   const patch = new Float32Array(9);
   for (let corner = 0; corner < 3; corner++) {
@@ -92,11 +96,50 @@ function properCrossing(a: Face, b: Face): [Point3, Point3] | null {
   return [pointAt(start), pointAt(end)];
 }
 
+function hasCoplanarAreaOverlap(a: Face, b: Face): boolean {
+  if (!a.bounds.intersectsBox(b.bounds)) return false;
+  const normal = a.normal;
+  if (new Vector3().crossVectors(normal, b.normal).length() > RELATIVE_TOLERANCE) return false;
+  const tolerance = Math.min(a.size, b.size) * RELATIVE_TOLERANCE;
+  const origin = a.points[0];
+  const pointOffset = new Vector3();
+  if (b.points.some(point => Math.abs(pointOffset.subVectors(point, origin).dot(normal)) > tolerance)) return false;
+
+  // Strict overlap on each in-plane edge normal is equivalent to intersecting triangle interiors.
+  const axis = new Vector3();
+  const project = (point: Vector3) => pointOffset.subVectors(point, origin).dot(axis);
+  for (const { points } of [a, b]) {
+    for (let edge = 0; edge < 3; edge++) {
+      axis.subVectors(points[(edge + 1) % 3], points[edge]).cross(normal).normalize();
+      const projectionA = a.points.map(project), projectionB = b.points.map(project);
+      const overlap = Math.min(Math.max(...projectionA), Math.max(...projectionB)) -
+        Math.max(Math.min(...projectionA), Math.min(...projectionB));
+      if (overlap <= tolerance) return false;
+    }
+  }
+  return true;
+}
+
 /** Source face ordinals are preserved for the viewport. The budget counts broad-phase pair checks. */
 export function checkMeshComponentCrossings(
   positions: Float32Array, indices: Uint32Array, first: Uint32Array, second: Uint32Array,
   budget = MAX_CROSSING_PAIR_CHECKS,
 ): MeshComponentCrossings {
+  return checkMeshFacePairs(positions, indices, first, second, budget, false).crossings;
+}
+
+export function checkMeshCapIntersections(
+  positions: Float32Array, indices: Uint32Array, cap: Uint32Array, source: Uint32Array,
+  budget = MAX_CROSSING_PAIR_CHECKS,
+): MeshCapIntersectionCheck {
+  const { crossings, coplanarOverlap } = checkMeshFacePairs(positions, indices, cap, source, budget, true);
+  return { ...crossings, coplanarOverlap };
+}
+
+function checkMeshFacePairs(
+  positions: Float32Array, indices: Uint32Array, first: Uint32Array, second: Uint32Array,
+  budget: number, checkCoplanarArea: boolean,
+) {
   const totalPairs = first.length * second.length;
   const limit = Math.min(totalPairs, budget);
   const secondFaces = new Map<number, Face>();
@@ -109,18 +152,24 @@ export function checkMeshComponentCrossings(
     return face;
   };
   const examples: MeshCrossingPair[] = [];
+  const coplanarOverlap: MeshCapIntersectionCheck["coplanarOverlap"] = { count: 0, firstSourceFace: null };
   let count = 0, checked = 0;
   for (let i = 0; i < first.length && checked < limit; i++) {
     const firstFace = first[i], a = readFace(positions, indices, firstFace);
     for (let j = 0; j < second.length && checked < limit; j++, checked++) {
       const secondFace = second[j];
-      const segment = properCrossing(a, getSecondFace(secondFace));
-      if (!segment) continue;
-      count++;
-      if (examples.length < MAX_EXAMPLES) examples.push({ firstFace, secondFace, segment });
+      const b = getSecondFace(secondFace);
+      const segment = properCrossing(a, b);
+      if (segment) {
+        count++;
+        if (examples.length < MAX_EXAMPLES) examples.push({ firstFace, secondFace, segment });
+      } else if (checkCoplanarArea && hasCoplanarAreaOverlap(a, b)) {
+        coplanarOverlap.count++;
+        coplanarOverlap.firstSourceFace ??= secondFace;
+      }
     }
   }
-  return { count, examples, checkedPairs: checked, totalPairs, complete: checked === totalPairs };
+  return { crossings: { count, examples, checkedPairs: checked, totalPairs, complete: checked === totalPairs }, coplanarOverlap };
 }
 
 export function checkMeshComponentSelfCrossings(

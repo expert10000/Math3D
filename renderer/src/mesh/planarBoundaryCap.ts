@@ -1,5 +1,5 @@
 import { ShapeUtils, Vector2, Vector3 } from "three";
-import type { MeshComponentCrossings } from "./meshComponentCrossings";
+import type { MeshCapIntersectionCheck } from "./meshComponentCrossings";
 import type { MeshComponentCrossingsRequest } from "./meshComponentCrossingsWorkerClient";
 import type { SurfaceMeshData } from "./surfaceMesh";
 import type { MeshTopologyBoundaryLoop } from "./topologyInspector";
@@ -162,8 +162,8 @@ export function planarCapCrossingRequest(mesh: SurfaceMeshData, cap: PlanarBound
   };
 }
 
-export function capCrossingsAllowApply(result: MeshComponentCrossings | undefined): boolean {
-  return result?.complete === true && result.count === 0;
+export function capCrossingsAllowApply(result: MeshCapIntersectionCheck | undefined): boolean {
+  return result?.complete === true && result.count === 0 && result.coplanarOverlap.count === 0;
 }
 
 export function appendPlanarBoundaryCap(mesh: SurfaceMeshData, cap: PlanarBoundaryCap): SurfaceMeshData {
