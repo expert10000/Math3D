@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MATH3D_PLATFORM_DISCOVERY, graph2DPinnedProbeState, graph2DPublicationCSVCell,
-  GRAPH_REPORT_OPERATIONS, GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE, graphReportResultCurrent, graphReportPublicationHtml, parseProjectGraphReport, graphReportWorkspaceResults, graphReportRevisionChanges,
+  GRAPH_REPORT_OPERATIONS, GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE, graphReportAlgorithmWarning, graphReportResultCurrent, graphReportPublicationHtml, parseProjectGraphReport, graphReportWorkspaceResults, graphReportRevisionChanges,
   type Graph2DDocument, type Graph2DProbeContext, type Graph2DPublicationTable, type Math3DProject,
   type GraphReportResult, type GraphReportSettings, type GraphReportTarget, type GraphReportOperation,
   type ProjectGraphReport, type GraphReportLayout } from "@math3d/core";
@@ -65,6 +65,14 @@ function ScalarOdeCoverage({ result }: { result: GraphReportResult }) {
     {(["requestedInterval", "achievedInterval", "coveredInterval"] as const).map(key => <div key={key}><small>{({ requestedInterval: "Requested t", achievedInterval: "Achieved t", coveredInterval: "Covered t" })[key]}</small><strong>{range(summary[key])}</strong></div>)}
   </div><p className="graph2d-report-attention">Crossing filter: {String(summary.direction ?? "Unavailable")} · {typeof summary.publishedCrossings === "number" ? summary.publishedCrossings : "Unavailable"} matching sampled crossings · backward: {String(summary.backwardStop ?? "Unavailable")} · forward: {String(summary.forwardStop ?? "Unavailable")}.
     {result.status === "unsupported" ? " Search unavailable for these time bounds." : result.status === "incomplete" ? " Search incomplete; inspect uncovered time, level contacts or event limits in the evidence." : " Finite sampled observations; absence between samples is not established."}</p></section>;
+}
+function SignedAreaValidation({ result }: { result: GraphReportResult }) {
+  if (result.operation !== "parametric-area" || graphReportAlgorithmWarning(result)) return null;
+  const summary = result.publication?.publication.summary as Record<string, unknown> | undefined;
+  const validation = summary?.validation as { checks?: unknown; disagreements?: unknown } | undefined;
+  const version = result.publication?.publication.provenance.operation.algorithmVersion;
+  return <section aria-label="Signed area validation"><p>Signed-area algorithm v{version} · Nonuniform validation: {String(validation?.checks ?? "Unavailable")} checks; {String(validation?.disagreements ?? "Unavailable")} disagreements requiring refinement.</p>
+    {result.status === "incomplete" && <p className="graph2d-report-attention">Full area and error withheld. {result.warnings.find(w => /candidate cells failed nonuniform/.test(w)) ?? "Integration or closure remains unresolved within the sample budget."}</p>}</section>;
 }
 export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
@@ -241,7 +249,13 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     <div className="graph2d-report-actions" id="graph-report-file-actions"><label>Report name<input maxLength={160} value={name} onChange={e => setName(e.target.value)} /></label>
       <button disabled={saving || queue.busy} onClick={() => void save()}>{saving ? "Saving…" : "Save to Project"}</button>
       <button onClick={() => void buildSnapshot().then(s => download("graph-report.json", JSON.stringify(s, null, 2), "application/json")).catch(e => setNotice(e.message))}>JSON</button>
-      <button onClick={() => { const rows = [["result", "source", "status", "field", "value"]]; current.forEach(r => r.rows.forEach(row => rows.push([r.label, r.source.structuralHash, r.status, r.columns.join(" / "), row.map(v => v ?? "Unavailable").join(" / ")])));
+      <button onClick={() => { const rows = [["result", "source", "status", "field", "value"]]; current.forEach(r => {
+        const warning = graphReportAlgorithmWarning(r), status = warning ? "recorded; rerun required" : r.status;
+        r.rows.forEach(row => rows.push([r.label, r.source.structuralHash, status, r.columns.join(" / "), row.map(v => v ?? "Unavailable").join(" / ")]));
+        if (r.operation === "parametric-area") rows.push([r.label, r.source.structuralHash, status, "algorithm version", r.publication?.publication.provenance.operation.algorithmVersion ?? "unverified"]);
+        if (warning) rows.push([r.label, r.source.structuralHash, status, "algorithm validity", warning]);
+        else if (r.operation === "parametric-area") rows.push([r.label, r.source.structuralHash, status, "nonuniform validation", JSON.stringify(r.publication?.publication.summary.validation ?? null)]);
+      });
         const csv = rows.map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n");
         if (new TextEncoder().encode(csv).length > 8 * 1024 * 1024) { setNotice("Report CSV exceeds 8 MiB. Clear computed results and use a smaller scope."); return; }
         download("graph-report.csv", csv, "text/csv"); }}>CSV</button>
@@ -249,6 +263,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     {notice && <p role="status">{notice}</p>}
     <div className="graph2d-report-summary"><span>{document.source.objects.length} scene objects</span><span>{current.length} current report results</span>
       <span>{historical} historical results withheld</span><span>{analyses.length - workspaceTables.length} stale tables withheld</span><span>{saved.length} Project reports</span></div>
+    {snapshotResults.some(r => graphReportAlgorithmWarning(r)) && <p className="graph2d-report-attention" role="note">Earlier signed-area algorithm evidence requires rerun. Recorded values are retained; use the recipe Rerun action in Saved to compute a new revision.</p>}
     <nav aria-label="Graph report sections" role="tablist" onKeyDown={e => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
       const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -269,10 +284,11 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
       </tbody></table></div></section>}
       <section className="graph2d-report-results"><h3>Analysis evidence <small>{visibleResults.length} cards · source r{document.identity.revision}</small></h3>
       {visibleResults.map(result => {
-        const valid = graphReportResultCurrent(document, result);
-        return <article className="graph2d-report-evidence" key={result.id} data-result-id={result.id} data-selected={focusedResult === result.id} data-status={valid ? result.status : "historical"}>
-          <div className="graph2d-report-result-heading"><div><small>{family(result)} · {result.operation === "workspace" ? "WORKSPACE" : "REPORT JOB"}</small><h3>{result.label}</h3><p>{result.method}</p></div><strong className="graph2d-report-badge">{valid ? result.status : "historical — values withheld"}</strong></div>
-          {valid && <><ScalarOdeCoverage result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+        const valid = graphReportResultCurrent(document, result), algorithmWarning = graphReportAlgorithmWarning(result);
+        return <article className="graph2d-report-evidence" key={result.id} data-result-id={result.id} data-selected={focusedResult === result.id} data-status={!valid ? "historical" : algorithmWarning ? "rerun-required" : result.status}>
+          <div className="graph2d-report-result-heading"><div><small>{family(result)} · {result.operation === "workspace" ? "WORKSPACE" : "REPORT JOB"}</small><h3>{result.label}</h3><p>{result.method}</p></div><strong className="graph2d-report-badge">{!valid ? "historical — values withheld" : algorithmWarning ? "recorded — rerun required" : result.status}</strong></div>
+          {algorithmWarning && <p className="graph2d-report-attention">{algorithmWarning}</p>}
+          {valid && <><ScalarOdeCoverage result={result} /><SignedAreaValidation result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
             {result.publication && <p>Original kernel settings: {JSON.stringify(result.publication.publication.provenance.operation.parameters)}</p>}</details>
             {result.status === "unsupported" && <p className="graph2d-report-attention">{result.warnings.find(w => /requires|missing|unverified|unavailable|undefined|outside|Choose|Select|needs/.test(w)) ?? result.warnings.at(-1) ?? "No compatible analysis is available for this source."}</p>}
             {family(result) === "Fitting" && <div className="graph2d-report-fit-metrics">{["n", "sse", "residualSD", "rSquared", "excluded"].map(key => { const summary = result.publication?.publication.summary as Record<string, unknown> | undefined; const value = summary?.[key]; return typeof value === "number" || value === null ? <div key={key}><small>{({ n: "Observations", sse: "SSE", residualSD: "Residual SD", rSquared: "R²", excluded: "Excluded rows" })[key]}</small><strong>{typeof value === "number" ? Number(value.toPrecision(6)) : "Unavailable"}</strong></div> : null; })}</div>}
@@ -286,8 +302,8 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
               <button onClick={() => onLocate?.(result, { label: result.label, objectId: result.objectId, interval: { min: result.settings.min, max: result.settings.max } })}>Show difference in plot</button>
               <button onClick={() => { try { onDifference?.(result); } catch (e) { setNotice((e as Error).message); } }}>Add difference curve to scene</button></div>}
             {result.columns.length > 0 && <div className="graph2d-report-table"><table><thead><tr>{result.columns.map((c, i) => <th key={i}>{c}</th>)}<th>Plot link</th></tr></thead><tbody>{result.rows.slice(0, 256).map((row, i) => <tr key={i} data-row-selected={focusedResult === result.id && focusedRow === i}
-              onClick={() => { setFocusedResult(result.id); setFocusedRow(i); if (result.targets[i]) onLocate?.(result, result.targets[i]!); }}>
-              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button onClick={event => { event.stopPropagation(); setFocusedResult(result.id); setFocusedRow(i); onLocate?.(result, result.targets[i]!); }}>Locate {result.targets[i]!.label}</button>}</td></tr>)}</tbody></table></div>}
+              onClick={() => { setFocusedResult(result.id); setFocusedRow(i); if (!algorithmWarning && result.targets[i]) onLocate?.(result, result.targets[i]!); }}>
+              {row.map((v, j) => <td key={j}>{v === null ? "Unavailable" : typeof v === "number" ? Number(v.toPrecision(8)) : v}</td>)}<td>{result.targets[i] && <button disabled={!!algorithmWarning} onClick={event => { event.stopPropagation(); setFocusedResult(result.id); setFocusedRow(i); onLocate?.(result, result.targets[i]!); }}>Locate {result.targets[i]!.label}</button>}</td></tr>)}</tbody></table></div>}
             {result.status !== "unsupported" && !result.rows.length && <p>No candidates found within this bounded scan. This does not prove absence.</p>}
           </>}
         </article>;
@@ -299,7 +315,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         {operations.includes("parametric-length") && <p>Parametric traversal length uses t bounds and absolute length tolerance. It integrates authored speed independently of the plot; the budget counts speed samples (up to four expression evaluations each). Supported symbolic coordinate derivatives are required. Undefined cells or an exhausted budget withhold the full length.</p>}
         {operations.includes("parametric-area") && <>
           <p>Signed loop area uses the t bounds below, wholly inside the authored domain with included endpoints. It integrates ½(x y′ − y x′) from the source, independently of the viewport. Counterclockwise traversal is positive; repeated loops count and opposite lobes cancel. This is not geometric union area. Choose this operation explicitly for a closed parametric loop.</p>
-          <p>Numerical tolerance is absolute area tolerance. Endpoint closure tolerance is a separate absolute coordinate-distance tolerance. No closing chord is inserted. Open loops, undefined source cells or exhausted budgets withhold the full area. The refinement error estimate does not certify closure or bound undetected discontinuities.</p>
+          <p>Numerical tolerance is absolute area tolerance. Endpoint closure tolerance is a separate absolute coordinate-distance tolerance. No closing chord is inserted. Candidate cells must also pass nonuniform quadrature agreement within the same sample budget. Open loops, undefined source cells or unresolved validation withhold the full area. The error estimate does not certify closure or bound all undetected oscillations/discontinuities.</p>
           <label>Endpoint closure tolerance<input type="number" step="any" min="0" value={Number.isFinite(settings.closureTolerance ?? GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE) ? settings.closureTolerance ?? GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE : ""}
             onChange={e => setSettings(s => ({ ...s, closureTolerance: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>
         </>}
@@ -344,7 +360,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
       <div className="graph2d-report-options"><label>Publication title<input maxLength={160} value={layout.title} onChange={e => setLayout(s => ({ ...s, title: e.target.value }))} /></label>
         <label>Page orientation<select aria-label="Page orientation" value={layout.orientation} onChange={e => setLayout(s => ({ ...s, orientation: e.target.value as GraphReportLayout["orientation"] }))}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label></div>
       <label>Figure annotation<textarea maxLength={2000} value={layout.annotation} onChange={e => setLayout(s => ({ ...s, annotation: e.target.value }))} /></label>
-      <fieldset><legend>Result cards to include</legend>{snapshotResults.map(r => <label key={r.id}><input type="checkbox" checked={selection.includes(r.id)} onChange={e => setSelectedIds(e.target.checked ? [...selection, r.id] : selection.filter(id => id !== r.id))} />{r.label} · {r.status}</label>)}</fieldset>
+      <fieldset><legend>Result cards to include</legend>{snapshotResults.map(r => <label key={r.id}><input type="checkbox" checked={selection.includes(r.id)} onChange={e => setSelectedIds(e.target.checked ? [...selection, r.id] : selection.filter(id => id !== r.id))} />{r.label} · {graphReportAlgorithmWarning(r) ? "recorded — rerun required" : r.status}</label>)}</fieldset>
       {layoutError ? <p role="alert">{layoutError}</p> : html?.key !== layoutKey ? <p role="status">Preparing checked layout…</p> : <>
         <div className="graph2d-report-actions"><button disabled={pdfBusy} onClick={() => void renderPdf(true)}>{pdfBusy ? "Rendering PDF…" : "Export PDF"}</button><button disabled={pdfBusy} onClick={() => void renderPdf(false)}>Preview PDF pages</button><button onClick={() => download("graph-publication.html", html.value, "text/html")}>Export publication HTML</button>
           <button onClick={() => preview.current?.contentWindow?.print()}>Print publication</button></div>
@@ -358,6 +374,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     {tab === "Registry" && <section><h3>Graph feature registry</h3>{features.filter(f => matches(`${f.title} ${f.id}`)).map(f => <article key={f.id}><h4>{f.title}</h4><p>{f.kind} · {f.status}</p><small>{f.description}</small></article>)}</section>}
     {tab === "Saved" && <section><h3>Reports saved inside Projects</h3><p>Named evidence, settings, selected result cards and raster figures are part of the Project. Historical sources are never relabelled current.</p>
       {saved.map(report => <article key={report.id}><h4>{report.name}</h4><p>{new Date(report.createdAt).toLocaleString()} · r{report.source.revision} · {graphReportResultCurrent(document, report) ? "current source" : "historical or different source"}</p>
+        {report.results.some(r => graphReportAlgorithmWarning(r)) && <p className="graph2d-report-attention">Earlier signed-area algorithm evidence requires rerun. Original values and provenance remain recorded.</p>}
         <p>Recipe revision {report.recipe?.revision ?? 1} · {report.plan.objectIds.length} sources · {report.plan.operations.map(op => names[op]).join(", ")}</p>
         {report.recipe && <details><summary>Revision changes and source recipe</summary><ul>{report.recipe.changes.map((change, i) => <li key={i}>{change}</li>)}</ul><p>Parent report: {report.recipe.parentId ?? "initial"}. Full source document snapshot retained with domains, variables and settings. Data sidecars must still be available for data fitting.</p><code>{JSON.stringify(report.settings)}</code></details>}
         <button disabled={queue.busy || saving} onClick={() => void rerun(report)}>Rerun recipe {report.name} revision {report.recipe?.revision ?? 1}</button>

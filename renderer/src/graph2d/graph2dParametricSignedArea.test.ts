@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { analyzeGraph2DParametricSignedArea, applyGraph2DAuthoring, createEmptyGraph2DDocument, createGraph2DDocument,
-  computeGraphReport, graphReportPublicationHtml, graphReportResultCurrent, parseProjectGraphReport, validateGraphReportSettings,
+  computeGraphReport, graphReportAlgorithmWarning, graphReportPublicationHtml, graphReportResultCurrent, parseProjectGraphReport, validateGraphReportSettings,
   MATH3D_PLATFORM_DISCOVERY, type GraphReportSettings } from "@math3d/core";
 
 const style = { color: "#2563eb", visible: true, lineWidth: 2, lineStyle: "solid" as const };
@@ -31,6 +31,22 @@ it("counts cancellation rather than union area and permits zero speed", () => {
     const r = measure(doc); expect(r.status).toBe("complete");
     expect(Math.abs(r.value! - expected)).toBeLessThan(1e-6);
     expect(r.publication.warnings.join(" ")).toContain("not geometric union area");
+  }
+});
+it("does not accept phase-locked repeated loops as complete near-zero area", () => {
+  for (const turns of [1024, 2048]) {
+    const doc = scene(`3*cos(${turns}*t)`, `2*sin(${turns}*t)`), r = measure(doc);
+    expect(r.evaluations).toBeLessThanOrEqual(12000);
+    expect(r.validation.checks).toBeGreaterThan(0); expect(r.validation.disagreements).toBeGreaterThan(0);
+    expect(r.publication.provenance.operation.algorithmVersion).toBe("2");
+    expect(r.publication.summary.validation).toEqual(r.validation);
+    expect(r.publication.diagnostics.some(d => d.code === "nonuniform-disagreement")).toBe(true);
+    if (r.status === "complete") expect(Math.abs(r.value! - turns * 6 * Math.PI)).toBeLessThan(1e-6);
+    else { expect(r.status).toBe("incomplete"); expect(r.value).toBeNull(); expect(r.errorEstimate).toBeNull(); }
+    const limited = measure(doc, interval, 32);
+    expect(limited.status).toBe("incomplete"); expect(limited.value).toBeNull(); expect(limited.errorEstimate).toBeNull();
+    const zoomed = { ...doc, display: { ...doc.display, viewport: { ...doc.display.viewport, xMin: -1e6, xMax: 1e6 } } };
+    const other = measure(zoomed); expect([other.resultId, other.status, other.value, other.validation, other.evaluations]).toEqual([r.resultId, r.status, r.value, r.validation, r.evaluations]);
   }
 });
 it("withholds an open half ellipse instead of silently inserting a closing chord", () => {
@@ -93,4 +109,22 @@ it("rejects invalid tolerances, intervals and budgets, while older report settin
     expect(() => analyzeGraph2DParametricSignedArea({ document, objectId, interval, ...patch })).toThrow();
   for (const closureTolerance of [0, -1, NaN, Infinity]) expect(() => validateGraphReportSettings({ ...settings, closureTolerance })).toThrow();
   expect(() => validateGraphReportSettings({ ...settings, closureTolerance: undefined })).not.toThrow();
+});
+it("marks stored v1 area for rerun without rewriting its recorded values or source currency", () => {
+  const doc = scene(), id = doc.source.objects[0]!.id, current = computeGraphReport(doc, id, "parametric-area", settings);
+  expect(graphReportAlgorithmWarning(current)).toBeNull();
+  const legacy = JSON.parse(JSON.stringify(current));
+  legacy.publication.publication.provenance.operation.algorithmVersion = "1";
+  delete legacy.publication.publication.summary.validation;
+  const before = JSON.stringify(legacy);
+  expect(graphReportAlgorithmWarning(legacy)).toContain("v1 requires rerun with v2");
+  expect(graphReportResultCurrent(doc, legacy)).toBe(true);
+  const snapshot = parseProjectGraphReport({ format: "math3d.graph-report.v1", id: "legacy", name: "Recorded v1 area", createdAt: 1,
+    source: doc.identity, settings, plan: { scope: "selected", objectIds: [id], operations: ["parametric-area"] }, results: [legacy], figure: null,
+    units: { x: "unspecified", y: "unspecified" }, layout: { title: "Recorded area", annotation: "", orientation: "portrait", resultIds: [legacy.id] } });
+  const html = graphReportPublicationHtml(snapshot);
+  expect(html).toContain("recorded — rerun required"); expect(html).toContain("v1 requires rerun with v2"); expect(html).toContain("18.849556");
+  expect(JSON.stringify(legacy)).toBe(before); expect(snapshot.results[0]!.status).toBe("complete"); expect(snapshot.results[0]!.rows).toEqual(legacy.rows);
+  expect(graphReportAlgorithmWarning({ ...current, operation: "integral" })).toBeNull();
+  expect(graphReportAlgorithmWarning({ ...current, status: "unsupported", publication: null })).toBeNull();
 });

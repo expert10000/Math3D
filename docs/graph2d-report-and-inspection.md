@@ -196,6 +196,23 @@ snapshots, rerunnable recipes, JSON/CSV and publication HTML/PDF. Locate frames 
 source interval; it does not draw an inferred union region or a closing chord.
 Source edits make retained evidence historical under the existing report guards.
 
+Signed-area algorithm **v2** also checks each candidate accepted Simpson cell
+against an independently split nonuniform Simpson rule (split fraction
+`(3 − √5)/2`). Disagreement triggers refinement; validation points share the
+12,000-parameter-sample budget. Returned error is the sum of the larger local
+refinement/agreement estimates. This catches the uniform-grid blind spot where
+`3*cos(1024*t), 2*sin(1024*t)` on `[0, 2π]` previously appeared complete near zero
+instead of `6144π`. Unresolved validation returns incomplete with area and full
+error withheld. The report, Project evidence and exports retain validation rule,
+check/disagreement counts and algorithm version. Finite agreement still cannot
+certify arbitrary oscillations or discontinuities.
+
+Stored v1 area is labelled **recorded — rerun required** in Report and publication;
+its original numbers and provenance remain unchanged. Source currency remains a
+separate check. Use **Saved → Rerun recipe** to save a new v2 revision. Historical
+algorithm warnings also appear in HTML/PDF layout and CSV; JSON retains the
+original versioned record rather than retroactively rewriting its computation.
+
 ## Verification
 
 - Focused report, probe, hover, publication and capability inventory unit tests.
