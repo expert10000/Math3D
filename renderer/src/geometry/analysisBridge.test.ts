@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BoxGeometry } from "three";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import {
   computeGeometryAnalysisBasicMetrics,
@@ -31,6 +32,24 @@ const tetraMesh = () =>
       1, 2, 3,
     ]
   );
+
+function combineMeshes(left: SurfaceMeshData, right: SurfaceMeshData): SurfaceMeshData {
+  const offset = left.positions.length / 3;
+  return mesh([...left.positions, ...right.positions], [...left.indices!, ...Array.from(right.indices!, index => index + offset)]);
+}
+
+function cube(side: number, x: number, inward = false): SurfaceMeshData {
+  const geometry = new BoxGeometry(side, side, side).translate(x, 0, 0);
+  const indices = Array.from(geometry.getIndex()!.array);
+  if (inward) {
+    for (let i = 0; i < indices.length; i += 3) {
+      [indices[i], indices[i + 1]] = [indices[i + 1], indices[i]];
+    }
+  }
+  const result = mesh(Array.from(geometry.getAttribute("position").array), indices);
+  geometry.dispose();
+  return result;
+}
 
 describe("analysisBridge", () => {
   it("formats snapshot ids with zero padding", () => {
@@ -82,15 +101,52 @@ describe("analysisBridge", () => {
     }
   });
 
-  it("withholds the center of mass for multiple closed boundary components", () => {
-    const tetra = tetraMesh();
-    const second = Array.from(tetra.positions, (coordinate, i) => coordinate + (i % 3 === 0 ? 4 : 0));
-    const both = mesh([...tetra.positions, ...second], [...tetra.indices!, ...Array.from(tetra.indices!, index => index + 4)]);
+  it.each([
+    { side: 1, volume: 2, centroidX: 0 },
+    { side: 2, volume: 9, centroidX: -7 / 3 },
+  ])("measures separated opposite-wound cubes with total volume $volume", ({ side, volume, centroidX }) => {
+    const both = combineMeshes(cube(side, -3), cube(1, 3, true));
     const metrics = computeGeometryAnalysisBasicMetrics(both, { verifyBoundary: true });
-    expect(metrics.volume).toBeCloseTo(1 / 3, 12);
+    expect(metrics.volume).toBeCloseTo(volume, 12);
+    expect(metrics.centerOfMass?.x).toBeCloseTo(centroidX, 12);
+    expect(metrics.centerOfMass?.y).toBeCloseTo(0, 12);
+    expect(metrics.centerOfMass?.z).toBeCloseTo(0, 12);
+    expect(metrics.volumeReason).toBeUndefined();
+  });
+
+  it("accepts separation along Y when component X bounds overlap", () => {
+    const both = combineMeshes(cube(2, -3, true), cube(1, 3));
+    for (let i = 0; i < both.positions.length; i += 3) {
+      [both.positions[i], both.positions[i + 1]] = [both.positions[i + 1], -both.positions[i]];
+    }
+    const metrics = computeGeometryAnalysisBasicMetrics(both, { verifyBoundary: true });
+    expect(metrics.volume).toBeCloseTo(9, 12);
+    expect(metrics.centerOfMass?.x).toBeCloseTo(0, 12);
+    expect(metrics.centerOfMass?.y).toBeCloseTo(7 / 3, 12);
+  });
+
+  it("preserves surface measurements when nested component bounds overlap", () => {
+    const nested = combineMeshes(cube(2, 0), cube(1, 0, true));
+    const metrics = computeGeometryAnalysisBasicMetrics(nested, { verifyBoundary: true });
+    expect(metrics).toMatchObject({
+      volume: null, centerOfMass: null, area: 30,
+      surfaceCentroid: { x: 0, y: 0, z: 0 },
+      bounds: { min: [-1, -1, -1], max: [1, 1, 1] },
+      volumeReason: expect.stringContaining("component bounds touch or overlap"),
+    });
+  });
+
+  it("withholds solid metrics when separated surfaces have touching bounds", () => {
+    const tetra = tetraMesh();
+    const offset = [1, 0.25, 0.25];
+    const second = Array.from(tetra.positions, (coordinate, i) => coordinate + offset[i % 3]);
+    const both = combineMeshes(tetra, mesh(second, [...tetra.indices!]));
+    const metrics = computeGeometryAnalysisBasicMetrics(both, { verifyBoundary: true });
+    expect(metrics).toMatchObject({
+      volume: null, centerOfMass: null, volumeReason: expect.stringContaining("component bounds touch or overlap"),
+    });
+    expect(metrics.area).toBeCloseTo(3 + Math.sqrt(3), 12);
     expect(metrics.surfaceCentroid).not.toBeNull();
-    expect(metrics.centerOfMass).toBeNull();
-    expect(metrics.centerOfMassReason).toMatch(/one connected solid boundary/);
   });
 
   it("computes topology summary for tetra mesh", () => {

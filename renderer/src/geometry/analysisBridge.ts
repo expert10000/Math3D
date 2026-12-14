@@ -1,3 +1,4 @@
+import { Box3, Vector3 } from "three";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import type { Vec3 } from "./types";
 import { promoteGeometryToMesh } from "./meshPromotionContract";
@@ -88,14 +89,16 @@ const meshBounds = (positions: ArrayLike<number>): { min: [number, number, numbe
   return { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] };
 };
 
+type MeshTriangle = { a: number; b: number; c: number };
+
 const enumerateTriangles = (
   mesh: Pick<SurfaceMeshData, "positions" | "indices">
-): Array<{ a: number; b: number; c: number }> => {
+): MeshTriangle[] => {
   const vertexCount = Math.floor((mesh.positions?.length ?? 0) / 3);
   if (vertexCount <= 0) return [];
   const indices = mesh.indices ?? null;
   const triCount = indices && indices.length >= 3 ? Math.floor(indices.length / 3) : Math.floor(vertexCount / 3);
-  const out: Array<{ a: number; b: number; c: number }> = [];
+  const out: MeshTriangle[] = [];
   for (let t = 0; t < triCount; t += 1) {
     const base = t * 3;
     const a = indices ? Number(indices[base]) : base;
@@ -175,16 +178,101 @@ function pointFromMoment(moment: Vec3, weight: number, origin: Vec3): Vec3 | nul
   return Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z) ? point : null;
 }
 
+type GeometrySolidMetrics = { volume: number; centerOfMass: Vec3 | null };
+const MAX_COMPONENT_BOUNDS_CHECKS = 200_000;
+
+function integrateSolidTriangles(
+  positions: SurfaceMeshData["positions"], triangles: readonly MeshTriangle[], origin: Vec3, withMoment: boolean,
+): GeometrySolidMetrics | null {
+  let signedVolume = 0;
+  let absoluteTetraVolume = 0;
+  const moment = { x: 0, y: 0, z: 0 };
+  for (const { a, b, c } of triangles) {
+    const ax = positions[a * 3] - origin.x;
+    const ay = positions[a * 3 + 1] - origin.y;
+    const az = positions[a * 3 + 2] - origin.z;
+    const bx = positions[b * 3] - origin.x;
+    const by = positions[b * 3 + 1] - origin.y;
+    const bz = positions[b * 3 + 2] - origin.z;
+    const cx = positions[c * 3] - origin.x;
+    const cy = positions[c * 3 + 1] - origin.y;
+    const cz = positions[c * 3 + 2] - origin.z;
+    const tetraVolume = (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6;
+    if (!Number.isFinite(tetraVolume)) return null;
+    signedVolume += tetraVolume;
+    if (withMoment) {
+      // The signed tetrahedron has the local origin as its fourth vertex.
+      absoluteTetraVolume += Math.abs(tetraVolume);
+      moment.x += tetraVolume / 4 * (ax + bx + cx);
+      moment.y += tetraVolume / 4 * (ay + by + cy);
+      moment.z += tetraVolume / 4 * (az + bz + cz);
+    }
+  }
+  if (!Number.isFinite(signedVolume)) return null;
+  const roundoffLimit = absoluteTetraVolume * Number.EPSILON * 64;
+  return {
+    volume: Math.abs(signedVolume),
+    centerOfMass: withMoment && Math.abs(signedVolume) > roundoffLimit
+      ? pointFromMoment(moment, signedVolume, origin) : null,
+  };
+}
+
+function measureDisjointSolids(
+  positions: SurfaceMeshData["positions"], triangles: readonly MeshTriangle[],
+  componentIds: Int32Array, componentCount: number, origin: Vec3,
+): GeometrySolidMetrics | { reason: string } {
+  const components = Array.from({ length: componentCount }, () => ({
+    triangles: [] as MeshTriangle[],
+    bounds: new Box3(),
+  }));
+  const point = new Vector3();
+  for (const triangle of triangles) {
+    const { a, b, c } = triangle;
+    const id = componentIds[a];
+    if (id < 0 || componentIds[b] !== id || componentIds[c] !== id)
+      return { reason: "The component boundaries could not be verified reliably." };
+    const component = components[id];
+    component.triangles.push(triangle);
+    component.bounds.expandByPoint(point.fromArray(positions, a * 3));
+    component.bounds.expandByPoint(point.fromArray(positions, b * 3));
+    component.bounds.expandByPoint(point.fromArray(positions, c * 3));
+  }
+
+  // A strict gap along any axis certifies separation. A sweep skips X-separated pairs.
+  components.sort((left, right) => left.bounds.min.x - right.bounds.min.x);
+  let checks = 0;
+  for (let i = 0; i < components.length; i++) {
+    const bounds = components[i].bounds;
+    for (let j = i + 1; j < components.length && components[j].bounds.min.x <= bounds.max.x; j++) {
+      if (++checks > MAX_COMPONENT_BOUNDS_CHECKS)
+        return { reason: "Component separation verification exceeded its limit." };
+      if (bounds.intersectsBox(components[j].bounds))
+        return { reason: "Closed component bounds touch or overlap. Their enclosed volumes cannot be combined reliably." };
+    }
+  }
+
+  let volume = 0;
+  const moment = { x: 0, y: 0, z: 0 };
+  for (const component of components) {
+    const solid = integrateSolidTriangles(positions, component.triangles, component.bounds.min, true);
+    if (!solid?.centerOfMass) return { reason: "A component volume moment could not be measured reliably on this mesh." };
+    volume += solid.volume;
+    moment.x += solid.volume * (solid.centerOfMass.x - origin.x);
+    moment.y += solid.volume * (solid.centerOfMass.y - origin.y);
+    moment.z += solid.volume * (solid.centerOfMass.z - origin.z);
+  }
+  const centerOfMass = pointFromMoment(moment, volume, origin);
+  return centerOfMass ? { volume, centerOfMass }
+    : { reason: "The combined volume moment could not be measured reliably on this mesh." };
+}
+
 export const computeGeometryAnalysisBasicMetrics = (
   mesh: Pick<SurfaceMeshData, "positions" | "indices">,
   { verifyBoundary = false } = {},
 ): GeometryAnalysisBasicMetrics => {
   const triangles = enumerateTriangles(mesh);
   let area = 0;
-  let signedVolume = 0;
-  let absoluteTetraVolume = 0;
   const surfaceMoment = { x: 0, y: 0, z: 0 };
-  const volumeMoment = { x: 0, y: 0, z: 0 };
   const positions = mesh.positions;
   const identities = geometryMeshPositionIdentities(mesh);
   const incidence = new Map<string, { count: number; orientation: number }>();
@@ -206,15 +294,6 @@ export const computeGeometryAnalysisBasicMetrics = (
     const a3 = tri.a * 3;
     const b3 = tri.b * 3;
     const c3 = tri.c * 3;
-    const ax = positions[a3] - origin.x;
-    const ay = positions[a3 + 1] - origin.y;
-    const az = positions[a3 + 2] - origin.z;
-    const bx = positions[b3] - origin.x;
-    const by = positions[b3 + 1] - origin.y;
-    const bz = positions[b3 + 2] - origin.z;
-    const cx = positions[c3] - origin.x;
-    const cy = positions[c3 + 1] - origin.y;
-    const cz = positions[c3 + 2] - origin.z;
     const abx = positions[b3] - positions[a3];
     const aby = positions[b3 + 1] - positions[a3 + 1];
     const abz = positions[b3 + 2] - positions[a3 + 2];
@@ -227,9 +306,10 @@ export const computeGeometryAnalysisBasicMetrics = (
     const triArea = 0.5 * Math.hypot(crossX, crossY, crossZ);
     if (Number.isFinite(triArea) && triArea > 0) {
       area += triArea;
-      surfaceMoment.x += triArea / 3 * (ax + bx + cx);
-      surfaceMoment.y += triArea / 3 * (ay + by + cy);
-      surfaceMoment.z += triArea / 3 * (az + bz + cz);
+      const weight = triArea / 3;
+      surfaceMoment.x += weight * ((positions[a3] - origin.x) + (positions[b3] - origin.x) + (positions[c3] - origin.x));
+      surfaceMoment.y += weight * ((positions[a3 + 1] - origin.y) + (positions[b3 + 1] - origin.y) + (positions[c3 + 1] - origin.y));
+      surfaceMoment.z += weight * ((positions[a3 + 2] - origin.z) + (positions[b3 + 2] - origin.z) + (positions[c3 + 2] - origin.z));
     } else {
       volumeEligible = false;
     }
@@ -242,50 +322,39 @@ export const computeGeometryAnalysisBasicMetrics = (
       edge.orientation += left < right ? 1 : -1;
       incidence.set(key, edge);
     }
-    const tetraVolume = (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx)) / 6;
-    if (Number.isFinite(tetraVolume)) {
-      signedVolume += tetraVolume;
-      if (verifyBoundary) {
-        // The signed tetrahedron has the local origin as its fourth vertex.
-        absoluteTetraVolume += Math.abs(tetraVolume);
-        volumeMoment.x += tetraVolume / 4 * (ax + bx + cx);
-        volumeMoment.y += tetraVolume / 4 * (ay + by + cy);
-        volumeMoment.z += tetraVolume / 4 * (az + bz + cz);
-      }
-    } else {
-      volumeEligible = false;
-    }
   }
-  volumeEligible &&= Number.isFinite(signedVolume) && [...incidence.values()].every(edge => edge.count === 2 && edge.orientation === 0);
-  let volumeReason: string | null = volumeEligible
-    ? null
-    : "finite, nondegenerate, closed, consistently oriented manifold triangles are required.";
-  let centerOfMass: Vec3 | null = null;
-  let centerOfMassReason: string | null = null;
+  volumeEligible &&= [...incidence.values()].every(edge => edge.count === 2 && edge.orientation === 0);
+  const invalidBoundary = "finite, nondegenerate, closed, consistently oriented manifold triangles are required.";
+  let volumeReason = volumeEligible ? null : invalidBoundary;
+  let boundary: SurfaceColorSpatial | null = null;
   if (!volumeReason && verifyBoundary) {
     if (!surfaceBoundaryFitsVerificationLimits(mesh)) {
       volumeReason = "Boundary verification exceeded its mesh-size limit. Reduce the display tessellation and try again.";
     } else {
-      const boundary = new SurfaceColorSpatial(mesh, { countComponents: true });
-      if (!boundary.closedOriented) {
-        volumeReason = boundary.boundaryReason;
-      } else if (boundary.componentCount !== 1) {
-        centerOfMassReason = "Requires one connected solid boundary.";
-      } else {
-        const roundoffLimit = absoluteTetraVolume * Number.EPSILON * 64;
-        if (Math.abs(signedVolume) > roundoffLimit) {
-          centerOfMass = pointFromMoment(volumeMoment, signedVolume, origin);
-        }
-        if (!centerOfMass) centerOfMassReason = "The volume moment could not be measured reliably on this mesh.";
-      }
+      boundary = new SurfaceColorSpatial(mesh, { countComponents: true });
+      if (!boundary.closedOriented) volumeReason = boundary.boundaryReason;
     }
   }
+
+  let solid: GeometrySolidMetrics | null = null;
+  if (!volumeReason) {
+    if (boundary?.disconnectedComponentIds) {
+      const combined = measureDisjointSolids(positions, triangles, boundary.disconnectedComponentIds, boundary.componentCount, origin);
+      if ("reason" in combined) volumeReason = combined.reason;
+      else solid = combined;
+    } else {
+      solid = integrateSolidTriangles(positions, triangles, origin, verifyBoundary);
+      if (!solid) volumeReason = invalidBoundary;
+    }
+  }
+  const centerOfMassReason = verifyBoundary && solid && !solid.centerOfMass
+    ? "The volume moment could not be measured reliably on this mesh." : null;
   return {
-    volume: volumeReason === null ? Math.abs(signedVolume) : null,
+    volume: solid?.volume ?? null,
     ...(volumeReason ? { volumeReason: `${ENCLOSED_VOLUME_WITHHELD} ${volumeReason}` } : {}),
     area,
     surfaceCentroid: pointFromMoment(surfaceMoment, area, origin),
-    centerOfMass,
+    centerOfMass: solid?.centerOfMass ?? null,
     ...(centerOfMassReason ? { centerOfMassReason: `${CENTER_OF_MASS_WITHHELD} ${centerOfMassReason}` } : {}),
     bounds: meshBounds(positions),
   };

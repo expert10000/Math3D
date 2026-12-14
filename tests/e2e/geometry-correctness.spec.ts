@@ -507,6 +507,90 @@ test("Geometry applies a construction plane to independently selected solids", a
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry measures disjoint imported solids independently of face winding", async () => {
+  test.setTimeout(180000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+
+    const corners = [
+      [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+      [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
+    ];
+    const faces = [
+      [0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7],
+      [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5],
+      [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7],
+    ];
+    const obj = [{ x: -3, halfSide: 1, inward: false }, { x: 3, halfSide: 0.5, inward: true }]
+      .flatMap(({ x, halfSide, inward }, part) => [
+        ...corners.map(([u, v, w]) => `v ${x + u * halfSide} ${v * halfSide} ${w * halfSide}`),
+        ...faces.map(([a, b, c]) => {
+          const offset = part * corners.length + 1;
+          const order = inward ? [a, c, b] : [a, b, c];
+          return "f " + order.map(index => index + offset).join(" ");
+        }),
+      ]).join("\n") + "\n";
+
+    await page.getByTestId("workspace-nav-mesh").click();
+    await page.getByRole("button", { name: "Mesh tools", exact: true }).filter({ visible: true }).first().click();
+    const source = page.getByTestId("mesh-workspace-source-summary");
+    if (await source.isVisible()) await source.getByRole("button", { name: "+ Add" }).click();
+    const importPanel = page.getByTestId("mesh-workspace-open-mesh-file");
+    await importPanel.locator('input[type="file"]').setInputFiles({
+      name: "geometry-disjoint-solids.obj", mimeType: "text/plain", buffer: Buffer.from(obj),
+    });
+    const finishImport = importPanel.getByRole("button", { name: "Done", exact: true });
+    await expect(source.or(finishImport).filter({ visible: true })).toBeVisible();
+    if (await finishImport.isVisible()) await finishImport.click();
+    await expect(source).toContainText("geometry-disjoint-solids");
+    await page.getByTestId("mesh-open-in-geometry").filter({ visible: true }).first().click();
+    await expect(page.getByTestId("geometry-viewer-panel")).toBeVisible();
+    const expand = page.getByTestId("geometry-mode-workflow-expand");
+    if (await expand.isVisible()) await expand.click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();
+    await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
+    const quick = page.getByTestId("geometry-analysis-active-result");
+    await expect(quick).toContainText("Volume: 9.0000");
+    await expect(quick.getByText("Center of mass (uniform density):", { exact: true }).locator("..")).toContainText("(-2.3333,");
+
+    const { captureExports, readExport } = geometryReportExportCapture(page);
+    await page.getByTestId("geometry-open-report").click();
+    const report = page.getByTestId("geometry-report");
+    const measurements = report.getByTestId("geometry-report-section-measurements");
+    await measurements.getByRole("button", { name: "Recompute", exact: true }).click();
+    const ready = measurements.locator('.geometry-report-result[data-status="current"]')
+      .filter({ hasText: "Center of mass (uniform density)" });
+    await expect(ready.first()).toContainText("-2.33333");
+    await captureExports();
+    const menu = report.locator(".geometry-report-export");
+    await menu.locator("summary").click();
+    await menu.getByRole("button", { name: "JSON", exact: true }).click();
+    const evidence = JSON.parse((await readExport("json"))!) as GeometryReportEvidence;
+    const current = evidence.results.filter(result => result.kind === "basic-metrics" && result.status === "current");
+    expect(current.length).toBeGreaterThan(0);
+
+    await menu.getByRole("button", { name: "CSV", exact: true }).click();
+    const csv = await readExport("csv");
+    for (const result of current) {
+      const volume = result.outputs.find(output => output.id === "volume");
+      const center = result.outputs.find(output => output.id === "center-of-mass");
+      if (volume?.kind !== "scalar" || center?.kind !== "point") throw new Error("Missing solid measurements");
+      expect(volume.value).toBeCloseTo(9, 10);
+      expect(center.value[0]).toBeCloseTo(-7 / 3, 10);
+      expect(center.value[1]).toBeCloseTo(0, 10);
+      expect(center.value[2]).toBeCloseTo(0, 10);
+      expect(csv).toContain(`"Volume","${volume.value}","scene-unit³"`);
+      expect(csv).toContain(`"Center of mass (uniform density)","${JSON.stringify(center.value)}","scene-unit"`);
+    }
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry measures the surface centroid and center of mass of the gallery Pyramid", async () => {
   test.setTimeout(180000);
   let app: LaunchedSurfaceApp | null = null;

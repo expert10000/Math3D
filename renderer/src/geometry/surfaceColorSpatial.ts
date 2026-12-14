@@ -49,6 +49,8 @@ export class SurfaceColorSpatial {
   readonly epsilon:number;
   readonly closedOriented:boolean;
   readonly componentCount:number;
+  /** Vertex-to-component identities for a verified disconnected boundary, with -1 for unused vertices. */
+  readonly disconnectedComponentIds:Int32Array|null;
   readonly boundaryReason:string;
   readonly reason:string;
   constructor(mesh:BoundaryMesh,{countComponents=false}:{countComponents?:boolean}={}){
@@ -99,24 +101,25 @@ export class SurfaceColorSpatial {
     if(topologyValid)pairs(this.root,this.root,true);
     this.closedOriented=topologyValid&&!crossing&&!incomplete;
     let componentCount = 0;
+    const componentByKey = new Map<string, number>();
     if (this.closedOriented && countComponents) {
-      const seen = new Set<string>();
       for (const start of links.keys()) {
-        if (seen.has(start)) continue;
-        seen.add(start);
-        componentCount++;
+        if (componentByKey.has(start)) continue;
+        const id = componentCount++;
+        componentByKey.set(start, id);
         const stack = [start];
         while (stack.length) {
           const key = stack.pop()!;
           for (const edge of links.get(key)!) for (const neighbor of edge) {
-            if (seen.has(neighbor)) continue;
-            seen.add(neighbor);
+            if (componentByKey.has(neighbor)) continue;
+            componentByKey.set(neighbor, id);
             stack.push(neighbor);
           }
         }
       }
     }
     this.componentCount=componentCount;
+    this.disconnectedComponentIds=componentCount>1 ? Int32Array.from(keys,key=>componentByKey.get(key)??-1) : null;
     this.boundaryReason=crossing?"The boundary has intersecting triangles."
       :incomplete?"Boundary verification exceeded its limit. Reduce the display tessellation and try again."
       :this.closedOriented?"Closed, consistently wound triangle boundary."

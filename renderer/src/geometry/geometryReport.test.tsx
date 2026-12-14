@@ -67,6 +67,24 @@ describe("Geometry Report", () => {
     expect(recorded.results[0].outputs.at(-1)).toMatchObject({ id: "centroid", value: [0, 0, -0.6] });
   });
 
+  it("marks previously published multi-component volume as stale in exports", () => {
+    const current = createGeometryReportEvidence(model);
+    const previous = {
+      ...current,
+      results: current.results.map(entry => entry.kind === "basic-metrics" ? {
+        ...entry,
+        method: "triangulated-object-metrics-v4",
+        outputs: [...entry.outputs, { id: "volume", label: "Volume", kind: "scalar" as const, value: 7, unit: "scene-unit³" }],
+      } : entry),
+      sources: current.sources.map(entry => ({ ...entry, volume: 7 })),
+    };
+    const validated = qualifySavedGeometryReportMeasurements(previous);
+    expect(validated.results.find(entry => entry.kind === "basic-metrics")).toMatchObject({ status: "stale", outputs: [] });
+    expect(validated.sources[0].volume).toBeNull();
+    expect(geometryReportEvidenceJson(previous)).not.toContain('"value": 7');
+    expect(geometryReportEvidenceCsv(previous)).not.toContain('"Volume","7"');
+  });
+
   it("exports the volume refusal while preserving current surface measurements", () => {
     const evidence = createGeometryReportEvidence(model);
     const refusal = "Enclosed volume withheld: The boundary has intersecting triangles.";
