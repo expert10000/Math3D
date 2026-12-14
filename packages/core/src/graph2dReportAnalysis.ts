@@ -8,6 +8,7 @@ import { analyzeGraph2DParametricLocalDifferential } from "./graph2dParametricDi
 import { analyzeGraph2DPolarLocalDifferential } from "./graph2dPolarDifferential";
 import { evaluateGraph2DParametric } from "./graph2dParametric";
 import { analyzeGraph2DParametricArcLength } from "./graph2dParametricArcLength";
+import { analyzeGraph2DParametricSignedArea } from "./graph2dParametricSignedArea";
 import { evaluateGraph2DPolar } from "./graph2dPolar";
 import { evaluateGraph2DExpression } from "./graph2dExpression";
 import { analyzeGraph2DRegression } from "./graph2dRegression";
@@ -93,6 +94,16 @@ export function computeGraphReportExtension(document: Graph2DDocument, object: G
     result.columns = ["From t", "To t", "Length estimate", "Estimated quadrature error", "Speed evaluations", "Status"];
     result.rows = [[interval.min, interval.max, a.value, a.errorEstimate, a.evaluations, a.status]];
     result.targets = a.status === "unsupported" ? [] : [{ label: "Parametric traversal interval", objectId, interval }];
+    publication(a);
+  } else if (op === "parametric-area") {
+    if (object.kind !== "parametric") return unsupported("Parametric signed loop area requires authored x(t), y(t).");
+    const a = analyzeGraph2DParametricSignedArea({ document, objectId, interval: { min: s.min, max: s.max },
+      tolerance: s.tolerance, closureTolerance: s.closureTolerance, maxEvaluations: s.maxEvaluations });
+    result.id = a.resultId; result.status = a.status; result.method = a.method;
+    result.settings = { ...s, closureTolerance: a.closureTolerance };
+    result.columns = ["From t", "To t", "Signed area", "Estimated quadrature error", "Closure residual", "Closure tolerance", "Closure state", "Evaluations", "Status"];
+    result.rows = [[a.interval.min, a.interval.max, a.value, a.errorEstimate, a.closureResidual, a.closureTolerance, a.closureState, a.evaluations, a.status]];
+    result.targets = a.status === "complete" ? [{ label: "Parametric signed loop area interval", objectId, interval: a.interval }] : [];
     publication(a);
   } else if (op === "regression") {
     if (object.kind !== "point-series") return unsupported("Fitting requires a point series and its original checksum-checked table.");

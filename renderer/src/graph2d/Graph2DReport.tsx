@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MATH3D_PLATFORM_DISCOVERY, graph2DPinnedProbeState, graph2DPublicationCSVCell,
-  GRAPH_REPORT_OPERATIONS, graphReportResultCurrent, graphReportPublicationHtml, parseProjectGraphReport, graphReportWorkspaceResults, graphReportRevisionChanges,
+  GRAPH_REPORT_OPERATIONS, GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE, graphReportResultCurrent, graphReportPublicationHtml, parseProjectGraphReport, graphReportWorkspaceResults, graphReportRevisionChanges,
   type Graph2DDocument, type Graph2DProbeContext, type Graph2DPublicationTable, type Math3DProject,
   type GraphReportResult, type GraphReportSettings, type GraphReportTarget, type GraphReportOperation,
   type ProjectGraphReport, type GraphReportLayout } from "@math3d/core";
@@ -23,7 +23,7 @@ const download = (name: string, value: string, mime: string) => {
 const names: Record<GraphReportOperation, string> = { critical: "Roots, extrema and inflections", integral: "Integral / polar swept area",
   "arc-length": "Arc length", intersections: "Pair intersections", comparison: "Difference curve and intersections", sweep: "Parameter sweep",
   derivatives: "First and second derivatives", intervals: "Monotonicity and concavity", differential: "Curve differential",
-  "parametric-length": "Parametric traversal length", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
+  "parametric-length": "Parametric traversal length", "parametric-area": "Parametric signed loop area", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
   "sweep-metrics": "Measurement parameter sweep", convergence: "Convergence and uncertainty", "study-map": "Two-parameter measurement map", workspace: "Existing workspace evidence" };
 const family = (r: GraphReportResult) => {
   if (r.label.includes("pinned probe")) return "Probes";
@@ -37,7 +37,7 @@ const compatible = (kind: string): GraphReportOperation[] => kind === "explicit-
 const initialSettings = (document: Graph2DDocument): GraphReportSettings => {
   const parameter = document.source.variables.find(p => p.control);
   return { min: document.display.viewport.xMin, max: document.display.viewport.xMax, tolerance: 1e-6,
-    maxEvaluations: 12000, secondObjectId: "", parameter: parameter?.name ?? "", parameterMin: parameter?.control?.min ?? -1,
+    maxEvaluations: 12000, closureTolerance: GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE, secondObjectId: "", parameter: parameter?.name ?? "", parameterMin: parameter?.control?.min ?? -1,
     parameterMax: parameter?.control?.max ?? 1, samples: 17, fixedX: 0 };
 };
 function StudyChart({ result }: { result: GraphReportResult }) {
@@ -297,6 +297,12 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         <p>Each job uses the captured source, authored domains and bounded numerical kernels. Up to 48 jobs per run; each worker has a 10 second deadline. The work allowance applies to sampling, fitting rows or the primary kernel; derivative/interval classification retains its fixed kernel policy.</p>
         <p>Numerical tolerance applies to derivative and integration kernels; critical-point scans retain their own policy. Intersections retain their kernel tolerance; sweeps are finite point samples.</p>
         {operations.includes("parametric-length") && <p>Parametric traversal length uses t bounds and absolute length tolerance. It integrates authored speed independently of the plot; the budget counts speed samples (up to four expression evaluations each). Supported symbolic coordinate derivatives are required. Undefined cells or an exhausted budget withhold the full length.</p>}
+        {operations.includes("parametric-area") && <>
+          <p>Signed loop area uses the t bounds below, wholly inside the authored domain with included endpoints. It integrates ½(x y′ − y x′) from the source, independently of the viewport. Counterclockwise traversal is positive; repeated loops count and opposite lobes cancel. This is not geometric union area. Choose this operation explicitly for a closed parametric loop.</p>
+          <p>Numerical tolerance is absolute area tolerance. Endpoint closure tolerance is a separate absolute coordinate-distance tolerance. No closing chord is inserted. Open loops, undefined source cells or exhausted budgets withhold the full area. The refinement error estimate does not certify closure or bound undetected discontinuities.</p>
+          <label>Endpoint closure tolerance<input type="number" step="any" min="0" value={Number.isFinite(settings.closureTolerance ?? GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE) ? settings.closureTolerance ?? GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE : ""}
+            onChange={e => setSettings(s => ({ ...s, closureTolerance: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>
+        </>}
         <div className="graph2d-report-options">{(["min", "max", "tolerance", "maxEvaluations"] as const).map(key => <label key={key}>{({ min: "From x / θ", max: "To x / θ", tolerance: "Numerical tolerance", maxEvaluations: "Evaluation budget" })[key]}
           <input type="number" step="any" value={Number.isFinite(settings[key]) ? settings[key] : ""} onChange={e => setSettings(s => ({ ...s, [key]: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>)}</div>
         <fieldset><legend>Operations</legend>{GRAPH_REPORT_OPERATIONS.filter(o => o !== "workspace").map(operation => <label key={operation}><input type="checkbox" checked={operations.includes(operation)}

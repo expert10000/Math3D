@@ -164,6 +164,38 @@ Probe comparisons can choose A and B independently; parameter deltas require the
 object and orbit. Distance is a coordinate-space quantity, with mixed or unspecified
 units called out. Labels do not perform dimensional validation or conversions.
 
+## Parametric signed loop area
+
+Select an authored parametric curve, open **Graph Report → Analysis**, and under
+**Operations** select **Parametric signed loop area**. Set **From x / θ** and
+**To x / θ** to the desired **t** interval, inside the authored domain with included
+endpoints. Set the area tolerance and separate **Endpoint closure tolerance**,
+then **Compute report**. This operation is opt-in: automatic compatible analyses
+remain useful for open parametric curves without assuming a loop interval.
+
+The source calculation is ½∫(x y′ − y x′) dt, using supported symbolic coordinate
+derivatives and bounded adaptive Simpson quadrature, never plot samples or the
+viewport. A 3-by-2 ellipse has area 6π; reverse its traversal for −6π, traverse it
+twice for 12π. Opposite lobes can cancel. This is signed area with multiplicity,
+not geometric union area. Stationary finite points remain valid.
+
+The result records endpoint positions, Euclidean closure residual, absolute
+closure tolerance, quadrature estimate, evaluation budget and source identity.
+Numerical endpoint closure is conditional, not exact certification. No closing
+chord is inserted. Bounds are never silently clipped; excluded endpoints, open
+loops, undefined samples and exhausted budgets withhold the full area. The
+quadrature error estimate excludes endpoint mismatch, floating-point roundoff
+and undetected discontinuities. The algorithm evaluates at most 12,000 parameter
+samples, with up to four expression evaluations each and a fixed 256-cell prepass.
+Like other sampled quadrature, it cannot certify arbitrary oscillatory sources.
+Declared x/y units are retained; coordinate-space area uses their product without
+inferring a physical-unit conversion.
+
+The same values, diagnostics and closure settings are retained in Project report
+snapshots, rerunnable recipes, JSON/CSV and publication HTML/PDF. Locate frames the
+source interval; it does not draw an inferred union region or a closing chord.
+Source edits make retained evidence historical under the existing report guards.
+
 ## Verification
 
 - Focused report, probe, hover, publication and capability inventory unit tests.

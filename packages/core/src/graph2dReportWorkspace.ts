@@ -17,13 +17,13 @@ import type { Graph2DRegressionModel } from "./graph2dRegression";
 import { parseGraph2DDocument } from "./graph2dDocument";
 import { computeGraphReportStudy } from "./graph2dReportStudies";
 
-export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
+export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
 export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
 export type GraphReportSettings = { min: number; max: number; tolerance: number; maxEvaluations: number;
   secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number;
   regressionModel?: Graph2DRegressionModel; smoothing?: number; fitAmplitude?: number; fitRate?: number; fitMidpoint?: number;
   eventLevel?: number; eventDirection?: "both" | "rising" | "falling"; sweepMetric?: "integral" | "arc-length" | "zero-count";
-  refinementLevels?: number; parameter2?: string; parameter2Min?: number; parameter2Max?: number; mapSize?: number };
+  refinementLevels?: number; parameter2?: string; parameter2Min?: number; parameter2Max?: number; mapSize?: number; closureTolerance?: number };
 export type GraphReportTarget = { label: string; objectId: string; point?: { x: number; y: number };
   interval?: { min: number; max: number }; secondaryObjectId?: string };
 export type GraphReportResult = { id: string; source: Graph2DDocument["identity"]; objectId: string; label: string;
@@ -39,6 +39,7 @@ export const graphReportResultCurrent = (document: Graph2DDocument, result: Pick
   document.identity.id === result.source.id && document.identity.revision === result.source.revision &&
   document.identity.structuralHash === result.source.structuralHash;
 export function validateGraphReportSettings(s: GraphReportSettings): void {
+  if (s?.closureTolerance !== undefined && (!Number.isFinite(s.closureTolerance) || s.closureTolerance <= 0)) throw new TypeError("Choose a positive finite absolute closure tolerance.");
   if (s && (s.refinementLevels !== undefined && (!Number.isInteger(s.refinementLevels) || s.refinementLevels < 3 || s.refinementLevels > 6) ||
     s.mapSize !== undefined && (!Number.isInteger(s.mapSize) || s.mapSize < 2 || s.mapSize > 12) ||
     s.parameter2 !== undefined && (typeof s.parameter2 !== "string" || s.parameter2.length > 32) ||
@@ -67,7 +68,7 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
     source: { ...document.identity }, objectId, label: `${object.label} · ${operation}`, operation, status: "unsupported",
     method: "unavailable", settings: { ...settings }, warnings: [], columns: [], rows: [], targets: [], segments: [], publication: null };
   if (operation === "convergence" || operation === "study-map") { computeGraphReportStudy(document, result, computeGraphReport); return result; }
-  if (["derivatives", "intervals", "differential", "parametric-length", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
+  if (["derivatives", "intervals", "differential", "parametric-length", "parametric-area", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
     computeGraphReportExtension(document, object, result, rows);
     if (new TextEncoder().encode(JSON.stringify(result)).length > 384 * 1024) throw new RangeError("Report result exceeds its 384 KiB budget.");
     return result;

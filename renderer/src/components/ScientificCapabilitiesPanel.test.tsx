@@ -44,10 +44,12 @@ describe("module scientific capabilities", () => {
       expect(features.some(item => item.group === "View")).toBe(true);
     }
     expect(scientificCapabilityGroups("graph2d", "browser", []).workspaceFeatures)
-      .toEqual(expect.arrayContaining([expect.objectContaining({ title: "Roots" })]));
+      .toEqual(expect.arrayContaining([expect.objectContaining({ title: "Roots" }),
+        expect.objectContaining({ id: "graph2d.report.parametric-area", title: "Report parametric signed loop area" })]));
     expect(scientificCapabilityGroups("graph2d", "browser", []).registeredFunctions)
       .toEqual(expect.arrayContaining([expect.objectContaining({ id: "graph2d.visualization.view.parameter-inspection" }),
-        expect.objectContaining({ id: "graph2d.command.study.probes" })]));
+        expect.objectContaining({ id: "graph2d.command.study.probes" }),
+        expect.objectContaining({ id: "graph2d.command.report.parametric-area" })]));
     expect(scientificCapabilityGroups("number-theory", "browser", []).workspaceFeatures.length)
       .toBeGreaterThan(5);
   });
