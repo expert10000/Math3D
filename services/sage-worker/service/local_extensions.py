@@ -45,8 +45,8 @@ def run_local_extension(params):
     coefficients = [int(item) for item in definition["definingPolynomial"]]
     polynomial_discriminant = coefficients[1] ** 2 - 4 * coefficients[0]
     field_discriminant = int(global_field.discriminant())
-    if prime == 2 and field_discriminant % 8 != 1:
-        raise ValueError("2-adic local models require a split quadratic field at 2.")
+    if prime == 2 and field_discriminant % 8 == 5:
+        raise ValueError("2-adic local models are available for split and ramified fields.")
     if field_discriminant == 0 or polynomial_discriminant % field_discriminant:
         raise ValueError("Polynomial and field discriminants do not determine a power-basis index.")
     index_divides = (polynomial_discriminant // field_discriminant) % prime == 0
@@ -56,6 +56,7 @@ def run_local_extension(params):
     split = len(ideals) == 2
     ramified = field_discriminant % prime == 0
     integral_generator = None
+    dyadic_uniformizer = None
     local_generator = global_field.gen()
     squarefree = _squarefree_generator(coefficients[1], polynomial_discriminant, field_discriminant) \
         if prime != 2 and index_divides else None
@@ -69,13 +70,25 @@ def run_local_extension(params):
         relation = _squarefree_generator(coefficients[1], polynomial_discriminant, field_discriminant)
         scale, translation = int(relation["multiplier"]), int(relation["offset"])
         divisor = relation["denominator"]
-        # The integral generator ω = (1 + √D)/2 distinguishes the two residues at 2.
-        local_generator = (1 + (divisor * local_generator - translation) / scale) / 2
-        integral_generator = {"multiplier": str(2 * scale // divisor), "offset": str((translation - scale) // divisor)}
+        theta = (divisor * local_generator - translation) / scale
+        if split:
+            # The integral generator ω = (1 + √D)/2 distinguishes the two residues at 2.
+            local_generator = (1 + theta) / 2
+            integral_generator = {"multiplier": str(2 * scale // divisor), "offset": str((translation - scale) // divisor)}
+        else:
+            # For ramified 2 the integral basis is (1, √d). Shifting its residue makes an Eisenstein polynomial.
+            radicand = int(relation["radicand"])
+            shift = radicand % 2
+            local_generator = theta - shift
+            dyadic_uniformizer = {"multiplier": str(scale // divisor),
+                "offset": str((translation + scale * shift) // divisor),
+                "polynomial": [str(shift ** 2 - radicand), str(2 * shift), "1"]}
     base = Qp(prime, prec=precision)
     ring = PolynomialRing(base, "t")
     if integral_generator:
         polynomial = ring([(1 - field_discriminant) // 4, -1, 1])
+    elif dyadic_uniformizer:
+        polynomial = ring([int(coefficient) for coefficient in dyadic_uniformizer["polynomial"]])
     else:
         polynomial = ring([-int(squarefree["radicand"]), 0, 1]) if squarefree else ring(coefficients)
     modulus = prime ** precision
@@ -89,7 +102,7 @@ def run_local_extension(params):
         if len(roots) != 2:
             raise ValueError("Sage did not determine both split Qp roots to the requested precision.")
     else:
-        if ramified and not squarefree:
+        if ramified and not squarefree and not dyadic_uniformizer:
             # Move the repeated residue to zero. The index check above ensures
             # the translated quadratic is Eisenstein at this odd ramified prime.
             c, b, _ = coefficients
@@ -98,7 +111,7 @@ def run_local_extension(params):
                 r = generator_shift
                 polynomial = ring([r * r + b * r + c, 2 * r + b, 1])
         try:
-            local_name = "pi" if generator_shift else "theta" if squarefree else definition["generator"]
+            local_name = "pi" if generator_shift or dyadic_uniformizer else "theta" if squarefree else definition["generator"]
             extension = base.extension(polynomial, names=local_name)
         except (ValueError, NotImplementedError, TypeError) as error:
             raise ValueError(f"Sage cannot construct this bounded local model: {error}") from error
@@ -137,13 +150,16 @@ def run_local_extension(params):
             root_precision = None
         if generator_shift and int(generator_residue) != generator_shift:
             raise ValueError("Ramified generator shift does not match the prime-ideal residue map.")
+        if dyadic_uniformizer and (residue_field(local_generator) != 0 or
+                residue_field(int(dyadic_uniformizer["offset"])) != generator_residue):
+            raise ValueError("Ramified integral uniformizer does not match the prime-ideal residue map.")
         if squarefree and not split:
             if ramified and residue_field(theta) != 0:
                 raise ValueError("Squarefree uniformizer does not reduce to zero in the prime-ideal residue field.")
             expected_residue = residue_field(offset) / residue_field(denominator)
             if generator_residue != expected_residue:
                 raise ValueError("Squarefree generator relation does not match the prime-ideal residue map.")
-        uniformizer = local.gen() if generator_shift or (squarefree and ramified) else local.uniformizer()
+        uniformizer = local.gen() if generator_shift or dyadic_uniformizer or (squarefree and ramified) else local.uniformizer()
         if int(local.ramification_index()) != e or int(local.residue_field().cardinality()) != prime ** f or \
                 int(uniformizer.valuation()) != 1 or int(local(prime).valuation()) != e:
             raise ValueError("Local model disagrees with the global prime-ideal ramification data.")
@@ -176,4 +192,6 @@ def run_local_extension(params):
         result[f"{splitting}Generator"] = squarefree
     if integral_generator:
         result["splitIntegralGenerator"] = integral_generator
+    if dyadic_uniformizer:
+        result["ramifiedIntegralUniformizer"] = dyadic_uniformizer
     return result

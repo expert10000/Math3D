@@ -161,6 +161,12 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
         `θ² = ${squarefree.radicand}. Original generator = ${formatSquarefreeGeneratorImage(squarefree)}.`));
       if (local.ramifiedGenerator)
         facts.push(fact("Ramified uniformizer", "Squarefree generator θ"));
+      if (local.ramifiedIntegralUniformizer) {
+        const { offset, multiplier, polynomial } = local.ramifiedIntegralUniformizer;
+        facts.push(fact("Ramified uniformizer",
+          `π with Eisenstein polynomial coefficients [${polynomial.join(", ")}], constant term first.`),
+        fact("Original generator", formatIntegralElement([BigInt(offset), BigInt(multiplier)], "π")));
+      }
       if (local.splitGenerator) facts.push(fact("Squarefree roots",
         local.branches.map((branch, index) => `P${index + 1}: ${branch.squarefreeRootResidue} modulo ${local.prime}^${local.precision}`)));
       if (local.splitIntegralGenerator) {

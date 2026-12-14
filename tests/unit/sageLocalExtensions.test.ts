@@ -240,13 +240,44 @@ describe("SAGE-G03 quadratic local extensions", () => {
     reject({ ...result, branches: [branches[0], { ...branches[0], ideal: branches[1].ideal }] }, /distinct and ordered/);
   });
 
-  it("reports inert and ramified behavior at 2 without enabling a local model", () => {
-    for (const [constant, splitting] of [["-5", "inert"], ["-2", "ramified"]]) {
-      const { project, target } = setup(constant);
-      expect(summarizeSageLocalExtensionPrimes(project, target).rows[0])
-        .toMatchObject({ prime: 2, splitting, localModelAvailable: false });
-      expect(() => buildSageLocalExtensionInput(project, target, 2, 6)).toThrow(/split quadratic field/);
-    }
+  it("reports inert behavior at 2 without enabling a local model", () => {
+    const { project, target } = setup("-5");
+    expect(summarizeSageLocalExtensionPrimes(project, target).rows[0])
+      .toMatchObject({ prime: 2, splitting: "inert", localModelAvailable: false });
+    expect(() => buildSageLocalExtensionInput(project, target, 2, 6)).toThrow(/split and ramified fields/);
+  });
+
+  it.each([
+    { constant: "1", fieldDiscriminant: "-4", multiplier: "1", offset: "1", polynomial: ["2", "2", "1"], residue: "1" },
+    { constant: "4", fieldDiscriminant: "-4", multiplier: "2", offset: "2", polynomial: ["2", "2", "1"], residue: "0" },
+    { constant: "-2", fieldDiscriminant: "8", multiplier: "1", offset: "0", polynomial: ["-2", "0", "1"], residue: "0" },
+  ])("pins the ramified 2-adic uniformizer for x² + ($constant)", ({ constant, fieldDiscriminant,
+    multiplier, offset, polynomial, residue }) => {
+    const { project, k, target } = setup(constant);
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
+      { prime: 2, precision: 6 });
+    expect(summarizeSageLocalExtensionPrimes(project, target).rows[0])
+      .toMatchObject({ prime: 2, splitting: "ramified", localModelAvailable: true });
+    const ramifiedIntegralUniformizer = { multiplier, offset, polynomial };
+    const branch = { ...ramified.branches[0], idealNorm: "2", residueOrder: 2, generatorResidue: residue,
+      localField: "2-adic Eisenstein extension", uniformizer: "pi" };
+    const result = { ...ramified, target, targetHash: k.contentHash, prime: 2, precision: 6, fieldDiscriminant,
+      polynomial: [constant, "0", "1"], ramifiedIntegralUniformizer, branches: [branch] };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.10", backend: "docker", jobId: "sage-g03-ramified-dyadic",
+        elapsedMs: 1, warnings: [] });
+    const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
+    expect(reopened.algebraEvidence?.[0].result).toEqual(result);
+    expect(branch).toMatchObject({ ramificationIndex: 2, residueDegree: 1, uniformizerValuation: 1, basePrimeValuation: 2 });
+    const reject = (forged: typeof result & { generatorShift?: number }, message: RegExp) => {
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
+        project.identity.id, project.algebraObjects!)).toThrow(message);
+    };
+    reject({ ...result, ramifiedIntegralUniformizer: { ...ramifiedIntegralUniformizer, multiplier: "3" } }, /generator relation/);
+    reject({ ...result, ramifiedIntegralUniformizer: { ...ramifiedIntegralUniformizer, polynomial: ["2", "4", "1"] } }, /uniformizer polynomial/);
+    reject({ ...result, branches: [{ ...branch, generatorResidue: residue === "0" ? "1" : "0" }] }, /prime-ideal residue/);
+    reject({ ...result, branches: [{ ...branch, basePrimeValuation: 1 }] }, /uniformizer data/);
+    reject({ ...result, generatorShift: 1 }, /generator shift/);
   });
 
   it.each([

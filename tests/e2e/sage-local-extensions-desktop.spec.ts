@@ -180,7 +180,7 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(local).toContainText("Pinned field: K@1");
     const table = local.getByRole("table", { name: "Quadratic prime splitting" });
     await expect(table.getByRole("row")).toHaveCount(12);
-    await expect(table.getByRole("row", { name: /^2 / })).toContainText("2-adic models require a split prime.");
+    await expect(table.getByRole("row", { name: /^2 / })).toContainText("Inert 2-adic models are unavailable.");
     for (const [prime, splitting, degrees] of [[3, "inert", "(1, 2)"], [5, "ramified", "(2, 1)"],
       [11, "split", "(1, 1), (1, 1)"]] as const) {
       const row = table.getByRole("row", { name: new RegExp(`^${prime} `) });

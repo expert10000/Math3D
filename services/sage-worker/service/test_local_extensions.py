@@ -163,10 +163,32 @@ class LocalExtensionTests(unittest.TestCase):
                 for branch in branches:
                     self.assertEqual((branch["model"], branch["rootPrecision"], branch["localDegree"]), ("base", 6, 1))
 
-    def test_rejects_nonsplit_dyadic_models_and_unsupported_primes(self):
-        for coefficients in (("-5", "0", "1"), ("-2", "0", "1")):
-            with self.subTest(coefficients=coefficients), self.assertRaisesRegex(ValueError, "split quadratic field"):
-                local(2, 6, coefficients)
+    def test_ramified_dyadic_models_use_shifted_integral_uniformizers(self):
+        examples = [
+            (("1", "0", "1"), "-4", "1", "1", ["2", "2", "1"], "1"),
+            (("4", "0", "1"), "-4", "2", "2", ["2", "2", "1"], "0"),
+            (("-2", "0", "1"), "8", "1", "0", ["-2", "0", "1"], "0"),
+            (("2", "-2", "1"), "-4", "1", "2", ["2", "2", "1"], "0"),
+        ]
+        for coefficients, discriminant, multiplier, offset, polynomial, residue in examples:
+            for precision in (2, 6, 16):
+                with self.subTest(coefficients=coefficients, precision=precision):
+                    result = local(2, precision, coefficients)
+                    self.assertEqual((result["splitting"], result["fieldDiscriminant"], result["precision"]),
+                        ("ramified", discriminant, precision))
+                    self.assertEqual(result["ramifiedIntegralUniformizer"], {
+                        "multiplier": multiplier, "offset": offset, "polynomial": polynomial})
+                    branch, = result["branches"]
+                    self.assertEqual((branch["ramificationIndex"], branch["residueDegree"], branch["residueOrder"]),
+                        (2, 1, 2))
+                    self.assertEqual((branch["uniformizerValuation"], branch["basePrimeValuation"], branch["generatorResidue"]),
+                        (1, 2, residue))
+                    self.assertIn("Eisenstein", branch["localField"])
+                    self.assertIn("pi", branch["uniformizer"])
+
+    def test_rejects_inert_dyadic_models_and_unsupported_primes(self):
+        with self.assertRaisesRegex(ValueError, "split and ramified fields"):
+            local(2, 6)
         for prime in (9, 37):
             with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "supported prime"):
                 local(prime)

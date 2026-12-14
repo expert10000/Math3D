@@ -31,6 +31,10 @@ export type SageSquarefreeLocalGenerator = Readonly<{
 }>;
 /** The original generator is multiplier · ω + offset. */
 export type SageSplitIntegralGenerator = Readonly<{ multiplier: string; offset: string }>;
+/** The original generator is multiplier · π + offset for a root π of the Eisenstein polynomial. */
+export type SageRamifiedIntegralUniformizer = Readonly<{
+  multiplier: string; offset: string; polynomial: readonly [string, string, "1"];
+}>;
 export type SageLocalExtensionResult = Readonly<{ format: typeof SAGE_LOCAL_EXTENSION_RESULT_FORMAT;
   schemaVersion: 1; target: AlgebraObjectRef; targetHash: StructuralHash;
   prime: number; precision: number; fieldDiscriminant: string;
@@ -43,6 +47,7 @@ export type SageLocalExtensionResult = Readonly<{ format: typeof SAGE_LOCAL_EXTE
   splitIntegralGenerator?: SageSplitIntegralGenerator;
   /** For a ramified index prime, θ itself is the local uniformizer. */
   ramifiedGenerator?: SageSquarefreeLocalGenerator;
+  ramifiedIntegralUniformizer?: SageRamifiedIntegralUniformizer;
   degreeCheck: 2 }>;
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -64,7 +69,11 @@ const targetDefinition = (field: SageAlgebraReconstructionInput) => {
 };
 
 const localModelRoute = (facts: QuadraticNumberFieldFacts, prime: number) => {
-  if (prime === 2) return quadraticPrimeSplitting(facts.fieldDiscriminant, prime) === "split" ? "integral-basis" : "unsupported";
+  if (prime === 2) {
+    const splitting = quadraticPrimeSplitting(facts.fieldDiscriminant, prime);
+    if (splitting === "split") return "integral-basis";
+    return splitting === "ramified" ? "ramified-integral-basis" : "unsupported";
+  }
   const polynomialDiscriminant = BigInt(facts.polynomialDiscriminant);
   const fieldDiscriminant = BigInt(facts.fieldDiscriminant);
   if (fieldDiscriminant === 0n || polynomialDiscriminant % fieldDiscriminant !== 0n) return "unsupported";
@@ -113,6 +122,19 @@ function originalGeneratorInIntegralBasis(facts: QuadraticNumberFieldFacts, trac
   const divisor = BigInt(denominator);
   // In the integral basis, √d is ω when the trace of ω is 0 and 2ω − 1 otherwise.
   return [(BigInt(offset) - trace * scale) / divisor, (1n + trace) * scale / divisor] as const;
+}
+
+function ramifiedDyadicUniformizer(facts: QuadraticNumberFieldFacts): SageRamifiedIntegralUniformizer {
+  const radicand = BigInt(facts.squarefreeRadicand);
+  // When 2 ramifies, ω = √d is integral. Translate its repeated residue to zero.
+  const shift = modulo(radicand, 2n);
+  const constant = shift * shift - radicand;
+  const linear = 2n * shift;
+  if (constant % 2n !== 0n || constant % 4n === 0n || linear % 2n !== 0n)
+    throw new TypeError("The ramified integral uniformizer requires a 2-Eisenstein polynomial.");
+  const [offset, multiplier] = originalGeneratorInIntegralBasis(facts, 0n);
+  return { multiplier: String(multiplier), offset: String(offset + multiplier * shift),
+    polynomial: [String(constant), String(linear), "1"] };
 }
 
 function imaginaryQuadraticNormCandidates(discriminant: bigint, trace: bigint, norm: bigint) {
@@ -303,7 +325,7 @@ export const parseSageLocalExtensionInput = (value: unknown): SageLocalExtension
   const { facts } = targetDefinition(field);
   const prime = value.prime as number;
   if (localModelRoute(facts, prime) === "unsupported") {
-    if (prime === 2) throw new TypeError("2-adic local models require a split quadratic field at 2.");
+    if (prime === 2) throw new TypeError("2-adic local models are available for split and ramified fields.");
     throw new TypeError("Polynomial and field discriminants do not determine a power-basis index.");
   }
   return { format: SAGE_LOCAL_EXTENSION_FORMAT, schemaVersion: 1,
@@ -340,11 +362,13 @@ export const parseSageLocalExtensionResult = (value: unknown,
   const hasSplitGenerator = object(value) && Object.hasOwn(value, "splitGenerator");
   const hasSplitIntegralGenerator = object(value) && Object.hasOwn(value, "splitIntegralGenerator");
   const hasRamifiedGenerator = object(value) && Object.hasOwn(value, "ramifiedGenerator");
+  const hasRamifiedIntegralUniformizer = object(value) && Object.hasOwn(value, "ramifiedIntegralUniformizer");
   if (!object(value) || !exact(value, ["format", "schemaVersion", "target", "targetHash", "prime",
     "precision", "fieldDiscriminant", "polynomial", "splitting", "branches", "degreeCheck",
     ...(hasShift ? ["generatorShift"] : []), ...(hasInertGenerator ? ["inertGenerator"] : []),
     ...(hasSplitGenerator ? ["splitGenerator"] : []), ...(hasSplitIntegralGenerator ? ["splitIntegralGenerator"] : []),
-    ...(hasRamifiedGenerator ? ["ramifiedGenerator"] : [])]) ||
+    ...(hasRamifiedGenerator ? ["ramifiedGenerator"] : []),
+    ...(hasRamifiedIntegralUniformizer ? ["ramifiedIntegralUniformizer"] : [])]) ||
     value.format !== SAGE_LOCAL_EXTENSION_RESULT_FORMAT || value.schemaVersion !== 1 ||
     !same(value.target, input.field.target) || value.targetHash !== target.contentHash ||
     value.prime !== p || value.precision !== n || value.fieldDiscriminant !== facts.fieldDiscriminant ||
@@ -356,6 +380,7 @@ export const parseSageLocalExtensionResult = (value: unknown,
   const inertGenerator = expected === "inert" ? squarefree : null;
   const splitGenerator = expected === "split" ? squarefree : null;
   const ramifiedGenerator = expected === "ramified" ? squarefree : null;
+  const ramifiedIntegralUniformizer = route === "ramified-integral-basis" ? ramifiedDyadicUniformizer(facts) : null;
   const integralBasis = route === "integral-basis" ? quadraticIntegralBasisPolynomial(BigInt(facts.fieldDiscriminant)) : null;
   const splitIntegralGenerator = integralBasis ? (() => {
     const [offset, multiplier] = originalGeneratorInIntegralBasis(facts, integralBasis[0]);
@@ -371,6 +396,9 @@ export const parseSageLocalExtensionResult = (value: unknown,
   if (hasRamifiedGenerator !== !!ramifiedGenerator ||
       (ramifiedGenerator && !same(value.ramifiedGenerator, ramifiedGenerator)))
     throw new TypeError("Ramified generator relation does not match the pinned quadratic field.");
+  if (hasRamifiedIntegralUniformizer !== !!ramifiedIntegralUniformizer ||
+      (ramifiedIntegralUniformizer && !same(value.ramifiedIntegralUniformizer, ramifiedIntegralUniformizer)))
+    throw new TypeError("Ramified integral uniformizer polynomial or generator relation does not match the pinned quadratic field.");
   const prime = BigInt(p);
   const modulus = prime ** BigInt(n);
   if (ramifiedGenerator) {
@@ -379,14 +407,15 @@ export const parseSageLocalExtensionResult = (value: unknown,
       throw new TypeError("The squarefree uniformizer requires an Eisenstein polynomial.");
   }
   const reducedGenerator = inertGenerator ?? ramifiedGenerator;
-  let originalResidue: string | null = null;
+  let originalResidue = ramifiedIntegralUniformizer
+    ? String(modulo(BigInt(ramifiedIntegralUniformizer.offset), prime)) : null;
   if (reducedGenerator) {
     const inverseDenominator = reducedGenerator.denominator === 2 ? (prime + 1n) / 2n : 1n;
     originalResidue = String(modulo(BigInt(reducedGenerator.offset) * inverseDenominator, prime));
   }
   if (hasShift) {
     const shift = value.generatorShift;
-    if (expected !== "ramified" || ramifiedGenerator || typeof shift !== "number" ||
+    if (expected !== "ramified" || ramifiedGenerator || ramifiedIntegralUniformizer || typeof shift !== "number" ||
         !Number.isSafeInteger(shift) || shift <= 0 || shift >= p)
       throw new TypeError("Invalid ramified generator shift.");
     const [constant, linear] = translateSageLocalExtensionPolynomial(definition.definingPolynomial, shift).map(BigInt);
@@ -409,7 +438,7 @@ export const parseSageLocalExtensionResult = (value: unknown,
     if (hasShift && branch.generatorResidue !== String(value.generatorShift))
       throw new TypeError("Ramified generator shift does not match the prime-ideal residue.");
     if (originalResidue !== null && branch.generatorResidue !== originalResidue)
-      throw new TypeError(`${ramifiedGenerator ? "Ramified" : "Inert"} generator relation does not match the prime-ideal residue.`);
+      throw new TypeError(`${ramifiedGenerator || ramifiedIntegralUniformizer ? "Ramified" : "Inert"} generator relation does not match the prime-ideal residue.`);
     const [e, f] = degrees[index];
     if (branch.ramificationIndex !== e || branch.residueDegree !== f || branch.localDegree !== e * f ||
         branch.residueOrder !== p ** f || branch.idealNorm !== String(p ** f) ||
