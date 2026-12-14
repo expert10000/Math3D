@@ -279,6 +279,19 @@ describe('preimage counts in a saved circle', () => {
     });
   });
 
+  it('counts the target using only the enclosed quadratic pole and withholds contact or ambiguous poles', () => {
+    const split = { ...spec, fExpr: '1/((z-1)*(z-1.0003))' };
+    const savedCircle = { center: { re: .9991, im: 0 }, radius: .001 };
+    const target = { re: 20_000_000, im: 0 };
+    expect(countComplexCirclePreimages(split, savedCircle, target)).toMatchObject({ winding: 0, poleMultiplicity: 1, count: 1 });
+    expect(countComplexCirclePreimages(split, { ...savedCircle, center: { re: .9993, im: 0 } }, target)).toMatchObject({
+      winding: null, windingIssue: 'pole', poleMultiplicity: null, count: null,
+    });
+    expect(countComplexCirclePreimages({ ...spec, fExpr: '1/((z-1)*(z-1.00000001))' }, savedCircle, target)).toMatchObject({
+      winding: null, poleMultiplicity: null, count: null, issue: expect.stringContaining('Quadratic poles could not be resolved'),
+    });
+  });
+
   it('keeps target contact unresolved, including an off-sample double contact', () => {
     expect(countComplexCirclePreimages(reciprocal, circle, { re: 1, im: 0 })).toMatchObject({
       winding: null, windingIssue: 'near-zero', count: null,

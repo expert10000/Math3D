@@ -17,6 +17,7 @@ export type RationalInspection = {
   reducedExpression: string;
   error?: string;
   unresolvedCancellation?: true;
+  unresolvedPoleMultiplicity?: true;
 };
 
 type Poly = number[]; // ascending coefficients: c0 + c1 z + c2 z^2 + ...
@@ -26,9 +27,17 @@ type Cx = { re: number; im: number };
 
 const EPS = 1e-9;
 const MAX_POLYNOMIAL_DEGREE = 24;
-const unitDenominator: Poly = [1];
+// A zero discriminant can be a result of rounding during polynomial expansion.
+const exactPolynomials = new WeakSet<Poly>();
+const linearSquares = new WeakMap<Poly, Poly>();
+const markExact = (poly: Poly, exact: boolean): Poly => {
+  if (exact) exactPolynomials.add(poly);
+  return poly;
+};
+const unitDenominator = markExact([1], true);
 const NEAR_ROOT_DISTANCE = 2e-3;
 const UNRESOLVED_CANCELLATION = "Nearby zero and pole estimates could not be classified as distinct or removable.";
+const UNRESOLVED_QUADRATIC = "Quadratic poles could not be resolved as simple or repeated at this numerical precision.";
 
 const cAdd = (a: Cx, b: Cx): Cx => ({ re: a.re + b.re, im: a.im + b.im });
 const cSub = (a: Cx, b: Cx): Cx => ({ re: a.re - b.re, im: a.im - b.im });
@@ -42,6 +51,16 @@ const cDiv = (a: Cx, b: Cx): Cx => {
   return { re: ((a.re / scale) * re + (a.im / scale) * im) / d, im: ((a.im / scale) * re - (a.re / scale) * im) / d };
 };
 const cAbs = (z: Cx) => Math.hypot(z.re, z.im);
+
+function exactSum(a: number, b: number, sum: number): boolean {
+  const recoveredB = sum - a;
+  return (a - (sum - recoveredB)) + (b - recoveredB) === 0;
+}
+
+function exactProduct(a: number, b: number, product: number): boolean {
+  return a === 0 || b === 0 || Math.abs(a) === 1 || Math.abs(b) === 1
+    || (Number.isSafeInteger(a) && Number.isSafeInteger(b) && Number.isSafeInteger(product));
+}
 
 const normalizePoly = (p: Poly): Poly => {
   if (!p.every(Number.isFinite)) throw new Error("Polynomial coefficients exceed the finite numerical range.");
@@ -57,33 +76,49 @@ const polyAdd = (a: Poly, b: Poly, sign = 1): Poly => {
   for (let i = 0; i < n; i++) {
     out[i] = (a[i] ?? 0) + sign * (b[i] ?? 0);
   }
-  return normalizePoly(out);
+  return markExact(normalizePoly(out), exactPolynomials.has(a) && exactPolynomials.has(b)
+    && out.every((sum, i) => exactSum(a[i] ?? 0, sign * (b[i] ?? 0), sum)));
 };
 
 const polyMul = (a: Poly, b: Poly): Poly => {
+  if (a === unitDenominator) return b;
+  if (b === unitDenominator) return a;
   if (a.length + b.length - 2 > MAX_POLYNOMIAL_DEGREE) {
     throw new Error(`Rational inspection supports polynomial degrees up to ${MAX_POLYNOMIAL_DEGREE}.`);
   }
   const out = new Array<number>(a.length + b.length - 1).fill(0);
+  let exact = exactPolynomials.has(a) && exactPolynomials.has(b);
   for (let i = 0; i < a.length; i++) {
     for (let j = 0; j < b.length; j++) {
-      out[i + j] += a[i] * b[j];
+      const product = a[i] * b[j];
+      const previous = out[i + j];
+      out[i + j] = previous + product;
+      exact &&= exactProduct(a[i], b[j], product) && exactSum(previous, product, out[i + j]);
     }
   }
-  return normalizePoly(out);
+  const result = markExact(normalizePoly(out), exact);
+  const sameLinear = a.length === 2 && b.length === 2 && (a === b
+    || (exactPolynomials.has(a) && exactPolynomials.has(b) && a[0] === b[0] && a[1] === b[1]));
+  if (sameLinear) linearSquares.set(result, a);
+  else {
+    const linear = a.length === 1 && a[0] !== 0 ? linearSquares.get(b)
+      : b.length === 1 && b[0] !== 0 ? linearSquares.get(a) : undefined;
+    if (linear) linearSquares.set(result, linear);
+  }
+  return result;
 };
 
 const polyPow = (base: Poly, exponent: number): Poly => {
   if (exponent < 0 || !Number.isInteger(exponent)) throw new Error("Exponent must be a non-negative integer.");
-  let out: Poly = [1];
-  let b = normalizePoly(base);
+  let out = unitDenominator;
+  let b = base;
   let e = exponent;
   while (e > 0) {
     if (e & 1) out = polyMul(out, b);
     e >>= 1;
     if (e > 0) b = polyMul(b, b);
   }
-  return normalizePoly(out);
+  return out;
 };
 
 const polynomial = (numerator: Poly): PolynomialFraction => ({ numerator, denominator: unitDenominator });
@@ -91,20 +126,27 @@ const polynomial = (numerator: Poly): PolynomialFraction => ({ numerator, denomi
 const makeFraction = (numerator: Poly, denominator: Poly): PolynomialFraction => {
   if (denominator.length > 1) return { numerator, denominator };
   if (denominator[0] === 0) throw new Error("Denominator is zero.");
-  return polynomial(normalizePoly(numerator.map(coefficient => coefficient / denominator[0])));
+  if (denominator[0] === 1) return polynomial(numerator);
+  const divisor = denominator[0];
+  const quotient = numerator.map(coefficient => coefficient / divisor);
+  const result = markExact(normalizePoly(quotient), exactPolynomials.has(numerator) && exactPolynomials.has(denominator)
+    && quotient.every((coefficient, i) => coefficient * divisor === numerator[i] && exactProduct(coefficient, divisor, numerator[i])));
+  const linear = linearSquares.get(numerator);
+  if (linear) linearSquares.set(result, linear);
+  return polynomial(result);
 };
 
 const samePolynomial = (a: Poly, b: Poly) => a.length === b.length && a.every((value, i) => value === b[i]);
 
 function normalizeRationalAst(ast: ComplexExpressionAst): PolynomialFraction {
   switch (ast.type) {
-    case "number": return polynomial([ast.value]);
-    case "variable": return polynomial([0, 1]);
+    case "number": return polynomial(markExact([ast.value], true));
+    case "variable": return polynomial(markExact([0, 1], true));
     case "constant": throw new Error("Unsupported token '" + ast.name + "'.");
     case "call": throw new Error("Function calls are unsupported in rational inspection.");
     case "unary": {
       const { numerator, denominator } = normalizeRationalAst(ast.argument);
-      return { numerator: numerator.map(coefficient => -coefficient), denominator };
+      return { numerator: polyMul(markExact([-1], true), numerator), denominator };
     }
     case "binary": {
       const a = normalizeRationalAst(ast.left);
@@ -244,6 +286,43 @@ function integerCoefficients(poly: Poly): bigint[] {
 
 const absInteger = (value: bigint) => value < 0n ? -value : value;
 
+function quadraticPoles(poly: Poly): RationalRoot[] | null {
+  const squareBase = linearSquares.get(poly);
+  if (squareBase) {
+    const root = -squareBase[0] / squareBase[1];
+    return Number.isFinite(root) ? [{ point: C(root || 0), order: 2 }] : null;
+  }
+
+  const [integerC, integerB, integerA] = integerCoefficients(poly);
+  const bSquared = integerB * integerB;
+  const fourAC = 4n * integerA * integerC;
+  const discriminant = bSquared - fourAC;
+  const scale = Math.max(...poly.map(Math.abs));
+  const [c, b, a] = poly.map(coefficient => coefficient / scale);
+  if (a === 0 || (b === 0 && poly[1] !== 0) || (c === 0 && poly[0] !== 0)) return null;
+  if (discriminant === 0n) {
+    const root = (-.5 * b) / a;
+    return exactPolynomials.has(poly) && Number.isFinite(root) ? [{ point: C(root || 0), order: 2 }] : null;
+  }
+  // Use a coefficient-relative margin for error in the expanded polynomial.
+  if ((absInteger(discriminant) << 42n) <= bSquared + absInteger(fourAC)) return null;
+  const approximate = b * b - 4 * a * c;
+  if (discriminant > 0n && approximate > 0) {
+    const q = -.5 * (b + (b < 0 ? -1 : 1) * Math.sqrt(approximate));
+    const first = q / a, second = c / q;
+    return Number.isFinite(first) && Number.isFinite(second) && first !== second
+      ? [{ point: C(first || 0), order: 1 }, { point: C(second || 0), order: 1 }]
+      : null;
+  }
+  if (discriminant < 0n && approximate < 0) {
+    const re = (-.5 * b) / a, im = (.5 * Math.sqrt(-approximate)) / Math.abs(a);
+    return Number.isFinite(re) && Number.isFinite(im) && im > 0
+      ? [{ point: C(re || 0, im), order: 1 }, { point: C(re || 0, -im), order: 1 }]
+      : null;
+  }
+  return null;
+}
+
 /** Evaluate d^n P(-c/d) exactly for the linear factor c + d z. The degree
  * limit and the finite binary64 exponent range bound the integer work. */
 function classifyLinearFactor(poly: Poly, linear: Poly): "common" | "distinct" | "unresolved" {
@@ -276,7 +355,9 @@ function proportionalPolynomials(a: Poly, b: Poly): boolean {
   return left.every((value, i) => value * right[right.length - 1] === right[i] * left[left.length - 1]);
 }
 
-function inspectPolynomialFactors(numerator: Poly, denominator: Poly): Pick<RationalInspection, "zeros" | "poles" | "removable"> | null {
+function inspectPolynomialFactors(numerator: Poly, denominator: Poly): Pick<RationalInspection, "zeros" | "poles" | "removable"> | "cancellation" | "quadratic" {
+  const quadratic = denominator.length === 3 ? quadraticPoles(denominator) : undefined;
+  if (quadratic === null) return "quadratic";
   const removable: RationalRoot[] = [];
   let zeroPolynomial = numerator;
   let polePolynomial = denominator;
@@ -287,7 +368,7 @@ function inspectPolynomialFactors(numerator: Poly, denominator: Poly): Pick<Rati
     const linear = linearDenominator ? denominator : numerator;
     const other = linearDenominator ? numerator : denominator;
     const classification = classifyLinearFactor(other, linear);
-    if (classification === "unresolved") return null;
+    if (classification === "unresolved") return "cancellation";
     if (classification === "common") {
       const [point] = durandKernerRoots(linear);
       removable.push({ point, order: 1 });
@@ -301,12 +382,13 @@ function inspectPolynomialFactors(numerator: Poly, denominator: Poly): Pick<Rati
     }
   }
   const zeroRoots = durandKernerRoots(zeroPolynomial);
-  const poleRoots = durandKernerRoots(polePolynomial);
+  const classifiedPoles = polePolynomial === denominator ? quadratic : undefined;
+  const poleRoots = classifiedPoles?.map(pole => pole.point) ?? durandKernerRoots(polePolynomial);
   const rootScale = Math.max(1, ...zeroRoots.map(cAbs), ...poleRoots.map(cAbs));
   const clusterTol = Math.max(1e-4, rootScale * 4e-4);
-  const poles = clusterRoots(poleRoots, clusterTol);
+  const poles = classifiedPoles ?? clusterRoots(poleRoots, clusterTol);
   if (!oneFactorIsLinear && zeroRoots.some(z => poleRoots.some(p => cAbs(cSub(z, p)) <= NEAR_ROOT_DISTANCE))) {
-    return proportionalPolynomials(numerator, denominator) ? { zeros: [], poles: [], removable: poles } : null;
+    return proportionalPolynomials(numerator, denominator) ? { zeros: [], poles: [], removable: poles } : "cancellation";
   }
   return { zeros: clusterRoots(zeroRoots, clusterTol), poles, removable };
 }
@@ -375,10 +457,12 @@ export const inspectRationalFunction = (expr: string): RationalInspection | null
     const numeratorExpr = formatPolynomial(numerator);
     const denominatorExpr = formatPolynomial(denominator);
     const factors = inspectPolynomialFactors(numerator, denominator);
-    if (!factors) return {
+    if (typeof factors === "string") return {
       normalizedExpr, numeratorExpr, denominatorExpr,
       zeros: [], poles: [], removable: [], reducedExpression: "",
-      unresolvedCancellation: true, error: UNRESOLVED_CANCELLATION,
+      ...(factors === "cancellation"
+        ? { unresolvedCancellation: true as const, error: UNRESOLVED_CANCELLATION }
+        : { unresolvedPoleMultiplicity: true as const, error: UNRESOLVED_QUADRATIC }),
     };
 
     const reducedExpression = buildReducedExpression(

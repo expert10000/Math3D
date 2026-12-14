@@ -29,7 +29,9 @@ export function analyzeComplexMapFeatures(spec: ComplexMapSweepSpec): ComplexMap
     for (const root of rational.zeros) add({ kind: "zero", z: root.point, order: spec.mapMode === "standard" ? root.order : undefined, evidence: "rational root estimate" });
     for (const root of rational.poles) {
       const degree = spec.mapMode === "riemann" ? Math.max(2, Math.round(spec.sheetCount)) : 1;
-      if (root.order % degree === 0) add({ kind: "pole", z: root.point, order: root.order / degree, evidence: "rational pole estimate" });
+      if (root.order % degree === 0 && inside(spec, root.point)) {
+        points.push({ kind: "pole", z: root.point, order: root.order / degree, evidence: "rational pole estimate" });
+      }
     }
     notes.push("Rational zeros and poles are numerical root estimates.");
     if (spec.mapMode === "standard") {
@@ -41,7 +43,7 @@ export function analyzeComplexMapFeatures(spec: ComplexMapSweepSpec): ComplexMap
     const zeros = findComplexMapPreimages(spec, { re: 0, im: 0 }, { maximumEvaluations: 12_000, maximumSeeds: 24, allVisibleSheets: false });
     for (const root of zeros.solutions) add({ kind: "zero", z: { re: root.u, im: root.v }, evidence: `numerical zero · residual ${root.inverse!.residual.toExponential(1)}` });
     notes.push("Zero search is numerical and may be incomplete. General pole classification is unavailable.");
-    if (rational?.unresolvedCancellation && rational.error) notes.push(rational.error);
+    if ((rational?.unresolvedCancellation || rational?.unresolvedPoleMultiplicity) && rational.error) notes.push(rational.error);
   }
   const inspector = createComplexMapInspector(spec);
   const baseInspector = createComplexMapInspector({ ...spec, mapMode: "standard" });

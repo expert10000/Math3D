@@ -417,6 +417,76 @@ test('Complex Map uses parsed rational sums for features and Contours', async ()
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test('Complex Map separates nearby quadratic poles in the saved-circle count', async () => {
+  test.setTimeout(300_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    const inspector = page.getByTestId('complex-math-inspector');
+    const poles = panel.getByTestId('complex-map-z-features').locator('[data-feature-kind="pole"]');
+    const ready = () => expect(panel.getByTestId('complex-map-build-status'))
+      .toHaveText('Surface matches controls', { timeout: 30000 });
+    await panel.getByRole('button', { name: '1/z', exact: true }).click();
+    await ready();
+    await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
+    await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+    const setFunction = async (value: string) => {
+      await panel.getByLabel('Complex map function', { exact: true }).fill(value);
+      await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
+      await ready();
+    };
+    const center = lab.getByLabel('Contour center real', { exact: true });
+    const saved = lab.getByTestId('complex-map-saved-contours');
+    const save = saved.getByRole('button', { name: 'Save contour', exact: true });
+    const integral = lab.getByTestId('complex-map-contour-integral');
+    const contour = lab.getByTestId('complex-map-contour-result');
+    const study = lab.getByRole('region', { name: 'Preimages inside circle' });
+    const count = study.getByTestId('complex-map-circle-preimage-result');
+
+    await center.fill('0.9991');
+    await lab.getByLabel('Contour radius', { exact: true }).fill('0.001');
+    await setFunction('1/((z-1)*(z-1.0003))');
+    await expect(inspector).toContainText('pole at 1 + 0i · order 1');
+    await expect(inspector).toContainText('pole at 1.0003 + 0i · order 1');
+    await expect(poles).toHaveCount(2);
+    await expect(contour).toContainText('Rational zeros − poles inside: -1');
+    await expect(integral).toContainText('− 20944i');
+    await save.click();
+    await study.getByLabel('Target Re(w)', { exact: true }).fill('20000000');
+    await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
+    await expect(count).toContainText('Image winding about target: 0');
+    await expect(count).toContainText('Enclosed pole multiplicity: 1');
+    await expect(count).toContainText('Estimated preimages: 1');
+
+    await center.fill('0.9993');
+    await expect(contour).toContainText('A known pole lies on or near the contour.');
+    await expect(integral).toContainText('unavailable');
+    await save.click();
+    await expect(count).toContainText('Estimated preimages: unresolved');
+    await expect(count).toContainText('A known pole lies on or near the contour.');
+
+    await setFunction('1/(z-1)^2');
+    await expect(inspector).toContainText('pole at 1 + 0i · order 2');
+    await expect(poles).toHaveCount(1);
+    await expect(count).toContainText('Enclosed pole multiplicity: 2');
+
+    await setFunction('1/((z-0.1)*(z-0.1))');
+    await expect(inspector).toContainText('pole at 0.1 + 0i · order 2');
+    await expect(poles).toHaveCount(1);
+
+    await setFunction('1/((z-1)*(z-1.00000001))');
+    await expect(count).toContainText('Estimated preimages: unresolved');
+    await expect(count).toContainText('Quadratic poles could not be resolved');
+    await expect(poles).toHaveCount(0);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex Map keeps a nearby pole distinct from a zero and reports proven or unresolved cancellation', async () => {
   test.setTimeout(300_000);
   const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });

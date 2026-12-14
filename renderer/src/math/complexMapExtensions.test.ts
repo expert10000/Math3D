@@ -37,6 +37,51 @@ describe('adaptive complex surfaces',()=>{
   });
 });
 describe('complex analysis workbench calculations',()=>{
+  it('uses separate quadratic poles for overlays and contour diagnostics', () => {
+    const source = { ...spec, fExpr: '1/((z-1)*(z-1.0003))' };
+    const poles = analyzeComplexMapFeatures(source).points.filter(point => point.kind === 'pole').sort((a, b) => a.z.re - b.z.re);
+    expect(poles.map(pole => pole.order)).toEqual([1, 1]);
+    expect(poles[0].z.re).toBeCloseTo(1, 10);
+    expect(poles[1].z.re).toBeCloseTo(1.0003, 10);
+    const result = analyzeContour(source, { ...DEFAULT_CONTOUR, center: C(.9991), radius: .001 });
+    expect(result).toMatchObject({ winding: -1, argumentPrediction: -1, integral: { qualified: true } });
+    expect(result.residuePrediction).not.toBeNull();
+    expect(abs(sub(result.residuePrediction!, result.integral.value))).toBeLessThan(1e-5);
+    expect(analyzeContour(source, { ...DEFAULT_CONTOUR, center: C(.9993), radius: .001 })).toMatchObject({
+      nearPole: true, windingIssue: 'pole', integral: { qualified: false, evaluations: 0 },
+    });
+  });
+
+  it('retains independently classified conjugate poles even inside the overlay deduplication distance', () => {
+    const source = { ...spec, fExpr: '1/(z^2-2*z+1.000000000004)' };
+    const poles = analyzeComplexMapFeatures(source).points.filter(point => point.kind === 'pole');
+    expect(poles.map(pole => pole.order)).toEqual([1, 1]);
+    expect(poles[0].z.re).toBeCloseTo(1, 12);
+    expect(poles[0].z.im).toBeCloseTo(.000002, 9);
+    expect(poles[1].z.im).toBeCloseTo(-.000002, 9);
+  });
+
+  it.each([
+    ['1/(z-1)^2', 1], ['1/(z-0.1)^2', .1], ['1/((z-0.1)*(z-0.1))', .1], ['1/(z^2-z+0.25)', .5],
+  ])('keeps the supported double pole in %s', (fExpr, root) => {
+    expect(inspectRationalFunction(fExpr)?.poles).toEqual([{ point: C(root), order: 2 }]);
+  });
+
+  it.each([
+    '1/((z-1)*(z-1.00000001))',
+    '1/((z-1.0000000000000002)*(z-0.9999999999999998))',
+  ])('withholds uncertain pole multiplicity in %s and keeps independent contour evidence', fExpr => {
+    const source = { ...spec, fExpr };
+    expect(inspectRationalFunction(fExpr)).toMatchObject({ unresolvedPoleMultiplicity: true, poles: [] });
+    const features = analyzeComplexMapFeatures(source);
+    expect(features.points.filter(point => point.kind === 'pole')).toEqual([]);
+    expect(features.notes.join(' ')).toContain('Quadratic poles could not be resolved');
+    expect(analyzeContour(source, { ...DEFAULT_CONTOUR, center: C(1), radius: .02 })).toMatchObject({
+      winding: -2, argumentPrediction: null, residuePrediction: null, integral: { qualified: true },
+      notes: expect.stringContaining('Quadratic poles could not be resolved'),
+    });
+  });
+
   it('keeps a nearby zero separate from a genuine pole in features and contour predictions', () => {
     const fExpr = '(z-0.5015)/(z-0.5)';
     const source = { ...spec, fExpr };
