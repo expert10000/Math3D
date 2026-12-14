@@ -215,6 +215,10 @@ export class VerifiedProjectResources {
   }
   /** Reuse this verified snapshot only while its Project content is unchanged. */
   verifiedFor(project: Math3DProject): boolean { return this.#projectFingerprint === structuralHash(project); }
+  /** Return the checksum of the verified bytes without copying the payload. */
+  checksum(item: { kind: string; id: string }): string | null {
+    return this.#descriptors.find(descriptor => descriptor.kind === item.kind && descriptor.id === item.id)?.checksum ?? null;
+  }
   bytes(item: { kind: string; id: string }): Uint8Array | null { return this.#bytes.get(key(item))?.slice() ?? null; }
   byteEntries(): ProjectResourceBytes[] {
     return this.#descriptors.map(descriptor => ({ ...JSON.parse(JSON.stringify(descriptor)), bytes: this.#bytes.get(key(descriptor))!.slice() }));

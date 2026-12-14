@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMixedWorkspaceDocument } from "@math3d/core";
+import { createMixedWorkspaceDocument, sha256Checksum } from "@math3d/core";
 import { runVolumeAnalysis } from "../volume/analysis";
 import { adaptDenseGridVolume } from "../volume/infrastructure";
 import { createVolumeTypedArrayStore } from "../volume/typedArrayStore";
@@ -19,8 +19,10 @@ describe("saved Volume threshold measurement", () => {
     const adapter = new VolumeDocumentAdapter(volumeDocumentFromLegacyObject(volume));
     const document = adapter.document(), source = adapter.sourceGeneration();
     const summary = runVolumeAnalysis({ volume, grid, store: createVolumeTypedArrayStore(), threshold: 1, isoValue: 1 });
-    const snapshot = { identityKey: volume.identity.key, threshold: 1, isoValue: 1, source, summary, elapsedMs: 2 };
+    const sourcePayloadChecksum = sha256Checksum(new Uint8Array(grid.scalars.buffer));
+    const snapshot = { identityKey: volume.identity.key, threshold: 1, isoValue: 1, source, sourcePayloadChecksum, summary, elapsedMs: 2 };
     const result = createSavedVolumeThresholdMeasurement(snapshot, source, "mm", "density");
+    expect(result.provenance.operation.parameters.sourcePayloadChecksum).toBe(sourcePayloadChecksum);
     expect(result.summary).toEqual({ voxelCount: 2, componentCount: 1, physicalVolume: 12, surfaceContactArea: 32,
       centroid: [10, 20.5, 30], positionUnits: "mm", valueUnits: "density" });
     expect(result.artifacts).toEqual([]);
@@ -32,6 +34,9 @@ describe("saved Volume threshold measurement", () => {
     const saved = appendProjectAnalysisResult(workspace, result);
     const sameMeasurement = createSavedVolumeThresholdMeasurement({ ...snapshot, elapsedMs: 3 }, source, "mm", "density");
     expect(appendProjectAnalysisResult(saved, sameMeasurement)).toBe(saved);
+    const legacy = createSavedVolumeThresholdMeasurement({ ...snapshot, sourcePayloadChecksum: null }, source, "mm", "density");
+    expect(legacy.resultId).not.toBe(result.resultId);
+    expect(legacy.provenance.operation.parameters).not.toHaveProperty("sourcePayloadChecksum");
     expect(saved.relations[0]?.sources).toEqual([source]);
     expect(() => createSavedVolumeThresholdMeasurement({ ...snapshot, threshold: 2 }, source, "mm", "density")).toThrow("changed");
     adapter.commitSource({ ...document.source, spatial: { ...document.source.spatial, origin: [12, 20, 30] } });

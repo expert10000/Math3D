@@ -323,6 +323,7 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     await browser.getByRole("button", { name: "Verify measurement", exact: true }).click();
     await expect(status).toContainText(current ? "The recomputed measurement matches" : "generation is stale or unavailable");
     await expect(status).toHaveAttribute("data-scope", current ? "recomputed" : "unavailable");
+    if (current) await expect(status).toHaveAttribute("data-source-checksum", "matched");
     await panel.getByRole("button", { name: "Close project explorer" }).click();
   };
 
@@ -359,7 +360,8 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     expect(saved.workspace.results).toHaveLength(1);
     const [measurement] = saved.workspace.results;
     expect(measurement.provenance.source).toEqual(projectCore.viewerSourceFromDocument(fixture.document));
-    expect(measurement.provenance.operation.parameters).toEqual({ threshold: { low: 1, high: "infinity" }, neighborhood: 6 });
+    expect(measurement.provenance.operation.parameters).toEqual({ threshold: { low: 1, high: "infinity" }, neighborhood: 6,
+      sourcePayloadChecksum: fixture.checksum });
     expect(measurement.summary).toEqual({ voxelCount: 2, componentCount: 1, physicalVolume: 12, surfaceContactArea: 32,
       centroid: [10, 20.5, 30], positionUnits: "mm", valueUnits: "density" });
     expect(measurement.artifacts).toEqual([]);
@@ -464,6 +466,35 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     await expect(status).toContainText("Missing or invalid Volume source resource");
     await expect(status).toHaveAttribute("data-scope", "unavailable");
     expect(await readSaved(ctx)).toEqual(beforeCheck);
+
+    const { sourcePayloadChecksum, ...legacyParameters } = measurement.provenance.operation.parameters;
+    const legacyOperation = { ...measurement.provenance.operation, parameters: legacyParameters };
+    const legacyMeasurement = { ...measurement,
+      resultId: `saved-volume-threshold:${projectCore.structuralHash({ source: measurement.provenance.source, operation: legacyOperation }).slice(7)}`,
+      provenance: { ...measurement.provenance, operation: legacyOperation } };
+    const substituted = projectCore.createMath3DProject({ ...archive.project.workspace, results: [measurement, legacyMeasurement] },
+      { stableKey: "volume-threshold-source-substitution", title: "Volume threshold source substitution" }) as Math3DProject;
+    const substitutedResources = archive.resources.map(resource => {
+      if (resource.id !== fixture.document.source.payload!.handle) return resource;
+      const bytes = Buffer.from(resource.data, "base64");
+      bytes.writeFloatLE(0.5, 8);
+      const checksum = projectCore.sha256Checksum(bytes);
+      expect(checksum).not.toBe(sourcePayloadChecksum);
+      return { ...resource, checksum, data: bytes.toString("base64") };
+    });
+    await upload(ctx, JSON.stringify({ ...archive, project: substituted, resources: substitutedResources }));
+    await open(ctx);
+    const { browser: substitutionBrowser } = await showSavedResult(ctx, measurement.resultId);
+    const substitutionStatus = substitutionBrowser.getByTestId("project-result-verification");
+    const verifySubstitution = substitutionBrowser.getByRole("button", { name: "Verify measurement", exact: true });
+    await verifySubstitution.click();
+    await expect(substitutionStatus).toContainText("archived Volume source checksum differs");
+    await expect(substitutionStatus).toHaveAttribute("data-scope", "unavailable");
+    await substitutionBrowser.getByTestId(`project-result-select-${legacyMeasurement.resultId}`).click();
+    await verifySubstitution.click();
+    await expect(substitutionStatus).toContainText("The recomputed measurement matches the saved result.");
+    await expect(substitutionStatus).toContainText("No source checksum was recorded for this measurement.");
+    await expect(substitutionStatus).toHaveAttribute("data-source-checksum", "missing");
   } finally { await closeSurfaceApp(ctx); }
 });
 

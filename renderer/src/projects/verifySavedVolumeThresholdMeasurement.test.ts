@@ -14,7 +14,7 @@ const summary = { voxelCount: 2, componentCount: 1, physicalVolume: 12, surfaceC
 const measurement = createAnalysisResultEnvelope({
   resultId: "saved-threshold-reference", status: "numerical", summary,
   provenance: { source, operation: { ...SAVED_VOLUME_THRESHOLD_OPERATION,
-    parameters: { threshold: { low: 1, high: "infinity" }, neighborhood: 6 } },
+    parameters: { threshold: { low: 1, high: "infinity" }, neighborhood: 6, sourcePayloadChecksum: fixture.checksum } },
     numericContext: { precision: { binaryBits: 53 } }, engine: { name: "test", version: "1" }, elapsedMs: 2 },
   warnings: [], diagnostics: [], artifacts: [],
 });
@@ -25,12 +25,28 @@ const loader = async (project: ReturnType<typeof resultProject>) => new Verified
 
 describe("verify a saved Volume threshold measurement", () => {
   it("recomputes the rotated grid and isolates differences from the recorded claim", async () => {
-    expect(await verifySavedVolumeThresholdMeasurement(resultProject(), measurement.resultId, loader)).toEqual({ summary, differences: [] });
+    expect(await verifySavedVolumeThresholdMeasurement(resultProject(), measurement.resultId, loader)).toEqual({ summary, differences: [], sourceChecksum: "matched" });
     const altered = resultProject({ ...measurement, summary: { ...summary, physicalVolume: 13 } });
     expect(await verifySavedVolumeThresholdMeasurement(altered, measurement.resultId, loader)).toEqual({
-      summary, differences: [{ field: "physicalVolume", recorded: 13, recomputed: 12 }],
+      summary, differences: [{ field: "physicalVolume", recorded: 13, recomputed: 12 }], sourceChecksum: "matched",
     });
     expect(altered.workspace.results[0]?.summary.physicalVolume).toBe(13);
+  });
+
+  it("refuses a correctly rehashed substitute and still recomputes legacy evidence", async () => {
+    const [resource] = parseProjectPackage(fixture.raw).resources.byteEntries();
+    const bytes = resource!.bytes.slice();
+    new DataView(bytes.buffer).setFloat32(8, 0.5, true);
+    const substitute = { ...resource!, bytes, checksum: sha256Checksum(bytes) };
+    expect(substitute.checksum).not.toBe(fixture.checksum);
+    const read = async (project: ReturnType<typeof resultProject>) => new VerifiedProjectResources(project, [], [substitute]);
+    await expect(verifySavedVolumeThresholdMeasurement(resultProject(), measurement.resultId, read)).rejects.toThrow("archived Volume source checksum differs");
+
+    const legacy = { ...measurement, provenance: { ...measurement.provenance, operation: { ...measurement.provenance.operation,
+      parameters: { threshold: { low: 1, high: "infinity" }, neighborhood: 6 } } } };
+    expect(await verifySavedVolumeThresholdMeasurement(resultProject(legacy), legacy.resultId, read)).toEqual({
+      summary, differences: [], sourceChecksum: "missing",
+    });
   });
 
   it("uses the native Volume unit labels when stored units contain padding", async () => {
@@ -42,7 +58,7 @@ describe("verify a saved Volume threshold measurement", () => {
     const result = { ...measurement, provenance: { ...measurement.provenance, source: viewerSourceFromDocument(document) } };
     const project = replaceMath3DProjectWorkspace(base, createMixedWorkspaceDocument({ ...base.workspace,
       entries: [{ module: "volume", checkpoint: document, expected: document.identity, replay: null }], results: [result] }));
-    expect(await verifySavedVolumeThresholdMeasurement(project, result.resultId, loader)).toEqual({ summary, differences: [] });
+    expect(await verifySavedVolumeThresholdMeasurement(project, result.resultId, loader)).toEqual({ summary, differences: [], sourceChecksum: "matched" });
   });
 
   it("uses the recorded finite upper threshold and connectivity", async () => {
@@ -78,6 +94,10 @@ describe("verify a saved Volume threshold measurement", () => {
     const badMethod = resultProject({ ...measurement, provenance: { ...measurement.provenance,
       operation: { ...measurement.provenance.operation, algorithmVersion: "2" } } });
     await expect(verifySavedVolumeThresholdMeasurement(badMethod, measurement.resultId, read)).rejects.toThrow("supported");
+    const badChecksum = resultProject({ ...measurement, provenance: { ...measurement.provenance,
+      operation: { ...measurement.provenance.operation,
+        parameters: { ...measurement.provenance.operation.parameters, sourcePayloadChecksum: null } } } });
+    await expect(verifySavedVolumeThresholdMeasurement(badChecksum, measurement.resultId, read)).rejects.toThrow("recorded Volume source checksum is invalid");
     expect(read).not.toHaveBeenCalled();
   });
 

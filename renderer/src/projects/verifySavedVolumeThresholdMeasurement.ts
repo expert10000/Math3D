@@ -37,9 +37,12 @@ export async function verifySavedVolumeThresholdMeasurement(
   const { low, high: recordedHigh } = parameters.threshold;
   const high = recordedHigh === "infinity" ? Infinity : recordedHigh;
   const neighborhood = parameters.neighborhood;
+  const recordedChecksum = parameters.sourcePayloadChecksum;
   if (!finiteNumber(low) || !(high === Infinity || finiteNumber(high)) || high < low ||
     (neighborhood !== 6 && neighborhood !== 18 && neighborhood !== 26))
     throw new TypeError("The recorded threshold or connectivity is invalid.");
+  if (recordedChecksum !== undefined && (typeof recordedChecksum !== "string" || !/^sha256:[0-9a-f]{64}$/.test(recordedChecksum)))
+    throw new TypeError("The recorded Volume source checksum is invalid.");
 
   const source = result.provenance.source;
   const document = verifyMixedWorkspaceReplay(project.workspace).get(source.documentId);
@@ -53,6 +56,12 @@ export async function verifySavedVolumeThresholdMeasurement(
 
   const resources = await readArchive(project);
   if (!resources.verifiedFor(project)) throw new TypeError("The verified source archive belongs to a different Project snapshot.");
+  if (recordedChecksum !== undefined) {
+    const handle = document.source.payload.handle;
+    const checksum = resources.checksum({ kind: "volume-payload", id: handle });
+    if (checksum === null) throw new TypeError(`Missing or invalid Volume source resource '${handle}'.`);
+    if (checksum !== recordedChecksum) throw new TypeError("The archived Volume source checksum differs from the checksum recorded with this measurement.");
+  }
   const { grid } = buildNativeVolumeDataset(document, resources);
   const region = measureThresholdRegion(grid, low, high, neighborhood, VOLUME_ANALYSIS_METADATA_LIMIT);
   const { positionUnits, valueUnits } = document.source.spatial;
@@ -69,5 +78,5 @@ export async function verifySavedVolumeThresholdMeasurement(
         : recorded === recomputed;
     if (!matches) differences.push({ field, recorded, recomputed });
   }
-  return { summary, differences };
+  return { summary, differences, sourceChecksum: recordedChecksum === undefined ? "missing" as const : "matched" as const };
 }

@@ -35070,14 +35070,21 @@ const App: React.FC = () => {
     }),
     [volumeAppliedCentering, volumeAppliedSamplingBounds, volumeAppliedSamplingClamped.dims, volumePresetId, volumeParamsResolved, volumeCustomCompiled.fn]
   );
-  const restoredVolumeDataset = useMemo(() => restoredVolumeAdapter ? buildNativeVolumeDataset(restoredVolumeAdapter.document(), restoredProjectRef.current?.resources) : null,
-    [restoredVolumeAdapter, restoredVolumeRevision]);
+  const restoredVolumeInput = useMemo(() => {
+    if (!restoredVolumeAdapter) return null;
+    const document = restoredVolumeAdapter.document();
+    const resources = restoredProjectRef.current?.resources;
+    const dataset = buildNativeVolumeDataset(document, resources);
+    const payload = document.source.representation === "dense-scalar-grid" ? document.source.payload : null;
+    const sourcePayloadChecksum = payload ? resources?.checksum({ kind: "volume-payload", id: payload.handle }) ?? null : null;
+    return { dataset, sourcePayloadChecksum };
+  }, [restoredVolumeAdapter, restoredVolumeRevision]);
   const sdfPreviewSettings = { operation: volumeSdfOperation, amount: volumeSdfAmount, smoothness: volumeSdfSmoothness, presetId: volumePresetId };
   const sdfPreviewCheck = useMemo(() => qualifySdfPreview(volumeSdfPreviewPin, volumeDatasetOverride,
     sdfNeedsOperand(volumeSdfOperation) ? volumeDatasetPreset.grid : null, sdfPreviewSettings),
   [volumeSdfPreviewPin, volumeDatasetOverride, volumeDatasetPreset.grid, volumeSdfOperation, volumeSdfAmount, volumeSdfSmoothness, volumePresetId]);
   const qualifiedVolumeSdfPreview = sdfPreviewCheck.current ? volumeSdfPreview : null;
-  const volumeDataset: VolumeDataset = qualifiedVolumeSdfPreview ?? volumeDatasetOverride ?? restoredVolumeDataset ?? volumeDatasetPreset;
+  const volumeDataset: VolumeDataset = qualifiedVolumeSdfPreview ?? volumeDatasetOverride ?? restoredVolumeInput?.dataset ?? volumeDatasetPreset;
   const nativeVolumeActive = !!restoredVolumeAdapter && !qualifiedVolumeSdfPreview && !volumeDatasetOverride;
   const volumeNonFiniteReport = useMemo(
     () => reportVolumeNonFinite(volumeDataset.grid.scalars, volumeDataset.grid.dims),
@@ -36041,6 +36048,7 @@ const App: React.FC = () => {
     setVolumeAnalysisBusy(true); setVolumeAnalysisProgress(0); setVolumeAnalysisMessage("Preparing Volume analysis");
     const token = volumeAnalysisTokensRef.current[scope];
     const sourceAtSubmission = activeVolumeKernelAdapter.sourceGeneration();
+    const sourcePayloadChecksum = restoredVolumeInput && volumeDataset === restoredVolumeInput.dataset ? restoredVolumeInput.sourcePayloadChecksum : null;
     const client = volumeAnalysisWorkerRef.current ??= createBrowserVolumeAnalysisWorker();
     const handle = client.run({ scope, volume: canonicalVolumeObject, grid: volumeDataset.grid,
       threshold: volumeAnalysisThreshold, isoValue: volumeIsoValue }, {
@@ -36065,7 +36073,7 @@ const App: React.FC = () => {
           installVolumeAnalysis(packet, volumeStorageStoreRef.current, volumeAnalysisOwnedHandlesRef.current);
           const { summary } = packet;
           setVolumeAnalysisSnapshot({ identityKey: canonicalVolumeObject.identity.key, threshold: volumeAnalysisThreshold,
-            isoValue: volumeIsoValue, source: sourceAtSubmission, elapsedMs: packet.timing.executionMs, summary });
+            isoValue: volumeIsoValue, source: sourceAtSubmission, sourcePayloadChecksum, elapsedMs: packet.timing.executionMs, summary });
           setVolumeAnalysisResultStore(previous => publishVolumeAnalysis(previous, canonicalVolumeObject, summary));
           outputArrayBytes = packet.arrays.reduce((sum, { data }) => sum + data.byteLength, 0);
           setVolumeAnalysisMessage("Volume analysis complete.");
@@ -36094,7 +36102,7 @@ const App: React.FC = () => {
       } catch (error) { setVolumeAnalysisMessage(`Volume analysis failed: ${error instanceof Error ? error.message : String(error)}`); }
       finally { volumeAnalysisHandleRef.current = null; setVolumeAnalysisBusy(false); }
     });
-  }, [activeVolumeKernelAdapter, canonicalVolumeObject, volumeAnalysisThreshold, volumeDataset.grid, volumeIsoValue]);
+  }, [activeVolumeKernelAdapter, canonicalVolumeObject, restoredVolumeInput, volumeAnalysisThreshold, volumeDataset, volumeIsoValue]);
   const handleExportVolumeScalarSummary = useCallback(() => {
     if (!currentVolumeScalarSummary) return;
     const report = { format: "math3d.volume-statistics-iso-counts", version: 1, ...currentVolumeScalarSummary };
@@ -83633,6 +83641,10 @@ case "mobius":
     savingVolumeMeasurementRef.current = true;
     setSavingVolumeMeasurement(true);
     try {
+      const source = activeVolumeKernelAdapter.document().source;
+      const payload = source.representation === "dense-scalar-grid" ? source.payload : null;
+      if (source.representation === "dense-scalar-grid" && (!payload || !snapshot.sourcePayloadChecksum))
+        throw new Error("The measured Volume source checksum is unavailable. Reopen the Project and rerun analysis.");
       const result = createSavedVolumeThresholdMeasurement(snapshot, activeVolumeKernelAdapter.sourceGeneration(),
         canonicalVolumeObject.spatial.positionUnits, canonicalVolumeObject.spatial.valueUnits);
       const payloadKey = projectPayloadKey(owner.identity.id);
@@ -83652,6 +83664,8 @@ case "mobius":
         throw new Error("The measurement source does not match the Project workspace.");
       const next = replaceMath3DProjectWorkspace(saved, appendProjectAnalysisResult(workspace, result));
       const resources = await captureProjectResourcesAsync(next, readCurrentProjectResource);
+      if (payload && resources.checksum({ kind: "volume-payload", id: payload.handle }) !== snapshot.sourcePayloadChecksum)
+        throw new Error("The Project source checksum changed during analysis. Reopen the Project and rerun analysis.");
       const validateBeforeCommit = () => {
         if (activeNotebookProjectRef.current !== owner || restoredProjectRef.current !== restored ||
           localStorage.getItem(PROJECT_STORAGE_KEY) !== activeBytes || localStorage.getItem(payloadKey) !== savedBytes)

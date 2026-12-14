@@ -16,7 +16,11 @@ export const summarizeVolumeThresholdMeasurement = (
   surfaceContactArea: region.surfaceContactArea, centroid: region.centroid, positionUnits, valueUnits,
 });
 
-export type VolumeThresholdAnalysisSnapshot = VolumeAnalysisSnapshot & { source: ScientificSourceGeneration; elapsedMs: number };
+export type VolumeThresholdAnalysisSnapshot = VolumeAnalysisSnapshot & {
+  source: ScientificSourceGeneration;
+  sourcePayloadChecksum: string | null;
+  elapsedMs: number;
+};
 
 export function createSavedVolumeThresholdMeasurement(
   snapshot: VolumeThresholdAnalysisSnapshot,
@@ -30,6 +34,7 @@ export function createSavedVolumeThresholdMeasurement(
   const parameters = {
     threshold: { low: region.threshold.low, high: region.threshold.high === Infinity ? "infinity" : region.threshold.high },
     neighborhood: region.neighborhood,
+    ...(snapshot.sourcePayloadChecksum === null ? {} : { sourcePayloadChecksum: snapshot.sourcePayloadChecksum }),
   };
   const operation = { ...SAVED_VOLUME_THRESHOLD_OPERATION, parameters };
   return createAnalysisResultEnvelope({

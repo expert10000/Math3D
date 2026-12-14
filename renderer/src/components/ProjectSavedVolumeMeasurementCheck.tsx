@@ -32,11 +32,12 @@ export function ProjectSavedVolumeMeasurementCheck({ project, resultId }: { proj
   return <div>
     <button type="button" data-testid="project-verify-volume-measurement" disabled={status.kind === "running"}
       onClick={() => void verify()}>Verify measurement</button>
-    <p role="status" data-testid="project-result-verification" data-scope={scope}>
+    <p role="status" data-testid="project-result-verification" data-scope={scope} data-source-checksum={result?.sourceChecksum}>
       {status.kind === "idle" && "Rerun the recorded threshold measurement from the verified Project source."}
       {status.kind === "running" && "Checking source bytes and rerunning the measurement…"}
       {status.kind === "refused" && `Verification refused. ${status.reason}`}
       {result && (result.differences.length ? "The recomputed measurement differs from the saved result." : "The recomputed measurement matches the saved result.")}
+      {result && (result.sourceChecksum === "matched" ? " The source checksum matches." : " No source checksum was recorded for this measurement.")}
     </p>
     {!!result?.differences.length && <ul aria-label="Measurement differences" data-testid="project-volume-measurement-differences">
       {result.differences.map(({ field, recorded, recomputed }) => <li key={field}>
