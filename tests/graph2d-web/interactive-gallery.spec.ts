@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { editGraph, graphEditor, openGraphType, saveGraphEditor } from "../e2e/helpers/graphAuthoring";
+import { editGraph, graphEditor, openGraphType, saveGraphEditor, savedGraphDocument, savedMixedGraphEntries } from "../e2e/helpers/graphAuthoring";
 import { resolve } from "node:path";
 const { getGraph2DPresetCatalog, getGraph2DInteractivePreset, getGraph2DInteractivePresetGuidance } = require(resolve("packages/core/src/index.ts"));
 
@@ -8,7 +8,11 @@ const start = async (page: Page) => {
   await page.goto("/"); await page.evaluate(() => { localStorage.clear(); localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"); }); await page.reload();
   await page.getByTestId("workspace-nav-graphs").click();
 };
-const checkpoint = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!).entries.find((e: { module: string }) => e.module === "graph2d").checkpoint);
+const savedDocument = async (page: Page) => savedGraphDocument((await savedMixedGraphEntries(page))[0]);
+const savedExplicitExpression = async (page: Page) => {
+  const [object] = (await savedDocument(page)).source.objects;
+  return object?.kind === "explicit-cartesian" ? object.expression.source : undefined;
+};
 const openMore = async (page: Page) => { const menu = page.locator("details.graph2d-toolbar-menu");
   if (await menu.getAttribute("open") === null) await menu.locator("summary").click(); };
 const save = async (page: Page) => { await page.getByTestId("kernel-workspace-toggle").click(); await page.getByTestId("kernel-workspace-save").click();
@@ -24,7 +28,7 @@ test("GGL10 interactive gallery previews no source; sliders reset/apply once, re
   await page.screenshot({ path: info.outputPath("interactive-gallery-narrow.png") });
   await page.setViewportSize({ width: 1440, height: 850 });
   await gallery.getByRole("button", { name: "Open interactive Two slopes", exact: true }).click();
-  const source = await checkpoint(page); expect(source.requiredCapabilities).toContain("graph2d.parameters.v1");
+  const source = await savedDocument(page); expect(source.requiredCapabilities).toContain("graph2d.parameters.v1");
   await openMore(page);
   await page.getByTestId("graph2d-parameters-open").click(); const panel = page.getByTestId("graph2d-parameters"), value = panel.getByLabel("a preview value", { exact: true });
   await expect(panel.getByLabel("Interactive recipe guidance")).toContainText("Matches Two slopes (interactive)");
@@ -35,13 +39,13 @@ test("GGL10 interactive gallery previews no source; sliders reset/apply once, re
   await panel.getByRole("button", { name: "Cancel preview", exact: true }).click();
   await panel.getByLabel("a slider", { exact: true }).focus(); await page.keyboard.press("ArrowLeft"); await expect(value).toHaveValue("1.9");
   await panel.getByRole("button", { name: "Apply preview value", exact: true }).click(); await save(page);
-  expect((await checkpoint(page)).source.variables[0].value).toBe(1.9);
+  expect((await savedDocument(page)).source.variables[0].value).toBe(1.9);
   await page.getByTestId("main-viewer").focus(); await page.keyboard.press("Control+z"); await expect(value).toHaveValue("2");
   await page.keyboard.press("Control+y"); await expect(value).toHaveValue("1.9");
   await panel.getByLabel("Animation frames", { exact: true }).fill("3"); await panel.getByRole("button", { name: "Reset recommended animation", exact: true }).click();
   await expect(panel.getByLabel("Animation frames", { exact: true })).toHaveValue("15"); await expect(panel).toContainText("No active frame");
   await panel.getByRole("button", { name: "Play animation", exact: true }).click(); await expect(panel).toContainText("Frame 15 / 15");
-  await expect(value).toHaveValue("3"); expect((await checkpoint(page)).source.variables[0].value).toBe(1.9);
+  await expect(value).toHaveValue("3"); expect((await savedDocument(page)).source.variables[0].value).toBe(1.9);
   await panel.getByRole("button", { name: "Reset recommended animation", exact: true }).click(); await expect(value).toHaveValue("1.9");
   await panel.getByRole("button", { name: "Play animation", exact: true }).click(); await expect(panel).toContainText("Frame 1 / 15");
   await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: true }); document.dispatchEvent(new Event("visibilitychange")); });
@@ -58,7 +62,7 @@ test("Gallery Open returns to current/preserved edited copies; fresh copies stay
   await start(page); const gallery = page.getByTestId("graph-gallery");
   await page.getByTestId("graph-gallery-open").click(); await gallery.getByLabel("Search graphs").fill("Two slopes");
   await gallery.getByRole("button", { name: "Open Two slopes", exact: true }).click();
-  const id = (await checkpoint(page)).identity.id, functions = page.getByLabel("Graph functions");
+  const id = (await savedDocument(page)).identity.id, functions = page.getByLabel("Graph functions");
   await editGraph(page, "Unit slope");
   await graphEditor(page).getByLabel("Function expression").fill("3*x"); await saveGraphEditor(page);
   for (let i = 0; i < 3; i++) {
@@ -70,15 +74,15 @@ test("Gallery Open returns to current/preserved edited copies; fresh copies stay
   await page.getByTestId("graph-gallery-open").click(); await gallery.getByRole("button", { name: "Open Lissajous loops", exact: true }).click();
   await page.getByTestId("graph-gallery-open").click(); await gallery.getByLabel("Search graphs").fill("Two slopes");
   await gallery.getByRole("button", { name: "Open Two slopes", exact: true }).click();
-  expect((await checkpoint(page)).identity.id).toBe(id); expect((await checkpoint(page)).source.objects[0].expression.source).toBe("3*x");
+  expect((await savedDocument(page)).identity.id).toBe(id); expect(await savedExplicitExpression(page)).toBe("3*x");
   await page.reload(); await page.getByTestId("workspace-nav-graphs").click();
   await page.getByTestId("graph-gallery-open").click(); await gallery.getByLabel("Search graphs").fill("Two slopes");
   await gallery.getByRole("button", { name: "Open Two slopes", exact: true }).click();
-  expect((await checkpoint(page)).identity.id).toBe(id); expect((await checkpoint(page)).source.objects[0].expression.source).toBe("3*x");
+  expect((await savedDocument(page)).identity.id).toBe(id); expect(await savedExplicitExpression(page)).toBe("3*x");
   await page.getByTestId("graph-gallery-open").click(); await gallery.getByLabel("Search graphs").fill("Two slopes");
   await gallery.getByRole("button", { name: "Preview Two slopes", exact: true }).click();
   await gallery.getByRole("button", { name: "Open fresh copy of Two slopes", exact: true }).click();
-  expect((await checkpoint(page)).identity.id).not.toBe(id); expect((await checkpoint(page)).source.objects[0].expression.source).toBe("x");
+  expect((await savedDocument(page)).identity.id).not.toBe(id); expect(await savedExplicitExpression(page)).toBe("x");
 });
 
 test("wheel zoom keeps its plot focal point fixed and suppresses native scrolling/browser zoom", async ({ page }) => {
@@ -105,11 +109,11 @@ test("wheel zoom keeps its plot focal point fixed and suppresses native scrollin
   await page.mouse.move(x, y);
   const cursor = await page.getByTestId("main-viewer").evaluate(el => ({ x: Number(el.getAttribute("data-test-cursor-x")), y: Number(el.getAttribute("data-test-cursor-y")) }));
   const dimensions = await plot.evaluate(el => ({ width: (el as SVGSVGElement).viewBox.baseVal.width, height: (el as SVGSVGElement).viewBox.baseVal.height }));
-  const original = world((await checkpoint(page)).display.viewport, dimensions.width, dimensions.height, (cursor.x - box.x) / box.width, (cursor.y - box.y) / box.height);
+  const original = world((await savedDocument(page)).display.viewport, dimensions.width, dimensions.height, (cursor.x - box.x) / box.width, (cursor.y - box.y) / box.height);
   for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -75); await expect(plot).toBeVisible(); }
   await expect(page.getByTestId("graph2d-update-status")).not.toBeVisible(); await save(page);
   const afterBox = (await plot.boundingBox())!, afterDimensions = await plot.evaluate(el => ({ width: (el as SVGSVGElement).viewBox.baseVal.width, height: (el as SVGSVGElement).viewBox.baseVal.height }));
-  const after = world((await checkpoint(page)).display.viewport, afterDimensions.width, afterDimensions.height, (cursor.x - afterBox.x) / afterBox.width, (cursor.y - afterBox.y) / afterBox.height);
+  const after = world((await savedDocument(page)).display.viewport, afterDimensions.width, afterDimensions.height, (cursor.x - afterBox.x) / afterBox.width, (cursor.y - afterBox.y) / afterBox.height);
   expect(after.x).toBeCloseTo(original.x, 7); expect(after.y).toBeCloseTo(original.y, 7);
   expect(await page.evaluate(() => ({ x: scrollX, y: scrollY, top: document.querySelector('[data-testid="main-viewer"]')!.scrollTop, scale: visualViewport!.scale }))).toEqual(scroll);
   expect(await page.getByTestId("main-viewer").evaluate(el => {
@@ -386,7 +390,7 @@ test("GGL10 all ten curated copies render in actual workers with ready-to-use na
     await gallery.getByRole("button", { name: `Preview ${original.title}`, exact: true }).click();
     const count = (await workers()).count; await expect(gallery).toContainText("nothing plays automatically"); expect((await workers()).count).toBe(count);
     await gallery.getByRole("button", { name: `Open interactive ${original.title}`, exact: true }).click();
-    const saved = await checkpoint(page); expect(saved.source).toEqual(variant.template.source);
+    const saved = await savedDocument(page); expect(saved.source).toEqual(variant.template.source);
     await expect.poll(async () => (await workers()).active).toBe(0);
     for (const object of saved.source.objects) await expect(page.locator(`[data-graph2d-path="${object.id}"]`).first()).toHaveAttribute("d", /[ML]/);
     await openMore(page);
@@ -414,7 +418,7 @@ test("GGL10 all ten curated copies render in actual workers with ready-to-use na
     await expect.poll(visibleSamples).not.toEqual(initialSamples);
     await expect.poll(async () => (await workers()).active).toBe(0);
     await expect(curve).toHaveAttribute("d", /[ML]/); expect(await curve.getAttribute("d")).not.toMatch(/NaN|Infinity/);
-    expect((await checkpoint(page)).source).toEqual(saved.source);
+    expect((await savedDocument(page)).source).toEqual(saved.source);
     await panel.getByRole("button", { name: "Preview default " + parameter.name, exact: true }).click();
     await expect.poll(async () => (await workers()).active).toBe(0);
     await expect.poll(visibleSamples).toEqual(initialSamples);
