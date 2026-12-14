@@ -3,7 +3,7 @@ import type { AnyCurve } from "@math3d/core";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import type { CurveContactInspection } from "../curveAnalysis/curveContactInspection";
 import { splitSceneContact } from "../curveAnalysis/curveContactSplit";
-import { trimSceneCurveByDistance } from "../curveAnalysis/curveDistanceTrim";
+import { extractClosedSceneArc, trimSceneCurveByDistance } from "../curveAnalysis/curveDistanceTrim";
 import { appendWorkflowEvidence } from "../curveAnalysis/curveSceneEvidence";
 import { CurveSceneNumerics } from "./CurveSceneNumerics";
 import { CurveScenePlaneCrossings } from "./CurveScenePlaneCrossings";
@@ -24,6 +24,7 @@ export function CurveSceneLab({ workspace, onChange, onPreview, onProbe, onInspe
       onEvidence={e => onChange(appendWorkflowEvidence(workspace, e))}
       onSplitContact={(result, run, index) => onChange(splitSceneContact(workspace, result, run, index))}
       onTrimDistance={(result, start, end) => onChange(trimSceneCurveByDistance(workspace, result, start, end))}
+      onExtractClosedArc={(result, start, span) => onChange(extractClosedSceneArc(workspace, result, start, span))}
       onProbe={onProbe} onInspectContact={onInspectContact}/>}
     {tab === "plane" && <CurveScenePlaneCrossings workspace={workspace} onChange={onChange} onProbe={onProbe} visible={expanded}/>}
     {tab === "spline" && <CurveSceneSplineTools workspace={workspace} onChange={onChange}/>}

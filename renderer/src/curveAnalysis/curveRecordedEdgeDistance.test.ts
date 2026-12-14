@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { archivedArcLengthStudy } from "./curveArcLengthBudgetComparison";
-import { distanceTrimProblem, retainedDistanceProbe, trimSceneCurveByDistance } from "./curveDistanceTrim";
+import { distanceTrimProblem, extractClosedSceneArc, retainedDistanceProbe, trimSceneCurveByDistance } from "./curveDistanceTrim";
 import { CURVE_NUMERICAL_LIMITS, executeCurveNumericalStudy } from "./curveNumericalStudy";
-import { addSceneCurve, curveFromSceneDefinition, emptyCurveScene } from "./curveScene";
+import { addSceneCurve, curveFromSceneDefinition, editSceneCurve, emptyCurveScene } from "./curveScene";
 import { appendWorkflowEvidence } from "./curveSceneEvidence";
 import { adaptCurveDefinition } from "./infrastructure";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace, serializeCurveAnalysisWorkspace } from "./persistence";
@@ -18,6 +18,13 @@ const measure = (definition: ReturnType<typeof polyline>, budget = 128, count = 
     if (output.kind !== "distance" || output.study.kind !== "recorded-edges") throw new Error("Expected recorded-edge distance.");
     return output;
 };
+const triangle = [[0, 0, 0], [3, 0, 0], [3, 4, 0]];
+function measuredLoop(points: number[][]) {
+    const scene = addSceneCurve(emptyCurveScene(), polyline(points, true), null, { id: "loop" });
+    const source = scene.entries[0];
+    const result = measure(source.definition);
+    return { source, result, workspace: createCurveAnalysisWorkspaceDocument({ scene, sceneEvidence: [result.evidence] }) };
+}
 
 describe("Recorded-edge distance", () => {
     it("uses every zigzag edge and resolves the original parameters for probing and trimming", () => {
@@ -63,6 +70,40 @@ describe("Recorded-edge distance", () => {
             expect(probe(6).position).toEqual({ x: 3, y: 3, z: 0 });
             expect(probe(12)).toEqual({ t: 1, position: { x: 0, y: 0, z: 0 } });
         }
+    });
+
+    it("extracts a 4 m open arc through either form of the triangle's seam", () => {
+        for (const points of [triangle, [...triangle, [0, 0, 0], [0, 0, 0]]]) {
+            const { source, result, workspace } = measuredLoop(points);
+            expect(result.study.length).toBe(12);
+            const next = extractClosedSceneArc(workspace, result, 10, 4);
+            const [original, arc] = next.scene.entries;
+            expect(original).toEqual(source);
+            expect(workspace.scene.entries).toEqual([source]);
+            expect(arc.definition).toMatchObject({ representation: "polyline", domain: { closed: false, periodic: false } });
+            expect(arc.definition.source.points).toEqual([[expect.closeTo(1.2, 12), 1.6, 0], [0, 0, 0], [2, 0, 0]]);
+            expect(measure(arc.definition).study.length).toBeCloseTo(4, 12);
+            const evidence = next.sceneEvidence[1];
+            expect(evidence.settings).toMatchObject({ sourceEvidenceId: result.evidence.id, startDistance: 10,
+                forwardLength: 4, endDistance: 2, wrapped: true, outputId: arc.id });
+            expect(evidence.sources[0]).toMatchObject({ id: source.id, revision: source.definition.identity.curveRevision });
+            expect(parseCurveAnalysisWorkspace(serializeCurveAnalysisWorkspace(next))).toEqual(next);
+            const exactSeam = extractClosedSceneArc(workspace, result, 10, 2);
+            expect(exactSeam.scene.entries[1].definition.source.points).toEqual([[expect.closeTo(1.2, 12), 1.6, 0], [0, 0, 0]]);
+            expect(exactSeam.sceneEvidence[1].settings).toMatchObject({ endDistance: 12, wrapped: false });
+        }
+    });
+
+    it("refuses invalid spans, stale studies and an unmeasured gap at the seam", () => {
+        const { source, result, workspace } = measuredLoop(triangle);
+        for (const [start, span] of [[10, 12], [0, 0], [-1, 4], [12, 4], [0, Infinity]]) {
+            expect(() => extractClosedSceneArc(workspace, result, start, span)).toThrow(/positive forward length shorter than one lap/);
+        }
+        const changed = editSceneCurve(workspace.scene, source.id, { definition: source.definition });
+        expect(() => extractClosedSceneArc({ ...workspace, scene: changed }, result, 10, 4)).toThrow(/active Curve revision/);
+        expect(workspace.scene.entries).toEqual([source]);
+        const almostClosed = measuredLoop([...triangle, [0, 5e-13, 0]]);
+        expect(() => extractClosedSceneArc(almostClosed.workspace, almostClosed.result, 10, 4)).toThrow(/endpoints differ/);
     });
 
     it("withholds the axis when all recorded segments have zero length", () => {

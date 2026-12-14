@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { distance as pointDistance, type Point3 } from "../curveAnalysis/curveNumericalWorkflows";
-import { isRecordedPolylineDistance } from "../curveAnalysis/curveRecordedEdgeDistance";
+import { isRecordedPolylineDistance, validClosedEdgeArcRange } from "../curveAnalysis/curveRecordedEdgeDistance";
 import { visibleCurveContact, type CurveContactInspection } from "../curveAnalysis/curveContactInspection";
 import { contactSplitCandidate, type ContactResult, type ContactRun } from "../curveAnalysis/curveContactSplit";
 import { distanceTrimProblem, retainedDistanceProbe, validDistanceTrimRange, type DistanceResult } from "../curveAnalysis/curveDistanceTrim";
@@ -14,11 +14,12 @@ const generation = ({ definition }: CurveNumericalSource) =>
 const percent = (coverage: number) => `${(100 * coverage).toFixed(1)}%`;
 const contactPoint = ({ x, y, z }: Point3) => `(${[x, y, z].map(value => Number(value.toPrecision(7))).join(", ")})`;
 
-export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTrimDistance, onProbe, onInspectContact, mode, visible }: {
+export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTrimDistance, onExtractClosedArc, onProbe, onInspectContact, mode, visible }: {
     workspace: CurveAnalysisWorkspaceDocument;
     onEvidence: (e: CurveWorkflowEvidence) => void;
     onSplitContact: (result: ContactResult, run: ContactRun, index: number) => void;
     onTrimDistance: (result: DistanceResult, start: number, end: number) => void;
+    onExtractClosedArc: (result: DistanceResult, start: number, span: number) => void;
     onProbe?: (u: number) => void;
     onInspectContact?: (inspection: CurveContactInspection | null) => void;
     mode: "contacts" | "distance";
@@ -31,6 +32,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
     const [distance, setDistance] = useState(0);
     const [trimStart, setTrimStart] = useState("0");
     const [trimEnd, setTrimEnd] = useState("");
+    const [forwardLength, setForwardLength] = useState("");
     const [refine, setRefine] = useState(true);
     const [notice, setNotice] = useState("");
     const [phase, setPhase] = useState("");
@@ -41,6 +43,7 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
     const scene = workspace.scene;
     const active = scene.entries.find(entry => entry.id === scene.activeId);
     const recordedDistance = mode === "distance" && !!active && isRecordedPolylineDistance(active.definition);
+    const closedArc = recordedDistance && active.definition.domain.closed;
     const sources = contactMode === "self" ? (active ? [active] : []) : scene.selectedIds.flatMap(id => {
         const entry = scene.entries.find(candidate => candidate.id === id);
         return entry ? [entry] : [];
@@ -121,10 +124,14 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
     const adaptive = arc?.study.kind === "adaptive-chords" ? arc.study : null;
     const distanceMax = arc && Number.isFinite(arc.study.length) ? arc.study.length : undefined;
     const distanceUnavailable = retained?.key === key && retained.result.kind === "distance-unavailable";
-    const trimProblem = arc && (retained?.key === key ? distanceTrimProblem(workspace, arc) : "Rerun the distance study for the current inputs.");
+    const trimProblem = arc && (retained?.key === key
+        ? distanceTrimProblem(workspace, arc, closedArc ? "closed-arc" : "trim")
+        : "Rerun the distance study for the current inputs.");
     const startDistance = trimStart ? Number(trimStart) : NaN;
-    const endDistance = trimEnd ? Number(trimEnd) : NaN;
-    const canTrim = arc && visible && !phase && !trimProblem && validDistanceTrimRange(startDistance, endDistance, arc.study.length);
+    const distanceInput = closedArc ? forwardLength : trimEnd;
+    const requestedDistance = distanceInput ? Number(distanceInput) : NaN;
+    const validRange = closedArc ? validClosedEdgeArcRange : validDistanceTrimRange;
+    const canTrim = arc && visible && !phase && !trimProblem && validRange(startDistance, requestedDistance, arc.study.length);
     const canProbe = !!(active && arc?.study.complete
         && active.id === arc.definition.identity.curveId
         && active.definition.identity.curveRevision === arc.definition.identity.curveRevision
@@ -204,20 +211,26 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
                 setNotice(String(e));
             } }}>Probe retained distance</button>
         <fieldset>
-          <legend>Trim by distance</legend>
+          <legend>{closedArc ? "Extract open arc" : "Trim by distance"}</legend>
+          {closedArc && <p>Follow the recorded vertex order. Start before the end of the loop and keep less than one lap.</p>}
           <label>Start distance ({arc.definition.units.position})<input type="number" min="0" max={distanceMax} step="any"
             value={trimStart} onChange={event => setTrimStart(event.target.value)}/></label>
-          <label>End distance ({arc.definition.units.position})<input type="number" min="0" max={distanceMax} step="any"
-            value={trimEnd} onChange={event => setTrimEnd(event.target.value)}/></label>
+          <label>{closedArc ? "Forward length" : "End distance"} ({arc.definition.units.position})<input type="number" min="0" max={distanceMax} step="any"
+            value={distanceInput} onChange={event => (closedArc ? setForwardLength : setTrimEnd)(event.target.value)}/></label>
           <button type="button" disabled={!canTrim} onClick={() => {
               if (!canTrim) return;
               try {
-                  onTrimDistance(arc, startDistance, endDistance);
-                  setNotice("Created a trimmed Curve and retained its distance evidence.");
+                  if (closedArc) {
+                      onExtractClosedArc(arc, startDistance, requestedDistance);
+                      setNotice("Created an open arc and retained its distance evidence.");
+                  } else {
+                      onTrimDistance(arc, startDistance, requestedDistance);
+                      setNotice("Created a trimmed Curve and retained its distance evidence.");
+                  }
               } catch (error) {
                   setNotice(error instanceof Error ? error.message : String(error));
               }
-          }}>Create trimmed curve</button>
+          }}>{closedArc ? "Create open arc" : "Create trimmed curve"}</button>
           {trimProblem && <p>{trimProblem}</p>}
         </fieldset>
         {!!adaptive?.equalSamples.length && <div dangerouslySetInnerHTML={{ __html: workflowSeriesSvg({ label: "Interval-spacing residual", xLabel: "distance", yLabel: arc.definition.units.position, points: adaptive.equalSamples.map(s => ({ x: s.s, y: s.residual })) }) }}/>}</>}

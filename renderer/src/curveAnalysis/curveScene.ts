@@ -36,6 +36,7 @@ export type CurveSceneState = {
     selectedIds: string[];
 };
 export const CURVE_SCENE_SOURCE_LIMIT = 64;
+export const CURVE_SCENE_VERTEX_EDIT_LIMIT = 8192;
 export const emptyCurveScene = (): CurveSceneState => ({ version: 1, entries: [], activeId: null, selectedIds: [] });
 /** Authored scene entries own their editing and CurveMesh state. Synthesized
  * native display copies retain documentId and defer to an existing replay editor. */

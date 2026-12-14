@@ -43,6 +43,42 @@ export type RecordedEdgeDistanceStudy = EdgeDistanceAxis & {
     equalSamples: Array<EdgePosition & { s: number }>;
 };
 
+export function validClosedEdgeArcRange(start: number, span: number, length: number) {
+    return Number.isFinite(length) && Number.isFinite(start) && Number.isFinite(span)
+        && start >= 0 && start < length && span > 0 && span < length;
+}
+
+export function extractClosedRecordedArc(definition: CanonicalCurveDefinition, study: RecordedEdgeDistanceStudy, start: number, span: number) {
+    if (!study.complete || !validClosedEdgeArcRange(start, span, study.length))
+        throw new Error("Enter a start inside the measured loop and a positive forward length shorter than one lap.");
+
+    const points = recordedPositions(definition);
+    const remaining = study.length - start;
+    const wrapped = span > remaining;
+    const endDistance = wrapped ? span - remaining : span === remaining ? study.length : start + span;
+    const samePoint = (a: Point3, b: Point3) => a.x === b.x && a.y === b.y && a.z === b.z;
+    if (wrapped && !samePoint(points[0], points.at(-1)!))
+        throw new Error("The measured endpoints differ, so the arc cannot wrap across their gap.");
+
+    const probe = probeRecordedEdges(points, definition.domain, study);
+    const first = probe(start), last = probe(endDistance);
+    const vertices = [first.position];
+    const append = (point: Point3) => {
+        if (!samePoint(vertices.at(-1)!, point)) vertices.push(point);
+    };
+    const appendInterior = (min: number, max: number) => {
+        for (let i = 1; i < points.length; i++) {
+            const s = study.cumulative[i];
+            if (s > min && s < max) append(points[i]);
+        }
+    };
+    appendInterior(start, wrapped ? Infinity : endDistance);
+    if (wrapped) appendInterior(0, endDistance);
+    append(last.position);
+    if (vertices.length < 2) throw new Error("The requested arc is shorter than the recorded path can resolve.");
+    return { first, last, vertices, endDistance, wrapped };
+}
+
 export function analyzeRecordedEdgeDistance(definition: CanonicalCurveDefinition, count: number): RecordedEdgeDistanceStudy {
     if (!Number.isInteger(count) || count < 2 || count > 512)
         throw new Error("Distance sampling needs an integer count of 2–512.");
