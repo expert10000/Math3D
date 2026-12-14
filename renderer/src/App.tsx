@@ -112931,6 +112931,20 @@ case "mobius":
                         <strong>{geometrySelectedSceneObject?.name ?? "No object selected"}</strong>
                         <span>Geometry / {geometrySelectedSceneObject && "type" in geometrySelectedSceneObject ? geometrySelectedSceneObject.type : "scene object"}</span>
                         <span>{geometrySelectedSceneMeshInfo ? `${geometrySelectedSceneMeshInfo.vertCount.toLocaleString()} V · ${geometrySelectedSceneMeshInfo.triCount.toLocaleString()} F` : "Select an object to inspect geometry"}</span>
+                        {geometrySelectedSceneObject && (
+                          <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 }}>
+                            <span>Material color</span>
+                            <input
+                              type="color"
+                              value={toHexColorString(geometrySelectedSceneObject.material?.color)}
+                              onChange={(event) => handleUpdateGeometryMaterial(geometrySelectedSceneObject.id, {
+                                color: fromHexColorString(event.target.value),
+                              })}
+                              disabled={geometryLockedObjectIds.has(geometrySelectedSceneObject.id)}
+                              style={{ width: 44, height: 28, padding: 2 }}
+                            />
+                          </label>
+                        )}
                       </div>
                       {geometrySelectedSceneObject && (
                         <button

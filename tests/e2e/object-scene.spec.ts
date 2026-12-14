@@ -334,6 +334,44 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
   }
 });
 
+test("Geometry Inspector edits the selected object's material color", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-inspector-color-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp({ APPDATA: profileDir, LOCALAPPDATA: profileDir });
+    app = launched.app;
+    const { page } = launched;
+    await page.setViewportSize({ width: 1680, height: 1000 });
+    await resetStorage(page);
+    await openProceduralGeometry(page);
+
+    const summary = page.getByTestId("geometry-inspector-summary");
+    const color = summary.getByLabel("Material color", { exact: true });
+    await expect(summary).toContainText("Box");
+    await expect(color).toBeInViewport();
+    await color.fill("#21a364");
+
+    await page.getByTestId("geometry-right-open-object").click();
+    const detailsColor = page.getByTestId("geometry-left-panel").locator('input[type="color"]');
+    await expect(detailsColor).toHaveValue("#21a364");
+
+    await clickGeometryControl(page, "geometry-professional-action-gallery");
+    await page.getByTestId("geometry-gallery-quick-add-cone").click();
+    await expect(summary).toContainText("Cone");
+    await expect(color).not.toHaveValue("#21a364");
+
+    await openGeometrySceneTree(page);
+    const boxRow = page.getByTestId("unified-object-tree").getByRole("button", { name: "Box", exact: true });
+    await boxRow.click();
+    await expect(color).toHaveValue("#21a364");
+    await boxRow.click();
+    await expect(color).toHaveCount(0);
+  } finally {
+    if (app) await app.close();
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
 test("Object/scene behavior: create, toggle visibility, remove, overlay state remains consistent", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-obj-"));
   const env = {
