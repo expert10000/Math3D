@@ -2378,6 +2378,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const radiusRef = useRef<number>(3);
   const boundsBoxRef = useRef<THREE.Box3 | null>(null);
   const forceReframeRef = useRef<(() => void) | null>(null);
+  const emitViewportDebugRef = useRef<((phase: string) => void) | null>(null);
   const meshReframeAppliedTokenRef = useRef(0);
   const onCameraTourEventRef = useRef<Props["onCameraTourEvent"] | undefined>(undefined);
   const onPerformanceSnapshotRef = useRef<Props["onPerformanceSnapshot"] | undefined>(undefined);
@@ -4161,6 +4162,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         },
       });
     };
+    emitViewportDebugRef.current = emitViewportDebug;
     let lastViewportDebugAt = 0;
     const emitViewportDebugThrottled = (phase: string) => {
       if (!onViewportDebug) return;
@@ -6260,6 +6262,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         preservedCameraSignatureRef.current = cameraSignature;
       }
       forceReframeRef.current = null;
+      emitViewportDebugRef.current = null;
       requestOverlayRenderRef.current = null;
       stopCameraTour("stopped", false);
       stopAnimationLoop();
@@ -10794,6 +10797,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     cam.lookAt(ctrls.target);
     updatePerspectiveCameraClipping(cam, ctrls.target, radiusRef.current);
     ctrls.update();
+    // A one-shot camera change may fall inside the throttled controls update.
+    emitViewportDebugRef.current?.("camera-override");
   }, [cameraOverrideToken]);
 
   useEffect(() => {

@@ -397,10 +397,12 @@ test("GGL10 all ten curated copies render in actual workers with ready-to-use na
     await page.getByTestId("graph2d-parameters-open").click(); const panel = page.getByTestId("graph2d-parameters"), guidance = getGraph2DInteractivePresetGuidance(saved);
     await expect(panel).toContainText("No active frame");
     for (const parameter of saved.source.variables) {
+      if (!parameter.control) throw new Error(`Expected range controls for ${parameter.name}.`);
       const slider = panel.getByLabel(`${parameter.name} slider`, { exact: true });
       await expect(slider).toHaveAttribute("min", String(parameter.control.min)); await expect(slider).toHaveAttribute("max", String(parameter.control.max));
     }
-    const parameter = saved.source.variables.find((p: { name: string }) => p.name === guidance.animation.parameter);
+    const parameter = saved.source.variables.find(p => p.name === guidance.animation.parameter);
+    if (!parameter?.control) throw new Error(`Expected a range for ${guidance.animation.parameter}.`);
     const index = ["line-comparison", "circle-ellipse", "translated-quadratic"].includes(original.id) ? 1 : 0;
     const curve = page.locator(`[data-graph2d-path="${saved.source.objects[index].id}"]`).first();
     const baseline = await curve.getAttribute("d");
