@@ -1,6 +1,7 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import type { SavedSurfaceResultReference } from "../surfaceAnalysis/persistence";
 import { readSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "../surfaceAnalysis/savedSurfaceSnapshot";
+import { verifyRecordedTorusMesh, type RecordedMeshVerification } from "../surfaceAnalysis/recordedTorusMeshVerification";
 import type { SurfaceSnapshotVersionInfo } from "../surfaceAnalysis/surfaceSnapshotArtifacts";
 import { SurfaceAnalysisReportPanel } from "./SurfaceAnalysisReport";
 import { SurfaceConvergenceEvidence } from "./SurfaceConvergencePanel";
@@ -40,8 +41,12 @@ function SavedReport({ snapshot, onOpenRecordedMesh }: {
 }) {
   const view = snapshot.reportView;
   const [field, setField] = useState(view?.field ?? "K");
-  if (!snapshot.report) return null;
-  const { convergence, definition, sections } = snapshot.report;
+  const [verified, setVerified] = useState<{ snapshot: SavedSurfaceSnapshot; result: RecordedMeshVerification | null } | null>(null);
+  const report = snapshot.report;
+  if (!report) return null;
+  const { convergence, definition, recordedPatchMesh, sections } = report;
+  const requiresVerification = !!recordedPatchMesh?.stitchedV;
+  const verification = verified?.snapshot === snapshot ? verified.result : null;
   const warnings = convergence
     ? [...new Set(sections.find(section => section.kind === "surface-convergence")?.warnings)]
       .filter(warning => !convergence.notes.includes(warning))
@@ -56,10 +61,22 @@ function SavedReport({ snapshot, onOpenRecordedMesh }: {
       {convergence ? <div className="surface-convergence">
         {convergence.rows.length > 0 && <div className="surface-convergence-actions">
           <button type="button" onClick={() => downloadRecordedSurfaceConvergence(snapshot)}>Download convergence CSV</button>
-          {snapshot.report.recordedPatchMesh && onOpenRecordedMesh && <button type="button" onClick={() => onOpenRecordedMesh(snapshot)}>
+          {requiresVerification && <button type="button" onClick={() => setVerified({ snapshot, result: verifyRecordedTorusMesh(report) })}>
+            Verify recorded mesh
+          </button>}
+          {recordedPatchMesh && onOpenRecordedMesh && <button type="button"
+            disabled={requiresVerification && verification?.status !== "verified"}
+            aria-describedby={requiresVerification ? "surface-recorded-mesh-verification" : undefined}
+            onClick={() => onOpenRecordedMesh(snapshot)}>
             Open recorded mesh in Mesh
           </button>}
         </div>}
+        {requiresVerification && <p id="surface-recorded-mesh-verification" data-testid="surface-recorded-mesh-verification" role="status">
+          {verification?.status === "verified"
+            ? `Recorded mesh verified · triangle area ${verification.meshArea.toPrecision(10)} · recorded area ${verification.recordedArea.toPrecision(10)} ${definition.units.length}².`
+            : verification?.status === "inconsistent" ? `Mesh verification failed. ${verification.reason}`
+              : "Verify the recorded mesh before opening it."}
+        </p>}
         <SurfaceConvergenceEvidence result={convergence} lengthUnit={definition.units.length} />
         {warnings.length > 0 && <ul aria-label="Recorded convergence warnings">
           {warnings.map(warning => <li key={warning}>{warning}</li>)}

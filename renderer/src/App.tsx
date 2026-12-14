@@ -525,6 +525,7 @@ import { createSurfaceProbeEvidence, surfaceProbeEvidenceCsv,
 import { editSurfaceLayerDisplay } from "./surfaceAnalysis/surfaceLayerDisplay";
 import { presentSurfaceAnalysisResult } from "./surfaceAnalysis/surfaceResultPresentation";
 import { qualifySavedSurfaceResult, surfaceResultReceipt } from "./surfaceAnalysis/savedSurfaceResults";
+import { verifyRecordedTorusMesh } from "./surfaceAnalysis/recordedTorusMeshVerification";
 import { captureSavedSurfaceSnapshot, type SavedSurfaceSnapshot } from "./surfaceAnalysis/savedSurfaceSnapshot";
 import { MAX_SURFACE_ARTIFACT_BYTES } from "./surfaceAnalysis/surfaceSnapshotArtifactTypes";
 import { useSurfaceSnapshotArtifacts } from "./surfaceAnalysis/useSurfaceSnapshotArtifacts";
@@ -83971,8 +83972,9 @@ case "mobius":
     openDerivedSurfaceMesh(record, true);
   };
   const openRecordedSurfacePatch = (snapshot: SavedSurfaceSnapshot) => {
-    const mesh = snapshot.report?.recordedPatchMesh;
-    if (!mesh) return;
+    const report = snapshot.report;
+    const mesh = report?.recordedPatchMesh;
+    if (!report || !mesh || verifyRecordedTorusMesh(report)?.status === "inconsistent") return;
     const { definition } = snapshot;
     const copyId = `${definition.identity.key}:recorded-patch:${crypto.randomUUID()}`;
     const { record, payload, geometry } = createMeasuredChartPatchMesh(definition, mesh, copyId);

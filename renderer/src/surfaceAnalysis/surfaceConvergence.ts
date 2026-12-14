@@ -131,7 +131,7 @@ function regionClassifier(footprint: SurfaceConvergenceInput["footprint"]) {
   };
 }
 
-function triangleArea(a: SurfaceDifferentialVec3, b: SurfaceDifferentialVec3, c: SurfaceDifferentialVec3) {
+export function triangleArea(a: SurfaceDifferentialVec3, b: SurfaceDifferentialVec3, c: SurfaceDifferentialVec3) {
   const [x, y, z] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const [i, j, k] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
   return .5 * Math.hypot(y * k - z * j, z * i - x * k, x * j - y * i);
