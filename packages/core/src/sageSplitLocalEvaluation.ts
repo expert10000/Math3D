@@ -26,8 +26,8 @@ export function evaluateSageSplitLocalElement(study: SageLocalExtensionResult, r
       valuation: { kind: "exact", value } }));
   }
 
-  const relation = study.splitGenerator;
-  const relationDenominator = BigInt(relation?.denominator ?? 1);
+  const relation = study.splitIntegralGenerator ?? study.splitGenerator;
+  const relationDenominator = BigInt(study.splitGenerator?.denominator ?? 1);
   const constant = u * relationDenominator + v * BigInt(relation?.offset ?? "0");
   const coefficient = v * BigInt(relation?.multiplier ?? "1");
   const denominator = d * relationDenominator;
@@ -36,7 +36,8 @@ export function evaluateSageSplitLocalElement(study: SageLocalExtensionResult, r
   const coefficientOrder = padicIntegerValuation(coefficient, p);
 
   return study.branches.map((branch) => {
-    const root = relation ? branch.squarefreeRootResidue : branch.rootResidue;
+    const root = study.splitIntegralGenerator ? branch.integralRootResidue
+      : study.splitGenerator ? branch.squarefreeRootResidue : branch.rootResidue;
     if (root == null || branch.rootPrecision === null)
       throw new TypeError("The saved branch is missing its root or absolute precision.");
     // Multiplication by the exact coefficient raises the numerator's absolute cutoff.

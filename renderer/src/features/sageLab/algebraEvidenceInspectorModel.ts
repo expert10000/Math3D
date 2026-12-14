@@ -4,7 +4,7 @@ import { ALGEBRA_OPERATION_REGISTRY, analyzeBiquadraticExtensionFromDefinition,
   type SageNumberFieldPrimeResult, type SagePadicResult, type SagePrimeElement, type SagePrincipalIdealResult,
   type SageNormEquationResult, type SageQuadraticUnitResult } from "@math3d/core";
 import { qualifyAlgebraEvidence, type AlgebraEvidenceQualification } from "./algebraEvidenceQualification";
-import { formatSquarefreeGeneratorImage } from "./numberTheoryStudy";
+import { formatIntegralElement, formatSquarefreeGeneratorImage } from "./numberTheoryStudy";
 
 export type InspectorFact = Readonly<{ label: string; value: string | readonly string[] | readonly (readonly string[])[] }>;
 export type InspectorCheck = Readonly<{ label: string; status: "checked" | "reported" | "unavailable" | "failed";
@@ -163,6 +163,13 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
         facts.push(fact("Ramified uniformizer", "Squarefree generator θ"));
       if (local.splitGenerator) facts.push(fact("Squarefree roots",
         local.branches.map((branch, index) => `P${index + 1}: ${branch.squarefreeRootResidue} modulo ${local.prime}^${local.precision}`)));
+      if (local.splitIntegralGenerator) {
+        const { offset, multiplier } = local.splitIntegralGenerator;
+        facts.push(fact("Integral local relation",
+          `ω = (1 + √D)/2. Original generator = ${formatIntegralElement([BigInt(offset), BigInt(multiplier)])}.`),
+        fact("Integral roots", local.branches.map((branch, index) =>
+          `P${index + 1}: ${branch.integralRootResidue} modulo 2^${local.precision}`)));
+      }
       checks.push(check("Quadratic local data", "checked",
         "The pinned field discriminant determines split, inert or ramified behavior. Checks cover e·f, ideal norms, residue orders, base-prime valuations, split roots and any change of generator."));
       mode = "CHECKED";

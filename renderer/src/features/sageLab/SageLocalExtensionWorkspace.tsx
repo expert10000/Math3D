@@ -72,6 +72,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const record = chosen?.revisions.at(-1);
   const result = selected?.result as SageLocalExtensionResult | undefined;
   const squarefree = result?.splitGenerator ?? result?.inertGenerator ?? result?.ramifiedGenerator;
+  const integral = result?.splitIntegralGenerator;
   const fieldLabel = selected ? studyTargetLabel(project, selected) : null;
   const pinnedField = result && project?.algebraObjects?.find((entry) => entry.id === result.target.objectId)
     ?.revisions[result.target.revision - 1]?.definition;
@@ -137,7 +138,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const runBlock = !project ? "Open or create a project to run and save a study."
     : !record ? "Select an active quadratic number field to run this study."
     : preview?.error ?? (draftPrime && !draftPrime.localModelAvailable
-      ? "Could not determine a local model for this field and prime." : runtimeBlock);
+      ? draftPrime.prime === 2 ? "2-adic local models require a split quadratic field at 2."
+        : "Could not determine a local model for this field and prime." : runtimeBlock);
 
   const selectPrime = (rowPrime: number) => {
     setMessage("");
@@ -167,6 +169,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
       const { response, broker } = await handle.promise;
       if (token !== generation.current) return;
       if (!broker.ok || !response.success) {
+        if (request.params.prime === 2 && response.error?.includes("odd prime"))
+          throw new Error("Update the direct Sage worker to build split 2-adic models.");
         if (draftPrime?.usesSquarefreeGenerator && response.error?.includes("power-basis index"))
           throw new Error("This Sage worker needs an update to build this squarefree local model. Rebuild and restart the direct worker.");
         throw new Error(response.error ?? "Sage local-field operation failed.");
@@ -208,8 +212,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           onChange={(event) => setPrecision(event.target.value)} /></label>
       </fieldset>
       <small>{record ? `Pinned field: ${record.label}@${record.revision}.` : ""}
-        {" "}Odd primes 3–31 and precision 2–16 are supported. Primes dividing the defining power-basis index
-        use a squarefree generator.</small>
+        {" "}Use precision 2–16. Odd primes 3–31 are supported, and 2 is supported when it splits.
+        Odd primes dividing the defining power-basis index use a squarefree generator.</small>
       <div className="sage-study-actions"><button type="button" className="sage-study-primary" disabled={!!runBlock || busy}
         aria-describedby={runBlock ? "sage-local-run-block" : undefined}
         onClick={() => { void run(); }}>{busy ? "Running…" : "Run and save local extensions"}</button>
@@ -232,6 +236,10 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           Local {result.ramifiedGenerator ? "uniformizer" : "generator"} θ satisfies θ² = {squarefree.radicand}.
           {" "}Original generator {originalGenerator} = {formatSquarefreeGeneratorImage(squarefree)}.
         </div>}
+        {integral && <div>
+          Integral generator ω = (1 + √D)/2 for field discriminant D.
+          {" "}Original generator {originalGenerator} = {formatIntegralElement([BigInt(integral.offset), BigInt(integral.multiplier)])}.
+        </div>}
         <div role="list" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "stretch" }}>
           <div role="listitem" style={{ padding: 8, border: "1px solid #cbd5e1", borderRadius: 6 }}>
             Global field {fieldLabel}</div>
@@ -243,14 +251,18 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
             <span>{branch.ideal}; norm {branch.idealNorm}</span>
             <span>Ramification e={branch.ramificationIndex}; residue degree f={branch.residueDegree};
               local degree {branch.localDegree}</span>
-            <span>Residue field order {branch.residueOrder}. {squarefree ? "Original generator" : "Generator"} residue {branch.generatorResidue}</span>
+            <span>Residue field order {branch.residueOrder}. {squarefree || integral ? "Original generator" : "Generator"} residue {branch.generatorResidue}</span>
             <span>Uniformizer {branch.uniformizer} (valuation {branch.uniformizerValuation});
               v(p)={branch.basePrimeValuation}</span>
             {branch.squarefreeRootResidue !== undefined && <span>
               θ residue {String(BigInt(branch.squarefreeRootResidue) % BigInt(result.prime))} modulo {result.prime}.
               {" "}θ root {branch.squarefreeRootResidue} modulo {result.prime}^{branch.rootPrecision}.
             </span>}
-            {branch.rootResidue !== null && <span>{squarefree ? "Original generator root" : "Generator root"} {branch.rootResidue} modulo
+            {branch.integralRootResidue !== undefined && <span>
+              ω residue {String(BigInt(branch.integralRootResidue) % 2n)} modulo 2.
+              {" "}ω root {branch.integralRootResidue} modulo 2^{branch.rootPrecision}.
+            </span>}
+            {branch.rootResidue !== null && <span>{squarefree || integral ? "Original generator root" : "Generator root"} {branch.rootResidue} modulo
               {" "}{result.prime}^{result.precision}. Absolute precision {branch.rootPrecision}.</span>}
             <small>{branch.localField}</small>
           </div>)}
@@ -320,14 +332,14 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
                     aria-label={saved ? `Open saved study for prime ${rowPrime}` : `Use prime ${rowPrime}`}>
                     {saved ? "Open saved study" : "Use prime"}
                   </button>{usesSquarefreeGenerator && <div>Uses a squarefree generator</div>}</>
-                  : "Local model unavailable."}</td>
-                {imaginary && <td><button type="button" aria-label={`Inspect prime ideals for p=${rowPrime}`}
+                  : rowPrime === 2 ? "2-adic models require a split prime." : "Local model unavailable."}</td>
+                {imaginary && <td>{rowPrime !== 2 && <button type="button" aria-label={`Inspect prime ideals for p=${rowPrime}`}
                   aria-expanded={inspectedPrime === rowPrime}
                   aria-controls={inspectedPrime === rowPrime ? "quadratic-prime-inspection" : undefined}
                   onClick={() => {
                     if (inspectedPrime === rowPrime) setInspection(null);
                     else if (record) setInspection({ fieldId: record.id, revision: record.revision, prime: rowPrime });
-                  }}>Inspect prime ideals</button></td>}
+                  }}>Inspect prime ideals</button>}</td>}
               </tr>;
             })}</tbody>
           </table>

@@ -29,9 +29,9 @@ def run_local_extension(params):
             params["format"] != FORMAT or type(params["schemaVersion"]) is not int or params["schemaVersion"] != 1:
         raise ValueError("Local extension requires a versioned pinned number-field request.")
     prime, precision = params["prime"], params["precision"]
-    if type(prime) is not int or not 3 <= prime <= 31 or prime % 2 == 0 or not ZZ(prime).is_prime() or \
+    if type(prime) is not int or not 2 <= prime <= 31 or not ZZ(prime).is_prime() or \
             type(precision) is not int or not 2 <= precision <= 16:
-        raise ValueError("Local extension requires an odd prime at most 31 and precision 2–16.")
+        raise ValueError("Local extension requires a supported prime from 2 to 31 and precision 2–16.")
     target, records = _validated_objects(params["field"])
     record = records[-1]
     definition = record["definition"]
@@ -45,6 +45,8 @@ def run_local_extension(params):
     coefficients = [int(item) for item in definition["definingPolynomial"]]
     polynomial_discriminant = coefficients[1] ** 2 - 4 * coefficients[0]
     field_discriminant = int(global_field.discriminant())
+    if prime == 2 and field_discriminant % 8 != 1:
+        raise ValueError("2-adic local models require a split quadratic field at 2.")
     if field_discriminant == 0 or polynomial_discriminant % field_discriminant:
         raise ValueError("Polynomial and field discriminants do not determine a power-basis index.")
     index_divides = (polynomial_discriminant // field_discriminant) % prime == 0
@@ -53,16 +55,29 @@ def run_local_extension(params):
         raise ValueError("Unexpected quadratic prime-ideal decomposition.")
     split = len(ideals) == 2
     ramified = field_discriminant % prime == 0
+    integral_generator = None
+    local_generator = global_field.gen()
     squarefree = _squarefree_generator(coefficients[1], polynomial_discriminant, field_discriminant) \
-        if index_divides else None
+        if prime != 2 and index_divides else None
     if squarefree:
         multiplier = int(squarefree["multiplier"])
         offset = int(squarefree["offset"])
         denominator = squarefree["denominator"]
-        theta = (denominator * global_field.gen() - offset) / multiplier
+        theta = (denominator * local_generator - offset) / multiplier
+        local_generator = theta
+    if prime == 2:
+        relation = _squarefree_generator(coefficients[1], polynomial_discriminant, field_discriminant)
+        scale, translation = int(relation["multiplier"]), int(relation["offset"])
+        divisor = relation["denominator"]
+        # The integral generator ω = (1 + √D)/2 distinguishes the two residues at 2.
+        local_generator = (1 + (divisor * local_generator - translation) / scale) / 2
+        integral_generator = {"multiplier": str(2 * scale // divisor), "offset": str((translation - scale) // divisor)}
     base = Qp(prime, prec=precision)
     ring = PolynomialRing(base, "t")
-    polynomial = ring([-int(squarefree["radicand"]), 0, 1]) if squarefree else ring(coefficients)
+    if integral_generator:
+        polynomial = ring([(1 - field_discriminant) // 4, -1, 1])
+    else:
+        polynomial = ring([-int(squarefree["radicand"]), 0, 1]) if squarefree else ring(coefficients)
     modulus = prime ** precision
     roots = {}
     generator_shift = 0
@@ -96,8 +111,9 @@ def run_local_extension(params):
         residue_field = ideal.residue_field()
         generator_residue = residue_field(global_field.gen())
         squarefree_root = None
+        integral_root = None
         if split:
-            residue = int(residue_field(theta)) if squarefree else int(generator_residue)
+            residue = int(residue_field(local_generator))
             root = roots.get(residue)
             if root is None or residue in branch_residues:
                 raise ValueError("Split local root does not match its prime-ideal residue map.")
@@ -107,6 +123,10 @@ def run_local_extension(params):
             if squarefree:
                 squarefree_root = root_value
                 root_value = ((multiplier * root_value + offset) * pow(denominator, -1, modulus)) % modulus
+            elif integral_generator:
+                integral_root = root_value
+                root_value = (int(integral_generator["multiplier"]) * root_value + int(integral_generator["offset"])) % modulus
+            if squarefree or integral_generator:
                 if residue_field(root_value) != generator_residue:
                     raise ValueError("Split generator relation does not match the prime-ideal residue map.")
             root_residue = str(root_value)
@@ -136,9 +156,12 @@ def run_local_extension(params):
             "rootResidue": root_residue, "rootPrecision": root_precision}
         if squarefree_root is not None:
             branch["squarefreeRootResidue"] = str(squarefree_root)
+        if integral_root is not None:
+            branch["integralRootResidue"] = str(integral_root)
         branches.append(branch)
     if split:
-        branches.sort(key=lambda item: int(item.get("squarefreeRootResidue", item["generatorResidue"])) % prime)
+        branches.sort(key=lambda item: int(item.get("integralRootResidue",
+            item.get("squarefreeRootResidue", item["generatorResidue"]))) % prime)
     splitting = "split" if split else "ramified" if branches[0]["ramificationIndex"] == 2 else "inert"
     if sum(item["ramificationIndex"] * item["residueDegree"] for item in branches) != 2:
         raise ValueError("Local degrees do not sum to the global degree.")
@@ -151,4 +174,6 @@ def run_local_extension(params):
         result["generatorShift"] = generator_shift
     if squarefree:
         result[f"{splitting}Generator"] = squarefree
+    if integral_generator:
+        result["splitIntegralGenerator"] = integral_generator
     return result

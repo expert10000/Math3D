@@ -352,7 +352,7 @@ export const buildAlgebraOperationRequest = <K extends AlgebraOperationId>(proje
       input as AlgebraOperationArguments["sage.numberTheory.padic"]) as unknown as Record<string, unknown>;
   } else if (id === "sage.numberField.localExtensions") {
     if (!exact(input, ["prime", "precision"]))
-      throw new TypeError("Local extension requires an odd prime and finite precision.");
+      throw new TypeError("Local extension requires a prime and finite precision.");
     params = buildSageLocalExtensionInput(project, target, input.prime as number,
       input.precision as number) as unknown as Record<string, unknown>;
   } else if (id === "sage.ellipticCurve.dossier") {

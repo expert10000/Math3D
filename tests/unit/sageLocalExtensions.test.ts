@@ -165,12 +165,13 @@ describe("SAGE-G03 quadratic local extensions", () => {
     }
   });
 
-  it("summarizes all ten supported odd primes using the field discriminant", () => {
+  it("summarizes splitting and model availability from the field discriminant", () => {
     const { project, target } = setup();
     const summary = summarizeSageLocalExtensionPrimes(project, target);
     expect(summary.fieldDiscriminant).toBe("5");
-    expect(summary.rows.map(({ prime }) => prime)).toEqual([3, 5, 7, 11, 13, 17, 19, 23, 29, 31]);
-    expect(summary.rows.filter(({ prime }) => [3, 5, 11].includes(prime))).toEqual([
+    expect(summary.rows.map(({ prime }) => prime)).toEqual([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31]);
+    expect(summary.rows.filter(({ prime }) => [2, 3, 5, 11].includes(prime))).toEqual([
+      { prime: 2, splitting: "inert", branchDegrees: [[1, 2]], localModelAvailable: false },
       { prime: 3, splitting: "inert", branchDegrees: [[1, 2]], localModelAvailable: true },
       { prime: 5, splitting: "ramified", branchDegrees: [[2, 1]], localModelAvailable: true },
       { prime: 11, splitting: "split", branchDegrees: [[1, 1], [1, 1]], localModelAvailable: true },
@@ -186,7 +187,7 @@ describe("SAGE-G03 quadratic local extensions", () => {
     const { project, target } = setup("-45");
     const summary = summarizeSageLocalExtensionPrimes(project, target);
     expect(summary.fieldDiscriminant).toBe("5");
-    expect(summary.rows[0]).toEqual({ prime: 3, splitting: "inert", branchDegrees: [[1, 2]],
+    expect(summary.rows.find(({ prime }) => prime === 3)).toEqual({ prime: 3, splitting: "inert", branchDegrees: [[1, 2]],
       localModelAvailable: true, usesSquarefreeGenerator: true });
     expect(summary.rows.find(({ prime }) => prime === 11)).toMatchObject({ splitting: "split", localModelAvailable: true });
     const splitIndex = setup("-605");
@@ -196,6 +197,56 @@ describe("SAGE-G03 quadratic local extensions", () => {
     expect(summarizeSageLocalExtensionPrimes(ramifiedIndex.project, ramifiedIndex.target).rows.find(({ prime }) => prime === 5))
       .toMatchObject({ splitting: "ramified", branchDegrees: [[2, 1]], localModelAvailable: true,
         usesSquarefreeGenerator: true });
+  });
+
+  it.each([
+    { constant: "-17", scale: 1, images: ["23", "41"], originalImages: ["23", "105"] },
+    { constant: "-153", scale: 3, images: ["5", "59"], originalImages: ["69", "59"] },
+  ])("pins split 2-adic integral roots and evaluates elements in x² + ($constant)", ({ constant, scale, images, originalImages }) => {
+    const { project, k, target } = setup(constant);
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
+      { prime: 2, precision: 6 });
+    expect(summarizeSageLocalExtensionPrimes(project, target).rows[0]).toEqual({
+      prime: 2, splitting: "split", branchDegrees: [[1, 1], [1, 1]], localModelAvailable: true,
+    });
+    const splitIntegralGenerator = { multiplier: String(2 * scale), offset: String(-scale) };
+    const branches = split.branches.map((branch, index) => ({ ...branch, generatorResidue: "1",
+      localField: "2-adic Field with capped relative precision 6", uniformizer: "2",
+      idealNorm: "2", residueOrder: 2, rootResidue: images[index], rootPrecision: 6,
+      integralRootResidue: ["12", "53"][index] }));
+    const result = { ...split, target, targetHash: k.contentHash, prime: 2, precision: 6, fieldDiscriminant: "17",
+      polynomial: [constant, "0", "1"], splitIntegralGenerator, branches };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.10", backend: "docker", jobId: "sage-g03-split-dyadic",
+        elapsedMs: 1, warnings: [] });
+    const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
+    const savedResult = reopened.algebraEvidence?.[0].result as SageLocalExtensionResult;
+    expect(savedResult).toEqual(result);
+    expect(evaluateSageSplitLocalElement(savedResult, {
+      coefficients: [String(scale), "1"], denominator: String(2 * scale),
+    })).toMatchObject([
+      { representative: { numerator: "12", denominator: "1" }, absolutePrecision: 6, valuation: { kind: "exact", value: 2 } },
+      { representative: { numerator: "53", denominator: "1" }, absolutePrecision: 6, valuation: { kind: "exact", value: 0 } },
+    ]);
+    expect(evaluateSageSplitLocalElement(savedResult, { coefficients: ["0", "1"], denominator: "1" }))
+      .toMatchObject(originalImages.map((numerator) => ({ representative: { numerator, denominator: "1" }, absolutePrecision: 7 })));
+
+    const reject = (forged: typeof result, message: RegExp) => {
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
+        project.identity.id, project.algebraObjects!)).toThrow(message);
+    };
+    reject({ ...result, splitIntegralGenerator: { ...splitIntegralGenerator, offset: "0" } }, /integral generator relation/);
+    reject({ ...result, branches: [{ ...branches[0], integralRootResidue: "13" }, branches[1]] }, /integral root/);
+    reject({ ...result, branches: [branches[0], { ...branches[0], ideal: branches[1].ideal }] }, /distinct and ordered/);
+  });
+
+  it("reports inert and ramified behavior at 2 without enabling a local model", () => {
+    for (const [constant, splitting] of [["-5", "inert"], ["-2", "ramified"]]) {
+      const { project, target } = setup(constant);
+      expect(summarizeSageLocalExtensionPrimes(project, target).rows[0])
+        .toMatchObject({ prime: 2, splitting, localModelAvailable: false });
+      expect(() => buildSageLocalExtensionInput(project, target, 2, 6)).toThrow(/split quadratic field/);
+    }
   });
 
   it.each([
@@ -410,9 +461,9 @@ describe("SAGE-G03 quadratic local extensions", () => {
       { ...result, generatorShift: 4 }, runtime)).toThrow(/generator shift/);
     expect(() => parseProjectAlgebraEvidence({ ...evidence, request: { ...request,
       params: { ...request.params, prime: 5 } } }, project.identity.id, project.algebraObjects!)).toThrow();
-    for (const prime of [2, 9, 37])
+    for (const prime of [9, 37])
       expect(() => buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
-        { prime, precision: 8 })).toThrow(/odd prime/);
+        { prime, precision: 8 })).toThrow(/supported prime/);
     const gate = algebraOperationsFor(project, target, [{ backend: "docker", available: true,
       operations: ["number-field.prime-decomposition"] }])
       .find((item) => item.definition.id === "sage.numberField.localExtensions")!;

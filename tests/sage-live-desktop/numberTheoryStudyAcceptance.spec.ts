@@ -795,11 +795,11 @@ test("live Sage checks quadratic element valuations and principal ideals and reo
   } finally { await closeSurfaceApp(ctx); await new Promise<void>((done) => proxy.close(() => done())); }
 });
 
-async function startNumberFieldTestWorker() {
+async function startNumberFieldTestWorker(operation = "sage.numberField.elementDossier") {
   const healthResponse = await fetch(new URL("/health", serviceUrl), { signal: AbortSignal.timeout(30_000) });
   expect(healthResponse.ok).toBe(true);
   const workerHealth = await healthResponse.json();
-  expect(workerHealth).toMatchObject({ available: true, operations: expect.arrayContaining(["sage.numberField.elementDossier"]) });
+  expect(workerHealth).toMatchObject({ available: true, operations: expect.arrayContaining([operation]) });
   let online = true;
   let sageRuns = 0;
   const proxy = createServer(async (request, response) => {
@@ -833,6 +833,99 @@ async function startNumberFieldTestWorker() {
     close: () => new Promise<void>((done) => proxy.close(() => done())),
   };
 }
+
+test("live Sage saves split 2-adic models and evaluates both saved branches offline", async () => {
+  test.setTimeout(300_000);
+  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("split-dyadic-plane"),
+    { stableKey: "split-dyadic", title: "Split 2-adic models" });
+  const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
+    revision: 1, label: "Q", definition: { kind: "rational-field" } });
+  project = core.upsertMath3DProjectAlgebraObject(project, q);
+  const field = (label: string, generator: string, constant: string) => {
+    const record = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, label),
+      revision: 1, label, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
+        definingPolynomial: [constant, "0", "1"], generator } });
+    project = core.upsertMath3DProjectAlgebraObject(project, record);
+    return record;
+  };
+  const examples = [
+    { record: field("Split at 2", "a", "-17"), scale: 1, relation: "a = -1 + 2ω" },
+    { record: field("Scaled split at 2", "b", "-153"), scale: 3, relation: "b = -3 + 6ω" },
+  ];
+  const unavailable = [
+    { record: field("Inert at 2", "c", "-5"), splitting: "inert" },
+    { record: field("Ramified at 2", "d", "-2"), splitting: "ramified" },
+  ];
+  const worker = await startNumberFieldTestWorker("sage.numberField.localExtensions");
+  let ctx: LaunchedSurfaceApp | null = null;
+  const open = async (raw: string) => {
+    ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: worker.url });
+    await resetSurfaceAppState(ctx.page);
+    await openNumberTheoryProject(ctx, project, raw);
+    const workspace = ctx.page.getByTestId("number-theory-workspace");
+    await workspace.getByRole("button", { name: "Local extensions", exact: true }).click();
+    return workspace;
+  };
+  const select = async (local: Locator, id: string) => {
+    await local.getByLabel("Saved quadratic field").selectOption(id);
+    await local.getByLabel("ℚₚ precision digits").fill("6");
+  };
+  const verify = async (local: Locator, relation: string) => {
+    const model = local.getByTestId("local-extension-saved-result");
+    await expect(model).toContainText("p=2 · split");
+    await expect(model).toContainText(`Original generator ${relation}.`);
+    await expect(model).toContainText("ω residue 0 modulo 2. ω root 12 modulo 2^6.");
+    await expect(model).toContainText("ω residue 1 modulo 2. ω root 53 modulo 2^6.");
+  };
+  try {
+    const workspace = await open(core.serializeMath3DProject(project));
+    const local = workspace.getByTestId("number-theory-local-extensions");
+    const table = local.getByRole("table", { name: "Quadratic prime splitting" });
+    const primeTwo = table.getByRole("row", { name: /^2 / });
+    const run = local.getByRole("button", { name: "Run and save local extensions", exact: true });
+    for (const { record, splitting } of unavailable) {
+      await select(local, record.id);
+      await local.getByLabel("Rational prime p").fill("2");
+      await expect(primeTwo.getByRole("cell", { name: splitting, exact: true })).toBeVisible();
+      await expect(primeTwo).toContainText("2-adic models require a split prime.");
+      await expect(local).toContainText("2-adic local models require a split quadratic field at 2.");
+      await expect(run).toBeDisabled();
+    }
+    for (const example of examples) {
+      await select(local, example.record.id);
+      await primeTwo.getByRole("button", { name: "Use prime 2", exact: true }).click();
+      await run.click();
+      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence",
+        { timeout: 60_000 });
+      await verify(local, example.relation);
+    }
+    const raw = await workspace.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
+    if (!raw) throw new Error("The saved 2-adic Project is missing.");
+    const saved = core.parseMath3DProject(raw);
+    expect(saved.algebraEvidence).toHaveLength(2);
+    expect(worker.runs()).toBe(2);
+    await closeSurfaceApp(ctx); ctx = null;
+    worker.disconnect();
+    const reopened = await open(raw);
+    await expect(reopened.getByTestId("number-theory-runtime-status")).toHaveText("Sage worker unavailable");
+    const offline = reopened.getByTestId("number-theory-local-extensions");
+    for (const { record, relation, scale } of examples) {
+      await select(offline, record.id);
+      await offline.getByRole("button", { name: "Open saved study for prime 2", exact: true }).click();
+      await verify(offline, relation);
+      const evaluation = offline.getByRole("region", { name: "Evaluate field element" });
+      await evaluation.getByLabel("Constant coefficient u").fill(String(scale));
+      await evaluation.getByLabel("Denominator d").fill(String(2 * scale));
+      await evaluation.getByRole("button", { name: "Evaluate in both branches" }).click();
+      const projections = evaluation.getByRole("table", { name: "Split branch evaluations" });
+      await expect(projections.getByRole("row", { name: /^P1 / })).toContainText("12 + O(2^6)");
+      await expect(projections.getByRole("row", { name: /^P2 / })).toContainText("53 + O(2^6)");
+    }
+    expect(worker.runs()).toBe(2);
+    const after = await reopened.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
+    expect(core.parseMath3DProject(after).algebraEvidence).toEqual(saved.algebraEvidence);
+  } finally { await closeSurfaceApp(ctx); await worker.close(); }
+});
 
 async function selectNumberFieldOperations(workspace: Locator, label: string) {
   await workspace.getByRole("button", { name: "Structures", exact: true }).click();

@@ -144,9 +144,31 @@ class LocalExtensionTests(unittest.TestCase):
                     self.assertEqual((branch["model"], branch["rootPrecision"], branch["localDegree"]),
                         ("base", precision, 1))
 
-    def test_rejects_even_composite_or_oversized_prime(self):
-        for prime in (2, 9, 37):
-            with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "odd prime"):
+    def test_split_dyadic_roots_match_the_integral_generator(self):
+        examples = [
+            (("-17", "0", "1"), {"multiplier": "2", "offset": "-1"}, ["23", "41"], ["1", "1"]),
+            (("-153", "0", "1"), {"multiplier": "6", "offset": "-3"}, ["5", "59"], ["1", "1"]),
+            (("-4", "-1", "1"), {"multiplier": "1", "offset": "0"}, ["12", "53"], ["0", "1"]),
+        ]
+        for coefficients, relation, images, residues in examples:
+            with self.subTest(coefficients=coefficients):
+                result = local(2, 6, coefficients)
+                self.assertEqual((result["splitting"], result["fieldDiscriminant"]), ("split", "17"))
+                self.assertEqual(result["splitIntegralGenerator"], relation)
+                branches = result["branches"]
+                self.assertEqual(len({branch["ideal"] for branch in branches}), 2)
+                self.assertEqual([branch["integralRootResidue"] for branch in branches], ["12", "53"])
+                self.assertEqual([branch["rootResidue"] for branch in branches], images)
+                self.assertEqual([branch["generatorResidue"] for branch in branches], residues)
+                for branch in branches:
+                    self.assertEqual((branch["model"], branch["rootPrecision"], branch["localDegree"]), ("base", 6, 1))
+
+    def test_rejects_nonsplit_dyadic_models_and_unsupported_primes(self):
+        for coefficients in (("-5", "0", "1"), ("-2", "0", "1")):
+            with self.subTest(coefficients=coefficients), self.assertRaisesRegex(ValueError, "split quadratic field"):
+                local(2, 6, coefficients)
+        for prime in (9, 37):
+            with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "supported prime"):
                 local(prime)
 
 
