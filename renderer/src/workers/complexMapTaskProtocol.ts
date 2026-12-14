@@ -1,6 +1,6 @@
 import type { ComplexMapTask } from '../math/complexMapTasks';
 import { SNAPSHOT_BREAK_REASONS } from '../math/complexMapSnapshotGaps';
-export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/9';
+export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/10';
 export type ComplexMapTaskRequest = { version: string; requestId: number; key: string; task: ComplexMapTask };
 
 const validSlice = (slice: Record<string,any> | null) => Number.isFinite(slice?.imaginary) && Array.isArray(slice?.intervals)
@@ -28,7 +28,7 @@ export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: u
       && (data.difference === null || (data.a.integral.qualified && data.b.integral.qualified
         && Number.isFinite(data.difference?.value?.re) && Number.isFinite(data.difference?.value?.im)
         && Number.isFinite(data.difference?.error) && data.difference.error >= 0));
-    case 'circle-preimages': return (data.winding === null || Number.isSafeInteger(data.winding))
+    case 'contour-preimages': return (data.winding === null || Number.isSafeInteger(data.winding))
       && Number.isSafeInteger(data.windingSamples) && data.windingSamples >= 0
       && (data.poleMultiplicity === null || (Number.isSafeInteger(data.poleMultiplicity) && data.poleMultiplicity >= 0))
       && (data.count === null || (Number.isSafeInteger(data.count) && data.count >= 0

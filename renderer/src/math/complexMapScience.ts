@@ -146,26 +146,101 @@ function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesC
   return unresolvedWinding('phase-budget',samples);
 }
 
-type CirclePreimageCount = ContourWinding & { poleMultiplicity: number | null; count: number | null; issue?: string };
+export const MAX_PREIMAGE_POLYGON_VERTICES = 64;
+export type PreimageRegion = ({ kind: 'circle' } & CircleGeometry) | { kind: 'polygon'; vertices: readonly Complex[] };
+type ContourPreimageCount = ContourWinding & { poleMultiplicity: number | null; count: number | null; issue?: string };
+type PreimageBoundary = { contour: ContourConfig; turnsAround: (point: Complex) => number | null };
+const POLYGON_GEOMETRY_TOLERANCE = 1e-12;
+const cross = (a: Complex, b: Complex) => a.re * b.im - a.im * b.re;
 
-/** Estimate the argument-principle count for a fixed counterclockwise circle. */
-export function countComplexCirclePreimages(spec: ComplexMapSweepSpec, circle: CircleGeometry, target: Complex): CirclePreimageCount {
-  const unavailable = (issue: string): CirclePreimageCount => ({
+function polygonSegmentsMeet(a: Complex, b: Complex, c: Complex, d: Complex) {
+  const tolerance = POLYGON_GEOMETRY_TOLERANCE;
+  const overlapping = (a: number, b: number, c: number, d: number) =>
+    Math.min(Math.max(a, b), Math.max(c, d)) + tolerance >= Math.max(Math.min(a, b), Math.min(c, d));
+  if (!overlapping(a.re, b.re, c.re, d.re) || !overlapping(a.im, b.im, c.im, d.im)) return false;
+  const straddles = (x: number, y: number) =>
+    !(x > tolerance && y > tolerance) && !(x < -tolerance && y < -tolerance);
+  return straddles(cross(sub(b, a), sub(c, a)), cross(sub(b, a), sub(d, a)))
+    && straddles(cross(sub(d, c), sub(a, c)), cross(sub(d, c), sub(b, c)));
+}
+
+function polygonPreimageBoundary(vertices: readonly Complex[]): PreimageBoundary | string {
+  const real = vertices.map(point => point.re), imaginary = vertices.map(point => point.im);
+  const left = Math.min(...real), bottom = Math.min(...imaginary);
+  const extent = Math.max(Math.max(...real) - left, Math.max(...imaginary) - bottom);
+  if (!(extent > 0) || !Number.isFinite(extent)) return 'The saved polygon has a degenerate or nonfinite extent.';
+  const translate = (point: Complex) => C((point.re - left) / extent, (point.im - bottom) / extent);
+  const points = vertices.map(translate);
+  const closed = [...points, points[0]];
+  if (points.some((point, i) => abs(sub(closed[i + 1], point)) <= POLYGON_GEOMETRY_TOLERANCE)) {
+    return 'The saved polygon has a zero-length or unresolved edge.';
+  }
+  const contactIssue = 'The saved polygon crosses or touches itself.';
+  let twiceArea = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = closed[i], b = closed[i + 1], next = points[(i + 2) % points.length];
+    const back = sub(a, b), forward = sub(next, b);
+    // Adjacent edges may share their endpoint, but they must not retrace each other.
+    if (Math.abs(cross(back, forward)) <= POLYGON_GEOMETRY_TOLERANCE
+      && back.re * forward.re + back.im * forward.im > 0) return contactIssue;
+    for (let j = i + 2; j < points.length; j++) {
+      if (i === 0 && j === points.length - 1) continue;
+      if (polygonSegmentsMeet(a, b, closed[j], closed[j + 1])) return contactIssue;
+    }
+    twiceArea += cross(a, b);
+  }
+  if (Math.abs(twiceArea) <= POLYGON_GEOMETRY_TOLERANCE) return 'The saved polygon has no numerically resolved area.';
+
+  const poleTolerance = 1e-5 + 1e-5 / extent;
+  const turnsAround = (point: Complex) => {
+    const p = translate(point);
+    if (!Number.isFinite(p.re) || !Number.isFinite(p.im)) return 0;
+    if (p.re < -poleTolerance || p.re > 1 + poleTolerance || p.im < -poleTolerance || p.im > 1 + poleTolerance) return 0;
+    if (distanceToContourSegments(p, closed) < poleTolerance) return null;
+    let inside = false;
+    for (let i = 0; i < points.length; i++) {
+      const a = closed[i], b = closed[i + 1];
+      if ((a.im > p.im) !== (b.im > p.im) && p.re < a.re + (b.re - a.re) * ((p.im - a.im) / (b.im - a.im))) inside = !inside;
+    }
+    return inside ? 1 : 0;
+  };
+  const counterclockwise = twiceArea < 0 ? [...vertices].reverse() : [...vertices];
+  return { contour: { ...DEFAULT_CONTOUR, kind: 'polygon', vertices: counterclockwise }, turnsAround };
+}
+
+/** Estimate the argument-principle count on a fixed, counterclockwise boundary. */
+export function countComplexContourPreimages(spec: ComplexMapSweepSpec, region: PreimageRegion, target: Complex): ContourPreimageCount {
+  const unavailable = (issue: string): ContourPreimageCount => ({
     winding: null, windingIssue: null, windingSamples: 0, poleMultiplicity: null, count: null, issue,
   });
   if (spec.mapMode !== 'standard' || spec.algebraicEquation || spec.inputMode !== 'fz') {
     return unavailable('Preimage counts require a standard rational function f(z).');
   }
-  const { center, radius } = circle;
-  if (![center.re, center.im, radius, target.re, target.im].every(Number.isFinite) || radius <= 0) {
-    return unavailable('Choose a finite target and a circle with a positive radius.');
-  }
+  if (![target.re, target.im].every(Number.isFinite)) return unavailable('Choose a finite target.');
   if (![spec.uMin, spec.uMax, spec.vMin, spec.vMax].every(Number.isFinite)) {
     return unavailable('Build a map with a finite domain.');
   }
-  if (center.re - radius < Math.min(spec.uMin, spec.uMax) || center.re + radius > Math.max(spec.uMin, spec.uMax)
-    || center.im - radius < Math.min(spec.vMin, spec.vMax) || center.im + radius > Math.max(spec.vMin, spec.vMax)) {
-    return unavailable('The saved circle must lie inside the built domain.');
+  const inDomain = (re: number, im: number) => re >= Math.min(spec.uMin, spec.uMax) && re <= Math.max(spec.uMin, spec.uMax)
+    && im >= Math.min(spec.vMin, spec.vMax) && im <= Math.max(spec.vMin, spec.vMax);
+  let boundary: PreimageBoundary;
+  if (region.kind === 'circle') {
+    const { center, radius } = region;
+    if (![center.re, center.im, radius].every(Number.isFinite) || radius <= 0) {
+      return unavailable('Choose a saved circle with a finite center and positive radius.');
+    }
+    if (!inDomain(center.re - radius, center.im - radius) || !inDomain(center.re + radius, center.im + radius)) {
+      return unavailable('The saved circle must lie inside the built domain.');
+    }
+    boundary = { contour: { ...DEFAULT_CONTOUR, center, radius }, turnsAround: point => circleTurnsAround(region, point) };
+  } else {
+    const { vertices } = region;
+    if (vertices.length < 3 || vertices.length > MAX_PREIMAGE_POLYGON_VERTICES) {
+      return unavailable(`Preimage counts require 3 to ${MAX_PREIMAGE_POLYGON_VERTICES} polygon vertices.`);
+    }
+    if (!vertices.every(point => inDomain(point.re, point.im))) return unavailable('The saved polygon must lie inside the built domain.');
+    const prepared = polygonPreimageBoundary(vertices);
+    if (typeof prepared === 'string') return unavailable(prepared);
+    boundary = prepared;
   }
   const rational = inspectRationalFunction(spec.fExpr);
   if (!rational || rational.error) {
@@ -174,21 +249,21 @@ export function countComplexCirclePreimages(spec: ComplexMapSweepSpec, circle: C
   }
   let poleMultiplicity = 0;
   for (const pole of rational.poles) {
-    const turns = circleTurnsAround(circle, pole.point);
+    const turns = boundary.turnsAround(pole.point);
     if (turns === null) return { ...unresolvedWinding('pole'), poleMultiplicity: null, count: null };
     poleMultiplicity += turns * pole.order;
   }
-  const removableTurns = rational.removable.map(point => circleTurnsAround(circle, point.point));
-  if (removableTurns.includes(null)) return unavailable('A removable point lies on or near the saved circle.');
+  const removableTurns = rational.removable.map(point => boundary.turnsAround(point.point));
+  if (removableTurns.includes(null)) return unavailable(`A removable point lies on or near the saved ${region.kind}.`);
 
   const evaluate = mapFunction(spec);
-  const winding = estimateContourWinding({ ...DEFAULT_CONTOUR, center, radius }, z => {
+  const winding = estimateContourWinding(boundary.contour, z => {
     const image = evaluate(z);
     return image && sub(image, target);
   }, () => false, true);
   if (winding.winding === null) return { ...winding, poleMultiplicity, count: null };
   if (removableTurns.includes(1)) {
-    return { ...winding, poleMultiplicity, count: null, issue: 'The saved circle contains a removable point in the original function.' };
+    return { ...winding, poleMultiplicity, count: null, issue: `The saved ${region.kind} contains a removable point in the original function.` };
   }
   const count = winding.winding + poleMultiplicity;
   return count >= 0 ? { ...winding, poleMultiplicity, count }

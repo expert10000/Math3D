@@ -1,6 +1,6 @@
 import type { ComplexMapWorkbench } from './useComplexMapWorkbench';
 import { DEFAULT_COMPLEX_MAP_MESH_OPTIONS, type ComplexMapMeshOptions, type ComplexMapSweepBuild, type ComplexMapSweepSpec } from '../math/complexMapSweep';
-import { complexText, FAMILY_TEMPLATES } from '../math/complexMapScience';
+import { complexText, FAMILY_TEMPLATES, MAX_PREIMAGE_POLYGON_VERTICES } from '../math/complexMapScience';
 import { compileAlgebraicEquation } from '../math/complexAlgebraic';
 import { complexMapSavedContourLabel } from '../math/complexMapSavedContours';
 import { ComplexMapSnapshotComparisons } from './ComplexMapSnapshotComparisons';
@@ -18,19 +18,21 @@ const windingExplanations = {
   'phase-budget':'Phase sampling did not support a stable winding within the refinement limit.',
 };
 
-function SavedCirclePreimages({ workbench: w }: { workbench: ComplexMapWorkbench }) {
+function SavedContourPreimages({ workbench: w }: { workbench: ComplexMapWorkbench }) {
   const { re, im } = w.preimageTargetFields;
   const { preimageAvailability: availability, preimageJob: job } = w;
   const target = { re: Number(re), im: Number(im) };
   const validTarget = re.trim() !== '' && im.trim() !== '' && [target.re, target.im].every(Number.isFinite);
   const unavailable = {
     map: 'Choose a standard rational function f(z).',
-    circle: 'Save or open a circle to count preimages inside it.',
-    draft: 'Reload the saved circle or replace it with the edited geometry.',
-    build: 'Build the current map to use the saved circle.',
+    contour: 'Save or open a circle or polygon to count preimages inside it.',
+    size: `Preimage counts support polygons with up to ${MAX_PREIMAGE_POLYGON_VERTICES} vertices.`,
+    draft: 'Reload the saved contour or replace it with the edited geometry.',
+    build: 'Build the current map to use the saved contour.',
   };
-  return <section className="complex-map-comparison" aria-labelledby="complex-map-circle-preimages-title">
-    <h3 id="complex-map-circle-preimages-title">Preimages inside circle</h3>
+  const polygon = w.openedContour?.kind === 'polyline';
+  return <section className="complex-map-comparison" aria-labelledby="complex-map-preimages-title">
+    <h3 id="complex-map-preimages-title">Preimages inside saved contour</h3>
     {availability !== 'ready' ? <small>{unavailable[availability]}</small> : <>
       {w.openedContour && <small>{complexMapSavedContourLabel(w.openedContour)}</small>}
       <form className="complex-map-comparison-results" onSubmit={event => {
@@ -47,15 +49,15 @@ function SavedCirclePreimages({ workbench: w }: { workbench: ComplexMapWorkbench
       {(job.state === 'error' || job.state === 'cancelled') && <div role="status">
         {job.error ?? 'Count cancelled.'} <button type="button" onClick={job.retry}>Retry count</button>
       </div>}
-      {job.value && w.preimageTarget && <div role="status" data-testid="complex-map-circle-preimage-result">
+      {job.value && w.preimageTarget && <div role="status" data-testid="complex-map-preimage-result">
         <p>Target {complexText(w.preimageTarget)}</p>
         <p>Image winding about target: {job.value.winding ?? 'unresolved'}</p>
         {job.value.poleMultiplicity !== null && <p>Enclosed pole multiplicity: {job.value.poleMultiplicity}</p>}
         <p><strong>Estimated preimages: {job.value.count ?? 'unresolved'}</strong></p>
         {job.value.issue ? <small>{job.value.issue}</small>
           : job.value.windingIssue && <small>{job.value.windingIssue === 'near-zero'
-            ? 'The target lies on or near the mapped circle.' : windingExplanations[job.value.windingIssue]}</small>}
-        {job.value.count !== null && <small>Counts multiplicity using numerical winding and rational pole estimates.</small>}
+            ? `The target lies on or near the mapped ${polygon ? 'polygon' : 'circle'}.` : windingExplanations[job.value.windingIssue]}</small>}
+        {job.value.count !== null && <small>Counts multiplicity using numerical winding and rational pole estimates.{polygon && ' The count uses counterclockwise winding.'}</small>}
       </div>}
     </>}
   </section>;
@@ -170,7 +172,7 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
       </div>
       {w.savedContourMessage&&<small role="status">{w.savedContourMessage}</small>}
     </div>
-    <SavedCirclePreimages workbench={w} />
+    <SavedContourPreimages workbench={w} />
     <SavedContourComparison workbench={w} />
     {contourResult&&<div data-testid="complex-map-contour-result">
       <p data-testid="complex-map-contour-integral">∮ f(z) dz {contourResult.integral.qualified?`≈ ${complexText(contourResult.integral.value)}`:'unavailable · unqualified contour'}</p>

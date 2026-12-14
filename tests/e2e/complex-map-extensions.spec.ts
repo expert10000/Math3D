@@ -245,6 +245,97 @@ test('Complex Map compares two saved contours without changing the working path'
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test('Complex Map counts preimages of W targets inside a saved polygon in either orientation', async () => {
+  test.setTimeout(300_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    const ready = () => expect(panel.getByTestId('complex-map-build-status'))
+      .toHaveText('Surface matches controls', { timeout: 30000 });
+    await panel.getByRole('button', { name: '1/z', exact: true }).click();
+    await ready();
+    await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
+    await panel.getByLabel('Complex map function', { exact: true }).fill('(z^2-1)/z');
+    await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
+    await ready();
+    await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+    await lab.getByLabel('Contour shape', { exact: true }).selectOption('polygon');
+
+    const plane = panel.getByTestId('complex-map-z-plane');
+    const study = lab.getByRole('region', { name: 'Preimages inside saved contour' });
+    const saved = lab.getByTestId('complex-map-saved-contours');
+    const save = saved.getByRole('button', { name: 'Save contour', exact: true });
+    const opened = saved.getByRole('combobox', { name: 'Open saved contour', exact: true });
+    const result = study.getByTestId('complex-map-preimage-result');
+    const run = study.getByRole('button', { name: 'Count preimages', exact: true });
+    const targetRe = study.getByLabel('Target Re(w)', { exact: true });
+    const targetIm = study.getByLabel('Target Im(w)', { exact: true });
+    const signedWinding = lab.getByTestId('complex-map-contour-winding');
+    const integral = lab.getByTestId('complex-map-contour-integral');
+    const vertices = [
+      [-1.5, -.5], [-.5, -.5], [-.5, .5], [.5, .5], [.5, -.5], [1.5, -.5], [1.5, 1.5], [-1.5, 1.5],
+    ];
+    const draw = async (points: number[][]) => {
+      await lab.getByRole('button', { name: 'Clear vertices', exact: true }).click();
+      await expect(result).toHaveCount(0);
+      await plane.scrollIntoViewIfNeeded();
+      const box = (await plane.boundingBox())!;
+      // The default [-2, 2] domain has an 8% margin in the linked plane.
+      for (const [re, im] of points) {
+        await plane.click({ position: { x: box.width * (.5 + .8 * re / 4.32), y: box.height * (.5 - .8 * im / 4.32) } });
+      }
+      await lab.getByRole('button', { name: 'Finish contour', exact: true }).click();
+      await save.click();
+    };
+
+    await draw(vertices);
+    await expect(opened).toHaveValue('map-contour-1');
+    await expect(signedWinding).toHaveText('Image winding about 0: 2');
+    const originalIntegral = await integral.textContent();
+    await run.click();
+    await expect(result).toContainText('Image winding about target: 2');
+    await expect(result).toContainText('Enclosed pole multiplicity: 0');
+    await expect(result).toContainText('Estimated preimages: 2');
+    await expect(integral).toHaveText(originalIntegral!);
+
+    // Use the actual clicked boundary vertex so pixel rounding cannot move the target off the contour.
+    const path = plane.getByTestId('complex-map-z-lab-path');
+    await expect(path).toHaveCount(1, { timeout: 30000 });
+    const [sx, sy] = (await path.getAttribute('d'))!.split(' ')[0].slice(1).split(',').map(Number);
+    const re = (sx - 120) * 4.32 / 192, im = (120 - sy) * 4.32 / 192;
+    const magnitudeSquared = re * re + im * im;
+    await targetRe.fill(String(re - re / magnitudeSquared));
+    await targetIm.fill(String(im + im / magnitudeSquared));
+    await run.click();
+    await expect(result).toContainText('Estimated preimages: unresolved');
+    await expect(result).toContainText('The target lies on or near the mapped polygon.');
+
+    await draw([...vertices].reverse());
+    await expect(opened).toHaveValue('map-contour-2');
+    await expect(signedWinding).toHaveText('Image winding about 0: -2');
+    await targetRe.fill('0');
+    await targetIm.fill('0');
+    await run.click();
+    await expect(result).toContainText('Image winding about target: 2');
+    await expect(result).toContainText('Enclosed pole multiplicity: 0');
+    await expect(result).toContainText('Estimated preimages: 2');
+
+    await draw([[-1.2, -.8], [1.2, .8], [-1.2, .8], [1.2, -.8]]);
+    await expect(opened).toHaveValue('map-contour-3');
+    await expect(result).toContainText('Estimated preimages: unresolved');
+    await expect(result).toContainText('The saved polygon crosses or touches itself.');
+    await opened.selectOption('map-contour-1');
+    await expect(result).toContainText('Estimated preimages: 2');
+    await expect(integral).toHaveText(originalIntegral!);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex Map counts preimages of W targets inside a saved circle', async () => {
   test.setTimeout(300_000);
   const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
@@ -259,7 +350,7 @@ test('Complex Map counts preimages of W targets inside a saved circle', async ()
     await panel.getByRole('button', { name: '1/z', exact: true }).click();
     await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 });
     await lab.getByRole('button', { name: 'Contours', exact: true }).click();
-    const study = lab.getByRole('region', { name: 'Preimages inside circle' });
+    const study = lab.getByRole('region', { name: 'Preimages inside saved contour' });
     await expect(study).toContainText('Save or open a circle');
     const saved = lab.getByTestId('complex-map-saved-contours');
     await saved.getByRole('button', { name: 'Save contour', exact: true }).click();
@@ -278,8 +369,8 @@ test('Complex Map counts preimages of W targets inside a saved circle', async ()
     const originalIntegral = await integral.textContent();
     const targetInput = study.getByLabel('Target Re(w)', { exact: true });
     const run = study.getByRole('button', { name: 'Count preimages', exact: true });
-    const result = study.getByTestId('complex-map-circle-preimage-result');
-    const target = panel.getByTestId('complex-map-w-plane').getByTestId('complex-map-circle-preimage-target');
+    const result = study.getByTestId('complex-map-preimage-result');
+    const target = panel.getByTestId('complex-map-w-plane').getByTestId('complex-map-preimage-target');
 
     await targetInput.fill('0.5');
     await run.click();
@@ -309,7 +400,7 @@ test('Complex Map counts preimages of W targets inside a saved circle', async ()
 
     const radius = lab.getByLabel('Contour radius', { exact: true });
     await radius.fill('0.9');
-    await expect(study).toContainText('Reload the saved circle or replace it');
+    await expect(study).toContainText('Reload the saved contour or replace it');
     await expect(result).toHaveCount(0);
     await saved.getByRole('button', { name: 'Reload saved contour', exact: true }).click();
     await expect(radius).toHaveValue('1');
@@ -446,8 +537,8 @@ test('Complex Map separates nearby quadratic poles in the saved-circle count', a
     const save = saved.getByRole('button', { name: 'Save contour', exact: true });
     const integral = lab.getByTestId('complex-map-contour-integral');
     const contour = lab.getByTestId('complex-map-contour-result');
-    const study = lab.getByRole('region', { name: 'Preimages inside circle' });
-    const count = study.getByTestId('complex-map-circle-preimage-result');
+    const study = lab.getByRole('region', { name: 'Preimages inside saved contour' });
+    const count = study.getByTestId('complex-map-preimage-result');
 
     await center.fill('0.9991');
     await lab.getByLabel('Contour radius', { exact: true }).fill('0.001');

@@ -103,6 +103,12 @@ details**.
   updates the selected record. **Reload saved contour** restores its saved
   geometry. Project replay preserves the shapes, and Contours recomputes their
   integrals and winding when opened.
+  **Preimages inside saved contour** counts solutions of `f(z) = w` with
+  multiplicity for standard rational maps. Use a saved circle or simple polygon
+  with up to 64 vertices. The count combines counterclockwise image winding and
+  enclosed pole multiplicity. A clockwise polygon keeps its original signed
+  integral and vertex order. Boundary contact or unresolved winding leaves the
+  count unavailable.
 - **Taylor/Laurent explorer** accepts center, order (1–16), and coefficient-circle
   radius. Clicking the Z-plane changes the center. Coefficients use 256/512-sample
   Cauchy/Fourier estimates with an agreement indicator. Taylor estimates must

@@ -137,7 +137,7 @@ function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, feat
       <g clipPath={`url(#complex-map-${name}-clip)`}>
         {staticGeometry.drawing}
           {target && <circle data-testid="complex-map-inverse-target" cx={x(target.re)} cy={y(target.im)} r="9" fill="none" stroke="#db2777" strokeDasharray="2 2" />}
-        {countTargetVisible && <g data-testid="complex-map-circle-preimage-target" pointerEvents="none"
+        {countTargetVisible && <g data-testid="complex-map-preimage-target" pointerEvents="none"
           transform={`translate(${x(countTarget.re)},${y(countTarget.im)})`}>
           <title>{`Preimage count target ${complex(countTarget)}`}</title>
           <path d="M0 -7L7 0L0 7L-7 0Z" fill="#fffbeb" stroke="#b45309" strokeWidth="2" />
@@ -147,7 +147,7 @@ function LinkedPlane({ name, bounds, lines, point, enabled, pinned, onPick, feat
       <g fill="currentColor" fontSize="10"><text x="24" y="231">{fmt(x0)}</text><text x="216" y="231" textAnchor="end">{fmt(x1)}</text><text x="22" y="18">{fmt(y1)}i</text><text x="22" y="211" textAnchor="end">{fmt(y0)}i</text><text x="217" y="18" textAnchor="end">Re({name.toLowerCase()})</text></g>
     </svg>
     {point && !visible && <small>Selected point lies outside this view.</small>}
-    {countTarget && !countTargetVisible && <small data-testid="complex-map-circle-preimage-target-offscreen">Preimage count target lies outside this view.</small>}
+    {countTarget && !countTargetVisible && <small data-testid="complex-map-preimage-target-offscreen">Preimage count target lies outside this view.</small>}
   </figure>;
 }
 

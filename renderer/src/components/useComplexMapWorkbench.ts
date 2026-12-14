@@ -3,7 +3,7 @@ import type { ComplexMapSweepSpec } from '../math/complexMapSweep';
 import type { ComplexMapSourceAnalysisJob } from './useComplexMapSourceAnalysis';
 import { complexMapAnalysisKey, complexMapAnalysisSource } from '../math/complexMapAnalysis';
 import { complexMapSourceKey, type MapValue } from '../math/complexMapInspection';
-import { DEFAULT_CONTOUR, DEFAULT_SERIES, parameterFamilySpec, parameterFamilyFeatures } from '../math/complexMapScience';
+import { DEFAULT_CONTOUR, DEFAULT_SERIES, MAX_PREIMAGE_POLYGON_VERTICES, parameterFamilySpec, parameterFamilyFeatures, type PreimageRegion } from '../math/complexMapScience';
 import { useComplexMapTask } from './useComplexMapTask';
 import { restoreComplexMapSeries, type ComplexMapSnapshot, type ComplexMapTask, type ComplexMapTaskResult } from '../math/complexMapTasks';
 import type { ComplexAnalysisCommandAdapter } from '../math/complexCommandAdapter';
@@ -110,17 +110,29 @@ export function useComplexMapWorkbench(spec:ComplexMapSweepSpec,built:ComplexMap
   const contourComparison = useComplexMapTask(comparisonTask, comparisonKey);
   const selectContourForComparison = (side: 'a' | 'b', id: string) =>
     setComparisonSelection(previous => ({ ...previous, [side]: id }));
-  const savedCircle = openedContour?.kind === 'circle' ? openedContour : undefined;
-  const workingCircle = contourDraft?.kind === 'circle' ? contourDraft : undefined;
-  const preimageAvailability: 'map' | 'circle' | 'draft' | 'build' | 'ready' = !comparisonSupported || spec.inputMode !== 'fz' ? 'map'
-    : !savedCircle ? 'circle'
-    : !workingCircle || workingCircle.radius !== savedCircle.radius ||
-      workingCircle.center?.re !== savedCircle.center?.re || workingCircle.center?.im !== savedCircle.center?.im ? 'draft'
+  const savedRegion = useMemo((): PreimageRegion | null => {
+    const saved = openedContour && complexMapContourFromRecord(openedContour);
+    if (saved?.kind === 'circle') return { kind: 'circle', center: saved.center, radius: saved.radius };
+    if (saved?.kind === 'polygon') return { kind: 'polygon', vertices: saved.vertices };
+    return null;
+  }, [openedContour]);
+  const polygonTooLarge = savedRegion?.kind === 'polygon' && savedRegion.vertices.length > MAX_PREIMAGE_POLYGON_VERTICES;
+  const sameSavedGeometry = savedRegion?.kind === 'circle'
+    ? contourDraft?.kind === 'circle' && contourDraft.radius === savedRegion.radius
+      && contourDraft.center?.re === savedRegion.center.re && contourDraft.center?.im === savedRegion.center.im
+    // The draft record includes the closing vertex, while the editor's saved vertices omit it.
+    : savedRegion?.kind === 'polygon' && !polygonTooLarge && contourDraft?.kind === 'polyline'
+      && contourDraft.points.length === savedRegion.vertices.length + 1
+      && savedRegion.vertices.every((point, i) => point.re === contourDraft.points[i].re && point.im === contourDraft.points[i].im);
+  const preimageAvailability: 'map' | 'contour' | 'size' | 'draft' | 'build' | 'ready' = !comparisonSupported || spec.inputMode !== 'fz' ? 'map'
+    : !savedRegion ? 'contour'
+    : polygonTooLarge ? 'size'
+    : !sameSavedGeometry || (savedRegion.kind === 'polygon' && authoring) ? 'draft'
     : !contourSource ? 'build' : 'ready';
   const preimageTarget = active && tab === 'contours' && preimageAvailability === 'ready' ? preimageRequest.target : null;
-  const preimageTask: Extract<ComplexMapTask, {kind:'circle-preimages'}> | null =
-    preimageTarget && contourSource && savedCircle?.center && savedCircle.radius !== null
-      ? { kind: 'circle-preimages', source: contourSource, circle: { center: savedCircle.center, radius: savedCircle.radius }, target: preimageTarget }
+  const preimageTask: Extract<ComplexMapTask, {kind:'contour-preimages'}> | null =
+    preimageTarget && contourSource && savedRegion
+      ? { kind: 'contour-preimages', source: contourSource, region: savedRegion, target: preimageTarget }
       : null;
   const preimageJob = useComplexMapTask(preimageTask);
   const editPreimageTarget = (part: 're' | 'im', value: string) =>
