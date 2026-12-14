@@ -19403,7 +19403,7 @@ const App: React.FC = () => {
       prev.map((entry) => (entry.slotId === slotId ? { ...entry, value: null } : entry))
     );
   }, []);
-  const handleClearGeometryContextSelection = useCallback(() => {
+  const clearGeometryContextSelection = useCallback((selectionMode: GeometryProbeSelectionMode) => {
     setGeometryProceduralPick(null);
     setGeometryProceduralHoverPick(null);
     setGeometryMultiSelectionSet(createUnifiedSelectionSet([]));
@@ -19411,7 +19411,7 @@ const App: React.FC = () => {
     setGeometryTopologyEditFeedback(null);
     setGeometryCreateActionStatus("Geometry selection cleared.");
     showSelectionEventStatus("Geometry", "Selection cleared", `Geometry:clear:${Date.now()}`);
-    if (geometryProbeSelectionMode === "object") {
+    if (selectionMode === "object") {
       setGeometrySelectedObjectId(null);
       setUnifiedTreeSelectedId(null);
       setGeometrySelectionExplicitlyCleared(true);
@@ -19421,15 +19421,15 @@ const App: React.FC = () => {
       return;
     }
     const slotId =
-      geometryProbeSelectionMode === "face"
+      selectionMode === "face"
         ? "source-face"
-        : geometryProbeSelectionMode === "edge"
+        : selectionMode === "edge"
           ? "active-edge"
           : "active-vertex";
     setGeometryOperationInputs((prev) =>
       prev.map((entry) => (entry.slotId === slotId ? { ...entry, value: null } : entry))
     );
-  }, [geometryProbeSelectionMode, showSelectionEventStatus]);
+  }, [showSelectionEventStatus]);
   const handleUseProbeForGeometryOperationInput = useCallback(
     (slotId: GeometryOperationInputSlotId) => {
       const slot = geometryOperationInputBySlot.get(slotId);
@@ -100008,6 +100008,7 @@ case "mobius":
                       nodes={unifiedObjectNodes}
                       selectedId={unifiedTreeSelectedId}
                       onSelect={handleSelectUnifiedNode}
+                      onClearObjectSelection={() => clearGeometryContextSelection("object")}
                       onFocus={handleFocusUnifiedNode}
                       onOpenObject={handleOpenUnifiedObject}
                       onToggleVisibility={handleToggleUnifiedNodeVisibility}
@@ -113005,7 +113006,7 @@ case "mobius":
                               undoTestId="geometry-active-selection-undo-last"
                               onOpenHistory={handleOpenGeometryContextHistory}
                               openHistoryTestId="geometry-active-selection-open-history"
-                              onClearSelection={handleClearGeometryContextSelection}
+                              onClearSelection={() => clearGeometryContextSelection(geometryProbeSelectionMode)}
                               canBookmarkSelection={Boolean(geometryActiveUnifiedSelection && !geometryActiveSelectionCardEmptyState)}
                               onBookmarkSelection={handleBookmarkGeometrySelection}
                               bookmarkSelectionTestId="geometry-active-selection-bookmark"
@@ -122275,6 +122276,7 @@ type UnifiedObjectTreePanelProps = {
   nodes: UnifiedObjectNode[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onClearObjectSelection: () => void;
   onFocus?: (id: string) => void;
   onOpenObject?: (id: string) => void;
   onToggleVisibility?: (id: string) => void;
@@ -122487,6 +122489,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
   nodes,
   selectedId,
   onSelect,
+  onClearObjectSelection,
   onFocus,
   onOpenObject,
   onToggleVisibility,
@@ -122663,13 +122666,14 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
 
   const renderRow = (node: UnifiedObjectNode) => {
     const active = selectedId === node.id;
+    const isSceneObject = node.category === "sceneObject";
     const typeLabel = shortTypeLabel(node.type);
     const role = node.sceneRole ?? inferUnifiedSceneRole(node.category, node.type, node.sourceDefinition);
     const roleLabel = UNIFIED_SCENE_ROLE_LABELS[role];
     const canToggleVisibility = !!node.canToggleVisibility && typeof node.visible === "boolean" && !!onToggleVisibility;
     const canDelete = !!node.canDelete && !!onDeleteNode;
-    const canDuplicate = node.category === "sceneObject" && !!onDuplicateNode;
-    const canRename = node.category === "sceneObject" && !!onRenameNode;
+    const canDuplicate = isSceneObject && !!onDuplicateNode;
+    const canRename = isSceneObject && !!onRenameNode;
     const roleIcon = role === "primaryObject" ? "P" : role === "overlay" ? "O" : role === "derivedResult" ? "D" : "R";
     const derivedFrom = node.parentId ? (byId.get(node.parentId)?.name ?? null) : null;
     const derivedStatus = node.derivedStatus ?? null;
@@ -122713,7 +122717,14 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
           onCancel={() => setRenamingId(null)} /> : (
         <button
           type="button"
-          onClick={() => onSelect(node.id)}
+          aria-pressed={isSceneObject ? active : undefined}
+          onClick={() => {
+            if (isSceneObject && active) {
+              onClearObjectSelection();
+              return;
+            }
+            onSelect(node.id);
+          }}
           style={{
             width: "100%",
             textAlign: "left",

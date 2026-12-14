@@ -857,7 +857,10 @@ test("Geometry Planar view keeps Fast viewport and Scene selections in sync", as
     const viewer = page.getByTestId("geometry-viewer-panel");
     const objectControls = await geometryControl(page, "geometry-object-quick-controls");
     await objectControls.getByLabel("Selected object position z").fill("2.5");
-    await page.getByTestId("unified-object-tree").getByRole("button", { name: "Sphere", exact: true }).click();
+    const sceneTree = page.getByTestId("unified-object-tree");
+    const sphereRow = sceneTree.getByRole("button", { name: "Sphere", exact: true });
+    const coneRow = sceneTree.getByRole("button", { name: "Cone", exact: true });
+    await sphereRow.click();
     const selectedObject = objectControls.getByLabel("Scene object to move").locator("option:checked");
     await expect(selectedObject).toHaveText("Sphere");
 
@@ -885,7 +888,17 @@ test("Geometry Planar view keeps Fast viewport and Scene selections in sync", as
     await expect(inspector).toHaveText("Cone");
     await expect.poll(readConeColor).toBeGreaterThan(45);
 
-    await page.getByTestId("unified-object-tree").getByRole("button", { name: "Sphere", exact: true }).click();
+    await expect(coneRow).toHaveAttribute("aria-pressed", "true");
+    await coneRow.click();
+    await expect(coneRow).toHaveAttribute("aria-pressed", "false");
+    await expect(inspector).toHaveText("Select an object");
+    await expect.poll(readConeColor).toBeLessThan(0);
+    await coneRow.press("Enter");
+    await expect(coneRow).toHaveAttribute("aria-pressed", "true");
+    await expect(inspector).toHaveText("Cone");
+    await expect.poll(readConeColor).toBeGreaterThan(45);
+
+    await sphereRow.click();
     await expect(selectedObject).toHaveText("Sphere");
     await expect(inspector).toHaveText("Sphere");
     await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
