@@ -1,3 +1,4 @@
+import { clickGeometryControl, geometryControl } from "../helpers/geometryControl";
 import { expect, test, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -146,9 +147,9 @@ const openSceneScriptPanel = async (page: Page) => {
   await clickFirstVisibleButton(page, "Geometry");
   await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
   if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
-  await clickFirstVisibleButton(page, "Procedural");
+  await clickGeometryControl(page, "geometry-mode-procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
-  await page.getByTestId("geometry-professional-action-more").click();
+  await clickGeometryControl(page, "geometry-professional-action-more");
   await expect(page.getByText("Procedural scripting", { exact: true })).toBeVisible();
   await expect(page.getByTestId("geometry-procedural-script-editor")).toBeVisible();
 };
@@ -163,13 +164,13 @@ test("Scene rename, focus and compact controls preserve the editing context", as
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
     await clickFirstVisibleButton(page, "Geometry");
     if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-open-script-workspace").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
     await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd box as left width=1 x=-2 name=Left\nadd sphere as right radius=1 x=2 name=Right\nselect left");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
     await expect.poll(() => readStats(page)).toEqual({ objects: 2, visible: 2 });
-    await page.getByTestId("geometry-professional-tool-navigate").click();
-    const tree = page.getByTestId("unified-object-tree"), controls = page.getByTestId("geometry-object-quick-controls");
+    await clickGeometryControl(page, "geometry-professional-tool-navigate");
+    const tree = page.getByTestId("unified-object-tree"), controls = await geometryControl(page, "geometry-object-quick-controls");
     const row = tree.locator('[data-scene-node-id="scene:left"]');
     await expect(tree).toBeVisible();
     await expect(controls).toHaveAttribute("data-placement", "toolbar");
@@ -194,8 +195,8 @@ test("Scene rename, focus and compact controls preserve the editing context", as
     await row.getByTitle("Actions", { exact: true }).click(); await row.getByRole("button", { name: "Focus", exact: true }).click();
     await expect(tree).toBeVisible(); await expect.poll(() => canvasFingerprint(page, "main-viewer")).not.toBe(before);
     await row.getByRole("button", { name: "Open in Object", exact: true }).click(); await expect(tree).toHaveCount(0);
-    await page.getByTestId("geometry-professional-tool-navigate").click(); await expect(tree).toBeVisible();
-    await page.getByTestId("geometry-context-pick-face").click(); await expect(page.getByTestId("geometry-context-pick-object")).toBeVisible();
+    await clickGeometryControl(page, "geometry-professional-tool-navigate"); await expect(tree).toBeVisible();
+    await clickGeometryControl(page, "geometry-context-pick-face"); await expect(page.getByTestId("geometry-context-pick-object")).toBeVisible();
     await page.getByTestId("geometry-context-pick-object").click();
     await expect(controls).toHaveCount(1);
     await page.getByTestId("geometry-viewer-controls-mode-button").click(); await page.getByTestId("geometry-viewer-controls-mode-normal").click();
@@ -212,7 +213,7 @@ test("Detail retains zoom and pan after a vertex drag until Reset", async () => 
   let app: ElectronApplication | null = null;
   try {
     const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
-    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry"); await clickGeometryControl(page, "geometry-open-olympiad");
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
     await page.getByRole("region", { name: "Olympiad workflow", exact: true }).getByRole("button", { name: "Construction / script", exact: true }).click();
     const detail = page.getByTestId("geometry-diagram-detail");
@@ -297,7 +298,7 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
     const renderedViewport = page.getByTestId("surface-viewer-canvas-host");
     await expect(renderedViewport).toHaveAttribute("data-rendered-mesh-count", /^[1-9]\d*$/);
 
-    await page.getByTestId("geometry-professional-action-new").click();
+    await clickGeometryControl(page, "geometry-professional-action-new");
     await expect.poll(() => readStats(page)).toEqual({ objects: 0, visible: 0 });
     await expect(renderedViewport).toHaveAttribute("data-rendered-mesh-count", "0");
     await expect(page.getByTestId("geometry-empty-scene")).toContainText("Empty Geometry scene");
@@ -315,7 +316,7 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
       await page.getByTestId(`geometry-open-prepared-scene-${objectCount}`).click();
       await expect.poll(() => readStats(page)).toEqual({ objects: objectCount, visible: objectCount });
       await expect(renderedViewport).toHaveAttribute("data-rendered-mesh-count", String(objectCount));
-      await page.getByTestId("geometry-professional-action-new").click();
+      await clickGeometryControl(page, "geometry-professional-action-new");
       await expect.poll(() => readStats(page)).toEqual({ objects: 0, visible: 0 });
       await expect(renderedViewport).toHaveAttribute("data-rendered-mesh-count", "0");
     }
@@ -324,14 +325,14 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
     await expect(page.getByTestId("geometry-prepared-scene-scripts")).toContainText("Twenty-object atlas");
     await page.getByTestId("geometry-prepared-scene-edit-five-symmetry").click();
     expect(await editor.inputValue()).toContain("Five-point symmetry");
-    await page.getByTestId("geometry-professional-action-new").click();
+    await clickGeometryControl(page, "geometry-professional-action-new");
 
-    await page.getByTestId("geometry-professional-action-gallery").click();
+    await clickGeometryControl(page, "geometry-professional-action-gallery");
     await expect(page.getByTestId("geometry-professional-expanded-group")).toContainText("Gallery choices");
     await expect(page.getByTestId("geometry-professional-action-gallery")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("geometry-professional-action-new")).toHaveAttribute("aria-pressed", "false");
 
-    await page.getByTestId("geometry-professional-action-new").click();
+    await clickGeometryControl(page, "geometry-professional-action-new");
     await expect(page.getByTestId("geometry-professional-expanded-group")).toContainText("New workspace");
     await page.getByTestId("geometry-professional-expanded-new-object").click();
     await expect.poll(() => readStats(page)).toEqual({ objects: 1, visible: 1 });
@@ -346,7 +347,7 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
     await expect(editor).toBeVisible();
     expect(await editor.inputValue()).toContain("add box as");
 
-    await page.getByTestId("geometry-workflow-command-create-presets").click();
+    await clickGeometryControl(page, "geometry-workflow-command-create-presets");
     await expect(page.getByTestId("geometry-debug-scene-gallery")).toBeVisible();
     await expect(page.getByTestId("geometry-scene-script-validation-preset")).toBeVisible();
     await page.getByTestId("geometry-run-scene-script-self-test-preset").click();
@@ -367,8 +368,8 @@ test("Geometry editor recovers edited snapshots and supports keyboard execution"
     await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
     const expand = page.getByTestId("geometry-mode-workflow-expand");
     if (await expand.isVisible()) await expand.click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-open-script-workspace").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
     const workspace = page.getByTestId("geometry-script-workspace");
     const editor = page.getByTestId("geometry-procedural-script-editor");
     await expect.poll(() => editor.evaluate(element => Number.parseFloat(getComputedStyle(element).paddingLeft))).toBeGreaterThanOrEqual(40);
@@ -381,7 +382,7 @@ test("Geometry editor recovers edited snapshots and supports keyboard execution"
     await editor.fill(invalid);
     await expect(workspace.getByTestId("geometry-script-syntax-error")).toContainText("unknown command 'clears'");
     await page.getByTestId("geometry-professional-panel-scene").click();
-    await page.getByTestId("geometry-open-script-workspace").click();
+    await clickGeometryControl(page, "geometry-open-script-workspace");
     await expect(editor).toHaveValue(invalid);
     await workspace.getByRole("button", { name: "Scene → script", exact: true }).click();
     await expect(editor).toHaveValue(valid);
@@ -398,7 +399,7 @@ test("Geometry editor recovers edited snapshots and supports keyboard execution"
     await expect(workspace.getByTestId("geometry-script-execution-status")).toHaveText("Run applied");
     await page.reload();
     await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
-    await page.getByTestId("geometry-open-script-workspace").click();
+    await clickGeometryControl(page, "geometry-open-script-workspace");
     await workspace.getByRole("button", { name: "Restore recovered draft", exact: true }).click();
     await workspace.getByRole("button", { name: "Authored draft", exact: true }).click();
     await expect(editor).toHaveValue(authored);
@@ -412,7 +413,7 @@ test("Olympiad path retains constructions, assumptions and exported proof notes"
     const launched = await launchApp(profileDir); app = launched.app;
     const { page } = launched;
     await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
-    await page.getByTestId("geometry-open-olympiad").click();
+    await clickGeometryControl(page, "geometry-open-olympiad");
     const pathPanel = page.getByTestId("geometry-olympiad-path");
     const problem = pathPanel.getByRole("combobox", { name: "Olympiad problem", exact: true });
     await problem.selectOption("om78-2");
@@ -498,7 +499,7 @@ test("Olympiad path retains constructions, assumptions and exported proof notes"
     await expect(pathPanel.getByTestId("geometry-olympiad-status")).toContainText("2/2");
     await page.reload();
     await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
-    await page.getByTestId("geometry-open-olympiad").click();
+    await clickGeometryControl(page, "geometry-open-olympiad");
     await problem.selectOption("om78-2");
     await pathPanel.getByRole("button", { name: "Proof notes", exact: true }).click();
     await expect(notes).toHaveValue(proof);
@@ -514,7 +515,7 @@ test("Olympiad diagrams remain visibly rendered in Fast, Auto and Full quality",
     const launched = await launchApp(profileDir); app = launched.app;
     const { page } = launched;
     await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
-    await page.getByTestId("geometry-open-olympiad").click();
+    await clickGeometryControl(page, "geometry-open-olympiad");
     const problem = page.getByRole("combobox", { name: "Olympiad problem", exact: true });
     await expect(problem).toHaveValue("olympiad-arc");
     // Read the canvas itself: checks and SVG legend icons cannot satisfy this assertion.
@@ -554,7 +555,7 @@ test("Olympiad keeps the retained diagram visible beside compact draft errors at
     const launched = await launchApp(profileDir); app = launched.app;
     const { page } = launched;
     await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
-    await page.getByTestId("geometry-open-olympiad").click();
+    await clickGeometryControl(page, "geometry-open-olympiad");
     await page.getByRole("combobox", { name: "Olympiad problem", exact: true }).selectOption("om78-2");
     await page.getByRole("region", { name: "Olympiad workflow", exact: true }).getByRole("button", { name: "Construction / script", exact: true }).click();
     const editor = page.getByRole("textbox", { name: "Editable scene script draft", exact: true });
@@ -592,7 +593,7 @@ test("Olympiad shows a live zoomed ABC and X detail independently of the complet
     const launched = await launchApp(profileDir); app = launched.app;
     const { page } = launched;
     await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
-    await page.getByTestId("geometry-open-olympiad").click();
+    await clickGeometryControl(page, "geometry-open-olympiad");
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
     const detail = page.getByTestId("geometry-diagram-detail"), overview = page.getByTestId("geometry-diagram-overview");
     await expect(detail.getByRole("heading", { name: "Triangle ABC & X", exact: true })).toBeVisible();
@@ -631,7 +632,7 @@ test("Dragging A B C in the zoomed detail updates both rendered views and checks
   try {
     const launched = await launchApp(profileDir); app = launched.app;
     const { page } = launched;
-    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry"); await clickGeometryControl(page, "geometry-open-olympiad");
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
     await page.getByRole("region", { name: "Olympiad workflow", exact: true }).getByRole("button", { name: "Construction / script", exact: true }).click();
     const detail = page.getByTestId("geometry-diagram-detail"), checks = page.getByTestId("geometry-detail-checks");
@@ -672,7 +673,7 @@ test("Detail dragging survives a degenerate triangle, supports one-step Undo and
   try {
     const launched = await launchApp(profileDir); app = launched.app;
     const { page } = launched;
-    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await resetStorage(page); await clickFirstVisibleButton(page, "Geometry"); await clickGeometryControl(page, "geometry-open-olympiad");
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
     await page.getByRole("region", { name: "Olympiad workflow", exact: true }).getByRole("button", { name: "Construction / script", exact: true }).click();
     const original = await scenePoint(page, "A"), handle = page.getByTestId("geometry-detail-vertex-A"), checks = page.getByTestId("geometry-detail-checks");
@@ -707,9 +708,9 @@ test("Olympiad links point and script selection, restores valid geometry and res
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-workspace-links-")); let app: ElectronApplication | null = null;
   try {
     const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
-    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await clickGeometryControl(page, "geometry-open-olympiad");
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1600, 1000); });
-    await page.getByTestId("geometry-open-script-workspace").click(); const workspace = page.getByTestId("geometry-script-workspace");
+    await clickGeometryControl(page, "geometry-open-script-workspace"); const workspace = page.getByTestId("geometry-script-workspace");
     await workspace.getByRole("button", { name: "Live scene source", exact: true }).click();
     const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
     await live.fill((await live.inputValue()) + "\n# keep this pending note");
@@ -744,7 +745,7 @@ test("Olympiad links point and script selection, restores valid geometry and res
     await expect(page.getByTestId("geometry-detail-checks")).toHaveAttribute("data-state", "ok");
     const savedWidth = (await dock.boundingBox())!.width;
     await page.reload(); await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
-    await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click(); await page.getByTestId("geometry-open-script-workspace").click();
+    await clickFirstVisibleButton(page, "Geometry"); await clickGeometryControl(page, "geometry-open-olympiad"); await clickGeometryControl(page, "geometry-open-script-workspace");
     await expect.poll(async () => (await dock.boundingBox())!.width).toBe(savedWidth);
     await page.screenshot({ path: path.join(repoRoot, "output", "geometry-linked-recovery-workspace.png"), fullPage: true });
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
@@ -754,9 +755,9 @@ test("Olympiad resolves conflicts per line and fits an offscreen Run while prese
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-workspace-fit-")); let app: ElectronApplication | null = null;
   try {
     const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
-    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await clickGeometryControl(page, "geometry-open-olympiad");
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1600, 1000); });
-    await page.getByTestId("geometry-open-script-workspace").click(); const workspace = page.getByTestId("geometry-script-workspace");
+    await clickGeometryControl(page, "geometry-open-script-workspace"); const workspace = page.getByTestId("geometry-script-workspace");
     await workspace.getByRole("button", { name: "Live scene source", exact: true }).click(); const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
     const mine = (await live.inputValue()).replace("point A -0.2", "point A -0.16").replace("point B -1.4", "point B -1.36") + "\n# per-line pending note";
     await live.fill(mine);
@@ -792,9 +793,9 @@ test("Editable live script merges drags, protects unsaved edits and resolves ove
   let app: ElectronApplication | null = null;
   try {
     const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
-    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await clickGeometryControl(page, "geometry-open-olympiad");
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
-    await page.getByTestId("geometry-open-script-workspace").click();
+    await clickGeometryControl(page, "geometry-open-script-workspace");
     const workspace = page.getByTestId("geometry-script-workspace");
     await workspace.getByRole("button", { name: "Live scene source", exact: true }).click();
     const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
@@ -838,11 +839,11 @@ test("Editable live script merges drags, protects unsaved edits and resolves ove
     await expect(conflict).toHaveCount(0); await expect(live).toHaveValue(/# second pending note/);
     expect((await live.inputValue()).split("\n").find(line => line.startsWith("point A "))).toBe(`point A ${latestA.join(" ")}`);
     const pending = (await live.inputValue()) + "\n# retained across reload"; await live.fill(pending);
-    await page.getByRole("button", { name: "Task", exact: true }).click(); await page.getByTestId("geometry-open-script-workspace").click();
+    await page.getByRole("button", { name: "Task", exact: true }).click(); await clickGeometryControl(page, "geometry-open-script-workspace");
     await expect(live).toHaveValue(pending);
     await page.reload();
     await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
-    await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click(); await page.getByTestId("geometry-open-script-workspace").click();
+    await clickFirstVisibleButton(page, "Geometry"); await clickGeometryControl(page, "geometry-open-olympiad"); await clickGeometryControl(page, "geometry-open-script-workspace");
     const restore = workspace.getByRole("button", { name: "Restore recovered draft", exact: true });
     if (await restore.isVisible()) await restore.click();
     await expect(live).toHaveValue(/# retained across reload/);
@@ -856,9 +857,9 @@ test("Docked Olympiad editor follows live vertex edits and preserves both editab
   try {
     const launched = await launchApp(profileDir); app = launched.app;
     const { page } = launched;
-    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await page.getByTestId("geometry-open-olympiad").click();
+    await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry"); await clickGeometryControl(page, "geometry-open-olympiad");
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
-    await page.getByTestId("geometry-open-script-workspace").click();
+    await clickGeometryControl(page, "geometry-open-script-workspace");
     const dock = page.getByTestId("geometry-script-dock-host"), workspace = page.getByTestId("geometry-script-workspace");
     await expect(dock).toBeVisible(); await expect(dock.getByTestId("geometry-script-workspace")).toBeVisible();
     await expect(workspace).toHaveCount(1);
@@ -920,7 +921,7 @@ test("Docked procedural scripting keeps errors above the editor and captures dir
     const launched = await launchApp(profileDir); app = launched.app; const { page } = launched;
     await resetStorage(page, "docked"); await clickFirstVisibleButton(page, "Geometry");
     const expand = page.getByTestId("geometry-mode-workflow-expand"); if (await expand.isVisible()) await expand.click();
-    await page.getByTestId("geometry-mode-procedural").click(); await page.getByTestId("geometry-open-script-workspace").click();
+    await clickGeometryControl(page, "geometry-mode-procedural"); await clickGeometryControl(page, "geometry-open-script-workspace");
     const workspace = page.getByTestId("geometry-script-workspace"), editor = page.getByTestId("geometry-procedural-script-editor");
     const draft = "# authored comment\nclear\nadd box as b x=-2\nadd sphere as s x=2";
     await editor.fill(draft.replace("clear\n", "clears\n"));
@@ -932,7 +933,7 @@ test("Docked procedural scripting keeps errors above the editor and captures dir
     await expect.poll(() => readStats(page)).toEqual({ objects: 2, visible: 2 });
     await workspace.getByRole("button", { name: "Live scene source", exact: true }).click();
     const live = workspace.getByRole("textbox", { name: "Live scene source", exact: true });
-    const controls = page.getByTestId("geometry-object-quick-controls");
+    const controls = await geometryControl(page, "geometry-object-quick-controls");
     await controls.getByRole("combobox", { name: "Scene object to move", exact: true }).selectOption("b");
     await controls.getByRole("spinbutton", { name: "Selected object position x", exact: true }).fill("4");
     await expect(live).toHaveValue(/add box as b[^\n]* x=4 /);
@@ -950,13 +951,13 @@ test("Restored Olympiad construction stays connected to the viewer across worksp
     const launched = await launchApp(profileDir); app = launched.app;
     const { page } = launched;
     await resetStorage(page); await clickFirstVisibleButton(page, "Geometry");
-    await page.getByTestId("geometry-open-olympiad").click();
+    await clickGeometryControl(page, "geometry-open-olympiad");
     const problem = page.getByRole("combobox", { name: "Olympiad problem", exact: true });
     await problem.selectOption("om78-2");
     await expect(page.getByTestId("geometry-olympiad-status")).toContainText("7/7");
     await page.getByTestId("geometry-mode-workflow-expand").click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-open-olympiad").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-olympiad");
     await expect(problem).toHaveValue("om78-2");
     await page.getByRole("button", { name: "Build", exact: true }).click();
     // The local problem panel can look correct while the parent viewer has lost its scene.
@@ -965,8 +966,8 @@ test("Restored Olympiad construction stays connected to the viewer across worksp
     await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "0");
     await expect(page.getByTestId("geometry-scene-stats")).toContainText("7 points");
     await page.getByTestId("geometry-mode-workflow-expand").click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-open-olympiad").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-olympiad");
     await page.getByRole("button", { name: "Build", exact: true }).click();
     await expect(page.getByTestId("geometry-mode-workflow")).toBeHidden();
     await expect(viewer).toHaveAttribute("data-rendered-mesh-count", "0");
@@ -986,8 +987,8 @@ test("Geometry can place the editor in the viewport and move one of two objects"
     await clickFirstVisibleButton(page, "Geometry");
     const expand = page.getByTestId("geometry-mode-workflow-expand");
     if (await expand.isVisible()) await expand.click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-open-script-workspace").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
     const workspace = page.getByTestId("geometry-script-workspace");
     const editor = page.getByTestId("geometry-procedural-script-editor");
     const source = workspace.getByRole("textbox", { name: "Current geometry scene script", exact: true, includeHidden: true });
@@ -1017,7 +1018,7 @@ test("Geometry can place the editor in the viewport and move one of two objects"
     await page.mouse.up();
     await expect.poll(async () => (await panel.boundingBox())!.x).toBeGreaterThan(beforeDrag!.x);
 
-    const controls = page.getByTestId("geometry-object-quick-controls");
+    const controls = await geometryControl(page, "geometry-object-quick-controls");
     const pick = controls.getByRole("combobox", { name: "Scene object to move", exact: true });
     await pick.selectOption("left");
     await controls.getByRole("button", { name: "Move selected object", exact: true }).click();
@@ -1037,7 +1038,7 @@ test("Geometry can place the editor in the viewport and move one of two objects"
     await expect(editor).toHaveValue(snapshot);
     await workspace.getByRole("button", { name: "Authored draft", exact: true }).click();
     await expect(editor).toHaveValue(authored);
-    await page.getByTestId("geometry-script-viewport-toggle").click();
+    await clickGeometryControl(page, "geometry-script-viewport-toggle");
     await expect(panel).toBeVisible();
     await expect(editor).toHaveValue(authored);
     await page.screenshot({ path: path.join(repoRoot, "output", "geometry-script-viewport-and-object-move.png"), fullPage: true });
@@ -1057,7 +1058,7 @@ test("Geometry shares script capture and execution across native scene modes wit
     await resetStorage(page);
     await clickFirstVisibleButton(page, "Geometry");
     const openScript = async () => {
-      await page.getByTestId("geometry-open-script-workspace").click();
+      await clickGeometryControl(page, "geometry-open-script-workspace");
       await expect(page.getByTestId("geometry-script-workspace")).toBeVisible();
     };
     const chooseMode = async (mode: string) => {

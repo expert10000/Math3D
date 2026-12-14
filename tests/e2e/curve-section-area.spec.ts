@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { PNG } from "pngjs";
@@ -22,8 +23,8 @@ test("Curves measures and fills an edited Geometry section with holes and retain
         await page.getByTestId("workspace-nav-geometry").click();
         if (await page.getByTestId("geometry-mode-workflow-expand").isVisible())
             await page.getByTestId("geometry-mode-workflow-expand").click();
-        await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
-        await page.getByTestId("geometry-professional-action-more").click();
+        await clickGeometryControl(page, "geometry-mode-procedural");
+        await clickGeometryControl(page, "geometry-professional-action-more");
         await page.getByTestId("geometry-procedural-script-editor").fill(
             "clear\nadd torus as ring radius=2 tube=0.5 radialSegments=12 tubularSegments=48 name=Ring\nselect ring");
         await page.getByRole("button", { name: "Run script → scene", exact: true }).click();

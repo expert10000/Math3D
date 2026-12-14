@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -162,7 +163,7 @@ test("desktop Sage backend selector sends shared operations to the Docker servic
     await expect(page.getByTestId("workbook-sage-evidence")).toContainText('"backend": "docker"');
     await expect(page.getByTestId("workbook-sage-evidence")).toContainText('"text": "desktop-docker-result"');
     await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
-    await page.getByTestId("geometry-mode-procedural").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
     await page.getByText("Scene tools and saved presets", { exact: true }).click();
     await page.getByTestId("geometry-open-built-in-scene-presets").click();
     const geometryServices = page.getByTestId("scientific-services-geometry");

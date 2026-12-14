@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import {test,expect} from "@playwright/test";
 import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import path from "node:path";
@@ -54,7 +55,7 @@ test("Geometry Report images follow actual objects, persist in Projects and prin
     await report.getByRole("tab",{name:"Views",exact:true}).click();await expect(views.getByRole("button",{name:"Front · +Z",exact:true})).toHaveAttribute("aria-pressed","true");
     await expect(views.getByTestId("geometry-report-figures").locator('figure[data-view="top"] img')).toHaveAttribute("src",topPixels!);
     await expect(views.getByTestId("geometry-report-figures").locator('figure[data-view="viewer"]')).toHaveCount(1);
-    await report.getByRole("button",{name:"Close Geometry Report"}).click();await page.getByTestId("geometry-professional-panel-object").click();const width=page.getByTestId("geometry-object-param-width");await width.fill(String(Number(await width.inputValue())+.3));
+    await report.getByRole("button",{name:"Close Geometry Report"}).click();await clickGeometryControl(page, "geometry-professional-panel-object");const width=page.getByTestId("geometry-object-param-width");await width.fill(String(Number(await width.inputValue())+.3));
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();report=page.getByTestId("geometry-report");views=report.getByTestId("geometry-report-object-views");await report.getByRole("tab",{name:"Views",exact:true}).click();
     const stale=views.getByTestId("geometry-report-figures").locator('figure[data-view="top"]');await expect(stale).toContainText("stale");await expect(stale.locator("img")).toHaveAttribute("src",topPixels!);
     await views.getByRole("button",{name:"Open this view in viewer"}).click();

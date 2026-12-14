@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -726,7 +727,7 @@ test.describe("Mesh topology persistence and handoff", () => {
       await selectSection(page, "Geometry");
       const expandWorkflow = page.getByTestId("geometry-mode-workflow-expand");
       if (await expandWorkflow.isVisible()) await expandWorkflow.click();
-      await page.getByTestId("geometry-workflow-step-create").click();
+      await clickGeometryControl(page, "geometry-workflow-step-create");
       await firstVisible(page.getByRole("button", { name: "Primitive", exact: true })).then((button) => button.click());
       await expect(page.getByTestId("geometry-create-object-preset-shortcuts")).toBeVisible({ timeout: 15_000 });
       await page.getByText("Scene tools and saved presets", { exact: true }).click();

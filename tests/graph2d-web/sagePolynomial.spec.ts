@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test } from "@playwright/test";
 import { graphEditor, openGraphType, saveGraphEditor } from "../e2e/helpers/graphAuthoring";
 import { openGeometryServices } from "./sageGeometryServices";
@@ -271,7 +272,7 @@ test("Surface and Geometry route polynomial factor and exact roots through Compu
   for (const context of ["surface", "geometry"] as const) {
     if (context === "geometry") {
       await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
-      await page.getByTestId("geometry-professional-panel-services").click({ force: true });
+      await clickGeometryControl(page, "geometry-professional-panel-services", { force: true });
     }
     const panel = page.getByTestId(`scientific-services-${context}`);
     await panel.getByLabel("Services preset").selectOption("All");

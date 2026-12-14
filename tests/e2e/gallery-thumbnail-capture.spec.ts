@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -311,7 +312,7 @@ const runGeometryScript = async (page: Page, script: string): Promise<void> => {
 const openProceduralGeometry = async (page: Page): Promise<void> => {
   await clickFirstVisibleButton(page, "Geometry");
   await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
-  await clickFirstVisibleButton(page, "Procedural");
+  await clickGeometryControl(page, "geometry-mode-procedural");
   await expect(page.getByTestId("geometry-gallery")).toBeVisible();
   await prepareGeometryCaptureUi(page);
 };

@@ -1,6 +1,147 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import {test,expect} from "@playwright/test";
 import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
 import definition from "../../renderer/src/journeys/definitions/geometry-navigation.v2.json";
+
+test("Geometry workspace densities reclaim the top of the desktop viewport", async () => {
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1000);
+    await page.getByTestId("workspace-nav-geometry").click();
+
+    const density = page.getByTestId("geometry-workspace-density");
+    const toolbar = page.getByTestId("geometry-professional-shell");
+    const journey = page.getByTestId("geometry-journey");
+    const stages = page.getByTestId("geometry-workflow-strip");
+    const tools = page.getByTestId("geometry-tools-strip");
+    const toolsToggle = page.getByTestId("geometry-context-tools-toggle");
+    const viewer = page.getByTestId("main-viewer");
+    const viewerTop = async () => (await viewer.boundingBox())!.y;
+
+    await expect(density).toHaveValue("standard");
+    await expect(toolbar.locator(".geometry-primary-tools button")).toHaveText(["Scene", "Create", "Construct", "Modify", "Analyze", "View"]);
+    await expect(stages).toBeHidden();
+    await expect(journey).toBeHidden();
+    await expect(tools).toBeHidden();
+    const standardTop = await viewerTop();
+    expect(standardTop).toBeLessThanOrEqual(180);
+    const selection = page.getByTestId("geometry-selection-options");
+    await selection.click();
+    await expect(page.getByTestId("geometry-object-quick-controls")).toBeVisible();
+    expect(await viewerTop()).toBeCloseTo(standardTop, 0);
+    await selection.click();
+    await toolsToggle.click();
+    await expect(tools).toBeVisible();
+    await expect(journey).toBeHidden();
+    await toolsToggle.click();
+
+    await density.selectOption("guided");
+    await expect(stages).toBeVisible();
+    await expect(journey).toBeHidden();
+    await expect(tools).toBeHidden();
+    const guidedTop = await viewerTop();
+    expect(guidedTop).toBeGreaterThan(standardTop);
+    expect(guidedTop).toBeLessThan(standardTop + 40);
+    await page.getByTestId("geometry-mode-workflow-expand").click();
+    await expect(journey).toBeVisible();
+
+    await density.selectOption("compact");
+    await expect(stages).toBeHidden();
+    await expect(journey).toBeHidden();
+    const compactTop = await viewerTop();
+    expect(compactTop).toBeLessThan(standardTop);
+    await page.getByTestId("geometry-mode-workflow-expand").click();
+    await expect(stages.getByRole("button", { name: /Place/ })).toBeVisible();
+    await expect(journey).toBeVisible();
+    await page.getByTestId("geometry-mode-workflow-collapse").click();
+
+    const panels = page.getByTestId("geometry-toolbar-panels");
+    const actions = page.getByTestId("geometry-toolbar-actions");
+    const toolbarTools = page.getByTestId("geometry-toolbar-tools");
+    await panels.click();
+    await expect(page.getByTestId("geometry-professional-panel-object")).toBeVisible();
+    expect(await viewerTop()).toBeCloseTo(compactTop, 0);
+    await actions.click();
+    await expect(page.getByTestId("geometry-professional-panel-object")).toBeHidden();
+    await expect(page.getByTestId("geometry-professional-action-gallery")).toBeVisible();
+    await actions.click();
+    await expect(page.getByTestId("geometry-professional-action-gallery")).toBeHidden();
+    await toolbarTools.click();
+    await expect(page.getByTestId("geometry-professional-tool-navigate")).toBeVisible();
+    await toolbarTools.press("Escape");
+    await expect(toolbarTools).toBeFocused();
+    await expect(page.getByTestId("geometry-professional-tool-navigate")).toBeHidden();
+
+    await page.reload();
+    await expect(density).toHaveValue("compact");
+    await expect(journey).toBeHidden();
+    await resizeSurfaceAppWindow(app, 980, 800);
+    await expect(density).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    console.log(`Geometry viewport top at 1680×1000 (CSS px) — Guided ${guidedTop}, Standard ${standardTop}, Compact ${compactTop}`);
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
+test("Geometry toolbar can hide while Scratch editor stays reachable from Mode", async () => {
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1000);
+    const geometry = page.getByTestId("workspace-nav-geometry");
+    await geometry.click();
+
+    const toolbar = page.getByTestId("geometry-professional-shell");
+    const toggle = page.getByTestId("geometry-toolbar-toggle");
+    const contextTools = page.getByTestId("geometry-tools-strip");
+    const journey = page.getByTestId("geometry-journey");
+    const mode = page.getByTestId("geometry-toolbar-mode");
+    const scratch = page.getByTestId("geometry-more-mode-scratch");
+
+    await page.getByTestId("geometry-context-tools-toggle").click();
+    await page.getByTestId("geometry-mode-workflow-expand").click();
+    await expect(contextTools).toBeVisible();
+    await expect(journey).toBeVisible();
+    await mode.click();
+    await expect(scratch).toBeVisible();
+    await toggle.click();
+    await expect(toolbar).toBeHidden();
+    await expect(contextTools).toBeHidden();
+    await expect(journey).toBeHidden();
+    await expect(geometry).toBeVisible();
+    await expect(page.getByTestId("main-viewer")).toBeVisible();
+
+    await toggle.press("Enter");
+    await expect(toolbar).toBeVisible();
+    await expect(contextTools).toBeVisible();
+    await expect(journey).toBeVisible();
+    await expect(scratch).toBeHidden();
+    await page.getByTestId("geometry-mode-workflow-collapse").click();
+    await mode.click();
+    await scratch.click();
+    await expect(page.getByTestId("geometry-left-panel").getByText("Guided build:", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("geometry-mode-workflow-expand")).toBeVisible();
+
+    await toggle.click();
+    await page.reload();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toolbar).toBeHidden();
+    await expect(page.getByTestId("geometry-left-panel").getByText("Guided build:", { exact: true })).toBeVisible();
+    await toggle.click();
+    await mode.click();
+    await expect(scratch).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("geometry-more-mode-procedural").click();
+    await expect(page.getByTestId("geometry-add-object-panel")).toBeVisible();
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
 
 test("Geometry Add object opens the Gallery and placement works with the workflow collapsed", async () => {
   let app: LaunchedSurfaceApp | null = null;
@@ -10,9 +151,9 @@ test("Geometry Add object opens the Gallery and placement works with the workflo
     await resetSurfaceAppState(page);
     await resizeSurfaceAppWindow(app, 1680, 1100);
     await page.getByTestId("workspace-nav-geometry").click();
-    await page.getByTestId("geometry-professional-action-gallery").click();
+    await clickGeometryControl(page, "geometry-professional-action-gallery");
     await page.getByTestId("geometry-open-prepared-scene-5").click();
-    await page.getByTestId("geometry-professional-action-gallery").click();
+    await clickGeometryControl(page, "geometry-professional-action-gallery");
     await page.getByTestId("geometry-gallery-card-cone").click();
 
     const expandWorkflow = page.getByTestId("geometry-mode-workflow-expand");
@@ -80,13 +221,13 @@ test("Journey stage, subflow and mode controls open their own tools and keep the
   try{
     app=await launchSurfaceApp();const page=app.page;const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
     await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
-    await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("workspace-nav-geometry").click();await clickGeometryControl(page, "geometry-mode-procedural");
     await page.getByTestId("geometry-open-prepared-scene-5").click();
     const journey=page.getByTestId("geometry-journey"),report=page.getByTestId("geometry-report");
     const openBrowser=async()=>{if(await journey.getByTestId("geometry-journey-browse").getAttribute("aria-expanded")==="false")await journey.getByTestId("geometry-journey-browse").click();};
     const breadcrumb=journey.getByRole("navigation",{name:"Current Journey path"});
     const source=await journey.locator(".geometry-journey-source").innerText();
-    await page.getByTestId("geometry-workflow-step-analyze").click();
+    await clickGeometryControl(page, "geometry-workflow-step-analyze");
     await expect(report).toBeVisible();await expect(report.getByTestId("geometry-report-section-measurements")).toBeInViewport();
     const subflows=journey.getByRole("navigation",{name:"Geometry subflows"});
     // Regression: this previously changed only the child row, leaving Measurements active.
@@ -164,7 +305,7 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
   try{
     app=await launchSurfaceApp();const page=app.page;const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
     await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
-    await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("workspace-nav-geometry").click();await clickGeometryControl(page, "geometry-mode-procedural");
     await page.getByTestId("geometry-open-prepared-scene-5").click();
     const journey=page.getByTestId("geometry-journey"),search=journey.getByRole("textbox",{name:"Find a Geometry task"});
     const openBrowser=async()=>{if(await journey.getByTestId("geometry-journey-browse").getAttribute("aria-expanded")==="false")await journey.getByTestId("geometry-journey-browse").click();};
@@ -173,7 +314,7 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
     await openBrowser();await search.fill("primitive");await journey.getByTestId("geometry-journey-task-primitive").click();
     await expect(page.getByTestId("geometry-construct-tool-primitive-box")).toHaveAttribute("aria-pressed","true");
     await expect(journey.locator(".geometry-journey-source")).toHaveText(source);
-    await page.getByTestId("geometry-workflow-step-analyze").click();
+    await clickGeometryControl(page, "geometry-workflow-step-analyze");
     await expect(journey.getByRole("navigation",{name:"Geometry subflows"})).toBeVisible();
     await openBrowser();await search.fill("principal");await journey.getByTestId("geometry-journey-task-directions").click();
     const report=page.getByTestId("geometry-report");await expect(report).toBeVisible();
@@ -211,7 +352,7 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
     await resizeSurfaceAppWindow(app,1680,1100);
     await page.getByTestId("geometry-mode-workflow-collapse").click();
     const expand=page.getByTestId("geometry-mode-workflow-expand");await expect(expand).toBeVisible();
-    await expect(journey).toBeVisible();await expect(page.getByTestId("geometry-workflow-strip")).toBeVisible();await expand.click();
+    await expect(journey).toBeHidden();await expect(page.getByTestId("geometry-workflow-strip")).toBeHidden();await expand.click();
     await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Reviewed for this source revision.");
     // Saving a Project stores the native cursor and reviewed source revision. Opening it does not compute.
     await page.getByTestId("projects-toggle").click();const projects=page.getByTestId("project-explorer-panel");
@@ -226,7 +367,7 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
     await openBrowser();await expect(journey.getByRole("button",{name:"Guided",exact:true})).toHaveAttribute("aria-pressed","true");
     await expect(journey.getByRole("navigation",{name:"Current Journey path"})).toContainText("Choose the analysis basis");
     await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Reviewed for this source revision.");
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     const width=page.getByTestId("geometry-object-param-width");
     await expect(width).toBeVisible();await width.fill(String(Number(await width.inputValue())+.1));
       await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Source changed; review again.");

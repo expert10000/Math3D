@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { test, expect, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { readFile } from "node:fs/promises";
@@ -41,8 +42,8 @@ test("Geometry measures and isolates both sides of a solid section in the main v
     await resizeSurfaceAppWindow(app, 1680, 1100);
     await page.getByTestId("workspace-nav-geometry").click();
     if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
-    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd box as cut width=2 height=2 depth=2 x=-1.25 color=#f02020 name=Cut\n" +
       "add box as witness width=2 height=2 depth=2 x=1.25 color=#2050f0 name=Witness\nselect cut");
@@ -116,7 +117,7 @@ test("Geometry measures and isolates both sides of a solid section in the main v
     await view.selectOption("whole");
     await expect.poll(async () => (await countSolidPixels()).red).toBeGreaterThan(whole.red * .95);
 
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await page.getByTestId("geometry-object-param-depth").fill("3");
     await page.getByTestId("geometry-professional-panel-analysis").click();
     await expectVolumes(6, 6);
@@ -141,13 +142,12 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
     await page.getByTestId("workspace-nav-geometry").click();
     const expand = page.getByTestId("geometry-mode-workflow-expand");
     if (await expand.isVisible()) await expand.click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd box as cut_stock width=2 height=2 depth=2 name=CutStock\nselect cut_stock");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
     const analysis = page.getByTestId("geometry-professional-panel-analysis");
-    const objectPanel = page.getByTestId("geometry-professional-panel-object");
     const scenePanel = page.getByTestId("geometry-professional-panel-scene");
     const provenance = page.getByTestId("geometry-section-mesh-provenance");
     const verifyVolume = async (value: string) => {
@@ -194,7 +194,7 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
     await transform.click();
     await expect(positionX).toHaveValue("0");
     await positionX.fill("4");
-    await objectPanel.click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await transform.click();
     await expect(positionX).toHaveValue("4");
 
@@ -222,7 +222,7 @@ test("Geometry finds a target volume, then moves and reopens the editable half",
     await expect(positionX).toHaveValue("0");
     await scenePanel.click();
     await rows.getByText("CutStock · positive section half", { exact: true }).click();
-    await objectPanel.click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await expect(provenance).toHaveText(recordedCut, { useInnerText: true });
     await transform.click();
     await expect(positionX).toHaveValue("4");
@@ -243,13 +243,12 @@ test("Geometry gallery Pyramid measures enclosed volume and creates both qualifi
     await page.getByTestId("workspace-nav-geometry").click();
     const expand = page.getByTestId("geometry-mode-workflow-expand");
     if (await expand.isVisible()) await expand.click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-professional-action-gallery").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-gallery");
     await page.getByTestId("geometry-gallery-search").fill("Pyramid");
     await page.getByTestId("geometry-gallery-quick-add-pyramid").click();
 
     const analysis = page.getByTestId("geometry-professional-panel-analysis");
-    const objectPanel = page.getByTestId("geometry-professional-panel-object");
     const scene = page.getByTestId("geometry-professional-panel-scene");
     const left = page.getByTestId("geometry-left-panel");
     const provenance = page.getByTestId("geometry-section-mesh-provenance");
@@ -270,7 +269,7 @@ test("Geometry gallery Pyramid measures enclosed volume and creates both qualifi
       await page.getByTestId("scene-tree-rows").first().getByText("Pyramid", { exact: true }).click();
     };
 
-    await objectPanel.click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await expect(left.getByLabel("Cap", { exact: true })).toBeChecked();
     await left.getByRole("spinbutton", { name: "Radius", exact: true }).fill(String(Math.SQRT2));
     await left.getByRole("spinbutton", { name: "Height", exact: true }).fill("2");
@@ -300,7 +299,7 @@ test("Geometry gallery Pyramid measures enclosed volume and creates both qualifi
     await expectVolume("2.0000");
 
     await selectPyramid();
-    await objectPanel.click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await left.getByLabel("Cap", { exact: true }).uncheck();
     await analysis.click();
     const validOffset = await offset.inputValue();
@@ -325,8 +324,8 @@ test("Geometry samples a section area profile and moves the live cut", async ({}
     await page.getByTestId("workspace-nav-geometry").click();
     const expand = page.getByTestId("geometry-mode-workflow-expand");
     if (await expand.isVisible()) await expand.click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd polyhedron as taper family=pyramid n=4 radius=1.4142135623730951 height=2 name=Taper\n" +
       "add plane as sheet width=2 height=2 z=3 name=Sheet\nselect taper");
@@ -402,8 +401,8 @@ test("Geometry applies a construction plane to independently selected solids", a
     await page.getByTestId("workspace-nav-geometry").click();
     const expand = page.getByTestId("geometry-mode-workflow-expand");
     if (await expand.isVisible()) await expand.click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd box as guide width=2 height=2 depth=2 x=1 name=Guide\n" +
       "add box as centered width=2 height=2 depth=2 name=Centered\n" +
@@ -603,11 +602,11 @@ test("Geometry measures the surface centroid and center of mass of the gallery P
     await page.getByTestId("workspace-nav-geometry").click();
     const expand = page.getByTestId("geometry-mode-workflow-expand");
     if (await expand.isVisible()) await expand.click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-professional-action-gallery").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-gallery");
     await page.getByTestId("geometry-gallery-search").fill("Pyramid");
     await page.getByTestId("geometry-gallery-quick-add-pyramid").click();
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     const left = page.getByTestId("geometry-left-panel");
     await left.getByRole("spinbutton", { name: "Radius", exact: true }).fill(String(Math.SQRT2));
     await left.getByRole("spinbutton", { name: "Height", exact: true }).fill("2");
@@ -668,10 +667,10 @@ test("Geometry withholds the twisted Prism volume in Basic Metrics and exported 
       await page.getByTestId("workspace-nav-geometry").click();
       const expand = page.getByTestId("geometry-mode-workflow-expand");
       if (await expand.isVisible()) await expand.click();
-      await page.getByTestId("geometry-mode-procedural").click();
+      await clickGeometryControl(page, "geometry-mode-procedural");
     };
     await openGeometry();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd polyhedron as prism family=prism n=4 radius=1 height=2 twistAngle=120 name=Prism\nselect prism");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
@@ -710,7 +709,7 @@ test("Geometry withholds the twisted Prism volume in Basic Metrics and exported 
     expect(await readExport("csv")).toContain(refusal);
 
     await report.getByRole("button", { name: "Close Geometry Report", exact: true }).click();
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await page.getByRole("spinbutton", { name: "Twist angle (deg)", exact: true }).fill("0");
     await analysis.click();
     await basic.click();
@@ -748,8 +747,8 @@ test("Geometry withholds open-sheet volume in the Inspector, worker report and s
     await resizeSurfaceAppWindow(app, 1680, 1100);
     await page.getByTestId("workspace-nav-geometry").click();
     if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
-    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd plane as sheet width=2 height=2 z=5 name=Sheet\nselect sheet");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
     await page.getByTestId("geometry-professional-panel-analysis").click();
@@ -796,8 +795,8 @@ test("Geometry records section centroids and principal area moments in native re
     await page.getByTestId("workspace-nav-geometry").click();
     const expandedWorkflow = page.getByTestId("geometry-mode-workflow-expand");
     if (await expandedWorkflow.isVisible()) await expandedWorkflow.click();
-    await page.getByTestId("geometry-mode-procedural").click();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd box as plate width=4 height=2 depth=2 x=3 y=-2 z=5 name=Plate\n" +
       "add plane as sheet width=4 height=2 z=5 name=Sheet\nselect plate");
@@ -874,8 +873,8 @@ test("Geometry cross-section measures and fills a torus ring while leaving its c
     await resizeSurfaceAppWindow(app, 1680, 1100);
     await page.getByTestId("workspace-nav-geometry").click();
     if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
-    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd torus as ring radius=2 tube=0.5 radialSegments=12 tubularSegments=48 name=Ring\nselect ring");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
@@ -936,8 +935,8 @@ test("Geometry sends all section boundaries to Curves and reopens them as a Proj
 
     await page.getByTestId("workspace-nav-geometry").click();
     if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
-    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd torus as ring radius=2 tube=0.5 radialSegments=12 tubularSegments=48 name=Ring\nselect ring");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
@@ -1040,8 +1039,8 @@ test("Geometry measures a face-aligned box and sends its four-edge boundary to C
     await resizeSurfaceAppWindow(app, 1680, 1100);
     await page.getByTestId("workspace-nav-geometry").click();
     if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
-    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await page.getByTestId("geometry-procedural-script-editor").fill(
       "clear\nadd box as facebox width=2 height=2 depth=2 name=FaceBox\nselect facebox");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();

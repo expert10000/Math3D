@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -21,8 +22,8 @@ test("Geometry Atlas links scene selection, Inspector, keyboard map and responsi
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"); });
     await page.reload();
     await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
-    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
-    await page.getByTestId("geometry-professional-tool-navigate").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-tool-navigate");
     await page.getByTestId("geometry-open-atlas").click();
     await page.setViewportSize({ width: 1680, height: 1400 });
     const atlas = page.getByTestId("geometry-construction-lineage-atlas");
@@ -136,14 +137,14 @@ test("Geometry Atlas explains and regenerates a stale derived Mesh", async ({}, 
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"); });
     await page.reload();
     await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
-    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     const products = page.getByTestId("geometry-derived-products").first();
     await products.getByRole("button", { name: "Generate hull mesh" }).click();
     await expect(products).toContainText("ready");
     await page.getByTestId("geometry-object-param-width").fill("3");
     await expect(products).toContainText("stale");
-    await page.getByTestId("geometry-professional-tool-navigate").click();
+    await clickGeometryControl(page, "geometry-professional-tool-navigate");
     await page.getByTestId("geometry-open-atlas").click();
     await page.setViewportSize({ width: 1680, height: 1400 });
     await page.getByRole("button", { name: "Left", exact: true }).click();

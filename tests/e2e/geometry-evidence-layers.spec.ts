@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import {test,expect} from "@playwright/test";
 import {mkdtempSync,rmSync} from "node:fs";
 import path from "node:path";
@@ -12,7 +13,7 @@ test("Geometry evidence is viewer-linked, qualified, repairable and restored fro
     session.app=await launchRepoElectron({args:["."],cwd:root,env});const page=await session.app.firstWindow();await page.waitForLoadState("domcontentloaded");await page.setViewportSize({width:1680,height:1100});return page;};
   try{
     let page=await launch();await page.evaluate(()=>{localStorage.clear();localStorage.setItem("math3d.computeEngines.firstLaunchSeen","1");});await page.reload();
-    await page.getByRole("button",{name:"Geometry",exact:true}).first().click();await page.getByRole("button",{name:"Procedural",exact:true}).first().click();
+    await page.getByRole("button",{name:"Geometry",exact:true}).first().click();await clickGeometryControl(page, "geometry-mode-procedural");
     await page.getByRole("button",{name:"Gallery",exact:true}).first().click();await page.getByTestId("geometry-open-prepared-scene-5").click();
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     let report=page.getByTestId("geometry-report");await report.locator(".geometry-report-source").filter({hasText:"Coral torus"}).click();

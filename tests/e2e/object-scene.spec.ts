@@ -1,3 +1,4 @@
+import { clickGeometryControl, geometryControl } from "../helpers/geometryControl";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -84,7 +85,7 @@ const openProceduralGeometry = async (page: Page) => {
 };
 
 const openGeometrySceneTree = async (page: Page) => {
-  await page.getByTestId("geometry-professional-tool-navigate").click();
+  await clickGeometryControl(page, "geometry-professional-tool-navigate");
   await expect(page.getByTestId("unified-object-tree")).toBeVisible();
 };
 
@@ -157,9 +158,11 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await openProceduralGeometry(page);
 
     await expect(page.getByTestId("geometry-professional-shell")).toBeVisible();
+    await page.getByTestId("geometry-toolbar-actions").click();
     for (const id of ["gallery", "new", "demo", "compare", "more"]) {
       await expect(page.getByTestId(`geometry-professional-action-${id}`)).toBeVisible();
     }
+    await page.getByTestId("geometry-toolbar-tools").click();
     for (const id of ["construct", "modify", "analyze", "navigate"]) {
       await expect(page.getByTestId(`geometry-professional-tool-${id}`)).toBeVisible();
     }
@@ -172,12 +175,12 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await expect(page.getByTestId("geometry-modify-command-body-shell")).toHaveAttribute("data-status", "unavailable");
     await expect(page.getByTestId("geometry-modify-command-body-shell")).toContainText("exact editing kernel");
 
-    await page.getByTestId("geometry-professional-action-gallery").click();
+    await clickGeometryControl(page, "geometry-professional-action-gallery");
     await expect(page.getByTestId("geometry-gallery-search")).toBeVisible();
     await expect(page.getByTestId("geometry-professional-expanded-object-gallery")).toBeVisible();
     await expect(page.getByTestId("geometry-professional-expanded-scene-gallery")).toBeVisible();
 
-    await page.getByTestId("geometry-professional-tool-navigate").click();
+    await clickGeometryControl(page, "geometry-professional-tool-navigate");
     const sceneTree = page.getByTestId("unified-object-tree");
     const semanticNavigator = page.getByTestId("geometry-semantic-navigator");
     await expect(sceneTree).toBeVisible();
@@ -208,7 +211,7 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await expect(page.getByTestId("geometry-semantic-status")).toContainText("selected");
     await page.getByTestId("geometry-semantic-command-frame").click();
     await expect(page.getByTestId("geometry-semantic-status")).toContainText("Framed");
-    await page.getByTestId("geometry-professional-tool-analyze").click();
+    await clickGeometryControl(page, "geometry-professional-tool-analyze");
     await page.getByRole("button", { name: "volume / area / centroid / bounds", exact: true }).click();
     await expect(page.getByTestId("geometry-analysis-result-semantic-source")).toContainText("geometry-semantic-v1");
     await expect(page.getByTestId("geometry-analysis-result-lifecycle")).toContainText("ready");
@@ -295,35 +298,35 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await page.getByTestId("geometry-construct-commit").click();
     await expect(page.getByText(/Committed Bézier/)).toBeVisible();
 
-    await page.getByTestId("geometry-professional-action-more").click();
+    await clickGeometryControl(page, "geometry-professional-action-more");
     await expect(page.getByTestId("geometry-script-workspace")).toBeVisible();
     await page.getByRole("button", { name: "Sidebar", exact: true }).click();
     await expect(page.getByText("Procedural scripting", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("geometry-professional-expanded-script")).toBeVisible();
+    await expect(await geometryControl(page, "geometry-professional-expanded-script")).toBeVisible();
     await page.getByTestId("geometry-scene-to-script").click();
     await expect(page.getByTestId("geometry-procedural-script-editor")).toHaveValue(/constructionKind=surface-bezier/);
     await expect(page.getByTestId("geometry-procedural-script-editor")).toHaveValue(/authoringSource=professional-construct/);
     await page.getByTestId("geometry-scene-script-roundtrip").click();
     await expect(page.getByText(/Scene -> script -> render matched/)).toBeVisible();
 
-    await page.getByTestId("geometry-professional-action-new").click();
+    await clickGeometryControl(page, "geometry-professional-action-new");
     await page.getByTestId("geometry-professional-expanded-new-scratch").click();
     await expect(page.getByTestId("geometry-mode-scratch")).toHaveAttribute("aria-pressed", "true");
-    await page.getByTestId("geometry-workspace-tab-scene").click();
+    await clickGeometryControl(page, "geometry-workspace-tab-scene");
     await page.getByText("Scene & workbook actions", { exact: true }).click();
     await expect(page.getByTestId("geometry-publish-construction-scene")).toBeEnabled();
     await page.getByTestId("geometry-publish-construction-scene").click();
     await expect(page.getByTestId("geometry-mode-procedural")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("unified-object-tree")).toContainText("Scratch construction");
     const newWorkbookEntry = page.getByTestId("geometry-professional-expanded-new-workbook");
-    if (!(await newWorkbookEntry.isVisible())) await page.getByTestId("geometry-professional-action-new").click();
+    if (!(await newWorkbookEntry.isVisible())) await clickGeometryControl(page, "geometry-professional-action-new");
     await newWorkbookEntry.click();
     await expect(page.getByTestId("geometry-mode-workbook")).toHaveAttribute("aria-pressed", "true");
 
-    await page.getByTestId("geometry-professional-action-demo").click();
+    await clickGeometryControl(page, "geometry-professional-action-demo");
     await expect(page.getByTestId("geometry-mode-demo")).toHaveAttribute("aria-pressed", "true");
     await page.getByTestId("geometry-mode-workflow-expand").click();
-    await page.getByTestId("geometry-mode-procedural").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
     await expect(page.getByTestId("geometry-mode-procedural")).toHaveAttribute("aria-pressed", "true");
   } finally {
     if (app) await app.close();

@@ -1,3 +1,4 @@
+import { clickGeometryControl, geometryControl } from "../helpers/geometryControl";
 import { expect, test, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -92,7 +93,7 @@ const selectConstructPanelTab = async (
   page: Page,
   tabId: "create" | "edit" | "relations" | "measure" | "tree" | "inspect"
 ) => {
-  const tab = page.getByTestId(`geometry-construct-panel-tab-${tabId}`);
+  const tab = await geometryControl(page, `geometry-construct-panel-tab-${tabId}`);
   await expect(tab).toBeVisible();
   await tab.click();
   await expect(tab).toHaveAttribute("aria-pressed", "true");
@@ -148,7 +149,7 @@ const openProceduralGeometry = async (page: Page, quickAddId = "torus") => {
   await clickFirstVisibleButton(page, "Geometry");
   await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
   if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
-  await clickFirstVisibleButton(page, "Procedural");
+  await clickGeometryControl(page, "geometry-mode-procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
   const quickAdd = page.getByTestId(`geometry-gallery-quick-add-${quickAddId}`);
   await expect(quickAdd).toBeVisible();
@@ -272,7 +273,7 @@ test("Geometry pick readout commits object, face, edge, and vertex modes", async
 
     await resetStorage(page);
     await openProceduralGeometry(page);
-    await page.getByTestId("geometry-workflow-step-transform").click();
+    await clickGeometryControl(page, "geometry-workflow-step-transform");
     await expect(page.getByTestId("geometry-workflow-step-transform")).toHaveAttribute("aria-current", "step");
 
     await commitDeterministicGeometryPick(page, "object");
@@ -316,7 +317,7 @@ test("selected Geometry object follows direct Mesh navigation and returns to its
     await resetStorage(page);
     await page.setViewportSize({ width: 1600, height: 900 });
     await openProceduralGeometry(page, "box");
-    await page.getByTestId("geometry-workflow-step-transform").click();
+    await clickGeometryControl(page, "geometry-workflow-step-transform");
     await configureGeometryViewerForConstructionPicking(page);
     await commitDeterministicGeometryPick(page, "object");
     const sourceId = await page.getByTestId("geometry-pick-object-id").innerText();
@@ -402,7 +403,7 @@ test("shared scene history undoes and redoes Geometry and Mesh edits on one obje
     const page = launched.page;
     await resetStorage(page);
     await openProceduralGeometry(page, "box");
-    await page.getByTestId("geometry-workflow-step-transform").click();
+    await clickGeometryControl(page, "geometry-workflow-step-transform");
     await commitDeterministicGeometryPick(page, "object");
     await clickFirstVisibleButton(page, "Mesh");
     await expect(page.getByTestId("mesh-context-selection-label")).toContainText(/Selected object:/);
@@ -443,7 +444,7 @@ test("linked modifier replays after a Geometry edit and can recover from changed
     const page = launched.page;
     await resetStorage(page);
     await openProceduralGeometry(page, "box");
-    await page.getByTestId("geometry-workflow-step-transform").click();
+    await clickGeometryControl(page, "geometry-workflow-step-transform");
     await commitDeterministicGeometryPick(page, "object");
     await clickFirstVisibleButton(page, "Mesh");
     await clickFirstVisibleButton(page, "Geometry");
@@ -455,7 +456,7 @@ test("linked modifier replays after a Geometry edit and can recover from changed
     await page.getByRole("button", { name: "Subdivide Face", exact: true }).first().click();
     await expect(page.getByTestId("linked-mesh-modifiers").first()).toContainText("Face Subdivide");
     await clickFirstVisibleButton(page, "Geometry");
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await page.getByTestId("geometry-object-param-width").fill("3");
     await clickFirstVisibleButton(page, "Mesh");
     await page.getByTestId("mesh-panel-tools").click();
@@ -463,7 +464,7 @@ test("linked modifier replays after a Geometry edit and can recover from changed
     const modifiers = page.getByTestId("linked-mesh-modifiers").first();
     await expect(modifiers).toContainText("applied", { timeout: 20_000 });
     await clickFirstVisibleButton(page, "Geometry");
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await page.getByTestId("geometry-object-param-widthSegments").fill("2");
     await clickFirstVisibleButton(page, "Mesh");
     await page.getByTestId("mesh-panel-tools").click();
@@ -490,7 +491,7 @@ test("a Mesh face region opens its source and result Geometry with a retained li
     const page = launched.page;
     await resetStorage(page);
     await openProceduralGeometry(page, "box");
-    await page.getByTestId("geometry-workflow-step-transform").click();
+    await clickGeometryControl(page, "geometry-workflow-step-transform");
     await commitDeterministicGeometryPick(page, "object");
     await clickFirstVisibleButton(page, "Mesh");
     await clickFirstVisibleButton(page, "Geometry");
@@ -536,7 +537,7 @@ test("Geometry–Mesh flagship Project keeps measurements, edit lineage and repr
     let page = launched.page;
     await resetStorage(page);
     await openProceduralGeometry(page, "box");
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     for (const [key, value] of [["width", "2"], ["height", "3"], ["depth", "4"]] as const)
       await page.getByTestId(`geometry-object-param-${key}`).fill(value);
     await expect(page.getByTestId("geometry-object-measurement-method")).toContainText("Box definition");
@@ -597,7 +598,7 @@ test("dense Mesh selection pages remain keyboard operable in a low-height layout
     const page = launched.page;
     await resetStorage(page);
     await openProceduralGeometry(page, "box");
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await page.getByTestId("geometry-object-param-widthSegments").fill("20");
     await commitDeterministicGeometryPick(page, "object");
     await clickFirstVisibleButton(page, "Mesh");
@@ -639,7 +640,7 @@ test("Geometry withholds solid volume for an unqualified non-Box display mesh", 
     const page = launched.page;
     await resetStorage(page);
     await openProceduralGeometry(page, "torus");
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await expect(page.getByTestId("geometry-object-measurement-method")).toContainText("solid volume unqualified");
     await expect(page.getByTestId("geometry-object-volume")).toContainText("n/a · requires qualified closed solid");
     await expect(page.getByTestId("geometry-object-surface-area")).toContainText("mesh estimate");
@@ -659,22 +660,22 @@ test("Geometry analysis shortcuts focus their controls and Pick modes stay in sy
     await resetStorage(page);
     await openProceduralGeometry(page, "box");
 
-    await page.getByTestId("geometry-workflow-step-analyze").click();
-    await page.getByTestId("geometry-workflow-command-analyze-gaussian").click();
+    await clickGeometryControl(page, "geometry-workflow-step-analyze");
+    await clickGeometryControl(page, "geometry-workflow-command-analyze-gaussian");
     await expect(page.getByTestId("geometry-workflow-command-analyze-gaussian")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("geometry-sampled-field-controls")).toBeInViewport();
     await expect(page.getByTestId("geometry-sampled-field-quantity")).toHaveValue("K");
 
-    await page.getByTestId("geometry-workflow-command-analyze-curvature").click();
+    await clickGeometryControl(page, "geometry-workflow-command-analyze-curvature");
     await expect(page.getByTestId("geometry-workflow-command-analyze-curvature")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("geometry-exact-surface-analysis-controls")).toBeInViewport();
 
-    await page.getByTestId("geometry-workflow-command-analyze-measurements").click();
+    await clickGeometryControl(page, "geometry-workflow-command-analyze-measurements");
     await expect(page.getByTestId("geometry-workflow-command-analyze-measurements")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("geometry-measure-group")).toBeInViewport();
 
     await page.getByTestId("geometry-right-panel-tab-actions").click();
-    await page.getByTestId("geometry-context-pick-face").click();
+    await clickGeometryControl(page, "geometry-context-pick-face");
     await expect(page.getByTestId("geometry-right-panel-tab-selection")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("geometry-pick-mode-face")).toHaveAttribute("aria-pressed", "true");
     await page.getByTestId("geometry-pick-mode-vertex").click();
@@ -694,10 +695,10 @@ test("Geometry box topology distinguishes raw indices from requested position in
     const page = launched.page;
     await resetStorage(page);
     await openProceduralGeometry(page, "box");
-    await page.getByTestId("geometry-workflow-step-analyze").click();
+    await clickGeometryControl(page, "geometry-workflow-step-analyze");
     await page.setViewportSize({ width: 1680, height: 1100 });
     await collapseGeometryTasks(page);
-    await page.getByTestId("geometry-workflow-command-analyze-topology").click();
+    await clickGeometryControl(page, "geometry-workflow-command-analyze-topology");
     await page.getByRole("button", { name: "Close Geometry Report", exact: true }).click();
 
     const left = page.getByTestId("geometry-left-panel");
@@ -731,11 +732,11 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await expect(interpreted).toContainText("Components: 1 · boundary edges: 0");
     await expect(left).toContainText("tolerance 0 scene units");
 
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     await page.getByTestId("geometry-object-param-width").fill("2.5");
     await expect(page.getByTestId("geometry-object-param-width")).toHaveValue("2.5");
     await page.getByTestId("geometry-professional-panel-analysis").click();
-    await page.getByTestId("geometry-workflow-command-analyze-topology").click();
+    await clickGeometryControl(page, "geometry-workflow-command-analyze-topology");
     await raw.locator("summary").click();
     await expect(page.getByTestId("geometry-topology-exact-position-result")).toHaveCount(0);
     await expect(page.getByTestId("geometry-topology-exact-position-stale")).toBeVisible();
@@ -763,11 +764,11 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await expect(report.getByTestId("geometry-report-section-topology")).toContainText("Geometric Euler characteristic");
     await report.getByRole("button", { name: "Close Geometry Report" }).click();
 
-    await page.getByTestId("geometry-professional-action-gallery").click();
+    await clickGeometryControl(page, "geometry-professional-action-gallery");
     await page.getByTestId("geometry-gallery-quick-add-box").click();
-    await page.getByTestId("geometry-workflow-step-analyze").click();
+    await clickGeometryControl(page, "geometry-workflow-step-analyze");
     await collapseGeometryTasks(page);
-    await page.getByTestId("geometry-workflow-command-analyze-topology").click();
+    await clickGeometryControl(page, "geometry-workflow-command-analyze-topology");
     await page.getByRole("button", { name: "Close Geometry Report", exact: true }).click();
     await left.getByRole("button", { name: "Scene total" }).click();
     await raw.locator("summary").click();
@@ -807,7 +808,7 @@ test("Geometry canvas picker commits a visible object pick", async () => {
       openWorkspace: async () => {
         await openProceduralGeometry(page, "box");
         await configureGeometryViewerForConstructionPicking(page);
-        await page.getByTestId("geometry-workflow-step-transform").click();
+        await clickGeometryControl(page, "geometry-workflow-step-transform");
         await expect(page.getByTestId("geometry-workflow-step-transform")).toHaveAttribute("aria-current", "step");
       },
       selectObject: async () => {
@@ -849,12 +850,12 @@ test("Geometry Planar view keeps Fast viewport and Scene selections in sync", as
     await resetStorage(page);
     await openProceduralGeometry(page, "sphere");
     const addCone = page.getByTestId("geometry-gallery-quick-add-cone");
-    if (!(await addCone.isVisible())) await page.getByTestId("geometry-professional-action-gallery").click();
+    if (!(await addCone.isVisible())) await clickGeometryControl(page, "geometry-professional-action-gallery");
     await addCone.click();
-    await page.getByTestId("geometry-professional-tool-navigate").click();
+    await clickGeometryControl(page, "geometry-professional-tool-navigate");
 
     const viewer = page.getByTestId("geometry-viewer-panel");
-    const objectControls = page.getByTestId("geometry-object-quick-controls");
+    const objectControls = await geometryControl(page, "geometry-object-quick-controls");
     await objectControls.getByLabel("Selected object position z").fill("2.5");
     await page.getByTestId("unified-object-tree").getByRole("button", { name: "Sphere", exact: true }).click();
     const selectedObject = objectControls.getByLabel("Scene object to move").locator("option:checked");
@@ -920,7 +921,7 @@ test("Geometry contextual strip switches to face picking and runs extrude", asyn
     await page.setViewportSize({ width: 1680, height: 980 });
     await openProceduralGeometry(page, "box");
     await configureGeometryViewerForConstructionPicking(page);
-    await page.getByTestId("geometry-workflow-step-transform").click();
+    await clickGeometryControl(page, "geometry-workflow-step-transform");
     await expect(page.getByTestId("geometry-workflow-step-transform")).toHaveAttribute("aria-current", "step");
     await expect(page.getByTestId("geometry-viewer-controls-strip")).toBeVisible();
     await expect(page.getByTestId("geometry-viewer-controls-mode")).toHaveAttribute("data-mode", "normal");
@@ -955,7 +956,7 @@ test("Geometry contextual strip switches to face picking and runs extrude", asyn
     await expect(page.getByTestId("geometry-viewer-controls-strip")).toBeVisible();
     await expect(page.getByTestId("geometry-viewer-controls-mode")).toHaveAttribute("data-mode", "normal");
     await configureGeometryViewerForConstructionPicking(page);
-    await page.getByTestId("geometry-workflow-step-transform").click();
+    await clickGeometryControl(page, "geometry-workflow-step-transform");
     await expect(page.getByTestId("geometry-workflow-step-transform")).toHaveAttribute("aria-current", "step");
 
     await runContextualActionFlow({
@@ -1025,12 +1026,12 @@ test("Geometry construct panel remembers workflow and search opens matching sect
     await expect(page.getByTestId("geometry-workflow-step-create")).toHaveAttribute("aria-current", "step");
     await expect(page.getByRole("button", { name: "Transform tools", exact: true })).toHaveCount(0);
 
-    await page.getByTestId("geometry-workflow-step-transform").click();
+    await clickGeometryControl(page, "geometry-workflow-step-transform");
     await expect(page.getByTestId("geometry-workflow-step-transform")).toHaveAttribute("aria-current", "step");
     await expect(page.getByText("GEOMETRY TRANSFORM", { exact: true })).toBeVisible();
     await expect(page.getByTestId("geometry-construct-panel-tab-create")).toHaveCount(0);
 
-    await page.getByTestId("geometry-workflow-step-create").click();
+    await clickGeometryControl(page, "geometry-workflow-step-create");
     await clickFirstVisibleButton(page, "Construct");
     await selectConstructPanelTab(page, "create");
 
@@ -1090,7 +1091,7 @@ test("Geometry scene gallery filters and opens construct operations playground",
     await resetStorage(page);
     await page.setViewportSize({ width: 1600, height: 900 });
     await openProceduralGeometry(page, "box");
-    await page.getByTestId("geometry-workflow-command-create-presets").click();
+    await clickGeometryControl(page, "geometry-workflow-command-create-presets");
     await expect(page.getByText("Scene presets", { exact: true })).toBeVisible();
 
     await expect(page.getByTestId("geometry-scene-preset-filter-chips")).toBeVisible();
@@ -1349,7 +1350,7 @@ test("Geometry construct: plane method readiness uses stable messages and preset
     await resetStorage(page);
     await page.setViewportSize({ width: 1600, height: 900 });
     await clickFirstVisibleButton(page, "Geometry");
-    await clickFirstVisibleButton(page, "Procedural");
+    await clickGeometryControl(page, "geometry-mode-procedural");
     await clickFirstVisibleButton(page, "Construct");
     await selectConstructPanelTab(page, "create");
 

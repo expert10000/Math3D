@@ -61,6 +61,9 @@
 .geometry-compact-display { position:relative; flex:none; pointer-events:auto; font:11px "Segoe UI",sans-serif; }
 .geometry-compact-display > summary { cursor:pointer; padding:5px 9px; border:1px solid #cbd5e1; border-radius:7px; background:#fff; color:#25476f; }
 .geometry-compact-display > .geometry-display-options { position:absolute; top:calc(100% + 5px); left:0; z-index:65; width:440px; max-width:calc(100vw - 48px); max-height:60vh; overflow:auto; padding:7px; border:1px solid #bdcce1; border-radius:8px; background:#fff; box-shadow:0 8px 24px #20375524; }
+.geometry-camera-options { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.geometry-compact-display > .geometry-camera-options { width:max-content; }
+.geometry-selection-options > .geometry-display-options { left:auto; right:0; width:min(520px, calc(100vw - 48px)); }
 @container (min-width:640px) {
   .geometry-script-viewport-panel { width:min(520px,calc(100% - 344px)); max-height:calc(100% - 24px); }
 }

@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -26,7 +27,7 @@ test("Geometry Report presents analysis, full registry and portable evidence", a
     await page.reload();
     await page.setViewportSize({ width: 1680, height: 1200 });
     await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
-    await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
     await page.getByTestId("geometry-professional-panel-analysis").click();
     await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
     await expect(page.getByTestId("geometry-analysis-active-result")).toContainText("Basic metrics");
@@ -140,7 +141,7 @@ test("Geometry Report presents analysis, full registry and portable evidence", a
     await report.locator(".geometry-report-export > summary").click();
     await report.getByRole("button",{name:"Save",exact:true}).click();
     await report.getByRole("button",{name:"Close Geometry Report"}).click();
-    await page.getByTestId("geometry-professional-panel-object").click();
+    await clickGeometryControl(page, "geometry-professional-panel-object");
     const radius=page.getByTestId("geometry-object-param-radius");
     const priorRadius=Number(await radius.inputValue());
     await radius.fill(String(priorRadius*2));

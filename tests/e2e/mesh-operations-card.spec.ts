@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
@@ -912,7 +913,7 @@ test.describe("Mesh Operations card", () => {
     await expect(page.getByText(/Boolean demo B/i).first()).toBeVisible({ timeout: 15_000 });
 
     await selectSection(page, "Geometry");
-    await page.getByTestId("geometry-workflow-step-transform").click();
+    await clickGeometryControl(page, "geometry-workflow-step-transform");
     await page.getByText("Boolean operation composer").click();
     const composer = page.getByTestId("geometry-boolean-composer");
     await expect(composer).toBeVisible({ timeout: 15_000 });

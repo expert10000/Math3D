@@ -422,7 +422,7 @@ body:has(.project-viewer-panel:not(.project-embedded-panel)[data-project-placeme
 @media(min-width:1200px) {
   .project-viewer-panel[data-project-placement="left"] { position:fixed!important;top:var(--project-companion-top,142px)!important;bottom:14px!important;left:14px!important;width:360px!important;height:auto!important;max-height:none!important;z-index:2501;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 12px 32px #0f172a20;overflow:auto; }
   .project-viewer-panel.project-embedded-panel[data-project-placement="left"] { overflow-y:auto!important;overflow-x:hidden!important; }
-  body:has(.project-viewer-panel[data-project-placement="left"]) .math3d-app :is([data-testid="surface-module-actions"],[data-testid="curves-professional-shell"],[data-testid="geometry-professional-shell"],[data-testid="geometry-professional-expanded-group"],[data-testid="workspace-context-label"],[data-testid="global-module-controls"]) { margin-left:380px!important;width:calc(100% - 380px)!important;box-sizing:border-box; }
+  body:has(.project-viewer-panel[data-project-placement="left"]) .math3d-app :is([data-testid="surface-module-actions"],[data-testid="curves-professional-shell"],[data-testid="geometry-professional-shell"],[data-testid="workspace-context-label"],[data-testid="global-module-controls"]) { margin-left:380px!important;width:calc(100% - 380px)!important;box-sizing:border-box; }
   body:has(.project-viewer-panel[data-project-placement="left"]) .math3d-app > :is([data-testid="project-geometry-editor"],[data-testid="project-topology-editor"],[data-testid="project-editor-history"],[data-testid="project-volume-editor"],[data-testid="project-scientific-editor"],[data-testid="project-mesh-editor"]) { margin-left:380px!important;width:calc(100% - 380px)!important;box-sizing:border-box; }
   body:has(.project-viewer-panel.project-embedded-panel[data-project-placement="left"]) [data-testid="project-source-editor"] > .document-toolbar { margin-left:380px!important;width:calc(100% - 380px)!important;box-sizing:border-box; }
   body:has(.project-viewer-panel.project-embedded-panel[data-project-placement="left"]) .saved-surface-toolbar { width:100%;min-width:0;flex-wrap:wrap; }
@@ -431,10 +431,6 @@ body:has(.project-viewer-panel:not(.project-embedded-panel)[data-project-placeme
   body:has(.project-viewer-panel[data-project-placement="left"]) [data-testid="geometry-professional-shell"] {
     width:calc(100vw - 420px)!important;max-width:calc(100vw - 420px)!important;min-width:0!important;
   }
-  body:has(.project-viewer-panel[data-project-placement="left"]) [data-testid="geometry-professional-shell"] > div {
-    width:100%;min-width:0;flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
-  }
-  body:has(.project-viewer-panel[data-project-placement="left"]) [data-testid="geometry-professional-shell"] > div > div { flex:0 0 auto;flex-wrap:nowrap!important; }
   body:has(.project-viewer-panel[data-project-placement="left"]) :is([data-testid="geometry-mode-strip"],[data-testid="geometry-workflow-strip"],[data-testid="geometry-tools-strip"]) {
     min-width:0!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;white-space:nowrap;
     scrollbar-width:thin;

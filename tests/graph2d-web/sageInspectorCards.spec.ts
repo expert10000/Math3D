@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test } from "@playwright/test";
 
 test("Surface and Geometry Inspectors render typed Sage results and failures", async ({ page }) => {
@@ -90,7 +91,7 @@ test("Surface and Geometry Inspectors render typed Sage results and failures", a
   await expect(analysis).toContainText("Committed an implicit surface");
 
   await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
-  await page.getByTestId("geometry-professional-panel-services").click({ force: true });
+  await clickGeometryControl(page, "geometry-professional-panel-services", { force: true });
   const geometry = page.getByTestId("scientific-services-geometry");
   await geometry.getByLabel("SageMath backend").selectOption("docker");
   await geometry.getByRole("button", { name: "Run", exact: true }).click();

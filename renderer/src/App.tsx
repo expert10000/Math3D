@@ -2241,6 +2241,24 @@ const UI_GEOMETRY_MODE_KEY = "math3d.ui.geometryMode.v1";
 const UI_GEOMETRY_PROCEDURAL_PANEL_KEY = "math3d.ui.geometryProceduralPanel.v1";
 const UI_GEOMETRY_VIEWER_CONTROLS_KEY = "math3d.ui.geometryViewerControls.v1";
 const UI_GEOMETRY_VIEWER_CONTROLS_DENSITY_KEY = "math3d.ui.geometryViewerControlsDensity.v1";
+const UI_GEOMETRY_WORKSPACE_DENSITY_KEY = "math3d.ui.geometryWorkspaceDensity.v1";
+const UI_GEOMETRY_WORKFLOW_OPEN_KEY = "math3d.ui.geometryModeWorkflowOpen.v2";
+const UI_GEOMETRY_TOOLBAR_VISIBLE_KEY = "math3d.ui.geometryToolbarVisible.v1";
+const GEOMETRY_WORKSPACE_DENSITIES = ["guided", "standard", "compact"] as const;
+type GeometryWorkspaceDensity = (typeof GEOMETRY_WORKSPACE_DENSITIES)[number];
+const GEOMETRY_WORKSPACE_MODES = [
+  { id: "procedural", label: "Procedural" },
+  { id: "scratch", label: "Scratch editor" },
+  { id: "workbook", label: "Workbook scene" },
+  { id: "demo", label: "Demo preview" },
+] as const satisfies ReadonlyArray<{ id: GeometryMode; label: string }>;
+const GEOMETRY_TOOLBAR_GROUPS = [
+  { id: "mode", label: "Mode" },
+  { id: "panels", label: "Panels" },
+  { id: "actions", label: "Actions" },
+  { id: "tools", label: "Tools" },
+] as const;
+type GeometryToolbarGroup = (typeof GEOMETRY_TOOLBAR_GROUPS)[number]["id"];
 const UI_GEOMETRY_NOTE_PINS_KEY = "math3d.ui.geometryNotePins.v1";
 const UI_GEOMETRY_VIEWPORT_SETTINGS_KEY = "math3d.ui.geometryViewportSettings.v1";
 const UI_GEOMETRY_CONSTRUCT_PANEL_KEY = "math3d.ui.geometryConstructPanel.v1";
@@ -2291,13 +2309,6 @@ const MESH_WORKFLOW_RAIL_STEPS: Array<{ id: MeshWorkflowRailStepId; label: strin
   { id: "execute", label: "Execute" },
   { id: "validate", label: "Validate" },
   { id: "compare", label: "Compare" },
-];
-const GEOMETRY_WORKFLOW_STEPS: Array<{ id: GeometryWorkflowStepId; label: string }> = [
-  { id: "create", label: "Create" },
-  { id: "place", label: "Place" },
-  { id: "transform", label: "Transform" },
-  { id: "analyze", label: "Analyze" },
-  { id: "export", label: "Export" },
 ];
 const GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS: Array<{ id: GeometryCreatePlacementTarget; label: string }> = [
   { id: "click-viewer", label: "Place by click" },
@@ -46181,14 +46192,39 @@ const App: React.FC = () => {
   const [headerSurfaceFamilyMoreOpen, setHeaderSurfaceFamilyMoreOpen] = useState(false);
   const [surfaceTypeSubmenuOpen, setSurfaceTypeSubmenuOpen] = useState(!responsiveLayout.mobile);
   const [workspaceToolsOpen, setWorkspaceToolsOpen] = useState(responsiveLayout.desktop);
+  const [geometryWorkspaceDensity, setGeometryWorkspaceDensity] = useState<GeometryWorkspaceDensity>(() => {
+    const saved = IS_REPLAY_MODE || typeof window === "undefined" ? null : window.localStorage.getItem(UI_GEOMETRY_WORKSPACE_DENSITY_KEY);
+    return GEOMETRY_WORKSPACE_DENSITIES.find(density => density === saved) ?? "standard";
+  });
+  const [geometryToolbarGroup, setGeometryToolbarGroup] = useState<GeometryToolbarGroup | null>(null);
+  const [geometryToolbarVisible, setGeometryToolbarVisible] = useState(() =>
+    IS_REPLAY_MODE || typeof window === "undefined" || window.localStorage.getItem(UI_GEOMETRY_TOOLBAR_VISIBLE_KEY) !== "0"
+  );
+  const [geometryContextToolsOpen, setGeometryContextToolsOpen] = useState(false);
   const [geometryModeWorkflowOpen, setGeometryModeWorkflowOpen] = useState(() => {
-    if (typeof window === "undefined" || IS_REPLAY_MODE) return true;
-    return window.localStorage.getItem("math3d.ui.geometryModeWorkflowOpen.v1") !== "0";
+    const saved = IS_REPLAY_MODE || typeof window === "undefined" ? null : window.localStorage.getItem(UI_GEOMETRY_WORKFLOW_OPEN_KEY);
+    return saved === "1";
   });
   useEffect(() => {
     if (IS_REPLAY_MODE) return;
-    window.localStorage.setItem("math3d.ui.geometryModeWorkflowOpen.v1", geometryModeWorkflowOpen ? "1" : "0");
-  }, [geometryModeWorkflowOpen]);
+    window.localStorage.setItem(UI_GEOMETRY_WORKSPACE_DENSITY_KEY, geometryWorkspaceDensity);
+    window.localStorage.setItem(UI_GEOMETRY_WORKFLOW_OPEN_KEY, geometryModeWorkflowOpen ? "1" : "0");
+    window.localStorage.setItem(UI_GEOMETRY_TOOLBAR_VISIBLE_KEY, geometryToolbarVisible ? "1" : "0");
+  }, [geometryWorkspaceDensity, geometryModeWorkflowOpen, geometryToolbarVisible]);
+  const toggleGeometryToolbar = () => {
+    setGeometryToolbarGroup(null);
+    setGeometryToolbarVisible(visible => !visible);
+  };
+  const closeGeometryToolbarGroup = (focusGroup?: GeometryToolbarGroup) => {
+    setGeometryToolbarGroup(null);
+    if (focusGroup) document.getElementById(`geometry-toolbar-${focusGroup}`)?.focus();
+  };
+  const changeGeometryWorkspaceDensity = (density: GeometryWorkspaceDensity) => {
+    setGeometryWorkspaceDensity(density);
+    setGeometryContextToolsOpen(false);
+    setGeometryModeWorkflowOpen(false);
+    setGeometryViewerControlsDensity("compact");
+  };
   const toggleGeometryModeWorkflow = () => {
     const next = !geometryModeWorkflowOpen;
     setGeometryModeWorkflowOpen(next);
@@ -78546,10 +78582,7 @@ case "mobius":
   const geometryScriptDockActive = geometryScriptWorkspaceActive && geometryScriptPlacement === "docked";
   const geometryOlympiadPathActive = (geometryMode === "scratch" || geometryMode === "workbook") &&
     (isOlympiadProblemId(geometryConstructionState?.taskId) || geometryWorkspaceTab === "task" || geometryWorkspaceTab === "proof");
-  const geometryCompactAuthoringActive = geometryProceduralPanelTab === "scene" || geometryOlympiadPathActive || geometryScriptPlacement !== "sidebar" && geometryScriptWorkspaceActive;
-  useEffect(() => {
-    if (mode === "geometry" && geometryMode === "procedural" && geometryProceduralPanelTab === "scene") setGeometryModeWorkflowOpen(false);
-  }, [mode, geometryMode, geometryProceduralPanelTab]);
+  const geometryCompactAuthoringActive = geometryOlympiadPathActive || geometryScriptPlacement !== "sidebar" && geometryScriptWorkspaceActive;
   const openGeometryOlympiadPath = useCallback(() => {
     if (geometryMode !== "scratch" && geometryMode !== "workbook") setGeometryMode("scratch");
     setGeometryWorkspaceTab("task"); setGeometryWorkbookUiMode("compact");
@@ -78583,12 +78616,19 @@ case "mobius":
     [geometryScratchSceneSeed, openGeometryWorkbookMode, prepareGeometryCompareFromSelected, openGeometryScriptWorkspace]
   );
   const openGeometryAddObjectPanel = useCallback(() => {
+    setGeometryToolbarGroup(null);
     setGeometryProfessionalExpandedGroup(null);
     openGeometryProfessionalDestination({ kind: "procedural-panel", panel: "create" });
     updateActiveDockLayout(layout => ({ ...layout, leftCollapsed: false, viewerMaximized: false }));
     setGeometryDrawerPanel("left");
     geometryLeftPanelRef.current?.scrollTo({ top: 0 });
   }, [openGeometryProfessionalDestination, updateActiveDockLayout]);
+  const openGeometryToolbarPanel = (panel: GeometryProceduralPanelTab) => {
+    setGeometryToolbarGroup(null);
+    setGeometryProfessionalExpandedGroup(null);
+    if (panel === "construct") setGeometryContextToolsOpen(true);
+    openGeometryProfessionalDestination({ kind: "procedural-panel", panel });
+  };
   const handleGeometryProfessionalAction = useCallback(
     (actionId: GeometryProfessionalActionId, destination: GeometryProfessionalDestination) => {
       if (actionId === "new") {
@@ -81322,6 +81362,7 @@ case "mobius":
   const sageServiceStatusText = sageBridgeReady ? "available" : "pending";
   const returnToGeometryJourney=()=>{
     setProjectsOpen(false);setMode("geometry");setGeometryReportOpen(false);setGeometryAtlasOpen(false);
+    setGeometryToolbarVisible(true);
     setGeometryModeWorkflowOpen(true);
     requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('[aria-label="Find a Geometry task"]')?.focus());
   };
@@ -81500,6 +81541,7 @@ case "mobius":
     throw new Error("Complete this step in its native tool.");
   };
   const selectGeometryJourneyStage=(stage:string)=>{
+    setGeometryModeWorkflowOpen(true);
     setGeometryJourneyBrowseRequest(serial=>serial+1);
     const next=geometryJourneyEntryTask(stage,geometryJourneyState.taskId);
     if(!next)return;
@@ -85682,7 +85724,7 @@ case "mobius":
         </div>
       )}
       <CollapsibleWorkspaceHeader
-        className={`math3d-main-header ${compactGraphNavOpen ? "graph-nav-expanded" : ""}`}
+        className={`math3d-main-header ${compactGraphNavOpen ? "graph-nav-expanded" : ""}${mode === "geometry" ? ` geometry-workspace-header geometry-density-${geometryWorkspaceDensity}` : ""}`}
         context={workspaceHeaderContext}
         compact={!scientificComputationView && (isSurfacePreviewMode || isPhoneLandscapeLayout)}
         persist={!IS_REPLAY_MODE}
@@ -85696,15 +85738,17 @@ case "mobius":
             ? { ...styles.header, padding: "4px 8px", margin: "4px 8px 0" }
             : isPhoneLandscapeLayout
               ? { ...styles.header, padding: "4px 8px", margin: "4px 8px 0" }
-            : styles.header
+            : mode === "geometry"
+              ? { ...styles.header, padding: "3px 8px", margin: "4px 8px 0" }
+              : styles.header
         }
       >
         {toolbarToggle => <>
         <div
           style={{
             display: "grid",
-            gap: isSurfacePreviewMode ? 6 : isPhoneLandscapeLayout ? 2 : 7,
-            marginBottom: showGlobalModuleControls ? 8 : 0,
+            gap: isSurfacePreviewMode ? 6 : isPhoneLandscapeLayout || mode === "geometry" ? 2 : 7,
+            marginBottom: showGlobalModuleControls && mode !== "geometry" ? 8 : 0,
           }}
         >
           {isSurfacePreviewMode && !scientificComputationView ? (
@@ -85764,7 +85808,7 @@ case "mobius":
                         ? numberTheoryWorkspaceOpen : !casWorkspaceOpen && !numberTheoryWorkspaceOpen && entry.active;
                       const disabled = !!entry.disabled;
                       const surfaceSubmenuActive = !scientificComputationWorkspaceOnly && entry.id === "surfaces" && active && !activeGraph2DTarget;
-                      const geometrySubmenuActive = entry.id === "geometry" && active && showGlobalModuleControls;
+                      const geometrySubmenuActive = entry.id === "geometry" && active && showGlobalModuleControls && geometryToolbarVisible;
                       return (
                         <button
                           key={`mode-${entry.id}`}
@@ -85793,7 +85837,6 @@ case "mobius":
                               setGeometryModeWorkflowOpen(open => !open);
                               return;
                             }
-                            if (entry.id === "geometry") setGeometryModeWorkflowOpen(true);
                             if (entry.id === "surfaces") {
                               if (surfaceSubmenuActive) {
                                 setSurfaceTypeSubmenuOpen(open => !open);
@@ -85879,7 +85922,17 @@ case "mobius":
                   {activeDisplayLabel}
                   <WorkspaceSubmenuChevron expanded={workspaceToolsOpen} />
                 </button>
-                {toolbarToggle}
+                {mode === "geometry" && !isPhoneViewerPriorityLayout ? (
+                  <div className="geometry-header-toggles">
+                    <button type="button" className="geometry-toolbar-toggle" data-testid="geometry-toolbar-toggle"
+                      aria-expanded={geometryToolbarVisible} aria-controls="geometry-workspace-tools"
+                      title={geometryToolbarVisible ? "Hide Geometry tools" : "Show Geometry tools"}
+                      onClick={toggleGeometryToolbar} style={topNavButtonStyle(geometryToolbarVisible)}>
+                      Geometry tools <WorkspaceSubmenuChevron expanded={geometryToolbarVisible} />
+                    </button>
+                    {toolbarToggle}
+                  </div>
+                ) : toolbarToggle}
                 <div
                   id="workspace-tools-panel"
                   className="workspace-tools-panel"
@@ -86908,54 +86961,113 @@ case "mobius":
                 </div>
               )}
               {mode === "geometry" && !isPhoneViewerPriorityLayout && (
-                <>
-                  <div style={topNavContextBarStyle} data-testid="geometry-professional-shell">
-                    <div style={surfacesModeStripWrapStyle}>
-                      <div style={surfacesModeGroupStyle("panel")}>
-                        <span style={surfacesModeLabelStyle("panel")}>Panel</span>
-                        {GEOMETRY_PROFESSIONAL_PANELS.map((entry) => (
-                          <React.Fragment key={`geometry-professional-panel-${entry.id}`}>
+                <nav id="geometry-workspace-tools" className="geometry-workspace-toolbar" aria-label="Geometry tools"
+                  data-testid="geometry-professional-shell" hidden={!geometryToolbarVisible}>
+                  <div className="geometry-primary-tools">
+                    {([
+                      ["Scene", "scene", "panel-scene"],
+                      ["Create", "create", "panel-add-object"],
+                      ["Construct", "construct", "tool-construct"],
+                      ["Modify", "transform", "tool-modify"],
+                      ["Analyze", "analysis", "panel-analysis"],
+                      ["View", "view", "panel-view"],
+                    ] as const).map(([label, panel, id]) => (
+                      <button key={id} type="button" data-testid={`geometry-professional-${id}`}
+                        title={panel === "create" ? "Add object" : undefined}
+                        aria-pressed={geometryMode === "procedural" && (geometryProceduralPanelTab === panel || panel === "analysis" && geometryProceduralPanelTab === "euler")}
+                        onClick={panel === "create" ? openGeometryAddObjectPanel : () => openGeometryToolbarPanel(panel)}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="geometry-toolbar-options">
+                    <select aria-label="Geometry workspace density" data-testid="geometry-workspace-density"
+                      value={geometryWorkspaceDensity}
+                      onChange={event => changeGeometryWorkspaceDensity(event.target.value as GeometryWorkspaceDensity)}>
+                      <option value="guided">Guided</option>
+                      <option value="standard">Standard</option>
+                      <option value="compact">Compact</option>
+                    </select>
+                    {showGlobalModuleControls && <>
+                      <button type="button" data-testid="geometry-context-tools-toggle" aria-expanded={geometryContextToolsOpen}
+                        aria-controls="geometry-context-tools" onClick={() => setGeometryContextToolsOpen(open => !open)}>
+                        Context tools <WorkspaceSubmenuChevron expanded={geometryContextToolsOpen} />
+                      </button>
+                      <button type="button" id={geometryModeWorkflowOpen ? "geometry-mode-workflow-collapse" : "geometry-mode-workflow-expand"}
+                        data-testid={geometryModeWorkflowOpen ? "geometry-mode-workflow-collapse" : "geometry-mode-workflow-expand"}
+                        aria-expanded={geometryModeWorkflowOpen} aria-controls="geometry-mode-workflow" onClick={toggleGeometryModeWorkflow}>
+                        Journey <WorkspaceSubmenuChevron expanded={geometryModeWorkflowOpen} />
+                      </button>
+                    </>}
+                    <div className="geometry-toolbar-groups"
+                      onBlur={event => {
+                        if (!event.currentTarget.contains(event.relatedTarget)) closeGeometryToolbarGroup();
+                      }}
+                      onKeyDown={event => {
+                        if (event.key !== "Escape" || !geometryToolbarGroup) return;
+                        event.stopPropagation();
+                        closeGeometryToolbarGroup(geometryToolbarGroup);
+                      }}>
+                      {GEOMETRY_TOOLBAR_GROUPS.map(({ id, label }) => (
+                        <button key={id} type="button" id={`geometry-toolbar-${id}`} data-testid={`geometry-toolbar-${id}`}
+                          aria-expanded={geometryToolbarGroup === id} aria-controls={`geometry-toolbar-${id}-contents`}
+                          onClick={() => setGeometryToolbarGroup(current => current === id ? null : id)}>
+                          {label} <WorkspaceSubmenuChevron expanded={geometryToolbarGroup === id} />
+                        </button>
+                      ))}
+                    <div id="geometry-toolbar-mode-contents" className="geometry-toolbar-group-panel" role="group"
+                      aria-labelledby="geometry-toolbar-mode" hidden={geometryToolbarGroup !== "mode"}>
+                      {GEOMETRY_WORKSPACE_MODES.map(({ id, label }) => (
+                        <button key={id} type="button" data-testid={`geometry-more-mode-${id}`}
+                          aria-pressed={geometryMode === id} style={surfacesModeButtonStyle(geometryMode === id, "panel")}
+                          onClick={() => {
+                            openGeometryProfessionalDestination({ kind: "mode", mode: id });
+                            setGeometryProfessionalExpandedGroup(null);
+                            closeGeometryToolbarGroup("mode");
+                            if (id === "scratch") {
+                              updateActiveDockLayout(layout => ({ ...layout, leftCollapsed: false, viewerMaximized: false }));
+                              setGeometryDrawerPanel("left");
+                            }
+                          }}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div id="geometry-toolbar-panels-contents" className="geometry-toolbar-group-panel" role="group"
+                      aria-labelledby="geometry-toolbar-panels" hidden={geometryToolbarGroup !== "panels"}>
+                        {GEOMETRY_PROFESSIONAL_PANELS.filter(entry => entry.id !== "scene" && entry.id !== "analysis" && entry.id !== "view").map((entry) => (
                             <button
+                              key={entry.id}
                               type="button"
                               data-testid={`geometry-professional-panel-${entry.id}`}
                               onClick={() => {
                                 setGeometryProfessionalExpandedGroup(null);
                                 openGeometryProfessionalDestination(entry.destination);
+                                closeGeometryToolbarGroup("panels");
                               }}
                               aria-pressed={geometryProfessionalActive.panel === entry.id}
                               style={surfacesModeButtonStyle(geometryProfessionalActive.panel === entry.id, "panel")}
                             >
                               {entry.label}
                             </button>
-                            {entry.id === "scene" && (
-                              <button
-                                type="button"
-                                data-testid="geometry-professional-panel-add-object"
-                                onClick={openGeometryAddObjectPanel}
-                                aria-pressed={geometryMode === "procedural" && geometryProceduralPanelTab === "create"}
-                                style={{ ...surfacesModeButtonStyle(geometryMode === "procedural" && geometryProceduralPanelTab === "create", "panel"), borderColor: "var(--workspace-control-border)" }}
-                              >
-                                Add object
-                              </button>
-                            )}
-                          </React.Fragment>
                         ))}
-                      </div>
-                      <button type="button" data-testid="geometry-open-script-workspace" onClick={() => { setGeometryProfessionalExpandedGroup(null); openGeometryScriptWorkspace(); }}
+                      <button type="button" data-testid="geometry-open-script-workspace" onClick={() => { setGeometryProfessionalExpandedGroup(null); openGeometryScriptWorkspace(); closeGeometryToolbarGroup("panels"); }}
                         aria-pressed={geometryScriptWorkspaceActive} style={surfacesModeButtonStyle(geometryScriptWorkspaceActive, "panel")}>
                         Script ↔ Scene
                       </button>
                       <button type="button" data-testid="geometry-script-viewport-toggle" aria-pressed={geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive}
-                        onClick={() => { openGeometryScriptWorkspace(); handleGeometryScriptPlacement(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive ? "sidebar" : "viewport"); }}
+                        onClick={() => { openGeometryScriptWorkspace(); handleGeometryScriptPlacement(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive ? "sidebar" : "viewport"); closeGeometryToolbarGroup("panels"); }}
                         style={surfacesModeButtonStyle(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive, "panel")}>
                         Editor in viewport
                       </button>
-                      <button type="button" data-testid="geometry-open-olympiad" onClick={openGeometryOlympiadPath}
+                      <button type="button" data-testid="geometry-open-olympiad" onClick={() => { openGeometryOlympiadPath(); closeGeometryToolbarGroup("panels"); }}
                         style={surfacesModeButtonStyle((geometryMode === "scratch" || geometryMode === "workbook") && ["task", "proof"].includes(geometryWorkspaceTab), "panel")}>
                         Olympiad
                       </button>
+                    </div>
+                    <div id="geometry-toolbar-actions-contents" className="geometry-toolbar-group-panel" role="group"
+                      aria-labelledby="geometry-toolbar-actions" hidden={geometryToolbarGroup !== "actions"}>
                       <div style={surfacesModeGroupStyle("actions")}>
-                        <span style={surfacesModeLabelStyle("actions")}>Actions</span>
                         {GEOMETRY_PROFESSIONAL_ACTIONS.map((entry) => {
                           const expanded =
                             entry.id === "more"
@@ -86969,7 +87081,10 @@ case "mobius":
                               key={`geometry-professional-action-${entry.id}`}
                               type="button"
                               data-testid={`geometry-professional-action-${entry.id}`}
-                              onClick={() => handleGeometryProfessionalAction(entry.id, entry.destination)}
+                              onClick={() => {
+                                handleGeometryProfessionalAction(entry.id, entry.destination);
+                                if (entry.id === "demo" || entry.id === "compare") closeGeometryToolbarGroup("actions");
+                              }}
                               title={entry.id === "new" ? "Start a new Geometry scene and clear the current scene." : undefined}
                               aria-pressed={active}
                               aria-expanded={entry.id === "gallery" || entry.id === "new" || entry.id === "more" ? expanded : undefined}
@@ -86980,26 +87095,6 @@ case "mobius":
                           );
                         })}
                       </div>
-                      <div style={surfacesModeGroupStyle("panel")}>
-                        <span style={surfacesModeLabelStyle("panel")}>Tools</span>
-                        {GEOMETRY_PROFESSIONAL_TOOLS.map((entry) => (
-                          <button
-                            key={`geometry-professional-tool-${entry.id}`}
-                            type="button"
-                            data-testid={`geometry-professional-tool-${entry.id}`}
-                            onClick={() => {
-                              setGeometryProfessionalExpandedGroup(null);
-                              openGeometryProfessionalDestination(entry.destination);
-                            }}
-                            aria-pressed={geometryProfessionalActive.tool === entry.id}
-                            style={surfacesModeButtonStyle(geometryProfessionalActive.tool === entry.id, "panel")}
-                          >
-                            {entry.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
                   {geometryProfessionalExpandedGroup && (
                     <div style={topNavContextBarStyle} data-testid="geometry-professional-expanded-group">
                       {GEOMETRY_PROFESSIONAL_EXPANDED_GROUPS.filter(
@@ -87014,6 +87109,7 @@ case "mobius":
                                 type="button"
                                 data-testid={`geometry-professional-expanded-${entry.id}`}
                                 onClick={() => {
+                                  closeGeometryToolbarGroup("actions");
                                   if (entry.id === "new-object") {
                                     handleStartNewGeometryObjectWorkspace();
                                     return;
@@ -87031,14 +87127,35 @@ case "mobius":
                       ))}
                     </div>
                   )}
-                </>
+                  </div>
+                  <div id="geometry-toolbar-tools-contents" className="geometry-toolbar-group-panel" role="group"
+                    aria-labelledby="geometry-toolbar-tools" hidden={geometryToolbarGroup !== "tools"}>
+                    {GEOMETRY_PROFESSIONAL_TOOLS.filter(entry => entry.id !== "construct" && entry.id !== "modify").map((entry) => (
+                      <button key={entry.id} type="button" data-testid={`geometry-professional-tool-${entry.id}`}
+                        aria-pressed={geometryProfessionalActive.tool === entry.id}
+                        style={surfacesModeButtonStyle(geometryProfessionalActive.tool === entry.id, "panel")}
+                        onClick={() => {
+                          setGeometryProfessionalExpandedGroup(null);
+                          openGeometryProfessionalDestination(entry.destination);
+                          closeGeometryToolbarGroup("tools");
+                        }}>
+                        {entry.label}
+                      </button>
+                    ))}
+                  </div>
+                    </div>
+                  </div>
+                </nav>
               )}
               </>}
             </>
           )}
         </div>
 
-        {showGlobalModuleControls && <div data-testid="global-module-controls" style={styles.controls}>
+        {showGlobalModuleControls && <div data-testid="global-module-controls"
+          className={mode === "geometry" ? "geometry-context-rows" : undefined}
+          hidden={mode === "geometry" && !geometryToolbarVisible}
+          style={mode === "geometry" ? { ...styles.controls, border: 0, padding: 0, boxShadow: "none", gap: 3 } : styles.controls}>
           {(mode === "mobius" || (mode === "surfaces" && isSurfaceDatasetKind(datasetKind) && surfaceViewerKind === "complex")) && (
             <div
               style={{
@@ -87517,14 +87634,16 @@ case "mobius":
             </div>
           ) : mode === "geometry" ? (
             <>
-              <div id="geometry-mode-workflow" className="geometry-mode-workflow" data-testid="geometry-mode-workflow"
-                style={{ display: geometryCompactAuthoringActive && !geometryModeWorkflowOpen ? "none" : undefined }}>
+              {showGeometryWorkflowStrip && (geometryWorkspaceDensity === "guided" || geometryModeWorkflowOpen) && (
+                <GeometryJourneyStages stage={geometryJourneyStage} onStage={selectGeometryJourneyStage}/>
+              )}
+              <div id="geometry-mode-workflow" className="geometry-mode-workflow" data-testid="geometry-mode-workflow" hidden={!geometryModeWorkflowOpen}>
               <div
                 data-testid="geometry-mode-strip"
                 hidden={!geometryModeWorkflowOpen}
                 style={{
                   ...styles.group,
-                  ...styles.groupWide,
+                  gridColumn: "1 / -1",
                   display: !geometryModeWorkflowOpen || isPhoneViewerPriorityLayout ? "none" : "flex",
                   alignItems: "center",
                   gap: 8,
@@ -87535,32 +87654,15 @@ case "mobius":
                   background: "linear-gradient(180deg, #fffbeb 0%, #fffbf0 100%)",
                 }}
               >
-                <button type="button" id="geometry-mode-workflow-collapse" data-testid="geometry-mode-workflow-collapse"
-                  className="geometry-mode-workflow-collapse" aria-label="Collapse Mode and Workflow"
-                  title="Collapse Mode and Workflow" aria-expanded={true} aria-controls="geometry-mode-workflow" onClick={toggleGeometryModeWorkflow}>
-                  <WorkspaceSubmenuChevron expanded={true}/><span>Mode &amp; Workflow</span>
-                </button>
-                {([
-                  { id: "procedural" as const, label: "Procedural", onClick: () => setGeometryMode("procedural") },
-                  { id: "demo" as const, label: "Demo preview", onClick: () => setGeometryMode("demo") },
-                  { id: "scratch" as const, label: "Scratch editor", onClick: () => setGeometryMode("scratch") },
-                  {
-                    id: "workbook" as const,
-                    label: "Workbook scene",
-                    onClick: () => {
-                      // Switching modes resumes the workbook; explicit import actions copy Scratch.
-                      openGeometryWorkbookMode();
-                      setGeometryWorkbookUiMode("full");
-                    },
-                  },
-                ] as const).map((entry) => {
+                <strong>Workspace mode</strong>
+                {GEOMETRY_WORKSPACE_MODES.map((entry) => {
                   const active = geometryMode === entry.id;
                   return (
                     <button
                       key={`geometry-mode-top-${entry.id}`}
                       type="button"
                       data-testid={`geometry-mode-${entry.id}`}
-                      onClick={entry.onClick}
+                      onClick={() => openGeometryProfessionalDestination({ kind: "mode", mode: entry.id })}
                       aria-pressed={active}
                       style={{
                         ...pill(active),
@@ -87598,26 +87700,24 @@ case "mobius":
                   {geometryViewerControlsOpen ? "Hide viewer controls" : "Show viewer controls"}
                 </button>
               </div>
-              {showGeometryWorkflowStrip && <GeometryJourneyStages stage={geometryJourneyStage} onStage={selectGeometryJourneyStage}/>}
               {showGeometryWorkflowStrip && <GeometryJourneyNavbar state={geometryJourneyState} context={geometryJourneyContext}
                 onChange={changeGeometryJourneyState} onNavigate={navigateGeometryJourney} stage={geometryJourneyStage} browseRequest={geometryJourneyBrowseRequest} templatesRequest={geometryJourneyTemplatesRequest}
                 options={geometryReportOptions} onStartTemplate={startGeometryJourneyTemplate} onExecuteTemplateStep={executeGeometryJourneyTemplateStep}/>}
               </div>
-              {showGeometryWorkflowStrip && !isPhonePortraitViewerPriorityLayout && (
+              {showGeometryWorkflowStrip && geometryContextToolsOpen && !isPhonePortraitViewerPriorityLayout && (
                 <div
+                  id="geometry-context-tools"
                   data-testid="geometry-tools-strip"
-                  data-mode-workflow-collapsed={!geometryModeWorkflowOpen}
+                  className="geometry-context-tools"
                   style={{
                     ...styles.group,
-                    ...styles.groupWide,
-                    ...(!geometryModeWorkflowOpen ? { gridColumn: "span 9" } : {}),
+                    gridColumn: "1 / -1",
                     display: geometryCompactAuthoringActive && !geometryModeWorkflowOpen ? "none" : "flex",
                     alignItems: "center",
                     gap: isPhoneLandscapeLayout ? 5 : 8,
-                    flexWrap: "wrap",
                     border: "1px solid #cbd5e1",
-                    borderRadius: 10,
-                    padding: isPhoneLandscapeLayout ? "4px 6px" : "6px 8px",
+                    borderRadius: 6,
+                    padding: "2px 6px",
                     background: "linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)",
                   }}
                 >
@@ -87702,15 +87802,7 @@ case "mobius":
                   )}
                 </div>
               )}
-              {!geometryModeWorkflowOpen && !isPhoneViewerPriorityLayout && <button type="button" id="geometry-mode-workflow-expand"
-                className="geometry-mode-workflow-summary" data-testid="geometry-mode-workflow-expand"
-                aria-expanded={false} aria-controls="geometry-mode-workflow" title={geometryJourneyPath(geometryJourneyState.taskId).map(node=>node.label).join(" / ")} onClick={toggleGeometryModeWorkflow}>
-                <WorkspaceSubmenuChevron expanded={false}/><strong>Mode &amp; Workflow</strong>
-                <span className="geometry-mode-workflow-current">{({procedural:"Procedural",demo:"Demo preview",scratch:"Scratch editor",workbook:"Workbook scene"})[geometryMode]}</span>
-                <span className="geometry-mode-workflow-current">{GEOMETRY_WORKFLOW_STEPS.findIndex(step => step.id === geometryWorkflowActiveStepId) + 1} {GEOMETRY_WORKFLOW_STEPS.find(step => step.id === geometryWorkflowActiveStepId)?.label}</span>
-                <span className="geometry-mode-workflow-hint">Journey ▾</span>
-              </button>}
-              {(geometryMode === "scratch" || geometryMode === "workbook") && (
+              {geometryContextToolsOpen && (geometryMode === "scratch" || geometryMode === "workbook") && (
                 <div
                   style={{
                     ...styles.group,
@@ -87750,7 +87842,7 @@ case "mobius":
                   })}
                 </div>
               )}
-              {geometryMode === "demo" && (
+              {geometryContextToolsOpen && geometryMode === "demo" && (
                 <div
                   style={{
                     ...styles.group,
@@ -87822,7 +87914,7 @@ case "mobius":
                   })}
                 </div>
               )}
-              {geometryMode === "demo" && geometryDemoFamily === "planimetry" && (
+              {geometryContextToolsOpen && geometryMode === "demo" && geometryDemoFamily === "planimetry" && (
                 <div
                   style={{
                     ...styles.group,
@@ -110602,6 +110694,7 @@ case "mobius":
             {/* RIGHT */}
             <div
               data-testid="geometry-viewer-panel"
+              data-workspace-density={geometryWorkspaceDensity}
               aria-label="Viewport"
               style={{
                 ...styles.stack,
@@ -110621,34 +110714,10 @@ case "mobius":
                     ? `minmax(0, 1fr) 6px ${geometryRightPanelWidth}px`
                     : "minmax(0, 1fr)",
                 gridTemplateRows: !isGeometryStackedLayout ? "auto auto minmax(0, 1fr)" : undefined,
+                rowGap: isGeometryStackedLayout ? undefined : 4,
                 alignItems: "stretch",
               }}
             >
-              {geometryViewerControlsOpen &&
-                geometryViewerControlsHaveRoom &&
-                !geometryPanelsAsDrawers &&
-                !isPhoneLandscapeLayout && (
-                <ViewerControlsModeSelect
-                  testId="geometry-viewer-controls-mode"
-                  value={geometryViewerControlsDensity}
-                  onChange={(mode: ViewerControlsMode) => {
-                    if (mode === "hidden") {
-                      setGeometryViewerControlsOpen(false);
-                      return;
-                    }
-                    setGeometryViewerControlsDensity(mode);
-                  }}
-                  style={{
-                    position: "absolute",
-                    top: 8,
-                    right:
-                      showGeometryRightPanel && !isGeometryStackedLayout
-                        ? geometryRightPanelWidth + 24
-                        : 10,
-                    zIndex: 60,
-                  }}
-                />
-              )}
               {geometryViewerControlsOpen &&
                 !geometryViewerControlsHaveRoom &&
                 !geometryPanelsAsDrawers &&
@@ -110710,8 +110779,6 @@ case "mobius":
                   gridColumn: isGeometryStackedLayout ? undefined : "1",
                   gridRow: isGeometryStackedLayout ? undefined : "1",
                   borderBottom: "1px solid #9fb0c7",
-                  padding:
-                    geometryViewerControlsDensity === "compact" ? "3px 170px 3px 5px" : "5px 170px 5px 7px",
                   background: "linear-gradient(180deg, #f8fbff 0%, #f1f6fd 100%)",
                 }}
               >
@@ -111107,6 +111174,10 @@ case "mobius":
                   >
                     Fit scene
                   </button>
+                  <details className={geometryViewerControlsDensity === "compact" ? "geometry-compact-display" : undefined}
+                    open={geometryViewerControlsDensity === "normal"}>
+                    <summary data-testid="geometry-camera-options" hidden={geometryViewerControlsDensity === "normal"}>Camera options</summary>
+                    <div className="geometry-display-options geometry-camera-options">
                   <button
                     type="button"
                     onClick={() => handleGeometryFit("stage")}
@@ -111139,9 +111210,28 @@ case "mobius":
                     />
                     {geometryViewerControlsDensity === "compact" ? "Helpers" : "Include helpers in fit"}
                   </label>
+                    </div>
+                  </details>
                 </ViewerControlGroup>
 
-                {geometryInlineObjectControls && geometryObjectControls}
+                {geometryInlineObjectControls && (
+                  <details className="geometry-compact-display geometry-selection-options">
+                    <summary data-testid="geometry-selection-options">Selection</summary>
+                    <div className="geometry-display-options">{geometryObjectControls}</div>
+                  </details>
+                )}
+                <ViewerControlsModeSelect
+                  testId="geometry-viewer-controls-mode"
+                  value={geometryViewerControlsDensity}
+                  onChange={(mode: ViewerControlsMode) => {
+                    if (mode === "hidden") {
+                      setGeometryViewerControlsOpen(false);
+                      return;
+                    }
+                    setGeometryViewerControlsDensity(mode);
+                  }}
+                  style={{ flex: "0 0 auto", marginLeft: "auto", zIndex: 60, pointerEvents: "auto" }}
+                />
               </ViewerControlsStrip>
               )}
               {geometryMode === "procedural" && !geometryCompactObjectSelection && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && !(geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive) && (

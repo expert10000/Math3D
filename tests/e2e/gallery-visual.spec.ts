@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -280,7 +281,7 @@ test("Gallery cards visual baseline", async () => {
     await stabilizeGalleryVisuals(page);
 
     await clickFirstVisibleButton(page, "Geometry");
-    await clickFirstVisibleButton(page, "Procedural");
+    await clickGeometryControl(page, "geometry-mode-procedural");
     await page.getByText("Gallery options", { exact: true }).click();
     await clickFirstVisible(page.getByRole("button", { name: "Diagram", exact: true }), 'button "Diagram"');
     await ensureSurfacesGalleryMode(page);

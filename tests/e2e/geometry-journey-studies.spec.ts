@@ -1,3 +1,4 @@
+import { clickGeometryControl } from "../helpers/geometryControl";
 import {test,expect} from "@playwright/test";
 import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
 
@@ -5,7 +6,7 @@ test("Explore completion also requires a committed creation or transform",async(
   let app:LaunchedSurfaceApp|null=null;
   try{
     app=await launchSurfaceApp();const page=app.page;await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
-    await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("workspace-nav-geometry").click();await clickGeometryControl(page, "geometry-mode-procedural");
     const journey=page.getByTestId("geometry-journey"),status=journey.getByTestId("geometry-journey-task-status");
     const open=async(query:string,id:string)=>{await journey.getByTestId("geometry-journey-browse").click();await journey.getByRole("textbox",{name:"Find a Geometry task"}).fill(query);await journey.getByTestId(`geometry-journey-task-${id}`).click();};
     await open("Primitives and reference geometry","primitive");await expect(status).toHaveText("Add an object to complete this step.");
@@ -21,7 +22,7 @@ test("guided viewer placement waits for a new click and moves the bound source w
   let app:LaunchedSurfaceApp|null=null;
   try{
     app=await launchSurfaceApp();const page=app.page;await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
-    await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("workspace-nav-geometry").click();await clickGeometryControl(page, "geometry-mode-procedural");
     const journey=page.getByTestId("geometry-journey"),next=journey.getByRole("button",{name:"Next →",exact:true});
     await journey.getByTestId("geometry-journey-browse").click();await journey.getByRole("button",{name:"Guided",exact:true}).click();
     await journey.getByRole("combobox",{name:"Guided Journey"}).selectOption("build-inspect");
@@ -46,7 +47,7 @@ test("compact guided study follows creation, requires actual edits, saves a Proj
   try{
     app=await launchSurfaceApp();const page=app.page;const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
     await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
-    await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("workspace-nav-geometry").click();await clickGeometryControl(page, "geometry-mode-procedural");
     const journey=page.getByTestId("geometry-journey"),report=page.getByTestId("geometry-report");
     const browser=page.locator("#geometry-journey-browser"),next=journey.getByRole("button",{name:"Next →",exact:true});
     const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.geometryJourney.v1")??"{}"));
@@ -110,7 +111,7 @@ test("compact guided study follows creation, requires actual edits, saves a Proj
     await expect(dialog.getByTestId("geometry-journey-step-preview")).toContainText("a new object");expect(await selection()).toBe(created);
     await dialog.getByTestId("geometry-journey-apply-step").click();
     await expect(next).toBeEnabled();const repeated=(await state()).run.sourceId;expect(repeated).not.toBe(created);expect(await selection()).toBe(repeated);
-    await page.getByTestId("geometry-professional-panel-object").click();await expect(page.getByTestId("geometry-object-param-width")).toHaveValue("2.5");
+    await clickGeometryControl(page, "geometry-professional-panel-object");await expect(page.getByTestId("geometry-object-param-width")).toHaveValue("2.5");
     await next.click();await expect(next).toBeDisabled();
     await journey.getByTestId("geometry-journey-open-templates").click();await dialog.getByTestId("geometry-journey-preview-step").click();
     await dialog.getByTestId("geometry-journey-apply-step").click();await expect(next).toBeEnabled();
