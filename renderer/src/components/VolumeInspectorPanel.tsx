@@ -36,6 +36,7 @@ import {
   type VolumeAnalysisSummary,
   type VolumeLabelDefinition,
   type VolumeLabelStatistics,
+  VOLUME_PEARSON_METHOD_LABEL,
   type VolumeAlignmentPolicy,
   type VolumeComparisonSummary,
   type VolumeComparisonView,
@@ -1000,6 +1001,10 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
               <DetailRow label="L1 / L2 / L∞" value={`${formatNumber(comparisonSummary.metrics.norms.l1)} / ${formatNumber(comparisonSummary.metrics.norms.l2)} / ${formatNumber(comparisonSummary.metrics.norms.linfinity)}`} />
               <DetailRow label="RMSE" value={formatNumber(comparisonSummary.metrics.norms.rmse)} />
               <DetailRow label="Correlation" value={formatNumber(comparisonSummary.metrics.correlation ?? Number.NaN)} />
+              <DetailRow label="Correlation method" value={VOLUME_PEARSON_METHOD_LABEL} />
+              {comparisonSummary.provenance.correlation.unavailableReason && (
+                <DetailRow label="Correlation unavailable" value={comparisonSummary.provenance.correlation.unavailableReason} />
+              )}
               <DetailRow label="Changed voxels" value={`${comparisonSummary.metrics.changedVoxelCount.toLocaleString()} · ${(comparisonSummary.metrics.changedFraction * 100).toFixed(2)}%`} />
             </div>
           )}

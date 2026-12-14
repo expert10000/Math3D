@@ -17,7 +17,12 @@ describe("Volume comparison publication", () => {
     const current = publishVolumeComparisonEvidence(a, b, snapshot);
     expect(current.publication.assessment.status).toBe("recorded");
     expect(current.csv).toContain('"signedMeanDifference","1"');
-    expect(current.reportJson).toContain('"comparison"');
+    expect(current.csv).toContain('"correlationMethod","centered-scaled-pearson"');
+    expect(current.csv).toContain('"correlationUnavailableReason","At least one volume is constant over the finite pairs."');
+    expect(JSON.parse(current.reportJson!).comparison).toMatchObject({
+      metrics: { correlation: null },
+      provenance: { correlation: { method: "centered-scaled-pearson", unavailableReason: "At least one volume is constant over the finite pairs." } },
+    });
 
     bGrid.scalars[0] = 3;
     const changedB = makeB(3);

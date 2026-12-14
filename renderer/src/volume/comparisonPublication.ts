@@ -62,6 +62,8 @@ export const publishVolumeComparisonEvidence = (
     ["relativeMeanDifference", summary.metrics.relativeMeanDifference],
     ["rmse", summary.metrics.norms.rmse],
     ["correlation", summary.metrics.correlation],
+    ["correlationMethod", summary.provenance.correlation.method],
+    ["correlationUnavailableReason", summary.provenance.correlation.unavailableReason],
     ["changedVoxelCount", summary.metrics.changedVoxelCount],
     ["changedFraction", summary.metrics.changedFraction],
   ]) : null;

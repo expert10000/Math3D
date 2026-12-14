@@ -40,8 +40,23 @@ describe("all Volume feature reports", () => {
     const build = () => createVolumeFeatureReports(volume, context, 10, ref => arrays.get(ref)).find(entry => entry.id === "comparison")!.report;
     expect(build().maps).toHaveLength(3);
     expect(build().maps![0].values.every(value => value === 2)).toBe(true);
+    expect(build().measurements).toContainEqual({ quantity: "Correlation", value: 1, unit: "dimensionless" });
+    expect(build().result.parameters.correlationMethod).toBe("centered-scaled-pearson");
     context.comparison.threshold = 1;
     expect(build().maps).toBeUndefined();
+  });
+  it("records why correlation is unavailable in the comparison report", () => {
+    const context = workspace();
+    const baselineGrid = { ...grid, scalars: new Float32Array(64).fill(5) };
+    const baseline = adaptDenseGridVolume({ id: "constant", label: "A", sourceLabel: "fixture",
+      dataset: { kind: "volume", grid: baselineGrid }, grid: baselineGrid, tracker: new Map() });
+    context.comparison.summary = compareVolumes({ a: { volume: baseline, grid: baselineGrid },
+      b: { volume, grid }, alignment: "exact-grid", store: createVolumeTypedArrayStore() });
+    const report = find("comparison", context);
+    expect(report.measurements).toContainEqual({ quantity: "Correlation", value: null, unit: "dimensionless" });
+    expect(report.measurements.find(item => item.quantity === "Correlation unavailable")?.value)
+      .toBe("At least one volume is constant over the finite pairs.");
+    expect(volumeScientificReportCsv(report)).toContain("At least one volume is constant over the finite pairs.");
   });
   it("withholds a label confusion matrix when applied segmentation qualification is lost", () => {
     const context = workspace();

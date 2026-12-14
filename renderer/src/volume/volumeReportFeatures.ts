@@ -7,7 +7,7 @@ import type { VolumeObject, VolumeDerivedResult } from "./contracts";
 import type { VolumeDerivedQualification } from "./derivedQualification";
 import type { VolumeSegmentationQualification } from "./segmentationQualification";
 import type { VolumeLabelDefinition, VolumeLabelStatistics } from "./segmentation";
-import type { VolumeComparisonSummary, VolumeAlignmentPolicy, VolumeLabelComparison } from "./comparison";
+import { VOLUME_PEARSON_METHOD_LABEL, type VolumeComparisonSummary, type VolumeAlignmentPolicy, type VolumeLabelComparison } from "./comparison";
 import { volumeFieldMaps, volumeConfusionMap } from "./volumeVisualReport";
 import type { PinnedVolumeProbe, VolumeProbeComparison } from "./probes";
 import { isPinnedVolumeProbeStale } from "./probes";
@@ -178,12 +178,15 @@ export function createVolumeFeatureReports(volume: VolumeObject, workspace: Volu
     row("Mean signed difference", c.metrics.signedMeanDifference, valueUnit), row("Mean absolute difference", c.metrics.absoluteMeanDifference, valueUnit),
     row("Mean relative difference", c.metrics.relativeMeanDifference, "dimensionless"),
     ...Object.entries(c.metrics.norms).map(([name, value]) => row(name, value, valueUnit)),
-    row("Correlation", c.metrics.correlation, "dimensionless"), row("Changed voxels", c.metrics.changedVoxelCount, "count"),
+    row("Correlation", c.metrics.correlation, "dimensionless"), row("Correlation method", VOLUME_PEARSON_METHOD_LABEL),
+    ...(c.provenance.correlation.unavailableReason ? [row("Correlation unavailable", c.provenance.correlation.unavailableReason)] : []),
+    row("Changed voxels", c.metrics.changedVoxelCount, "count"),
     row("Changed fraction", c.metrics.changedFraction, "dimensionless"), row("Source A", c.provenance.volumeA), row("Source B", c.provenance.volumeB),
     row("Alignment", c.provenance.alignmentPolicy), row("Interpolation", c.provenance.interpolation),
     row("Coordinate units and conversion", c.provenance.coordinates), row("Target grid", c.provenance.target),
   ] : [], "Captured A and active B scalar comparison. Source/settings qualification is supplied by the comparison workspace.", {
-    status: live && comparisonMatches ? "current" : c ? "stale" : "unavailable", parameters: { alignment: comparison.alignment, threshold: comparison.threshold },
+    status: live && comparisonMatches ? "current" : c ? "stale" : "unavailable",
+    parameters: { alignment: comparison.alignment, threshold: comparison.threshold, correlationMethod: c?.provenance.correlation.method ?? null },
     reason: comparison.error ?? (comparisonMatches ? "Both source captures and active comparison settings match." : "Capture a baseline and run Compare for the current sources and settings."),
     warnings: ["Relative differences use |B − A| / max(|A|, ε); resampling can change comparison metrics."],
   });

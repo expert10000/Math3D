@@ -424,6 +424,85 @@ test.describe("Volume v1 acceptance", () => {
     }
   });
 
+  test("Volume Compare reports stable Pearson evidence in the inspector and exports", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const compare = inspector.getByTestId("volume-comparison-card");
+      const analysis = page.getByTestId("shared-inspector-tab-analysis");
+      const view = inspector.getByLabel("Analysis view");
+      const details = (label: string) => compare.locator(".volume-inspector-row")
+        .filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+      const importRaw = async (label: string, values: number[]) => {
+        const raw = test.info().outputPath(`${label}.raw`);
+        const sidecar = test.info().outputPath(`${label}.json`);
+        const payload = Buffer.alloc(values.length * 8);
+        values.forEach((value, index) => payload.writeDoubleLE(value, index * 8));
+        await writeFile(raw, payload);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [2, 2, 2], scalarType: "float64", components: 1, centering: "point", byteOrder: "little-endian",
+          positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab",
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(page.getByTestId("volume-view-switcher")).toContainText(`${label}.raw`);
+        await analysis.click();
+        await view.selectOption("compare");
+      };
+      const download = async (filename: string, button: Locator) => {
+        const target = test.info().outputPath(filename);
+        await app.evaluate(({ session }, file) => {
+          session.defaultSession.once("will-download", (_event, item) => item.setSavePath(file));
+        }, target);
+        await button.click();
+        const read = () => readFile(target, "utf8").catch(() => "");
+        await expect.poll(read).not.toBe("");
+        return read();
+      };
+      const offset = 2 ** 40, ramp = [0, 1, 7, 3, 4, 5, 8, 2];
+      await importRaw("pearson-a", ramp.map(value => offset + value));
+      await compare.getByTestId("volume-compare-capture-a").click();
+      await importRaw("pearson-b", ramp.map(value => offset + 20 - value));
+      await compare.getByTestId("volume-compare-run").click();
+      await expect(details("Finite / missing pairs")).toHaveText("8 / 0");
+      await expect(details("Correlation")).toHaveText(/^[-−]1$/);
+      await expect(details("Correlation method")).toContainText("centered, scaled finite pairs");
+      const json = JSON.parse(await download("pearson-comparison.json", compare.getByRole("button", { name: "Export JSON", exact: true })));
+      expect(json.comparison.metrics.correlation).toBeCloseTo(-1, 14);
+      expect(json.comparison.provenance.correlation).toMatchObject({ method: "centered-scaled-pearson", unavailableReason: null });
+      const csv = await download("pearson-comparison.csv", compare.getByRole("button", { name: "Export CSV", exact: true }));
+      expect(csv).toContain('"correlationMethod","centered-scaled-pearson"');
+      expect(Number(csv.match(/^"correlation","'?([^"]+)"/m)?.[1])).toBeCloseTo(-1, 14);
+
+      await view.selectOption("reports");
+      const reports = inspector.getByTestId("volume-reports");
+      await reports.getByTestId("volume-report-entry").filter({ hasText: "Volume A/B comparison" }).click();
+      const table = reports.getByTestId("volume-report-measurements");
+      const reportValue = (label: string) => table.getByRole("row")
+        .filter({ has: page.getByRole("rowheader", { name: label, exact: true }) }).getByRole("cell").first();
+      await expect(reportValue("Correlation")).toHaveText(/^[-−]1$/);
+      await expect(reportValue("Correlation method")).toContainText("centered, scaled finite pairs");
+      const report = JSON.parse(await download("pearson-report.json", reports.getByRole("button", { name: "Export report JSON", exact: true })));
+      expect(report.result.parameters.correlationMethod).toBe("centered-scaled-pearson");
+      expect(report.measurements.find((row: { quantity: string }) => row.quantity === "Correlation").value).toBeCloseTo(-1, 14);
+
+      await importRaw("pearson-constant", Array(8).fill(5));
+      await compare.getByTestId("volume-compare-capture-a").click();
+      await compare.getByTestId("volume-compare-run").click();
+      await expect(details("RMSE")).toHaveText("0");
+      await expect(details("Correlation")).toHaveText("n/a");
+      await expect(details("Correlation unavailable")).toContainText("constant over the finite pairs");
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
   test("Volume exports a current cell label boundary and reopens it as a closed Mesh", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {

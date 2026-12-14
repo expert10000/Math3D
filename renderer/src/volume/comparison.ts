@@ -29,12 +29,15 @@ type VolumeComparisonCoordinates = {
   volumeA: { positionUnits: string; scaleToTarget: number };
   volumeB: { positionUnits: string; scaleToTarget: number };
 };
+const PEARSON_METHOD = "centered-scaled-pearson";
+export const VOLUME_PEARSON_METHOD_LABEL = "Pearson on centered, scaled finite pairs";
 export type VolumeComparisonProvenance = {
   volumeA: { id: string; volumeRevision: number; sampledGridRevision: number };
   volumeB: { id: string; volumeRevision: number; sampledGridRevision: number };
   alignmentPolicy: VolumeAlignmentPolicy;
   interpolation: "none" | "trilinear";
   coordinates: VolumeComparisonCoordinates;
+  correlation: { method: typeof PEARSON_METHOD; unavailableReason: string | null };
   target: { dimensions: [number, number, number]; origin: [number, number, number]; spacing: [number, number, number]; direction: number[] };
   createdAt: number;
 };
@@ -182,6 +185,41 @@ function gridInComparisonUnits(grid: VolumeGrid, scale: number): VolumeGrid {
   return { ...grid, origin: convert(grid.origin ?? [0, 0, 0]), spacing: convert(grid.spacing ?? [1, 1, 1]) };
 }
 
+type PairedRange = { minimum: number; maximum: number };
+
+function normalizePairedRange({ minimum, maximum }: PairedRange) {
+  // Halving both endpoints keeps an opposite-sign Float64 span finite.
+  const scale = Number.isFinite(maximum - minimum) ? 1 : 0.5;
+  const origin = minimum * scale, span = maximum * scale - origin;
+  return (value: number) => (value * scale - origin) / span;
+}
+
+function pairedPearson(a: Float32Array | Float64Array, b: Float32Array | Float64Array,
+  finitePairCount: number, aRange: PairedRange, bRange: PairedRange): { value: number | null; unavailableReason: string | null } {
+  if (finitePairCount < 2) return { value: null, unavailableReason: "Pearson correlation requires at least two finite pairs." };
+  if (aRange.minimum === aRange.maximum || bRange.minimum === bRange.maximum) {
+    return { value: null, unavailableReason: "At least one volume is constant over the finite pairs." };
+  }
+  const normalizeA = normalizePairedRange(aRange), normalizeB = normalizePairedRange(bRange);
+  let count = 0, meanA = 0, meanB = 0, varianceA = 0, varianceB = 0, covariance = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    const av = a[index], bv = b[index];
+    if (!Number.isFinite(av) || !Number.isFinite(bv)) continue;
+    const x = normalizeA(av), y = normalizeB(bv);
+    count += 1;
+    const deltaA = x - meanA, deltaB = y - meanB;
+    meanA += deltaA / count;
+    meanB += deltaB / count;
+    varianceA += deltaA * (x - meanA);
+    varianceB += deltaB * (y - meanB);
+    covariance += deltaA * (y - meanB);
+  }
+  const value = covariance / Math.sqrt(varianceA * varianceB);
+  if (!Number.isFinite(value)) return { value: null, unavailableReason: "The paired variance is outside the representable range." };
+  // The centered products are bounded. Limit only the remaining roundoff at ±1.
+  return { value: Math.max(-1, Math.min(1, value)), unavailableReason: null };
+}
+
 export const compareVolumes = (args: {
   a: VolumeComparisonInput;
   b: VolumeComparisonInput;
@@ -212,23 +250,24 @@ export const compareVolumes = (args: {
   const epsilon = Math.max(Number.EPSILON, args.relativeEpsilon ?? 1e-12);
   signed.fill(Number.NaN); absolute.fill(Number.NaN); relative.fill(Number.NaN);
   let finitePairCount = 0; let missingPairCount = 0; let signedSum = 0; let absoluteSum = 0; let relativeSum = 0; let squares = 0; let linfinity = 0;
-  let sumA = 0; let sumB = 0; let sumAA = 0; let sumBB = 0; let sumAB = 0; let changedVoxelCount = 0;
+  let changedVoxelCount = 0;
+  const aRange = { minimum: Infinity, maximum: -Infinity }, bRange = { minimum: Infinity, maximum: -Infinity };
   for (let index = 0; index < count; index += 1) {
     const av = aligned.a[index]; const bv = aligned.b[index];
     if (!Number.isFinite(av) || !Number.isFinite(bv)) { missingPairCount += 1; continue; }
     const difference = bv - av; const magnitude = Math.abs(difference); const relativeValue = magnitude / Math.max(Math.abs(av), epsilon);
     signed[index] = difference; absolute[index] = magnitude; relative[index] = relativeValue;
     finitePairCount += 1; signedSum += difference; absoluteSum += magnitude; relativeSum += relativeValue; squares += difference * difference; linfinity = Math.max(linfinity, magnitude);
-    sumA += av; sumB += bv; sumAA += av * av; sumBB += bv * bv; sumAB += av * bv;
+    aRange.minimum = Math.min(aRange.minimum, av);
+    aRange.maximum = Math.max(aRange.maximum, av);
+    bRange.minimum = Math.min(bRange.minimum, bv);
+    bRange.maximum = Math.max(bRange.maximum, bv);
     if (magnitude > threshold) { changeMask[index] = 1; changedVoxelCount += 1; }
   }
-  const numerator = finitePairCount * sumAB - sumA * sumB;
-  const denominator = Math.sqrt(Math.max(0, finitePairCount * sumAA - sumA * sumA) * Math.max(0, finitePairCount * sumBB - sumB * sumB));
-  const correlation = finitePairCount && denominator > 0 ? numerator / denominator : finitePairCount && absoluteSum === 0 ? 1 : null;
+  const correlation = pairedPearson(aligned.a, aligned.b, finitePairCount, aRange, bRange);
   const stamp = args.now ?? Date.now();
   const prefix = `volume-compare:${args.a.volume.identity.volumeId}@${args.a.volume.identity.volumeRevision}:${args.b.volume.identity.volumeId}@${args.b.volume.identity.volumeRevision}:${stamp}`;
   const bind = (name: string, data: Float32Array | Float64Array | Uint8Array) => { const ref = storage(`${prefix}:${name}`, data); args.store.bind(`${prefix}:${name}`, ref, data); return ref; };
-  const targetGrid: VolumeGrid = { ...aligned.target, scalars: aligned.a };
   return {
     metrics: {
       finitePairCount,
@@ -237,7 +276,7 @@ export const compareVolumes = (args: {
       absoluteMeanDifference: finitePairCount ? absoluteSum / finitePairCount : null,
       relativeMeanDifference: finitePairCount ? relativeSum / finitePairCount : null,
       norms: { l1: absoluteSum, l2: Math.sqrt(squares), linfinity, rmse: finitePairCount ? Math.sqrt(squares / finitePairCount) : Number.NaN },
-      correlation,
+      correlation: correlation.value,
       changedVoxelCount,
       changedFraction: finitePairCount ? changedVoxelCount / finitePairCount : 0,
     },
@@ -248,6 +287,7 @@ export const compareVolumes = (args: {
       alignmentPolicy: args.alignment,
       interpolation: aligned.interpolation,
       coordinates,
+      correlation: { method: PEARSON_METHOD, unavailableReason: correlation.unavailableReason },
       target: { dimensions: [...aligned.target.dims], origin: [...(aligned.target.origin ?? [0,0,0])], spacing: [...(aligned.target.spacing ?? [1,1,1])], direction: [...(aligned.target.direction ?? [1,0,0,0,1,0,0,0,1])] },
       createdAt: stamp,
     },

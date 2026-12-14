@@ -43,6 +43,51 @@ it("preserves valid pairs when resampling beside a missing corner", () => {
   expect(store.get(result.fields.signedDifference)).toEqual(Float32Array.of(0, 0, 0, 0, 0, 0, 0, NaN));
 });
 
+describe("Volume Compare Pearson correlation", () => {
+  const ramp = [0, 1, 7, 3, 4, 5, 8, 2];
+  const compare = (valuesA: number[], valuesB: number[]) => {
+    const a: VolumeGrid = { dims: [2, 2, 2], scalars: Float64Array.from(valuesA) };
+    const b: VolumeGrid = { dims: [2, 2, 2], scalars: Float64Array.from(valuesB) };
+    return compareVolumes({ a: { volume: volume("pearson-a", a), grid: a }, b: { volume: volume("pearson-b", b), grid: b },
+      alignment: "exact-grid", store: createVolumeTypedArrayStore() });
+  };
+
+  it.each([2 ** 26, 2 ** 40])("preserves positive and negative correlation at Float64 offset %s", offset => {
+    for (const sign of [-1, 1]) {
+      const { metrics, provenance } = compare(ramp.map(value => offset + value), ramp.map(value => offset + 20 + sign * value));
+      expect(metrics.finitePairCount).toBe(8);
+      expect(metrics.correlation).toBeCloseTo(sign, 14);
+      expect(provenance.correlation).toEqual({ method: "centered-scaled-pearson", unavailableReason: null });
+    }
+  });
+
+  it("uses only pairwise finite samples, including for the normalization ranges", () => {
+    const base = 2 ** 40;
+    const { metrics } = compare([base + 1, base + 2, base + 3, base + 4, NaN, 1e300, -1e300, NaN],
+      [base + 1, base + 1, base + 1, base + 2, 1e300, Infinity, NaN, NaN]);
+    expect(metrics).toMatchObject({ finitePairCount: 4, missingPairCount: 4 });
+    expect(metrics.correlation).toBeCloseTo(Math.sqrt(3 / 5), 14);
+  });
+
+  it("withholds correlation for a constant operand or fewer than two pairs", () => {
+    const identical = compare(Array(8).fill(5), Array(8).fill(5));
+    expect(identical.metrics).toMatchObject({ correlation: null, norms: { rmse: 0 } });
+    const singleConstant = compare(ramp, Array(8).fill(5));
+    expect(singleConstant.metrics.correlation).toBeNull();
+    expect(singleConstant.provenance.correlation.unavailableReason).toMatch(/constant over the finite pairs/);
+    for (const first of [2, NaN]) {
+      const insufficient = compare([first, ...Array(7).fill(NaN)], ramp);
+      expect(insufficient.metrics.correlation).toBeNull();
+      expect(insufficient.provenance.correlation.unavailableReason).toMatch(/at least two finite pairs/);
+    }
+  });
+
+  it.each([1e308, Number.MIN_VALUE])("keeps the correlation finite at the representable scale %s", scale => {
+    const a = [-1, 0, 1, 0, -1, 1, 0, 1].map(value => scale * value);
+    expect(compare(a, a.map(value => -value)).metrics.correlation).toBeCloseTo(-1, 14);
+  });
+});
+
 describe("Volume comparison coordinates", () => {
   const ramp: VolumeGrid = { dims: [2, 2, 2], origin: [0, 0, 0], spacing: [1, 1, 1],
     scalars: Float64Array.of(0, 1, 0, 1, 0, 1, 0, 1) };
