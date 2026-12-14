@@ -10,6 +10,7 @@ import { createMeasuredChartPatchMesh, createSurfaceMeshForHandoff } from "./sur
 import { computeSurfaceIntegrals } from "./surfaceIntegrals";
 import { computeSurfaceConvergence, type SurfaceChartPatchMesh } from "./surfaceConvergence";
 import { surfaceSnapshotReportShape } from "./surfaceSnapshotValidation";
+import { recordedSurfaceConvergenceCsv } from "./surfaceConvergenceCsv";
 import { verifyRecordedTorusMesh } from "./recordedTorusMeshVerification";
 import { createSurfaceCurvatureField, createSurfaceCurvaturePayload } from "./surfaceCurvature";
 import { createSurfaceAnalysisWorkspaceDocument, parseSurfaceAnalysisWorkspace, serializeSurfaceAnalysisWorkspace, type SavedSurfaceResultReference } from "./persistence";
@@ -242,6 +243,25 @@ describe("Exact saved Surface snapshots", () => {
     }
     const savedReport = saved.report!;
     if (closed) {
+      expect(savedReport.convergence?.torusVolumeReference).toBe(convergence.torusVolumeReference);
+      expect(savedReport.convergence?.rows.map(row => row.signedMeshVolume)).toEqual(convergence.rows.map(row => row.signedMeshVolume));
+      const [header, ...csvRows] = recordedSurfaceConvergenceCsv(saved)!.trim().split("\r\n");
+      expect(header).toContain("signed_mesh_volume,reference_volume,mesh_minus_reference_volume,relative_volume_error_percent");
+      expect(csvRows[2].split(",").slice(-4, -2).map(Number)).toEqual([
+        convergence.rows[2].signedMeshVolume, convergence.torusVolumeReference,
+      ]);
+
+      const { torusVolumeReference, ...legacyStudy } = convergence;
+      const legacyRows = legacyStudy.rows.map(({ signedMeshVolume, ...row }) => row);
+      const older = captureSavedSurfaceSnapshot(input.reference, torus, input.result, input.store, {
+        ...report, recordedPatchMesh: mesh, convergence: { ...legacyStudy, rows: legacyRows },
+      });
+      const restored = readSavedSurfaceSnapshot(importPortableSurfaceSnapshot(older)).snapshot!;
+      expect(restored.report?.convergence?.torusVolumeReference).toBeUndefined();
+      expect(recordedSurfaceConvergenceCsv(restored)).not.toContain("signed_mesh_volume");
+      const badReference = { ...convergence, torusVolumeReference: torusVolumeReference! * 2 };
+      expect(surfaceSnapshotReportShape({ ...savedReport, convergence: badReference })).toBe(false);
+
       const verification = verifyRecordedTorusMesh(savedReport);
       expect(verification?.status).toBe("verified");
       if (verification?.status !== "verified") throw new Error("Missing verified Torus area");

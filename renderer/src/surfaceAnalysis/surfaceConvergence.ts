@@ -1,11 +1,13 @@
 import { getGeometryExactSurfacePreset } from "../geometry/exactSurfaceAnalysis";
 import { compileExpression } from "../math/expression";
 import { marchingCubesVolume } from "../math/marchingCubes";
+import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
+import { measureMeshShellVolumes } from "../mesh/meshShellVolumes";
 import { getGraphFunction } from "../math/surfaceInvariants";
 import type { SurfaceId } from "../components/SurfaceViewer";
 import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow } from "./contracts";
 import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialVec3 } from "./differentialGeometry";
-import { presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
+import { BUILT_IN_TORUS_VOLUME, presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
 import { restrictSurfaceChartDomain, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartAxes, torusChartPatchMeshTopology,
   surfaceChartPatchMeshGrid, torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain,
   type SurfaceChartPatchMeshTopology } from "./surfaceChartBounds";
@@ -137,10 +139,10 @@ export function triangleArea(a: SurfaceDifferentialVec3, b: SurfaceDifferentialV
   return .5 * Math.hypot(y * k - z * j, z * i - x * k, x * j - y * i);
 }
 
-function captureChartMesh(
+function createChartMesh(
   points: SurfaceDifferentialVec3[], indices: Uint32Array, resolution: number,
-  uAt: (i: number) => number, vAt: (i: number) => number, capture: CaptureChartMesh, topology: SurfaceChartPatchMeshTopology,
-) {
+  uAt: (i: number) => number, vAt: (i: number) => number, topology: SurfaceChartPatchMeshTopology,
+): Parameters<CaptureChartMesh>[0] | undefined {
   const size = resolution + 1;
   const { width, height, stitchedU, stitchedV } = surfaceChartPatchMeshGrid(topology, resolution);
   // Keep the lower endpoint's representative on each certified seam.
@@ -167,8 +169,8 @@ function captureChartMesh(
   for (let i = 0; i < indices.length; i += 3) {
     if (!(triangleArea(vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]) > 0)) return;
   }
-  capture({ resolution, positions, indices, parameterCoordinates,
-    ...(stitchedU ? { stitchedU: true } : {}), ...(stitchedV ? { stitchedV: true } : {}) });
+  return { resolution, positions, indices, parameterCoordinates,
+    ...(stitchedU ? { stitchedU: true } : {}), ...(stitchedV ? { stitchedV: true } : {}) };
 }
 
 function runChart(
@@ -182,7 +184,8 @@ function runChart(
   const vAt = (index: number) => index === resolution ? axis.v.max : axis.v.min + index * dv;
   const size = resolution + 1;
   const points = Array.from({ length: size * size }, (_, i) => evaluate(uAt(i % size), vAt(Math.floor(i / size))));
-  const indices = capture ? new Uint32Array(6 * resolution ** 2) : null;
+  const measureVolume = topology === "closed-torus";
+  const indices = capture || measureVolume ? new Uint32Array(6 * resolution ** 2) : null;
   const coverage = { requested: 0, chart: 0, curvature: 0, mesh: 0 };
   let area = 0, gaussian = 0, mean = 0, meshArea = 0, meshTriangles = 0;
   for (let j = 0; j < resolution; j++) for (let i = 0; i < resolution; i++) {
@@ -217,10 +220,21 @@ function runChart(
     mean: coverage.curvature ? mean : null, meshArea: coverage.mesh ? meshArea : null };
   const chartMeshDifference = coverage.requested > 0 && coverage.chart === coverage.requested && coverage.mesh === coverage.requested
     ? meshArea - area : null;
-  if (indices && capture && coverage.chart === resolution ** 2 && meshTriangles === indices.length / 3) {
-    captureChartMesh(points, indices, resolution, uAt, vAt, capture, topology);
+  let signedMeshVolume: number | null = null;
+  if (indices && coverage.chart === resolution ** 2 && meshTriangles === indices.length / 3) {
+    const mesh = createChartMesh(points, indices, resolution, uAt, vAt, topology);
+    if (mesh) {
+      if (measureVolume) {
+        const shells = computeMeshFaceComponents(mesh.indices, mesh.positions.length / 3);
+        if (shells.components.length === 1) {
+          signedMeshVolume = measureMeshShellVolumes(mesh.positions, mesh.indices, shells)[0].signedVolume;
+        }
+      }
+      capture?.(mesh);
+    }
   }
-  return { resolution, measured, change: emptyValues(), coverage, meshTriangles, chartMeshDifference };
+  return { resolution, measured, change: emptyValues(), coverage, meshTriangles, chartMeshDifference,
+    ...(measureVolume ? { signedMeshVolume } : {}) };
 }
 
 function runImplicit(resolution: number, domain: Extract<CanonicalSurfaceDefinition["domain"], { kind: "spatial-bounds" }>,
@@ -281,7 +295,7 @@ export function computeSurfaceConvergence(
       seam = { axis: "u", start: chartBounds.horizontalMin, end: chartBounds.horizontalMax, period: domain.u.max - domain.u.min };
     }
   }
-  const meshTopology = patchDomain && onPatchMesh && torusChartPatchMeshTopology(definition, patchDomain, !!seam);
+  const meshTopology = patchDomain && torusChartPatchMeshTopology(definition, patchDomain, !!seam);
   const capturePatch = chartBounds && onPatchMesh && meshTopology
     ? (grid: Omit<SurfaceChartPatchMesh, "bounds">) => onPatchMesh({ ...grid, bounds: chartBounds })
     : undefined;
@@ -347,5 +361,6 @@ export function computeSurfaceConvergence(
     ? torusPatchGaussBonnet(patchDomain, rows) : undefined;
   return { kind: "convergence", scope: chartBounds ? "chart-bounds" : footprint ? "selection" : "whole",
     domain: patchDomain ?? domain, ...(seam ? { seam } : {}), ...(patchGaussBonnet ? { patchGaussBonnet } : {}),
+    ...(meshTopology === "closed-torus" ? { torusVolumeReference: BUILT_IN_TORUS_VOLUME } : {}),
     footprint, method, rows, reference: referenceFor(input), notes };
 }

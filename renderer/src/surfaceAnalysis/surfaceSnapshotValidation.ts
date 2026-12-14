@@ -1,6 +1,6 @@
 /** Runtime checks at the portable-file boundary; no expressions or geometry are evaluated. */
 import { SURFACE_PATCH_MESH_RESOLUTION, surfaceChartPatchMeshGrid, torusChartPatchMeshTopology, torusUSeamAvailability } from "./surfaceChartBounds";
-import { presetMarkerMatches } from "./surfaceReportDifferential";
+import { BUILT_IN_TORUS_VOLUME, presetMarkerMatches } from "./surfaceReportDifferential";
 import { torusPatchGaussBonnet } from "./torusPatchGaussBonnet";
 
 type RecordValue = Record<string, any>;
@@ -142,6 +142,18 @@ const patchGaussBonnet = (value: RecordValue, sourceDefinition: any) => {
     Array.isArray(check.residuals) && check.residuals.length === expected.residuals.length &&
     expected.residuals.every((residual, index) => residual === null ? check.residuals[index] === null : matches(check.residuals[index], residual));
 };
+const torusVolume = (value: RecordValue, sourceDefinition: any): boolean => {
+  const reference = value.torusVolumeReference;
+  if (reference === undefined) return value.rows.every((row: RecordValue) => row.signedMeshVolume === undefined);
+  return finite(reference) && Math.abs(reference - BUILT_IN_TORUS_VOLUME) <= 1e-12 &&
+    value.scope === "chart-bounds" && surfaceSnapshotDefinitionShape(sourceDefinition) &&
+    torusChartPatchMeshTopology(sourceDefinition, value.domain, !!value.seam) === "closed-torus" &&
+    value.rows.length > 0 && value.rows.every((row: RecordValue) => row.signedMeshVolume === null ||
+      (finite(row.signedMeshVolume) && row.coverage.requested > 0 && row.coverage.requested === row.resolution ** 2 &&
+        row.coverage.chart === row.coverage.requested && row.coverage.mesh === row.coverage.requested &&
+        row.meshTriangles === 2 * row.coverage.requested));
+};
+
 const convergence = (value: any, sourceDefinition: any) => object(value) && value.kind === "convergence" &&
   ["whole", "selection", "chart-bounds"].includes(value.scope) && domain(value.domain) &&
   (value.scope === "chart-bounds" ? boundedStudy(value, sourceDefinition) : value.seam === undefined) &&
@@ -151,7 +163,7 @@ const convergence = (value: any, sourceDefinition: any) => object(value) && valu
   Array.isArray(value.rows) && value.rows.every((row: any) => count(row.resolution) && count(row.meshTriangles) && nullable(row.chartMeshDifference, number) &&
     fields(row.measured, ["area", "gaussian", "mean", "meshArea"], v => nullable(v, number)) && fields(row.change, ["area", "gaussian", "mean", "meshArea"], v => nullable(v, number)) &&
     object(row.coverage) && count(row.coverage.requested) && ["chart", "curvature", "mesh"].every(key => nullable(row.coverage[key], count))) &&
-  patchGaussBonnet(value, sourceDefinition);
+  patchGaussBonnet(value, sourceDefinition) && torusVolume(value, sourceDefinition);
 
 const recordedPatchMesh = (mesh: any, report: RecordValue): boolean => {
   const study = report.convergence;

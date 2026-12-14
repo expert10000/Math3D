@@ -10,6 +10,9 @@ type Input = Readonly<{
   evaluateSaved?: (u: number, v: number) => SurfaceDifferentialVec3;
 }>;
 
+const torusRadii = { major: 1.4, minor: 0.5 } as const;
+export const BUILT_IN_TORUS_VOLUME = 2 * Math.PI ** 2 * torusRadii.major * torusRadii.minor ** 2;
+
 const exactFamilies = new Set(["plane", "sphere", "cylinder", "saddle", "hyperbolicParaboloid"]);
 export const presetMarkerMatches = (definition: CanonicalSurfaceDefinition, family: string) =>
   definition.representation === "parametric" && definition.source.familyId === family &&
@@ -18,8 +21,8 @@ export const presetMarkerMatches = (definition: CanonicalSurfaceDefinition, fami
   definition.source.expressions?.z === `preset:${family}:z`;
 export const representedNumericPreset = (definition: CanonicalSurfaceDefinition): ((u: number, v: number) => SurfaceDifferentialVec3) | null => {
   if (presetMarkerMatches(definition, "torus")) return (u, v) => {
-    const radius = 1.4 + .5 * Math.cos(v);
-    return [radius * Math.cos(u), radius * Math.sin(u), .5 * Math.sin(v)];
+    const radius = torusRadii.major + torusRadii.minor * Math.cos(v);
+    return [radius * Math.cos(u), radius * Math.sin(u), torusRadii.minor * Math.sin(v)];
   };
   if (presetMarkerMatches(definition, "catenoid")) return (u, v) =>
     [Math.cosh(v) * Math.cos(u), Math.cosh(v) * Math.sin(u), v];

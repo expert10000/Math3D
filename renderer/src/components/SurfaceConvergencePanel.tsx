@@ -49,7 +49,7 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
 
 export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: SurfaceConvergencePayload; lengthUnit: string }) {
   const areaUnit = `${lengthUnit}²`;
-  const { domain, patchGaussBonnet } = result;
+  const { domain, patchGaussBonnet, torusVolumeReference } = result;
   const patchAxes = result.scope === "chart-bounds" && (domain.kind === "parameter" || domain.kind === "graph")
     ? surfaceChartAxes(domain) : null;
   const fields: ReadonlyArray<[SurfaceConvergenceQuantity, string, string]> = [
@@ -80,6 +80,17 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
               {row.change[quantity] !== null && <small>Δ {delta(row.change[quantity])}</small>}
             </td>)}
           </tr>)}
+          {torusVolumeReference !== undefined && <>
+            <tr data-testid="surface-convergence-mesh-volume">
+              <th scope="row">Signed mesh volume<small>{lengthUnit}³</small></th>
+              {result.rows.map(row => <td key={row.resolution}>{row.signedMeshVolume?.toPrecision(8) ?? "—"}</td>)}
+            </tr>
+            <tr data-testid="surface-convergence-volume-error">
+              <th scope="row">Volume error<small>% of analytic volume</small></th>
+              {result.rows.map(row => <td key={row.resolution}>{row.signedMeshVolume == null ? "—"
+                : delta(100 * (row.signedMeshVolume - torusVolumeReference) / torusVolumeReference)}</td>)}
+            </tr>
+          </>}
           {result.method === "chart-midpoint" && <>
             <tr><th scope="row">Mesh − chart<small>{areaUnit}</small></th>{result.rows.map(row => <td key={row.resolution}>{number(row.chartMeshDifference)}</td>)}</tr>
             <tr><th scope="row">Chart cells</th>{result.rows.map(row => <td key={row.resolution}>{coverage(row.coverage.chart, row.coverage.requested)}</td>)}</tr>
@@ -107,6 +118,9 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
           <p>Residual = sampled ∫K dA + analytic boundary integral + exterior turns − 2π. Complete curvature coverage is required.</p>
         </>}
     </section>}
+    {torusVolumeReference !== undefined && <p data-testid="surface-convergence-volume-reference">
+      <strong>Analytic Torus volume</strong> · {torusVolumeReference.toPrecision(8)} {lengthUnit}³
+    </p>}
     {result.reference && <p data-testid="surface-convergence-reference"><strong>{result.reference.label}</strong> · Area {number(result.reference.area)} {areaUnit} · ∫K dA {number(result.reference.gaussian)}</p>}
     {result.notes.map(note => <p key={note}>{note}</p>)}
     <p>Δ compares adjacent complete runs. Partial values cover only the cells counted above. A dash indicates an unavailable value or comparison.</p>

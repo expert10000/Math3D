@@ -584,8 +584,22 @@ test("Surface verifies the closed Torus after restart and portable import before
     await editor.getByRole("button", { name: "Close", exact: true }).click();
 
     const convergence = await openIntegrals(page);
+    const openEnd = max - 0.001;
+    const openBounds = await enterBounds(convergence, [min, max, min, openEnd]);
+    await openBounds.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(convergence.getByTestId("surface-convergence-patch-bounds")).toContainText(`v [${min}, ${openEnd}]`);
+    await expect(convergence.getByTestId("surface-convergence-mesh-volume")).toHaveCount(0);
+
     const bounds = await enterBounds(convergence, [min, max, min, max]);
     await bounds.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(convergence.getByTestId("surface-convergence-volume-reference")).toContainText("6.908723");
+    const assertVolumeRows = async (scope: Locator) => {
+      const values = scope.getByTestId("surface-convergence-mesh-volume").locator("td");
+      await expect.poll(async () => (await values.allTextContents()).map(Number)).toEqual([
+        expect.closeTo(6.560808, 6), expect.closeTo(6.820394, 6), expect.closeTo(6.886555, 6),
+      ]);
+    };
+    await assertVolumeRows(convergence);
     await expect(convergence.getByRole("button", { name: "Bake patch and open in Mesh", exact: true })).toBeEnabled();
 
     await page.getByTestId("surface-analysis-open-report").click();
@@ -646,9 +660,13 @@ test("Surface verifies the closed Torus after restart and portable import before
     await list.getByRole("button", { name: "Inspect saved result", exact: true }).click();
     const portablePath = test.info().outputPath("closed-torus-portable.json");
     const portable = await captureDownload(ctx, ctx.page.getByRole("button", { name: "Export portable snapshot", exact: true }), portablePath);
-    const openRecordedMesh = async (savedPage: Page) => {
-      const recordedConvergence = savedPage.getByTestId("surface-saved-convergence");
+    const openRecordedMesh = async (savedApp: LaunchedSurfaceApp, csvName: string) => {
+      const recordedConvergence = savedApp.page.getByTestId("surface-saved-convergence");
       await recordedConvergence.getByText("Recorded convergence", { exact: true }).click();
+      await assertVolumeRows(recordedConvergence);
+      const csv = await captureDownload(savedApp, recordedConvergence.getByRole("button", { name: "Download convergence CSV", exact: true }),
+        test.info().outputPath(csvName));
+      expect(csv).toContain("signed_mesh_volume,reference_volume,mesh_minus_reference_volume,relative_volume_error_percent");
       const open = recordedConvergence.getByRole("button", { name: "Open recorded mesh in Mesh", exact: true });
       await expect(open).toBeDisabled();
       await recordedConvergence.getByRole("button", { name: "Verify recorded mesh", exact: true }).click();
@@ -656,8 +674,9 @@ test("Surface verifies the closed Torus after restart and portable import before
         /Recorded mesh verified · triangle area 27\.596075\d+ · recorded area 27\.596075\d+/,
       );
       await open.click();
+      return csv;
     };
-    await openRecordedMesh(ctx.page);
+    const restoredCsv = await openRecordedMesh(ctx, "restarted-volume.csv");
     await assertClosedMesh(ctx.page, true);
     expect(restartWorkers).toEqual([]);
     expect(await readSurfaceSnapshotFixtures(ctx.page)).toEqual([saved]);
@@ -669,7 +688,8 @@ test("Surface verifies the closed Torus after restart and portable import before
     const importWorkers = captureConvergenceWorkers(ctx.page);
     await ctx.page.getByLabel("Import Surface snapshot", { exact: true }).setInputFiles(portablePath);
     await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("Portable Surface snapshot imported");
-    await openRecordedMesh(ctx.page);
+    const importedCsv = await openRecordedMesh(ctx, "imported-volume.csv");
+    expect(importedCsv).toBe(restoredCsv);
     await assertClosedMesh(ctx.page, true);
     expect(importWorkers).toEqual([]);
     expect((await readSurfaceSnapshotFixtures(ctx.page)).map(entry => entry.snapshot)).toEqual([saved.snapshot]);

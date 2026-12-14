@@ -31,6 +31,7 @@ export function recordedSurfaceConvergenceCsv(snapshot: SavedSurfaceSnapshot): s
     selected_original_samples: study.footprint?.selected.reduce((count, flag) => count + Number(flag !== 0), 0) ?? null,
     coverage_unit: study.method === "chart-midpoint" ? "parameter_cells" : "grid_points",
   };
+  const volumeReference = study.torusVolumeReference;
   const rows = study.rows.map(row => ({
     ...metadata,
     intervals_per_axis: row.resolution,
@@ -51,6 +52,12 @@ export function recordedSurfaceConvergenceCsv(snapshot: SavedSurfaceSnapshot): s
     reference_area: study.reference?.area ?? null,
     reference_gaussian_integral: study.reference?.gaussian ?? null,
     reference_label: study.reference?.label ?? null,
+    ...(volumeReference === undefined ? {} : {
+      signed_mesh_volume: row.signedMeshVolume ?? null,
+      reference_volume: volumeReference,
+      mesh_minus_reference_volume: row.signedMeshVolume == null ? null : row.signedMeshVolume - volumeReference,
+      relative_volume_error_percent: row.signedMeshVolume == null ? null : 100 * (row.signedMeshVolume - volumeReference) / volumeReference,
+    }),
   }));
   return [Object.keys(rows[0]).join(","), ...rows.map(row => Object.values(row).map(csvCell).join(","))].join("\r\n") + "\r\n";
 }

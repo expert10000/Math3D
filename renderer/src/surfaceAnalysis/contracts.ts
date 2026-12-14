@@ -412,6 +412,7 @@ export type SurfaceConvergenceRow = {
   coverage: { requested: number; chart: number | null; curvature: number | null; mesh: number | null };
   meshTriangles: number;
   chartMeshDifference: number | null;
+  signedMeshVolume?: number | null;
 };
 export type SurfaceTorusPatchGaussBonnet =
   | { status: "unavailable"; reason: "periodic-span" }
@@ -432,6 +433,7 @@ export type SurfaceConvergencePayload = {
   domain: CanonicalSurfaceDefinition["domain"];
   seam?: { axis: "u"; start: number; end: number; period: number };
   patchGaussBonnet?: SurfaceTorusPatchGaussBonnet;
+  torusVolumeReference?: number;
   footprint: { parameterCoordinates: Float64Array; selected: Uint8Array } | null;
   method: "chart-midpoint" | "implicit-isosurface";
   rows: SurfaceConvergenceRow[];

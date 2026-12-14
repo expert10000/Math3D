@@ -205,6 +205,15 @@ describe("Surface convergence", () => {
     expect(volumes).toHaveLength(1);
     expect(volumes[0].reason).toBeNull();
     expect(volumes[0].signedVolume).toBeCloseTo(6.886555471264437, 7);
+    expect(result.torusVolumeReference).toBeCloseTo(6.908723080762551, 12);
+    const signedVolumes = result.rows.map(row => row.signedMeshVolume!);
+    expect(signedVolumes[2]).toBe(volumes[0].signedVolume);
+    const references = [6.560808001903123, 6.820393917250002, 6.886555471264437];
+    signedVolumes.forEach((volume, index) => expect(volume).toBeCloseTo(references[index], 6));
+    const errors = signedVolumes.map(volume => Math.abs(volume - result.torusVolumeReference!));
+    expect(errors[1]).toBeLessThan(errors[0]);
+    expect(errors[2]).toBeLessThan(errors[1]);
+    expect(errors[2] / result.torusVolumeReference!).toBeLessThan(0.0033);
     const quality = computeMeshQualityReport(mesh);
     expect(quality.topology.degenerateFaceCount).toBe(0);
     const area = quality.fields.face.triangleArea.reduce((sum, value) => sum + value, 0);
@@ -215,9 +224,11 @@ describe("Surface convergence", () => {
     const turn = { min: -Math.PI, max: Math.PI, periodic: true };
     const definition = preset("torus", { u: turn, v: turn });
     const capture = vi.fn<(mesh: SurfaceChartPatchMesh) => void>();
-    computeSurfaceConvergence({ definition, footprint: null, chartBounds: {
+    const result = computeSurfaceConvergence({ definition, footprint: null, chartBounds: {
       horizontalMin: turn.min, horizontalMax: turn.max, verticalMin: turn.min, verticalMax: turn.max - 0.001,
     } }, undefined, capture);
+    expect(result.torusVolumeReference).toBeUndefined();
+    expect(result.rows.every(row => row.signedMeshVolume === undefined)).toBe(true);
     expect(capture).toHaveBeenCalledTimes(1);
     const [[mesh]] = capture.mock.calls;
     expect(mesh.stitchedU).toBe(true);
