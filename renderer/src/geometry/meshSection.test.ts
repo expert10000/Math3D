@@ -4,7 +4,7 @@ import { createMath3DProject, createMixedWorkspaceDocument, parseMath3DProject, 
 import { attachCurveWorkspace, CURVE_SCENE_SOURCE_LIMIT, curveFromSceneDefinition, emptyCurveScene, identifySceneDefinition, type CurveSceneState } from "../curveAnalysis/curveScene";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace } from "../curveAnalysis/persistence";
 import { appendSectionToCurveScene, geometrySectionCurveVertices } from "../curveAnalysis/geometrySectionHandoff";
-import { computeMeshSection, sectionControlsForWorldPlane, sectionPlaneNormalFromPreset, type SectionPlane } from "./meshSection";
+import { computeMeshSection, measureMeshSectionAreaProperties, sectionControlsForWorldPlane, sectionPlaneNormalFromPreset, type SectionPlane } from "./meshSection";
 import { triangulateSectionCap } from "./meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid } from "./sectionVolumes";
 import { findSectionVolumeOffset } from "./sectionVolumeTarget";
@@ -22,14 +22,16 @@ const mkMesh = (positions: number[], indices: number[]): Pick<SurfaceMeshData, "
 
 const centerCut = { origin: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 0, z: 1 } };
 
-function rectangularSolids(rectangles: [number, number, number][], holeRadius?: number) {
+function rectangularSolids(rectangles: [number, number, number][], holeRadius?: number, holeOffsetX = 0) {
   const positions: number[] = [], indices: number[] = [];
   const quad = (a: number, b: number, c: number, d: number) => indices.push(a,b,c,a,c,d);
   for (const [x, y, radius] of rectangles) {
     const base = positions.length / 3;
     for (const z of [-1, 1]) {
-      for (const r of holeRadius === undefined ? [radius] : [radius, holeRadius]) {
-        for (const [sx, sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) positions.push(x + sx*r, y + sy*r, z);
+      const rings = holeRadius === undefined ? [radius] : [radius, holeRadius];
+      for (const [ring, r] of rings.entries()) {
+        const centerX = x + (ring === 0 ? 0 : holeOffsetX);
+        for (const [sx, sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) positions.push(centerX + sx*r, y + sy*r, z);
       }
     }
     const step = holeRadius === undefined ? 4 : 8;
@@ -414,6 +416,48 @@ describe("Geometry section side volumes", () => {
 });
 
 describe("meshSection", () => {
+  it.each([1, -1])("measures a translated rectangle with plane direction %s", direction => {
+    const origin = { x: 100_000, y: -200_000, z: 300_000 };
+    // Rotate out of XY so recovering the centroid exercises the 3D plane basis.
+    const box = new BoxGeometry(4, 2, 2).rotateY(Math.PI / 2).translate(origin.x, origin.y, origin.z);
+    const mesh = mkMesh(Array.from(box.attributes.position.array), Array.from(box.index!.array));
+    box.dispose();
+    const plane = { origin, normal: { x: direction, y: 0, z: 0 } };
+    const cut = computeMeshSection(mesh, plane);
+    const properties = measureMeshSectionAreaProperties(cut, plane);
+    expect(cut.area).toBeCloseTo(8, 12);
+    expect(properties?.centroid).toEqual(origin);
+    expect(properties?.principalMoments[0]).toBeCloseTo(8 / 3, 12);
+    expect(properties?.principalMoments[1]).toBeCloseTo(32 / 3, 12);
+  });
+
+  it("reports the principal moments of an in-plane rotated rectangle", () => {
+    const box = new BoxGeometry(4, 2, 2).rotateZ(Math.PI / 4);
+    const mesh = mkMesh(Array.from(box.attributes.position.array), Array.from(box.index!.array));
+    box.dispose();
+    const properties = measureMeshSectionAreaProperties(computeMeshSection(mesh, centerCut), centerCut);
+    expect(properties?.principalMoments[0]).toBeCloseTo(8 / 3, 5);
+    expect(properties?.principalMoments[1]).toBeCloseTo(32 / 3, 5);
+  });
+
+  it.each([
+    { offset: 0, centroidX: 0, minimum: 20 },
+    { offset: 0.5, centroidX: -1 / 6, minimum: 56 / 3 },
+  ])("subtracts the second moments of a bore offset by $offset", ({ offset, centroidX, minimum }) => {
+    const mesh = rectangularSolids([[0, 0, 2]], 1, offset);
+    for (const direction of [1, -1]) {
+      const plane = { ...centerCut, normal: { x: 0, y: 0, z: direction } };
+      const cut = computeMeshSection(mesh, plane);
+      const properties = measureMeshSectionAreaProperties(cut, plane);
+      expect(cut.area).toBeCloseTo(12, 12);
+      expect(properties?.centroid.x).toBeCloseTo(centroidX, 12);
+      expect(properties?.centroid.y).toBeCloseTo(0, 12);
+      expect(properties?.centroid.z).toBeCloseTo(0, 12);
+      expect(properties?.principalMoments[0]).toBeCloseTo(minimum, 12);
+      expect(properties?.principalMoments[1]).toBeCloseTo(20, 12);
+    }
+  });
+
   it("subtracts the hole in a square tube and triangulates only material with either plane normal", () => {
     const mesh = rectangularSolids([[0, 0, 2]], 1);
     for (const z of [-1, 1]) {
@@ -465,6 +509,7 @@ describe("meshSection", () => {
       expect(cut.area).toBeNull();
       expect(cut.areaUnavailableReason).toMatch(reason);
       expect(cut.equivalentRadius).toBeNull();
+      expect(measureMeshSectionAreaProperties(cut, centerCut)).toBeNull();
       expect(triangulateSectionCap(cut.regions)).toBeNull();
     }
   });

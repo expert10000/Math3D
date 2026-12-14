@@ -784,6 +784,85 @@ test("Geometry withholds open-sheet volume in the Inspector, worker report and s
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry records section centroids and principal area moments in native reports", async () => {
+  test.setTimeout(180000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    const expandedWorkflow = page.getByTestId("geometry-mode-workflow-expand");
+    if (await expandedWorkflow.isVisible()) await expandedWorkflow.click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as plate width=4 height=2 depth=2 x=3 y=-2 z=5 name=Plate\n" +
+      "add plane as sheet width=4 height=2 z=5 name=Sheet\nselect plate");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+
+    const analysis = page.getByTestId("geometry-professional-panel-analysis");
+    const plane = page.getByLabel("Section plane", { exact: true });
+    const momentsText = "min 2.666667 · max 10.66667";
+    const centroidText = "(3.0000, -2.0000, 5.0000)";
+    await analysis.click();
+    await plane.selectOption("xy");
+    await expect(page.getByTestId("geometry-section-area")).toHaveText("area: 8.0000");
+    await expect(page.getByTestId("geometry-section-material-centroid")).toContainText(centroidText);
+    await expect(page.getByTestId("geometry-section-principal-moments")).toContainText(momentsText);
+
+    await plane.selectOption("custom");
+    await page.getByLabel("nz", { exact: true }).fill("-1");
+    await expect(page.getByTestId("geometry-section-material-centroid")).toContainText(centroidText);
+    await expect(page.getByTestId("geometry-section-principal-moments")).toContainText(momentsText);
+    await page.getByRole("button", { name: "Measure section", exact: true }).click();
+    const quick = page.getByTestId("geometry-analysis-active-result");
+    await expect(quick.getByTestId("geometry-section-principal-moments")).toContainText(momentsText);
+
+    const { captureExports, readExport } = geometryReportExportCapture(page);
+    await page.getByTestId("geometry-open-report").click();
+    const report = page.getByTestId("geometry-report");
+    const measurements = report.getByTestId("geometry-report-section-measurements");
+    const recorded = measurements.locator('.geometry-report-result[data-status="current"]')
+      .filter({ hasText: "geometry-section-measurement-v4" });
+    await expect(recorded).toBeVisible();
+    await recorded.locator("summary").click();
+    await expect(recorded).toContainText("Minimum principal second moment");
+    await captureExports();
+    const menu = report.locator(".geometry-report-export");
+    await menu.locator("summary").click();
+    await menu.getByRole("button", { name: "JSON", exact: true }).click();
+    const evidence = JSON.parse((await readExport("json"))!) as GeometryReportEvidence;
+    const result = evidence.results.find(entry => entry.kind === "section-analysis" && entry.status === "current");
+    expect(result?.outputs.find(output => output.id === "section-centroid")).toMatchObject({
+      kind: "point", value: [3, -2, 5], unit: "scene-unit",
+    });
+    await menu.getByRole("button", { name: "CSV", exact: true }).click();
+    const csv = await readExport("csv");
+    expect(csv).toContain('"Section material centroid","[3,-2,5]","scene-unit"');
+    for (const [which, label, expected] of [["min", "Minimum", 8 / 3], ["max", "Maximum", 32 / 3]] as const) {
+      const moment = result?.outputs.find(output => output.id === `section-principal-moment-${which}`);
+      if (moment?.kind !== "scalar") throw new Error(`Missing ${which} section moment`);
+      expect(moment.value).toBeCloseTo(expected, 12);
+      expect(csv).toContain(`"${label} principal second moment","${moment.value}","scene-unit⁴"`);
+    }
+
+    await report.getByRole("button", { name: "Close Geometry Report", exact: true }).click();
+    await page.getByTestId("geometry-professional-panel-scene").click();
+    await page.getByTestId("scene-tree-rows").first().getByText("Sheet", { exact: true }).click();
+    await analysis.click();
+    await plane.selectOption("yz");
+    await page.getByRole("button", { name: "Measure section", exact: true }).click();
+    await expect(quick).toContainText("boundary is open");
+    await expect(page.getByTestId("geometry-section-length")).toHaveText("curve length: 2.0000");
+    await expect(page.getByTestId("geometry-section-material-centroid")).toHaveCount(0);
+    await expect(page.getByTestId("geometry-section-principal-moments")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry cross-section measures and fills a torus ring while leaving its center open", async ({}, info) => {
   test.setTimeout(180000);
   let app: LaunchedSurfaceApp | null = null;
@@ -808,7 +887,7 @@ test("Geometry cross-section measures and fills a torus ring while leaving its c
 
     const area = 96 * Math.sin(Math.PI / 24);
     await expect(page.getByTestId("geometry-section-area")).toHaveText(`area: ${area.toFixed(4)}`);
-    await page.getByRole("button", { name: "section length / enclosed area" }).click();
+    await page.getByRole("button", { name: "Measure section", exact: true }).click();
     await expect(page.getByTestId("geometry-analysis-active-result")).toContainText(`Section enclosed area: ${area.toFixed(4)}`);
 
     const canvas = viewer.getByTestId("surface-viewer-canvas-host").locator("canvas");
@@ -998,7 +1077,7 @@ test("Geometry measures a face-aligned box and sends its four-edge boundary to C
     await expect.poll(async () => (await centerRgb()).reduce((sum, channel, i) => sum + Math.abs(channel - before[i]), 0))
       .toBeGreaterThan(24);
 
-    await page.getByRole("button", { name: "section length / enclosed area" }).click();
+    await page.getByRole("button", { name: "Measure section", exact: true }).click();
     const result = page.getByTestId("geometry-analysis-active-result");
     await expect(result).toContainText("Face-aligned section");
     await expect(result).toContainText("Section enclosed area: 4.0000");

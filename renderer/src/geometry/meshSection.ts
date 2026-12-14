@@ -1,7 +1,7 @@
 import { Vector2 } from "three";
 import type { Vec3 } from "./types";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import { classifySectionRegions, type SectionRegion } from "./meshSectionRegions";
+import { classifySectionRegions, measureSectionRegionAreaProperties, type SectionRegion } from "./meshSectionRegions";
 import { computeGeometryAnalysisBasicMetrics } from "./analysisBridge";
 
 export type SectionPlanePreset = "xy" | "yz" | "xz" | "custom";
@@ -358,6 +358,15 @@ export const computeMeshSection = (
     equivalentRadius: material.area !== null && material.area > 0 ? Math.sqrt(material.area / Math.PI) : null,
   };
 };
+
+export function measureMeshSectionAreaProperties(section: MeshSectionResult, plane: SectionPlane) {
+  if (section.area === null || section.area <= 0) return null;
+  const normal = normalize(plane.normal);
+  if (!normal) return null;
+  const { u, v } = planeBasis(normal);
+  return measureSectionRegionAreaProperties(section.regions, (a, b) =>
+    add(plane.origin, add(scale(u, a), scale(v, b))));
+}
 
 export function sectionControlsForWorldPlane(
   plane: SectionPlane,

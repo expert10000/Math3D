@@ -1,5 +1,6 @@
 import type { AnalysisParameters, AnalysisParameterValue } from "../analysis/contracts";
 import type { UnifiedSelection } from "../selection/unifiedSelection";
+import { SECTION_AREA_PROPERTIES_UNAVAILABLE } from "./meshSectionRegions";
 import {
   analyzeExactCurve,
   type ExactCurveAnalysisResult,
@@ -374,18 +375,26 @@ const builtinImplementationEntries: Array<[GeometryAnalysisResultKind, GeometryA
   ["section-analysis", ({ snapshot, context }) => {
     if (!context.sectionSummary) throw new Error("Section analysis requires a valid section preview.");
     const sectionSummary = context.sectionSummary;
+    const positiveArea = sectionSummary.sectionEnclosedArea !== null && sectionSummary.sectionEnclosedArea > 0;
+    const properties = positiveArea ? sectionSummary.areaProperties : undefined;
     return {
-      algorithm: "geometry-section-measurement-v3",
+      algorithm: `geometry-section-measurement-v${GEOMETRY_SECTION_IMPLEMENTATION_VERSION}`,
       outputs: [
         { id: "section-length", label: "Section length", kind: "scalar", value: sectionSummary.sectionLength, unit: "scene-unit" },
         ...(sectionSummary.sectionEnclosedArea === null ? [] : [
           { id: "section-area", label: "Section enclosed area", kind: "scalar" as const, value: sectionSummary.sectionEnclosedArea, unit: "scene-unit²" },
         ]),
+        ...(properties ? [
+          { id: "section-centroid", label: "Section material centroid", kind: "point" as const, value: tuple(properties.centroid), unit: "scene-unit" },
+          { id: "section-principal-moment-min", label: "Minimum principal second moment", kind: "scalar" as const, value: properties.principalMoments[0], unit: "scene-unit⁴" },
+          { id: "section-principal-moment-max", label: "Maximum principal second moment", kind: "scalar" as const, value: properties.principalMoments[1], unit: "scene-unit⁴" },
+        ] : []),
       ],
       summary: { sectionLength: sectionSummary.sectionLength, sectionEnclosedArea: sectionSummary.sectionEnclosedArea,
         ...(sectionSummary.faceAligned ? { faceAligned: true } : {}) },
       warnings: [
         ...(sectionSummary.areaUnavailableReason ? [sectionSummary.areaUnavailableReason] : []),
+        ...(positiveArea && !properties ? [SECTION_AREA_PROPERTIES_UNAVAILABLE] : []),
         ...snapshot.readiness.notes,
       ].slice(0, 4),
       sectionSummary,

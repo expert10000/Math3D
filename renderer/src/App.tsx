@@ -693,9 +693,11 @@ import {
   type GeometryMeshRelation,
   type GeometryTessellationPreset,
 } from "./geometry/geometryMeshRelations";
-import { computeMeshSection, sectionControlsForWorldPlane, sectionPlaneNormalFromPreset, type SectionPlanePreset } from "./geometry/meshSection";
+import { computeMeshSection, measureMeshSectionAreaProperties, sectionControlsForWorldPlane, sectionPlaneNormalFromPreset, type SectionPlanePreset } from "./geometry/meshSection";
+import { SECTION_AREA_PROPERTIES_UNAVAILABLE } from "./geometry/meshSectionRegions";
 import { GeometrySectionPlanePicker } from "./components/GeometrySectionPlanePicker";
 import { GeometrySectionAreaProfile } from "./components/GeometrySectionAreaProfile";
+import { GeometrySectionAreaProperties } from "./components/GeometrySectionAreaProperties";
 import { useSectionAreaProfile } from "./geometry/useSectionAreaProfile";
 import { triangulateSectionCap } from "./geometry/meshSectionRegions";
 import { measureSectionVolumes, qualifySectionSolid, type SectionSide } from "./geometry/sectionVolumes";
@@ -18225,7 +18227,10 @@ const App: React.FC = () => {
       z: center.z + normal.z * geometrySectionPlaneOffset,
     };
     const tolerance = Math.max(1e-7, diag * 1e-6);
-    const section = computeMeshSection(geometrySectionMesh, { origin: planeOrigin, normal }, tolerance);
+    const plane = { origin: planeOrigin, normal };
+    const section = computeMeshSection(geometrySectionMesh, plane, tolerance);
+    const areaProperties = geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal)
+      ? null : measureMeshSectionAreaProperties(section, plane);
     const planeSize = Math.max(dx, dy, dz, diag * 0.45, 0.5);
     const basisRef = Math.abs(normal.y) < 0.9 ? ({ x: 0, y: 1, z: 0 } as Vec3) : ({ x: 1, y: 0, z: 0 } as Vec3);
     const uAxis = vNormalize(vCross(basisRef, normal)) ?? { x: 1, y: 0, z: 0 };
@@ -18243,6 +18248,7 @@ const App: React.FC = () => {
     ];
     return {
       section,
+      areaProperties,
       normal,
       center,
       planeOrigin,
@@ -46780,9 +46786,14 @@ const App: React.FC = () => {
       setGeometryCreateActionStatus("Section analysis requires a valid section preview.");
       return;
     }
+    if (geometrySectionPlanePreset === "custom" && !vNormalize(geometrySectionCustomNormal)) {
+      setGeometryCreateActionStatus("Enter a nonzero section plane normal to measure the section.");
+      return;
+    }
     const sectionSummary: GeometrySectionAnalysisSummary = {
       sectionLength: geometrySectionPreview.section.curveLength,
       sectionEnclosedArea: geometrySectionPreview.section.area,
+      ...(geometrySectionPreview.areaProperties ? { areaProperties: geometrySectionPreview.areaProperties } : {}),
       ...(geometrySectionPreview.section.faceAligned ? { faceAligned: true } : {}),
       ...(geometrySectionPreview.section.areaUnavailableReason ? { areaUnavailableReason: geometrySectionPreview.section.areaUnavailableReason } : {}),
     };
@@ -46799,12 +46810,13 @@ const App: React.FC = () => {
           geometrySectionPreview.normal.z,
         ],
       },
-      requestedOutputs: ["scalar", "curve", "summary", "warning"],
+      requestedOutputs: ["scalar", "point", "curve", "summary", "warning"],
       sectionSummary,
     });
     setGeometryCreateActionStatus(`Analysis ready: section summary (${prepared.snapshot.id}).`);
   }, [
     createSelectedGeometryAnalysisSnapshot,
+    geometrySectionCustomNormal,
     geometrySectionPlaneOffset,
     geometrySectionPlanePreset,
     geometrySectionPreview,
@@ -107429,7 +107441,7 @@ case "mobius":
                                     <div style={{ fontSize: 10.5, fontWeight: 700 }}>Section analysis</div>
                                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                                       <button type="button" onClick={handleRunGeometryQuickSectionAnalysis} style={{ fontSize: 11 }}>
-                                        section length / enclosed area
+                                        Measure section
                                       </button>
                                     </div>
                                   </div>
@@ -107918,6 +107930,8 @@ case "mobius":
                                       <div style={{ marginTop: 2, fontSize: 10.5, display: "grid", gap: 2 }}>
                                         <div><strong>Section length:</strong> {fmt(geometrySelectedQuickAnalysisResult.sectionSummary.sectionLength)}</div>
                                         <div><strong>Section enclosed area:</strong> {formatSectionArea(geometrySelectedQuickAnalysisResult.sectionSummary.sectionEnclosedArea)}</div>
+                                        {geometrySelectedQuickAnalysisResult.sectionSummary.areaProperties &&
+                                          <GeometrySectionAreaProperties properties={geometrySelectedQuickAnalysisResult.sectionSummary.areaProperties} />}
                                         {geometrySelectedQuickAnalysisResult.sectionSummary.faceAligned && <div>Face-aligned section</div>}
                                         {geometrySelectedQuickAnalysisResult.sectionSummary.areaUnavailableReason && <div>{geometrySelectedQuickAnalysisResult.sectionSummary.areaUnavailableReason}</div>}
                                       </div>
@@ -108095,6 +108109,9 @@ case "mobius":
                               {geometrySectionPreview.section.faceAligned && <div>Face-aligned section</div>}
                               <div data-testid="geometry-section-length"><strong>curve length:</strong> {fmt(geometrySectionPreview.section.curveLength)}</div>
                               <div data-testid="geometry-section-area"><strong>area:</strong> {formatSectionArea(geometrySectionPreview.section.area)}</div>
+                              {geometrySectionPreview.areaProperties
+                                ? <GeometrySectionAreaProperties properties={geometrySectionPreview.areaProperties} />
+                                : (geometrySectionPreview.section.area ?? 0) > 0 && <div role="status">{SECTION_AREA_PROPERTIES_UNAVAILABLE}</div>}
                               <GeometrySectionAreaProfile
                                 offset={geometrySectionPlaneOffset}
                                 result={sectionAreaProfile.result}

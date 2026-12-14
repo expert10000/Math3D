@@ -1,6 +1,7 @@
 import { Box3, Vector3 } from "three";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
 import type { Vec3 } from "./types";
+import type { SectionAreaProperties } from "./meshSectionRegions";
 import { promoteGeometryToMesh } from "./meshPromotionContract";
 import { evaluateGeometryMeshReadiness, type GeometryMeshReadinessReport } from "./meshReadiness";
 import {geometryMeshPositionIdentities} from "./meshPositionIdentity";
@@ -40,6 +41,7 @@ export type GeometryAnalysisTopologySummary=GeometryTopologyCounts & {geometric?
 export type GeometrySectionAnalysisSummary = {
   sectionLength: number;
   sectionEnclosedArea: number | null;
+  areaProperties?: SectionAreaProperties;
   areaUnavailableReason?: string;
   faceAligned?: boolean;
 };

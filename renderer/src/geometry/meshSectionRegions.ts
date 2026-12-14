@@ -115,6 +115,98 @@ export function classifySectionRegions(
   return { regions, area, areaUnavailableReason: null };
 }
 
+export type SectionAreaProperties = {
+  centroid: Vec3;
+  principalMoments: readonly [minimum: number, maximum: number];
+};
+
+export const SECTION_AREA_PROPERTIES_UNAVAILABLE = "The section centroid and area moments could not be measured reliably.";
+
+type RingAreaIntegral = {
+  area: number;
+  u: number;
+  v: number;
+  uu: number;
+  uv: number;
+  vv: number;
+};
+
+function integrateRingArea(ring: SectionRing, reference: Vector2): RingAreaIntegral | null {
+  const { projected } = ring;
+  const origin = projected[0];
+  let twiceArea = 0, firstU = 0, firstV = 0;
+  let secondUU = 0, secondUV = 0, secondVV = 0;
+  // Integrate in each ring's own frame to limit cancellation on translated contours.
+  for (let i = 0; i < projected.length; i++) {
+    const a = projected[i], b = projected[(i + 1) % projected.length];
+    const u = a.x - origin.x, v = a.y - origin.y;
+    const s = b.x - origin.x, t = b.y - origin.y;
+    const cross = u * t - s * v;
+    twiceArea += cross;
+    firstU += (u + s) * cross;
+    firstV += (v + t) * cross;
+    secondUU += (u * u + u * s + s * s) * cross;
+    secondUV += (2 * u * v + u * t + s * v + 2 * s * t) * cross;
+    secondVV += (v * v + v * t + t * t) * cross;
+  }
+  if (!Number.isFinite(twiceArea) || twiceArea === 0) return null;
+  const area = Math.abs(twiceArea) / 2;
+  const u = firstU / (3 * twiceArea), v = firstV / (3 * twiceArea);
+  const winding = Math.sign(twiceArea);
+  return {
+    area,
+    u: origin.x - reference.x + u,
+    v: origin.y - reference.y + v,
+    uu: winding * secondUU / 12 - area * u * u,
+    uv: winding * secondUV / 24 - area * u * v,
+    vv: winding * secondVV / 12 - area * v * v,
+  };
+}
+
+export function measureSectionRegionAreaProperties(
+  regions: readonly SectionRegion[],
+  unproject: (u: number, v: number) => Vec3,
+): SectionAreaProperties | null {
+  const reference = regions[0]?.outer.projected[0];
+  if (!reference) return null;
+  const boundaries = regions.flatMap(({ outer, holes }) => [
+    { ring: outer, sign: 1 },
+    ...holes.map(ring => ({ ring, sign: -1 })),
+  ]);
+  const integrals: (RingAreaIntegral & { sign: number })[] = [];
+  let area = 0, firstU = 0, firstV = 0;
+  for (const { ring, sign } of boundaries) {
+    const integral = integrateRingArea(ring, reference);
+    if (!integral) return null;
+    const signedArea = sign * integral.area;
+    area += signedArea;
+    firstU += signedArea * integral.u;
+    firstV += signedArea * integral.v;
+    integrals.push({ ...integral, sign });
+  }
+  if (!Number.isFinite(area) || area <= 0) return null;
+
+  const centerU = firstU / area, centerV = firstV / area;
+  let uu = 0, uv = 0, vv = 0, momentScale = 0;
+  // Shift each ring's central moments to the material centroid before combining.
+  for (const integral of integrals) {
+    const u = integral.u - centerU, v = integral.v - centerV;
+    const shiftUU = integral.area * u * u, shiftVV = integral.area * v * v;
+    uu += integral.sign * (integral.uu + shiftUU);
+    uv += integral.sign * (integral.uv + integral.area * u * v);
+    vv += integral.sign * (integral.vv + shiftVV);
+    momentScale += Math.abs(integral.uu) + Math.abs(integral.vv) + shiftUU + shiftVV;
+  }
+  // Principal area moments are the eigenvalues of the symmetric in-plane inertia tensor.
+  const mean = (uu + vv) / 2;
+  const spread = Math.hypot((uu - vv) / 2, uv);
+  const minimum = mean - spread, maximum = mean + spread;
+  const centroid = unproject(reference.x + centerU, reference.y + centerV);
+  if (!Number.isFinite(maximum) || !(minimum > 64 * Number.EPSILON * momentScale) ||
+    ![centroid.x, centroid.y, centroid.z].every(Number.isFinite)) return null;
+  return { centroid, principalMoments: [minimum, maximum] };
+}
+
 export function triangulateSectionCap(regions: readonly SectionRegion[]) {
   const positions: number[] = [], indices: number[] = [];
   for (const { outer, holes } of regions) {
