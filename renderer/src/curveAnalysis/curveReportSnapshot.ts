@@ -45,8 +45,12 @@ export function parseCurveReportSnapshot(value: unknown): CurveReportSnapshot {
     || a.singularities.some((s:unknown) => !record(s) || !finite(s.t) || typeof s.kind !== "string")
     || typeof a.continuity.basis !== "string" || !Array.isArray(a.continuity.knots) || !Array.isArray(a.continuity.tangentJumpCandidates)
     || !a.continuity.tangentJumpCandidates.every(finite) || a.continuity.knots.some((k:unknown) => !record(k) || ![k.t,k.multiplicity,k.order].every(finite))) throw new TypeError("Invalid Curve snapshot analysis.");
+  if (a.joinGap !== undefined && (!record(a.joinGap) || !nullable(a.joinGap.gap) || !finite(a.joinGap.tolerance)
+    || typeof a.joinGap.message !== "string" || a.length !== null || a.chordLength !== null || a.lengthCoverage !== 0))
+    throw new TypeError("Invalid retained Curve join-gap evidence.");
   if (a.samples.some((s: unknown) => !record(s) || ![s.t,s.u].every(finite) || ![s.s,s.speed,s.curvature,s.signedCurvature,s.torsion].every(nullable)
     || ![s.position,s.tangent,s.normal,s.binormal,s.bishopNormal,s.bishopBinormal].every(vec) || typeof s.regularity !== "string" || typeof s.frenetDefined !== "boolean")
+    || a.joinGap !== undefined && a.samples.some((s: { s: number | null }) => s.s !== null)
     || a.distributions.some((s: unknown) => !record(s) || !["speed","curvature","signedCurvature","torsion"].includes(s.quantity)
       || ![s.min,s.max,s.mean,s.minAt,s.maxAt].every(nullable) || ![s.valid,s.total].every(finite) || typeof s.label !== "string" || typeof s.unit !== "string"))
     throw new TypeError("Invalid Curve snapshot samples.");

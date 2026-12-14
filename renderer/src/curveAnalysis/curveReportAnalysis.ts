@@ -1,5 +1,6 @@
 import { analyzeCurveDifferentialGeometry, sampleCurveRobust, type AnyCurve } from "@math3d/core";
 import type { CanonicalCurveDefinition } from "./contracts";
+import { retainedCurveJoinGap } from "./curveScene";
 
 export type ReportVector = { x: number; y: number; z: number };
 export type ReportQuantity = "speed" | "curvature" | "signedCurvature" | "torsion";
@@ -11,7 +12,8 @@ export type ReportSample = { t: number; u: number; s: number | null; position: R
 export type ReportDistribution = { quantity: ReportQuantity; label: string; unit: string; valid: number; total: number;
   min: number | null; max: number | null; mean: number | null; minAt: number | null; maxAt: number | null };
 export type CurveReportAnalysis = { method: string; settings: ReportSettings; samples: ReportSample[];
-  distributions: ReportDistribution[]; length: number | null; chordLength: number; lengthCoverage: number;
+  distributions: ReportDistribution[]; length: number | null; chordLength: number | null; lengthCoverage: number;
+  joinGap?: NonNullable<ReturnType<typeof retainedCurveJoinGap>>;
   closure: { declaredClosed: boolean; periodic: boolean; gap: number | null; tangentAngle: number | null };
   frames: { frenet: number; bishop: number; fallback: number }; singularities: { t: number; kind: string }[];
   continuity: { basis: string; knots: { t: number; multiplicity: number; order: number }[]; tangentJumpCandidates: number[] };
@@ -33,6 +35,7 @@ export function reportSettings(input: Partial<ReportSettings> = {}): ReportSetti
 export function analyzeCurveReport(definition: CanonicalCurveDefinition, curve: AnyCurve | null,
   input: Partial<ReportSettings> = {}, polyline: readonly ReportVector[] = []): CurveReportAnalysis {
   const settings = reportSettings(input), span = definition.domain.max - definition.domain.min;
+  const joinGap = curve && retainedCurveJoinGap(definition, curve.domain);
   if (curve && settings.derivatives === "numerical") curve = { ...curve, derivative: undefined, secondDerivative: undefined, thirdDerivative: undefined };
   const vertices = [...polyline];
   const closingEdge = definition.domain.closed && vertices.length > 1 && vector(vertices[0]) && vector(vertices.at(-1))
@@ -64,7 +67,7 @@ export function analyzeCurveReport(definition: CanonicalCurveDefinition, curve: 
     row.s = row.position ? chordLength : null;
   });
   const completePositions = rows.length > 1 && rows.every(row => row.position);
-  if (!completePositions) rows.forEach(row => { row.s = null; }); // A global arc-length axis cannot cross an unknown gap.
+  if (!completePositions || joinGap) rows.forEach(row => { row.s = null; });
   const descriptions: Record<ReportQuantity, [string, string]> = { speed: ["Speed", `${definition.units.position}/${definition.units.parameter}`],
     curvature: ["Curvature κ", `1/${definition.units.position}`], signedCurvature: ["Signed curvature", `1/${definition.units.position}`],
     torsion: ["Torsion τ", `1/${definition.units.position}`] };
@@ -86,10 +89,14 @@ export function analyzeCurveReport(definition: CanonicalCurveDefinition, curve: 
   if (!field) warnings.push("Differential quantities and frames are unavailable for this source. Polyline length uses recorded adjacent vertices.");
   if (!field && closingEdge) warnings.push("The closing segment is included according to the source's closed-curve declaration.");
   if (!completePositions) warnings.push("Invalid position samples create gaps; the length is partial and the arc-length axis is unavailable.");
+  if (joinGap) warnings.push(joinGap.message);
   if (definition.representation === "nurbs" && definition.source.weights?.some(w => w <= 0)) warnings.push("Knot continuity bounds assume a nonzero rational denominator; nonpositive weights require separate checking.");
   return { method: field ? `Curve Core / ${field.provenance.derivativeSource} derivatives / uniform and geometric sampling / composite trapezoidal speed integral` : "Recorded polyline / chord sum",
-    settings, samples: rows, distributions, length: field ? (covered > 0 ? length : null) : completePositions ? chordLength : null,
-    chordLength, lengthCoverage: field ? covered / span : completePositions ? 1 : 0,
+    settings, samples: rows, distributions,
+    ...(joinGap ? { joinGap, length: null, chordLength: null, lengthCoverage: 0 } : {
+      length: field ? (covered > 0 ? length : null) : completePositions ? chordLength : null,
+      chordLength, lengthCoverage: field ? covered / span : completePositions ? 1 : 0,
+    }),
     closure: { declaredClosed: definition.domain.closed, periodic: definition.domain.periodic,
       gap: first?.position && last?.position ? distance(first.position, last.position) : null, tangentAngle: angle(first?.tangent ?? null, last?.tangent ?? null) },
     frames: { frenet: rows.filter(r => r.frenetDefined).length, bishop: rows.filter(r => r.bishopNormal && r.bishopBinormal).length,
@@ -104,6 +111,8 @@ export type CurveReportReliability = { sourceFingerprint: string; convergence: {
   tolerance: { tolerance: number; samples: number; length: number; valid: number; warnings: string[] }[]; note: string };
 export function curveReportReliability(definition: CanonicalCurveDefinition, curve: AnyCurve | null, settings: ReportSettings, progress?: (completed: number, total: number, phase: string) => void): CurveReportReliability {
   if (!curve || curve.kind === "polyline") throw new Error("Reliability studies require an evaluable curve; resampling a recorded polyline would not provide independent evidence.");
+  const joinGap = retainedCurveJoinGap(definition, curve.domain);
+  if (joinGap) return { sourceFingerprint: definition.fingerprint, convergence: [], tolerance: [], note: joinGap.message };
   const counts = [65, 129, 257].map(n => Math.min(2049, (n - 1) * Math.max(1, Math.floor((settings.samples - 1) / 256)) + 1));
   const convergence: CurveReportReliability["convergence"] = [];
   for (const samples of counts) {

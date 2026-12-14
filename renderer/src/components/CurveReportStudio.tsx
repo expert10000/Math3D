@@ -32,12 +32,13 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
   const [beforeId,setBeforeId]=useState(""),[afterId,setAfterId]=useState("live");
   const snapshots=workspace.reportSnapshots??[],selected=snapshots.find(s=>s.id===selectedId);
   const source=selected??live, sourceCurrent=source?.definition.fingerprint===definition.fingerprint;
+  const chartAxis = source?.analysis.joinGap ? "parameter" : axis;
   const before=snapshots.find(s=>s.id===beforeId),after=afterId==="live"?live:snapshots.find(s=>s.id===afterId);
   const pairComparison=useMemo(()=>before&&after?compareCurveReportSnapshots(before,after):null,[before,after]);
   const comparison=pairComparison??selected?.comparison??null;
   const report=useMemo(()=>source?({ ...source, results:selected?source.results:entries,
-    publication:{...publication,chartAxis:axis,chartQuantity:quantity,extrema,probeIndex:probe},comparison:comparison??source.comparison??null }):null,
-    [source,selected,entries,publication,axis,quantity,extrema,probe,comparison]);
+    publication:{...publication,chartAxis,chartQuantity:quantity,extrema,probeIndex:probe},comparison:comparison??source.comparison??null }):null,
+    [source,selected,entries,publication,chartAxis,quantity,extrema,probe,comparison]);
   const publicationScope=useMemo(()=>({report,snapshots,active,fingerprint:definition.fingerprint}),[report,snapshots,active,definition.fingerprint]),publicationJob=useCurvePublication(publicationScope);
   const sourceRef=useRef(definition.fingerprint);sourceRef.current=definition.fingerprint;
   const lastActiveParameter=useRef(activeParameter);
@@ -172,6 +173,7 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
       All retained values are readable without recomputation. {sourceCurrent?"The linked viewer matches this source.":"The linked viewer shows the active source; use the recorded illustration below for this snapshot."}</p>}
     {!selected&&live&&!sourceCurrent&&<p>Source changed. Generate a new report to describe the current revision.</p>}
     {notice&&<p role="status">{notice}</p>}
+    {a?.joinGap&&<p className="curve-report-basis" data-testid="curve-report-join-gap">{a.joinGap.message}</p>}
     {tab==="snapshots"&&<>
       <h3>Complete saved snapshots</h3><div className="curve-report-studio-controls"><input aria-label="Curve snapshot name" placeholder="Snapshot name" maxLength={160} value={name} onChange={event=>setName(event.target.value)}/>
         <button type="button" disabled={!report||busy} onClick={save}>Save complete snapshot</button>
@@ -186,7 +188,7 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
     {(tab==="overview"||tab==="analysis")&&a&&<>
       <h3>Comprehensive curve analysis</h3><p>{a.method}</p>
       <div className="curve-report-table-scroll"><table data-testid="curve-report-comprehensive-measurements"><thead><tr><th>Quantity</th><th>Value</th><th>Scope</th></tr></thead><tbody>
-        <tr><th>Length estimate</th><td>{n(a.length)} {report.definition.units.position}</td><td>{(a.lengthCoverage*100).toFixed(1)}% domain coverage</td></tr>
+        <tr><th>Length estimate</th><td>{n(a.length)} {report.definition.units.position}</td><td>{a.joinGap ? "Withheld at a stored join gap" : `${(a.lengthCoverage*100).toFixed(1)}% domain coverage`}</td></tr>
         <tr><th>Adjacent-chord length</th><td>{n(a.chordLength)}</td><td>{report.definition.units.position}</td></tr>
         <tr><th>Endpoint gap</th><td>{n(a.closure.gap)}</td><td>{report.definition.units.position}</td></tr>
         <tr><th>Closure / periodicity</th><td>{String(a.closure.declaredClosed)} / {String(a.closure.periodic)}</td><td>Source declarations</td></tr>
@@ -206,9 +208,9 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
     </>}
     {tab==="charts"&&a&&<><h3>Interactive evidence</h3><div className="curve-report-studio-controls">
       <label>Field <select aria-label="Curve report chart field" value={quantity} onChange={event=>setQuantity(event.target.value as ReportQuantity)}>{a.distributions.map(f=><option value={f.quantity} key={f.quantity}>{f.label}</option>)}</select></label>
-      <label>Axis <select aria-label="Curve report chart axis" value={axis} onChange={event=>setAxis(event.target.value as ReportChartAxis)}><option value="parameter">Parameter</option><option value="arc-length" disabled={a.samples.some(s=>s.s===null)}>Arc length</option></select></label>
+      <label>Axis <select aria-label="Curve report chart axis" value={chartAxis} onChange={event=>setAxis(event.target.value as ReportChartAxis)}><option value="parameter">Parameter</option><option value="arc-length" disabled={a.samples.some(s=>s.s===null)}>Arc length</option></select></label>
       <label><input type="checkbox" checked={extrema} onChange={event=>setExtrema(event.target.checked)}/>Highlight sampled extrema</label></div>
-      <CurveReportEvidenceChart analysis={a} quantity={quantity} axis={axis} extrema={extrema} selectedIndex={Math.min(probe,Math.max(0,a.samples.length-1))} onSelect={selectProbe}/>
+      <CurveReportEvidenceChart analysis={a} quantity={quantity} axis={chartAxis} extrema={extrema} selectedIndex={Math.min(probe,Math.max(0,a.samples.length-1))} onSelect={selectProbe}/>
       <p>{sourceCurrent?"Click the chart or move the sample slider to move the linked curve probe.":"Recorded probe only: the active source differs from this snapshot."}</p>
       <img className="curve-report-source-figure" alt="Recorded source curve" src={image(curveReportSourceSvg(a,report.definition.dimension))}/>
       {a.samples[probe]&&<details><summary>Probe moving frame</summary><pre>{JSON.stringify({tangent:a.samples[probe].tangent,normal:a.samples[probe].normal,binormal:a.samples[probe].binormal,bishopNormal:a.samples[probe].bishopNormal,bishopBinormal:a.samples[probe].bishopBinormal},null,2)}</pre></details>}
@@ -224,8 +226,9 @@ export function CurveReportStudio({ tab, definition, curve, polyline=[], entries
       </>}</div>}
     </>}
     {tab==="reliability"&&<><h3>Numerical reliability</h3><p>Run successive sample grids and geometric tolerance studies on the active source.</p>
-      <button type="button" disabled={busy||!live||!curve||curve.kind==="polyline"||live.definition.fingerprint!==definition.fingerprint} onClick={study}>Run convergence and tolerance study</button>
-      {report?.reliability&&<div data-testid="curve-report-reliability"><h4>Successive sample grids</h4><table><thead><tr><th>Samples</th><th>Length estimate</th><th>Difference</th><th>Coverage</th></tr></thead><tbody>{report.reliability.convergence.map((r,i)=><tr key={i}><td>{r.samples}</td><td>{n(r.length)}</td><td>{n(r.delta)}</td><td>{(r.coverage*100).toFixed(1)}%</td></tr>)}</tbody></table>
+      <button type="button" disabled={busy||!live||!!live.analysis.joinGap||!curve||curve.kind==="polyline"||live.definition.fingerprint!==definition.fingerprint} onClick={study}>Run convergence and tolerance study</button>
+      {a?.joinGap&&<p>Length reliability is unavailable across the stored join.</p>}
+      {!a?.joinGap&&report?.reliability&&<div data-testid="curve-report-reliability"><h4>Successive sample grids</h4><table><thead><tr><th>Samples</th><th>Length estimate</th><th>Difference</th><th>Coverage</th></tr></thead><tbody>{report.reliability.convergence.map((r,i)=><tr key={i}><td>{r.samples}</td><td>{n(r.length)}</td><td>{n(r.delta)}</td><td>{(r.coverage*100).toFixed(1)}%</td></tr>)}</tbody></table>
         <h4>Geometric tolerance sensitivity</h4><table><thead><tr><th>Tolerance</th><th>Samples</th><th>Chord length</th><th>Valid</th></tr></thead><tbody>{report.reliability.tolerance.map((r,i)=><tr key={i}><td>{n(r.tolerance)}</td><td>{r.samples}</td><td>{n(r.length)}</td><td>{r.valid}</td></tr>)}</tbody></table>
         <p>{report.reliability.note}</p><ul>{report.reliability.tolerance.flatMap((r,i)=>r.warnings.map((w,j)=><li key={`${i}:${j}`}>{w}</li>))}</ul></div>}
     </>}

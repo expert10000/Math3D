@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
@@ -150,5 +151,88 @@ test("A portable Project preserves a saved join gap through reversal and can mea
         await expect(distance).toContainText("Refined length 0.75000000 m");
         await distance.getByLabel(/^End distance/).fill("0.5");
         await expect(create).toBeEnabled();
+    } finally { await closeSurfaceApp(app); }
+});
+
+test("A Curve report withholds distance across a reversed archived join and survives portable Project reopen", async ({}, info) => {
+    test.setTimeout(300_000);
+    const fixture = legacyJoinProject();
+    const warning = "Endpoint gap 2 m · Tolerance 0.00001 m";
+    let app: LaunchedSurfaceApp | null = null;
+    try {
+        app = await launchSurfaceApp();
+        let { page } = app;
+        await resetSurfaceAppState(page);
+        await resizeSurfaceAppWindow(app, 1440, 1000);
+        await page.getByTestId("projects-toggle").click();
+        const incoming = page.getByTestId("project-explorer-panel");
+        await incoming.getByTestId("project-import-file").setInputFiles({
+            name: "legacy-join.math3d.project.json", mimeType: "application/json", buffer: Buffer.from(fixture.contents),
+        });
+        await expect(incoming.getByTestId("project-import-open")).toBeEnabled();
+        await incoming.getByTestId("project-import-open").click();
+        await page.getByTestId("projects-toggle").click();
+        await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+        await page.getByTestId("curve-panel-scene").click();
+        await page.getByTestId("curve-scene-panel").getByRole("button", { name: fixture.reversed.name, exact: true }).click();
+        await page.getByTestId("curve-panel-reports").click();
+        const reports = () => page.getByTestId("curve-reports");
+        await reports().getByRole("button", { name: "Overview", exact: true }).click();
+        await expect(reports().getByTestId("curve-report-join-gap")).toContainText(warning);
+        const measurements = reports().getByTestId("curve-report-comprehensive-measurements");
+        await expect(measurements.getByRole("row", { name: /Length estimate/ })).toContainText("Withheld at a stored join gap");
+        await expect(measurements.getByRole("row", { name: /Adjacent-chord length/ }).getByText("—", { exact: true })).toBeVisible();
+        await reports().getByRole("button", { name: "Charts", exact: true }).click();
+        const axis = reports().getByLabel("Curve report chart axis");
+        await expect(axis).toHaveValue("parameter");
+        await expect(axis.locator('option[value="arc-length"]')).toHaveJSProperty("disabled", true);
+        await reports().getByRole("button", { name: "Reliability", exact: true }).click();
+        await expect(reports().getByRole("button", { name: "Run convergence and tolerance study", exact: true })).toBeDisabled();
+        await expect(reports()).toContainText("Length reliability is unavailable across the stored join.");
+
+        await reports().getByRole("button", { name: "Snapshots", exact: true }).click();
+        await reports().getByLabel("Curve snapshot name").fill("Reversed join with gap");
+        await reports().getByRole("button", { name: "Save complete snapshot", exact: true }).click();
+        await expect(reports().getByTestId("curve-report-snapshot-status")).toContainText("Reversed join with gap");
+        const readSnapshot = () => page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!).reportSnapshots[0]);
+        const snapshot = await readSnapshot();
+        expect(snapshot.definition.identity.curveId).toBe(fixture.reversed.id);
+        expect(snapshot.analysis).toMatchObject({ length: null, chordLength: null, joinGap: { gap: 2, tolerance: 1e-5 } });
+        expect(snapshot.analysis.samples.every((sample: { s: number | null }) => sample.s === null)).toBe(true);
+
+        await reports().getByRole("button", { name: "Publication", exact: true }).click();
+        const csvPath = info.outputPath("curve-report-join-gap.csv");
+        await app.app.evaluate(({ session }, target) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target)), csvPath);
+        await reports().getByRole("button", { name: "Export combined CSV", exact: true }).click();
+        await expect.poll(() => readFile(csvPath, "utf8").catch(() => "")).toContain('"summary","length","","","m","false"');
+        await reports().getByRole("button", { name: "Close Curves Reports" }).click();
+        await page.getByTestId("projects-toggle").click();
+        const project = page.getByTestId("project-explorer-panel");
+        await project.getByTestId("project-title").fill("Qualified Curve report");
+        await project.getByTestId("project-save").click();
+        await expect(project.getByTestId("project-message")).toContainText("Saved “Qualified Curve report”");
+        const path = info.outputPath("curve-report-join-gap.math3d.project-package.json");
+        await app.app.evaluate(({ session }, target) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target)), path);
+        await project.getByTestId("project-export-resources").click();
+        await expect.poll(() => readFile(path, "utf8").catch(() => "")).toContain(snapshot.id);
+        await closeSurfaceApp(app);
+        app = null;
+
+        app = await launchSurfaceApp();
+        page = app.page;
+        await resetSurfaceAppState(page);
+        await resizeSurfaceAppWindow(app, 1440, 1000);
+        await page.getByTestId("projects-toggle").click();
+        const reopened = page.getByTestId("project-explorer-panel");
+        await reopened.getByTestId("project-import-file").setInputFiles(path);
+        await expect(reopened.getByTestId("project-import-open")).toBeEnabled();
+        await reopened.getByTestId("project-import-open").click();
+        await page.getByTestId("projects-toggle").click();
+        await page.getByRole("button", { name: "Curves", exact: true }).first().click();
+        await page.getByTestId("curve-panel-reports").click();
+        await reports().getByRole("button", { name: "Overview", exact: true }).click();
+        await reports().getByLabel("Curve report source").selectOption(snapshot.id);
+        await expect(reports().getByTestId("curve-report-join-gap")).toContainText(warning);
+        expect(await readSnapshot()).toEqual(snapshot);
     } finally { await closeSurfaceApp(app); }
 });

@@ -26,13 +26,13 @@ ${snapshot.viewerImage ? `<figure><img alt="Captured source curve viewport" src=
 <dt>Source dependencies</dt><dd>${d.dependencies.map(dependency => `${h(dependency.module)}: ${h(dependency.objectId)} r${h(dependency.revision)} (${h(dependency.relation)})`).join("<br>") || "None recorded"}</dd></dl>
 <h2>2. Method and measurements</h2><p>${h(a.method)}</p>
 <p>Requested samples: ${a.settings.samples}; recorded: ${a.samples.length}. Geometric tolerance: ${n(a.settings.tolerance)}. Regularity threshold: ${n(a.settings.regularityTolerance)}. Curvature threshold: ${n(a.settings.curvatureTolerance)}.</p>
-${table(["Quantity", "Value", "Unit / scope"], [["Length estimate",n(a.length),`${d.units.position}; ${(a.lengthCoverage * 100).toFixed(1)}% domain coverage`],
+${table(["Quantity", "Value", "Unit / scope"], [["Length estimate",n(a.length),a.joinGap ? "Withheld at a stored join gap" : `${d.units.position}; ${(a.lengthCoverage * 100).toFixed(1)}% domain coverage`],
   ["Adjacent-chord length",n(a.chordLength),d.units.position],["Endpoint closure gap",n(a.closure.gap),d.units.position],["Endpoint tangent angle",n(a.closure.tangentAngle),"rad"],
   ["Declared closed / periodic",`${a.closure.declaredClosed} / ${a.closure.periodic}`,"source declarations"],["Total turning angle",n(a.totalTurningAngle),"rad; sampled"],["Turning number",n(a.turningNumber),"sampled estimate"],
   ["Frenet / Bishop / fallback samples",`${a.frames.frenet} / ${a.frames.bishop} / ${a.frames.fallback}`,"counts"]])}
 ${table(["Field", "Minimum", "At t", "Mean", "Maximum", "At t", "Valid / total", "Unit"], a.distributions.map(f => [f.label,n(f.min),n(f.minAt),n(f.mean),n(f.max),n(f.maxAt),`${f.valid}/${f.total}`,f.unit]))}
 <p class="muted">Extrema are sampled candidates. Means are arithmetic sample means. Length is a numerical estimate; incomplete coverage is not a full-domain length.</p>
-<h2>3. Evidence charts</h2>${a.distributions.map(f => `<figure>${curveReportChartSvg(a, f.quantity, p.chartAxis ?? "parameter", p.extrema ?? true)}<figcaption>${h(f.label)} · blue: sampled minimum; red: sampled maximum. Invalid values break the curve.</figcaption></figure>`).join("")}
+<h2>3. Evidence charts</h2>${a.distributions.map(f => `<figure>${curveReportChartSvg(a, f.quantity, a.joinGap ? "parameter" : p.chartAxis ?? "parameter", p.extrema ?? true)}<figcaption>${h(f.label)} · blue: sampled minimum; red: sampled maximum. Invalid values break the curve.</figcaption></figure>`).join("")}
 <h3>Recorded moving frames</h3>${table(["t", "Tangent", "Frenet normal", "Bishop normal", "Status"], [...new Set([0,Math.floor(a.samples.length/2),Math.max(0,a.samples.length-1)])].flatMap(i => {
   const s=a.samples[i];if(!s)return[];const v=(p:{x:number;y:number;z:number}|null)=>p?`(${n(p.x)}, ${n(p.y)}, ${n(p.z)})`:"unavailable";
   return [[n(s.t),v(s.tangent),v(s.normal),v(s.bishopNormal),s.regularity]];
@@ -43,7 +43,7 @@ ${a.continuity.knots.length ? table(["Knot", "Multiplicity", "Continuity bound"]
 ${a.singularities.length ? table(["Parameter", "Candidate"],a.singularities.slice(0,64).map(s=>[n(s.t),s.kind])) : ""}
 ${a.singularities.length>64 ? "<p>First 64 candidates shown; all are retained in JSON.</p>" : ""}
 <ul>${a.warnings.map(w=>`<li>${h(w)}</li>`).join("") || "<li>No computation warnings recorded.</li>"}</ul>
-<h2>5. Numerical reliability</h2>${r ? `<h3>Successive sample grids</h3>${table(["Samples","Length estimate","Difference","Coverage","Mean curvature"],r.convergence.map(row=>[row.samples,n(row.length),n(row.delta),`${(row.coverage*100).toFixed(1)}%`,n(row.curvatureMean)]))}
+<h2>5. Numerical reliability</h2>${a.joinGap ? "<p>Length reliability is unavailable across the stored join.</p>" : r ? `<h3>Successive sample grids</h3>${table(["Samples","Length estimate","Difference","Coverage","Mean curvature"],r.convergence.map(row=>[row.samples,n(row.length),n(row.delta),`${(row.coverage*100).toFixed(1)}%`,n(row.curvatureMean)]))}
 <h3>Geometric tolerance sensitivity</h3>${table(["Tolerance","Samples","Chord length","Valid"],r.tolerance.map(row=>[n(row.tolerance),row.samples,n(row.length),row.valid]))}
 <p>${h(r.note)}</p><ul>${r.tolerance.flatMap(row=>row.warnings.map(w=>`<li>${h(w)}</li>`)).join("")}</ul>` : "<p>No convergence or tolerance study was run for this snapshot. No numerical error bound is claimed.</p>"}
 <h2>6. Report comparison</h2>${comparison ? `<p>${h(comparison.before)} → ${h(comparison.after)}. ${h(comparison.reason)}</p>${comparison.compatible ? table(["Quantity","Before","After","Difference","Unit"],comparison.rows.map(row=>[row.quantity,n(row.before),n(row.after),n(row.delta),row.unit])) + comparison.series.map(s=>`<figure>${curveReportComparisonSvg(comparison,s.quantity)}<figcaption>${h(s.quantity)}: ${s.samples.length} aligned samples; RMS difference ${n(s.rms)}; maximum absolute difference ${n(s.maxAbsolute)}.</figcaption></figure>`).join("") : ""}` : "<p>No comparison retained in this snapshot.</p>"}
@@ -54,7 +54,14 @@ ${snapshot.workflows?.length?`<h2>8. Retained workflow studies</h2><p>These immu
 const cell = (value: unknown) => `"${String(value ?? "").replace(/"/g,'""')}"`;
 export function curveReportPublicationCsv(snapshot: CurveReportSnapshot): string {
   const rows: unknown[][] = [["section","quantity","parameter","value","unit","valid"]];
-  rows.push(["summary","length", "",snapshot.analysis.length,snapshot.definition.units.position,snapshot.analysis.lengthCoverage >= .999999]);
+  const { analysis, definition } = snapshot;
+  rows.push(["summary","length", "",analysis.length,definition.units.position,analysis.length !== null && analysis.lengthCoverage >= .999999]);
+  if (analysis.joinGap) {
+    const { gap, tolerance, message } = analysis.joinGap;
+    rows.push(["diagnostic", "join gap", "", gap, definition.units.position, gap !== null],
+      ["diagnostic", "join tolerance", "", tolerance, definition.units.position, true],
+      ["diagnostic", "length unavailable", "", message, "", false]);
+  }
   for (const field of snapshot.analysis.distributions) for (const sample of snapshot.analysis.samples)
     rows.push(["samples",field.quantity,sample.t,sample[field.quantity],field.unit,sample[field.quantity] != null]);
   for (const row of snapshot.comparison?.rows ?? []) rows.push(["comparison",row.quantity,"",row.delta,row.unit,row.delta != null]);
