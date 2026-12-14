@@ -75,7 +75,11 @@ const clickFirstVisibleButton = async (page: Page, name: string | RegExp) => {
 const openProceduralGeometry = async (page: Page) => {
   await clickFirstVisibleButton(page, "Geometry");
   await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
-  await clickFirstVisibleButton(page, "Procedural");
+  const procedural = page.getByTestId("geometry-mode-procedural");
+  if (await procedural.getAttribute("aria-pressed") !== "true") {
+    if (!(await procedural.isVisible())) await page.getByTestId("geometry-mode-workflow-expand").click();
+    await procedural.click();
+  }
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
 };
 
@@ -346,8 +350,8 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
 
     const initialStats = await readGeometryStats(page);
 
-    await page.getByTestId("geometry-professional-action-gallery").click();
-    await page.getByTestId("geometry-add-object").click();
+    await page.getByTestId("geometry-left-panel").getByRole("button", { name: "Add object", exact: true }).click();
+    await page.getByTestId("geometry-gallery-quick-add-box").click();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(initialStats.objectCount + 1);
     const createdStats = await readGeometryStats(page);
     expect(createdStats.visibleCount).toBe(initialStats.visibleCount + 1);
@@ -505,7 +509,7 @@ test("Geometry gallery: select vs add flow, quick add, and filtering", async () 
     await expect(favoriteSphere).toHaveAttribute("aria-pressed", "true");
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount);
 
-    await page.getByTestId("geometry-add-object").click();
+    await page.getByTestId("geometry-gallery-quick-add-sphere").click();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount + 1);
 
     const quickAddTorus = page.getByTestId("geometry-gallery-quick-add-torus");
@@ -584,9 +588,9 @@ test("Geometry gallery remains reachable at desktop and short window heights", a
     expect(layout.galleryHeight).toBeGreaterThan(80);
     expect(layout.galleryOverflow).toBe("visible");
     expect(layout.horizontalOverflow).toBeLessThanOrEqual(1);
-    const addButton = page.getByTestId("geometry-add-object");
-    expect((await addButton.boundingBox())?.height).toBeGreaterThanOrEqual(40);
-    await expect(addButton).toBeInViewport();
+    const placeButton = panel.getByRole("button", { name: "Place in scene", exact: true });
+    expect((await placeButton.boundingBox())?.height).toBeGreaterThanOrEqual(40);
+    await expect(placeButton).toBeInViewport();
 
     const bounds = await panel.boundingBox();
     if (!bounds) throw new Error("Geometry panel has no visible bounds.");
@@ -617,7 +621,7 @@ test("Persistence: save workspace and reopen restores scene", async ({}, testInf
     await openProceduralGeometry(firstPage);
     const baseCount = (await readGeometryStats(firstPage)).objectCount;
 
-    await firstPage.getByTestId("geometry-add-object").click();
+    await firstPage.getByTestId("geometry-gallery-quick-add-box").click();
     await expect.poll(async () => (await readGeometryStats(firstPage)).objectCount).toBe(baseCount + 1);
     const savedStats = await readGeometryStats(firstPage);
 

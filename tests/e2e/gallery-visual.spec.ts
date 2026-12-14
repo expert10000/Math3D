@@ -254,9 +254,13 @@ test("Geometry Add Object visual baseline", async () => {
     await page.setViewportSize({ width: 1600, height: 900 });
 
     await clickFirstVisibleButton(page, "Geometry");
-    await clickFirstVisibleButton(page, "Procedural");
+    const procedural = page.getByTestId("geometry-mode-procedural");
+    if (await procedural.getAttribute("aria-pressed") !== "true") {
+      if (!(await procedural.isVisible())) await page.getByTestId("geometry-mode-workflow-expand").click();
+      await procedural.click();
+    }
     const panel = page.getByTestId("geometry-left-panel");
-    await expect(panel.getByTestId("geometry-add-object")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Place in scene", exact: true })).toBeVisible();
     await waitForImagesLoaded(panel.getByTestId("geometry-gallery"));
     await expect(panel).toHaveScreenshot("geometry-gallery-cards.png", geometrySnapshotOpts);
   } finally {

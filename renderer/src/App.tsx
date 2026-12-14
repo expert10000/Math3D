@@ -16598,6 +16598,26 @@ const App: React.FC = () => {
   const handleAddGeometryGallerySelected = useCallback(() => {
     handleAddGeometryGallerySelectedAtOrigin(geometryAddEnterPlacementMode);
   }, [geometryAddEnterPlacementMode, handleAddGeometryGallerySelectedAtOrigin]);
+  const geometryGalleryAddDisabled = !geometryGallerySelectedCard?.supported || geometryCreatePlacementModeActive;
+  const geometryAddAndPlaceTitle = geometryGallerySelectedCard?.supported
+    ? `Add ${geometryGallerySelectedCard.name} and place it in the viewer.`
+    : "Choose an available object in the Gallery.";
+  const showGeometrySceneActions = geometryMode === "procedural" && geometryProceduralPanelTab === "scene";
+  const handleGeometryAddAndPlace = useCallback(() => {
+    setGeometryProfessionalExpandedGroup(null);
+    setGeometryReportOpen(false);
+    setGeometryAtlasOpen(false);
+    setGeometryCreateActionsOverlayOpen(true);
+    handleAddGeometryGallerySelectedAtOrigin(true);
+  }, [handleAddGeometryGallerySelectedAtOrigin]);
+  const stopGeometryPlacement = useCallback(() => {
+    setGeometryCreatePlacementModeActive(false);
+    setGeometryPendingPlacementObjectId(null);
+    setGeometryProceduralPick(null);
+    setGeometryProceduralHoverPick(null);
+    setGeometrySnapPreview(null);
+    setGeometryCreatePlacementStatus(null);
+  }, []);
   const handleOpenGeometryGalleryCustomEditor = useCallback(() => {
     if (!geometryGallerySelectedCard?.supported || !geometryGallerySelectedCard.defaultRecipe) return;
     setGeometryNewObjectType(geometryGallerySelectedCard.defaultRecipe.type);
@@ -78562,6 +78582,13 @@ case "mobius":
     },
     [geometryScratchSceneSeed, openGeometryWorkbookMode, prepareGeometryCompareFromSelected, openGeometryScriptWorkspace]
   );
+  const openGeometryAddObjectPanel = useCallback(() => {
+    setGeometryProfessionalExpandedGroup(null);
+    openGeometryProfessionalDestination({ kind: "procedural-panel", panel: "create" });
+    updateActiveDockLayout(layout => ({ ...layout, leftCollapsed: false, viewerMaximized: false }));
+    setGeometryDrawerPanel("left");
+    geometryLeftPanelRef.current?.scrollTo({ top: 0 });
+  }, [openGeometryProfessionalDestination, updateActiveDockLayout]);
   const handleGeometryProfessionalAction = useCallback(
     (actionId: GeometryProfessionalActionId, destination: GeometryProfessionalDestination) => {
       if (actionId === "new") {
@@ -86887,19 +86914,31 @@ case "mobius":
                       <div style={surfacesModeGroupStyle("panel")}>
                         <span style={surfacesModeLabelStyle("panel")}>Panel</span>
                         {GEOMETRY_PROFESSIONAL_PANELS.map((entry) => (
-                          <button
-                            key={`geometry-professional-panel-${entry.id}`}
-                            type="button"
-                            data-testid={`geometry-professional-panel-${entry.id}`}
-                            onClick={() => {
-                              setGeometryProfessionalExpandedGroup(null);
-                              openGeometryProfessionalDestination(entry.destination);
-                            }}
-                            aria-pressed={geometryProfessionalActive.panel === entry.id}
-                            style={surfacesModeButtonStyle(geometryProfessionalActive.panel === entry.id, "panel")}
-                          >
-                            {entry.label}
-                          </button>
+                          <React.Fragment key={`geometry-professional-panel-${entry.id}`}>
+                            <button
+                              type="button"
+                              data-testid={`geometry-professional-panel-${entry.id}`}
+                              onClick={() => {
+                                setGeometryProfessionalExpandedGroup(null);
+                                openGeometryProfessionalDestination(entry.destination);
+                              }}
+                              aria-pressed={geometryProfessionalActive.panel === entry.id}
+                              style={surfacesModeButtonStyle(geometryProfessionalActive.panel === entry.id, "panel")}
+                            >
+                              {entry.label}
+                            </button>
+                            {entry.id === "scene" && (
+                              <button
+                                type="button"
+                                data-testid="geometry-professional-panel-add-object"
+                                onClick={openGeometryAddObjectPanel}
+                                aria-pressed={geometryMode === "procedural" && geometryProceduralPanelTab === "create"}
+                                style={{ ...surfacesModeButtonStyle(geometryMode === "procedural" && geometryProceduralPanelTab === "create", "panel"), borderColor: "var(--workspace-control-border)" }}
+                              >
+                                Add object
+                              </button>
+                            )}
+                          </React.Fragment>
                         ))}
                       </div>
                       <button type="button" data-testid="geometry-open-script-workspace" onClick={() => { setGeometryProfessionalExpandedGroup(null); openGeometryScriptWorkspace(); }}
@@ -98711,7 +98750,19 @@ case "mobius":
                 </div>
               )}
               <section>
-                <h2 style={styles.h2}>Scene</h2>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                  <h2 style={styles.h2}>Scene</h2>
+                  {showGeometrySceneActions && (
+                    <button type="button" onClick={openGeometryAddObjectPanel} style={pill(false)}>
+                      Add object
+                    </button>
+                  )}
+                </div>
+                {showGeometrySceneActions && !geometryCreatePlacementModeActive && geometryCreatePlacementStatus && (
+                  <div role="status" data-testid="geometry-scene-placement-status" style={{ color: "var(--muted)", fontSize: 11, marginBottom: 6 }}>
+                    {geometryCreatePlacementStatus}
+                  </div>
+                )}
 
                 {geometryMode === "procedural" ? (
                   <>
@@ -98727,11 +98778,14 @@ case "mobius":
                                 <button
                                   type="button"
                                   className="geometry-add-primary"
-                                  data-testid="geometry-add-object"
-                                  disabled={!geometryGallerySelectedCard.supported}
-                                  onClick={() => handleAddGeometryGallerySelectedAtOrigin(false)}
+                                  disabled={geometryGalleryAddDisabled}
+                                  onClick={() => {
+                                    setGeometryDrawerPanel(null);
+                                    handleGeometryAddAndPlace();
+                                  }}
+                                  title={geometryAddAndPlaceTitle}
                                 >
-                                  Add now
+                                  Place in scene
                                 </button>
                               </div>
                               <details className="geometry-add-disclosure">
@@ -112093,7 +112147,7 @@ case "mobius":
                     </div>
                   )}
                   {geometryMode === "procedural" &&
-                    geometryProceduralPanelTab === "create" &&
+                    (geometryProceduralPanelTab === "create" || geometryCreatePlacementModeActive) &&
                     geometryCreateActionsOverlayOpen &&
                     geometryGallerySelectedCard && (
                       <div
@@ -112125,11 +112179,11 @@ case "mobius":
                           </div>
                           <button
                             type="button"
-                            onClick={() => setGeometryCreateActionsOverlayOpen(false)}
-                            aria-label="Close create overlay"
+                            onClick={geometryCreatePlacementModeActive ? stopGeometryPlacement : () => setGeometryCreateActionsOverlayOpen(false)}
+                            aria-label={geometryCreatePlacementModeActive ? undefined : "Close create overlay"}
                             style={{ fontSize: 10, padding: "2px 7px", flex: "0 0 auto" }}
                           >
-                            Close
+                            {geometryCreatePlacementModeActive ? "Stop placing" : "Close"}
                           </button>
                         </div>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -112137,23 +112191,15 @@ case "mobius":
                             type="button"
                             data-testid="geometry-viewport-add-selected"
                             onClick={() => handleAddGeometryGallerySelectedAtOrigin(false)}
-                            disabled={!geometryGallerySelectedCard.supported}
+                            disabled={geometryGalleryAddDisabled}
                             style={{ fontSize: 10.5 }}
                           >
                             Add
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleAddGeometryGallerySelectedAtOrigin(true)}
-                            disabled={!geometryGallerySelectedCard.supported}
-                            style={{ fontSize: 10.5 }}
-                          >
-                            Add & place
-                          </button>
-                          <button
-                            type="button"
                             onClick={() => handleOpenGeometryGalleryCustomEditor()}
-                            disabled={!geometryGallerySelectedCard.supported || !geometryGallerySelectedCard.defaultRecipe}
+                            disabled={geometryGalleryAddDisabled || !geometryGallerySelectedCard.defaultRecipe}
                             style={{ fontSize: 10.5 }}
                           >
                             Customize
@@ -112181,7 +112227,7 @@ case "mobius":
                           })}
                         </div>
                         {(geometryCreatePlacementStatus || geometryCreateActionStatus) && (
-                          <div style={{ color: geometryCreatePlacementStatus ? "#1d4ed8" : "#166534", fontWeight: 600 }}>
+                          <div role="status" style={{ color: geometryCreatePlacementStatus ? "#1d4ed8" : "#166534", fontWeight: 600 }}>
                             {geometryCreatePlacementStatus ?? geometryCreateActionStatus}
                           </div>
                         )}

@@ -2,6 +2,79 @@ import {test,expect} from "@playwright/test";
 import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
 import definition from "../../renderer/src/journeys/definitions/geometry-navigation.v2.json";
 
+test("Geometry Add object opens the Gallery and placement works with the workflow collapsed", async () => {
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await page.getByTestId("geometry-professional-action-gallery").click();
+    await page.getByTestId("geometry-open-prepared-scene-5").click();
+    await page.getByTestId("geometry-professional-action-gallery").click();
+    await page.getByTestId("geometry-gallery-card-cone").click();
+
+    const expandWorkflow = page.getByTestId("geometry-mode-workflow-expand");
+    const collapseWorkflow = page.getByTestId("geometry-mode-workflow-collapse");
+    if (await collapseWorkflow.isVisible()) await collapseWorkflow.click();
+    await expect(expandWorkflow).toBeVisible();
+    const scene = page.getByTestId("geometry-left-panel");
+    const stats = scene.getByTestId("geometry-scene-stats");
+    const addCard = scene.getByTestId("geometry-create-selected-card");
+    const placeInScene = addCard.getByRole("button", { name: "Place in scene", exact: true });
+    const overlay = page.getByTestId("geometry-viewport-create-overlay");
+    const canvas = page.getByTestId("main-viewer").getByTestId("surface-viewer-canvas-host").locator("canvas");
+    const clickPlacementPoint = async () => {
+      const bounds = await canvas.boundingBox();
+      expect(bounds).not.toBeNull();
+      await canvas.click({ position: { x: bounds!.width * 0.65, y: bounds!.height * 0.48 } });
+    };
+
+    await expect(stats).toHaveText(/^5 objects/);
+    await expect(addCard.getByRole("button", { name: "Add now", exact: true })).toHaveCount(0);
+    await expect(scene.getByTestId("geometry-gallery-quick-add-cone")).toBeVisible();
+    await expect(placeInScene).toBeInViewport();
+    await placeInScene.press("Enter");
+    await expect(overlay.getByText("Cone", { exact: true })).toBeVisible();
+    await expect(overlay.getByRole("status")).toHaveText(/Click in the viewer to finish: Place by click/);
+    await expect(expandWorkflow).toBeVisible();
+    await clickPlacementPoint();
+    await expect(overlay.getByRole("status")).toHaveText(/^Placed object at/);
+    await expect(placeInScene).toBeEnabled();
+    await expect(stats).toHaveText(/^6 objects/);
+
+    const sceneTab = page.getByTestId("geometry-professional-panel-scene");
+    const toolbarAdd = page.getByTestId("geometry-professional-panel-add-object");
+    const objects = scene.getByTestId("unified-object-tree");
+    await sceneTab.click();
+    await expect(objects).toBeVisible();
+    await expect(page.getByTestId("geometry-professional-shell").getByRole("button", { name: "Add & place", exact: true })).toHaveCount(0);
+    await toolbarAdd.click();
+    await expect(addCard).toBeVisible();
+    await expect(overlay.getByRole("button", { name: "Stop placing", exact: true })).toHaveCount(0);
+    await expect(stats).toHaveText(/^6 objects/);
+
+    await sceneTab.click();
+    await scene.getByRole("button", { name: "Add object", exact: true }).click();
+    await expect(addCard).toBeVisible();
+    await expect(stats).toHaveText(/^6 objects/);
+    await scene.getByTestId("geometry-gallery-quick-add-cone").click();
+    await expect(stats).toHaveText(/^7 objects/);
+
+    await placeInScene.click();
+    await expect(overlay.getByRole("status")).toHaveText(/Click in the viewer to finish: Place by click/);
+    await overlay.getByRole("button", { name: "Stop placing", exact: true }).click();
+    await expect(placeInScene).toBeEnabled();
+    await expect(overlay.getByText(/Click in the viewer to finish/)).toHaveCount(0);
+
+    await expandWorkflow.click();
+    await expect(page.getByTestId("geometry-workflow-step-place")).toContainText("Place");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("Journey stage, subflow and mode controls open their own tools and keep the breadcrumb aligned",async({},info)=>{
   test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
   try{
