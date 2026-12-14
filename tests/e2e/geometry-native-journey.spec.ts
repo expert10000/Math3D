@@ -176,6 +176,9 @@ test("Geometry Add object opens the Gallery and placement works with the workflo
     const addCard = scene.getByTestId("geometry-create-selected-card");
     const placeInScene = addCard.getByRole("button", { name: "Place in scene", exact: true });
     const overlay = page.getByTestId("geometry-viewport-create-overlay");
+    const placementPrompt = overlay.getByRole("status");
+    const inspector = page.getByTestId("geometry-inspector-summary");
+    const footer = page.getByTestId("app-status-bar");
     const canvas = page.getByTestId("main-viewer").getByTestId("surface-viewer-canvas-host").locator("canvas");
     const clickPlacementPoint = async () => {
       const bounds = await canvas.boundingBox();
@@ -189,10 +192,20 @@ test("Geometry Add object opens the Gallery and placement works with the workflo
     await expect(placeInScene).toBeInViewport();
     await placeInScene.press("Enter");
     await expect(overlay.getByText("Cone", { exact: true })).toBeVisible();
-    await expect(overlay.getByRole("status")).toHaveText(/Click in the viewer to finish: Place by click/);
+    await expect(placementPrompt).toHaveText("Click to place Cone · Esc to stop");
+    await expect(inspector.getByTestId("geometry-inspector-interaction")).toHaveText("Click to place Cone · Esc to stop");
+    await expect(footer).toContainText("Click to place Cone · Esc to stop");
+    await expect(footer).not.toContainText("analysis ready");
     await expect(expandWorkflow).toBeVisible();
+    await expandWorkflow.click();
+    await expect(page.getByTestId("geometry-workflow-step-place")).toHaveAttribute("aria-current", "step");
+    await expect(page.getByTestId("geometry-journey-task-status")).toHaveText("Click to place Cone · Esc to stop");
+    await expect(page.getByTestId("geometry-mode-interaction")).toHaveText("Click to place Cone · Esc to stop");
+    await collapseWorkflow.click();
     await clickPlacementPoint();
-    await expect(overlay.getByRole("status")).toHaveText(/^Placed object at/);
+    await expect(placementPrompt).toHaveCount(0);
+    await expect(inspector).toHaveAttribute("data-phase", "selected");
+    await expect(footer).toContainText("Cone selected");
     await expect(placeInScene).toBeEnabled();
     await expect(stats).toHaveText(/^6 objects/);
 
@@ -215,10 +228,27 @@ test("Geometry Add object opens the Gallery and placement works with the workflo
     await expect(stats).toHaveText(/^7 objects/);
 
     await placeInScene.click();
-    await expect(overlay.getByRole("status")).toHaveText(/Click in the viewer to finish: Place by click/);
-    await overlay.getByRole("button", { name: "Stop placing", exact: true }).click();
+    await expect(placementPrompt).toHaveText("Click to place Cone · Esc to stop");
+    await page.keyboard.press("Escape");
     await expect(placeInScene).toBeEnabled();
-    await expect(overlay.getByText(/Click in the viewer to finish/)).toHaveCount(0);
+    await expect(placementPrompt).toHaveCount(0);
+    await expect(stats).toHaveText(/^8 objects/);
+
+    await placeInScene.click();
+    await expect(placementPrompt).toHaveText("Click to place Cone · Esc to stop");
+    await expect(stats).toHaveText(/^9 objects/);
+    const edit = (label: "Undo" | "Redo") => app!.app.evaluate(({ BrowserWindow, Menu }, itemLabel) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      const item = Menu.getApplicationMenu()?.items.find(entry => entry.label === "Edit")?.submenu?.items.find(entry => entry.label === itemLabel);
+      if (!item || !window) throw new Error(`Missing the native Edit → ${itemLabel} command`);
+      item.click(item, window, {} as Electron.KeyboardEvent);
+    }, label);
+    await edit("Undo");
+    await expect(stats).toHaveText(/^8 objects/);
+    await expect(placementPrompt).toHaveCount(0);
+    await edit("Redo");
+    await expect(stats).toHaveText(/^9 objects/);
+    await expect(placementPrompt).toHaveCount(0);
 
     await expandWorkflow.click();
     await expect(page.getByTestId("geometry-workflow-step-place")).toContainText("Place");

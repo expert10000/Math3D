@@ -191,6 +191,7 @@ import { GeometrySemanticNavigatorPanel } from "./components/GeometrySemanticNav
 import { GeometryConstructionLineageAtlas } from "./components/GeometryConstructionLineageAtlas";
 import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportNavigationRequest } from "./components/GeometryReportPanel";
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
+import { deriveGeometryInteraction } from "./geometry/interactionState";
 import { ScientificComputationWorkspace, type ScientificComputationView, type TorusViewportPresentation } from "./components/ScientificComputationWorkspace";
 import { sampleScientificComputationTorus, torusExpressions, TORUS_PARAMETER_DOMAIN, type TorusCurvatureField, type TorusSource } from "./journeys/scientificComputationTorus";
 import { loadTorusInvestigation, type TorusInvestigation } from "./journeys/runWolframTorus";
@@ -13238,7 +13239,6 @@ const App: React.FC = () => {
   const [geometryJourneyState,setGeometryJourneyState]=useState<GeometryJourneyState>(()=>{
     try{return normalizeGeometryJourney(JSON.parse(localStorage.getItem("math3d.geometryJourney.v1")??"null"));}catch{return normalizeGeometryJourney(null);}
   });
-  const [geometryJourneyStage,setGeometryJourneyStage]=useState(()=>geometryJourneyPath(geometryJourneyState.taskId)[0]?.id??"create");
   const [geometryReportNavigation,setGeometryReportNavigation]=useState<GeometryReportNavigationRequest>();
   const geometryJourneyStateRef=useRef(geometryJourneyState);geometryJourneyStateRef.current=geometryJourneyState;
   const geometryJourneyCreatedRef=useRef<(object:GeometryObject)=>void>(()=>{});
@@ -13330,9 +13330,6 @@ const App: React.FC = () => {
   const [geometryPlaneLinePointActiveInput, setGeometryPlaneLinePointActiveInput] =
     useState<GeometryPlaneLinePointInput>("line");
   const [geometryLineExtensionMode, setGeometryLineExtensionMode] = useState<GeometryLineExtensionMode>("infinite");
-  const geometryInitialEditSessionRef = useRef<Partial<GeometryEditSessionSnapshot> | null>(
-    readGeometryEditSessionSnapshot()
-  );
   const [geometryFaceExtrudeDistance, setGeometryFaceExtrudeDistance] = useState(0.15);
   const [geometryFaceInsetRatio, setGeometryFaceInsetRatio] = useState(0.2);
   const [geometryFaceSubdivideMode, setGeometryFaceSubdivideMode] = useState<FaceSubdivideMode>("four-triangles");
@@ -13653,6 +13650,7 @@ const App: React.FC = () => {
     ...DEFAULT_GEOMETRY_TESSELLATION_PRESET,
   }));
   const [geometryObjectLiveRebuild, setGeometryObjectLiveRebuild] = useState(true);
+  const [geometryParameterFocusId, setGeometryParameterFocusId] = useState<string | null>(null);
   const [geometryObjectParamDrafts, setGeometryObjectParamDrafts] = useState<
     Record<string, Record<string, number | boolean | string>>
   >({});
@@ -13721,10 +13719,9 @@ const App: React.FC = () => {
   const [geometryCreatePlacementTarget, setGeometryCreatePlacementTarget] =
     useState<GeometryCreatePlacementTarget>("click-viewer");
   const [geometryAddAsHelper] = useState(false);
-  const [geometryCreatePlacementModeActive, setGeometryCreatePlacementModeActive] = useState(false);
   const [, setGeometryCreatePlacementSnapToGrid] = useState(false);
-  const [geometryCreatePlacementStatus, setGeometryCreatePlacementStatus] = useState<string | null>(null);
   const [geometryPendingPlacementObjectId, setGeometryPendingPlacementObjectId] = useState<string | null>(null);
+  const geometryCreatePlacementModeActive = geometryPendingPlacementObjectId !== null;
   const handleProceduralPick = useCallback((info: GeometryProceduralPickInfo) => {
     if (isVariantGhostMeshKey(info.meshKey)) return;
     setGeometryProceduralPick({
@@ -13777,7 +13774,11 @@ const App: React.FC = () => {
     screenPoint?: [number, number];
     modifiers?: SurfaceViewerPickModifiers;
   }) => {
-    if (geometryCreatePlacementModeActive && geometryPendingPlacementObjectId && info) {
+    if (geometryCreatePlacementModeActive) {
+      if (!info) {
+        setGeometryProceduralHoverPick(null);
+        return;
+      }
       setGeometryProceduralPick({
         point: info.point,
         normal: info.normal,
@@ -13794,15 +13795,11 @@ const App: React.FC = () => {
     setGeometrySelectionExplicitlyCleared(true);
     setGeometryMultiSelectionSet(createUnifiedSelectionSet([]));
     setSceneSelection(null);
-    if (geometryCreatePlacementModeActive && geometryPendingPlacementObjectId) {
-      setGeometryCreatePlacementStatus("Click a mesh, helper plane, or visible ground-plane area to place the pending object.");
-      return;
-    }
     if (geometryArmedLineOperation) {
       setGeometryArmedLineOperation(null);
       setGeometryCreateActionStatus("Extend preview cancelled.");
     }
-  }, [geometryArmedLineOperation, geometryCreatePlacementModeActive, geometryPendingPlacementObjectId]);
+  }, [geometryArmedLineOperation, geometryCreatePlacementModeActive]);
   const geometryFocusAfterAddRef = useRef<(() => void) | null>(null);
   const [geometryProceduralScriptText, setGeometryProceduralScriptText] = useState(PROCEDURAL_SCENE_SCRIPT_STARTER);
   const [geometryProceduralScriptError, setGeometryProceduralScriptError] = useState<string | null>(null);
@@ -13817,7 +13814,6 @@ const App: React.FC = () => {
     return isGeometryGizmoMode(value) ? value : "translate";
   });
   const handleToggleGeometryGizmoMode = useCallback((nextMode: GeometryGizmoMode) => {
-    setGeometryCreatePlacementModeActive(false);
     setGeometryPendingPlacementObjectId(null);
     setGeometrySnapPreview(null);
     if (geometryGizmoEnabled && geometryGizmoMode === nextMode) {
@@ -13862,7 +13858,6 @@ const App: React.FC = () => {
         null;
       if (!nextMode) return;
       event.preventDefault();
-      setGeometryCreatePlacementModeActive(false);
       setGeometryPendingPlacementObjectId(null);
       setGeometrySnapPreview(null);
       setGeometryGizmoMode(nextMode);
@@ -13928,6 +13923,25 @@ const App: React.FC = () => {
     point: SnapPoint3;
     kind: GeometrySnapPreviewKind;
   } | null>(null);
+  const stopGeometryPlacement = useCallback(() => {
+    setGeometryPendingPlacementObjectId(null);
+    setGeometryProceduralPick(null);
+    setGeometryProceduralHoverPick(null);
+    setGeometrySnapPreview(null);
+  }, []);
+  useEffect(() => {
+    if (mode !== "geometry" || geometryMode !== "procedural" || !geometryCreatePlacementModeActive) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      stopGeometryPlacement();
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [mode, geometryMode, geometryCreatePlacementModeActive, stopGeometryPlacement]);
+  useEffect(() => {
+    if (geometryCreatePlacementModeActive && (mode !== "geometry" || geometryMode !== "procedural")) stopGeometryPlacement();
+  }, [mode, geometryMode, geometryCreatePlacementModeActive, stopGeometryPlacement]);
   const [geometryPolySharpEdgesEnabled, setGeometryPolySharpEdgesEnabled] = useState(false);
   const [geometryPolyDihedralThresholdDeg, setGeometryPolyDihedralThresholdDeg] = useState(25);
   const [geometryPolyAngleDefectEnabled, setGeometryPolyAngleDefectEnabled] = useState(false);
@@ -14910,8 +14924,6 @@ const App: React.FC = () => {
       !geometryObjectIdSet.has(geometryPendingPlacementObjectId)
     ) {
       setGeometryPendingPlacementObjectId(null);
-      setGeometryCreatePlacementModeActive(false);
-      setGeometryCreatePlacementStatus(null);
       setGeometrySnapPreview(null);
     }
     if (geometryMeshInfoAccentObjectId && !geometryObjectIdSet.has(geometryMeshInfoAccentObjectId)) {
@@ -14956,7 +14968,6 @@ const App: React.FC = () => {
     geometryProceduralPick,
     geometrySelectedObjectId,
   ]);
-  const geometryEditSessionRestoreNoticeShownRef = useRef(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -14964,7 +14975,7 @@ const App: React.FC = () => {
         savedAt: Date.now(),
         selectedObjectId: geometrySelectedObjectId,
         probeSelectionMode: geometryProbeSelectionMode,
-        proceduralPick: sanitizeGeometryPickRef(geometryProceduralPick, geometryObjectIdSet),
+        proceduralPick: geometryCreatePlacementModeActive ? null : sanitizeGeometryPickRef(geometryProceduralPick, geometryObjectIdSet),
         operationInputs: geometryOperationInputs.map((entry) => ({
           slotId: entry.slotId,
           value: sanitizeGeometryPickRef(entry.value, geometryObjectIdSet),
@@ -14977,26 +14988,13 @@ const App: React.FC = () => {
     }
   }, [
     geometryActiveOperationInputSlotId,
+    geometryCreatePlacementModeActive,
     geometryObjectIdSet,
     geometryOperationInputs,
     geometryProbeSelectionMode,
     geometryProceduralPick,
     geometrySelectedObjectId,
   ]);
-  useEffect(() => {
-    if (geometryEditSessionRestoreNoticeShownRef.current) return;
-    if (!geometrySelectedObjectId || !geometryObjectIdSet.has(geometrySelectedObjectId)) return;
-    const initialSession = geometryInitialEditSessionRef.current;
-    const savedAt = initialSession?.savedAt ?? null;
-    if (!savedAt || Date.now() - savedAt > 1000 * 60 * 60 * 24 * 14) return;
-    if (initialSession?.selectedObjectId !== geometrySelectedObjectId) return;
-    geometryEditSessionRestoreNoticeShownRef.current = true;
-    const detail =
-      geometryProceduralPick && (geometryProceduralPick.meshKey ?? null) === geometrySelectedObjectId
-        ? "Retained topology selection restored."
-        : "Active edited object restored.";
-    setGeometryCreateActionStatus(detail);
-  }, [geometryObjectIdSet, geometryProceduralPick, geometrySelectedObjectId, setGeometryCreateActionStatus]);
   const geometryHistoryFingerprintRef = useRef<Map<string, string>>(new Map());
   const geometryHistoryCaptureSuppressUntilRef = useRef(0);
   const suppressGeometryHistoryCapture = useCallback((durationMs = 1200) => {
@@ -15310,6 +15308,7 @@ const App: React.FC = () => {
   const restoreGeometryObjectFromHistoryStep = useCallback(
     (objectId: string, step: GeometryObjectHistoryStep) => {
       if (!objectId || geometryLockedObjectIds.has(objectId)) return false;
+      if (geometryCreatePlacementModeActive) stopGeometryPlacement();
       queueGeometryHistoryIntent(objectId, {
         action: "history-rollback",
         label: "Rollback to selected step",
@@ -15375,10 +15374,12 @@ const App: React.FC = () => {
       return true;
     },
     [
+      geometryCreatePlacementModeActive,
       geometryLockedObjectIds,
       queueGeometryHistoryIntent,
       setGeometryLastActionContinuity,
       setGeometryCreateActionStatus,
+      stopGeometryPlacement,
     ]
   );
   const handleRestoreGeometryObjectFromHistoryStep = useCallback(() => {
@@ -15393,6 +15394,7 @@ const App: React.FC = () => {
         setGeometryCreateActionStatus("That construction history item no longer has an active helper to undo.");
         return;
       }
+      if (geometryCreatePlacementModeActive) stopGeometryPlacement();
       setGeometryDerivedConstructions((prev) => prev.filter((entry) => entry.id !== resultId));
       setGeometryDerivedRelationConstraints((prev) => prev.filter((entry) => entry.derivedId !== resultId));
       setGeometrySelectedDerivedConstructionId((prev) => (prev === resultId ? null : prev));
@@ -15424,6 +15426,7 @@ const App: React.FC = () => {
       return;
     }
     if (latest.beforeSummary == null) {
+      if (geometryCreatePlacementModeActive) stopGeometryPlacement();
       suppressGeometryHistoryCapture();
       setGeometryObjects((prev) => prev.filter((entry) => entry.id !== latest.objectId));
       setGeometryDatasetMeshObjects((prev) => prev.filter((entry) => entry.id !== latest.objectId));
@@ -15449,6 +15452,7 @@ const App: React.FC = () => {
     }
     setGeometryCreateActionStatus("No earlier history step is available for undo.");
   }, [
+    geometryCreatePlacementModeActive,
     geometryLockedObjectIds,
     geometryLatestRecentAction,
     geometryLatestUndoCandidate,
@@ -15457,6 +15461,7 @@ const App: React.FC = () => {
     restoreGeometryObjectFromHistoryStep,
     setGeometryCreateActionStatus,
     setGeometryLastActionContinuity,
+    stopGeometryPlacement,
     suppressGeometryHistoryCapture,
   ]);
   const duplicateGeometryObjectFromHistoryStep = useCallback((step: GeometryObjectHistoryStep) => {
@@ -16060,8 +16065,6 @@ const App: React.FC = () => {
 
   const handleAddGeometryObject = useCallback((recipe?: GeometryGalleryRecipe): string => {
     setGeometryPendingPlacementObjectId(null);
-    setGeometryCreatePlacementModeActive(false);
-    setGeometryCreatePlacementStatus(null);
     setGeometrySnapPreview(null);
     const type = recipe?.type ?? geometryNewObjectType;
     const id = makeId();
@@ -16165,8 +16168,6 @@ const App: React.FC = () => {
     setAppliedContextualViewportPreview(null);
     setGeometryGizmoEnabled(false);
     setGeometryPendingPlacementObjectId(null);
-    setGeometryCreatePlacementModeActive(false);
-    setGeometryCreatePlacementStatus(null);
     setGeometrySnapPreview(null);
     setGeometryRoundTripDemoFeedback(null);
     setGeometryRestoredObjectPresetFeedback(null);
@@ -16581,23 +16582,11 @@ const App: React.FC = () => {
     const createdId = handleAddGeometryObject(recipe);
     markGeometryGalleryCardUsed(geometryGallerySelectedCard.id);
     if (openPlacementMode) {
-      const placementLabel =
-        GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.find((opt) => opt.id === placementTarget)?.label ??
-        "Place by click";
       setGeometryCreatePlacementTarget(placementTarget);
       setGeometryCreatePlacementSnapToGrid(placementTarget === "on-grid");
       setGeometryProceduralPick(null);
       setGeometryProceduralHoverPick(null);
       setGeometryPendingPlacementObjectId(createdId);
-      setGeometryCreatePlacementModeActive(true);
-      setGeometryCreatePlacementStatus(
-        `Object added. Click in the viewer to finish: ${placementLabel}.`
-      );
-    } else {
-      setGeometryPendingPlacementObjectId(null);
-      setGeometryCreatePlacementModeActive(false);
-      setGeometryCreatePlacementStatus(null);
-      setGeometrySnapPreview(null);
     }
   }, [
     geometryCreatePlacementTarget,
@@ -16621,14 +16610,6 @@ const App: React.FC = () => {
     setGeometryCreateActionsOverlayOpen(true);
     handleAddGeometryGallerySelectedAtOrigin(true);
   }, [handleAddGeometryGallerySelectedAtOrigin]);
-  const stopGeometryPlacement = useCallback(() => {
-    setGeometryCreatePlacementModeActive(false);
-    setGeometryPendingPlacementObjectId(null);
-    setGeometryProceduralPick(null);
-    setGeometryProceduralHoverPick(null);
-    setGeometrySnapPreview(null);
-    setGeometryCreatePlacementStatus(null);
-  }, []);
   const handleOpenGeometryGalleryCustomEditor = useCallback(() => {
     if (!geometryGallerySelectedCard?.supported || !geometryGallerySelectedCard.defaultRecipe) return;
     setGeometryNewObjectType(geometryGallerySelectedCard.defaultRecipe.type);
@@ -23130,40 +23111,37 @@ const App: React.FC = () => {
     ]
   );
   useEffect(() => {
-    if (!geometryCreatePlacementModeActive || !geometryPendingPlacementObjectId || !geometryProceduralHoverPick) return;
+    if (!geometryPendingPlacementObjectId) return;
+    if (!geometryProceduralHoverPick) {
+      setGeometrySnapPreview(null);
+      return;
+    }
     const resolved = resolveGeometryPlacementTarget({
       point: geometryProceduralHoverPick.point,
       meshKey: geometryProceduralHoverPick.meshKey,
     });
     setGeometrySnapPreview(resolved);
   }, [
-    geometryCreatePlacementModeActive,
     geometryPendingPlacementObjectId,
     geometryProceduralHoverPick,
     resolveGeometryPlacementTarget,
   ]);
   useEffect(() => {
-    if (!geometryCreatePlacementModeActive || !geometryPendingPlacementObjectId || !geometryProceduralPick) return;
+    if (!geometryPendingPlacementObjectId || !geometryProceduralPick) return;
     const resolved = resolveGeometryPlacementTarget({
       point: geometryProceduralPick.point,
       meshKey: geometryProceduralPick.meshKey,
     });
     handleUpdateGeometryTransform(geometryPendingPlacementObjectId, { position: resolved.point });
     if (geometryAddSelectNewObject) setGeometrySelectedObjectId(geometryPendingPlacementObjectId);
-    setGeometryCreatePlacementModeActive(false);
-    setGeometryPendingPlacementObjectId(null);
-    setGeometryProceduralHoverPick(null);
-    setGeometrySnapPreview(null);
-    setGeometryCreatePlacementStatus(
-      `Placed object at (${fmt(resolved.point.x)}, ${fmt(resolved.point.y)}, ${fmt(resolved.point.z)}).`
-    );
+    stopGeometryPlacement();
   }, [
     geometryAddSelectNewObject,
-    geometryCreatePlacementModeActive,
     geometryPendingPlacementObjectId,
     geometryProceduralPick,
     handleUpdateGeometryTransform,
     resolveGeometryPlacementTarget,
+    stopGeometryPlacement,
   ]);
   const geometryAdvancedSnapActive = useMemo(
     () =>
@@ -33967,6 +33945,7 @@ const App: React.FC = () => {
   const [geometryInspectorPanelTab, setGeometryInspectorPanelTab] = useState<GeometryInspectorPanelTab>("probe");
   const geometryTransformGizmoActive =
     geometryMode === "procedural" &&
+    !geometryCreatePlacementModeActive &&
     geometryProceduralPanelTab !== "demonstrations" &&
     geometryGizmoEnabled &&
     (geometryRightPanelTab !== "selection" ||
@@ -62509,6 +62488,7 @@ case "mobius":
     }
     const recent = geometryRecentActionHistory.find((entry) => `geometry:${entry.id}` === operation.id);
     if (!recent) return;
+    if (geometryCreatePlacementModeActive) stopGeometryPlacement();
     if (recent.kind === "construction") {
       const step = recent.step;
       if (step.beforeDerivedConstructions) setGeometryDerivedConstructions(step.beforeDerivedConstructions);
@@ -62537,10 +62517,11 @@ case "mobius":
       setSceneRedoStack((stack) => [...stack, { id: operation.id, kind: "geometry-object", step }]);
     }
     setSceneUndoneOperationIds((ids) => [...ids, operation.id]);
-  }, [geometryLockedObjectIds, geometryObjectHistoryById, geometryRecentActionHistory, sceneUndoCandidate, suppressGeometryHistoryCapture, surfaceMeshTopologyHistory, undoLatestSurfaceMeshTopologyEdit]);
+  }, [geometryCreatePlacementModeActive, geometryLockedObjectIds, geometryObjectHistoryById, geometryRecentActionHistory, sceneUndoCandidate, stopGeometryPlacement, suppressGeometryHistoryCapture, surfaceMeshTopologyHistory, undoLatestSurfaceMeshTopologyEdit]);
   const handleRedoSceneOperation = useCallback(() => {
     const redo = sceneRedoStack.at(-1);
     if (!redo) return;
+    if (redo.kind !== "mesh" && geometryCreatePlacementModeActive) stopGeometryPlacement();
     if (redo.kind === "mesh") {
       setMeshDataset(cloneSurfaceMeshData(redo.step.snapshot, redo.step.snapshot.label), "mesh-topology:scene-redo");
       setSurfaceMeshTopologyHistory((history) => [redo.step, ...history]);
@@ -62561,7 +62542,7 @@ case "mobius":
     }
     setSceneRedoStack((stack) => stack.slice(0, -1));
     setSceneUndoneOperationIds((ids) => ids.filter((id) => id !== redo.id));
-  }, [handleChangeViewerKind, sceneRedoStack, setMeshDataset, suppressGeometryHistoryCapture]);
+  }, [geometryCreatePlacementModeActive, handleChangeViewerKind, sceneRedoStack, setMeshDataset, stopGeometryPlacement, suppressGeometryHistoryCapture]);
   const handleOpenMeshContextHistory = useCallback(() => {
     const latest = surfaceMeshTopologyHistory[0] ?? null;
     if (latest) {
@@ -78593,6 +78574,10 @@ case "mobius":
   }, [geometryMode, updateActiveDockLayout]);
   const openGeometryProfessionalDestination = useCallback(
     (destination: GeometryProfessionalDestination) => {
+      if (geometryCreatePlacementModeActive &&
+        (destination.kind === "mode" ? destination.mode !== "procedural" : !["scene", "create"].includes(destination.panel))) {
+        stopGeometryPlacement();
+      }
       if (destination.kind === "procedural-panel" && destination.panel === "script") {
         openGeometryScriptWorkspace();
         return;
@@ -78613,7 +78598,8 @@ case "mobius":
         prepareGeometryCompareFromSelected();
       }
     },
-    [geometryScratchSceneSeed, openGeometryWorkbookMode, prepareGeometryCompareFromSelected, openGeometryScriptWorkspace]
+    [geometryScratchSceneSeed, openGeometryWorkbookMode, prepareGeometryCompareFromSelected, openGeometryScriptWorkspace,
+      geometryCreatePlacementModeActive, stopGeometryPlacement]
   );
   const openGeometryAddObjectPanel = useCallback(() => {
     setGeometryToolbarGroup(null);
@@ -78647,10 +78633,34 @@ case "mobius":
     },
     [handleClearGeometryWorkspace, openGeometryProfessionalDestination]
   );
+  const geometryPendingPlacementObject = geometryPendingPlacementObjectId
+    ? resolveGeometrySceneObjectById(geometryPendingPlacementObjectId)
+    : null;
+  const geometryInAnalysis = geometryReportOpen || geometryProceduralPanelTab === "analysis";
+  useEffect(() => {
+    setGeometryParameterFocusId(null);
+  }, [geometryMode, geometryProceduralPanelTab, geometrySelectedObjectId]);
+  const geometryInteraction = deriveGeometryInteraction({
+    placement: geometryPendingPlacementObject ? {
+      name: geometryPendingPlacementObject.name,
+      preview: !!geometryProceduralHoverPick && !!geometrySnapPreview,
+    } : null,
+    computing: geometryReportQueue.busy || geometrySampledFieldBusy || (geometryInAnalysis && geometryEvidenceWorker.busy),
+    transform: !geometryInAnalysis && geometryTransformGizmoActive && geometrySelectedObjectId && !geometryLockedObjectIds.has(geometrySelectedObjectId)
+      ? geometryGizmoMode : null,
+    editing: geometryProceduralPanelTab === "object" && !!geometrySelectedObject && !geometryLockedObjectIds.has(geometrySelectedObject.id)
+      && (geometryParameterFocusId === geometrySelectedObject.id || !!geometrySelectedObjectDraftParams),
+    preparing: geometryProceduralPanelTab === "create" && geometryCreateSelectedCardExpanded && geometryGallerySelectedCard?.supported
+      ? geometryGallerySelectedCard.name : null,
+    completed: geometryInAnalysis && geometryActiveAnalysisInspectorRecord?.lifecycle === "complete",
+    selected: geometrySelectedSceneObject?.name ?? null,
+  });
+  const geometryJourneyStage = geometryInteraction.placement ? "place" : geometryJourneyPath(geometryJourneyState.taskId)[0]?.id ?? "create";
   const geometryWorkflowActiveStepId = useMemo<GeometryWorkflowStepId>(() => {
     if (geometryMode === "workbook") return "export";
     if (geometryMode === "demo") return "analyze";
     if (geometryMode === "scratch") return "place";
+    if (geometryCreatePlacementModeActive || (geometryJourneyStage === "place" && geometryProceduralPanelTab === "create" && geometryAddEnterPlacementMode)) return "place";
     if (geometryProceduralPanelTab === "create") return "create";
     if (geometryProceduralPanelTab === "scene") return "place";
     if (geometryProceduralPanelTab === "construct") return "create";
@@ -78671,7 +78681,7 @@ case "mobius":
       return "analyze";
     }
     return "create";
-  }, [geometryMode, geometryProceduralPanelTab]);
+  }, [geometryMode, geometryProceduralPanelTab, geometryCreatePlacementModeActive, geometryJourneyStage, geometryAddEnterPlacementMode]);
   const handleGeometryWorkflowStepClick = useCallback(
     (stepId: GeometryWorkflowStepId) => {
       if (stepId === "create") {
@@ -78718,6 +78728,7 @@ case "mobius":
     }>
   >(() => {
     const openProceduralPanel = (panel: GeometryProceduralPanelTab, options?: { compare?: boolean }) => () => {
+      if (geometryCreatePlacementModeActive && panel !== "scene" && panel !== "create") stopGeometryPlacement();
       setGeometryMode("procedural");
       setGeometryProceduralPanelTab(panel);
       if (options?.compare) {
@@ -78880,6 +78891,7 @@ case "mobius":
     handleToggleGeometryGizmoMode,
     geometryAddEnterPlacementMode,
     geometryAnalysisActiveCommand,
+    geometryCreatePlacementModeActive,
     geometryCreatePlacementTarget,
     geometryGizmoEnabled,
     geometryGizmoMode,
@@ -78892,6 +78904,7 @@ case "mobius":
     openGeometryWorkbookMode,
     prepareGeometryCompareFromSelected,
     setGeometryCreatePlacementSnapToGrid,
+    stopGeometryPlacement,
   ]);
   const geometryWorkflowActiveCommandKey = useMemo(() => {
     const explicitActive = geometryWorkflowCommandEntries.find((entry) => entry.active === true);
@@ -80265,7 +80278,7 @@ case "mobius":
     // scene available for return, without presenting it as their active source.
     const showSceneStatus = mode !== "graphs" && mode !== "topology" && mode !== "mobius";
     if (mode === "graphs") items.push(`document r${graph2dDocument.identity.revision}`);
-    if (showSceneStatus && unifiedSelectedNode) {
+    if (showSceneStatus && unifiedSelectedNode && !(mode === "geometry" && geometryCreatePlacementModeActive)) {
       items.push(unifiedSelectedNode.name);
       if (unifiedObjectTypeLabel && unifiedObjectTypeLabel !== "n/a") {
         items.push(`type ${unifiedObjectTypeLabel}`);
@@ -80277,7 +80290,8 @@ case "mobius":
     if (mode === "surfaces") items.push(`${lightPreset} lighting`);
     if (statusPickedPointLabel) items.push(statusPickedPointLabel);
     items.push(`display ${displayMode}`);
-    if (showSceneStatus) items.push(meshFooterAnalysisStatus);
+    if (mode === "geometry" && geometryMode === "procedural") items.push(geometryInteraction.instruction);
+    else if (showSceneStatus && mode !== "geometry") items.push(meshFooterAnalysisStatus);
     if (mode === "surfaces") {
       items.push(compareLayoutEnabled ? "compare mode active" : "compare mode off");
       if (IS_REPLAY_MODE) {
@@ -80301,6 +80315,9 @@ case "mobius":
     curveSamplingMode,
     displayMode,
     graph2dDocument.identity.revision,
+    geometryInteraction.instruction,
+    geometryCreatePlacementModeActive,
+    geometryMode,
     IS_REPLAY_MODE,
     lightPreset,
     meshFooterAnalysisStatus,
@@ -81408,10 +81425,7 @@ case "mobius":
   const navigateGeometryJourney=(task:JourneyTreeTask,sourceOverride?:string|null)=>{
     const studySource=sourceOverride!==undefined?sourceOverride:geometryJourneyStateRef.current.mode==="guided"?geometryJourneyStateRef.current.run?.sourceId:null;
     if(studySource&&resolveGeometrySceneObjectById(studySource))setGeometrySelectedObjectId(studySource);
-    setGeometryJourneyStage(geometryJourneyPath(task.id)[0]?.id??"create");
-    if(task.route!=="geometry.place"){
-      setGeometryCreatePlacementModeActive(false);setGeometryPendingPlacementObjectId(null);setGeometrySnapPreview(null);
-    }
+    if(task.route!=="geometry.place"&&geometryCreatePlacementModeActive)stopGeometryPlacement();
     setMode("geometry");setGeometryReportOpen(false);setGeometryAtlasOpen(false);
     if(task.route==="geometry.feature"){navigateGeometryJourneyFeature(task.target);return;}
     if(task.route==="geometry.report"){
@@ -81441,7 +81455,7 @@ case "mobius":
         setGeometryProceduralPanelTab("scene");setGeometryCreatePlacementTarget(task.target==="on-grid"?"on-grid":"click-viewer");
         setGeometryCreatePlacementSnapToGrid(task.target==="on-grid");setGeometryPendingPlacementObjectId(studySource);
         setGeometryProceduralPick(null);setGeometryProceduralHoverPick(null);
-        setGeometryCreatePlacementModeActive(true);setGeometryCreatePlacementStatus("Click in the viewer to place the study object. No new object will be added.");return;
+        return;
       }
       setGeometryProceduralPanelTab("create");setGeometryCreatePlacementTarget(task.target==="on-grid"?"on-grid":"click-viewer");
       setGeometryAddEnterPlacementMode(true);setGeometryCreatePlacementSnapToGrid(task.target==="on-grid");return;
@@ -81529,7 +81543,9 @@ case "mobius":
       if(geometryLockXEnabled||geometryLockYEnabled||geometryLockZEnabled||geometryKeepOnXYPlaneEnabled||geometryLockMoveAlongFaceNormalEnabled||geometryLockMoveAlongSelectedEdgeEnabled)throw new Error("Active axis, plane, edge or face constraints can alter the preview. Use the native transform tool or disable those constraints first.");
       const transform=applyJourneyTransform(object.transform,action.delta);
       if(Object.values(transform.scale).some(n=>n<1e-6)||geometryUniformScaleLock&&new Set(Object.values(transform.scale)).size>1)throw new Error("Scale inputs conflict with the native scale limits or uniform-scale lock. Adjust them or use the native tool.");
-      handleUpdateGeometryTransform(id,transform);return "Transform applied to the study target.";
+      if(geometryCreatePlacementModeActive)stopGeometryPlacement();
+      handleUpdateGeometryTransform(id,transform);
+      return task.completion==="place"?"Placement applied to the study target.":"Transform applied to the study target.";
     }
     const section=geometryJourneyReplaySection(task);
     if(task.completion==="evidence"&&section){
@@ -83391,13 +83407,13 @@ case "mobius":
     if (geometry) {
       const document = geometry.document(), seed = restoredGeometryEditorSeed(document);
       const study=restoreGeometryStudy(document.display.study);
-      geometryReportQueue.cancel();geometryEvidenceWorker.cancel();setGeometryRouteComparison(null);
+      geometryReportQueue.cancel();geometryEvidenceWorker.cancel();stopGeometryPlacement();setGeometryRouteComparison(null);
       setGeometrySavedReportSnapshots(study?.reports??[]);setGeometryReportOptions(study?.options??DEFAULT_REPORT_OPTIONS);
       setGeometryReportFigures(study?.figures??[]);setGeometryReportFigurePreviews([]);
       geometryReportCaptureGenerationRef.current++;geometryReportCaptureHandledRef.current=true;setGeometryReportCaptureToken(0);setGeometryReportCameraOverride(null);
       setGeometryStudySettings(study?.settings??DEFAULT_GEOMETRY_STUDY_SETTINGS);setGeometryEvidenceSettings(study?.layer??DEFAULT_EVIDENCE_LAYER);
       geometryJourneyRestoringRef.current=true;
-      const journey=normalizeGeometryJourney(study?.journey);setGeometryJourneyState(journey);setGeometryJourneyStage(geometryJourneyPath(journey.taskId)[0]?.id??"create");
+      setGeometryJourneyState(normalizeGeometryJourney(study?.journey));
       setGeometryEvidenceField(study?.field??null);setGeometryEvidenceProbeIndex(null);setGeometryAnalysisResultStore(study?.results??createGeometryAnalysisResultStore());
       if(study?.layer.enabled&&study.field&&(study.revisions[study.field.sourceId]??0)===study.field.sourceRevision){
         const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
@@ -85355,7 +85371,6 @@ case "mobius":
                         setGeometryProceduralPick(null);
                         setGeometryMultiSelectionSet(createUnifiedSelectionSet([]));
                         handleGeometryPickModeChange("object");
-                        setGeometryCreatePlacementModeActive(false);
                         setGeometryPendingPlacementObjectId(null);
                         setGeometrySnapPreview(null);
                         setGeometryGizmoMode("translate");
@@ -85363,13 +85378,16 @@ case "mobius":
                       }}
                       onMode={mode => {
                         handleGeometryPickModeChange("object");
-                        setGeometryCreatePlacementModeActive(false);
                         setGeometryPendingPlacementObjectId(null);
                         setGeometrySnapPreview(null);
                         setGeometryGizmoMode(mode);
                         setGeometryGizmoEnabled(true);
                       }}
-                      onPosition={position => { if (geometrySelectedSceneObject) handleUpdateGeometryTransform(geometrySelectedSceneObject.id, { position }); }}
+                      onPosition={position => {
+                        if (!geometrySelectedSceneObject) return;
+                        if (geometryCreatePlacementModeActive) stopGeometryPlacement();
+                        handleUpdateGeometryTransform(geometrySelectedSceneObject.id, { position });
+                      }}
                     />
   );
   const renderCurveInterop = () => (<CurveInteroperabilityPanel
@@ -87676,6 +87694,9 @@ case "mobius":
                     </button>
                   );
                 })}
+                {geometryMode === "procedural" && (
+                  <span data-testid="geometry-mode-interaction" data-phase={geometryInteraction.phase}>{geometryInteraction.instruction}</span>
+                )}
                 <button
                   type="button"
                   onClick={() => setGeometryViewerControlsOpen((v) => !v)}
@@ -87700,6 +87721,7 @@ case "mobius":
                 </button>
               </div>
               {showGeometryWorkflowStrip && <GeometryJourneyNavbar state={geometryJourneyState} context={geometryJourneyContext}
+                interaction={geometryMode === "procedural" ? geometryInteraction : undefined}
                 onChange={changeGeometryJourneyState} onNavigate={navigateGeometryJourney} stage={geometryJourneyStage} browseRequest={geometryJourneyBrowseRequest} templatesRequest={geometryJourneyTemplatesRequest}
                 options={geometryReportOptions} onStartTemplate={startGeometryJourneyTemplate} onExecuteTemplateStep={executeGeometryJourneyTemplateStep}/>}
               </div>
@@ -98849,11 +98871,6 @@ case "mobius":
                     </button>
                   )}
                 </div>
-                {showGeometrySceneActions && !geometryCreatePlacementModeActive && geometryCreatePlacementStatus && (
-                  <div role="status" data-testid="geometry-scene-placement-status" style={{ color: "var(--muted)", fontSize: 11, marginBottom: 6 }}>
-                    {geometryCreatePlacementStatus}
-                  </div>
-                )}
 
                 {geometryMode === "procedural" ? (
                   <>
@@ -99290,11 +99307,7 @@ case "mobius":
                               aria-pressed={!geometryAddEnterPlacementMode}
                               onClick={() => {
                                 setGeometryAddEnterPlacementMode(false);
-                                setGeometryCreatePlacementModeActive(false);
-                                setGeometryCreatePlacementStatus(null);
-                                setGeometryPendingPlacementObjectId(null);
-                                setGeometryProceduralHoverPick(null);
-                                setGeometrySnapPreview(null);
+                                stopGeometryPlacement();
                               }}
                               style={{ ...pill(!geometryAddEnterPlacementMode), fontSize: 10.5, padding: "2px 8px" }}
                             >
@@ -99326,13 +99339,7 @@ case "mobius":
                                 checked={!geometryAddEnterPlacementMode}
                                 onChange={(e) => {
                                   setGeometryAddEnterPlacementMode(!e.target.checked);
-                                  if (e.target.checked) {
-                                    setGeometryCreatePlacementModeActive(false);
-                                    setGeometryCreatePlacementStatus(null);
-                                    setGeometryPendingPlacementObjectId(null);
-                                    setGeometryProceduralHoverPick(null);
-                                    setGeometrySnapPreview(null);
-                                  }
+                                  if (e.target.checked) stopGeometryPlacement();
                                 }}
                               />
                               Add at origin
@@ -99408,7 +99415,7 @@ case "mobius":
                           </div>
                         )}
 
-                        {geometryCreatePlacementModeActive && (
+                         {geometryInteraction.placement && (
                           <div
                             style={{
                               border: "1px solid #dbe2ea",
@@ -99421,25 +99428,16 @@ case "mobius":
                           >
                             <div style={{ fontSize: 10.5, fontWeight: 700 }}>Placement mode</div>
                             <div style={{ fontSize: 10.5, color: "#334155" }}>
-                              Placement target is staged. Object was added at origin; interactive ghost placement will follow.
+                               {geometryInteraction.instruction}
                             </div>
                             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setGeometryCreatePlacementModeActive(false);
-                                  setGeometryCreatePlacementStatus(null);
-                                  setGeometryPendingPlacementObjectId(null);
-                                  setGeometryProceduralHoverPick(null);
-                                  setGeometrySnapPreview(null);
-                                }}
+                                 onClick={stopGeometryPlacement}
                               >
                                 Close
                               </button>
                             </div>
-                            {geometryCreatePlacementStatus && (
-                              <div style={{ fontSize: 10, color: "#334155" }}>{geometryCreatePlacementStatus}</div>
-                            )}
                           </div>
                         )}
 
@@ -104454,6 +104452,12 @@ case "mobius":
                         </div>
 
                         <div style={{ marginTop: 12, fontSize: 12, fontWeight: 700 }}>Parameters</div>
+                        <div
+                          onFocus={() => setGeometryParameterFocusId(geometrySelectedObject.id)}
+                          onBlur={(event) => {
+                            if (!event.currentTarget.contains(event.relatedTarget)) setGeometryParameterFocusId(null);
+                          }}
+                        >
                         {geometrySelectedObject.type === "polyhedron" ? (
                           (() => {
                             const polyFamily = geometrySelectedPolyhedron?.family ?? "platonic";
@@ -104868,6 +104872,7 @@ case "mobius":
                             )}
                           </div>
                         )}
+                        </div>
                         <div
                           style={{
                             marginTop: 8,
@@ -112237,9 +112242,8 @@ case "mobius":
                     </div>
                   )}
                   {geometryMode === "procedural" &&
-                    (geometryProceduralPanelTab === "create" || geometryCreatePlacementModeActive) &&
-                    geometryCreateActionsOverlayOpen &&
-                    geometryGallerySelectedCard && (
+                    (geometryInteraction.placement || (geometryProceduralPanelTab === "create" &&
+                      geometryCreateActionsOverlayOpen && geometryGallerySelectedCard)) && (
                       <div
                         data-testid="geometry-viewport-create-overlay"
                         style={{
@@ -112261,22 +112265,20 @@ case "mobius":
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontSize: 12, fontWeight: 800, overflowWrap: "anywhere" }}>
-                              {geometryGallerySelectedCard.name}
+                              {geometryInteraction.placement?.name ?? geometryGallerySelectedCard?.name}
                             </div>
-                            <div style={{ color: "#64748b" }}>
-                              {geometryGallerySelectedCard.badge} · {geometryGallerySelectedCard.supported ? "ready" : "planned"}
-                            </div>
+                            {!geometryInteraction.placement && <div style={{ color: "#64748b" }}>{geometryGallerySelectedCard?.badge}</div>}
                           </div>
                           <button
                             type="button"
-                            onClick={geometryCreatePlacementModeActive ? stopGeometryPlacement : () => setGeometryCreateActionsOverlayOpen(false)}
-                            aria-label={geometryCreatePlacementModeActive ? undefined : "Close create overlay"}
+                            onClick={geometryInteraction.placement ? stopGeometryPlacement : () => setGeometryCreateActionsOverlayOpen(false)}
+                            aria-label={geometryInteraction.placement ? undefined : "Close create overlay"}
                             style={{ fontSize: 10, padding: "2px 7px", flex: "0 0 auto" }}
                           >
-                            {geometryCreatePlacementModeActive ? "Stop placing" : "Close"}
+                            {geometryInteraction.placement ? "Stop placing" : "Close"}
                           </button>
                         </div>
-                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        {!geometryInteraction.placement && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                           <button
                             type="button"
                             data-testid="geometry-viewport-add-selected"
@@ -112289,12 +112291,12 @@ case "mobius":
                           <button
                             type="button"
                             onClick={() => handleOpenGeometryGalleryCustomEditor()}
-                            disabled={geometryGalleryAddDisabled || !geometryGallerySelectedCard.defaultRecipe}
+                            disabled={geometryGalleryAddDisabled || !geometryGallerySelectedCard?.defaultRecipe}
                             style={{ fontSize: 10.5 }}
                           >
                             Customize
                           </button>
-                        </div>
+                        </div>}
                         <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
                           <span style={{ color: "#475569", fontWeight: 700 }}>Placement</span>
                           {GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.slice(0, 4).map((option) => {
@@ -112316,9 +112318,9 @@ case "mobius":
                             );
                           })}
                         </div>
-                        {(geometryCreatePlacementStatus || geometryCreateActionStatus) && (
-                          <div role="status" style={{ color: geometryCreatePlacementStatus ? "#1d4ed8" : "#166534", fontWeight: 600 }}>
-                            {geometryCreatePlacementStatus ?? geometryCreateActionStatus}
+                        {(geometryInteraction.placement || geometryInteraction.phase === "preparing") && (
+                          <div role="status" data-phase={geometryInteraction.phase} style={{ color: "#1d4ed8", fontWeight: 600 }}>
+                            {geometryInteraction.instruction}
                           </div>
                         )}
                       </div>
@@ -112925,10 +112927,12 @@ case "mobius":
                         ))}
                       </div>
                       <div
-                        data-testid="geometry-inspector-summary"
+                        data-testid="geometry-inspector-summary" data-phase={geometryInteraction.phase}
                         style={{ position: "sticky", top: 0, zIndex: 1, border: "1px solid #dbe2ea", borderRadius: 8, padding: "7px 8px", background: "#f8fafc", display: "grid", gap: 2, fontSize: 11 }}
                       >
-                        <strong>{geometrySelectedSceneObject?.name ?? "No object selected"}</strong>
+                        <strong>{geometryInteraction.placement?.name ?? geometrySelectedSceneObject?.name ?? "No object selected"}</strong>
+                        {geometryInteraction.phase !== "selected" && <span data-testid="geometry-inspector-interaction">{geometryInteraction.instruction}</span>}
+                        {!geometryInteraction.placement && <>
                         <span>Geometry / {geometrySelectedSceneObject && "type" in geometrySelectedSceneObject ? geometrySelectedSceneObject.type : "scene object"}</span>
                         <span>{geometrySelectedSceneMeshInfo ? `${geometrySelectedSceneMeshInfo.vertCount.toLocaleString()} V · ${geometrySelectedSceneMeshInfo.triCount.toLocaleString()} F` : "Select an object to inspect geometry"}</span>
                         {geometrySelectedSceneObject && (
@@ -112945,8 +112949,9 @@ case "mobius":
                             />
                           </label>
                         )}
+                        </>}
                       </div>
-                      {geometrySelectedSceneObject && (
+                      {geometrySelectedSceneObject && !geometryInteraction.placement && (
                         <button
                           type="button"
                           data-testid="geometry-right-open-object"
@@ -112973,11 +112978,13 @@ case "mobius":
                         </button>
                       )}
                     </div>
-                    {geometryRightPanelTab === "summary" ? (
+                    {geometryInteraction.placement ? null : geometryRightPanelTab === "summary" ? (
                       <div data-testid="geometry-summary-inspector" style={{ border: "1px solid #dbe2ea", borderRadius: 8, padding: "8px 10px", background: "#fff", display: "grid", gap: 6, fontSize: 11 }}>
                         <strong>Object Summary</strong>
                         <div>Selection: {geometrySelectedPick?.label ?? "none"}</div>
-                        <div>Analysis: {geometryActiveAnalysisInspectorRecord?.lifecycle ?? "not run"}</div>
+                        {geometryActiveAnalysisInspectorRecord && geometryInteraction.phase !== "computing" && (
+                          <div>Analysis result: {geometryActiveAnalysisInspectorRecord.lifecycle}</div>
+                        )}
                         <div>Dependencies: {geometryInspectorDependencyDetails?.inputs.length ?? 0} input{geometryInspectorDependencyDetails?.inputs.length === 1 ? "" : "s"}</div>
                       </div>
                     ) : geometryRightPanelTab === "selection" ? (

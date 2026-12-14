@@ -33,9 +33,16 @@ test("guided viewer placement waits for a new click and moves the bound source w
     await clickCenter();
     await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.geometry.editSession.v1")??"{}").proceduralPick)).not.toBeNull();
     await next.click();await expect(next).toBeDisabled();
-    await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Place the study object to continue.");
+    const status=journey.getByTestId("geometry-journey-task-status");
+    await expect(status).toHaveText("Click to place Box · Esc to stop");
+    const bounds=(await canvas.boundingBox())!;
+    await canvas.hover({position:{x:bounds.width*.5,y:bounds.height*.5}});
+    await expect(status).toHaveAttribute("data-phase","previewing");
+    await expect(status).toHaveText("Click to confirm placement of Box · Esc to stop");
+    await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("math3d.geometry.editSession.v1")??"{}").proceduralPick)).toBeNull();
+    await expect(next).toBeDisabled();
     await clickCenter();await expect(next).toBeEnabled();
-    await expect(journey.getByTestId("geometry-journey-task-status")).toHaveText("Placement applied.");
+    await expect(status).toHaveText("Placement applied.");
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     await expect(page.getByTestId("geometry-report").locator(".geometry-report-source")).toHaveCount(2);
     await page.screenshot({path:info.outputPath("journey-native-viewer-placement.png"),fullPage:true});
@@ -77,6 +84,7 @@ test("compact guided study follows creation, requires actual edits, saves a Proj
     const metrics=report.getByTestId("geometry-report-section-measurements");
     await metrics.getByRole("button",{name:"Compute",exact:true}).click();
     await expect(metrics.locator('.geometry-report-result[data-status="current"]')).toHaveCount(1);
+    await expect(page.getByTestId("app-status-bar")).toContainText("Calculation completed");
     await report.getByTestId(`geometry-report-source-${original}`).click();expect(await selection()).toBe(original);
     await expect(journey.locator(".geometry-journey-source")).toContainText("Study target: Box");
     await expect(next).toBeEnabled();await next.click();
@@ -125,6 +133,7 @@ test("compact guided study follows creation, requires actual edits, saves a Proj
     await projects.getByTestId("project-restore-saved").click();await projects.getByTestId("project-import-open").click();
     await expect(page.getByTestId("project-geometry-editor")).toBeVisible();await page.getByTestId("workspace-nav-geometry").click();
     await expect(next).toBeDisabled();expect((await state()).templates).toHaveLength(1);
+    await expect(page.getByRole("button",{name:"Stop placing",exact:true})).toHaveCount(0);
     expect((await state()).run.plan.actions.primitive.object.params.width).toBe(2.5);expect((await state()).run.sourceId).toBe(repeated);
     expect((await state()).run.actions).toHaveLength(2);expect(await selection()).toBe(repeated);
     await journey.getByTestId("geometry-journey-open-templates").click();await dialog.getByTestId("geometry-journey-preview-step").click();

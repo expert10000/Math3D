@@ -3,11 +3,12 @@ import {getGeometryJourney,geometryJourneyPath,geometryJourneyTaskStatus,geometr
   enterGeometryJourneyTask,startGeometryJourney,geometryJourneyRecipes,geometryJourneyRecommendations,type GeometryJourneyTemplate,
   type GeometryJourneyState,type GeometryJourneyContext} from "../geometry/geometryJourney";
 import type {JourneyTreeTask} from "../journeys/journeyTreeDefinition";
+import type {GeometryInteractionState} from "../geometry/interactionState";
 import "./geometryJourneyNavbar.css";
 import {GeometryJourneyTemplates} from "./GeometryJourneyTemplates";
 import {DEFAULT_REPORT_OPTIONS,type ReportComputeOptions} from "../geometry/reportComputation";
 
-type Props={state:GeometryJourneyState;context:GeometryJourneyContext;onChange:(state:GeometryJourneyState)=>void;onNavigate:(task:JourneyTreeTask)=>void;stage:string;browseRequest?:number;templatesRequest?:number;options?:ReportComputeOptions;onStartTemplate?:(template:GeometryJourneyTemplate,targetId:string|null)=>void;onExecuteTemplateStep?:(taskId:string,expectedSourceKey:string,expectedOptions:string)=>Promise<string>};
+type Props={state:GeometryJourneyState;context:GeometryJourneyContext;onChange:(state:GeometryJourneyState)=>void;onNavigate:(task:JourneyTreeTask)=>void;stage:string;interaction?:GeometryInteractionState;browseRequest?:number;templatesRequest?:number;options?:ReportComputeOptions;onStartTemplate?:(template:GeometryJourneyTemplate,targetId:string|null)=>void;onExecuteTemplateStep?:(taskId:string,expectedSourceKey:string,expectedOptions:string)=>Promise<string>};
 function moveFocus(event:KeyboardEvent<HTMLElement>){
   if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
   const buttons=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
@@ -21,7 +22,7 @@ export function GeometryJourneyStages({stage,onStage}:{stage:string;onStage:(id:
       aria-current={stage===id?"step":undefined} onClick={()=>onStage(id)}><small>{index+1}</small>{id==="export"?"Save & share":GEOMETRY_JOURNEY_NODES.get(id)?.label.replace(/^\d\s*/,"")}</button>)}
   </nav>;
 }
-export function GeometryJourneyNavbar({state,context,onChange,onNavigate,stage,browseRequest=0,templatesRequest=0,options=DEFAULT_REPORT_OPTIONS,onStartTemplate,onExecuteTemplateStep}:Props){
+export function GeometryJourneyNavbar({state,context,onChange,onNavigate,stage,interaction,browseRequest=0,templatesRequest=0,options=DEFAULT_REPORT_OPTIONS,onStartTemplate,onExecuteTemplateStep}:Props){
   const {nodes,tasks:allTasks}=getGeometryJourney();
   const [query,setQuery]=useState("");
   const [expanded,setExpanded]=useState(false),[templatesOpen,setTemplatesOpen]=useState(false);
@@ -30,10 +31,22 @@ export function GeometryJourneyNavbar({state,context,onChange,onNavigate,stage,b
   useEffect(()=>{if(browseRequest)setExpanded(true);},[browseRequest]);
   useEffect(()=>{if(templatesRequest)setTemplatesOpen(true);},[templatesRequest]);
   const task=nodes.get(state.taskId) as JourneyTreeTask,path=geometryJourneyPath(task.id);
+  if(interaction?.placement && task.route!=="geometry.place"){
+    return <section className="geometry-journey" aria-label="Geometry Journey" data-testid="geometry-journey" data-compact="true">
+      <div className="geometry-journey-compact">
+        <div className="geometry-journey-current">
+          <nav className="geometry-journey-breadcrumb" aria-label="Current Journey path">Place / Place an object</nav>
+          <span data-testid="geometry-journey-task-status" data-phase={interaction.phase}>{interaction.instruction}</span>
+        </div>
+      </div>
+    </section>;
+  }
   const root=nodes.get(stage),flows=root&&root.kind!=="task"?root.children.map(id=>nodes.get(id)!).filter(node=>node.kind!=="task"):[];
   const flow=flows.find(node=>node.id===path[1]?.id)??flows[0];
   const recipes=geometryJourneyRecipes(state),recipe=recipes.find(recipe=>recipe.id===state.recipeId)!;
   const taskIndex=recipe.tasks.indexOf(task.id),status=geometryJourneyTaskStatus(task,state,context);
+  const activeInstruction=interaction?.placement || interaction?.phase==="computing" || (interaction?.phase==="completed" && task.completion==="evidence" && status.complete)
+    ? interaction.instruction : null;
   const tokens=query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
   const tasks=tokens.length?allTasks.filter(item=>tokens.every(token=>`${item.label} ${item.detail} ${geometryJourneyPath(item.id).map(node=>node.label).join(" ")}`.toLocaleLowerCase().includes(token)))
     :state.mode==="guided"?recipe.tasks.map(id=>nodes.get(id) as JourneyTreeTask)
@@ -53,14 +66,14 @@ export function GeometryJourneyNavbar({state,context,onChange,onNavigate,stage,b
     <div className="geometry-journey-compact">
       <button ref={browseButton} type="button" className="geometry-journey-browse" data-testid="geometry-journey-browse" aria-expanded={expanded} aria-controls="geometry-journey-browser" onClick={()=>setExpanded(value=>!value)}>{expanded?"▴ Hide tasks":"▾ Browse tasks"}</button>
       <div className="geometry-journey-current"><nav className="geometry-journey-breadcrumb" aria-label="Current Journey path">{path.map((node,index)=><span key={node.id}>{index>0&&" / "}{node.label}</span>)}</nav>
-        <span data-state={status.state} data-testid="geometry-journey-task-status">{status.label}.</span></div>
+        <span data-state={status.state} data-phase={activeInstruction ? interaction?.phase : undefined} data-testid="geometry-journey-task-status">{activeInstruction ?? `${status.label}.`}</span></div>
       <span className="geometry-journey-source" title={context.sourceId??"Choose a source"}>{state.mode==="guided"&&state.run?.sourceId?"Study target: ":""}{context.sourceLabel}</span>
       <div className="geometry-journey-actions">
         <button type="button" onClick={()=>onNavigate(task)}>Open task ↗</button>
         {task.completion==="review"&&<button type="button" disabled={status.complete||status.state==="needs-source"||status.state==="unavailable"} onClick={()=>onChange({...state,reviews:[...state.reviews.filter(review=>review.taskId!==task.id||review.sourceKey!==context.sourceKey),{taskId:task.id,sourceKey:context.sourceKey}].slice(-64)})}>Mark reviewed</button>}
         {state.mode==="guided"&&<><span className="geometry-journey-progress">{recipe.tasks.filter(id=>geometryJourneyTaskStatus(nodes.get(id) as JourneyTreeTask,state,context).complete).length}/{recipe.tasks.length} complete</span>
           <button type="button" disabled={taskIndex<=0} onClick={()=>select(nodes.get(recipe.tasks[taskIndex-1]) as JourneyTreeTask,true)}>Previous</button>
-          <button type="button" disabled={!status.complete||taskIndex<0||taskIndex>=recipe.tasks.length-1} title={!status.complete?status.label:"Open the next task"} onClick={()=>select(nodes.get(recipe.tasks[taskIndex+1]) as JourneyTreeTask,true)}>Next →</button></>}
+          <button type="button" disabled={!!interaction?.placement||!status.complete||taskIndex<0||taskIndex>=recipe.tasks.length-1} title={activeInstruction??(!status.complete?status.label:"Open the next task")} onClick={()=>select(nodes.get(recipe.tasks[taskIndex+1]) as JourneyTreeTask,true)}>Next →</button></>}
         {onStartTemplate&&<button type="button" data-testid="geometry-journey-open-templates" onClick={()=>setTemplatesOpen(true)}>{state.mode==="guided"&&state.run?.plan?"Preview repeat step":`Templates (${state.templates.length})`}</button>}
       </div>
     </div>

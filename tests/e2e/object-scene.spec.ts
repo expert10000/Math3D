@@ -354,6 +354,11 @@ test("Geometry Inspector edits the selected object's material color", async () =
     await page.getByTestId("geometry-right-open-object").click();
     const detailsColor = page.getByTestId("geometry-left-panel").locator('input[type="color"]');
     await expect(detailsColor).toHaveValue("#21a364");
+    await expect(summary).toHaveAttribute("data-phase", "selected");
+    await page.getByTestId("geometry-object-param-width").focus();
+    await expect(summary.getByTestId("geometry-inspector-interaction")).toHaveText("Editing Box parameters");
+    await color.focus();
+    await expect(summary).toHaveAttribute("data-phase", "selected");
 
     await clickGeometryControl(page, "geometry-professional-action-gallery");
     await page.getByTestId("geometry-gallery-quick-add-cone").click();
