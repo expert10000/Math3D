@@ -302,8 +302,7 @@ const readGeometryStatusMeshCounts = async (page: Page): Promise<{ vertices: num
 };
 
 const runGeometryScript = async (page: Page, script: string): Promise<void> => {
-  await openGeometryCreateTools(page);
-  await clickFirstVisibleButton(page, "Script");
+  await clickGeometryControl(page, "geometry-open-script-workspace");
   await page.locator('[data-testid="geometry-procedural-script-editor"]:visible').fill(script);
   await page.locator('[data-testid="geometry-script-to-scene"]:visible').click();
   await settleRenderer(page);
@@ -569,7 +568,7 @@ const captureObjectGallery = async (
     await card.dblclick();
     await expect.poll(async () => (await readGeometryStatusMeshCounts(page)).vertices).toBeGreaterThan(0);
     await settleRenderer(page);
-    await page.getByTestId("geometry-professional-panel-scene").click();
+    await clickGeometryControl(page, "geometry-professional-panel-scene");
 
     const outPath = path.join(outputRoot, "objects", `${id}.png`);
     await captureScene(page, outPath, resolveObjectCapturePolicy(id));
