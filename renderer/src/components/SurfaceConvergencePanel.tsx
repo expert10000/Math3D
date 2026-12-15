@@ -49,7 +49,7 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
 
 export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: SurfaceConvergencePayload; lengthUnit: string }) {
   const areaUnit = `${lengthUnit}²`;
-  const { domain, patchGaussBonnet, torusVolumeReference } = result;
+  const { domain, patchGaussBonnet, torusVolumeReference, areaQualification } = result;
   const patchAxes = result.scope === "chart-bounds" && (domain.kind === "parameter" || domain.kind === "graph")
     ? surfaceChartAxes(domain) : null;
   const fields: ReadonlyArray<[SurfaceConvergenceQuantity, string, string]> = [
@@ -69,6 +69,13 @@ export function SurfaceConvergenceEvidence({ result, lengthUnit }: { result: Sur
       {patchAxes.vertical.label} [{patchAxes.vertical.min}, {patchAxes.vertical.max}]
     </p>}
     <SurfaceConvergenceRegion result={result} />
+    {(areaQualification === "offset-disagreement" || areaQualification === "offset-incomplete") &&
+      <p role="status" data-testid="surface-convergence-area-qualification"><strong>Surface area unresolved.</strong>{" "}
+        {areaQualification === "offset-disagreement"
+          ? "Offset samples disagreed with the midpoint grid."
+          : "Offset samples did not cover all checked cells."}{" "}
+        Area values and coverage are shown as sampled. Area changes and Mesh − chart comparisons are withheld.
+      </p>}
     <div className="surface-convergence-table">
       <table aria-label="Surface convergence by resolution">
         <thead><tr><th scope="col">Intervals / axis</th>{result.rows.map((row) => <th key={row.resolution} scope="col">{row.resolution}</th>)}</tr></thead>

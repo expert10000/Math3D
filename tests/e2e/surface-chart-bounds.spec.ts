@@ -158,6 +158,94 @@ test("Surface measures a narrow Plane chart patch, marks stale results and resto
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Surface flags aliased chart area and keeps the qualification through cold portable import", async () => {
+  test.setTimeout(360_000);
+  const env = { MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" };
+  const checkRows = async (evidence: Locator) => {
+    await expect(evidence.getByTestId("surface-convergence-area-qualification")).toContainText("Surface area unresolved");
+    for (const kind of ["area", "meshArea"]) {
+      const row = evidence.getByTestId("surface-convergence-" + kind);
+      await expect(row.locator("td strong")).toHaveText(["1.00000", "1.00000", "1.00000"]);
+      await expect(row.locator("td small")).toHaveCount(0);
+    }
+    await expect(evidence.getByRole("row", { name: /^Mesh − chart/ }).locator("td")).toHaveText(["—", "—", "—"]);
+  };
+  const recordedCsv = async (app: LaunchedSurfaceApp, filename: string) => {
+    const recorded = app.page.getByTestId("surface-saved-convergence");
+    await recorded.getByText("Recorded convergence", { exact: true }).click();
+    await checkRows(recorded);
+    return captureDownload(app, recorded.getByRole("button", { name: "Download convergence CSV", exact: true }),
+      test.info().outputPath(filename));
+  };
+  const watchJobs = (page: Page) => {
+    const urls: string[] = [];
+    page.on("worker", worker => { if (/surfaceConvergenceWorker/.test(worker.url())) urls.push(worker.url()); });
+    return urls;
+  };
+
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp(env);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const { page } = ctx;
+    await openParametricSurface(page);
+    await page.getByRole("button", { name: "Edit custom σ(u,v)", exact: true }).first().click();
+    const editor = await openSamplingEditor(page);
+    for (const [label, value] of [["x(u,v)", "u"], ["y(u,v)", "v"], ["z(u,v)", "1-cos(256*pi*u)"]]) {
+      await editor.getByRole("textbox", { name: label, exact: true }).fill(value);
+    }
+    for (const [label, value] of [["U min", "0"], ["U max", "1"], ["V min", "0"], ["V max", "1"]]) {
+      await editor.getByRole("spinbutton", { name: label, exact: true }).fill(value);
+    }
+    await setDisplaySampling(page, 20);
+    const convergence = await openIntegrals(page);
+    await convergence.getByRole("button", { name: "Compare resolutions" }).click();
+    await checkRows(convergence);
+    const form = await enterBounds(convergence, [0, 1, 0, 1]);
+    await form.getByRole("button", { name: "Measure patch", exact: true }).click();
+    await expect(convergence.getByTestId("surface-convergence-patch-bounds")).toHaveText("u [0, 1] · v [0, 1]");
+    await checkRows(convergence);
+
+    await page.getByTestId("surface-analysis-open-report").click();
+    const report = page.getByTestId("surface-analysis-report");
+    await checkRows(report);
+    const json = await exportReport(ctx, report, test.info().outputPath("corrugated-report.json"));
+    expect(json.data?.convergence).toMatchObject({ scope: "chart-bounds", areaQualification: "offset-disagreement" });
+    expect(json.data?.convergence?.rows[2]).toMatchObject({
+      chartMeshDifference: null, coverage: { chart: 4096, mesh: 4096 }, change: { area: null, meshArea: null },
+    });
+    await report.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByTestId("surface-saved-result-message")).toContainText("Exact Surface snapshot saved");
+    const [saved] = await readSurfaceSnapshotFixtures(page);
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+
+    ctx = await launchSurfaceApp(env, profile);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    const list = await openSavedResultsOnImplicit(ctx.page);
+    const restartJobs = watchJobs(ctx.page);
+    await list.getByRole("button", { name: "Inspect saved result", exact: true }).click();
+    const portablePath = test.info().outputPath("corrugated-snapshot.json");
+    await captureDownload(ctx, ctx.page.getByRole("button", { name: "Export portable snapshot", exact: true }), portablePath);
+    const restartedCsv = await recordedCsv(ctx, "corrugated-restarted.csv");
+    expect(restartedCsv).toContain("area_qualification");
+    expect(restartedCsv.match(/offset-disagreement/g)).toHaveLength(3);
+    expect(restartJobs).toEqual([]);
+    expect(await readSurfaceSnapshotFixtures(ctx.page)).toEqual([saved]);
+    await closeSurfaceApp(ctx); ctx = null;
+
+    ctx = await launchSurfaceApp(env);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await openSavedResultsOnImplicit(ctx.page);
+    const importJobs = watchJobs(ctx.page);
+    await ctx.page.getByLabel("Import Surface snapshot", { exact: true }).setInputFiles(portablePath);
+    await expect(ctx.page.getByTestId("surface-saved-result-message")).toContainText("Portable Surface snapshot imported");
+    expect(await recordedCsv(ctx, "corrugated-imported.csv")).toBe(restartedCsv);
+    expect(importJobs).toEqual([]);
+    expect((await readSurfaceSnapshotFixtures(ctx.page)).map(entry => entry.snapshot)).toEqual([saved.snapshot]);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Surface measures a curved Torus chart patch in the native Integrals tool", async () => {
   let ctx: LaunchedSurfaceApp | null = null;
   try {

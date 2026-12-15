@@ -27,6 +27,7 @@ export function recordedSurfaceConvergenceCsv(snapshot: SavedSurfaceSnapshot): s
     study_result_version: studySection?.resultVersion ?? null,
     scope: study.scope,
     method: study.method,
+    ...(study.areaQualification ? { area_qualification: study.areaQualification } : {}),
     length_unit: source.units.length,
     selected_original_samples: study.footprint?.selected.reduce((count, flag) => count + Number(flag !== 0), 0) ?? null,
     coverage_unit: study.method === "chart-midpoint" ? "parameter_cells" : "grid_points",

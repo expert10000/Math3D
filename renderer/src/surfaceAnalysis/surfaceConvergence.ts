@@ -5,8 +5,8 @@ import { computeMeshFaceComponents } from "../mesh/meshFaceComponents";
 import { measureMeshShellVolumes } from "../mesh/meshShellVolumes";
 import { getGraphFunction } from "../math/surfaceInvariants";
 import type { SurfaceId } from "../components/SurfaceViewer";
-import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow } from "./contracts";
-import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialVec3 } from "./differentialGeometry";
+import type { CanonicalSurfaceDefinition, SurfaceAxisDomain, SurfaceConvergenceAreaQualification, SurfaceConvergencePayload, SurfaceConvergenceQuantity, SurfaceConvergenceRow } from "./contracts";
+import { analyzeExactSurfaceDifferentialPoint, analyzeParametricDifferentialPoint, type SurfaceParametricEvaluator, type SurfaceDifferentialPoint, type SurfaceDifferentialVec3 } from "./differentialGeometry";
 import { BUILT_IN_TORUS_VOLUME, presetMarkerMatches, representedNumericPreset } from "./surfaceReportDifferential";
 import { restrictSurfaceChartDomain, SURFACE_PATCH_MESH_RESOLUTION, surfaceChartAxes, torusChartPatchMeshTopology,
   surfaceChartPatchMeshGrid, torusUSeamAvailability, type SurfaceChartBounds, type SurfaceChartDomain,
@@ -45,6 +45,7 @@ const compileCoordinates = (expressions: Readonly<Record<string, string>> | unde
 function chartEvaluator(definition: CanonicalSurfaceDefinition, periodicU = false) {
   const { domain, representation, orientation, units, source } = definition;
   let evaluate: SurfaceParametricEvaluator | null = null;
+  let expressionChart = false;
   let axis: { u: SurfaceAxisDomain; v: SurfaceAxisDomain };
   if (representation === "explicit" && domain.kind === "graph") {
     axis = { u: domain.x, v: domain.y };
@@ -64,9 +65,11 @@ function chartEvaluator(definition: CanonicalSurfaceDefinition, periodicU = fals
       } };
       return { axis, evaluate: exact.evaluate, derivative: (u: number, v: number) =>
         analyzeExactSurfaceDifferentialPoint({ definition: exact, u, v, orientation, units }),
-      derivatives: "analytic derivatives" };
+      derivatives: "analytic derivatives", expressionChart };
     }
-    evaluate = representedNumericPreset(definition) ?? compileCoordinates(source.expressions);
+    const preset = representedNumericPreset(definition);
+    evaluate = preset ?? compileCoordinates(source.expressions);
+    expressionChart = !preset && !!evaluate;
   } else return null;
   if (!evaluate) return null;
   // Use periodic stencils only for an explicitly qualified seam crossing.
@@ -74,7 +77,7 @@ function chartEvaluator(definition: CanonicalSurfaceDefinition, periodicU = fals
   return { axis, evaluate, derivative: (u: number, v: number) =>
     analyzeParametricDifferentialPoint({ evaluate, u, v, domain: derivativeDomain, orientation, units,
       representation: representation === "explicit" ? "explicit" : "parametric" }),
-  derivatives: "numerical derivatives" };
+  derivatives: "numerical derivatives", expressionChart };
 }
 
 export function surfaceConvergenceAvailability(definition: CanonicalSurfaceDefinition) {
@@ -173,6 +176,35 @@ function createChartMesh(
     ...(stitchedU ? { stitchedU: true } : {}), ...(stitchedV ? { stitchedV: true } : {}) };
 }
 
+const chartAreaScale = (point: SurfaceDifferentialPoint) =>
+  point.masks.valid && point.metricDeterminant !== null && point.metricDeterminant > 0
+    ? Math.sqrt(point.metricDeterminant) : NaN;
+
+function checkOffsetArea(
+  resolution: number, { axis, derivative }: NonNullable<ReturnType<typeof chartEvaluator>>,
+): SurfaceConvergenceAreaQualification {
+  const strata = Math.min(16, resolution);
+  const du = (axis.u.max - axis.u.min) / resolution;
+  const dv = (axis.v.max - axis.v.min) / resolution;
+  const offsets = [[0.5, 0.5], [0.23, 0.37], [0.61, 0.125]] as const;
+  const totals = offsets.map(([u, v]) => {
+    let total = 0;
+    for (let j = 0; j < strata; j++) for (let i = 0; i < strata; i++) {
+      const column = Math.floor((i + 0.5) * resolution / strata);
+      const row = Math.floor((j + 0.5) * resolution / strata);
+      const scale = chartAreaScale(derivative(axis.u.min + (column + u) * du, axis.v.min + (row + v) * dv));
+      if (!Number.isFinite(scale)) return NaN;
+      total += scale;
+    }
+    return total;
+  });
+  const [midpoint, ...shifted] = totals;
+  if (!totals.every(Number.isFinite)) return "offset-incomplete";
+  // Compare identical cells to isolate the effect of shifting the quadrature points.
+  return shifted.some(value => Math.abs(value - midpoint) > 0.1 * Math.max(value, midpoint))
+    ? "offset-disagreement" : "offset-checked";
+}
+
 function runChart(
   resolution: number, evaluator: NonNullable<ReturnType<typeof chartEvaluator>>,
   includes: (u: number, v: number) => boolean, capture?: CaptureChartMesh, topology: SurfaceChartPatchMeshTopology = "disk",
@@ -194,17 +226,15 @@ function runChart(
     if (!includes(u, v)) continue;
     coverage.requested++;
     const point = derivative(u, v);
-    if (point.masks.valid && point.metricDeterminant !== null && point.metricDeterminant > 0) {
-      const weight = Math.sqrt(point.metricDeterminant) * du * dv;
-      if (Number.isFinite(weight)) {
-        coverage.chart++;
-        area += weight;
-        if (!point.masks.uncertain && point.gaussianCurvature !== null && point.meanCurvature !== null &&
-          Number.isFinite(point.gaussianCurvature) && Number.isFinite(point.meanCurvature)) {
-          coverage.curvature++;
-          gaussian += point.gaussianCurvature * weight;
-          mean += point.meanCurvature * weight;
-        }
+    const weight = chartAreaScale(point) * du * dv;
+    if (Number.isFinite(weight)) {
+      coverage.chart++;
+      area += weight;
+      if (!point.masks.uncertain && point.gaussianCurvature !== null && point.meanCurvature !== null &&
+        Number.isFinite(point.gaussianCurvature) && Number.isFinite(point.meanCurvature)) {
+        coverage.curvature++;
+        gaussian += point.gaussianCurvature * weight;
+        mean += point.meanCurvature * weight;
       }
     }
     const a = j * size + i, b = a + 1, c = a + size, d = c + 1;
@@ -300,6 +330,7 @@ export function computeSurfaceConvergence(
     ? (grid: Omit<SurfaceChartPatchMesh, "bounds">) => onPatchMesh({ ...grid, bounds: chartBounds })
     : undefined;
   let evaluateRow: (resolution: number) => SurfaceConvergenceRow;
+  let offsetAreaChart: NonNullable<ReturnType<typeof chartEvaluator>> | undefined;
   let method: SurfaceConvergencePayload["method"];
   let notes: string[];
   if (chart) {
@@ -307,6 +338,7 @@ export function computeSurfaceConvergence(
     const includes = regionClassifier(footprint);
     const axes = patchDomain && surfaceChartAxes(patchDomain);
     const studyChart = axes ? { ...chart, axis: { u: axes.horizontal, v: axes.vertical } } : chart;
+    if (chart.expressionChart && !footprint) offsetAreaChart = studyChart;
     if (seam && domain.kind === "parameter") {
       const { min, max } = domain.u;
       const sourceU = (u: number) => u > max ? min + (u - max) : u;
@@ -357,10 +389,21 @@ export function computeSurfaceConvergence(
     rows.push(row);
     progress?.(rows.length);
   }
+  const finest = rows.at(-1);
+  const areaQualification = offsetAreaChart && finest && finest.coverage.chart === finest.resolution ** 2
+    ? checkOffsetArea(finest.resolution, offsetAreaChart) : undefined;
+  if (areaQualification === "offset-disagreement" || areaQualification === "offset-incomplete") {
+    for (const row of rows) {
+      row.change.area = null;
+      row.change.meshArea = null;
+      row.chartMeshDifference = null;
+    }
+  }
   const patchGaussBonnet = patchDomain?.kind === "parameter" && presetMarkerMatches(definition, "torus")
     ? torusPatchGaussBonnet(patchDomain, rows) : undefined;
   return { kind: "convergence", scope: chartBounds ? "chart-bounds" : footprint ? "selection" : "whole",
     domain: patchDomain ?? domain, ...(seam ? { seam } : {}), ...(patchGaussBonnet ? { patchGaussBonnet } : {}),
     ...(meshTopology === "closed-torus" ? { torusVolumeReference: BUILT_IN_TORUS_VOLUME } : {}),
+    ...(areaQualification ? { areaQualification } : {}),
     footprint, method, rows, reference: referenceFor(input), notes };
 }

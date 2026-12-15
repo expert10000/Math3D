@@ -156,6 +156,36 @@ describe("Exact saved Surface snapshots", () => {
     expect(imported.snapshot).toBe(snapshot);
   }, 30_000);
 
+  it("round-trips an unresolved area study and qualifies its CSV without changing older CSV columns", () => {
+    const source = adaptSurfaceDefinition({ id: "snapshot-corrugation", revision: 1, label: "Corrugation", representation: "parametric",
+      expressions: { x: "u", y: "v", z: "1-cos(256*pi*u)" }, domain: definition.domain });
+    const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1",
+      sections: [], recordedSections: 1, omittedSections: 8 }, undefined, source);
+    const convergence = computeSurfaceConvergence({ definition: source, footprint: null });
+    const report = { ...buildSurfaceReport(source, input.store), convergence };
+    const save = (model: typeof report) => captureSavedSurfaceSnapshot(input.reference, source, input.result, input.store, model);
+    const snapshot = save(report);
+    const imported = importPortableSurfaceSnapshot(exportPortableSurfaceSnapshot({ ...input.reference, snapshot }));
+    const restored = readSavedSurfaceSnapshot(imported).snapshot!;
+    const csv = recordedSurfaceConvergenceCsv(restored)!;
+    expect(restored.report?.convergence).toEqual(convergence);
+    const [header, ...records] = csv.trim().split("\r\n");
+    const columns = header.split(",");
+    for (const row of records) {
+      const cells = row.split(",");
+      expect(cells[columns.indexOf("area_qualification")]).toBe("offset-disagreement");
+      expect(Number(cells[columns.indexOf("chart_area")])).toBeCloseTo(1, 10);
+      for (const name of ["chart_area_change", "mesh_area_change", "mesh_minus_chart_area"]) {
+        expect(cells[columns.indexOf(name)]).toBe("");
+      }
+    }
+    const olderSnapshot = save({ ...report, convergence: { ...convergence, areaQualification: undefined } });
+    const older = readSavedSurfaceSnapshot(importPortableSurfaceSnapshot(olderSnapshot)).snapshot!;
+    expect(recordedSurfaceConvergenceCsv(older)).not.toContain("area_qualification");
+    const incompatible = { ...convergence, rows: convergence.rows.map(row => ({ ...row, chartMeshDifference: 0 })) };
+    expect(surfaceSnapshotReportShape({ ...report, convergence: incompatible })).toBe(false);
+  });
+
   it("round-trips chart bounds and rejects a saved rectangle outside its source chart", () => {
     const input = fixture("surface-report", { kind: "report", schema: "math3d.surface-report/v1", sections: [], recordedSections: 1, omittedSections: 8 });
     const convergence = computeSurfaceConvergence({ definition, footprint: null,

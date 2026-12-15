@@ -154,6 +154,14 @@ const torusVolume = (value: RecordValue, sourceDefinition: any): boolean => {
         row.meshTriangles === 2 * row.coverage.requested));
 };
 
+const convergenceAreaQualification = ({ areaQualification, method, scope, domain, rows }: RecordValue): boolean => {
+  if (areaQualification === undefined) return true;
+  if (method !== "chart-midpoint" || scope === "selection" || domain.kind !== "parameter") return false;
+  if (areaQualification === "offset-checked") return true;
+  return (areaQualification === "offset-disagreement" || areaQualification === "offset-incomplete") &&
+    rows.every((row: RecordValue) => row.chartMeshDifference === null && row.change.area === null && row.change.meshArea === null);
+};
+
 const convergence = (value: any, sourceDefinition: any) => object(value) && value.kind === "convergence" &&
   ["whole", "selection", "chart-bounds"].includes(value.scope) && domain(value.domain) &&
   (value.scope === "chart-bounds" ? boundedStudy(value, sourceDefinition) : value.seam === undefined) &&
@@ -163,6 +171,7 @@ const convergence = (value: any, sourceDefinition: any) => object(value) && valu
   Array.isArray(value.rows) && value.rows.every((row: any) => count(row.resolution) && count(row.meshTriangles) && nullable(row.chartMeshDifference, number) &&
     fields(row.measured, ["area", "gaussian", "mean", "meshArea"], v => nullable(v, number)) && fields(row.change, ["area", "gaussian", "mean", "meshArea"], v => nullable(v, number)) &&
     object(row.coverage) && count(row.coverage.requested) && ["chart", "curvature", "mesh"].every(key => nullable(row.coverage[key], count))) &&
+  convergenceAreaQualification(value) &&
   patchGaussBonnet(value, sourceDefinition) && torusVolume(value, sourceDefinition);
 
 const recordedPatchMesh = (mesh: any, report: RecordValue): boolean => {

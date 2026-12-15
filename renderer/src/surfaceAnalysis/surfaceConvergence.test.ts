@@ -19,7 +19,58 @@ const implicitStudy = (formula: string) => computeSurfaceConvergence({
   footprint: null,
 });
 
+const formulaDefinition = (z: string, min = 0, max = 1) => adaptSurfaceDefinition({
+  id: "expression-chart", revision: 1, label: "Expression chart", representation: "parametric",
+  expressions: { x: "u", y: "v", z }, units: { length: "m" },
+  domain: { kind: "parameter", u: { min, max }, v: { min, max } },
+});
+
 describe("Surface convergence", () => {
+  it.each(["u", "v"])("flags 128 corrugations aliased along %s in whole and bounded charts", (axis) => {
+    const z = "1-cos(256*pi*" + axis + ")";
+    const chartBounds = { horizontalMin: 0, horizontalMax: 1, verticalMin: 0, verticalMax: 1 };
+    const whole = computeSurfaceConvergence({ definition: formulaDefinition(z), footprint: null });
+    const rectangle = computeSurfaceConvergence({ definition: formulaDefinition(z, -0.25, 1.25), footprint: null, chartBounds });
+    expect(rectangle.scope).toBe("chart-bounds");
+    for (const study of [whole, rectangle]) {
+      expect(study.areaQualification).toBe("offset-disagreement");
+      for (const row of study.rows) {
+        expect(row.measured.area).toBeCloseTo(1, 10);
+        expect(row.measured.meshArea).toBeCloseTo(1, 10);
+        expect(row.coverage).toMatchObject({ chart: row.resolution ** 2, mesh: row.resolution ** 2 });
+        expect(row.change).toMatchObject({ area: null, meshArea: null });
+        expect(row.chartMeshDifference).toBeNull();
+      }
+    }
+  });
+
+  it("uses offset phases that catch corrugation aliased at eighth-cell offsets too", () => {
+    const study = computeSurfaceConvergence({ definition: formulaDefinition("1-cos(1024*pi*v)"), footprint: null });
+    expect(study.areaQualification).toBe("offset-disagreement");
+    expect(study.rows.at(-1)?.measured.area).toBeCloseTo(1, 10);
+  });
+
+  it.each([["0", 1], ["u+2*v", Math.sqrt(6)]] as const)("keeps area comparisons for the plane z=%s", (z, expected) => {
+    const study = computeSurfaceConvergence({ definition: formulaDefinition(z), footprint: null });
+    expect(study.areaQualification).toBe("offset-checked");
+    const finest = study.rows.at(-1)!;
+    expect(finest.measured.area).toBeCloseTo(expected, 10);
+    expect(finest.measured.meshArea).toBeCloseTo(expected, 10);
+    expect(finest.change.area).toBeCloseTo(0, 10);
+    expect(finest.change.meshArea).toBeCloseTo(0, 10);
+    expect(finest.chartMeshDifference).toBeCloseTo(0, 10);
+  });
+
+  it("withholds area comparisons if offset samples hit an invalid strip", () => {
+    const z = "sqrt((v-0.033203125)^2-0.00000001)";
+    const study = computeSurfaceConvergence({ definition: formulaDefinition(z), footprint: null });
+    const finest = study.rows.at(-1)!;
+    expect(finest.coverage.chart).toBe(4096);
+    expect(study.areaQualification).toBe("offset-incomplete");
+    expect(finest.change.area).toBeNull();
+    expect(finest.chartMeshDifference).toBeNull();
+  });
+
   it("reduces chart and Mesh area errors for the full unit sphere", () => {
     const definition = preset("sphere", { u: { min: -Math.PI, max: Math.PI }, v: { min: 0, max: Math.PI } });
     const updates: number[] = [];
