@@ -92,6 +92,7 @@ export type { Graph2DSplineRegression, Graph2DSplineRegressionJob, Graph2DSpline
 export * from "./graph2dPersistence";
 export * from "./graph2dCommands";
 export * from "./graph2dMathInput";
+export * from "./graph2dFunctionInspector";
 export * from "./graph2dAuthoring";
 export * from "./graph2dPicking";
 export * from "./graph2dInspector";

@@ -153,6 +153,8 @@ import type { LinkedOverlayGraphSeries } from "../vectorfield3d/linkedOverlayGra
 import { VectorField2DPanel } from "./VectorField2DPanel";
 import { Graph2DAuthoringPanel, type Graph2DLeftPalette } from "./Graph2DAuthoringPanel";
 import { Graph2DMathInput } from "./Graph2DMathInput";
+import { Graph2DFunctionInspector } from "./Graph2DFunctionInspector";
+import { useGraph2DFunctionInspector } from "./useGraph2DFunctionInspector";
 import { pointTableStore } from "./pointTableStore";
 import { Graph2DPromotionPanel } from "./Graph2DPromotionPanel";
 import { useGraph2DSampling } from "./useGraph2DSampling";
@@ -3497,6 +3499,13 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       maxEvaluations: intersectionAnalysisBudget });
   }, [document, size, intersectionRequest, selectedObject, intersectionAnalysisBudget]);
   const differential = useMemo(() => analyzeGraph2DLocalDifferential(document), [document]);
+  const functionInspector = useGraph2DFunctionInspector(document, selectedObject, showRight && !parameterPreviewActive);
+  const inspectedArea = functionInspector.range?.mode === "region" ? functionInspector.range.area : null;
+  const inspectedRange = functionInspector.range?.mode === "interval" || functionInspector.range?.mode === "global"
+    ? functionInspector.range : null;
+  const plotIntervals = inspectedRange?.partitions ?? intervals;
+  const plotCriticalPoints = inspectedRange?.critical ?? criticalPoints;
+  const plotArea = inspectedArea ?? area;
   const polarDifferential = useMemo(() => analyzeGraph2DPolarLocalDifferential(document), [document]);
   const parametricDifferential = useMemo(() => analyzeGraph2DParametricLocalDifferential(document), [document]);
   const derivatives = differential?.derivatives ?? null;
@@ -3512,6 +3521,9 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     ...(polarDifferential && isGraph2DPolarLocalDifferentialCurrent(polarDifferential, document) ? polarDifferential.overlays : []),
     ...(parametricDifferential && isGraph2DParametricLocalDifferentialCurrent(parametricDifferential, document) ? parametricDifferential.overlays : []),
   ], [differential, polarDifferential, parametricDifferential, document]);
+  const inspectorOverlays = functionInspector.pointActive ?
+    functionInspector.point?.differential?.overlays.filter(overlay => functionInspector.lines[overlay.kind]) ?? [] :
+    differentialOverlays;
   const probeMarkers = useMemo(() => parameterPreviewActive ? [] :
     projectGraph2DProbeMarkers({ ...document, display: renderedDisplay }, size, probeContext),
   [document, renderedDisplay, size, parameterPreviewActive, probeContext]);
@@ -3689,6 +3701,22 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           {derivedLineStatus?.id === selectedObject.id &&
             <span role="status">{derivedLineStatus.message}</span>}</>}
     </header>
+    {functionInspector.object && <Graph2DFunctionInspector key={functionInspector.object.id} model={functionInspector}
+      functionVisible={document.display.objects.some(style => style.objectId === functionInspector.object?.id && style.visible)}
+      overlaysAvailable={!graph2DHasLogScale(document.display.viewport)}
+      linesVisible={plotLayers.tangents}
+      onLine={line => {
+        if (plotLayers.tangents || !functionInspector.pointActive || !functionInspector.lines[line]) functionInspector.toggleLine(line);
+        if (!plotLayers.tangents) setPlotLayers(current => ({ ...current, tangents: true }));
+      }}
+      derivativeVisible={showDerivativeCurve && plotLayers.derivatives}
+      onDerivative={() => {
+        setShowDerivativeCurve(!showDerivativeCurve || !plotLayers.derivatives);
+        setPlotLayers(current => ({ ...current, derivatives: true }));
+      }} onFocus={part => {
+        setPlotLayers(current => ({ ...current, intervals: true }));
+        setFocusedInterval({ resultId: part.resultId, intervalId: part.intervalId });
+      }} />}
     {constructions}
     {selectedObject?.kind === "point-series" && selectedLinkedReady && <Graph2DRegressionPanel document={document} model={regressionModel} onModel={setRegressionModel} result={regression} onResult={setRegression}
       onResidualFocus={(row, result) => setFocusedNumericalPoint({ origin: "regression", resultId: result.publication.resultId,
@@ -5199,25 +5227,27 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         {status === "ready" && <Graph2DPlot display={renderedDisplay} size={size} series={phaseSeries}
           curveExtensions={curveExtensions}
           selectedObjectId={document.selection.objectId}
-          criticalPoints={plotLayers.critical && !parameterPreviewActive && criticalPoints &&
-            isGraph2DCriticalAnalysisCurrent(criticalPoints, document) ? criticalPoints : null}
+          criticalPoints={plotLayers.critical && !parameterPreviewActive && plotCriticalPoints &&
+            isGraph2DCriticalAnalysisCurrent(plotCriticalPoints, document) ? plotCriticalPoints : null}
           selectedPhaseSeed={selectedPhaseSeed}
           linkedRegionHighlight={sharedRegionHighlight}
           constructions={parameterPreviewActive ? null : shownConstructions}
           probeMarkers={probeMarkers}
           regression={!parameterPreviewActive && document.display.objects.find(s => s.objectId === currentRegression?.objectId)?.visible ? currentRegression : null}
-          selectedProbe={parameterPreviewActive ? null : focusedNumericalProbe ?? document.selection.probe}
+          selectedProbe={parameterPreviewActive ? null : focusedNumericalProbe ??
+            (functionInspector.pointActive ? functionInspector.plotPoint : document.selection.probe)}
           linkedCursorProbe={fieldCursorProjection?.status === "matched" ? fieldCursorProjection.value :
             curveCursorProjection?.status === "matched" ? curveCursorProjection.value : null}
-          hoverProbe={parameterPreviewActive ? null : hoverSelection?.probe} overlays={parameterPreviewActive || !plotLayers.tangents ? [] : differentialOverlays}
-          intervals={plotLayers.intervals && !parameterPreviewActive && intervals && isGraph2DIntervalAnalysisCurrent(intervals, document) &&
-            document.display.objects.some(style => style.objectId === intervals.objectId && style.visible) ? intervals : null}
-          focusedIntervalId={focusedInterval && focusedInterval.resultId === intervals?.resultId ?
+          hoverProbe={parameterPreviewActive ? null : hoverSelection?.probe} overlays={parameterPreviewActive || !plotLayers.tangents ? [] : inspectorOverlays}
+          intervals={plotLayers.intervals && !parameterPreviewActive && plotIntervals && isGraph2DIntervalAnalysisCurrent(plotIntervals, document) &&
+            document.display.objects.some(style => style.objectId === plotIntervals.objectId && style.visible) ? plotIntervals : null}
+          focusedIntervalId={focusedInterval && focusedInterval.resultId === plotIntervals?.resultId ?
             focusedInterval.intervalId : null}
-          area={plotLayers.area && !parameterPreviewActive && area && isGraph2DIntegralCurrent(area, document) ? area : null}
+          area={plotLayers.area && !parameterPreviewActive && plotArea && isGraph2DIntegralCurrent(plotArea, document) &&
+            document.display.objects.some(style => style.objectId === plotArea.objectId && style.visible) ? plotArea : null}
           derivativeCurve={plotLayers.derivatives && showDerivativeCurve && !parameterPreviewActive && derivativeCurve?.sourceHash === document.identity.structuralHash ? derivativeCurve : null}
           unresolvedIntervals={parameterPreviewActive ? [] : [
-            ...(plotLayers.critical ? criticalPoints?.unresolvedIntervals ?? [] : []),
+            ...(plotLayers.critical ? plotCriticalPoints?.unresolvedIntervals ?? [] : []),
             ...(plotLayers.intersections && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections.unresolvedIntervals : []),
           ]}
           intersections={plotLayers.intersections && !parameterPreviewActive && intersections && isGraph2DIntersectionCurrent(intersections, document) ? intersections : null} />}
