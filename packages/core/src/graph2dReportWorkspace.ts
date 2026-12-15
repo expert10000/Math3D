@@ -21,13 +21,15 @@ import { GRAPH2D_PARAMETRIC_ARC_LENGTH_ALGORITHM_VERSION } from "./graph2dParame
 
 import { GRAPH2D_PARAMETRIC_SINGULARITIES_VERSION } from "./graph2dParametricSingularities";
 
-export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "parametric-singularities", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
+import { GRAPH2D_SINGULARITY_LOOP_VERSION, validateGraphReportSingularityLoopLink, type GraphReportSingularityLoopLink } from "./graph2dSingularityLoop";
+
+export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "parametric-singularities", "parametric-singularity-loop", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
 export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
 export type GraphReportSettings = { min: number; max: number; tolerance: number; maxEvaluations: number;
   secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number;
   regressionModel?: Graph2DRegressionModel; smoothing?: number; fitAmplitude?: number; fitRate?: number; fitMidpoint?: number;
   eventLevel?: number; eventDirection?: "both" | "rising" | "falling"; sweepMetric?: "integral" | "arc-length" | "zero-count";
-  refinementLevels?: number; parameter2?: string; parameter2Min?: number; parameter2Max?: number; mapSize?: number; closureTolerance?: number };
+  refinementLevels?: number; parameter2?: string; parameter2Min?: number; parameter2Max?: number; mapSize?: number; closureTolerance?: number; singularityLoop?: GraphReportSingularityLoopLink };
 export type GraphReportTarget = { label: string; objectId: string; point?: { x: number; y: number };
   interval?: { min: number; max: number }; secondaryObjectId?: string };
 export type GraphReportResult = { id: string; source: Graph2DDocument["identity"]; objectId: string; label: string;
@@ -44,6 +46,14 @@ export const graphReportResultCurrent = (document: Graph2DDocument, result: Pick
   document.identity.structuralHash === result.source.structuralHash;
 /** Algorithm validity is separate from source currency. Never rewrite a saved numerical record. */
 export function graphReportAlgorithmWarning(result: Pick<GraphReportResult, "operation" | "publication" | "status">): string | null {
+  if (result.operation === "parametric-singularity-loop") {
+    const p=result.publication?.publication.provenance.operation;
+    if (result.status==="unsupported" && !p) return null;
+    const versions=p?.parameters.versions as { scan?: unknown; area?: unknown; length?: unknown } | undefined;
+    if(p?.type==="graph2d.parametric-singularity-loop" && p.algorithmVersion===GRAPH2D_SINGULARITY_LOOP_VERSION &&
+      versions?.scan===GRAPH2D_PARAMETRIC_SINGULARITIES_VERSION && versions?.area===GRAPH2D_PARAMETRIC_SIGNED_AREA_VERSION && versions?.length===GRAPH2D_PARAMETRIC_ARC_LENGTH_ALGORITHM_VERSION) return null;
+    return "Linked loop algorithm requires rerun from a current singularity scan; recorded observations are retained.";
+  }
   if (result.operation === "parametric-singularities") {
     if (result.status === "unsupported" && !result.publication) return null;
     const evidence = result.publication?.publication.provenance.operation;
@@ -57,6 +67,7 @@ export function graphReportAlgorithmWarning(result: Pick<GraphReportResult, "ope
   return `${length ? "Traversal-length" : "Signed-area"} algorithm v${operation?.algorithmVersion ?? "unverified"} requires rerun with v${version}: earlier uniform sampling could miss ${length ? "speed variation" : "repeated loops"}. Recorded values and provenance are retained as historical algorithm evidence, not revalidated results.`;
 }
 export function validateGraphReportSettings(s: GraphReportSettings): void {
+  if (s?.singularityLoop !== undefined) validateGraphReportSingularityLoopLink(s.singularityLoop);
   if (s?.closureTolerance !== undefined && (!Number.isFinite(s.closureTolerance) || s.closureTolerance <= 0)) throw new TypeError("Choose a positive finite absolute closure tolerance.");
   if (s && (s.refinementLevels !== undefined && (!Number.isInteger(s.refinementLevels) || s.refinementLevels < 3 || s.refinementLevels > 6) ||
     s.mapSize !== undefined && (!Number.isInteger(s.mapSize) || s.mapSize < 2 || s.mapSize > 12) ||
@@ -86,7 +97,7 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
     source: { ...document.identity }, objectId, label: `${object.label} · ${operation}`, operation, status: "unsupported",
     method: "unavailable", settings: { ...settings }, warnings: [], columns: [], rows: [], targets: [], segments: [], publication: null };
   if (operation === "convergence" || operation === "study-map") { computeGraphReportStudy(document, result, computeGraphReport); return result; }
-  if (["derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "parametric-singularities", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
+  if (["derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "parametric-singularities", "parametric-singularity-loop", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
     computeGraphReportExtension(document, object, result, rows);
     if (new TextEncoder().encode(JSON.stringify(result)).length > 384 * 1024) throw new RangeError("Report result exceeds its 384 KiB budget.");
     return result;

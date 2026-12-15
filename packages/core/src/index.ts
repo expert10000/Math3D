@@ -343,3 +343,4 @@ export * from "./graph2dReportStudies";
 export * from "./meshReportSnapshot";
 
 export * from "./graph2dSingularityInspection";
+export * from "./graph2dSingularityLoop";
