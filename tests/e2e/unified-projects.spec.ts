@@ -267,7 +267,7 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     }).toBe(true);
     return readFileSync(path, "utf8");
   };
-  const open = async (app: LaunchedSurfaceApp) => {
+  const open = async (app: LaunchedSurfaceApp, revision = fixture.document.identity.revision, spatial = fixture.document.source.spatial) => {
     const { page } = app;
     const panel = page.getByTestId("project-explorer-panel");
     await expect(panel.getByTestId("project-import-open")).toBeEnabled();
@@ -275,9 +275,9 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     await expect(page.getByTestId("project-volume-payload")).toContainText("float32");
     await panel.getByRole("button", { name: "Close project explorer" }).click();
     const editor = page.getByTestId("project-volume-editor");
-    await expect(editor).toContainText(`revision ${fixture.document.identity.revision}`);
+    await expect(editor).toContainText(`revision ${revision}`);
     await editor.locator("summary").click();
-    expect(JSON.parse(await editor.getByTestId("project-volume-spatial").inputValue())).toEqual(fixture.document.source.spatial);
+    expect(JSON.parse(await editor.getByTestId("project-volume-spatial").inputValue())).toEqual(spatial);
     await editor.locator("summary").click();
   };
   const showAnalysis = async (app: LaunchedSurfaceApp) => {
@@ -320,10 +320,16 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
       await expect(value("surfaceContactArea")).toHaveText("32");
     } else await expect(browser.getByTestId("project-result-values-withheld")).toBeVisible();
     const status = browser.getByTestId("project-result-verification");
-    await browser.getByRole("button", { name: "Verify measurement", exact: true }).click();
-    await expect(status).toContainText(current ? "The recomputed measurement matches" : "generation is stale or unavailable");
-    await expect(status).toHaveAttribute("data-scope", current ? "recomputed" : "unavailable");
-    if (current) await expect(status).toHaveAttribute("data-source-checksum", "matched");
+    await browser.getByRole("button", { name: current ? "Verify measurement" : "Verify saved revision", exact: true }).click();
+    await expect(status).toContainText("The recomputed measurement matches");
+    await expect(status).toHaveAttribute("data-scope", current ? "recomputed" : "recomputed-historical");
+    await expect(status).toHaveAttribute("data-source-checksum", "matched");
+    if (!current) {
+      const historical = browser.getByTestId("project-volume-historical-measurement");
+      await expect(historical).toContainText(`Recomputed historical revision ${result.provenance.source.revision}`);
+      await expect(historical.locator("dd")).toHaveText(["2", "1", "12 mm³", "32 mm²", "(10, 20.5, 30) mm"]);
+      await expect(browser.getByTestId("project-result-values-withheld")).toBeVisible();
+    }
     await panel.getByRole("button", { name: "Close project explorer" }).click();
   };
 
@@ -402,7 +408,8 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     await panel.getByRole("button", { name: "Close project explorer" }).click();
     const editor = ctx.page.getByTestId("project-volume-editor");
     await editor.locator("summary").click();
-    await editor.getByTestId("project-volume-spatial").fill(JSON.stringify({ ...fixture.document.source.spatial, origin: [12, 20, 30] }));
+    const movedSpatial = { ...fixture.document.source.spatial, origin: [12, 20, 30] as const };
+    await editor.getByTestId("project-volume-spatial").fill(JSON.stringify(movedSpatial));
     await editor.getByTestId("project-volume-apply").click();
     await expect(editor).toContainText(`revision ${fixture.document.identity.revision + 1}`);
     const analysis = await showAnalysis(ctx);
@@ -420,7 +427,22 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     const nextMeasurement = updated.workspace.results.find(item => item.resultId !== measurement.resultId);
     expect(nextMeasurement?.provenance.source).toEqual(projectCore.viewerSourceFromDocument({ identity: currentIdentity }));
     expect(nextMeasurement?.summary.centroid).toEqual([12, 20.5, 30]);
+
+    panel = await showProjectGallery(ctx.page);
+    const updatedArchive = await download(ctx, "oriented-history.resources.json", () => panel.getByTestId("project-export-resources").click());
+    await closeSurfaceApp(ctx);
+    ctx = await start();
+    await upload(ctx, updatedArchive);
+    await open(ctx, currentIdentity.revision, movedSpatial);
+    const beforeHistoryCheck = await readSaved(ctx);
+    expect(beforeHistoryCheck.workspace.results).toEqual(updated.workspace.results);
     await inspectResult(ctx, measurement, false);
+    const restoredEditor = ctx.page.getByTestId("project-volume-editor");
+    await expect(restoredEditor).toContainText(`revision ${currentIdentity.revision}`);
+    await restoredEditor.locator("summary").click();
+    expect(JSON.parse(await restoredEditor.getByTestId("project-volume-spatial").inputValue())).toEqual(movedSpatial);
+    await restoredEditor.locator("summary").click();
+    expect(await readSaved(ctx)).toEqual(beforeHistoryCheck);
 
     const archive = JSON.parse(exported) as { project: Math3DProject; resources: ProjectResourceSidecar[] };
     const alteredMeasurement = { ...measurement, summary: { ...measurement.summary, physicalVolume: 13 } };
@@ -495,6 +517,20 @@ test("PRJ16 reopens a rotated scalar Volume and repeats world-space measurements
     await expect(substitutionStatus).toContainText("The recomputed measurement matches the saved result.");
     await expect(substitutionStatus).toContainText("No source checksum was recorded for this measurement.");
     await expect(substitutionStatus).toHaveAttribute("data-source-checksum", "missing");
+
+    const historicPackage = JSON.parse(updatedArchive) as { project: Math3DProject; resources: ProjectResourceSidecar[] };
+    const historicalSubstitute = projectCore.createMath3DProject(historicPackage.project.workspace,
+      { stableKey: "volume-threshold-historical-substitution", title: "Historical Volume threshold source substitution" }) as Math3DProject;
+    await upload(ctx, JSON.stringify({ ...historicPackage, project: historicalSubstitute, resources: substitutedResources }));
+    await open(ctx, currentIdentity.revision, movedSpatial);
+    const beforeRefusal = await readSaved(ctx);
+    const { browser: historicalBrowser } = await showSavedResult(ctx, measurement.resultId);
+    await historicalBrowser.getByRole("button", { name: "Verify saved revision", exact: true }).click();
+    const refused = historicalBrowser.getByTestId("project-result-verification");
+    await expect(refused).toContainText("archived Volume source checksum differs");
+    await expect(refused).toHaveAttribute("data-scope", "unavailable");
+    await expect(historicalBrowser.getByTestId("project-volume-historical-measurement")).toHaveCount(0);
+    expect(await readSaved(ctx)).toEqual(beforeRefusal);
   } finally { await closeSurfaceApp(ctx); }
 });
 

@@ -120,9 +120,10 @@ export const ProjectResultsBrowser: React.FC<Props> = ({ project, inspection, ti
     savedMeshChecked: !!meshVerification?.checked,
     sourceCurrent: resultCard?.integrity.label === "Source verified",
   });
-  const resultActions = result && resultCard && resultVerification ? projectResultActionPolicy({
+  const resultSourceLink = result && projectResultSourceLink(project, result.provenance.source);
+  const resultActions = result && resultCard && resultVerification && resultSourceLink ? projectResultActionPolicy({
     card: resultCard, verification: resultVerification,
-    sourceLink: projectResultSourceLink(project, result.provenance.source),
+    sourceLink: resultSourceLink,
     savedMeshChecked: Boolean(meshVerification?.checked),
     canCreateReport: Boolean(onCreateScientificReport),
     canExportReport: Boolean(onExportScientificReport),
@@ -200,7 +201,8 @@ export const ProjectResultsBrowser: React.FC<Props> = ({ project, inspection, ti
             {resultStatus?.missingArtifactIds.length ? ` · ${resultStatus.missingArtifactIds.length} unavailable artifact(s)` : ""}</p>
           {result.provenance.operation.type === SAVED_VOLUME_THRESHOLD_OPERATION.type ?
             <ProjectSavedVolumeMeasurementCheck key={`${project.identity.id}:${project.identity.structuralHash}:${result.resultId}`}
-              project={project} resultId={result.resultId} /> :
+              project={project} resultId={result.resultId}
+              historicalRevision={resultSourceLink?.status === "historical" ? result.provenance.source.revision : undefined} /> :
             <p data-testid="project-result-verification" data-scope={resultVerification!.scope}>
               Independent check: <strong>{resultVerification!.label}</strong> · {resultVerification!.detail}</p>}
           <p>Recorded status: <strong>{result.status}</strong>{resultStatus?.missingArtifactIds.length ? ` · ${resultStatus.missingArtifactIds.length} unavailable artifact(s)` : ""}</p>

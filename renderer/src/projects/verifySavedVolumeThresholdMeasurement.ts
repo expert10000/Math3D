@@ -1,8 +1,9 @@
-import { matchesScientificSourceGeneration, viewerSourceFromDocument,
-  type CanonicalJsonValue, type Math3DProject } from "@math3d/core";
+import { matchesScientificSourceGeneration, projectCommandTransaction, viewerSourceFromDocument, volumeCommandDefinitions,
+  type CanonicalJsonValue, type Math3DProject, type ScientificSourceGeneration } from "@math3d/core";
 import { verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
 import { measureThresholdRegion } from "../volume/analysis";
 import { VOLUME_ANALYSIS_METADATA_LIMIT } from "../volume/analysisWorker";
+import type { VolumeReplayBundle } from "../volume/volumeDocumentAdapter";
 import { buildNativeVolumeDataset } from "./nativeVolumeRestore";
 import type { VerifiedProjectResources } from "./projectResources";
 import { SAVED_VOLUME_THRESHOLD_OPERATION, summarizeVolumeThresholdMeasurement } from "./savedVolumeThresholdMeasurement";
@@ -20,10 +21,26 @@ export type SavedVolumeThresholdDifference = {
   recomputed: CanonicalJsonValue;
 };
 
+function findHistoricalVolumeSource(project: Math3DProject, source: ScientificSourceGeneration) {
+  const entry = project.workspace.entries.find(item => item.module === "volume" && item.expected.id === source.documentId);
+  if (!entry?.replay || source.revision >= entry.expected.revision) return;
+  const replay = entry.replay.payload as VolumeReplayBundle;
+  let document = replay.checkpoint;
+  if (matchesScientificSourceGeneration(source, viewerSourceFromDocument(document))) return document;
+  for (const { forward } of replay.transactions.slice(0, replay.cursor)) {
+    if (document.identity.revision >= source.revision) return;
+    const projected = projectCommandTransaction(document, [forward], volumeCommandDefinitions, "replay");
+    if (!projected.ok) throw new TypeError("The retained Volume commands could not be replayed.");
+    document = projected.state;
+    if (matchesScientificSourceGeneration(source, viewerSourceFromDocument(document))) return document;
+  }
+}
+
 export async function verifySavedVolumeThresholdMeasurement(
   project: Math3DProject,
   resultId: string,
   readArchive: (project: Math3DProject) => Promise<VerifiedProjectResources>,
+  scope: "current" | "historical" = "current",
 ) {
   const result = project.workspace.results.find(item => item.resultId === resultId);
   const supported = SAVED_VOLUME_THRESHOLD_OPERATION;
@@ -45,9 +62,13 @@ export async function verifySavedVolumeThresholdMeasurement(
     throw new TypeError("The recorded Volume source checksum is invalid.");
 
   const source = result.provenance.source;
-  const document = verifyMixedWorkspaceReplay(project.workspace).get(source.documentId);
+  const resolved = verifyMixedWorkspaceReplay(project.workspace);
+  if (scope === "historical" && recordedChecksum === undefined)
+    throw new TypeError("No source checksum was recorded for this historical measurement.");
+  const document = scope === "historical" ? findHistoricalVolumeSource(project, source) : resolved.get(source.documentId);
   if (!document || !matchesScientificSourceGeneration(source, viewerSourceFromDocument(document)))
-    throw new TypeError("The recorded Volume source generation is stale or unavailable.");
+    throw new TypeError(scope === "historical" ? "The exact Volume source generation is unavailable in the retained Project history." :
+      "The recorded Volume source generation is stale or unavailable.");
   if (document.format !== "math3d.volume-document" || document.source.representation !== "dense-scalar-grid" ||
     document.source.recipe.kind !== "dense-grid" || document.source.payload?.components !== 1)
     throw new TypeError("Verification requires a saved single-component dense scalar Volume.");
