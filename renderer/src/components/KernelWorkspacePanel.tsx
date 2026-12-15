@@ -18,6 +18,7 @@ import {
 import { checkpointMixedWorkspace, verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
 import { probeRendererPlatformCapabilities } from "../kernel/rendererPlatformCapabilities";
 import { nativeDocumentEditable } from "../projects/nativeProjectRestore";
+import { kernelGeometrySceneEditable } from "../projects/nativeGeometryRestore";
 import { ProjectWorkspacePanel } from "./ProjectWorkspacePanel";
 import type { Workbook } from "@math3d/workbook";
 import type { NoteSelectionDescriptor } from "../projects/projectNoteTargets";
@@ -133,7 +134,8 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
         const live = checkpointMixedWorkspace(workspace, resolved);
         const merged = mergeGraph2DHandoffCheckpoint(handoffSession.project, live);
         const replayEntries = new Map(workspace.entries.filter((entry) => entry.module === "volume" || entry.module === "graph2d" || entry.module === "curve" ||
-          entry.checkpoint.format === "math3d.surface-document" && nativeDocumentEditable(entry.checkpoint))
+          entry.checkpoint.format === "math3d.surface-document" && nativeDocumentEditable(entry.checkpoint) ||
+          entry.checkpoint.format === "math3d.geometry-document" && kernelGeometrySceneEditable(entry.checkpoint))
           .map((entry) => [entry.expected.id, entry]));
         workspace = createMixedWorkspaceDocument({ ...merged, constructions: live.constructions,
           entries: merged.entries.map((entry) => replayEntries.get(entry.expected.id) ?? entry) });
@@ -206,7 +208,7 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
                 disabled={!!restoreIssue || (!onNavigateModule && !onNavigateDocument)}>
                 {entry.module} r{entry.expected.revision}
               </button> <span style={{ wordBreak: "break-all" }}>{entry.expected.id}</span>
-              {restoreIssue && <div>{entry.module === "surface" ? "Surface" : "Volume"} editor unavailable. {restoreIssue}</div>}
+              {restoreIssue && <div>{entry.module[0]!.toUpperCase() + entry.module.slice(1)} editor unavailable. {restoreIssue}</div>}
             </div>;
           })}
           {index && reopened.relations.map((relation) => {

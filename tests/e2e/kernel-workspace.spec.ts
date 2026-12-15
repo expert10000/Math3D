@@ -2,7 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import type { MixedWorkspaceDocument, MixedWorkspaceEntry, SurfaceDocumentSource } from "@math3d/core";
 import type { CurveReplayBundle, Graph2DReplayBundle, SurfaceReplayBundle } from "@math3d/kernel";
-import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import type { GeometryReplayBundle } from "../../renderer/src/geometry/geometryDocumentAdapter";
+import { clickGeometryControl } from "../helpers/geometryControl";
+import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 import { editGraph, graphEditor, openGraphType, savedGraphDocument, savedMixedGraphEntries, saveGraphEditor } from "./helpers/graphAuthoring";
 import { exerciseMultipleGraphs } from "./helpers/projectContinuation";
 
@@ -460,6 +462,113 @@ test("mixed workspace Surface restores the native helicoid editor and its redo h
     await expect(z(page)).toHaveValue("u");
     await page.getByTestId("project-editor-redo").click();
     await expect(z(page)).toHaveValue("0.5*u");
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("mixed workspace Geometry restores a committed box and refuses altered replay", async () => {
+  test.setTimeout(300_000);
+  const core: typeof import("@math3d/core") = require(resolve("packages/core/src/index.ts"));
+  const enterGeometry = async (app: LaunchedSurfaceApp) => {
+    await resizeSurfaceAppWindow(app, 1680, 1050);
+    const page = app.page;
+    await page.getByTestId("workspace-nav-geometry").click();
+    await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible();
+    const procedural = page.getByTestId("geometry-mode-procedural");
+    if (await procedural.getAttribute("aria-pressed") !== "true")
+      await clickGeometryControl(page, "geometry-mode-procedural");
+    return page;
+  };
+  const measure = async (page: Page, expected: number) => {
+    const volume = page.getByTestId("geometry-object-volume");
+    if (!await volume.isVisible()) await clickGeometryControl(page, "geometry-professional-panel-object");
+    await expect(volume).toContainText(`${expected}.0 scene-unit³`);
+  };
+  const readBox = async (page: Page) => {
+    const workspace: MixedWorkspaceDocument = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
+    const entry = workspace.entries.find(item => item.module === "geometry")!;
+    expect(entry.replay?.format).toBe("math3d.geometry-replay.v1");
+    const replay = entry.replay!.payload as GeometryReplayBundle;
+    let state = replay.checkpoint;
+    for (const transaction of replay.transactions.slice(0, replay.cursor)) {
+      const step = core.projectCommandTransaction(state, transaction.commands, core.geometryCommandDefinitions, "replay");
+      if (!step.ok) throw new Error("The saved Geometry transaction could not be projected.");
+      state = step.state;
+    }
+    expect(state.document.identity).toEqual(entry.expected);
+    expect(state.document.source.objects).toHaveLength(1);
+    return { entry, box: state.document.source.objects[0]! };
+  };
+
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    await resetSurfaceAppState(ctx.page);
+    let page = await enterGeometry(ctx);
+    await clickGeometryControl(page, "geometry-professional-action-new");
+    await expect(page.getByTestId("geometry-empty-scene")).toBeVisible();
+    await page.getByTestId("geometry-professional-expanded-new-object").click();
+    await page.getByTestId("geometry-gallery-card-box").click();
+    const placement = page.getByTestId("geometry-placement-toolbar");
+    for (const [label, value] of [["width", "2"], ["height", "3"], ["depth", "4"]] as const)
+      await placement.getByLabel(label, { exact: true }).fill(value);
+    await placement.getByRole("button", { name: "Create at origin", exact: true }).click();
+    await expect(placement).toHaveCount(0);
+    await measure(page, 24);
+    await saveMixedWorkspace(page);
+    const initial = await readBox(page);
+    expect(initial.box).toMatchObject({ type: "box", params: { width: 2, height: 3, depth: 4 } });
+    expect(initial.box.transform).toEqual({
+      position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 },
+    });
+
+    await page.getByTestId("geometry-primary-create").click();
+    await page.getByTestId("geometry-gallery-card-sphere").dblclick();
+    await expect(page.getByTestId("geometry-scene-stats")).toContainText("2 objects");
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    page = await enterGeometry(ctx);
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, initial.entry);
+    const editor = page.getByTestId("project-geometry-editor");
+    await expect(editor).toContainText("Kernel workspace → Save mixed workspace");
+    await expect(page.getByTestId("project-geometry-object")).toHaveValue(initial.box.id);
+    await expect(page.getByTestId("geometry-scene-stats")).toContainText("1 object");
+    await measure(page, 24);
+    await saveMixedWorkspace(page);
+    const unchanged = await readBox(page);
+    expect(unchanged.entry.expected).toEqual(initial.entry.expected);
+    expect(unchanged.box).toEqual(initial.box);
+
+    await page.getByTestId("project-geometry-param-width").fill("5");
+    await measure(page, 60);
+    await saveMixedWorkspace(page);
+    const widened = await readBox(page);
+    expect(widened.entry.expected.id).toBe(initial.entry.expected.id);
+    expect(widened.entry.expected.revision).toBeGreaterThan(initial.entry.expected.revision);
+    expect(widened.box).toEqual({ ...initial.box, params: { ...initial.box.params, width: 5 } });
+
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    page = await enterGeometry(ctx);
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, widened.entry);
+    await expect(page.getByTestId("project-geometry-param-width")).toHaveValue("5");
+    await measure(page, 60);
+    await page.evaluate(id => {
+      const key = "math3d.mixed-workspace.v1";
+      const workspace = JSON.parse(localStorage.getItem(key)!);
+      const entry = workspace.entries.find((item: MixedWorkspaceEntry) => item.expected.id === id);
+      entry.replay.payload.transactions.at(-1).stateHash = `sha256:${"0".repeat(64)}`;
+      localStorage.setItem(key, JSON.stringify(workspace));
+    }, widened.entry.expected.id);
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await page.getByTestId("kernel-workspace-reopen").click();
+    await expect(page.getByTestId("kernel-workspace-message")).toContainText("Reopen failed: Could not restore Geometry transaction");
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await expect(page.getByTestId("project-geometry-object")).toHaveValue(initial.box.id);
+    await expect(page.getByTestId("project-geometry-param-width")).toHaveValue("5");
+    await measure(page, 60);
   } finally { await closeSurfaceApp(ctx); }
 });
 

@@ -41,6 +41,12 @@ export const geometryEditorSeed = (document: GeometryDocument) => {
   return { objects: scene.objects ?? [], datasetMeshObjects, datasetRevisions, constructions: raw.map((entry) => ({ ...(entry as Record<string, any>), id: String((entry as Record<string, any>).id), ...document.display.constructions[(entry as Record<string, any>).id], createdAt: document.metadata.constructionCreatedAt[(entry as Record<string, any>).id] ?? document.display.constructions[(entry as Record<string, any>).id]?.createdAt ?? 0 })) };
 };
 export const geometryDocumentEditable = (document: GeometryDocument) => { try { geometryEditorSeed(document); return true; } catch { return false; } };
+/** The standalone mixed workspace editor restores procedural primitives with no external scene data. */
+export const kernelGeometrySceneEditable = (document: GeometryDocument): boolean =>
+  document.source.objects.every(object => object.type !== "constructed") &&
+  Object.entries(document.source.extensions).every(([key, value]) =>
+    (key === LIVE_GEOMETRY_CONSTRUCTIONS || key === GEOMETRY_DATASET_MESH_OBJECTS) && Array.isArray(value) && value.length === 0) &&
+  geometryDocumentEditable(document);
 /** Copy editable native fields while preserving every other mathematical/display input. */
 export const geometrySourceFromEditor = (saved: GeometryDocument, live: GeometryDocument) => {
   const raw = live.source.extensions[LIVE_GEOMETRY_CONSTRUCTIONS] ?? [];

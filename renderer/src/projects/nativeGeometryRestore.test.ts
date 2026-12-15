@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { createGeometryDocument, geometryDocumentFromSceneDocument, createMath3DProject, createMixedWorkspaceDocument, SAGE_LOCUS_GEOMETRY_EXTENSION } from "@math3d/core";
-import { geometryEditorSeed, geometrySourceFromEditor, geometryDisplayFromEditor, projectConstructionsEditable, retainConstructionSource, LIVE_GEOMETRY_CONSTRUCTIONS, GEOMETRY_DATASET_MESH_OBJECTS } from "./nativeGeometryRestore";
+import { geometryEditorSeed, geometrySourceFromEditor, geometryDisplayFromEditor, kernelGeometrySceneEditable, projectConstructionsEditable, retainConstructionSource, LIVE_GEOMETRY_CONSTRUCTIONS, GEOMETRY_DATASET_MESH_OBJECTS } from "./nativeGeometryRestore";
 import { inspectProjectCompatibility } from "./projectTransfer";
 import { GeometryDocumentAdapter } from "../geometry/geometryDocumentAdapter";
 const fixture = (id = "project-geometry") => geometryDocumentFromSceneDocument({ id, title: "Saved construction", createdAt: 0, updatedAt: 0, objects: [{ id: "box", type: "box", name: "Research box", params: { width: 2, height: 3, depth: 4 }, visible: true, material: { color: 0x3366ff, opacity: 1 }, transform: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } }], extensions: { [LIVE_GEOMETRY_CONSTRUCTIONS]: [{ id: "center", type: "object-centroid", sourceKind: "object", sourceObjectId: "box", dependent: true }], "research.extra": { retained: 7 } } });
 const workspace = (document = fixture()) => createMixedWorkspaceDocument({ entries: [{ module: "geometry", checkpoint: document, expected: document.identity, replay: null }], activeDocumentIds: [document.identity.id], constructions: [{ kind: "scene-script", source: "box = box(2, 3, 4)", normalizedSceneScript: "box = box(2, 3, 4)" }], results: [], relations: [], artifacts: [], committedSelection: null });
 describe("native Geometry project restore", () => {
+  it("limits standalone Kernel restore to self-contained primitive scenes", () => {
+    const projectScene = fixture();
+    const primitiveScene = createGeometryDocument({
+      source: { ...projectScene.source, extensions: { [LIVE_GEOMETRY_CONSTRUCTIONS]: [] } },
+    });
+    expect(kernelGeometrySceneEditable(primitiveScene)).toBe(true);
+    expect(kernelGeometrySceneEditable(projectScene)).toBe(false);
+    const meshScene = createGeometryDocument({ source: { ...primitiveScene.source, extensions: {
+      [GEOMETRY_DATASET_MESH_OBJECTS]: [{ id: "mesh", mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] } }],
+    } } });
+    expect(geometryEditorSeed(meshScene).datasetMeshObjects).toHaveLength(1);
+    expect(kernelGeometrySceneEditable(meshScene)).toBe(false);
+  });
   it("supports procedural Geometry and recorded construction state without a Graph", () => {
     const doc = fixture(), seed = geometryEditorSeed(doc);
     expect(seed.objects[0].params.width).toBe(2); expect(seed.constructions[0].sourceObjectId).toBe("box");

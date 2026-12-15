@@ -44,7 +44,7 @@ import { commitProjectResources } from "./projects/projectResourceArchive";
 import { stageFullMeshProjectCopy, stageMeshComponentProjectCopy } from "./projects/fullMeshProjectCopy";
 import { mergeProjectLiveWorkspace } from "./projects/projectTransfer";
 import type { MeshReplayBundle } from "./mesh/meshReplay";
-import { geometryEditorSeed as restoredGeometryEditorSeed, geometryDocumentEditable, geometrySourceFromEditor, geometryDisplayFromEditor, retainConstructionSource } from "./projects/nativeGeometryRestore";
+import { geometryEditorSeed as restoredGeometryEditorSeed, geometryDocumentEditable, geometrySourceFromEditor, geometryDisplayFromEditor, kernelGeometrySceneEditable, retainConstructionSource } from "./projects/nativeGeometryRestore";
 import { curveEditorSeed, curveSourceFromEditor, surfaceEditorSeed, surfaceSourceFromEditor, nativeDocumentEditable, restoreNativeSurfaceAdapter } from "./projects/nativeProjectRestore";
 import { topologyEditorSeed, complexEditorSeed, complexSourceFromEditor, scientificDocumentEditable } from "./projects/nativeScientificRestore";
 import { TopologyDiagramCommandAdapter } from "./topology/topologyCommandAdapter";
@@ -82277,12 +82277,15 @@ case "mobius":
   }, [geometryObjects, geometryDatasetMeshObjects, geometryDerivedConstructions]);
   const geometryKernelStudySnapshot={...geometryKernelSceneSnapshot,display:{...geometryKernelSceneSnapshot.display,study:geometryPersistentStudy}};
   const geometryKernelAdapterRef = useRef<GeometryDocumentAdapter | null>(null);
+  const reopenedKernelGeometryRef = useRef<GeometryDocumentAdapter | null>(null);
   const [, setGeometryKernelRevision] = useState(1);
   if (!geometryKernelAdapterRef.current) geometryKernelAdapterRef.current = new GeometryDocumentAdapter(geometryKernelSceneSnapshot);
+  const isRestoredGeometryAdapter = (adapter: GeometryDocumentAdapter) => reopenedKernelGeometryRef.current === adapter ||
+    restoredProjectRef.current?.geometries.has(adapter.document().identity.id);
   useEffect(() => {
     const adapter = geometryKernelAdapterRef.current!;
     const before = adapter.document().identity.revision;
-    const restored = restoredProjectRef.current?.geometries.has(adapter.document().identity.id);
+    const restored = isRestoredGeometryAdapter(adapter);
     adapter.commitSource(restored ? geometrySourceFromEditor(adapter.document(), geometryKernelSceneSnapshot) : geometryKernelSceneSnapshot.source);
     adapter.commitDisplay(restored ? geometryDisplayFromEditor(adapter.document(), geometryKernelSceneSnapshot) : geometryKernelSceneSnapshot.display);
     const after = adapter.document().identity.revision;
@@ -82472,7 +82475,7 @@ case "mobius":
       entries.push({ module, checkpoint: replay ? checkpoint : document, expected: document.identity, replay });
     };
     const geometryAdapter = geometryKernelAdapterRef.current!;
-    const restoredGeometry = restoredProjectRef.current?.geometries.has(geometryAdapter.document().identity.id);
+    const restoredGeometry = isRestoredGeometryAdapter(geometryAdapter);
     geometryAdapter.commitSource(restoredGeometry ? geometrySourceFromEditor(geometryAdapter.document(), geometryKernelSceneSnapshot) : geometryKernelSceneSnapshot.source);
     geometryAdapter.commitDisplay(restoredGeometry ? geometryDisplayFromEditor(geometryAdapter.document(), geometryKernelStudySnapshot) : geometryKernelStudySnapshot.display);
     const geometryReplay = geometryAdapter.exportReplay();
@@ -83771,6 +83774,7 @@ case "mobius":
           reopenedKernelCurvesRef.current.clear();
           reopenedKernelSurfacesRef.current.clear();
           reopenedKernelVolumesRef.current.clear();
+          reopenedKernelGeometryRef.current = null;
           restoredProjectRef.current = null; setAdditionalActiveId(null); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null); setRestoredTopologyAdapter(null); setRestoredComplexAdapter(null); setRestoredVolumeAdapter(null);
           regionResultCheckEpoch.current++;
           setVectorField3DRegionResults(workspace.results.filter(result =>
@@ -83836,11 +83840,18 @@ case "mobius":
     const curves = new Map<string, CurveDocumentAdapter>();
     const surfaces = new Map<string, SurfaceDocumentAdapter>();
     const volumes = new Map<string, VolumeDocumentAdapter>();
+    let geometry: GeometryDocumentAdapter | null = null;
     const restoreIssues = new Map<string, string>();
     for (const entry of workspace.entries) {
       const document = resolved.get(entry.expected.id);
       if (document?.format === "math3d.graph2d-document") {
         graphs.set(document.identity.id, entry.replay ? restoreMixedGraphReplay(entry) : new Graph2DCommandAdapter(document));
+      }
+      if (document?.format === "math3d.geometry-document" &&
+        !workspace.relations.some(relation => relation.target.type === "document" && relation.target.generation.documentId === document.identity.id)) {
+        if (!geometry && kernelGeometrySceneEditable(document))
+          geometry = entry.replay ? GeometryDocumentAdapter.restore(entry.replay.payload as Parameters<typeof GeometryDocumentAdapter.restore>[0]) : new GeometryDocumentAdapter(document);
+        else restoreIssues.set(document.identity.id, "Mixed workspaces can open one self-contained procedural scene of primitives.");
       }
       if (document?.format === "math3d.curve-document" && document.source.representation === "parametric" && nativeDocumentEditable(document)) {
         // Checkpoint-only Graph companions still open through their promotion viewer.
@@ -83871,6 +83882,7 @@ case "mobius":
     reopenedKernelCurvesRef.current = curves;
     reopenedKernelSurfacesRef.current = surfaces;
     reopenedKernelVolumesRef.current = volumes;
+    reopenedKernelGeometryRef.current = geometry;
     const volume = focusId ? volumes.get(focusId) : undefined;
     if (volume) {
       setProjectMiddleContent(null);
@@ -84033,7 +84045,9 @@ case "mobius":
     }
     setAdditionalActiveId(null);
     const surface = module === "surface" ? restored?.surfaces.get(id) ?? reopenedKernelSurfacesRef.current.get(id) : undefined;
-    const geometry = restored?.geometries.get(id);
+    const kernelGeometry = reopenedKernelGeometryRef.current;
+    const geometry = module === "geometry" ? restored?.geometries.get(id) ??
+      (kernelGeometry?.document().identity.id === id ? kernelGeometry : null) : null;
     const topology = restored?.topologies.get(id), complex = restored?.complexes.get(id);
     const mesh = restored?.meshes.get(id) ?? liveMeshCopy;
     if (mesh) {
@@ -84097,6 +84111,7 @@ case "mobius":
     }
     if (geometry) {
       const document = geometry.document(), seed = restoredGeometryEditorSeed(document);
+      if (!restored) setActiveProjectDocumentId(null);
       const study=restoreGeometryStudy(document.display.study);
       geometryReportQueue.cancel();geometryEvidenceWorker.cancel();stopGeometryPlacement();setGeometryRouteComparison(null);
       setGeometrySavedReportSnapshots(study?.reports??[]);setGeometryReportOptions(study?.options??DEFAULT_REPORT_OPTIONS);
@@ -84125,8 +84140,10 @@ case "mobius":
       setGeometrySelectedDerivedConstructionId(seed.constructions[0]?.id ?? null);
       setGeometryMultiSelectionSet(createUnifiedSelectionSet([])); setGeometryObjectHistoryById({}); setGeometryConstructionHistory([]);
       setGeometryObjectRevisionById({...seed.datasetRevisions,...study?.revisions}); setGeometryObjectParamDrafts({}); setGeometryProceduralPick(null); setGeometryProceduralHoverPick(null);
-      setGeometryScratchSceneSeed(normalizeConstructionLabSeed(restored?.workspace.constructions.find((entry) => entry.kind === "scratch")?.source));
-      setGeometryWorkbookSceneSeeds(normalizeConstructionLabSeedRecord(restored?.workspace.constructions.find((entry) => entry.kind === "workbook")?.source));
+      if (restored) {
+        setGeometryScratchSceneSeed(normalizeConstructionLabSeed(restored.workspace.constructions.find((entry) => entry.kind === "scratch")?.source));
+        setGeometryWorkbookSceneSeeds(normalizeConstructionLabSeedRecord(restored.workspace.constructions.find((entry) => entry.kind === "workbook")?.source));
+      }
       setActiveGraph2DTargetId(null); setGeometryMode("procedural"); setGeometryProceduralPanelTab("object"); setMode("geometry");
       if (roomyProjectGeometry) {
         setGeometryViewerControlsOpen(false);
@@ -89155,11 +89172,11 @@ case "mobius":
         </div>
       )}
 
-      {mode === "geometry" && restoredProjectRef.current?.geometries.has(geometryKernelAdapterRef.current!.document().identity.id) && <div data-testid="project-geometry-editor" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "6px 14px" }}>
+      {mode === "geometry" && isRestoredGeometryAdapter(geometryKernelAdapterRef.current!) && <div data-testid="project-geometry-editor" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "6px 14px" }}>
         <span>Saved Geometry · {geometryKernelAdapterRef.current!.document().metadata.title} · {geometryKernelAdapterRef.current!.document().identity.id}</span>
         <label>Object <select data-testid="project-geometry-object" value={geometrySelectedObjectId ?? ""} onChange={(event) => setGeometrySelectedObjectId(event.target.value)}>{geometryObjects.map((object) => <option key={object.id} value={object.id}>{object.name}</option>)}</select></label>
         {geometrySelectedObject && Object.entries(geometrySelectedObject.params).filter(([, value]) => typeof value === "number").map(([key, value]) => <label key={key}>{key} <input data-testid={`project-geometry-param-${key}`} type="number" value={Number(value)} style={{ width: 75 }} onChange={(event) => { if (event.target.value && Number.isFinite(Number(event.target.value))) handleUpdateGeometryParam(geometrySelectedObject.id, key, Number(event.target.value)); }} /></label>)}
-        <span>Projects → Save project keeps these edits.</span>
+        <span>{restoredProjectRef.current ? "Projects → Save project keeps these edits." : "Kernel workspace → Save mixed workspace keeps these edits."}</span>
       </div>}
       {restoredTopologyAdapter && mode === "topology" && <div data-testid="project-topology-editor" style={{ padding: "6px 14px" }}>Saved Topology · {restoredTopologyAdapter.current().name} · {restoredTopologyAdapter.document().identity.id} · Projects → Save project keeps these edits.</div>}
       {nativeVolumeActive && activeKernelModule === "volume" && <VolumeProjectEditor key={restoredVolumeAdapter!.document().identity.id} adapter={restoredVolumeAdapter!} onRestore={(restoreSettings = false) => activateRestoredVolume(restoredVolumeAdapter!, restoreSettings)} />}
