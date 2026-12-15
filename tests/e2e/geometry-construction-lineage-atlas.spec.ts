@@ -21,8 +21,9 @@ test("Geometry Atlas links scene selection, Inspector, keyboard map and responsi
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"); });
     await page.reload();
     await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
-    await page.getByTestId("geometry-professional-tool-navigate").click();
+    await page.getByTestId("geometry-professional-panel-scene").click();
     await page.getByTestId("geometry-open-atlas").click();
     await page.setViewportSize({ width: 1680, height: 1400 });
     const atlas = page.getByTestId("geometry-construction-lineage-atlas");
@@ -136,6 +137,7 @@ test("Geometry Atlas explains and regenerates a stale derived Mesh", async ({}, 
     await page.evaluate(() => { localStorage.clear(); localStorage.setItem("math3d.computeEngines.firstLaunchSeen", "1"); });
     await page.reload();
     await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
     await page.getByTestId("geometry-professional-panel-object").click();
     const products = page.getByTestId("geometry-derived-products").first();
@@ -143,7 +145,7 @@ test("Geometry Atlas explains and regenerates a stale derived Mesh", async ({}, 
     await expect(products).toContainText("ready");
     await page.getByTestId("geometry-object-param-width").fill("3");
     await expect(products).toContainText("stale");
-    await page.getByTestId("geometry-professional-tool-navigate").click();
+    await page.getByTestId("geometry-professional-panel-scene").click();
     await page.getByTestId("geometry-open-atlas").click();
     await page.setViewportSize({ width: 1680, height: 1400 });
     await page.getByRole("button", { name: "Left", exact: true }).click();

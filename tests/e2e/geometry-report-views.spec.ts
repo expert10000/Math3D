@@ -11,7 +11,9 @@ test("Geometry Report images follow actual objects, persist in Projects and prin
     session.app=await launchRepoElectron({args:["."],cwd:root,env});const page=await session.app.firstWindow();await page.waitForLoadState("domcontentloaded");await page.setViewportSize({width:1680,height:1100});return page;};
   try{
     let page=await launch();await page.evaluate(()=>{localStorage.clear();localStorage.setItem("math3d.computeEngines.firstLaunchSeen","1");});await page.reload();
-    await page.getByRole("button",{name:"Geometry",exact:true}).first().click();await page.getByRole("button",{name:"Gallery",exact:true}).first().click();await page.getByTestId("geometry-open-prepared-scene-5").click();
+    await page.getByRole("button",{name:"Geometry",exact:true}).first().click();await page.getByRole("button",{name:"Gallery",exact:true}).first().click();
+    await page.getByTestId("geometry-primary-library").click();
+    await page.getByTestId("geometry-open-prepared-scene-5").click();
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();let report=page.getByTestId("geometry-report");
     let views=report.getByTestId("geometry-report-object-views"),grid=views.getByTestId("geometry-report-object-images");
     await expect(grid.locator("img")).toHaveCount(5,{timeout:30000});

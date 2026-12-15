@@ -125,6 +125,7 @@ test("Geometry mode controls collapse while stages and the compact Journey stay 
     await resizeSurfaceAppWindow(app, 1680, 1000);
     const geometry = page.getByTestId("workspace-nav-geometry");
     await geometry.click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByTestId("geometry-mode-procedural").click();
     await page.getByTestId("geometry-workflow-step-analyze").click();
     const group = page.getByTestId("geometry-mode-workflow");

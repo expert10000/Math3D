@@ -269,6 +269,7 @@ test("Surface and Geometry route polynomial factor and exact roots through Compu
   for (const context of ["surface", "geometry"] as const) {
     if (context === "geometry") {
       await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
+      await page.getByTestId("geometry-professional-action-more").click({ force: true });
       await page.getByTestId("geometry-professional-panel-services").click({ force: true });
     }
     const panel = page.getByTestId(`scientific-services-${context}`);

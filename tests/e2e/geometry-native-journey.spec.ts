@@ -7,7 +7,10 @@ test("Journey stage, subflow and mode controls open their own tools and keep the
   try{
     app=await launchSurfaceApp();const page=app.page;const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
     await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
-    await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("workspace-nav-geometry").click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-primary-library").click();
     await page.getByTestId("geometry-open-prepared-scene-5").click();
     const journey=page.getByTestId("geometry-journey"),report=page.getByTestId("geometry-report");
     const openBrowser=async()=>{if(await journey.getByTestId("geometry-journey-browse").getAttribute("aria-expanded")==="false")await journey.getByTestId("geometry-journey-browse").click();};
@@ -91,7 +94,10 @@ test("horizontal Geometry Journey navigates without executing, tracks evidence a
   try{
     app=await launchSurfaceApp();const page=app.page;const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
     await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
-    await page.getByTestId("workspace-nav-geometry").click();await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("workspace-nav-geometry").click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
+    await page.getByTestId("geometry-mode-procedural").click();
+    await page.getByTestId("geometry-primary-library").click();
     await page.getByTestId("geometry-open-prepared-scene-5").click();
     const journey=page.getByTestId("geometry-journey"),search=journey.getByRole("textbox",{name:"Find a Geometry task"});
     const openBrowser=async()=>{if(await journey.getByTestId("geometry-journey-browse").getAttribute("aria-expanded")==="false")await journey.getByTestId("geometry-journey-browse").click();};

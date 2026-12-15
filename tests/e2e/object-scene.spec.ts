@@ -74,13 +74,14 @@ const clickFirstVisibleButton = async (page: Page, name: string | RegExp) => {
 
 const openProceduralGeometry = async (page: Page) => {
   await clickFirstVisibleButton(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
+  await expect(page.getByTestId("geometry-viewer-panel")).toBeVisible();
+  if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
   await clickFirstVisibleButton(page, "Procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
 };
 
 const openGeometrySceneTree = async (page: Page) => {
-  await page.getByTestId("geometry-professional-tool-navigate").click();
+  await page.getByTestId("geometry-professional-panel-scene").click();
   await expect(page.getByTestId("unified-object-tree")).toBeVisible();
 };
 
@@ -156,9 +157,8 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     for (const id of ["gallery", "new", "demo", "compare", "more"]) {
       await expect(page.getByTestId(`geometry-professional-action-${id}`)).toBeVisible();
     }
-    for (const id of ["construct", "modify", "analyze", "navigate"]) {
-      await expect(page.getByTestId(`geometry-professional-tool-${id}`)).toBeVisible();
-    }
+    const navigation = page.getByTestId("geometry-primary-navigation");
+    await expect(navigation.getByRole("button")).toHaveText(["Scene", "Create", "Construct", "Modify", "Analyze", "Library"]);
 
     await page.getByTestId("geometry-professional-tool-modify").click();
     await expect(page.getByTestId("geometry-selection-driven-modify")).toBeVisible();
@@ -173,7 +173,7 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await expect(page.getByTestId("geometry-professional-expanded-object-gallery")).toBeVisible();
     await expect(page.getByTestId("geometry-professional-expanded-scene-gallery")).toBeVisible();
 
-    await page.getByTestId("geometry-professional-tool-navigate").click();
+    await page.getByTestId("geometry-professional-panel-scene").click();
     const sceneTree = page.getByTestId("unified-object-tree");
     const semanticNavigator = page.getByTestId("geometry-semantic-navigator");
     await expect(sceneTree).toBeVisible();
@@ -204,7 +204,7 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await expect(page.getByTestId("geometry-semantic-status")).toContainText("selected");
     await page.getByTestId("geometry-semantic-command-frame").click();
     await expect(page.getByTestId("geometry-semantic-status")).toContainText("Framed");
-    await page.getByTestId("geometry-professional-tool-analyze").click();
+    await page.getByTestId("geometry-professional-panel-analysis").click();
     await page.getByRole("button", { name: "volume / area / centroid / bounds", exact: true }).click();
     await expect(page.getByTestId("geometry-analysis-result-semantic-source")).toContainText("geometry-semantic-v1");
     await expect(page.getByTestId("geometry-analysis-result-lifecycle")).toContainText("ready");
@@ -292,10 +292,11 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await expect(page.getByText(/Committed Bézier/)).toBeVisible();
 
     await page.getByTestId("geometry-professional-action-more").click();
+    await expect(page.getByTestId("geometry-script-workspace")).toBeHidden();
+    await page.getByTestId("geometry-open-script-workspace").click();
     await expect(page.getByTestId("geometry-script-workspace")).toBeVisible();
     await page.getByRole("button", { name: "Sidebar", exact: true }).click();
     await expect(page.getByText("Procedural scripting", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("geometry-professional-expanded-script")).toBeVisible();
     await page.getByTestId("geometry-scene-to-script").click();
     await expect(page.getByTestId("geometry-procedural-script-editor")).toHaveValue(/constructionKind=surface-bezier/);
     await expect(page.getByTestId("geometry-procedural-script-editor")).toHaveValue(/authoringSource=professional-construct/);
@@ -304,23 +305,23 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
 
     await page.getByTestId("geometry-professional-action-new").click();
     await page.getByTestId("geometry-professional-expanded-new-scratch").click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
     await expect(page.getByTestId("geometry-mode-scratch")).toHaveAttribute("aria-pressed", "true");
     await page.getByTestId("geometry-workspace-tab-scene").click();
     await page.getByText("Scene & workbook actions", { exact: true }).click();
     await expect(page.getByTestId("geometry-publish-construction-scene")).toBeEnabled();
     await page.getByTestId("geometry-publish-construction-scene").click();
-    await expect(page.getByTestId("geometry-mode-procedural")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("unified-object-tree")).toContainText("Scratch construction");
     const newWorkbookEntry = page.getByTestId("geometry-professional-expanded-new-workbook");
     if (!(await newWorkbookEntry.isVisible())) await page.getByTestId("geometry-professional-action-new").click();
     await newWorkbookEntry.click();
-    await expect(page.getByTestId("geometry-mode-workbook")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("combobox", { name: "Workbook", exact: true })).toBeVisible();
 
     await page.getByTestId("geometry-professional-action-demo").click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
     await expect(page.getByTestId("geometry-mode-demo")).toHaveAttribute("aria-pressed", "true");
-    await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByTestId("geometry-mode-procedural").click();
-    await expect(page.getByTestId("geometry-mode-procedural")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("geometry-primary-navigation")).toBeVisible();
   } finally {
     if (app) await app.close();
     rmSync(profileDir, { recursive: true, force: true });
@@ -406,7 +407,7 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
   }
 });
 
-test("Geometry gallery: select vs add flow, quick add, and filtering", async () => {
+test("Geometry gallery stages placement, supports defaults, and filters objects", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-gallery-"));
   const env = {
     APPDATA: profileDir,
@@ -421,21 +422,72 @@ test("Geometry gallery: select vs add flow, quick add, and filtering", async () 
 
     await resetStorage(page);
     await openProceduralGeometry(page);
+    const collapseWorkflow = page.getByTestId("geometry-mode-workflow-collapse");
+    if (await collapseWorkflow.isVisible()) await collapseWorkflow.click();
     const baseCount = (await readGeometryStats(page)).objectCount;
 
     const sphereCard = page.getByTestId("geometry-gallery-card-sphere");
     await expect(sphereCard).toBeVisible();
     await sphereCard.click({ position: { x: 16, y: 16 } });
+    const placement = page.getByTestId("geometry-placement-toolbar");
+    await expect(placement).toContainText("Place Sphere");
+    await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount);
+    await page.keyboard.press("Escape");
+    await expect(placement).toHaveCount(0);
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount);
 
-    await page.getByTestId("geometry-add-object").click();
+    await sphereCard.click({ position: { x: 16, y: 16 } });
+    await placement.getByRole("spinbutton", { name: "radius", exact: true }).fill("1.5");
+    const canvas = page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+    const bounds = await canvas.boundingBox();
+    if (!bounds) throw new Error("Geometry canvas has no visible bounds.");
+    await canvas.click({ position: { x: bounds.width * 0.8, y: bounds.height * 0.6 }, modifiers: ["Shift", "Control"] });
+    await expect(placement.getByTestId("geometry-placement-status")).toContainText("Target");
+    await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount);
+    await page.keyboard.press("Enter");
+    await expect(placement).toHaveCount(0);
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount + 1);
+    await page.getByTestId("geometry-right-panel-tab-properties").click();
+    await expect(page.getByTestId("geometry-right-panel").getByTestId("geometry-object-param-radius")).toHaveValue("1.5");
 
-    const quickAddTorus = page.getByTestId("geometry-gallery-quick-add-torus");
-    await expect(quickAddTorus).toBeVisible();
-    await expect(quickAddTorus).toBeEnabled();
-    await quickAddTorus.dispatchEvent("click");
+    const torus = page.getByTestId("geometry-gallery-card-torus");
+    await expect(torus).toBeEnabled();
+    await torus.dblclick({ position: { x: 16, y: 16 } });
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount + 2);
+    await expect(placement).toHaveCount(0);
+
+    await torus.scrollIntoViewIfNeeded();
+    const sourceBounds = await torus.boundingBox();
+    if (!sourceBounds) throw new Error("The torus card has no visible bounds.");
+    await page.mouse.move(sourceBounds.x + 16, sourceBounds.y + 16);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(sourceBounds.x + 36, sourceBounds.y + 16, { steps: 4 });
+      await expect(placement).toContainText("Place Torus");
+      const dragBounds = await canvas.boundingBox();
+      if (!dragBounds) throw new Error("Geometry canvas has no visible drag target.");
+      const dropX = dragBounds.x + dragBounds.width * 0.8;
+      const dropY = dragBounds.y + dragBounds.height * 0.6;
+      await page.mouse.move(dropX - 4, dropY, { steps: 6 });
+      await page.mouse.move(dropX, dropY);
+    } finally {
+      await page.mouse.up();
+    }
+    await expect(placement.getByTestId("geometry-placement-status")).toContainText("Target");
+    await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount + 2);
+    await placement.getByRole("button", { name: "Confirm placement" }).click();
+    await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(baseCount + 3);
+
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await expect(page.getByTestId("geometry-bottom-content-kernel").getByTestId("kernel-workspace-panel")).toBeVisible();
+    await page.getByTestId("geometry-bottom-history").click();
+    await expect(page.getByTestId("geometry-operation-history")).toContainText("Operation history");
+    await page.getByTestId("geometry-bottom-results").click();
+    await expect(page.getByTestId("geometry-bottom-content-results")).toBeVisible();
+    await page.getByTestId("geometry-bottom-workbook").click();
+    await expect(page.getByTestId("geometry-bottom-content-workbook")).toBeVisible();
+    await page.getByTestId("geometry-bottom-workbook").click();
+    await expect(page.getByTestId("geometry-bottom-content-workbook")).toHaveCount(0);
 
     await page.getByTestId("geometry-gallery-search").fill("zzzz-no-match");
     await expect(page.getByText("No gallery cards match this search/filter.")).toBeVisible();
@@ -448,7 +500,7 @@ test("Geometry gallery: select vs add flow, quick add, and filtering", async () 
     if (app) {
       await app.close();
     }
-    rmSync(profileDir, { recursive: true, force: true });
+    rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
 

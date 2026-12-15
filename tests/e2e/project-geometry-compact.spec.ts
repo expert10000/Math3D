@@ -25,8 +25,8 @@ test("Geometry Notes keeps its viewer and controls reachable in a compact Projec
     expect(view!.y).toBeLessThan(500);
     expect(view!.height).toBeGreaterThan(300);
     expect(view!.y + view!.height).toBeLessThanOrEqual(859);
-    await page.getByTestId("geometry-professional-tool-navigate").scrollIntoViewIfNeeded();
-    await expect(page.getByTestId("geometry-professional-tool-navigate")).toBeInViewport();
+    await page.getByTestId("geometry-professional-panel-scene").scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("geometry-professional-panel-scene")).toBeInViewport();
     await page.screenshot({ path: test.info().outputPath("geometry-notes-compact.png") });
   } finally { await closeSurfaceApp(ctx); }
 });

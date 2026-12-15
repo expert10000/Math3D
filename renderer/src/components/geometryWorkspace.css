@@ -1,0 +1,178 @@
+.geometry-workspace-frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.geometry-primary-navigation {
+  position: sticky;
+  top: -12px;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 4px 0;
+  background: var(--panel);
+}
+
+.geometry-primary-navigation button,
+.geometry-bottom-bar button,
+.geometry-placement-toolbar button,
+.geometry-placement-toolbar select {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-strong);
+  color: var(--text);
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+.geometry-primary-navigation button[aria-current="page"],
+.geometry-bottom-bar button[aria-expanded="true"],
+.geometry-placement-toolbar button.geometry-placement-confirm:not(:disabled) {
+  border-color: #2563a6;
+  background: #e4f1ff;
+  color: #173c68;
+  font-weight: 700;
+}
+
+.geometry-bottom-panel {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  max-height: min(320px, 30vh);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.geometry-bottom-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 6px;
+}
+
+.geometry-bottom-content {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.geometry-bottom-content .geometry-bottom-list {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.geometry-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px 0;
+}
+
+.geometry-bottom-content .geometry-history-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+}
+
+.geometry-library {
+  display: grid;
+  gap: 8px;
+}
+
+.geometry-placement-toolbar {
+  position: absolute;
+  z-index: 20;
+  bottom: 8px;
+  left: 8px;
+  width: min(310px, 62%);
+  max-height: min(80%, 360px);
+  overflow: auto;
+  box-sizing: border-box;
+  display: grid;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-strong);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+  font-size: 12px;
+}
+
+.geometry-placement-toolbar header,
+.geometry-placement-toolbar footer,
+.geometry-placement-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.geometry-placement-options label,
+.geometry-placement-parameters label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.geometry-placement-parameters {
+  display: grid;
+  gap: 5px;
+  margin-top: 5px;
+  max-height: 86px;
+  overflow: auto;
+}
+
+.geometry-placement-parameters label {
+  justify-content: space-between;
+}
+
+.geometry-placement-parameters input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 45%;
+  min-width: 0;
+}
+
+.geometry-placement-status {
+  display: grid;
+  gap: 3px;
+}
+
+.geometry-study-placement-status {
+  position: absolute;
+  z-index: 8;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-strong);
+  color: var(--text);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.geometry-gallery-scan-card[draggable="true"] {
+  cursor: grab;
+}
+
+.geometry-gallery-scan-card[draggable="true"]:active {
+  cursor: grabbing;
+}

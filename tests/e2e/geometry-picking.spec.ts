@@ -146,13 +146,13 @@ const configureGeometryViewerForConstructionPicking = async (page: Page) => {
 
 const openProceduralGeometry = async (page: Page, quickAddId = "torus") => {
   await clickFirstVisibleButton(page, "Geometry");
-  await expect(page.getByRole("heading", { name: "Scene", exact: true })).toBeVisible();
+  await expect(page.getByTestId("geometry-viewer-panel")).toBeVisible();
   if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
   await clickFirstVisibleButton(page, "Procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
-  const quickAdd = page.getByTestId(`geometry-gallery-quick-add-${quickAddId}`);
+  const quickAdd = page.getByTestId(`geometry-gallery-card-${quickAddId}`);
   await expect(quickAdd).toBeVisible();
-  await quickAdd.click();
+  await quickAdd.dblclick();
   await expect(page.getByTestId("geometry-pick-committed")).toBeVisible();
 };
 
@@ -764,7 +764,7 @@ test("Geometry box topology distinguishes raw indices from requested position in
     await report.getByRole("button", { name: "Close Geometry Report" }).click();
 
     await page.getByTestId("geometry-professional-action-gallery").click();
-    await page.getByTestId("geometry-gallery-quick-add-box").click();
+    await page.getByTestId("geometry-gallery-card-box").dblclick();
     await page.getByTestId("geometry-workflow-step-analyze").click();
     await collapseGeometryTasks(page);
     await page.getByTestId("geometry-workflow-command-analyze-topology").click();
@@ -1279,6 +1279,7 @@ test("Geometry construct: plane method readiness uses stable messages and preset
     await resetStorage(page);
     await page.setViewportSize({ width: 1600, height: 900 });
     await clickFirstVisibleButton(page, "Geometry");
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
     await clickFirstVisibleButton(page, "Procedural");
     await clickFirstVisibleButton(page, "Construct");
     await selectConstructPanelTab(page, "create");

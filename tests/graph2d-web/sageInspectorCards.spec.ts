@@ -90,6 +90,7 @@ test("Surface and Geometry Inspectors render typed Sage results and failures", a
   await expect(analysis).toContainText("Committed an implicit surface");
 
   await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
+  await page.getByTestId("geometry-professional-action-more").click({ force: true });
   await page.getByTestId("geometry-professional-panel-services").click({ force: true });
   const geometry = page.getByTestId("scientific-services-geometry");
   await geometry.getByLabel("SageMath backend").selectOption("docker");

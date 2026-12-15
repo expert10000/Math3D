@@ -526,6 +526,7 @@ export type OverlayLabelSet = {
 export type OverlayMeshGroup = {
   positions: ArrayLike<number>;
   indices?: ArrayLike<number> | null;
+  translation?: { x: number; y: number; z: number };
   color: number;
   colors?: ArrayLike<number> | null;
   opacity?: number;
@@ -533,6 +534,17 @@ export type OverlayMeshGroup = {
   depthTest?: boolean;
   depthWrite?: boolean;
   renderOrder?: number;
+};
+export type SurfaceViewerPlacementPick = {
+  point: { x: number; y: number; z: number };
+  meshKey?: string;
+  modifiers: SurfaceViewerPickModifiers;
+};
+
+export type SurfaceViewerPlacement = {
+  dragType: string;
+  onHover: (pick: SurfaceViewerPlacementPick | null) => void;
+  onTarget: (pick: SurfaceViewerPlacementPick | null, fromDrop: boolean) => void;
 };
 type SurfaceDecompositionCell = {
   id: string;
@@ -1783,6 +1795,7 @@ type Props = {
     modifiers?: SurfaceViewerPickModifiers;
   }) => void;
   onInspectHoverMiss?: () => void;
+  inspectPlacement?: SurfaceViewerPlacement;
   inspectSelectionMeshKey?: string | null;
   selectionHighlightOverlays?: {
     meshGroups: readonly OverlayMeshGroup[];
@@ -2024,6 +2037,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     onInspectPickMiss,
     onInspectHover,
     onInspectHoverMiss,
+    inspectPlacement,
     inspectSelectionMeshKey = null,
     selectionHighlightOverlays,
     inspectPoint = null,
@@ -2203,6 +2217,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const onInspectPickMissRef = useRef(onInspectPickMiss);
   const onInspectHoverRef = useRef(onInspectHover);
   const onInspectHoverMissRef = useRef(onInspectHoverMiss);
+  const inspectPlacementRef = useRef(inspectPlacement);
   const onDragStartRef = useRef(onDragStart);
   const onDragRef = useRef(onDrag);
   const onDragEndRef = useRef(onDragEnd);
@@ -2650,6 +2665,9 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   useEffect(() => {
     onInspectHoverMissRef.current = onInspectHoverMiss;
   }, [onInspectHoverMiss]);
+  useEffect(() => {
+    inspectPlacementRef.current = inspectPlacement;
+  }, [inspectPlacement]);
   useEffect(() => {
     dragEnabledRef.current = dragEnabled;
   }, [dragEnabled]);
@@ -5337,8 +5355,50 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       });
     };
 
+    let placementPointerStart: [number, number] | null = null;
+    const readPlacementPick = (event: MouseEvent): SurfaceViewerPlacementPick | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((event.clientY - rect.top) / rect.height) * 2);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([surfaceObjRef.current ?? surfaceObj], true).filter(isGeometryPickableIntersection);
+      const hit = hits.find((candidate) => candidate.object.userData.__surfaceMeshOverrideId != null) ?? hits[0];
+      const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const point = hit?.point ?? raycaster.ray.intersectPlane(ground, new THREE.Vector3());
+      if (!point) return null;
+      const meshId = hit?.object.userData.__surfaceMeshOverrideId;
+      return {
+        point: { x: point.x, y: point.y, z: point.z },
+        meshKey: meshId == null ? undefined : String(meshId),
+        modifiers: { ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey },
+      };
+    };
+    const handlePlacementClick = (event: MouseEvent) => {
+      const start = placementPointerStart;
+      placementPointerStart = null;
+      if (event.button !== 0 || !start || Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 5) return;
+      inspectPlacementRef.current?.onTarget(readPlacementPick(event), false);
+    };
+    const handlePlacementDragOver = (event: DragEvent) => {
+      const placement = inspectPlacementRef.current;
+      if (!placement || !event.dataTransfer?.types.includes(placement.dragType)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+      placement.onHover(readPlacementPick(event));
+    };
+    const handlePlacementDrop = (event: DragEvent) => {
+      const placement = inspectPlacementRef.current;
+      if (!placement || !event.dataTransfer?.types.includes(placement.dragType)) return;
+      event.preventDefault();
+      placement.onTarget(readPlacementPick(event), true);
+    };
+    const clearPlacementHover = () => inspectPlacementRef.current?.onHover(null);
+
       const handlePointerDown = (event: PointerEvent) => {
         interruptCameraTour();
+        if (inspectPlacementRef.current) {
+          placementPointerStart = event.button === 0 ? [event.clientX, event.clientY] : null;
+          return;
+        }
         if (
           !(showChartGridRef.current && surfaceCellSelectionEnabledRef.current) &&
           !probeEnabled &&
@@ -5849,6 +5909,10 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
     let lastInspectHoverPickAt = 0;
     const handlePointerMove = (event: PointerEvent) => {
+      if (inspectPlacementRef.current) {
+        if (!event.buttons) inspectPlacementRef.current.onHover(readPlacementPick(event));
+        return;
+      }
       const dragState = dragStateRef.current;
       const topologyDragState = topologyGizmoDragStateRef.current;
       const inspectHoverCb = onInspectHoverRef.current;
@@ -6088,6 +6152,11 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
     renderer.domElement.addEventListener("pointerdown", handlePointerDown);
     renderer.domElement.addEventListener("pointermove", handlePointerMove);
+    renderer.domElement.addEventListener("click", handlePlacementClick);
+    renderer.domElement.addEventListener("pointerleave", clearPlacementHover);
+    renderer.domElement.addEventListener("dragover", handlePlacementDragOver);
+    renderer.domElement.addEventListener("dragleave", clearPlacementHover);
+    renderer.domElement.addEventListener("drop", handlePlacementDrop);
     renderer.domElement.addEventListener("wheel", handleWheel, { passive: false });
     window.addEventListener("pointerup", handlePointerUp);
 
@@ -6247,6 +6316,11 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       disposeTouchGestures();
       renderer.domElement.removeEventListener("pointerdown", handlePointerDown);
       renderer.domElement.removeEventListener("pointermove", handlePointerMove);
+      renderer.domElement.removeEventListener("click", handlePlacementClick);
+      renderer.domElement.removeEventListener("pointerleave", clearPlacementHover);
+      renderer.domElement.removeEventListener("dragover", handlePlacementDragOver);
+      renderer.domElement.removeEventListener("dragleave", clearPlacementHover);
+      renderer.domElement.removeEventListener("drop", handlePlacementDrop);
       renderer.domElement.removeEventListener("wheel", handleWheel);
       window.removeEventListener("pointerup", handlePointerUp);
       controls.removeEventListener("change", handleControlsChangeDebug);
@@ -8622,6 +8696,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       });
       const mesh = new THREE.Mesh(geom, mat);
       mesh.renderOrder = entry.renderOrder ?? 220;
+      if (entry.translation) mesh.position.set(entry.translation.x, entry.translation.y, entry.translation.z);
       mesh.frustumCulled = false;
       group.add(mesh);
     }

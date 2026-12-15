@@ -26,6 +26,7 @@ test("Geometry Report presents analysis, full registry and portable evidence", a
     await page.reload();
     await page.setViewportSize({ width: 1680, height: 1200 });
     await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
     await page.getByTestId("geometry-professional-panel-analysis").click();
     await page.getByRole("button", { name: "volume / area / centroid / bounds" }).click();
@@ -98,6 +99,7 @@ test("Geometry Report presents analysis, full registry and portable evidence", a
 
     await page.setViewportSize({ width: 1680, height: 1200 });
     await page.getByRole("button", { name: "Gallery", exact: true }).first().click();
+    await page.getByTestId("geometry-primary-library").click();
     await page.getByTestId("geometry-open-prepared-scene-5").click();
     await page.getByTestId("geometry-professional-panel-analysis").click();
     await page.getByTestId("geometry-open-report").click();

@@ -248,16 +248,9 @@ async function clickCard(page: Page, card: CardCandidate): Promise<void> {
 }
 
 async function clickGeometryQuickAdd(page: Page, card: CardCandidate): Promise<string> {
-  const cardId = card.testId.replace(/^geometry-gallery-card-/, "");
-  const quickAdd = cardId ? page.getByTestId(`geometry-gallery-quick-add-${cardId}`).first() : null;
-  if (quickAdd && (await quickAdd.isVisible().catch(() => false)) && (await quickAdd.isEnabled().catch(() => false))) {
-    await quickAdd.scrollIntoViewIfNeeded();
-    await quickAdd.click();
-    return `quick-add:${cardId}`;
-  }
-  await clickCard(page, card);
-  await page.keyboard.press("Enter");
-  return `card-enter:${card.testId || card.key}`;
+  const primitive = page.getByTestId(card.testId).first();
+  await primitive.dblclick();
+  return `card-double-click:${card.testId || card.key}`;
 }
 
 async function readSceneState(

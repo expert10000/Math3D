@@ -13,7 +13,9 @@ test("Geometry evidence is viewer-linked, qualified, repairable and restored fro
   try{
     let page=await launch();await page.evaluate(()=>{localStorage.clear();localStorage.setItem("math3d.computeEngines.firstLaunchSeen","1");});await page.reload();
     await page.getByRole("button",{name:"Geometry",exact:true}).first().click();await page.getByRole("button",{name:"Procedural",exact:true}).first().click();
-    await page.getByRole("button",{name:"Gallery",exact:true}).first().click();await page.getByTestId("geometry-open-prepared-scene-5").click();
+    await page.getByRole("button",{name:"Gallery",exact:true}).first().click();
+    await page.getByTestId("geometry-primary-library").click();
+    await page.getByTestId("geometry-open-prepared-scene-5").click();
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     let report=page.getByTestId("geometry-report");await report.locator(".geometry-report-source").filter({hasText:"Coral torus"}).click();
     await report.getByTestId("geometry-report-section-surfaces").getByRole("button",{name:"Compute",exact:true}).click();

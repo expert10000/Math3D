@@ -162,6 +162,7 @@ test("desktop Sage backend selector sends shared operations to the Docker servic
     await expect(page.getByTestId("workbook-sage-evidence")).toContainText('"backend": "docker"');
     await expect(page.getByTestId("workbook-sage-evidence")).toContainText('"text": "desktop-docker-result"');
     await page.getByRole("button", { name: "Geometry", exact: true }).first().click();
+    if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByTestId("geometry-mode-procedural").click();
     await page.getByTestId("geometry-open-built-in-scene-presets").click();
     const geometryServices = page.getByTestId("scientific-services-geometry");

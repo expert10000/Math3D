@@ -13,6 +13,7 @@ test("Geometry withholds open-sheet volume in the Inspector, worker report and s
     if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
     await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-open-script-workspace").click();
     await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd plane as sheet width=2 height=2 z=5 name=Sheet\nselect sheet");
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
     await page.getByTestId("geometry-professional-panel-analysis").click();

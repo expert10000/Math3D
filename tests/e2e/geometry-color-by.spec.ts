@@ -9,6 +9,7 @@ test("Geometry Color by updates formulas, zero contours, normal/height fields an
     await page.getByTestId("workspace-nav-geometry").click();
     if(await page.getByTestId("geometry-mode-workflow-expand").isVisible())await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByRole("button",{name:"Procedural",exact:true}).first().click();await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-open-script-workspace").click();
     await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd sphere as colored radius=1 widthSegments=32 heightSegments=16 name=ColorSphere\nselect colored");
     await page.getByRole("button",{name:"Run script → scene",exact:true}).click();
     await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
@@ -48,6 +49,7 @@ test("Geometry reference deviation is selected, marked, persisted and invalidate
     app=await launchSurfaceApp();const page=app.page;await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
     await page.getByTestId("workspace-nav-geometry").click();if(await page.getByTestId("geometry-mode-workflow-expand").isVisible())await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByRole("button",{name:"Procedural",exact:true}).first().click();await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-open-script-workspace").click();
     await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd sphere as target radius=1 name=Target\nadd sphere as reference radius=1.2 x=3 name=Reference\nselect target");
     await page.getByRole("button",{name:"Run script → scene",exact:true}).click();await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     const report=page.getByTestId("geometry-report"),layers=report.getByTestId("geometry-evidence-panel");
@@ -78,6 +80,7 @@ test("Geometry intrinsic report solves and saves a transformed native sphere",as
     app=await launchSurfaceApp();const page=app.page;await resetSurfaceAppState(page);await resizeSurfaceAppWindow(app,1680,1100);
     await page.getByTestId("workspace-nav-geometry").click();if(await page.getByTestId("geometry-mode-workflow-expand").isVisible())await page.getByTestId("geometry-mode-workflow-expand").click();
     await page.getByRole("button",{name:"Procedural",exact:true}).first().click();await page.getByTestId("geometry-professional-action-more").click();
+    await page.getByTestId("geometry-open-script-workspace").click();
     await page.getByTestId("geometry-procedural-script-editor").fill("clear\nadd sphere as native radius=2 sx=3 sy=3 sz=3 x=7 y=-4 z=9 rx=25 ry=40 rz=12 name=NativeSphere\nselect native");
     await page.getByRole("button",{name:"Run script → scene",exact:true}).click();await page.getByTestId("geometry-professional-panel-analysis").click();await page.getByTestId("geometry-open-report").click();
     const report=page.getByTestId("geometry-report"),section=report.getByTestId("geometry-report-section-intrinsic");

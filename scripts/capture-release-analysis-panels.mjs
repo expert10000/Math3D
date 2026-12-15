@@ -66,7 +66,11 @@ for (const module of ["Surfaces", "Mesh", "Geometry"]) {
       await page.getByTestId("mesh-preset-card-mesh_icosphere").click();
       await page.getByTestId("mesh-panel-tools").click();
     }
-    if (module === "Geometry") await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
+    if (module === "Geometry") {
+      const modeWorkflow = page.getByTestId("geometry-mode-workflow-expand");
+      if (await modeWorkflow.isVisible()) await modeWorkflow.click();
+      await page.getByRole("button", { name: "Procedural", exact: true }).first().click();
+    }
     if (module === "Geometry") await page.getByTestId("geometry-professional-panel-analysis").click();
     else await page.getByTestId("surfaces-left-tab-analysis").click();
     const rightId = module === "Geometry" ? "geometry-right-panel" : "surface-right-panel";
