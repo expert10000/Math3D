@@ -1,4 +1,5 @@
 import { canonicalJsonStringify, structuralHash } from "./documentIdentity";
+import { euclideanBigIntGcd } from "./mathematicalIntegerPrimitives";
 
 /** Portable mathematical payload, distinct from the existing profile-specific parser AST. */
 export const MATHEMATICAL_AST_VERSION = 1 as const;
@@ -84,11 +85,6 @@ function digits(value: unknown, pattern: RegExp): string {
     return invalid("Invalid canonical numeric literal");
   return value;
 }
-function gcd(a: bigint, b: bigint): bigint {
-  if (a < 0n) a = -a;
-  while (b !== 0n) [a, b] = [b, a % b];
-  return a;
-}
 function literal(value: Record<string, unknown>): MathematicalLiteral {
   switch (value.kind) {
     case "integer":
@@ -101,7 +97,7 @@ function literal(value: Record<string, unknown>): MathematicalLiteral {
       fields(value, ["kind", "numerator", "denominator"]);
       const numerator = digits(value.numerator, integerPattern);
       const denominator = digits(value.denominator, /^[1-9][0-9]*$/);
-      if (gcd(BigInt(numerator), BigInt(denominator)) !== 1n) return invalid("Rational must be reduced");
+      if (euclideanBigIntGcd(BigInt(numerator), BigInt(denominator)) !== 1n) return invalid("Rational must be reduced");
       return Object.freeze({ kind: "rational", numerator, denominator });
     }
     default: return invalid("Expected mathematical literal");
