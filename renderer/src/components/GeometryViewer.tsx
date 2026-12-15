@@ -106,6 +106,7 @@ export type GeometryViewerProps = {
     point: { x: number; y: number; z: number };
     normal: { x: number; y: number; z: number };
     meshKey?: string;
+    canceled?: boolean;
   }) => void;
   dragPlaneAnchor?: {
     point: { x: number; y: number; z: number };

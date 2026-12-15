@@ -3,6 +3,8 @@ import type { DiagramVertexMove } from "../geometry/diagramVertexDrag";
 import type { OverlayLabelSet } from "./SurfaceViewer";
 import type { GeometryScene } from "../geometry/types";
 import {
+  canonicalJsonStringify,
+  createGeometryDocument,
   createSceneProjectDocument,
   createProjectHandoff,
   deserializeProjectHandoff,
@@ -10,6 +12,7 @@ import {
   sceneProjectRevision,
   serializeProjectHandoff,
   serializeSceneProject,
+  type CanonicalJsonValue,
   type SceneDocument,
 } from "@math3d/core";
 import {
@@ -17,11 +20,16 @@ import {
   type ConstructionConstraintDef,
   evaluateConstructionGraph,
   evaluateProblemChecks,
+  nodeDependencies,
   type ConstructionNode,
   type ConstructionObjectSummary,
   type ProblemCheckDef,
   type ProblemCheckResult,
 } from "../geometry/problemGraph";
+import { dynamicResultKind, validDynamicRecipe } from "../geometry/dynamicConstructions";
+import { GeometryDocumentAdapter } from "../geometry/geometryDocumentAdapter";
+import { geometryDocumentScratchGraph, replaceGeometryScratchGraph, type ScratchConstructionGraph } from "../geometry/geometryCommandBridge";
+import { GeometryDynamicConstructionsPanel } from "./GeometryDynamicConstructionsPanel";
 import { formatConstraintValue } from "../geometry/analysis";
 import { constructionDiagramSvg } from "../geometry/constructionDiagramSvg";
 import { constructionDiagramScene, constructionLineDisplaySegment } from "../geometry/constructionDiagramScene";
@@ -161,6 +169,15 @@ type ConstructionHistoryState = {
   disabledCheckIds: string[];
 };
 
+const scratchHistorySignature = ({ selectedNodeId: _selected, ...state }: ConstructionHistoryState) =>
+  canonicalJsonStringify(JSON.parse(JSON.stringify(state)));
+
+const scratchHistoryGraph = (state: ConstructionHistoryState): ScratchConstructionGraph & CanonicalJsonValue =>
+  JSON.parse(JSON.stringify({
+    ...state,
+    scriptText: buildScriptFromState(state.nodes, state.checkDefs, state.constraints, state.taskId),
+  }));
+
 const PRESET_STORAGE_KEY = "math3d.geometry.sceneScriptPresets.v1";
 const BUILTIN_TASK_PRESET_NAME = "__builtin_olympiad_arc_task__";
 const BUILTIN_TASK_PRESET_LABEL = "Task: Olympiad Arc";
@@ -280,6 +297,7 @@ const SCRIPT_TEMPLATES: Array<{ label: string; command: string }> = [
 ];
 
 const isPointNode = (node: ConstructionNode) =>
+  (node.type === "dynamic" && validDynamicRecipe(node.recipe) && dynamicResultKind(node.recipe) === "point") ||
   node.type === "freePoint" ||
   node.type === "midpoint" ||
   node.type === "circumcenter" ||
@@ -289,6 +307,7 @@ const isPointNode = (node: ConstructionNode) =>
   node.type === "arcMidpointOnCircle";
 
 const isLineNode = (node: ConstructionNode) =>
+  (node.type === "dynamic" && validDynamicRecipe(node.recipe) && dynamicResultKind(node.recipe) === "line") ||
   node.type === "lineThroughPoints" ||
   node.type === "lineFromPointDir" ||
   node.type === "parallelLine" ||
@@ -297,6 +316,7 @@ const isLineNode = (node: ConstructionNode) =>
   node.type === "angleBisector";
 
 const isCircleNode = (node: ConstructionNode) =>
+  (node.type === "dynamic" && validDynamicRecipe(node.recipe) && dynamicResultKind(node.recipe) === "circle") ||
   node.type === "circleCenterRadius" || node.type === "circleCenterPoint" || node.type === "circleThrough3Points";
 
 const parseNumber = (value: string, fallback: number) => {
@@ -315,55 +335,6 @@ const uniqueId = (base: string, existingIds: Set<string>) => {
     i += 1;
   }
   return id;
-};
-
-const nodeDependencies = (node: ConstructionNode): string[] => {
-  switch (node.type) {
-    case "freePoint":
-      return [];
-    case "midpoint":
-      return [node.a, node.b];
-    case "circumcenter":
-      return [node.a, node.b, node.c];
-    case "lineThroughPoints":
-      return [node.a, node.b];
-    case "lineFromPointDir":
-      return [node.point];
-    case "parallelLine":
-      return [node.point, node.line];
-    case "perpendicularLine":
-      return [node.point, node.line, ...(node.planeNormalRef ? [node.planeNormalRef] : [])];
-    case "perpendicularBisector":
-      return [node.a, node.b, ...(node.planeNormalRef ? [node.planeNormalRef] : [])];
-    case "angleBisector":
-      return [node.vertex, node.a, node.c];
-    case "lineLineIntersection":
-      return [node.lineA, node.lineB];
-    case "lineCircleIntersection":
-      return [
-        node.line,
-        node.circle,
-        ...(node.choice?.mode === "nearest" || node.choice?.mode === "farthest" || node.choice?.mode === "otherThan"
-          ? [node.choice.point]
-          : []),
-      ];
-    case "circleCircleIntersection":
-      return [
-        node.circleA,
-        node.circleB,
-        ...(node.choice?.mode === "nearest" || node.choice?.mode === "farthest" || node.choice?.mode === "otherThan"
-          ? [node.choice.point]
-          : []),
-      ];
-    case "circleCenterRadius":
-      return [node.center, ...(node.normalRef ? [node.normalRef] : [])];
-    case "circleCenterPoint":
-      return [node.center, node.point, ...(node.normalRef ? [node.normalRef] : [])];
-    case "circleThrough3Points":
-      return [node.a, node.b, node.c];
-    case "arcMidpointOnCircle":
-      return [node.circle, node.b, node.c, ...(node.excludePoint ? [node.excludePoint] : [])];
-  }
 };
 
 const checkReferencedIds = (check: ProblemCheckDef): string[] => {
@@ -386,6 +357,8 @@ export const buildScriptFromState = (
     switch (node.type) {
       case "freePoint":
         return `point ${node.id} ${node.point.x} ${node.point.y} ${node.point.z}`;
+      case "dynamic":
+        return `dynamic ${node.id} ${JSON.stringify(node.recipe)}`;
       case "lineThroughPoints":
         return `line ${node.a} ${node.b} as ${node.id}`;
       case "perpendicularLine":
@@ -398,6 +371,14 @@ export const buildScriptFromState = (
         return `angle-bisector ${node.vertex} ${node.a} ${node.c} as ${node.id}`;
       case "circleCenterPoint":
         return `circle ${node.center} ${node.point} as ${node.id}`;
+      case "circleCenterRadius":
+        if (!node.normal && !node.normalRef) return `circle-radius ${node.center} ${node.radius}${node.hidden ? " hidden" : ""} as ${node.id}`;
+        return `# unsupported ${node.type} ${node.id}`;
+      case "circleCircleIntersection":
+        if (!node.choice || node.choice.mode === "first" || node.choice.mode === "second") {
+          return `circle-circle-intersection ${node.circleA} ${node.circleB} ${node.choice?.mode ?? "first"} as ${node.id}`;
+        }
+        return `# unsupported ${node.type} ${node.id}`;
       case "circleThrough3Points":
         return `circle3 ${node.a} ${node.b} ${node.c} as ${node.id}`;
       case "circumcenter":
@@ -449,6 +430,18 @@ const parseCommandLine = (
   const trimmed = line.trim();
   if (!trimmed || trimmed.startsWith("#")) return { ok: true, summary: "comment/empty" };
 
+  const dynamic = /^dynamic\s+([A-Za-z0-9_]+)\s+(\{.*\})$/i.exec(trimmed);
+  if (dynamic && dynamic[2].length <= 4096) {
+    try {
+      const recipe: unknown = JSON.parse(dynamic[2]);
+      if (validDynamicRecipe(recipe)) {
+        const id = uniqueId(dynamic[1], existingNodeIds);
+        return { ok: true, summary: `dynamic construction ${id}`, node: { id, type: "dynamic", recipe } };
+      }
+    } catch { /* The parser reports the invalid recipe below. */ }
+    return { ok: false, error: "Invalid dynamic construction recipe." };
+  }
+
   const rawTokens = trimmed.split(/\s+/);
   const asIndex = rawTokens.findIndex((token) => token.toLowerCase() === "as");
   const alias = asIndex >= 0 ? rawTokens[asIndex + 1] : undefined;
@@ -456,6 +449,24 @@ const parseCommandLine = (
   const head = (tokens[0] ?? "").toLowerCase();
   const makeId = (base: string) => uniqueId(alias || base, existingNodeIds);
 
+  if (head === "circle-radius") {
+    const [, center, amount, visibility] = tokens;
+    const radius = Number(amount);
+    if (!center || !Number.isFinite(radius) || radius <= 0 ||
+      (tokens.length !== 3 && !(tokens.length === 4 && visibility === "hidden"))) {
+      return { ok: false, error: "Use circle-radius CENTER RADIUS [hidden] as ID." };
+    }
+    const id = makeId("Circle");
+    return { ok: true, summary: `circle ${id}`, node: { id, type: "circleCenterRadius", center, radius, hidden: visibility === "hidden" } };
+  }
+  if (head === "circle-circle-intersection") {
+    const [, circleA, circleB, mode] = tokens;
+    if (tokens.length !== 4 || (mode !== "first" && mode !== "second")) {
+      return { ok: false, error: "Use circle-circle-intersection CIRCLE CIRCLE first|second as ID." };
+    }
+    const id = makeId("P");
+    return { ok: true, summary: `intersection ${id}`, node: { id, type: "circleCircleIntersection", circleA, circleB, choice: { mode } } };
+  }
   if (head === "point") {
     if (tokens.length >= 4 && Number.isFinite(Number(tokens[2])) && Number.isFinite(Number(tokens[3]))) {
       const id = uniqueId(tokens[1], existingNodeIds);
@@ -747,7 +758,7 @@ export const parseSceneScript = (script: string) => {
         const check = reference.check;
         const expected = check.type === "perpendicular" || check.type === "parallel" ? "line"
           : check.type === "pointOnCircle" && id === check.circle ? "circle" : "point";
-        const actual = isLineNode(node) ? "line" : isPointNode(node) ? "point" : "circle";
+        const actual = isLineNode(node) ? "line" : isPointNode(node) ? "point" : isCircleNode(node) ? "circle" : "path";
         if (actual !== expected) diagnostics.push({ severity: "error", kind: "reference", line: reference.line, message: `'${id}' is a ${actual}; this check requires a ${expected}.` });
       }
     }
@@ -904,13 +915,15 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
   const [claimExplainId, setClaimExplainId] = useState<string | null>(null);
   const importSceneInputRef = useRef<HTMLInputElement | null>(null);
   const scriptEditorRef = useRef<HTMLTextAreaElement | null>(null);
-  const historyRef = useRef<{ stack: ConstructionHistoryState[]; index: number; applying: boolean }>({
-    stack: [],
-    index: -1,
+  const historyRef = useRef<{ adapter: GeometryDocumentAdapter | null; signature: string; applying: boolean }>({
+    adapter: null,
+    signature: "",
     applying: false,
   });
+  const [historyAvailability, setHistoryAvailability] = useState({ undo: false, redo: false });
 
   const viewportDragRef = useRef<{ id: string; before: ConstructionHistoryState } | null>(null);
+  const motionDragRef = useRef<{ id: string; phase: number } | null>(null);
   const lastViewportMoveRef = useRef<DiagramVertexMove | null>(null);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -1161,8 +1174,21 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
         target: { x: circle.center.x, y: circle.center.y, z: circle.center.z },
         radius: Math.max(1, Number(circle.radius) * 1.6),
       });
+      return;
     }
-  }, [onFocusObjectInScene, solved.circles, solved.lines, solved.points]);
+    const samples = solved.paths[id]?.filter((sample) => sample !== null);
+    if (samples?.length) {
+      const bounds = (["x", "y", "z"] as const).map((axis) => {
+        const values = samples.map((sample) => sample[axis]);
+        const min = Math.min(...values), max = Math.max(...values);
+        return { center: min / 2 + max / 2, extent: max / 2 - min / 2 };
+      });
+      onFocusObjectInScene({
+        target: { x: bounds[0].center, y: bounds[1].center, z: bounds[2].center },
+        radius: Math.max(0.8, ...bounds.map((axis) => axis.extent)),
+      });
+    }
+  }, [onFocusObjectInScene, solved.circles, solved.lines, solved.paths, solved.points]);
 
   const checkResultById = useMemo(() => {
     const map = new Map<string, ProblemCheckResult>();
@@ -1208,23 +1234,27 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     disabledCheckIds: Array.from(disabledCheckIds).sort(),
   }), [taskId, checkDefs, constraints, disabledCheckIds, helperNodeIds, lockedNodeIds, nodes, selectedNodeId]);
 
-  const snapshotSignature = useMemo(
-    () => JSON.stringify(snapshotCurrent()),
-    [snapshotCurrent]
-  );
-
   useEffect(() => {
     const history = historyRef.current;
-    if (history.applying || viewportDragRef.current) return;
+    if (history.applying || viewportDragRef.current || motionDragRef.current) return;
     const next = snapshotCurrent();
-    const current = history.stack[history.index];
-    if (current && JSON.stringify(current) === snapshotSignature) return;
-    const trimmed = history.stack.slice(0, history.index + 1);
-    trimmed.push(next);
-    const MAX_HISTORY = 200;
-    history.stack = trimmed.length > MAX_HISTORY ? trimmed.slice(trimmed.length - MAX_HISTORY) : trimmed;
-    history.index = history.stack.length - 1;
-  }, [snapshotCurrent, snapshotSignature]);
+    const signature = scratchHistorySignature(next);
+    if (history.signature === signature) return;
+    const graph = scratchHistoryGraph(next);
+    if (!history.adapter) {
+      history.adapter = new GeometryDocumentAdapter(createGeometryDocument({
+        stableKey: "geometry-scratch-history",
+        source: {
+          geometry: null, objects: [], surfaces: [], constructions: [], relationships: [], parameters: {},
+          extensions: { "math3d.geometry.scratch.v1": graph },
+        },
+      }), 199);
+    } else {
+      replaceGeometryScratchGraph(history.adapter, graph);
+      setHistoryAvailability({ undo: true, redo: false });
+    }
+    history.signature = signature;
+  }, [snapshotCurrent]);
 
   const applyHistoryState = useCallback((state: ConstructionHistoryState) => {
     historyRef.current.applying = true;
@@ -1241,21 +1271,20 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     });
   }, []);
 
-  const undoHistory = useCallback(() => {
+  const stepHistory = useCallback((direction: "undo" | "redo") => {
     const history = historyRef.current;
-    if (history.index <= 0) return;
-    history.index -= 1;
-    const state = history.stack[history.index];
-    if (state) applyHistoryState(state);
+    const adapter = history.adapter;
+    if (!adapter || viewportDragRef.current || motionDragRef.current || !adapter[direction]()) return;
+    const restored = geometryDocumentScratchGraph(adapter);
+    if (!restored.ok) return;
+    const { scriptText: _source, ...state } = restored.graph as unknown as ConstructionHistoryState & { scriptText: string };
+    history.signature = scratchHistorySignature(state);
+    applyHistoryState(state);
+    const status = adapter.history();
+    setHistoryAvailability({ undo: status.undoDepth > 0, redo: status.redoDepth > 0 });
   }, [applyHistoryState]);
-
-  const redoHistory = useCallback(() => {
-    const history = historyRef.current;
-    if (history.index >= history.stack.length - 1) return;
-    history.index += 1;
-    const state = history.stack[history.index];
-    if (state) applyHistoryState(state);
-  }, [applyHistoryState]);
+  const undoHistory = useCallback(() => stepHistory("undo"), [stepHistory]);
+  const redoHistory = useCallback(() => stepHistory("redo"), [stepHistory]);
 
   const restoreGeometry = useCallback((state: ConstructionLabSeed) => {
     if (state.taskId !== taskId) return;
@@ -1482,6 +1511,29 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     setNodes((prev) => [...prev, node]);
     setSelectedNodeId(node.id);
     setBuildMode(nextMode);
+  }, []);
+
+  const addDynamicConstruction = useCallback((construction: ConstructionNode[], selected: string) => {
+    setNodes((previous) => [...previous, ...construction]);
+    setSelectedNodeId(selected);
+    setBuildMode("select");
+  }, []);
+
+  const updateMotion = useCallback((id: string, phase: number, gesture: "start" | "change" | "end" | "cancel") => {
+    if (gesture === "start") {
+      motionDragRef.current = { id, phase };
+      return;
+    }
+    if (gesture === "end" || gesture === "cancel") {
+      const current = motionDragRef.current;
+      if (current?.id !== id) return;
+      motionDragRef.current = null;
+      if (gesture === "cancel") phase = current.phase;
+    }
+    setNodes((previous) => previous.map((node) =>
+      node.id === id && node.type === "dynamic" && node.recipe.kind === "motion"
+        ? { ...node, recipe: { ...node.recipe, phase } } : node
+    ));
   }, []);
 
   const deleteNode = useCallback((nodeId: string) => {
@@ -2838,7 +2890,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
     canReturn={!!problemSessions.current!._previous} onReturn={returnToPreviousConstruction} />;
 
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", minWidth: 0, gap: 12 }}>
       {!(workspaceTab === "script" && scriptPlacement.placement === "docked") && olympiadPath}
       {problemStorageIssue && <p role="status">Problem recovery is unavailable. Export the scene to keep your construction and proof notes.</p>}
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -2863,7 +2915,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
         <button
           type="button"
           onClick={undoHistory}
-          disabled={historyRef.current.index <= 0}
+          disabled={!historyAvailability.undo}
           title="Undo (Ctrl/Cmd+Z)"
         >
           Undo
@@ -2871,7 +2923,7 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
         <button
           type="button"
           onClick={redoHistory}
-          disabled={historyRef.current.index >= historyRef.current.stack.length - 1}
+          disabled={!historyAvailability.redo}
           title="Redo (Ctrl/Cmd+Y or Shift+Ctrl/Cmd+Z)"
         >
           Redo
@@ -2927,6 +2979,8 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
       </section>}
       {workspaceTab === "build" && (
         <>
+          <GeometryDynamicConstructionsPanel nodes={nodes} solved={solved}
+            onAdd={addDynamicConstruction} onMotion={updateMotion} />
           <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ fontSize: 12, fontWeight: 700, marginRight: 6 }}>Guided build:</div>
             {(["select", "create", "check", "operations"] as BuildMode[]).map((mode) => (
@@ -3697,8 +3751,8 @@ export const ConstructionLabPanel: React.FC<ConstructionLabPanelProps> = ({
                   <button type="button" onClick={() => openOlympiadStep("claims")}>Checks</button>
                   <button type="button" onClick={() => openOlympiadStep("proof")}>Proof notes</button></nav>}
               <div className="geometry-script-toolbar" aria-label="Scene history">
-                <button type="button" onClick={undoHistory} disabled={historyRef.current.index <= 0}>Undo</button>
-                <button type="button" onClick={redoHistory} disabled={historyRef.current.index >= historyRef.current.stack.length - 1}>Redo</button>
+                <button type="button" onClick={undoHistory} disabled={!historyAvailability.undo}>Undo</button>
+                <button type="button" onClick={redoHistory} disabled={!historyAvailability.redo}>Redo</button>
               </div>
             </>}
             checks={{ errors: [...assumptionErrors, ...solved.errors], results: checkResults }}

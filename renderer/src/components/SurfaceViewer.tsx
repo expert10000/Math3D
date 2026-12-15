@@ -1839,6 +1839,7 @@ type Props = {
     point: { x: number; y: number; z: number };
     normal: { x: number; y: number; z: number };
     meshKey?: string;
+    canceled?: boolean;
   }) => void;
   dragPlaneAnchor?: DragPlaneAnchor | null;
   onShiftWheelScale?: (info: { delta: number }) => void;
@@ -6097,6 +6098,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       }
       const dragState = dragStateRef.current;
       if (!dragState || event.pointerId !== dragState.pointerId) return;
+      const canceled = event.type === "pointercancel";
       dragStateRef.current = null;
       endMeshInteraction();
       if (renderer.domElement.releasePointerCapture) {
@@ -6104,7 +6106,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       }
       const controls = controlsRef.current;
       if (controls) controls.enabled = true;
-      if (!dragState.moved && dragState.clickPick && inspectEnabledRef.current) {
+      if (!canceled && !dragState.moved && dragState.clickPick && inspectEnabledRef.current) {
         const inspectCb = onInspectPickRef.current;
         if (inspectCb) {
           const clickPick = dragState.clickPick;
@@ -6149,8 +6151,13 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           point: { x: dragState.lastPoint.x, y: dragState.lastPoint.y, z: dragState.lastPoint.z },
           normal: { x: dragState.normal.x, y: dragState.normal.y, z: dragState.normal.z },
           meshKey: dragState.meshKey,
+          ...(canceled ? { canceled: true } : {}),
         });
       }
+    };
+
+    const handleDragPointerCancel = (event: PointerEvent) => {
+      if (dragStateRef.current?.pointerId === event.pointerId) handlePointerUp(event);
     };
 
     const handleWheel = (event: WheelEvent) => {
@@ -6189,6 +6196,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     renderer.domElement.addEventListener("drop", handlePlacementDrop);
     renderer.domElement.addEventListener("wheel", handleWheel, { passive: false });
     window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handleDragPointerCancel);
 
     setSceneEpoch((v) => v + 1);
 
@@ -6354,6 +6362,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       renderer.domElement.removeEventListener("drop", handlePlacementDrop);
       renderer.domElement.removeEventListener("wheel", handleWheel);
       window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handleDragPointerCancel);
       controls.removeEventListener("change", handleControlsChangeDebug);
 
       if (isCameraLeader && onCameraSync) {

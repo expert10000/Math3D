@@ -13190,6 +13190,7 @@ const App: React.FC = () => {
   const geometryProblemDragRef = useRef<{
     id: string;
     startPoint: { x: number; y: number; z: number };
+    lastPoint: { x: number; y: number; z: number };
   } | null>(null);
   const handleConstructionLabChange = useCallback((next: ConstructionLabState) => {
     geometryConstructionStateRef.current = next;
@@ -13653,27 +13654,30 @@ const App: React.FC = () => {
     const node = geometryConstructionState.nodes.find((entry) => entry.id === selectedId);
     return node?.type === "freePoint" ? node : null;
   }, [geometryConstructionState]);
-  const handleProblemDragStart = useCallback(() => {
-    if (!geometrySelectedConstructionFreePoint) return;
+  const handleProblemDragStart = useCallback(({ meshKey }: { meshKey?: string }) => {
+    if (!geometrySelectedConstructionFreePoint || meshKey !== geometrySelectedConstructionFreePoint.id) return;
+    const { id, point } = geometrySelectedConstructionFreePoint;
     geometryProblemDragRef.current = {
-      id: geometrySelectedConstructionFreePoint.id,
-      startPoint: { ...geometrySelectedConstructionFreePoint.point },
+      id,
+      startPoint: point,
+      lastPoint: point,
     };
+    setGeometryPendingViewportMovePoint({ id, point, phase: "start" });
   }, [geometrySelectedConstructionFreePoint]);
   const handleProblemDrag = useCallback((info: { meshKey?: string; delta: { x: number; y: number; z: number } }) => {
     const drag = geometryProblemDragRef.current;
     if (!drag || !info.meshKey || info.meshKey !== drag.id) return;
-    setGeometryPendingViewportMovePoint({
-      id: drag.id,
-      point: {
-        x: drag.startPoint.x + info.delta.x,
-        y: drag.startPoint.y + info.delta.y,
-        z: drag.startPoint.z + info.delta.z,
-      },
-    });
+    drag.lastPoint = {
+      x: drag.startPoint.x + info.delta.x,
+      y: drag.startPoint.y + info.delta.y,
+      z: drag.startPoint.z + info.delta.z,
+    };
+    setGeometryPendingViewportMovePoint({ id: drag.id, point: drag.lastPoint, phase: "move" });
   }, []);
-  const handleProblemDragEnd = useCallback(() => {
+  const handleProblemDragEnd = useCallback(({ canceled }: { canceled?: boolean }) => {
+    const drag = geometryProblemDragRef.current;
     geometryProblemDragRef.current = null;
+    if (drag) setGeometryPendingViewportMovePoint({ id: drag.id, point: drag.lastPoint, phase: canceled ? "cancel" : "end" });
   }, []);
   useEffect(() => {
     if (geometryMode === "scratch" || geometryMode === "workbook") return;

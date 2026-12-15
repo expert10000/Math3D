@@ -43,8 +43,10 @@ export class GeometryDocumentAdapter {
   #transactions: GeometryReplayTransaction[] = [];
   #cursor = 0;
   #sequence = 0;
+  readonly #historyLimit: number;
 
-  constructor(document: GeometryDocument) {
+  constructor(document: GeometryDocument, historyLimit = 100) {
+    this.#historyLimit = historyLimit;
     this.#checkpoint = createGeometryCommandState(document);
     this.#kernel = this.#createKernel(this.#checkpoint);
   }
@@ -134,7 +136,7 @@ export class GeometryDocumentAdapter {
     if (!Number.isSafeInteger(bundle.cursor) || bundle.cursor < 0 || bundle.cursor > bundle.transactions.length) {
       throw new TypeError("Geometry replay cursor is invalid.");
     }
-    const adapter = new GeometryDocumentAdapter(bundle.checkpoint.document);
+    const adapter = new GeometryDocumentAdapter(bundle.checkpoint.document, Math.max(100, bundle.transactions.length));
     adapter.#checkpoint = clone(bundle.checkpoint);
     adapter.#kernel = adapter.#createKernel(adapter.#checkpoint);
     for (const transaction of bundle.transactions) {
@@ -158,7 +160,7 @@ export class GeometryDocumentAdapter {
   }
 
   #createKernel(initialState: GeometryCommandState) {
-    return createInMemoryDocumentKernel({ initialState, commandDefinitions: geometryCommandDefinitions, historyLimit: 100 });
+    return createInMemoryDocumentKernel({ initialState, commandDefinitions: geometryCommandDefinitions, historyLimit: this.#historyLimit });
   }
 
   #commit(
@@ -184,7 +186,7 @@ export class GeometryDocumentAdapter {
   }
 
   #trimHistory(): void {
-    while (this.#transactions.length > 100) {
+    while (this.#transactions.length > this.#historyLimit) {
       const projected = projectCommandTransaction(this.#checkpoint, this.#transactions[0]!.commands, geometryCommandDefinitions, "replay");
       if (!projected.ok) throw new TypeError("Cannot advance Geometry history checkpoint.");
       this.#checkpoint = projected.state; this.#transactions.shift(); this.#cursor -= 1;

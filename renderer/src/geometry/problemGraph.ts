@@ -20,6 +20,15 @@ import {
   subVec3,
 } from "./vec";
 import { distancePointToLine } from "./analysis";
+import {
+  dynamicDependencies,
+  dynamicResultKind,
+  evaluateDynamicRecipe,
+  finitePoint,
+  validDynamicRecipe,
+  type DynamicRecipe,
+  type DynamicValue,
+} from "./dynamicConstructions";
 
 export type Circle3 = {
   center: Point3;
@@ -75,6 +84,7 @@ type PointChoice =
 
 export type ConstructionNode =
   | (NodeBase & { type: "freePoint"; point: Point3 })
+  | (NodeBase & { type: "dynamic"; recipe: DynamicRecipe })
   | (NodeBase & { type: "midpoint"; a: string; b: string })
   | (NodeBase & { type: "circumcenter"; a: string; b: string; c: string })
   | (NodeBase & { type: "lineThroughPoints"; a: string; b: string })
@@ -126,15 +136,63 @@ export type ConstructionNode =
       excludePoint?: string;
     });
 
-type ConstructionValue =
-  | { kind: "point"; value: Point3 }
-  | { kind: "line"; value: Line3 }
-  | { kind: "circle"; value: Circle3 };
+export const nodeDependencies = (node: ConstructionNode): string[] => {
+  switch (node.type) {
+    case "dynamic":
+      return validDynamicRecipe(node.recipe) ? dynamicDependencies(node.recipe) : [];
+    case "freePoint":
+      return [];
+    case "midpoint":
+      return [node.a, node.b];
+    case "circumcenter":
+      return [node.a, node.b, node.c];
+    case "lineThroughPoints":
+      return [node.a, node.b];
+    case "lineFromPointDir":
+      return [node.point];
+    case "parallelLine":
+      return [node.point, node.line];
+    case "perpendicularLine":
+      return [node.point, node.line, ...(node.planeNormalRef ? [node.planeNormalRef] : [])];
+    case "perpendicularBisector":
+      return [node.a, node.b, ...(node.planeNormalRef ? [node.planeNormalRef] : [])];
+    case "angleBisector":
+      return [node.vertex, node.a, node.c];
+    case "lineLineIntersection":
+      return [node.lineA, node.lineB];
+    case "lineCircleIntersection":
+      return [
+        node.line,
+        node.circle,
+        ...(node.choice?.mode === "nearest" || node.choice?.mode === "farthest" || node.choice?.mode === "otherThan"
+          ? [node.choice.point]
+          : []),
+      ];
+    case "circleCircleIntersection":
+      return [
+        node.circleA,
+        node.circleB,
+        ...(node.choice?.mode === "nearest" || node.choice?.mode === "farthest" || node.choice?.mode === "otherThan"
+          ? [node.choice.point]
+          : []),
+      ];
+    case "circleCenterRadius":
+      return [node.center, ...(node.normalRef ? [node.normalRef] : [])];
+    case "circleCenterPoint":
+      return [node.center, node.point, ...(node.normalRef ? [node.normalRef] : [])];
+    case "circleThrough3Points":
+      return [node.a, node.b, node.c];
+    case "arcMidpointOnCircle":
+      return [node.circle, node.b, node.c, ...(node.excludePoint ? [node.excludePoint] : [])];
+  }
+};
+
+type ConstructionValue = DynamicValue;
 
 export type ConstructionObjectSummary = {
   id: string;
   label: string;
-  type: "point" | "line" | "circle";
+  type: ConstructionValue["kind"];
   summary: string;
   valid: boolean;
   hidden: boolean;
@@ -146,6 +204,7 @@ export type ConstructionGraphResult = {
   points: Record<string, Point3>;
   lines: Record<string, Line3>;
   circles: Record<string, Circle3>;
+  paths: Record<string, (Point3 | null)[]>;
   objects: ConstructionObjectSummary[];
   errors: string[];
 };
@@ -375,6 +434,52 @@ const tryResolveNormal = (
   return DEFAULT_NORMAL;
 };
 
+const sampleConstructionTrace = (
+  recipe: Extract<DynamicRecipe, { kind: "trace" }>,
+  upstream: ConstructionNode[],
+  constraints: ConstructionConstraintDef[],
+): DynamicValue | string => {
+  const byId = new Map(upstream.map((node) => [node.id, node]));
+  const driver = byId.get(recipe.driver);
+  if (driver?.type !== "dynamic" || driver.recipe.kind !== "motion") return "Choose a moving point as the driver.";
+  if (!byId.has(recipe.target)) return "Choose a target defined before the trace.";
+  const required = new Set<string>();
+  const pending = [recipe.target];
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (required.has(id)) continue;
+    const node = byId.get(id);
+    if (!node) continue;
+    required.add(id);
+    if (node.type === "dynamic" && node.recipe.kind === "trace") return "A trace cannot depend on another trace.";
+    pending.push(...nodeDependencies(node));
+    for (const constraint of constraints) {
+      if (constraint.enabled !== false && constraint.targetId === id) pending.push(constraint.sourceId);
+    }
+  }
+  if (!required.has(driver.id)) return "The target does not depend on this driver.";
+  const dependencies = upstream.filter((node) => required.has(node.id));
+  const relations = constraints.filter((constraint) => required.has(constraint.targetId));
+  const motion = driver.recipe;
+  const steps = motion.operation === "epicycloid" ? Math.max(128, Math.ceil((motion.ratio ?? 3) * 16)) : 128;
+  const isEnvelope = recipe.operation === "envelope";
+  let previousLine: Line3 | undefined;
+  const path = Array.from({ length: steps + 1 }, (_, step) => {
+    const sampleDriver: ConstructionNode = { ...driver, recipe: { ...motion, phase: step / steps } };
+    const result = evaluateConstructionGraph(dependencies.map((node) => node === driver ? sampleDriver : node), relations);
+    if (!isEnvelope) return finitePoint(result.points[recipe.target]);
+    const line = result.lines[recipe.target];
+    const intersection = line && previousLine ? lineLineIntersectionCoplanar(previousLine, line) : null;
+    previousLine = line;
+    return intersection ? finitePoint(intersection.point) : null;
+  });
+  const valid = path.filter(Boolean).length;
+  if (!path.some((point, index) => point && path[index + 1])) return "The trace has no continuous sampled segment. Check the target and driver.";
+  const label = isEnvelope ? "Sampled envelope" : "Sampled locus";
+  const expected = isEnvelope ? steps : steps + 1;
+  return { kind: "path", value: path, summary: `${label} · ${valid}/${expected} valid samples` };
+};
+
 export const evaluateConstructionGraph = (
   nodes: ConstructionNode[],
   constraints: ConstructionConstraintDef[] = []
@@ -383,6 +488,8 @@ export const evaluateConstructionGraph = (
   const points: Record<string, Point3> = {};
   const lines: Record<string, Line3> = {};
   const circles: Record<string, Circle3> = {};
+  const paths: ConstructionGraphResult["paths"] = Object.create(null);
+  const pathSegments: NonNullable<GeometryScene["segments"]> = [];
   const objects: ConstructionObjectSummary[] = [];
   const errors: string[] = [];
   const activeConstraintsByTargetId = new Map<string, ConstructionConstraintDef[]>();
@@ -406,13 +513,13 @@ export const evaluateConstructionGraph = (
     const v = values.get(id);
     return v?.kind === "circle" ? v.value : null;
   };
-  const pushError = (node: NodeBase, message: string) => {
+  const pushError = (node: NodeBase, message: string, type: ConstructionValue["kind"] = "point") => {
     const full = `[${node.id}] ${message}`;
     errors.push(full);
     objects.push({
       id: node.id,
       label: node.label ?? node.id,
-      type: "point",
+      type,
       summary: "invalid",
       valid: false,
       hidden: Boolean(node.hidden),
@@ -540,11 +647,30 @@ export const evaluateConstructionGraph = (
     return next;
   };
 
-  for (const node of nodes) {
+  for (const [index, node] of nodes.entries()) {
     let value: ConstructionValue | null = null;
     switch (node.type) {
       case "freePoint": {
         value = { kind: "point", value: toPoint(node.id, node.point, node) };
+        break;
+      }
+      case "dynamic": {
+        const recipe = node.recipe;
+        if (!validDynamicRecipe(recipe)) {
+          pushError(node, "Invalid dynamic construction.");
+          continue;
+        }
+        const result = recipe.kind === "trace"
+          ? sampleConstructionTrace(recipe, nodes.slice(0, index), constraints)
+          : evaluateDynamicRecipe(recipe, getPoint, getLine, circleThrough3Points);
+        if (typeof result === "string") {
+          pushError(node, result, dynamicResultKind(recipe));
+          continue;
+        }
+        if (result.kind === "point") value = { kind: "point", value: toPoint(node.id, result.value, node) };
+        if (result.kind === "line") value = { kind: "line", value: toLine(result.value, node) };
+        if (result.kind === "circle") value = { kind: "circle", value: toCircle(result.value, node) };
+        if (result.kind === "path") value = result;
         break;
       }
       case "midpoint": {
@@ -831,14 +957,21 @@ export const evaluateConstructionGraph = (
     if (value.kind === "point") points[node.id] = value.value;
     if (value.kind === "line") lines[node.id] = value.value;
     if (value.kind === "circle") circles[node.id] = value.value;
+    if (value.kind === "path") {
+      paths[node.id] = value.value;
+      if (!node.hidden) value.value.forEach((b, index) => {
+        const a = value.value[index - 1];
+        if (a && b) pathSegments.push({ a, b, color: node.style?.color ?? 0x2563eb, opacity: node.style?.opacity });
+      });
+    }
 
-    const type: "point" | "line" | "circle" = value.kind;
+    const type = value.kind;
     const summary =
       value.kind === "point"
         ? summarizePoint(value.value)
         : value.kind === "line"
           ? summarizeLine(value.value)
-          : summarizeCircle(value.value);
+          : value.kind === "circle" ? summarizeCircle(value.value) : value.summary;
     objects.push({
       id: node.id,
       label: node.label ?? node.id,
@@ -869,10 +1002,10 @@ export const evaluateConstructionGraph = (
   const scene: GeometryScene = {
     points: visiblePoints,
     lines: visibleLines,
-    segments: circleSegments,
+    segments: [...circleSegments, ...pathSegments],
   };
 
-  return { scene, points, lines, circles, objects, errors };
+  return { scene, points, lines, circles, paths, objects, errors };
 };
 
 export type ProblemCheckStatus = "ok" | "fail" | "invalid";

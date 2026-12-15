@@ -107,7 +107,8 @@ export const replaceGeometryScratchGraph = (
   origin: CommandOrigin = { kind: "interactive", sourceId: "geometry-scratch" }
 ) => adapter.dispatch([
   { type: GEOMETRY_COMMAND_TYPES.replaceScratchGraph, payload: asPayload({ graph }) },
-  geometrySelectionCommand(graph.selectedNodeId ? [graph.selectedNodeId] : []),
+  // Scratch scripts also accept underscores at the start of an object ID.
+  geometrySelectionCommand(graph.selectedNodeId && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(graph.selectedNodeId) ? [graph.selectedNodeId] : []),
 ], origin);
 
 export const geometryDocumentScratchGraph = (adapter: GeometryDocumentAdapter): ScratchConversionResult => {

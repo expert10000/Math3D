@@ -1,0 +1,59 @@
+.geometry-dynamic {
+  min-width: 0;
+  box-sizing: border-box;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 8px;
+}
+
+.geometry-dynamic > summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.geometry-dynamic__body {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.geometry-dynamic__fields,
+.geometry-dynamic__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.geometry-dynamic__fields label {
+  display: grid;
+  flex: 1 1 7rem;
+  min-width: 0;
+  gap: 3px;
+  font-size: 0.8rem;
+}
+
+.geometry-dynamic__fields input,
+.geometry-dynamic__fields select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.geometry-dynamic__actions button[aria-pressed="true"] {
+  border-color: #2563eb;
+  background: color-mix(in srgb, #2563eb 15%, Canvas);
+  color: CanvasText;
+}
+
+.geometry-dynamic__phase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.geometry-dynamic__phase input {
+  flex: 1 1 7rem;
+}
