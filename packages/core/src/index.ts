@@ -138,6 +138,7 @@ export * from "./graph2dNumericalDataset";
 export * from "./graph2dArcLength";
 export * from "./graph2dParametricArcLength";
 export * from "./graph2dParametricSignedArea";
+export * from "./graph2dParametricSelfCrossings";
 export * from "./graph2dPolarMeasurements";
 export * from "./geometryDocument";
 export * from "./geometryCommands";

@@ -23,7 +23,8 @@ const download = (name: string, value: string, mime: string) => {
 const names: Record<GraphReportOperation, string> = { critical: "Roots, extrema and inflections", integral: "Integral / polar swept area",
   "arc-length": "Arc length", intersections: "Pair intersections", comparison: "Difference curve and intersections", sweep: "Parameter sweep",
   derivatives: "First and second derivatives", intervals: "Monotonicity and concavity", differential: "Curve differential",
-  "parametric-length": "Parametric traversal length", "parametric-area": "Parametric signed loop area", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
+  "parametric-length": "Parametric traversal length", "parametric-area": "Parametric signed loop area",
+  "parametric-self-crossings": "Parametric self-crossings", regression: "Data fitting and residuals", ode: "ODE events and equilibria",
   "sweep-metrics": "Measurement parameter sweep", convergence: "Convergence and uncertainty", "study-map": "Two-parameter measurement map", workspace: "Existing workspace evidence" };
 const family = (r: GraphReportResult) => {
   if (r.label.includes("pinned probe")) return "Probes";
@@ -261,6 +262,10 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
           rows.push([r.label, r.source.structuralHash, status, "nonuniform validation", JSON.stringify(r.publication?.publication.summary.validation ?? null)]);
           r.publication?.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
         }
+        if (r.operation === "parametric-self-crossings" && r.publication) {
+          rows.push([r.label, r.source.structuralHash, status, "scan parameters", JSON.stringify(r.publication.publication.provenance.operation.parameters)]);
+          r.publication.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
+        }
       });
         const csv = rows.map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n");
         if (new TextEncoder().encode(csv).length > 8 * 1024 * 1024) { setNotice("Report CSV exceeds 8 MiB. Clear computed results and use a smaller scope."); return; }
@@ -325,7 +330,11 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
           <label>Endpoint closure tolerance<input type="number" step="any" min="0" value={Number.isFinite(settings.closureTolerance ?? GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE) ? settings.closureTolerance ?? GRAPH2D_PARAMETRIC_CLOSURE_TOLERANCE : ""}
             onChange={e => setSettings(s => ({ ...s, closureTolerance: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>
         </>}
-        <div className="graph2d-report-options">{(["min", "max", "tolerance", "maxEvaluations"] as const).map(key => <label key={key}>{({ min: "From x / θ", max: "To x / θ", tolerance: "Numerical tolerance", maxEvaluations: "Evaluation budget" })[key]}
+        {operations.includes("parametric-self-crossings") && <p>Self-crossings use t bounds and the numerical tolerance as a maximum coordinate residual. The search compares separate branches within the chosen interval and reports where the scan is incomplete.</p>}
+        <div className="graph2d-report-options">{(["min", "max", "tolerance", "maxEvaluations"] as const).map(key => <label key={key}>{({
+          min: operations.includes("parametric-self-crossings") ? "From x / t / θ" : "From x / θ",
+          max: operations.includes("parametric-self-crossings") ? "To x / t / θ" : "To x / θ",
+          tolerance: "Numerical tolerance", maxEvaluations: "Evaluation budget" })[key]}
           <input type="number" step="any" value={Number.isFinite(settings[key]) ? settings[key] : ""} onChange={e => setSettings(s => ({ ...s, [key]: e.target.value.trim() ? Number(e.target.value) : NaN }))} /></label>)}</div>
         <fieldset><legend>Operations</legend>{GRAPH_REPORT_OPERATIONS.filter(o => o !== "workspace").map(operation => <label key={operation}><input type="checkbox" checked={operations.includes(operation)}
           onChange={e => setOperations(old => e.target.checked ? [...old, operation] : old.filter(o => o !== operation))} />{names[operation]}</label>)}</fieldset>

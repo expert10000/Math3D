@@ -35,6 +35,7 @@ const graphCommands = [
   ["report.calculus", "Report derivatives and interval behavior", "compute-source-calculus-report"],
   ["report.curves", "Report parametric and polar differential geometry", "compute-curve-report"],
   ["report.parametric-area", "Report parametric signed loop area", "compute-authored-parametric-signed-area"],
+  ["report.parametric-self-crossings", "Report parametric self-crossings", "compute-bounded-parametric-self-crossings"],
   ["report.fitting", "Report data fits and residual diagnostics", "compute-checked-data-fit-report"],
   ["report.dynamics", "Report ODE events and equilibria", "compute-bounded-dynamics-report"],
   ["report.measurement-sweeps", "Report parameter-dependent measurements", "sweep-bounded-source-measurements"],

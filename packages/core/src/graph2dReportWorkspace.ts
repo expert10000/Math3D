@@ -19,7 +19,7 @@ import { computeGraphReportStudy } from "./graph2dReportStudies";
 import { GRAPH2D_PARAMETRIC_SIGNED_AREA_VERSION } from "./graph2dParametricSignedArea";
 import { GRAPH2D_PARAMETRIC_ARC_LENGTH_ALGORITHM_VERSION } from "./graph2dParametricArcLength";
 
-export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
+export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
 export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
 export type GraphReportSettings = { min: number; max: number; tolerance: number; maxEvaluations: number;
   secondObjectId: string; parameter: string; parameterMin: number; parameterMax: number; samples: number; fixedX: number;
@@ -78,7 +78,7 @@ export function computeGraphReport(document: Graph2DDocument, objectId: string, 
     source: { ...document.identity }, objectId, label: `${object.label} · ${operation}`, operation, status: "unsupported",
     method: "unavailable", settings: { ...settings }, warnings: [], columns: [], rows: [], targets: [], segments: [], publication: null };
   if (operation === "convergence" || operation === "study-map") { computeGraphReportStudy(document, result, computeGraphReport); return result; }
-  if (["derivatives", "intervals", "differential", "parametric-length", "parametric-area", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
+  if (["derivatives", "intervals", "differential", "parametric-length", "parametric-area", "parametric-self-crossings", "regression", "ode", "sweep-metrics", "workspace"].includes(operation)) {
     computeGraphReportExtension(document, object, result, rows);
     if (new TextEncoder().encode(JSON.stringify(result)).length > 384 * 1024) throw new RangeError("Report result exceeds its 384 KiB budget.");
     return result;

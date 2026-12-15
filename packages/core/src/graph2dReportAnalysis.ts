@@ -9,6 +9,7 @@ import { analyzeGraph2DPolarLocalDifferential } from "./graph2dPolarDifferential
 import { evaluateGraph2DParametric } from "./graph2dParametric";
 import { analyzeGraph2DParametricArcLength } from "./graph2dParametricArcLength";
 import { analyzeGraph2DParametricSignedArea } from "./graph2dParametricSignedArea";
+import { analyzeGraph2DParametricSelfCrossings } from "./graph2dParametricSelfCrossings";
 import { evaluateGraph2DPolar } from "./graph2dPolar";
 import { evaluateGraph2DExpression } from "./graph2dExpression";
 import { analyzeGraph2DRegression } from "./graph2dRegression";
@@ -95,6 +96,22 @@ export function computeGraphReportExtension(document: Graph2DDocument, object: G
     result.rows = [[interval.min, interval.max, a.value, a.errorEstimate, a.evaluations, a.status]];
     result.targets = a.status === "unsupported" ? [] : [{ label: "Parametric traversal interval", objectId, interval }];
     publication(a);
+  } else if (op === "parametric-self-crossings") {
+    if (object.kind !== "parametric") return unsupported("Parametric self-crossings require an x(t), y(t) source.");
+    if (interval.min >= interval.max || !Number.isFinite(interval.max - interval.min))
+      return unsupported("Choose a finite, overlapping parameter interval.");
+    const analysis = analyzeGraph2DParametricSelfCrossings({ document, objectId, interval,
+      tolerance: s.tolerance, maxEvaluations: s.maxEvaluations });
+    result.id = analysis.resultId;
+    result.status = analysis.status;
+    result.method = analysis.method;
+    result.columns = ["First parameter t₁", "Second parameter t₂", "x", "y", "Residual"];
+    result.rows = analysis.crossings.map(crossing => [
+      crossing.firstParameter, crossing.secondParameter, crossing.x, crossing.y, crossing.residual,
+    ]);
+    result.targets = analysis.crossings.map(({ x, y }, index) => pointTarget(`Self-crossing ${index + 1}`, { x, y }));
+    result.warnings.push(`Effective t interval [${interval.min}, ${interval.max}]. ${analysis.evaluations} parameter evaluations and ${analysis.pairs} chord-pair checks. ${analysis.crossings.length} verified numerical candidates.`);
+    publication(analysis);
   } else if (op === "parametric-area") {
     if (object.kind !== "parametric") return unsupported("Parametric signed loop area requires authored x(t), y(t).");
     const a = analyzeGraph2DParametricSignedArea({ document, objectId, interval: { min: s.min, max: s.max },

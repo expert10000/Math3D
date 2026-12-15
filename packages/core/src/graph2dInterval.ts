@@ -14,11 +14,11 @@ const multiply = (a: Interval, b: Interval): Interval | null => {
 
 /** Conservative screen for the algebraic subset. Unsupported operations return null, never a false exclusion. */
 export function graph2DExpressionInterval(ast: Graph2DExpressionAst, x: Interval, y: Interval,
-  variables: Readonly<Record<string, number>> = {}): Interval | null {
+  variables: Readonly<Record<string, number>> = {}, axisVariable: "x" | "t" = "x"): Interval | null {
   const walk = (node: Graph2DExpressionNode): Interval | null => {
     if (node.kind === "number") return [node.value, node.value];
     if (node.kind === "symbol") {
-      if (node.name === "x") return x;
+      if (node.name === axisVariable) return x;
       if (node.name === "y") return y;
       const value = node.name === "pi" ? Math.PI : node.name === "tau" ? 2 * Math.PI :
         node.name === "e" ? Math.E : variables[node.name];
@@ -58,9 +58,9 @@ export function graph2DExpressionInterval(ast: Graph2DExpressionAst, x: Interval
 
 /** Flags domain boundaries that interval arithmetic can locate even when point samples miss them. */
 export function graph2DExpressionPossibleDomainBoundary(ast: Graph2DExpressionAst, x: Interval,
-  variables: Readonly<Record<string, number>> = {}): boolean {
+  variables: Readonly<Record<string, number>> = {}, axisVariable: "x" | "t" = "x"): boolean {
   const bound = (node: Graph2DExpressionNode) =>
-    graph2DExpressionInterval({ ...ast, root: node }, x, [0, 0], variables);
+    graph2DExpressionInterval({ ...ast, root: node }, x, [0, 0], variables, axisVariable);
   const crossesTanPole = (range: Interval): boolean => {
     const first = Math.ceil((range[0] - Math.PI / 2) / Math.PI);
     return Math.PI / 2 + first * Math.PI <= range[1];
