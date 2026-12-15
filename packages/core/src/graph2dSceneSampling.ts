@@ -26,6 +26,8 @@ export type Graph2DSceneSamplingRequest = Readonly<{
   separatePhaseAnalysis?: boolean;
   /** Buffer offscreen portions of Cartesian curves for smooth viewport previews. */
   bufferCurves?: boolean;
+  /** Native binary64 explicit-curve preview only; ignored for deterministic publication. */
+  nativeNumericPreview?: boolean;
 }>;
 export type Graph2DSampledSeries = Readonly<{ objectId: string; style: Graph2DObjectDisplay; artifact: Graph2DSamplingArtifact;
   /** Visual-only outside the authored x domain. Never probed, fitted, analysed or published. */
@@ -68,7 +70,7 @@ function sampleCurveRange(document: Graph2DDocument, object: CartesianCurve, inp
   });
 }
 
-export type Graph2DCurveExtensionRequest = Pick<Graph2DSceneSamplingRequest, "document" | "viewport" | "width" | "height"> &
+export type Graph2DCurveExtensionRequest = Pick<Graph2DSceneSamplingRequest, "document" | "viewport" | "width" | "height" | "nativeNumericPreview"> &
   Readonly<{ ranges: readonly Graph2DCurveRange[] }>;
 
 /** Sample only new plot edges. These points have no authority for inspection or analysis. */
@@ -90,7 +92,7 @@ export function sampleGraph2DCurveExtensions(request: Graph2DCurveExtensionReque
     const min = Math.max(domain.min, range.min, viewport.xScale === "log10" ? 1e-100 : -Infinity);
     const max = Math.min(domain.max, range.max, viewport.xScale === "log10" ? 1e100 : Infinity);
     if (!(min < max) || !Number.isFinite(min) || !Number.isFinite(max)) continue;
-    const artifact = sampleCurveRange(document, object, { variables, viewport, width, height, deadlineMs,
+    const artifact = sampleCurveRange(document, object, { variables, viewport, width, height, deadlineMs, nativeNumericPreview: request.nativeNumericPreview,
       policy: { ...document.display.sampling, maxSamples: Math.min(rangeBudget, remaining) } }, min, max);
     remaining -= artifact.samplesEvaluated;
     if (artifact.converged && artifact.segments.length) extensions.push({ ...range, segments: artifact.segments });
@@ -167,7 +169,7 @@ export const sampleGraph2DScene = (request: Graph2DSceneSamplingRequest): readon
       sampleGraph2DTimeOde({ object, variables, viewport, maxSamples: 1 }) :
       { samplerVersion: 1 as const, segments: [], samplesEvaluated: 0, converged: false,
         diagnostics: [{ code: "sample-limit" as const, count: 1 }] } }];
-    const common = { variables, viewport, width, height, policy: { ...policy, maxSamples: Math.min(remaining, policy.maxSamples) }, deadlineMs };
+    const common = { variables, viewport, width, height, nativeNumericPreview: !request.deterministic && request.nativeNumericPreview === true, policy: { ...policy, maxSamples: Math.min(remaining, policy.maxSamples) }, deadlineMs };
     const artifact = isCartesianCurve(object) ? sampleCartesianCurve(document, object, common) :
       object.kind === "parametric" ? sampleGraph2DParametric({ ...common, object }) :
       object.kind === "polar" ? sampleGraph2DPolar({ ...common, object }) :
@@ -194,7 +196,7 @@ export const sampleGraph2DScene = (request: Graph2DSceneSamplingRequest): readon
     const parts: Graph2DSamplingArtifact[] = [];
     for (const domain of domains) {
       if (remaining < 32 || Date.now() > deadlineMs) break;
-      const artifact = sampleGraph2DExplicit({ ast: object.expression.ast, variables, viewport, width, height, deadlineMs,
+      const artifact = sampleGraph2DExplicit({ ast: object.expression.ast, variables, viewport, width, height, deadlineMs, nativeNumericPreview: request.nativeNumericPreview,
         domain: { ...domain, includeMin: true, includeMax: true }, policy: { ...policy, maxSamples: Math.min(512, remaining) } });
       remaining -= artifact.samplesEvaluated; parts.push(artifact);
     }
@@ -202,5 +204,5 @@ export const sampleGraph2DScene = (request: Graph2DSceneSamplingRequest): readon
       samplesEvaluated: parts.reduce((n, p) => n + p.samplesEvaluated, 0), converged: parts.every(p => p.converged), diagnostics: parts.flatMap(p => p.diagnostics) } } : item;
   }) : series;
   if (!request.bufferCurves || request.interaction || request.deterministic || remaining < 32) return visibleSeries;
-  return bufferCartesianCurves(document, visibleSeries, { variables, viewport, width, height, policy, deadlineMs }, remaining);
+  return bufferCartesianCurves(document, visibleSeries, { variables, viewport, width, height, policy, deadlineMs, nativeNumericPreview: request.nativeNumericPreview }, remaining);
 };

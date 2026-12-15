@@ -30,6 +30,7 @@ import AxisGizmo from "./AxisGizmo";
 import { applyCameraOrientation, CAMERA_ORIENTATION_LABEL, orbitCameraAroundTarget, type CameraOrientation } from "./cameraOrientation";
 import { Slice2DPreview, buildSliceSvgString } from "./Slice2DPreview";
 import { compileExpression } from "../math/expression";
+import { compileSurfacePreviewExpression } from "../math/surfaceExpressions";
 import type { ColorMode as CoreColorMode, SurfaceId as CoreSurfaceId } from "@math3d/core";
 import {
   buildSurfaceSampleSetFromViewer,
@@ -3163,7 +3164,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     if (surfaceId !== "graph_custom") return;
 
     const src = (graphExpr ?? "").trim();
-    const r = compileExpression(src, ["x", "y"]);
+    const r = compileSurfacePreviewExpression(src, ["x", "y"]);
     if (r.error) {
       graphFnRef.current = null;
       setGraphCompileError(`${r.error.message} (col ${r.error.col})`);

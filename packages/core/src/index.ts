@@ -16,6 +16,8 @@ export * from "./mathematicalExactArithmetic";
 export * from "./mathematicalAssumptions";
 export * from "./mathematicalParser";
 export * from "./mathematicalLegacyBridge";
+export * from "./mathematicalNumericEvaluator";
+export * from "./mathematicalNumericPreview";
 export * from "./mathematicalRewriting";
 export * from "./mathematicalSimplification";
 export * from "./mathematicalDifferentiation";

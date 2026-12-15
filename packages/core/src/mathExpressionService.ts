@@ -48,14 +48,14 @@ const issue = (kind: MathExpressionDiagnostic["kind"], message: string, start = 
 const allowedName = /^[a-z][a-z0-9_]{0,31}$/;
 const REAL_FUNCTIONS = ["sin", "cos", "tan", "sinh", "cosh", "tanh", "asin", "acos", "atan", "sqrt", "abs", "log", "exp", "min", "max"] as const;
 
-const normalizeGraph = (node: Graph2DExpressionNode): MathExpressionNode => {
+export const normalizeGraphMathExpressionNode = (node: Graph2DExpressionNode): MathExpressionNode => {
   switch (node.kind) {
     case "number": return { kind: "number", value: node.value };
     case "symbol": return { kind: "symbol", name: node.name };
-    case "unary": return node.operator === "+" ? normalizeGraph(node.operand) :
-      { kind: "unary", operator: "-", operand: normalizeGraph(node.operand) };
-    case "binary": return { kind: "binary", operator: node.operator, left: normalizeGraph(node.left), right: normalizeGraph(node.right) };
-    case "call": return { kind: "call", name: node.functionName, arguments: [normalizeGraph(node.argument)] };
+    case "unary": return node.operator === "+" ? normalizeGraphMathExpressionNode(node.operand) :
+      { kind: "unary", operator: "-", operand: normalizeGraphMathExpressionNode(node.operand) };
+    case "binary": return { kind: "binary", operator: node.operator, left: normalizeGraphMathExpressionNode(node.left), right: normalizeGraphMathExpressionNode(node.right) };
+    case "call": return { kind: "call", name: node.functionName, arguments: [normalizeGraphMathExpressionNode(node.argument)] };
   }
 };
 const normalizeComplex = (node: ComplexExpressionAst): MathExpressionNode => {
@@ -116,7 +116,7 @@ function prepareWithParserVersion(source: string, profile: MathExpressionProfile
       return { error: issue(diagnostic.code === "limit" ? "limit" : diagnostic.code === "unknown-symbol" ? "scope" : "syntax",
         diagnostic.message, diagnostic.span.start, diagnostic.span.end) };
     }
-    return { ast: { version: 1, profile, tree: parsed.ast, normalized: normalizeGraph(parsed.ast.root),
+    return { ast: { version: 1, profile, tree: parsed.ast, normalized: normalizeGraphMathExpressionNode(parsed.ast.root),
       source, scope, parserVersion: "math3d-controlled-graph@1" },
       evaluate: bindings => {
         const values: Record<string, number> = {};
@@ -226,7 +226,7 @@ export function differentiateMathExpression(ast: MathExpressionAst, variable: st
   const result = differentiateGraph2DExpression(ast.tree, order, variable as "x" | "theta" | "t");
   if (!result.ok) return result;
   return { ok: true, method: "symbolic-rules", ast: { ...ast, tree: result.ast,
-    normalized: normalizeGraph(result.ast.root), source: formatGraph2DExpressionAst(result.ast) } };
+    normalized: normalizeGraphMathExpressionNode(result.ast.root), source: formatGraph2DExpressionAst(result.ast) } };
 }
 
 export function previewMathExpression(source: string, profile: MathExpressionProfile, variables: readonly string[],

@@ -1,4 +1,5 @@
 import { evaluateGraph2DExpression, type Graph2DExpressionAst } from "./graph2dExpression";
+import { compileGraph2DNumericPreview } from "./mathematicalNumericPreview";
 import type { Graph2DDomain, Graph2DDisplay } from "./graph2dDocument";
 import { graph2DAxisCoordinate, graph2DAxisValue } from "./graph2dViewport";
 
@@ -31,6 +32,8 @@ export type Graph2DSamplingRequest = Readonly<{
   height: number;
   policy: Graph2DDisplay["sampling"];
   deadlineMs?: number;
+  /** Opt-in approximate preview only; not a publication authority. */
+  nativeNumericPreview?: boolean;
 }>;
 
 type ObservedPoint = Graph2DSamplePoint | null;
@@ -59,6 +62,8 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
   const counts = new Map<Graph2DSamplingDiagnostic["code"], number>();
   const note = (code: Graph2DSamplingDiagnostic["code"]) => counts.set(code, (counts.get(code) ?? 0) + 1);
   const cache = new Map<number, ObservedPoint>();
+  const nativePlan = request.nativeNumericPreview === true
+    ? compileGraph2DNumericPreview(request.ast, [...new Set(["x", ...Object.keys(request.variables ?? {})])]) : null;
   let samplesEvaluated = 0;
   let budgetEnded = false;
   const evaluate = (x: number): ObservedPoint => {
@@ -66,8 +71,14 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
     if (samplesEvaluated >= request.policy.maxSamples) { note("sample-limit"); budgetEnded = true; return null; }
     if (request.deadlineMs !== undefined && Date.now() > request.deadlineMs) { note("deadline"); budgetEnded = true; return null; }
     samplesEvaluated += 1;
-    const result = evaluateGraph2DExpression(request.ast, { ...request.variables, x }, { deadlineMs: request.deadlineMs });
-    const point = result.ok && (request.viewport.yScale !== "log10" || result.value > 0) ? { x, y: result.value } : null;
+    const bindings = { ...request.variables, x };
+    const native = nativePlan?.evaluate(bindings, { deadlineMs: request.deadlineMs });
+    // Once a native recipe was selected, invalid samples are gaps, never retried with legacy semantics.
+    const result = native ? null : evaluateGraph2DExpression(request.ast, bindings, { deadlineMs: request.deadlineMs });
+    const y = native ? native.status === "value" && typeof native.value === "number" ? native.value : null
+      : result?.ok ? result.value : null;
+    if (native?.status === "limit") { note("deadline"); budgetEnded = true; }
+    const point = y !== null && (request.viewport.yScale !== "log10" || y > 0) ? { x, y } : null;
     if (!point) note("invalid-sample");
     cache.set(x, point);
     return point;
@@ -88,16 +99,16 @@ export const sampleGraph2DExplicit = (request: Graph2DSamplingRequest): Graph2DS
     if (!left && !right && !middle && pixelWidth <= Math.max(1, request.policy.tolerancePx * 4)) {
       note("unresolved-cell"); leaves.push({ left, right, split: true }); return;
     }
-    const invalid = !left || !right || !middle;
+    let invalid = !left || !right || !middle;
     let deviation = 0;
     let jump = false;
-    if (!invalid) {
+    if (left && right && middle) {
       const linearY = (pixelsY(left, request) + pixelsY(right, request)) / 2;
       deviation = Math.abs(pixelsY(middle, request) - linearY);
       if (deviation <= request.policy.tolerancePx && pixelWidth > 4 && !budgetEnded) {
         const firstQuarter = evaluate(between(a, b, .25));
         const thirdQuarter = evaluate(between(a, b, .75));
-        if (!firstQuarter || !thirdQuarter) deviation = Number.POSITIVE_INFINITY;
+        if (!firstQuarter || !thirdQuarter) { invalid = true; deviation = Number.POSITIVE_INFINITY; }
         else deviation = Math.max(deviation,
           Math.abs(pixelsY(firstQuarter, request) - (3 * pixelsY(left, request) + pixelsY(right, request)) / 4),
           Math.abs(pixelsY(thirdQuarter, request) - (pixelsY(left, request) + 3 * pixelsY(right, request)) / 4));

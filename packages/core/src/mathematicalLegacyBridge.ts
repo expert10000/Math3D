@@ -14,15 +14,11 @@ export type MathematicalLegacyBridgeResult = Readonly<{
 const functions = new Set<string>(MATHEMATICAL_FUNCTIONS);
 class UnsupportedBridge extends Error {}
 
-/** A07 is deliberately one-way and opt-in. Never replace or round-trip saved source text. */
-export function prepareMathExpressionWithPortableAst(source: string, profile: MathExpressionProfile,
-  variables: readonly string[], enabled = false): MathematicalLegacyBridgeResult {
-  const legacy = prepareMathExpression(source, profile, variables);
-  if (!legacy.ast) return Object.freeze({ legacy, mode: "invalid", reason: legacy.error?.message ?? "Invalid legacy expression." });
-  if (!enabled) return Object.freeze({ legacy, mode: "legacy" });
-  if (profile === "complex") return Object.freeze({ legacy, mode: "legacy-fallback", reason:"Complex branch translation is not enabled." });
-  const symbols = legacy.ast.scope.map(name => ({ id:name, name }));
-  const declared = new Set(legacy.ast.scope);
+/** Shared one-way translation of an already parsed supported legacy tree. */
+export function portableAstFromLegacyTree(tree: MathExpressionNode, profile: "graph" | "real",
+  scope: readonly string[]): MathematicalAst {
+  const symbols = scope.map(name => ({ id:name, name }));
+  const declared = new Set(scope);
   let count=0;
   function translate(n: MathExpressionNode, depth: number): MathematicalNode {
     if (depth > MATHEMATICAL_AST_LIMITS.maxDepth || ++count > MATHEMATICAL_AST_LIMITS.maxNodes)
@@ -62,8 +58,18 @@ export function prepareMathExpressionWithPortableAst(source: string, profile: Ma
       }
     }
   }
+  return validateMathematicalAst({schemaVersion:1,symbols,root:translate(tree,1)});
+}
+
+/** A07 is deliberately one-way and opt-in. Never replace or round-trip saved source text. */
+export function prepareMathExpressionWithPortableAst(source: string, profile: MathExpressionProfile,
+  variables: readonly string[], enabled = false): MathematicalLegacyBridgeResult {
+  const legacy = prepareMathExpression(source, profile, variables);
+  if (!legacy.ast) return Object.freeze({ legacy, mode: "invalid", reason: legacy.error?.message ?? "Invalid legacy expression." });
+  if (!enabled) return Object.freeze({ legacy, mode: "legacy" });
+  if (profile === "complex") return Object.freeze({ legacy, mode: "legacy-fallback", reason:"Complex branch translation is not enabled." });
   try {
-    const ast=validateMathematicalAst({schemaVersion:1,symbols,root:translate(legacy.ast.normalized,1)});
+    const ast=portableAstFromLegacyTree(legacy.ast.normalized,profile,legacy.ast.scope);
     const text=formatMathematicalExpression(ast);
     const roundtrip=parseMathematicalExpression(text,ast.symbols);
     // Canonical structure must be recoverable by A06 before advertising inspection support.
