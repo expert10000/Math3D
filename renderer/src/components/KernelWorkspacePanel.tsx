@@ -19,6 +19,7 @@ import { checkpointMixedWorkspace, verifyMixedWorkspaceReplay } from "../kernel/
 import { probeRendererPlatformCapabilities } from "../kernel/rendererPlatformCapabilities";
 import { nativeDocumentEditable } from "../projects/nativeProjectRestore";
 import { kernelGeometrySceneEditable } from "../projects/nativeGeometryRestore";
+import { kernelComplexCircleEditable } from "../projects/nativeScientificRestore";
 import { ProjectWorkspacePanel } from "./ProjectWorkspacePanel";
 import type { Workbook } from "@math3d/workbook";
 import type { NoteSelectionDescriptor } from "../projects/projectNoteTargets";
@@ -133,9 +134,13 @@ export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock
       if (handoffSession && workspace.entries.filter((entry) => entry.module === "graph2d").length === 1) {
         const live = checkpointMixedWorkspace(workspace, resolved);
         const merged = mergeGraph2DHandoffCheckpoint(handoffSession.project, live);
-        const replayEntries = new Map(workspace.entries.filter((entry) => entry.module === "volume" || entry.module === "graph2d" || entry.module === "curve" ||
-          entry.checkpoint.format === "math3d.surface-document" && nativeDocumentEditable(entry.checkpoint) ||
-          entry.checkpoint.format === "math3d.geometry-document" && kernelGeometrySceneEditable(entry.checkpoint))
+        const replayEntries = new Map(workspace.entries.filter((entry) => {
+          const document = resolved.get(entry.expected.id);
+          return entry.module === "volume" || entry.module === "graph2d" || entry.module === "curve" ||
+            entry.checkpoint.format === "math3d.surface-document" && nativeDocumentEditable(entry.checkpoint) ||
+            entry.checkpoint.format === "math3d.geometry-document" && kernelGeometrySceneEditable(entry.checkpoint) ||
+            document?.format === "math3d.complex-analysis-document" && kernelComplexCircleEditable(document);
+        })
           .map((entry) => [entry.expected.id, entry]));
         workspace = createMixedWorkspaceDocument({ ...merged, constructions: live.constructions,
           entries: merged.entries.map((entry) => replayEntries.get(entry.expected.id) ?? entry) });

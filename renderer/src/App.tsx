@@ -59,7 +59,7 @@ import { mergeProjectLiveWorkspace } from "./projects/projectTransfer";
 import type { MeshReplayBundle } from "./mesh/meshReplay";
 import { geometryEditorSeed as restoredGeometryEditorSeed, geometryDocumentEditable, geometrySourceFromEditor, geometryDisplayFromEditor, kernelGeometrySceneEditable, retainConstructionSource } from "./projects/nativeGeometryRestore";
 import { curveEditorSeed, curveSourceFromEditor, surfaceEditorSeed, surfaceSourceFromEditor, nativeDocumentEditable, restoreNativeSurfaceAdapter } from "./projects/nativeProjectRestore";
-import { topologyEditorSeed, complexEditorSeed, complexSourceFromEditor, scientificDocumentEditable } from "./projects/nativeScientificRestore";
+import { topologyEditorSeed, complexEditorSeed, complexSourceFromEditor, kernelComplexCircleEditable, scientificDocumentEditable } from "./projects/nativeScientificRestore";
 import { TopologyDiagramCommandAdapter } from "./topology/topologyCommandAdapter";
 import { ComplexAnalysisCommandAdapter } from "./math/complexCommandAdapter";
 import { VolumeProjectEditor } from "./projects/VolumeProjectEditor";
@@ -11926,6 +11926,7 @@ const App: React.FC = () => {
   const reopenedKernelSurfacesRef = useRef(new Map<string, SurfaceDocumentAdapter>());
   const [restoredTopologyAdapter, setRestoredTopologyAdapter] = useState<TopologyDiagramCommandAdapter | null>(null);
   const [restoredComplexAdapter, setRestoredComplexAdapter] = useState<ComplexAnalysisCommandAdapter | null>(null);
+  const reopenedKernelComplexRef = useRef<ComplexAnalysisCommandAdapter | null>(null);
   const [restoredVolumeAdapter, setRestoredVolumeAdapter] = useState<VolumeDocumentAdapter | null>(null);
   const reopenedKernelVolumesRef = useRef(new Map<string, VolumeDocumentAdapter>());
   const [restoredVolumeRevision, setRestoredVolumeRevision] = useState(0);
@@ -82558,10 +82559,12 @@ case "mobius":
   };
   const captureMixedKernelWorkspace = ({ includeRestored = true, captureGraphHistory = false } = {}): MixedWorkspaceDocument => {
     const restored = restoredProjectRef.current;
+    if (includeRestored && restoredComplexAdapter === complexPreviewSession.commands &&
+      (restored || reopenedKernelComplexRef.current === restoredComplexAdapter))
+      complexPreviewSession.synchronize(complexMapSpec);
     if (includeRestored && restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom")
       restoredSurfaceAdapter.commitSource(surfaceSourceFromEditor(restoredSurfaceAdapter.document().source, { x: paramXExpr, y: paramYExpr, z: paramZExpr }, activeParamDomain));
     if (restored && includeRestored) {
-      if (restoredComplexAdapter === complexPreviewSession.commands) complexPreviewSession.synchronize(complexMapSpec);
       if (activeCurveKernelAdapter === restoredCurveAdapter) activeCurveKernelAdapter.commitSource(curveSourceFromEditor(activeCurveKernelAdapter.document().source, activeCurveFormulas, activeCurveDomain));
       const activeGeometry = geometryKernelAdapterRef.current!;
       if (restored.geometries.has(activeGeometry.document().identity.id) &&
@@ -82722,8 +82725,9 @@ case "mobius":
     }
     if (topologyKernelDocument && topologyKernelReplay) add("topology", topologyKernelDocument, topologyKernelReplay.checkpoint.document,
       MIXED_REPLAY_FORMATS.topology, topologyKernelReplay as unknown as CanonicalJsonValue);
-    const complexReplay = complexPreviewSession.commands.exportReplay();
-    add("complex", complexPreviewSession.commands.document(), complexReplay.checkpoint.document,
+    const complexAdapter = (captureGraphHistory ? reopenedKernelComplexRef.current : null) ?? complexPreviewSession.commands;
+    const complexReplay = complexAdapter.exportReplay();
+    add("complex", complexAdapter.document(), complexReplay.checkpoint.document,
       MIXED_REPLAY_FORMATS.complex, complexReplay as unknown as CanonicalJsonValue);
     if (captureGraphHistory) {
       for (const adapter of new Set([graph2dAdapterRef.current!, ...reopenedKernelGraphsRef.current.values()])) {
@@ -83984,6 +83988,7 @@ case "mobius":
           reopenedKernelSurfacesRef.current.clear();
           reopenedKernelVolumesRef.current.clear();
           reopenedKernelGeometryRef.current = null;
+          reopenedKernelComplexRef.current = null;
           restoredProjectRef.current = null; setAdditionalActiveId(null); setRestoredCurveAdapter(null); setRestoredSurfaceAdapter(null); setRestoredTopologyAdapter(null); setRestoredComplexAdapter(null); setRestoredVolumeAdapter(null);
           regionResultCheckEpoch.current++;
           setVectorField3DRegionResults(workspace.results.filter(result =>
@@ -84058,9 +84063,15 @@ case "mobius":
     const surfaces = new Map<string, SurfaceDocumentAdapter>();
     const volumes = new Map<string, VolumeDocumentAdapter>();
     let geometry: GeometryDocumentAdapter | null = null;
+    let complex: ComplexAnalysisCommandAdapter | null = null;
     const restoreIssues = new Map<string, string>();
     for (const entry of workspace.entries) {
       const document = resolved.get(entry.expected.id);
+      if (!complex && document?.format === "math3d.complex-analysis-document" && kernelComplexCircleEditable(document) &&
+        !workspace.relations.some(relation => relation.target.type === "document" && relation.target.generation.documentId === document.identity.id)) {
+        complex = entry.replay ? ComplexAnalysisCommandAdapter.restore(entry.replay.payload as Parameters<typeof ComplexAnalysisCommandAdapter.restore>[0]) :
+          new ComplexAnalysisCommandAdapter(document);
+      }
       if (document?.format === "math3d.graph2d-document") {
         graphs.set(document.identity.id, entry.replay ? restoreMixedGraphReplay(entry) : new Graph2DCommandAdapter(document));
       }
@@ -84100,6 +84111,7 @@ case "mobius":
     reopenedKernelSurfacesRef.current = surfaces;
     reopenedKernelVolumesRef.current = volumes;
     reopenedKernelGeometryRef.current = geometry;
+    reopenedKernelComplexRef.current = complex;
     const volume = focusId ? volumes.get(focusId) : undefined;
     if (volume) {
       setProjectMiddleContent(null);
@@ -84265,7 +84277,10 @@ case "mobius":
     const kernelGeometry = reopenedKernelGeometryRef.current;
     const geometry = module === "geometry" ? restored?.geometries.get(id) ??
       (kernelGeometry?.document().identity.id === id ? kernelGeometry : null) : null;
-    const topology = restored?.topologies.get(id), complex = restored?.complexes.get(id);
+    const topology = restored?.topologies.get(id);
+    const kernelComplex = reopenedKernelComplexRef.current;
+    const complex = module === "complex" ? restored?.complexes.get(id) ??
+      (kernelComplex?.document().identity.id === id ? kernelComplex : null) : null;
     const mesh = restored?.meshes.get(id) ?? liveMeshCopy;
     if (mesh) {
       setSavedMeshModuleView(true);
@@ -84324,6 +84339,7 @@ case "mobius":
       setActiveGraph2DTargetId(null); setMode("topology"); return true;
     }
     if (complex) {
+      if (!restored) setActiveProjectDocumentId(null);
       activateComplexAdapter(complex); return true;
     }
     if (geometry) {
@@ -89741,7 +89757,9 @@ case "mobius":
       </div>}
       {restoredTopologyAdapter && mode === "topology" && <div data-testid="project-topology-editor" style={{ padding: "6px 14px" }}>Saved Topology · {restoredTopologyAdapter.current().name} · {restoredTopologyAdapter.document().identity.id} · Projects → Save project keeps these edits.</div>}
       {nativeVolumeActive && activeKernelModule === "volume" && <VolumeProjectEditor key={restoredVolumeAdapter!.document().identity.id} adapter={restoredVolumeAdapter!} onRestore={(restoreSettings = false) => activateRestoredVolume(restoredVolumeAdapter!, restoreSettings)} />}
-      {restoredComplexAdapter && activeKernelModule === "complex" && <ScientificProjectEditor adapter={restoredComplexAdapter} spec={complexMapSpec} onChange={updateComplexMapSpec} onRestore={() => navigateRestoredDocument(restoredComplexAdapter.document().identity.id, "complex")} />}
+      {restoredComplexAdapter && activeKernelModule === "complex" && <ScientificProjectEditor adapter={restoredComplexAdapter} spec={complexMapSpec} onChange={updateComplexMapSpec}
+        kernelWorkspace={restoredComplexAdapter === reopenedKernelComplexRef.current}
+        onRestore={() => navigateRestoredDocument(restoredComplexAdapter.document().identity.id, "complex")} />}
       {restoredComplexAdapter && activeKernelModule === "complex" && restoredComplexAdapter.document().provenance.graphSource &&
         <Graph2DComplexLinkPanel target={restoredComplexAdapter.document()}
           source={restoredComplexAdapter.document().provenance.graphSource!.documentId === graph2dDocument.identity.id

@@ -5,7 +5,7 @@ import { compileComplexMapExpressions } from "../math/complexMapEvaluation";
 import { ComplexFunctionPreviewSession } from "../math/complexPreviewArtifacts";
 import { TopologyDiagramCommandAdapter } from "../topology/topologyCommandAdapter";
 import { TOPOLOGY_PRESETS } from "../topology/presets";
-import { complexEditorSeed, complexSourceFromEditor, scientificDocumentEditable, topologyEditorSeed } from "./nativeScientificRestore";
+import { complexEditorSeed, complexSourceFromEditor, kernelComplexCircleEditable, scientificDocumentEditable, topologyEditorSeed } from "./nativeScientificRestore";
 import { inspectProjectCompatibility } from "./projectTransfer";
 
 const source = (): ComplexAnalysisStructuralSource => ({
@@ -19,6 +19,19 @@ const complex = () => createComplexAnalysisDocument(source(), { stableKey: "rest
 const topology = () => new TopologyDiagramCommandAdapter(TOPOLOGY_PRESETS[0]!.buildDiagram()).document();
 
 describe("PRJ13 native scientific project restoration", () => {
+  it("limits standalone Kernel restore to one native Complex Map circle", () => {
+    const saved = source();
+    const contour = { ...saved.contours[0]!, contourId: "map-contour-1" };
+    const checkpoint = createComplexAnalysisDocument({ ...saved, contours: [contour] }, { stableKey: "kernel-contour" });
+    expect(kernelComplexCircleEditable(checkpoint)).toBe(true);
+    expect(kernelComplexCircleEditable(complex())).toBe(false);
+    expect(kernelComplexCircleEditable(createComplexAnalysisDocument({
+      ...saved, contours: [contour, { ...contour, contourId: "map-contour-2" }],
+    }))).toBe(false);
+    expect(kernelComplexCircleEditable(createComplexAnalysisDocument({
+      ...saved, contours: [contour], covering: { kind: "power", degree: 2, fiberWindow: 1, deckShift: 0 },
+    }))).toBe(false);
+  });
   it("opens Complex without rewriting its AST variables, contours, branch profile, sampling or generation", async () => {
     const document = complex(), commands = new ComplexAnalysisCommandAdapter(document), seed = complexEditorSeed(document);
     const session = new ComplexFunctionPreviewSession(seed, commands, complexSourceFromEditor);

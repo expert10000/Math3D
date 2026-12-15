@@ -5,6 +5,7 @@ import {
 import { compileComplexExpressionAstPreview } from "../math/complexExpr";
 import { normalizeComplexFunctionExpr, parseComplexMapPreviewSource } from "../math/complexMapEvaluation";
 import { complexMapAstSource } from "../math/complexMapBranches";
+import { isNativeComplexMapContour } from "../math/complexMapSavedContours";
 import type { ComplexPreviewMapSpec } from "../math/complexPreviewArtifacts";
 import { buildQuotientPipeline, cloneFundamentalDiagram } from "../topology/quotientBuilder";
 import type { FundamentalDiagram } from "../topology/types";
@@ -76,4 +77,10 @@ export const complexSourceFromEditor = (saved: ComplexAnalysisDocument, spec: Co
 };
 export const scientificDocumentEditable = (document: TopologyDocument | ComplexAnalysisDocument) => {
   try { if (document.format === "math3d.topology-document") topologyEditorSeed(document); else complexEditorSeed(document); return true; } catch { return false; }
+};
+
+export const kernelComplexCircleEditable = (document: ComplexAnalysisDocument): boolean => {
+  const [contour] = document.contours;
+  return !document.provenance.graphSource && document.contours.length === 1 && contour?.kind === "circle" &&
+    isNativeComplexMapContour(contour) && scientificDocumentEditable(document);
 };

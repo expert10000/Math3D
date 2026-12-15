@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import type { MixedWorkspaceDocument, MixedWorkspaceEntry, SurfaceDocumentSource } from "@math3d/core";
+import type { ComplexReplayBundle, MixedWorkspaceDocument, MixedWorkspaceEntry, SurfaceDocumentSource } from "@math3d/core";
 import type { CurveReplayBundle, Graph2DReplayBundle, SurfaceReplayBundle } from "@math3d/kernel";
 import type { GeometryReplayBundle } from "../../renderer/src/geometry/geometryDocumentAdapter";
 import { clickGeometryControl } from "../helpers/geometryControl";
@@ -570,6 +570,110 @@ test("mixed workspace Geometry restores a committed box and refuses altered repl
     await expect(page.getByTestId("project-geometry-object")).toHaveValue(initial.box.id);
     await expect(page.getByTestId("project-geometry-param-width")).toHaveValue("5");
     await measure(page, 60);
+  } finally { await closeSurfaceApp(ctx); }
+});
+
+test("mixed workspace Complex restores a saved circle and recomputes preimages after restart", async () => {
+  test.setTimeout(300_000);
+  const core: typeof import("@math3d/core") = require(resolve("packages/core/src/index.ts"));
+  const panel = (page: Page) => page.getByTestId("complex-map-controls");
+  const lab = (page: Page) => panel(page).getByTestId("complex-map-workbench");
+  const circle = (page: Page) => lab(page).getByRole("combobox", { name: "Open saved contour", exact: true });
+  const result = (page: Page) => lab(page).getByTestId("complex-map-preimage-result");
+  const ready = (page: Page) => expect(panel(page).getByTestId("complex-map-build-status"))
+    .toHaveText("Surface matches controls", { timeout: 30000 });
+  const count = async (page: Page, expected: number) => {
+    await ready(page);
+    await expect(circle(page)).toHaveValue("map-contour-1");
+    const study = lab(page).getByRole("region", { name: "Preimages inside saved contour" });
+    await study.getByLabel("Target Re(w)", { exact: true }).fill("0.25");
+    await study.getByLabel("Target Im(w)", { exact: true }).fill("0");
+    await study.getByRole("button", { name: "Count preimages", exact: true }).click();
+    await expect(result(page)).toContainText(`Estimated preimages: ${expected}`);
+    await expect(result(page)).toContainText("Enclosed pole multiplicity: 0");
+  };
+  const readComplex = async (page: Page) => {
+    const workspace: MixedWorkspaceDocument = await page.evaluate(() => JSON.parse(localStorage.getItem("math3d.mixed-workspace.v1")!));
+    const entry = workspace.entries.find(item => item.module === "complex")!;
+    expect(entry.replay?.format).toBe("math3d.complex-replay.v1");
+    const replay = core.replayComplexCommandLog(entry.replay!.payload as ComplexReplayBundle);
+    if (!replay.ok) throw new Error(replay.errors.join(" "));
+    expect(replay.value.document.identity).toEqual(entry.expected);
+    return { entry, document: replay.value.document };
+  };
+
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp({ MATH3D_E2E: "1" });
+    let page = ctx.page;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId("workspace-nav-complex_analysis").click();
+    await page.getByRole("banner").getByRole("button", { name: "Complex map", exact: true }).click();
+    await panel(page).getByRole("button", { name: "1/z", exact: true }).click();
+    await ready(page);
+    await panel(page).getByRole("checkbox", { name: "Live update", exact: true }).uncheck();
+    await panel(page).getByLabel("Complex map function", { exact: true }).fill("z^2");
+    await panel(page).getByRole("button", { name: "Build surface", exact: true }).click();
+    await ready(page);
+    await lab(page).getByRole("button", { name: "Contours", exact: true }).click();
+    await lab(page).getByRole("button", { name: "Save contour", exact: true }).click();
+    await count(page, 2);
+    await saveMixedWorkspace(page);
+    const square = await readComplex(page);
+    expect(square.document.function.sourceText).toBe("z^2");
+    expect(square.document.contours).toEqual([{
+      contourId: "map-contour-1", kind: "circle", center: { re: 0, im: 0 }, radius: 1,
+      points: [], innerRadius: null, closed: true, winding: 1,
+    }]);
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({ MATH3D_E2E: "1" }, profile);
+    page = ctx.page;
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await reopenMixedWorkspace(page);
+    await saveMixedWorkspace(page);
+    expect((await readComplex(page)).document).toEqual(square.document);
+    await openMixedDocumentRow(page, square.entry);
+    await expect(page.getByTestId("project-scientific-editor")).toContainText("Kernel workspace → Save mixed workspace");
+    await expect(page.getByTestId("project-complex-function")).toHaveValue("z^2");
+    await expect(result(page)).toHaveCount(0);
+    await count(page, 2);
+
+    await panel(page).getByRole("checkbox", { name: "Live update", exact: true }).uncheck();
+    await page.getByTestId("project-complex-function").fill("z^3");
+    await panel(page).getByRole("button", { name: "Build surface", exact: true }).click();
+    await count(page, 3);
+    await saveMixedWorkspace(page);
+    const cube = await readComplex(page);
+    expect(cube.document.function.sourceText).toBe("z^3");
+    expect(cube.entry.expected.id).toBe(square.entry.expected.id);
+    expect(cube.entry.expected.revision).toBeGreaterThan(square.entry.expected.revision);
+    expect(cube.document.contours).toEqual(square.document.contours);
+
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({ MATH3D_E2E: "1" }, profile);
+    page = ctx.page;
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, cube.entry);
+    await expect(page.getByTestId("project-complex-function")).toHaveValue("z^3");
+    await expect(result(page)).toHaveCount(0);
+    await count(page, 3);
+    await page.evaluate(id => {
+      const key = "math3d.mixed-workspace.v1";
+      const workspace = JSON.parse(localStorage.getItem(key)!);
+      const entry = workspace.entries.find((item: MixedWorkspaceEntry) => item.expected.id === id);
+      entry.replay.payload.transactions.at(-1).stateHash = `sha256:${"0".repeat(64)}`;
+      localStorage.setItem(key, JSON.stringify(workspace));
+    }, cube.entry.expected.id);
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await page.getByTestId("kernel-workspace-reopen").click();
+    await expect(page.getByTestId("kernel-workspace-message")).toContainText(/Reopen failed: Complex replay transaction \d+ diverged/);
+    await page.getByTestId("kernel-workspace-toggle").click();
+    await expect(page.getByTestId("project-complex-function")).toHaveValue("z^3");
+    await count(page, 3);
   } finally { await closeSurfaceApp(ctx); }
 });
 

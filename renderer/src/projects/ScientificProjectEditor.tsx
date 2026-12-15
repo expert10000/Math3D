@@ -6,9 +6,9 @@ import { complexEditorSeed } from "./nativeScientificRestore";
 import { MathExpressionInput } from "../math/MathExpressionInput";
 
 /** Source controls for a restored native Complex document, alongside Function Explorer. */
-export const ScientificProjectEditor = ({ adapter, spec, onChange, onRestore }: {
+export const ScientificProjectEditor = ({ adapter, spec, onChange, onRestore, kernelWorkspace = false }: {
   adapter: ComplexAnalysisCommandAdapter; spec: ComplexPreviewMapSpec;
-  onChange: (patch: Partial<ComplexPreviewMapSpec>) => void; onRestore: () => void;
+  onChange: (patch: Partial<ComplexPreviewMapSpec>) => void; onRestore: () => void; kernelWorkspace?: boolean;
 }) => {
   const document = adapter.document();
   const [branch, setBranch] = useState(() => JSON.stringify(document.branchPolicy, null, 2));
@@ -35,7 +35,7 @@ export const ScientificProjectEditor = ({ adapter, spec, onChange, onRestore }: 
     <button type="button" style={controlStyle} data-testid="project-scientific-undo" disabled={!adapter.history().undoDepth} onClick={() => { adapter.undo(); onRestore(); }}>Undo document</button>
     <button type="button" style={controlStyle} data-testid="project-scientific-redo" disabled={!adapter.history().redoDepth} onClick={() => { adapter.redo(); onRestore(); }}>Redo document</button>
     </div>
-    <span>Projects → Save project keeps these edits.</span>
+    <span>{kernelWorkspace ? "Kernel workspace → Save mixed workspace keeps these edits." : "Projects → Save project keeps these edits."}</span>
     </div>
     <details>
       <summary>Branch and contours ({document.contours.length})</summary>
