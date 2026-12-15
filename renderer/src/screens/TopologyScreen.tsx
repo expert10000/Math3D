@@ -5,6 +5,7 @@ import { DiagramCellDeletionDialog } from "../topology/DiagramCellDeletionDialog
 import { OpenSetsExplorer } from "../topology/OpenSetsExplorer";
 import { FiniteSourceEditor } from "../topology/FiniteSourceEditor";
 import { AlgebraOneChainInspector, type AlgebraOneChainDraft } from "../topology/AlgebraOneChainInspector";
+import { OrientationDoubleCoverPanel } from "../topology/OrientationDoubleCoverPanel";
 import { SurfaceBoundaryHomologyPanel, type SurfaceBoundaryHomologyDraft } from "../topology/SurfaceBoundaryHomologyPanel";
 import { SimplicialCupProductPanel } from "../topology/SimplicialCupProductPanel";
 import { useTopologyPreview, TopologyPreviewStatus, migrateTopologyDocumentInWorker, previewSource } from "../topology/useTopologyPreview";
@@ -3505,6 +3506,11 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & {
               ))}
             </>
           )}
+          <OrientationDoubleCoverPanel key={`orientation-cover-${analysisSourceKey}`}
+            source={currentPreview.build.topologyObject}
+            certificate={currentPreview.build.surfaceClassification}
+            hasFormalCertificate={algebraAuthority.status === "exact" && !!formalSurface?.report?.eligible}
+            onApply={applyFiniteIncidenceSource} />
           <SurfaceBoundaryHomologyPanel key={analysisSourceKey}
             source={currentPreview.build.topologyObject}
             certificate={currentPreview.build.surfaceClassification}

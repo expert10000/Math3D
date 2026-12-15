@@ -52,3 +52,16 @@ H₀, H₁, and H₂ for a certified surface relative to one or all boundary com
 The selected edges and their endpoints form the subcomplex A. The computation
 uses the original signed incidences modulo A. Select a generator term to inspect
 its canonical cell. Changing the source or using Undo clears the analysis.
+
+## Orientation double cover
+
+For a certified connected non-orientable CW surface, select **Preview
+orientation double cover** to see the lifted cell counts. Signed interior edge
+occurrences determine whether a face join stays on the same sheet or changes
+sheets. Each boundary edge has two lifts. The resulting source must satisfy the
+same exact analysis limits as other authored CW complexes.
+
+**Apply orientation double cover** opens the lifted CW source in Algebra View.
+The worker checks its surface type and integral homology. One Undo restores the
+previous source. For example, the Möbius rectangle lifts to an annulus and the
+projective-plane square lifts to a sphere.
