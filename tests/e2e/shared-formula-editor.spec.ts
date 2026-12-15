@@ -41,6 +41,10 @@ test("saved Surface formulas use scoped validation before Apply", async () => {
     await expect(dialog.getByRole("button", { name: "Apply formula" })).toBeDisabled();
     await expanded.fill("2*cosh(x)");
     await expect(dialog.getByLabel("Preview diagnostics")).toContainText("Viewport");
+    const toggle = dialog.getByRole("checkbox", { name: "Inspect portable AST (experimental)" });
+    await toggle.check();
+    await expect(dialog.getByLabel("Portable mathematical AST")).toContainText("Portable AST available");
+    await toggle.uncheck();
     await dialog.getByRole("button", { name: "Apply formula" }).click();
     await expect(field).toHaveValue("2*cosh(x)");
   } finally { await closeSurfaceApp(app); }

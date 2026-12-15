@@ -56,6 +56,20 @@ test("Graph formula editor exposes preview fidelity and sparse-sampling warning"
     await fidelity.getByRole("button", { name: "Accurate" }).click();
     await expect(fidelity.getByRole("button", { name: "Accurate" })).toHaveAttribute("aria-pressed", "true");
     await expect(dialog.getByLabel("Preview diagnostics")).toContainText("481 plotted");
+    const toggle = dialog.getByRole("checkbox", { name: "Inspect portable AST (experimental)" });
+    const inspection = dialog.getByLabel("Portable mathematical AST");
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
+    await expect(inspection).toContainText("Portable AST available");
+    await expect(inspection).toContainText("legacy numerical preview");
+    await dialog.locator("textarea").fill("sec(x)");
+    await expect(inspection).toContainText("Legacy fallback");
+    await expect(dialog.getByRole("button", { name: "Apply formula" })).toBeEnabled();
+    await dialog.locator("textarea").fill("x*sin(x^2)");
+    await toggle.uncheck();
+    await expect(inspection).not.toContainText("Portable AST available");
+    await dialog.getByRole("button", { name: "Apply formula" }).click();
+    await expect(graphEditor(app.page).getByLabel("Function expression")).toHaveValue("x*sin(x^2)");
   } finally { await closeSurfaceApp(app); }
 });
 

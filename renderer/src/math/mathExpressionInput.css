@@ -73,3 +73,6 @@
 .graph2d-formula-dialog button:focus-visible,
 .graph2d-formula-dialog textarea:focus-visible { outline:2px solid var(--workspace-control-active-border); outline-offset:2px; }
 @media (max-width:700px) { .graph2d-formula-dialog { padding:16px; } .graph2d-formula-dialog-body { grid-template-columns:1fr; } .graph2d-formula-dialog textarea { min-height:145px; } }
+
+.math3d-portable-inspector { min-width: 0; overflow-wrap: anywhere; }
+.math3d-portable-inspector pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; margin: 6px 0; }
