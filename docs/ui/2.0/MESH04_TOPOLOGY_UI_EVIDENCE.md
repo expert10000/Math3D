@@ -77,6 +77,8 @@ The check looks for transverse intersection segments through both triangle inter
 
 To inspect folds within one component, select it and use **Check self-crossings**. The folded six-face triangular bipyramid gives two proper crossings, `f1 × f3` and `f1 × f5`. Moving its second apex across the base plane clears both. Each pair can be framed in the viewport. Changing the selected component or source revision clears the result.
 
+Use **Include in Mesh report** to keep one self-crossing check in the live **Mesh Reports → Overview**. Combined JSON and Project report snapshots retain its coverage, exact indexed source revision and resource checksum, and up to 32 face pairs with segment endpoints. Incomplete results describe only the resolved pairs. A source change drops the live evidence. Saved snapshots retain the original findings.
+
 The self-crossing check counts unique face pairs. It resolves separated pairs by sorting face bounds along one axis and checks up to 1,000,000 remaining candidates. The 2,000-face strip resolves all 1,999,000 pairs after 4,996 individual checks. Reaching the limit before resolving every pair reports incomplete coverage. Proper crossings can start at a shared vertex. Coplanar overlap and touch-only contact are outside this check.
 
 ## Editing the full source

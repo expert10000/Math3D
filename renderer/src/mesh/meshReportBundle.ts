@@ -1,3 +1,4 @@
+import type { MeshSelfCrossingEvidence } from "@math3d/core";
 import type { MeshAnalysisMeshIdentity, MeshAnalysisResult, MeshAnalysisResultStore } from "./analysisResultStore";
 import { createMeshScientificReport, type MeshScientificReport, type MeshReportRow } from "./meshScientificReport";
 import type { SurfaceMeshData } from "./surfaceMesh";
@@ -7,10 +8,23 @@ import { measureMeshShellVolumes } from "./meshShellVolumes";
 export type MeshReportFigure = { id: string; title: string; caption: string; dataUrl: string; sourceKey: string;
   kind: "mesh" | "curvature" | "defects" | "viewport"; resultVersion: number | null };
 export type MeshReportBundle = { schema: "math3d.mesh-report-bundle/v1"; source: MeshAnalysisMeshIdentity;
-  documentSource?: { id: string; revision: number; structuralHash: string };
+  documentSource?: { id: string; revision: number; structuralHash: string; resourceChecksum?: string };
+  selfCrossingEvidence?: MeshSelfCrossingEvidence;
   generatedAt: number; geometry: MeshReportRow[]; topology: MeshReportRow[]; reports: MeshScientificReport[];
   coverage: { kind: string; status: string; reason: string }[]; figures: MeshReportFigure[];
   verification: MeshNumericalVerification | null; limitations: string[] };
+
+export function attachMeshSelfCrossingEvidence(
+  bundle: MeshReportBundle, documentSource: MeshReportBundle["documentSource"], checksum?: string,
+  evidence?: MeshSelfCrossingEvidence,
+): MeshReportBundle {
+  const source = evidence?.source;
+  if (!source || !documentSource || !bundle.documentSource || source.resourceChecksum !== checksum) return bundle;
+  const matches = (document: NonNullable<MeshReportBundle["documentSource"]>) =>
+    document.id === source.id && document.revision === source.revision && document.structuralHash === source.structuralHash;
+  if (!matches(documentSource) || !matches(bundle.documentSource)) return bundle;
+  return { ...bundle, documentSource: { ...bundle.documentSource, resourceChecksum: checksum }, selfCrossingEvidence: evidence };
+}
 export const MESH_REPORT_KINDS = ["diagnostics", "quality", "curvature", "normals", "principal-directions",
   "geodesic", "field-calculus", "surface-features", "ridges-valleys"];
 

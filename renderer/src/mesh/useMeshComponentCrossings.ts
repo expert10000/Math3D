@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { MeshDocument } from "@math3d/core";
+import { MESH_SELF_CROSSING_METHOD, type MeshDocument, type MeshSelfCrossingEvidence } from "@math3d/core";
 import type { MeshFaceComponent } from "./meshFaceComponents";
 import type { MeshComponentCrossings, MeshCrossingPair } from "./meshComponentCrossings";
 import { findMeshComponentCrossings, findMeshComponentSelfCrossings } from "./meshComponentCrossingsWorkerClient";
@@ -29,6 +29,11 @@ export function useMeshComponentCrossings(
 ) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [status, setStatus] = useState<CheckStatus | null>(null);
+  const [included, setIncluded] = useState<{
+    source: MeshComponentInspectionResult;
+    crossings: MeshComponentCrossings;
+    evidence: MeshSelfCrossingEvidence;
+  } | null>(null);
   const [highlight, setHighlight] = useState<{ target: CheckTarget; pair: MeshCrossingPair } | null>(null);
   const job = useRef<{ target: CheckTarget; controller: AbortController } | null>(null);
   const current = selection?.source === source ? selection : null;
@@ -49,6 +54,7 @@ export function useMeshComponentCrossings(
   const clearHighlight = useCallback(() => setHighlight(null), []);
   useLayoutEffect(() => {
     setSelection(null);
+    setIncluded(null);
     cancel();
     return abortJob;
   }, [source, cancel, abortJob]);
@@ -103,8 +109,26 @@ export function useMeshComponentCrossings(
     focus(mesh, pair);
   }, [active, isCurrent, focus]);
 
+  const includeSelfCrossings = useCallback(() => {
+    if (active?.phase !== "done" || active.target.kind !== "self") return;
+    const { source, component } = active.target;
+    const { mesh, document } = source;
+    if (!isCurrent(mesh, document)) return;
+    const { id, revision, structuralHash } = document.identity;
+    const { count, examples, checkedPairs, resolvedPairs, totalPairs, complete } = active.crossings;
+    if (resolvedPairs === undefined) return;
+    setIncluded({ source, crossings: active.crossings, evidence: {
+      method: MESH_SELF_CROSSING_METHOD,
+      source: { id, revision, structuralHash, resourceChecksum: document.source.resource.checksum },
+      component: { firstFace: component.firstFace, faceCount: component.faceCount },
+      count, examples, checkedPairs, resolvedPairs, totalPairs, complete,
+    } });
+  }, [active, isCurrent]);
+
   return {
-    current, activeHighlight, choose, run, runSelf, cancel, inspect, clearHighlight,
+    current, activeHighlight, choose, run, runSelf, cancel, inspect, clearHighlight, includeSelfCrossings,
+    selfCrossingEvidence: included?.source === source ? included.evidence : undefined,
+    selfCrossingsIncluded: included !== null && active?.phase === "done" && included.crossings === active.crossings,
     self: active?.target.kind === "self",
     crossings: active?.phase === "done" ? active.crossings : null,
     running: active?.phase === "running",

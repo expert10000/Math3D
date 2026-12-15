@@ -9,9 +9,11 @@ export type MeshComponentCrossingsControls = {
   running: boolean;
   error: string | null;
   self: boolean;
+  selfCrossingsIncluded: boolean;
   onChoose: (side: "first" | "second", component: MeshFaceComponent) => void;
   onRun: () => void;
   onRunSelf: () => void;
+  onIncludeSelfCrossings: () => void;
   onCancel: () => void;
   onInspect: (pair: MeshCrossingPair) => void;
   onClear: () => void;
@@ -60,6 +62,9 @@ export function MeshComponentCrossingsPanel({ components, selected, controls }: 
       </ul>}
       {result.count > result.examples.length && <div>Showing the first {result.examples.length} crossing pairs.</div>}
       {highlight && <button type="button" onClick={onClear}>Clear crossing highlight</button>}
+      {self && <div><button type="button" disabled={controls.selfCrossingsIncluded} onClick={controls.onIncludeSelfCrossings}>
+        {controls.selfCrossingsIncluded ? "Included in Mesh report" : "Include in Mesh report"}
+      </button></div>}
       <div>Coplanar overlap and touch-only contact are outside this check.</div>
     </>}
   </section>;

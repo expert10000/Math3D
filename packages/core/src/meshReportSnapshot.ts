@@ -2,12 +2,56 @@ import { canonicalJsonStringify, structuralHash, type CanonicalJsonValue } from 
 
 export const MAX_MESH_REPORT_SNAPSHOTS = 8;
 export const MAX_MESH_REPORT_BYTES = 4 * 1024 * 1024;
+export const MESH_SELF_CROSSING_METHOD = "proper-triangle-interior/v1";
+type CrossingPoint = Readonly<{ x: number; y: number; z: number }>;
+export type MeshSelfCrossingEvidence = Readonly<{
+  method: typeof MESH_SELF_CROSSING_METHOD;
+  source: Readonly<{ id: string; revision: number; structuralHash: string; resourceChecksum: string }>;
+  component: Readonly<{ firstFace: number; faceCount: number }>;
+  count: number;
+  checkedPairs: number;
+  resolvedPairs: number;
+  totalPairs: number;
+  complete: boolean;
+  examples: readonly Readonly<{ firstFace: number; secondFace: number; segment: readonly [CrossingPoint, CrossingPoint] }>[];
+}>;
+
 export type ProjectMeshReportSnapshot = Readonly<{
   schema: "math3d.mesh-report-snapshot/v1"; id: string; name: string; createdAt: number;
   source: Readonly<{ meshId: string; revision: string; key: string; label: string }>;
   evidence: CanonicalJsonValue; checksum: string;
 }>;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const nonnegativeInteger = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const resourceChecksum = (value: unknown): value is string => typeof value === "string" && /^sha256:[a-f0-9]{64}$/.test(value);
+
+function validSelfCrossingEvidence(value: unknown, documentSource: unknown, sourceFaceCount: number): boolean {
+  if (!record(value) || value.method !== MESH_SELF_CROSSING_METHOD || !record(value.source) ||
+      !record(documentSource) || !record(value.component)) return false;
+  const { source, component, count, checkedPairs, resolvedPairs, totalPairs, complete, examples } = value;
+  if (source.id !== documentSource.id || source.revision !== documentSource.revision ||
+      source.structuralHash !== documentSource.structuralHash ||
+      !resourceChecksum(source.resourceChecksum) || source.resourceChecksum !== documentSource.resourceChecksum) return false;
+  const { firstFace, faceCount } = component;
+  if (!nonnegativeInteger(firstFace) || !nonnegativeInteger(faceCount) || faceCount < 2 || firstFace + faceCount > sourceFaceCount ||
+      !nonnegativeInteger(count) || !nonnegativeInteger(checkedPairs) || !nonnegativeInteger(resolvedPairs) ||
+      !nonnegativeInteger(totalPairs) || totalPairs !== faceCount * (faceCount - 1) / 2 ||
+      count > checkedPairs || checkedPairs > resolvedPairs || resolvedPairs > totalPairs ||
+      complete !== (resolvedPairs === totalPairs) || !Array.isArray(examples) || examples.length !== Math.min(count, 32)) return false;
+  const pairs = new Set<string>();
+  const point = (p: unknown) => record(p) && [p.x, p.y, p.z].every(n => typeof n === "number" && Number.isFinite(n));
+  for (const pair of examples) {
+    if (!record(pair) || !nonnegativeInteger(pair.firstFace) || !nonnegativeInteger(pair.secondFace) ||
+        pair.firstFace < firstFace || pair.firstFace >= pair.secondFace || pair.secondFace >= sourceFaceCount ||
+        !Array.isArray(pair.segment) || pair.segment.length !== 2 || !pair.segment.every(point)) return false;
+    const key = `${pair.firstFace}:${pair.secondFace}`;
+    if (pairs.has(key)) return false;
+    pairs.add(key);
+  }
+  return true;
+}
+
 export function parseMeshReportSnapshot(value: unknown): ProjectMeshReportSnapshot {
   if (!record(value) || value.schema !== "math3d.mesh-report-snapshot/v1" ||
     Object.keys(value).sort().join() !== ["schema", "id", "name", "createdAt", "source", "evidence", "checksum"].sort().join() ||
@@ -29,8 +73,12 @@ export function parseMeshReportSnapshot(value: unknown): ProjectMeshReportSnapsh
     ![evidence.source.vertexCount,evidence.source.faceCount].every(v => Number.isSafeInteger(v) && Number(v) >= 0))
     throw new TypeError("Mesh report evidence belongs to another source generation.");
   if (evidence.documentSource !== undefined && (!record(evidence.documentSource) || typeof evidence.documentSource.id !== "string" ||
-    !Number.isSafeInteger(evidence.documentSource.revision) || typeof evidence.documentSource.structuralHash !== "string"))
+    !Number.isSafeInteger(evidence.documentSource.revision) || typeof evidence.documentSource.structuralHash !== "string" ||
+    (evidence.documentSource.resourceChecksum !== undefined && !resourceChecksum(evidence.documentSource.resourceChecksum))))
     throw new TypeError("Invalid Mesh document provenance.");
+  if (evidence.selfCrossingEvidence !== undefined &&
+      !validSelfCrossingEvidence(evidence.selfCrossingEvidence, evidence.documentSource, Number(evidence.source.faceCount)))
+    throw new TypeError("Invalid Mesh self-crossing evidence or source generation.");
   const rows = (items: unknown): items is Record<string, unknown>[] => Array.isArray(items) && items.length <= 256 && items.every(r => record(r) &&
     typeof r.quantity === "string" && typeof r.unit === "string" && (r.value === null || ["number", "boolean", "string"].includes(typeof r.value)));
   if (!rows(evidence.geometry) || !rows(evidence.topology) || !Array.isArray(evidence.reports) || evidence.reports.length > 32 ||

@@ -85914,9 +85914,11 @@ case "mobius":
                             running: meshCrossings.running,
                             error: meshCrossings.error,
                             self: meshCrossings.self,
+                            selfCrossingsIncluded: meshCrossings.selfCrossingsIncluded,
                             onChoose: meshCrossings.choose,
                             onRun: meshCrossings.run,
                             onRunSelf: meshCrossings.runSelf,
+                            onIncludeSelfCrossings: meshCrossings.includeSelfCrossings,
                             onCancel: meshCrossings.cancel,
                             onInspect: meshCrossings.inspect,
                             onClear: clearMeshCrossingHighlight,
@@ -90914,6 +90916,8 @@ case "mobius":
                     meshData={surfaceMeshData}
                     preview={!!surfaceInspectorTopologyFastPreview}
                     documentSource={meshKernelDocument?.identity}
+                    resourceChecksum={meshKernelDocument?.source.resource.checksum}
+                    selfCrossingEvidence={meshCrossings.selfCrossingEvidence}
                     store={meshAnalysisResultStore}
                     resolveResult={resolveMeshReportResult}
                     snapshots={activeNotebookProjectRef.current?.meshReports}

@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createMath3DProject, createMixedWorkspaceDocument, serializeMath3DProject, parseMath3DProject,
   renameMath3DProject, replaceMath3DProjectWorkspace, upsertMath3DProjectMeshReport, removeMath3DProjectMeshReport,
-  createMeshReportSnapshot, parseMeshReportSnapshot, structuralHash, type CanonicalJsonValue } from "@math3d/core";
+  createMeshReportSnapshot, parseMeshReportSnapshot, structuralHash, MESH_SELF_CROSSING_METHOD,
+  type CanonicalJsonValue, type MeshSelfCrossingEvidence } from "@math3d/core";
 import { createMeshAnalysisMeshIdentity, createMeshAnalysisResultStore, upsertMeshAnalysisResult } from "./analysisResultStore";
-import { createMeshReportBundle, meshReportGeometry, compareMeshReportBundles } from "./meshReportBundle";
+import { attachMeshSelfCrossingEvidence, createMeshReportBundle, meshReportGeometry, compareMeshReportBundles } from "./meshReportBundle";
+import { checkMeshComponentSelfCrossings } from "./meshComponentCrossings";
+import { computeMeshFaceComponents } from "./meshFaceComponents";
+import { MeshDocumentAdapter } from "./meshDocumentAdapter";
 import { meshReportBundleHtml, DEFAULT_MESH_PUBLICATION } from "./meshReportPublication";
 import { computeMeshQualityReport } from "./meshQualityReport";
 import type { SurfaceMeshData } from "./surfaceMesh";
@@ -16,6 +20,64 @@ const store=upsertMeshAnalysisResult(createMeshAnalysisResultStore(),{mesh:ident
 const bundle=()=>createMeshReportBundle(mesh,identity,store,store.entries,1);
 const snapshot=(id="snapshot1")=>createMeshReportSnapshot({id,name:"Before smoothing",createdAt:1,
   source:{meshId:identity.meshId,revision:identity.revision,key:identity.key,label:identity.label},evidence:JSON.parse(JSON.stringify(bundle())) as CanonicalJsonValue});
+
+function foldedReport(budget?: number) {
+  const folded: SurfaceMeshData = {
+    label: "Folded bipyramid", source: mesh.source,
+    positions: Float32Array.of(0,0,0, 2,0,0, 0,2,0, .25,.25,2, 1.5,.25,1),
+    indices: Uint32Array.of(0,1,3, 1,2,3, 2,0,3, 1,0,4, 2,1,4, 0,2,4),
+  };
+  const document = MeshDocumentAdapter.fromMesh(folded).document();
+  const report = createMeshReportBundle(folded, createMeshAnalysisMeshIdentity(folded), createMeshAnalysisResultStore(), {}, 1);
+  report.documentSource = document.identity;
+  const { meshId, revision, key, label } = report.source;
+  const snapshotSource = { meshId, revision, key, label };
+  const groups = computeMeshFaceComponents(folded.indices!, 5);
+  const { count, examples, checkedPairs, resolvedPairs, totalPairs, complete } =
+    checkMeshComponentSelfCrossings(folded.positions, folded.indices!, groups.faces, budget);
+  const evidence: MeshSelfCrossingEvidence = {
+    method: MESH_SELF_CROSSING_METHOD,
+    source: { ...document.identity, resourceChecksum: document.source.resource.checksum },
+    component: { firstFace: groups.components[0].firstFace, faceCount: groups.components[0].faceCount },
+    count, examples, checkedPairs, resolvedPairs: resolvedPairs!, totalPairs, complete,
+  };
+  return { report, evidence, document, snapshotSource };
+}
+
+describe("recorded Mesh self-crossings", () => {
+  it("round-trips both folded-shell pairs and their endpoints inside a Project snapshot", () => {
+    const { report, evidence, document, snapshotSource } = foldedReport();
+    const included = attachMeshSelfCrossingEvidence(report, document.identity, document.source.resource.checksum, evidence);
+    expect(included.selfCrossingEvidence).toMatchObject({ count: 2, complete: true, resolvedPairs: 15, totalPairs: 15 });
+    expect(evidence.examples.map(pair => [pair.firstFace, pair.secondFace]).sort()).toEqual([[1, 3], [1, 5]]);
+    const savedSnapshot = createMeshReportSnapshot({ id: "folded", name: "Folded", createdAt: 1,
+      source: snapshotSource, evidence: JSON.parse(JSON.stringify(included)) as CanonicalJsonValue });
+    const project = upsertMath3DProjectMeshReport(createMath3DProject(workspace(), { stableKey: "folded", title: "Folded" }), savedSnapshot);
+    const reopened = parseMath3DProject(serializeMath3DProject(project)).meshReports?.[0];
+    expect(reopened).toEqual(savedSnapshot);
+    expect(reopened?.evidence).toMatchObject({ selfCrossingEvidence: evidence });
+  });
+
+  it("retains a partial zero result and refuses to attach it to another revision or checksum", () => {
+    const { report, evidence, document, snapshotSource } = foldedReport(1);
+    const { identity, source: { resource: { checksum } } } = document;
+    expect(attachMeshSelfCrossingEvidence(report, identity, checksum, evidence).selfCrossingEvidence)
+      .toMatchObject({ count: 0, complete: false, checkedPairs: 1, totalPairs: 15 });
+    expect(attachMeshSelfCrossingEvidence(report, { ...identity, revision: identity.revision + 1 }, checksum, evidence))
+      .toBe(report);
+    expect(attachMeshSelfCrossingEvidence(report, identity, `sha256:${"f".repeat(64)}`, evidence)).toBe(report);
+    const mismatchedReport = { ...report, documentSource: { ...identity, revision: identity.revision + 1 } };
+    expect(attachMeshSelfCrossingEvidence(mismatchedReport, identity, checksum, evidence)).toBe(mismatchedReport);
+
+    const included = attachMeshSelfCrossingEvidence(report, identity, checksum, evidence);
+    const malformed = { ...included, selfCrossingEvidence: { ...evidence, source: { ...evidence.source, revision: identity.revision + 1 } } };
+    expect(() => createMeshReportSnapshot({ id: "bad-revision", name: "Bad revision", createdAt: 1,
+      source: snapshotSource, evidence: JSON.parse(JSON.stringify(malformed)) as CanonicalJsonValue })).toThrow(/self-crossing evidence/);
+    expect(() => createMeshReportSnapshot({ id: "bad-coverage", name: "Bad coverage", createdAt: 1, source: snapshotSource,
+      evidence: JSON.parse(JSON.stringify({ ...included, selfCrossingEvidence: { ...evidence, complete: true } })) as CanonicalJsonValue }))
+      .toThrow(/self-crossing evidence/);
+  });
+});
 describe("advanced Mesh reports",()=>{
   it("measures the full represented solid and qualifies completeness independently",()=>{
     const b=bundle();expect(b.geometry.find(r=>r.quantity==="Absolute signed-volume estimate")?.value).toBeCloseTo(1/6);
