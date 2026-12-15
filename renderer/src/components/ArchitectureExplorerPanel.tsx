@@ -1,6 +1,9 @@
-import React, { useState } from "react";
-import { ARCHITECTURE_PROJECTION, architectureEntriesForNode,
+import React, { useEffect, useState } from "react";
+import { ARCHITECTURE_PROJECTION, architectureEntriesForNode, ARCHITECTURE_DOMAIN_LABELS, ARCHITECTURE_FAMILY_LABELS,
   type ArchitectureNodeId } from "@math3d/core";
+import { architectureBack, architectureLink, architectureNavigate, architectureUp,
+  DEFAULT_ARCHITECTURE_SELECTION, matchingArchitectureEntries, readArchitectureLink,
+  type ArchitectureSelection, type ArchitectureNavigation } from "./architectureNavigation";
 import "./ArchitectureExplorerPanel.css";
 
 const model = ARCHITECTURE_PROJECTION;
@@ -42,22 +45,83 @@ export function ArchitectureMap({ selected, onSelect }: {
   </div>;
 }
 
+const familyLabel = (id: string) => ARCHITECTURE_FAMILY_LABELS[id] ?? id;
+const getInitialLocation = () => typeof window === "undefined"
+  ? { selection: DEFAULT_ARCHITECTURE_SELECTION, invalid: false }
+  : readArchitectureLink(window.location.href);
+
 export function ArchitectureExplorerPanel({ onClose }: { onClose: () => void }) {
-  const [selected,setSelected] = useState<ArchitectureNodeId>("mathematical-kernel");
-  const node = model.nodes.find(n=>n.id===selected)!;
-  const entries = architectureEntriesForNode(selected);
+  const [initial] = useState(getInitialLocation);
+  const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initial.selection,history:[]}));
+  const [query,setQuery] = useState("");
+  const [linkUnavailable,setLinkUnavailable] = useState(false);
+  const selected = navigation.current;
+  const node = model.nodes.find(n=>n.id===selected.node)!;
+  const entries = architectureEntriesForNode(selected.node);
+  const matching = matchingArchitectureEntries(selected,query);
+  const domains=[...new Set(entries.map(e=>e.module))];
+  const families=[...new Set(entries.filter(e=>e.module===selected.module).map(e=>e.category))];
+  const capability=entries.find(e=>e.id===selected.capability);
+  const navigate=(selection:ArchitectureSelection)=>{
+    setQuery(""); setNavigation(state=>architectureNavigate(state,selection));
+  };
+  const close=()=>{
+    if(typeof window!=="undefined") {
+      try { window.history.replaceState(window.history.state,"",architectureLink(window.location.href,null)); }
+      catch { /* File URL or host-controlled history; close remains available. */ }
+    }
+    onClose();
+  };
+  useEffect(()=>{
+    try { window.history.replaceState(window.history.state,"",architectureLink(window.location.href,selected)); }
+    catch { setLinkUnavailable(true); }
+  },[selected]);
   return <section className="architecture-explorer-panel" aria-label="Architecture and capabilities"
-    data-testid="architecture-explorer-panel" onKeyDown={event=>{if(event.key==="Escape")onClose();}}>
+    data-testid="architecture-explorer-panel" onKeyDown={event=>{if(event.key==="Escape")close();}}>
     <header className="architecture-header">
       <div><h2>Architecture &amp; capabilities</h2><p>Explore the two kernels and registered scientific capabilities.</p></div>
-      <button type="button" onClick={onClose} aria-label="Close architecture">Close</button>
+      <button type="button" onClick={close} aria-label="Close architecture">Close</button>
     </header>
     <div className="architecture-body">
-      <ArchitectureMap selected={selected} onSelect={setSelected}/>
+      <ArchitectureMap selected={selected.node} onSelect={id=>navigate({node:id})}/>
       <section className="architecture-details" aria-label="Architecture node details">
-        <h3>{node.title}</h3><p>{node.description}</p>
-        <p>{entries.length} catalogue entries in this scope</p>
-        {node.sourceReferences.length>0&&<ul>{node.sourceReferences.map(ref=><li key={ref}><code>{ref}</code></li>)}</ul>}
+        <nav className="architecture-breadcrumbs" aria-label="Architecture breadcrumb">
+          <button type="button" onClick={()=>navigate({node:selected.node})}>{node.title}</button>
+          {selected.module&&<button type="button" onClick={()=>navigate({node:selected.node,module:selected.module})}>{ARCHITECTURE_DOMAIN_LABELS[selected.module]}</button>}
+          {selected.family&&<button type="button" onClick={()=>navigate({node:selected.node,module:selected.module,family:selected.family})}>{familyLabel(selected.family)}</button>}
+          {capability&&<span aria-current="page">{capability.title}</span>}
+        </nav>
+        <div className="architecture-nav-actions">
+          <button type="button" disabled={!navigation.history.length} onClick={()=>{setQuery("");setNavigation(architectureBack);}}>Back</button>
+          <button type="button" disabled={!architectureUp(selected)} onClick={()=>{const up=architectureUp(selected);if(up)navigate(up);}}>Up</button>
+        </div>
+        {initial.invalid&&<p role="status">Unknown or invalid architecture link. Opened the Mathematical Kernel.</p>}
+        {linkUnavailable&&<p role="status">This host does not support URL selection persistence.</p>}
+        {capability ? <div data-testid="architecture-selected-capability"><h3>{capability.title}</h3><code>{capability.id}</code>
+          <p>Source: {capability.origin==="native-source"?"Native source declaration":"Scientific registry"}</p></div> : <>
+          <h3>{selected.family?familyLabel(selected.family):selected.module?ARCHITECTURE_DOMAIN_LABELS[selected.module]:node.title}</h3>
+          {!selected.module&&<><p>{node.description}</p><p>{entries.length} catalogue entries in this scope</p>
+            {node.sourceReferences.length>0&&<ul>{node.sourceReferences.map(ref=><li key={ref}><code>{ref}</code></li>)}</ul>}</>}
+          {entries.length>0&&<>
+            <label className="architecture-search">Search in this scope
+              <input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search capabilities or IDs" />
+            </label>
+            {!query.trim()&&!selected.module&&<div className="architecture-choice-list" aria-label="Mathematical domains">
+              {domains.map(module=><button type="button" key={module} data-testid={`architecture-domain-${module}`}
+                onClick={()=>navigate({node:selected.node,module})}>{ARCHITECTURE_DOMAIN_LABELS[module]}</button>)}
+            </div>}
+            {!query.trim()&&selected.module&&!selected.family&&<div className="architecture-choice-list" aria-label="Capability families">
+              {families.map(family=><button type="button" key={family} data-testid={`architecture-family-${family}`}
+                onClick={()=>navigate({node:selected.node,module:selected.module,family})}>{familyLabel(family)}</button>)}
+            </div>}
+            {(query.trim()||selected.family)&&<div className="architecture-choice-list" aria-label="Mathematical capabilities">
+              {matching.length===0&&<p>No matching capabilities.</p>}
+              {matching.map(entry=><button type="button" key={entry.id} data-testid={`architecture-capability-${entry.id}`}
+                onClick={()=>navigate({node:selected.node,module:entry.module,family:entry.category,capability:entry.id})}>{entry.title}<small>{entry.id}</small></button>)}
+            </div>}
+          </>}
+          {!entries.length&&<p>No capability links are catalogued for this architecture node.</p>}
+        </>}
       </section>
     </div>
   </section>;

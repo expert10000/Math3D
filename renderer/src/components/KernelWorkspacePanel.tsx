@@ -22,6 +22,7 @@ import { kernelGeometrySceneEditable } from "../projects/nativeGeometryRestore";
 import { kernelComplexCircleEditable } from "../projects/nativeScientificRestore";
 import { ProjectWorkspacePanel } from "./ProjectWorkspacePanel";
 import { ArchitectureExplorerPanel } from "./ArchitectureExplorerPanel";
+import { readArchitectureLink } from "./architectureNavigation";
 import type { Workbook } from "@math3d/workbook";
 import type { NoteSelectionDescriptor } from "../projects/projectNoteTargets";
 import type { ProjectAnalysisRoute } from "../projects/projectAnalysisAvailability";
@@ -81,7 +82,7 @@ export type KernelWorkspacePanelProps = {
 
 export const KernelWorkspacePanel: React.FC<KernelWorkspacePanelProps> = ({ dock, projectNavigation, projectsOpen, onProjectsOpenChange, onOpenScientificComputation, onCurrentProjectChange, verifiedQuantumScene, onImportQuantumScene, onOpenCasGallery, onOpenScientificScene, onImportScientificScene, onOpenQuantumScene, onVerifyQuantumSceneDocument, onRelinkQuantumScene, verifiedScientificScene, onRelinkScientificScene, captureActiveWorkbook, onOpenWorkbook, onViewProjectWorkbook, onViewProjectDetail, noteRequest, studyRequest, resultRequest, pairRequest, regionResultStatuses, captureNoteSelection, captureProjectThumbnail, capture, captureForSave, activeModule, activeProjectDocumentId, activeEvidence, artifactAvailable, onNavigateModule, onNavigateDocument, onOpenAlgebra, onOpenAnalysis, canNavigateDocument, onReopen, onReopenMixedWorkspace, onRestoreProject, graphDocumentId, resourceReader }) => {
   const [open, setOpen] = useState(false);
-  const [architectureOpen, setArchitectureOpen] = useState(false);
+  const [architectureOpen, setArchitectureOpen] = useState(() => typeof window !== "undefined" && readArchitectureLink(window.location.href).present);
   useEffect(() => {
     const openArchitecture = () => setArchitectureOpen(true);
     window.addEventListener("math3d:open-architecture", openArchitecture);

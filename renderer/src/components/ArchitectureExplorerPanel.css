@@ -39,3 +39,12 @@
 @media (max-width: 899px) { .architecture-body {grid-template-columns:1fr;} }
 @media (max-width: 599px) { .architecture-explorer-panel {top:64px; right:6px; bottom:6px; width:calc(100vw - 12px);}
   .architecture-map svg {display:none;} .architecture-header {padding:10px;} .architecture-body {padding:10px;} }
+.architecture-breadcrumbs, .architecture-nav-actions { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin-bottom:12px; }
+.architecture-breadcrumbs button { font-size:12px; padding:4px 6px; }
+.architecture-breadcrumbs button:not(:last-child)::after {content:" /"; color:#7894b5;}
+.architecture-nav-actions button:disabled { opacity:.5; cursor:default; }
+.architecture-search { display:grid; gap:4px; margin:9px 0;}
+.architecture-search input {width:100%; min-width:0;}
+.architecture-choice-list {display:grid; gap:5px;}
+.architecture-choice-list button {display:grid; gap:2px; text-align:left; overflow-wrap:anywhere;}
+.architecture-choice-list small { font-size:11px; opacity:.8;}
