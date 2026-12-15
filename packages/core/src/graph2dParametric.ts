@@ -24,6 +24,8 @@ export type Graph2DPathSamplingRequest = Readonly<{
   evaluate: (parameter: number) => Graph2DSamplePoint | null;
   deadlineMs?: number;
 }>;
+const NONUNIFORM_FRACTION = (3 - Math.sqrt(5)) / 2;
+type Observation = Readonly<{ parameter: number; point: Graph2DSamplePoint | null }>;
 
 /** Shared bounded 2D path sampler for parametric and polar source objects. */
 export const sampleGraph2DPath = (request: Graph2DPathSamplingRequest): Graph2DSamplingArtifact => {
@@ -52,40 +54,53 @@ export const sampleGraph2DPath = (request: Graph2DPathSamplingRequest): Graph2DS
   const screen = (value: Graph2DSamplePoint) => graph2DWorldToScreen(request.viewport, request, value);
   const leaves: { left: Graph2DSamplePoint | null; right: Graph2DSamplePoint | null; split: boolean }[] = [];
   const subdivide = (a: number, b: number, left: Graph2DSamplePoint | null,
-    right: Graph2DSamplePoint | null, depth: number): void => {
+    right: Graph2DSamplePoint | null, depth: number, known: readonly Observation[] = []): void => {
+    if (!ended && request.deadlineMs !== undefined && Date.now() > request.deadlineMs) { note("deadline"); ended = true; }
     if (ended || (a + b) / 2 === a || (a + b) / 2 === b) {
-      leaves.push({ left, right, split: !left || !right }); return;
+      note("unresolved-cell"); leaves.push({ left, right, split: true }); return;
     }
     const mid = (a + b) / 2, middle = point(mid);
+    const observed: Observation[] = [...known, { parameter: mid, point: middle }];
     // Undefined paths have no screen coordinates. Bound their parameter cell resolution
     // using the larger viewport dimension, and keep the region explicitly unresolved.
     if (!left && !right && !middle && (b - a) / (request.domain.max - request.domain.min) <= Math.max(1, request.policy.tolerancePx * 4) / Math.max(request.width, request.height)) {
       note("unresolved-cell"); leaves.push({ left, right, split: true }); return;
     }
-    let deviation = Infinity, jump = false;
-    if (left && middle && right) {
-      const l = screen(left), m = screen(middle), r = screen(right);
-      deviation = Math.hypot(m.x - (l.x + r.x) / 2, m.y - (l.y + r.y) / 2);
+    let deviation = Infinity, jump = false, pivot = mid, pivotPoint = middle;
+    if (left && right) {
+      const l = screen(left), r = screen(right);
+      deviation = 0;
+      const check = (observation: Observation) => {
+        if (!observation.point) {
+          deviation = Infinity; pivot = observation.parameter; pivotPoint = null; return;
+        }
+        const q = screen(observation.point), fraction = (observation.parameter - a) / (b - a);
+        deviation = Math.max(deviation, Math.hypot(q.x - (l.x + (r.x - l.x) * fraction), q.y - (l.y + (r.y - l.y) * fraction)));
+      };
+      observed.forEach(check);
       const span = Math.hypot(r.x - l.x, r.y - l.y);
       jump = b - a < (request.domain.max - request.domain.min) / 2048 && span > 20;
-      if (deviation <= request.policy.tolerancePx && span > 4 && !ended) {
-        for (const fraction of [0.25, 0.75]) {
-          const quarter = point(a + (b - a) * fraction);
-          if (!quarter) { deviation = Infinity; break; }
-          const q = screen(quarter);
-          deviation = Math.max(deviation, Math.hypot(q.x - (l.x + (r.x - l.x) * fraction),
-            q.y - (l.y + (r.y - l.y) * fraction)));
+      // Closed endpoints and short chords can hide entire loops. Check both the
+      // dyadic quarters and an off-lattice point, including when span is zero.
+      if (deviation <= request.policy.tolerancePx && !jump && !ended) {
+        for (const fraction of [0.25, 0.75, NONUNIFORM_FRACTION]) {
+          const parameter = a + (b - a) * fraction, observation = { parameter, point: point(parameter) };
+          observed.push(observation); check(observation);
+          if (!observation.point || ended) break;
         }
       }
     }
     const refine = !left || !middle || !right || deviation > request.policy.tolerancePx || jump;
     if (refine && depth < request.policy.maxDepth && !ended) {
-      subdivide(a, mid, left, middle, depth + 1);
-      subdivide(mid, b, middle, right, depth + 1);
+      // Carry every known observation into its child. A failed off-lattice check
+      // must not disappear during refinement, and a known hole becomes a boundary.
+      subdivide(a, pivot, left, pivotPoint, depth + 1, observed.filter(p => p.parameter > a && p.parameter < pivot));
+      subdivide(pivot, b, pivotPoint, right, depth + 1, observed.filter(p => p.parameter > pivot && p.parameter < b));
     } else {
-      if (refine && depth >= request.policy.maxDepth && left && middle && right && !jump) note("depth-limit");
+      if (refine && depth >= request.policy.maxDepth) note("depth-limit");
       if (jump) note("suspected-jump");
-      leaves.push({ left, right, split: !left || !right || jump });
+      if (refine || ended) note("unresolved-cell");
+      leaves.push({ left, right, split: refine || ended });
     }
   };
   const seeds = Math.min(64, Math.max(8, Math.floor(request.width / 12)), Math.floor(request.policy.maxSamples / 4));
@@ -96,10 +111,10 @@ export const sampleGraph2DPath = (request: Graph2DPathSamplingRequest): Graph2DS
     subdivide(a, b, point(a), point(b), 0);
   }
   const segments: Graph2DSampleSegment[] = [];
-  let current: Graph2DSamplePoint[] = [], bytes = 0;
+  let current: Graph2DSamplePoint[] = [], bytes = 0, outputEnded = false;
   const flush = () => {
     if (current.length >= 2) {
-      if (segments.length >= GRAPH2D_MAX_SEGMENTS) { note("segment-limit"); ended = true; }
+      if (segments.length >= GRAPH2D_MAX_SEGMENTS) { note("segment-limit"); outputEnded = true; }
       else segments.push({ points: current,
         openStart: current[0]!.parameter === request.domain.min && !request.domain.includeMin,
         openEnd: current.at(-1)!.parameter === request.domain.max && !request.domain.includeMax });
@@ -109,11 +124,11 @@ export const sampleGraph2DPath = (request: Graph2DPathSamplingRequest): Graph2DS
   const append = (value: Graph2DSamplePoint) => {
     if (current.at(-1)?.parameter === value.parameter) return;
     bytes += JSON.stringify(value).length + 1;
-    if (bytes > GRAPH2D_MAX_OUTPUT_BYTES) { note("output-limit"); ended = true; return; }
+    if (bytes > GRAPH2D_MAX_OUTPUT_BYTES) { note("output-limit"); outputEnded = true; return; }
     current.push(value);
   };
   for (const leaf of leaves) {
-    if (ended) break;
+    if (outputEnded) break;
     if (leaf.split) { flush(); continue; }
     if (leaf.left && leaf.right) { append(leaf.left); append(leaf.right); }
   }

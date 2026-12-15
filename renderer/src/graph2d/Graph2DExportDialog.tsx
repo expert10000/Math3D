@@ -86,7 +86,7 @@ export function Graph2DExportDialog({ document, analyses, analysisNotes, onClose
     <p>Only current, visible probes with source checked coordinates are included. Hover remains transient.</p>
     <label>Capture attribution <input maxLength={256} value={attribution} onChange={event => setAttribution(event.target.value)} /></label>
     {current?.error ? <p role="alert">{current.error} <button onClick={() => setRetry(value => value + 1)}>Retry export</button></p> :
-      <p role="status">{result ? `Ready · ${result.metadata.objects.length} visible objects · ${result.metadata.analyses.length} current analysis tables` : "Preparing bounded export…"}</p>}
+      <p role="status">{result ? `${result.metadata.objects.some(object => !object.converged) ? "Sampling incomplete" : "Ready"} · ${result.metadata.objects.length} visible objects · ${result.metadata.analyses.length} current analysis tables` : "Preparing bounded export…"}</p>}
     {result && previewUrl?.snapshotId === result.snapshotId && <figure className="graph2d-publication-preview" data-testid="graph2d-publication-preview">
       <img src={previewUrl.url} alt="Exact SVG publication snapshot preview" />
       <figcaption>{result.metadata.savedProbes.length} verified saved probes included · snapshot {result.snapshotId}</figcaption>

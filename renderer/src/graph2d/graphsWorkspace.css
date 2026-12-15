@@ -799,6 +799,13 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
 .graph2d-chart-header { display: flex; align-items: center; justify-content: space-between; gap: 16px;
   min-width: 0; min-height: 58px; box-sizing: border-box; padding: 10px 18px 8px; }
 .graph2d-chart-header > div { min-width: 0; }
+.graph2d-path-sampling-warning { position: relative; flex: none; font-size: 13px; }
+.graph2d-path-sampling-warning > div { position: absolute; z-index: 20; right: 0; top: calc(100% + 6px);
+  width: min(360px, 70vw); max-height: 240px; overflow: auto; box-sizing: border-box; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--panel-strong); box-shadow: 0 8px 26px #152b4626; }
+.graph2d-path-sampling-warning summary { cursor: pointer; font-weight: 600; }
+.graph2d-path-sampling-warning summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.graph2d-path-sampling-warning p, .graph2d-path-sampling-warning ul { margin: 6px 0; }
 .graph2d-chart-eyebrow { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
 .graph2d-chart-header h2 { overflow: hidden; margin: 1px 0 0; color: var(--text);
   font: 650 20px/1.2 system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }

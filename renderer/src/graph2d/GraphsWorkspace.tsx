@@ -1887,6 +1887,14 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
       !document.display.objects.find(item => item.objectId === phaseSeedPlacement)?.visible)) setPhaseSeedPlacement(null);
   }, [document.identity.id, document.identity.structuralHash, document.selection.objectId, document.display.objects, phaseSeedPlacement]);
   const series = sampling.series;
+  const incompletePaths = useMemo(() => {
+    const objects = new Map(document.source.objects.map(object => [object.id, object]));
+    return series.flatMap(item => {
+      const object = objects.get(item.objectId);
+      return object && (object.kind === "parametric" || object.kind === "polar") && !item.artifact.converged ?
+        [{ label: object.label, diagnostics: item.artifact.diagnostics }] : [];
+    });
+  }, [series, document.source.objects]);
   const probeContext = useMemo(() => ({ pointTables: samplingRequest.pointTables,
     series: sampling.ready && !sampling.retained && !parameterPreviewActive ? series : undefined }),
   [samplingRequest.pointTables, sampling.ready, sampling.retained, parameterPreviewActive, series]);
@@ -4614,9 +4622,15 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         {!presentation && <><header className="graph2d-chart-header">
           <div><span className="graph2d-chart-eyebrow">GRAPH WORKSPACE</span>
             <h2>{document.metadata.title}</h2></div>
-          <span className="graph2d-chart-state" role="status">{parameterPreviewActive ? "Parameter preview" :
+          {sampling.ready && !sampling.retained && !parameterPreviewActive && incompletePaths.length > 0 ?
+            <details className="graph2d-path-sampling-warning" data-testid="graph2d-path-sampling-warning" aria-label="Curve sampling diagnostics">
+              <summary className="graph2d-chart-state"><span role="status" data-testid="graph2d-sampling-status">Sampling incomplete</span></summary>
+              <div><p>Unresolved parameter cells are gaps. Narrow the parameter interval or adjust sampling quality within its limits. Finite sampling is approximate, not certification.</p>
+                <ul>{incompletePaths.map((item, index) => <li key={index}>{item.label}: {item.diagnostics.map(d => `${d.code} (${d.count})`).join(", ")}</li>)}</ul></div>
+            </details> :
+          <span className="graph2d-chart-state" role="status" data-testid="graph2d-sampling-status">{parameterPreviewActive ? "Parameter preview" :
             !sampling.ready ? sampling.error ? "Sampling error" : "Updating" :
-              sampling.retained ? "Retained samples" : "Ready"}</span>
+              sampling.retained ? "Retained samples" : "Ready"}</span>}
         </header>
         <Graph2DSeriesLegend document={document} selectedId={document.selection.objectId}
           onSelect={objectId => onSelectionCommit?.(keepIntersectionForSelection(
