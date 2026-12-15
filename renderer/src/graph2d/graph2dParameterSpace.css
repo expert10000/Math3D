@@ -10,10 +10,6 @@
   .graph2d-view-stack[data-parameter-space-open="true"] > .graph2d-toolbar {
     max-width: calc(100% - min(380px, 44%) - 16px);
   }
-
-  .graph2d-view-stack[data-parameter-space-open="true"] .graph2d-linked-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
-  }
 }
 
 .graph2d-parameter-space {

@@ -5,6 +5,90 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { checkPersonalGraphFlow } from "../graph2d-web/personalGraphFlow";
 
+test("Linked views synchronize the source, profiles, table and parameter preview", async ({}, info) => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await resetSurfaceAppState(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByTestId("workspace-nav-graphs").click();
+    await page.getByTestId("graph-gallery-open").click();
+    await page.getByLabel("Search graphs").fill("Two slopes");
+    await page.getByRole("button", { name: "Open Two slopes", exact: true }).click();
+    await page.getByLabel("Graph functions", { exact: true }).getByRole("button", { name: "Select Steeper line", exact: true }).click();
+    await page.getByTestId("graph2d-linked-views-toggle").click();
+
+    const linked = page.getByRole("region", { name: "Linked views", exact: true });
+    const functionPlot = linked.getByRole("img", { name: "Function by x", exact: true });
+    const probe = linked.getByLabel("Probe coordinate x");
+    const table = linked.getByRole("table", { name: "Linked numerical table" });
+    const row = table.locator('tr[data-selected="true"]');
+    const marker = page.locator(".graph2d-probe-selected");
+    await expect(functionPlot).toBeVisible();
+    await probe.fill("1");
+    await probe.press("Enter");
+    await expect(row.getByRole("cell")).toHaveText(["3", "2", "0"]);
+    await expect(linked.getByTestId("graph2d-linked-marker")).toHaveCount(3);
+    await expect(marker).toBeVisible();
+    const grid = linked.locator(".graph2d-linked-grid");
+    const columnCount = () => grid.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
+    await expect.poll(columnCount).toBe(2);
+
+    await functionPlot.press("ArrowRight");
+    await expect.poll(async () => Number(await probe.inputValue())).toBeGreaterThan(1);
+    const right = Number(await probe.inputValue());
+    await functionPlot.press("ArrowLeft");
+    await expect.poll(async () => Number(await probe.inputValue())).toBeLessThan(right);
+    await expect(marker).toBeVisible();
+    const chartBounds = (await functionPlot.boundingBox())!;
+    await functionPlot.click({ position: { x: chartBounds.width * .52, y: chartBounds.height * .42 } });
+    await expect.poll(async () => Number(await probe.inputValue())).toBeLessThan(1);
+
+    const tableCoordinate = await table.locator('tbody tr[data-selected="false"]').first().getByRole("button").textContent();
+    await table.locator('tbody tr[data-selected="false"]').first().getByRole("button").click();
+    await expect(row.getByRole("button", { pressed: true })).toHaveText(tableCoordinate!);
+    await probe.fill("1");
+    await probe.press("Enter");
+    await probe.fill("1000");
+    await probe.press("Enter");
+    await expect(linked.getByRole("alert")).toContainText("sampled branch in view");
+    await expect(row.getByRole("cell")).toHaveText(["3", "2", "0"]);
+    await probe.fill("1");
+    await probe.press("Enter");
+
+    const differential = linked.getByLabel("Differential profile");
+    await differential.selectOption("second");
+    await expect(linked.getByRole("img", { name: "Second derivative by x" })).toBeVisible();
+    const more = page.locator("details.graph2d-toolbar-menu");
+    await more.locator("summary").click();
+    await page.getByTestId("graph2d-parameters-open").click();
+    const parameters = page.getByTestId("graph2d-parameters");
+    await parameters.getByRole("button", { name: "Configure a", exact: true }).click();
+    await parameters.getByRole("button", { name: "Save parameter", exact: true }).click();
+    await parameters.getByLabel("a preview value", { exact: true }).fill("3");
+    await expect(row.getByRole("cell")).toHaveText(["4", "3", "0"]);
+    await expect(differential).toHaveValue("second");
+    await parameters.getByRole("button", { name: "Apply preview value", exact: true }).click();
+    await expect(probe).toHaveValue("1");
+    await expect(row.getByRole("cell")).toHaveText(["4", "3", "0"]);
+    await parameters.getByRole("button", { name: "Close parameters", exact: true }).click();
+    if (await more.getAttribute("open") !== null) await more.locator("summary").click();
+    await differential.selectOption("first");
+
+    const csvPath = resolve(info.outputPath("linked-views.csv"));
+    await app.app.evaluate(({ session }, path) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(path)), csvPath);
+    await linked.getByRole("button", { name: "Export CSV", exact: true }).click();
+    await expect.poll(() => existsSync(csvPath) && readFileSync(csvPath).length > 0).toBe(true);
+    const [header, sample] = readFileSync(csvPath, "utf8").split("\r\n");
+    expect(header).toBe("branch,x,f_x,first_derivative,second_derivative,signed_curvature,curvature_radius");
+    expect(sample.split(",")[3]).toBe('"3"');
+    await linked.screenshot({ path: info.outputPath("linked-views.png") });
+    await page.setViewportSize({ width: 400, height: 900 });
+    await expect.poll(columnCount).toBe(1);
+    await expect(table).toBeVisible();
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("G2D42 G2D43 GGL11 Electron tools and independent personal copies", async ({}) => {
   const app = await launchSurfaceApp();
   try {

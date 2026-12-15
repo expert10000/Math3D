@@ -4,7 +4,7 @@ import { createGraph2DDocument, parseGraph2DExpression, type Graph2DGraphObject,
   type Graph2DSamplePoint, type Graph2DSampledSeries, type Graph2DSampleSegment } from "@math3d/core";
 import { createScalarColorScale } from "../math/colorMaps";
 import { graphCurveColor, graphCurveMetricEvaluator } from "./graph2dCurveMetrics";
-import { graph2DLinkedViews } from "./graph2dLinkedViewModel";
+import { graph2DLinkedViews, linkedTableRows } from "./graph2dLinkedViewModel";
 import { Graph2DPlot } from "./Graph2DPlot";
 import { Graph2DLinkedViews } from "./Graph2DLinkedViews";
 
@@ -72,7 +72,7 @@ describe("curve color mapping and linked views", () => {
     expect(svg).toContain('stroke-dashoffset="-');
   });
 
-  it("uses one native probe coordinate across the table and both profiles", () => {
+  it("uses one native probe coordinate across the table and all three profiles", () => {
     const source = explicit("f", "a*sin(x)", ["x", "a"]);
     const segments = [segment({ x: -3, y: 0 }, { x: -1, y: 0 }), segment({ x: 0, y: 0 }, { x: 3, y: 0 })];
     const model = graph2DLinkedViews(source, { a: 1 }, segments, { min: -2, max: 2 });
@@ -83,8 +83,25 @@ describe("curve color mapping and linked views", () => {
     const updated = graph2DLinkedViews(source, { a: 2 }, segments, { min: -2, max: 2 });
     expect(updated.at(selected.x)?.y).toBeCloseTo(2 * Math.sin(1));
     const panel = renderToStaticMarkup(<Graph2DLinkedViews source={source} model={updated} probe={selected} onSelect={() => {}} />);
-    expect((panel.match(/data-testid="graph2d-linked-marker"/g) ?? [])).toHaveLength(2);
+    expect((panel.match(/data-testid="graph2d-linked-marker"/g) ?? [])).toHaveLength(3);
     expect(panel).toContain('aria-pressed="true"');
+  });
+
+  it("keeps exact boundaries on a log axis and includes one exact selected row without filling a sampling gap", () => {
+    const source = explicit("f", "x^2");
+    const model = graph2DLinkedViews(source, {}, [
+      segment({ x: .03, y: .03 ** 2 }, { x: .25, y: .25 ** 2 }),
+      segment({ x: .5, y: .25 }, { x: 2, y: 4 }),
+    ], { min: .03, max: 2, scale: "log10" });
+    expect(model.rows[0]?.coordinate).toBe(.03);
+    expect(model.rows.at(-1)?.coordinate).toBe(2);
+    expect(model.at(.4)).toBeNull();
+    expect(model.rows.some(row => row.coordinate > .25 && row.coordinate < .5)).toBe(false);
+    const selected = model.at(.731)!;
+    const table = linkedTableRows(model.rows, selected);
+    expect(table).toHaveLength(5);
+    expect(table[2]).toBe(selected);
+    expect(linkedTableRows(model.rows, model.rows[0]).filter(row => row.coordinate === .03)).toHaveLength(1);
   });
 
   it("retains authored t for self-overlapping paths and withholds curvature at zero speed", () => {

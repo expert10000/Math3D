@@ -1,129 +1,226 @@
-import { useState } from "react";
-import type { Graph2DProbe } from "@math3d/core";
-import { scalarLegendValue } from "../components/ScalarColorLegend";
+import { useId, useMemo, useState } from "react";
+import { formatGraph2DTick, type Graph2DProbe } from "@math3d/core";
+import { downloadGraph2DResultsCsv } from "./downloadGraph2DResultsCsv";
 import type { LinkedMetricSource } from "./graph2dCurveMetrics";
-import type { Graph2DLinkedViewModel, LinkedProfileQuantity, LinkedViewRow } from "./graph2dLinkedViewModel";
+import { linkedTableRows, type Graph2DLinkedViewModel, type LinkedProfileQuantity, type LinkedViewRow } from "./graph2dLinkedViewModel";
 
 const PROFILE_LABELS: Record<LinkedProfileQuantity, string> = {
-  y: "Function", slope: "First derivative", convexity: "Second derivative",
+  x: "Horizontal position", y: "Vertical position", slope: "First derivative", convexity: "Second derivative",
   curvature: "Signed curvature", radius: "Curvature radius", speed: "Speed", acceleration: "Acceleration",
 };
-const W = 260, H = 104, LEFT = 42, RIGHT = 252, TOP = 9, BOTTOM = 83;
+const W = 320, H = 108, LEFT = 54, RIGHT = 310, TOP = 10, BOTTOM = 85;
+const plotWidth = RIGHT - LEFT;
+const formatValue = (value: number | null | undefined) => value == null ? "—" : formatGraph2DTick(value);
 
-function Profile({ model, quantity, selected, onSelect }: {
-  model: Graph2DLinkedViewModel;
-  quantity: LinkedProfileQuantity;
-  selected: LinkedViewRow | null;
-  onSelect?: (probe: Graph2DProbe) => void;
-}) {
-  const values = model.groups.flatMap(group => group.flatMap(row => {
-    const value = row?.[quantity];
-    return value == null ? [] : [value];
-  }));
-  const min = Math.min(...values), max = Math.max(...values);
-  const flatPadding = min === max ? Math.max(Math.abs(min) * 0.1, 0.1) : 0;
-  const low = min - flatPadding, high = max + flatPadding;
+function profileGeometry(model: Graph2DLinkedViewModel, quantity: LinkedProfileQuantity) {
+  const values = model.rows.flatMap(row => row[quantity] === null ? [] : [row[quantity]]);
   const span = model.axis.max - model.axis.min;
-  const x = (coordinate: number) => LEFT + (model.project(coordinate) - model.axis.min) / span * (RIGHT - LEFT);
-  const y = (value: number) => BOTTOM - (value - low) / (high - low) * (BOTTOM - TOP);
-  if (!values.length || !Number.isFinite(span) || span <= 0) return <p className="graph2d-profile-empty">No finite values in view.</p>;
+  if (!values.length || !Number.isFinite(span) || span <= 0) return null;
+  const scale = Math.max(...values.map(Math.abs)) || 1;
+  const low = Math.min(...values) / scale;
+  const high = Math.max(...values) / scale;
+  const padding = low === high ? 0.1 : (high - low) * 0.06;
+  const x = (coordinate: number) => LEFT + (model.project(coordinate) - model.axis.min) / span * plotWidth;
+  const y = (value: number) => BOTTOM - (value / scale - (low - padding)) / (high - low + 2 * padding) * (BOTTOM - TOP);
   const paths = model.groups.map(group => {
     let active = false;
     return group.map(row => {
-      if (!row || row[quantity] === null) { active = false; return ""; }
-      const command = active ? "L" : "M";
+      const value = row?.[quantity];
+      if (!row || value == null) { active = false; return ""; }
+      const point = `${x(row.coordinate).toFixed(2)},${y(value).toFixed(2)}`;
+      const command = active ? `L${point}` : `M${point}h.01`;
       active = true;
-      return `${command}${x(row.coordinate).toFixed(2)},${y(row[quantity]).toFixed(2)}`;
+      return command;
     }).join("");
   });
+  return { span, x, y, paths, min: Math.min(...values), max: Math.max(...values) };
+}
+
+function Profile({ model, quantity, label, tone, selected, coordinate, onChoose }: {
+  model: Graph2DLinkedViewModel;
+  quantity: LinkedProfileQuantity;
+  label: string;
+  tone: "position" | "derivative" | "geometry";
+  selected: LinkedViewRow | null;
+  coordinate: number | undefined;
+  onChoose?: (coordinate: number) => void;
+}) {
+  const chart = useMemo(() => profileGeometry(model, quantity), [model, quantity]);
+  const clipId = useId();
+  if (!chart) return <p className="graph2d-profile-empty">No finite values in view.</p>;
+  const { span, x, y, paths, min, max } = chart;
   const selectedX = selected ? x(selected.coordinate) : NaN;
   const selectedValue = selected?.[quantity];
   return <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
-    aria-label={`${PROFILE_LABELS[quantity]} by ${model.axisLabel}`} data-testid={`graph2d-linked-${quantity}`}
-    className="graph2d-linked-chart" onClick={!onSelect ? undefined : event => {
+    aria-label={`${label} by ${model.axisLabel}`} data-testid={`graph2d-linked-${quantity}`}
+    className="graph2d-linked-chart" data-tone={tone} tabIndex={onChoose ? 0 : undefined}
+    aria-keyshortcuts={onChoose ? "ArrowLeft ArrowRight Home End" : undefined}
+    onKeyDown={!onChoose ? undefined : event => {
+      const { rows } = model;
+      const next = event.key === "Home" ? rows[0]
+        : event.key === "End" ? rows.at(-1)
+        : event.key === "ArrowLeft" ? [...rows].reverse().find(row => coordinate === undefined || row.coordinate < coordinate)
+        : event.key === "ArrowRight" ? rows.find(row => coordinate === undefined || row.coordinate > coordinate)
+        : undefined;
+      if (!["Home", "End", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (next) onChoose(next.coordinate);
+    }}
+    onClick={!onChoose ? undefined : event => {
       const bounds = event.currentTarget.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
       const svgX = (event.clientX - bounds.left) / bounds.width * W;
-      if (svgX < LEFT || svgX > RIGHT) return;
-      const coordinate = model.unproject(model.axis.min + (svgX - LEFT) / (RIGHT - LEFT) * span);
-      if (model.at(coordinate)?.[quantity] == null) return;
-      const probe = model.probeAt(coordinate);
-      if (probe) onSelect(probe);
+      const svgY = (event.clientY - bounds.top) / bounds.height * H;
+      if (svgX < LEFT || svgX > RIGHT || svgY < TOP || svgY > BOTTOM) return;
+      onChoose(model.unproject(model.axis.min + (svgX - LEFT) / plotWidth * span));
     }}>
+    <defs><clipPath id={clipId}><rect x={LEFT} y={TOP} width={plotWidth} height={BOTTOM - TOP} /></clipPath></defs>
     <path className="graph2d-linked-axis" d={`M${LEFT},${TOP}V${BOTTOM}H${RIGHT}`} />
-    {low < 0 && high > 0 && <path className="graph2d-linked-zero" d={`M${LEFT},${y(0)}H${RIGHT}`} />}
-    <text x={LEFT - 5} y={TOP + 4} textAnchor="end">{scalarLegendValue(high)}</text>
-    <text x={LEFT - 5} y={BOTTOM} textAnchor="end">{scalarLegendValue(low)}</text>
-    <text x={LEFT} y={H - 5}>{scalarLegendValue(model.unproject(model.axis.min))}</text>
-    <text x={RIGHT} y={H - 5} textAnchor="end">{scalarLegendValue(model.unproject(model.axis.max))}</text>
-    {paths.map((path, index) => <path key={index} className="graph2d-linked-series" d={path} />)}
-    {selectedX >= LEFT && selectedX <= RIGHT && <g data-testid="graph2d-linked-marker">
-      <path className="graph2d-linked-cursor" d={`M${selectedX},${TOP}V${BOTTOM}`} />
-      {selectedValue != null && selectedValue >= low && selectedValue <= high &&
-        <circle cx={selectedX} cy={y(selectedValue)} r={4} className="graph2d-linked-dot" />}
-    </g>}
+    {min < 0 && max > 0 && <path className="graph2d-linked-zero" d={`M${LEFT},${y(0)}H${RIGHT}`} />}
+    {model.axis.scale !== "log10" && model.axis.min < 0 && model.axis.max > 0 &&
+      <path className="graph2d-linked-zero" d={`M${x(0)},${TOP}V${BOTTOM}`} />}
+    <text x={LEFT - 5} y={max === min ? y(max) + 3 : TOP + 5} textAnchor="end">{formatValue(max)}</text>
+    {max !== min && <text x={LEFT - 5} y={BOTTOM} textAnchor="end">{formatValue(min)}</text>}
+    <text x={LEFT} y={H - 5}>{formatValue(model.unproject(model.axis.min))}</text>
+    <text x={RIGHT} y={H - 5} textAnchor="end">{formatValue(model.unproject(model.axis.max))}</text>
+    <g clipPath={`url(#${clipId})`}>
+      {paths.map((path, index) => <path key={index} className="graph2d-linked-series" d={path} />)}
+      {selected && selectedX >= LEFT && selectedX <= RIGHT && <g data-testid="graph2d-linked-marker">
+        <path className="graph2d-linked-cursor" d={`M${selectedX},${TOP}V${BOTTOM}`} />
+        {selectedValue != null && Number.isFinite(y(selectedValue)) && y(selectedValue) >= TOP && y(selectedValue) <= BOTTOM &&
+          <circle cx={selectedX} cy={y(selectedValue)} r={4} className="graph2d-linked-dot" />}
+      </g>}
+    </g>
   </svg>;
 }
 
+function LinkedViewsContent({ source, model, probe, onSelect }: {
+  source: LinkedMetricSource;
+  model: Graph2DLinkedViewModel | null;
+  probe: Graph2DProbe | null;
+  onSelect?: (probe: Graph2DProbe) => void;
+}) {
+  const [position, setPosition] = useState<"x" | "y">("y");
+  const [differential, setDifferential] = useState<"first" | "second">("first");
+  const [geometry, setGeometry] = useState<"curvature" | "radius">("curvature");
+  const [draft, setDraft] = useState<string | null>(null);
+  const [coordinateError, setCoordinateError] = useState("");
+  const errorId = useId();
+  if (!model) return <p role="status">Sampling the current source…</p>;
+  const explicit = source.kind === "explicit-cartesian";
+  const coordinate = probe?.objectId === source.id ? explicit ? probe.x : probe.parameter : undefined;
+  const selected = coordinate === undefined ? null : model.at(coordinate);
+  const rows = linkedTableRows(model.rows, selected);
+  const positionQuantity = explicit ? "y" : position;
+  const differentialQuantity = explicit ? (differential === "first" ? "slope" : "convexity") :
+    (differential === "first" ? "speed" : "acceleration");
+  const columnLabels = explicit ? ["f(x)", "f′(x)", "κ"] : ["x", "y", "‖r′‖", "κ"];
+  const cells = (row: LinkedViewRow) => explicit ? [row.y, row.slope, row.curvature] : [row.x, row.y, row.speed, row.curvature];
+  const choose = (value: number) => {
+    const next = model.probeAt(value);
+    if (!next || !onSelect) return false;
+    setDraft(null);
+    setCoordinateError("");
+    onSelect(next);
+    return true;
+  };
+  const exportSamples = () => {
+    const headers = explicit ? ["branch", "x", "f_x", "first_derivative", "second_derivative", "signed_curvature", "curvature_radius"] :
+      ["branch", source.kind === "polar" ? "theta" : "t", "x", "y", "speed", "acceleration", "signed_curvature", "curvature_radius"];
+    const samples = model.groups.flatMap((group, branch) => group.map(row => [
+      branch + 1, row?.coordinate ?? null,
+      ...(row ? explicit ? [row.y, row.slope, row.convexity] : [row.x, row.y, row.speed, row.acceleration] :
+        Array<null>(explicit ? 3 : 4).fill(null)),
+      row?.curvature ?? null, row?.radius ?? null,
+    ]));
+    downloadGraph2DResultsCsv("graph-linked-samples.csv", headers, samples);
+  };
+  const chart = (quantity: LinkedProfileQuantity, label: string, tone: "position" | "derivative" | "geometry") =>
+    <Profile model={model} quantity={quantity} label={label} tone={tone} selected={selected} coordinate={coordinate}
+      onChoose={onSelect ? choose : undefined} />;
+
+  return <>
+    <header className="graph2d-linked-header">
+      <div className="graph2d-linked-source">
+        <h2>Linked views</h2>
+        <span title={source.label}>{source.label}</span>
+      </div>
+      <form className="graph2d-linked-coordinate-form" noValidate onSubmit={event => {
+        event.preventDefault();
+        const text = draft ?? (coordinate === undefined ? "" : String(coordinate));
+        const value = text.trim() ? Number(text) : NaN;
+        if (!Number.isFinite(value)) setCoordinateError("Enter a finite coordinate.");
+        else if (!choose(value)) setCoordinateError("Choose a coordinate on a sampled branch in view.");
+      }}>
+        <label>{model.axisLabel} <input type="number" step="any" value={draft ?? (coordinate ?? "")}
+          aria-label={`Probe coordinate ${model.axisLabel}`} disabled={!onSelect}
+          aria-invalid={coordinateError ? true : undefined} aria-describedby={coordinateError ? errorId : undefined}
+          onChange={event => { setDraft(event.currentTarget.value); setCoordinateError(""); }} /></label>
+        <button type="submit" disabled={!onSelect}>Set probe</button>
+      </form>
+      <div className="graph2d-linked-status" data-testid="graph2d-linked-coordinate" role="status">
+        {selected ? `${model.axisLabel} = ${formatValue(selected.coordinate)}` : coordinate !== undefined ?
+          `${model.axisLabel} = ${formatValue(coordinate)} is outside the sampled view` : "Select a point on a plot or in the table"}
+      </div>
+      {coordinateError && <p className="graph2d-linked-error" role="alert" id={errorId}>{coordinateError}</p>}
+    </header>
+    <div className="graph2d-linked-grid">
+      <div className="graph2d-linked-card">
+        <div className="graph2d-linked-card-header">
+          {explicit ? <h3>Function</h3> : <select aria-label="Position profile" value={position}
+            onChange={event => setPosition(event.currentTarget.value as typeof position)}>
+            <option value="y">Vertical position</option><option value="x">Horizontal position</option>
+          </select>}
+          <span className="graph2d-linked-value">{formatValue(selected?.[positionQuantity])}</span>
+        </div>
+        {chart(positionQuantity, explicit ? "Function" : PROFILE_LABELS[position], "position")}
+      </div>
+      <div className="graph2d-linked-card">
+        <div className="graph2d-linked-card-header">
+          <select aria-label="Differential profile" value={differential}
+            onChange={event => setDifferential(event.currentTarget.value as typeof differential)}>
+            <option value="first">{explicit ? "First derivative" : "Speed"}</option>
+            <option value="second">{explicit ? "Second derivative" : "Acceleration"}</option>
+          </select>
+          <span className="graph2d-linked-value">{formatValue(selected?.[differentialQuantity])}</span>
+        </div>
+        {chart(differentialQuantity, PROFILE_LABELS[differentialQuantity], "derivative")}
+      </div>
+      <div className="graph2d-linked-card">
+        <div className="graph2d-linked-card-header">
+          <select aria-label="Curvature profile" value={geometry} onChange={event => setGeometry(event.currentTarget.value as typeof geometry)}>
+            <option value="curvature">Signed curvature</option><option value="radius">Curvature radius</option>
+          </select>
+          <span className="graph2d-linked-value">{formatValue(selected?.[geometry])}</span>
+        </div>
+        {chart(geometry, PROFILE_LABELS[geometry], "geometry")}
+      </div>
+      <div className="graph2d-linked-card graph2d-linked-table">
+        <div className="graph2d-linked-card-header"><h3>Numerical table</h3>
+          <button type="button" onClick={exportSamples} disabled={!model.rows.length}>Export CSV</button>
+        </div>
+        {rows.length ? <table aria-label="Linked numerical table">
+          <thead><tr>{[model.axisLabel, ...columnLabels].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <tbody>{rows.map(row => <tr key={row.coordinate} data-selected={selected?.coordinate === row.coordinate}>
+            <th scope="row"><button type="button" disabled={!onSelect} aria-pressed={selected?.coordinate === row.coordinate}
+              onClick={() => choose(row.coordinate)}>{formatValue(row.coordinate)}</button></th>
+            {cells(row).map((value, index) => <td key={columnLabels[index]}>{formatValue(value)}</td>)}
+          </tr>)}</tbody>
+        </table> : <p className="graph2d-profile-empty">No sampled rows in view.</p>}
+      </div>
+    </div>
+    {model.omittedBranches > 0 && <small>{model.omittedBranches} short sampled branches omitted from the profiles and export.</small>}
+  </>;
+}
 export function Graph2DLinkedViews({ source, model, probe, onSelect }: {
   source: LinkedMetricSource | null;
   model: Graph2DLinkedViewModel | null;
   probe: Graph2DProbe | null;
   onSelect?: (probe: Graph2DProbe) => void;
 }) {
-  const [first, setFirst] = useState<LinkedProfileQuantity>("slope");
-  const [second, setSecond] = useState<LinkedProfileQuantity>("curvature");
-  if (!source) return <section className="graph2d-linked-views" aria-label="Linked views">
-    <p>Select a visible Cartesian, parametric, or polar curve.</p>
-  </section>;
-  if (!model) return <section className="graph2d-linked-views" aria-label="Linked views"><p>Sampling the current source…</p></section>;
-  const explicit = source.kind === "explicit-cartesian";
-  const firstOptions: LinkedProfileQuantity[] = explicit ? ["slope", "convexity", "y"] : ["speed", "acceleration"];
-  const secondOptions: LinkedProfileQuantity[] = ["curvature", "radius"];
-  const activeFirst = firstOptions.includes(first) ? first : firstOptions[0];
-  const coordinate = probe?.objectId === source.id ? explicit ? probe.x : probe.parameter : undefined;
-  const selected = coordinate === undefined ? null : model.read(coordinate);
-  const rows = model.groups.flat().filter(row => row !== null);
-  const summaryCount = Math.min(4, rows.length);
-  const summaryRows = Array.from({ length: summaryCount }, (_, index) =>
-    rows[Math.round(index * (rows.length - 1) / Math.max(1, summaryCount - 1))]);
-  const shown = [...new Map([...summaryRows, ...(selected ? [selected] : [])].map(row => [row.coordinate, row])).values()]
-    .sort((a, b) => a.coordinate - b.coordinate);
-  const choose = (coordinate: number) => {
-    const next = model.probeAt(coordinate);
-    if (next) onSelect?.(next);
-  };
-  return <section className="graph2d-linked-views" data-testid="graph2d-linked-views" aria-label="Linked views">
-    <header>
-      <strong>Linked views · {source.label}</strong>
-      <span data-testid="graph2d-linked-coordinate">{selected ? `${model.axisLabel} = ${scalarLegendValue(selected.coordinate)}` : "Select a point"}</span>
-    </header>
-    <div className="graph2d-linked-grid">
-      <div>
-        <select aria-label="Left linked profile" value={activeFirst} onChange={event => setFirst(event.currentTarget.value as LinkedProfileQuantity)}>
-          {firstOptions.map(quantity => <option key={quantity} value={quantity}>{PROFILE_LABELS[quantity]}</option>)}
-        </select>
-        <Profile model={model} quantity={activeFirst} selected={selected} onSelect={onSelect} />
-      </div>
-      <div>
-        <select aria-label="Right linked profile" value={second} onChange={event => setSecond(event.currentTarget.value as LinkedProfileQuantity)}>
-          {secondOptions.map(quantity => <option key={quantity} value={quantity}>{PROFILE_LABELS[quantity]}</option>)}
-        </select>
-        <Profile model={model} quantity={second} selected={selected} onSelect={onSelect} />
-      </div>
-      <div className="graph2d-linked-table">
-        <strong>Numerical table</strong>
-        <table aria-label="Linked numerical table">
-          <thead><tr>{(explicit ? [model.axisLabel, "f(x)", "f′(x)", "κ"] : [model.axisLabel, "x", "y", "‖r′‖", "κ"])
-            .map((label, index) => <th scope="col" key={index}>{label}</th>)}</tr></thead>
-          <tbody>{shown.map(row => <tr key={row.coordinate} data-selected={selected?.coordinate === row.coordinate}>
-            <th scope="row"><button type="button" disabled={!onSelect || !model.probeAt(row.coordinate)}
-              aria-pressed={selected?.coordinate === row.coordinate} onClick={() => choose(row.coordinate)}>{scalarLegendValue(row.coordinate)}</button></th>
-            {(explicit ? [row.y, row.slope, row.curvature] : [row.x, row.y, row.speed, row.curvature])
-              .map((value, index) => <td key={index}>{scalarLegendValue(value)}</td>)}
-          </tr>)}</tbody>
-        </table>
-      </div>
-    </div>
-    {model.omittedBranches > 0 && <small>{model.omittedBranches} short sampled branches omitted from the profiles.</small>}
+  return <section className="graph2d-linked-views" aria-label="Linked views" data-testid="graph2d-linked-views">
+    {!source ? <p role="status">Select a visible Cartesian, parametric, or polar curve.</p>
+      : <LinkedViewsContent key={source.id} source={source} model={model} probe={probe} onSelect={onSelect} />}
   </section>;
 }
