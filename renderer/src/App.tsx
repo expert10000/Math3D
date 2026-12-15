@@ -1123,7 +1123,7 @@ import { useMeshComponentInspection } from "./mesh/useMeshComponentInspection";
 import { useMeshComponentCrossings } from "./mesh/useMeshComponentCrossings";
 import { meshCrossingFacePatch, type MeshCrossingPair } from "./mesh/meshComponentCrossings";
 import {
-  prepareMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding, reverseMeshShellWinding,
+  canRepairMeshShellWinding, prepareMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding, reverseMeshShellWinding,
   type MeshShellWindingPlan, type MeshShellWindingRepair,
 } from "./mesh/meshShellWinding";
 import { removeNonManifoldIncidentFace } from "./mesh/nonManifoldFaceRepair";
@@ -68556,7 +68556,8 @@ case "mobius":
       const faceCount = result.plan.faces.length;
       commitMeshTopologyEdit(adapter, updated, repaired ? "mesh-topology:face-repair-winding" : "mesh-topology:face-reverse-winding",
         { firstFace: component.firstFace, faceCount }, repaired ? "winding repair" : "winding reversal",
-        `${repaired ? "Repaired" : "Reversed"} winding on ${faceCount} ${faceCount === 1 ? "face" : "faces"}. Inspect components to update the volume measurements.`);
+        `${repaired ? "Repaired" : "Reversed"} winding on ${faceCount} ${faceCount === 1 ? "face" : "faces"}.` +
+        (result.plan.signedVolume === null ? "" : " Inspect components to update the volume measurements."));
     } catch (error) {
       setMeshWindingPreview({ selection, result: { kind: "error", message: (error as Error).message } });
     }
@@ -85228,12 +85229,15 @@ case "mobius":
                           winding: {
                             onReverse: inspectedMeshComponent && inspectedMeshComponent.volume.signedVolume !== null
                               ? () => handlePreviewMeshWinding("reverse") : undefined,
-                            onRepair: inspectedMeshComponent?.volume.reason === "inconsistent-winding"
+                            onRepair: inspectedMeshComponent && canRepairMeshShellWinding(inspectedMeshComponent.volume)
                               ? () => handlePreviewMeshWinding("repair") : undefined,
-                            preview: windingResult && windingResult.kind !== "error" ? {
-                              kind: windingResult.kind,
+                            preview: windingResult?.kind === "repair" ? {
+                              kind: "repair",
                               signedVolume: windingResult.plan.signedVolume,
                               faceCount: windingResult.plan.faces.length,
+                            } : windingResult?.kind === "reverse" ? {
+                              kind: "reverse",
+                              signedVolume: windingResult.plan.signedVolume,
                             } : undefined,
                             error: windingResult?.kind === "error" ? windingResult.message : undefined,
                             onApply: handleApplyMeshWinding,

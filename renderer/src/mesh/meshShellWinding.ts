@@ -2,6 +2,7 @@ import { copyMeshFaceComponent } from "./meshFaceComponents";
 import { computeVertexNormals } from "./meshOps";
 import { measureMeshShellVolumes, type MeshShellVolume } from "./meshShellVolumes";
 import type { SurfaceMeshData } from "./surfaceMesh";
+import { isManifoldVertexLink } from "./vertexLink";
 
 export type MeshShellWindingPlan = Readonly<{
   source: SurfaceMeshData;
@@ -14,7 +15,7 @@ export type MeshShellWindingRepair = Readonly<{
   source: SurfaceMeshData;
   shellFaces: Uint32Array;
   faces: Uint32Array;
-  signedVolume: number;
+  signedVolume: number | null;
 }>;
 
 /** Qualify an inspected shell on the exact indexed source before previewing the edit. */
@@ -94,6 +95,10 @@ export function reverseMeshShellWinding(mesh: SurfaceMeshData, plan: MeshShellWi
   return { ...mesh, indices, normals, adjacency: null, meanEdgeLength: null, validation: null };
 }
 
+export function canRepairMeshShellWinding(volume: MeshShellVolume): boolean {
+  return volume.reason === "inconsistent-winding" || (volume.reason === "open" && volume.inconsistentInteriorEdges > 0);
+}
+
 /** Solve the edge-orientation constraints and retain the larger set of original face directions. */
 export function prepareMeshShellWindingRepair(
   mesh: SurfaceMeshData,
@@ -101,20 +106,25 @@ export function prepareMeshShellWindingRepair(
   volume: MeshShellVolume,
 ): MeshShellWindingRepair {
   const { indices, positions } = mesh;
-  if (!indices || indices.length % 3 !== 0 || !faces.length || volume.reason !== "inconsistent-winding") {
-    throw new Error("Repair winding requires a closed indexed shell with inconsistent winding.");
+  if (!indices || indices.length % 3 !== 0 || !faces.length || !canRepairMeshShellWinding(volume)) {
+    throw new Error("Repair winding requires an indexed component with inconsistent interior edges.");
   }
   exclusiveShellVertices(mesh, indices, faces);
   const shellIndices = new Uint32Array(faces.length * 3);
   const opposite = new Int32Array(shellIndices.length).fill(-1);
   const sameDirection = new Uint8Array(shellIndices.length);
   const edges = new Map<string, { slot: number; ascending: boolean }>();
+  const links = new Map<number, [number, number][]>();
   for (let face = 0; face < faces.length; face++) {
     const offset = face * 3;
     shellIndices.set(indices.subarray(faces[face] * 3, faces[face] * 3 + 3), offset);
     for (let corner = 0; corner < 3; corner++) {
       const slot = offset + corner;
       const a = shellIndices[slot], b = shellIndices[offset + (corner + 1) % 3];
+      const vertex = shellIndices[offset + (corner + 2) % 3];
+      const link = links.get(vertex);
+      if (link) link.push([a, b]);
+      else links.set(vertex, [[a, b]]);
       const ascending = a < b;
       const key = ascending ? `${a}/${b}` : `${b}/${a}`;
       const first = edges.get(key);
@@ -128,7 +138,9 @@ export function prepareMeshShellWindingRepair(
       }
     }
   }
-  if (opposite.some(slot => slot < 0)) throw new Error("The selected shell has an open boundary.");
+  for (const [vertex, link] of links) {
+    if (!isManifoldVertexLink(link)) throw new Error(`The selected component has a nonmanifold vertex v${vertex}.`);
+  }
 
   const assignment = new Int8Array(faces.length).fill(-1);
   assignment[0] = 0;
@@ -136,6 +148,7 @@ export function prepareMeshShellWindingRepair(
   for (let i = 0; i < queue.length; i++) {
     const face = queue[i];
     for (let slot = face * 3; slot < face * 3 + 3; slot++) {
+      if (opposite[slot] < 0) continue;
       const neighbor = Math.floor(opposite[slot] / 3);
       const required = assignment[face] ^ sameDirection[slot];
       if (assignment[neighbor] === -1) {
@@ -159,7 +172,9 @@ export function prepareMeshShellWindingRepair(
     faces: localFaces,
     components: [{ firstFace: 0, offset: 0, faceCount: faces.length }],
   });
-  if (verified.signedVolume === null) throw new Error("The repaired shell could not be qualified.");
+  if (verified.signedVolume === null && !(verified.reason === "open" && verified.inconsistentInteriorEdges === 0)) {
+    throw new Error("The repaired component could not be qualified.");
+  }
   return { source: mesh, shellFaces: faces, faces: flipLocal.map(face => faces[face]), signedVolume: verified.signedVolume };
 }
 

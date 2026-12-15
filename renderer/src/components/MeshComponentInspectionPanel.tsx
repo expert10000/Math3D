@@ -21,7 +21,8 @@ export type MeshComponentInspectionControls = {
   winding: {
     onReverse?: () => void;
     onRepair?: () => void;
-    preview?: { kind: "reverse" | "repair"; signedVolume: number; faceCount: number };
+    preview?: { kind: "reverse"; signedVolume: number } |
+      { kind: "repair"; signedVolume: number | null; faceCount: number };
     error?: string;
     onApply: () => void;
     onCancel: () => void;
@@ -70,6 +71,8 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
             {volume && <div data-testid="mesh-component-volume">{volume.reason
               ? `Volume unavailable · ${SHELL_VOLUME_REASON[volume.reason]}`
               : `Signed ${signedVolume(volume.signedVolume)} · Magnitude ${Number(Math.abs(volume.signedVolume).toPrecision(7))} mesh units³`}</div>}
+            {volume?.reason === "open" && volume.inconsistentInteriorEdges > 0 &&
+              <div>{volume.inconsistentInteriorEdges.toLocaleString()} inconsistent interior {volume.inconsistentInteriorEdges === 1 ? "edge" : "edges"}</div>}
           </li>;
         })}
       </ul>
@@ -91,7 +94,9 @@ export function MeshComponentInspectionPanel({ controls }: { controls: MeshCompo
       {winding.error && <div role="alert">{winding.error}</div>}
       {winding.preview && <div data-testid="mesh-component-winding-preview" style={{ display: "grid", gap: 4 }}>
         <div role="status">{winding.preview.kind === "repair"
-          ? `${winding.preview.faceCount} ${winding.preview.faceCount === 1 ? "triangle" : "triangles"} to flip · Predicted signed volume ${signedVolume(winding.preview.signedVolume)} mesh units³`
+          ? `${winding.preview.faceCount} ${winding.preview.faceCount === 1 ? "triangle" : "triangles"} to flip · ${winding.preview.signedVolume === null
+            ? "Volume unavailable · Open boundary"
+            : `Predicted signed volume ${signedVolume(winding.preview.signedVolume)} mesh units³`}`
           : `Signed volume ${signedVolume(winding.preview.signedVolume)} → ${signedVolume(-winding.preview.signedVolume)} mesh units³`}</div>
         <div>
           <button type="button" onClick={winding.onApply}>{winding.preview.kind === "repair" ? "Apply winding repair" : "Apply winding reversal"}</button>{" "}

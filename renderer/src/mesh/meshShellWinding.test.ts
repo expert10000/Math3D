@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { MeshDocumentAdapter } from "./meshDocumentAdapter";
 import { computeMeshFaceComponents } from "./meshFaceComponents";
+import { checkMeshCapIntersections } from "./meshComponentCrossings";
 import { meshReportGeometry } from "./meshReportBundle";
 import { measureMeshShellVolumes } from "./meshShellVolumes";
 import {
-  prepareMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding, reverseMeshShellWinding,
+  canRepairMeshShellWinding, prepareMeshShellWinding, prepareMeshShellWindingRepair, repairMeshShellWinding, reverseMeshShellWinding,
 } from "./meshShellWinding";
+import { appendPlanarBoundaryCap, capCrossingsAllowApply, planarCapCrossingRequest, preparePlanarBoundaryCap } from "./planarBoundaryCap";
 import type { SurfaceMeshData } from "./surfaceMesh";
+import { computeMeshTopologyInspector } from "./topologyInspector";
 
 const mesh: SurfaceMeshData = {
   label: "Opposite tetrahedra",
@@ -125,12 +128,55 @@ describe("repair selected shell winding", () => {
     expect(repairMeshShellWinding(tiny, planFirstRepair(tiny)).normals?.every(Number.isFinite)).toBe(true);
   });
 
-  it("refuses open, nonorientable and shared-vertex shells", () => {
+  it("repairs only the reversed rim face of an open cube, preserves its boundary and enables a unit-volume cap", () => {
+    const cube: SurfaceMeshData = {
+      label: "Open-top unit cube", source: mesh.source,
+      positions: Float32Array.of(0,0,0, 1,0,0, 1,1,0, 0,1,0, 0,0,1, 1,0,1, 1,1,1, 0,1,1),
+      indices: Uint32Array.of(0,2,1, 0,3,2, 0,1,5, 0,5,4, 1,2,6, 1,6,5, 2,3,7, 2,7,6, 3,0,4, 3,4,7),
+      normals: mesh.normals, uvs: mesh.uvs,
+    };
+    const flipped = withFlippedFaces(cube, [3]);
+    const before = computeMeshTopologyInspector(flipped)!;
+    expect(before).toMatchObject({ faceCount: 10, boundaryEdgeCount: 4, orientationConsistent: false });
+    expect(inspect(flipped).volumes[0]).toEqual({ reason: "open", signedVolume: null, inconsistentInteriorEdges: 2 });
+    expect(() => preparePlanarBoundaryCap(flipped, before.boundaryLoops[0])).toThrow("consistently oriented source face");
+    const plan = planFirstRepair(flipped);
+    expect(plan.faces).toEqual(Uint32Array.of(3));
+    expect(plan.signedVolume).toBeNull();
+    const repaired = repairMeshShellWinding(flipped, plan);
+    expect(repaired.indices).toEqual(cube.indices);
+    expect(repaired.positions).toBe(flipped.positions);
+    expect(repaired.uvs).toBe(flipped.uvs);
+    const after = computeMeshTopologyInspector(repaired)!;
+    expect(after).toMatchObject({ faceCount: 10, boundaryEdgeCount: 4, orientationConsistent: true });
+    expect(after.boundaryLoops).toEqual(before.boundaryLoops);
+    const [openVolume] = inspect(repaired).volumes;
+    expect(openVolume).toEqual({ reason: "open", signedVolume: null, inconsistentInteriorEdges: 0 });
+    expect(canRepairMeshShellWinding(openVolume)).toBe(false);
+
+    const adapter = MeshDocumentAdapter.fromMesh(flipped);
+    const originalChecksum = adapter.document().source.resource.checksum;
+    adapter.replaceMesh(repaired, "face-edit", { traceOperation: "mesh-topology:face-repair-winding" });
+    expect(adapter.history().undoDepth).toBe(1);
+    expect(adapter.undo()?.source.resource.checksum).toBe(originalChecksum);
+    expect(adapter.mesh()).toMatchObject({ positions: flipped.positions, indices: flipped.indices, normals: flipped.normals, uvs: flipped.uvs });
+
+    const cap = preparePlanarBoundaryCap(repaired, after.boundaryLoops[0]);
+    const { positions, indices, first, second } = planarCapCrossingRequest(repaired, cap);
+    expect(capCrossingsAllowApply(checkMeshCapIntersections(positions, indices, first, second))).toBe(true);
+    const closed = appendPlanarBoundaryCap(repaired, cap);
+    expect(computeMeshTopologyInspector(closed)).toMatchObject({ faceCount: 12, boundaryEdgeCount: 0, eulerCharacteristic: 2 });
+    expect(inspect(closed).volumes[0]).toEqual({ reason: null, signedVolume: 1 });
+  });
+
+  it("refuses consistent open components, nonorientable components and shared vertices", () => {
     const inconsistent = withFlippedFaces(mesh, [0]);
-    expect(() => planFirstRepair({ ...inconsistent, indices: inconsistent.indices!.filter((_, i) => i < 9 || i >= 12) }))
-      .toThrow("requires a closed indexed shell");
+    expect(() => planFirstRepair({ ...mesh, indices: mesh.indices!.filter((_, i) => i < 9 || i >= 12) }))
+      .toThrow("requires an indexed component with inconsistent interior edges");
     const shared = { ...inconsistent, indices: inconsistent.indices!.map(index => index === 4 ? 0 : index) };
     expect(() => planFirstRepair(shared)).toThrow("This shell shares indexed vertices");
+    const sharedOpen = { ...shared, indices: shared.indices.filter((_, i) => i < 9 || i >= 12) };
+    expect(() => planFirstRepair(sharedOpen)).toThrow("This shell shares indexed vertices");
 
     // The six-vertex triangulation of the projective plane is closed and nonorientable.
     const nonorientable = {
@@ -141,5 +187,22 @@ describe("repair selected shell winding", () => {
     };
     expect(inspect(nonorientable).volumes[0]).toMatchObject({ reason: "inconsistent-winding" });
     expect(() => planFirstRepair(nonorientable)).toThrow("The selected shell is nonorientable");
+    const nonorientableOpen = { ...nonorientable, indices: nonorientable.indices.slice(0, -3) };
+    expect(inspect(nonorientableOpen).volumes[0]).toMatchObject({ reason: "open" });
+    expect(() => planFirstRepair(nonorientableOpen)).toThrow("The selected shell is nonorientable");
+  });
+
+  it("refuses nonmanifold edges and a vertex with a disconnected link in one component", () => {
+    const pinched = {
+      ...mesh, normals: null, uvs: null,
+      positions: Float32Array.of(0,0,0, 1,0,0, 0,1,0, 1,1,0, 2,0,0, 2,2,0),
+      indices: Uint32Array.of(0,1,2, 1,2,3, 2,3,4, 3,4,5, 4,5,0),
+    };
+    expect(inspect(pinched).groups.components).toHaveLength(1);
+    expect(computeMeshTopologyInspector(pinched)).toMatchObject({ nonManifoldEdgeCount: 0, nonManifoldVertexCount: 1 });
+    expect(() => planFirstRepair(pinched)).toThrow("nonmanifold vertex v0");
+    const extraFace = { ...pinched, indices: Uint32Array.of(...pinched.indices, 1,2,4) };
+    expect(inspect(extraFace).volumes[0]).toMatchObject({ reason: "non-manifold" });
+    expect(() => planFirstRepair(extraFace)).toThrow("requires an indexed component with inconsistent interior edges");
   });
 });

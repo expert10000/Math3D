@@ -1151,6 +1151,93 @@ test("repair one inconsistent shell in Mesh Diagnostics and undo the exact edit"
   }
 });
 
+test("Mesh repairs an open cube rim before capping and invalidates a stale repair", async () => {
+  test.setTimeout(300_000);
+  const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });
+  try {
+    const { page } = app;
+    await openTopologyDiagnostics(page, {
+      name: "open-cube-reversed-rim-face.obj", mimeType: "text/plain",
+      buffer: Buffer.from(["v 0 0 0", "v 1 0 0", "v 1 1 0", "v 0 1 0", "v 0 0 1", "v 1 0 1", "v 1 1 1", "v 0 1 1",
+        "f 1 3 2", "f 1 4 3", "f 1 2 6", "f 1 5 6", "f 2 3 7", "f 2 7 6",
+        "f 3 4 8", "f 3 8 7", "f 4 1 5", "f 4 5 8", ""].join("\n")),
+    });
+    const indexed = page.getByTestId("mesh-topology-indexed-source");
+    const components = indexed.getByTestId("mesh-topology-components");
+    const inspect = components.getByRole("button", { name: "Inspect components" });
+    const select = components.getByRole("button", { name: "Component 1 · 10 faces", exact: true });
+    const repair = components.getByRole("button", { name: "Repair winding", exact: true });
+    const preview = components.getByTestId("mesh-component-winding-preview");
+    const applyRepair = preview.getByRole("button", { name: "Apply winding repair" });
+    const cap = page.getByTestId("mesh-topology-boundary-cap");
+    const previewCap = async () => {
+      if (await cap.getAttribute("open") === null) await cap.locator("summary").click();
+      await cap.getByRole("button", { name: "Preview loop 1 · 4 edges", exact: true }).click();
+    };
+    const volume = components.getByTestId("mesh-component-volume");
+    const readRepair = () => page.evaluate(() => (window as Window & {
+      __MATH3D_E2E_MESH_COMPONENT__?: () => unknown;
+    }).__MATH3D_E2E_MESH_COMPONENT__?.() ?? null);
+    await expect(indexed).toContainText("Vertices 8 · Faces 10");
+    const before = await sourceSnapshot(page, true);
+    await previewCap();
+    await expect(page.getByTestId("mesh-topology-interpretations").getByRole("alert"))
+      .toHaveText("The boundary needs one consistently oriented source face along each edge.");
+
+    await inspect.click();
+    await select.click();
+    await expect(volume).toHaveText("Volume unavailable · Open boundary");
+    await expect(components).toContainText("2 inconsistent interior edges");
+    await repair.click();
+    await expect(preview.getByRole("status")).toHaveText("1 triangle to flip · Volume unavailable · Open boundary");
+    await expect.poll(readRepair).toMatchObject({ repairFaces: [3] });
+    expect(await sourceSnapshot(page, true)).toEqual(before);
+    await applyRepair.click();
+    const undo = page.getByRole("button", { name: "Undo winding repair" });
+    await expect(undo).toBeEnabled();
+    const expectedIndices = [...before.indices];
+    [expectedIndices[10], expectedIndices[11]] = [expectedIndices[11], expectedIndices[10]];
+    expect(await sourceSnapshot(page, true)).toMatchObject({
+      indices: expectedIndices, positions: before.positions, uvs: before.uvs,
+      revision: before.revision + 1, history: { undoDepth: before.history.undoDepth + 1 },
+    });
+    await expect(indexed).toContainText("Boundary edges 4 · Boundary loops 1");
+    await inspect.click();
+    await select.click();
+    await expect(volume).toHaveText("Volume unavailable · Open boundary");
+    await expect(components).not.toContainText("inconsistent interior edges");
+    await expect(repair).toHaveCount(0);
+    await undo.click();
+    const restored = await sourceSnapshot(page, true);
+    expect(restored).toMatchObject({ checksum: before.checksum, indices: before.indices, positions: before.positions,
+      normals: before.normals, uvs: before.uvs, history: { undoDepth: before.history.undoDepth, redoDepth: 1 } });
+
+    await inspect.click();
+    await select.click();
+    await repair.click();
+    await expect(applyRepair).toBeEnabled();
+    await (await openBasicMeshOps(page)).getByRole("button", { name: "Center", exact: true }).click();
+    await expect.poll(async () => (await sourceSnapshot(page)).revision).toBeGreaterThan(restored.revision);
+    await page.getByTestId("shared-inspector-tab-diagnostics").click();
+    await expect(applyRepair).toHaveCount(0);
+    expect((await sourceSnapshot(page)).indices).toEqual(before.indices);
+
+    await inspect.click();
+    await select.click();
+    await repair.click();
+    await applyRepair.click();
+    await previewCap();
+    await cap.getByRole("button", { name: "Apply cap", exact: true }).click();
+    await expect(indexed).toContainText("Vertices 8 · Faces 12");
+    await expect(indexed).toContainText("Boundary edges 0 · Boundary loops 0");
+    await expect(indexed).toContainText("Euler characteristic 2");
+    await inspect.click();
+    await expect(volume).toHaveText("Signed +1 · Magnitude 1 mesh units³");
+  } finally {
+    await closeSurfaceApp(app);
+  }
+});
+
 test("Smooth requires the full mesh and preserves exact lineage and Undo for 52,000 faces", async () => {
   test.setTimeout(360_000);
   const app = await launchSurfaceApp({ MATH3D_E2E: "1", MATH3D_GPU_MODE: "software", MATH3D_SKIP_AUTOSAVE_RECOVERY: "1" });

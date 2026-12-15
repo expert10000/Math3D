@@ -36,7 +36,7 @@ describe("signed shell volume", () => {
     const open = [...outwardFaces, ...inwardFaces.slice(0, -3)];
     expect(audit(separatedPositions, open)).toEqual([
       { signedVolume: 1 / 6, reason: null },
-      { signedVolume: null, reason: "open" },
+      { signedVolume: null, reason: "open", inconsistentInteriorEdges: 0 },
     ]);
     expect(geometry(open)).toMatchObject({
       "Net signed shell contribution": null,

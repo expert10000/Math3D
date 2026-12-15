@@ -4,7 +4,8 @@ type WithheldReason = "open" | "non-manifold" | "inconsistent-winding" | "invali
 
 export type MeshShellVolume =
   | { signedVolume: number; reason: null }
-  | { signedVolume: null; reason: WithheldReason };
+  | { signedVolume: null; reason: "open"; inconsistentInteriorEdges: number }
+  | { signedVolume: null; reason: Exclude<WithheldReason, "open"> };
 
 export const SHELL_VOLUME_REASON: Record<WithheldReason, string> = {
   open: "Open boundary",
@@ -57,14 +58,14 @@ export function measureMeshShellVolumes(
       sum = next;
     }
 
-    let open = false, inconsistent = false;
+    let open = false, inconsistentInteriorEdges = 0;
     for (const { count, direction } of edges.values()) {
       if (count > 2) return { signedVolume: null, reason: "non-manifold" };
       if (count === 1) open = true;
-      if (count === 2 && direction !== 0) inconsistent = true;
+      if (count === 2 && direction !== 0) inconsistentInteriorEdges++;
     }
-    if (open) return { signedVolume: null, reason: "open" };
-    if (inconsistent) return { signedVolume: null, reason: "inconsistent-winding" };
+    if (open) return { signedVolume: null, reason: "open", inconsistentInteriorEdges };
+    if (inconsistentInteriorEdges > 0) return { signedVolume: null, reason: "inconsistent-winding" };
     return { signedVolume: (sum + correction) / 6, reason: null };
   });
 }
