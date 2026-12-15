@@ -6,6 +6,7 @@ import { supportsSavedSurfaceResolution, validateSurfaceStudyResolution } from "
 import { readSurfaceStudyRun, SURFACE_STUDY_VARIANT_OPERATION } from "./surfaceStudyRun";
 import { verifyMixedWorkspaceReplay } from "../kernel/mixedWorkspaceReplay";
 import { readSurfaceResolutionRun } from "./surfaceResolutionRun";
+import { NATIVE_GEOMETRY_STUDY_OPERATION } from "../surfaceAnalysis/nativeGeometryStudy";
 
 export const SAVED_SURFACE_MESH_OPERATION = "surface.tessellate-saved";
 const samplingParameters = (value: CanonicalJsonValue): Readonly<Record<string, CanonicalJsonValue>> => value && typeof value === "object" && !Array.isArray(value) ? value as Readonly<Record<string, CanonicalJsonValue>> : {};
@@ -55,7 +56,7 @@ export const createSavedSurfaceMesh = (workspace: MixedWorkspaceDocument, surfac
 // UI callers may supply documents from the qualified live adapters. Import and
 // independent callers still verify the workspace before resolving lineage.
 export const savedMeshSurfaceSource = (workspace: MixedWorkspaceDocument, meshId: string, verifiedDocuments?: RepresentationContext["documents"]) => {
-  const relation = workspace.relations.find(item => item.operation === SAVED_SURFACE_MESH_OPERATION && item.target.type === "document" && item.target.generation.documentId === meshId && item.sources.length === 1);
+  const relation = workspace.relations.find(item => (item.operation === SAVED_SURFACE_MESH_OPERATION || item.operation === NATIVE_GEOMETRY_STUDY_OPERATION) && item.target.type === "document" && item.target.generation.documentId === meshId && item.sources.length === 1);
   if (!relation) return null;
   const generation = relation.sources[0], document = (verifiedDocuments ?? verifyMixedWorkspaceReplay(workspace)).get(generation.documentId);
   return { generation, document: document?.format === "math3d.surface-document" ? document : null,
@@ -65,7 +66,7 @@ export const savedMeshSurfaceSource = (workspace: MixedWorkspaceDocument, meshId
 export const savedSurfaceMeshLinks = (workspace: MixedWorkspaceDocument, surface: SurfaceDocument, adapters: ReadonlyMap<string, MeshDocumentAdapter>, verifiedDocuments?: RepresentationContext["documents"]) => {
   const variants = workspace.relations.filter(relation => relation.operation === SURFACE_STUDY_VARIANT_OPERATION && relation.sources.length === 1 && relation.sources[0].documentId === surface.identity.id && relation.target.type === "document");
   const documents = verifiedDocuments ?? verifyMixedWorkspaceReplay(workspace);
-  return workspace.relations.filter(relation => relation.operation === SAVED_SURFACE_MESH_OPERATION && relation.sources.length === 1 && (relation.sources[0].documentId === surface.identity.id || variants.some(variant => variant.target.type === "document" && matchesScientificSourceGeneration(variant.target.generation, relation.sources[0]))) && relation.target.type === "document")
+  return workspace.relations.filter(relation => (relation.operation === SAVED_SURFACE_MESH_OPERATION || relation.operation === NATIVE_GEOMETRY_STUDY_OPERATION) && relation.sources.length === 1 && (relation.sources[0].documentId === surface.identity.id || variants.some(variant => variant.target.type === "document" && matchesScientificSourceGeneration(variant.target.generation, relation.sources[0]))) && relation.target.type === "document")
     .flatMap(relation => {
       if (relation.target.type !== "document") return [];
       const adapter = adapters.get(relation.target.generation.documentId);

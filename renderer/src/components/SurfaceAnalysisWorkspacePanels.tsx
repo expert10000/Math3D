@@ -101,6 +101,7 @@ export function SurfaceAnalysisComputationPanel({
   convergenceControls,
   activePresetId,
   layerPresetSection,
+  atlasSection,
   presetStatus,
   onApplyPreset,
   onOpenReport,
@@ -165,6 +166,7 @@ export function SurfaceAnalysisComputationPanel({
   convergenceControls?: SurfaceConvergenceControls;
   activePresetId?: string | null;
   layerPresetSection?: ReactNode;
+  atlasSection?: ReactNode;
   presetStatus?: string;
   onApplyPreset?: (id: string) => void | Promise<void>;
   onOpenReport?: () => void;
@@ -195,6 +197,7 @@ export function SurfaceAnalysisComputationPanel({
             : derivedMesh.available ? "Live tessellation available · no registered mesh revision" : "No derived mesh registered"}</span>
         </div>
       </div>
+      {atlasSection}
       {layerPresetSection ?? <section data-testid="surface-analysis-presets" style={{ border: "1px solid #c7d7ee", borderRadius: 8, background: "var(--workspace-section-bg)", padding: 8, display: "grid", gap: 6 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
           <strong style={{ fontSize: 10.5 }}>Layer presets</strong>
