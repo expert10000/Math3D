@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { createCurveWorkspaceAttachment, type AnyCurve, type DerivedCurvePreview, type SplineCurve } from "@math3d/core";
+import { prepareCurveDocumentDifferential, createCurveWorkspaceAttachment, type AnyCurve, type DerivedCurvePreview, type SplineCurve } from "@math3d/core";
 import { adaptCurveDefinition } from "../curveAnalysis/infrastructure";
 import type { CanonicalCurveDefinition } from "../curveAnalysis/contracts";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
-import { addSceneCurve, editSceneCurve, curveFromSceneDefinition, curvePlainJson, CURVE_SCENE_VERTEX_EDIT_LIMIT, sceneOriginStatus, scenePreview, commitScenePreview, sceneIntersections, type CurveSceneState } from "../curveAnalysis/curveScene";
+import { addSceneCurve, editSceneCurve, curveSceneDocument, curveFromSceneDefinition, curvePlainJson, CURVE_SCENE_VERTEX_EDIT_LIMIT, sceneOriginStatus, scenePreview, commitScenePreview, sceneIntersections, type CurveSceneState } from "../curveAnalysis/curveScene";
 import { SplineCurveEditor } from "./SplineCurveEditor";
 import "./curveScene.css";
 import { appendWorkflowEvidence, recordSceneChange } from "../curveAnalysis/curveSceneEvidence";
@@ -15,6 +15,7 @@ import { CurveFittedSplineRecheck } from "./CurveFittedSplineRecheck";
 import type { CurveContactInspection } from "../curveAnalysis/curveContactInspection";
 import { GEOMETRY_SECTION_CURVE_FAMILY, geometrySectionCurveSummary } from "../curveAnalysis/geometrySectionHandoff";
 import type { CurveSectionAreaResult } from "../curveAnalysis/curveSectionArea";
+import { ParametricDifferentialInspector } from "./ParametricDifferentialInspector";
 import { CurveSceneSectionArea } from "./CurveSceneSectionArea";
 
 const sectionSegments = (count: number) => `${count} ${count === 1 ? "segment" : "segments"}`;
@@ -110,6 +111,8 @@ export function CurveScenePanel({ workspace, definition, curve, onChange, onPrev
         && <CurveSceneSectionArea workspace={workspace} onChange={onChange} onInspect={onInspectSectionArea}/>}
     <CurveSceneRecipesPanel workspace={workspace} onChange={onChange} onPreview={onPreview}/>
     <CurveSceneLab workspace={workspace} onChange={onChange} onPreview={onPreview} onProbe={onProbe} onInspectContact={onInspectContact}/>
+    {active && <ParametricDifferentialInspector key={JSON.stringify([active.id,active.documentId,active.definition.fingerprint])}
+      prepare={()=>prepareCurveDocumentDifferential(curveSceneDocument(active))} onLocate={onProbe?point=>onProbe(point[0]!):undefined}/>}
     {active && typeof active.definition.source.settings?.fitStudy === "string" && <CurveFittedSplineRecheck
       key={JSON.stringify([active.id, active.definition.identity.curveRevision, active.definition.fingerprint])}
       definition={active.definition} creation={fitCreation}
