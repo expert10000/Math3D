@@ -30,8 +30,8 @@ test("saved Surface formulas use scoped validation before Apply", async () => {
     await resetSurfaceAppState(page);
     await page.getByTestId("projects-toggle").click();
     await page.getByTestId("project-template-open-catenoid-evidence").click();
-    await page.getByTestId("surfaces-left-tab-object").click();
-    await page.getByRole("button", { name: "Edit saved Surface" }).last().click();
+    await page.getByTestId("surface-viewer-controls-strip")
+      .getByRole("button", { name: "Edit saved Surface", exact: true }).click();
     const field = page.getByTestId("project-surface-field-y");
     await expect(field).toBeVisible();
     await field.locator("..").locator("..").getByRole("button", { name: "Expand formula" }).click();

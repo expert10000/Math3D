@@ -304,11 +304,10 @@ test("Geometry professional shell keeps current workspaces and tools reachable",
     await page.getByTestId("geometry-construct-commit").click();
     await expect(page.getByText(/Committed Bézier/)).toBeVisible();
 
-    await clickGeometryControl(page, "geometry-professional-action-more");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
     await expect(page.getByTestId("geometry-script-workspace")).toBeVisible();
     await page.getByRole("button", { name: "Sidebar", exact: true }).click();
     await expect(page.getByText("Procedural scripting", { exact: true })).toBeVisible();
-    await expect(await geometryControl(page, "geometry-professional-expanded-script")).toBeVisible();
     await page.getByTestId("geometry-scene-to-script").click();
     await expect(page.getByTestId("geometry-procedural-script-editor")).toHaveValue(/constructionKind=surface-bezier/);
     await expect(page.getByTestId("geometry-procedural-script-editor")).toHaveValue(/authoringSource=professional-construct/);
