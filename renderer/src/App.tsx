@@ -70,6 +70,10 @@ import { restoreMixedCurveReplay, restoreMixedGraphReplay, verifyMixedWorkspaceR
 // src/App.tsx
 import { AdditionalProjectSession } from "./projects/additionalProjectSession";
 import { NativeSurfaceAtlasPanel, NativeSurfaceAtlasLaunchDialog } from "./components/NativeSurfaceAtlasPanel";
+import { NativeGeometryStudyPanel } from "./components/NativeGeometryStudyPanel";
+import { nativeGeometryStudySource } from "./geometry/nativeGeometryStudySource";
+import { createNativeGeometryStudyMesh, nativeGeometryMeshBinding } from "./projects/nativeGeometryStudyMesh";
+import { NATIVE_GEOMETRY_STUDY_OPERATION, type NativeGeometryStudy, type NativeGeometryLevel } from "./surfaceAnalysis/nativeGeometryStudy";
 import { atlasSurfaceReferenceFromSearch, createAtlasSurfaceDocument, updateAtlasSurfaceDocument, type AtlasSurfaceReference } from "@math3d/core";
 import { capturedCurveSources } from "./projects/capturedCurveSources";
 import { tryRestoreAdditionalProjectSession } from "./projects/additionalProjectSession";
@@ -84881,7 +84885,7 @@ case "mobius":
       return !!activeNotebookProjectRef.current && projectLocalManifoldMeshStatus(
         activeNotebookProjectRef.current, mesh.document(),
         mesh.resources.bytes(mesh.document().source.resource)).status === "current";
-    const lineage = restored.workspace.relations.find(relation => relation.operation === "surface.tessellate-saved" && relation.target.type === "document" && relation.target.generation.documentId === mesh.document().identity.id);
+    const lineage = restored.workspace.relations.find(relation => (relation.operation === "surface.tessellate-saved" || relation.operation === NATIVE_GEOMETRY_STUDY_OPERATION) && relation.target.type === "document" && relation.target.generation.documentId === mesh.document().identity.id);
     if (!lineage) return true;
     const source = lineage.sources[0], parent = restored.additional.get(source.documentId)?.document() ?? restored.surfaces.get(source.documentId)?.document();
     return !!parent && parent.identity.revision === source.revision && parent.identity.structuralHash === source.structuralHash && lineage.target.type === "document" && lineage.target.generation.revision === mesh.document().identity.revision && lineage.target.generation.structuralHash === mesh.document().identity.structuralHash;
@@ -85336,7 +85340,7 @@ case "mobius":
     const keys = Array.from(url.searchParams.keys()).filter(key => key.startsWith("atlas"));
     if (keys.length) { keys.forEach(key => url.searchParams.delete(key)); window.history.replaceState(window.history.state, "", url); }
   };
-  const showAtlasDocument = (adapter: SurfaceDocumentAdapter, reference: AtlasSurfaceReference, newDocument = true) => {
+  const showAtlasDocument = (adapter: SurfaceDocumentAdapter, reference: Pick<AtlasSurfaceReference, "metric" | "point">, newDocument = true) => {
     const seed = surfaceEditorSeed(adapter.document());
     if (newDocument) leaveProjectDocumentView();
     if (mode !== "surfaces") skipSurfacesAutoBrowseOnModeChangeRef.current = true;
@@ -85369,6 +85373,34 @@ case "mobius":
     adapter.commitSource(updated.source);
     showAtlasDocument(adapter, reference, false);
   };
+  const nativeGeometryObjectRevision = geometrySelectedObject ? geometryObjectRevisionById[geometrySelectedObject.id] ?? 0 : 0;
+  const geometryNativeStudyDocument = useMemo(() => {
+    if (mode !== "geometry" || geometryMode !== "procedural" || !geometrySelectedObject) return null;
+    try {
+      return nativeGeometryStudySource(geometrySelectedObject, nativeGeometryObjectRevision,
+        geometryReportObjectSurface(geometrySelectedObject, nativeGeometryObjectRevision));
+    } catch { return null; }
+  }, [mode, geometryMode, geometrySelectedObject, nativeGeometryObjectRevision]);
+  const nativeStudySurface = additionalSurface?.format === "math3d.surface-document" ? additionalSurface : editableNativeSurface?.document ?? null;
+  const canPromoteNativeStudy = !!nativeStudySurface && !!restoredProjectRef.current &&
+    (restoredProjectRef.current.surfaces.has(nativeStudySurface.identity.id) || restoredProjectRef.current.additional.has(nativeStudySurface.identity.id));
+  const promoteNativeStudy = (study: NativeGeometryStudy, side: NativeGeometryLevel) => {
+    const restored = restoredProjectRef.current;
+    if (!restored) throw new TypeError("Save the Surface in a Project first.");
+    const workspace = captureMixedKernelWorkspace(), id = study.report.source.identity.id;
+    const source = restored.surfaces.get(id)?.document() ?? restored.additional.get(id)?.document();
+    if (source?.format !== "math3d.surface-document") throw new TypeError("The study Surface is no longer available.");
+    const next = createNativeGeometryStudyMesh(workspace, source, study, side);
+    restored.workspace = next.workspace;
+    if (!next.existing) restored.meshes.set(next.adapter.document().identity.id, next.adapter);
+    setAdditionalVersion(value => value + 1);
+    navigateRestoredDocument(next.adapter.document().identity.id, "mesh");
+  };
+  const studyMeshDocument = savedMeshActive ? meshDocumentAdapterRef.current?.document() ?? null : null;
+  const studyMeshBinding = studyMeshDocument && savedMeshParent?.document && restoredProjectRef.current
+    ? nativeGeometryMeshBinding(restoredProjectRef.current.workspace, savedMeshParent.document, studyMeshDocument) : null;
+  const renderNativeMeshStudy = () => <NativeGeometryStudyPanel key={studyMeshDocument ? JSON.stringify([studyMeshDocument.identity.id,studyMeshDocument.identity.revision,studyMeshBinding?.source.identity.structuralHash]) : "unlinked-mesh"}
+    context="Mesh" source={studyMeshBinding?.source ?? null} binding={studyMeshBinding}/>;
   const renderNativeSurfaceComputation = (layerPresetSection?: React.ReactNode) => (<SurfaceAnalysisComputationPanel
                     definition={activeCanonicalSurfaceDefinition}
                     selected={activeSurfaceComputation}
@@ -85396,10 +85428,14 @@ case "mobius":
                     convergenceControls={surfaceConvergenceControls}
                     activePresetId={activeSurfaceAnalysisPresetId}
                     layerPresetSection={layerPresetSection}
-                    atlasSection={<NativeSurfaceAtlasPanel
-                      key={editableNativeSurface ? JSON.stringify([editableNativeSurface.document.identity.id, editableNativeSurface.document.identity.revision]) : "atlas-catalogue"}
-                      current={editableNativeSurface?.document ?? null} onOpen={openAtlasReference}
-                      onUpdate={editableNativeSurface ? updateAtlasReference : undefined}/>}
+                    atlasSection={surfaceViewerKind === "mesh" ? renderNativeMeshStudy() : <>
+                      <NativeSurfaceAtlasPanel
+                        key={editableNativeSurface ? JSON.stringify([editableNativeSurface.document.identity.id, editableNativeSurface.document.identity.revision]) : "atlas-catalogue"}
+                        current={editableNativeSurface?.document ?? null} onOpen={openAtlasReference}
+                        onUpdate={editableNativeSurface ? updateAtlasReference : undefined}/>
+                      <NativeGeometryStudyPanel key={nativeStudySurface ? JSON.stringify([nativeStudySurface.identity.id,nativeStudySurface.identity.revision,nativeStudySurface.identity.structuralHash]) : "unqualified-surface"}
+                        context="Surface" source={nativeStudySurface} onPromote={canPromoteNativeStudy ? promoteNativeStudy : undefined}/>
+                    </>}
                     presetStatus={surfaceAnalysisPresetStatus}
                     onApplyPreset={handleApplySurfaceAnalysisPreset}
                     onOpenReport={() => { setSurfaceReportOpen(true); setSurfacesLeftTab("analysis"); setRightPanelTab("inspector"); setSurfaceDrawerPanel("right"); }}
@@ -89473,7 +89509,7 @@ case "mobius":
         tools={<p>Mesh tools and studies are available in Inspector.</p>}
         viewport={view ? <MeshDocumentViewport projectId={activeNotebookProjectRef.current?.identity.id} documentId={meshDocumentAdapterRef.current!.document().identity.id} revision={meshDocumentAdapterRef.current!.document().identity.revision} hash={meshDocumentAdapterRef.current!.document().identity.structuralHash} view={view} /> : <div role="alert">Saved Mesh buffer unavailable.</div>}
         inspector={<><NativeProjectCursorInspector project={projectForNotePins}
-          document={meshDocumentAdapterRef.current!.document()} module="mesh" />{controls}</>}
+          document={meshDocumentAdapterRef.current!.document()} module="mesh" />{renderNativeMeshStudy()}{controls}</>}
         display={<p>Choose Gaussian K, Mean H or Solid in Inspector. The legend identifies the displayed Mesh generation.</p>}
         results={<p>Saved measurements in Inspector retain their exact Mesh revision and hash. Historical measurements remain qualified there.</p>} />}
         readMesh={readSavedStudyMesh} onNameStudy={renameSavedStudy} onOpenSource={openSavedStudySurface}
@@ -114174,6 +114210,9 @@ case "mobius":
                           setGeometryMode("workbook");
                           setGeometryWorkbookUiMode("full");
                         }} />}
+                      <NativeGeometryStudyPanel key={geometryNativeStudyDocument ? JSON.stringify([geometryNativeStudyDocument.identity.id,geometryNativeStudyDocument.identity.revision,geometryNativeStudyDocument.identity.structuralHash]) : "unqualified-geometry"}
+                        context="Geometry" source={geometryNativeStudyDocument}
+                        onOpenSurface={source => showAtlasDocument(new SurfaceDocumentAdapter(source), {})}/>
                       <GeometryAnalysisInspectorPanel
                         result={geometryActiveAnalysisInspectorRecord}
                         savedResults={geometrySavedAnalysisResults}
