@@ -40,8 +40,11 @@ const isProperRotation = (direction: readonly number[]): boolean => {
 };
 
 const samplingFor = (spatial: VolumeDocumentSource["spatial"]) => {
-  const min = spatial.origin.map((value, axis) => value - (spatial.centering === "cell" ? spatial.spacing[axis]! / 2 : 0)) as Triple;
-  const max = min.map((value, axis) => value + spatial.spacing[axis]! * (spatial.dimensions[axis]! - (spatial.centering === "point" ? 1 : 0))) as Triple;
+  const first = spatial.origin.map((value, axis) => value - (spatial.centering === "cell" ? spatial.spacing[axis]! / 2 : 0));
+  const last = first.map((value, axis) => value + spatial.spacing[axis]! * (spatial.dimensions[axis]! - (spatial.centering === "point" ? 1 : 0)));
+  // The editor needs ordered bounds. The dataset still uses the original signed axis and sample order.
+  const min = first.map((value, axis) => Math.min(value, last[axis]!)) as Triple;
+  const max = first.map((value, axis) => Math.max(value, last[axis]!)) as Triple;
   if (![...min, ...max].every(Number.isFinite) || max.some((value, axis) => value <= min[axis]!)) throw new TypeError("Volume sampling bounds cannot be represented by this editor.");
   return samplingFromBounds({ min, max }, [...spatial.dimensions] as Triple);
 };
@@ -53,7 +56,7 @@ export const volumeEditorSeed = (document: VolumeDocument) => {
     const payload = source.payload, codec = payload && codecFor(payload.scalarType);
     if (source.dependencies.length || !payload || payload.components !== 1 || !codec ||
         !spatial.dimensions.every((value) => Number.isSafeInteger(value) && value >= 2 && value <= 128) ||
-        !spatial.spacing.every((value) => value > 0) || !isProperRotation(spatial.direction) ||
+        !spatial.spacing.every((value) => Number.isFinite(value) && value !== 0) || !isProperRotation(spatial.direction) ||
         payload.byteLength !== spatial.dimensions.reduce((product, value) => product * value, 1) * codec.size)
       throw new TypeError("This dense Volume needs a different sampler or grid adapter.");
     return { kind: "payload" as const, expression: "", parameters: {} as Record<string, number>, spatial, sampling: samplingFor(spatial), fn: null };

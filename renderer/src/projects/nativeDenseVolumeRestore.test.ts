@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createMath3DProject, createMixedWorkspaceDocument, createVolumeDocument, type VolumeDocumentSource } from "@math3d/core";
 import { VolumeDocumentAdapter, type VolumeReplayBundle } from "../volume/volumeDocumentAdapter";
 import { measureThresholdRegion } from "../volume/analysis";
+import { volumeGridIndexToWorld } from "../volume/spatial";
 import { buildNativeVolumeDataset, nativeVolumeObject, readNativeVolumeValues, validateNativeVolumeReplay, volumeEditorSeed, volumeSourceFromEditor } from "./nativeVolumeRestore";
 import { captureProjectResources, exportProjectPackage, parseProjectPackage, projectResourceInventory } from "./projectResources";
 import { inspectProjectCompatibility } from "./projectTransfer";
@@ -80,6 +81,45 @@ describe("PRJ16 verified dense scalar Volume restoration", () => {
     const rounded = [0.7071068,-0.7071068,0,0.7071068,0.7071068,0,0,0,1];
     const draft = volumeEditorSeed(restored.document());
     expect(volumeSourceFromEditor(restored.document(), { ...draft, spatial: { ...rotatedSpatial, direction: rounded } }).spatial.direction).toEqual(rounded);
+  });
+
+  it.each([
+    ["point", [0.25, 1, 1.5]],
+    ["cell", [0.5, 2, 3]],
+  ] as const)("orders %s editor bounds for descending axes while keeping the signed transform and sample order", (centering, extents) => {
+    const layout = { ...spatial, spacing: [-0.5, 2, -3], direction: [0,-1,0,1,0,0,0,0,1], centering };
+    const document = make("float32", 32, layout);
+    const seed = volumeEditorSeed(document);
+    expect(seed.sampling).toEqual({ center: [3.75, -1, -0.5], extents, dims: [2, 2, 2] });
+    expect(seed.spatial).toEqual(layout);
+    const adapter = new VolumeDocumentAdapter(document);
+    const bytes = new Uint8Array(Float32Array.of(1, 2, 3, 4, 5, 6, 7, 8).buffer);
+    const project = projectFor(adapter);
+    expect(inspectProjectCompatibility(project).canOpenWorkspace).toBe(false);
+    const resources = captureProjectResources(project, () => bytes);
+    expect(inspectProjectCompatibility(project, { resources }).canOpenWorkspace).toBe(true);
+
+    const moved = { ...layout, origin: [6, -2, 1] };
+    adapter.commitSource(volumeSourceFromEditor(document, { ...seed, spatial: moved }));
+    expect(adapter.document().source.payload).toEqual(document.source.payload);
+    const dataset = (source: ReturnType<typeof make>) => buildNativeVolumeDataset(source, resources);
+    const movedGrid = dataset(adapter.document()).grid;
+    expect(movedGrid.spacing).toEqual(layout.spacing);
+    expect([...movedGrid.scalars]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(volumeGridIndexToWorld(movedGrid, [1, 1, 1])).toEqual([4, -2.5, -2]);
+    expect(volumeGridIndexToWorld(dataset(adapter.undo()).grid, [1, 1, 1])).toEqual([2, -2.5, -2]);
+    expect(adapter.redo().source.spatial).toEqual(moved);
+  });
+
+  it("withholds editable signed-grid restoration when spacing or source bytes are invalid", () => {
+    const layout = { ...spatial, spacing: [-0.5, 2, 3] };
+    const project = projectFor(new VolumeDocumentAdapter(make("float32", 32, layout)));
+    const invalid = new Uint8Array(Float32Array.of(Infinity, 2, 3, 4, 5, 6, 7, 8).buffer);
+    expect(inspectProjectCompatibility(project, { resources: captureProjectResources(project, () => invalid) }).canOpenWorkspace).toBe(false);
+
+    const zero = projectFor(new VolumeDocumentAdapter(make("float32", 32, { ...layout, spacing: [0, 2, 3] })));
+    const bytes = new Uint8Array(32);
+    expect(inspectProjectCompatibility(zero, { resources: captureProjectResources(zero, () => bytes) }).canOpenWorkspace).toBe(false);
   });
 
   it("rejects resized grids, unsupported samplers and invalid values before an edit or activation", () => {

@@ -1,4 +1,6 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Math3DProject, ProjectResourceSidecar } from "@math3d/core";
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
@@ -351,7 +353,8 @@ test.describe("Volume v1 acceptance", () => {
     } finally { await closeSurfaceApp(ctx); }
   });
 
-  test("Volume preserves a valid pinned scalar when the gradient stencil is missing a neighbor", async () => {
+  test("Volume reopens and transfers signed-spacing probe evidence as an editable Project", async () => {
+    test.setTimeout(240_000);
     let ctx: LaunchedSurfaceApp | null = null;
     try {
       ctx = await launchSurfaceApp();
@@ -364,7 +367,7 @@ test.describe("Volume v1 acceptance", () => {
       const slice = inspector.getByTestId("volume-slice-card");
       const selectSlice = () => page.getByTestId("shared-inspector-tab-selection").click();
       const detail = (card: Locator, label: string) => card.locator(".volume-inspector-row")
-        .filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+        .filter({ has: card.page().getByText(label, { exact: true }) }).locator("strong");
       const row = (name: string) => slice.getByTestId("volume-pinned-probe")
         .filter({ has: page.getByText(name, { exact: true }) });
       const pin = async (name: string) => {
@@ -382,48 +385,41 @@ test.describe("Volume v1 acceptance", () => {
         await expect.poll(read).not.toBe("");
         return read();
       };
-      const importFixture = async (label: string, originY: number, xSpacing: number) => {
-        const raw = test.info().outputPath(`${label}.raw`);
-        const sidecar = test.info().outputPath(`${label}.json`);
-        const payload = Buffer.alloc(45 * 8);
-        for (let offset = 0; offset < 45; offset++) {
-          const i = offset % 5, j = Math.floor(offset / 5) % 3, k = Math.floor(offset / 15);
-          const y = originY + xSpacing * i;
-          const scalar = j === 1 && y === 14 && k === 1 ? NaN : 2 * (10 - j) + 3 * y + 4 * (30 + k);
-          payload.writeDoubleLE(scalar, offset * 8);
-        }
-        await writeFile(raw, payload);
-        await writeFile(sidecar, JSON.stringify({
-          dimensions: [5, 3, 3], origin: [10, originY, 30], spacing: [xSpacing, 1, 1], direction: [0,-1,0,1,0,0,0,0,1],
-          positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab", missingValuePolicy: "nan",
-          scalarType: "float64", components: 1, centering: "point", byteOrder: "little-endian",
-        }));
-        await app.evaluate(({ dialog }, files) => {
-          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
-        }, [raw, sidecar]);
-        await page.getByTestId("shared-inspector-tab-provenance").click();
-        await inspector.getByTestId("volume-import-scientific").click();
-        await expect(heading).toContainText(`${label}.raw`);
-        await selectSlice();
-        await slice.getByTestId("volume-navigation-linked").check();
-        await slice.getByTestId("volume-navigation-snap").check();
-        await heading.getByRole("button", { name: "Quad", exact: true }).click();
-        await slice.getByTestId("volume-reset-probe").click();
-        await expect(detail(slice, "Components")).toHaveText("(190)");
-        await expect(detail(slice, "Gradient")).toHaveText("Unavailable (missing neighbor)");
+      const raw = test.info().outputPath("signed-probe-gradient.raw");
+      const sidecar = test.info().outputPath("signed-probe-gradient.json");
+      const spatial = {
+        dimensions: [5, 3, 3], origin: [10, 20, 30], spacing: [-2, 1, 1], direction: [0,-1,0,1,0,0,0,0,1],
+        positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab", centering: "point",
       };
+      const payload = Buffer.alloc(45 * 8);
+      for (let offset = 0; offset < 45; offset++) {
+        const i = offset % 5, j = Math.floor(offset / 5) % 3, k = Math.floor(offset / 15);
+        const scalar = offset === 23 ? NaN : 2 * (10 - j) + 3 * (20 - 2 * i) + 4 * (30 + k);
+        payload.writeDoubleLE(scalar, offset * 8);
+      }
+      await writeFile(raw, payload);
+      await writeFile(sidecar, JSON.stringify({
+        ...spatial, missingValuePolicy: "nan", scalarType: "float64", components: 1, byteOrder: "little-endian",
+      }));
+      await app.evaluate(({ dialog }, files) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+      }, [raw, sidecar]);
+      await page.getByTestId("shared-inspector-tab-provenance").click();
+      await inspector.getByTestId("volume-import-scientific").click();
+      await expect(heading).toContainText("signed-probe-gradient.raw");
+      await selectSlice();
+      await slice.getByTestId("volume-navigation-linked").check();
+      await slice.getByTestId("volume-navigation-snap").check();
+      await heading.getByRole("button", { name: "Quad", exact: true }).click();
+      await slice.getByTestId("volume-reset-probe").click();
+      await expect(detail(slice, "World")).toHaveText("(9, 16, 31)");
+      await expect(detail(slice, "Components")).toHaveText("(190)");
+      await expect(detail(slice, "Gradient")).toHaveText("Unavailable (missing neighbor)");
+      await pin("Missing neighbor");
 
       const yz = page.getByTestId("volume-slice-viewer-yz");
-      await importFixture("signed-probe-gradient", 20, -2);
       await yz.press("ArrowLeft");
       await yz.press("ArrowLeft");
-      await expect(detail(slice, "Gradient")).toHaveText("(2, 3, 4) · central-difference");
-
-      // The Project editor supports the positive-spacing encoding of the same physical grid.
-      await importFixture("project-probe-gradient", 12, 2);
-      await pin("Missing neighbor");
-      await yz.press("ArrowRight");
-      await yz.press("ArrowRight");
       await expect(detail(slice, "Gradient").first()).toHaveText("(2, 3, 4) · central-difference");
       await pin("Finite stencil");
 
@@ -439,7 +435,7 @@ test.describe("Volume v1 acceptance", () => {
         return { id: volume.expected.id as string, pins: volume.checkpoint.metadata.analysisSettings.probeSnapshot?.probes };
       });
       expect(savedVolume.pins).toMatchObject([
-        { name: "Missing neighbor", components: [190], gradient: null, gradientStatus: "missing-neighbor" },
+        { name: "Missing neighbor", world: [9, 16, 31], components: [190], gradient: null, gradientStatus: "missing-neighbor" },
         { name: "Finite stencil", components: [202], gradient: [2, 3, 4], gradientStatus: "available" },
       ]);
       await page.reload({ waitUntil: "domcontentloaded" });
@@ -451,6 +447,8 @@ test.describe("Volume v1 acceptance", () => {
       await selectSlice();
       await expect(row("Missing neighbor")).toContainText("F 190");
       await expect(row("Missing neighbor")).toContainText("Unavailable (missing neighbor)");
+      await row("Missing neighbor").getByRole("button", { name: "Replay", exact: true }).click();
+      await expect(detail(slice, "World")).toHaveText("(9, 16, 31)");
       await row("Missing neighbor").getByRole("checkbox", { name: "Compare" }).check();
       await row("Finite stencil").getByRole("checkbox", { name: "Compare" }).check();
       const comparison = slice.getByTestId("volume-probe-comparison");
@@ -477,6 +475,65 @@ test.describe("Volume v1 acceptance", () => {
         { quantity: "Probe value delta", value: 12, unit: "K" },
         { quantity: "Probe gradient magnitude delta", value: null, unit: "K/mm" },
       ]));
+
+      const showGallery = async (target: Page) => {
+        const panel = target.getByTestId("project-explorer-panel");
+        if (!await panel.isVisible()) await target.getByTestId("projects-toggle").click();
+        await expect(panel).toBeVisible();
+        if (await panel.getAttribute("data-project-placement")) await panel.getByTestId("project-gallery-layout-toggle").click();
+        if (await panel.locator(".project-gallery-layout-detail").count()) await panel.getByTestId("project-detail-toggle").click();
+        await expect(panel.getByTestId("project-library")).toBeVisible();
+        return panel;
+      };
+      const gallery = await showGallery(page);
+      const archive = await download("signed-probe-gradient.resources.json", gallery.getByTestId("project-export-resources"));
+      const exported: { project: Math3DProject; resources: ProjectResourceSidecar[] } = JSON.parse(archive);
+      const checkpoint = exported.project.workspace.entries.find(entry => entry.expected.id === savedVolume.id)?.checkpoint;
+      if (checkpoint?.format !== "math3d.volume-document" || !checkpoint.source.payload) throw new Error("Missing packaged Volume source.");
+      expect(checkpoint.source.spatial).toEqual(spatial);
+      expect(exported.resources.find(item => item.kind === "volume-payload" && item.id === checkpoint.source.payload?.handle)).toMatchObject({
+        checksum: `sha256:${createHash("sha256").update(payload).digest("hex")}`,
+        data: payload.toString("base64"),
+      });
+
+      await closeSurfaceApp(ctx);
+      ctx = null;
+      ctx = await launchSurfaceApp();
+      const transferredPage = ctx.page;
+      await resetSurfaceAppState(transferredPage);
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      const incoming = await showGallery(transferredPage);
+      await incoming.getByTestId("project-import-file").setInputFiles({
+        name: "signed-probe-gradient.resources.json", mimeType: "application/json", buffer: Buffer.from(archive),
+      });
+      await expect(incoming.getByTestId("project-import-open")).toBeEnabled();
+      await incoming.getByTestId("project-import-open").click();
+      await incoming.getByTestId("project-viewer-document").selectOption(savedVolume.id);
+      const editor = transferredPage.getByTestId("project-volume-editor");
+      await expect(editor).toBeVisible();
+      await transferredPage.getByTestId("shared-inspector-tab-selection").click();
+      const transferredSlice = transferredPage.getByTestId("volume-slice-card");
+      await expect(transferredSlice.getByTestId("volume-pinned-probe").filter({ hasText: "Missing neighbor" }))
+        .toContainText("Unavailable (missing neighbor)");
+      const reset = transferredSlice.getByTestId("volume-reset-probe");
+      await reset.click();
+      await expect(detail(transferredSlice, "World")).toHaveText("(9, 16, 31)");
+      await expect(detail(transferredSlice, "Components")).toHaveText("(190)");
+
+      await editor.locator("summary").click();
+      const placement = editor.getByTestId("project-volume-spatial");
+      expect(JSON.parse(await placement.inputValue())).toEqual(spatial);
+      const moved = { ...spatial, origin: [14, 20, 30] };
+      await placement.fill(JSON.stringify(moved));
+      await editor.getByTestId("project-volume-apply").click();
+      await reset.click();
+      await expect(detail(transferredSlice, "World")).toHaveText("(13, 16, 31)");
+      await expect(detail(transferredSlice, "Components")).toHaveText("(190)");
+      await editor.getByTestId("project-volume-undo").click();
+      await reset.click();
+      await expect(detail(transferredSlice, "World")).toHaveText("(9, 16, 31)");
+      await expect(detail(transferredSlice, "Components")).toHaveText("(190)");
+      await expect(detail(transferredSlice, "Gradient").first()).toHaveText("Unavailable (missing neighbor)");
     } finally { await closeSurfaceApp(ctx); }
   });
 
