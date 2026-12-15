@@ -28,6 +28,7 @@ export * from "./mathematicalFieldDocuments";
 export * from "./mathematicalFieldSlicePreview";
 export * from "./mathematicalIntrinsicDifferential";
 export * from "./mathematicalSurfaceGeodesic";
+export * from "./mathematicalSurfaceAtlas";
 export { MATHEMATICAL_SCIENTIFIC_LIMITS } from "./mathematicalScientificSolverControl";
 export type { ScientificControl, ScientificBudget } from "./mathematicalScientificSolverControl";
 export * from "./mathematicalADSymbolicReference";

@@ -69,6 +69,8 @@ import { MathExpressionInput } from "./math/MathExpressionInput";
 import { restoreMixedCurveReplay, restoreMixedGraphReplay, verifyMixedWorkspaceReplay } from "./kernel/mixedWorkspaceReplay";
 // src/App.tsx
 import { AdditionalProjectSession } from "./projects/additionalProjectSession";
+import { NativeSurfaceAtlasPanel, NativeSurfaceAtlasLaunchDialog } from "./components/NativeSurfaceAtlasPanel";
+import { atlasSurfaceReferenceFromSearch, createAtlasSurfaceDocument, updateAtlasSurfaceDocument, type AtlasSurfaceReference } from "@math3d/core";
 import { capturedCurveSources } from "./projects/capturedCurveSources";
 import { tryRestoreAdditionalProjectSession } from "./projects/additionalProjectSession";
 import { surfaceDocumentBinding } from "./workspace/surfaceDocumentBinding";
@@ -85321,6 +85323,52 @@ case "mobius":
       {!meshComponentSource && <div style={{ color: "#64748b", fontSize: 9.5 }}>Available on the full editable indexed mesh.</div>}
     </section>
   );
+  // Atlas links are reviewed explicitly before a new editable document is created.
+  const [atlasLaunch, setAtlasLaunch] = useState<{ reference?: AtlasSurfaceReference; error?: string } | null>(() => {
+    try {
+      const reference = atlasSurfaceReferenceFromSearch(window.location.search);
+      return reference ? { reference } : null;
+    } catch (error) { return { error: error instanceof Error ? error.message : "Invalid Surface Atlas reference." }; }
+  });
+  const closeAtlasLaunch = () => {
+    setAtlasLaunch(null);
+    const url = new URL(window.location.href);
+    const keys = Array.from(url.searchParams.keys()).filter(key => key.startsWith("atlas"));
+    if (keys.length) { keys.forEach(key => url.searchParams.delete(key)); window.history.replaceState(window.history.state, "", url); }
+  };
+  const showAtlasDocument = (adapter: SurfaceDocumentAdapter, reference: AtlasSurfaceReference, newDocument = true) => {
+    const seed = surfaceEditorSeed(adapter.document());
+    if (newDocument) leaveProjectDocumentView();
+    if (mode !== "surfaces") skipSurfacesAutoBrowseOnModeChangeRef.current = true;
+    setRestoredSurfaceAdapter(adapter);
+    setMode("surfaces"); setDatasetKind("surface"); setSurfaceViewerKind("param");
+    setParamSurfaceId("custom"); setParamXExpr(seed.x); setParamYExpr(seed.y); setParamZExpr(seed.z);
+    setParamDomains(previous => ({ ...previous, custom: { uMin: seed.uMin, uMax: seed.uMax, vMin: seed.vMin, vMax: seed.vMax } }));
+    setUnifiedTreeSelectedId("def:param:custom"); setSurfacesPanelState("work"); setSurfacesLeftTab("analysis"); setSurfacesWorkGalleryOpen(false);
+    setRightPanelTab("inspector"); if (isSurfaceStackedLayout) setSurfaceDrawerPanel("right");
+    setCompareEnabled(false); setSurfaceInspectDerivedMesh(false); setActiveSurfaceComputation("curvature-field");
+    const metric = reference.metric;
+    setSurfaceCurvatureScalar(metric === "H" || metric === "k1" || metric === "k2" || metric === "curvedness" ? metric : "K");
+    setProbeEnabled(true);
+    setParamProbeUV({ u: reference.point?.[0] ?? (seed.uMin + seed.uMax)/2, v: reference.point?.[1] ?? (seed.vMin + seed.vMax)/2 });
+    setParamProbeToken(token => token + 1);
+    setParamResolution(resolution => Math.min(resolution, 40));
+  };
+  const openAtlasReference = (reference: AtlasSurfaceReference) => {
+    const instance = globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + "-" + String(Math.random());
+    const atlasDocument = createAtlasSurfaceDocument(reference, instance);
+    showAtlasDocument(new SurfaceDocumentAdapter(atlasDocument), reference);
+    closeAtlasLaunch();
+  };
+  const updateAtlasReference = (reference: AtlasSurfaceReference) => {
+    if (!editableNativeSurface) throw new TypeError("Open an editable Atlas Surface first.");
+    const adapter = editableNativeSurface.adapter;
+    const updated = updateAtlasSurfaceDocument(adapter.document(), reference);
+    // Validate editor compatibility before modifying the current command history.
+    surfaceEditorSeed(updated);
+    adapter.commitSource(updated.source);
+    showAtlasDocument(adapter, reference, false);
+  };
   const renderNativeSurfaceComputation = (layerPresetSection?: React.ReactNode) => (<SurfaceAnalysisComputationPanel
                     definition={activeCanonicalSurfaceDefinition}
                     selected={activeSurfaceComputation}
@@ -85348,6 +85396,10 @@ case "mobius":
                     convergenceControls={surfaceConvergenceControls}
                     activePresetId={activeSurfaceAnalysisPresetId}
                     layerPresetSection={layerPresetSection}
+                    atlasSection={<NativeSurfaceAtlasPanel
+                      key={editableNativeSurface ? JSON.stringify([editableNativeSurface.document.identity.id, editableNativeSurface.document.identity.revision]) : "atlas-catalogue"}
+                      current={editableNativeSurface?.document ?? null} onOpen={openAtlasReference}
+                      onUpdate={editableNativeSurface ? updateAtlasReference : undefined}/>}
                     presetStatus={surfaceAnalysisPresetStatus}
                     onApplyPreset={handleApplySurfaceAnalysisPreset}
                     onOpenReport={() => { setSurfaceReportOpen(true); setSurfacesLeftTab("analysis"); setRightPanelTab("inspector"); setSurfaceDrawerPanel("right"); }}
@@ -86796,6 +86848,7 @@ case "mobius":
   return (
     <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
     <div className="math3d-app" data-testid="app-shell" data-geometry-focus={geometrySceneFocusActive || undefined} data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
+      {atlasLaunch&&<NativeSurfaceAtlasLaunchDialog reference={atlasLaunch.reference} error={atlasLaunch.error} onClose={closeAtlasLaunch} onOpen={openAtlasReference}/> }
       <KernelWorkspacePanel
         dock={mode === "geometry" && geometryMode === "procedural" ? { host: geometryKernelDockHost, selection: geometryInspectorKernelInput } : undefined}
         captureProjectThumbnail={() => captureProjectViewThumbnail(document.querySelector(hasSavedDocumentViewport ? '[data-testid="project-source-view"]' : '[data-testid="module-workspace"]'))}
