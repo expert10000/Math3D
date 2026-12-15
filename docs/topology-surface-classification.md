@@ -65,3 +65,11 @@ same exact analysis limits as other authored CW complexes.
 The worker checks its surface type and integral homology. One Undo restores the
 previous source. For example, the Möbius rectangle lifts to an annulus and the
 projective-plane square lifts to a sphere.
+
+In **Visual Cell Authoring → Trace 1-chain**, use **Lift loop to orientation
+cover** to follow a closed ordered walk without applying a new source. The tool
+shows the start and end lifts and the signed edge occurrences between them.
+A return to the starting lift preserves orientation. An endpoint at the other
+lift reverses orientation. For the Möbius rectangle, the source walk `e0 e1`
+reverses orientation and traversing it twice preserves orientation. The result
+tracks orientation along the walk and the source history stays intact.

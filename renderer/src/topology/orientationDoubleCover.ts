@@ -1,12 +1,17 @@
 import type { TopologyObject, TopologyResult } from "./core/contracts";
 import { TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS } from "./core/exactAnalysisBudget";
+import { findQuotientWalkGap, type BrokenQuotientWalk } from "./core/orderedQuotientWalk";
 import type { SurfaceClassificationReport } from "./core/surfaceClassification";
 import { buildFiniteSourceDiagram } from "./finiteSourceAuthoring";
-import type { FundamentalDiagram, Orientation } from "./types";
+import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge as HalfEdge, Orientation } from "./types";
 
 type CanonicalSource = Pick<TopologyObject, "canonical" | "provenance">;
 type SurfaceCertificate = TopologyResult<SurfaceClassificationReport>;
-type CoverPreview = { kind: "ready"; diagram: FundamentalDiagram } | { kind: "unavailable"; reason: string };
+type LiftedEdge = Pick<FundamentalDiagram["edges"][number], "id" | "from" | "to">;
+type CoverUnavailable = { kind: "unavailable"; reason: string };
+type CoverPreview = { kind: "ready"; diagram: FundamentalDiagram; edgeLifts: Map<string, readonly [LiftedEdge, LiftedEdge]> } | CoverUnavailable;
+type LiftedStep = HalfEdge & { baseEdgeId: string; start: string; end: string };
+type OrientationLoopLift = { kind: "lifted"; start: string; end: string; steps: LiftedStep[] } | CoverUnavailable | BrokenQuotientWalk;
 
 export const orientationDoubleCoverUnavailableReason = (source: CanonicalSource, certificate: SurfaceCertificate) => {
   const report = certificate.value;
@@ -81,11 +86,13 @@ export const previewOrientationDoubleCover = (source: CanonicalSource, certifica
   for (const roots of rootsBySourceVertex.values()) {
     for (const slot of roots) vertexIdByRoot.set(slot, `v${vertexIdByRoot.size}`);
   }
-  const liftedEdges = Array.from({ length: 2 * edges.length }, (_, lift) => {
-    const from = vertexIdByRoot.get(root(2 * lift))!;
-    const to = vertexIdByRoot.get(root(2 * lift + 1))!;
-    return `e${lift} ${from} ${to}`;
+  const liftedEdge = (lift: number): LiftedEdge => ({
+    id: `e${lift}`,
+    from: vertexIdByRoot.get(root(2 * lift))!,
+    to: vertexIdByRoot.get(root(2 * lift + 1))!,
   });
+  const edgeLifts = new Map(edges.map(({ id }, index) => [id, [liftedEdge(2 * index), liftedEdge(2 * index + 1)] as const]));
+  const liftedEdges = [...edgeLifts.values()].flatMap((pair) => pair.map(({ id, from, to }) => `${id} ${from} ${to}`));
   const diagram = buildFiniteSourceDiagram({
     kind: "cw",
     name: `Orientation double cover of ${name}`,
@@ -93,5 +100,48 @@ export const previewOrientationDoubleCover = (source: CanonicalSource, certifica
     edges: liftedEdges.join("\n"),
     faces: liftedFaces.join("\n"),
   });
-  return { kind: "ready", diagram };
+  return { kind: "ready", diagram, edgeLifts };
+};
+
+const along = ({ from, to }: LiftedEdge, direction: Orientation): [string, string] =>
+  direction === 1 ? [from, to] : [to, from];
+
+export const liftOrientationLoop = (
+  source: CanonicalSource,
+  certificate: SurfaceCertificate,
+  trace: readonly HalfEdge[],
+): OrientationLoopLift => {
+  const reason = orientationDoubleCoverUnavailableReason(source, certificate);
+  if (reason) return { kind: "unavailable", reason };
+  if (!trace.length) return { kind: "unavailable", reason: "Trace a closed walk to lift." };
+  const maxOccurrences = TOPOLOGY_SYNCHRONOUS_EXACT_LIMITS.maxAttachmentOccurrences;
+  if (trace.length > maxOccurrences) return { kind: "unavailable", reason: `Trace at most ${maxOccurrences} edge occurrences.` };
+
+  const baseEdges = new Map(source.canonical.edges.map((edge) => [edge.id, edge]));
+  const gap = findQuotientWalkGap(baseEdges, trace);
+  if (gap) return gap;
+
+  const cover = previewOrientationDoubleCover(source, certificate);
+  if (cover.kind === "unavailable") return cover;
+  const first = trace[0]!;
+  const [firstLift, secondLift] = cover.edgeLifts.get(first.edgeId)!;
+  const [start] = along(firstLift, first.direction);
+  const [otherLift] = along(secondLift, first.direction);
+  let current = start;
+  const steps: LiftedStep[] = [];
+  for (const { edgeId, direction } of trace) {
+    // At a given lifted vertex, exactly one lift of the signed edge starts there.
+    const candidates = cover.edgeLifts.get(edgeId)!.filter((edge) => along(edge, direction)[0] === current);
+    if (candidates.length !== 1) {
+      return { kind: "unavailable", reason: "A unique lifted edge from the current vertex could not be verified." };
+    }
+    const edge = candidates[0]!;
+    const [, end] = along(edge, direction);
+    steps.push({ baseEdgeId: edgeId, edgeId: edge.id, direction, start: current, end });
+    current = end;
+  }
+  if (current !== start && current !== otherLift) {
+    return { kind: "unavailable", reason: "The lifted endpoint did not verify over the base start vertex." };
+  }
+  return { kind: "lifted", start, end: current, steps };
 };

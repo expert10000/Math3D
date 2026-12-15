@@ -3,6 +3,7 @@ import type { ScientificSourceGeneration } from "@math3d/core";
 import { LOOP_CONTRACTION_MAX_OCCURRENCES } from "./core/loopContraction";
 import { formatLoopWitnessPermutation, LOOP_WITNESS_MAX_GENERATORS } from "./core/loopWitness";
 import type { BrokenQuotientWalk } from "./core/orderedQuotientWalk";
+import { liftOrientationLoop, orientationDoubleCoverUnavailableReason } from "./orientationDoubleCover";
 import { isTopologyPreviewOutput, type TopologyPreviewOutput } from "./previewOperation";
 import { projectSourceEdgeOccurrences } from "./projectSourceOneChain";
 import type { FundamentalDiagram, FundamentalDiagramBoundaryHalfEdge as HalfEdge, QuotientBuildResult } from "./types";
@@ -24,6 +25,49 @@ const WalkGapStatus = ({ gap }: { gap: BrokenQuotientWalk }) => <div role="statu
   <strong>{gap.closing ? "Closing gap" : "Broken join"} {gap.after} → {gap.before}.</strong>{" "}
   Occurrence {gap.after} ends at {gap.end}. Occurrence {gap.before} starts at {gap.start}.
 </div>;
+
+const sectionStyle = { display: "grid", gap: 6, borderTop: "1px solid #bfdbfe", paddingTop: 8 };
+
+type LiftProps = Pick<Props, "diagram" | "preview" | "trace">;
+type LiftCheck = LiftProps & { result: ReturnType<typeof liftOrientationLoop> };
+
+const OrientationLoopLiftPanel = ({ diagram, preview, trace }: LiftProps) => {
+  const [checked, setChecked] = useState<LiftCheck>();
+  const { topologyObject, surfaceClassification } = preview;
+  if (surfaceClassification.value?.orientability?.orientable !== false) return null;
+  const reason = orientationDoubleCoverUnavailableReason(topologyObject, surfaceClassification);
+  const result = checked?.trace === trace && checked.preview === preview && checked.diagram === diagram ? checked.result : undefined;
+  const check = () => {
+    try {
+      const ordered = projectSourceEdgeOccurrences(diagram, preview, trace);
+      setChecked({ diagram, preview, trace, result: liftOrientationLoop(topologyObject, surfaceClassification, ordered) });
+    } catch (error) {
+      setChecked({ diagram, preview, trace, result: { kind: "unavailable", reason: error instanceof Error ? error.message : String(error) } });
+    }
+  };
+
+  return <section aria-label="Orientation loop lift" style={sectionStyle}>
+    <button type="button" disabled={!trace.length || !!reason} style={{ justifySelf: "start" }}
+      onClick={check}>Lift loop to orientation cover</button>
+    {reason && <div>{reason}</div>}
+    {result?.kind === "broken-walk" && <WalkGapStatus gap={result} />}
+    {result?.kind === "unavailable" && <div role="alert">{result.reason}</div>}
+    {result?.kind === "lifted" && <>
+      <div role="status">
+        <strong>{result.start === result.end ? "Preserves orientation." : "Reverses orientation."}</strong>{" "}
+        Start lift {result.start} · End lift {result.end}
+      </div>
+      <details>
+        <summary>Inspect signed lifted edges</summary>
+        <ol aria-label="Signed lifted edges" style={{ paddingInlineStart: 20, marginBlock: 4 }}>
+          {result.steps.map(({ edgeId, baseEdgeId, direction, start, end }, index) => (
+            <li key={index}>{start} → {end} along <strong>{edgeId}{direction === -1 ? "⁻¹" : ""}</strong> over {baseEdgeId}</li>
+          ))}
+        </ol>
+      </details>
+    </>}
+  </section>;
+};
 
 export const LoopWitnessPanel = ({ diagram, preview, source, trace, onInspectCell }: Props) => {
   const [runs, setRuns] = useState<Partial<Record<LoopCheck, CurrentRun>>>({});
@@ -89,8 +133,8 @@ export const LoopWitnessPanel = ({ diagram, preview, source, trace, onInspectCel
   const edgeNames = new Map(canonical.edges.map(({ id, name }) => [id, name || id]));
   const formatWalk = (walk: readonly HalfEdge[]) =>
     walk.map(({ edgeId, direction }) => (edgeNames.get(edgeId) ?? edgeId) + (direction === -1 ? "⁻¹" : "")).join(" ") || "∅";
-  const sectionStyle = { display: "grid", gap: 6, borderTop: "1px solid #bfdbfe", paddingTop: 8 };
   return <>
+    <OrientationLoopLiftPanel diagram={diagram} preview={preview} trace={trace} />
     {presentation && <section aria-label="Noncontractibility witness" style={sectionStyle}>
     <button type="button" disabled={!trace.length || !witnessAvailable || busy}
       style={{ justifySelf: "start" }} onClick={() => void check("loop-witness")}>Find noncontractibility witness</button>
