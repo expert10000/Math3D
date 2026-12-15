@@ -218,6 +218,7 @@ export function ScientificCapabilitiesPanel({ initialModule, environment, implem
     </div>}
     <div className="scientific-capabilities-regular" hidden={designerOpen}>
     <div className="scientific-capabilities-toolbar">
+      <button type="button" data-testid="capabilities-open-architecture" onClick={() => window.dispatchEvent(new Event("math3d:open-architecture"))}>Architecture</button>
       <button type="button" aria-pressed={coverageOpen}
         onClick={() => { setInspectorFocused(false); setCoverageOpen(value => !value); }}>Coverage</button>
       {!coverageOpen && <><input aria-label="Search capabilities" placeholder="Search capabilities" value={query}
