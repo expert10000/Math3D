@@ -5,6 +5,86 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { checkPersonalGraphFlow } from "../graph2d-web/personalGraphFlow";
 
+type LinkedSamplingControl = { hold: boolean; pending: (() => void)[]; release: () => void };
+type LinkedSamplingWindow = typeof window & { linkedSampling: LinkedSamplingControl };
+
+test("Linked views stay visible while zoom samples are pending", async () => {
+  const app = await launchSurfaceApp();
+  try {
+    const { page } = app;
+    await page.addInitScript(() => {
+      const NativeWorker = window.Worker;
+      const control: LinkedSamplingControl = {
+        hold: false, pending: [],
+        release: () => { control.hold = false; control.pending.splice(0).forEach(deliver => deliver()); },
+      };
+      (window as LinkedSamplingWindow).linkedSampling = control;
+      window.Worker = class extends NativeWorker {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          if (!String(url).includes("graph2dSamplingWorker")) return;
+          this.addEventListener("message", event => {
+            if (!control.hold) return;
+            event.stopImmediatePropagation();
+            control.pending.push(() => this.dispatchEvent(new MessageEvent("message", { data: event.data })));
+          });
+        }
+      };
+    });
+    await resetSurfaceAppState(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByTestId("workspace-nav-graphs").click();
+    await page.getByTestId("graph-gallery-open").click();
+    await page.getByLabel("Search graphs").fill("Sine and cosine");
+    await page.getByRole("button", { name: "Open Sine and cosine", exact: true }).click();
+    await page.getByLabel("Graph functions", { exact: true }).getByRole("button", { name: "Select Cosine", exact: true }).click();
+    await page.getByTestId("graph2d-linked-views-toggle").click();
+
+    const linked = page.getByRole("region", { name: "Linked views", exact: true });
+    const functionPlot = linked.getByRole("img", { name: "Function by x", exact: true });
+    const upperBound = async () => Number(await functionPlot.locator("text").last().textContent());
+    const status = page.getByTestId("graph2d-update-status");
+    const probe = linked.getByLabel("Probe coordinate x");
+    await expect(functionPlot).toBeVisible();
+    await probe.fill("1");
+    await probe.press("Enter");
+    await linked.getByLabel("Curvature profile").selectOption("radius");
+    await expect(status).toHaveCount(0);
+
+    const holdSampling = () => page.evaluate(() => { (window as LinkedSamplingWindow).linkedSampling.hold = true; });
+    const releaseSampling = () => page.evaluate(() => (window as LinkedSamplingWindow).linkedSampling.release());
+    const expectRetainedProfiles = async () => {
+      await expect.poll(() => page.evaluate(() => (window as LinkedSamplingWindow).linkedSampling.pending.length)).toBeGreaterThan(0);
+      await expect(status).toContainText("Updating graph");
+      await expect(functionPlot).toBeVisible({ timeout: 1500 });
+      await expect(linked.getByRole("img", { name: "Curvature radius by x", exact: true })).toBeVisible();
+      await expect(linked.getByTestId("graph2d-linked-marker")).toHaveCount(3);
+      await expect(linked.getByRole("table", { name: "Linked numerical table" })).toBeVisible();
+      await expect(probe).toHaveValue("1");
+    };
+
+    const initialUpper = await upperBound();
+    await holdSampling();
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    await expectRetainedProfiles();
+    expect(await upperBound()).toBe(initialUpper);
+    await releaseSampling();
+    await expect.poll(upperBound).toBeLessThan(initialUpper);
+    await expect(status).toHaveCount(0);
+
+    const zoomedUpper = await upperBound();
+    const viewport = (await page.getByTestId("main-viewer").boundingBox())!;
+    await holdSampling();
+    await page.mouse.move(viewport.x + viewport.width * .55, viewport.y + viewport.height * .8);
+    await page.mouse.wheel(0, 180);
+    await expectRetainedProfiles();
+    expect(await upperBound()).toBe(zoomedUpper);
+    await releaseSampling();
+    await expect.poll(upperBound).toBeGreaterThan(zoomedUpper);
+    await expect(status).toHaveCount(0);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Linked views synchronize the source, profiles, table and parameter preview", async ({}, info) => {
   const app = await launchSurfaceApp();
   try {

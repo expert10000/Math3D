@@ -2563,14 +2563,21 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     else settings.delete(colorSource.id);
     setCurveColorSettings({ documentId: document.identity.id, settings });
   };
-  const linkedSeries = linkedSource ? series.find(item => item.objectId === linkedSource.id) : undefined;
+  const linkedFrame = samples.frame;
+  const sampledSourceHash = sampledDocument.identity.structuralHash;
   const linkedModel = useMemo(() => {
-    if (!linkedViewsOpen || !linkedSource || !linkedSeries || !sampling.ready || sampling.retained) return null;
-    const bounds = resolveGraph2DViewport(renderedDisplay.viewport, size);
-    const scope = Object.fromEntries(sampledDocument.source.variables.map(entry => [entry.name, entry.value]));
+    if (!linkedViewsOpen || !linkedSource || !linkedFrame) return null;
+    const { document: frameDocument, viewport: frameViewport, width, height } = linkedFrame.request;
+    // Keep the sampled viewport with its profiles while zooming. Parameter
+    // previews can reuse plot geometry, so also verify the mathematical source.
+    if (frameDocument.identity.structuralHash !== sampledSourceHash) return null;
+    const linkedSeries = linkedFrame.series.find(item => item.objectId === linkedSource.id);
+    if (!linkedSeries) return null;
+    const bounds = resolveGraph2DViewport(frameViewport, { width, height });
+    const scope = Object.fromEntries(frameDocument.source.variables.map(entry => [entry.name, entry.value]));
     return graph2DLinkedViews(linkedSource, scope, graphMetricSegments(linkedSeries),
       { min: bounds.xMin, max: bounds.xMax, scale: bounds.xScale });
-  }, [linkedViewsOpen, linkedSource, linkedSeries, sampling.ready, sampling.retained, renderedDisplay.viewport, size, sampledDocument.source.variables]);
+  }, [linkedViewsOpen, linkedSource, linkedFrame, sampledSourceHash]);
   const anchoredProbe = linkedProbeAnchor.current;
   const linkedProbe = graphProbe ?? (anchoredProbe?.documentId === document.identity.id &&
     anchoredProbe.sourceHash !== document.identity.structuralHash &&
