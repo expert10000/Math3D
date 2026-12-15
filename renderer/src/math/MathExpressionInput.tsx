@@ -4,6 +4,7 @@ import type { Graph2DFunctionName } from "@math3d/core";
 import { previewGraph2DFormula, type FormulaPreview, type FormulaPreviewContext, type FormulaPreviewMode,
   type FormulaPreviewFidelity, type FormulaRange } from "../graph2d/graph2dFormulaPreview";
 import { previewMathExpression, type MathExpressionProfile } from "./mathExpressionPipeline";
+import { MathematicalPortableInspector } from "./MathematicalPortableInspector";
 import "./mathExpressionInput.css";
 
 type Props = { label: string; ariaLabel: string; value: string; onChange: (value: string) => void; suffix?: string;
@@ -471,9 +472,12 @@ export function MathExpressionInput({ label, ariaLabel, value, onChange, suffix,
                 {level === "fast" ? "Fast" : "Accurate"}</button>)}
             </div>}
             <FormulaPreviewPanel preview={preview} source={expandedValue} onLocateError={locateError} />
+            <MathematicalPortableInspector source={expandedValue} profile="graph" variables={variables} />
           </div>}
-          {profile !== "graph" && scopedPreview && <ScopedPreviewPanel preview={scopedPreview} profile={profile}
-            variables={variables} onLocateError={locateError} />}
+          {profile !== "graph" && scopedPreview && <div className="graph2d-formula-preview-column">
+            <ScopedPreviewPanel preview={scopedPreview} profile={profile} variables={variables} onLocateError={locateError} />
+            {profile === "real" && <MathematicalPortableInspector source={expandedValue} profile="real" variables={variables} />}
+          </div>}
         </div>
         <div className="graph2d-formula-dialog-actions">
           <span>Esc: cancel · Ctrl+Enter: apply</span>

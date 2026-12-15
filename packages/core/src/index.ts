@@ -15,6 +15,7 @@ export * from "./mathematicalTypes";
 export * from "./mathematicalExactArithmetic";
 export * from "./mathematicalAssumptions";
 export * from "./mathematicalParser";
+export * from "./mathematicalLegacyBridge";
 export * from "./complexCommands";
 export * from "./complexSageAnalysis";
 export * from "./complexPersistence";
