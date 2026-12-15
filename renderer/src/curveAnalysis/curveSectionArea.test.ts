@@ -47,26 +47,45 @@ describe("measuring transferred Geometry boundaries in Curves", () => {
         const original = measureCurveSectionArea(scene.entries);
         expect(original.area).toBeCloseTo(12, 11);
         expect(original.holeCount).toBe(1);
-        const hole = rectangle(1.5, 2.5).reverse();
+        const centered = point(2, 2);
+        expect(original.properties).toEqual({
+            centroid: { x: expect.closeTo(centered.x, 11), y: expect.closeTo(centered.y, 11), z: expect.closeTo(centered.z, 11) },
+            principalMoments: [expect.closeTo(20, 11), expect.closeTo(20, 11)],
+        });
+        const hole = rectangle(.5, 1.5, 1.5, 2.5).reverse();
         const edited = editHole(scene, [...hole, hole[0]]);
         const result = executeCurveNumericalStudy({ kind: "section-area", sources: edited.entries });
         if (result.kind !== "section-area") throw new Error("Expected a section area study.");
         expect(result.area).toBeCloseTo(15, 11);
         expect(result.holeCount).toBe(1);
         expect(result.regionCount).toBe(1);
+        const shifted = point(31 / 15, 2);
+        expect(result.properties).toEqual({
+            centroid: { x: expect.closeTo(shifted.x, 11), y: expect.closeTo(shifted.y, 11), z: expect.closeTo(shifted.z, 11) },
+            principalMoments: [expect.closeTo(1211 / 60, 11), expect.closeTo(21.25, 11)],
+        });
         const { indices, positions } = result.fill;
         const vertex = (i: number) => new Vector3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]);
         const triangles: Triangle[] = [];
         for (let i = 0; i < indices.length; i += 3)
             triangles.push(new Triangle(vertex(indices[i]), vertex(indices[i + 1]), vertex(indices[i + 2])));
         expect(triangles.reduce((area, triangle) => area + triangle.getArea(), 0)).toBeCloseTo(15, 11);
-        expect(triangles.some(triangle => triangle.containsPoint(vector(point(2, 2))))).toBe(false);
+        expect(triangles.some(triangle => triangle.containsPoint(vector(point(1, 2))))).toBe(false);
         expect(triangles.some(triangle => triangle.containsPoint(vector(point(.25, .8))))).toBe(true);
 
         const workspace = createCurveAnalysisWorkspaceDocument({ scene: edited, sceneEvidence: [result.evidence] });
         const reopened = parseCurveAnalysisWorkspace(serializeCurveAnalysisWorkspace(workspace));
         expect(reopened.sceneEvidence[0]).toEqual(result.evidence);
-        expect(result.evidence.settings).toMatchObject({ geometryId: "sample-part", geometryRevision: "3" });
+        expect(result.evidence.settings).toMatchObject({
+            geometryId: "sample-part", geometryRevision: "3", origin: plane.origin,
+            normal: { x: expect.closeTo(plane.normal.x, 11), y: 0, z: expect.closeTo(plane.normal.z, 11) },
+        });
+        expect(result.evidence.summary).toMatchObject({
+            "Centroid x": expect.closeTo(shifted.x, 11), "Centroid y": expect.closeTo(shifted.y, 11),
+            "Centroid z": expect.closeTo(shifted.z, 11), "Centroid unit": result.unit,
+            "Minimum principal second moment": expect.closeTo(1211 / 60, 11),
+            "Maximum principal second moment": expect.closeTo(21.25, 11), "Second moment unit": result.unit + "⁴",
+        });
         expect(result.evidence.sources.map(({ id, revision, fingerprint }) => [id, revision, fingerprint]))
             .toEqual(edited.entries.map(({ id, definition }) => [id, definition.identity.curveRevision, definition.fingerprint]));
         expect(result.evidence.sources.map(({ revision }) => revision)).toEqual([1, 2]);
@@ -74,6 +93,18 @@ describe("measuring transferred Geometry boundaries in Curves", () => {
         expect(visibleCurveSectionArea(original, edited)).toBeNull();
         expect(visibleCurveSectionArea(result, editSceneCurve(edited, edited.entries[1].id, { visible: false }))).toBeNull();
         expect(visibleCurveSectionArea(result, { ...edited, selectedIds: [edited.entries[0].id] })).toBeNull();
+    });
+
+    it("keeps the area and fill of an ill-conditioned thin section", () => {
+        const thin = editHole(transferred(), rectangle(0, 100000, 0, .001));
+        const result = measureCurveSectionArea([thin.entries[1]]);
+        expect(result.area).toBeCloseTo(100, 8);
+        expect(result.fill.indices).toHaveLength(6);
+        expect(result.properties).toBeNull();
+        expect(result.evidence.summary).toMatchObject({
+            "Centroid x": null, "Minimum principal second moment": null, "Maximum principal second moment": null,
+        });
+        expect(result.evidence.warnings).toEqual([expect.stringContaining("could not be measured reliably")]);
     });
 
     it("withholds measurement for open, off-plane, touching or crossing boundaries", () => {

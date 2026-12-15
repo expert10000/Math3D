@@ -1,6 +1,6 @@
 import { ShapeUtils, Vector2 } from "three";
-import { classifySectionRegions, triangulateSectionCap } from "../geometry/meshSectionRegions";
-import { dotVec3, normalizeVec3, planeBasis, scaleVec3, subVec3 } from "../geometry/vec";
+import { classifySectionRegions, measureSectionRegionAreaProperties, SECTION_AREA_PROPERTIES_UNAVAILABLE, triangulateSectionCap } from "../geometry/meshSectionRegions";
+import { addVec3, dotVec3, normalizeVec3, planeBasis, scaleVec3, subVec3 } from "../geometry/vec";
 import { readCurveRecipe } from "./curveRecipe";
 import { scenePolylinePath, type CurveSceneEntry, type CurveSceneState } from "./curveScene";
 import { makeWorkflowEvidence, workflowSource } from "./curveWorkflowEvidence";
@@ -69,6 +69,8 @@ export function measureCurveSectionArea(sources: CurveSectionAreaSource[]) {
     const fill = triangulateSectionCap(regions);
     if (!fill) throw new Error("The fill could not be verified against the measured area.");
 
+    const properties = measureSectionRegionAreaProperties(regions, (a, b) =>
+        addVec3(origin, addVec3(scaleVec3(u, a), scaleVec3(v, b))));
     const unit = sources[0].definition.units.position;
     const holeCount = regions.reduce((total, region) => total + region.holes.length, 0);
     const evidence = makeWorkflowEvidence({
@@ -79,14 +81,20 @@ export function measureCurveSectionArea(sources: CurveSectionAreaSource[]) {
             transferId: plane.transfer, group: plane.group, origin, normal, planeTolerance: PLANE_TOLERANCE,
             boundaryTolerance: BOUNDARY_TOLERANCE,
         },
-        method: "Polygon areas in the recorded section plane, with holes classified by containment of the selected boundaries.",
-        warnings: [],
-        summary: { "Net area": area, "Area unit": unit + "²", "Selected boundaries": sources.length, Regions: regions.length, Holes: holeCount },
+        method: "Polygon integration in the recorded section plane, subtracting holes classified by containment. The principal second moments are measured about the material centroid.",
+        warnings: properties ? [] : [SECTION_AREA_PROPERTIES_UNAVAILABLE],
+        summary: {
+            "Net area": area, "Area unit": unit + "²", "Selected boundaries": sources.length, Regions: regions.length, Holes: holeCount,
+            "Centroid x": properties?.centroid.x ?? null, "Centroid y": properties?.centroid.y ?? null,
+            "Centroid z": properties?.centroid.z ?? null, "Centroid unit": unit,
+            "Minimum principal second moment": properties?.principalMoments[0] ?? null,
+            "Maximum principal second moment": properties?.principalMoments[1] ?? null, "Second moment unit": unit + "⁴",
+        },
         columns: ["Selected boundary", "Curve revision", "Boundary area"],
         rows: sources.map(({ definition }, i) => [definition.identity.label, definition.identity.curveRevision, loops[i].area]),
         series: [],
     });
-    return { area, unit, regionCount: regions.length, holeCount, fill, evidence };
+    return { area, unit, regionCount: regions.length, holeCount, fill, properties, evidence };
 }
 
 export type CurveSectionAreaResult = ReturnType<typeof measureCurveSectionArea>;

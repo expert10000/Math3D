@@ -48,6 +48,8 @@ Select the visible boundaries from one Geometry section transfer in **Curves →
 
 Open or off-plane boundaries, touching or crossing rings, and boundaries from different transfers withhold the measurement. **Save section area** records the net area, plane and exact Curve source revisions in Evidence. Save a Project to retain that record. Older transfers use the original Curve group and matching Geometry provenance to identify their boundaries.
 
+The measurement also gives the material centroid in scene coordinates and the minimum and maximum second moments of area about that centroid. The moments use the fourth power of the position unit. The saved evidence includes both properties and their units. If the centroid and moments cannot be resolved reliably, the area and fill remain available with a diagnostic.
+
 ## 4. Spline authoring and real-source continuity
 
 **Spline tools** provides draggable control handles in an explicitly selected XY/XZ/YZ coordinate plane, keyboard movement with a configurable step, a projected curvature comb, knot insertion, and shape-preserving degree elevation for one clamped Bézier span, including positive rational weights. Coordinates outside the selected projection and NURBS weights are retained. General multi-span degree elevation is explicitly withheld.

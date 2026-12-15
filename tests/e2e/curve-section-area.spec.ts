@@ -8,11 +8,12 @@ type SceneGeneration = { id: string; definition: { identity: { curveRevision: nu
 type AreaEvidence = {
     id: string;
     kind: string;
-    summary: { "Net area": number };
+    summary: Record<string, number | string | null>;
+    settings: { origin: unknown; normal: unknown; geometryRevision: string };
     sources: { id: string; revision: number; fingerprint: string }[];
 };
 
-test("Curves measures and fills an edited Geometry section with holes and retains the result in a portable Project", async ({}, info) => {
+test("Curves measures area, centroid and principal moments of edited sections and reopens the evidence", async ({}, info) => {
     test.setTimeout(300_000);
     let app: LaunchedSurfaceApp | null = null;
     try {
@@ -24,11 +25,11 @@ test("Curves measures and fills an edited Geometry section with holes and retain
         if (await page.getByTestId("geometry-mode-workflow-expand").isVisible())
             await page.getByTestId("geometry-mode-workflow-expand").click();
         await clickGeometryControl(page, "geometry-mode-procedural");
-        await clickGeometryControl(page, "geometry-professional-action-more");
+        await clickGeometryControl(page, "geometry-open-script-workspace");
         await page.getByTestId("geometry-procedural-script-editor").fill(
             "clear\nadd torus as ring radius=2 tube=0.5 radialSegments=12 tubularSegments=48 name=Ring\nselect ring");
         await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
-        await page.getByTestId("geometry-professional-panel-analysis").click();
+        await clickGeometryControl(page, "geometry-professional-panel-analysis");
         await page.getByRole("button", { name: "Send section boundaries to Curves", exact: true }).click();
 
         const scene = page.getByTestId("curve-scene-panel");
@@ -42,18 +43,24 @@ test("Curves measures and fills an edited Geometry section with holes and retain
         const outer = [[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]];
         const hole = [[-1,-1,0],[1,-1,0],[1,1,0],[-1,1,0]];
         const smallHole = [[-.5,.5,0],[.5,.5,0],[.5,-.5,0],[-.5,-.5,0]];
+        const shiftedHole = smallHole.map(([x, y, z]) => [x - 1, y, z]);
         const panel = scene.getByTestId("curve-scene-section-area");
         const measure = panel.getByRole("button", { name: "Measure selected section area", exact: true });
         const result = panel.getByTestId("curve-section-area-result");
+        const properties = panel.getByTestId("curve-section-area-properties");
+        const save = panel.getByRole("button", { name: "Save section area", exact: true });
         const viewer = page.getByTestId("curve-scene-viewer");
         await setPoints(outerName, outer);
         await setPoints(holeName, hole);
         await measure.click();
         await expect(result).toHaveText("Net area 12 scene-unit² · Selected boundaries 2 · Regions 1 · Holes 1");
+        await expect(properties).toContainText("Centroid (x, y, z) (0, 0, 0) scene-unit");
+        await expect(properties).toContainText("(20, 20) scene-unit⁴");
         await expect(viewer).toHaveAttribute("data-section-fill-triangles", "8");
 
         await setPoints(holeName, smallHole);
         await expect(result).toHaveCount(0);
+        await expect(properties).toHaveCount(0);
         await expect(viewer).not.toHaveAttribute("data-section-fill-triangles", /.+/);
         const canvas = viewer.getByTestId("curve-viewer-canvas").locator("canvas");
         const before = PNG.sync.read(await canvas.screenshot());
@@ -82,6 +89,8 @@ test("Curves measures and fills an edited Geometry section with holes and retain
         const visible = scene.getByLabel("Visible " + holeName, { exact: true });
         await visible.uncheck();
         await expect(measure).toBeDisabled();
+        await expect(properties).toHaveCount(0);
+        await expect(save).toHaveCount(0);
         await expect(viewer).not.toHaveAttribute("data-section-fill-triangles", /.+/);
         await visible.check();
         await expect(viewer).not.toHaveAttribute("data-section-fill-triangles", /.+/);
@@ -89,18 +98,30 @@ test("Curves measures and fills an edited Geometry section with holes and retain
         await measure.click();
         await expect(panel.getByRole("status")).toContainText("off the recorded section plane");
         await expect(result).toHaveCount(0);
+        await expect(properties).toHaveCount(0);
+        await expect(save).toHaveCount(0);
         await expect(viewer).not.toHaveAttribute("data-section-fill-triangles", /.+/);
-        await setPoints(holeName, smallHole);
+        await setPoints(holeName, shiftedHole);
         await measure.click();
         await expect(result).toContainText("Net area 15 scene-unit²");
-        await panel.getByRole("button", { name: "Save section area", exact: true }).click();
+        await expect(properties).toContainText("Centroid (x, y, z) (0.066666667, 0, 0) scene-unit");
+        await expect(properties).toContainText("(20.183333, 21.25) scene-unit⁴");
+        await save.click();
         await expect(panel.getByRole("status")).toContainText("Saved section area");
 
         const read = (): Promise<{ scene: { entries: SceneGeneration[] }; sceneEvidence: AreaEvidence[] }> =>
             page.evaluate(() => JSON.parse(localStorage.getItem("math3d.curveAnalysis.workspace.v1")!));
         const state = await read();
         const saved = state.sceneEvidence.find(evidence => evidence.kind === "section-area")!;
-        expect(saved.summary["Net area"]).toBe(15);
+        expect(saved.summary).toMatchObject({
+            "Net area": 15, "Area unit": "scene-unit²", "Centroid x": expect.closeTo(1 / 15, 11),
+            "Centroid y": expect.closeTo(0, 11), "Centroid z": expect.closeTo(0, 11), "Centroid unit": "scene-unit",
+            "Minimum principal second moment": expect.closeTo(1211 / 60, 11),
+            "Maximum principal second moment": expect.closeTo(21.25, 11), "Second moment unit": "scene-unit⁴",
+        });
+        expect(saved.settings).toMatchObject({
+            origin: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 0, z: 1 }, geometryRevision: expect.stringMatching(/^\d+$/),
+        });
         expect(saved.sources.map(({ id, revision, fingerprint }) => [id, revision, fingerprint]))
             .toEqual(state.scene.entries.map(({ id, definition }) => [id, definition.identity.curveRevision, definition.fingerprint]));
 
@@ -137,6 +158,9 @@ test("Curves measures and fills an edited Geometry section with holes and retain
         await evidence.getByLabel("Retained Curve workflow", { exact: true }).selectOption(saved.id);
         await expect(evidence.getByText("Recorded source generations match the scene.", { exact: true })).toBeVisible();
         await expect(evidence).toContainText("Net area");
+        await expect(evidence).toContainText("Centroid x");
+        await expect(evidence).toContainText("Minimum principal second moment");
+        await expect(evidence).toContainText("scene-unit⁴");
     } finally {
         await closeSurfaceApp(app);
     }

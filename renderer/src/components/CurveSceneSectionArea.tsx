@@ -6,6 +6,8 @@ import { curvePlainJson } from "../curveAnalysis/curveScene";
 import { visibleCurveSectionArea, type CurveSectionAreaResult } from "../curveAnalysis/curveSectionArea";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 
+const measurement = (value: number) => Number(value.toPrecision(8));
+
 export function CurveSceneSectionArea({ workspace, onChange, onInspect }: {
     workspace: CurveAnalysisWorkspaceDocument;
     onChange: (workspace: CurveAnalysisWorkspaceDocument) => void;
@@ -77,8 +79,13 @@ export function CurveSceneSectionArea({ workspace, onChange, onInspect }: {
         <button type="button" disabled={busy || !allVisible} onClick={() => void run()}>Measure selected section area</button>
         {!allVisible && <p>Show all selected boundaries before measuring.</p>}
         {current && <>
-            <p data-testid="curve-section-area-result">Net area {Number(current.area.toPrecision(8))} {current.unit}²
+            <p data-testid="curve-section-area-result">Net area {measurement(current.area)} {current.unit}²
                 {" · "}Selected boundaries {current.evidence.sources.length}{" · "}Regions {current.regionCount}{" · "}Holes {current.holeCount}</p>
+            {current.properties && <div data-testid="curve-section-area-properties">
+                <p>Centroid (x, y, z) ({[current.properties.centroid.x, current.properties.centroid.y, current.properties.centroid.z].map(measurement).join(", ")}) {current.unit}</p>
+                <p>Principal second moments about the centroid (min, max) ({current.properties.principalMoments.map(measurement).join(", ")}) {current.unit}⁴</p>
+            </div>}
+            {current.evidence.warnings.map(warning => <p key={warning}>{warning}</p>)}
             <button type="button" disabled={!!saved} onClick={save}>Save section area</button>
         </>}
         {busy && <p role="status">Measuring selected section boundaries…</p>}
