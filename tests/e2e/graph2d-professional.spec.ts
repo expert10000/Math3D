@@ -8,7 +8,7 @@ import { checkPersonalGraphFlow } from "../graph2d-web/personalGraphFlow";
 type LinkedSamplingControl = { hold: boolean; pending: (() => void)[]; release: () => void };
 type LinkedSamplingWindow = typeof window & { linkedSampling: LinkedSamplingControl };
 
-test("Linked views stay visible while zoom samples are pending", async () => {
+test("Linked views zoom live before wheel sampling finishes", async () => {
   const app = await launchSurfaceApp();
   try {
     const { page } = app;
@@ -53,8 +53,8 @@ test("Linked views stay visible while zoom samples are pending", async () => {
 
     const holdSampling = () => page.evaluate(() => { (window as LinkedSamplingWindow).linkedSampling.hold = true; });
     const releaseSampling = () => page.evaluate(() => (window as LinkedSamplingWindow).linkedSampling.release());
-    const expectRetainedProfiles = async () => {
-      await expect.poll(() => page.evaluate(() => (window as LinkedSamplingWindow).linkedSampling.pending.length)).toBeGreaterThan(0);
+    const pendingSamples = () => page.evaluate(() => (window as LinkedSamplingWindow).linkedSampling.pending.length);
+    const expectLiveProfiles = async () => {
       await expect(status).toContainText("Updating graph");
       await expect(functionPlot).toBeVisible({ timeout: 1500 });
       await expect(linked.getByRole("img", { name: "Curvature radius by x", exact: true })).toBeVisible();
@@ -63,25 +63,59 @@ test("Linked views stay visible while zoom samples are pending", async () => {
       await expect(probe).toHaveValue("1");
     };
 
+    const mainPlot = page.getByTestId("graph2d-plot");
+    const mainCurve = mainPlot.locator('[data-graph2d-path="function_2"]');
+    const profileCurve = functionPlot.locator(".graph2d-linked-series").first();
     const initialUpper = await upperBound();
+    const initialMainPath = await mainCurve.getAttribute("d");
+    const initialProfilePath = await profileCurve.getAttribute("d");
+    const now = new Date();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(new Date(now.getTime() + 1000));
+    const wheel = async (deltaY: number) => {
+      await mainPlot.evaluate((element, delta) => {
+        const bounds = element.getBoundingClientRect();
+        element.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: delta,
+          clientX: bounds.x + bounds.width * .55, clientY: bounds.y + bounds.height * .8 }));
+      }, deltaY);
+      await page.clock.runFor(40);
+    };
+
+    await holdSampling();
+    await wheel(-100);
+    await expectLiveProfiles();
+    expect(await pendingSamples()).toBe(0);
+    expect(await upperBound()).toBeLessThan(initialUpper);
+    await expect(mainCurve).not.toHaveAttribute("d", initialMainPath!);
+    await expect(profileCurve).not.toHaveAttribute("d", initialProfilePath!);
+    const zoomedUpper = await upperBound();
+    await wheel(160);
+    await expectLiveProfiles();
+    expect(await pendingSamples()).toBe(0);
+    expect(await upperBound()).toBeGreaterThan(zoomedUpper);
+    const firstZoomedOut = await upperBound();
+    await wheel(160);
+    await expectLiveProfiles();
+    expect(await pendingSamples()).toBe(0);
+    const liveUpper = await upperBound();
+    expect(liveUpper).toBeGreaterThan(firstZoomedOut);
+    await page.clock.runFor(160);
+    await expect.poll(pendingSamples).toBeGreaterThan(0);
+    await expectLiveProfiles();
+    expect(await upperBound()).toBe(liveUpper);
+    await releaseSampling();
+    await expect(status).toHaveCount(0);
+    expect(await upperBound()).toBe(liveUpper);
+
     await holdSampling();
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-    await expectRetainedProfiles();
-    expect(await upperBound()).toBe(initialUpper);
+    await expect.poll(pendingSamples).toBeGreaterThan(0);
+    await expectLiveProfiles();
+    const buttonUpper = await upperBound();
+    expect(buttonUpper).toBeLessThan(liveUpper);
     await releaseSampling();
-    await expect.poll(upperBound).toBeLessThan(initialUpper);
     await expect(status).toHaveCount(0);
-
-    const zoomedUpper = await upperBound();
-    const viewport = (await page.getByTestId("main-viewer").boundingBox())!;
-    await holdSampling();
-    await page.mouse.move(viewport.x + viewport.width * .55, viewport.y + viewport.height * .8);
-    await page.mouse.wheel(0, 180);
-    await expectRetainedProfiles();
-    expect(await upperBound()).toBe(zoomedUpper);
-    await releaseSampling();
-    await expect.poll(upperBound).toBeGreaterThan(zoomedUpper);
-    await expect(status).toHaveCount(0);
+    expect(await upperBound()).toBe(buttonUpper);
   } finally { await closeSurfaceApp(app); }
 });
 
@@ -162,7 +196,8 @@ test("Linked views synchronize the source, profiles, table and parameter preview
     const [header, sample] = readFileSync(csvPath, "utf8").split("\r\n");
     expect(header).toBe("branch,x,f_x,first_derivative,second_derivative,signed_curvature,curvature_radius");
     expect(sample.split(",")[3]).toBe('"3"');
-    await linked.screenshot({ path: info.outputPath("linked-views.png") });
+    const linkedBounds = (await linked.boundingBox())!;
+    await page.screenshot({ path: info.outputPath("linked-views.png"), clip: linkedBounds });
     await page.setViewportSize({ width: 400, height: 900 });
     await expect.poll(columnCount).toBe(1);
     await expect(table).toBeVisible();

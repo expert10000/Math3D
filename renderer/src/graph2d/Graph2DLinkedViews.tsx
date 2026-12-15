@@ -13,16 +13,19 @@ const plotWidth = RIGHT - LEFT;
 const formatValue = (value: number | null | undefined) => value == null ? "—" : formatGraph2DTick(value);
 
 function profileGeometry(model: Graph2DLinkedViewModel, quantity: LinkedProfileQuantity) {
-  const values = model.rows.flatMap(row => row[quantity] === null ? [] : [row[quantity]]);
+  const groups = [...model.groups, ...model.previewGroups];
+  const values = groups.flatMap(group => group.flatMap(row => row?.[quantity] ?? []));
   const span = model.axis.max - model.axis.min;
-  if (!values.length || !Number.isFinite(span) || span <= 0) return null;
-  const scale = Math.max(...values.map(Math.abs)) || 1;
-  const low = Math.min(...values) / scale;
-  const high = Math.max(...values) / scale;
+  if (!Number.isFinite(span) || span <= 0) return null;
+  const min = values.length ? Math.min(...values) : null;
+  const max = values.length ? Math.max(...values) : null;
+  const scale = Math.max(Math.abs(min ?? 0), Math.abs(max ?? 0)) || 1;
+  const low = (min ?? 0) / scale;
+  const high = (max ?? 0) / scale;
   const padding = low === high ? 0.1 : (high - low) * 0.06;
   const x = (coordinate: number) => LEFT + (model.project(coordinate) - model.axis.min) / span * plotWidth;
   const y = (value: number) => BOTTOM - (value / scale - (low - padding)) / (high - low + 2 * padding) * (BOTTOM - TOP);
-  const paths = model.groups.map(group => {
+  const paths = groups.map(group => {
     let active = false;
     return group.map(row => {
       const value = row?.[quantity];
@@ -33,7 +36,7 @@ function profileGeometry(model: Graph2DLinkedViewModel, quantity: LinkedProfileQ
       return command;
     }).join("");
   });
-  return { span, x, y, paths, min: Math.min(...values), max: Math.max(...values) };
+  return { span, x, y, paths, min, max };
 }
 
 function Profile({ model, quantity, label, tone, selected, coordinate, onChoose }: {
@@ -77,18 +80,20 @@ function Profile({ model, quantity, label, tone, selected, coordinate, onChoose 
     }}>
     <defs><clipPath id={clipId}><rect x={LEFT} y={TOP} width={plotWidth} height={BOTTOM - TOP} /></clipPath></defs>
     <path className="graph2d-linked-axis" d={`M${LEFT},${TOP}V${BOTTOM}H${RIGHT}`} />
-    {min < 0 && max > 0 && <path className="graph2d-linked-zero" d={`M${LEFT},${y(0)}H${RIGHT}`} />}
+    {min !== null && max !== null && min < 0 && max > 0 &&
+      <path className="graph2d-linked-zero" d={`M${LEFT},${y(0)}H${RIGHT}`} />}
     {model.axis.scale !== "log10" && model.axis.min < 0 && model.axis.max > 0 &&
       <path className="graph2d-linked-zero" d={`M${x(0)},${TOP}V${BOTTOM}`} />}
-    <text x={LEFT - 5} y={max === min ? y(max) + 3 : TOP + 5} textAnchor="end">{formatValue(max)}</text>
-    {max !== min && <text x={LEFT - 5} y={BOTTOM} textAnchor="end">{formatValue(min)}</text>}
+    {max === null ? <text x={LEFT + plotWidth / 2} y={(TOP + BOTTOM) / 2} textAnchor="middle">No finite values in view</text> :
+      <text x={LEFT - 5} y={max === min ? y(max) + 3 : TOP + 5} textAnchor="end">{formatValue(max)}</text>}
+    {min !== null && max !== min && <text x={LEFT - 5} y={BOTTOM} textAnchor="end">{formatValue(min)}</text>}
     <text x={LEFT} y={H - 5}>{formatValue(model.unproject(model.axis.min))}</text>
     <text x={RIGHT} y={H - 5} textAnchor="end">{formatValue(model.unproject(model.axis.max))}</text>
     <g clipPath={`url(#${clipId})`}>
       {paths.map((path, index) => <path key={index} className="graph2d-linked-series" d={path} />)}
       {selected && selectedX >= LEFT && selectedX <= RIGHT && <g data-testid="graph2d-linked-marker">
         <path className="graph2d-linked-cursor" d={`M${selectedX},${TOP}V${BOTTOM}`} />
-        {selectedValue != null && Number.isFinite(y(selectedValue)) && y(selectedValue) >= TOP && y(selectedValue) <= BOTTOM &&
+        {max !== null && selectedValue != null && Number.isFinite(y(selectedValue)) && y(selectedValue) >= TOP && y(selectedValue) <= BOTTOM &&
           <circle cx={selectedX} cy={y(selectedValue)} r={4} className="graph2d-linked-dot" />}
       </g>}
     </g>

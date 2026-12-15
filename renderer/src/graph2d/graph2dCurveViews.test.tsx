@@ -4,7 +4,7 @@ import { createGraph2DDocument, parseGraph2DExpression, type Graph2DGraphObject,
   type Graph2DSamplePoint, type Graph2DSampledSeries, type Graph2DSampleSegment } from "@math3d/core";
 import { createScalarColorScale } from "../math/colorMaps";
 import { graphCurveColor, graphCurveMetricEvaluator } from "./graph2dCurveMetrics";
-import { graph2DLinkedViews, linkedTableRows } from "./graph2dLinkedViewModel";
+import { prepareGraph2DLinkedViews, linkedTableRows } from "./graph2dLinkedViewModel";
 import { Graph2DPlot } from "./Graph2DPlot";
 import { Graph2DLinkedViews } from "./Graph2DLinkedViews";
 
@@ -75,12 +75,12 @@ describe("curve color mapping and linked views", () => {
   it("uses one native probe coordinate across the table and all three profiles", () => {
     const source = explicit("f", "a*sin(x)", ["x", "a"]);
     const segments = [segment({ x: -3, y: 0 }, { x: -1, y: 0 }), segment({ x: 0, y: 0 }, { x: 3, y: 0 })];
-    const model = graph2DLinkedViews(source, { a: 1 }, segments, { min: -2, max: 2 });
+    const model = prepareGraph2DLinkedViews(source, { a: 1 })(segments, { min: -2, max: 2 });
     const selected = model.probeAt(1)!;
     expect(selected).toEqual({ objectId: "f", x: 1, y: Math.sin(1) });
     expect(model.probeAt(-.5)).toBeNull();
     expect(model.at(1)?.slope).toBeCloseTo(Math.cos(1));
-    const updated = graph2DLinkedViews(source, { a: 2 }, segments, { min: -2, max: 2 });
+    const updated = prepareGraph2DLinkedViews(source, { a: 2 })(segments, { min: -2, max: 2 });
     expect(updated.at(selected.x)?.y).toBeCloseTo(2 * Math.sin(1));
     const panel = renderToStaticMarkup(<Graph2DLinkedViews source={source} model={updated} probe={selected} onSelect={() => {}} />);
     expect((panel.match(/data-testid="graph2d-linked-marker"/g) ?? [])).toHaveLength(3);
@@ -89,7 +89,7 @@ describe("curve color mapping and linked views", () => {
 
   it("keeps exact boundaries on a log axis and includes one exact selected row without filling a sampling gap", () => {
     const source = explicit("f", "x^2");
-    const model = graph2DLinkedViews(source, {}, [
+    const model = prepareGraph2DLinkedViews(source, {})([
       segment({ x: .03, y: .03 ** 2 }, { x: .25, y: .25 ** 2 }),
       segment({ x: .5, y: .25 }, { x: 2, y: 4 }),
     ], { min: .03, max: 2, scale: "log10" });
@@ -104,12 +104,26 @@ describe("curve color mapping and linked views", () => {
     expect(linkedTableRows(model.rows, model.rows[0]).filter(row => row.coordinate === .03)).toHaveLength(1);
   });
 
+  it("draws newly exposed edges while keeping them separate from table rows and probes", () => {
+    const source = explicit("f", "x^2");
+    const project = prepareGraph2DLinkedViews(source, {});
+    const segments = [segment({ x: -1, y: 1 }, { x: 1, y: 1 })];
+    const model = project(segments, { min: -2, max: 2 }, [segment({ x: 1, y: 1 }, { x: 2, y: 4 })]);
+    expect(model.axis).toMatchObject({ min: -2, max: 2 });
+    expect(model.rows.at(-1)?.coordinate).toBe(1);
+    expect(model.previewGroups[0]?.at(-1)).toMatchObject({ coordinate: 2, y: 4 });
+    expect(model.probeAt(1.5)).toBeNull();
+    const panel = renderToStaticMarkup(<Graph2DLinkedViews source={source} model={model} probe={null} />);
+    expect(panel).toContain('data-testid="graph2d-linked-y"');
+    expect(panel.match(/class="graph2d-linked-series"/g)).toHaveLength(6);
+  });
+
   it("retains authored t for self-overlapping paths and withholds curvature at zero speed", () => {
     const source = { id: "path", label: "Path", kind: "parametric" as const, domain,
       xExpression: { source: "t^2", variable: "t" as const, ast: expression("t^2", ["t"]) },
       yExpression: { source: "0", variable: "t" as const, ast: expression("0", ["t"]) } };
     const segments = [segment({ x: 4, y: 0, parameter: -2 }, { x: 0, y: 0, parameter: 0 }, { x: 4, y: 0, parameter: 2 })];
-    const model = graph2DLinkedViews(source, {}, segments, { min: -1, max: 5 });
+    const model = prepareGraph2DLinkedViews(source, {})(segments, { min: -1, max: 5 });
     expect(model.probeAt(-1)).toEqual({ objectId: "path", x: 1, y: 0, parameter: -1 });
     expect(model.probeAt(1)).toEqual({ objectId: "path", x: 1, y: 0, parameter: 1 });
     expect(model.at(1)?.speed).toBeCloseTo(2);

@@ -101,7 +101,7 @@ import { Graph2DPlot } from "./Graph2DPlot";
 import { Graph2DColorControls, Graph2DColorLegends } from "./Graph2DColorControls";
 import { Graph2DLinkedViews } from "./Graph2DLinkedViews";
 import { graphCurveColor, graphMetricSegments, graphMetricSource, type GraphColorSetting, type GraphCurveColor } from "./graph2dCurveMetrics";
-import { graph2DLinkedViews } from "./graph2dLinkedViewModel";
+import { prepareGraph2DLinkedViews } from "./graph2dLinkedViewModel";
 import "./graph2dCurveViews.css";
 import { Graph2DSeriesLegend } from "./Graph2DSeriesLegend";
 import { scientificCursorBus, type ProjectScientificCursor } from "../components/scientificCursor";
@@ -2565,19 +2565,28 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   };
   const linkedFrame = samples.frame;
   const sampledSourceHash = sampledDocument.identity.structuralHash;
-  const linkedModel = useMemo(() => {
+  const linkedProfile = useMemo(() => {
     if (!linkedViewsOpen || !linkedSource || !linkedFrame) return null;
-    const { document: frameDocument, viewport: frameViewport, width, height } = linkedFrame.request;
-    // Keep the sampled viewport with its profiles while zooming. Parameter
-    // previews can reuse plot geometry, so also verify the mathematical source.
+    const { document: frameDocument } = linkedFrame.request;
+    // Parameter previews can reuse plot geometry from a different source generation.
     if (frameDocument.identity.structuralHash !== sampledSourceHash) return null;
     const linkedSeries = linkedFrame.series.find(item => item.objectId === linkedSource.id);
     if (!linkedSeries) return null;
-    const bounds = resolveGraph2DViewport(frameViewport, { width, height });
     const scope = Object.fromEntries(frameDocument.source.variables.map(entry => [entry.name, entry.value]));
-    return graph2DLinkedViews(linkedSource, scope, graphMetricSegments(linkedSeries),
-      { min: bounds.xMin, max: bounds.xMax, scale: bounds.xScale });
+    return { objectId: linkedSource.id, project: prepareGraph2DLinkedViews(linkedSource, scope),
+      segments: graphMetricSegments(linkedSeries) };
   }, [linkedViewsOpen, linkedSource, linkedFrame, sampledSourceHash]);
+  // Cartesian profiles and the main plot use the same animation-frame viewport.
+  const linkedViewport = linkedSource?.kind === "explicit-cartesian" ? viewport : undefined;
+  const linkedSize = linkedViewport ? size : undefined;
+  const linkedEdges = linkedViewport ? curveExtensions : undefined;
+  const linkedModel = useMemo(() => {
+    if (!linkedProfile) return null;
+    const bounds = linkedViewport && linkedSize ? resolveGraph2DViewport(linkedViewport, linkedSize) : null;
+    const extensions = linkedEdges?.flatMap(edge => edge.objectId === linkedProfile.objectId ? edge.segments : []);
+    return linkedProfile.project(linkedProfile.segments,
+      bounds ? { min: bounds.xMin, max: bounds.xMax, scale: bounds.xScale } : undefined, extensions);
+  }, [linkedProfile, linkedViewport, linkedSize, linkedEdges]);
   const anchoredProbe = linkedProbeAnchor.current;
   const linkedProbe = graphProbe ?? (anchoredProbe?.documentId === document.identity.id &&
     anchoredProbe.sourceHash !== document.identity.structuralHash &&
