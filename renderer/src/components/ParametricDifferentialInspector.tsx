@@ -47,7 +47,7 @@ function DifferentialControls({plan,probePoint,onLocate,sourceOrientationSign}:{
       <small>Binary64 · {result.evaluations} evaluations · {result.work} work units</small>
     </div>}
     {result&&plan.axes.length===2&&plan.ambientDimension===3&&<MathematicalSurfaceMetricInspector differential={result}
-      axes={[plan.axes[0]!.id,plan.axes[1]!.id]} sourceOrientationSign={sourceOrientationSign}/>}
+      axes={[plan.axes[0]!.id,plan.axes[1]!.id]} sourceOrientationSign={sourceOrientationSign} plan={plan}/>}
     {mask&&<div data-testid="parametric-regularity-mask">
       <strong>Parameter grid</strong> · {mask.status} ({mask.points.length}/{mask.shape.reduce((a,b)=>a*b,1)})<br/>
       <small>{mask.reason} · green regular, amber degenerate, gray unresolved; missing cells were not evaluated.</small>

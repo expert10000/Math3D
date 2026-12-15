@@ -1,5 +1,6 @@
 import {useState} from "react";
-import {computeMathematicalSurfaceMetric,measureMathematicalSurfaceDirections,type ParametricDifferentialResult,
+import {NativeSurfaceCurvatureComparisonPanel} from "./NativeSurfaceCurvatureComparisonPanel";
+import {computeMathematicalSurfaceMetric,measureMathematicalSurfaceDirections,computeMathematicalSurfaceCurvature,type ParametricDifferentialResult,type ParametricDifferentialPlan,
   type MathematicalSurfaceOrientationSign,type MathematicalSurfaceMatrix2} from "@math3d/core";
 
 const format=(v:number|null)=>v===null?"Unavailable":Number(v.toPrecision(7)).toString();
@@ -12,12 +13,13 @@ function Matrix({matrix,label}:{matrix:MathematicalSurfaceMatrix2;label:string})
 }
 
 /** Pointwise D02 results use the already selected D01 derivative evidence, never a new independent evaluator. */
-export function MathematicalSurfaceMetricInspector({differential,axes,sourceOrientationSign}:{
-  differential:ParametricDifferentialResult;axes:readonly [string,string];sourceOrientationSign?:MathematicalSurfaceOrientationSign;
+export function MathematicalSurfaceMetricInspector({differential,axes,sourceOrientationSign,plan}:{
+  differential:ParametricDifferentialResult;axes:readonly [string,string];sourceOrientationSign?:MathematicalSurfaceOrientationSign;plan?:ParametricDifferentialPlan;
 }){
   const [orientationSign,setOrientationSign]=useState<MathematicalSurfaceOrientationSign>(sourceOrientationSign??1);
   const [directions,setDirections]=useState(["1","0","0","1"]);
   const metric=computeMathematicalSurfaceMetric(differential,orientationSign);
+  const curvature=computeMathematicalSurfaceCurvature(metric);
   const values=directions.map(v=>v.trim()?Number(v):NaN);
   const measure=measureMathematicalSurfaceDirections(metric,values.slice(0,2),values.slice(2));
   const directionAvailable=metric.regularity==="regular"&&(metric.status==="value"||metric.status==="partial")&&metric.metricTensor!==null;
@@ -56,6 +58,20 @@ export function MathematicalSurfaceMetricInspector({differential,axes,sourceOrie
         <div>e = {format(metric.secondFundamentalForm.e)} · f = {format(metric.secondFundamentalForm.f)} · g = {format(metric.secondFundamentalForm.g)}</div>
         <Matrix label="Second fundamental form tensor" matrix={metric.secondFormTensor}/>
       </section>:<div>Second fundamental form withheld.</div>}
+      <details data-testid="native-surface-curvature-result" data-status={curvature.status}>
+        <summary>Native curvature (D03)</summary>
+        <div role="status"><strong>{curvature.status}</strong> · {curvature.reason}</div>
+        <small>Convention S = I⁻¹ II; outward convex surfaces have negative principal curvature.</small>
+        <div>Gaussian K = {format(curvature.K)} · mean H = {format(curvature.H)}</div>
+        <div>k₁ = {format(curvature.k1)} · k₂ = {format(curvature.k2)}</div>
+        {curvature.shapeOperator&&<><strong>Shape operator (parameter basis)</strong><Matrix label="Shape operator" matrix={curvature.shapeOperator}/></>}
+        {curvature.orthonormalShapeOperator&&<><strong>Orthonormal tangent-frame operator</strong><Matrix label="Orthonormal shape operator" matrix={curvature.orthonormalShapeOperator}/></>}
+        {curvature.principalDirections?<div>Principal directions: {vector(curvature.principalDirections[0])} · {vector(curvature.principalDirections[1])}<br/>
+          <small>Scaled eigen residual: {format(curvature.eigenResidual)}</small></div>:
+          <div>{curvature.umbilic?"Umbilic — no unique principal directions.":"Principal directions withheld."}</div>}
+        {!!curvature.diagnostics.length&&<small>{curvature.diagnostics.join(" · ")}</small>}
+      </details>
+      {plan&&<NativeSurfaceCurvatureComparisonPanel key={orientationSign+":"+differential.method} plan={plan} method={differential.method} orientationSign={orientationSign}/>}
       {directionAvailable&&<fieldset style={{display:"grid",gap:4,minWidth:0}}>
         <legend>Local tangent directions</legend>
         {["A","B"].map((label,i)=><div key={label} style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:4}}>

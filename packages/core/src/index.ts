@@ -22,6 +22,7 @@ export * from "./mathematicalOptimization";
 export * from "./mathematicalParametricDifferential";
 export * from "./mathematicalParametricDocuments";
 export * from "./mathematicalSurfaceMetric";
+export * from "./mathematicalSurfaceCurvature";
 export { MATHEMATICAL_SCIENTIFIC_LIMITS } from "./mathematicalScientificSolverControl";
 export type { ScientificControl, ScientificBudget } from "./mathematicalScientificSolverControl";
 export * from "./mathematicalADSymbolicReference";
