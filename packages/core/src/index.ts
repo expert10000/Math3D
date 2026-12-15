@@ -13,6 +13,7 @@ export * from "./mathExpressionService";
 export * from "./mathematicalAst";
 export * from "./mathematicalTypes";
 export * from "./mathematicalExactArithmetic";
+export * from "./mathematicalAssumptions";
 export * from "./complexCommands";
 export * from "./complexSageAnalysis";
 export * from "./complexPersistence";
