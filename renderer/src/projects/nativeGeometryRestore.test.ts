@@ -53,6 +53,7 @@ describe("native Geometry project restore", () => {
     const normalized = createGeometryDocument({ source: { ...saved.source, extensions: { ...saved.source.extensions,
       [GEOMETRY_DATASET_MESH_OBJECTS]: [source, result].map((item) => ({ ...item,
         material: { color: 0x8aa4ff, opacity: 1, roughness: 0.3, metalness: 0.1 },
+        showLabel: false,
         promotion: null, restoredGeometryPreset: null, sourceSelectionOverlay: null,
         derivedRegion: "derivedRegion" in item ? item.derivedRegion : null })) } } });
     expect(geometrySourceFromEditor(saved, normalized).extensions[GEOMETRY_DATASET_MESH_OBJECTS])

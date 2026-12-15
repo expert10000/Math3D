@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow } from "./helpers/surfaceAppHarness";
 import { editGraph, graphEditor, openGraphType, saveGraphEditor } from "./helpers/graphAuthoring";
 
@@ -56,10 +56,16 @@ test("aliased parametric and polar loops expose incomplete evidence; narrowing r
       const path = info.outputPath(`incomplete.${format}`);
       await app.app.evaluate(({ session }, target) => session.defaultSession.once("will-download", (_event, item) => item.setSavePath(target)), path);
       await dialog.getByRole("button", { name: format === "html" ? "Export HTML report" : "Export CSV", exact: true }).click();
-      await expect.poll(() => existsSync(path) && readFileSync(path).length > 0).toBe(true);
-      const exported = readFileSync(path, "utf8");
-      expect(exported).toContain("unresolved-cell");
-      expect(exported.toLowerCase()).toContain("incomplete");
+      await expect.poll(() => {
+        try {
+          const exported = readFileSync(path, "utf8");
+          return exported.includes("unresolved-cell") && exported.toLowerCase().includes("incomplete");
+        }
+        catch (error) {
+          if (!["ENOENT", "EBUSY"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+          return false;
+        }
+      }).toBe(true);
     }
     await page.screenshot({ path: info.outputPath("export-incomplete.png") });
     await page.keyboard.press("Escape");

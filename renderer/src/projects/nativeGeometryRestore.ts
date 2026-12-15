@@ -69,6 +69,7 @@ export const geometrySourceFromEditor = (saved: GeometryDocument, live: Geometry
     const { sourceRevision: _revision, ...copy } = item;
     for (const key of ["promotion", "restoredGeometryPreset", "sourceSelectionOverlay", "derivedRegion"])
       if (copy[key] == null) delete copy[key];
+    if (copy.showLabel === false) delete copy.showLabel;
     if (record(copy.material)) {
       copy.material = { ...copy.material };
       if (copy.material.roughness === 0.3) delete copy.material.roughness;

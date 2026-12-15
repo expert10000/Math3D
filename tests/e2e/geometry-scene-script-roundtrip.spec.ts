@@ -150,8 +150,8 @@ const openSceneScriptPanel = async (page: Page) => {
   if (await page.getByTestId("geometry-mode-workflow-expand").isVisible()) await page.getByTestId("geometry-mode-workflow-expand").click();
   await clickGeometryControl(page, "geometry-mode-procedural");
   await expect(page.getByTestId("geometry-scene-stats")).toBeVisible();
-  await clickGeometryControl(page, "geometry-professional-action-more");
-  await expect(page.getByText("Procedural scripting", { exact: true })).toBeVisible();
+  await clickGeometryControl(page, "geometry-open-script-workspace");
+  await expect(page.getByTestId("geometry-script-workspace")).toBeVisible();
   await expect(page.getByTestId("geometry-procedural-script-editor")).toBeVisible();
 };
 
@@ -311,10 +311,10 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
     await page.getByTestId("geometry-primary-library").click();
     await expect(preparedShortcuts).toBeVisible();
     await page.getByTestId("geometry-primary-create").click();
-    const capturedThumbnail = page.getByTestId("geometry-gallery-card-mobius-strip").locator("img");
+    const capturedThumbnail = page.getByTestId("geometry-gallery-card-box").locator("img");
     await capturedThumbnail.scrollIntoViewIfNeeded();
     await expect.poll(() => capturedThumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-    expect(await capturedThumbnail.getAttribute("src")).toContain("gallery-images/captured/objects/mobius-strip.png");
+    expect(await capturedThumbnail.getAttribute("src")).toContain("gallery-images/captured/objects/box.png");
     for (const objectCount of [5, 10, 20]) {
       await page.getByTestId("geometry-primary-library").click();
       await page.getByTestId(`geometry-open-prepared-scene-${objectCount}`).click();
@@ -352,7 +352,7 @@ test("Geometry UI preserves a complete Script -> Scene -> Script round trip atom
     await expect(editor).toBeVisible();
     expect(await editor.inputValue()).toContain("add box as");
 
-    await clickGeometryControl(page, "geometry-workflow-command-create-presets");
+    await clickGeometryControl(page, "geometry-professional-panel-services");
     await expect(page.getByTestId("geometry-debug-scene-gallery")).toBeVisible();
     await expect(page.getByTestId("geometry-scene-script-validation-preset")).toBeVisible();
     await page.getByTestId("geometry-run-scene-script-self-test-preset").click();

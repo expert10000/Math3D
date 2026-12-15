@@ -253,11 +253,11 @@ test("Geometry primitive placement snaps to geometric edges and confirms the pre
       return match[1].split(",").map(Number);
     };
 
-    for (const mode of ["Free", "Grid", "Face"]) {
+    for (const [mode, height] of [["Free", 0], ["Grid", 0], ["Face", 1]] as const) {
       const [x, y, z] = await snapAtCenter(mode);
       expect(Math.abs(x)).toBeLessThan(0.1);
       expect(Math.abs(y)).toBeLessThan(0.1);
-      expect(Math.abs(z)).toBeCloseTo(1, 3);
+      expect(Math.abs(z)).toBeCloseTo(height, 3);
     }
     const [vx, vy, vz] = await snapAtCenter("Vertex");
     expect([Math.abs(vx), Math.abs(vy), Math.abs(vz)]).toEqual([1, 1, 1]);
@@ -297,8 +297,8 @@ test("Geometry seats a primitive base on a translated and rotated box face", asy
 
     await clickGeometryControl(page, "geometry-professional-panel-scene");
     const viewer = page.getByTestId("geometry-viewer-panel");
-    await viewer.getByRole("button", { name: "Planar", exact: true }).first().click();
-    await viewer.getByRole("button", { name: "Fit scene", exact: true }).first().click();
+    await chooseGeometryOrientation(viewer, "xy");
+    await fitGeometryViewport(viewer);
     await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
     await page.getByTestId("geometry-left-panel").getByRole("button", { name: "Add object", exact: true }).click();
     await page.getByTestId("geometry-gallery-card-cylinder").click();
@@ -311,7 +311,7 @@ test("Geometry seats a primitive base on a translated and rotated box face", asy
     const canvas = viewer.getByTestId("surface-viewer-canvas-host").locator("canvas").first();
     const rect = await canvas.boundingBox();
     if (!rect) throw new Error("Geometry canvas is missing");
-    await canvas.click({ position: { x: rect.width * 0.92, y: rect.height * 0.15 } });
+    await canvas.click({ position: { x: rect.width * 0.88, y: rect.height * 0.5 } });
     await expect(status).toContainText("Choose a face on a procedural box.");
     await expect(confirm).toBeDisabled();
     await canvas.click({ position: { x: rect.width / 2, y: rect.height / 2 } });
