@@ -181,16 +181,21 @@ function subtractOneSymbol(node: MathematicalNode): string | undefined {
   return a.kind === "symbol" && (isInteger(b, "-1") || (b.kind === "negate" && isInteger(b.operand, "1"))) ? a.id : undefined;
 }
 
+/** Validate an already checked AST against a factory-created context's full symbol table. */
+export function assertMathematicalAssumptionScope(ast: MathematicalAst, context: MathematicalAssumptionContext): void {
+  factsFor(context);
+  if (ast.symbols.length !== context.symbols.length ||
+      ast.symbols.some((s, i) => s.id !== context.symbols[i].id || s.name !== context.symbols[i].name))
+    return invalid("Assumption context belongs to a different symbol table");
+}
+
 /** Deliberately root-only examples for A05, not the general B-track simplifier.
  * All output uses the unchanged portable AST. No complex branch identities are attempted.
  */
 export function rewriteMathematicalWithAssumptions(astInput: unknown,
   context: MathematicalAssumptionContext): MathematicalRewriteResult {
   const ast = validateMathematicalAst(astInput);
-  factsFor(context);
-  if (ast.symbols.length !== context.symbols.length ||
-      ast.symbols.some((s, i) => s.id !== context.symbols[i].id || s.name !== context.symbols[i].name))
-    return invalid("Assumption context belongs to a different symbol table");
+  assertMathematicalAssumptionScope(ast, context);
   const conditions: MathematicalRuleCondition[] = [];
   const require = (p: MathematicalPredicate, role: MathematicalRuleCondition["role"]) => {
     const predicate = checkedPredicate(p, ast.symbols);

@@ -9,6 +9,7 @@ import type { Graph2DDocument, Graph2DPointTableReference } from "./graph2dDocum
 import type { MeshResourceReference } from "./meshDocument";
 import type { VolumeDocument } from "./volumeDocument";
 import { decodeMeshBuffers } from "./meshBufferCodec";
+import { MATHEMATICAL_DERIVATION_ARTIFACT_ROLE, MATHEMATICAL_DERIVATION_ARTIFACT_ENCODING, MATHEMATICAL_DERIVATION_OPERATION, mathematicalDerivationArtifactReference, readMathematicalDerivationArtifact, type MathematicalDerivationArtifactReference } from "./mathematicalDerivationArtifact";
 import type { Graph2DFieldReference } from "./graph2dFieldReference";
 import { scientificManifestResource, scientificComponentResource, SCIENTIFIC_MANIFEST_ENCODING,
   SCIENTIFIC_COMPONENT_ENCODING, verifyScientificManifestResource, verifyScientificComponentResource,
@@ -19,10 +20,10 @@ export type ProjectResourceContext = { resolveWorkspace?: (workspace: MixedWorks
 export const MAX_PROJECT_RESOURCE_BYTES = 64 * 1024 * 1024;
 export const MAX_PROJECT_PACKAGE_BYTES = 112 * 1024 * 1024;
 export type ProjectResourceKind = "mesh-buffers" | "graph-point-table" | "volume-payload" | "workbook-payload" |
-  "scientific-manifest" | "scientific-component";
+  "scientific-manifest" | "scientific-component" | "mathematical-derivation";
 export type ProjectResourceRequirement = {
   id: string; kind: ProjectResourceKind; checksum: string | null; encoding: string; shape: readonly number[];
-  owners: string[]; required: boolean; reference: MeshResourceReference | Graph2DPointTableReference | NonNullable<VolumeDocument["source"]["payload"]> | ProjectWorkbookReference | Graph2DFieldReference;
+  owners: string[]; required: boolean; reference: MeshResourceReference | Graph2DPointTableReference | NonNullable<VolumeDocument["source"]["payload"]> | ProjectWorkbookReference | Graph2DFieldReference | MathematicalDerivationArtifactReference;
 };
 export type ProjectResourceSidecar = Omit<ProjectResourceRequirement, "required" | "reference"> & { checksum: string; byteLength: number; data: string };
 /** Structured-clone storage keeps source bytes binary until a portable export is requested. */
@@ -87,6 +88,17 @@ export const projectResourceInventory = (project: Math3DProject, context: Projec
     id: reference.id, kind: "workbook-payload", checksum: reference.checksum,
     encoding: "math3d.workbook.v1.json.utf8", shape: [reference.byteLength], reference, required: false,
   });
+  // Derivations are ordinary analysis artifacts, with portable bytes in the existing package sidecar store.
+  const derivations = project.workspace.results.filter(r => r.provenance.operation.type === MATHEMATICAL_DERIVATION_OPERATION);
+  if (derivations.length > 64) throw new TypeError("Too many Project derivation artifacts.");
+  for (const result of derivations) {
+    const handle = result.artifacts.find(h => h.role === MATHEMATICAL_DERIVATION_ARTIFACT_ROLE);
+    const artifact = project.workspace.artifacts.find(a => a.handle.artifactId === handle?.artifactId);
+    if (!artifact) throw new TypeError("Missing mathematical derivation manifest.");
+    const reference = mathematicalDerivationArtifactReference(result, artifact);
+    add(result.provenance.source.documentId, { id: reference.artifactId, kind: "mathematical-derivation",
+      checksum: reference.checksum, encoding: MATHEMATICAL_DERIVATION_ARTIFACT_ENCODING, shape: [reference.byteLength], reference, required: false });
+  }
   return [...inventory.values()].sort((a, b) => key(a).localeCompare(key(b)));
 };
 export const encodeProjectResourceBytes = (bytes: Uint8Array): string => {
@@ -132,6 +144,8 @@ export const verifyProjectResourceBytes = (item: ProjectResourceRequirement, byt
       workbook.stages.some((stage: unknown) => !stage || typeof stage !== "object" || !Array.isArray((stage as { blocks?: unknown }).blocks)) ||
       canonicalJsonStringify(workbook) !== content)
       throw new TypeError("Workbook payload is not a canonical Workbook for this Project reference.");
+  } else if (item.kind === "mathematical-derivation") {
+    readMathematicalDerivationArtifact(item.reference as MathematicalDerivationArtifactReference, bytes);
   } else if (item.kind === "scientific-manifest") {
     verifyScientificManifestResource(item.reference as Graph2DFieldReference, bytes);
   } else if (item.kind === "scientific-component") {
