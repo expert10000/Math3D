@@ -18,6 +18,7 @@ export * from "./mathematicalParser";
 export * from "./mathematicalLegacyBridge";
 export * from "./mathematicalRewriting";
 export * from "./mathematicalSimplification";
+export * from "./mathematicalDifferentiation";
 export * from "./complexCommands";
 export * from "./complexSageAnalysis";
 export * from "./complexPersistence";
