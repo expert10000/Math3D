@@ -1409,6 +1409,7 @@ import {
   serializeVolumeObject,
   serializeVolumeTransferFunction,
   volumeProbesToCsv,
+  volumeLineProfileToCsv,
   type VolumeObject,
   type PinnedVolumeProbe,
   type VolumeComputeDiagnostics,
@@ -96559,6 +96560,7 @@ case "mobius":
                         }}
                         onToggleProbeCompare={handleToggleVolumeProbeCompare}
                         onExportProbes={handleExportVolumeProbes}
+                        onExportLineProfile={profile => downloadTextFile(volumeLineProfileToCsv(profile), "math3d-volume-line-profile.csv", "text/csv")}
                       />
                     ) : (
                     <div data-testid={savedSurfaceModuleActive ? "document-module-inspector" : undefined} data-document-id={activeSavedSurfaceDocument?.identity.id} data-source-hash={activeSavedSurfaceDocument?.identity.structuralHash}>

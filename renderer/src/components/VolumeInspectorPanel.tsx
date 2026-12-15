@@ -7,6 +7,8 @@ import type { VolumeAnalysisResultStore } from "../volume/analysis";
 import type { VolumeScalarSummary } from "../volume/analysisWorker";
 import { VolumeReportsPanel } from "./VolumeReportsPanel";
 import { VolumeStreamingPanel } from "./VolumeStreamingPanel";
+import { VolumeLineProfilePanel } from "./VolumeLineProfile";
+import type { VolumeLineProfile } from "../volume/probes";
 import type { VolumeReportView, VolumeReportViewSettings } from "../volume/volumeReportFeatures";
 import type { ResultPublication } from "../results/resultPublication";
 import type { VolumeReportArrayResolver } from "../volume/volumeScientificReport";
@@ -208,6 +210,7 @@ export type VolumeInspectorPanelProps = {
   onRemoveProbe: (id: string) => void;
   onToggleProbeCompare: (id: string) => void;
   onExportProbes: () => void;
+  onExportLineProfile: (profile: VolumeLineProfile) => void;
 };
 
 const tabs: ReadonlyArray<{ id: VolumeInspectorTab; label: string }> = [
@@ -421,6 +424,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
   onRemoveProbe,
   onToggleProbeCompare,
   onExportProbes,
+  onExportLineProfile,
 }) => {
   const [activeTab, setActiveTab] = useState<VolumeInspectorTab>("volume");
   const [category, setCategory] = useState<SharedInspectorCategory>("summary");
@@ -434,6 +438,7 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
     }
   }, [navigationRequest, kernelDocument?.identity.id]);
   const grid = dataset.grid;
+  const [profileStart, profileEnd] = probeCompareIds.map(id => pinnedProbes.find(probe => probe.id === id));
   const { spatial } = volumeObject;
   const spacing = spatial.spacing;
   const origin = spatial.origin;
@@ -675,6 +680,8 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
                 <DetailRow label="Δ |∇F|" value={formatNumber(probeComparison.gradientMagnitudeDelta)} />
               </div>
             )}
+            {profileStart && profileEnd && <VolumeLineProfilePanel grid={grid} volume={volumeObject}
+              first={profileStart} second={profileEnd} onExport={onExportLineProfile} />}
           </div>
           <DetailRow label="Contours" value={contourEnabled ? `${contourCount} levels` : "Hidden"} />
           {sliceReport && <DetailRow label="Slice range" value={`${formatNumber(sliceReport.min)} … ${formatNumber(sliceReport.max)}`} />}

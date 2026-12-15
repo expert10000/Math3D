@@ -252,6 +252,105 @@ test.describe("Volume v1 acceptance", () => {
     }
   });
 
+  test("Volume plots and exports a physical line profile between two pinned probes", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const heading = page.getByTestId("volume-view-switcher");
+      const slice = inspector.getByTestId("volume-slice-card");
+      const profile = slice.getByTestId("volume-line-profile");
+      const exportButton = profile.getByRole("button", { name: "Export profile CSV" });
+      const row = (name: string) => slice.getByTestId("volume-pinned-probe")
+        .filter({ has: page.getByText(name, { exact: true }) });
+      const importRaw = async (label: string, values: number[]) => {
+        const raw = test.info().outputPath(`${label}.raw`);
+        const sidecar = test.info().outputPath(`${label}.json`);
+        const payload = Buffer.alloc(45 * 8);
+        for (let i = 0; i < 45; i++) payload.writeDoubleLE(values[i % 5], i * 8);
+        await writeFile(raw, payload);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [5, 3, 3], origin: [10, 20, 30], spacing: [-2, 1, 1], direction: [0,-1,0,1,0,0,0,0,1],
+          positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab", missingValuePolicy: "nan",
+          scalarType: "float64", components: 1, centering: "point", byteOrder: "little-endian",
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(heading).toContainText(`${label}.raw`);
+        await page.getByTestId("shared-inspector-tab-selection").click();
+      };
+      const selectPair = async (prefix: string) => {
+        await slice.getByTestId("volume-navigation-linked").check();
+        await slice.getByTestId("volume-navigation-snap").check();
+        await heading.getByRole("button", { name: "Quad", exact: true }).click();
+        await slice.getByTestId("volume-reset-probe").click();
+        const yz = page.getByTestId("volume-slice-viewer-yz");
+        const pin = async (name: string, index: number) => {
+          await slice.getByLabel("Pinned probe name").fill(name);
+          await slice.getByTestId("volume-pin-probe").click();
+          await expect(row(name)).toContainText(`voxel (${index}, 1, 1)`);
+          await row(name).getByRole("checkbox", { name: "Compare" }).check();
+        };
+        await yz.press("ArrowLeft");
+        await yz.press("ArrowLeft");
+        await pin(`${prefix} start`, 0);
+        for (let i = 0; i < 4; i++) await yz.press("ArrowRight");
+        await pin(`${prefix} end`, 4);
+        await profile.getByLabel("Profile samples").fill("5");
+        await profile.getByText("Profile samples", { exact: true }).click();
+      };
+      const download = async (filename: string) => {
+        const target = test.info().outputPath(filename);
+        await app.evaluate(({ session }, file) => {
+          session.defaultSession.once("will-download", (_event, item) => item.setSavePath(file));
+        }, target);
+        await exportButton.click();
+        const read = () => readFile(target, "utf8").catch(() => "");
+        await expect.poll(read).not.toBe("");
+        return read();
+      };
+      const plottedBands = () => profile.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+        const context = canvas.getContext("2d")!;
+        return [0.1, 0.4].map(fraction => {
+          const band = context.getImageData(fraction * canvas.width, 0, 0.25 * canvas.width, canvas.height).data;
+          for (let i = 0; i < band.length; i += 4) {
+            if (band[i] === 18 && band[i + 1] === 126 && band[i + 2] === 134) return true;
+          }
+          return false;
+        });
+      });
+
+      await importRaw("line-peak", [0, 1, 3, 1, 0]);
+      await selectPair("Peak");
+      await expect(profile.getByRole("status")).toHaveText("8 mm · 5 finite · 0 missing");
+      const values = () => profile.locator("tbody tr").evaluateAll(rows => rows.map(row =>
+        [...row.querySelectorAll("td")].map(cell => cell.textContent)));
+      await expect.poll(values).toEqual([["0", "0"], ["2", "1"], ["4", "3"], ["6", "1"], ["8", "0"]]);
+      await expect.poll(plottedBands).toEqual([true, true]);
+      const csv = await download("line-peak.csv");
+      expect(csv).toContain('"3","4","9","16","31","3","finite","mm","K","lab"');
+      expect(csv).toContain('"sampledGridFingerprint","startProbeId","endProbeId","interpolation"');
+      await profile.getByLabel("Profile samples").fill("257");
+      await expect(exportButton).toBeDisabled();
+      await expect(profile.getByRole("status")).toContainText("2 to 256");
+
+      await importRaw("line-gap", [0, 1, NaN, 1, 0]);
+      await expect(profile.getByRole("img")).toHaveCount(0);
+      await selectPair("Gap");
+      await expect(profile.getByRole("status")).toHaveText("8 mm · 4 finite · 1 missing");
+      await expect.poll(values).toEqual([["0", "0"], ["2", "1"], ["4", "Missing"], ["6", "1"], ["8", "0"]]);
+      await expect.poll(plottedBands).toEqual([true, false]);
+      expect(await download("line-gap.csv")).toContain('"3","4","9","16","31","","missing","mm","K","lab"');
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
   test("Volume Compare and slice probes retain valid samples next to missing data", async () => {
     let ctx: LaunchedSurfaceApp | null = null;
     try {

@@ -10,10 +10,12 @@ import {
   formatQualifiedVolumeProbeText,
   isPinnedVolumeProbeStale,
   readVolumeProbe,
+  sampleVolumeLineProfile,
   restorePinnedVolumeProbes,
   type VolumeRevisionTracker,
   volumeGridIndexToWorld,
   volumeProbesToCsv,
+  volumeLineProfileToCsv,
   volumeWorldToGridIndex,
 } from ".";
 
@@ -41,6 +43,56 @@ const orientedLinearDataset = (): VolumeDataset => {
   }
   return { kind: "volume", grid };
 };
+
+describe("Volume line profiles", () => {
+  function fixture(missing = false) {
+    const values = [0, 1, missing ? NaN : 3, 1, 0];
+    const dataset: VolumeDataset = { kind: "volume", grid: {
+      dims: [5, 3, 3], origin: [10, 20, 30], spacing: [-2, 1, 1], direction,
+      scalars: Float64Array.from({ length: 45 }, (_, i) => values[i % 5]),
+    } };
+    const volume = adaptDenseGridVolume({ id: "profile", label: "Profile", sourceLabel: "fixture",
+      dataset, grid: dataset.grid, tracker: new Map(), positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab" });
+    const pin = (id: string, index: number) => createPinnedVolumeProbe({ id, name: id, volume,
+      reading: readVolumeProbe(dataset, volume, volumeGridIndexToWorld(dataset.grid, [index, 1, 1]), true) });
+    return { grid: dataset.grid, volume, first: pin("start", 0), second: pin("end", 4) };
+  }
+
+  it("samples both endpoints and the interior over physical distance on a rotated signed grid", () => {
+    const { grid, volume, first, second } = fixture();
+    const { profile } = sampleVolumeLineProfile(grid, volume, first, second, 5);
+    expect(profile?.distance).toBe(8);
+    expect(profile?.samples.map(sample => sample.distance)).toEqual([0, 2, 4, 6, 8]);
+    expect(profile?.samples.map(sample => sample.value)).toEqual([0, 1, 3, 1, 0]);
+    expect(profile?.samples.map(sample => sample.world)).toEqual([20, 18, 16, 14, 12].map(y => [9, y, 31]));
+    const csv = volumeLineProfileToCsv(profile!);
+    expect(csv).toContain('"volumeRevision","sampledGridRevision","sampledGridFingerprint"');
+    expect(csv).toContain('"3","4","9","16","31","3","finite","mm","K","lab","profile","1","1"');
+    expect(csv).toContain('"start","end","trilinear"');
+    expect(sampleVolumeLineProfile(grid, volume, second, first, 2).profile?.samples[0].world).toEqual([9, 12, 31]);
+  });
+
+  it("keeps missing samples as gaps and exports an empty value with missing status", () => {
+    const { grid, volume, first, second } = fixture(true);
+    const { profile } = sampleVolumeLineProfile(grid, volume, first, second, 5);
+    expect(profile?.samples.map(sample => sample.value)).toEqual([0, 1, null, 1, 0]);
+    expect(volumeLineProfileToCsv(profile!)).toContain('"3","4","9","16","31","","missing","mm","K"');
+  });
+
+  it("withholds stale, outside, coincident and out-of-budget profiles", () => {
+    const { grid, volume, first, second } = fixture();
+    expect(sampleVolumeLineProfile(grid, volume, { ...first, sampledGridRevision: first.sampledGridRevision + 1 }, second, 5))
+      .toMatchObject({ profile: null, reason: expect.stringContaining("revisions") });
+    expect(sampleVolumeLineProfile(grid, volume, { ...first, insideDomain: false }, second, 5))
+      .toMatchObject({ profile: null, reason: expect.stringContaining("inside") });
+    expect(sampleVolumeLineProfile(grid, volume, { ...first, continuousIndex: [-1, 1, 1] }, second, 5))
+      .toMatchObject({ profile: null, reason: expect.stringContaining("inside") });
+    expect(sampleVolumeLineProfile(grid, volume, first, { ...first, id: "coincident" }, 5))
+      .toMatchObject({ profile: null, reason: expect.stringContaining("same world position") });
+    for (const count of [1, 257, 2.5, NaN]) expect(sampleVolumeLineProfile(grid, volume, first, second, count).profile).toBeNull();
+    expect(sampleVolumeLineProfile(grid, volume, first, second, 256).profile?.samples).toHaveLength(256);
+  });
+});
 
 describe("Volume navigation and probes", () => {
   it("round-trips anisotropic, translated, directed grids", () => {

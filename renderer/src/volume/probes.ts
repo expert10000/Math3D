@@ -187,6 +187,54 @@ export const comparePinnedVolumeProbes = (
   gradientMagnitudeDelta: second.gradientMagnitude - first.gradientMagnitude,
 });
 
+export const VOLUME_LINE_PROFILE_MIN_SAMPLES = 2;
+export const VOLUME_LINE_PROFILE_MAX_SAMPLES = 256;
+
+export type VolumeLineProfile = {
+  first: PinnedVolumeProbe;
+  second: PinnedVolumeProbe;
+  sourceFingerprint: string;
+  coordinateSystem: string;
+  positionUnits: string;
+  valueUnits: string;
+  distance: number;
+  samples: { distance: number; world: VolumePoint3; value: number | null }[];
+};
+
+export function sampleVolumeLineProfile(
+  grid: VolumeDataset["grid"], volume: VolumeObject, first: PinnedVolumeProbe, second: PinnedVolumeProbe, count: number,
+): { profile: VolumeLineProfile; reason: null } | { profile: null; reason: string } {
+  if (volume.state !== "current" || isPinnedVolumeProbeStale(first, volume) || isPinnedVolumeProbeStale(second, volume)) {
+    return { profile: null, reason: "Both probes must match the current Volume and sampled grid revisions." };
+  }
+  if (![first, second].every(probe => probe.insideDomain && volumeIndexInside(grid.dims, probe.continuousIndex, 0))) {
+    return { profile: null, reason: "Both probes must lie inside the sampled grid." };
+  }
+  if (!Number.isInteger(count) || count < VOLUME_LINE_PROFILE_MIN_SAMPLES || count > VOLUME_LINE_PROFILE_MAX_SAMPLES) {
+    return { profile: null, reason: "Choose an integer sample count from 2 to 256." };
+  }
+  const start = first.continuousIndex, end = second.continuousIndex;
+  const startWorld = volumeGridIndexToWorld(grid, start), endWorld = volumeGridIndexToWorld(grid, end);
+  const distance = Math.hypot(endWorld[0] - startWorld[0], endWorld[1] - startWorld[1], endWorld[2] - startWorld[2]);
+  if (distance === 0) return { profile: null, reason: "The probes share the same world position." };
+  if (!Number.isFinite(distance)) return { profile: null, reason: "The profile distance exceeds the finite coordinate range." };
+
+  const samples: VolumeLineProfile["samples"] = [];
+  for (let i = 0; i < count; i++) {
+    const fraction = i / (count - 1);
+    // Affine grids preserve straight segments. Use the pinned indices directly to keep exact lattice samples.
+    const index = i === 0 ? start : i === count - 1 ? end
+      : clampVolumeIndex(grid.dims, start.map((value, axis) => value + (end[axis] - value) * fraction) as VolumePoint3);
+    const world = volumeGridIndexToWorld(grid, index);
+    if (!world.every(Number.isFinite)) return { profile: null, reason: "The profile exceeds the finite coordinate range." };
+    const value = sampleVolumeGridAtIndex(grid, index, "linear", "clamp");
+    samples.push({ distance: distance * fraction, world, value: Number.isFinite(value) ? value : null });
+  }
+  const { coordinateSystem, positionUnits, valueUnits } = volume.spatial;
+  return { profile: { first, second, sourceFingerprint: volume.provenance.sampledGridFingerprint,
+    coordinateSystem, positionUnits, valueUnits, distance, samples }, reason: null };
+}
+
 export const formatVolumeProbeText = (probe: VolumeProbeReading | PinnedVolumeProbe): string =>
   [
     "name" in probe ? probe.name : "Current Volume probe",
@@ -212,6 +260,18 @@ const csvCell = (value: unknown): string => {
   const safe = /^[\s\u0000-\u001f]*[=+@-]/u.test(text) && typeof value === "string" ? `'${text}` : text;
   return `"${safe.replaceAll('"', '""')}"`;
 };
+
+export function volumeLineProfileToCsv(profile: VolumeLineProfile): string {
+  const { first, second, samples } = profile;
+  const header = ["sample", "distance", "worldX", "worldY", "worldZ", "value", "status", "positionUnits", "valueUnits",
+    "coordinateSystem", "volumeId", "volumeRevision", "sampledGridRevision", "sampledGridFingerprint", "startProbeId", "endProbeId", "interpolation"];
+  const rows = samples.map(({ distance, world, value }, i) => [
+    i + 1, distance, ...world, value ?? "", value === null ? "missing" : "finite", profile.positionUnits, profile.valueUnits,
+    profile.coordinateSystem, first.volumeId, first.volumeRevision, first.sampledGridRevision, profile.sourceFingerprint,
+    first.id, second.id, "trilinear",
+  ]);
+  return [header, ...rows].map(row => row.map(csvCell).join(",")).join("\n") + "\n";
+}
 
 export const volumeProbesToCsv = (probes: readonly PinnedVolumeProbe[], volume: VolumeObject): string => {
   const header = [
