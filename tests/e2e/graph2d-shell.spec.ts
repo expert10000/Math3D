@@ -101,7 +101,16 @@ test("Fit selection frames the unit circle and Fit all includes the ellipse with
     expect(await circleFill()).toBeLessThan(.9);
     const selectedWidth = (await circle.boundingBox())!.width;
     await controls.getByRole("button", { name: "Fit all", exact: true }).click();
-    await expect.poll(async () => (await circle.boundingBox())?.width ?? 0).toBeLessThan(selectedWidth * .75);
+    const ellipse = viewer.locator('[data-graph2d-path="parametric_2"]');
+    await expect.poll(async () => {
+      const bounds = await plot.boundingBox();
+      const circleBounds = await circle.boundingBox();
+      const ellipseBounds = await ellipse.boundingBox();
+      return !!bounds && !!circleBounds && !!ellipseBounds &&
+        circleBounds.width < selectedWidth && ellipseBounds.width > circleBounds.width &&
+        ellipseBounds.x > bounds.x && ellipseBounds.x + ellipseBounds.width < bounds.x + bounds.width &&
+        ellipseBounds.y > bounds.y && ellipseBounds.y + ellipseBounds.height < bounds.y + bounds.height;
+    }).toBe(true);
     expect(await stack.locator(".graph2d-toolbar-secondary").evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await stack.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await viewer.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
@@ -227,11 +236,11 @@ test("Graph promotions preview, create, locate, protect edits, fork, and reopen 
     await expect(geometryViewer.getByRole("button", { name: "Grid" })).toHaveAttribute("aria-pressed", "true");
     await geometryViewer.getByRole("button", { name: "Front view" }).click();
     await geometryViewer.getByRole("button", { name: "Grid" }).click();
-    await app.page.screenshot({ path: "output/graph2d-desktop-promotion.png" });
+    await app.page.screenshot({ path: test.info().outputPath("graph2d-desktop-promotion.png") });
+    await target.getByRole("button", { name: "Locate graph source" }).click();
     await app.page.getByTestId("kernel-workspace-toggle").click();
     await app.page.getByTestId("kernel-workspace-save").click();
     await expect(app.page.getByTestId("kernel-workspace-message")).toContainText("Saved");
-    await target.getByRole("button", { name: "Locate graph source" }).click();
     await functions.getByLabel("More actions for f").click();
     await functions.getByRole("button", { name: "Delete f", exact: true }).click();
     await app.page.getByTestId("kernel-workspace-reopen").click();
