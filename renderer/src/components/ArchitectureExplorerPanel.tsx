@@ -98,7 +98,12 @@ export function ArchitectureExplorerPanel({ onClose }: { onClose: () => void }) 
         </div>
         {initial.invalid&&<p role="status">Unknown or invalid architecture link. Opened the Mathematical Kernel.</p>}
         {linkUnavailable&&<p role="status">This host does not support URL selection persistence.</p>}
-        {capability ? <ArchitectureCapabilityInspector capability={capability}/> : <>
+        {capability ? <ArchitectureCapabilityInspector key={capability.id} capability={capability} onNavigateCapability={id=>{
+          const target=model.entries.find(e=>e.id===id);
+          if(!target)return;
+          const scope=entries.some(e=>e.id===id)?selected.node:"mathematical-kernel";
+          navigate({node:scope,module:target.module,family:target.category,capability:id});
+        }}/> : <>
           <h3>{selected.family?familyLabel(selected.family):selected.module?ARCHITECTURE_DOMAIN_LABELS[selected.module]:node.title}</h3>
           {!selected.module&&<><p>{node.description}</p><p>{entries.length} catalogue entries in this scope</p>
             {node.sourceReferences.length>0&&<ul>{node.sourceReferences.map(ref=><li key={ref}><code>{ref}</code></li>)}</ul>}</>}

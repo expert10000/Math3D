@@ -57,3 +57,8 @@
 .architecture-inspector-tabs {display:flex; flex-wrap:wrap; gap:5px; margin:9px 0 12px;}
 .architecture-source-reference {display:grid; gap:3px; border:1px solid var(--arch-border); border-radius:6px; padding:8px; margin:7px 0; overflow-wrap:anywhere;}
 .architecture-source-reference a {color:inherit; text-decoration:underline;}
+.architecture-dependency-controls{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:9px;}
+.architecture-dependency-controls label{display:grid; gap:3px; flex:1 1 120px; min-width:0;}
+.architecture-dependency-controls select{max-width:100%; min-width:0;}
+.architecture-dependency-scroll{overflow:auto; border:1px solid var(--arch-border); border-radius:6px; margin:9px 0;}
+.architecture-dependency-scroll svg{display:block; max-width:none;}

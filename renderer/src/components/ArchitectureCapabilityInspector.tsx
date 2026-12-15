@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { ArchitectureDependencyExplorer } from "./ArchitectureDependencyExplorer";
 import { ArchitectureImplementationExplorer } from "./ArchitectureImplementationExplorer";
 import { ARCHITECTURE_DOMAIN_LABELS, ARCHITECTURE_FAMILY_LABELS, ARCHITECTURE_NODES,
   MATHEMATICAL_INTRINSIC_OPERATORS, MATH3D_PLATFORM_DISCOVERY, SCIENTIFIC_INVENTORY_EVIDENCE,
@@ -10,16 +11,17 @@ function Ports({ title, ports }: { title: string; ports: readonly ScientificPort
     <ul>{ports.map(port=><li key={port.name}><strong>{port.name}</strong> · {port.type}{port.units?` · ${port.units}`:""}</li>)}</ul>:
     <p>Not catalogued.</p>}</section>;
 }
-export function ArchitectureCapabilityInspector({ capability }: { capability: ArchitectureCapability }) {
+export function ArchitectureCapabilityInspector({ capability, onNavigateCapability }: { capability: ArchitectureCapability; onNavigateCapability?: (id:string)=>void }) {
   const local=capability.origin==="native-source";
-  const [view,setView]=useState<"overview"|"implementation">("overview");
+  const [view,setView]=useState<"overview"|"implementation"|"dependencies">("overview");
   return <article className="architecture-capability-inspector" data-testid="architecture-selected-capability">
     <h3>{capability.title}</h3>
     <nav className="architecture-inspector-tabs" aria-label="Capability inspector views">
       <button type="button" aria-pressed={view==="overview"} onClick={()=>setView("overview")}>Overview</button>
       <button type="button" aria-pressed={view==="implementation"} onClick={()=>setView("implementation")}>Implementation</button>
+      <button type="button" aria-pressed={view==="dependencies"} onClick={()=>setView("dependencies")}>Dependencies</button>
     </nav>
-    {view==="implementation"?<ArchitectureImplementationExplorer capability={capability}/>:<>
+    {view==="dependencies"?<ArchitectureDependencyExplorer key={capability.id} capability={capability} onNavigateCapability={onNavigateCapability}/>:view==="implementation"?<ArchitectureImplementationExplorer capability={capability}/>:<>
     <dl><dt>Capability ID</dt><dd><code>{capability.id}</code></dd>
       <dt>Mathematical domain</dt><dd>{ARCHITECTURE_DOMAIN_LABELS[capability.module]}</dd>
       <dt>Family</dt><dd>{ARCHITECTURE_FAMILY_LABELS[capability.category]??capability.category}</dd>

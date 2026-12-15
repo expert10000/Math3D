@@ -355,3 +355,5 @@ export * from "./architectureExplorer";
 
 export * from "./architectureNativeSourceCatalog";
 export * from "./architectureImplementationIndex";
+
+export * from "./architectureDependencies";
