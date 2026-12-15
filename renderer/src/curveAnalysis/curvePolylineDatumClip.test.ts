@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { adaptCurveDefinition } from "./infrastructure";
 import { addSceneCurve, CURVE_SCENE_SOURCE_LIMIT, emptyCurveScene, identifySceneDefinition, parseCurveScene } from "./curveScene";
 import { clipActiveScenePolyline, clipRecordedPolyline } from "./curvePolylineDatumClip";
-import type { CurveDatumPlane } from "./curvePlaneCrossings";
+import type { CurveDatumPlane } from "./curveDatumPlane";
 import { createCurveAnalysisWorkspaceDocument, parseCurveAnalysisWorkspace, serializeCurveAnalysisWorkspace } from "./persistence";
 
 const xy: CurveDatumPlane = { normal: [0, 0, 1], offset: 0 };

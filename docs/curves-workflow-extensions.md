@@ -28,6 +28,10 @@ Finite sampling does not certify completeness, exact tangency/coincidence or a g
 
 The laboratory runs contact and distance studies in background workers. **Cancel study** stops the current calculation. Changing its inputs, closing the laboratory, or switching tools discards pending work. A completed study is added to the journal only if its inputs still match. If a study reaches the 45-second deadline, reduce the sample budget and retry.
 
+### Plane crossings and datum clipping
+
+For an open recorded 3D polyline, **Plane crossings** scans the stored edges. It uses the same signed-distance interpolation as **Create clipped curves**. The result distinguishes interior crossings, vertex touches, and contiguous spans within plane tolerance. **Locate** moves the probe to a point result. Saved evidence retains the datum, tolerance, source revision, and rows. Formula curves, splines, and closed loops use the sampled study.
+
 ## 3. Arc-length workflows
 
 **Distance** performs two adaptive studies at the requested tolerance and tolerance/4, records their chord-length estimates and empirical difference, then constructs equal-distance samples using bracketed inversion and eight-chord local quadrature. A separate measurement of each output interval supplies maximum and RMS spacing residuals. Counts are bounded to 2–512 samples and budgets to 128–8192 source samples.

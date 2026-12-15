@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { adaptCurveDefinition } from "./infrastructure";
 import { executeCurveNumericalStudy } from "./curveNumericalStudy";
+import { clipRecordedPolyline } from "./curvePolylineDatumClip";
 import { parseWorkflowEvidence } from "./curveWorkflowEvidence";
 import type { CurvePlaneSettings } from "./curvePlaneCrossings";
 
@@ -11,6 +12,11 @@ const curve = (z: string, min = 0, max = 1) => adaptCurveDefinition({
     expressions: { x: "t", y: "t*t", z },
 });
 const xy: CurvePlaneSettings = { normal: [0, 0, 1], offset: 0, tolerance: 1e-8, samples: 128 };
+const recorded = (points: number[][], closed = false) => adaptCurveDefinition({
+    id: "recorded", label: "Recorded Curve", revision: 3, dimension: 3, representation: "polyline", points,
+    units: { position: "m", parameter: "unitless", angle: "rad" },
+    domain: { parameter: "u", min: 0, max: 1, closed, periodic: false },
+});
 const measure = (definition: ReturnType<typeof curve>, settings = xy) => {
     const result = executeCurveNumericalStudy(structuredClone({ kind: "plane-crossings", definition, settings }));
     if (result.kind !== "plane-crossings") throw new Error("Expected plane crossings.");
@@ -18,6 +24,57 @@ const measure = (definition: ReturnType<typeof curve>, settings = xy) => {
 };
 
 describe("Curve plane crossing studies", () => {
+    it("finds the narrow recorded excursion at both clip endpoints with either sample setting", () => {
+        const definition = recorded(Array.from({ length: 1025 }, (_, i) => [i, 0, i === 511 ? 1 : -1]));
+        const result = measure(definition, { ...xy, samples: 65 });
+        const [portion] = clipRecordedPolyline(definition, xy, "positive");
+        expect(result.crossings).toEqual([
+            { t: 510.5 / 1024, point: { x: 510.5, y: 0, z: 0 }, residual: 0, direction: "Negative to positive" },
+            { t: 511.5 / 1024, point: { x: 511.5, y: 0, z: 0 }, residual: 0, direction: "Positive to negative" },
+        ]);
+        expect(result.crossings.map(({ point: { x, y, z } }) => [x, y, z])).toEqual([portion[0], portion.at(-1)]);
+        expect(measure(definition, { ...xy, samples: 513 }).crossings).toEqual(result.crossings);
+        const evidence = parseWorkflowEvidence(structuredClone(result.evidence));
+        expect(evidence.settings).toEqual({ normal: xy.normal, offset: xy.offset, tolerance: xy.tolerance, geometry: "recorded-edges" });
+        expect(evidence.sources[0]).toMatchObject({ id: "recorded", revision: 3, fingerprint: definition.fingerprint });
+        expect(evidence.summary).toMatchObject({ "Recorded edges": 1024, "Accepted crossings": 2 });
+        expect(evidence.method).toContain("recorded polyline edges");
+    });
+
+    it("separates a vertex touch and a coplanar span from a crossing at a repeated recorded vertex", () => {
+        const points = [
+            [-1, 0, -1], [0, 0, 0], [1, 0, -1],
+            [2, 0, 0], [3, 0, 0], [4, 0, 1],
+            [5, 0, 0], [5, 0, 0], [6, 0, -1],
+        ];
+        const result = measure(recorded(points));
+        expect(result.crossings.map(({ t, direction }) => [t, direction])).toEqual([[.75, "Positive to negative"]]);
+        expect(result.evidence.rows).toEqual([
+            ["Vertex touch", .125, null, 0, 0, 0, null, 0],
+            ["Coplanar or near-plane interval", .375, .5, null, null, null, null, null],
+            ["Crossing", .75, null, 5, 0, 0, "Positive to negative", 0],
+        ]);
+    });
+
+    it("locates a sign change beside a near-plane vertex without snapping the crossing to the vertex", () => {
+        const result = measure(recorded([[0, 0, -1], [1, 0, 1e-9], [2, 0, 1], [3, 0, 2e-9], [4, 0, 1]]));
+        expect(result.crossings).toHaveLength(1);
+        expect(result.crossings[0].point.x).toBeLessThan(1);
+        expect(result.crossings[0].residual).toBeLessThan(1e-12);
+        expect(result.evidence.rows.map(row => row[0])).toEqual(["Crossing", "Near-plane vertex"]);
+    });
+
+    it("limits retained rows explicitly and keeps closed recorded curves on the sampled path", () => {
+        const alternating = Array.from({ length: 301 }, (_, i) => [i, 0, i % 2 ? 1 : -1]);
+        const result = measure(recorded(alternating));
+        expect(result.evidence.rows).toHaveLength(256);
+        expect(result.evidence.summary["Omitted rows"]).toBe(44);
+        expect(result.evidence.warnings).toContain("The 256-row limit omitted 44 additional results.");
+        const closed = measure(recorded([[0, 0, -1], [1, 0, 1], [2, 0, -1]], true));
+        expect(closed.recorded).toBeNull();
+        expect(closed.evidence.summary["Grid samples"]).toBe(xy.samples);
+    });
+
     it("resolves both oblique crossings off the grid and preserves their source revision", () => {
         const definition = curve("t+t*t", -2, 2);
         const settings: CurvePlaneSettings = { ...xy, normal: [-1, 0, 1], offset: 1 };

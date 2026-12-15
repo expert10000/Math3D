@@ -1,7 +1,7 @@
-import { createCurveWorkspaceAttachment } from "@math3d/core";
+import { createCurveWorkspaceAttachment, type Vec3 } from "@math3d/core";
 import type { CanonicalCurveDefinition } from "./contracts";
-import { datumPlaneSignedDistance, type CurveDatumPlane } from "./curvePlaneCrossings";
-import { CURVE_SCENE_SOURCE_LIMIT, curvePlainJson, identifySceneDefinition, parseCurveScene, scenePolylinePath } from "./curveScene";
+import { datumPlaneSignedDistance, interpolateDatumEdge, isOpenRecordedDatumPolyline, recordedDatumVertices, type CurveDatumPlane } from "./curveDatumPlane";
+import { CURVE_SCENE_SOURCE_LIMIT, curvePlainJson, identifySceneDefinition, parseCurveScene } from "./curveScene";
 import { appendWorkflowEvidence } from "./curveSceneEvidence";
 import { makeWorkflowEvidence, workflowSource } from "./curveWorkflowEvidence";
 import { adaptCurveDefinition } from "./infrastructure";
@@ -9,38 +9,17 @@ import type { CurveAnalysisWorkspaceDocument } from "./persistence";
 
 export type DatumClipSide = "positive" | "negative";
 type Vertex = [number, number, number];
-type SignedVertex = { point: Vertex; distance: number };
-
-export function isDatumClippablePolyline(definition: CanonicalCurveDefinition) {
-    return definition.representation === "polyline" && definition.dimension === 3
-        && !definition.domain.closed && !definition.domain.periodic && definition.source.settings?.recipe === undefined;
-}
-
-function planeCut(a: SignedVertex, b: SignedVertex): Vertex {
-    if (a.distance === 0) return a.point;
-    if (b.distance === 0) return b.point;
-    const scale = Math.max(Math.abs(a.distance), Math.abs(b.distance));
-    const start = Math.abs(a.distance) / scale, end = Math.abs(b.distance) / scale;
-    const fraction = start / (start + end);
-    const mix = (axis: 0 | 1 | 2) => (1 - fraction) * a.point[axis] + fraction * b.point[axis];
-    return [mix(0), mix(1), mix(2)];
-}
 
 export function clipRecordedPolyline(definition: CanonicalCurveDefinition, plane: CurveDatumPlane, side: DatumClipSide) {
-    if (!isDatumClippablePolyline(definition)) throw new Error("Datum clipping requires an open recorded 3D polyline.");
-    const distanceToPlane = datumPlaneSignedDistance(plane);
+    if (!isOpenRecordedDatumPolyline(definition)) throw new Error("Datum clipping requires an open recorded 3D polyline.");
     const sign = side === "positive" ? 1 : -1;
-    const vertices = scenePolylinePath(definition).map(([x, y, z]): SignedVertex => {
-        const distance = sign * distanceToPlane({ x, y, z });
-        if (!Number.isFinite(distance)) throw new Error("A recorded vertex is outside the plane calculation's numeric range.");
-        return { point: [x, y, z], distance };
-    });
+    const vertices = recordedDatumVertices(definition, datumPlaneSignedDistance(plane));
 
     const portions: Vertex[][] = [];
     let portion: Vertex[] = [];
-    const append = (point: Vertex) => {
+    const append = ({ x, y, z }: Vec3) => {
         const last = portion.at(-1);
-        if (!last || !point.every((value, axis) => value === last[axis])) portion.push(point);
+        if (!last || last[0] !== x || last[1] !== y || last[2] !== z) portion.push([x, y, z]);
     };
     const finish = () => {
         if (portion.length > 1) portions.push(portion);
@@ -49,16 +28,16 @@ export function clipRecordedPolyline(definition: CanonicalCurveDefinition, plane
 
     for (let i = 1; i < vertices.length; i++) {
         const a = vertices[i - 1], b = vertices[i];
-        const keepA = a.distance >= 0, keepB = b.distance >= 0;
+        const keepA = sign * a.signed >= 0, keepB = sign * b.signed >= 0;
         if (keepA && keepB) {
             append(a.point);
             append(b.point);
         } else if (keepA) {
             append(a.point);
-            append(planeCut(a, b));
+            append(interpolateDatumEdge(a, b).point);
             finish();
         } else if (keepB) {
-            append(planeCut(a, b));
+            append(interpolateDatumEdge(a, b).point);
             append(b.point);
         }
     }

@@ -3,8 +3,9 @@ import { createCurveWorkspaceAttachment } from "@math3d/core";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { curvePlainJson } from "../curveAnalysis/curveScene";
 import { appendWorkflowEvidence } from "../curveAnalysis/curveSceneEvidence";
-import { PLANE_CROSSING_SAMPLES, type CurveDatumPlane, type CurvePlaneCrossingResult } from "../curveAnalysis/curvePlaneCrossings";
-import { clipActiveScenePolyline, isDatumClippablePolyline, type DatumClipSide } from "../curveAnalysis/curvePolylineDatumClip";
+import { isOpenRecordedDatumPolyline, type CurveDatumPlane } from "../curveAnalysis/curveDatumPlane";
+import { PLANE_CROSSING_SAMPLES, type CurvePlaneCrossingResult } from "../curveAnalysis/curvePlaneCrossings";
+import { clipActiveScenePolyline, type DatumClipSide } from "../curveAnalysis/curvePolylineDatumClip";
 import { runCurveNumericalStudy } from "../curveAnalysis/curveNumericalStudyClient";
 
 const initialPlane = { x: "0", y: "0", z: "1", offset: "0", tolerance: "0.00000001", samples: String(PLANE_CROSSING_SAMPLES.initial) };
@@ -28,8 +29,10 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
     const active = workspace.scene.entries.find(entry => entry.id === workspace.scene.activeId);
     const definition = active?.definition;
     const canStudy = visible && active?.visible && definition?.dimension === 3;
-    const canClip = canStudy && definition && isDatumClippablePolyline(definition);
-    const key = JSON.stringify([active?.id, definition?.identity.curveRevision, definition?.fingerprint, active?.visible, form]);
+    const recorded = !!definition && isOpenRecordedDatumPolyline(definition);
+    const { samples, ...planeForm } = form;
+    const key = JSON.stringify([active?.id, definition?.identity.curveRevision, definition?.fingerprint, active?.visible,
+        planeForm, recorded ? null : samples]);
     const latest = useRef({ key, visible });
     latest.current = { key, visible };
     const result = canStudy && retained?.key === key ? retained.result : null;
@@ -78,7 +81,7 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
     };
 
     const clip = () => {
-        if (!canClip || !active || pending.current) return;
+        if (!canStudy || !recorded || !active || pending.current) return;
         setNotice("");
         try {
             const result = clipActiveScenePolyline(workspace, datum(), side);
@@ -111,13 +114,14 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
         <label key={name}>{label}<input type="number" step={step} value={form[name]}
             onChange={event => { setForm({ ...form, [name]: event.target.value }); setClipNotice(""); }}/></label>;
     const unit = definition?.units.position;
+    const rows = result?.recorded?.rows ?? result?.crossings.map(hit => ({ ...hit, kind: "Crossing" as const })) ?? [];
     return <section className="curve-scene-tool" data-testid="curve-scene-plane-crossings">
         <fieldset>
             <legend>Datum plane · n · p = d</legend>
             {normalFields.map(axis => field(axis, `Plane normal ${axis}`))}
             {field("offset", "Plane offset d")}
         </fieldset>
-        {canClip && <fieldset>
+        {canStudy && recorded && <fieldset>
             <legend>Clip recorded polyline</legend>
             <label>Keep side<select value={side} onChange={event => { setSide(event.target.value as DatumClipSide); setClipNotice(""); }}>
                 <option value="positive">Positive · n · p ≥ d</option>
@@ -126,7 +130,7 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
             <button type="button" disabled={!!phase} onClick={clip}>Create clipped curves</button>
         </fieldset>}
         {field("tolerance", unit ? `Plane tolerance (${unit})` : "Plane tolerance")}
-        {field("samples", "Plane sample budget", "1")}
+        {recorded ? <p>The study scans the recorded polyline edges.</p> : field("samples", "Plane sample budget", "1")}
         <div className="curve-scene-actions">
             <button type="button" disabled={!canStudy || !!phase} onClick={() => void run()}>Find plane crossings</button>
             {phase && <button type="button" onClick={() => pending.current?.abort(new Error("Plane crossing study cancelled."))}>Cancel study</button>}
@@ -134,14 +138,21 @@ export function CurveScenePlaneCrossings({ workspace, onChange, onProbe, visible
         </div>
         {!canStudy && <p>Activate a visible 3D Curve to measure its plane crossings.</p>}
         {result && <>
-            <p>{result.crossings.length} interior crossings · {(100 * Number(result.evidence.summary["Valid grid coverage"])).toFixed(1)}% valid grid coverage</p>
+            <p>{result.crossings.length} interior crossings · {result.recorded
+                ? `${result.recorded.edgeCount} recorded edges` : `${(100 * Number(result.evidence.summary["Valid grid coverage"])).toFixed(1)}% valid grid coverage`}</p>
             {result.evidence.warnings.map(warning => <p key={warning}>{warning}</p>)}
-            {!!result.crossings.length && <div className="curve-contact-table"><table aria-label="Plane crossing results">
-                <thead><tr><th scope="col">t</th><th scope="col">Direction</th><th scope="col">Residual ({unit})</th><th scope="col">Probe</th></tr></thead>
-                <tbody>{result.crossings.map(({ t, direction, residual }, index) => <tr key={t}>
-                    <td>{display(t)}</td><td>{direction}</td><td>{residual.toExponential(3)}</td>
-                    <td><button type="button" disabled={!onProbe || !!phase} aria-label={`Probe crossing ${index + 1}`}
-                        onClick={() => onProbe?.((t - result.domain[0]) / (result.domain[1] - result.domain[0]))}>Locate</button></td>
+            {!!rows.length && <div className="curve-contact-table"><table aria-label="Plane crossing results">
+                <thead><tr>{result.recorded && <th scope="col">Result</th>}<th scope="col">t</th>
+                    {result.recorded && <th scope="col">Interval end</th>}
+                    <th scope="col">Direction</th><th scope="col">Residual ({unit})</th><th scope="col">Probe</th></tr></thead>
+                <tbody>{rows.map((row, index) => <tr key={index}>
+                    {result.recorded && <td>{row.kind}</td>}<td>{display(row.t)}</td>
+                    {result.recorded && <td>{"end" in row ? display(row.end) : "—"}</td>}
+                    <td>{"direction" in row ? row.direction : "—"}</td>
+                    <td>{"residual" in row ? row.residual.toExponential(3) : "—"}</td>
+                    <td>{"point" in row && <button type="button" disabled={!onProbe || !!phase}
+                        aria-label={`Probe ${row.kind.toLowerCase()} ${index + 1}`}
+                        onClick={() => onProbe?.((row.t - result.domain[0]) / (result.domain[1] - result.domain[0]))}>Locate</button>}</td>
                 </tr>)}</tbody>
             </table></div>}
         </>}
