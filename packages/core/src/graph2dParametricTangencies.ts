@@ -1,10 +1,11 @@
 import { parametricDet, parametricDot, parametricNorm, parametricScale, parametricSubtract,
   type BoundedParametricEvaluator, type ParametricPoint } from "./graph2dParametricJets";
+import { parametricNormalGraphJets } from "./graph2dParametricContactJets";
 import type { ParametricBranchInterval, ParametricPairSeed, ParametricPairScan } from "./graph2dParametricBranchCandidates";
 
-export type ParametricRegularPairEvidence = Readonly<{ kind:"transverse"|"tangential-touch"|"unresolved";
+export type ParametricRegularPairEvidence = Readonly<{ kind:"transverse"|"tangential-touch"|"tangential-cross"|"unresolved";
   firstParameter:number;secondParameter:number;point:ParametricPoint;residual:number;tangentSine:number|null;
-  normalGap:number|null;contactOrder:2|null;gapSamples:readonly number[];
+  normalGap:number|null;contactOrder:2|3|4|null;gapSamples:readonly number[];
   evidence:"numerically-supported"|"candidate";diagnostics:readonly string[] }>;
 export type ParametricRegularPairResult = Readonly<{ events:readonly ParametricRegularPairEvidence[];
   status:"complete"|"incomplete";diagnostics:readonly string[];refined:number }>;
@@ -14,8 +15,8 @@ type Pair = {s:number;t:number;p:ParametricPoint;q:ParametricPoint;v:ParametricP
 
 /** PS-05 regular-branch refinement. A numeric contact is not a proof of exact equality.
  * For quadratic tangency solve matching tangent coordinate + parallel tangent conditions,
- * then independently check the normal gap at two scales. Higher-order contact and retracing
- * remain unresolved. No display state or renderer sampling is used. */
+ * then independently check the normal gap at two scales. Higher-order roots use
+ * graph-jet derivative equations; retracing is not inferred by this routine. */
 export function refineParametricRegularPairs(e:BoundedParametricEvaluator, scan:ParametricPairScan,
   tolerance:number):ParametricRegularPairResult {
   if(!Number.isFinite(tolerance)||tolerance<=0)throw new RangeError("Invalid coordinate tolerance.");
@@ -33,9 +34,9 @@ export function refineParametricRegularPairs(e:BoundedParametricEvaluator, scan:
     return Number.isFinite(residual)&&Number.isFinite(sine)?{s,t,p,q,v,w,speed1,speed2,d,residual,sine}:null;
   };
   const precision=(z:Pair)=>64*Number.EPSILON*Math.max(scale,Math.abs(z.p.x),Math.abs(z.p.y),Math.abs(z.q.x),Math.abs(z.q.y));
-  const event=(z:Pair,kind:ParametricRegularPairEvidence["kind"],normalGap:number|null,gapSamples:readonly number[]=[],notes:readonly string[]=[]):ParametricRegularPairEvidence=>({
+  const event=(z:Pair,kind:ParametricRegularPairEvidence["kind"],normalGap:number|null,gapSamples:readonly number[]=[],notes:readonly string[]=[],order:2|3|4|null=null):ParametricRegularPairEvidence=>({
     kind,firstParameter:z.s,secondParameter:z.t,point:{x:z.p.x+(z.q.x-z.p.x)/2,y:z.p.y+(z.q.y-z.p.y)/2},residual:z.residual,
-    tangentSine:Math.abs(z.sine),normalGap,contactOrder:kind==="tangential-touch"?2:null,gapSamples,
+    tangentSine:Math.abs(z.sine),normalGap,contactOrder:order,gapSamples,
     evidence:kind==="unresolved"?"candidate":"numerically-supported",diagnostics:notes });
   // Residual alone is insufficient near a stationary branch: its coordinate error
   // can correspond to a much larger parameter error. Use a local conditioning
@@ -90,8 +91,39 @@ export function refineParametricRegularPairs(e:BoundedParametricEvaluator, scan:
     }
     return Math.abs(z.sine)<=1e-8&&Math.abs(parametricDot(direction,z.d))<=precision(z)?z:null;
   };
+  // For a higher-order zero, g′=0 is rank-deficient. Instead solve g″=0 or
+  // g‴=0 together with equal tangent coordinate, using the next graph jet.
+  const solveHigher=(seed:ParametricPairSeed,initial:Pair,order:3|4):Pair|null=>{
+    const direction=parametricScale(initial.v,1/initial.speed1),k=order-1;
+    const factor=scale**(k-1);
+    const values=(z:Pair)=>{
+      const a=parametricNormalGraphJets(e,z.s,direction,order),b=parametricNormalGraphJets(e,z.t,direction,order);
+      if(!a||!b)return null;
+      const f=parametricDot(direction,z.d)/scale,g=(a[k]!-b[k]!)*factor;
+      const j11=parametricDot(direction,z.v)/scale,j12=-parametricDot(direction,z.w)/scale;
+      const j21=a[order]!*parametricDot(direction,z.v)*factor,j22=-b[order]!*parametricDot(direction,z.w)*factor;
+      return [f,g,j11,j12,j21,j22].every(Number.isFinite)?{f,g,j11,j12,j21,j22}:null;
+    };
+    let z=initial;
+    for(let i=0;i<20&&!e.stoppedBy&&!e.cancelled;i++){
+      const m=values(z);if(!m)return null;
+      const {f,g,j11,j12,j21,j22}=m,det=j11*j22-j12*j21;
+      if(!Number.isFinite(det)||Math.abs(det)<=1e-12*Math.hypot(j11,j12)*Math.hypot(j21,j22))break;
+      const ds=(-f*j22+g*j12)/det,dt=(-g*j11+f*j21)/det;
+      if(!Number.isFinite(ds)||!Number.isFinite(dt))break;
+      let next:Pair|null=null;
+      for(const lambda of [1,.5,.25,.125]){
+        const s=clamp(z.s+lambda*ds,seed.first),t=clamp(z.t+lambda*dt,seed.second);
+        if(s===z.s&&t===z.t)continue;
+        const candidate=read(s,t),q=candidate&&values(candidate);
+        if(candidate&&q&&Math.hypot(q.f,q.g)<Math.hypot(f,g)){next=candidate;break;}
+      }
+      if(!next)break;z=next;
+    }
+    return Math.abs(z.sine)<=1e-8&&Math.abs(parametricDot(direction,z.d))<=precision(z)?z:null;
+  };
   // Invert the projection independently on each regular branch using a checked bracket.
-  const verifyTouch=(seed:ParametricPairSeed,z:Pair):ParametricRegularPairEvidence|null=>{
+  const verifyTouch=(seed:ParametricPairSeed,z:Pair,order:2|3|4=2):ParametricRegularPairEvidence|null=>{
     if(z.residual>tolerance||precision(z)>tolerance)return null;
     const tangent=parametricScale(z.v,1/z.speed1),normal={x:-tangent.y,y:tangent.x};
     const gap=parametricDot(normal,z.d);
@@ -100,12 +132,20 @@ export function refineParametricRegularPairs(e:BoundedParametricEvaluator, scan:
     // This intentionally declines some true contacts whose floating values cannot establish coincidence.
     const proj=parametricDot(tangent,z.d),gapLimit=128*Number.EPSILON**2*scale;
     if(Math.abs(gap)>gapLimit)return event(z,"unresolved",gap,[],["tangency-gap-unresolved"]);
-    const a=e.jet(z.s,2),b=e.jet(z.t,2);
     const v1=parametricDot(tangent,z.v),v2=parametricDot(tangent,z.w);
-    if(!a.value||!b.value||a.method!=="symbolic-rules"||b.method!=="symbolic-rules"||Math.min(Math.abs(v1),Math.abs(v2))<=scale/span*1e-8)return null;
-    const curvatureGap=parametricDot(normal,a.value)/v1**2-parametricDot(normal,b.value)/v2**2;
-    if(!Number.isFinite(curvatureGap)||Math.abs(curvatureGap)*scale<1e-6||Math.abs(proj)>precision(z))
+    if(Math.min(Math.abs(v1),Math.abs(v2))<=scale/span*1e-8)return null;
+    const a=parametricNormalGraphJets(e,z.s,tangent,order),b=parametricNormalGraphJets(e,z.t,tangent,order);
+    if(!a||!b)return null;
+    const coefficient=a[order]!-b[order]!, normalized=coefficient*scale**(order-1);
+    if(!Number.isFinite(normalized)||Math.abs(normalized)<1e-6||Math.abs(proj)>precision(z))
       return event(z,"unresolved",gap,[],["higher-order-or-overlap-unresolved"]);
+    // If any lower-order normal graph coefficient is materially nonzero, this
+    // is not evidence for the requested order; do not infer order from ratios alone.
+    for(let k=2;k<order;k++){
+      const lower=(a[k]!-b[k]!)*scale**(k-1);
+      if(!Number.isFinite(lower)||Math.abs(lower)>1e-8*Math.max(1,Math.abs(normalized)))
+        return event(z,"unresolved",gap,[],["lower-order-jet-disagreement"]);
+    }
     const projection=(p:ParametricPoint)=>parametricDot(tangent,parametricSubtract(p,z.p));
     const projected=(t:number)=>{const p=e.point(t);return p?projection(p):null;};
     const range=(b:ParametricBranchInterval)=>{
@@ -139,10 +179,10 @@ export function refineParametricRegularPairs(e:BoundedParametricEvaluator, scan:
       if(!p||!q)return event(z,"unresolved",gap,samples,["projection-refinement-unresolved"]);
       samples.push(parametricDot(normal,parametricSubtract(p,q))-gap);
     }
-    const sign=Math.sign(curvatureGap),ratios=[samples[0]!/samples[1]!,samples[3]!/samples[2]!];
-    if(samples.some(g=>Math.sign(g)!==sign||Math.abs(g)<=precision(z)*16)||ratios.some(r=>r<2.5||r>6))
+    const sign=Math.sign(coefficient),ratios=[samples[0]!/samples[1]!,samples[3]!/samples[2]!],expected=2**order;
+    if(samples.some((g,i)=>Math.sign(g)!==sign*(i<2&&order%2?-1:1)||Math.abs(g)<=precision(z)*16)||ratios.some(r=>r<expected*.625||r>expected*1.5))
       return event(z,"unresolved",gap,samples,["contact-order-unresolved"]);
-    return event(z,"tangential-touch",gap,samples);
+    return event(z,order%2?"tangential-cross":"tangential-touch",gap,samples,[],order);
   };
   let refined=0;
   const near=(a:ParametricRegularPairEvidence,b:ParametricRegularPairEvidence)=>
@@ -160,7 +200,14 @@ export function refineParametricRegularPairs(e:BoundedParametricEvaluator, scan:
     let found:ParametricRegularPairEvidence|null=null;
     // A close nearly parallel candidate may have an even-order zero that direct Newton cannot resolve.
     if(Math.abs(initial.sine)<.25){const parallel=solveParallel(seed,initial);if(parallel)found=verifyTouch(seed,parallel);}
-    if(found?.kind!=="tangential-touch"){
+    if(found?.kind!=="tangential-touch"&&Math.abs(initial.sine)<.25){
+      for(const order of [3,4] as const){
+        if(e.stoppedBy||e.cancelled)break;
+        const root=solveHigher(seed,initial,order),possible=root&&verifyTouch(seed,root,order);
+        if(possible&&possible.kind!=="unresolved"){found=possible;break;}
+      }
+    }
+    if(found?.kind!=="tangential-touch"&&found?.kind!=="tangential-cross"){
       const crossing=solveTransverse(seed,initial);if(crossing)found=event(crossing,"transverse",null);
     }
     if(!found){if(initial.residual<=tolerance)found=event(initial,"unresolved",null,[],["pair-refinement-unresolved"]);else{diagnostics.add("pair-refinement-unresolved");continue;}}

@@ -14,7 +14,7 @@ it.each(singularityFixtures.filter(f=>["F06","F07","F12"].includes(f.id)))("reco
   expect(r.candidates[0]?.parameter).toBeCloseTo(f.parameters[0]!,7);
   expect(r.candidates[0]?.limitingTangent).not.toBeNull();
 });
-it.each([ ["t^2","t^5"], ["t^3","t^6"], ["t^2","0"] ])("does not promote other stationary jets to cusps: %s %s",(x,y)=>{
+it.each([ ["t^3","t^6"], ["t^2","0"] ])("does not promote other stationary jets to cusps: %s %s",(x,y)=>{
   expect(run(x!,y!).candidates.map(c=>c.kind)).toEqual(["stationary"]);
 });
 it("does not invent zero velocity from a corner or a regular inflection",()=>{
@@ -33,4 +33,12 @@ it("reports exhausted work without exceeding the budget",()=>{
 it("does not assert a cusp for an arbitrarily small nonzero normal velocity",()=>{
   const r=run("t^2","t^3+1e-18*t");
   expect(r.candidates.every(c=>c.kind!=="ordinary-cusp")).toBe(true);
+});
+
+it.each([["t^2","t^5",2],["t^4","t^5",4]])("qualifies selected higher cusp %s, %s",(x,y,m)=>{
+ const result=run(x as string,y as string);expect(result.candidates.map(c=>c.kind)).toEqual(["higher-cusp"]);expect(result.candidates[0]?.cuspOrders).toEqual([m,5]);
+});
+it("does not infer a cusp from even-order retracing or a lower even normal jet",()=>{
+ expect(run("t^2","t^4").candidates[0]?.kind).toBe("stationary");
+ expect(run("t^2","t^4+t^5").candidates[0]?.kind).toBe("stationary");
 });

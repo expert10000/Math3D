@@ -4,7 +4,7 @@ import { evaluateGraph2DExpression, type Graph2DExpressionAst } from "./graph2dE
 import { graph2DExpressionPossibleDomainBoundary } from "./graph2dInterval";
 
 export type ParametricPoint = Readonly<{ x: number; y: number }>;
-export type ParametricJetOrder = 1 | 2 | 3;
+export type ParametricJetOrder = 1 | 2 | 3 | 4 | 5;
 export type ParametricJet = Readonly<{ order: ParametricJetOrder; value: ParametricPoint | null;
   method: "symbolic-rules" | "finite-difference" | "unavailable"; estimatedError: number | null;
   step: number | null; diagnostic: string | null }>;
@@ -32,7 +32,7 @@ export function createBoundedParametricEvaluator(input: Readonly<{ object: Graph
     throw new RangeError("Invalid bounded parametric evaluator request.");
   const original = [object.xExpression.ast, object.yExpression.ast] as const;
   const plans: (readonly [Graph2DExpressionAst, Graph2DExpressionAst] | null)[] = [original];
-  for (let k=1; k<=3; k++) {
+  for (let k=1; k<=5; k++) {
     const prior = plans[k-1];
     const x = prior && differentiateGraph2DExpression(prior[0], 1, "t");
     const y = prior && differentiateGraph2DExpression(prior[1], 1, "t");
@@ -70,7 +70,9 @@ export function createBoundedParametricEvaluator(input: Readonly<{ object: Graph
   // cancellation of corners by central differences. Endpoints intentionally have no fallback.
   const weights = { 1: [-3/2, 2, -1/2], 2: [2, -5, 4, -1], 3: [-5/2, 9, -12, 7, -3/2] } as const;
   const numerical = (t: number, order: ParametricJetOrder): ParametricJet => {
-    const coefficients = weights[order], width = coefficients.length - 1;
+    // Higher orders intentionally require checked symbolic plans.
+    if (order > 3) return unavailable(order, "higher-order-symbolic-plan-unavailable");
+    const coefficients = weights[order as 1 | 2 | 3], width = coefficients.length - 1;
     const h = Math.min(span * .002, (t-interval.min)/(width+1), (interval.max-t)/(width+1));
     if (!(h > 32*Number.EPSILON*Math.max(Math.abs(t), span)) || !safe(t-width*h, t+width*h))
       return unavailable(order, "invalid-neighborhood");
