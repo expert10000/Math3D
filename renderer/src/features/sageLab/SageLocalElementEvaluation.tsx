@@ -1,29 +1,37 @@
 import { useState, type Ref } from "react";
-import { evaluateSageSplitLocalElement, type SageLocalExtensionResult, type SageSplitElementBranch } from "@math3d/core";
+import { evaluateSageRamifiedLocalElement, evaluateSageSplitLocalElement, parseSageLocalExtensionInput,
+  type SageLocalExtensionResult, type SageRamifiedElementEvaluation, type SageSplitElementBranch } from "@math3d/core";
+import { exactFraction } from "./numberTheoryStudy";
 
-type Props = { study: SageLocalExtensionResult; generator: string; sectionRef?: Ref<HTMLElement> };
+type Props = { study: SageLocalExtensionResult; request: unknown; generator: string; sectionRef?: Ref<HTMLElement> };
 
-export default function SageSplitLocalEvaluation({ study, generator, sectionRef }: Props) {
+export default function SageLocalElementEvaluation({ study, request, generator, sectionRef }: Props) {
   const [u, setU] = useState("0");
   const [v, setV] = useState("1");
   const [d, setD] = useState("1");
-  const [branches, setBranches] = useState<readonly SageSplitElementBranch[]>([]);
+  const [result, setResult] = useState<{ branches: readonly SageSplitElementBranch[] } |
+    { ramified: SageRamifiedElementEvaluation } | null>(null);
   const [error, setError] = useState("");
+  const ramified = study.splitting === "ramified";
 
   const update = (setter: (value: string) => void, value: string) => {
     setter(value);
-    setBranches([]);
+    setResult(null);
     setError("");
   };
   const evaluate = () => {
     try {
-      setBranches(evaluateSageSplitLocalElement(study, { coefficients: [u.trim(), v.trim()], denominator: d.trim() }));
+      const element = { coefficients: [u.trim(), v.trim()] as const, denominator: d.trim() };
+      setResult(ramified ? { ramified: evaluateSageRamifiedLocalElement(study, parseSageLocalExtensionInput(request), element) }
+        : { branches: evaluateSageSplitLocalElement(study, element) });
       setError("");
     } catch (failure) {
-      setBranches([]);
+      setResult(null);
       setError(failure instanceof Error ? failure.message : String(failure));
     }
   };
+  const splitResult = result && "branches" in result ? result.branches : [];
+  const ramifiedResult = result && "ramified" in result ? result.ramified : null;
 
   return <section className="sage-study" aria-label="Evaluate field element" ref={sectionRef} tabIndex={-1}>
     <h3>Evaluate field element</h3>
@@ -34,13 +42,15 @@ export default function SageSplitLocalEvaluation({ study, generator, sectionRef 
         <label>Generator coefficient v<input value={v} onChange={(event) => update(setV, event.target.value)} /></label>
         <label>Denominator d<input inputMode="numeric" value={d} onChange={(event) => update(setD, event.target.value)} /></label>
       </fieldset>
-      <div className="sage-study-actions"><button type="submit">Evaluate in both branches</button></div>
+      <div className="sage-study-actions"><button type="submit">
+        {ramified ? "Evaluate in ramified field" : "Evaluate in both branches"}
+      </button></div>
     </form>
     {error && <p role="alert">{error}</p>}
-    {branches.length > 0 && <div className="sage-study-table">
+    {splitResult.length > 0 && <div className="sage-study-table">
       <table aria-label="Split branch evaluations">
         <thead><tr><th scope="col">Prime ideal</th><th scope="col">Value in ℚₚ</th><th scope="col">Valuation</th></tr></thead>
-        <tbody>{branches.map((branch, index) => {
+        <tbody>{splitResult.map((branch, index) => {
           const { numerator, denominator } = branch.representative;
           const representative = denominator === "1" ? numerator : `${numerator}/${denominator}`;
           const cutoff = branch.absolutePrecision === null ? null : `O(${study.prime}^${branch.absolutePrecision})`;
@@ -53,5 +63,18 @@ export default function SageSplitLocalEvaluation({ study, generator, sectionRef 
         })}</tbody>
       </table>
     </div>}
+    {ramifiedResult && <section aria-label="Ramified element evaluation" aria-live="polite">
+      <dl>
+        <dt>Constant term (exact)</dt><dd>{exactFraction(ramifiedResult.constant)}</dd>
+        <dt>Coefficient of π (exact)</dt><dd>{exactFraction(ramifiedResult.uniformizerCoefficient)}</dd>
+        <dt>Normalized valuation v<sub>π</sub></dt>
+        <dd>{ramifiedResult.valuation === "infinity" ? "∞ (exact zero)" : ramifiedResult.valuation}</dd>
+        <dt>Local status</dt>
+        <dd>{ramifiedResult.residue === null ? "Nonintegral" : ramifiedResult.valuation === 0 ? "Unit" : "Integral nonunit"}</dd>
+        {ramifiedResult.residue !== null && <>
+          <dt>Residue modulo π</dt><dd>{ramifiedResult.residue}</dd>
+        </>}
+      </dl>
+    </section>}
   </section>;
 }

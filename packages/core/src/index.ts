@@ -36,6 +36,7 @@ export * from "./sageFiniteFieldExplorer";
 export * from "./sagePadicWorkspace";
 export * from "./sageLocalExtensions";
 export * from "./sageSplitLocalEvaluation";
+export * from "./sageRamifiedLocalEvaluation";
 export * from "./ellipticCurve";
 export * from "./sageEllipticCurve";
 export * from "./ellipticCurveVisualization";

@@ -7,7 +7,7 @@ import { buildAlgebraOperationRequest, createProjectAlgebraEvidence, parseSageLo
   type ProjectAlgebraEvidence, type SageLocalExtensionResult } from "@math3d/core";
 import { sageExecutionRegistry, type SageOperationHandle } from "../../services/sageOperationExecution";
 import { formatIntegralElement, formatSquarefreeGeneratorImage, studyTargetLabel } from "./numberTheoryStudy";
-import SageSplitLocalEvaluation from "./SageSplitLocalEvaluation";
+import SageLocalElementEvaluation from "./SageLocalElementEvaluation";
 
 type Props = { project: Math3DProject | null;
   selected: ProjectAlgebraEvidence | null;
@@ -275,8 +275,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
             <small>{branch.localField}</small>
           </div>)}
         </div>
-        {result.splitting === "split" && <SageSplitLocalEvaluation key={selected?.id} study={result}
-          generator={originalGenerator} sectionRef={evaluationSection} />}
+        {selected && result.splitting !== "inert" && <SageLocalElementEvaluation key={selected.id} study={result}
+          request={selected.request.params} generator={originalGenerator} sectionRef={evaluationSection} />}
         <small>Finite-precision local models are tied to these prime ideals by residue data. A canonical
           NumberField.completion map is not asserted.</small>
       </section>}

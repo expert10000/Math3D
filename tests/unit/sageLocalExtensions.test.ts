@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { addMath3DProjectAlgebraEvidence, algebraOperationsFor, buildAlgebraOperationRequest, compareImaginaryQuadraticPrimeClasses,
   createAlgebraObjectRecord, createMath3DProject, createMixedWorkspaceDocument,
-  createProjectAlgebraEvidence, createProjectAlgebraObjectId, evaluateSageSplitLocalElement, inspectImaginaryQuadraticPrime, parseMath3DProject,
+  createProjectAlgebraEvidence, createProjectAlgebraObjectId, evaluateSageRamifiedLocalElement, evaluateSageSplitLocalElement,
+  inspectImaginaryQuadraticPrime, parseMath3DProject,
   inspectImaginaryQuadraticPrimePower,
   parseProjectAlgebraEvidence, parseSageLocalExtensionResult, buildSageLocalExtensionInput,
   serializeMath3DProject, solveImaginaryQuadraticIntegralNorm, structuralHash, summarizeSageLocalExtensionPrimes, type SageLocalExtensionResult,
@@ -269,6 +270,23 @@ describe("SAGE-G03 quadratic local extensions", () => {
     const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
     expect(reopened.algebraEvidence?.[0].result).toEqual(result);
     expect(branch).toMatchObject({ ramificationIndex: 2, residueDegree: 1, uniformizerValuation: 1, basePrimeValuation: 2 });
+    const savedResult = reopened.algebraEvidence?.[0].result as SageLocalExtensionResult;
+    const input = buildSageLocalExtensionInput(reopened, target, 2, 6);
+    const evaluate = (u: string, d: string, v = "1") =>
+      evaluateSageRamifiedLocalElement(savedResult, input, { coefficients: [u, v], denominator: d });
+    expect(evaluate(String(-Number(offset)), multiplier)).toEqual({
+      constant: { numerator: "0", denominator: "1" }, uniformizerCoefficient: { numerator: "1", denominator: "1" },
+      valuation: 1, residue: "0",
+    });
+    expect(evaluate(String(2 * Number(multiplier) - Number(offset)), String(2 * Number(multiplier)))).toEqual({
+      constant: { numerator: "1", denominator: "1" }, uniformizerCoefficient: { numerator: "1", denominator: "2" },
+      valuation: -1, residue: null,
+    });
+    expect(evaluate(String(Number(multiplier) - Number(offset)), multiplier)).toMatchObject({ valuation: 0, residue: "1" });
+    expect(evaluate("0", "2", "0")).toEqual({
+      constant: { numerator: "0", denominator: "1" }, uniformizerCoefficient: { numerator: "0", denominator: "1" },
+      valuation: "infinity", residue: "0",
+    });
     const reject = (forged: typeof result & { generatorShift?: number }, message: RegExp) => {
       expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
         project.identity.id, project.algebraObjects!)).toThrow(message);
@@ -278,6 +296,9 @@ describe("SAGE-G03 quadratic local extensions", () => {
     reject({ ...result, branches: [{ ...branch, generatorResidue: residue === "0" ? "1" : "0" }] }, /prime-ideal residue/);
     reject({ ...result, branches: [{ ...branch, basePrimeValuation: 1 }] }, /uniformizer data/);
     reject({ ...result, generatorShift: 1 }, /generator shift/);
+    expect(() => evaluateSageRamifiedLocalElement({
+      ...savedResult, ramifiedIntegralUniformizer: { ...savedResult.ramifiedIntegralUniformizer!, offset: "9" },
+    }, input, { coefficients: ["0", "1"], denominator: "1" })).toThrow(/generator relation/);
   });
 
   it.each([
@@ -422,6 +443,12 @@ describe("SAGE-G03 quadratic local extensions", () => {
         project.identity.id, project.algebraObjects!)).toThrow(message);
     };
     const { ramifiedGenerator: _omitted, ...withoutRelation } = result;
+    const input = buildSageLocalExtensionInput(reopened, target, 5, 8);
+    expect(evaluateSageRamifiedLocalElement(reopened.algebraEvidence?.[0].result as SageLocalExtensionResult, input,
+      { coefficients: [String(-Number(offset)), String(denominator)], denominator: "25" })).toEqual({
+      constant: { numerator: "0", denominator: "1" }, uniformizerCoefficient: { numerator: "1", denominator: "5" },
+      valuation: -1, residue: null,
+    });
     reject(withoutRelation, /Ramified generator relation/);
     reject({ ...result, ramifiedGenerator: { ...ramifiedGenerator, multiplier: "1" } }, /Ramified generator relation/);
     reject({ ...result, ramifiedGenerator: { ...ramifiedGenerator, denominator: denominator === 1 ? 2 : 1 } },
@@ -447,6 +474,14 @@ describe("SAGE-G03 quadratic local extensions", () => {
     expect(reopened.algebraObjects?.find(({ id }) => id === k.id)?.revisions[0]).toEqual(k);
     expect(reopened.algebraEvidence?.[0].result).toEqual(result);
     expect(translateSageLocalExtensionPolynomial(polynomial, shift)).toEqual(localPolynomial);
+    const input = buildSageLocalExtensionInput(reopened, target, 5, 8);
+    const savedResult = reopened.algebraEvidence?.[0].result as SageLocalExtensionResult;
+    const element = { coefficients: [String(-shift), "1"] as const, denominator: "5" };
+    expect(evaluateSageRamifiedLocalElement(savedResult, input, element)).toMatchObject({ valuation: -1, residue: null });
+    expect(evaluateSageRamifiedLocalElement(savedResult, input,
+      { coefficients: ["-35", "0"], denominator: "10" })).toMatchObject({ valuation: 0, residue: "4" });
+    const { generatorShift: _omitted, ...withoutShift } = savedResult;
+    expect(() => evaluateSageRamifiedLocalElement(withoutShift, input, element)).toThrow(/certify an Eisenstein uniformizer/);
     for (const forged of [{ ...result, generatorShift: 2 }, { ...result, generatorShift: 0 },
       { ...result, generatorShift: shift + 5 }, { ...result, branches: [{ ...result.branches[0], generatorResidue: "0" }] }]) {
       expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
@@ -473,6 +508,19 @@ describe("SAGE-G03 quadratic local extensions", () => {
     expect(reopened.algebraEvidence?.[0].certificate?.runtime.sageVersion).toBe("9.5");
     expect(result.branches.map((branch) => [branch.ramificationIndex, branch.residueDegree])).toEqual(degrees);
     expect(result.branches.reduce((sum, branch) => sum + branch.localDegree, 0)).toBe(2);
+  });
+
+  it("verifies the residue of an unshifted ramified generator before evaluating", () => {
+    const { project, k, target } = setup();
+    const input = buildSageLocalExtensionInput(project, target, 5, 8);
+    const source = { ...ramified, target, targetHash: k.contentHash };
+    const element = { coefficients: ["0", "1"] as const, denominator: "5" };
+    const study = parseSageLocalExtensionResult(source, input);
+    expect(evaluateSageRamifiedLocalElement(study, input, element)).toMatchObject({ valuation: -1, residue: null });
+    const forged = parseSageLocalExtensionResult({ ...source,
+      branches: [{ ...source.branches[0], generatorResidue: "1" }],
+    }, input);
+    expect(() => evaluateSageRamifiedLocalElement(forged, input, element)).toThrow(/residue disagrees/);
   });
 
   it("rejects forged e/f, residue order, split root, pinned field and unsupported primes", () => {

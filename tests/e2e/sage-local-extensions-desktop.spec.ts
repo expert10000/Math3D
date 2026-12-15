@@ -267,6 +267,11 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(projections.getByRole("row", { name: /^P1 / })).toContainText("15110110 + O(11^7)");
     await expect(projections.getByRole("row", { name: /^P2 / })).toContainText("48147663/11 + O(11^7)");
     await expect(projections.getByRole("row", { name: /^P2 / })).toContainText("v11 = -1");
+    await reopenedTable.getByRole("button", { name: "Open saved study for prime 5", exact: true }).click();
+    await evaluation.getByLabel("Denominator d").fill("5");
+    await evaluation.getByRole("button", { name: "Evaluate in ramified field" }).click();
+    const ramifiedEvaluation = evaluation.getByRole("region", { name: "Ramified element evaluation" });
+    await expect(ramifiedEvaluation.locator("dd")).toHaveText(["0", "1/5", "-1", "Nonintegral"]);
     expect(imported.algebraObjects.find((entry: { id: string }) => entry.id === k.id).revisions[0]).toEqual(k);
     expect(imported.algebraEvidence).toHaveLength(3);
     expect(imported.algebraEvidence.map((item: { result: { splitting: string } }) => item.result.splitting).sort())

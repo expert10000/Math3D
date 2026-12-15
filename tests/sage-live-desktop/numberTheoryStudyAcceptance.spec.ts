@@ -815,11 +815,12 @@ async function startNumberFieldTestWorker(operation = "sage.numberField.elementD
       for await (const chunk of request) body.push(Buffer.from(chunk));
       const upstream = await fetch(new URL(request.url ?? "/", serviceUrl), {
         method: request.method, body: body.length ? Buffer.concat(body) : undefined,
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", connection: "close" },
       });
       response.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") ?? "application/json" });
       response.end(Buffer.from(await upstream.arrayBuffer()));
     } catch (error) {
+      console.error("Sage test proxy failed", error);
       response.writeHead(502).end(String(error));
     }
   });
@@ -834,17 +835,17 @@ async function startNumberFieldTestWorker(operation = "sage.numberField.elementD
   };
 }
 
-test("live Sage saves split and ramified 2-adic models and reopens them offline", async () => {
+test("live Sage evaluates saved split and ramified local models offline", async () => {
   test.setTimeout(300_000);
   let project = core.createMath3DProject(numberTheorySurfaceWorkspace("split-dyadic-plane"),
     { stableKey: "split-dyadic", title: "Quadratic 2-adic models" });
   const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
     revision: 1, label: "Q", definition: { kind: "rational-field" } });
   project = core.upsertMath3DProjectAlgebraObject(project, q);
-  const field = (label: string, generator: string, constant: string) => {
+  const field = (label: string, generator: string, constant: string, linear = "0") => {
     const record = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, label),
       revision: 1, label, definition: { kind: "number-field", baseField: { objectId: q.id, revision: 1 },
-        definingPolynomial: [constant, "0", "1"], generator } });
+        definingPolynomial: [constant, linear, "1"], generator } });
     project = core.upsertMath3DProjectAlgebraObject(project, record);
     return record;
   };
@@ -853,12 +854,20 @@ test("live Sage saves split and ramified 2-adic models and reopens them offline"
     { record: field("Scaled split at 2", "b", "-153"), scale: 3, relation: "b = -3 + 6ω" },
   ];
   const ramifiedExamples = [
-    { record: field("Gaussian at 2", "a", "1"), relation: "a = 1 + π", polynomial: "2, 2, 1", residue: "1" },
-    { record: field("Scaled Gaussian at 2", "b", "4"), relation: "b = 2 + 2π", polynomial: "2, 2, 1", residue: "0" },
-    { record: field("Square root of two at 2", "c", "-2"), relation: "c = π", polynomial: "-2, 0, 1", residue: "0" },
+    { record: field("Gaussian at 2", "a", "1"), relation: "a = 1 + π", polynomial: "2, 2, 1", residue: "1",
+      elements: [
+        { u: "1", v: "1", d: "2", valuation: "-1", residue: null, coefficient: "1/2" },
+        { u: "0", v: "1", d: "1", valuation: "0", residue: "1", coefficient: "1" },
+        { u: "0", v: "0", d: "2", valuation: "∞ (exact zero)", residue: "0", coefficient: "0" },
+      ] },
+    { record: field("Scaled Gaussian at 2", "b", "4"), relation: "b = 2 + 2π", polynomial: "2, 2, 1", residue: "0",
+      elements: [{ u: "-2", v: "1", d: "2", valuation: "1", residue: "0", coefficient: "1" }] },
+    { record: field("Square root of two at 2", "c", "-2"), relation: "c = π", polynomial: "-2, 0, 1", residue: "0",
+      elements: [] },
   ];
+  const shiftedAtFive = field("Shifted at 5", "t", "-1", "-1");
   const inertField = field("Inert at 2", "d", "-5");
-  const expectedStudies = examples.length + ramifiedExamples.length;
+  const expectedStudies = examples.length + ramifiedExamples.length + 1;
   const worker = await startNumberFieldTestWorker("sage.numberField.localExtensions");
   let ctx: LaunchedSurfaceApp | null = null;
   const open = async (raw: string) => {
@@ -889,6 +898,19 @@ test("live Sage saves split and ramified 2-adic models and reopens them offline"
     await expect(model).toContainText(`Original generator residue ${residue}`);
     await expect(model).toContainText("(valuation 1); v(p)=2");
   };
+  const evaluateRamified = async (local: Locator, element: typeof ramifiedExamples[number]["elements"][number]) => {
+    const form = local.getByRole("region", { name: "Evaluate field element" });
+    await form.getByLabel("Constant coefficient u").fill(element.u);
+    await form.getByLabel("Generator coefficient v").fill(element.v);
+    await form.getByLabel("Denominator d").fill(element.d);
+    await form.getByRole("button", { name: "Evaluate in ramified field" }).click();
+    const result = form.getByRole("region", { name: "Ramified element evaluation" });
+    const fact = (name: string) => result.getByText(name, { exact: true }).locator("xpath=following-sibling::dd[1]");
+    await expect(fact("Normalized valuation vπ")).toHaveText(element.valuation);
+    await expect(fact("Coefficient of π (exact)")).toHaveText(element.coefficient);
+    if (element.residue === null) await expect(fact("Residue modulo π")).toHaveCount(0);
+    else await expect(fact("Residue modulo π")).toHaveText(element.residue);
+  };
   try {
     const workspace = await open(core.serializeMath3DProject(project));
     const local = workspace.getByTestId("number-theory-local-extensions");
@@ -917,6 +939,11 @@ test("live Sage saves split and ramified 2-adic models and reopens them offline"
         { timeout: 60_000 });
       await verifyRamified(local, example);
     }
+    await select(local, shiftedAtFive.id);
+    await table.getByRole("button", { name: "Use prime 5", exact: true }).click();
+    await run.click();
+    await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence",
+      { timeout: 60_000 });
     const raw = await workspace.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
     if (!raw) throw new Error("The saved 2-adic Project is missing.");
     const saved = core.parseMath3DProject(raw);
@@ -943,7 +970,12 @@ test("live Sage saves split and ramified 2-adic models and reopens them offline"
       await select(offline, example.record.id);
       await offline.getByRole("button", { name: "Open saved study for prime 2", exact: true }).click();
       await verifyRamified(offline, example);
+      for (const element of example.elements) await evaluateRamified(offline, element);
     }
+    await select(offline, shiftedAtFive.id);
+    await offline.getByRole("button", { name: "Open saved study for prime 5", exact: true }).click();
+    await expect(offline.getByTestId("local-extension-saved-result")).toContainText("Local uniformizer π = t − 3.");
+    await evaluateRamified(offline, { u: "-3", v: "1", d: "5", valuation: "-1", residue: null, coefficient: "1/5" });
     expect(worker.runs()).toBe(expectedStudies);
     const after = await reopened.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
     expect(core.parseMath3DProject(after).algebraEvidence).toEqual(saved.algebraEvidence);
