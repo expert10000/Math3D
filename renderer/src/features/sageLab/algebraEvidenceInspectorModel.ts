@@ -169,12 +169,20 @@ export const algebraEvidenceInspectorModel = (project: Math3DProject,
       }
       if (local.splitGenerator) facts.push(fact("Squarefree roots",
         local.branches.map((branch, index) => `P${index + 1}: ${branch.squarefreeRootResidue} modulo ${local.prime}^${local.precision}`)));
-      if (local.splitIntegralGenerator) {
-        const { offset, multiplier } = local.splitIntegralGenerator;
+      const integral = local.splitIntegralGenerator ?? local.inertIntegralGenerator;
+      if (integral) {
+        const { offset, multiplier } = integral;
         facts.push(fact("Integral local relation",
-          `ω = (1 + √D)/2. Original generator = ${formatIntegralElement([BigInt(offset), BigInt(multiplier)])}.`),
-        fact("Integral roots", local.branches.map((branch, index) =>
+          `ω = (1 + √D)/2. Original generator = ${formatIntegralElement([BigInt(offset), BigInt(multiplier)])}.`));
+      }
+      if (local.splitIntegralGenerator) {
+        facts.push(fact("Integral roots", local.branches.map((branch, index) =>
           `P${index + 1}: ${branch.integralRootResidue} modulo 2^${local.precision}`)));
+      }
+      if (local.inertIntegralGenerator) {
+        facts.push(fact("Integral generator polynomial", `[${local.inertIntegralGenerator.polynomial.join(", ")}], constant term first`),
+          fact("Residue field basis", "𝔽₄ with basis (1, ω̄) and ω̄² + ω̄ + 1 = 0"),
+          fact("Original generator residue", local.branches[0].generatorResidue));
       }
       checks.push(check("Quadratic local data", "checked",
         "The pinned field discriminant determines split, inert or ramified behavior. Checks cover e·f, ideal norms, residue orders, base-prime valuations, split roots and any change of generator."));

@@ -20,7 +20,7 @@ function numberTheorySurfaceWorkspace(stableKey: string) {
 }
 
 async function openNumberTheoryProject(ctx: LaunchedSurfaceApp,
-  project: { identity: { id: string }; metadata: { title: string } }, raw: string) {
+  project: { identity: { id: string }; metadata: { title: string } }, raw: string, restoreWorkspace = true) {
   await ctx.page.evaluate(({ id, title, raw }) => {
     localStorage.setItem("math3d.project.v1", raw);
     localStorage.setItem(`math3d.project.v1.payload.${id}`, raw);
@@ -28,8 +28,10 @@ async function openNumberTheoryProject(ctx: LaunchedSurfaceApp,
       entries: [{ id, title, tags: [], favorite: false, savedAt: Date.now(), viewedAt: Date.now() }] }));
   }, { id: project.identity.id, title: project.metadata.title, raw });
   await ctx.page.reload();
-  await ctx.page.getByTestId("projects-toggle").click();
-  await ctx.page.getByTestId(`project-open-saved-${project.identity.id}`).click();
+  if (restoreWorkspace) {
+    await ctx.page.getByTestId("projects-toggle").click();
+    await ctx.page.getByTestId(`project-open-saved-${project.identity.id}`).click();
+  }
   await ctx.page.getByTestId("workspace-nav-number_theory").click();
 }
 
@@ -835,9 +837,11 @@ async function startNumberFieldTestWorker(operation = "sage.numberField.elementD
   };
 }
 
-test("live Sage evaluates saved split and ramified local models offline", async () => {
+test("live Sage verifies split, inert and ramified local models offline", async () => {
   test.setTimeout(300_000);
-  let project = core.createMath3DProject(numberTheorySurfaceWorkspace("split-dyadic-plane"),
+  const workspace = core.createMixedWorkspaceDocument({ entries: [], activeDocumentIds: [], results: [],
+    artifacts: [], relations: [], committedSelection: null, constructions: [] });
+  let project = core.createMath3DProject(workspace,
     { stableKey: "split-dyadic", title: "Quadratic 2-adic models" });
   const q = core.createAlgebraObjectRecord({ id: core.createProjectAlgebraObjectId(project.identity.id, "Q"),
     revision: 1, label: "Q", definition: { kind: "rational-field" } });
@@ -866,14 +870,19 @@ test("live Sage evaluates saved split and ramified local models offline", async 
       elements: [] },
   ];
   const shiftedAtFive = field("Shifted at 5", "t", "-1", "-1");
-  const inertField = field("Inert at 2", "d", "-5");
-  const expectedStudies = examples.length + ramifiedExamples.length + 1;
+  const inertExamples = [
+    { record: field("Inert at 2", "a", "-5"), relation: "a = -1 + 2ω", residue: "1" },
+    { record: field("Scaled inert at 2", "b", "-20"), relation: "b = -2 + 4ω", residue: "0" },
+    { record: field("Integral inert generator at 2", "c", "-1", "-1"), relation: "c = ω", residue: "ω̄" },
+  ];
+  const expectedStudies = examples.length + ramifiedExamples.length + inertExamples.length + 1;
   const worker = await startNumberFieldTestWorker("sage.numberField.localExtensions");
   let ctx: LaunchedSurfaceApp | null = null;
   const open = async (raw: string) => {
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: worker.url });
     await resetSurfaceAppState(ctx.page);
-    await openNumberTheoryProject(ctx, project, raw);
+    // Number Theory opens this algebra-only Project from its active saved snapshot.
+    await openNumberTheoryProject(ctx, project, raw, false);
     const workspace = ctx.page.getByTestId("number-theory-workspace");
     await workspace.getByRole("button", { name: "Local extensions", exact: true }).click();
     return workspace;
@@ -888,6 +897,17 @@ test("live Sage evaluates saved split and ramified local models offline", async 
     await expect(model).toContainText(`Original generator ${relation}.`);
     await expect(model).toContainText("ω residue 0 modulo 2. ω root 12 modulo 2^6.");
     await expect(model).toContainText("ω residue 1 modulo 2. ω root 53 modulo 2^6.");
+  };
+  const verifyInert = async (local: Locator, { relation, residue }: typeof inertExamples[number]) => {
+    const model = local.getByTestId("local-extension-saved-result");
+    await expect(model).toContainText("p=2 · inert");
+    await expect(model).toContainText(`Original generator ${relation}.`);
+    await expect(model).toContainText("Integral generator polynomial coefficients [-1, -1, 1]");
+    await expect(model).toContainText("Residue field 𝔽₄ has basis (1, ω̄) with ω̄² + ω̄ + 1 = 0.");
+    await expect(model).toContainText("Ramification e=1; residue degree f=2");
+    await expect(model).toContainText(`Original generator residue ${residue}`);
+    await expect(model).toContainText("(valuation 1); v(p)=1");
+    await expect(local.getByRole("region", { name: "Evaluate field element" })).toHaveCount(0);
   };
   const verifyRamified = async (local: Locator, { relation, polynomial, residue }: typeof ramifiedExamples[number]) => {
     const model = local.getByTestId("local-extension-saved-result");
@@ -917,12 +937,15 @@ test("live Sage evaluates saved split and ramified local models offline", async 
     const table = local.getByRole("table", { name: "Quadratic prime splitting" });
     const primeTwo = table.getByRole("row", { name: /^2 / });
     const run = local.getByRole("button", { name: "Run and save local extensions", exact: true });
-    await select(local, inertField.id);
-    await local.getByLabel("Rational prime p").fill("2");
-    await expect(primeTwo.getByRole("cell", { name: "inert", exact: true })).toBeVisible();
-    await expect(primeTwo).toContainText("Inert 2-adic models are unavailable.");
-    await expect(local).toContainText("2-adic local models are available for split and ramified fields.");
-    await expect(run).toBeDisabled();
+    for (const example of inertExamples) {
+      await select(local, example.record.id);
+      await expect(primeTwo.getByRole("cell", { name: "inert", exact: true })).toBeVisible();
+      await primeTwo.getByRole("button", { name: "Use prime 2", exact: true }).click();
+      await run.click();
+      await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence",
+        { timeout: 60_000 });
+      await verifyInert(local, example);
+    }
     for (const example of examples) {
       await select(local, example.record.id);
       await primeTwo.getByRole("button", { name: "Use prime 2", exact: true }).click();
@@ -944,7 +967,7 @@ test("live Sage evaluates saved split and ramified local models offline", async 
     await run.click();
     await expect(local.getByTestId("local-extension-run-status")).toContainText("Saved local-extension evidence",
       { timeout: 60_000 });
-    const raw = await workspace.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
+    const raw = await workspace.page().evaluate((id: string) => localStorage.getItem(`math3d.project.v1.payload.${id}`), project.identity.id);
     if (!raw) throw new Error("The saved 2-adic Project is missing.");
     const saved = core.parseMath3DProject(raw);
     expect(saved.algebraEvidence).toHaveLength(expectedStudies);
@@ -954,6 +977,11 @@ test("live Sage evaluates saved split and ramified local models offline", async 
     const reopened = await open(raw);
     await expect(reopened.getByTestId("number-theory-runtime-status")).toHaveText("Sage worker unavailable");
     const offline = reopened.getByTestId("number-theory-local-extensions");
+    for (const example of inertExamples) {
+      await select(offline, example.record.id);
+      await offline.getByRole("button", { name: "Open saved study for prime 2", exact: true }).click();
+      await verifyInert(offline, example);
+    }
     for (const { record, relation, scale } of examples) {
       await select(offline, record.id);
       await offline.getByRole("button", { name: "Open saved study for prime 2", exact: true }).click();
@@ -977,7 +1005,7 @@ test("live Sage evaluates saved split and ramified local models offline", async 
     await expect(offline.getByTestId("local-extension-saved-result")).toContainText("Local uniformizer π = t − 3.");
     await evaluateRamified(offline, { u: "-3", v: "1", d: "5", valuation: "-1", residue: null, coefficient: "1/5" });
     expect(worker.runs()).toBe(expectedStudies);
-    const after = await reopened.page().evaluate(() => localStorage.getItem("math3d.project.v1"));
+    const after = await reopened.page().evaluate((id: string) => localStorage.getItem(`math3d.project.v1.payload.${id}`), project.identity.id);
     expect(core.parseMath3DProject(after).algebraEvidence).toEqual(saved.algebraEvidence);
   } finally { await closeSurfaceApp(ctx); await worker.close(); }
 });

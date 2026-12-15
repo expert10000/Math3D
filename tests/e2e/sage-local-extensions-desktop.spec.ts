@@ -180,7 +180,9 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(local).toContainText("Pinned field: K@1");
     const table = local.getByRole("table", { name: "Quadratic prime splitting" });
     await expect(table.getByRole("row")).toHaveCount(12);
-    await expect(table.getByRole("row", { name: /^2 / })).toContainText("Inert 2-adic models are unavailable.");
+    const primeTwo = table.getByRole("row", { name: /^2 / });
+    await expect(primeTwo.getByRole("cell", { name: "inert", exact: true })).toBeVisible();
+    await expect(primeTwo.getByRole("button", { name: "Use prime 2", exact: true })).toBeVisible();
     for (const [prime, splitting, degrees] of [[3, "inert", "(1, 2)"], [5, "ramified", "(2, 1)"],
       [11, "split", "(1, 1), (1, 1)"]] as const) {
       const row = table.getByRole("row", { name: new RegExp(`^${prime} `) });
@@ -228,11 +230,9 @@ test("SAGE-G03 previews splitting offline, saves local models and reopens matchi
     await expect(local.getByRole("region", { name: "Evaluate field element" })).toBeFocused();
     await expect(local.getByLabel("Saved quadratic field")).toHaveValue(k.id);
     await expect(local.getByTestId("local-extension-saved-result")).toContainText("K@1 at p=11");
-    await ctx.page.getByTestId("number-theory-workspace").getByRole("button", { name: "Back to workspace" }).click();
-    await ctx.page.getByTestId("projects-toggle").click();
-    await ctx.page.getByTestId("project-explorer-panel").getByTestId("project-save").click();
-    const exported = await ctx.page.evaluate(() => localStorage.getItem("math3d.project.v1"));
-    if (!exported) throw new Error("Project export bytes are missing.");
+    const exported = await ctx.page.evaluate((id) => localStorage.getItem(`math3d.project.v1.payload.${id}`), project.identity.id);
+    if (!exported) throw new Error("Saved Project bytes are missing.");
+    expect(core.parseMath3DProject(exported).algebraEvidence).toHaveLength(3);
     await ctx.app.close();
     online = false;
     ctx = await launchSurfaceApp({ MATH3D_SAGE_SERVICE_URL: `http://127.0.0.1:${address.port}` });

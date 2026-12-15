@@ -31,6 +31,10 @@ export type SageSquarefreeLocalGenerator = Readonly<{
 }>;
 /** The original generator is multiplier · ω + offset. */
 export type SageSplitIntegralGenerator = Readonly<{ multiplier: string; offset: string }>;
+/** The original generator is multiplier · ω + offset and ω reduces to a generator of F₄. */
+export type SageInertIntegralGenerator = Readonly<{
+  multiplier: string; offset: string; polynomial: readonly [string, "-1", "1"];
+}>;
 /** The original generator is multiplier · π + offset for a root π of the Eisenstein polynomial. */
 export type SageRamifiedIntegralUniformizer = Readonly<{
   multiplier: string; offset: string; polynomial: readonly [string, string, "1"];
@@ -43,6 +47,7 @@ export type SageLocalExtensionResult = Readonly<{ format: typeof SAGE_LOCAL_EXTE
   /** For a shifted ramified model, the local uniformizer is the original generator minus this residue. */
   generatorShift?: number;
   inertGenerator?: SageSquarefreeLocalGenerator;
+  inertIntegralGenerator?: SageInertIntegralGenerator;
   splitGenerator?: SageSquarefreeLocalGenerator;
   splitIntegralGenerator?: SageSplitIntegralGenerator;
   /** For a ramified index prime, θ itself is the local uniformizer. */
@@ -71,8 +76,7 @@ const targetDefinition = (field: SageAlgebraReconstructionInput) => {
 const localModelRoute = (facts: QuadraticNumberFieldFacts, prime: number) => {
   if (prime === 2) {
     const splitting = quadraticPrimeSplitting(facts.fieldDiscriminant, prime);
-    if (splitting === "split") return "integral-basis";
-    return splitting === "ramified" ? "ramified-integral-basis" : "unsupported";
+    return splitting === "ramified" ? "ramified-integral-basis" : "integral-basis";
   }
   const polynomialDiscriminant = BigInt(facts.polynomialDiscriminant);
   const fieldDiscriminant = BigInt(facts.fieldDiscriminant);
@@ -324,10 +328,8 @@ export const parseSageLocalExtensionInput = (value: unknown): SageLocalExtension
   const field = parseSageAlgebraReconstructionInput(value.field);
   const { facts } = targetDefinition(field);
   const prime = value.prime as number;
-  if (localModelRoute(facts, prime) === "unsupported") {
-    if (prime === 2) throw new TypeError("2-adic local models are available for split and ramified fields.");
+  if (localModelRoute(facts, prime) === "unsupported")
     throw new TypeError("Polynomial and field discriminants do not determine a power-basis index.");
-  }
   return { format: SAGE_LOCAL_EXTENSION_FORMAT, schemaVersion: 1,
     field, prime, precision: value.precision as number };
 };
@@ -359,6 +361,7 @@ export const parseSageLocalExtensionResult = (value: unknown,
   const route = localModelRoute(facts, p);
   const hasShift = object(value) && Object.hasOwn(value, "generatorShift");
   const hasInertGenerator = object(value) && Object.hasOwn(value, "inertGenerator");
+  const hasInertIntegralGenerator = object(value) && Object.hasOwn(value, "inertIntegralGenerator");
   const hasSplitGenerator = object(value) && Object.hasOwn(value, "splitGenerator");
   const hasSplitIntegralGenerator = object(value) && Object.hasOwn(value, "splitIntegralGenerator");
   const hasRamifiedGenerator = object(value) && Object.hasOwn(value, "ramifiedGenerator");
@@ -366,6 +369,7 @@ export const parseSageLocalExtensionResult = (value: unknown,
   if (!object(value) || !exact(value, ["format", "schemaVersion", "target", "targetHash", "prime",
     "precision", "fieldDiscriminant", "polynomial", "splitting", "branches", "degreeCheck",
     ...(hasShift ? ["generatorShift"] : []), ...(hasInertGenerator ? ["inertGenerator"] : []),
+    ...(hasInertIntegralGenerator ? ["inertIntegralGenerator"] : []),
     ...(hasSplitGenerator ? ["splitGenerator"] : []), ...(hasSplitIntegralGenerator ? ["splitIntegralGenerator"] : []),
     ...(hasRamifiedGenerator ? ["ramifiedGenerator"] : []),
     ...(hasRamifiedIntegralUniformizer ? ["ramifiedIntegralUniformizer"] : [])]) ||
@@ -382,12 +386,18 @@ export const parseSageLocalExtensionResult = (value: unknown,
   const ramifiedGenerator = expected === "ramified" ? squarefree : null;
   const ramifiedIntegralUniformizer = route === "ramified-integral-basis" ? ramifiedDyadicUniformizer(facts) : null;
   const integralBasis = route === "integral-basis" ? quadraticIntegralBasisPolynomial(BigInt(facts.fieldDiscriminant)) : null;
-  const splitIntegralGenerator = integralBasis ? (() => {
+  const integralRelation = integralBasis ? (() => {
     const [offset, multiplier] = originalGeneratorInIntegralBasis(facts, integralBasis[0]);
     return { offset: String(offset), multiplier: String(multiplier) };
   })() : null;
+  const splitIntegralGenerator = expected === "split" ? integralRelation : null;
+  const inertIntegralGenerator: SageInertIntegralGenerator | null = expected === "inert" && integralRelation && integralBasis
+    ? { ...integralRelation, polynomial: [String(integralBasis[1]), "-1", "1"] } : null;
   if (hasInertGenerator !== !!inertGenerator || (inertGenerator && !same(value.inertGenerator, inertGenerator)))
     throw new TypeError("Inert generator relation does not match the pinned quadratic field.");
+  if (hasInertIntegralGenerator !== !!inertIntegralGenerator ||
+      (inertIntegralGenerator && !same(value.inertIntegralGenerator, inertIntegralGenerator)))
+    throw new TypeError("Inert integral generator relation or polynomial does not match the pinned quadratic field.");
   if (hasSplitGenerator !== !!splitGenerator || (splitGenerator && !same(value.splitGenerator, splitGenerator)))
     throw new TypeError("Split generator relation does not match the pinned quadratic field.");
   if (hasSplitIntegralGenerator !== !!splitIntegralGenerator ||
@@ -412,6 +422,12 @@ export const parseSageLocalExtensionResult = (value: unknown,
   if (reducedGenerator) {
     const inverseDenominator = reducedGenerator.denominator === 2 ? (prime + 1n) / 2n : 1n;
     originalResidue = String(modulo(BigInt(reducedGenerator.offset) * inverseDenominator, prime));
+  }
+  if (inertIntegralGenerator) {
+    // At an inert 2 the constant term is odd, so ω² − ω + c reduces to the irreducible ω² + ω + 1.
+    const constant = modulo(BigInt(inertIntegralGenerator.offset), 2n);
+    const coefficient = modulo(BigInt(inertIntegralGenerator.multiplier), 2n);
+    originalResidue = coefficient === 0n ? String(constant) : constant === 0n ? "ω̄" : "1 + ω̄";
   }
   if (hasShift) {
     const shift = value.generatorShift;

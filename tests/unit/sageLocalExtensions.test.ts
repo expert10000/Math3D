@@ -172,7 +172,7 @@ describe("SAGE-G03 quadratic local extensions", () => {
     expect(summary.fieldDiscriminant).toBe("5");
     expect(summary.rows.map(({ prime }) => prime)).toEqual([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31]);
     expect(summary.rows.filter(({ prime }) => [2, 3, 5, 11].includes(prime))).toEqual([
-      { prime: 2, splitting: "inert", branchDegrees: [[1, 2]], localModelAvailable: false },
+      { prime: 2, splitting: "inert", branchDegrees: [[1, 2]], localModelAvailable: true },
       { prime: 3, splitting: "inert", branchDegrees: [[1, 2]], localModelAvailable: true },
       { prime: 5, splitting: "ramified", branchDegrees: [[2, 1]], localModelAvailable: true },
       { prime: 11, splitting: "split", branchDegrees: [[1, 1], [1, 1]], localModelAvailable: true },
@@ -241,11 +241,37 @@ describe("SAGE-G03 quadratic local extensions", () => {
     reject({ ...result, branches: [branches[0], { ...branches[0], ideal: branches[1].ideal }] }, /distinct and ordered/);
   });
 
-  it("reports inert behavior at 2 without enabling a local model", () => {
-    const { project, target } = setup("-5");
+  it.each([
+    { polynomial: ["-5", "0", "1"], offset: "-1", multiplier: "2", residue: "1" },
+    { polynomial: ["-20", "0", "1"], offset: "-2", multiplier: "4", residue: "0" },
+    { polynomial: ["-1", "-1", "1"], offset: "0", multiplier: "1", residue: "ω̄" },
+  ])("pins the inert 2-adic integral and residue bases for $polynomial", ({ polynomial, offset, multiplier, residue }) => {
+    const { project, k, target } = setup(polynomial[0], polynomial[1]);
+    const request = buildAlgebraOperationRequest(project, target, "sage.numberField.localExtensions", "docker",
+      { prime: 2, precision: 6 });
     expect(summarizeSageLocalExtensionPrimes(project, target).rows[0])
-      .toMatchObject({ prime: 2, splitting: "inert", localModelAvailable: false });
-    expect(() => buildSageLocalExtensionInput(project, target, 2, 6)).toThrow(/split and ramified fields/);
+      .toMatchObject({ prime: 2, splitting: "inert", branchDegrees: [[1, 2]], localModelAvailable: true });
+    const inertIntegralGenerator = { offset, multiplier, polynomial: ["-1", "-1", "1"] };
+    const branch = { ...inert.branches[0], idealNorm: "4", residueOrder: 4, generatorResidue: residue,
+      localField: "2-adic Unramified Extension Field", uniformizer: "2" };
+    const result = { ...inert, target, targetHash: k.contentHash, prime: 2, precision: 6, polynomial,
+      inertIntegralGenerator, branches: [branch] };
+    const evidence = createProjectAlgebraEvidence(project.identity.id, project.algebraObjects!, request, result,
+      { engine: "sagemath", version: "10.10", backend: "docker", jobId: "sage-g03-inert-dyadic",
+        elapsedMs: 1, warnings: [] });
+    const reopened = parseMath3DProject(serializeMath3DProject(addMath3DProjectAlgebraEvidence(project, evidence)));
+    expect(reopened.algebraEvidence?.[0].result).toEqual(result);
+    expect(branch).toMatchObject({ ramificationIndex: 1, residueDegree: 2, residueOrder: 4, basePrimeValuation: 1 });
+    const reject = (forged: unknown, message: RegExp) => {
+      expect(() => parseProjectAlgebraEvidence({ ...evidence, result: forged, resultHash: structuralHash(forged) },
+        project.identity.id, project.algebraObjects!)).toThrow(message);
+    };
+    const { inertIntegralGenerator: _omitted, ...withoutRelation } = result;
+    reject(withoutRelation, /Inert integral generator relation/);
+    reject({ ...result, inertIntegralGenerator: { ...inertIntegralGenerator, multiplier: "3" } }, /Inert integral generator relation/);
+    reject({ ...result, inertIntegralGenerator: { ...inertIntegralGenerator, polynomial: ["1", "-1", "1"] } }, /relation or polynomial/);
+    reject({ ...result, branches: [{ ...branch, generatorResidue: "1 + ω̄" }] }, /prime-ideal residue/);
+    reject({ ...result, branches: [{ ...branch, residueOrder: 2 }] }, /residue degree/);
   });
 
   it.each([

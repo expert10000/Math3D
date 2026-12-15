@@ -72,7 +72,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const record = chosen?.revisions.at(-1);
   const result = selected?.result as SageLocalExtensionResult | undefined;
   const squarefree = result?.splitGenerator ?? result?.inertGenerator ?? result?.ramifiedGenerator;
-  const integral = result?.splitIntegralGenerator;
+  const integral = result?.splitIntegralGenerator ?? result?.inertIntegralGenerator;
+  const inertIntegral = result?.inertIntegralGenerator;
   const ramifiedUniformizer = result?.ramifiedIntegralUniformizer;
   const fieldLabel = selected ? studyTargetLabel(project, selected) : null;
   const pinnedField = result && project?.algebraObjects?.find((entry) => entry.id === result.target.objectId)
@@ -139,8 +140,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
   const runBlock = !project ? "Open or create a project to run and save a study."
     : !record ? "Select an active quadratic number field to run this study."
     : preview?.error ?? (draftPrime && !draftPrime.localModelAvailable
-      ? draftPrime.prime === 2 ? "2-adic local models are available for split and ramified fields."
-        : "Could not determine a local model for this field and prime." : runtimeBlock);
+      ? "Could not determine a local model for this field and prime." : runtimeBlock);
 
   const selectPrime = (rowPrime: number) => {
     setMessage("");
@@ -171,7 +171,8 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
       if (token !== generation.current) return;
       if (!broker.ok || !response.success) {
         if (request.params.prime === 2 && (response.error?.includes("odd prime") ||
-            response.error?.includes("require a split quadratic field")))
+            response.error?.includes("require a split quadratic field") ||
+            response.error?.includes("split and ramified fields")))
           throw new Error("Update the direct Sage worker to build the selected 2-adic model.");
         if (draftPrime?.usesSquarefreeGenerator && response.error?.includes("power-basis index"))
           throw new Error("This Sage worker needs an update to build this squarefree local model. Rebuild and restart the direct worker.");
@@ -214,7 +215,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
           onChange={(event) => setPrecision(event.target.value)} /></label>
       </fieldset>
       <small>{record ? `Pinned field: ${record.label}@${record.revision}.` : ""}
-        {" "}Use precision 2–16. Odd primes 3–31 are supported, and 2 is supported for split and ramified fields.
+        {" "}Use precision 2–16 at a prime from 2 to 31.
         Odd primes dividing the defining power-basis index use a squarefree generator.</small>
       <div className="sage-study-actions"><button type="button" className="sage-study-primary" disabled={!!runBlock || busy}
         aria-describedby={runBlock ? "sage-local-run-block" : undefined}
@@ -241,6 +242,10 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
         {integral && <div>
           Integral generator ω = (1 + √D)/2 for field discriminant D.
           {" "}Original generator {originalGenerator} = {formatIntegralElement([BigInt(integral.offset), BigInt(integral.multiplier)])}.
+        </div>}
+        {inertIntegral && <div>
+          Integral generator polynomial coefficients [{inertIntegral.polynomial.join(", ")}], constant term first.
+          {" "}Residue field 𝔽₄ has basis (1, ω̄) with ω̄² + ω̄ + 1 = 0.
         </div>}
         {ramifiedUniformizer && <div>
           Ramified uniformizer π has Eisenstein polynomial coefficients [{ramifiedUniformizer.polynomial.join(", ")}],
@@ -340,7 +345,7 @@ export default function SageLocalExtensionWorkspace({ project, selected, runtime
                     aria-label={saved ? `Open saved study for prime ${rowPrime}` : `Use prime ${rowPrime}`}>
                     {saved ? "Open saved study" : "Use prime"}
                   </button>{usesSquarefreeGenerator && <div>Uses a squarefree generator</div>}</>
-                  : rowPrime === 2 ? "Inert 2-adic models are unavailable." : "Local model unavailable."}</td>
+                  : "Local model unavailable."}</td>
                 {imaginary && <td>{rowPrime !== 2 && <button type="button" aria-label={`Inspect prime ideals for p=${rowPrime}`}
                   aria-expanded={inspectedPrime === rowPrime}
                   aria-controls={inspectedPrime === rowPrime ? "quadratic-prime-inspection" : undefined}

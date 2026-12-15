@@ -186,9 +186,29 @@ class LocalExtensionTests(unittest.TestCase):
                     self.assertIn("Eisenstein", branch["localField"])
                     self.assertIn("pi", branch["uniformizer"])
 
-    def test_rejects_inert_dyadic_models_and_unsupported_primes(self):
-        with self.assertRaisesRegex(ValueError, "split and ramified fields"):
-            local(2, 6)
+    def test_inert_dyadic_models_use_the_integral_residue_basis(self):
+        examples = [
+            (("-5", "0", "1"), "5", "2", "-1", "-1", "1"),
+            (("-20", "0", "1"), "5", "4", "-2", "-1", "0"),
+            (("-1", "-1", "1"), "5", "1", "0", "-1", "ω̄"),
+            (("3", "0", "1"), "-3", "2", "-1", "1", "1"),
+        ]
+        for coefficients, discriminant, multiplier, offset, constant, residue in examples:
+            for precision in (2, 6, 16):
+                with self.subTest(coefficients=coefficients, precision=precision):
+                    result = local(2, precision, coefficients)
+                    self.assertEqual((result["splitting"], result["fieldDiscriminant"], result["precision"]),
+                        ("inert", discriminant, precision))
+                    self.assertEqual(result["inertIntegralGenerator"], {
+                        "multiplier": multiplier, "offset": offset, "polynomial": [constant, "-1", "1"]})
+                    branch, = result["branches"]
+                    self.assertEqual((branch["ramificationIndex"], branch["residueDegree"], branch["residueOrder"]),
+                        (1, 2, 4))
+                    self.assertEqual((branch["uniformizerValuation"], branch["basePrimeValuation"], branch["generatorResidue"]),
+                        (1, 1, residue))
+                    self.assertIn("Unramified", branch["localField"])
+
+    def test_rejects_unsupported_primes(self):
         for prime in (9, 37):
             with self.subTest(prime=prime), self.assertRaisesRegex(ValueError, "supported prime"):
                 local(prime)
