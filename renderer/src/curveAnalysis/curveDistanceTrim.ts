@@ -1,8 +1,8 @@
 import { createCurveWorkspaceAttachment } from "@math3d/core";
 import type { CurveNumericalResult } from "./curveNumericalStudy";
 import { invertWorkflowDistance } from "./curveNumericalWorkflows";
-import { extractClosedRecordedArc, isRecordedPolylineDistance, recordedEdgeProbe } from "./curveRecordedEdgeDistance";
-import { addSceneCurve, buildSceneRecipeEntry, CURVE_SCENE_SOURCE_LIMIT, CURVE_SCENE_VERTEX_EDIT_LIMIT, curveFromSceneDefinition, curvePlainJson, parseCurveScene, scenePreview } from "./curveScene";
+import { extractClosedRecordedArc, recordedEdgeProbe } from "./curveRecordedEdgeDistance";
+import { addSceneCurve, buildSceneRecipeEntry, CURVE_SCENE_SOURCE_LIMIT, CURVE_SCENE_VERTEX_EDIT_LIMIT, curveFromSceneDefinition, curvePlainJson, isDirectRecordedPolyline, parseCurveScene, scenePreview } from "./curveScene";
 import { appendWorkflowEvidence } from "./curveSceneEvidence";
 import { makeWorkflowEvidence, workflowSource } from "./curveWorkflowEvidence";
 import type { CurveAnalysisWorkspaceDocument } from "./persistence";
@@ -25,7 +25,7 @@ export function distanceTrimProblem(workspace: CurveAnalysisWorkspaceDocument, r
         return "Run and retain a distance study for the active Curve revision.";
     if (!active.visible) return "Show the active Curve before trimming.";
     if (operation === "closed-arc") {
-        if (!active.definition.domain.closed || !isRecordedPolylineDistance(active.definition) || result.study.kind !== "recorded-edges")
+        if (!active.definition.domain.closed || !isDirectRecordedPolyline(active.definition) || result.study.kind !== "recorded-edges")
             return "An open arc requires a closed recorded polyline with a retained distance study.";
     } else if (active.definition.domain.closed || active.definition.domain.periodic) {
         return "Trimming by distance requires an open, nonperiodic Curve.";

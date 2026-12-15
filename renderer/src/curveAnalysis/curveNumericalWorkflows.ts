@@ -115,6 +115,44 @@ function segmentClosest(a: Segment, b: Segment) {
     t = cc < 1e-28 ? 0 : clamp((bb * s + ee) / cc);
     return { s, t, d: distance(add(a.a.p, scale(u, s)), add(b.a.p, scale(v, t))) };
 }
+const edgeVector = (edge: Segment) => sub(edge.b.p, edge.a.p);
+const unitVector = (v: Point3, length: number): Point3 => ({ x: v.x / length, y: v.y / length, z: v.z / length });
+const edgePoint = (edge: Segment, fraction: number) => ({
+    t: fraction === 0 ? edge.a.t : fraction === 1 ? edge.b.t : edge.a.t + fraction * (edge.b.t - edge.a.t),
+    p: add(scale(edge.a.p, 1 - fraction), scale(edge.b.p, fraction)),
+});
+const cross = (a: Point3, b: Point3): Point3 => ({
+    x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x,
+});
+
+function recordedSegmentClosest(a: Segment, b: Segment) {
+    const u = edgeVector(a), v = edgeVector(b);
+    const lu = norm(u), lv = norm(v);
+    const unitU = lu ? unitVector(u, lu) : u, unitV = lv ? unitVector(v, lv) : v;
+    const between = sub(b.a.p, a.a.p);
+    const n = cross(unitU, unitV), den = dot(n, n);
+    const distanceAt = (s: number, t: number) => distance(edgePoint(a, s).p, edgePoint(b, t).p);
+    if (den > 0) {
+        const s = dot(cross(between, unitV), n) / den / lu;
+        const t = dot(cross(between, unitU), n) / den / lv;
+        if (s >= 0 && s <= 1 && t >= 0 && t <= 1) return { s, t, d: distanceAt(s, t) };
+    }
+
+    // When the infinite-line minimizer lies outside the edges, the minimum is on their boundary.
+    const project = (point: Point3, origin: Point3, direction: Point3, length: number) =>
+        length ? clamp(dot(sub(point, origin), direction) / length) : 0;
+    const endpoints = [
+        [0, project(a.a.p, b.a.p, unitV, lv)], [1, project(a.b.p, b.a.p, unitV, lv)],
+        [project(b.a.p, a.a.p, unitU, lu), 0], [project(b.b.p, a.a.p, unitU, lu), 1],
+    ];
+    let best = { s: 0, t: 0, d: Infinity };
+    for (const [s, t] of endpoints) {
+        const d = distanceAt(s, t);
+        if (d < best.d) best = { s, t, d };
+    }
+    return best;
+}
+
 function boxDistance(a: Segment, b: Segment) {
     let sum = 0;
     for (const axis of ["x", "y", "z"] as const) {
@@ -163,7 +201,7 @@ function refineClosest(a: AnyCurve, b: AnyCurve, ta: number, tb: number, sa: Seg
     return { tA: x, tB: y, a: pa, b: pb, residual: distance(pa, pb), iterations: Math.min(40, iterations) };
 }
 export type CurveContact = {
-    kind: "crossing" | "tangent" | "overlap" | "near-contact" | "singular-contact" | "closest";
+    kind: "crossing" | "tangent" | "overlap" | "near-contact" | "singular-contact" | "vertex-contact" | "closest";
     tA: number;
     tB: number;
     a: Point3;
@@ -189,6 +227,7 @@ export type CurveContactStudy = {
     samplesA: number;
     samplesB: number;
     samplingLimited: boolean;
+    recordedEdges?: true;
     method: string;
     warnings: string[];
 };
@@ -200,7 +239,42 @@ export function analyzeCurveContacts(a: AnyCurve, b: AnyCurve, options: {
     if (options.budget !== undefined && (!Number.isInteger(options.budget) || options.budget < 65 || options.budget > 4096))
         throw new Error("Contact sample budget must be an integer between 65 and 4096.");
     const tolerance = options.tolerance ?? 1e-5, mode = options.mode ?? "pair", budget = Math.max(65, Math.min(4096, Math.floor(options.budget ?? 1024)));
-    const as = workflowSamples(a, tolerance / 8, budget), bs = mode === "self" ? as : workflowSamples(b, tolerance / 8, budget), aseg = segments(as.nodes), bseg = segments(bs.nodes);
+    const as = workflowSamples(a, tolerance / 8, budget), bs = mode === "self" ? as : workflowSamples(b, tolerance / 8, budget);
+    return scanCurveContacts(a, b, as, bs, tolerance, mode, false);
+}
+
+export const RECORDED_CONTACT_EDGE_PAIR_LIMIT = 1_000_000;
+
+export function analyzeRecordedPairContacts(a: AnyCurve, b: AnyCurve,
+    aPath: readonly (readonly number[])[], bPath: readonly (readonly number[])[], tolerance: number): CurveContactStudy {
+    if (!Number.isFinite(tolerance) || tolerance <= 0)
+        throw new Error("Enter a positive finite geometric tolerance.");
+    if ((aPath.length - 1) * (bPath.length - 1) > RECORDED_CONTACT_EDGE_PAIR_LIMIT)
+        throw new Error(`The recorded paths exceed the ${RECORDED_CONTACT_EDGE_PAIR_LIMIT.toLocaleString("en-US")} edge-pair limit. Shorten or simplify one of the curves.`);
+    const grid = (path: readonly (readonly number[])[], { tMin, tMax }: AnyCurve["domain"]): ContactGrid => ({
+        nodes: path.map(([x, y, z], i) => ({
+            t: i === path.length - 1 ? tMax : tMin + (i / (path.length - 1)) * (tMax - tMin),
+            p: { x, y, z: z ?? 0 }, valid: true,
+        })),
+        coverage: 1, samplingLimited: false, warnings: [],
+    });
+    return scanCurveContacts(a, b, grid(aPath, a.domain), grid(bPath, b.domain), tolerance, "pair", true);
+}
+
+type ContactGrid = Pick<ReturnType<typeof workflowSamples>, "nodes" | "coverage" | "samplingLimited" | "warnings">;
+
+function scanCurveContacts(a: AnyCurve, b: AnyCurve, as: ContactGrid, bs: ContactGrid,
+    tolerance: number, mode: CurveContactStudy["mode"], recordedEdges: boolean): CurveContactStudy {
+    const aseg = segments(as.nodes), bseg = segments(bs.nodes);
+    if (recordedEdges && [...aseg, ...bseg].some(edge => !Number.isFinite(norm(edgeVector(edge))) || !(edge.a.t < edge.b.t)))
+        throw new Error("The recorded edges exceed the supported coordinate or parameter precision.");
+    const solveClosest = recordedEdges ? recordedSegmentClosest : segmentClosest;
+    const locate = (sa: Segment, sb: Segment, s: number, t: number) => {
+        if (!recordedEdges)
+            return refineClosest(a, b, sa.a.t + s * (sa.b.t - sa.a.t), sb.a.t + t * (sb.b.t - sb.a.t), sa, sb);
+        const pa = edgePoint(sa, s), pb = edgePoint(sb, t);
+        return { tA: pa.t, tB: pb.t, a: pa.p, b: pb.p, residual: distance(pa.p, pb.p), iterations: 0 };
+    };
     const contacts: BracketedContact[] = [];
     let best: {
         a: Segment;
@@ -210,46 +284,72 @@ export function analyzeCurveContacts(a: AnyCurve, b: AnyCurve, options: {
         d: number;
     } | null = null;
     const overlapIntervals: CurveContact[] = [];
+    let overlapsLimited = false;
     for (const sa of aseg)
         for (const sb of bseg) {
             if (mode === "self" && (sb.index <= sa.index + 1 || a.domain.closed && sa.index === 0 && sb.index >= as.nodes.length - 2))
                 continue;
             if (boxDistance(sa, sb) > Math.max(tolerance, best?.d ?? Infinity))
                 continue;
-            const seed = segmentClosest(sa, sb);
+            const seed = solveClosest(sa, sb);
+            if (recordedEdges && !Number.isFinite(seed.d))
+                throw new Error("The separation between recorded edges exceeds the supported coordinate range.");
             if (!best || seed.d < best.d)
                 best = { a: sa, b: sb, ...seed };
             if (seed.d > tolerance * 1.5 || mode === "closest")
                 continue;
             const u = sub(sa.b.p, sa.a.p), v = sub(sb.b.p, sb.a.p), lu = norm(u), lv = norm(v);
-            const parallel = lu > 1e-14 && lv > 1e-14 && norm(sub(scale(u, 1 / lu), scale(v, dot(u, v) < 0 ? -1 / lv : 1 / lv))) < 1e-7;
-            const projection = (p: Point3) => dot(sub(p, sa.a.p), u) / Math.max(lu * lu, 1e-30);
+            const directionA = lu ? unitVector(u, lu) : u, directionB = lv ? unitVector(v, lv) : v;
+            const parallel = recordedEdges
+                ? Math.min(lu, lv) > 0 && norm(cross(directionA, directionB)) < 1e-7
+                : lu > 1e-14 && lv > 1e-14 && norm(sub(scale(u, 1 / lu), scale(v, dot(u, v) < 0 ? -1 / lv : 1 / lv))) < 1e-7;
+            const projection = (p: Point3) => recordedEdges && lu
+                ? dot(sub(p, sa.a.p), directionA) / lu
+                : dot(sub(p, sa.a.p), u) / Math.max(lu * lu, 1e-30);
             const c = projection(sb.a.p), d = projection(sb.b.p), lo = Math.max(0, Math.min(c, d)), hi = Math.min(1, Math.max(c, d));
-            if (parallel && (hi - lo) * lu > tolerance && distance(add(sa.a.p, scale(u, c)), sb.a.p) < tolerance / 8) {
-                const tA = sa.a.t + (lo + hi) / 2 * (sa.b.t - sa.a.t), p = safeEval(a, tA), q = clamp(dot(sub(p, sb.a.p), v) / (lv * lv));
-                const candidate: CurveContact = { kind: "overlap", tA, tB: sb.a.t + q * (sb.b.t - sb.a.t), a: p, b: safeEval(b, sb.a.t + q * (sb.b.t - sb.a.t)), residual: seed.d, iterations: 0,
-                    intervalA: [sa.a.t + lo * (sa.b.t - sa.a.t), sa.a.t + hi * (sa.b.t - sa.a.t)], intervalB: [sb.a.t + clamp((lo - c) / (d - c)) * (sb.b.t - sb.a.t), sb.a.t + clamp((hi - c) / (d - c)) * (sb.b.t - sb.a.t)] };
-                const previous = overlapIntervals.find(r => r.intervalA && Math.abs(r.intervalA[1] - candidate.intervalA![0]) < 1e-9 && Math.abs(r.intervalB![1] - candidate.intervalB![0]) < 1e-9);
+            const bFraction = (fraction: number) => clamp((fraction - c) / (d - c));
+            const overlapAt = (fraction: number) => distance(edgePoint(sa, fraction).p, edgePoint(sb, bFraction(fraction)).p);
+            if (parallel && (hi - lo) * lu > tolerance && (recordedEdges
+                ? Math.max(overlapAt(lo), overlapAt(hi)) < tolerance / 8
+                : distance(add(sa.a.p, scale(u, c)), sb.a.p) < tolerance / 8)) {
+                const fraction = (lo + hi) / 2, tA = sa.a.t + fraction * (sa.b.t - sa.a.t);
+                const p = recordedEdges ? edgePoint(sa, fraction).p : safeEval(a, tA);
+                const q = recordedEdges ? bFraction(fraction) : clamp(dot(sub(p, sb.a.p), v) / (lv * lv));
+                const tB = sb.a.t + q * (sb.b.t - sb.a.t);
+                const other = recordedEdges ? edgePoint(sb, q).p : safeEval(b, tB);
+                const candidate: CurveContact = { kind: "overlap", tA, tB, a: p, b: other, residual: recordedEdges ? distance(p, other) : seed.d, iterations: 0,
+                    intervalA: [sa.a.t + lo * (sa.b.t - sa.a.t), sa.a.t + hi * (sa.b.t - sa.a.t)], intervalB: [sb.a.t + bFraction(lo) * (sb.b.t - sb.a.t), sb.a.t + bFraction(hi) * (sb.b.t - sb.a.t)] };
+                const matchingEnd = (end: number, start: number) => Math.abs(end - start)
+                    <= parameterRoundoff(end, start);
+                const touching = recordedEdges ? matchingEnd : (end: number, start: number) => Math.abs(end - start) < 1e-9;
+                const previous = overlapIntervals.find(r => r.intervalA && touching(r.intervalA[1], candidate.intervalA![0])
+                    && touching(r.intervalB![1], candidate.intervalB![0]));
                 if (previous) {
                     previous.intervalA![1] = candidate.intervalA![1];
                     previous.intervalB![1] = candidate.intervalB![1];
                 }
-                else
+                else if (!recordedEdges || overlapIntervals.length < 256)
                     overlapIntervals.push(candidate);
+                else overlapsLimited = true;
                 continue;
             }
-            const hit = refineClosest(a, b, sa.a.t + seed.s * (sa.b.t - sa.a.t), sb.a.t + seed.t * (sb.b.t - sb.a.t), sa, sb);
+            const hit = locate(sa, sb, seed.s, seed.t);
             if (!Number.isFinite(hit.residual) || hit.residual > tolerance)
                 continue;
-            const ta = tangent(a, hit.tA), tb = tangent(b, hit.tB);
-            const speedA = norm(ta), speedB = norm(tb);
             let kind: CurveContact["kind"] = "near-contact";
             if (hit.residual <= tolerance * .001) {
-                if (Math.min(speedA, speedB) < 1e-10) kind = "singular-contact";
+                const atEdgeEnd = (fraction: number) => fraction <= 1e-12 || fraction >= 1 - 1e-12;
+                if (recordedEdges)
+                    kind = atEdgeEnd(seed.s) || atEdgeEnd(seed.t) ? "vertex-contact" : "crossing";
                 else {
-                    // Compare unit directions directly, also allowing antiparallel tangents.
-                    const directionGap = norm(sub(scale(ta, 1 / speedA), scale(tb, (dot(ta, tb) < 0 ? -1 : 1) / speedB)));
-                    kind = directionGap < 1e-6 ? "tangent" : "crossing";
+                    const ta = tangent(a, hit.tA), tb = tangent(b, hit.tB);
+                    const speedA = norm(ta), speedB = norm(tb);
+                    if (Math.min(speedA, speedB) < 1e-10) kind = "singular-contact";
+                    else {
+                        // Compare unit directions directly, also allowing antiparallel tangents.
+                        const directionGap = norm(sub(scale(ta, 1 / speedA), scale(tb, (dot(ta, tb) < 0 ? -1 : 1) / speedB)));
+                        kind = directionGap < 1e-6 ? "tangent" : "crossing";
+                    }
                 }
             }
             const previous = contacts.findIndex(({ contact, spanA, spanB }) =>
@@ -265,10 +365,19 @@ export function analyzeCurveContacts(a: AnyCurve, b: AnyCurve, options: {
     const filtered = contacts.map(({ contact }) => contact).filter(contact => !overlaps.some(overlap =>
         overlap.intervalA && overlap.intervalB && includesOverlapParameter(contact.tA, overlap.intervalA)
         && includesOverlapParameter(contact.tB, overlap.intervalB)));
-    const closest = best ? { ...refineClosest(a, b, best.a.a.t + best.s * (best.a.b.t - best.a.a.t), best.b.a.t + best.t * (best.b.b.t - best.b.a.t), best.a, best.b), kind: "closest" as const } : null;
+    const closest = best ? { ...locate(best.a, best.b, best.s, best.t), kind: "closest" as const } : null;
+    const candidateLimit = contacts.length >= 256 || overlapIntervals.length > 256 || overlapsLimited
+        || recordedEdges && overlaps.length + filtered.length > 256;
     return { mode, tolerance, contacts: mode === "closest" ? closest ? [closest] : [] : [...overlaps, ...filtered].slice(0, 256), closest, coverageA: as.coverage, coverageB: bs.coverage, samplesA: as.nodes.length, samplesB: bs.nodes.length, samplingLimited: as.samplingLimited || bs.samplingLimited,
-        method: "Adaptive geometric/tangent sampling with retained spline knots; segment bounds and closest-point seeds; bounded two-parameter refinement on the original curves. Duplicate and overlap checks use both source parameters. Tangency uses a 1e-6 threshold on the gap between normalized tangent directions, allowing opposite orientation. Overlap candidates come from sampled collinear spans.",
-        warnings: [...as.warnings, ...(as === bs ? [] : bs.warnings), "Finite sampling cannot certify completeness, exact contact, or a global minimum. Near-contact rows are distinguished from refined crossings/tangencies.", ...(contacts.some(({ contact }) => contact.kind === "singular-contact") ? ["A contact has a stationary source tangent; no regular crossing/tangency classification is claimed there."] : []), ...(contacts.length >= 256 || overlapIntervals.length > 256 ? ["The 256 candidate limit was reached; refine or restrict the domains."] : [])] };
+        ...(recordedEdges ? { recordedEdges: true as const } : {}),
+        method: recordedEdges
+            ? "Compared recorded polyline edges with segment bounds and linear closest-point parameters. Duplicate and overlap checks use both source parameters."
+            : "Adaptive geometric/tangent sampling with retained spline knots; segment bounds and closest-point seeds; bounded two-parameter refinement on the original curves. Duplicate and overlap checks use both source parameters. Tangency uses a 1e-6 threshold on the gap between normalized tangent directions, allowing opposite orientation. Overlap candidates come from sampled collinear spans.",
+        warnings: [...as.warnings, ...(as === bs ? [] : bs.warnings), recordedEdges
+            ? "Contact classes use the requested tolerance and floating-point edge geometry. Vertex contacts carry no smooth tangent classification."
+            : "Finite sampling cannot certify completeness, exact contact, or a global minimum. Near-contact rows are distinguished from refined crossings/tangencies.",
+            ...(contacts.some(({ contact }) => contact.kind === "singular-contact") ? ["A contact has a stationary source tangent; no regular crossing/tangency classification is claimed there."] : []),
+            ...(candidateLimit ? ["The 256 candidate limit was reached; refine or restrict the domains."] : [])] };
 }
 export type ArcLengthWorkflow = {
     kind: "adaptive-chords";

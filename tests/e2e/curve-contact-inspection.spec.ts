@@ -257,7 +257,7 @@ test("Curve contacts retain and inspect separate visits to the same point", asyn
         await scene.getByRole("button", { name: "Select all curves", exact: true }).click();
         await lab.getByRole("button", { name: "Contacts", exact: true }).click();
         const contacts = lab.getByTestId("curve-scene-contacts");
-        await contacts.getByLabel("contacts sample budget", { exact: true }).fill("128");
+        await expect(contacts.getByLabel("contacts sample budget", { exact: true })).toHaveCount(0);
         await contacts.getByRole("button", { name: "Analyze and retain contacts", exact: true }).click();
         await expect(contacts.getByRole("combobox", { name: "Contact run", exact: true })).toHaveValue("refined");
         const crossingRows = contacts.getByRole("row", { name: /^crossing/ });

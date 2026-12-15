@@ -84,6 +84,10 @@ export function curveSceneDocument(entry: CurveSceneEntry): CurveDocument {
     const base = curveDocumentFromLegacyDefinition({ ...entry.definition, identity: { ...entry.definition.identity, label: entry.name } });
     return createCurveDocument({ ...base, identity: createDocumentIdentity((entry.documentId ?? base.identity.id) as typeof base.identity.id, base.source, entry.definition.identity.curveRevision) });
 }
+export function isDirectRecordedPolyline(definition: CanonicalCurveDefinition) {
+    return definition.representation === "polyline" && definition.source.settings?.recipe === undefined;
+}
+
 export function scenePolylinePath(definition: CanonicalCurveDefinition): readonly (readonly number[])[] {
     const vertices = definition.source.points ?? [];
     if (vertices.some(point => point.length !== definition.dimension || !point.every(Number.isFinite)))

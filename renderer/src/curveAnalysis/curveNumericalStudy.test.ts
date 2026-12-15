@@ -13,7 +13,78 @@ const source = (id: string, y: string, unit = "m") => ({
         units: { position: unit, parameter: "s", angle: "rad" }, expressions: { x: "t", y } }),
 });
 
+const recorded = (id: string, points: number[][], closed = false, dimension: 2 | 3 = 2) => ({
+    name: id,
+    definition: adaptCurveDefinition({ id, label: id, revision: 3, dimension, representation: "polyline", points,
+        domain: { parameter: "u", min: 0, max: 1, closed, periodic: false },
+        units: { position: "m", parameter: "unitless", angle: "rad" } }),
+});
+
+const pair = (a: ReturnType<typeof recorded>, b: ReturnType<typeof recorded>, budget = 65) => {
+    const result = executeCurveNumericalStudy({
+        kind: "contacts", contactMode: "pair", refine: true, tolerance: 1e-5, budget, sources: [a, b],
+    });
+    if (result.kind !== "contacts") throw new Error("Expected contact study.");
+    return result;
+};
+
 describe("Curve laboratory worker", () => {
+    it("finds both spike crossings in the recorded edges at either sample budget", () => {
+        const spike = recorded("Spike", Array.from({ length: 1025 }, (_, i) => [i, i === 1 ? 2 : 0]));
+        const line = recorded("Gauge", [[0, 1], [2, 1]]);
+        const result = pair(spike, line);
+        expect(result.study).toEqual(pair(spike, line, 4096).study);
+        const expected = [[.5 / 1024, .25, .5], [1.5 / 1024, .75, 1.5]];
+        for (const run of [result.requested, result.study]) {
+            expect(run?.contacts).toHaveLength(2);
+            run!.contacts.forEach((contact, i) => {
+                const [tA, tB, x] = expected[i];
+                expect(contact).toMatchObject({ kind: "crossing", tA: expect.closeTo(tA, 12), tB: expect.closeTo(tB, 12),
+                    a: { x: expect.closeTo(x, 12), y: expect.closeTo(1, 12), z: 0 }, residual: expect.closeTo(0, 12) });
+            });
+        }
+        const evidence = parseWorkflowEvidence(result.evidence);
+        expect(evidence.settings).toMatchObject({ geometry: "recorded-edges", tolerance: 1e-5, refinementTolerance: 2.5e-6 });
+        expect(evidence.settings).not.toHaveProperty("budget");
+        expect(evidence.summary).toMatchObject({ "Recorded edges A": 1024, "Recorded edges B": 1 });
+        expect(evidence.method).toContain("recorded polyline edges");
+    });
+
+    it.each([false, true])("measures a triangle closing edge with explicit closure %s", explicit => {
+        const triangle = [[0, 0], [3, 0], [3, 4], ...(explicit ? [[0, 0]] : [])];
+        const result = pair(recorded("Boundary", triangle, true), recorded("Gauge", [[1, 2], [2, 2]]));
+        expect(result.study.contacts).toEqual([expect.objectContaining({ kind: "crossing",
+            tA: expect.closeTo(5 / 6, 12), tB: expect.closeTo(.5, 12),
+            a: { x: expect.closeTo(1.5, 12), y: expect.closeTo(2, 12), z: 0 }, residual: expect.closeTo(0, 12) })]);
+        const evidence = parseWorkflowEvidence(result.evidence);
+        expect(evidence.sources.map(({ id, revision }) => [id, revision])).toEqual([["Boundary", 3], ["Gauge", 3]]);
+        expect(evidence.summary["Recorded edges A"]).toBe(3);
+    });
+
+    it("keeps a shared vertex once and uses 3D separation at each tolerance", () => {
+        const vertex = pair(recorded("Corner", [[0, 0], [1, 1], [2, 0]]), recorded("Gauge", [[0, 1], [2, 1]]));
+        expect(vertex.study.contacts).toEqual([expect.objectContaining({ kind: "vertex-contact", tA: .5, tB: .5 })]);
+        const low = recorded("X", [[0, 0, 0], [1, 0, 0]], false, 3);
+        const high = recorded("Y", [[.5, -1, 5e-6], [.5, 1, 5e-6]], false, 3);
+        const separated = pair(low, high);
+        expect(separated.requested?.contacts).toEqual([expect.objectContaining({ kind: "near-contact", residual: 5e-6 })]);
+        expect(separated.study.contacts).toEqual([]);
+        expect(separated.study.closest?.residual).toBe(5e-6);
+    });
+
+    it("keeps one overlap interval on reversed recorded edges", () => {
+        const result = pair(recorded("A", [[0, 0], [1, 0], [2, 0]]), recorded("B", [[1.5, 0], [.5, 0]]));
+        expect(result.study.contacts).toEqual([expect.objectContaining({
+            kind: "overlap", intervalA: [.25, .75], intervalB: [1, 0], residual: 0,
+        })]);
+    });
+
+    it("refuses an oversized edge-pair study before a result or refinement is produced", () => {
+        const one = recorded("One", Array.from({ length: 1025 }, (_, i) => [i, 0]));
+        const two = recorded("Two", Array.from({ length: 1001 }, (_, i) => [i, 1]));
+        expect(() => pair(one, two)).toThrow(/1,000,000 edge-pair limit/);
+    });
+
     it("preserves ordered source generations and numerical results at both contact tolerances", () => {
         const sources = [source("Ascending", "t"), source("Descending", "1-t")];
         const curves = sources.map(s => curveFromSceneDefinition(s.definition));

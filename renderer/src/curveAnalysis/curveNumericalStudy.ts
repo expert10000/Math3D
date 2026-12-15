@@ -1,12 +1,12 @@
-import { curveFromSceneDefinition, retainedCurveJoinGap } from "./curveScene";
-import { analyzeArcLengthWorkflow, analyzeCurveContacts, ARC_LENGTH_SAMPLE_BUDGET, type ArcLengthWorkflow, type CurveContactStudy } from "./curveNumericalWorkflows";
+import { curveFromSceneDefinition, isDirectRecordedPolyline, retainedCurveJoinGap, scenePolylinePath } from "./curveScene";
+import { analyzeArcLengthWorkflow, analyzeCurveContacts, analyzeRecordedPairContacts, ARC_LENGTH_SAMPLE_BUDGET, type ArcLengthWorkflow, type CurveContactStudy } from "./curveNumericalWorkflows";
 import { makeWorkflowEvidence, workflowSource, type CurveWorkflowEvidence } from "./curveWorkflowEvidence";
 import type { CanonicalCurveDefinition } from "./contracts";
 import { executeArcLengthBudgetComparison, type ArcLengthBudgetComparisonRequest } from "./curveArcLengthBudgetComparison";
 import { executeFitRecheck } from "./curveFitRecheck";
 import { measureCurveSectionArea, type CurveSectionAreaResult, type CurveSectionAreaSource } from "./curveSectionArea";
 import { measureCurvePlaneCrossings, type CurvePlaneCrossingResult, type CurvePlaneSettings } from "./curvePlaneCrossings";
-import { analyzeRecordedEdgeDistance, isRecordedPolylineDistance, type RecordedEdgeDistanceStudy } from "./curveRecordedEdgeDistance";
+import { analyzeRecordedEdgeDistance, type RecordedEdgeDistanceStudy } from "./curveRecordedEdgeDistance";
 
 export type CurveNumericalSource = { name: string; definition: CanonicalCurveDefinition };
 export type CurveNumericalRequest = ({ tolerance: number; budget: number } & (
@@ -62,25 +62,34 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
             throw new Error("Choose the active source for self-intersections, or select exactly two sources in order.");
         if (sources.some(s => s.definition.units.position !== sources[0].definition.units.position || s.definition.coordinateSystem !== sources[0].definition.coordinateSystem))
             throw new Error("Contact sources must share position units and coordinates.");
-        progress("Computing contacts");
+        const recorded = contactMode === "pair" && sources.every(({ definition }) => isDirectRecordedPolyline(definition));
+        progress(recorded ? "Comparing recorded polyline edges" : "Computing contacts");
         const a = curveFromSceneDefinition(sources[0].definition);
         const b = contactMode === "self" ? a : curveFromSceneDefinition(sources[1].definition);
-        const study = analyzeCurveContacts(a, b, { mode: contactMode, tolerance, budget });
-        if (refine) progress("Refining contacts at one quarter of the tolerance");
-        const fine = refine ? analyzeCurveContacts(a, b, { mode: contactMode, tolerance: tolerance / 4, budget }) : null;
+        const paths = recorded ? [scenePolylinePath(sources[0].definition), scenePolylinePath(sources[1].definition)] as const : null;
+        const analyze = (target: number) => paths
+            ? analyzeRecordedPairContacts(a, b, paths[0], paths[1], target)
+            : analyzeCurveContacts(a, b, { mode: contactMode, tolerance: target, budget });
+        const study = analyze(tolerance);
+        if (refine) progress("Checking contacts at one quarter of the tolerance");
+        const fine = refine ? analyze(tolerance / 4) : null;
         const rows: ReadonlyArray<readonly [string, CurveContactStudy["contacts"][number]]> = [
             ...study.contacts.map(c => ["requested", c] as const),
             ...(fine?.contacts.map(c => ["refined", c] as const) ?? []),
         ];
-        const evidence = makeWorkflowEvidence({ kind: "contacts", label: `${contactMode} contact study: ${sources.map(s => s.name).join(" + ")}`, sources: sources.map(s => workflowSource(s.definition)), settings: { tolerance, budget, mode: contactMode, refinementTolerance: fine?.tolerance ?? null }, method: study.method, warnings: [...new Set([...study.warnings, ...(fine?.warnings ?? [])])],
+        const evidence = makeWorkflowEvidence({ kind: "contacts", label: `${contactMode} contact study: ${sources.map(s => s.name).join(" + ")}`, sources: sources.map(s => workflowSource(s.definition)),
+            settings: { tolerance, ...(recorded ? { geometry: "recorded-edges" } : { budget }), mode: contactMode, refinementTolerance: fine?.tolerance ?? null },
+            method: study.method, warnings: [...new Set([...study.warnings, ...(fine?.warnings ?? [])])],
             summary: {
                 "Requested candidates": study.contacts.length, "Refined candidates": fine?.contacts.length ?? null,
                 "Requested closest distance": study.closest?.residual ?? null, "Refined closest distance": fine?.closest?.residual ?? null,
                 "Requested valid coverage A": study.coverageA, "Requested valid coverage B": study.coverageB,
                 "Refined valid coverage A": fine?.coverageA ?? null, "Refined valid coverage B": fine?.coverageB ?? null,
-                "Requested samples A": study.samplesA, "Requested samples B": study.samplesB,
-                "Refined samples A": fine?.samplesA ?? null, "Refined samples B": fine?.samplesB ?? null,
-                "Requested sampling limited": study.samplingLimited, "Refined sampling limited": fine?.samplingLimited ?? null,
+                ...(recorded ? { "Recorded edges A": study.samplesA - 1, "Recorded edges B": study.samplesB - 1 } : {
+                    "Requested samples A": study.samplesA, "Requested samples B": study.samplesB,
+                    "Refined samples A": fine?.samplesA ?? null, "Refined samples B": fine?.samplesB ?? null,
+                    "Requested sampling limited": study.samplingLimited, "Refined sampling limited": fine?.samplingLimited ?? null,
+                }),
                 "Position unit": sources[0].definition.units.position,
             },
             columns: ["Study", "Class", "t A", "t B", "x A", "y A", "z A", "x B", "y B", "z B", "Residual", "Interval A", "Interval B"],
@@ -91,13 +100,13 @@ export function executeCurveNumericalStudy(request: CurveNumericalRequest, progr
             coverageA: study.coverageA, coverageB: study.coverageB, samplesA: study.samplesA, samplesB: study.samplesB,
             samplingLimited: study.samplingLimited,
         } : null;
-        const comparison = fine ? ` and ${fine.contacts.length} refined-grid` : "";
+        const comparison = fine ? ` and ${fine.contacts.length} refined-tolerance` : "";
         return { kind: "contacts", study: fine ?? study, requested, evidence,
-            notice: `Retained ${contactMode} evidence with ${study.contacts.length} requested-grid${comparison} candidates.` };
+            notice: `Retained ${contactMode} evidence with ${study.contacts.length} requested-tolerance${comparison} candidates.` };
     }
     const {definition, name} = request.source;
     const {count} = request;
-    if (isRecordedPolylineDistance(definition)) {
+    if (isDirectRecordedPolyline(definition)) {
         progress("Measuring recorded edges and locating equal-distance samples");
         const study = analyzeRecordedEdgeDistance(definition, count);
         const evidence = makeWorkflowEvidence({

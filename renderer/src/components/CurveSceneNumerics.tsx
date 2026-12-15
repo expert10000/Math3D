@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { CurveAnalysisWorkspaceDocument } from "../curveAnalysis/persistence";
 import { distance as pointDistance, type Point3 } from "../curveAnalysis/curveNumericalWorkflows";
-import { isRecordedPolylineDistance, validClosedEdgeArcRange } from "../curveAnalysis/curveRecordedEdgeDistance";
+import { validClosedEdgeArcRange } from "../curveAnalysis/curveRecordedEdgeDistance";
+import { isDirectRecordedPolyline } from "../curveAnalysis/curveScene";
 import { visibleCurveContact, type CurveContactInspection } from "../curveAnalysis/curveContactInspection";
 import { contactSplitCandidate, type ContactResult, type ContactRun } from "../curveAnalysis/curveContactSplit";
 import { distanceTrimProblem, retainedDistanceProbe, validDistanceTrimRange, type DistanceResult } from "../curveAnalysis/curveDistanceTrim";
@@ -42,14 +43,16 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
     const pending = useRef<AbortController | null>(null);
     const scene = workspace.scene;
     const active = scene.entries.find(entry => entry.id === scene.activeId);
-    const recordedDistance = mode === "distance" && !!active && isRecordedPolylineDistance(active.definition);
+    const recordedDistance = mode === "distance" && !!active && isDirectRecordedPolyline(active.definition);
     const closedArc = recordedDistance && active.definition.domain.closed;
     const sources = contactMode === "self" ? (active ? [active] : []) : scene.selectedIds.flatMap(id => {
         const entry = scene.entries.find(candidate => candidate.id === id);
         return entry ? [entry] : [];
     });
+    const recordedPair = mode === "contacts" && contactMode === "pair" && sources.length === 2
+        && sources.every(({ definition }) => isDirectRecordedPolyline(definition));
     const key = JSON.stringify(mode === "contacts"
-        ? [mode, tolerance, budget, contactMode, refine, sources.map(source => [generation(source), source.name])]
+        ? [mode, tolerance, recordedPair ? null : budget, contactMode, refine, sources.map(source => [generation(source), source.name])]
         : [mode, recordedDistance ? null : [tolerance, budget], count, active && [generation(active), active.name]]);
     const latest = useRef({ key, onEvidence, visible });
     latest.current = { key, onEvidence, visible };
@@ -136,22 +139,25 @@ export function CurveSceneNumerics({ workspace, onEvidence, onSplitContact, onTr
         && active.id === arc.definition.identity.curveId
         && active.definition.identity.curveRevision === arc.definition.identity.curveRevision
         && active.definition.fingerprint === arc.definition.fingerprint);
-    return <section className="curve-scene-tool" data-testid={`curve-scene-${mode}`}><h4>{mode === "contacts" ? "Adaptive contacts and closest points" : "Arc length, equal-distance samples and probes"}</h4>
+    return <section className="curve-scene-tool" data-testid={`curve-scene-${mode}`}><h4>{mode === "contacts" ? "Contacts and closest points" : "Arc length, equal-distance samples and probes"}</h4>
     {!recordedDistance && <>
       <label>{mode === "contacts" ? "Geometric tolerance" : "Arc-length refinement target"}<input aria-label={`${mode} tolerance`} type="number" min="0.000000001" step="0.0001" value={tolerance} onChange={e => setTolerance(Number(e.target.value))}/></label>
-      <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>
+      {!recordedPair && <label>Sample budget<input aria-label={`${mode} sample budget`} type="number" min={mode === "contacts" ? 65 : 128} max={mode === "contacts" ? 4096 : 8192} value={budget} onChange={e => setBudget(Number(e.target.value))}/></label>}
     </>}
     {mode === "contacts" ? <><label>Contact analysis<select aria-label="Contact analysis mode" value={contactMode} onChange={e => setContactMode(e.target.value as typeof contactMode)}><option value="pair">Pair intersections / tangencies / overlaps</option><option value="self">Active curve self-intersections</option><option value="closest">3D closest points</option></select></label>
+      {recordedPair && <p>Pair analysis uses the recorded polyline edges.</p>}
       <label><input type="checkbox" checked={refine} onChange={e => setRefine(e.target.checked)}/>Compare with tolerance/4</label><button disabled={!!phase} onClick={() => void run()}>Analyze and retain contacts</button>
       {contacts && contactResult && <>
         {requestedContacts && <p>Requested tolerance {requestedContacts.tolerance.toPrecision(3)} · {requestedContacts.contacts.length} candidates
           {" · "}closest distance {requestedContacts.closestDistance?.toPrecision(7) ?? "unavailable"}
           {" · "}coverage {percent(requestedContacts.coverageA)} / {percent(requestedContacts.coverageB)}
-          {" · "}samples {requestedContacts.samplesA} / {requestedContacts.samplesB}{requestedContacts.samplingLimited && " · sampling limited"}</p>}
+          {!contacts.recordedEdges && <>{" · "}samples {requestedContacts.samplesA} / {requestedContacts.samplesB}{requestedContacts.samplingLimited && " · sampling limited"}</>}</p>}
         <p>{requestedContacts ? "Refined" : "Requested"} tolerance {contacts.tolerance.toPrecision(3)} · {contacts.contacts.length} candidates
           {" · "}closest distance {contacts.closest?.residual.toPrecision(7) ?? "unavailable"}
           {" · "}coverage {percent(contacts.coverageA)} / {percent(contacts.coverageB)}
-          {" · "}samples {contacts.samplesA} / {contacts.samplesB}{contacts.samplingLimited && " · sampling limited"}</p>
+          {contacts.recordedEdges
+              ? <>{" · "}recorded edges {contacts.samplesA - 1} / {contacts.samplesB - 1}</>
+              : <>{" · "}samples {contacts.samplesA} / {contacts.samplesB}{contacts.samplingLimited && " · sampling limited"}</>}</p>
         {requestedContacts && <label>Contact run<select value={contactRun} onChange={event => {
             setContactRun(event.target.value === "requested" ? "requested" : "refined");
             setSelectedContact(null);

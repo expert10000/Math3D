@@ -5,10 +5,6 @@ import { chordDistances, distanceSegmentEnd, type Point3 } from "./curveNumerica
 type EdgeDistanceAxis = { cumulative: number[]; length: number; complete: boolean };
 type EdgePosition = { t: number; position: Point3 };
 
-export function isRecordedPolylineDistance(definition: CanonicalCurveDefinition) {
-    return definition.representation === "polyline" && definition.source.settings?.recipe === undefined;
-}
-
 const recordedPositions = (definition: CanonicalCurveDefinition) =>
     scenePolylinePath(definition).map(([x, y, z]) => ({ x, y, z: z ?? 0 }));
 
