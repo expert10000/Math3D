@@ -86,3 +86,4 @@
 .architecture-flow-stages li[data-state="pending"] { border-left-color: #d97706; }
 .architecture-flow-stages li[data-state="failed"] { border-left-color: #dc2626; }
 .architecture-flow-stages p { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.architecture-json { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; font-size: 12px; }

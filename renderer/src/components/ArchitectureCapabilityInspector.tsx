@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { ArchitectureEvidenceExplorer } from "./ArchitectureEvidenceExplorer";
 import { ArchitectureExecutionFlow } from "./ArchitectureExecutionFlow";
 import { ArchitectureDependencyExplorer } from "./ArchitectureDependencyExplorer";
 import { ArchitectureImplementationExplorer } from "./ArchitectureImplementationExplorer";
@@ -14,7 +15,7 @@ function Ports({ title, ports }: { title: string; ports: readonly ScientificPort
 }
 export function ArchitectureCapabilityInspector({ capability, onNavigateCapability }: { capability: ArchitectureCapability; onNavigateCapability?: (id:string)=>void }) {
   const local=capability.origin==="native-source";
-  const [view,setView]=useState<"overview"|"implementation"|"dependencies"|"execution">("overview");
+  const [view,setView]=useState<"overview"|"implementation"|"dependencies"|"execution"|"evidence">("overview");
   return <article className="architecture-capability-inspector" data-testid="architecture-selected-capability">
     <h3>{capability.title}</h3>
     <nav className="architecture-inspector-tabs" aria-label="Capability inspector views">
@@ -22,8 +23,9 @@ export function ArchitectureCapabilityInspector({ capability, onNavigateCapabili
       <button type="button" aria-pressed={view==="implementation"} onClick={()=>setView("implementation")}>Implementation</button>
       <button type="button" aria-pressed={view==="dependencies"} onClick={()=>setView("dependencies")}>Dependencies</button>
       <button type="button" aria-pressed={view==="execution"} onClick={()=>setView("execution")}>Execution</button>
+      <button type="button" aria-pressed={view==="evidence"} onClick={()=>setView("evidence")}>Evidence</button>
     </nav>
-    {view==="execution"?<ArchitectureExecutionFlow capability={capability}/>:view==="dependencies"?<ArchitectureDependencyExplorer key={capability.id} capability={capability} onNavigateCapability={onNavigateCapability}/>:view==="implementation"?<ArchitectureImplementationExplorer capability={capability}/>:<>
+    {view==="evidence"?<ArchitectureEvidenceExplorer capability={capability}/>:view==="execution"?<ArchitectureExecutionFlow capability={capability}/>:view==="dependencies"?<ArchitectureDependencyExplorer key={capability.id} capability={capability} onNavigateCapability={onNavigateCapability}/>:view==="implementation"?<ArchitectureImplementationExplorer capability={capability}/>:<>
     <dl><dt>Capability ID</dt><dd><code>{capability.id}</code></dd>
       <dt>Mathematical domain</dt><dd>{ARCHITECTURE_DOMAIN_LABELS[capability.module]}</dd>
       <dt>Family</dt><dd>{ARCHITECTURE_FAMILY_LABELS[capability.category]??capability.category}</dd>
