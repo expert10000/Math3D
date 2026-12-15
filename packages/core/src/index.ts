@@ -20,6 +20,7 @@ export * from "./mathematicalRewriting";
 export * from "./mathematicalSimplification";
 export * from "./mathematicalDifferentiation";
 export * from "./mathematicalPolynomial";
+export * from "./mathematicalAlgebra";
 export * from "./complexCommands";
 export * from "./complexSageAnalysis";
 export * from "./complexPersistence";
