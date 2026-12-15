@@ -1,10 +1,10 @@
-import { C, add, sub, mul, div, abs, type Complex } from './complex';
+import { sub, type Complex } from './complex';
 import { createComplexMapInspector, embedComplexMapValue, type MapValue, type ComplexMapLinkedPoint } from './complexMapInspection';
 import { buildComplexMapSweep, type ComplexMapSweepSpec, type ComplexMapMeshOptions } from './complexMapSweep';
 import { buildAdaptiveComplexMap } from './complexMapAdaptive';
 import { getComplexMapBranches, complexMapTriangleTouchesCut } from './complexMapBranches';
 import { matchAlgebraicRoots, continueAlgebraicPath, findAlgebraicDiscriminant } from './complexAlgebraic';
-import { analyzeContour, computeComplexSeries, countComplexContourPreimages, findComplexCriticalPoints, parameterFamilyFeatures, type ContourConfig, type PreimageRegion, type SeriesConfig } from './complexMapScience';
+import { analyzeContour, computeComplexSeries, countComplexContourPreimages, evaluateComplexSeries, findComplexCriticalPoints, parameterFamilyFeatures, type ContourConfig, type PreimageRegion, type SeriesConfig } from './complexMapScience';
 import { findComplexMapPreimages } from './complexMapInverse';
 import { computeAdjacency, computeMeanEdgeLength, computeVertexNormals, validateMesh } from '../mesh/meshOps';
 import type { SurfaceMeshData } from '../mesh/surfaceMesh';
@@ -16,13 +16,9 @@ import { appendSnapshotGap, type SnapshotPreviewBreak, type SnapshotPreviewGap, 
 export type ComplexMapSnapshot = {spec: ComplexMapSweepSpec; parameter: number; family: number};
 export type ComplexMapToolInput = {source: ComplexMapSweepSpec; tab: 'contours'|'series'|'families'|'algebraic'; contour: ContourConfig; series: SeriesConfig; snapshots: ComplexMapSnapshot[]};
 export type ComplexMapSeriesData = Omit<ReturnType<typeof computeComplexSeries>, 'evaluate'>;
-/** Rehydrate only the small finite polynomial used for local point inspection. */
+/** Restore the approximation and its numerical qualification from worker data. */
 export function restoreComplexMapSeries(data: ComplexMapSeriesData, config: SeriesConfig) {
-  return {...data, evaluate: (z: Complex): Complex|null => {
-    if(data.error)return null;
-    const delta=sub(z,config.center);if(abs(delta)===0&&config.kind==='laurent')return null;
-    let value=C();for(const c of data.coefficients){let power=C(1);for(let k=0;k<Math.abs(c.power);k++)power=mul(power,c.power>=0?delta:div(C(1),delta));value=add(value,mul(c.value,power));}return value;
-  }};
+  return { ...data, evaluate: (z: Complex) => evaluateComplexSeries(data, config, z) };
 }
 export function computeComplexMapTools(input: ComplexMapToolInput) {
   const {source,tab,contour,series,snapshots}=input;

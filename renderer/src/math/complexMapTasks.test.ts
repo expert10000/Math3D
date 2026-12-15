@@ -130,6 +130,21 @@ describe('Complex calculations across a data-only worker boundary',()=>{
     expect(overlays.errorTiles).toEqual([]);
     expect(overlays.visuals).toEqual({zLines:[],wLines:[],surfaceLines:[]});
   });
+  it('round-trips Taylor resolution and withholds unreliable error tiles', () => {
+    const built = { ...spec, fExpr: 'exp(z)' };
+    const source = complexMapAnalysisSource(built);
+    const series = { ...DEFAULT_SERIES, radius: .001, order: 16 };
+    const direct = computeComplexSeries(source, series);
+    const tools = structuredClone(computeComplexMapTools({ ...toolInput, source, series }));
+    const restored = restoreComplexMapSeries(tools.seriesData!, series);
+    expect(restored.taylorResolution).toEqual(direct.taylorResolution);
+    expect(restored.coefficients).toEqual(direct.coefficients);
+    expect(restored.evaluate({ re: .0005, im: .0002 })).toEqual(direct.evaluate({ re: .0005, im: .0002 }));
+    expect(restored.evaluate({ re: .1, im: 0 })).toBeNull();
+    const overlays = computeComplexMapOverlays({ built, tools, series, tab: 'series', family: 0 });
+    expect(overlays.errorTiles).toEqual([]);
+    expect(overlays.visuals.wLines).toHaveLength(1);
+  });
   it.each([.53,.5])('reports and splits a saved family pole at z = -%s',parameter=>{
     const source={...spec,fExpr:`(z-${parameter})/(z+${parameter})`,outputMode:'both' as const,wScale:3};
     const tool=computeComplexMapTools({...toolInput,tab:'families',snapshots:[{spec:source,parameter,family:2}]});

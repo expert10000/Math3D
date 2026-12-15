@@ -706,6 +706,45 @@ test('Complex Map reads scientific coefficients and reopens small family paramet
   }finally{await closeSurfaceApp(ctx);}
 });
 
+test('Complex Map Series withholds unresolved Taylor terms and heat-map cells', async () => {
+  test.setTimeout(240_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    await panel.getByRole('button', { name: 'exp(z)', exact: true }).click();
+    await expect(panel.getByTestId('complex-map-build-status')).toHaveText('Surface matches controls', { timeout: 30000 });
+    await lab.getByRole('button', { name: 'Series', exact: true }).click();
+    const result = lab.getByTestId('complex-map-series-result');
+    const radius = lab.getByLabel('Coefficient circle radius', { exact: true });
+    const order = lab.getByLabel('Series order', { exact: true });
+    const overlay = lab.getByTestId('complex-map-overlay-status');
+    const tiles = panel.getByTestId('complex-map-z-static-geometry').locator(':scope > rect');
+    await expect.poll(() => tiles.count(), { timeout: 30000 }).toBeGreaterThan(0);
+
+    await radius.fill('0.001');
+    await order.fill('16');
+    await expect(result).toContainText('Some terms are below sampling resolution', { timeout: 30000 });
+    await result.locator('summary').click();
+    await expect(result.getByText(/^\(z−c\)\^0: 1 /)).toBeVisible();
+    await expect(result.getByText(/^\(z−c\)\^1: 1 /)).toBeVisible();
+    await expect(result.getByText(/^\(z−c\)\^2: 0\.5 /)).toBeVisible();
+    await expect(result.getByText('(z−c)^16: Below sampling resolution', { exact: true })).toBeVisible();
+    await expect(overlay).toHaveAttribute('data-state', 'ready', { timeout: 30000 });
+    await expect(tiles).toHaveCount(0);
+
+    await order.fill('6');
+    await radius.fill('0.75');
+    await expect.poll(() => tiles.count(), { timeout: 30000 }).toBeGreaterThan(0);
+    await expect(result).not.toContainText('Some terms are below sampling resolution');
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex Map Series qualifies Taylor before drawing estimates', async () => {
   test.setTimeout(240_000);
   const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
@@ -803,7 +842,7 @@ test('Complex map extensions link adaptive sampling, contours, series, families 
     await expect(lab.getByTestId('complex-map-contour-result')).toContainText('Image winding about 0: 0');
     await lab.getByRole('button',{name:'Series',exact:true}).click();
     await panel.getByRole('button',{name:'exp(z)',exact:true}).click();await ready();
-    await expect(lab.getByTestId('complex-map-series-result')).toContainText('coefficient agreement');
+    await expect(lab.getByTestId('complex-map-series-result')).toContainText('Fourier mode agreement');
     const zPlane=panel.getByTestId('complex-map-z-plane');
     await zPlane.scrollIntoViewIfNeeded();const box=(await zPlane.boundingBox())!;
     await zPlane.click({position:{x:box.width*.55,y:box.height*.45}});

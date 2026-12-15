@@ -392,13 +392,52 @@ export type SeriesConfig={kind:'taylor'|'laurent';center:Complex;order:number;ra
 export const DEFAULT_SERIES:SeriesConfig={kind:'taylor',center:C(),order:6,radius:.75};
 const TAYLOR_NEGATIVE_MODES = 8;
 const TAYLOR_RELATIVE_TOLERANCE = 1e-7;
+const TAYLOR_MODE_ROUNDOFF = 64 * Number.EPSILON;
+const TAYLOR_MODE_SIGNAL_TO_NOISE = 4;
+const TAYLOR_PROBE_TOLERANCE = 1e-6;
 type SeriesModes = {modes:Complex[];amplitude:number};
+export type ComplexSeriesData = {
+  coefficients: { power: number; value: Complex }[];
+  error: string | null;
+  agreement: number;
+  inner: number;
+  outer: number;
+  knownBounds: boolean;
+  taylorResolution: { amplitude: number; modeUncertainty: number[] } | null;
+};
+
+/** Use the same approximation before and after the Series worker round trip. */
+export function evaluateComplexSeries(data: ComplexSeriesData, config: SeriesConfig, z: Complex): Complex | null {
+  if (data.error) return null;
+  const delta = sub(z, config.center);
+  const distance = abs(delta);
+  if (distance === 0 && config.kind === 'laurent') return null;
+  let value = C();
+  for (const coefficient of data.coefficients) {
+    let power = C(1);
+    for (let k = 0; k < Math.abs(coefficient.power); k++) {
+      power = mul(power, coefficient.power >= 0 ? delta : div(C(1), delta));
+    }
+    value = add(value, mul(coefficient.value, power));
+  }
+  const resolution = data.taylorResolution;
+  if (!resolution) return value;
+  const radialRatio = distance / config.radius;
+  const propagated = resolution.modeUncertainty.reduce((sum, uncertainty, k) =>
+    uncertainty === 0 ? sum : sum + uncertainty * radialRatio ** k, 0);
+  const scale = Math.max(resolution.amplitude, abs(value));
+  return Number.isFinite(scale) && Number.isFinite(propagated) && propagated <= TAYLOR_PROBE_TOLERANCE * scale
+    ? value : null;
+}
 
 export function computeComplexSeries(spec:ComplexMapSweepSpec,config:SeriesConfig){
   const fn=mapFunction(spec),r=config.radius;
   const order=Number.isFinite(config.order)?Math.max(1,Math.min(16,Math.round(config.order))):DEFAULT_SERIES.order;
   const taylor=config.kind==='taylor';
-  const failure=(error:string)=>({coefficients:[] as {power:number;value:Complex}[],evaluate:(_:Complex):Complex|null=>null,error,agreement:Infinity,inner:0,outer:Infinity,knownBounds:false});
+  const result = (data: ComplexSeriesData) => ({ ...data, evaluate: (z: Complex) => evaluateComplexSeries(data, config, z) });
+  const failure = (error: string) => result({
+    coefficients: [], error, agreement: Infinity, inner: 0, outer: Infinity, knownBounds: false, taylorResolution: null,
+  });
   const taylorFailure=(reason:string)=>failure(`Taylor coefficients withheld. ${reason} Reduce the radius or try Laurent.`);
   if(!(r>0)||!Number.isFinite(r))return failure('Choose a finite, positive coefficient radius.');
   if(spec.algebraicEquation)return failure('Series requires a single function branch; choose a direct function.');
@@ -476,17 +515,42 @@ export function computeComplexSeries(spec:ComplexMapSweepSpec,config:SeriesConfi
       !agrees(mode,scale(fine.modes[firstCoefficient+power],.5**power),amplitude)
     ))return taylorFailure('The estimated coefficients disagree across the two radii.');
   }
-  const coefficients=fine.modes.slice(firstCoefficient).map((value,index)=>{
-    const power=lowestMode+firstCoefficient+index;
-    return {power,value:scale(value,1/r**power)};
+  const modes = fine.modes.slice(firstCoefficient);
+  const differences = modes.map((mode, i) => abs(sub(mode, coarse.modes[firstCoefficient + i])));
+  const amplitude = Math.max(coarse.amplitude, fine.amplitude);
+  const roundoffFloor = TAYLOR_MODE_ROUNDOFF * amplitude;
+  const modeUncertainty: number[] = [];
+  const coefficients: ComplexSeriesData['coefficients'] = [];
+  for (let i = 0; i < modes.length; i++) {
+    const power = lowestMode + firstCoefficient + i;
+    if (taylor && power === 0 && centerValue) {
+      coefficients.push({ power, value: centerValue });
+      modeUncertainty.push(TAYLOR_MODE_ROUNDOFF * abs(centerValue));
+      continue;
+    }
+    const mode = modes[i];
+    const value = scale(mode, 1 / r ** power);
+    const finite = Number.isFinite(value.re) && Number.isFinite(value.im);
+    if (!taylor) {
+      if (!finite) return failure('Series coefficients exceed the finite numerical range.');
+      coefficients.push({ power, value });
+      continue;
+    }
+    // Compare each Fourier mode with its empirical noise floor before scaling by r^-k.
+    const uncertainty = Math.max(differences[i], roundoffFloor);
+    const signal = abs(mode);
+    if (finite && (amplitude === 0 || signal > TAYLOR_MODE_SIGNAL_TO_NOISE * uncertainty)) {
+      coefficients.push({ power, value });
+      modeUncertainty.push(uncertainty);
+    } else {
+      // When a term is omitted, its whole estimated contribution can affect the approximation.
+      modeUncertainty.push(signal + uncertainty);
+    }
+  }
+  return result({
+    coefficients, error: null, agreement: Math.max(...differences), inner, outer, knownBounds,
+    taylorResolution: taylor ? { amplitude, modeUncertainty } : null,
   });
-  if(coefficients.some(({value})=>![value.re,value.im].every(Number.isFinite)))return failure('Series coefficients exceed the finite numerical range.');
-  const agreement=Math.max(...fine.modes.slice(firstCoefficient).map((mode,i)=>abs(sub(mode,coarse.modes[firstCoefficient+i]))));
-  const evaluate=(z:Complex)=>{
-    const delta=sub(z,config.center);if(abs(delta)===0&&config.kind==='laurent')return null;
-    let value=C();for(const c of coefficients){let power=C(1);for(let k=0;k<Math.abs(c.power);k++)power=mul(power,c.power>=0?delta:div(C(1),delta));value=add(value,mul(c.value,power));}return value;
-  };
-  return {coefficients,evaluate,error:null,agreement,inner,outer,knownBounds};
 }
 export const FAMILY_TEMPLATES = [
   {id:'quadratic-shift',label:'z² − a',expression:'z^2-($a)',algebraic:false},

@@ -1,6 +1,6 @@
 import type { ComplexMapTask } from '../math/complexMapTasks';
 import { SNAPSHOT_BREAK_REASONS } from '../math/complexMapSnapshotGaps';
-export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/10';
+export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/11';
 export type ComplexMapTaskRequest = { version: string; requestId: number; key: string; task: ComplexMapTask };
 
 const validSlice = (slice: Record<string,any> | null) => Number.isFinite(slice?.imaginary) && Array.isArray(slice?.intervals)
@@ -11,6 +11,15 @@ const validSlice = (slice: Record<string,any> | null) => Number.isFinite(slice?.
 const validContourComparisonSide = (side: Record<string,any> | null) => Array.isArray(side?.path)
   && typeof side?.integral?.qualified === 'boolean' && typeof side?.notes === 'string'
   && (side.winding === null || Number.isInteger(side.winding));
+
+const validSeriesData = (series: Record<string, any> | null) => {
+  if (series === null) return true;
+  if (!Array.isArray(series?.coefficients) || 'evaluate' in series) return false;
+  const resolution = series.taylorResolution;
+  return resolution === null || (Number.isFinite(resolution?.amplitude) && resolution.amplitude >= 0
+    && Array.isArray(resolution.modeUncertainty) && resolution.modeUncertainty.length >= 2 && resolution.modeUncertainty.length <= 17
+    && resolution.modeUncertainty.every((term: unknown) => typeof term === 'number' && Number.isFinite(term) && term >= 0));
+};
 
 /** Cheap envelope checks; numerical validation stays inside the worker kernels. */
 export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: unknown): boolean {
@@ -23,7 +32,7 @@ export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: u
       const index=data.hoverIndex;
       return Array.isArray(data.zLines) && Array.isArray(data.wLines) && Array.isArray(data.candidates) && Number.isFinite(data.extent) && data.extent > 0 && !!index && index.points instanceof Float64Array && index.bounds instanceof Float64Array && index.children instanceof Int32Array && index.samples instanceof Uint32Array && index.points.length===index.samples.length*2 && index.bounds.length===index.samples.length*4 && index.children.length===index.samples.length*2;
     }
-    case 'tools': return 'contourResult' in data && 'seriesData' in data && 'continuation' in data && Array.isArray(data.snapshotFeatures) && (data.seriesData === null || (Array.isArray(data.seriesData?.coefficients) && !('evaluate' in data.seriesData)));
+    case 'tools': return 'contourResult' in data && 'seriesData' in data && 'continuation' in data && Array.isArray(data.snapshotFeatures) && validSeriesData(data.seriesData);
     case 'contour-comparison': return validContourComparisonSide(data.a) && validContourComparisonSide(data.b)
       && (data.difference === null || (data.a.integral.qualified && data.b.integral.qualified
         && Number.isFinite(data.difference?.value?.re) && Number.isFinite(data.difference?.value?.im)

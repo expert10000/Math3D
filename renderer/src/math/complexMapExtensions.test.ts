@@ -325,6 +325,31 @@ describe('complex analysis workbench calculations',()=>{
     expect(computeComplexSeries({...spec,fExpr:'log(z)'},DEFAULT_SERIES).error).toBeTruthy();
     expect(computeComplexSeries({...spec,fExpr:'abs(z)'},DEFAULT_SERIES).error).toBeTruthy();
   });
+  it('keeps low Taylor powers and withholds an ill-conditioned tiny-radius extrapolation', () => {
+    const source = { ...spec, fExpr: 'exp(z)' };
+    const tiny = computeComplexSeries(source, { ...DEFAULT_SERIES, radius: .001, order: 16 });
+    expect(tiny.error).toBeNull();
+    expect(tiny.taylorResolution?.modeUncertainty).toHaveLength(17);
+    expect(tiny.coefficients.find(term => term.power === 0)?.value).toEqual(C(1));
+    expect(tiny.coefficients.find(term => term.power === 1)?.value.re).toBeCloseTo(1, 8);
+    expect(tiny.coefficients.find(term => term.power === 2)?.value.re).toBeCloseTo(.5, 8);
+    expect(tiny.coefficients.some(term => term.power === 16)).toBe(false);
+    expect(tiny.evaluate(C(.0005))?.re).toBeCloseTo(Math.exp(.0005), 10);
+    expect(tiny.evaluate(C(.1))).toBeNull();
+
+    const stable = computeComplexSeries(source, DEFAULT_SERIES);
+    expect(stable.coefficients).toHaveLength(7);
+    expect(stable.evaluate(C(.1))?.re).toBeCloseTo(Math.exp(.1), 8);
+  });
+
+  it('keeps a resolved Taylor term after powers below sampling resolution', () => {
+    const sparse = computeComplexSeries({ ...spec, fExpr: 'z^6' }, DEFAULT_SERIES);
+    expect(sparse.error).toBeNull();
+    expect(sparse.coefficients.map(term => term.power)).toEqual([0, 6]);
+    expect(sparse.coefficients[1].value.re).toBeCloseTo(1, 12);
+    expect(sparse.evaluate(C(.25))?.re).toBeCloseTo(.25 ** 6, 12);
+  });
+
   it('withholds Taylor estimates past a mixed-expression pole while preserving either valid expansion',()=>{
     const source={...spec,fExpr:'exp(z)/(z-0.25)'};
     const outside=computeComplexSeries(source,DEFAULT_SERIES);

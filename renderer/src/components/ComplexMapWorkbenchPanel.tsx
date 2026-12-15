@@ -120,6 +120,7 @@ function SavedContourComparison({ workbench: w }: { workbench: ComplexMapWorkben
 export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
   const {workbench:w,meshOptions:o,onMeshOptions:set}=props;
   const contourResult=w.contourResult;
+  const seriesResult=w.seriesResult;
   const openedContour=w.openedContour;
   const contourControls=<>
     <label>Contour shape<select aria-label="Contour shape" value={w.contour.kind} onChange={e=>w.setContour(c=>({...c,kind:e.target.value as typeof c.kind}))}><option value="circle">Circle</option><option value="rectangle">Rectangle</option><option value="polygon">Polygon · click vertices</option></select></label>
@@ -192,11 +193,23 @@ export function ComplexMapWorkbenchPanel(props:ComplexMapWorkbenchProps){
     {w.tab==='series'&&<>
       <h3>Taylor / Laurent approximation</h3><label>Expansion<select aria-label="Series type" value={w.series.kind} onChange={e=>w.setSeries(s=>({...s,kind:e.target.value as typeof s.kind}))}><option value="taylor">Taylor</option><option value="laurent">Laurent</option></select></label>
       <div className="complex-map-fields">{numberField('Series center real',w.series.center.re,n=>w.setSeries(s=>({...s,center:{...s.center,re:n}})))}{numberField('Series center imaginary',w.series.center.im,n=>w.setSeries(s=>({...s,center:{...s.center,im:n}})))}{numberField('Series order',w.series.order,n=>w.setSeries(s=>({...s,order:Math.round(n)})),1,16,1)}{numberField('Coefficient circle radius',w.series.radius,n=>w.setSeries(s=>({...s,radius:n})),.001,100)}</div>
-      <small>Click the Z-plane to move the expansion center. The violet circle samples coefficients; the heat map shows relative truncation error (blue below 10⁻⁶, red above 1).</small>
-      {w.seriesResult&&<div data-testid="complex-map-series-result">{w.seriesResult.error?<p role="alert">{w.seriesResult.error}</p>:<>
-        <p>{w.seriesResult.knownBounds?'Rational convergence region':'Known singularity bounds · completeness unverified'}: {w.seriesResult.inner} &lt; |z−c| &lt; {Number.isFinite(w.seriesResult.outer)?w.seriesResult.outer.toPrecision(5):'∞'}</p>
-        <small>256/512-sample coefficient agreement {w.seriesResult.agreement.toExponential(2)}. Fourier coefficient estimates.{w.series.kind==='taylor'&&' Taylor estimates agree with the center value, with estimates from half the radius, and with eight negative modes near zero. Finite sampling can miss singularities.'}</small>
-        <details><summary>Coefficients</summary>{w.seriesResult.coefficients.map(c=><p key={c.power}>(z−c)^{c.power}: {complexText(c.value)}</p>)}</details>
+      <small>Click the Z-plane to move the expansion center. The violet circle samples coefficients. The heat map shows relative approximation error (blue below 10⁻⁶, red above 1).</small>
+      {seriesResult&&<div data-testid="complex-map-series-result">{seriesResult.error?<p role="alert">{seriesResult.error}</p>:<>
+        <p>{seriesResult.knownBounds?'Rational convergence region':'Known singularity bounds · completeness unverified'}: {seriesResult.inner} &lt; |z−c| &lt; {Number.isFinite(seriesResult.outer)?seriesResult.outer.toPrecision(5):'∞'}</p>
+        <small>256/512-sample Fourier mode agreement {seriesResult.agreement.toExponential(2)}.{w.series.kind==='taylor'&&' Taylor estimates agree with the center value, with estimates from half the radius, and with eight negative modes near zero. Finite sampling can miss singularities.'}</small>
+        {seriesResult.taylorResolution&&<p><small>
+          The approximation and heat map omit locations where estimated coefficient uncertainty is too large.
+          {seriesResult.coefficients.length<seriesResult.taylorResolution.modeUncertainty.length
+            &&' Some terms are below sampling resolution. Try a larger coefficient radius or request fewer terms.'}
+        </small></p>}
+        <details><summary>Coefficients</summary>
+          {seriesResult.taylorResolution ? seriesResult.taylorResolution.modeUncertainty.map((uncertainty,power)=>{
+            const coefficient=seriesResult.coefficients.find(term=>term.power===power);
+            return <p key={power}>(z−c)^{power}: {coefficient
+              ? <>{complexText(coefficient.value)} <small>· estimated uncertainty {(uncertainty/w.series.radius**power).toExponential(1)}</small></>
+              : 'Below sampling resolution'}</p>;
+          }) : seriesResult.coefficients.map(c=><p key={c.power}>(z−c)^{c.power}: {complexText(c.value)}</p>)}
+        </details>
       </>}</div>}
     </>}
     {w.tab==='families'&&<>
