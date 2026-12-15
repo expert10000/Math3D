@@ -19,10 +19,12 @@ import {
   type Graph2DPhasePortraitArtifact,
   type Graph2DTimeOdeArtifact,
   type Graph2DConstructionArtifact,
+  type Graph2DCalculusPoint, type Graph2DCalculusPreview,
   graph2DRegressionOverlaySeries, graph2DGridAppearance, projectGraph2DPolarGrid, type Graph2DRegression,
   type projectGraph2DProbeMarkers,
 } from "@math3d/core";
 import { projectGraph2DGrid } from "./gridProjection";
+import type { CalculusBoundaryDrag } from "./graph2dCalculusControls";
 
 const isPiecewise = (artifact: Graph2DSamplingArtifact): artifact is Graph2DPiecewiseArtifact =>
   "kind" in artifact && artifact.kind === "piecewise";
@@ -46,11 +48,13 @@ type Props = { display: Graph2DDisplay; size: Graph2DScreenSize; series: readonl
   area?: Graph2DIntegralAnalysis | null; intersections?: Graph2DIntersectionAnalysis | null;
   derivativeCurve?: Graph2DDerivativeCurve | null;
   criticalPoints?: Graph2DCriticalPointAnalysis | null;
+  calculus?: Graph2DCalculusPreview | null;
+  onCalculusBoundaryDrag?: CalculusBoundaryDrag;
   selectedObjectId?: string | null;
   unresolvedIntervals?: readonly Graph2DUnresolvedInterval[] };
 
-export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, curveExtensions, regression, constructions, selectedProbe, hoverProbe, selectedObjectId, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, criticalPoints, unresolvedIntervals = [], probeMarkers = [] }: Props) {
-  if (graph2DHasLogScale(display.viewport)) { overlays = []; area = null; intervals = null; }
+export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, curveExtensions, regression, constructions, selectedProbe, hoverProbe, selectedObjectId, linkedCursorProbe, selectedPhaseSeed, linkedRegionHighlight, overlays = [], intervals, focusedIntervalId, area, intersections, derivativeCurve, criticalPoints, calculus, onCalculusBoundaryDrag, unresolvedIntervals = [], probeMarkers = [] }: Props) {
+  if (graph2DHasLogScale(display.viewport)) { overlays = []; area = null; intervals = null; calculus = null; }
   const clipId = useId();
   const grid = projectGraph2DGrid(display.viewport, size, display.axes.gridOptions);
   const appearance = graph2DGridAppearance(display.axes.gridOptions);
@@ -73,17 +77,24 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, cu
       <circle cx={screen.x} cy={screen.y} r={2} />
     </g>;
   };
-  const pathFor = ({ segments }: Pick<Graph2DSamplingArtifact, "segments">): string => segments.map((segment) => {
+  const pathFromPoints = (points: readonly (Graph2DCalculusPoint | null)[]) => {
     let path = "";
     let drawing = false;
-    for (const point of segment.points) {
+    for (const point of points) {
+      if (!point) { drawing = false; continue; }
       const { x, y } = worldToScreen(point);
       if (!Number.isFinite(x) || !Number.isFinite(y)) { drawing = false; continue; }
       path += `${drawing ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`;
       drawing = true;
     }
     return path;
-  }).join("");
+  };
+  const pathFor = ({ segments }: Pick<Graph2DSamplingArtifact, "segments">): string =>
+    segments.map(segment => pathFromPoints(segment.points)).join("");
+  const calculusCircle = calculus?.circle;
+  const circleCenter = calculusCircle ? worldToScreen(calculusCircle.center) : null;
+  const circleEdge = calculusCircle ? worldToScreen({ x: calculusCircle.center.x + calculusCircle.radius,
+    y: calculusCircle.center.y + calculusCircle.radius }) : null;
   const isRegion = (artifact: Graph2DSamplingArtifact): artifact is Graph2DRegionArtifact =>
     "kind" in artifact && artifact.kind === "inequality-region";
   const isPointSeries = (artifact: Graph2DSamplingArtifact): artifact is Graph2DPointSeriesArtifact =>
@@ -458,6 +469,43 @@ export const Graph2DPlot = memo(function Graph2DPlot({ display, size, series, cu
             <svg x={label.x + 4} y={label.y} width={Math.max(0, label.width - 8)} height={20}><text x={0} y={14}>{text}</text></svg></>}
         </g>)}
       </g>
+      {calculus && <g data-testid="graph2d-calculus-overlay" clipPath={`url(#${clipId})`} pointerEvents="none" aria-hidden="true">
+        {calculus.fills?.map((polygon, index) => <path key={index} className="graph2d-calculus-fill" d={`${pathFromPoints(polygon)}Z`} />)}
+        {calculus.boundaries?.map((x, index) => {
+          const screen = worldToScreen({ x, y: 0 });
+          if (!Number.isFinite(screen.x)) return null;
+          const label = index === 0 ? "Drag lower bound" : "Drag upper bound";
+          return <g key={index}><line className="graph2d-calculus-boundary"
+            x1={screen.x} x2={screen.x} y1={0} y2={size.height} />
+            {onCalculusBoundaryDrag && <circle data-calculus-boundary={index} className="graph2d-calculus-boundary-grip"
+              cx={screen.x} cy={Math.max(14, Math.min(size.height - 14, screen.y))} r={8} pointerEvents="auto"
+              onPointerDown={event => {
+                if (event.button !== 0) return;
+                event.stopPropagation();
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={event => {
+                if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                event.stopPropagation();
+                const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect();
+                if (rect?.width) onCalculusBoundaryDrag(index, bounds.xMin + xSpan * ((event.clientX - rect.left) / rect.width));
+              }}
+              onPointerUp={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+              <title>{label}</title>
+            </circle>}
+          </g>;
+        })}
+        {calculus.strokes?.map(stroke => <path key={stroke.label} className={`graph2d-calculus-line graph2d-calculus-${stroke.style}`}
+          d={pathFromPoints(stroke.points)} markerEnd={stroke.arrow ? `url(#${clipId}-phase-arrow)` : undefined}><title>{stroke.label}</title></path>)}
+        {circleCenter && circleEdge && [circleCenter.x, circleCenter.y, circleEdge.x, circleEdge.y].every(Number.isFinite) &&
+          <ellipse className="graph2d-calculus-line graph2d-calculus-derived" cx={circleCenter.x} cy={circleCenter.y}
+            rx={Math.abs(circleEdge.x - circleCenter.x)} ry={Math.abs(circleEdge.y - circleCenter.y)} />}
+        {calculus.points?.map((point, index) => {
+          const screen = worldToScreen(point);
+          return Number.isFinite(screen.x) && Number.isFinite(screen.y) ?
+            <circle key={index} className="graph2d-calculus-point" cx={screen.x} cy={screen.y} r={5} /> : null;
+        })}
+      </g>}
       {marker(selectedProbe, "selected")}
       {marker(linkedCursorProbe, "linked")}
     </svg>
