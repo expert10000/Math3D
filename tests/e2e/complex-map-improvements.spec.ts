@@ -64,6 +64,62 @@ test("Complex map colors the actual geometry, retains display pins and refines i
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("Complex map resolves inverse candidates around an output offset and withholds precision-limited pins", async () => {
+  test.setTimeout(240_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: "1" });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1600, 1000);
+    await page.getByTestId("workspace-nav-complex_analysis").click();
+    await page.getByRole("banner").getByRole("button", { name: "Complex map", exact: true }).click();
+    const panel = page.getByTestId("complex-map-controls");
+    const input = panel.getByLabel("Complex map function", { exact: true });
+    const results = panel.getByTestId("complex-map-inverse-results");
+    const candidates = panel.getByTestId("complex-map-inverse-candidate");
+    const point = panel.getByTestId("complex-map-point-values");
+    const summary = panel.getByText("Find preimages of w", { exact: true });
+    const ready = () => expect(panel.getByTestId("complex-map-build-status"))
+      .toHaveText("Surface matches controls", { timeout: 30000 });
+    await panel.getByRole("button", { name: "z^2", exact: true }).click();
+    await ready();
+    await panel.getByRole("checkbox", { name: "Live update", exact: true }).uncheck();
+    await panel.getByLabel("Complex map representation", { exact: true }).selectOption("re");
+    const setFunction = async (value: string) => {
+      await input.fill(value);
+      await panel.getByRole("button", { name: "Build surface", exact: true }).click();
+      await ready();
+    };
+    const search = async (re: string, im: string) => {
+      if (await summary.locator("..").getAttribute("open") === null) await summary.click();
+      await panel.getByLabel("Inverse target real", { exact: true }).fill(re);
+      await panel.getByLabel("Inverse target imaginary", { exact: true }).fill(im);
+      await panel.getByRole("button", { name: "Find preimages", exact: true }).click();
+      await expect(panel.getByTestId("complex-map-inverse-status")).toHaveAttribute("data-state", "ready", { timeout: 30000 });
+    };
+
+    await setFunction("1+1e-12*z");
+    await search("1", "0");
+    await expect(candidates).toHaveCount(1);
+    await expect(candidates.first()).toContainText("estimated position uncertainty");
+    await expect(point).toHaveAttribute("data-u", "0");
+    await expect(panel.getByTestId("complex-map-inverse-residual")).toContainText("converged");
+
+    await search("1.0000000000003", "-4e-13");
+    await expect(candidates).toHaveCount(1);
+    await expect.poll(async () => Math.hypot(
+      Number(await point.getAttribute("data-u")) - .3,
+      Number(await point.getAttribute("data-v")) + .4,
+    )).toBeLessThan(.005);
+
+    await setFunction("1+1e-16*z");
+    await search("1", "0");
+    await expect(results).toContainText("The samples cannot resolve an isolated preimage at floating-point precision.");
+    await expect(candidates).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: "Unpin point", exact: true })).toBeDisabled();
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("Complex map shows poles and branch cuts and respects inverse sheet visibility", async () => {
   const ctx = await launchSurfaceApp({ MATH3D_E2E: "1" });
   try {

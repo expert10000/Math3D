@@ -1,6 +1,6 @@
 import type { ComplexMapTask } from '../math/complexMapTasks';
 import { SNAPSHOT_BREAK_REASONS } from '../math/complexMapSnapshotGaps';
-export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/11';
+export const COMPLEX_MAP_TASK_VERSION = 'complex-map-calculation/12';
 export type ComplexMapTaskRequest = { version: string; requestId: number; key: string; task: ComplexMapTask };
 
 const validSlice = (slice: Record<string,any> | null) => Number.isFinite(slice?.imaginary) && Array.isArray(slice?.intervals)
@@ -46,6 +46,10 @@ export function validComplexMapTaskResult(kind: ComplexMapTask['kind'], value: u
     case 'overlays': return !!data.visuals && ['zLines', 'wLines', 'surfaceLines'].every(key => Array.isArray(data.visuals[key])) && Array.isArray(data.errorTiles) && Array.isArray(data.snapshotGaps) && data.snapshotGaps.every(gaps => Array.isArray(gaps) && gaps.every(validSlice));
     case 'snapshot-slice': return Number.isFinite(data.imaginary) && Array.isArray(data.slices) && data.slices.length >= 1 && data.slices.length <= 2
       && data.slices.every(slice => slice === null || (validSlice(slice) && slice.imaginary === data.imaginary));
-    case 'inverse': return Array.isArray(data.solutions) && Number.isFinite(data.tolerance) && data.tolerance > 0;
+    case 'inverse': return Array.isArray(data.solutions) && Number.isFinite(data.tolerance) && data.tolerance > 0
+      && typeof data.precisionLimited === 'boolean'
+      && data.solutions.every((point: Record<string, unknown> | null) => point
+        && (point.positionUncertainty === undefined || (typeof point.positionUncertainty === 'number'
+          && Number.isFinite(point.positionUncertainty) && point.positionUncertainty >= 0)));
   }
 }

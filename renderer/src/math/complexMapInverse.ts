@@ -1,17 +1,25 @@
 import type { ComplexMapSweepSpec } from "./complexMapSweep";
 import { createComplexMapInspector, type ComplexMapLinkedPoint, type MapValue } from "./complexMapInspection";
 
+type InverseCandidate = ComplexMapLinkedPoint & { positionUncertainty?: number };
+
 export type ComplexMapInverseResult = {
-  target: MapValue; solutions: ComplexMapLinkedPoint[]; approximation: ComplexMapLinkedPoint | null;
-  tolerance: number; evaluations: number; limited: boolean; exhaustive: false;
+  target: MapValue; solutions: InverseCandidate[]; approximation: ComplexMapLinkedPoint | null;
+  tolerance: number; evaluations: number; limited: boolean; precisionLimited: boolean; exhaustive: false;
 };
+
+const OUTPUT_ROUNDOFF = 4 * Number.EPSILON;
+const MAX_RELATIVE_POSITION_UNCERTAINTY = 1e-3;
+const componentMagnitude = (value: MapValue) => Math.max(Math.abs(value.re), Math.abs(value.im));
 
 /** Bounded multistart, damped real-Jacobian Newton search, always in mathematical w. */
 export function findComplexMapPreimages(spec: ComplexMapSweepSpec, target: MapValue,
   options: { allVisibleSheets?: boolean; maximumEvaluations?: number; maximumSeeds?: number; tolerance?: number } = {}): ComplexMapInverseResult {
   const inspector = createComplexMapInspector(spec);
-  let tolerance = options.tolerance ?? 1e-9 * Math.max(1, Math.hypot(target.re, target.im));
-  const result: ComplexMapInverseResult = { target, solutions: [], approximation: null, tolerance, evaluations: 0, limited: false, exhaustive: false };
+  const result: ComplexMapInverseResult = {
+    target, solutions: [], approximation: null, tolerance: options.tolerance ?? 1e-9,
+    evaluations: 0, limited: false, precisionLimited: false, exhaustive: false,
+  };
   if (![target.re, target.im].every(Number.isFinite)) return result;
   const u0 = Math.min(spec.uMin, spec.uMax), u1 = Math.max(spec.uMin, spec.uMax);
   const v0 = Math.min(spec.vMin, spec.vMax), v1 = Math.max(spec.vMin, spec.vMax);
@@ -27,13 +35,49 @@ export function findComplexMapPreimages(spec: ComplexMapSweepSpec, target: MapVa
     result.evaluations++;
     return inspector.evaluate(u, v, sheet, "w");
   };
-  const record = (point: ComplexMapLinkedPoint, iterations: number) => {
+  const record = (point: ComplexMapLinkedPoint, iterations: number, converged: boolean, positionUncertainty?: number) => {
     const r = residual(point);
-    const qualified = { ...point, inverse: { target, residual: r, converged: r <= tolerance, iterations } };
-    if (!result.approximation || r < result.approximation.inverse!.residual) result.approximation = qualified;
-    if (r <= tolerance && !result.solutions.some(p => p.sheet === point.sheet && Math.hypot(p.u - point.u, p.v - point.v) <= span * 2e-6)) {
-      result.solutions.push(qualified);
+    const candidate: InverseCandidate = { ...point, inverse: { target, residual: r, converged, iterations },
+      ...(positionUncertainty === undefined ? {} : { positionUncertainty }) };
+    if (!result.approximation || r < result.approximation.inverse!.residual) result.approximation = candidate;
+    if (!converged) return;
+    const existingIndex = result.solutions.findIndex(p => p.sheet === point.sheet && Math.hypot(p.u - point.u, p.v - point.v)
+      <= Math.max(span * 2e-6, (p.positionUncertainty ?? 0) + (positionUncertainty ?? 0)));
+    if (existingIndex < 0) {
+      result.solutions.push(candidate);
+    } else {
+      const previous = result.solutions[existingIndex];
+      if (r < previous.inverse!.residual) result.solutions[existingIndex] = candidate;
     }
+  };
+  const jacobian = (point: ComplexMapLinkedPoint, roundoff: number) => {
+    const maximumStep = span / 16;
+    let h = Math.min(maximumStep, Math.max(1e-7, span * 1e-5));
+    while (h > 0) {
+      const ua = Math.max(u0, point.u - h), ub = Math.min(u1, point.u + h);
+      const va = Math.max(v0, point.v - h), vb = Math.min(v1, point.v + h);
+      const a = evaluate(ua, point.v, point.sheet), b = evaluate(ub, point.v, point.sheet);
+      const c = evaluate(point.u, va, point.sheet), d = evaluate(point.u, vb, point.sheet);
+      if (!a || !b || !c || !d || ua === ub || va === vb) return null;
+      const dxRe = b.value.re - a.value.re, dxIm = b.value.im - a.value.im;
+      const dyRe = d.value.re - c.value.re, dyIm = d.value.im - c.value.im;
+      if (roundoff > 0 && Math.min(Math.hypot(dxRe, dxIm), Math.hypot(dyRe, dyIm)) <= 8 * roundoff) {
+        if (h === maximumStep) return null;
+        h = Math.min(h * 4, maximumStep);
+        continue;
+      }
+      const dx = ub - ua, dy = vb - va;
+      const j00 = dxRe / dx, j10 = dxIm / dx, j01 = dyRe / dy, j11 = dyIm / dy;
+      // The determinant test should measure conditioning independently of the size of the map.
+      const scale = Math.max(Math.abs(j00), Math.abs(j01), Math.abs(j10), Math.abs(j11));
+      if (!(scale > 0) || !Number.isFinite(scale)) return null;
+      const m00 = j00 / scale, m01 = j01 / scale, m10 = j10 / scale, m11 = j11 / scale;
+      const determinant = m00 * m11 - m01 * m10;
+      const norm = Math.hypot(m00, m01, m10, m11);
+      if (Math.abs(determinant) <= norm * norm * 1e-12) return null;
+      return { m00, m01, m10, m11, scale, determinant, inverseNorm: norm / Math.abs(determinant) };
+    }
+    return null;
   };
   for (const sheet of sheets) {
     const seeds: ComplexMapLinkedPoint[] = [];
@@ -41,12 +85,23 @@ export function findComplexMapPreimages(spec: ComplexMapSweepSpec, target: MapVa
       const sample = evaluate(u0 + (u1 - u0) * i / 16, v0 + (v1 - v0) * j / 16, sheet);
       if (sample) seeds.push(sample);
     }
+    if (!seeds.length) continue;
     seeds.sort((a, b) => residual(a) - residual(b));
-    if (options.tolerance == null && seeds.length) {
-      const scales = seeds.map(p => Math.hypot(p.value.re, p.value.im)).sort((a, b) => a - b);
-      tolerance = 1e-9 * Math.max(Math.hypot(target.re, target.im), Math.min(1, scales[Math.floor(scales.length / 2)]), Number.MIN_VALUE);
-      result.tolerance = tolerance;
+    const nearest = seeds[0];
+    const real = seeds.map(p => p.value.re), imaginary = seeds.map(p => p.value.im);
+    const variation = Math.hypot(Math.max(...real) - Math.min(...real), Math.max(...imaginary) - Math.min(...imaginary));
+    const outputScale = Math.max(componentMagnitude(target), componentMagnitude(nearest.value));
+    const roundoff = OUTPUT_ROUNDOFF * outputScale;
+    const reference = Math.max(componentMagnitude(target), Math.min(1, Math.max(...seeds.map(p => componentMagnitude(p.value)))));
+    const samplingTolerance = 1e-9 * Math.min(variation, reference);
+    const tolerance = options.tolerance ?? Math.max(Number.MIN_VALUE, samplingTolerance, roundoff);
+    result.tolerance = tolerance;
+    if (variation <= 16 * roundoff) {
+      if (!result.limited && residual(nearest) <= tolerance) result.precisionLimited = true;
+      record(nearest, 0, false);
+      continue;
     }
+    const offsetLimited = roundoff > 0 && roundoff >= samplingTolerance;
     // Include good residual seeds and evenly distributed seeds, so one basin cannot monopolize the search.
     const starts = [...seeds.slice(0, Math.ceil(maxSeeds * .7)), ...seeds.filter((_, i) => i % Math.max(1, Math.floor(seeds.length / Math.max(1, Math.floor(maxSeeds * .3)))) === 0)].slice(0, maxSeeds);
     for (let current of starts) {
@@ -56,19 +111,11 @@ export function findComplexMapPreimages(spec: ComplexMapSweepSpec, target: MapVa
         // Continue polishing small residuals near a multiple root, where a small
         // value error alone can still imply a large error in the source point.
         if (r === 0) break;
-        const h = Math.max(1e-7, span * 1e-5);
-        const ua = Math.max(u0, current.u - h), ub = Math.min(u1, current.u + h);
-        const va = Math.max(v0, current.v - h), vb = Math.min(v1, current.v + h);
-        const a = evaluate(ua, current.v, sheet), b = evaluate(ub, current.v, sheet);
-        const c = evaluate(current.u, va, sheet), d = evaluate(current.u, vb, sheet);
-        if (!a || !b || !c || !d || ua === ub || va === vb) break;
-        const j00 = (b.value.re - a.value.re) / (ub - ua), j10 = (b.value.im - a.value.im) / (ub - ua);
-        const j01 = (d.value.re - c.value.re) / (vb - va), j11 = (d.value.im - c.value.im) / (vb - va);
-        const determinant = j00 * j11 - j01 * j10;
-        const norm = j00 * j00 + j01 * j01 + j10 * j10 + j11 * j11;
-        if (!Number.isFinite(determinant) || Math.abs(determinant) <= Math.max(1e-24, norm * 1e-12)) break;
-        const er = current.value.re - target.re, ei = current.value.im - target.im;
-        let du = (j11 * er - j01 * ei) / determinant, dv = (-j10 * er + j00 * ei) / determinant;
+        const slope = jacobian(current, offsetLimited ? roundoff : 0);
+        if (!slope) break;
+        const { m00, m01, m10, m11, scale, determinant } = slope;
+        const er = (current.value.re - target.re) / scale, ei = (current.value.im - target.im) / scale;
+        let du = (m11 * er - m01 * ei) / determinant, dv = (-m10 * er + m00 * ei) / determinant;
         const length = Math.hypot(du, dv);
         if (!Number.isFinite(length)) break;
         if (length > span * .5) { du *= span * .5 / length; dv *= span * .5 / length; }
@@ -81,7 +128,16 @@ export function findComplexMapPreimages(spec: ComplexMapSweepSpec, target: MapVa
         if (!improved) break;
         current = improved;
       }
-      record(current, iterations);
+      const r = residual(current);
+      let converged = r <= tolerance;
+      let positionUncertainty: number | undefined;
+      if (converged && offsetLimited) {
+        const slope = jacobian(current, roundoff);
+        positionUncertainty = slope ? ((r + roundoff) / slope.scale) * slope.inverseNorm : Infinity;
+        converged = positionUncertainty <= span * MAX_RELATIVE_POSITION_UNCERTAINTY;
+        if (!converged && !result.limited) result.precisionLimited = true;
+      }
+      record(current, iterations, converged, converged ? positionUncertainty : undefined);
       if (result.limited) break;
     }
     if (result.limited) break;

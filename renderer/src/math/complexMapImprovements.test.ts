@@ -81,6 +81,31 @@ describe("refined numerical inverse search", () => {
     expect(scaled.solutions).toHaveLength(0);
     expect(scaled.tolerance).toBeLessThan(1e-18);
   });
+  it.each([[1, 0, 0, 0], [1.0000000000003, -4e-13, .3, -.4]])(
+    "resolves one source location for a small variation around target %s + %si",
+    (re, im, u, v) => {
+      const result = findComplexMapPreimages({ ...base, fExpr: "1+1e-12*z" }, { re, im });
+      expect(result.solutions).toHaveLength(1);
+      const [point] = result.solutions;
+      expect(Math.hypot(point.u - u, point.v - v)).toBeLessThan(.005);
+      expect(point.positionUncertainty).toBeGreaterThan(0);
+      expect(point.positionUncertainty).toBeLessThan(.005);
+      expect(point.inverse!.residual).toBeLessThanOrEqual(result.tolerance);
+      expect(result.limited).toBe(false);
+    },
+  );
+  it.each(["1+1e-13*z", "1+1e-16*z", "1"])("leaves %s unresolved even when a sampled residual is exactly zero", fExpr => {
+    const result = findComplexMapPreimages({ ...base, fExpr }, { re: 1, im: 0 });
+    expect(result.precisionLimited).toBe(true);
+    expect(result.solutions).toHaveLength(0);
+    expect(result.approximation?.inverse).toMatchObject({ residual: 0, converged: false });
+  });
+  it("normalizes the derivative of a tiny map without an output offset", () => {
+    const result = findComplexMapPreimages({ ...base, fExpr: "1e-15*z" }, { re: 3e-16, im: -4e-16 });
+    expect(result.solutions).toHaveLength(1);
+    expect(result.solutions[0].u).toBeCloseTo(.3, 10);
+    expect(result.solutions[0].v).toBeCloseTo(-.4, 10);
+  });
   it("searches visible sheets while respecting the selected principal branch", () => {
     const spec = { ...base, fExpr: "z", mapMode: "riemann" as const };
     expect(findComplexMapPreimages(spec, { re: -1, im: 0 }, { allVisibleSheets: false }).solutions).toHaveLength(0);

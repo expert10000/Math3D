@@ -297,9 +297,10 @@ export function ComplexMapWorkspacePanel(props: Props) {
           {inverseJob.error&&<p>{inverseJob.error}</p>}
         </div>
         {inverse && <div data-testid="complex-map-inverse-results">
-          <p>{inverse.solutions.length ? `${inverse.solutions.length} converged numerical candidates` : "No converged preimage found"}{inverse.limited ? " · search budget reached" : ""}</p>
+          <p>{inverse.solutions.length ? `${inverse.solutions.length} converged numerical ${inverse.solutions.length === 1 ? "candidate" : "candidates"}` : "No converged preimage found"}{inverse.limited ? " · search budget reached" : ""}</p>
+          {inverse.precisionLimited && !inverse.solutions.length && <p>The samples cannot resolve an isolated preimage at floating-point precision.</p>}
           <small>Bounded search in this domain · tolerance {inverse.tolerance.toExponential(1)} · not guaranteed exhaustive.</small>
-          {inverse.solutions.map((p, i) => <button type="button" data-testid="complex-map-inverse-candidate" key={i} disabled={!current} onClick={() => selectInverseCandidate(p)}>z = {complex({ re: p.u, im: p.v })} · sheet {p.sheet + 1} · residual {p.inverse!.residual.toExponential(1)}</button>)}
+          {inverse.solutions.map((p, i) => <button type="button" data-testid="complex-map-inverse-candidate" key={i} disabled={!current} onClick={() => selectInverseCandidate(p)}>z = {complex({ re: p.u, im: p.v })} · sheet {p.sheet + 1} · residual {p.inverse!.residual.toExponential(1)}{p.positionUncertainty !== undefined && ` · estimated position uncertainty ${p.positionUncertainty.toExponential(1)}`}</button>)}
           {!inverse.solutions.length && inverse.approximation && <button type="button" disabled={!current} onClick={() => selectInverseCandidate(inverse.approximation)}>Inspect nearest approximation · residual {inverse.approximation.inverse!.residual.toExponential(2)}</button>}
         </div>}
       </details>

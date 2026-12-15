@@ -15,8 +15,11 @@ keyboard-accessible way to inspect and pin a domain point. Unpin resumes hover
 inspection. W-plane hover previews a nearest sampled preimage; clicking refines
 the target with a bounded multistart, damped real-Jacobian Newton search. **Find
 preimages of w** also accepts a target by keyboard and lists converged alternatives
-with sheet and residual. Search can use all visible sheets or just the active
-sheet. It is numerical and not guaranteed exhaustive. When no candidate converges,
+with sheet and residual. The search uses observed output variation to set its
+tolerance. Close to floating-point resolution it checks uncertainty in the
+source position and merges candidates whose estimated position ranges overlap.
+Search can use all visible sheets or just the active sheet. It is numerical and
+not guaranteed exhaustive. When no candidate converges,
 the nearest approximation is explicitly labelled and requires a separate action
 to inspect. The automatically fitted W window can exclude extreme values; an
 off-screen selected point is labelled.
