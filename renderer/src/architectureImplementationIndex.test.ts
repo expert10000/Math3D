@@ -1,10 +1,11 @@
 import { describe,it,expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { ARCHITECTURE_PROJECTION, ARCHITECTURE_NATIVE_SOURCE_IDS, architectureImplementations,
   architectureSourceUrl, ARCHITECTURE_SOURCE_REFERENCE_REVISION } from "@math3d/core";
-const root=resolve(process.cwd(),"..");
+const root=fileURLToPath(new URL("../../",import.meta.url));
 describe("MK-ARCH-05 source navigation",()=>{
   it("has actual checked-in source files and exported symbols for every reference",()=>{
     for(const entry of ARCHITECTURE_PROJECTION.entries) {

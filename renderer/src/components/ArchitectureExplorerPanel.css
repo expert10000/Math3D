@@ -62,3 +62,20 @@
 .architecture-dependency-controls select{max-width:100%; min-width:0;}
 .architecture-dependency-scroll{overflow:auto; border:1px solid var(--arch-border); border-radius:6px; margin:9px 0;}
 .architecture-dependency-scroll svg{display:block; max-width:none;}
+.architecture-view-tabs {display:flex; gap:7px; padding:8px 16px; border-bottom:1px solid var(--arch-border);}
+.architecture-matrix-container {flex:1; min-height:0; overflow:auto; padding:16px;}
+.architecture-matrix-container[hidden]{display:none;}
+.architecture-matrix-toolbar {display:flex; flex-wrap:wrap; gap:9px; align-items:end; margin:12px 0;}
+.architecture-matrix-toolbar label {display:grid; gap:4px; min-width:0; flex:1 1 124px;}
+.architecture-matrix-toolbar select,.architecture-matrix-toolbar input{width:100%; min-width:0;}
+.architecture-matrix-scroll{overflow:auto; border:1px solid var(--arch-border); border-radius:8px; margin:12px 0;}
+.architecture-matrix-scroll table{border-collapse:collapse; width:100%; min-width:900px; table-layout:fixed;}
+.architecture-matrix-scroll th,.architecture-matrix-scroll td{padding:9px; text-align:left; vertical-align:top; border:1px solid var(--arch-border); overflow-wrap:anywhere;}
+.architecture-matrix-scroll thead th{background:var(--arch-node); color:#18395f;}
+.architecture-matrix-scroll th:first-child{width:25%;}
+.architecture-matrix-scroll small{display:block; font-size:11px; margin-top:3px; font-weight:normal;}
+.architecture-matrix-cell[data-observation="advertised"]{box-shadow:inset 3px 0 #338363;}
+.architecture-matrix-cell[data-declaration="registered"]{background:rgba(53,103,181,.06);}
+.architecture-matrix-cell details{margin-top:6px; font-size:11px;}
+.architecture-matrix-cell summary{cursor:pointer;}
+.architecture-matrix-cell ul{padding-left:12px;}

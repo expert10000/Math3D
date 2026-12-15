@@ -4,6 +4,7 @@ import { ARCHITECTURE_PROJECTION, architectureEntriesForNode, ARCHITECTURE_DOMAI
 import { architectureBack, architectureLink, architectureNavigate, architectureUp,
   DEFAULT_ARCHITECTURE_SELECTION, matchingArchitectureEntries, readArchitectureLink,
   type ArchitectureSelection, type ArchitectureNavigation } from "./architectureNavigation";
+import { ArchitectureBackendMatrix } from "./ArchitectureBackendMatrix";
 import { ArchitectureCapabilityInspector } from "./ArchitectureCapabilityInspector";
 import "./ArchitectureExplorerPanel.css";
 
@@ -55,6 +56,8 @@ export function ArchitectureExplorerPanel({ onClose }: { onClose: () => void }) 
   const [initial] = useState(getInitialLocation);
   const [navigation,setNavigation] = useState<ArchitectureNavigation>(()=>({current:initial.selection,history:[]}));
   const [query,setQuery] = useState("");
+  const [view,setView] = useState<"architecture"|"backends">("architecture");
+  const [backendsOpened,setBackendsOpened]=useState(false);
   const [linkUnavailable,setLinkUnavailable] = useState(false);
   const selected = navigation.current;
   const node = model.nodes.find(n=>n.id===selected.node)!;
@@ -83,7 +86,18 @@ export function ArchitectureExplorerPanel({ onClose }: { onClose: () => void }) 
       <div><h2>Architecture &amp; capabilities</h2><p>Explore the two kernels and registered scientific capabilities.</p></div>
       <button type="button" onClick={close} aria-label="Close architecture">Close</button>
     </header>
-    <div className="architecture-body">
+    <nav className="architecture-view-tabs" aria-label="Architecture explorer views">
+      <button type="button" aria-pressed={view==="architecture"} onClick={()=>setView("architecture")}>Architecture</button>
+      <button type="button" aria-pressed={view==="backends"} onClick={()=>{setBackendsOpened(true);setView("backends");}}>Backend matrix</button>
+    </nav>
+    <div className="architecture-matrix-container" hidden={view!=="backends"}>
+      {backendsOpened&&<ArchitectureBackendMatrix onNavigateCapability={id=>{
+        const target=model.entries.find(e=>e.id===id);
+        if(!target)return;
+        navigate({node:"mathematical-kernel",module:target.module,family:target.category,capability:id});setView("architecture");
+      }}/>}
+    </div>
+    {view==="architecture"&&<div className="architecture-body">
       <ArchitectureMap selected={selected.node} onSelect={id=>navigate({node:id})}/>
       <section className="architecture-details" aria-label="Architecture node details">
         <nav className="architecture-breadcrumbs" aria-label="Architecture breadcrumb">
@@ -128,6 +142,6 @@ export function ArchitectureExplorerPanel({ onClose }: { onClose: () => void }) 
           {!entries.length&&<p>No capability links are catalogued for this architecture node.</p>}
         </>}
       </section>
-    </div>
+    </div>}
   </section>;
 }

@@ -37,3 +37,19 @@ test("capabilities entry, search and narrow layout",async({page})=>{
   await panel.getByTestId("architecture-capability-native.surface.laplace-beltrami").click();
   await expect(panel.getByTestId("architecture-selected-capability")).toContainText("native.surface.laplace-beltrami");
 });
+
+test("implementation, dependency graph and backend matrix expose reviewed metadata without automatic discovery",async({page})=>{
+  await page.goto("/?m3dArchitecture=mathematical-kernel&m3dArchDomain=surface&m3dArchFamily=intrinsic-differential-operators&m3dArchCapability=native.surface.laplace-beltrami");
+  const panel=page.getByTestId("architecture-explorer-panel");
+  await panel.getByRole("button",{name:"Implementation",exact:true}).click();
+  await expect(panel.getByTestId("architecture-implementation-explorer")).toContainText("prepareMathematicalIntrinsicField");
+  await panel.getByRole("button",{name:"Dependencies",exact:true}).click();
+  await expect(panel.getByTestId("architecture-dependency-explorer")).toContainText("Fundamental forms and metric");
+  await panel.getByRole("button",{name:"Backend matrix",exact:true}).click();
+  await expect(panel.getByTestId("architecture-matrix-receipt")).toContainText("No discovery receipt");
+  await panel.getByPlaceholder("Search capabilities or IDs").fill("Laplace–Beltrami");
+  await expect(panel.getByTestId("architecture-matrix-native.surface.laplace-beltrami")).toContainText("Local source");
+  await expect(panel.getByTestId("architecture-matrix-native.surface.laplace-beltrami")).toContainText("Not observed");
+  await panel.getByTestId("architecture-matrix-native.surface.laplace-beltrami").getByRole("button").click();
+  await expect(panel.getByTestId("architecture-selected-capability")).toContainText("Laplace–Beltrami operator");
+});

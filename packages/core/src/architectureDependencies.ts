@@ -85,8 +85,9 @@ export function createArchitectureDependencyGraph(entries:readonly ArchitectureC
     addEdge({from:cap(relation.dependent),to:cap(relation.prerequisite),kind:"requires",reason:relation.reason,
       evidence:architectureImplementations(from)[0]?.sourceLinks[0]});
   }
-  return {nodes:[...nodes.values()].sort((a,b)=>a.id.localeCompare(b.id)),
-    edges:[...edges.values()].sort((a,b)=>(a.from+a.kind+a.to).localeCompare(b.from+b.kind+b.to))};
+  const compare=(a:string,b:string)=>a<b?-1:a>b?1:0;
+  return {nodes:[...nodes.values()].sort((a,b)=>compare(a.id,b.id)),
+    edges:[...edges.values()].sort((a,b)=>compare(a.from+a.kind+a.to,b.from+b.kind+b.to))};
 }
 export const ARCHITECTURE_DEPENDENCY_GRAPH=createArchitectureDependencyGraph();
 export type ArchitectureDependencyGraph=ReturnType<typeof createArchitectureDependencyGraph>;
