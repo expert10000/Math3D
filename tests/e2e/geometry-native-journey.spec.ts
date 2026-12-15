@@ -208,6 +208,76 @@ test("Geometry Add object opens the Gallery and placement works with the workflo
   }
 });
 
+test("Geometry primitive placement snaps to geometric edges and confirms the preview", async () => {
+  test.setTimeout(240_000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as reference width=2 height=2 depth=2 name=Reference\nselect reference");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+
+    await clickGeometryControl(page, "geometry-professional-panel-scene");
+    const viewer = page.getByTestId("geometry-viewer-panel");
+    await viewer.getByRole("button", { name: "Planar", exact: true }).first().click();
+    await viewer.getByRole("button", { name: "Fit scene", exact: true }).first().click();
+    await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
+    await page.getByTestId("geometry-left-panel").getByRole("button", { name: "Add object", exact: true }).click();
+    await page.getByTestId("geometry-gallery-card-cone").click();
+    const placement = page.getByTestId("geometry-placement-toolbar");
+    await expect(placement).toContainText("Place Cone");
+
+    const canvas = viewer.getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+    const snap = placement.getByRole("combobox").filter({ has: page.locator('option[value="along-selected-edge"]') });
+    const status = placement.getByTestId("geometry-placement-status").locator("span");
+    const confirm = placement.getByRole("button", { name: "Confirm placement", exact: true });
+    const snapAtCenter = async (label: string) => {
+      await snap.selectOption({ label });
+      const rect = await canvas.boundingBox();
+      if (!rect) throw new Error("Geometry canvas is missing");
+      const position = { x: rect.width / 2, y: rect.height / 2 };
+      await canvas.hover({ position });
+      await expect(confirm).toBeEnabled();
+      await canvas.click({ position });
+      await expect(status).toContainText("Target");
+      const match = (await status.innerText()).match(/Target \(([^)]+)\)/);
+      if (!match) throw new Error("Missing placement coordinates");
+      return match[1].split(",").map(Number);
+    };
+
+    for (const mode of ["Free", "Grid", "Face"]) {
+      const [x, y, z] = await snapAtCenter(mode);
+      expect(Math.abs(x)).toBeLessThan(0.1);
+      expect(Math.abs(y)).toBeLessThan(0.1);
+      expect(Math.abs(z)).toBeCloseTo(1, 3);
+    }
+    const [vx, vy, vz] = await snapAtCenter("Vertex");
+    expect([Math.abs(vx), Math.abs(vy), Math.abs(vz)]).toEqual([1, 1, 1]);
+    const preview = await snapAtCenter("Edge");
+    const [x, y, z] = preview.map(Math.abs);
+    expect(Math.max(x, y)).toBeCloseTo(1, 3);
+    expect(Math.min(x, y)).toBeLessThan(0.1);
+    expect(z).toBeCloseTo(1, 3);
+
+    await confirm.click();
+    await expect(placement).toHaveCount(0);
+    await clickGeometryControl(page, "geometry-professional-tool-modify");
+    for (const [i, axis] of ["x", "y", "z"].entries()) {
+      const field = page.getByTestId(`geometry-transform-position-${axis}`);
+      await expect(field).toBeVisible();
+      expect(Number(await field.inputValue())).toBeCloseTo(preview[i], 3);
+    }
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Journey stage, subflow and mode controls open their own tools and keep the breadcrumb aligned",async({},info)=>{
   test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
   try{

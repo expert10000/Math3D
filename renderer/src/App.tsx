@@ -195,6 +195,7 @@ import { GeometryConstructionLineageAtlas } from "./components/GeometryConstruct
 import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportNavigationRequest } from "./components/GeometryReportPanel";
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
 import { deriveGeometryInteraction } from "./geometry/interactionState";
+import { buildGeometryPlacementFeatureEdges, nearestPointOnSegments } from "./geometry/placementFeatureEdges";
 import { ScientificComputationWorkspace, type ScientificComputationView, type TorusViewportPresentation } from "./components/ScientificComputationWorkspace";
 import { sampleScientificComputationTorus, torusExpressions, TORUS_PARAMETER_DOMAIN, type TorusCurvatureField, type TorusSource } from "./journeys/scientificComputationTorus";
 import { loadTorusInvestigation, type TorusInvestigation } from "./journeys/runWolframTorus";
@@ -2369,6 +2370,7 @@ const MESH_WORKFLOW_RAIL_STEPS: Array<{ id: MeshWorkflowRailStepId; label: strin
   { id: "compare", label: "Compare" },
 ];
 const GEOMETRY_PRIMITIVE_DRAG_TYPE = "application/x-math3d-primitive";
+const GEOMETRY_EDGE_PLACEMENT_GUIDANCE = "Edge snap needs a boundary or crease. Choose another object or snap mode.";
 const GEOMETRY_ORIGIN: Vec3 = { x: 0, y: 0, z: 0 };
 const GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS: Array<{ id: GeometryCreatePlacementTarget; label: string }> = [
   { id: "click-viewer", label: "Free" },
@@ -8876,38 +8878,6 @@ const nearestPointOnTriangles = (
     tri.set(a, b, c);
     tri.closestPointToPoint(queryV, closest);
     const d2 = closest.distanceToSquared(queryV);
-    if (d2 < bestDistSq) {
-      bestDistSq = d2;
-      best = { x: closest.x, y: closest.y, z: closest.z };
-    }
-  }
-  return { point: best, distSq: bestDistSq };
-};
-
-const nearestPointOnSegments = (
-  query: SnapPoint3,
-  segments: SnapSegment3[]
-): { point: SnapPoint3 | null; distSq: number } => {
-  if (!segments.length) return { point: null, distSq: Number.POSITIVE_INFINITY };
-  const q = new THREE.Vector3(query.x, query.y, query.z);
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const ab = new THREE.Vector3();
-  const aq = new THREE.Vector3();
-  const closest = new THREE.Vector3();
-  let best: SnapPoint3 | null = null;
-  let bestDistSq = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i];
-    a.set(seg.a.x, seg.a.y, seg.a.z);
-    b.set(seg.b.x, seg.b.y, seg.b.z);
-    ab.subVectors(b, a);
-    const lenSq = ab.lengthSq();
-    if (lenSq <= 1e-12) continue;
-    aq.subVectors(q, a);
-    const t = Math.max(0, Math.min(1, aq.dot(ab) / lenSq));
-    closest.copy(a).addScaledVector(ab, t);
-    const d2 = closest.distanceToSquared(q);
     if (d2 < bestDistSq) {
       bestDistSq = d2;
       best = { x: closest.x, y: closest.y, z: closest.z };
@@ -23071,6 +23041,18 @@ const App: React.FC = () => {
     };
   }, []);
 
+  const getGeometryPlacementFeatureEdges = useMemo(() => {
+    type PlacementMesh = (typeof proceduralMeshSet.meshes)[number];
+    const byMesh = new WeakMap<PlacementMesh, ReturnType<typeof buildGeometryPlacementFeatureEdges>>();
+    return (mesh: PlacementMesh) => {
+      if (!byMesh.has(mesh)) {
+        const worldMesh = transformSurfaceMeshByGeometryTransform(mesh, mesh.transform);
+        byMesh.set(mesh, buildGeometryPlacementFeatureEdges(worldMesh));
+      }
+      return byMesh.get(mesh);
+    };
+  }, []);
+
   const resolveGeometryPlacementTarget = useCallback(
     (pick: {
       point: { x: number; y: number; z: number };
@@ -23109,6 +23091,20 @@ const App: React.FC = () => {
         ? pick.meshKey
         : null;
       const selection = geometryProbeSelectionDetails;
+      if (target === "along-selected-edge" && requireFeature) {
+        const selectedEdge = !referenceMeshId && selection?.mode === "edge" && !selection.stale &&
+          selection.meshKey !== geometryPendingPlacementObjectId && selection.edgeVertexPair ? selection : null;
+        const meshId = referenceMeshId ?? selectedEdge?.meshKey;
+        const reference = meshId ? proceduralMeshSet.meshes.find(entry => entry.id === meshId) : null;
+        const features = reference && getGeometryPlacementFeatureEdges(reference);
+        if (!features) return null;
+        const pair = selectedEdge?.edgeVertexPair;
+        const segment = pair && features.edgeForVertices(...pair);
+        const point = selectedEdge
+          ? segment && nearestPointOnSegments(selectedEdge.point, [segment]).point
+          : nearestPointOnSegments(pickPoint, features.segments).point;
+        return point ? { point, kind: "edge" } : null;
+      }
       if (!referenceMeshId && selection?.meshKey && selection.meshKey !== geometryPendingPlacementObjectId) {
         if (target === "on-selected-face" && selection.mode === "face") return { point: selection.point, kind: "surface" };
         if (target === "on-selected-vertex" && selection.mode === "vertex") return { point: selection.point, kind: "vertex" };
@@ -23135,6 +23131,7 @@ const App: React.FC = () => {
       geometryPendingPlacementObjectId,
       geometryProbeSelectionDetails,
       geometrySnapMoveStep,
+      getGeometryPlacementFeatureEdges,
       getGeometryPlacementSnapPrimitives,
       proceduralMeshSet.meshes,
     ]
@@ -23184,7 +23181,13 @@ const App: React.FC = () => {
     if (fromDrop) geometryPrimitiveDroppedRef.current = true;
     const resolved = pick && resolveGeometryPlacementTarget(pick, true);
     if (!resolved) {
-      setGeometryPrimitivePlacementMessage("Choose a visible surface or use free placement.");
+      if (geometryCreatePlacementTarget === "along-selected-edge") {
+        setGeometryPrimitiveTarget(null);
+        setGeometryPrimitiveHover(pick);
+        setGeometryPrimitivePlacementMessage(GEOMETRY_EDGE_PLACEMENT_GUIDANCE);
+      } else {
+        setGeometryPrimitivePlacementMessage("Choose a visible surface or use free placement.");
+      }
       return;
     }
     setGeometryPrimitiveTarget(resolved.point);
@@ -112608,7 +112611,10 @@ case "mobius":
                       target={geometryCreatePlacementTarget}
                       targets={GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS}
                       position={geometryPrimitivePreviewPoint ? fmt3(geometryPrimitivePreviewPoint) : null}
-                      message={geometryPrimitivePlacementMessage}
+                      message={geometryPrimitivePlacementMessage ||
+                        (geometryCreatePlacementTarget === "along-selected-edge" && geometryPrimitiveHover &&
+                          !geometryPrimitiveHover.modifiers?.ctrlKey && !geometryPrimitivePreviewPoint
+                          ? GEOMETRY_EDGE_PLACEMENT_GUIDANCE : "")}
                       hasTarget={!!geometryPrimitiveTarget}
                       canConfirm={!!geometryPrimitivePreviewPoint}
                       onParameter={(key, value) => setGeometryGalleryPreviewParams((current) => ({ ...current, [key]: value }))}
