@@ -256,6 +256,112 @@ test("mixed workspace Curve restores the native editor and redo cursor across El
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test("restored Surface analysis keeps document units, edit revisions, and Undo after restart", async () => {
+  test.setTimeout(300_000);
+  const core: typeof import("@math3d/core") = require(resolve("packages/core/src/index.ts"));
+  const plane = (length: string): MixedWorkspaceEntry => {
+    const checkpoint = core.createSurfaceDocument({
+      stableKey: ["kernel-analysis-plane", length], metadata: { title: "Calibrated plane" },
+      source: {
+        representation: "parametric", definition: { familyId: "custom", expressions: { x: "u", y: "v", z: "0" } },
+        domain: { kind: "parameter", u: { min: -1, max: 1, periodic: false }, v: { min: -1, max: 1, periodic: false } },
+        parameters: {}, units: { length }, orientation: { sign: 1 }, branchPolicy: null,
+      },
+    });
+    return { module: "surface", checkpoint, expected: checkpoint.identity, replay: null };
+  };
+  const metres = plane("m"), millimetres = plane("mm");
+  const workspace = core.createMixedWorkspaceDocument({
+    entries: [metres, millimetres], activeDocumentIds: [metres.expected.id],
+    results: [], artifacts: [], relations: [], constructions: [], committedSelection: null,
+  });
+  const showIntegrals = async (page: Page, entry: MixedWorkspaceEntry, revision = entry.expected.revision) => {
+    await page.getByTestId("surfaces-left-tab-analysis").click();
+    await page.getByTestId("surface-computation-surface-integrals").click();
+    const identity = page.getByTestId("surface-analysis-contract-identity");
+    await expect(identity).toHaveText(["parametric", "revision " + revision, entry.expected.id].join(" · "));
+    return page.getByTestId("surface-integrals-compute").getByTestId("surface-convergence");
+  };
+  const area = (page: Page) => page.getByTestId("surface-convergence-area");
+  const checkArea = async (page: Page, value: string, units: string) => {
+    await expect(area(page).locator("td strong").last()).toHaveText(value);
+    await expect(area(page).locator("th small")).toHaveText(units);
+  };
+  const objectTab = (page: Page) => page.getByTestId("surfaces-left-tab-object");
+  const x = (page: Page) => page.getByTestId("project-surface-x");
+
+  let ctx: LaunchedSurfaceApp | null = null;
+  try {
+    ctx = await launchSurfaceApp();
+    let page = ctx.page;
+    await resetSurfaceAppState(page);
+    await page.evaluate(serialized => localStorage.setItem("math3d.mixed-workspace.v1", serialized),
+      core.serializeMixedWorkspaceDocument(workspace));
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, metres);
+
+    let convergence = await showIntegrals(page, metres);
+    await convergence.getByRole("button", { name: "Compare resolutions" }).click();
+    await checkArea(page, "4.00000", "m²");
+
+    await openMixedDocumentRow(page, millimetres);
+    convergence = await showIntegrals(page, millimetres);
+    await expect(area(page)).toHaveCount(0);
+    await convergence.getByRole("button", { name: "Compare resolutions" }).click();
+    await checkArea(page, "4.00000", "mm²");
+
+    await openMixedDocumentRow(page, metres);
+    await showIntegrals(page, metres);
+    await checkArea(page, "4.00000", "m²");
+    await objectTab(page).click();
+    await x(page).fill("2*u");
+    await page.getByTestId("surfaces-left-tab-analysis").click();
+    await page.getByTestId("surface-computation-chart-diagnostics").click();
+    await page.getByTestId("surface-chart-compute-button").click();
+    await expect(page.getByTestId("surface-chart-result")).toBeVisible();
+    convergence = await showIntegrals(page, metres, metres.expected.revision + 1);
+    await expect(convergence.getByRole("status")).toContainText("previous source revision");
+    await expect(area(page)).toHaveCount(0);
+    await convergence.getByRole("button", { name: "Compare resolutions" }).click();
+    await checkArea(page, "8.00000", "m²");
+
+    await objectTab(page).click();
+    await page.getByTestId("project-editor-undo").click();
+    await expect(x(page)).toHaveValue("u");
+    const undoRevision = metres.expected.revision + 2;
+    convergence = await showIntegrals(page, metres, undoRevision);
+    await expect(convergence.getByRole("status")).toContainText("previous source revision");
+    await convergence.getByRole("button", { name: "Compare resolutions" }).click();
+    await checkArea(page, "4.00000", "m²");
+    await page.getByRole("button", { name: "Surface editor", exact: true }).first().click();
+    const editor = page.getByTestId("surface-formula-editor-sheet");
+    const advanced = editor.getByRole("button", { name: /^Advanced settings/ });
+    if ((await advanced.getAttribute("aria-expanded")) !== "true") await advanced.click();
+    const density = editor.getByRole("spinbutton", { name: "Mesh density", exact: true });
+    const newDensity = await density.inputValue() === "24" ? "32" : "24";
+    await density.fill(newDensity);
+    await expect(density).toHaveValue(newDensity);
+    await editor.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.getByTestId("surface-analysis-contract-identity")).toContainText("revision " + undoRevision);
+    await expect(convergence.getByRole("status")).toContainText("sampling setup");
+    await expect(area(page)).toHaveCount(0);
+    await convergence.getByRole("button", { name: "Compare resolutions" }).click();
+    await checkArea(page, "4.00000", "m²");
+    await saveMixedWorkspace(page);
+
+    const profile = ctx.profileDir;
+    await ctx.app.close();
+    ctx = await launchSurfaceApp({}, profile);
+    page = ctx.page;
+    await reopenMixedWorkspace(page);
+    await openMixedDocumentRow(page, metres, undoRevision);
+    await expect(x(page)).toHaveValue("u");
+    convergence = await showIntegrals(page, metres, undoRevision);
+    await convergence.getByRole("button", { name: "Compare resolutions" }).click();
+    await checkArea(page, "4.00000", "m²");
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test("mixed workspace Surface restores the native helicoid editor and its redo history after restart", async () => {
   test.setTimeout(300_000);
   const core: typeof import("@math3d/core") = require(resolve("packages/core/src/index.ts"));

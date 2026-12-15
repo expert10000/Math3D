@@ -56,7 +56,7 @@ import { AdditionalProjectSession } from "./projects/additionalProjectSession";
 import { capturedCurveSources } from "./projects/capturedCurveSources";
 import { tryRestoreAdditionalProjectSession } from "./projects/additionalProjectSession";
 import { surfaceDocumentBinding } from "./workspace/surfaceDocumentBinding";
-import { savedSurfaceDefinition } from "./workspace/savedSurfaceDefinition";
+import { restoredParametricSurfaceDefinition, savedSurfaceDefinition } from "./workspace/savedSurfaceDefinition";
 import { documentPresentationKey, readDocumentPresentation, saveDocumentPresentation } from "./workspace/documentPresentation";
 import { SavedDocumentWorkbench } from "./workspace/SavedDocumentWorkbench";
 import { SavedSurfaceModuleFrame, SavedSurfaceModuleSource, SurfaceProjectDock } from "./workspace/SavedSurfaceModuleFrame";
@@ -11825,7 +11825,13 @@ const App: React.FC = () => {
   const [curvePresetCategoryFilter, setCurvePresetCategoryFilter] = useState<CurvePresetCategory | "all">("all");
   const [restoredCurveAdapter, setRestoredCurveAdapter] = useState<CurveDocumentAdapter | null>(null);
   const reopenedKernelCurvesRef = useRef(new Map<string, CurveDocumentAdapter>());
-  const [restoredSurfaceAdapter, setRestoredSurfaceAdapter] = useState<SurfaceDocumentAdapter | null>(null);
+  const [restoredSurface, setRestoredSurface] = useState<{
+    adapter: SurfaceDocumentAdapter; document: ReturnType<SurfaceDocumentAdapter["document"]>;
+  } | null>(null);
+  const restoredSurfaceAdapter = restoredSurface?.adapter ?? null;
+  const setRestoredSurfaceAdapter = useCallback((adapter: SurfaceDocumentAdapter | null) => {
+    setRestoredSurface(adapter ? { adapter, document: adapter.document() } : null);
+  }, []);
   const reopenedKernelSurfacesRef = useRef(new Map<string, SurfaceDocumentAdapter>());
   const [restoredTopologyAdapter, setRestoredTopologyAdapter] = useState<TopologyDiagramCommandAdapter | null>(null);
   const [restoredComplexAdapter, setRestoredComplexAdapter] = useState<ComplexAnalysisCommandAdapter | null>(null);
@@ -11839,7 +11845,7 @@ const App: React.FC = () => {
     // Keep the loaded Project adapters/history; only leave its document viewport.
     setProjectMiddleContent(null); setAdditionalActiveId(null); setActiveProjectDocumentId(null);
     setActiveGraph2DTargetId(null); setRestoredSurfaceAdapter(null);
-  }, []);
+  }, [setRestoredSurfaceAdapter]);
   const [additionalVersion, setAdditionalVersion] = useState(0);
   const [savedSurfaceCustomView, setSavedSurfaceCustomView] = useState(false);
   const [savedMeshModuleView, setSavedMeshModuleView] = useState(true);
@@ -44512,9 +44518,21 @@ const App: React.FC = () => {
     save: saveSurfaceSnapshotArtifact, inspect: inspectSurfaceSnapshotArtifact, importFile: handleImportSurfaceSnapshot,
     forget: handleForgetSavedSurfaceResult, close: closeSurfaceSavedSnapshot } = useSurfaceSnapshotArtifacts(
       surfaceAnalysisWorkspaceDocument, setSurfaceAnalysisWorkspaceDocument, SURFACE_ANALYSIS_WORKSPACE_KEY);
+  const editableNativeSurface = !activeSavedSurfaceBinding && surfaceViewerKind === "param" && paramSurfaceId === "custom"
+    ? restoredSurface : null;
+  useLayoutEffect(() => {
+    if (!editableNativeSurface) return;
+    const { adapter, document } = editableNativeSurface;
+    const committed = adapter.commitSource(surfaceSourceFromEditor(document.source,
+      { x: paramXExpr, y: paramYExpr, z: paramZExpr }, activeParamDomain));
+    if (committed.identity.revision !== document.identity.revision || committed.identity.structuralHash !== document.identity.structuralHash)
+      setRestoredSurface({ adapter, document: committed });
+  }, [activeParamDomain, editableNativeSurface, paramXExpr, paramYExpr, paramZExpr]);
+
   const activeCanonicalSurfaceDefinition = useMemo(() => {
     if (activeSavedSurfaceBinding && activeSavedSurfaceDocument?.format === "math3d.surface-document")
       return savedSurfaceDefinition(activeSavedSurfaceDocument, activeSavedSurfaceBinding, paramResolution);
+    if (editableNativeSurface) return restoredParametricSurfaceDefinition(editableNativeSurface.document, paramResolution);
     let seed: SurfaceAdapterInput;
     if (surfaceViewerKind === "graph") {
       const label = SURFACES_EQ_META_BY_ID.get(graphSurfaceId)?.label ?? graphSurfaceId;
@@ -44609,7 +44627,7 @@ const App: React.FC = () => {
     const revision = resolveSurfaceRevision(surfaceRevisionTrackerRef.current, seed.id, fingerprint);
     return adaptSurfaceDefinition({ ...seed, revision } as SurfaceAdapterInput);
   }, [
-    activeSavedSurfaceDocument, activeSavedSurfaceBinding,
+    activeSavedSurfaceDocument, activeSavedSurfaceBinding, editableNativeSurface,
     activeGraphDomain.xSpan,
     activeGraphDomain.ySpan,
     activeImplicitExpr,
@@ -44704,18 +44722,18 @@ const App: React.FC = () => {
   useEffect(() => {
     const definition = activeCanonicalSurfaceDefinition;
     const savedAdapter = activeSavedSurfaceBinding && activeSavedSurfaceSession?.adapter instanceof SurfaceDocumentAdapter ? activeSavedSurfaceSession.adapter : null;
-    let adapter = savedAdapter ?? (restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom" ? restoredSurfaceAdapter : surfaceDocumentAdapters.get(definition.identity.surfaceId));
-    if (savedAdapter) {
-      adapter = savedAdapter;
-      surfaceDocumentAdapters.set(definition.identity.surfaceId, savedAdapter);
-    } else if (!adapter) {
+    let adapter = savedAdapter ?? editableNativeSurface?.adapter ?? surfaceDocumentAdapters.get(definition.identity.surfaceId);
+    if (!adapter) {
       adapter = new SurfaceDocumentAdapter(surfaceDocumentFromLegacyDefinition(definition));
-      surfaceDocumentAdapters.set(definition.identity.surfaceId, adapter);
-    } else if (adapter === restoredSurfaceAdapter) {
-      adapter.commitSource(surfaceSourceFromEditor(adapter.document().source, { x: paramXExpr, y: paramYExpr, z: paramZExpr }, activeParamDomain));
-    } else {
+    } else if (editableNativeSurface) {
+      // A layout-phase editor commit can supersede this render before its effects publish.
+      const current = adapter.document().identity;
+      const expected = editableNativeSurface.document.identity;
+      if (current.revision !== expected.revision || current.structuralHash !== expected.structuralHash) return;
+    } else if (!savedAdapter) {
       adapter.syncLegacyDefinition(definition);
     }
+    surfaceDocumentAdapters.set(definition.identity.surfaceId, adapter);
     const surfaceDocument = adapter.document();
     surfaceMeshKernelHandoff.setSource(surfaceDocument);
     const request = createSurfaceAnalysisRequest({
@@ -44751,7 +44769,7 @@ const App: React.FC = () => {
       const kernelReplayBundles = [...document.kernelReplayBundles.filter((entry) => entry.surfaceId !== definition.identity.surfaceId), { surfaceId: definition.identity.surfaceId, bundle: adapter.replayBundle() }];
       return { ...document, definitions, kernelDocuments, kernelReplayBundles, kernelHandoffs: surfaceMeshKernelHandoff.records().slice(-64) };
     });
-  }, [activeCanonicalSurfaceDefinition, activeSurfaceDefinitionMethod, surfaceDocumentAdapters, surfaceMeshKernelHandoff, restoredSurfaceAdapter, activeSavedSurfaceBinding, activeSavedSurfaceSession]);
+  }, [activeCanonicalSurfaceDefinition, activeSurfaceDefinitionMethod, surfaceDocumentAdapters, surfaceMeshKernelHandoff, editableNativeSurface, activeSavedSurfaceBinding, activeSavedSurfaceSession]);
   useEffect(() => {
     try {
       localStorage.setItem(SURFACE_ANALYSIS_WORKSPACE_KEY, serializeSurfaceAnalysisWorkspace(surfaceAnalysisWorkspaceDocument));
@@ -50854,6 +50872,15 @@ case "mobius":
   }, [otherComplexDomainPanels, otherComplexScalarMaps, otherComplexSelectedPoint, otherComplexShowScalarMaps]);
 
   /* ---------- probe reset rules ---------- */
+  const restoredSurfaceAnalysisKey = editableNativeSurface ? activeCanonicalSurfaceDefinition.identity.key : null;
+  const previousRestoredSurfaceProbeKeyRef = useRef(restoredSurfaceAnalysisKey);
+  useLayoutEffect(() => {
+    if (previousRestoredSurfaceProbeKeyRef.current === restoredSurfaceAnalysisKey) return;
+    previousRestoredSurfaceProbeKeyRef.current = restoredSurfaceAnalysisKey;
+    setProbeInfo(null);
+    setParamProbeCurv(null);
+    setParamProbeUV(null);
+  }, [restoredSurfaceAnalysisKey]);
   useEffect(() => {
     // changing surface/mode makes previous probe misleading
     setSurfaceMeshVertexProbe(null);
@@ -51835,7 +51862,7 @@ case "mobius":
   }, [calculusVectorFields, meshDataset?.fields?.vectors, meshFieldSourceRegistry, surfaceMeshCurvatures, workbookVectorFields]);
 
   const surfaceCurvatureSource = useMemo(() => {
-    const curvatures = activeSavedSurfaceBinding
+    const curvatures = activeSavedSurfaceBinding || editableNativeSurface
       ? lastSurfaceSampleSetRef.current?.sourceKey === activeCanonicalSurfaceDefinition.identity.key
         ? surfaceSampleSet?.curvatures : null
       : surfaceSampleSet?.curvatures ?? graphCurvatures ?? surfaceMeshCurvatures;
@@ -51867,7 +51894,7 @@ case "mobius":
         : "uncertaintyMask" in curvatures ? curvatures.uncertaintyMask : undefined,
       directionValidityMask: meshSource?.directionValidMask ?? ("directionValidMask" in curvatures ? curvatures.directionValidMask : undefined),
     };
-  }, [activeCanonicalSurfaceDefinition.identity.key, activeSavedSurfaceBinding, graphCurvatures,
+  }, [activeCanonicalSurfaceDefinition.identity.key, activeSavedSurfaceBinding, editableNativeSurface, graphCurvatures,
     surfaceMeshCurvatures, surfaceMeshData?.positions, surfaceSampleSet]);
 
   activeSurfaceCurvatureIdentityRef.current = activeCanonicalSurfaceDefinition.identity.key;
@@ -52135,7 +52162,7 @@ case "mobius":
   const transferredSurfaceDifferential = surfaceMeshVertexProbe?.sourceKey === activeCanonicalSurfaceDefinition.identity.key
     ? surfaceMeshVertexProbe.differential : null;
   const canonicalSurfaceProbe = useMemo<SurfaceLocalProbePayload | null>(() => {
-    if (!probeEnabled || !probeInfo) return null;
+    if (!probeEnabled || !probeInfo || previousRestoredSurfaceProbeKeyRef.current !== restoredSurfaceAnalysisKey) return null;
     const probeId = `probe-${activeCanonicalSurfaceDefinition.identity.surfaceRevision}-${probeStamp}`;
     if (transferredSurfaceDifferential) return createSurfaceLocalProbeFromDifferential(probeId, transferredSurfaceDifferential, surfaceProbeAngleDeg);
     const source = surfaceCurvatureSource;
@@ -52201,7 +52228,7 @@ case "mobius":
       umbilic: paramProbeCurv?.isUmbilic ?? false,
       mapping: { sampleIndex: sampleIndex >= 0 ? sampleIndex : undefined, vertexIndex: probeInfo.vertexIndex, faceIndex: probeInfo.faceIndex, meshKey: probeInfo.meshKey },
     }, surfaceProbeAngleDeg);
-  }, [activeCanonicalSurfaceDefinition.identity.surfaceRevision, activeCanonicalSurfaceDefinition.representation, paramProbeCurv, probeCurv, probeEnabled, probeInfo, probeStamp, surfaceCurvatureSource, surfaceProbeAngleDeg, transferredSurfaceDifferential]);
+  }, [activeCanonicalSurfaceDefinition.identity.surfaceRevision, activeCanonicalSurfaceDefinition.representation, paramProbeCurv, probeCurv, probeEnabled, probeInfo, probeStamp, restoredSurfaceAnalysisKey, surfaceCurvatureSource, surfaceProbeAngleDeg, transferredSurfaceDifferential]);
 
   const surfaceProbeMethod: SurfaceAnalysisMethod = activeCanonicalSurfaceDefinition.representation === "mesh-backed"
     ? "mesh-approximation"
@@ -52517,7 +52544,7 @@ case "mobius":
   const surfaceChartSamples = useMemo<SurfaceChartSample[]>(() => {
     const definition = activeCanonicalSurfaceDefinition;
     const samples = surfaceSampleSet?.samples;
-    if (!samples?.length) return [];
+    if (!samples?.length || (editableNativeSurface && lastSurfaceSampleSetRef.current?.sourceKey !== definition.identity.key)) return [];
     const cached = surfaceChartSamplesCacheRef.current;
     if (cached && cached.sourceKey === definition.identity.key && cached.samples === samples) return cached.chart;
     const chart = samples.flatMap((sample) => {
@@ -52536,7 +52563,7 @@ case "mobius":
     });
     surfaceChartSamplesCacheRef.current = { sourceKey: definition.identity.key, samples, chart };
     return chart;
-  }, [activeCanonicalSurfaceDefinition, surfaceSampleSet?.samples]);
+  }, [activeCanonicalSurfaceDefinition, editableNativeSurface, surfaceSampleSet?.samples]);
   const publishSurfaceChart = useCallback((visibility = surfaceChartOverlayVisibility) => {
     if (!surfaceChartSamples.length) return;
     const started = performance.now();
@@ -84490,15 +84517,19 @@ case "mobius":
                       } : undefined,
                     } : null}
                   />);
+  // Publish viewer samples from the same committed generation as the analysis definition.
+  const nativeViewerDefinition = editableNativeSurface && primaryParamId === "custom" ? activeCanonicalSurfaceDefinition : null;
+  const nativeViewerChart = nativeViewerDefinition?.domain.kind === "parameter" ? nativeViewerDefinition.domain : null;
   const renderNativeParamSurfaceViewer = () => (<ParamSurfaceViewer
                             key={`${activeSavedSurfaceBinding?.generation.structuralHash ?? "unsaved"}:${savedSurfaceSampleRefreshToken}`}
                             documentBinding={activeSavedSurfaceBinding ?? undefined}
+                            sourceGenerationKey={nativeViewerDefinition?.identity.key}
                             surfaceId={activeSavedSurfaceBinding ? "custom" : primaryParamId}
                             renderQuality={surfaceRenderQuality}
                             sceneBackgroundMode={cleanScreenshotSceneBackgroundMode}
-                            customX={paramXExpr}
-                            customY={paramYExpr}
-                            customZ={paramZExpr}
+                            customX={nativeViewerDefinition?.source.expressions?.x ?? paramXExpr}
+                            customY={nativeViewerDefinition?.source.expressions?.y ?? paramYExpr}
+                            customZ={nativeViewerDefinition?.source.expressions?.z ?? paramZExpr}
                             rotationalProfileMode={rotationalProfileMode}
                             rotationalProfileRExpr={rotationalProfileRExpr}
                             rotationalProfileZExpr={rotationalProfileZExpr}
@@ -84534,7 +84565,8 @@ case "mobius":
                             showViewGizmo={cleanScreenshotSurfaceActive ? false : showSurfaceViewGizmo}
                             chartGridCountU={chartGridCountU}
                             chartGridCountV={chartGridCountV}
-                            paramDomain={activeParamLikeDomain}
+                            paramDomain={nativeViewerChart ? { uMin: nativeViewerChart.u.min, uMax: nativeViewerChart.u.max,
+                              vMin: nativeViewerChart.v.min, vMax: nativeViewerChart.v.max } : activeParamLikeDomain}
                             splineSettings={splineSurfaceSettings}
                             weierstrassGExpr={weierstrassGExpr}
                             weierstrassPhiExpr={weierstrassPhiExpr}

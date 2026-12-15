@@ -1,6 +1,27 @@
 import type { SurfaceDocument } from "@math3d/core";
+import type { SurfaceDomain, SurfaceOrientation, SurfaceUnits } from "../surfaceAnalysis/contracts";
 import { adaptSurfaceDefinition } from "../surfaceAnalysis/infrastructure";
 import type { SurfaceDocumentBinding } from "./surfaceDocumentBinding";
+
+/** Editable native Surfaces use their committed source revision even when display sampling changes. */
+export function restoredParametricSurfaceDefinition(document: SurfaceDocument, resolution: number) {
+  const { identity, metadata, source } = document;
+  const domain = source.domain as Extract<SurfaceDomain, { kind: "parameter" }>;
+  const units = source.units as Partial<SurfaceUnits>;
+  const orientation = source.orientation as Partial<SurfaceOrientation>;
+  const { x, y, z } = source.definition.expressions!;
+  const definition = adaptSurfaceDefinition({
+    id: identity.id, revision: identity.revision, label: metadata.title,
+    sourceRevision: identity.structuralHash, representation: "parametric",
+    domain, familyId: source.definition.familyId, expressions: { x, y, z },
+    sampling: { uSegments: resolution, vSegments: resolution },
+    units: { length: units.length, angle: units.angle === "deg" ? "deg" : "rad",
+      parameter: typeof units.parameter === "string" ? units.parameter : undefined },
+    orientation: { convention: "parameter-cross", sign: orientation.sign === -1 ? -1 : 1,
+      description: typeof orientation.description === "string" ? orientation.description : undefined },
+  });
+  return { ...definition, identity: { ...definition.identity, key: `${definition.identity.key}:${identity.structuralHash}:samples:${resolution}` } };
+}
 
 /** Native analysis uses the captured document's identity and exact construction. */
 export function savedSurfaceDefinition(document: SurfaceDocument, binding: SurfaceDocumentBinding, resolution: number) {

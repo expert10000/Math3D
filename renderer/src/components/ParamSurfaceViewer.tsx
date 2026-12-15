@@ -407,6 +407,7 @@ type Props = {
   sampleMaxPoints?: number;
   includeSamplesUV?: boolean;
   onSampleSet?: (set: SurfaceSampleSet | null) => void;
+  sourceGenerationKey?: string;
   selectionMask?: SelectionMask | null;
   selectRegionEnabled?: boolean;
   onSelectionPick?: (info: {
@@ -1513,6 +1514,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
     sampleMaxPoints = 900,
     includeSamplesUV = true,
     onSampleSet,
+    sourceGenerationKey,
     selectionMask = null,
     selectRegionEnabled = false,
     onSelectionPick,
@@ -4144,6 +4146,7 @@ export const ParamSurfaceViewer: React.FC<Props> = ({
       releaseViewerRenderer(renderer);
     };
   }, [
+    sourceGenerationKey,
     surfaceId,
     customX,
     customY,

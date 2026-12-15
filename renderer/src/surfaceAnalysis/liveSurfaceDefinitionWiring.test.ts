@@ -1,7 +1,11 @@
+import { createSurfaceDocument } from "@math3d/core";
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { analysisResultKey } from "../analysis/resultStore";
+import { restoredParametricSurfaceDefinition } from "../workspace/savedSurfaceDefinition";
+import { SurfaceDocumentAdapter } from "./surfaceDocumentAdapter";
 import { captureSurfaceEvaluatorSettings, graphSurfaceDomain } from "./liveSurfaceDefinition";
 import { adaptSurfaceDefinition, resolveSurfaceRevision, surfaceAdapterFingerprint } from "./infrastructure";
 import { wrapFlagsFor } from "../components/ParamSurfaceViewer";
@@ -37,7 +41,7 @@ function canonicalSurfaceRender() {
   const context: Record<string, any> = {};
   for (const dependency of dependencies.elements) context[dependency.getText(appSource).split(/[.?]/)[0]] = null;
   let previous: unknown[] | undefined, value: unknown;
-  Object.assign(context, { adaptSurfaceDefinition, resolveSurfaceRevision, surfaceAdapterFingerprint, captureSurfaceEvaluatorSettings, graphSurfaceDomain,
+  Object.assign(context, { adaptSurfaceDefinition, restoredParametricSurfaceDefinition, resolveSurfaceRevision, surfaceAdapterFingerprint, captureSurfaceEvaluatorSettings, graphSurfaceDomain,
     useMemo: (compute: () => unknown, next: unknown[]) => {
       if (!previous || next.some((entry, index) => !Object.is(entry, previous![index]))) { value = compute(); previous = next; }
       return value;
@@ -103,6 +107,54 @@ describe("Live canonical Surface memo wiring", () => {
     const vBand = render();
     expect(vBand.domain).toMatchObject({ u: { periodic: false }, v: { periodic: true } });
     check(vBand, [0, Math.PI], false);
+  });
+
+  it("keys restored formulas and units to their committed document, revision, and sampling", () => {
+    const { context, render } = canonicalSurfaceRender();
+    context.paramSurfaceId = "custom";
+    const plane = (length: string) => new SurfaceDocumentAdapter(createSurfaceDocument({
+      stableKey: ["wiring-plane", length], metadata: { title: "Calibrated plane" },
+      source: {
+        representation: "parametric", definition: { familyId: "custom", expressions: { x: "u", y: "v", z: "0" } },
+        domain: { kind: "parameter", u: { min: -1, max: 1 }, v: { min: -1, max: 1 } },
+        parameters: {}, units: { length }, orientation: { sign: 1 }, branchPolicy: null,
+      },
+    }));
+    const metres = plane("m"), millimetres = plane("mm");
+    const renderDocument = (adapter: SurfaceDocumentAdapter) => {
+      context.editableNativeSurface = { adapter, document: adapter.document() };
+      return render();
+    };
+    const original = renderDocument(metres);
+    const other = renderDocument(millimetres);
+    expect(other.domain).toEqual(original.domain);
+    expect(other.source).toEqual(original.source);
+    expect(original.units.length).toBe("m");
+    expect(other.units.length).toBe("mm");
+    expect(original.identity).toMatchObject({
+      surfaceId: metres.document().identity.id, surfaceRevision: metres.document().identity.revision,
+    });
+    const key = (identity: typeof original.identity) => analysisResultKey(identity, "surface-convergence");
+    expect(key(other.identity)).not.toBe(key(original.identity));
+
+    expect(renderDocument(metres).identity.key).toBe(original.identity.key);
+    context.paramResolution = 32;
+    const sampled = render();
+    expect(sampled.sampling).toMatchObject({ uSegments: 32, vSegments: 32 });
+    expect(sampled.identity.surfaceRevision).toBe(original.identity.surfaceRevision);
+    expect(key(sampled.identity)).not.toBe(key(original.identity));
+    expect(sampled.identity.key).toContain(metres.document().identity.structuralHash);
+
+    const { source } = metres.document();
+    metres.commitSource({ ...source, definition: { ...source.definition, expressions: { x: "2*u", y: "v", z: "0" } } });
+    const edited = renderDocument(metres);
+    expect(edited.identity.surfaceRevision).toBe(original.identity.surfaceRevision + 1);
+    expect(edited.source.expressions?.x).toBe("2*u");
+    metres.undo();
+    const undone = renderDocument(metres);
+    expect(undone.identity.surfaceRevision).toBe(edited.identity.surfaceRevision + 1);
+    expect(undone.source.expressions).toEqual(original.source.expressions);
+    expect(undone.units.length).toBe("m");
   });
 
   it("responds immediately to profile and axis edits in the actual App memo", () => {

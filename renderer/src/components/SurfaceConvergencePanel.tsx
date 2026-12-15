@@ -39,7 +39,7 @@ export function SurfaceConvergencePanel({ controls, lengthUnit }: {
       torusUSeam={chartPatch.torusUSeam} busy={progress !== null} onRun={chartPatch.onRun} />}
     {progress !== null && <p role="status">Evaluating fixed domain · {progress} / 3 resolutions</p>}
     {controls.error && <p role="alert">{controls.error}</p>}
-    {status === "historical" && <p role="status">The study belongs to a previous source revision. Recompute to see values.</p>}
+    {status === "historical" && <p role="status">The study belongs to a previous source revision or sampling setup. Recompute to see values.</p>}
     {result && <SurfaceConvergenceEvidence result={result} lengthUnit={lengthUnit} />}
     {controls.onBakePatchMesh && <button type="button" disabled={progress !== null} onClick={controls.onBakePatchMesh}>
       Bake patch and open in Mesh
