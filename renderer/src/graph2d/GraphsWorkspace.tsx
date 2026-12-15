@@ -155,6 +155,7 @@ import { Graph2DAuthoringPanel, type Graph2DLeftPalette } from "./Graph2DAuthori
 import { Graph2DMathInput } from "./Graph2DMathInput";
 import { Graph2DFunctionInspector } from "./Graph2DFunctionInspector";
 import { useGraph2DFunctionInspector } from "./useGraph2DFunctionInspector";
+import { Graph2DCalculusExplorer, type CalculusPlotState } from "./Graph2DCalculusExplorer";
 import { pointTableStore } from "./pointTableStore";
 import { Graph2DPromotionPanel } from "./Graph2DPromotionPanel";
 import { useGraph2DSampling } from "./useGraph2DSampling";
@@ -716,11 +717,16 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const presentationOpener = useRef<HTMLButtonElement>(null);
   const exitPresentation = () => { setPresentation(false); requestAnimationFrame(() => presentationOpener.current?.focus()); };
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [calculusOpen, setCalculusOpen] = useState(false);
+  const [calculusPlot, setCalculusPlot] = useState<CalculusPlotState | null>(null);
+  const calculusOpener = useRef<HTMLButtonElement>(null);
+  const closeCalculus = () => { setCalculusOpen(false); calculusOpener.current?.focus(); };
   const [plotLayers, setPlotLayers] = useState({ tangents: true, derivatives: true,
     critical: true, intervals: true, intersections: true, area: true });
   useEffect(() => {
     if (analysisRequest?.documentId === document.identity.id) {
-      setGalleryOpen(false); setGridOpen(false); setGridPreview(null); setScalesOpen(false); setParametersOpen(false); setToolsOpen(true);
+      setGalleryOpen(false); setGridOpen(false); setGridPreview(null); setScalesOpen(false); setParametersOpen(false);
+      setCalculusOpen(false); setToolsOpen(true);
     }
   }, [analysisRequest, document.identity.id]);
   const [toolHint, setToolHint] = useState("");
@@ -1557,15 +1563,17 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
   const viewerRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const openInspector = () => {
-    const workspace = viewerRef.current?.closest(".graph2d-workspace");
-    const compact = workspace?.querySelector<HTMLDetailsElement>(".graph2d-compact-panels > details:last-child");
-    if (compact && window.matchMedia("(max-width: 1320px)").matches) {
-      compact.open = true;
-      requestAnimationFrame(() => (compact.querySelector<HTMLElement>(".graph2d-inspector-current") ??
-        compact.querySelector<HTMLElement>("summary"))?.focus());
-      return;
-    }
-    workspace?.querySelector<HTMLElement>(".graph2d-right .graph2d-inspector-current")?.focus();
+    setCalculusOpen(false);
+    requestAnimationFrame(() => {
+      const workspace = viewerRef.current?.closest(".graph2d-workspace");
+      const compact = workspace?.querySelector<HTMLDetailsElement>(".graph2d-compact-panels > details:last-child");
+      if (compact && window.matchMedia("(max-width: 1320px)").matches) {
+        compact.open = true;
+        (compact.querySelector<HTMLElement>(".graph2d-inspector-current") ?? compact.querySelector<HTMLElement>("summary"))?.focus();
+      } else {
+        workspace?.querySelector<HTMLElement>(".graph2d-right .graph2d-inspector-current")?.focus();
+      }
+    });
   };
   const [size, setSize] = useState({ width: 800, height: 600 });
   const [viewportPreview, setViewportPreview] = useState<Graph2DViewportPreview | null>(null);
@@ -1678,7 +1686,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     return () => { observer?.disconnect(); if (!observer) window.removeEventListener("resize", update); };
   }, []);
   const showLeft = !presentation && !dockLayout.viewerMaximized && !dockLayout.leftCollapsed;
-  const showRight = !presentation && !dockLayout.viewerMaximized && !dockLayout.rightCollapsed;
+  const showRight = !presentation && !calculusOpen && !dockLayout.viewerMaximized && !dockLayout.rightCollapsed;
   const guided = getGraph2DGuidedDocumentGuidance(document);
   const viewport = viewportPreview?.viewport ?? document.display.viewport;
   const hasBufferedCurves = useMemo(() => graph2DVisibleCurveDomains(document).length > 0, [document]);
@@ -2123,6 +2131,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
     if (event.key === "Escape" && phaseSeedPlacement) { event.preventDefault(); event.stopPropagation(); setPhaseSeedPlacement(null); setToolHint(""); return; }
     if (event.key === "Escape" && pointDragRef.current) { event.preventDefault(); event.stopPropagation(); cancelPointDrag(); return; }
     if (event.key === "Escape" && presentation) { event.preventDefault(); event.stopPropagation(); exitPresentation(); return; }
+    if (event.key === "Escape" && calculusOpen) { event.preventDefault(); event.stopPropagation(); closeCalculus(); return; }
     if (event.key === "Escape" && toolsOpen) { event.preventDefault(); event.stopPropagation(); closeTools(); return; }
     if (event.key === "Escape" && gridOpen) { event.preventDefault(); event.stopPropagation(); closeGrid(); return; }
     if ((event.target as HTMLElement).closest("input,select,textarea,[contenteditable='true']")) return;
@@ -4600,7 +4609,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
             onOpenRuntimes={onOpenSageRuntimes} /></div>}
       </aside>}
       {!showLeft && functionList("modal-only")}
-      <div className="graph2d-view-stack" data-testid="graph2d-view-stack" data-tools-open={toolsOpen}>
+      <div className="graph2d-view-stack" data-testid="graph2d-view-stack" data-tools-open={toolsOpen || calculusOpen}
+        data-calculus-open={calculusOpen}>
         {!presentation && <><header className="graph2d-chart-header">
           <div><span className="graph2d-chart-eyebrow">GRAPH WORKSPACE</span>
             <h2>{document.metadata.title}</h2></div>
@@ -4642,8 +4652,11 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           <div className="graph2d-toolbar-secondary">
             <button type="button" data-testid="graph-gallery-open" title="Preview curated scenes before opening one" onClick={event => { galleryOpener.current = event.currentTarget; setGalleryStartCategory("All"); finishWheel(); closeGrid(true, false); setScalesOpen(false); setParametersOpen(false); setParameterPreview(null); setGalleryError(null); setGalleryOpen(true); }}>Gallery</button>
             <div className="graph2d-toolbar-group" role="group" aria-label="Construction tools">
-              <button type="button" ref={toolsOpener} aria-expanded={toolsOpen} onClick={() => { finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(!toolsOpen); }}>Tools</button>
+              <button type="button" ref={toolsOpener} aria-expanded={toolsOpen} onClick={() => { finishWheel(); closeGrid(true, false); cancelParameter(); setCalculusOpen(false); setToolsOpen(!toolsOpen); }}>Tools</button>
             </div>
+            <button type="button" ref={calculusOpener} aria-expanded={calculusOpen} onClick={() => {
+              finishWheel(); closeGrid(true, false); cancelParameter(); setToolsOpen(false); setCalculusOpen(!calculusOpen);
+            }}>Calculus Explorer</button>
             <details className="graph2d-layer-menu"><summary>Layers</summary><div className="graph2d-layer-options" aria-label="Plot overlays">
               {([['tangents', 'Tangents and normals'], ['derivatives', 'Derivative analysis'],
                 ['critical', 'Critical points'], ['intervals', 'Intervals'], ['intersections', 'Intersections'],
@@ -4708,7 +4721,8 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
                   dragRef.current = null; clearPreview(); setExportOpen(true);
                 }}>Export</button>
                 <button type="button" ref={presentationOpener} data-testid="graph2d-presentation-open" onClick={() => {
-                  finishWheel(); closeGrid(true, false); cancelParameter(); setParametersOpen(false); setScalesOpen(false); setToolsOpen(false);
+                  finishWheel(); closeGrid(true, false); cancelParameter(); setParametersOpen(false); setScalesOpen(false);
+                  setToolsOpen(false); setCalculusOpen(false);
                   setParameterCards(false); setPresentation(true);
                   requestAnimationFrame(() => viewerRef.current?.querySelector<HTMLButtonElement>('[data-testid="graph2d-presentation-exit"]')?.focus());
                 }}>Present</button>
@@ -5226,6 +5240,10 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         </div>
         {status === "ready" && <Graph2DPlot display={renderedDisplay} size={size} series={phaseSeries}
           curveExtensions={curveExtensions}
+          calculus={calculusOpen && !presentation && !parameterPreviewActive && calculusPlot &&
+            calculusPlot.sourceHash === document.identity.structuralHash &&
+            document.display.objects.some(style => style.objectId === calculusPlot.objectId && style.visible) ? calculusPlot.preview : null}
+          onCalculusBoundaryDrag={calculusPlot?.onBoundaryDrag}
           selectedObjectId={document.selection.objectId}
           criticalPoints={plotLayers.critical && !parameterPreviewActive && plotCriticalPoints &&
             isGraph2DCriticalAnalysisCurrent(plotCriticalPoints, document) ? plotCriticalPoints : null}
@@ -5374,6 +5392,18 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
           {displayAxes.axisLabels?.yUnit ? ` · ${displayAxes.axisLabels.yUnit}` : " · unit unspecified"}</span>
       </footer></div>}
       {toolsOpen && <Graph2DToolsPanel document={document} rowsAvailable={toolRowsAvailable} onTool={routeTool} onClose={closeTools} />}
+      {calculusOpen && !presentation && <Graph2DCalculusExplorer document={document} onPreview={setCalculusPlot}
+        onSelect={onSelectionCommit ? objectId => onSelectionCommit({ objectId, probe: null }) : undefined}
+        onDemo={onAuthoringCommit ? name => {
+          try {
+            const isTaylor = name === "taylor";
+            onAuthoringCommit({ type: "create", draft: {
+              label: isTaylor ? "f" : "g", expression: isTaylor ? "sin(x)" : "x^2",
+              domain: { min: -10, max: 10, includeMin: true, includeMax: true },
+              style: { color: "#2563eb", lineWidth: 2, lineStyle: "solid", visible: true },
+            } });
+          } catch (error) { setToolHint((error as Error).message); }
+        } : undefined} onClose={closeCalculus} />}
       </div>
       {showRight && <aside className="graph2d-panel graph2d-right" aria-label="Graph inspector">
         <h2>Inspector</h2>
@@ -5412,7 +5442,7 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         }}
         onClose={() => { setReportOpen(false); requestAnimationFrame(() => reportOpener.current?.focus()); }}
         onSelect={id => onSelectionCommit?.({ objectId: id, probe: null })}
-        onAnalyze={() => { setReportOpen(false); setToolsOpen(true); }}
+        onAnalyze={() => { setReportOpen(false); setCalculusOpen(false); setToolsOpen(true); }}
         onExport={() => { setReportOpen(false); setExportOpen(true); }} />
       {exportOpen && <Graph2DExportDialog document={document} analyses={exportAnalyses.analyses} analysisNotes={exportAnalyses.analysisNotes} onClose={() => {
         setExportOpen(false); galleryFocusFrame.current = requestAnimationFrame(() => {

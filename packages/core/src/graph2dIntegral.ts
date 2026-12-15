@@ -1,5 +1,6 @@
 import { createAnalysisResultEnvelope, type AnalysisResultEnvelope } from "./analysisResults";
 import { structuralHash } from "./documentIdentity";
+import { integrateGraph2DSimpsonCell } from "./graph2dAdaptiveSimpson";
 import type { Graph2DDocument } from "./graph2dDocument";
 import { evaluateGraph2DExpression } from "./graph2dExpression";
 import type { ScientificSourceGeneration } from "./scientificJobs";
@@ -68,22 +69,9 @@ export const analyzeGraph2DIntegral = (input: Readonly<{
     return result.ok ? result.value : null;
   };
   const integrand = (value: number) => input.mode === "absolute" ? Math.abs(value) : value;
-  const simpson = (a: number, b: number, fa: number, fm: number, fb: number) =>
-    (b - a) * (fa + 4 * fm + fb) / 6;
-  const integrate = (a: number, b: number, fa: number, fm: number, fb: number,
-    coarse: number, allowedError: number, depth: number): { value: number; error: number } | null => {
-    const midpoint = (a + b) / 2;
-    const leftMid = raw((a + midpoint) / 2), rightMid = raw((midpoint + b) / 2);
-    if (leftMid === null || rightMid === null) return null;
-    const left = simpson(a, midpoint, fa, integrand(leftMid), fm);
-    const right = simpson(midpoint, b, fm, integrand(rightMid), fb);
-    const delta = left + right - coarse;
-    if (Math.abs(delta) <= 15 * allowedError) return { value: left + right + delta / 15, error: Math.abs(delta) / 15 };
-    if (depth === 0) return null;
-    const first = integrate(a, midpoint, fa, integrand(leftMid), fm, left, allowedError / 2, depth - 1);
-    if (!first) return null;
-    const second = integrate(midpoint, b, fm, integrand(rightMid), fb, right, allowedError / 2, depth - 1);
-    return second ? { value: first.value + second.value, error: first.error + second.error } : null;
+  const evaluate = (x: number) => {
+    const value = raw(x);
+    return value === null ? null : integrand(value);
   };
   const width = (input.interval.max - input.interval.min) / GRAPH2D_INTEGRAL_GRID_CELLS;
   const allowedError = tolerance / GRAPH2D_INTEGRAL_GRID_CELLS;
@@ -95,8 +83,7 @@ export const analyzeGraph2DIntegral = (input: Readonly<{
     const midpoint = (a + b) / 2;
     const fa = raw(a), fm = raw(midpoint), fb = raw(b);
     if (fa === null || fm === null || fb === null) { skippedCells += 1; continue; }
-    const result = integrate(a, b, integrand(fa), integrand(fm), integrand(fb),
-      simpson(a, b, integrand(fa), integrand(fm), integrand(fb)), allowedError, 10);
+    const result = integrateGraph2DSimpsonCell(evaluate, a, b, integrand(fa), integrand(fm), integrand(fb), allowedError);
     if (!result || !Number.isFinite(result.value)) { skippedCells += 1; continue; }
     partialValue += result.value;
     errorEstimate += result.error;
