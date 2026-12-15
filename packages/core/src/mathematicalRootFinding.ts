@@ -1,6 +1,7 @@
 import { validateMathematicalAst, type MathematicalAst } from "./mathematicalAst";
+import { exactEndpoint } from "./mathematicalNumericExact";
 import { mathematicalPolynomialFromAst } from "./mathematicalPolynomial";
-import { makeExactInteger, makeExactRational, addExact, multiplyExact, type MathematicalExactValue } from "./mathematicalExactArithmetic";
+import { makeExactInteger, addExact, multiplyExact, type MathematicalExactValue } from "./mathematicalExactArithmetic";
 import { createMathematicalAssumptions } from "./mathematicalAssumptions";
 import { differentiateMathematicalExpression } from "./mathematicalDifferentiation";
 import { compileMathematicalNumericExpression, MATHEMATICAL_NUMERIC_LIMITS, type MathematicalNumericPlan } from "./mathematicalNumericEvaluator";
@@ -54,19 +55,6 @@ const makeBracket = (left: MathematicalRootPoint, right: MathematicalRootPoint):
   Object.freeze({ left, right, evidence: "sampled-sign-change" });
 const point = (x: number, fx: number): MathematicalRootPoint => Object.freeze({ x, fx });
 
-/** Convert a finite binary64 endpoint exactly, without decimal round-tripping. */
-function exactEndpoint(x: number): MathematicalExactValue {
-  const view = new DataView(new ArrayBuffer(8)); view.setFloat64(0, x);
-  const bits = view.getBigUint64(0);
-  const exp = Number((bits >> 52n) & 2047n);
-  let numerator = (bits & ((1n << 52n) - 1n)) + (exp ? 1n << 52n : 0n);
-  if (bits >> 63n) numerator = -numerator;
-  let shift = (exp || 1) - 1023 - 52;
-  if (numerator === 0n) return makeExactInteger("0");
-  if (shift >= 0) return makeExactInteger((numerator << BigInt(shift)).toString());
-  while (shift < 0 && numerator % 2n === 0n) { numerator /= 2n; shift++; }
-  return shift === 0 ? makeExactInteger(numerator.toString()) : makeExactRational(numerator.toString(), (1n << BigInt(-shift)).toString());
-}
 /** Sufficient proof for a restricted exact polynomial subset, never inferred from sampled signs alone. */
 function certify(request: MathematicalRootRequest, bracket: MathematicalRootBracket, check: () => void): MathematicalCertifiedRootBracket | null {
   try {

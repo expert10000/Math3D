@@ -19,6 +19,8 @@ export * from "./mathematicalLegacyBridge";
 export * from "./mathematicalNumericEvaluator";
 export * from "./mathematicalRootFinding";
 export * from "./graph2dNativeRoot";
+export * from "./mathematicalQuadrature";
+export * from "./graph2dNativeQuadrature";
 export * from "./mathematicalNumericPreview";
 export * from "./mathematicalRewriting";
 export * from "./mathematicalSimplification";
