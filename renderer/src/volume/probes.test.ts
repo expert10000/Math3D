@@ -4,6 +4,7 @@ import type { VolumeDataset } from "../scene/datasets";
 import {
   adaptAnalyticVolume,
   adaptDenseGridVolume,
+  captureVolumeProjectProbes,
   comparePinnedVolumeProbes,
   compareCurrentVolumeProbes,
   createPinnedVolumeProbe,
@@ -12,6 +13,7 @@ import {
   readVolumeProbe,
   sampleVolumeLineProfile,
   restorePinnedVolumeProbes,
+  restoreVolumeProjectProbes,
   type VolumeRevisionTracker,
   volumeGridIndexToWorld,
   volumeProbesToCsv,
@@ -121,9 +123,7 @@ describe("Volume navigation and probes", () => {
     expect(reading.voxelIndex).toEqual([2, 1, 2]);
     expect(reading.components[0]).toBeCloseTo(2 * world[0] + 3 * world[1] + 4 * world[2], 5);
     expect(reading.gradientMethod).toBe("central-difference");
-    expect(reading.gradient[0]).toBeCloseTo(2, 5);
-    expect(reading.gradient[1]).toBeCloseTo(3, 5);
-    expect(reading.gradient[2]).toBeCloseTo(4, 5);
+    expect(reading.gradient).toEqual([2, 3, 4]);
   });
 
   it("reads a snapped voxel exactly and withholds an interpolated value that needs a missing neighbor", () => {
@@ -135,8 +135,55 @@ describe("Volume navigation and probes", () => {
     const snapped = readVolumeProbe(dataset, volume, nearVoxel, true);
     expect(snapped.voxelIndex).toEqual([0, 1, 1]);
     expect(snapped.components).toEqual([110]);
+    expect(snapped).toMatchObject({ gradient: null, gradientMagnitude: null, gradientStatus: "missing-neighbor" });
     expect(readVolumeProbe(dataset, volume, nearVoxel, false).components[0]).toBeNaN();
     expect(readVolumeProbe(dataset, volume, volumeGridIndexToWorld(dataset.grid, [1, 1, 1]), true).components[0]).toBeNaN();
+  });
+
+  it("preserves scalar evidence through comparison, restore and CSV when a gradient is unavailable", () => {
+    const grid: VolumeDataset["grid"] = { dims: [5, 3, 3], origin: [10, 20, 30], spacing: [-2, 1, 1], direction,
+      scalars: new Float64Array(45) };
+    for (let offset = 0; offset < grid.scalars.length; offset++) {
+      const [x, y, z] = volumeGridIndexToWorld(grid, [offset % 5, Math.floor(offset / 5) % 3, Math.floor(offset / 15)]);
+      grid.scalars[offset] = 2 * x + 3 * y + 4 * z;
+    }
+    const dataset: VolumeDataset = { kind: "volume", grid };
+    const volume = adaptDenseGridVolume({ id: "gradient-fixture", label: "Gradient", sourceLabel: "fixture",
+      dataset, grid, tracker: new Map(), positionUnits: "mm", valueUnits: "K" });
+    const read = (i: number) => readVolumeProbe(dataset, volume, volumeGridIndexToWorld(grid, [i, 1, 1]), true);
+    const intact = read(2);
+    expect(intact).toMatchObject({ components: [190], gradient: [2, 3, 4], gradientStatus: "available" });
+    expect(intact.gradientMagnitude).toBeCloseTo(Math.sqrt(29), 12);
+
+    grid.scalars[23] = NaN;
+    const reading = read(2);
+    expect(reading).toMatchObject({ components: [190], gradient: null, gradientMagnitude: null, gradientStatus: "missing-neighbor" });
+    const pin = (id: string, value: typeof reading) => createPinnedVolumeProbe({ id, name: id, volume, reading: value, now: 0 });
+    const missing = pin("missing", reading);
+    const finite = pin("finite", read(0));
+    const restored = restorePinnedVolumeProbes(JSON.parse(JSON.stringify([missing, finite])));
+    expect(restored).toEqual([missing, finite]);
+    expect(compareCurrentVolumeProbes(restored[0], restored[1], volume))
+      .toMatchObject({ worldDistance: 4, valueDelta: 12, gradientMagnitudeDelta: null });
+    expect(volumeProbesToCsv(restored, volume)).toContain('"190","","","","","central-difference","true","1970-01-01T00:00:00.000Z","missing-neighbor"');
+    expect(formatQualifiedVolumeProbeText(restored[0], volume)).toContain("gradientStatus=missing-neighbor");
+    const snapshot = captureVolumeProjectProbes([missing, finite, { ...missing, sampledGridRevision: 7 }], volume);
+    const projectVolume = { ...volume, identity: { ...volume.identity, volumeId: "native-volume", volumeRevision: 3 } };
+    const projectProbes = restoreVolumeProjectProbes(JSON.parse(JSON.stringify(snapshot)), projectVolume);
+    expect(projectProbes).toMatchObject([
+      { volumeId: "native-volume", volumeRevision: 3, components: [190], gradientStatus: "missing-neighbor" },
+      { volumeId: "native-volume", volumeRevision: 3, components: [202], gradientStatus: "available" },
+    ]);
+    expect(restoreVolumeProjectProbes({ ...snapshot, sampledGridFingerprint: "different-grid" }, projectVolume)).toEqual([]);
+
+    grid.scalars.fill(190);
+    const constant = pin("constant", read(2));
+    expect(constant).toMatchObject({ gradient: [0, 0, 0], gradientMagnitude: 0, gradientStatus: "available" });
+    const { gradientStatus: _status, ...legacyZero } = constant;
+    expect(restorePinnedVolumeProbes([legacyZero, constant])).toMatchObject([
+      { components: [190], gradient: null, gradientMagnitude: null, gradientStatus: "legacy-unverified" },
+      constant,
+    ]);
   });
 
   it("labels analytic gradients and preserves probe revision records", () => {

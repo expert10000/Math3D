@@ -24,6 +24,7 @@ import {
   isPinnedVolumeProbeStale,
   VOLUME_TRANSFER_PRESETS,
   volumeGridIndexToWorld,
+  volumeProbeGradientLabel,
   type PinnedVolumeProbe,
   type VolumeComputeDiagnostics,
   type VolumeDerivedResult,
@@ -65,7 +66,7 @@ export type VolumeInspectorPanelProps = {
   viewMode: "slices" | "3d";
   crosshair: [number, number, number] | null;
   crosshairIndex: [number, number, number];
-  crosshairSample: (VolumeProbeReading & { value: number; gradMag: number }) | null;
+  crosshairSample: VolumeProbeReading | null;
   paneIndices: Record<"x" | "y" | "z", number>;
   navigationLinked: boolean;
   voxelSnap: boolean;
@@ -580,10 +581,12 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
           />
           <DetailRow label="World" value={crosshair ? `(${crosshair.map((value) => formatNumber(value, 3)).join(", ")})` : "n/a"} />
           <DetailRow label="Components" value={crosshairSample ? `(${crosshairSample.components.map((value) => formatNumber(value)).join(", ")})` : "n/a"} />
-          <DetailRow label="|∇F|" value={crosshairSample ? formatNumber(crosshairSample.gradMag) : "n/a"} />
+          <DetailRow label="|∇F|" value={crosshairSample?.gradientMagnitude == null ? "n/a" : formatNumber(crosshairSample.gradientMagnitude)} />
           <DetailRow
             label="Gradient"
-            value={crosshairSample ? `(${crosshairSample.gradient.map((value) => formatNumber(value)).join(", ")}) · ${crosshairSample.gradientMethod}` : "n/a"}
+            value={crosshairSample?.gradient
+              ? `(${crosshairSample.gradient.map((value) => formatNumber(value)).join(", ")}) · ${crosshairSample.gradientMethod}`
+              : crosshairSample ? volumeProbeGradientLabel[crosshairSample.gradientStatus] : "n/a"}
           />
           <DetailRow label="Domain" value={crosshairSample?.insideDomain ? "Inside" : "Outside"} />
           <DetailRow label="Slice coordinates" value={crosshair ? `X ${formatNumber(crosshair[0], 3)} · Y ${formatNumber(crosshair[1], 3)} · Z ${formatNumber(crosshair[2], 3)}` : "n/a"} />
@@ -661,6 +664,8 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
                   <div style={{ fontSize: 10, color: "#475569" }}>
                     voxel ({probe.voxelIndex.join(", ")}) · {stale ? "F withheld (source changed)" : `F ${formatNumber(probe.components[0] ?? Number.NaN)}`} · r{probe.volumeRevision} / grid r{probe.sampledGridRevision}
                   </div>
+                  {!stale && probe.gradientStatus !== "available" &&
+                    <DetailRow label="Gradient" value={volumeProbeGradientLabel[probe.gradientStatus]} />}
                   <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
                     <label style={{ fontSize: 10 }}>
                       <input type="checkbox" checked={!stale && probeCompareIds.includes(probe.id)} disabled={stale} onChange={() => onToggleProbeCompare(probe.id)} /> Compare
@@ -677,7 +682,8 @@ export const VolumeInspectorPanel: React.FC<VolumeInspectorPanelProps> = ({
                 <div style={{ fontSize: 10, fontWeight: 800 }}>{probeComparison.first.name} → {probeComparison.second.name}</div>
                 <DetailRow label="World distance" value={formatNumber(probeComparison.worldDistance)} />
                 <DetailRow label="Δ component" value={formatNumber(probeComparison.valueDelta)} />
-                <DetailRow label="Δ |∇F|" value={formatNumber(probeComparison.gradientMagnitudeDelta)} />
+                <DetailRow label="Δ |∇F|" value={probeComparison.gradientMagnitudeDelta === null
+                  ? "Unavailable (probe gradient missing)" : formatNumber(probeComparison.gradientMagnitudeDelta)} />
               </div>
             )}
             {profileStart && profileEnd && <VolumeLineProfilePanel grid={grid} volume={volumeObject}

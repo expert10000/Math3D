@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { PNG } from "pngjs";
-import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
+import { closeSurfaceApp, launchSurfaceApp, openLastSavedProject, resetSurfaceAppState, resizeSurfaceAppWindow, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
 test.describe("Volume v1 acceptance", () => {
   test("Volume measures and exports threshold regions in the full affine grid", async () => {
@@ -348,6 +348,135 @@ test.describe("Volume v1 acceptance", () => {
       await expect.poll(values).toEqual([["0", "0"], ["2", "1"], ["4", "Missing"], ["6", "1"], ["8", "0"]]);
       await expect.poll(plottedBands).toEqual([true, false]);
       expect(await download("line-gap.csv")).toContain('"3","4","9","16","31","","missing","mm","K","lab"');
+    } finally { await closeSurfaceApp(ctx); }
+  });
+
+  test("Volume preserves a valid pinned scalar when the gradient stencil is missing a neighbor", async () => {
+    let ctx: LaunchedSurfaceApp | null = null;
+    try {
+      ctx = await launchSurfaceApp();
+      const { app, page } = ctx;
+      await resizeSurfaceAppWindow(ctx, 1680, 1050);
+      await resetSurfaceAppState(page);
+      await page.getByTestId("workspace-nav-volume").click();
+      const inspector = page.getByTestId("volume-inspector");
+      const heading = page.getByTestId("volume-view-switcher");
+      const slice = inspector.getByTestId("volume-slice-card");
+      const selectSlice = () => page.getByTestId("shared-inspector-tab-selection").click();
+      const detail = (card: Locator, label: string) => card.locator(".volume-inspector-row")
+        .filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+      const row = (name: string) => slice.getByTestId("volume-pinned-probe")
+        .filter({ has: page.getByText(name, { exact: true }) });
+      const pin = async (name: string) => {
+        await slice.getByLabel("Pinned probe name").fill(name);
+        await slice.getByTestId("volume-pin-probe").click();
+        await expect(row(name)).toBeVisible();
+      };
+      const download = async (filename: string, button: Locator) => {
+        const target = test.info().outputPath(filename);
+        await app.evaluate(({ session }, file) => {
+          session.defaultSession.once("will-download", (_event, item) => item.setSavePath(file));
+        }, target);
+        await button.click();
+        const read = () => readFile(target, "utf8").catch(() => "");
+        await expect.poll(read).not.toBe("");
+        return read();
+      };
+      const importFixture = async (label: string, originY: number, xSpacing: number) => {
+        const raw = test.info().outputPath(`${label}.raw`);
+        const sidecar = test.info().outputPath(`${label}.json`);
+        const payload = Buffer.alloc(45 * 8);
+        for (let offset = 0; offset < 45; offset++) {
+          const i = offset % 5, j = Math.floor(offset / 5) % 3, k = Math.floor(offset / 15);
+          const y = originY + xSpacing * i;
+          const scalar = j === 1 && y === 14 && k === 1 ? NaN : 2 * (10 - j) + 3 * y + 4 * (30 + k);
+          payload.writeDoubleLE(scalar, offset * 8);
+        }
+        await writeFile(raw, payload);
+        await writeFile(sidecar, JSON.stringify({
+          dimensions: [5, 3, 3], origin: [10, originY, 30], spacing: [xSpacing, 1, 1], direction: [0,-1,0,1,0,0,0,0,1],
+          positionUnits: "mm", valueUnits: "K", coordinateSystem: "lab", missingValuePolicy: "nan",
+          scalarType: "float64", components: 1, centering: "point", byteOrder: "little-endian",
+        }));
+        await app.evaluate(({ dialog }, files) => {
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: files });
+        }, [raw, sidecar]);
+        await page.getByTestId("shared-inspector-tab-provenance").click();
+        await inspector.getByTestId("volume-import-scientific").click();
+        await expect(heading).toContainText(`${label}.raw`);
+        await selectSlice();
+        await slice.getByTestId("volume-navigation-linked").check();
+        await slice.getByTestId("volume-navigation-snap").check();
+        await heading.getByRole("button", { name: "Quad", exact: true }).click();
+        await slice.getByTestId("volume-reset-probe").click();
+        await expect(detail(slice, "Components")).toHaveText("(190)");
+        await expect(detail(slice, "Gradient")).toHaveText("Unavailable (missing neighbor)");
+      };
+
+      const yz = page.getByTestId("volume-slice-viewer-yz");
+      await importFixture("signed-probe-gradient", 20, -2);
+      await yz.press("ArrowLeft");
+      await yz.press("ArrowLeft");
+      await expect(detail(slice, "Gradient")).toHaveText("(2, 3, 4) · central-difference");
+
+      // The Project editor supports the positive-spacing encoding of the same physical grid.
+      await importFixture("project-probe-gradient", 12, 2);
+      await pin("Missing neighbor");
+      await yz.press("ArrowRight");
+      await yz.press("ArrowRight");
+      await expect(detail(slice, "Gradient").first()).toHaveText("(2, 3, 4) · central-difference");
+      await pin("Finite stencil");
+
+      const toggleProjects = () => page.getByTestId("projects-toggle").click();
+      await toggleProjects();
+      const project = page.getByTestId("project-explorer-panel");
+      await project.getByTestId("project-title").fill("Volume probe gradient evidence");
+      await project.getByTestId("project-save").click();
+      await expect(project.getByTestId("project-message")).toContainText("Saved “Volume probe gradient evidence”");
+      const savedVolume = await page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem("math3d.project.v1")!);
+        const volume = saved.workspace.entries.find((entry: { module: string }) => entry.module === "volume");
+        return { id: volume.expected.id as string, pins: volume.checkpoint.metadata.analysisSettings.probeSnapshot?.probes };
+      });
+      expect(savedVolume.pins).toMatchObject([
+        { name: "Missing neighbor", components: [190], gradient: null, gradientStatus: "missing-neighbor" },
+        { name: "Finite stencil", components: [202], gradient: [2, 3, 4], gradientStatus: "available" },
+      ]);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
+      await openLastSavedProject(page);
+      await expect(project.getByTestId("project-message")).toContainText("Opened");
+      await project.getByTestId("project-viewer-document").selectOption(savedVolume.id);
+      await expect(page.getByTestId("project-volume-editor")).toBeVisible();
+      await selectSlice();
+      await expect(row("Missing neighbor")).toContainText("F 190");
+      await expect(row("Missing neighbor")).toContainText("Unavailable (missing neighbor)");
+      await row("Missing neighbor").getByRole("checkbox", { name: "Compare" }).check();
+      await row("Finite stencil").getByRole("checkbox", { name: "Compare" }).check();
+      const comparison = slice.getByTestId("volume-probe-comparison");
+      await expect(detail(comparison, "World distance")).toHaveText("4");
+      await expect(detail(comparison, "Δ component")).toHaveText("12");
+      await expect(detail(comparison, "Δ |∇F|")).toContainText("Unavailable");
+
+      const csv = await download("probe-gradient.csv", slice.getByRole("button", { name: "Export CSV", exact: true }));
+      expect(csv).toMatch(/"190","","","","","central-difference","true","[^"]+","missing-neighbor"/);
+      await page.getByTestId("shared-inspector-tab-analysis").click();
+      await inspector.getByLabel("Analysis view").selectOption("analysis");
+      await inspector.getByTestId("volume-open-reports").click();
+      const reports = page.getByTestId("volume-reports");
+      await reports.getByTestId("volume-report-entry").filter({ hasText: "Pinned probes and comparison" }).click();
+      const reportRow = reports.getByRole("row").filter({ has: page.getByRole("rowheader", { name: /^Missing neighbor \(/ }) });
+      await reportRow.getByText("View details", { exact: true }).click();
+      await expect(reportRow.locator("pre")).toContainText("Unavailable (missing neighbor)");
+      const json = JSON.parse(await download("probe-gradient.report.json", reports.getByRole("button", { name: "Export report JSON" })));
+      expect(json.measurements).toEqual(expect.arrayContaining([
+        expect.objectContaining({ quantity: expect.stringMatching(/^Missing neighbor \(/), value: expect.objectContaining({
+          components: [190], gradient: null, gradientMagnitude: null, gradientStatus: "Unavailable (missing neighbor)",
+        }) }),
+        { quantity: "Probe distance", value: 4, unit: "mm" },
+        { quantity: "Probe value delta", value: 12, unit: "K" },
+        { quantity: "Probe gradient magnitude delta", value: null, unit: "K/mm" },
+      ]));
     } finally { await closeSurfaceApp(ctx); }
   });
 

@@ -1,5 +1,5 @@
 import type { VolumeDataset } from "../scene/datasets";
-import { gradientVectorAt } from "../scene/volume/sliceVolume";
+import { sampleVolumeGradientAt, type SampledVolumeGradient } from "../scene/volume/sliceVolume";
 import { sampleVolumeGridAtIndex } from "../scene/volume/volumeSampling";
 import type { VolumeObject } from "./contracts";
 import {
@@ -13,15 +13,24 @@ import {
 
 export type VolumeOrientationConvention = "scientific" | "radiological";
 export type VolumeProbeGradientMethod = "analytic" | "central-difference";
+export type VolumeProbeGradientStatus = SampledVolumeGradient["gradientStatus"] | "legacy-unverified";
+
+export const volumeProbeGradientLabel: Record<VolumeProbeGradientStatus, string> = {
+  available: "Available",
+  "missing-neighbor": "Unavailable (missing neighbor)",
+  "non-finite": "Unavailable (non-finite gradient or grid transform)",
+  "legacy-unverified": "Unavailable (re-pin to verify)",
+};
 
 export type VolumeProbeReading = {
   continuousIndex: VolumePoint3;
   voxelIndex: VolumePoint3;
   world: VolumePoint3;
   components: number[];
-  gradient: VolumePoint3;
-  gradientMagnitude: number;
+  gradient: VolumePoint3 | null;
+  gradientMagnitude: number | null;
   gradientMethod: VolumeProbeGradientMethod;
+  gradientStatus: VolumeProbeGradientStatus;
   insideDomain: boolean;
 };
 
@@ -39,7 +48,7 @@ export type VolumeProbeComparison = {
   second: PinnedVolumeProbe;
   worldDistance: number;
   valueDelta: number;
-  gradientMagnitudeDelta: number;
+  gradientMagnitudeDelta: number | null;
 };
 
 const signPowDerivative = (value: number, power: number): number => {
@@ -118,16 +127,19 @@ export const readVolumeProbe = (
   const sampleIndex = snapToVoxelCenter ? nearestVolumeVoxel(grid.dims, clamped) : clamped;
   const sampleWorld = volumeGridIndexToWorld(grid, sampleIndex);
   const exactGradient = analyticVolumeGradientAt(volume, sampleWorld);
-  const gradient = exactGradient ?? gradientVectorAt(grid, sampleWorld);
-  const gradientMagnitude = Math.hypot(gradient[0], gradient[1], gradient[2]);
+  const { gradient, gradientStatus } = exactGradient ? { gradient: exactGradient, gradientStatus: "available" as const }
+    : sampleVolumeGradientAt(grid, sampleWorld);
+  const magnitude = gradient ? Math.hypot(...gradient) : null;
+  const representable = magnitude === null || Number.isFinite(magnitude);
   return {
     continuousIndex: sampleIndex,
     voxelIndex: nearestVolumeVoxel(grid.dims, sampleIndex),
     world: sampleWorld,
     components: [sampleVolumeGridAtIndex(grid, sampleIndex, "linear", "clamp")],
-    gradient,
-    gradientMagnitude,
+    gradient: representable ? gradient : null,
+    gradientMagnitude: representable ? magnitude : null,
     gradientMethod: exactGradient ? "analytic" : "central-difference",
+    gradientStatus: representable ? gradientStatus : "non-finite",
     insideDomain,
   };
 };
@@ -145,9 +157,10 @@ export const createPinnedVolumeProbe = (args: {
     voxelIndex: [...reading.voxelIndex] as VolumePoint3,
     world: [...reading.world] as VolumePoint3,
     components: [...reading.components],
-    gradient: [...reading.gradient] as VolumePoint3,
+    gradient: reading.gradient ? [...reading.gradient] : null,
     gradientMagnitude: reading.gradientMagnitude,
     gradientMethod: reading.gradientMethod,
+    gradientStatus: reading.gradientStatus,
     insideDomain: reading.insideDomain,
     id: args.id,
     name: args.name.trim() || "Probe",
@@ -184,7 +197,8 @@ export const comparePinnedVolumeProbes = (
     second.world[2] - first.world[2]
   ),
   valueDelta: (second.components[0] ?? Number.NaN) - (first.components[0] ?? Number.NaN),
-  gradientMagnitudeDelta: second.gradientMagnitude - first.gradientMagnitude,
+  gradientMagnitudeDelta: first.gradientMagnitude === null || second.gradientMagnitude === null
+    ? null : second.gradientMagnitude - first.gradientMagnitude,
 });
 
 export const VOLUME_LINE_PROFILE_MIN_SAMPLES = 2;
@@ -242,9 +256,12 @@ export const formatVolumeProbeText = (probe: VolumeProbeReading | PinnedVolumePr
     `voxel=(${probe.voxelIndex.join(", ")})`,
     `world=(${probe.world.map((value) => Number(value.toFixed(6))).join(", ")})`,
     `components=(${probe.components.map((value) => Number(value.toFixed(6))).join(", ")})`,
-    `gradient=(${probe.gradient.map((value) => Number(value.toFixed(6))).join(", ")})`,
-    `gradientMagnitude=${Number(probe.gradientMagnitude.toFixed(6))}`,
+    ...(probe.gradient && probe.gradientMagnitude !== null ? [
+      `gradient=(${probe.gradient.map((value) => Number(value.toFixed(6))).join(", ")})`,
+      `gradientMagnitude=${Number(probe.gradientMagnitude.toFixed(6))}`,
+    ] : []),
     `gradientMethod=${probe.gradientMethod}`,
+    `gradientStatus=${probe.gradientStatus}`,
     `insideDomain=${probe.insideDomain}`,
   ].join("\n");
 
@@ -277,14 +294,16 @@ export const volumeProbesToCsv = (probes: readonly PinnedVolumeProbe[], volume: 
   const header = [
     "id", "name", "status", "volumeId", "volumeRevision", "gridRevision", "i", "j", "k", "x", "y", "z",
     "value", "gradientX", "gradientY", "gradientZ", "gradientMagnitude", "gradientMethod", "insideDomain", "pinnedAt",
+    "gradientStatus",
   ];
   const rows = probes.map((probe) => {
     const stale = isPinnedVolumeProbeStale(probe, volume);
     return [
       probe.id, probe.name, stale ? "withheld: source changed" : "current", probe.volumeId, probe.volumeRevision, probe.sampledGridRevision,
       ...probe.continuousIndex, ...probe.world, stale ? "" : probe.components[0] ?? "",
-      ...(stale ? ["", "", ""] : probe.gradient), stale ? "" : probe.gradientMagnitude,
+      ...(!stale && probe.gradient ? probe.gradient : ["", "", ""]), stale ? "" : probe.gradientMagnitude ?? "",
       stale ? "" : probe.gradientMethod, stale ? "" : probe.insideDomain, new Date(probe.pinnedAt).toISOString(),
+      stale ? "" : probe.gradientStatus,
     ];
   });
   return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
@@ -292,25 +311,52 @@ export const volumeProbesToCsv = (probes: readonly PinnedVolumeProbe[], volume: 
 
 export const restorePinnedVolumeProbes = (value: unknown): PinnedVolumeProbe[] => {
   if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is PinnedVolumeProbe => {
+  type StoredProbe = Omit<PinnedVolumeProbe, "gradientStatus"> & { gradientStatus?: VolumeProbeGradientStatus };
+  return value.filter((entry): entry is StoredProbe => {
     if (!entry || typeof entry !== "object") return false;
-    const probe = entry as Partial<PinnedVolumeProbe>;
+    const probe = entry as Partial<StoredProbe>;
+    const validGradient = (probe.gradientStatus === undefined || probe.gradientStatus === "available")
+      ? Array.isArray(probe.gradient) && probe.gradient.length === 3 && probe.gradient.every(Number.isFinite) &&
+        Number.isFinite(probe.gradientMagnitude)
+      : (probe.gradientStatus === "missing-neighbor" || probe.gradientStatus === "non-finite" ||
+        probe.gradientStatus === "legacy-unverified") && probe.gradient === null && probe.gradientMagnitude === null;
     return typeof probe.id === "string" && typeof probe.name === "string" && typeof probe.volumeId === "string" &&
       Number.isFinite(probe.volumeRevision) && Number.isFinite(probe.sampledGridRevision) && Number.isFinite(probe.pinnedAt) &&
       Array.isArray(probe.continuousIndex) && probe.continuousIndex.length === 3 && probe.continuousIndex.every(Number.isFinite) &&
       Array.isArray(probe.voxelIndex) && probe.voxelIndex.length === 3 && probe.voxelIndex.every(Number.isFinite) &&
       Array.isArray(probe.world) && probe.world.length === 3 && probe.world.every(Number.isFinite) &&
       Array.isArray(probe.components) && probe.components.every(Number.isFinite) &&
-      Array.isArray(probe.gradient) && probe.gradient.length === 3 && probe.gradient.every(Number.isFinite) &&
-      Number.isFinite(probe.gradientMagnitude) &&
+      validGradient &&
       (probe.gradientMethod === "analytic" || probe.gradientMethod === "central-difference") &&
       typeof probe.insideDomain === "boolean";
-  }).map((probe) => ({
-    ...probe,
-    continuousIndex: [...probe.continuousIndex] as VolumePoint3,
-    voxelIndex: [...probe.voxelIndex] as VolumePoint3,
-    world: [...probe.world] as VolumePoint3,
-    components: [...probe.components],
-    gradient: [...probe.gradient] as VolumePoint3,
-  }));
+  }).map((probe): PinnedVolumeProbe => {
+    // Older sampled zero vectors could be the fallback for a missing stencil.
+    const legacyZero = probe.gradientStatus === undefined && probe.gradientMethod === "central-difference" &&
+      probe.gradientMagnitude === 0;
+    return {
+      ...probe,
+      continuousIndex: [...probe.continuousIndex],
+      voxelIndex: [...probe.voxelIndex],
+      world: [...probe.world],
+      components: [...probe.components],
+      gradient: !legacyZero && probe.gradient ? [...probe.gradient] : null,
+      gradientMagnitude: legacyZero ? null : probe.gradientMagnitude,
+      gradientStatus: legacyZero ? "legacy-unverified" : probe.gradientStatus ?? "available",
+    };
+  });
 };
+
+export function captureVolumeProjectProbes(probes: readonly PinnedVolumeProbe[], volume: VolumeObject) {
+  return {
+    sampledGridFingerprint: volume.provenance.sampledGridFingerprint,
+    probes: probes.filter(probe => !isPinnedVolumeProbeStale(probe, volume) && probe.components.every(Number.isFinite)),
+  };
+}
+
+export function restoreVolumeProjectProbes(snapshot: unknown, volume: VolumeObject): PinnedVolumeProbe[] {
+  if (!snapshot || typeof snapshot !== "object" || !("sampledGridFingerprint" in snapshot) ||
+      snapshot.sampledGridFingerprint !== volume.provenance.sampledGridFingerprint || !("probes" in snapshot)) return [];
+  const { volumeId, volumeRevision, sampledGridRevision } = volume.identity;
+  // The saved grid has been verified, but a newly saved source gains a native Project identity.
+  return restorePinnedVolumeProbes(snapshot.probes).map(probe => ({ ...probe, volumeId, volumeRevision, sampledGridRevision }));
+}

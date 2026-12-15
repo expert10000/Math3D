@@ -10,7 +10,7 @@ import type { VolumeLabelDefinition, VolumeLabelStatistics } from "./segmentatio
 import { VOLUME_PEARSON_METHOD_LABEL, type VolumeComparisonSummary, type VolumeAlignmentPolicy, type VolumeLabelComparison } from "./comparison";
 import { volumeFieldMaps, volumeConfusionMap } from "./volumeVisualReport";
 import type { PinnedVolumeProbe, VolumeProbeComparison } from "./probes";
-import { isPinnedVolumeProbeStale } from "./probes";
+import { isPinnedVolumeProbeStale, volumeProbeGradientLabel } from "./probes";
 import type { VolumeComputeDiagnostics } from "./computation";
 import type { VolumeDirectRenderStatus, VolumeTransferFunction, VolumeRenderMode,
   VolumeRenderQuality, VolumeTextureSampling } from "./transferFunction";
@@ -103,12 +103,15 @@ export function createVolumeFeatureReports(volume: VolumeObject, workspace: Volu
   const probeRows = [row("Current pinned probes", probes.length, "count"), row("Historical probes withheld", workspace.pinnedProbes.length - probes.length, "count")];
   for (const probe of probes.slice(0, 64)) probeRows.push(row(`${probe.name} (${probe.id})`, {
     voxel: probe.voxelIndex, world: probe.world, components: probe.components, gradient: probe.gradient,
-    gradientMagnitude: probe.gradientMagnitude, gradientMethod: probe.gradientMethod, insideDomain: probe.insideDomain,
+    gradientMagnitude: probe.gradientMagnitude, gradientMethod: probe.gradientMethod,
+    gradientStatus: volumeProbeGradientLabel[probe.gradientStatus], insideDomain: probe.insideDomain,
   }));
   if (workspace.probeComparison && !isPinnedVolumeProbeStale(workspace.probeComparison.first, volume) &&
     !isPinnedVolumeProbeStale(workspace.probeComparison.second, volume)) probeRows.push(
       row("Probe distance", workspace.probeComparison.worldDistance, unit), row("Probe value delta", workspace.probeComparison.valueDelta, valueUnit),
-      row("Probe gradient magnitude delta", workspace.probeComparison.gradientMagnitudeDelta, `${valueUnit}/${unit}`));
+      row("Probe gradient magnitude delta", workspace.probeComparison.gradientMagnitudeDelta, `${valueUnit}/${unit}`),
+      row("Probe gradient comparison status", workspace.probeComparison.gradientMagnitudeDelta === null
+        ? "Unavailable (probe gradient missing)" : "Available"));
   add("probes", "Slices & probes", "slice", "Pinned probes and comparison", probeRows,
     "Only probes matching the Volume ID and both source revisions are included.",
     { warnings: probes.length > 64 ? [`${probes.length - 64} current probe details omitted; first 64 shown.`] : [] });

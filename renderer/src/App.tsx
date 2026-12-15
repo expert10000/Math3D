@@ -1056,6 +1056,7 @@ import {
   verifiedVectorFieldSampler,
   appendProjectDerivedField,
   createVolumeDocument,
+  type VolumeDocument,
   createViewerProvenanceEvidence,
   canonicalJsonByteLength,
   geometryDocumentFromSceneDocument,
@@ -1410,6 +1411,7 @@ import {
   VolumeWorkspaceHistory,
   createPinnedVolumeProbe,
   formatVolumeProbeText,
+  captureVolumeProjectProbes,
   formatQualifiedVolumeProbeText,
   isPinnedVolumeProbeStale,
   readVolumeProbe,
@@ -1426,6 +1428,7 @@ import {
   publishVolumeComparison,
   reconcileVolumeDerivedResult,
   restorePinnedVolumeProbes,
+  restoreVolumeProjectProbes,
   restoreVolumeTransferFunction,
   serializeVolumeObject,
   serializeVolumeTransferFunction,
@@ -35796,8 +35799,18 @@ const App: React.FC = () => {
   const [volumeNavigationAnnouncement, setVolumeNavigationAnnouncement] = useState("Volume probe ready.");
   const [volumeProbeName, setVolumeProbeName] = useState("Probe 1");
   const [volumePinnedProbes, setVolumePinnedProbes] = useState<PinnedVolumeProbe[]>([]);
+  const pendingVolumeProjectProbes = useRef<{ documentId: string; snapshot: CanonicalJsonValue } | null>(null);
   const [volumeProbeCompareIds, setVolumeProbeCompareIds] = useState<string[]>([]);
   const volumeProbeSequenceRef = useRef(1);
+  useLayoutEffect(() => {
+    const pending = pendingVolumeProjectProbes.current;
+    if (!pending || !nativeVolumeActive || pending.documentId !== canonicalVolumeObject.identity.volumeId) return;
+    pendingVolumeProjectProbes.current = null;
+    const probes = restoreVolumeProjectProbes(pending.snapshot, canonicalVolumeObject);
+    setVolumePinnedProbes(probes);
+    setVolumeProbeCompareIds([]);
+    volumeProbeSequenceRef.current = probes.length + 1;
+  }, [nativeVolumeActive, canonicalVolumeObject]);
   const [volumeSliceOpacity, setVolumeSliceOpacity] = useState(0.85);
   const [volumeRenderMode, setVolumeRenderMode] = useState<VolumeRenderMode>("isosurface");
   const [volumeTransferPresetId, setVolumeTransferPresetId] = useState("grayscale");
@@ -35947,7 +35960,6 @@ const App: React.FC = () => {
     const reading = readVolumeProbe(volumeDataset, canonicalVolumeObject, volumeCrosshair, volumeVoxelSnap);
     return {
       value: reading.components[0] ?? Number.NaN,
-      gradMag: reading.gradientMagnitude,
       ...reading,
     };
   }, [canonicalVolumeObject, volumeCrosshair, volumeDataset, volumeVoxelSnap]);
@@ -82356,6 +82368,14 @@ case "mobius":
       entityIds: activeGraph2DTarget ? [] : activeKernelModule === "geometry" ? geometryMultiSelectionSet.keys : activeKernelModule === "mesh" ? meshMultiSelectionSet.keys :
         activeKernelModule === "curve" ? activeCurveKernelAdapter.document().selection.controlIds : [] },
   }) : null;
+  const captureVolumeProbeCheckpoint = (checkpoint: VolumeDocument, active: boolean, previous?: VolumeDocument): VolumeDocument => {
+    const previousSettings = previous?.metadata.analysisSettings as Readonly<Record<string, CanonicalJsonValue>> | undefined;
+    const settings = { ...checkpoint.metadata.analysisSettings as Readonly<Record<string, CanonicalJsonValue>> };
+    const snapshot = active ? captureVolumeProjectProbes(volumePinnedProbes, canonicalVolumeObject) : previousSettings?.probeSnapshot;
+    if (snapshot === undefined || (active && !volumePinnedProbes.length && previousSettings?.probeSnapshot === undefined)) return checkpoint;
+    // Keep probe presentation on the exported checkpoint, outside the replayable source-edit history.
+    return { ...checkpoint, metadata: { ...checkpoint.metadata, analysisSettings: { ...settings, probeSnapshot: snapshot } } };
+  };
   const captureMixedKernelWorkspace = ({ includeRestored = true, captureGraphHistory = false } = {}): MixedWorkspaceDocument => {
     const restored = restoredProjectRef.current;
     if (includeRestored && restoredSurfaceAdapter && surfaceViewerKind === "param" && paramSurfaceId === "custom")
@@ -82385,7 +82405,12 @@ case "mobius":
         const mesh = restored.meshes.get(entry.expected.id);
         if (mesh) { const document = mesh.document(), replay = mesh.replayBundle(); return { ...entry, checkpoint: replay.checkpoint.document, expected: document.identity, replay: { format: MIXED_REPLAY_FORMATS.mesh, payload: replay as unknown as CanonicalJsonValue } }; }
         const volume = restored.volumes.get(entry.expected.id);
-        if (volume) { const document = volume.document(), replay = volume.replayBundle(); return { ...entry, checkpoint: replay.checkpoint, expected: document.identity, replay: { format: MIXED_REPLAY_FORMATS.volume, payload: replay as unknown as CanonicalJsonValue } }; }
+        if (volume) {
+          const document = volume.document(), replay = volume.replayBundle();
+          const previous = entry.checkpoint.format === "math3d.volume-document" ? entry.checkpoint : undefined;
+          const checkpoint = captureVolumeProbeCheckpoint(replay.checkpoint, activeKernelModule === "volume" && volume === activeVolumeKernelAdapter, previous);
+          return { ...entry, checkpoint, expected: document.identity, replay: { format: MIXED_REPLAY_FORMATS.volume, payload: replay as unknown as CanonicalJsonValue } };
+        }
         const scientific = restored.topologies.get(entry.expected.id) ?? restored.complexes.get(entry.expected.id);
         if (scientific) { const document = scientific.document(), replay = scientific.exportReplay(); return { ...entry, checkpoint: replay.checkpoint.document, expected: document.identity, replay: { format: entry.module === "topology" ? MIXED_REPLAY_FORMATS.topology : MIXED_REPLAY_FORMATS.complex, payload: replay as unknown as CanonicalJsonValue } }; }
         const geometry = restored.geometries.get(entry.expected.id);
@@ -82512,7 +82537,8 @@ case "mobius":
     }
     for (const adapter of new Set([activeVolumeKernelAdapter, ...reopenedKernelVolumesRef.current.values()])) {
       const replay = adapter.replayBundle();
-      add("volume", adapter.document(), replay.checkpoint, MIXED_REPLAY_FORMATS.volume, replay as unknown as CanonicalJsonValue);
+      const checkpoint = captureVolumeProbeCheckpoint(replay.checkpoint, activeKernelModule === "volume" && adapter === activeVolumeKernelAdapter);
+      add("volume", adapter.document(), checkpoint, MIXED_REPLAY_FORMATS.volume, replay as unknown as CanonicalJsonValue);
     }
     if (topologyKernelDocument && topologyKernelReplay) add("topology", topologyKernelDocument, topologyKernelReplay.checkpoint.document,
       MIXED_REPLAY_FORMATS.topology, topologyKernelReplay as unknown as CanonicalJsonValue);
@@ -82938,7 +82964,7 @@ case "mobius":
                   volumeCrosshairWorld={volumeCrosshair}
                   volumeCrosshairIndex={volumeCrosshairIndex}
                   volumeCrosshairValue={volumeCrosshairSample?.value ?? null}
-                  volumeCrosshairGradMag={volumeCrosshairSample?.gradMag ?? null}
+                  volumeCrosshairGradMag={volumeCrosshairSample?.gradientMagnitude ?? null}
                   volumeViewMode={volumeViewMode}
                   volumeLayout={volumeLayout}
                   volumeFocusedPane={volumeFocusedPane}
@@ -83824,7 +83850,15 @@ case "mobius":
   const activateRestoredVolume = (adapter: VolumeDocumentAdapter, restoreSettings: boolean) => {
     const document = adapter.document();
     const seed = volumeEditorSeed(document);
-    if (restoreSettings) applyVolumeDocumentSettings(document.metadata.analysisSettings, true);
+    if (restoreSettings) {
+      const settings = document.metadata.analysisSettings;
+      applyVolumeDocumentSettings(settings, true);
+      const checkpoint = restoredProjectRef.current?.workspace.entries.find(entry => entry.expected.id === document.identity.id)?.checkpoint;
+      const checkpointSettings = checkpoint?.format === "math3d.volume-document" ? checkpoint.metadata.analysisSettings : settings;
+      const snapshot = checkpointSettings && typeof checkpointSettings === "object" && !Array.isArray(checkpointSettings)
+        ? (checkpointSettings as Readonly<Record<string, CanonicalJsonValue>>).probeSnapshot : undefined;
+      pendingVolumeProjectProbes.current = snapshot === undefined ? null : { documentId: document.identity.id, snapshot };
+    }
     volumeRestoredSourceRef.current = null;
     setRestoredVolumeAdapter(adapter); setRestoredVolumeRevision((value) => value + 1);
     setVolumeDatasetOverride(null); setVolumeSdfPreview(null); setVolumeSdfPreviewPin(null); setVolumeSdfDiagnostics(null); setVolumeSdfDiagnosticsFingerprint(null); setVolumeDistanceError(null);

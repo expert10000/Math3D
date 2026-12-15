@@ -3388,7 +3388,7 @@ onChangeImplicitExpr,
           </div>
           {volumeCrosshairWorld && (
             <div style={{ fontSize: 11, color: "#566273", marginTop: 2 }}>
-              F={fmtVal(volumeCrosshairValue ?? 0, 4)} · |∇F|={fmtVal(volumeCrosshairGradMag ?? 0, 4)}
+              F={fmtVal(volumeCrosshairValue ?? 0, 4)} · |∇F|={volumeCrosshairGradMag === null ? "n/a" : fmtVal(volumeCrosshairGradMag, 4)}
             </div>
           )}
 
@@ -3500,7 +3500,7 @@ onChangeImplicitExpr,
               ? `Hover: (${fmtVal(volumeSliceHover.world[0], 3)}, ${fmtVal(volumeSliceHover.world[1], 3)}, ${fmtVal(
                   volumeSliceHover.world[2],
                   3
-                )})  F=${fmtVal(volumeSliceHover.value, 4)}  |∇F|=${fmtVal(volumeSliceHover.gradMag ?? 0, 4)}`
+                )})  F=${fmtVal(volumeSliceHover.value, 4)}  |∇F|=${volumeSliceHover.gradMag == null ? "n/a" : fmtVal(volumeSliceHover.gradMag, 4)}`
               : "Hover over a slice to read F(x,y,z)."}
           </div>
           <div style={{ fontWeight: 700, margin: "10px 0 6px" }}>Isosurface</div>

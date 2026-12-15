@@ -66,7 +66,7 @@ export type VolumeSliceReport = VolumeSliceStats & {
 export type VolumeSliceHover = {
   world: [number, number, number];
   value: number;
-  gradMag?: number;
+  gradMag?: number | null;
 };
 
 type AxisMap = {
@@ -376,32 +376,49 @@ export function sampleGridTrilinear(grid: VolumeGrid, world: [number, number, nu
   return sampleVolumeGridAtIndex(grid, worldToGridIndex(grid, world), "linear", "clamp");
 }
 
-export function gradientVectorAt(grid: VolumeGrid, world: [number, number, number]): [number, number, number] {
-  const spacing = grid.spacing ?? [1, 1, 1];
-  const [fx, fy, fz] = worldToGridIndex(grid, world);
-  const ix = clampIndex(fx, grid.dims[0] - 1);
-  const iy = clampIndex(fy, grid.dims[1] - 1);
-  const iz = clampIndex(fz, grid.dims[2] - 1);
+export type SampledVolumeGradient =
+  | { gradient: [number, number, number]; gradientStatus: "available" }
+  | { gradient: null; gradientStatus: "missing-neighbor" | "non-finite" };
 
-  const scalars = grid.scalars;
-  const derivative = (axis: 0 | 1 | 2): number => {
-    const coord = [ix, iy, iz] as [number, number, number];
+export function sampleVolumeGradientAt(grid: VolumeGrid, world: [number, number, number]): SampledVolumeGradient {
+  const spacing = grid.spacing ?? [1, 1, 1];
+  const index = worldToGridIndex(grid, world);
+  if (!index.every(Number.isFinite) || !spacing.every(value => Number.isFinite(value) && value !== 0)) {
+    return { gradient: null, gradientStatus: "non-finite" };
+  }
+  const coord: [number, number, number] = [
+    clampIndex(index[0], grid.dims[0] - 1),
+    clampIndex(index[1], grid.dims[1] - 1),
+    clampIndex(index[2], grid.dims[2] - 1),
+  ];
+  const localGradient: [number, number, number] = [0, 0, 0];
+  for (const axis of [0, 1, 2] as const) {
     const max = grid.dims[axis] - 1;
-    if (max <= 0) return 0;
-    const lower = [...coord] as [number, number, number];
-    const upper = [...coord] as [number, number, number];
+    if (max <= 0) continue;
+    const lower: [number, number, number] = [...coord];
+    const upper: [number, number, number] = [...coord];
     lower[axis] = Math.max(0, coord[axis] - 1);
     upper[axis] = Math.min(max, coord[axis] + 1);
-    const lowerValue = scalars[gridIndex(grid, lower[0], lower[1], lower[2])] ?? 0;
-    const upperValue = scalars[gridIndex(grid, upper[0], upper[1], upper[2])] ?? 0;
-    const physicalDelta = (upper[axis] - lower[axis]) * (spacing[axis] || 1);
-    return physicalDelta ? (upperValue - lowerValue) / physicalDelta : 0;
-  };
-  const worldGradient = volumeLocalGradientToWorld(grid, [derivative(0), derivative(1), derivative(2)]);
-  return worldGradient.every(Number.isFinite) ? worldGradient : [0, 0, 0];
+    const lowerValue = grid.scalars[gridIndex(grid, ...lower)];
+    const upperValue = grid.scalars[gridIndex(grid, ...upper)];
+    if (!Number.isFinite(lowerValue) || !Number.isFinite(upperValue)) {
+      return { gradient: null, gradientStatus: "missing-neighbor" };
+    }
+    const physicalDelta = (upper[axis] - lower[axis]) * spacing[axis];
+    localGradient[axis] = Number.isFinite(physicalDelta) ? (upperValue - lowerValue) / physicalDelta : Number.NaN;
+  }
+  const gradient = volumeLocalGradientToWorld(grid, localGradient);
+  return gradient.every(Number.isFinite) ? { gradient, gradientStatus: "available" }
+    : { gradient: null, gradientStatus: "non-finite" };
 }
 
-export function gradientMagnitudeAt(grid: VolumeGrid, world: [number, number, number]): number {
-  const gradient = gradientVectorAt(grid, world);
-  return Math.hypot(gradient[0], gradient[1], gradient[2]);
+export function gradientVectorAt(grid: VolumeGrid, world: [number, number, number]): [number, number, number] {
+  // Isosurface normal construction uses a zero vector to request its geometric fallback.
+  return sampleVolumeGradientAt(grid, world).gradient ?? [0, 0, 0];
+}
+
+export function gradientMagnitudeAt(grid: VolumeGrid, world: [number, number, number]): number | null {
+  const { gradient } = sampleVolumeGradientAt(grid, world);
+  const magnitude = gradient ? Math.hypot(...gradient) : Number.NaN;
+  return Number.isFinite(magnitude) ? magnitude : null;
 }
