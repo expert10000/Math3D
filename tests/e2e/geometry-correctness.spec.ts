@@ -783,6 +783,127 @@ test("Geometry withholds open-sheet volume in the Inspector, worker report and s
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry restores measured cuts on their recorded source and rejects stale evidence", async () => {
+  test.setTimeout(240000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-professional-action-more");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd polyhedron as pyramid family=pyramid n=4 radius=1.4142135623730951 height=2 name=Pyramid\n" +
+      "add box as plate width=2 height=2 depth=2 x=3 y=-2 z=5 name=Plate\nselect pyramid");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+
+    const analysis = page.getByTestId("geometry-professional-panel-analysis");
+    const section = page.getByTestId("geometry-section-controls");
+    const offset = section.getByLabel("Section offset", { exact: true });
+    const plane = section.getByLabel("Section plane", { exact: true });
+    const area = section.getByTestId("geometry-section-area");
+    const centroid = section.getByTestId("geometry-section-material-centroid");
+    const measure = page.getByRole("button", { name: "Measure section", exact: true });
+    const report = page.getByTestId("geometry-report");
+    const measurements = report.getByTestId("geometry-report-section-measurements");
+    const row = (name: string) => measurements.locator(".geometry-report-result").filter({
+      has: page.locator("summary small").filter({ hasText: `${name} · r` }),
+    });
+    const openReport = () => clickGeometryControl(page, "geometry-open-report");
+    const closeReport = () => report.getByRole("button", { name: "Close Geometry Report", exact: true }).click();
+    const select = async (name: string) => {
+      await page.getByTestId("geometry-professional-panel-scene").click();
+      await page.getByTestId("scene-tree-rows").first().getByText(name, { exact: true }).click();
+      await analysis.click();
+    };
+    const restore = async (name: string) => {
+      await openReport();
+      const entry = row(name);
+      await entry.locator("summary").click();
+      await entry.getByRole("button", { name: "Restore measured cut", exact: true }).click();
+      await expect(report).toHaveCount(0);
+    };
+
+    await analysis.click();
+    await plane.selectOption("xy");
+    await offset.fill("-0.5");
+    await expect(area).toHaveText("area: 2.2500");
+    await measure.click();
+    await offset.fill("0.5");
+    await expect(area).toHaveText("area: 0.2500");
+    await restore("Pyramid");
+    await expect(offset).toHaveValue("-0.5");
+    await expect(area).toHaveText("area: 2.2500");
+    await expect(centroid).toContainText("-0.5000)");
+    await expect(section.getByLabel("Show curve", { exact: true })).toBeChecked();
+    await expect(section.getByTestId("geometry-section-length")).toHaveText("curve length: 6.0000");
+
+    await select("Plate");
+    await plane.selectOption("custom");
+    await section.getByLabel("nx", { exact: true }).fill("1");
+    await section.getByLabel("ny", { exact: true }).fill("0");
+    await section.getByLabel("nz", { exact: true }).fill("1");
+    await offset.fill(String(Math.SQRT1_2));
+    await expect(area).toHaveText("area: 2.8284");
+    await measure.click();
+    await select("Pyramid");
+    await plane.selectOption("xy");
+    await offset.fill("0.5");
+    await expect(area).toHaveText("area: 0.2500");
+
+    await openReport();
+    const { captureExports, readExport } = geometryReportExportCapture(page);
+    await captureExports();
+    const menu = report.locator(".geometry-report-export");
+    await menu.locator("summary").click();
+    await menu.getByRole("button", { name: "JSON", exact: true }).click();
+    const evidence = JSON.parse((await readExport("json"))!) as GeometryReportEvidence;
+    const plate = evidence.results.find(result => result.kind === "section-analysis" && result.sourceLabel === "Plate");
+    const worldPlane = plate?.sectionPlane;
+    if (!worldPlane) throw new Error("Missing world-space plane in report");
+    const { origin, normal } = worldPlane;
+    expect(origin.x).toBeCloseTo(3.5, 12);
+    expect(origin.y).toBeCloseTo(-2, 12);
+    expect(origin.z).toBeCloseTo(5.5, 12);
+    expect(normal.x).toBeCloseTo(Math.SQRT1_2, 12);
+    expect(normal.y).toBe(0);
+    expect(normal.z).toBeCloseTo(Math.SQRT1_2, 12);
+    await menu.getByRole("button", { name: "CSV", exact: true }).click();
+    const csv = await readExport("csv");
+    expect(csv).toContain(`"Section plane origin (world)","${JSON.stringify([origin.x, origin.y, origin.z])}","scene-unit"`);
+    expect(csv).toContain(`"Section plane normal (world)","${JSON.stringify([normal.x, normal.y, normal.z])}",""`);
+    await closeReport();
+
+    await restore("Plate");
+    await expect(analysis).toHaveAttribute("aria-pressed", "true");
+    const inspector = page.getByTestId("geometry-inspector-summary");
+    await expect(inspector).toContainText("Plate");
+    await expect(inspector).not.toHaveAttribute("data-phase", /placing|previewing/);
+    await expect(plane).toHaveValue("custom");
+    expect(Number(await offset.inputValue())).toBeCloseTo(Math.SQRT1_2, 12);
+    await expect(area).toHaveText("area: 2.8284");
+    await expect(centroid).toContainText("(3.5000, -2.0000, 5.5000)");
+
+    await page.getByTestId("geometry-professional-tool-modify").click();
+    await page.getByTestId("geometry-transform-position-x").fill("4");
+    await select("Pyramid");
+    await plane.selectOption("xy");
+    await offset.fill("0.5");
+    await openReport();
+    await expect(row("Plate")).toHaveAttribute("data-status", "stale");
+    await row("Plate").locator("summary").click();
+    await expect(row("Plate").getByRole("button", { name: "Restore measured cut", exact: true })).toBeDisabled();
+    await closeReport();
+    await expect(inspector).toContainText("Pyramid");
+    await expect(offset).toHaveValue("0.5");
+    await expect(area).toHaveText("area: 0.2500");
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Geometry records section centroids and principal area moments in native reports", async () => {
   test.setTimeout(180000);
   let app: LaunchedSurfaceApp | null = null;

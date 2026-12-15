@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "../components/moduleWorkspaceFeatures";
 import { GeometryReportPanel } from "../components/GeometryReportPanel";
-import { GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION, GEOMETRY_BASIC_METRICS_ALGORITHM, GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION, type GeometryAnalysisResultStore } from "./analysisInfrastructure";
+import { GEOMETRY_ANALYSIS_IMPLEMENTATION_VERSION, GEOMETRY_BASIC_METRICS_ALGORITHM, GEOMETRY_BASIC_METRICS_IMPLEMENTATION_VERSION, GEOMETRY_SECTION_IMPLEMENTATION_VERSION, type GeometryAnalysisResultStore } from "./analysisInfrastructure";
 import type { GeometryAtlasModel, GeometryAtlasNode } from "./constructionLineageAtlas";
-import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson, qualifySavedGeometryReportMeasurements } from "./geometryReport";
+import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson, qualifySavedGeometryReportMeasurements, restorableGeometryReportSection } from "./geometryReport";
 
 const source: GeometryAtlasNode = { id: "object:box", label: "Box", lane: "source", kind: "geometry-object",
   status: "current", objectId: "box", currentRevision: 2 };
@@ -45,6 +45,55 @@ describe("Geometry Report", () => {
     expect(evidence.selectedEdge).toMatchObject({ vertices: [2, 4], length: 1.25, method: "display mesh vertex distance" });
     expect(evidence.lineage[0]).toMatchObject({ status: "frozen", sourceRevision: 1 });
     expect(evidence.lineageGroups).toEqual([{ sourceId: "box", descendantIds: [] }]);
+  });
+
+  it("exports the recorded world plane and qualifies it against the current source", () => {
+    const sourceRecord = result("section-analysis", 2, "section-area", "Section enclosed area", 2 * Math.SQRT2);
+    const planeOrigin = [3.5, -2, 5.5];
+    const planeNormal = [Math.SQRT1_2, 0, Math.SQRT1_2];
+    const build = (parameters: Record<string, unknown>, revision = 2, sourceExists = true) => {
+      const entry = {
+        ...sourceRecord,
+        parameters: { ...sourceRecord.parameters, sectionImplementationVersion: GEOMETRY_SECTION_IMPLEMENTATION_VERSION },
+        payload: { ...sourceRecord.payload, request: { ...sourceRecord.payload.request, parameters } },
+      };
+      return buildGeometryReport({
+        features: [], store: { version: 2, history: [], entries: { section: entry } } as unknown as GeometryAnalysisResultStore,
+        atlas: sourceExists ? atlas : { nodes: [], edges: [], byId: new Map() },
+        revisions: { box: revision }, selectedObjectId: "box", selectedObjectName: "Box",
+      });
+    };
+    const measured = build({ planeOrigin, planeNormal });
+    const section = measured.results[0];
+    const plane = {
+      origin: { x: 3.5, y: -2, z: 5.5 },
+      normal: { x: Math.SQRT1_2, y: 0, z: Math.SQRT1_2 },
+    };
+    expect(restorableGeometryReportSection(section, 2)).toEqual(plane);
+    expect(restorableGeometryReportSection(section, 3)).toBeNull();
+    expect(restorableGeometryReportSection(section, null)).toBeNull();
+    const evidence = createGeometryReportEvidence(measured);
+    expect(evidence.results[0].sectionPlane).toEqual(plane);
+    const csv = geometryReportEvidenceCsv(evidence);
+    expect(csv).toContain('"Section plane origin (world)","[3.5,-2,5.5]","scene-unit"');
+    expect(csv).toContain(`"Section plane normal (world)","${JSON.stringify(planeNormal)}",""`);
+
+    const stale = build({ planeOrigin, planeNormal }, 3).results[0];
+    expect(stale).toMatchObject({ status: "stale", sectionPlane: plane, outputs: [] });
+    expect(restorableGeometryReportSection(stale, 3)).toBeNull();
+    expect(build({ planeOrigin, planeNormal }, 2, false).results).toEqual([]);
+    expect(restorableGeometryReportSection(undefined, 2)).toBeNull();
+
+    for (const parameters of [
+      { planeNormal }, { planeOrigin, planeNormal: [0, 0, 0] },
+      { planeOrigin: [3.5, Infinity, 5.5], planeNormal },
+      { planeOrigin: [3.5, -2], planeNormal },
+    ]) {
+      const current = build(parameters).results[0];
+      expect(current.status).toBe("current");
+      expect(current.outputs[0].id).toBe("section-area");
+      expect(restorableGeometryReportSection(current, 2)).toBeNull();
+    }
   });
 
   it("labels saved vertex centroid reports stale without modifying the record", () => {

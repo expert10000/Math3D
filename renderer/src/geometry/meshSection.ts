@@ -368,6 +368,18 @@ export function measureMeshSectionAreaProperties(section: MeshSectionResult, pla
     add(plane.origin, add(scale(u, a), scale(v, b))));
 }
 
+function sectionVectorFromParameters(value: unknown): Vec3 | null {
+  if (!Array.isArray(value) || value.length !== 3) return null;
+  const [x, y, z] = value;
+  return [x, y, z].every(Number.isFinite) ? { x, y, z } : null;
+}
+
+export function sectionPlaneFromMeasurementParameters(parameters: Readonly<Record<string, unknown>>): SectionPlane | null {
+  const origin = sectionVectorFromParameters(parameters.planeOrigin);
+  const normal = sectionVectorFromParameters(parameters.planeNormal);
+  return origin && normal && normalize(normal) ? { origin, normal } : null;
+}
+
 export function sectionControlsForWorldPlane(
   plane: SectionPlane,
   center: Vec3,

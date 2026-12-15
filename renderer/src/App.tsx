@@ -213,7 +213,7 @@ import {DEFAULT_GEOMETRY_STUDY_SETTINGS,serializeGeometryStudy,restoreGeometrySt
 import { MODULE_WORKSPACE_FEATURES, geometryWorkspaceDestinationForFeature } from "./components/moduleWorkspaceFeatures";
 import { buildGeometryConstructionLineageAtlas, type GeometryAtlasNode } from "./geometry/constructionLineageAtlas";
 import { buildGeometryReport, createGeometryReportEvidence, geometryReportEvidenceCsv, geometryReportEvidenceJson,
-  type GeometryReportEvidence } from "./geometry/geometryReport";
+  restorableGeometryReportSection, type GeometryReportEvidence } from "./geometry/geometryReport";
 import { GeometryConstructCatalogPanel } from "./components/GeometryConstructCatalogPanel";
 import { GeometryModifyPanel } from "./components/GeometryModifyPanel";
 import {
@@ -12826,7 +12826,7 @@ const App: React.FC = () => {
     }
   }, [mode, geometryMode, geometryProceduralPanelTab]);
   const [geometryAnalysisFocusTarget, setGeometryAnalysisFocusTarget] = useState<
-    "measurements" | "gaussian" | "curvature" | null
+    "measurements" | "gaussian" | "curvature" | "section" | null
   >(null);
   const [geometryAnalysisActiveCommand, setGeometryAnalysisActiveCommand] = useState<
     "compare" | "measurements" | "gaussian" | "curvature"
@@ -12837,6 +12837,7 @@ const App: React.FC = () => {
       measurements: "geometry-measure-group",
       gaussian: "geometry-sampled-field-controls",
       curvature: "geometry-exact-surface-analysis-controls",
+      section: "geometry-section-controls",
     }[geometryAnalysisFocusTarget];
     const target = document.querySelector<HTMLElement>(`[data-testid="${targetTestId}"]`);
     if (target) target.scrollIntoView({ block: "start" });
@@ -46840,6 +46841,11 @@ const App: React.FC = () => {
       parameters: {
         planePreset: geometrySectionPlanePreset,
         planeOffset: geometrySectionPlaneOffset,
+        planeOrigin: [
+          geometrySectionPreview.planeOrigin.x,
+          geometrySectionPreview.planeOrigin.y,
+          geometrySectionPreview.planeOrigin.z,
+        ],
         planeNormal: [
           geometrySectionPreview.normal.x,
           geometrySectionPreview.normal.y,
@@ -78574,7 +78580,7 @@ case "mobius":
     setGeometryDrawerPanel("left");
   }, [geometryMode, updateActiveDockLayout]);
   const openGeometryProfessionalDestination = useCallback(
-    (destination: GeometryProfessionalDestination) => {
+    (destination: GeometryProfessionalDestination, prepareComparison = true) => {
       if (geometryCreatePlacementModeActive &&
         (destination.kind === "mode" ? destination.mode !== "procedural" : !["scene", "create"].includes(destination.panel))) {
         stopGeometryPlacement();
@@ -78594,7 +78600,7 @@ case "mobius":
       }
       setGeometryMode("procedural");
       setGeometryProceduralPanelTab(destination.panel);
-      if (destination.panel === "analysis") {
+      if (destination.panel === "analysis" && prepareComparison) {
         setGeometryAnalysisActiveCommand("compare");
         prepareGeometryCompareFromSelected();
       }
@@ -78610,11 +78616,53 @@ case "mobius":
     setGeometryDrawerPanel("left");
     geometryLeftPanelRef.current?.scrollTo({ top: 0 });
   }, [openGeometryProfessionalDestination, updateActiveDockLayout]);
-  const openGeometryToolbarPanel = (panel: GeometryProceduralPanelTab) => {
+  const openGeometryToolbarPanel = (panel: GeometryProceduralPanelTab, options?: { prepareComparison: boolean }) => {
     setGeometryToolbarGroup(null);
     setGeometryProfessionalExpandedGroup(null);
     if (panel === "construct") setGeometryContextToolsOpen(true);
-    openGeometryProfessionalDestination({ kind: "procedural-panel", panel });
+    openGeometryProfessionalDestination({ kind: "procedural-panel", panel }, options?.prepareComparison);
+  };
+  const handleRestoreGeometryMeasuredSection = (id: string) => {
+    const result = geometryReportModel.results.find(entry => entry.id === id);
+    if (!result) {
+      setGeometryReportNotice("The recorded section is no longer available.");
+      return;
+    }
+    const sourceId = result.sourceId;
+    const plane = restorableGeometryReportSection(result, geometryObjectRevisionByIdRef.current[sourceId] ?? 0);
+    if (!plane) {
+      setGeometryReportNotice("Measure the section at the current source revision to restore its cut.");
+      return;
+    }
+    const source = resolveGeometrySceneMeshById(sourceId);
+    const bounds = source ? boundsFromPositions(source.mesh.positions) : null;
+    if (!source || !bounds) {
+      setGeometryReportNotice("The recorded source mesh is unavailable.");
+      return;
+    }
+    const controls = sectionControlsForWorldPlane(plane, {
+      x: (bounds.min[0] + bounds.max[0]) / 2,
+      y: (bounds.min[1] + bounds.max[1]) / 2,
+      z: (bounds.min[2] + bounds.max[2]) / 2,
+    });
+    if (!controls) {
+      setGeometryReportNotice("The recorded section plane is invalid.");
+      return;
+    }
+
+    openGeometryToolbarPanel("analysis", { prepareComparison: false });
+    setGeometrySelectedObjectId(sourceId);
+    setGeometryQuickAnalysisSelectedResultId(id);
+    applyGeometrySectionPlaneControls(controls.normal, controls.offset);
+    setGeometrySectionSourceDerivedId(null);
+    setGeometrySectionVolumeView(null);
+    setGeometrySectionSaveStatus(`Restored measured cut on ${source.object.name}.`);
+    setGeometryRightPanelTab("analysis");
+    updateActiveDockLayout(layout => ({ ...layout, leftCollapsed: false, viewerMaximized: false }));
+    setGeometryDrawerPanel("left");
+    setGeometryAnalysisFocusTarget("section");
+    accentGeometryMeshInfo(sourceId);
+    setGeometryReportOpen(false);
   };
   const handleGeometryProfessionalAction = useCallback(
     (actionId: GeometryProfessionalActionId, destination: GeometryProfessionalDestination) => {
@@ -108148,6 +108196,7 @@ case "mobius":
                           )}
                         </div>
                         <div
+                          data-testid="geometry-section-controls"
                           style={{
                             border: "1px solid #dbe2ea",
                             borderRadius: 8,
@@ -112597,6 +112646,7 @@ case "mobius":
                       setGeometryReportCaptureToken(token => token + 1);
                     }}
                     onComputeSection={computeGeometryReportSection}
+                    onRestoreSection={handleRestoreGeometryMeasuredSection}
                     onFocusObject={id => {
                       if(!resolveGeometrySceneObjectById(id)) return;
                       setGeometrySelectedObjectId(id);

@@ -2,7 +2,7 @@ import { useMemo, useState, useRef, useEffect, useLayoutEffect } from "react";
 import type { GeometryAnalysisOutput } from "../geometry/analysisPipeline";
 import type { GeometryReportEvidence, GeometryReportModel, GeometryReportResult } from "../geometry/geometryReport";
 import "./geometryReportPanel.css";
-import { createGeometryReportEvidence, qualifySavedGeometryReportMeasurements } from "../geometry/geometryReport";
+import { createGeometryReportEvidence, qualifySavedGeometryReportMeasurements, restorableGeometryReportSection } from "../geometry/geometryReport";
 import { GEOMETRY_ANALYSIS_UPGRADE_WARNING } from "../geometry/analysisInfrastructure";
 import { GeometryReportComparison } from "./GeometryReportComparison";
 import { GEOMETRY_EXACT_SURFACE_PRESETS } from "../geometry/exactSurfaceAnalysis";
@@ -26,6 +26,7 @@ type Props = {
   onSelectObject: (id: string) => void;
   onFocusObject: (id: string) => void;
   onSelectResult: (id: string, sourceId: string) => void;
+  onRestoreSection?: (id: string) => void;
   onOpenAtlas: (id?: string) => void;
   onOpenFeature: (id: string) => void;
   onComputeSection: (id: GeometryReportSectionId) => void;
@@ -100,7 +101,13 @@ function ResultOutput({ output,onActivate }: { output: GeometryAnalysisOutput;on
   </div>;
 }
 
-function ResultCard({ result, onSelectResult,onActivateEvidence }: { result: GeometryReportResult; onSelectResult: Props["onSelectResult"];onActivateEvidence?:Props["onActivateEvidence"] }) {
+function ResultCard({ result, onSelectResult, onRestoreSection, onActivateEvidence }: {
+  result: GeometryReportResult;
+  onSelectResult: Props["onSelectResult"];
+  onRestoreSection?: Props["onRestoreSection"];
+  onActivateEvidence?: Props["onActivateEvidence"];
+}) {
+  const restorePlane = restorableGeometryReportSection(result, result.currentRevision);
   return <details className="geometry-report-result" data-status={result.status}
     open={["basic-metrics", "measurement", "surface-analysis", "curve-analysis", "topology-summary"].includes(result.kind)}>
     <summary><span><strong>{groups[result.kind] ?? result.label}</strong><small>{result.sourceLabel} · r{result.sourceRevision} · {result.method}</small></span>
@@ -112,11 +119,16 @@ function ResultCard({ result, onSelectResult,onActivateEvidence }: { result: Geo
         : <p className="geometry-report-muted">{result.status==="stale"?"Recorded values withheld from report and exports until recomputed.":"No qualified values are available for this result; see the reason above."}</p>}
       {result.warnings.map((warning, index) => <p className="geometry-report-warning" key={index}>{warning}</p>)}
       <button type="button" onClick={() => onSelectResult(result.id, result.sourceId)}>Locate result in viewer</button>
+      {result.kind === "section-analysis" && onRestoreSection && <>
+        <button type="button" disabled={!restorePlane} onClick={() => onRestoreSection(result.id)}>Restore measured cut</button>
+        {result.status === "current" && !restorePlane &&
+          <p className="geometry-report-muted">Measure the section again to record its world-space plane.</p>}
+      </>}
     </div>
   </details>;
 }
 
-export function GeometryReportPanel({ model, viewerImage, savedReports: recordedReports, onClose, onSelectObject, onFocusObject, onSelectResult, onOpenAtlas,
+export function GeometryReportPanel({ model, viewerImage, savedReports: recordedReports, onClose, onSelectObject, onFocusObject, onSelectResult, onRestoreSection, onOpenAtlas,
   onOpenFeature, onComputeSection, onSave, onExport, onExportSaved, onPrint, notice,
   options=DEFAULT_REPORT_OPTIONS,onOptionsChange,queue=[],busy=false,onRunQueue,onCancelQueue,expanded=false,onExpandedChange,
   width=52,onWidthChange,studySettings,onStudySettingsChange,evidencePanel,onActivateEvidence,onResolveFailure,resolutionPreview,
@@ -322,7 +334,7 @@ export function GeometryReportPanel({ model, viewerImage, savedReports: recorded
             <div className="geometry-report-analysis-heading"><div><h4>{section.title}</h4><p>{section.detail}</p></div>
               <button type="button" disabled={busy} title={`Target: ${model.selectedObjectName??"none"}; basis: ${section.id==="curves"?options.curvePreset:options.basis}`} onClick={() => onComputeSection(section.id)}>{sectionResults.some(result =>
                 result.sourceId === model.selectedObjectId) ? "Recompute" : "Compute"}</button></div>
-            {sectionResults.length ? sectionResults.map(result => <ResultCard key={result.id} result={result} onSelectResult={onSelectResult} onActivateEvidence={onActivateEvidence} />)
+            {sectionResults.length ? sectionResults.map(result => <ResultCard key={result.id} result={result} onSelectResult={onSelectResult} onRestoreSection={onRestoreSection} onActivateEvidence={onActivateEvidence} />)
               : <div className="geometry-report-empty">No recorded result in this scope. Compute for the selected object.</div>}
           </section>;
         })}

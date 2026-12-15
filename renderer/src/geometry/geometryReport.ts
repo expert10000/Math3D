@@ -6,6 +6,7 @@ import type { GeometryAnalysisOutput, GeometryAnalysisPayload } from "./analysis
 import { geometryAtlasDownstream, type GeometryAtlasModel, type GeometryAtlasNode } from "./constructionLineageAtlas";
 import type {GeometryEvidenceField} from "./evidenceLayers";
 import {normalizeReportFigures,reportFigureFreshness,type GeometryReportFigure} from "./reportFigures";
+import { sectionPlaneFromMeasurementParameters, type SectionPlane } from "./meshSection";
 
 export type GeometryReportStatus = "current" | "stale" | "frozen" | "broken" | "running" | "unavailable";
 export type GeometryReportResult = Readonly<{
@@ -27,6 +28,7 @@ export type GeometryReportResult = Readonly<{
   updatedAt: number;
   outputs: readonly GeometryAnalysisOutput[];
   warnings: readonly string[];
+  sectionPlane?: SectionPlane;
   field?: GeometryEvidenceField;
 }>;
 export type GeometryReportFeature = ModuleWorkspaceFeature & Readonly<{
@@ -68,6 +70,14 @@ export type GeometryReportModel = Readonly<{
   edge: GeometryReportEdge | null;
 }>;
 
+export function restorableGeometryReportSection(
+  result: GeometryReportResult | undefined, currentRevision: number | null,
+): SectionPlane | null {
+  if (result?.kind !== "section-analysis" || result.status !== "current" || result.sourceRevision !== currentRevision)
+    return null;
+  return result.sectionPlane ?? null;
+}
+
 const measurementScalar = (result: GeometryReportResult | undefined, id: "area" | "volume"): number | null => {
   const output = result?.outputs.find(entry => entry.id === id);
   return output?.kind === "scalar" ? output.value : null;
@@ -106,6 +116,8 @@ export function buildGeometryReport(input: {
     const current = sceneRevisionById.get(sourceId) ?? null;
     const obsolete = geometryAnalysisIsObsolete(entry.kind, entry.parameters);
     const status = reportStatus(obsolete && entry.state === "ready" ? "stale" : entry.state, recorded, current);
+    const sectionPlane = entry.kind === "section-analysis"
+      ? sectionPlaneFromMeasurementParameters(payload.request.parameters) : null;
     const basis = entry.kind === "basic-metrics" || entry.kind === "topology-summary" ? "Selected object · discrete display Mesh estimate"
       : payload.request.parameters.reportBasis === "object" ? `Selected object · ${payload.request.parameters.reportFidelity==="sampled"?"sampled source derivatives":payload.request.parameters.reportFidelity==="exact-planar-regions"?"exact planar face interiors":"exact chart"} in world coordinates`
       : payload.request.parameters.reportBasis === "mesh" ? "Selected object · discrete display Mesh estimate"
@@ -127,6 +139,7 @@ export function buildGeometryReport(input: {
       updatedAt: entry.updatedAt,
       outputs: status === "current" ? payload.outputs : [],
       warnings: payload.warnings,
+      ...(sectionPlane ? { sectionPlane } : {}),
       ...(payload.evidenceField?{field:payload.evidenceField}:{}),
     }];
   }).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -264,6 +277,15 @@ export function geometryReportEvidenceCsv(recordedEvidence: GeometryReportEviden
         if (withheld) rows.push(["warning", result.featureId, result.sourceId, result.sourceRevision,
           result.status, label, "", "", result.method, withheld]);
       }
+    }
+    if (result.sectionPlane?.origin && result.sectionPlane.normal) {
+      const { origin, normal } = result.sectionPlane;
+      rows.push(
+        ["section-plane", result.featureId, result.sourceId, result.sourceRevision, result.status,
+          "Section plane origin (world)", [origin.x, origin.y, origin.z], "scene-unit", result.method, result.reason],
+        ["section-plane", result.featureId, result.sourceId, result.sourceRevision, result.status,
+          "Section plane normal (world)", [normal.x, normal.y, normal.z], "", result.method, result.reason],
+      );
     }
     for (const output of result.outputs) {
       const value = output.kind === "curve" ? { points: output.points, closed: output.closed }
