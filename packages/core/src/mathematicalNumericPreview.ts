@@ -5,7 +5,7 @@ import { portableAstFromLegacyTree, prepareMathExpressionWithPortableAst } from 
 import { compileMathematicalNumericExpression, type MathematicalNumericPlan } from "./mathematicalNumericEvaluator";
 
 /** The existing parser remains authoritative. Unsupported conversion falls back at compile time only. */
-export function compileGraph2DNumericPreview(ast: Graph2DExpressionAst, variables: readonly string[]): MathematicalNumericPlan | null {
+export function portableGraphNumericAst(ast: Graph2DExpressionAst, variables: readonly string[]) {
   try {
     if (ast.version !== GRAPH2D_EXPRESSION_AST_VERSION || variables.length > 17) return null;
     // Do not widen the legacy evaluator's accepted tree depth or reserved constant meaning.
@@ -22,8 +22,13 @@ export function compileGraph2DNumericPreview(ast: Graph2DExpressionAst, variable
     if (!valid(ast.root, 0)) return null;
     const reserved = new Set<string>(["pi", "e", "tau", ...GRAPH2D_FUNCTIONS]);
     const scope = variables.filter(name => !reserved.has(name));
-    return compileMathematicalNumericExpression(portableAstFromLegacyTree(normalizeGraphMathExpressionNode(ast.root), "graph", scope));
+    return portableAstFromLegacyTree(normalizeGraphMathExpressionNode(ast.root), "graph", scope);
   } catch { return null; }
+}
+
+export function compileGraph2DNumericPreview(ast: Graph2DExpressionAst, variables: readonly string[]): MathematicalNumericPlan | null {
+  const portable = portableGraphNumericAst(ast, variables);
+  try { return portable ? compileMathematicalNumericExpression(portable) : null; } catch { return null; }
 }
 
 export function compileRealNumericPreview(source: string, variables: readonly string[]): MathematicalNumericPlan | null {
