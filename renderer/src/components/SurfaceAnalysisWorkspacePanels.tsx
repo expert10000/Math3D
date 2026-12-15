@@ -556,6 +556,7 @@ export function SurfaceAnalysisInspectorPanel({
       <SurfaceAnalysisContractCard definition={definition} result={result} historyCount={historyCount} qualification={presentation} />
       {definition.representation==="parametric"&&<ParametricDifferentialInspector key={JSON.stringify([definition.identity.surfaceId,definition.identity.surfaceRevision,definition.fingerprint])}
         prepare={()=>prepareSurfaceDefinitionDifferential(surfaceSourceFromLegacyDefinition(definition),{kind:"surface-definition",id:definition.identity.surfaceId,revision:definition.identity.surfaceRevision,structuralHash:definition.fingerprint})}
+        sourceOrientationSign={definition.orientation.convention==="parameter-cross"?definition.orientation.sign:undefined}
         probePoint={presentation.canUseCurrentValues&&probeActions?.probe.domainCoordinate.kind==="uv"?[probeActions.probe.domainCoordinate.u,probeActions.probe.domainCoordinate.v]:undefined}/> }
       <div
         style={{ border: "1px solid #e2e8f0", borderRadius: 8, background: "#fff", padding: 8, fontSize: 10.5 }}

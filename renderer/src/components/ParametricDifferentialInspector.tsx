@@ -1,13 +1,14 @@
 import { useState } from "react";
+import { MathematicalSurfaceMetricInspector } from "./MathematicalSurfaceMetricInspector";
 import { sampleMathematicalParametricRegularity, type ParametricDerivativeMethod, type ParametricDifferentialResult,
-  type ParametricDocumentDifferential, type ParametricDifferentialPlan, type ParametricRegularityMask } from "@math3d/core";
+  type ParametricDocumentDifferential, type ParametricDifferentialPlan, type ParametricRegularityMask, type MathematicalSurfaceOrientationSign } from "@math3d/core";
 
 const format=(v:number)=>Number(v.toPrecision(7)).toString();
 const vector=(v:readonly number[])=>"("+v.map(format).join(", ")+")";
 const colors={regular:"#15803d",degenerate:"#b45309",unresolved:"#64748b"} as const;
 
-function DifferentialControls({plan,probePoint,onLocate}:{
-  plan:ParametricDifferentialPlan;probePoint?:readonly number[];onLocate?:(point:readonly number[])=>void;
+function DifferentialControls({plan,probePoint,onLocate,sourceOrientationSign}:{
+  plan:ParametricDifferentialPlan;probePoint?:readonly number[];onLocate?:(point:readonly number[])=>void;sourceOrientationSign?:MathematicalSurfaceOrientationSign;
 }){
   const [values,setValues]=useState(()=>plan.axes.map(a=>String(a.min+(a.max-a.min)/2)));
   const [method,setMethod]=useState<ParametricDerivativeMethod>("automatic");
@@ -45,6 +46,8 @@ function DifferentialControls({plan,probePoint,onLocate}:{
       {result.diagnostic&&<div>{result.diagnostic.message}</div>}
       <small>Binary64 · {result.evaluations} evaluations · {result.work} work units</small>
     </div>}
+    {result&&plan.axes.length===2&&plan.ambientDimension===3&&<MathematicalSurfaceMetricInspector differential={result}
+      axes={[plan.axes[0]!.id,plan.axes[1]!.id]} sourceOrientationSign={sourceOrientationSign}/>}
     {mask&&<div data-testid="parametric-regularity-mask">
       <strong>Parameter grid</strong> · {mask.status} ({mask.points.length}/{mask.shape.reduce((a,b)=>a*b,1)})<br/>
       <small>{mask.reason} · green regular, amber degenerate, gray unresolved; missing cells were not evaluated.</small>
@@ -60,14 +63,14 @@ function DifferentialControls({plan,probePoint,onLocate}:{
 }
 
 /** Key the component by source generation at each call site so stale evidence is discarded. */
-export function ParametricDifferentialInspector({prepare,probePoint,onLocate}:{
-  prepare:()=>ParametricDocumentDifferential;probePoint?:readonly number[];onLocate?:(point:readonly number[])=>void;
+export function ParametricDifferentialInspector({prepare,probePoint,onLocate,sourceOrientationSign}:{
+  prepare:()=>ParametricDocumentDifferential;probePoint?:readonly number[];onLocate?:(point:readonly number[])=>void;sourceOrientationSign?:MathematicalSurfaceOrientationSign;
 }){
   const [adapter,setAdapter]=useState<ParametricDocumentDifferential|null>(null);
   return <details data-testid="parametric-differential-inspector" style={{border:"1px solid #94a3b8",borderRadius:6,padding:6,fontSize:11}}
     onToggle={e=>{if(e.currentTarget.open&&!adapter){try{setAdapter(prepare());}catch(error){setAdapter({status:"invalid",reason:String(error)});}}}}>
     <summary>Shared parametric derivatives</summary>
-    {adapter?.status==="ready"?<DifferentialControls plan={adapter.plan} probePoint={probePoint} onLocate={onLocate}/>:
+    {adapter?.status==="ready"?<DifferentialControls plan={adapter.plan} probePoint={probePoint} onLocate={onLocate} sourceOrientationSign={sourceOrientationSign}/>:
       adapter?<p role="status">{adapter.status}: {adapter.reason}</p>:null}
   </details>;
 }
