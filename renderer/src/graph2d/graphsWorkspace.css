@@ -247,6 +247,35 @@ html[data-theme="dark"] .graph2d-draft-plot-preview { --graph2d-chart-bg:#182231
 .graph2d-inspector-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 14px; }
 .graph2d-inspector-actions button { border: 1px solid var(--border); border-radius: 5px; background: var(--panel-strong); padding: 4px 7px; cursor: pointer; }
 .graph2d-inspector-actions button:disabled { opacity: .45; cursor: default; }
+.graph2d-function-inspector { display: grid; gap: 8px; padding: 11px; margin-bottom: 12px;
+  min-width: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); font-size: 12px; }
+.graph2d-function-inspector h3, .graph2d-function-inspector p { margin: 0; }
+.graph2d-function-inspector h3 { font-size: 15px; }
+.graph2d-function-inspector-formula { overflow-x: auto; color: var(--muted); }
+.graph2d-function-inspector-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.graph2d-function-inspector-buttons button { padding: 4px 6px; }
+.graph2d-function-inspector-buttons button[aria-pressed="true"] { background: var(--workspace-control-active-bg);
+  border-color: var(--workspace-control-active-border); }
+.graph2d-function-inspector-position { display: flex; align-items: end; flex-wrap: wrap; gap: 6px; }
+.graph2d-function-inspector-position label { display: grid; gap: 4px; flex: 1 1 70px; min-width: 0; }
+.graph2d-function-inspector-position input[type="number"] { box-sizing: border-box; width: 100%; padding: 4px; font: inherit; }
+.graph2d-function-inspector-position input[type="range"] { flex: 1 0 100%; min-width: 0; margin: 3px 0; }
+.graph2d-function-inspector-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 0; }
+.graph2d-function-inspector-metrics > div { min-width: 0; padding: 6px; border-radius: 5px; background: var(--panel-strong); }
+.graph2d-function-inspector-metrics dt { color: var(--muted); }
+.graph2d-function-inspector-metrics dd { margin: 3px 0 0; font-size: 14px; font-weight: 600;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.graph2d-function-inspector-note, .graph2d-function-inspector-evidence { color: var(--muted); font-size: 11px; }
+.graph2d-function-inspector-evidence { margin: 0; padding-left: 15px; }
+.graph2d-function-inspector .graph2d-inspector-more { margin-top: 0; border-top: 1px solid var(--border); padding-top: 6px; }
+.graph2d-function-inspector details p { margin-top: 6px; }
+.graph2d-function-inspector-readout-row { display: contents; }
+.graph2d-function-inspector-global { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.graph2d-function-inspector-table { border-collapse: collapse; width: 100%; margin-top: 6px;
+  font-size: 11px; font-variant-numeric: tabular-nums; }
+.graph2d-function-inspector-table :is(td, th) { padding: 4px; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.graph2d-function-inspector-table button { font: inherit; padding: 2px 3px; text-align: left; }
 .graph2d-derivatives { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 10px; }
 .graph2d-derivatives h3 { margin: 0 0 10px; font-size: 14px; }
 .graph2d-derivative-result { padding: 8px 0; border-top: 1px solid var(--border); font-size: 12px; }
