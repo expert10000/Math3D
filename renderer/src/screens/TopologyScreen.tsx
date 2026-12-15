@@ -5,6 +5,7 @@ import { DiagramCellDeletionDialog } from "../topology/DiagramCellDeletionDialog
 import { OpenSetsExplorer } from "../topology/OpenSetsExplorer";
 import { FiniteSourceEditor } from "../topology/FiniteSourceEditor";
 import { AlgebraOneChainInspector, type AlgebraOneChainDraft } from "../topology/AlgebraOneChainInspector";
+import { IntegralCocycleLiftPanel, type IntegralCocycleLiftDraft } from "../topology/IntegralCocycleLiftPanel";
 import { OrientationDoubleCoverPanel } from "../topology/OrientationDoubleCoverPanel";
 import { SurfaceBoundaryHomologyPanel, type SurfaceBoundaryHomologyDraft } from "../topology/SurfaceBoundaryHomologyPanel";
 import { SimplicialCupProductPanel } from "../topology/SimplicialCupProductPanel";
@@ -1377,6 +1378,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & {
   const [integerHomologyState, setIntegerHomologyState] = useState<TopologyIntegerHomologyUiState>({ status: "idle" });
   const [algebraMatrixSelection, setAlgebraMatrixSelection] = useState<AlgebraMatrixSelection | null>(null);
   const [oneChainDraft, setOneChainDraft] = useState<{ sourceKey: string; value: AlgebraOneChainDraft } | null>(null);
+  const [cocycleLiftDraft, setCocycleLiftDraft] = useState<{ sourceKey: string; value: IntegralCocycleLiftDraft } | null>(null);
   const [relativeHomologyDraft, setRelativeHomologyDraft] = useState<{ sourceKey: string; value: SurfaceBoundaryHomologyDraft } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const draggingVertexIdRef = useRef<string | null>(null);
@@ -1391,6 +1393,7 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & {
   const analysisSourceKey = JSON.stringify(previewDocument.identity);
   useEffect(() => {
     setOneChainDraft(null);
+    setCocycleLiftDraft(null);
     setRelativeHomologyDraft(null);
   }, [analysisSourceKey]);
   const migrationController = useRef<AbortController | null>(null);
@@ -3090,16 +3093,24 @@ const TopologyWorkspace: React.FC<TopologyScreenProps & {
         </section>
 
         {chainOperators.status === "exact" && chainOperators.value && chainHomology.status === "exact" && chainHomology.value ? (
-          <AlgebraOneChainInspector key={analysisSourceKey}
-            operators={chainOperators.value} smith={chainHomology.value.integer.smith.boundary2}
-            draft={oneChainDraft?.sourceKey === analysisSourceKey ? oneChainDraft.value : undefined}
-            onChange={(value) => setOneChainDraft({ sourceKey: analysisSourceKey, value })}
-            sourceCellId={(dimension, cellId) => canonicalSourceReference(dimension, cellId)?.cellId}
-            onInspectCell={inspectCanonicalCell} />
+          <>
+            <AlgebraOneChainInspector key={analysisSourceKey}
+              operators={chainOperators.value} smith={chainHomology.value.integer.smith.boundary2}
+              draft={oneChainDraft?.sourceKey === analysisSourceKey ? oneChainDraft.value : undefined}
+              onChange={(value) => setOneChainDraft({ sourceKey: analysisSourceKey, value })}
+              sourceCellId={(dimension, cellId) => canonicalSourceReference(dimension, cellId)?.cellId}
+              onInspectCell={inspectCanonicalCell} />
+            <IntegralCocycleLiftPanel
+              operators={chainOperators.value} smith={chainHomology.value.integer.smith.boundary2}
+              draft={cocycleLiftDraft?.sourceKey === analysisSourceKey ? cocycleLiftDraft.value : undefined}
+              onChange={(value) => setCocycleLiftDraft({ sourceKey: analysisSourceKey, value })}
+              sourceCellId={(dimension, cellId) => canonicalSourceReference(dimension, cellId)?.cellId}
+              onInspectCell={inspectCanonicalCell} />
+          </>
         ) : (
           <section style={{ border: "1px solid #bfdbfe", borderRadius: 9, padding: "9px 10px", fontSize: 11 }}>
             <strong>Check a 1-chain</strong>
-            <div>Available when the current local exact boundary matrices and integral reduction are ready.</div>
+            <div>The chain check and mod-2 cocycle lift are available when the current exact boundary matrices and integral reduction are ready.</div>
           </section>
         )}
 

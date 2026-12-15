@@ -32,3 +32,17 @@ The Algebra view labels the new result `Local finite-field feedback`, always sho
 `Z/2Z`, and states that the output does not compute integral homology or torsion.
 T08 remains the planned constrained Sage path for integral homology and Smith normal
 form under its own provenance.
+
+## Check an integral lift
+
+In **Topology → Algebra View**, select canonical edges in **Mod-2 cocycle
+lift** to assign coefficient 1. Select **Check integral lift** to test the
+assignment against the current exact signed face boundaries. An odd face
+evaluation identifies a failed cocycle condition.
+
+For a cocycle, the checker uses the integral reduction to give an integral
+cocycle with the selected parity or an order-two Bockstein obstruction. The
+obstruction evidence shows half the integer coboundary and a face chain that
+detects it modulo the indicated integer. For a face attached along `a a a a`,
+selecting `a` gives the residue 2 mod 4. Checking a cochain leaves the editable
+source and undo history intact.
