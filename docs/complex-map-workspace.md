@@ -226,7 +226,9 @@ The last successful surface remains visible while its replacement is computed.
 Contours estimates image winding independently of integral quadrature and the
 drawn preview. It refines two differently spaced phase grids within a fixed
 sampling budget and reports an unresolved winding when they cannot support a
-stable count. The winding remains a numerical estimate.
+stable count. The contact check uses the scale of the mapped samples. Targets
+indistinguishable from the sampled image at floating-point precision leave the
+winding unresolved. The winding remains a numerical estimate.
 
 Circular contours use the current center and radius for rational zero and pole
 classification. Quadrature follows circular arcs and skips circles with a known

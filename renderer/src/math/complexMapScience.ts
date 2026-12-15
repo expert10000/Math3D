@@ -76,25 +76,32 @@ const INITIAL_WINDING_STEPS = 128;
 const MAX_WINDING_STEPS_PER_GRID = 8192;
 const MAX_WINDING_SAMPLES = 32768;
 const MAX_WINDING_PHASE_STEP = Math.PI/3;
-const WINDING_ZERO_TOLERANCE = 1e-8;
+const WINDING_RELATIVE_ZERO_TOLERANCE = 1e-8;
+const WINDING_SUBTRACTION_TOLERANCE = 64 * Number.EPSILON;
 const GOLDEN_ANGLE = Math.PI*(3-Math.sqrt(5));
+const componentMagnitude = (z: Complex) => Math.max(Math.abs(z.re), Math.abs(z.im));
 
 type WindingIssue = 'open' | 'algebraic' | 'pole' | 'cut' | 'undefined' | 'near-zero' | 'phase-budget';
 type ContourWinding = { winding:number|null; windingIssue:WindingIssue|null; windingSamples:number };
 const unresolvedWinding = (windingIssue:WindingIssue,windingSamples=0):ContourWinding =>
   ({winding:null,windingIssue,windingSamples});
 
-function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesCut:(a:Complex,b:Complex)=>boolean,guardTarget=false):ContourWinding {
+function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesCut:(a:Complex,b:Complex)=>boolean,target?:Complex):ContourWinding {
   const sampler=contourSampler(config);
   if(!sampler)return unresolvedWinding('open');
+  const targetMagnitude = target ? componentMagnitude(target) : 0;
   let samples=0;
   const measureGrid = (divisions:number,staggered:boolean) => {
     const start=sampler.pointAt(0,0);
     let previous=start,firstPhase=0,lastPhase=0,total=0,maxStep=0;
-    let firstImage:Complex|undefined, previousImage:Complex|undefined, nearTarget=false;
+    let nearest=Infinity, farthest=0;
+    let firstResidual:Complex|undefined, previousResidual:Complex|undefined, nearTarget=false;
     const checkSpan = (a:Complex|undefined,b:Complex|undefined) => {
       // Small phase steps alone can miss contact at an even-multiplicity zero.
-      if (guardTarget && a && b && Math.min(abs(a),abs(b)) <= abs(sub(a,b))) nearTarget=true;
+      if (!target || !a || !b || nearTarget) return;
+      const spanScale = Math.max(componentMagnitude(a), componentMagnitude(b));
+      const ar = a.re / spanScale, ai = a.im / spanScale, br = b.re / spanScale, bi = b.im / spanScale;
+      if (Math.min(Math.hypot(ar, ai), Math.hypot(br, bi)) <= Math.hypot(ar - br, ai - bi)) nearTarget=true;
     };
     const accumulate = (phase:number) => {
       const difference=phase-lastPhase;
@@ -112,20 +119,30 @@ function estimateContourWinding(config:ContourConfig,fn:ComplexFunction,touchesC
         const image=fn(z);
         samples++;
         if(!image||!Number.isFinite(image.re)||!Number.isFinite(image.im))return {issue:'undefined'} as const;
-        if(abs(image)<WINDING_ZERO_TOLERANCE)return {issue:'near-zero'} as const;
-        const phase=Math.atan2(image.im,image.re);
-        if(edge===0&&i===0){firstPhase=lastPhase=phase;firstImage=image;}
+        const residual = target ? sub(image, target) : image;
+        const distance = componentMagnitude(residual);
+        if (!Number.isFinite(distance)) return {issue:'undefined'} as const;
+        // A tiny residual against a large common offset can be dominated by rounding in f(z) - target.
+        if (distance === 0 || (targetMagnitude > 0 &&
+          distance / Math.max(componentMagnitude(image), targetMagnitude) <= WINDING_SUBTRACTION_TOLERANCE)) {
+          return {issue:'near-zero'} as const;
+        }
+        nearest = Math.min(nearest, distance);
+        farthest = Math.max(farthest, distance);
+        const phase=Math.atan2(residual.im,residual.re);
+        if(edge===0&&i===0){firstPhase=lastPhase=phase;firstResidual=residual;}
         else{
           if(touchesCut(previous,z))return {issue:'cut'} as const;
-          checkSpan(previousImage,image);
+          checkSpan(previousResidual,residual);
           accumulate(phase);
         }
         previous=z;
-        previousImage=image;
+        previousResidual=residual;
       }
     }
     if(touchesCut(previous,start))return {issue:'cut'} as const;
-    checkSpan(previousImage,firstImage);
+    if (nearest / farthest < WINDING_RELATIVE_ZERO_TOLERANCE) return {issue:'near-zero'} as const;
+    checkSpan(previousResidual,firstResidual);
     accumulate(firstPhase);
     const turns=total/(2*Math.PI),integer=Math.round(turns);
     const winding=!nearTarget&&maxStep<=MAX_WINDING_PHASE_STEP&&Math.abs(turns-integer)<1e-5 ? integer||0 : null;
@@ -256,11 +273,7 @@ export function countComplexContourPreimages(spec: ComplexMapSweepSpec, region: 
   const removableTurns = rational.removable.map(point => boundary.turnsAround(point.point));
   if (removableTurns.includes(null)) return unavailable(`A removable point lies on or near the saved ${region.kind}.`);
 
-  const evaluate = mapFunction(spec);
-  const winding = estimateContourWinding(boundary.contour, z => {
-    const image = evaluate(z);
-    return image && sub(image, target);
-  }, () => false, true);
+  const winding = estimateContourWinding(boundary.contour, mapFunction(spec), () => false, target);
   if (winding.winding === null) return { ...winding, poleMultiplicity, count: null };
   if (removableTurns.includes(1)) {
     return { ...winding, poleMultiplicity, count: null, issue: `The saved ${region.kind} contains a removable point in the original function.` };

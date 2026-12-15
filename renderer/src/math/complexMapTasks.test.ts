@@ -288,6 +288,36 @@ describe('preimage counts in a saved circle', () => {
     });
   });
 
+  it.each([1e-12, 1, 1e12])('preserves reciprocal counts and boundary refusal at output scale %s', scale => {
+    const source = { ...spec, fExpr: `${scale}/z` };
+    for (const [multiple, winding, count] of [[.5, -1, 0], [2, 0, 1]]) {
+      expect(countComplexContourPreimages(source, circle, { re: multiple * scale, im: 0 })).toMatchObject({
+        winding, windingIssue: null, poleMultiplicity: 1, count,
+      });
+    }
+    expect(countComplexContourPreimages(source, circle, { re: scale, im: 0 })).toMatchObject({
+      count: null, windingIssue: 'near-zero',
+    });
+    const theta = .37;
+    const offSample = countComplexContourPreimages(source, circle, {
+      re: scale * Math.cos(theta), im: -scale * Math.sin(theta),
+    });
+    expect(offSample.count).toBeNull();
+    expect(offSample.windingSamples).toBeLessThanOrEqual(32768);
+  });
+
+  it('distinguishes a small translated image from a target difference near rounding precision', () => {
+    const target = { re: 1, im: 0 };
+    expect(countComplexContourPreimages({ ...spec, fExpr: '1+1e-12*z' }, circle, target)).toMatchObject({
+      winding: 1, windingIssue: null, poleMultiplicity: 0, count: 1,
+    });
+    for (const fExpr of ['1+1e-14*z', '1+1e-16*z']) {
+      expect(countComplexContourPreimages({ ...spec, fExpr }, circle, target)).toMatchObject({
+        winding: null, windingIssue: 'near-zero', windingSamples: 1, count: null,
+      });
+    }
+  });
+
   it('counts multiple preimages with their multiplicity', () => {
     expect(countComplexContourPreimages({ ...spec, fExpr: '1/z^2' }, circle, { re: 2, im: 0 })).toMatchObject({
       winding: 0, poleMultiplicity: 2, count: 2,
@@ -346,6 +376,18 @@ describe('preimage counts in a saved polygon', () => {
     [-1.5, -.5], [-.5, -.5], [-.5, .5], [.5, .5], [.5, -.5], [1.5, -.5], [1.5, 1.5], [-1.5, 1.5],
   ].map(([re, im]) => ({ re, im }));
   const target = { re: 0, im: 0 };
+
+  it('measures image winding and preimages of a tiny scaled identity on a square', () => {
+    const scaledIdentity = { ...spec, fExpr: '1e-12*z' };
+    const square = [{ re: -1, im: -1 }, { re: 1, im: -1 }, { re: 1, im: 1 }, { re: -1, im: 1 }];
+    const region = { kind: 'polygon', vertices: square } as const;
+    expect(analyzeContour(scaledIdentity, { ...DEFAULT_CONTOUR, ...region })).toMatchObject({
+      winding: 1, windingIssue: null, argumentPrediction: 1,
+    });
+    expect(countComplexContourPreimages(scaledIdentity, region, target)).toMatchObject({
+      winding: 1, windingIssue: null, poleMultiplicity: 0, count: 1,
+    });
+  });
 
   it('finds both preimages around a concave notch without including the pole', () => {
     for (const [order, signedWinding] of [[vertices, 2], [[...vertices].reverse(), -2]] as const) {

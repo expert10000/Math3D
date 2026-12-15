@@ -408,6 +408,43 @@ test('Complex Map counts preimages of W targets inside a saved circle', async ()
   } finally { await closeSurfaceApp(ctx); }
 });
 
+test('Complex Map counts preimages at a tiny output scale and still refuses boundary targets', async () => {
+  test.setTimeout(240_000);
+  const ctx = await launchSurfaceApp({ MATH3D_E2E: '1' });
+  try {
+    const { page } = ctx;
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(ctx, 1700, 1050);
+    await page.getByTestId('workspace-nav-complex_analysis').click();
+    await page.getByRole('banner').getByRole('button', { name: 'Complex map', exact: true }).click();
+    const panel = page.getByTestId('complex-map-controls');
+    const lab = panel.getByTestId('complex-map-workbench');
+    const ready = () => expect(panel.getByTestId('complex-map-build-status'))
+      .toHaveText('Surface matches controls', { timeout: 30000 });
+    await panel.getByRole('button', { name: '1/z', exact: true }).click();
+    await ready();
+    await panel.getByRole('checkbox', { name: 'Live update', exact: true }).uncheck();
+    await panel.getByLabel('Complex map function', { exact: true }).fill('1e-12/z');
+    await panel.getByRole('button', { name: 'Build surface', exact: true }).click();
+    await ready();
+    await lab.getByRole('button', { name: 'Contours', exact: true }).click();
+    await expect(lab.getByTestId('complex-map-contour-winding')).toHaveText('Image winding about 0: -1', { timeout: 30000 });
+    await lab.getByTestId('complex-map-saved-contours').getByRole('button', { name: 'Save contour', exact: true }).click();
+
+    const study = lab.getByRole('region', { name: 'Preimages inside saved contour' });
+    const target = study.getByLabel('Target Re(w)', { exact: true });
+    const count = study.getByTestId('complex-map-preimage-result');
+    for (const [value, winding, preimages] of [['5e-13', '-1', '0'], ['2e-12', '0', '1'], ['1e-12', 'unresolved', 'unresolved']]) {
+      await target.fill(value);
+      await study.getByRole('button', { name: 'Count preimages', exact: true }).click();
+      await expect(count).toContainText(`Image winding about target: ${winding}`);
+      await expect(count).toContainText('Enclosed pole multiplicity: 1');
+      await expect(count).toContainText(`Estimated preimages: ${preimages}`);
+    }
+    await expect(count).toContainText('The target lies on or near the mapped circle.');
+  } finally { await closeSurfaceApp(ctx); }
+});
+
 test('Complex Map integrates circular arcs and withholds an integral at off-sample pole contact',async()=>{
   test.setTimeout(180_000);
   const ctx=await launchSurfaceApp({MATH3D_E2E:'1'});
