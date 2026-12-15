@@ -1,3 +1,4 @@
+import { chooseGeometryOrientation, setGeometryViewportQuality } from "./helpers/geometryViewportControls";
 import { clickGeometryControl, geometryControl } from "../helpers/geometryControl";
 import { expect, test, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
@@ -838,7 +839,7 @@ test("Geometry canvas picker commits a visible object pick", async () => {
   }
 });
 
-test("Geometry Planar view keeps Fast viewport and Scene selections in sync", async () => {
+test("Geometry Planar view keeps Draft viewport and Scene selections in sync", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-planar-pick-"));
   let app: ElectronApplication | null = null;
 
@@ -864,8 +865,8 @@ test("Geometry Planar view keeps Fast viewport and Scene selections in sync", as
     const selectedObject = objectControls.getByLabel("Scene object to move").locator("option:checked");
     await expect(selectedObject).toHaveText("Sphere");
 
-    await viewer.getByRole("button", { name: "Fast", exact: true }).click();
-    await viewer.getByRole("button", { name: "Planar", exact: true }).click();
+    await setGeometryViewportQuality(viewer, "Draft");
+    await chooseGeometryOrientation(viewer, "xy");
     await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
 
     // Both solids intersect this ray in XY view. The cone sits in front of the sphere.
@@ -885,22 +886,25 @@ test("Geometry Planar view keeps Fast viewport and Scene selections in sync", as
     await page.mouse.click(box.x + x * box.width, box.y + y * box.height);
     await expect(selectedObject).toHaveText("Cone");
     const inspector = page.getByTestId("geometry-active-selection-card-id");
+    const sceneSelection = viewer.getByTestId("geometry-scene-selection");
     await expect(inspector).toHaveText("Cone");
-    await expect.poll(readConeColor).toBeGreaterThan(45);
+    await expect(sceneSelection).toContainText("Cone");
 
     await expect(coneRow).toHaveAttribute("aria-pressed", "true");
     await coneRow.click();
     await expect(coneRow).toHaveAttribute("aria-pressed", "false");
     await expect(inspector).toHaveText("Select an object");
+    await expect(sceneSelection).toBeHidden();
     await expect.poll(readConeColor).toBeLessThan(0);
     await coneRow.press("Enter");
     await expect(coneRow).toHaveAttribute("aria-pressed", "true");
     await expect(inspector).toHaveText("Cone");
-    await expect.poll(readConeColor).toBeGreaterThan(45);
+    await expect(sceneSelection).toContainText("Cone");
 
     await sphereRow.click();
     await expect(selectedObject).toHaveText("Sphere");
     await expect(inspector).toHaveText("Sphere");
+    await expect(sceneSelection).toContainText("Sphere");
     await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
     // Let the transient selection feedback and Fast interaction settle under the pointer.
     await page.waitForTimeout(3500);
@@ -910,10 +914,10 @@ test("Geometry Planar view keeps Fast viewport and Scene selections in sync", as
 
     await page.mouse.click(box.x + x * box.width, box.y + y * box.height);
     await expect(inspector).toHaveText("Cone");
-    await expect.poll(readConeColor).toBeGreaterThan(45);
+    await expect(sceneSelection).toContainText("Cone");
     await page.getByTestId("geometry-active-selection-card-clear").click();
     await expect.poll(readConeColor).toBeLessThan(0);
-    await viewer.getByRole("button", { name: "3D", exact: true }).click();
+    await chooseGeometryOrientation(viewer, "free");
     await expect(page.getByTestId("app-status-bar")).toContainText("camera free");
   } finally {
     if (app) await app.close().catch(() => undefined);

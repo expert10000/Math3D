@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type MenuItemConstructorOptions } from "electron";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as os from "node:os";
@@ -710,6 +710,12 @@ if (!(app && typeof app.whenReady === "function")) {
   process.exit(0);
 }
 
+const geometrySceneFocusWebContents = new WeakSet<Electron.WebContents>();
+ipcMain.on("app:geometry-scene-focus-shortcut", (event, enabled: unknown) => {
+  if (enabled === true) geometrySceneFocusWebContents.add(event.sender);
+  else geometrySceneFocusWebContents.delete(event.sender);
+});
+
 function createWindow(options: MainWindowOptions = {}) {
   const win = new BrowserWindow({
     width: 1100,
@@ -787,6 +793,12 @@ function createWindow(options: MainWindowOptions = {}) {
   win.webContents.on("did-finish-load", () => sendWindowStateAndRepaint("initial"));
   win.webContents.on("before-input-event", (event, input) => {
     const key = String(input.key ?? "").toLowerCase();
+    if (input.type === "keyDown" && key === "f11" && geometrySceneFocusWebContents.has(win.webContents) &&
+      !input.control && !input.meta && !input.alt && !input.shift) {
+      event.preventDefault();
+      if (!input.isAutoRepeat) win.webContents.send("app:menu-command", { command: "view:scene-focus" });
+      return;
+    }
     if (input.type !== "keyDown" || key !== "z" || !(input.control || input.meta) || input.alt) return;
     event.preventDefault();
     win.webContents.send("app:menu-command", {
@@ -1059,6 +1071,18 @@ app.whenReady().then(async () => {
       return { ok: true, path: filePath, folder: outputFolder };
     } catch (error: any) {
       return { ok: false, error: String(error?.message ?? error) };
+    }
+  });
+  ipcMain.handle("app:copy-scene-view", async (event, request: AppCaptureRequest["rect"]) => {
+    try {
+      const rect = toCaptureRect(request ?? null);
+      if (!rect || event.sender.isDestroyed()) return { ok: false, error: "Scene capture area is unavailable." };
+      const image = await event.sender.capturePage(rect);
+      if (image.isEmpty()) return { ok: false, error: "The view could not be captured." };
+      clipboard.writeImage(image);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
   ipcMain.handle("app:capture-list", async (_evt, req: AppCaptureListRequest | null | undefined): Promise<AppCaptureListResponse> => {

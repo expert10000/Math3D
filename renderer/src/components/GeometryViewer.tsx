@@ -11,6 +11,7 @@ import {
   SurfaceViewer,
   type CameraFitCommand,
   type MeshInteractionQualityMode,
+  type GeometryViewerPresentation,
   type RenderQuality,
   type CameraTourCommand,
   type CameraTourEvent,
@@ -31,7 +32,7 @@ import type { PolylineSet } from "../scene/renderPrimitives";
 import { polygonNormalFromVertices } from "../geometry/polyhedra";
 import { normalizeVec3, scaleVec3 } from "../geometry/vec";
 import type { SurfaceMeshData } from "../mesh/surfaceMesh";
-import type { ReferencePlaneGridSettings } from "./layeredReferenceGrid";
+import type { ReferencePlaneGridSettings } from "@math3d/renderer-web";
 import type { GeometryPickPolicy, GeometryRenderableMetadata } from "../geometry/picking";
 
 export type GeometryViewerProps = {
@@ -63,6 +64,7 @@ export type GeometryViewerProps = {
   showPlanes?: boolean;
   showViewGizmo?: boolean;
   planeGridSettings?: ReferencePlaneGridSettings;
+  geometryPresentation?: GeometryViewerPresentation;
   resetToken?: number;
   onCameraSync?: (state: CameraSyncState) => void;
   cameraOverride?: CameraSyncState | null;
@@ -192,6 +194,7 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
   showPlanes = false,
   showViewGizmo = true,
   planeGridSettings,
+  geometryPresentation,
   resetToken,
   onCameraSync,
   cameraOverride = null,
@@ -458,8 +461,9 @@ export const GeometryViewer: React.FC<GeometryViewerProps> = ({
       wireframe={wireframe}
       materialOpacity={materialOpacity}
       showPlanes={showPlanes}
-      showViewGizmo={showViewGizmo && !planarView}
+      showViewGizmo={showViewGizmo && (!planarView || Boolean(geometryPresentation))}
       planeGridSettings={planeGridSettings}
+      geometryPresentation={geometryPresentation}
       overlayPolylineGroups={styledLines}
       persistentOverlayPolylineGroups={persistentOverlayPolylineGroups}
       persistentOverlayMeshGroups={persistentOverlayMeshGroups}

@@ -1,3 +1,4 @@
+import { setGeometryViewportQuality, fitGeometryViewport } from "./helpers/geometryViewportControls";
 import { clickGeometryControl, geometryControl } from "../helpers/geometryControl";
 import { expect, test, type Page } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
@@ -190,11 +191,11 @@ test("Scene rename, focus and compact controls preserve the editing context", as
     await expect(name).toHaveCount(0); await expect(row).toContainText("My cube");
     await expect(controls.getByRole("combobox")).toHaveValue("left");
     await expect(controls.getByRole("spinbutton", { name: "Selected object position x" })).toHaveValue("-2");
-    await page.getByTestId("geometry-viewer-controls-strip").getByRole("button", { name: "Fit scene", exact: true }).click();
+    await fitGeometryViewport(page);
     const before = await canvasFingerprint(page, "main-viewer");
-    await row.getByTitle("Actions", { exact: true }).click(); await row.getByRole("button", { name: "Focus", exact: true }).click();
+    await row.getByTitle("Actions", { exact: true }).click(); await row.getByRole("button", { name: "Locate in scene", exact: true }).click();
     await expect(tree).toBeVisible(); await expect.poll(() => canvasFingerprint(page, "main-viewer")).not.toBe(before);
-    await row.getByRole("button", { name: "Open in Object", exact: true }).click(); await expect(tree).toHaveCount(0);
+    await row.getByRole("button", { name: "Edit parameters", exact: true }).click(); await expect(tree).toHaveCount(0);
     await clickGeometryControl(page, "geometry-professional-tool-navigate"); await expect(tree).toBeVisible();
     await clickGeometryControl(page, "geometry-context-pick-face"); await expect(page.getByTestId("geometry-context-pick-object")).toBeVisible();
     await page.getByTestId("geometry-context-pick-object").click();
@@ -458,7 +459,7 @@ test("Olympiad path retains constructions, assumptions and exported proof notes"
     await editor.fill(validProblemSource);
     await expect(viewerError).toHaveCount(0);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.maximize());
-    await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+    await fitGeometryViewport(page);
     await overlay.locator(".geometry-problem-overlay").screenshot({ path: path.join(repoRoot, "output", "geometry-problem-card.png") });
     await page.screenshot({ path: path.join(repoRoot, "output", "geometry-olympiad-description-overlay.png"), fullPage: true });
     await overlay.getByRole("button", { name: "Hide problem & legend", exact: true }).click();
@@ -525,28 +526,28 @@ test("Olympiad diagrams remain visibly rendered in Fast, Auto and Full quality",
     // Read the canvas itself: checks and SVG legend icons cannot satisfy this assertion.
     for (const id of ["olympiad-arc", "om78-2", "incircle-reflection"]) {
       await problem.selectOption(id);
-      await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+      await fitGeometryViewport(page);
       await expect.poll(async () => Math.min(...Object.values(await constructionFrame(page))), { message: `${id} must fit all curves inside the canvas` }).toBeGreaterThan(15);
-      for (const quality of ["Fast", "Auto", "Full"]) {
-        await page.getByRole("button", { name: quality, exact: true }).click();
+      for (const quality of ["Draft", "Auto", "High"] as const) {
+        await setGeometryViewportQuality(page, quality);
         await expect.poll(() => countConstructionPixels(page), { message: `${id} must draw its circles in ${quality} mode` }).toBeGreaterThan(300);
       }
     }
     await problem.selectOption("om78-2");
     await page.getByRole("button", { name: "Problem & legend", exact: true }).click();
-    await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+    await fitGeometryViewport(page);
     await expect.poll(async () => (await constructionFrame(page)).left).toBeGreaterThan(320);
     await page.screenshot({ path: path.join(repoRoot, "output", "geometry-olympiad-thin-diagram.png"), fullPage: true });
     await page.getByRole("button", { name: "Hide problem & legend", exact: true }).click();
     await problem.selectOption("olympiad-arc");
-    await page.getByRole("button", { name: "Fast", exact: true }).click();
+    await setGeometryViewportQuality(page, "Draft");
     await page.reload();
     await expect(problem).toHaveValue("olympiad-arc");
     await expect.poll(() => countConstructionPixels(page), { message: "Arc must be visible immediately after a Fast-mode reload" }).toBeGreaterThan(300);
     await page.getByRole("button", { name: "Problem & legend", exact: true }).click();
     await expect(page.getByTestId("geometry-scene-overlay").getByText("Perpendicular bisector of PQ", { exact: true })).toBeVisible();
     await expect(page.getByTestId("geometry-scene-overlay").getByText("Perpendicular to BC through A", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+    await fitGeometryViewport(page);
     await expect.poll(async () => Math.min(...Object.values(await constructionFrame(page)))).toBeGreaterThan(15);
     await page.screenshot({ path: path.join(repoRoot, "output", "geometry-arc-fast-mode.png"), fullPage: true });
   } finally { if (app) await app.close(); rmSync(profileDir, { recursive: true, force: true }); }
@@ -571,7 +572,7 @@ test("Olympiad keeps the retained diagram visible beside compact draft errors at
     await page.getByRole("button", { name: "Problem & legend", exact: true }).click();
     for (const [width, height] of [[1280, 900], [1100, 1200]]) {
       await app.evaluate(({ BrowserWindow }, size) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(size[0], size[1]); }, [width, height]);
-      await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+      await fitGeometryViewport(page);
       await expect.poll(() => countConstructionPixels(page)).toBeGreaterThan(300);
       await expect.poll(async () => (await error.boundingBox())?.height ?? Infinity).toBeLessThan(140);
       const canvas = await page.getByTestId("geometry-viewer-panel").getByTestId("surface-viewer-canvas-host").boundingBox();
@@ -601,7 +602,7 @@ test("Olympiad shows a live zoomed ABC and X detail independently of the complet
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.unmaximize(); window.setContentSize(1500, 1000); });
     const detail = page.getByTestId("geometry-diagram-detail"), overview = page.getByTestId("geometry-diagram-overview");
     await expect(detail.getByRole("heading", { name: "Triangle ABC & X", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Fit scene", exact: true }).click();
+    await fitGeometryViewport(page);
     await expect.poll(() => blueCircleWidth(page, "geometry-diagram-detail")).toBeGreaterThan(140);
     await expect.poll(async () => (await blueCircleWidth(page, "geometry-diagram-detail")) / (await blueCircleWidth(page, "geometry-diagram-overview"))).toBeGreaterThan(2.5);
     const before = await constructionFrame(page), initialDetailWidth = await blueCircleWidth(page, "geometry-diagram-detail");

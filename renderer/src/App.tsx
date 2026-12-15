@@ -14,6 +14,13 @@ import { GeometryAddObjectCard } from "./components/GeometryAddObjectCard";
 import { GeometryCatalogueResult } from "./components/GeometryCatalogueResult";
 import "./components/geometryAddObject.css";
 import "./components/geometryWorkspace.css";
+import { GeometryViewportTools, GeometrySelectionReadout, GeometryReferenceReadout } from "./components/GeometryViewportTools";
+import type { CameraOrientation } from "./components/cameraOrientation";
+import {
+  buildConstructionReferences, buildViewportSelection, geometryConstructionFrame, getBoardCell,
+  normalizeViewportReferences, readViewportReferences, sampleViewportNormals, saveViewportReferences, snapOnConstructionPlane,
+  type BoardCell, type ViewportDisplay, type ViewportProjection,
+} from "./geometry/viewportReferences";
 import { GeometryPlacementToolbar } from "./components/GeometryPlacementToolbar";
 import { ComplexMapWorkspacePanel } from "./components/ComplexMapWorkspacePanel";
 import { createComplexMapInspector, complexMapSheetAtFace, complexMapBounds, complexMapSourceKey, reprojectComplexMapPin, type ComplexMapLinkedPoint } from "./math/complexMapInspection";
@@ -427,7 +434,7 @@ import {
   DEFAULT_REFERENCE_PLANE_GRID_SETTINGS,
   type ReferencePlaneLabelSkin,
   type ReferencePlaneGridSettings,
-} from "./components/layeredReferenceGrid";
+} from "@math3d/renderer-web";
 
 import { renderMobius } from "./d3/MobiusRenderer";
 import { renderChebyshev } from "./d3/ChebyshevRenderer";
@@ -1701,7 +1708,7 @@ type ViewportPreset = "minimal" | "study" | "analysis" | "debug";
 type MeshAnalyzeMode = "clean" | "curvature" | "quality" | "diagnostics" | "probe";
 type MeshAnalyzeViewPreset = "clean" | "directions" | "gauss" | "custom";
 type MeshAnalyzeTargetDisplay = "focus-target" | "ghost-others" | "show-scene";
-type GeometryViewportQualityMode = "auto" | "fast-preview" | "full";
+type GeometryViewportQualityMode = "auto" | "fast-preview" | "full" | "publication";
 type GeometryCameraViewPreset = "3d" | "planar";
 type GeometryViewportSettings = {
   transformEnabled?: boolean;
@@ -9884,7 +9891,7 @@ function safeParseObject<T>(raw: string | null): T | null {
 }
 
 function isGeometryViewportQualityMode(value: unknown): value is GeometryViewportQualityMode {
-  return value === "auto" || value === "fast-preview" || value === "full";
+  return value === "auto" || value === "fast-preview" || value === "full" || value === "publication";
 }
 
 function isGeometryCameraViewPreset(value: unknown): value is GeometryCameraViewPreset {
@@ -13810,6 +13817,32 @@ const App: React.FC = () => {
   const [geometryAddFocusCamera] = useState(true);
   const [geometryAddOpenObjectTab] = useState(false);
   const [geometryPrimitivePlacement, setGeometryPrimitivePlacement] = useState<string | null>(null);
+  const [geometryViewportReferences, setGeometryViewportReferences] = useState(readViewportReferences);
+  const [geometryBoardCell, setGeometryBoardCell] = useState<BoardCell | null>(null);
+  const [geometryViewportProjection, setGeometryViewportProjection] = useState<ViewportProjection>("perspective");
+  const [geometryViewportDirection, setGeometryViewportDirection] = useState<{ view: CameraOrientation; token: number }>();
+  const [geometryViewportOrientation, setGeometryViewportOrientation] = useState<"free" | CameraOrientation>("free");
+  const [geometryViewportDisplay, setGeometryViewportDisplay] = useState<ViewportDisplay>("solid");
+  const [geometrySceneFocus, setGeometrySceneFocus] = useState(false);
+  const [geometryViewportCapture, setGeometryViewportCapture] = useState<{ kind: "copy" | "screenshot" }>();
+  const [geometryViewportNotice, setGeometryViewportNotice] = useState("");
+  const geometryConstructionPlane = useMemo(
+    () => geometryConstructionFrame(geometryViewportReferences.axis, geometryViewportReferences.offset),
+    [geometryViewportReferences.axis, geometryViewportReferences.offset]
+  );
+  useEffect(() => { saveViewportReferences(geometryViewportReferences); }, [geometryViewportReferences]);
+  useEffect(() => {
+    window.appRuntime?.enableGeometrySceneFocusShortcut?.(mode === "geometry");
+    if (mode !== "geometry") { setGeometrySceneFocus(false); return; }
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.key === "F11") {
+        event.preventDefault();
+        if (!event.repeat) setGeometrySceneFocus(value => !value);
+      }
+    };
+    window.addEventListener("keydown", keyDown);
+    return () => window.removeEventListener("keydown", keyDown);
+  }, [mode]);
   const [geometryPrimitiveHover, setGeometryPrimitiveHover] = useState<SurfaceViewerPlacementPick | null>(null);
   const [geometryPrimitiveTarget, setGeometryPrimitiveTarget] = useState<Vec3 | null>(null);
   const [geometryPrimitivePlacementMessage, setGeometryPrimitivePlacementMessage] = useState("");
@@ -23088,6 +23121,13 @@ const App: React.FC = () => {
       };
 
       if (target === "on-grid" || target === "click-viewer") {
+        if (requireFeature) {
+          return {
+            point: snapOnConstructionPlane(geometryConstructionPlane, geometryViewportReferences.board, pickPoint,
+              GEOMETRY_ORIGIN, Math.max(1e-6, Number(geometrySnapMoveStep) || 0.25), target === "on-grid", !!pick.modifiers?.shiftKey),
+            kind: target === "on-grid" ? "grid" : "surface",
+          };
+        }
         const point = target === "on-grid" ? snapToGrid(pickPoint) : pickPoint;
         if (pick.modifiers?.shiftKey) {
           const axis = (["x", "y", "z"] as const).reduce((largest, key) =>
@@ -23138,6 +23178,8 @@ const App: React.FC = () => {
     },
     [
       geometryCreatePlacementTarget,
+      geometryConstructionPlane,
+      geometryViewportReferences.board,
       geometryPendingPlacementObjectId,
       geometryProbeSelectionDetails,
       geometrySnapMoveStep,
@@ -23201,6 +23243,9 @@ const App: React.FC = () => {
       return;
     }
     setGeometryPrimitiveTarget(resolved.point);
+    if (geometryViewportReferences.board.enabled && pick && !pick.meshKey) {
+      setGeometryBoardCell(getBoardCell(geometryConstructionPlane, geometryViewportReferences.board, resolved.point));
+    }
     setGeometryPrimitivePlacementMessage("");
   };
   const confirmGeometryPrimitivePlacement = useCallback(() => {
@@ -33605,7 +33650,7 @@ const App: React.FC = () => {
         ? geometryDemoScene
         : geometryProblemScene;
   const [geometryWireframe, setGeometryWireframe] = useState(() => readGeometryViewportBoolean("wireframe", false));
-  const [geometryShowPlanes, setGeometryShowPlanes] = useState(() => readGeometryViewportBoolean("coordinates", true));
+  const [geometryShowPlanes, setGeometryShowPlanes] = useState(() => readGeometryViewportBoolean("coordinates", false));
   const [geometryOpacity, setGeometryOpacity] = useState(() =>
     clampGeometryViewportOpacity(readGeometryViewportSettings().opacity)
   );
@@ -42741,15 +42786,27 @@ const App: React.FC = () => {
     readGeometryPlaneGridSettings()
   );
   const geometryEffectivePlaneGridSettings = useMemo<ReferencePlaneGridSettings>(() => {
-    if (!geometryPrecisionPickActive) return planeGridSettings;
-    return {
+    const mathScene = geometryMode === "procedural";
+    const refs = geometryViewportReferences;
+    const boardOnWorldPlane = refs.board.enabled && refs.offset === 0;
+    const settings = mathScene ? {
       ...planeGridSettings,
-      planeOpacity: Math.min(planeGridSettings.planeOpacity, geometryPickThroughHelpersEnabled ? 0.12 : 0.06),
-      showMinorGrid: geometryPickThroughHelpersEnabled ? planeGridSettings.showMinorGrid : false,
-      showLabels: geometryPickThroughHelpersEnabled ? planeGridSettings.showLabels : false,
-      showAxisLabels: geometryPickThroughHelpersEnabled ? planeGridSettings.showAxisLabels : false,
-    };
-  }, [geometryPickThroughHelpersEnabled, geometryPrecisionPickActive, planeGridSettings]);
+      showXY: geometryShowPlanes && planeGridSettings.showXY && !(boardOnWorldPlane && refs.axis === "xy"),
+      showXZ: geometryShowPlanes && planeGridSettings.showXZ && !(boardOnWorldPlane && refs.axis === "xz"),
+      showYZ: geometryShowPlanes && planeGridSettings.showYZ && !(boardOnWorldPlane && refs.axis === "yz"),
+      standaloneXYGrid: refs.flags.grid && !(boardOnWorldPlane && refs.axis === "xy"),
+      showGrid: refs.flags.grid,
+      showMinorGrid: false,
+      showAxes: refs.flags.axes,
+      showOrigin: refs.flags.origin,
+      showTickLabels: refs.flags.ticks,
+      showLabels: false,
+      showAxisLabels: refs.flags.axisNames,
+      planeOpacity: Math.min(planeGridSettings.planeOpacity, 0.09),
+    } : planeGridSettings;
+    if (!geometryPrecisionPickActive || geometryPickThroughHelpersEnabled) return settings;
+    return { ...settings, showMinorGrid: false, showLabels: false, showAxisLabels: false, showTickLabels: false };
+  }, [geometryPickThroughHelpersEnabled, geometryPrecisionPickActive, geometryMode, geometryShowPlanes, geometryViewportReferences, planeGridSettings]);
   const [colorMode, setColorMode] = useState<ColorMode>("solid");
   const [colorPalette, setColorPalette] = useState<ColorPalette>("blueRed");
   const [showGaussMap, setShowGaussMap] = useState(false);
@@ -74400,6 +74457,9 @@ case "mobius":
         case "view:toggle-side-panel":
           setShowRightPanel((v) => !v);
           return;
+        case "view:scene-focus":
+          setGeometrySceneFocus(value => !value);
+          return;
         case "view:toggle-status-bar":
           setShowStatusBar((v) => !v);
           return;
@@ -78723,7 +78783,7 @@ case "mobius":
   const geometryEffectiveInteractionQualityMode: MeshInteractionQualityMode =
     geometryGlobalQualityOverrideMode === "fast-preview"
       ? "fast-preview"
-      : geometryGlobalQualityOverrideMode === "full"
+      : geometryGlobalQualityOverrideMode === "full" || geometryGlobalQualityOverrideMode === "publication"
         ? "full"
         : geometryHeavySceneActive
           ? "fast-preview"
@@ -78741,7 +78801,8 @@ case "mobius":
   const geometryEffectiveHideSceneOverlays = geometryInteractionHideSceneOverlays;
   const geometryEffectiveHideWireframe = geometryInteractionHideWireframe;
   const geometryEffectiveRenderQuality: RenderQuality =
-    geometryGlobalQualityOverrideMode === "fast-preview" ? "performance" : "balanced";
+    geometryGlobalQualityOverrideMode === "fast-preview" ? "performance"
+      : geometryGlobalQualityOverrideMode === "publication" ? "sharp" : "balanced";
   const geometryFastModeActive = geometryGlobalQualityOverrideMode === "fast-preview";
   useEffect(() => {
     if (geometryVolumeRelationsDemoActive && geometryInteractionQualityMode === "full") return;
@@ -80678,8 +80739,9 @@ case "mobius":
     mode === "geometry" && geometryMode === "workbook" && geometryWorkbookUiMode === "full";
   const surfacePanelsAsDrawers =
     mode === "surfaces" && isSurfaceStackedLayout && !surfacePreviewFocusMode && !cleanScreenshotSurfaceActive;
+  const geometrySceneFocusActive = mode === "geometry" && geometrySceneFocus && !showGeometryFullWorkbookWorkspace;
   const geometryPanelsAsDrawers =
-    mode === "geometry" && isGeometryStackedLayout && !isPhoneLandscapeLayout && !showGeometryFullWorkbookWorkspace && !geometryScriptDockActive;
+    !geometrySceneFocusActive && mode === "geometry" && isGeometryStackedLayout && !isPhoneLandscapeLayout && !showGeometryFullWorkbookWorkspace && !geometryScriptDockActive;
   const showGeometryResultInspector = () => {
     setGeometryRightPanelTab("analysis");
     setShowRightPanel(true);
@@ -80702,14 +80764,14 @@ case "mobius":
     !activeDockLayout.leftCollapsed &&
     !activeDockLayout.viewerMaximized;
   const showGeometryRightPanel =
-    !geometryScriptDockActive && mode === "geometry" &&
+    !geometrySceneFocusActive && !geometryScriptDockActive && mode === "geometry" &&
     geometryMode === "procedural" &&
     showRightPanel &&
     !isPresentDisplayMode &&
     !isPhoneLandscapeLayout &&
     !activeDockLayout.rightCollapsed &&
     !activeDockLayout.viewerMaximized;
-  const showGeometryLeftPanel = !activeDockLayout.leftCollapsed && !activeDockLayout.viewerMaximized;
+  const showGeometryLeftPanel = !geometrySceneFocusActive && !activeDockLayout.leftCollapsed && !activeDockLayout.viewerMaximized;
   const activeSurfaceDockWidth = (showSurfaceLeftPanel ? leftWidth : 0) + (showSurfacesRightPanel ? rightWidth : 0);
   const complexDockBudget = Math.max(0, viewportSize.width - 600);
   const complexDockScale = complexMapWorkspaceActive && activeSurfaceDockWidth > complexDockBudget
@@ -86260,9 +86322,175 @@ case "mobius":
       )}
     </div>
   );
+  const geometryViewportActiveCell = geometryViewportReferences.board.enabled
+    ? geometryPrimitivePreviewPoint
+      ? getBoardCell(geometryConstructionPlane, geometryViewportReferences.board, geometryPrimitivePreviewPoint)
+      : geometryBoardCell && geometryBoardCell.row < geometryViewportReferences.board.rows &&
+        geometryBoardCell.column < geometryViewportReferences.board.columns ? geometryBoardCell : null
+    : null;
+  const geometryViewportReferencesVisible = geometryMode === "procedural" && !cleanScreenshotActive;
+  const geometryViewportPlaneEnabled = geometryViewportReferences.flags.constructionPlane || Boolean(geometryPrimitivePlacement);
+  const geometryViewportExtent = useMemo(() => {
+    let extent = 2.5;
+    for (const object of [...geometryObjects, ...geometryDatasetMeshObjects]) {
+      if (!object.visible) continue;
+      const pos = object.transform.position;
+      extent = Math.max(extent, Math.abs(pos[geometryConstructionPlane.uKey]), Math.abs(pos[geometryConstructionPlane.vKey]));
+    }
+    return extent * 1.15;
+  }, [geometryObjects, geometryDatasetMeshObjects, geometryConstructionPlane]);
+  const geometryViewportConstructionLayers = useMemo(() => geometryViewportReferencesVisible
+    ? buildConstructionReferences(geometryConstructionPlane, geometryViewportReferences.board, geometryViewportActiveCell,
+      geometryViewportPlaneEnabled, geometryViewportExtent) : null,
+  [geometryViewportReferencesVisible, geometryConstructionPlane, geometryViewportReferences.board,
+    geometryViewportActiveCell?.row, geometryViewportActiveCell?.column, geometryViewportPlaneEnabled, geometryViewportExtent]);
+  const geometryViewportSelection = useMemo(() => {
+    if (!geometryViewportReferencesVisible) return null;
+    const refs = geometryViewportPlaneEnabled && !geometryViewportReferences.flags.constructionPlane
+      ? { ...geometryViewportReferences, flags: { ...geometryViewportReferences.flags, constructionPlane: true } }
+      : geometryViewportReferences;
+    if (geometryPrimitivePlacement && geometryGalleryPreviewRecipe && geometryGallerySelectedCard) {
+      return buildViewportSelection({
+        name: geometryGallerySelectedCard.name,
+        type: geometryGalleryPreviewRecipe.type,
+        params: geometryGalleryPreviewRecipe.params ?? {},
+        transform: { position: geometryPrimitivePreviewPoint ?? GEOMETRY_ORIGIN, rotation: GEOMETRY_ORIGIN, scale: { x: 1, y: 1, z: 1 } },
+        preview: true,
+      }, geometryConstructionPlane, refs);
+    }
+    if (!geometrySelectedSceneObject?.visible) return null;
+    const selected = geometrySelectedSceneObject;
+    const resolved = refs.flags.bounds || refs.flags.label || refs.flags.normals ? resolveGeometrySceneMeshById(selected.id) : null;
+    return buildViewportSelection({
+      name: selected.name, type: "type" in selected ? selected.type : "mesh",
+      params: "params" in selected ? selected.params : {}, transform: selected.transform,
+      bounds: resolved ? boundsFromPositions(resolved.mesh.positions) : null,
+      normalSamples: resolved && refs.flags.normals ? sampleViewportNormals(resolved.mesh.positions, resolved.mesh.indices) : undefined,
+      preview: false,
+    }, geometryConstructionPlane, refs, geometryProceduralPick?.meshKey === selected.id ? geometryProceduralPick : null);
+  }, [geometryViewportReferencesVisible, geometryViewportPlaneEnabled, geometryViewportReferences,
+    geometryPrimitivePlacement, geometryGalleryPreviewRecipe, geometryGallerySelectedCard, geometryPrimitivePreviewPoint,
+    geometrySelectedSceneObject, resolveGeometrySceneMeshById, geometryConstructionPlane, geometryProceduralPick]);
+  const geometryViewportPersistentMeshes = useMemo(() => [
+    ...(geometrySectionCutaway?.cap ?? geometrySectionCap ?? []),
+    ...(geometryViewportConstructionLayers?.meshes ?? []),
+  ], [geometrySectionCutaway?.cap, geometrySectionCap, geometryViewportConstructionLayers]);
+  const geometryViewportPersistentLines = useMemo(() => [
+    ...(geometrySectionShowCap || geometrySectionCutaway ? geometrySectionOverlayGroups ?? [] : []),
+    ...(geometryViewportConstructionLayers?.lines ?? []),
+    ...(geometryViewportSelection?.lines ?? []),
+  ], [geometrySectionShowCap, geometrySectionCutaway, geometrySectionOverlayGroups, geometryViewportConstructionLayers, geometryViewportSelection]);
+  const geometryViewportPersistentPoints = useMemo(() => [
+    ...(geometryNotePointSets ?? []), ...(geometryViewportConstructionLayers?.points ?? []), ...(geometryViewportSelection?.points ?? []),
+  ], [geometryNotePointSets, geometryViewportConstructionLayers, geometryViewportSelection]);
+  const geometryViewportPersistentLabels = useMemo(() => [
+    ...(geometryNoteLabelSets ?? []), ...(geometryViewportConstructionLayers?.labels ?? []), ...(geometryViewportSelection?.labels ?? []),
+  ], [geometryNoteLabelSets, geometryViewportConstructionLayers, geometryViewportSelection]);
+  const chooseGeometryViewportDirection = (view: CameraOrientation | "free") => {
+    setGeometryViewportOrientation(view);
+    setGeometryViewPreset(view === "xy" ? "planar" : "3d");
+    setWorkspaceCameraPreset(view === "xy" ? "planar_view" : "threeD_view");
+    setGeometryViewportDirection(previous => view === "free" ? undefined : { view, token: (previous?.token ?? 0) + 1 });
+    if (view === "free") setGeometryResetToken(token => token + 1);
+  };
+  const geometryViewerPresentation = {
+    projection: geometryViewportProjection,
+    orientation: geometryViewportDirection,
+    onOrientationChange: setGeometryViewportOrientation,
+    onSelectOrientation: chooseGeometryViewportDirection,
+    scaleBar: geometryViewportReferencesVisible && geometryViewportReferences.flags.scale,
+    xray: geometryViewportDisplay === "xray",
+    referencePlane: geometryMode === "procedural" ? geometryConstructionPlane : undefined,
+    onReferencePick: (point: Vec3) => {
+      if (geometryMode !== "procedural" || !geometryViewportReferences.board.enabled) return false;
+      const cell = getBoardCell(geometryConstructionPlane, geometryViewportReferences.board, point);
+      setGeometryBoardCell(cell);
+      return Boolean(cell);
+    },
+    capture: geometryViewportCapture,
+    onCaptureHandled: () => setGeometryViewportCapture(previous => previous === geometryViewportCapture ? undefined : previous),
+    onCaptureStatus: setGeometryViewportNotice,
+  };
+  const geometryUseFullViewportStrip = !geometrySceneFocusActive && !geometryPrimitivePlacement && geometryViewerControlsOpen &&
+    geometryViewerControlsHaveRoom && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout;
+  const geometryViewportTools = (
+    <GeometryViewportTools
+      projection={geometryViewportProjection}
+      onProjection={setGeometryViewportProjection}
+      direction={geometryViewportOrientation === "free" && geometryViewPreset === "planar" ? "xy" : geometryViewportOrientation}
+      onDirection={chooseGeometryViewportDirection}
+      display={geometryWireframe ? "wireframe" : geometryViewportDisplay === "wireframe" ? "solid" : geometryViewportDisplay}
+      onDisplay={display => { setGeometryViewportDisplay(display); setGeometryWireframe(display === "wireframe"); }}
+      quality={geometryGlobalQualityOverrideMode}
+      onQuality={setGeometryGlobalQualityOverrideMode}
+      pick={geometryMode === "procedural" ? geometryProbeSelectionMode : undefined}
+      onPick={handleGeometryPickModeChange}
+      transform={geometryMode === "procedural" && geometryGizmoEnabled ? geometryGizmoMode : undefined}
+      onTransform={geometryMode === "procedural" ? handleToggleGeometryGizmoMode : undefined}
+      refs={geometryViewportReferences}
+      planes={{
+        showXY: geometryShowPlanes && planeGridSettings.showXY,
+        showXZ: geometryShowPlanes && planeGridSettings.showXZ,
+        showYZ: geometryShowPlanes && planeGridSettings.showYZ,
+      }}
+      onPlane={(plane, enabled) => {
+        setPlaneGridSettings(previous => ({
+          ...previous, showXY: geometryShowPlanes && previous.showXY,
+          showXZ: geometryShowPlanes && previous.showXZ,
+          showYZ: geometryShowPlanes && previous.showYZ,
+          [plane]: enabled,
+        }));
+        if (enabled) setGeometryShowPlanes(true);
+      }}
+      onReference={(reference, enabled) => setGeometryViewportReferences(previous => ({
+        ...previous, flags: { ...previous.flags, [reference]: enabled },
+      }))}
+      onSettings={next => {
+        if (next.axis !== geometryViewportReferences.axis || next.offset !== geometryViewportReferences.offset) {
+          setGeometryPrimitiveTarget(null);
+          setGeometryPrimitiveHover(null);
+        }
+        setGeometryBoardCell(null);
+        setGeometryViewportReferences(normalizeViewportReferences(next));
+      }}
+      canFitSelection={Boolean(geometrySelectedSceneObject?.visible && geometryMode === "procedural")}
+      fit={kind => {
+        if (kind === "home") {
+          setGeometryViewportDirection(undefined);
+          setGeometryViewportOrientation("free");
+          setGeometryViewPreset("3d");
+          setWorkspaceCameraPreset("reset_camera");
+          setGeometryResetToken(token => token + 1);
+        } else if (kind === "selection") {
+          if (geometrySelectedObjectId) handleFocusUnifiedNode(`scene:${geometrySelectedObjectId}`);
+        } else handleGeometryFit(kind === "all" ? "scene" : kind);
+      }}
+      teachingFrames={geometryMode !== "procedural"}
+      onCapture={() => {
+        setGeometryViewportNotice("");
+        if (window.appCapture?.captureScreenshot) {
+          void handleScreenshot("scene");
+        } else {
+          setGeometryViewportCapture({ kind: "screenshot" });
+        }
+      }}
+      onExport={() => { void handleExportAllVisibleGeometryObjectsGlb(); }}
+      onCopy={() => {
+        setGeometryViewportNotice("");
+        const rect = getSceneCaptureRect();
+        if (rect && window.appCapture?.copySceneView) {
+          void window.appCapture.copySceneView(rect)
+            .then(result => setGeometryViewportNotice(result.ok ? "View copied." : result.error ?? "Could not copy the view."))
+            .catch(() => setGeometryViewportNotice("Could not copy the view."));
+        } else setGeometryViewportCapture({ kind: "copy" });
+      }}
+      focused={geometrySceneFocusActive}
+      onFocus={() => setGeometrySceneFocus(value => !value)}
+    />
+  );
   return (
     <GeometryWorkspaceLink><GeometryScriptPlacementContext.Provider value={{ placement: geometryScriptPlacement, viewport: geometryScriptViewportHost, dock: geometryScriptDockHost, onChange: handleGeometryScriptPlacement, sessionScope: activeProjectDocumentId ?? "workspace", onFeedback: setGeometryScriptFeedback, dockWidth: geometryScriptDockWidth, onDockWidthChange: resizeGeometryScriptDock }}>
-    <div className="math3d-app" data-testid="app-shell" data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
+    <div className="math3d-app" data-testid="app-shell" data-geometry-focus={geometrySceneFocusActive || undefined} data-project-document-id={activeProjectDocumentId ?? undefined} style={rootStyle}>
       <KernelWorkspacePanel
         dock={mode === "geometry" && geometryMode === "procedural" ? { host: geometryKernelDockHost } : undefined}
         captureProjectThumbnail={() => captureProjectViewThumbnail(document.querySelector(hasSavedDocumentViewport ? '[data-testid="project-source-view"]' : '[data-testid="module-workspace"]'))}
@@ -110912,7 +111140,15 @@ case "mobius":
                 alignItems: "stretch",
               }}
             >
-              {!geometryPrimitivePlacement && geometryViewerControlsOpen &&
+              {!geometryUseFullViewportStrip && (geometrySceneFocusActive || geometryPrimitivePlacement || geometryViewerControlsOpen) && (
+                <div className="geometry-viewport-command-row" style={{
+                  gridColumn: isGeometryStackedLayout && !geometrySceneFocusActive ? undefined : 1,
+                  gridRow: geometrySceneFocusActive ? 1 : isGeometryStackedLayout ? undefined : 2,
+                }}>
+                  {geometryViewportTools}
+                </div>
+              )}
+              {!geometrySceneFocusActive && !geometryPrimitivePlacement && geometryViewerControlsOpen &&
                 geometryViewerControlsHaveRoom &&
                 !geometryPanelsAsDrawers &&
                 !isPhoneLandscapeLayout && (
@@ -110937,7 +111173,7 @@ case "mobius":
                   }}
                 />
               )}
-              {!geometryPrimitivePlacement && geometryViewerControlsOpen &&
+              {!geometrySceneFocusActive && !geometryPrimitivePlacement && geometryViewerControlsOpen &&
                 !geometryViewerControlsHaveRoom &&
                 !geometryPanelsAsDrawers &&
                 !isPhoneLandscapeLayout && (
@@ -110984,10 +111220,7 @@ case "mobius":
                   />
                 </div>
               )}
-              {!geometryPrimitivePlacement && geometryViewerControlsOpen &&
-                geometryViewerControlsHaveRoom &&
-                !geometryPanelsAsDrawers &&
-                !isPhoneLandscapeLayout && (
+              {geometryUseFullViewportStrip && (
               <ViewerControlsStrip
                 testId="geometry-viewer-controls-strip"
                 density={geometryViewerControlsDensity}
@@ -110998,13 +111231,15 @@ case "mobius":
                   gridColumn: isGeometryStackedLayout ? undefined : "1",
                   gridRow: isGeometryStackedLayout ? undefined : "1",
                   borderBottom: "1px solid #9fb0c7",
-                  maxHeight: isGeometryStackedLayout ? undefined : "min(160px, 22vh)",
-                  overflowY: isGeometryStackedLayout ? undefined : "auto",
+                  overflow: "visible",
+                  position: "relative",
+                  zIndex: 65,
                   padding:
                     geometryViewerControlsDensity === "compact" ? "3px 170px 3px 5px" : "5px 170px 5px 7px",
                   background: "linear-gradient(180deg, #f8fbff 0%, #f1f6fd 100%)",
                 }}
               >
+                {geometryViewportTools}
                 {geometryMode === "procedural" && geometryViewerControlsDensity === "normal" && (
                   <ViewerControlGroup
                     label="Transform"
@@ -111321,114 +111556,6 @@ case "mobius":
                 </ViewerControlGroup>
                   </div>
                 </details>
-                <ViewerControlGroup
-                  label="Viewport"
-                  density={geometryViewerControlsDensity}
-                  style={{ flex: geometryViewerControlsDensity === "compact" ? "1 1 330px" : "1 1 440px" }}
-                >
-                  <div
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 3,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <span style={{ ...viewerControlLabelStyle, color: "#475569" }}>
-                      Quality {geometryGlobalQualityOverrideMode === "auto" && geometryHeavySceneActive ? "Auto→Fast" : ""}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setGeometryGlobalQualityOverrideMode("auto")}
-                      aria-pressed={geometryGlobalQualityOverrideMode === "auto"}
-                      style={pill(geometryGlobalQualityOverrideMode === "auto")}
-                    >
-                      Auto
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGeometryGlobalQualityOverrideMode("fast-preview")}
-                      aria-pressed={geometryGlobalQualityOverrideMode === "fast-preview"}
-                      style={pill(geometryGlobalQualityOverrideMode === "fast-preview")}
-                    >
-                      Fast
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGeometryGlobalQualityOverrideMode("full")}
-                      aria-pressed={geometryGlobalQualityOverrideMode === "full"}
-                      style={pill(geometryGlobalQualityOverrideMode === "full")}
-                    >
-                      Full
-                    </button>
-                  </div>
-                  <span style={{ ...viewerControlLabelStyle, marginLeft: 4 }}>
-                    {geometryViewerControlsDensity === "compact" ? "Cam" : "Camera"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleGeometryApplyViewPreset("3d")}
-                    aria-pressed={geometryViewPreset === "3d"}
-                    style={viewerControlButtonStyle(geometryViewPreset === "3d", geometryViewerControlsDensity)}
-                  >
-                    3D
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleGeometryApplyViewPreset("planar")}
-                    aria-pressed={geometryViewPreset === "planar"}
-                    title="Look straight at the XY plane"
-                    style={viewerControlButtonStyle(geometryViewPreset === "planar", geometryViewerControlsDensity)}
-                  >
-                    Planar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleGeometryFit("scene")}
-                    style={viewerControlButtonStyle(false, geometryViewerControlsDensity)}
-                  >
-                    Fit scene
-                  </button>
-                  <details className={geometryViewerControlsDensity === "compact" ? "geometry-compact-display" : undefined}
-                    open={geometryViewerControlsDensity === "normal"}>
-                    <summary data-testid="geometry-camera-options" hidden={geometryViewerControlsDensity === "normal"}>Camera options</summary>
-                    <div className="geometry-display-options geometry-camera-options">
-                  <button
-                    type="button"
-                    onClick={() => handleGeometryFit("stage")}
-                    style={viewerControlButtonStyle(false, geometryViewerControlsDensity)}
-                  >
-                    {geometryViewerControlsDensity === "compact" ? "Fit stage" : "Fit active stage"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleGeometryFit("claim")}
-                    style={viewerControlButtonStyle(false, geometryViewerControlsDensity)}
-                  >
-                    Fit claim
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setWorkspaceCameraPreset("reset_camera");
-                      setGeometryResetToken((t) => t + 1);
-                    }}
-                    style={viewerControlButtonStyle(false, geometryViewerControlsDensity)}
-                  >
-                    {geometryViewerControlsDensity === "compact" ? "Reset" : "Reset camera"}
-                  </button>
-                  <label style={viewerControlCheckStyle}>
-                    <input
-                      type="checkbox"
-                      checked={geometryIncludeHelpersInFit}
-                      onChange={(event) => setGeometryIncludeHelpersInFit(event.target.checked)}
-                    />
-                    {geometryViewerControlsDensity === "compact" ? "Helpers" : "Include helpers in fit"}
-                  </label>
-                    </div>
-                  </details>
-                </ViewerControlGroup>
-
                 {geometryInlineObjectControls && (
                   <details className="geometry-compact-display geometry-selection-options">
                     <summary data-testid="geometry-selection-options">Selection</summary>
@@ -111580,6 +111707,7 @@ case "mobius":
               >
                 <div
                   data-testid="main-viewer"
+                  data-placement-active={!!geometryPrimitivePlacement}
                   ref={geometrySceneCaptureRef}
                   data-report-open={geometryReportOpen && geometryMode === "procedural" ? "true" : undefined}
                   data-report-expanded={geometryReportExpanded ? "true" : undefined}
@@ -111594,7 +111722,7 @@ case "mobius":
                       ? geometryAtlasHeight + 260 : 0,
                     minWidth: 0,
                     gridColumn: isGeometryStackedLayout ? undefined : "1",
-                    gridRow: isGeometryStackedLayout ? undefined : "3",
+                    gridRow: geometrySceneFocusActive ? "2 / -1" : isGeometryStackedLayout ? undefined : "3",
                     overflow: "hidden",
                     background: "#f8fbff",
                     position: "relative",
@@ -111602,16 +111730,16 @@ case "mobius":
                   }}
                 >
                   <div className="geometry-script-viewport-host" data-testid="geometry-script-viewport-host" data-object-controls={geometryMode === "procedural" ? "true" : "false"} ref={setGeometryScriptViewportHost} />
-                  <GeometrySceneOverlay key={`${geometrySceneSourceKey}:${geometryConstructionState?.taskId ?? "scene"}`}
+                  {!geometrySceneFocusActive && <GeometrySceneOverlay key={`${geometrySceneSourceKey}:${geometryConstructionState?.taskId ?? "scene"}`}
                     construction={geometryMode === "scratch" || geometryMode === "workbook" ? geometryConstructionState : null}
                     feedback={geometryScriptWorkspaceActive ? geometryScriptFeedback : null}
                     missingScene={(geometryMode === "scratch" || geometryMode === "workbook") && !geometryConstructionState}
                     scriptInViewport={geometryScriptPlacement === "viewport" && geometryScriptWorkspaceActive}
-                    onOpenScript={openGeometryScriptWorkspace} onOpenProblem={openGeometryOlympiadPath} />
-                  {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !cleanScreenshotActive && !geometryInlineObjectControls && !geometryViewportPreviewCanApply && geometryObjectContextVisibleInViewer && (
+                    onOpenScript={openGeometryScriptWorkspace} onOpenProblem={openGeometryOlympiadPath} />}
+                  {geometryMode === "procedural" && geometryProceduralPanelTab !== "demonstrations" && !geometrySceneFocusActive && !cleanScreenshotActive && !geometryInlineObjectControls && !geometryViewportPreviewCanApply && geometryObjectContextVisibleInViewer && (
                     geometryObjectControls
                   )}
-                  {!geometryPrimitivePlacement && !geometryViewerControlsOpen && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && (
+                  {!geometrySceneFocusActive && !geometryPrimitivePlacement && !geometryViewerControlsOpen && !geometryPanelsAsDrawers && !isPhoneLandscapeLayout && (
                     <button
                       type="button"
                       data-testid="geometry-viewer-controls-show"
@@ -111651,7 +111779,7 @@ case "mobius":
                       {selectionEventStatus.label}
                     </div>
                   )}
-                  {isPhoneLandscapeLayout && geometryMode === "procedural" && !geometryPanelsAsDrawers && (
+                  {!geometrySceneFocusActive && isPhoneLandscapeLayout && geometryMode === "procedural" && !geometryPanelsAsDrawers && (
                     <div
                       style={{
                         position: "absolute",
@@ -112493,16 +112621,21 @@ case "mobius":
                   extraOverlayMeshGroups={geometryMode !== "procedural" ? null : geometrySectionCutaway
                     ? (sectionShowsOtherEvidence && geometryEvidenceRendering ? [geometryEvidenceRendering.mesh, ...geometryEvidenceRendering.glyphs] : null)
                     : geometryEvidenceOverlayMeshes}
-                  persistentOverlayMeshGroups={geometrySectionCutaway?.cap ?? geometrySectionCap}
-                  persistentOverlayPolylineGroups={geometrySectionShowCap || geometrySectionCutaway ? geometrySectionOverlayGroups : null}
+                  persistentOverlayMeshGroups={geometryViewportPersistentMeshes}
+                  persistentOverlayPolylineGroups={geometryViewportPersistentLines}
                   extraOverlayPointSets={geometryMode === "procedural" && !geometrySectionCutaway ? geometryProceduralSelectionPointSets : null}
-                  persistentOverlayPointSets={geometryNotePointSets}
+                  persistentOverlayPointSets={geometryViewportPersistentPoints}
                   wireframe={geometryWireframe}
-                  showPlanes={geometryShowPlanes}
-                  showViewGizmo={!geometryPlanarSceneActive}
+                  showPlanes={geometryShowPlanes || (geometryMode === "procedural" && (
+                    geometryViewportReferences.flags.axes || geometryViewportReferences.flags.grid ||
+                    geometryViewportReferences.flags.origin || geometryViewportReferences.flags.ticks || geometryViewportReferences.flags.axisNames))}
+                  showViewGizmo={geometryMode === "procedural" || !geometryPlanarSceneActive || geometrySceneFocusActive}
                   planeGridSettings={geometryEffectivePlaneGridSettings}
-                  materialOpacity={geometryPrecisionPickActive ? Math.min(geometryOpacity, 0.72) : geometryOpacity}
-                  showBoundingBox={!geometryPlanarSceneActive && !(geometryPrecisionPickActive && !geometryPickThroughHelpersEnabled)}
+                  geometryPresentation={geometryViewerPresentation}
+                  materialOpacity={geometryViewportDisplay === "xray" ? Math.min(geometryOpacity, 0.34)
+                    : geometryViewportDisplay === "transparent" ? Math.min(geometryOpacity, 0.46)
+                    : geometryPrecisionPickActive ? Math.min(geometryOpacity, 0.72) : geometryOpacity}
+                  showBoundingBox={geometryMode !== "procedural" && !geometryPlanarSceneActive && !(geometryPrecisionPickActive && !geometryPickThroughHelpersEnabled)}
                   resetToken={geometryResetToken}
                   planarView={geometryViewPreset === "planar"}
                   cameraOverride={
@@ -112535,7 +112668,7 @@ case "mobius":
                         : geometryProceduralHighlightPointSets
                   }
                   overlayLabelSets={geometryProceduralViewerLabelSets}
-                  persistentOverlayLabelSets={geometryNoteLabelSets}
+                  persistentOverlayLabelSets={geometryViewportPersistentLabels}
                   dragEnabled={
                     (geometryTransformGizmoActive && geometryGizmoMode === "translate") ||
                     ((geometryMode === "scratch" || geometryMode === "workbook") &&
@@ -112646,6 +112779,7 @@ case "mobius":
                   }
                   placement={geometryPrimitivePlacement ? {
                     dragType: GEOMETRY_PRIMITIVE_DRAG_TYPE,
+                    preferReferencePlane: modifiers => modifiers.ctrlKey || geometryCreatePlacementTarget === "click-viewer" || geometryCreatePlacementTarget === "on-grid",
                     onHover: setGeometryPrimitiveHover,
                     onTarget: handleGeometryPrimitiveTarget,
                   } : undefined}
@@ -112658,6 +112792,15 @@ case "mobius":
                     geometryMode === "procedural" && geometryProbeSelectionMode !== "object" ? geometrySelectedObjectId : null
                   }
                 />
+                  {geometryMode === "procedural" && !cleanScreenshotActive && (
+                    <>
+                      <GeometryReferenceReadout frame={geometryConstructionPlane} refs={geometryViewportReferences} cell={geometryViewportActiveCell} />
+                      {geometryViewportSelection?.readout && geometryViewportReferences.flags.label && !geometryPrimitivePlacement && (
+                        <GeometrySelectionReadout key={geometrySelectedObjectId} selection={geometryViewportSelection.readout} />
+                      )}
+                      {geometryViewportNotice && <div className="geometry-viewport-notice" role="status">{geometryViewportNotice}</div>}
+                    </>
+                  )}
                   {geometryPrimitivePlacement && geometryGallerySelectedCard && (
                     <GeometryPlacementToolbar
                       key={geometryPrimitivePlacement}
@@ -112668,6 +112811,10 @@ case "mobius":
                       target={geometryCreatePlacementTarget}
                       targets={GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS}
                       position={geometryPrimitivePreviewPoint ? fmt3(geometryPrimitivePreviewPoint) : null}
+                      previewDetails={geometryViewportSelection?.readout.relation ?? null}
+                      constructionReference={geometryCreatePlacementTarget === "click-viewer" || geometryCreatePlacementTarget === "on-grid"
+                        ? geometryConstructionPlane.label
+                        : GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.find(option => option.id === geometryCreatePlacementTarget)?.label ?? null}
                       message={geometryPrimitivePlacementMessage ||
                         (geometryCreatePlacementTarget === "along-selected-edge" && geometryPrimitiveHover &&
                           !geometryPrimitiveHover.modifiers?.ctrlKey && !geometryPrimitivePreviewPoint
@@ -112807,7 +112954,7 @@ case "mobius":
                     </div>
                   </div>
                 )}
-                {geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" && !cleanScreenshotActive && (
+                {!geometrySceneFocusActive && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" && !cleanScreenshotActive && (
                   <div
                     data-testid="geometry-viewport-selection-breadcrumb"
                     style={{
@@ -112833,7 +112980,7 @@ case "mobius":
                     {geometrySelectionBreadcrumb}
                   </div>
                 )}
-                {geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" && commandPreviewOverlaysVisible && geometryVisibleContextualViewportPreview && (
+                {!geometrySceneFocusActive && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" && commandPreviewOverlaysVisible && geometryVisibleContextualViewportPreview && (
                   <ContextualViewportPreviewBadge
                     testId="geometry-viewport-command-preview"
                     preview={geometryVisibleContextualViewportPreview}
@@ -112858,7 +113005,7 @@ case "mobius":
                     }}
                   />
                 )}
-                {geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" &&
+                {!geometrySceneFocusActive && geometryObjectContextVisibleInViewer && !geometryCompactObjectSelection && geometryMode === "procedural" &&
                   geometryProbeSelectionMode === "object" &&
                   !!geometrySelectedSceneObject &&
                   !cleanScreenshotActive && (

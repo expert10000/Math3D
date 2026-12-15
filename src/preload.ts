@@ -549,6 +549,8 @@ contextBridge.exposeInMainWorld("projectDurability", Object.freeze({
 contextBridge.exposeInMainWorld("appCapture", {
   captureProjectThumbnail: (rect: { x: number; y: number; width: number; height: number }): Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }> =>
     ipcRenderer.invoke("app:capture-project-thumbnail", rect),
+  copySceneView: (rect: AppCaptureScreenshotRequest["rect"]): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke("app:copy-scene-view", rect),
   captureScreenshot: (req: AppCaptureScreenshotRequest): Promise<AppCaptureScreenshotResponse> =>
     ipcRenderer.invoke("app:capture-screenshot", req),
   listScreenshots: (req?: AppCaptureListRequest): Promise<AppCaptureListResponse> =>
@@ -821,6 +823,9 @@ contextBridge.exposeInMainWorld("computeEngines", {
 });
 
 contextBridge.exposeInMainWorld("appRuntime", {
+  enableGeometrySceneFocusShortcut: (enabled: boolean): void => {
+    ipcRenderer.send("app:geometry-scene-focus-shortcut", enabled);
+  },
   geometrySmoke: geometrySmokeEnabled,
   e2e: e2eRuntimeEnabled || meshTraceAutoRun.length > 0,
   meshTraceAutoRun: meshTraceAutoRun || null,

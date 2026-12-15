@@ -1,0 +1,205 @@
+.geometry-viewport-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  pointer-events: auto;
+  color: var(--text);
+  font: 500 12px/1.35 system-ui, sans-serif;
+}
+
+.geometry-viewport-tools > details {
+  position: relative;
+  min-width: 0;
+}
+
+.geometry-viewport-tools :is(summary, button, select, input[type="number"]),
+.geometry-selection-label-button {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--workspace-control-border);
+  border-radius: 6px;
+  background: var(--workspace-control-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.geometry-viewport-tools > button,
+.geometry-viewport-tools summary {
+  min-height: 28px;
+}
+
+.geometry-viewport-tools summary {
+  cursor: pointer;
+}
+
+.geometry-viewport-tools :is(button, summary):hover,
+.geometry-viewport-tools button[aria-pressed="true"] {
+  border-color: var(--workspace-control-active-border);
+  background: var(--workspace-control-active-bg);
+}
+
+.geometry-viewport-tools summary small {
+  color: var(--muted);
+}
+
+.geometry-viewport-menu {
+  position: absolute;
+  z-index: 75;
+  top: calc(100% + 3px);
+  inset-inline-start: 0;
+  min-width: 114px;
+  max-width: min(87vw, 305px);
+  max-height: min(68vh, 500px);
+  overflow: auto;
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid var(--workspace-control-border);
+  border-radius: 8px;
+  background: var(--panel-strong);
+  box-shadow: var(--shadow-soft);
+}
+
+.geometry-viewport-menu button { text-align: left; }
+.geometry-viewport-menu button:disabled { opacity: .55; }
+.geometry-viewport-menu label:has(select),
+.geometry-viewport-menu label:has(input[type="number"]) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.geometry-viewport-menu label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.geometry-viewport-menu input[type="checkbox"] { margin: 0; }
+
+.geometry-reference-menu { width: min(76vw, 288px); }
+.geometry-reference-columns,
+.geometry-reference-numerics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.geometry-reference-numerics { border-top: 1px solid var(--workspace-control-border); padding-top: 5px; }
+
+.geometry-scene-selection-readout,
+.geometry-reference-readout,
+.geometry-view-scale {
+  z-index: 11;
+  position: absolute;
+  max-width: min(72%, 370px);
+  padding: 5px 8px;
+  border: 1px solid var(--workspace-control-border);
+  border-radius: 7px;
+  background: var(--panel-strong);
+  color: var(--text);
+  font: 12px/1.4 system-ui, sans-serif;
+}
+
+.geometry-scene-selection-readout { top: 10px; left: 10px; }
+.geometry-scene-selection-readout p { margin: 4px 0 0; }
+.geometry-scene-selection-readout code { display: block; padding-top: 5px; overflow-wrap: anywhere; }
+.geometry-scene-selection-readout p[data-testid="geometry-plane-relation"] { color: #98315b; }
+
+.geometry-selection-label-button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 7px;
+  cursor: pointer;
+}
+.geometry-selection-label-button strong { flex: 1; overflow-wrap: anywhere; }
+.geometry-selection-label-button span[data-preview="true"] { color: #9c4a12; }
+.geometry-selection-label-button span[data-preview="false"] { color: #1b577c; }
+
+.geometry-reference-readout {
+  bottom: 11px;
+  left: 12px;
+  display: grid;
+  gap: 2px;
+  pointer-events: none;
+}
+[data-placement-active="true"] .geometry-reference-readout { right: 12px; left: auto; }
+.geometry-view-scale {
+  bottom: 10px;
+  right: 12px;
+  min-width: 34px;
+  max-width: 135px;
+  padding: 1px 3px 4px;
+  border-width: 0 1px 2px;
+  border-radius: 0;
+  text-align: center;
+  box-sizing: border-box;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.geometry-view-scale:empty { display: none; }
+[data-placement-active="true"] .geometry-view-scale { bottom: 70px; }
+
+[data-geometry-focus="true"] :is(.math3d-main-header, [data-testid="app-status-bar"], [data-testid="geometry-bottom-nav"]) {
+  display: none !important;
+}
+[data-geometry-focus="true"] [data-testid="geometry-viewer-panel"] {
+  position: fixed !important;
+  inset: 0;
+  z-index: 180;
+  border: 0 !important;
+  border-radius: 0 !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+[data-geometry-focus="true"] .geometry-viewport-tools {
+  padding: 4px 7px;
+}
+
+@media (max-width: 650px) {
+  .geometry-viewport-tools details:nth-last-child(-n+4) .geometry-viewport-menu {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+  }
+  .geometry-viewport-tools .geometry-reference-menu {
+    position: fixed;
+    top: 72px;
+    inset-inline: 8px auto;
+  }
+  .geometry-scene-selection-readout { max-width: calc(100% - 135px); }
+}
+
+.geometry-viewport-command-row {
+  position: relative;
+  z-index: 65;
+  min-width: 0;
+  background: var(--panel-strong);
+  border-bottom: 1px solid var(--workspace-control-border);
+}
+.geometry-viewport-command-row > .geometry-viewport-tools { padding: 3px 6px; }
+
+.geometry-viewport-notice {
+  position: absolute;
+  z-index: 14;
+  bottom: 42px;
+  right: 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--panel-strong);
+  color: var(--text);
+  font: 12px/1.35 system-ui, sans-serif;
+}
+
+.geometry-draft-badge {
+  padding: 1px 5px;
+  border: 1px solid #bd9569;
+  border-radius: 4px;
+  color: #854112;
+  font: 600 10px/1.25 system-ui, sans-serif;
+}
+
+[data-geometry-focus="true"] [data-testid="geometry-viewer-panel"] {
+  display: grid !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+}

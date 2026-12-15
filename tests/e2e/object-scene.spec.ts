@@ -1,3 +1,4 @@
+import { chooseGeometryOrientation, setGeometryViewportQuality } from "./helpers/geometryViewportControls";
 import { clickGeometryControl, geometryControl } from "../helpers/geometryControl";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import type { ElectronApplication } from "playwright";
@@ -570,7 +571,81 @@ test("Scene Explorer shows live algebra, construction links, and deletion impact
   }
 });
 
-test("Geometry Scene Wireframe eye updates the Fast viewport", async () => {
+test("Geometry viewport exposes sphere contact, board dimensions, camera projection, and scene focus", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-viewport-reference-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp({ APPDATA: profileDir, LOCALAPPDATA: profileDir });
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1700, height: 1000 });
+    await resetStorage(page);
+    await openProceduralGeometry(page);
+    await page.getByTestId("geometry-primary-create").click();
+    await page.getByTestId("geometry-gallery-card-sphere").click();
+    const placement = page.getByTestId("geometry-placement-toolbar");
+    await expect(placement.getByText("Preview", { exact: true })).toBeVisible();
+    await expect(placement).toContainText("XY plane");
+    await placement.getByRole("button", { name: "Create at origin", exact: true }).click();
+
+    const selection = page.getByTestId("geometry-scene-selection");
+    await expect(selection).toContainText("In scene");
+    await selection.getByRole("button").click();
+    await expect(selection).toContainText("x² + y² + z² = 1");
+    await expect(selection).toContainText("Centre (0, 0, 0) · r = 1");
+
+    const toolbar = page.getByTestId("geometry-viewport-tools");
+    await toolbar.getByText("References", { exact: true }).click();
+    const references = toolbar.getByTestId("geometry-reference-menu");
+    await references.getByRole("checkbox", { name: "Checkerboard", exact: true }).check();
+    await references.getByRole("spinbutton", { name: "Rows", exact: true }).fill("4");
+    await references.getByRole("spinbutton", { name: "Columns", exact: true }).fill("6");
+    await references.getByRole("spinbutton", { name: "Cell size", exact: true }).fill("0.5");
+    await expect(page.getByTestId("geometry-reference-readout")).toContainText("6 × 4 cells · 3 × 2 units");
+    await expect(page.getByTestId("geometry-plane-relation")).toContainText("Plane section");
+    const offset = references.getByRole("spinbutton", { name: "Plane offset", exact: true });
+    await offset.fill("-1");
+    await expect(page.getByTestId("geometry-plane-relation")).toContainText("Tangent to plane at (0, 0, -1)");
+    await offset.fill("1");
+    await expect(page.getByTestId("geometry-plane-relation")).toContainText("Tangent to plane at (0, 0, 1)");
+    await offset.fill("2");
+    await expect(page.getByTestId("geometry-plane-relation")).toContainText("1 unit");
+    await toolbar.getByText("References", { exact: true }).click();
+
+    await toolbar.getByText("Camera", { exact: true }).click();
+    const projection = toolbar.getByLabel("Camera projection");
+    await projection.selectOption("orthographic");
+    await expect(projection).toHaveValue("orthographic");
+    const viewer = page.getByTestId("main-viewer");
+    const orientation = viewer.getByTestId("surface-view-orientation");
+    const direction = toolbar.getByLabel("Camera direction");
+    await direction.selectOption("xy");
+    await expect(orientation).toBeVisible();
+    await toolbar.getByText("Camera", { exact: true }).click();
+    await orientation.getByRole("button", { name: "Open view menu" }).click();
+    await orientation.getByRole("menuitem", { name: "Isometric" }).click();
+    await expect(orientation).toContainText("Isometric");
+    await expect(page.getByTestId("geometry-view-scale")).toContainText("units");
+
+    const viewerBounds = await viewer.boundingBox();
+    const orientationBounds = await orientation.boundingBox();
+    expect(viewerBounds && orientationBounds && orientationBounds.x > viewerBounds.x + viewerBounds.width / 2).toBe(true);
+    expect(viewerBounds && orientationBounds && orientationBounds.y < viewerBounds.y + 35).toBe(true);
+
+    await page.keyboard.press("F11");
+    await expect(page.getByTestId("app-shell")).toHaveAttribute("data-geometry-focus", "true");
+    await expect(page.getByTestId("geometry-left-panel")).toBeHidden();
+    await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeHidden();
+    await expect(orientation).toBeVisible();
+    await toolbar.getByRole("button", { name: "Exit focus", exact: true }).click();
+    await expect(page.getByTestId("geometry-left-panel")).toBeVisible();
+  } finally {
+    if (app) await app.close();
+    rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Geometry Scene Wireframe eye updates the Draft viewport", async () => {
   const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-wireframe-"));
   let app: ElectronApplication | null = null;
   try {
@@ -583,8 +658,14 @@ test("Geometry Scene Wireframe eye updates the Fast viewport", async () => {
     await openGeometrySceneTree(page);
 
     const viewer = page.getByTestId("geometry-viewer-panel");
-    await viewer.getByRole("button", { name: "Fast", exact: true }).click();
-    await viewer.getByRole("button", { name: "Planar", exact: true }).click();
+    await setGeometryViewportQuality(viewer, "Draft");
+    await chooseGeometryOrientation(viewer, "xy");
+    const references = viewer.getByTestId("geometry-viewport-tools").getByText("References", { exact: true });
+    await references.click();
+    for (const name of ["XYZ axes", "Adaptive XY grid", "Origin marker", "Axis names", "Centre marker"]) {
+      await viewer.getByRole("checkbox", { name, exact: true }).uncheck();
+    }
+    await references.click();
     await viewer.getByText("Display options", { exact: true }).click();
     const wireframe = viewer.getByRole("checkbox", { name: "Wireframe", exact: true });
     await expect(wireframe).not.toBeChecked();

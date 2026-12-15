@@ -1,3 +1,4 @@
+import { chooseGeometryOrientation, setGeometryViewportQuality, fitGeometryViewport } from "./helpers/geometryViewportControls";
 import { clickGeometryControl } from "../helpers/geometryControl";
 import { test, expect, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
@@ -50,9 +51,9 @@ test("Geometry measures and isolates both sides of a solid section in the main v
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
     await page.getByTestId("geometry-professional-panel-analysis").click();
     const viewer = page.getByTestId("geometry-viewer-panel");
-    await viewer.getByRole("button", { name: "Planar", exact: true }).first().click();
+    await chooseGeometryOrientation(viewer, "xy");
     await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
-    await viewer.getByRole("button", { name: "Fit scene", exact: true }).first().click();
+    await fitGeometryViewport(viewer);
 
     const offset = page.getByLabel("Section offset", { exact: true });
     const pos = page.getByTestId("geometry-section-positive-volume");
@@ -1001,8 +1002,8 @@ test("Geometry cross-section measures and fills a torus ring while leaving its c
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
     await page.getByTestId("geometry-professional-panel-analysis").click();
     const viewer = page.getByTestId("geometry-viewer-panel");
-    await viewer.getByRole("button", { name: "Fast", exact: true }).click();
-    await viewer.getByRole("button", { name: "Planar", exact: true }).first().click();
+    await setGeometryViewportQuality(viewer, "Draft");
+    await chooseGeometryOrientation(viewer, "xy");
     await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
 
     const area = 96 * Math.sin(Math.PI / 24);
@@ -1167,8 +1168,8 @@ test("Geometry measures a face-aligned box and sends its four-edge boundary to C
     await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
     await page.getByTestId("geometry-professional-panel-analysis").click();
     const viewer = page.getByTestId("geometry-viewer-panel");
-    await viewer.getByRole("button", { name: "Fast", exact: true }).click();
-    await viewer.getByRole("button", { name: "Planar", exact: true }).first().click();
+    await setGeometryViewportQuality(viewer, "Draft");
+    await chooseGeometryOrientation(viewer, "xy");
     await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
 
     const area = page.getByTestId("geometry-section-area");

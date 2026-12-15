@@ -914,6 +914,7 @@ declare global {
     volumeStream?: import("../../src/shared/volumeStreaming").VolumeStreamApi;
     appCapture?: {
       captureProjectThumbnail?: (rect: { x: number; y: number; width: number; height: number }) => Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }>;
+      copySceneView?: (rect: AppCaptureScreenshotRequest["rect"]) => Promise<{ ok: boolean; error?: string }>;
       captureScreenshot: (req: AppCaptureScreenshotRequest) => Promise<AppCaptureScreenshotResponse>;
       listScreenshots: (req?: AppCaptureListRequest) => Promise<AppCaptureListResponse>;
     };
@@ -978,6 +979,7 @@ declare global {
       openDockerGuide: () => Promise<{ ok: boolean }>;
     };
     appRuntime?: {
+      enableGeometrySceneFocusShortcut?: (enabled: boolean) => void;
       geometrySmoke?: boolean;
       e2e?: boolean;
       meshTraceAutoRun?: string | null;

@@ -10,7 +10,7 @@ type Parameter = {
 };
 
 export function GeometryPlacementToolbar<Target extends string>({
-  name, parameters, presets, presetId, target, targets, position, message, hasTarget, canConfirm,
+  name, parameters, presets, presetId, target, targets, position, previewDetails, constructionReference, message, hasTarget, canConfirm,
   onParameter, onPreset, onTarget, onConfirm, onCancel, onCreateAtOrigin,
 }: {
   name: string;
@@ -20,6 +20,8 @@ export function GeometryPlacementToolbar<Target extends string>({
   target: Target;
   targets: readonly { id: Target; label: string }[];
   position: string | null;
+  previewDetails?: string | null;
+  constructionReference?: string | null;
   message: string;
   hasTarget: boolean;
   canConfirm: boolean;
@@ -34,7 +36,7 @@ export function GeometryPlacementToolbar<Target extends string>({
   return (
     <section className="geometry-placement-toolbar" data-testid="geometry-placement-toolbar" aria-labelledby={headingId}>
       <header>
-        <strong id={headingId}>Place {name}</strong>
+        <strong id={headingId}>Place {name} <span className="geometry-draft-badge">Preview</span></strong>
         <button type="button" onClick={onCancel} title="Esc">Cancel</button>
       </header>
       <div className="geometry-placement-options">
@@ -86,8 +88,10 @@ export function GeometryPlacementToolbar<Target extends string>({
       )}
       <div className="geometry-placement-status" data-testid="geometry-placement-status">
         <span aria-live="polite">
-          {message || (hasTarget && position ? `Target ${position}` : "Click the scene to set a position.")}
+          {message || (position ? `${hasTarget ? "Target" : "Preview centre"} ${position}` : "Click the scene to set a position.")}
         </span>
+        {constructionReference && <small>{constructionReference}</small>}
+        {previewDetails && <small data-testid="geometry-draft-plane-relation">{previewDetails}</small>}
         <small>Shift constrains free or grid placement · Ctrl toggles snapping</small>
       </div>
       <footer>

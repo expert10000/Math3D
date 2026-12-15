@@ -1,3 +1,4 @@
+import { chooseGeometryOrientation, fitGeometryViewport } from "./helpers/geometryViewportControls";
 import { clickGeometryControl } from "../helpers/geometryControl";
 import {test,expect} from "@playwright/test";
 import {launchSurfaceApp,closeSurfaceApp,resetSurfaceAppState,resizeSurfaceAppWindow,type LaunchedSurfaceApp} from "./helpers/surfaceAppHarness";
@@ -226,8 +227,8 @@ test("Geometry primitive placement snaps to geometric edges and confirms the pre
 
     await clickGeometryControl(page, "geometry-professional-panel-scene");
     const viewer = page.getByTestId("geometry-viewer-panel");
-    await viewer.getByRole("button", { name: "Planar", exact: true }).first().click();
-    await viewer.getByRole("button", { name: "Fit scene", exact: true }).first().click();
+    await chooseGeometryOrientation(viewer, "xy");
+    await fitGeometryViewport(viewer);
     await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
     await page.getByTestId("geometry-left-panel").getByRole("button", { name: "Add object", exact: true }).click();
     await page.getByTestId("geometry-gallery-card-cone").click();

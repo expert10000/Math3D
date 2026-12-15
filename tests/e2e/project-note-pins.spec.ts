@@ -1,3 +1,4 @@
+import { setGeometryViewportQuality } from "./helpers/geometryViewportControls";
 import { expect, test } from "@playwright/test";
 import { closeSurfaceApp, launchSurfaceApp, resetSurfaceAppState, type LaunchedSurfaceApp } from "./helpers/surfaceAppHarness";
 
@@ -45,7 +46,7 @@ test("Projects starter opens two current Geometry Note pins and their Notes", as
     await expect(page.getByTestId("project-notes-panel")).toContainText("Box top");
     await expect(page.getByTestId("project-notes-panel")).toContainText("Sphere north pole");
     await page.getByTestId("project-notes-panel").getByRole("button", { name: "Close" }).click();
-    await page.getByRole("button", { name: "Fast", exact: true }).first().click();
+    await setGeometryViewportQuality(page, "Draft");
     const mode = page.getByTestId("geometry-note-pins-mode"), viewport = page.getByTestId("surface-viewer-canvas-host").first();
     await mode.selectOption("off");
     await page.waitForTimeout(300);

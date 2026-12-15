@@ -5,7 +5,14 @@ export type LayeredReferenceGridOverlay = {
   dispose: () => void;
 };
 
-export type LayeredReferenceGridOptions = {
+type IndependentReferenceOptions = {
+  standaloneXYGrid?: boolean;
+  showAxes?: boolean;
+  showOrigin?: boolean;
+  showTickLabels?: boolean;
+};
+
+export type LayeredReferenceGridOptions = IndependentReferenceOptions & {
   halfSize: number;
   majorStep?: number;
   minorDivisions?: number;
@@ -28,7 +35,7 @@ export type LayeredReferenceGridOptions = {
 
 export type ReferencePlaneLabelSkin = "slate" | "glass" | "neon" | "paper";
 
-export type ReferencePlaneGridSettings = {
+export type ReferencePlaneGridSettings = IndependentReferenceOptions & {
   showGrid: boolean;
   showMinorGrid: boolean;
   showLabels: boolean;
@@ -261,6 +268,7 @@ export const createLayeredReferenceGrid = (
   const halfSize = Math.max(1, options.halfSize);
   const showGrid = options.showGrid ?? DEFAULT_REFERENCE_PLANE_GRID_SETTINGS.showGrid;
   const showMinorGrid = options.showMinorGrid ?? DEFAULT_REFERENCE_PLANE_GRID_SETTINGS.showMinorGrid;
+  const independent = options.showAxes !== undefined;
   const showLabels = options.showLabels ?? DEFAULT_REFERENCE_PLANE_GRID_SETTINGS.showLabels;
   const showAxisLabels = options.showAxisLabels ?? DEFAULT_REFERENCE_PLANE_GRID_SETTINGS.showAxisLabels;
   const labelSkin = options.labelSkin ?? DEFAULT_REFERENCE_PLANE_GRID_SETTINGS.labelSkin;
@@ -288,7 +296,7 @@ export const createLayeredReferenceGrid = (
 
   for (const spec of PLANE_SPECS) {
     if (
-      (spec.id === "xy" && !showXY) ||
+      (spec.id === "xy" && !showXY && !options.standaloneXYGrid) ||
       (spec.id === "xz" && !showXZ) ||
       (spec.id === "yz" && !showYZ)
     ) {
@@ -299,18 +307,20 @@ export const createLayeredReferenceGrid = (
     planeGroup.name = `layered-reference-grid-${spec.id}`;
     planeGroup.rotation.set(spec.rotation[0], spec.rotation[1], spec.rotation[2]);
 
-    const fillGeometry = new THREE.PlaneGeometry(halfSize * 2, halfSize * 2);
-    const fillMaterial = new THREE.MeshBasicMaterial({
-      color: spec.tint,
-      transparent: true,
-      opacity: planeOpacity,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const fillMesh = new THREE.Mesh(fillGeometry, fillMaterial);
-    fillMesh.renderOrder = 90;
-    planeGroup.add(fillMesh);
+    if (spec.id !== "xy" || showXY) {
+      const fillGeometry = new THREE.PlaneGeometry(halfSize * 2, halfSize * 2);
+      const fillMaterial = new THREE.MeshBasicMaterial({
+        color: spec.tint,
+        transparent: true,
+        opacity: planeOpacity,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const fillMesh = new THREE.Mesh(fillGeometry, fillMaterial);
+      fillMesh.renderOrder = 90;
+      planeGroup.add(fillMesh);
+    }
 
     const minorPositions: number[] = [];
     const minorColors: number[] = [];
@@ -347,37 +357,65 @@ export const createLayeredReferenceGrid = (
       );
     }
 
-    if (showGrid) {
+    if (showGrid && (!independent || spec.id === "xy")) {
       if (showMinorGrid) {
         const minorLines = makeLineSegments(minorPositions, minorColors, 0.46, spec.tint);
         if (minorLines) planeGroup.add(minorLines);
       }
 
-      const majorLines = makeLineSegments(majorPositions, majorColors, 0.78, spec.tint);
+      const majorLines = makeLineSegments(majorPositions, majorColors, independent ? 0.38 : 0.78, spec.tint);
       if (majorLines) planeGroup.add(majorLines);
 
-      const axisUColor = AXIS_COLORS[spec.axisU];
-      const axisVColor = AXIS_COLORS[spec.axisV];
-      const axisU = makeLineSegments(
-        [-halfSize, 0, lineLift * 1.4, halfSize, 0, lineLift * 1.4],
-        [...new THREE.Color(axisUColor).toArray(), ...new THREE.Color(axisUColor).toArray()],
-        0.98,
-        axisUColor
-      );
-      const axisV = makeLineSegments(
-        [0, -halfSize, lineLift * 1.4, 0, halfSize, lineLift * 1.4],
-        [...new THREE.Color(axisVColor).toArray(), ...new THREE.Color(axisVColor).toArray()],
-        0.98,
-        axisVColor
-      );
-      if (axisU) planeGroup.add(axisU);
-      if (axisV) planeGroup.add(axisV);
+      if (!independent) {
+        const axisUColor = AXIS_COLORS[spec.axisU];
+        const axisVColor = AXIS_COLORS[spec.axisV];
+        const axisU = makeLineSegments(
+          [-halfSize, 0, lineLift * 1.4, halfSize, 0, lineLift * 1.4],
+          [...new THREE.Color(axisUColor).toArray(), ...new THREE.Color(axisUColor).toArray()],
+          0.98,
+          axisUColor
+        );
+        const axisV = makeLineSegments(
+          [0, -halfSize, lineLift * 1.4, 0, halfSize, lineLift * 1.4],
+          [...new THREE.Color(axisVColor).toArray(), ...new THREE.Color(axisVColor).toArray()],
+          0.98,
+          axisVColor
+        );
+        if (axisU) planeGroup.add(axisU);
+        if (axisV) planeGroup.add(axisV);
+      }
     }
 
     group.add(planeGroup);
   }
 
-  if (showGrid && showLabels && showXY) {
+  if (independent && options.showAxes) {
+    for (const axis of ["x", "y", "z"] as const) {
+      const positive = new THREE.Vector3();
+      positive[axis] = halfSize;
+      const negative = positive.clone().negate();
+      const colors = new THREE.Color(AXIS_COLORS[axis]).toArray();
+      const line = makeLineSegments([...negative.toArray(), ...positive.toArray()], [...colors, ...colors], 0.88, AXIS_COLORS[axis]);
+      if (line) group.add(line);
+    }
+  }
+
+  if (independent && options.showTickLabels) {
+    const labelSize = Math.max(0.12, Math.min(0.48, majorStep * 0.2 * labelScale));
+    for (const axis of ["x", "y", "z"] as const) {
+      for (let k = -majorCount; k <= majorCount; k += 1) {
+        if (!k || k % labelEveryMajor !== 0) continue;
+        const value = k * majorStep;
+        const tick = createLabelSprite(formatTickValue(value), toCssHex(AXIS_COLORS[axis]), labelSize, labelSkin);
+        if (!tick) continue;
+        tick.position.set(lineLift * 8, lineLift * 8, lineLift * 8);
+        tick.position[axis] = value;
+        group.add(tick);
+      }
+    }
+  }
+
+  if (!independent && showGrid && showLabels && showXY) {
     const labelColor = PLANE_SPECS[0].labelColor;
     for (let k = -majorCount; k <= majorCount; k++) {
       if (k === 0 || k % labelEveryMajor !== 0) continue;
@@ -391,20 +429,22 @@ export const createLayeredReferenceGrid = (
     }
   }
 
-  const originDot = new THREE.Mesh(
-    new THREE.SphereGeometry(originDotRadius, 16, 16),
-    new THREE.MeshBasicMaterial({
-      color: 0xf8fafc,
-      transparent: true,
-      opacity: 0.96,
-      depthWrite: false,
-      toneMapped: false,
-    })
-  );
-  originDot.renderOrder = 210;
-  group.add(originDot);
+  if (options.showOrigin !== false) {
+    const originDot = new THREE.Mesh(
+      new THREE.SphereGeometry(originDotRadius, 16, 16),
+      new THREE.MeshBasicMaterial({
+        color: independent ? 0x22334b : 0xf8fafc,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+        toneMapped: false,
+      })
+    );
+    originDot.renderOrder = 210;
+    group.add(originDot);
+  }
 
-  if (showLabels && showAxisLabels) {
+  if ((showLabels || independent) && showAxisLabels) {
     const axisLabelSize = Math.max(0.16, Math.min(0.72, majorStep * 0.3 * labelScale));
     const axisOffset = Math.max(majorStep * 0.55, halfSize * 0.08);
     const xLabel = createLabelSprite("X", toCssHex(AXIS_COLORS.x), axisLabelSize, labelSkin, "axis");
@@ -424,10 +464,10 @@ export const createLayeredReferenceGrid = (
     }
   }
 
-  if (showLabels) {
+  if (independent ? options.showOrigin : showLabels) {
     const zeroLabel = createLabelSprite(
-      "0",
-      "#e2e8f0",
+      independent ? "O" : "0",
+      independent ? "#1e293b" : "#e2e8f0",
       Math.max(0.16, Math.min(0.56, halfSize * 0.1 * labelScale)),
       labelSkin,
       "origin"

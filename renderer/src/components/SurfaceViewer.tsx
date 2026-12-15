@@ -543,8 +543,25 @@ export type SurfaceViewerPlacementPick = {
   modifiers: SurfaceViewerPickModifiers;
 };
 
+export type ViewerReferencePlane = { origin: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number } };
+
+export type GeometryViewerPresentation = {
+  projection: "perspective" | "orthographic";
+  orientation?: { view: CameraOrientation; token: number };
+  onOrientationChange?: (view: CameraOrientation | "free") => void;
+  onSelectOrientation?: (view: CameraOrientation) => void;
+  scaleBar: boolean;
+  xray: boolean;
+  referencePlane?: ViewerReferencePlane;
+  onReferencePick?: (point: { x: number; y: number; z: number }) => boolean;
+  capture?: { kind: "copy" | "screenshot" };
+  onCaptureHandled?: () => void;
+  onCaptureStatus?: (message: string) => void;
+};
+
 export type SurfaceViewerPlacement = {
   dragType: string;
+  preferReferencePlane?: (modifiers: SurfaceViewerPickModifiers) => boolean;
   onHover: (pick: SurfaceViewerPlacementPick | null) => void;
   onTarget: (pick: SurfaceViewerPlacementPick | null, fromDrop: boolean) => void;
 };
@@ -755,6 +772,12 @@ export type SurfaceTopologyGizmoDragInfo = {
 
 type GizmoView = CameraOrientation;
 type GizmoMenuView = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
+const GEOMETRY_ORIENTATION_LABEL: Partial<Record<GizmoView, string>> = {
+  xy: "+Z Top", xyNeg: "−Z Bottom", xz: "+Y Front", xzNeg: "−Y Back",
+};
+const GEOMETRY_GIZMO_MENU_LABEL: Partial<Record<GizmoMenuView, string>> = {
+  front: "Front (+Y)", back: "Back (−Y)", top: "Top (+Z)", bottom: "Bottom (−Z)",
+};
 
 const GIZMO_MENU_ITEMS: Array<{ id: GizmoMenuView; label: string }> = [
   { id: "front", label: "Front (+Z)" },
@@ -1590,6 +1613,7 @@ type Props = {
   wireframe?: boolean;
   showPlanes?: boolean;
   planeGridSettings?: ReferencePlaneGridSettings;
+  geometryPresentation?: GeometryViewerPresentation;
   showPrincipalProjections?: boolean;
   principalProjectionXY?: boolean;
   principalProjectionYZ?: boolean;
@@ -1902,6 +1926,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     wireframe,
     showPlanes,
     planeGridSettings = DEFAULT_REFERENCE_PLANE_GRID_SETTINGS,
+    geometryPresentation,
     showPrincipalProjections = false,
     principalProjectionXY = true,
     principalProjectionYZ = true,
@@ -2117,6 +2142,15 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     [surfaceMeshOverrideBufferKey]
   );
   const surfaceMeshOverride = storedSurfaceMeshOverride ?? surfaceMeshOverrideProp;
+  const planeGridIndependentAxes = planeGridSettings.showAxes;
+  const planeGridIndependentOrigin = planeGridSettings.showOrigin;
+  const planeGridTickLabels = planeGridSettings.showTickLabels;
+  const planeGridStandaloneXY = planeGridSettings.standaloneXYGrid;
+  const geometryXray = geometryPresentation?.xray ?? false;
+  const geometryPresentationRef = useRef(geometryPresentation);
+  geometryPresentationRef.current = geometryPresentation;
+  const geometryScaleRef = useRef<HTMLDivElement>(null);
+  const effectiveViewportCameraRef = useRef<(() => THREE.Camera) | null>(null);
   const planeGridShowGrid = planeGridSettings.showGrid;
   const planeGridShowMinor = planeGridSettings.showMinorGrid;
   const planeGridShowLabels = planeGridSettings.showLabels;
@@ -2847,22 +2881,39 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     const cam = cameraRef.current;
     const controls = controlsRef.current;
     if (!cam || !controls) return;
+    if (geometryPresentationRef.current && view === "iso") {
+      const centre = controls.target;
+      const distance = Math.max(0.001, cam.position.distanceTo(centre));
+      cam.up.set(0, 0, 1);
+      cam.position.copy(centre).addScaledVector(new THREE.Vector3(1, 1, 1).normalize(), distance);
+      cam.lookAt(centre);
+      controls.update();
+      requestOverlayRenderRef.current?.();
+      return;
+    }
     applyCameraOrientation(cam, controls, centerRef.current ?? new THREE.Vector3(), radiusRef.current, view);
   };
 
-  const applyNamedGizmoView = useCallback((view: GizmoMenuView) => {
-    const mapping: Record<GizmoMenuView, GizmoView> = {
-      front: "xy",
-      back: "xyNeg",
-      right: "yz",
-      left: "yzNeg",
-      top: "xz",
-      bottom: "xzNeg",
-      iso: "iso",
-    };
-    setViewMode(mapping[view]);
+  const chooseGizmoOrientation = useCallback((view: GizmoView) => {
+    const selectOrientation = geometryPresentationRef.current?.onSelectOrientation;
+    if (selectOrientation) selectOrientation(view);
+    else setViewMode(view);
     setViewGizmoMenuOpen(false);
   }, []);
+
+  const applyNamedGizmoView = useCallback((view: GizmoMenuView) => {
+    const zUp = Boolean(geometryPresentationRef.current);
+    const mapping: Record<GizmoMenuView, GizmoView> = {
+      front: zUp ? "xz" : "xy",
+      back: zUp ? "xzNeg" : "xyNeg",
+      right: "yz",
+      left: "yzNeg",
+      top: zUp ? "xy" : "xz",
+      bottom: zUp ? "xyNeg" : "xzNeg",
+      iso: "iso",
+    };
+    chooseGizmoOrientation(mapping[view]);
+  }, [chooseGizmoOrientation]);
 
   const handleFitSceneFromGizmo = useCallback(() => {
     setViewGizmoMenuOpen(false);
@@ -4063,6 +4114,25 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     updatePerspectiveCameraClipping(camera, new THREE.Vector3(0, 0, 0), radiusRef.current);
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    const orthographicCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, camera.near, camera.far);
+    const effectiveViewportCamera = () => {
+      if (geometryPresentationRef.current?.projection !== "orthographic") return camera;
+      const halfHeight = Math.max(0.001, camera.position.distanceTo(controls.target)) *
+        Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      orthographicCamera.left = -halfHeight * camera.aspect;
+      orthographicCamera.right = halfHeight * camera.aspect;
+      orthographicCamera.bottom = -halfHeight;
+      orthographicCamera.top = halfHeight;
+      orthographicCamera.near = camera.near;
+      orthographicCamera.far = camera.far;
+      orthographicCamera.position.copy(camera.position);
+      orthographicCamera.up.copy(camera.up);
+      orthographicCamera.quaternion.copy(camera.quaternion);
+      orthographicCamera.updateProjectionMatrix();
+      orthographicCamera.updateMatrixWorld(true);
+      return orthographicCamera;
+    };
+    effectiveViewportCameraRef.current = effectiveViewportCamera;
     const controlsRoot = renderer.domElement.getRootNode();
     controls.enableDamping = true;
     controls.target.set(0, 0, 0);
@@ -4086,7 +4156,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       controls.update();
     }
 
-    const transformControls = new TransformControls(camera, renderer.domElement);
+    const transformControls = new TransformControls(effectiveViewportCamera(), renderer.domElement);
     transformControls.enabled = false;
     (transformControls as unknown as THREE.Object3D).visible = false;
     transformControls.setSize(1.35);
@@ -4433,6 +4503,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         vertexColors: colorMode !== "solid",
         transparent: clamp01((override?.opacity ?? 1) * materialOpacity) < 1,
         opacity: clamp01((override?.opacity ?? 1) * materialOpacity),
+        depthTest: !geometryXray,
+        depthWrite: !geometryXray,
       });
 
 
@@ -5042,7 +5114,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
     const viewGizmo = new THREE.Group();
     viewGizmo.position.copy(center);
-    viewGizmo.visible = showViewGizmo && showOverlayControls && !gizmoEnabled && !fastPreviewHelpersHidden;
+    viewGizmo.visible = !geometryPresentationRef.current && showViewGizmo && showOverlayControls && !gizmoEnabled && !fastPreviewHelpersHidden;
     viewGizmoRef.current = viewGizmo;
     scene.add(viewGizmo);
 
@@ -5109,9 +5181,91 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     originSphere.renderOrder = 460;
     viewGizmo.add(originSphere);
 
+    const outlineMaterial = geometryPresentationRef.current ? new THREE.ShaderMaterial({
+      uniforms: { pixel: { value: new THREE.Vector2() }, ink: { value: new THREE.Color(0xd25a2d) } },
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        uniform vec2 pixel;
+        void main() {
+          vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec3 n = normalMatrix * normal;
+          clip.xy += normalize(n.xy + vec2(0.00001)) * pixel * clip.w;
+          gl_Position = clip;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 ink;
+        void main() {
+          gl_FragColor = vec4(ink, 1.0);
+          #include <colorspace_fragment>
+        }
+      `,
+    }) : null;
+    // The outline shares the rendered triangle buffers, and stays outside pickable geometry.
+    const emptyOutlineGeometry = outlineMaterial ? new THREE.BufferGeometry() : null;
+    const selectionOutline = outlineMaterial && emptyOutlineGeometry ? new THREE.Mesh(emptyOutlineGeometry, outlineMaterial) : null;
+    if (selectionOutline) {
+      selectionOutline.visible = false;
+      selectionOutline.matrixAutoUpdate = false;
+      selectionOutline.frustumCulled = false;
+      selectionOutline.renderOrder = 240;
+      scene.add(selectionOutline);
+    }
+    const renderViewport = () => {
+      updateReferenceGrid();
+      const view = effectiveViewportCamera();
+      if (transformControls.camera !== view) transformControls.camera = view;
+      if (selectionOutline && outlineMaterial) {
+        const key = highlightedMeshKeyRef.current;
+        let selected: THREE.Mesh | undefined;
+        if (key) surfaceObjRef.current?.traverse(child => {
+          if (child instanceof THREE.Mesh && String(child.userData.__surfaceMeshOverrideId) === key) selected = child;
+        });
+        selectionOutline.visible = Boolean(selected && !effectiveWireframe && !geometryXray);
+        if (selected) {
+          selected.updateWorldMatrix(true, false);
+          selectionOutline.geometry = selected.geometry;
+          selectionOutline.matrix.copy(selected.matrixWorld);
+          selectionOutline.matrixWorldNeedsUpdate = true;
+          outlineMaterial.uniforms.pixel.value.set(5 / renderer.domElement.clientWidth, 5 / renderer.domElement.clientHeight);
+        }
+      }
+      const scale = geometryScaleRef.current;
+      if (scale) {
+        const height = renderer.domElement.clientHeight;
+        if (height > 0) {
+          const perPixel = camera.position.distanceTo(controls.target) *
+            2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / height;
+          const target = perPixel * 88;
+          if (Number.isFinite(target) && target > 0) {
+            const power = 10 ** Math.floor(Math.log10(target));
+            const length = ([1, 2, 5].filter(n => n * power <= target).pop() ?? 1) * power;
+            const label = `${Number(length.toPrecision(4))} units`;
+            if (scale.textContent !== label) scale.textContent = label;
+            scale.style.width = `${Math.round(length / perPixel)}px`;
+          }
+        }
+      }
+      renderer.render(scene, view);
+    };
     let referenceGridOverlay: ReturnType<typeof createLayeredReferenceGrid> | null = null;
-    if (showPlanes && !fastPreviewHelpersHidden) {
-      const halfSize = Math.max(3, Math.min(28, (radiusRef.current || 3) * 1.35));
+    let referenceHalfSize = 0;
+    const updateReferenceGrid = () => {
+      if (!showPlanes || (fastPreviewHelpersHidden && !geometryPresentationRef.current)) return;
+      const adaptive = planeGridStandaloneXY && planeGridAutoScale;
+      const target = controls.target;
+      const viewportSpan = camera.position.distanceTo(target) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      const halfSize = adaptive
+        ? 2 ** Math.round(Math.log2(Math.max(1, viewportSpan * 1.8, Math.abs(target.x), Math.abs(target.y))))
+        : Math.max(3, Math.min(28, (radiusRef.current || 3) * 1.35));
+      if (referenceHalfSize === halfSize) return;
+      referenceHalfSize = halfSize;
+      if (referenceGridOverlay) {
+        scene.remove(referenceGridOverlay.group);
+        referenceGridOverlay.dispose();
+      }
       referenceGridOverlay = createLayeredReferenceGrid({
         halfSize,
         lineLift: Math.max(0.002, halfSize * 0.0012),
@@ -5127,9 +5281,13 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         autoGridScale: planeGridAutoScale,
         gridDensity: planeGridDensity,
         planeOpacity: planeGridOpacity,
+        showAxes: planeGridIndependentAxes,
+        showOrigin: planeGridIndependentOrigin,
+        showTickLabels: planeGridTickLabels,
+        standaloneXYGrid: planeGridStandaloneXY,
       });
       scene.add(referenceGridOverlay.group);
-    }
+    };
 
     // ---- PROBE GADGET ----
     const probeMarkerGeom = new THREE.SphereGeometry(0.06, 18, 18);
@@ -5321,7 +5479,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const projectVertex = (id: number): [number, number] => {
         const projected = new THREE.Vector3(posAttr.getX(id), posAttr.getY(id), posAttr.getZ(id));
         mesh.localToWorld(projected);
-        projected.project(camera);
+        projected.project(effectiveViewportCamera());
         return [((projected.x + 1) * 0.5) * rect.width, ((1 - projected.y) * 0.5) * rect.height];
       };
       return {
@@ -5390,18 +5548,21 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     const readPlacementPick = (event: MouseEvent): SurfaceViewerPlacementPick | null => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((event.clientY - rect.top) / rect.height) * 2);
-      raycaster.setFromCamera(pointer, camera);
+      raycaster.setFromCamera(pointer, effectiveViewportCamera());
       const hits = raycaster.intersectObjects([surfaceObjRef.current ?? surfaceObj], true).filter(isGeometryPickableIntersection);
       const hit = hits.find((candidate) => candidate.object.userData.__surfaceMeshOverrideId != null) ?? hits[0];
-      const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-      const point = hit?.point ?? raycaster.ray.intersectPlane(ground, new THREE.Vector3());
+      const reference = geometryPresentationRef.current?.referencePlane;
+      const plane = reference ? new THREE.Plane().setFromNormalAndCoplanarPoint(
+        new THREE.Vector3().copy(reference.normal), new THREE.Vector3().copy(reference.origin)
+      ) : new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const modifiers = { ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey };
+      const planeOnly = inspectPlacementRef.current?.preferReferencePlane?.(modifiers);
+      const surfaceHit = planeOnly ? undefined : hit;
+      const point = surfaceHit?.point ?? raycaster.ray.intersectPlane(plane, new THREE.Vector3());
       if (!point) return null;
-      const meshId = hit?.object.userData.__surfaceMeshOverrideId;
-      return {
-        point: { x: point.x, y: point.y, z: point.z },
-        meshKey: meshId == null ? undefined : String(meshId),
-        modifiers: { ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey },
-      };
+      const meshId = surfaceHit?.object.userData.__surfaceMeshOverrideId;
+      return { point: { x: point.x, y: point.y, z: point.z }, meshKey: meshId == null ? undefined : String(meshId), modifiers };
+
     };
     const handlePlacementClick = (event: MouseEvent) => {
       const start = placementPointerStart;
@@ -5463,7 +5624,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         altKey: event.altKey,
       };
 
-      raycaster.setFromCamera(pointer, camera);
+      raycaster.setFromCamera(pointer, effectiveViewportCamera());
       const activeTopologyGizmo = topologyGizmoRef.current;
       if (!probeEnabled && event.button === 0 && activeTopologyGizmo?.enabled && topologyGizmoHitTargetsRef.current.length) {
         const topologyHits = raycaster.intersectObjects(topologyGizmoHitTargetsRef.current, true);
@@ -5598,14 +5759,21 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           if (controls) controls.enabled = false;
         }
         if (!dragStateRef.current && inspectEnabledRef.current && event.button === 0) {
-          const fallbackPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+          const presentation = geometryPresentationRef.current;
+          const reference = presentation?.referencePlane;
+          const normal = reference?.normal ?? { x: 0, y: 1, z: 0 };
+          const fallbackPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(
+            new THREE.Vector3().copy(normal),
+            reference ? new THREE.Vector3().copy(reference.origin) : new THREE.Vector3()
+          );
           const fallbackPoint = new THREE.Vector3();
           const hasFallbackPoint = raycaster.ray.intersectPlane(fallbackPlane, fallbackPoint) != null;
+          if (hasFallbackPoint && presentation?.onReferencePick?.(fallbackPoint)) return;
           onInspectPickMissRef.current?.(
             hasFallbackPoint
               ? {
                   point: { x: fallbackPoint.x, y: fallbackPoint.y, z: fallbackPoint.z },
-                  normal: { x: 0, y: 1, z: 0 },
+                  normal,
                   screenPoint: [event.clientX - rect.left, event.clientY - rect.top],
                   modifiers: pickModifiers,
                 }
@@ -5970,7 +6138,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         shiftKey: event.shiftKey,
         altKey: event.altKey,
       };
-      raycaster.setFromCamera(pointer, camera);
+      raycaster.setFromCamera(pointer, effectiveViewportCamera());
 
         if (topologyDragState && event.pointerId === topologyDragState.pointerId) {
         const hitPoint = new THREE.Vector3();
@@ -6207,7 +6375,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       controls.update();
       lastRenderedAtRef.current = now;
       renderDirty = false;
-      renderer.render(scene, camera);
+      renderViewport();
     };
 
     const syncRendererSize = (reframe = false) => {
@@ -6313,7 +6481,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       }
       perfFrame.lastFrameAt = now;
       lastRenderedAtRef.current = now;
-      renderer.render(scene, camera);
+      renderViewport();
       emitPerformanceSnapshot();
     });
 
@@ -6400,6 +6568,10 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         bboxHelperRef.current = null;
       }
 
+      if (effectiveViewportCameraRef.current === effectiveViewportCamera) effectiveViewportCameraRef.current = null;
+      if (selectionOutline) scene.remove(selectionOutline);
+      outlineMaterial?.dispose();
+      emptyOutlineGeometry?.dispose();
       if (referenceGridOverlay) {
         scene.remove(referenceGridOverlay.group);
         referenceGridOverlay.dispose();
@@ -6543,6 +6715,11 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     planeGridAutoScale,
     planeGridDensity,
     planeGridOpacity,
+    planeGridIndependentAxes,
+    planeGridIndependentOrigin,
+    planeGridTickLabels,
+    planeGridStandaloneXY,
+    geometryXray,
     renderQuality,
     canUseMeshInteractionLod,
     meshInteractionQualityMode,
@@ -6888,6 +7065,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         vertexColors: colorMode !== "solid",
         transparent: clamp01((override?.opacity ?? 1) * materialOpacity) < 1,
         opacity: clamp01((override?.opacity ?? 1) * materialOpacity),
+        depthTest: !geometryXray,
+        depthWrite: !geometryXray,
       });
 
     const makeSurfaceMeshOverrideMesh = (override: SurfaceMeshOverride) => {
@@ -7138,7 +7317,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
           }
           controls.update();
           const renderStart = performance.now();
-          renderer.render(scene, camera);
+          renderer.render(scene, effectiveViewportCameraRef.current?.() ?? camera);
           const renderMs = performance.now() - renderStart;
           const chunkMs = performance.now() - chunkStart;
           chunkCount += 1;
@@ -7628,7 +7807,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         });
       }
       const renderStart = performance.now();
-      renderer.render(scene, camera);
+      renderer.render(scene, effectiveViewportCameraRef.current?.() ?? camera);
       const renderMs = performance.now() - renderStart;
       const meshRebuildTotalMs = performance.now() - meshRebuildStart;
       const frameGapMs = previousFrameAt > 0 ? meshRebuildStart - previousFrameAt : null;
@@ -7747,6 +7926,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     colorPalette,
     effectiveWireframe,
     materialOpacity,
+    geometryXray,
     materialMetalness,
     materialRoughness,
     renderQuality,
@@ -10845,6 +11025,48 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
   ]);
 
   useEffect(() => {
+    const capture = geometryPresentation?.capture;
+    if (!capture) return;
+    geometryPresentationRef.current?.onCaptureHandled?.();
+    const renderer = rendererRef.current;
+    const camera = effectiveViewportCameraRef.current?.();
+    const scene = sceneRef.current;
+    const report = geometryPresentationRef.current?.onCaptureStatus;
+    if (!renderer || !camera || !scene) {
+      report?.("The scene is unavailable for capture.");
+      return;
+    }
+    renderer.render(scene, camera);
+    if (capture.kind === "screenshot") {
+      renderer.domElement.toBlob(blob => {
+        if (!blob) {
+          report?.("The scene could not be captured.");
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "math3d-scene.png";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, "image/png");
+      return;
+    }
+    if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+      report?.("Clipboard image capture is unavailable.");
+      return;
+    }
+    const png = new Promise<Blob>((resolve, reject) => {
+      renderer.domElement.toBlob(blob => {
+        if (blob) resolve(blob);
+        else reject(new Error("The scene could not be captured."));
+      }, "image/png");
+    });
+    void navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
+      .then(() => report?.("View copied."), () => report?.("Could not copy the view."));
+  }, [geometryPresentation?.capture]);
+
+  useEffect(() => {
     const wasPlanar = wasPlanarViewRef.current;
     const cam = cameraRef.current;
     const controls = controlsRef.current;
@@ -10862,6 +11084,20 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     setLockToAxisPlane(false);
     requestOverlayRenderRef.current?.();
   }, [planarView, sceneEpoch]);
+  useEffect(() => {
+    const command = geometryPresentation?.orientation;
+    if (!command) return;
+    setViewMode(command.view);
+    if (command.view === viewMode && command.view !== "xy") applyCameraView(command.view);
+    requestOverlayRenderRef.current?.();
+  }, [geometryPresentation?.orientation?.view, geometryPresentation?.orientation?.token]);
+  useEffect(() => {
+    requestOverlayRenderRef.current?.();
+  }, [geometryPresentation?.projection, geometryPresentation?.scaleBar]);
+  useEffect(() => {
+    geometryPresentationRef.current?.onOrientationChange?.(viewMode);
+  }, [viewMode]);
+
 
   useEffect(() => {
     if (!cameraOverride) return;
@@ -12038,7 +12274,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       onCaptureThumbnail(null);
       return;
     }
-    renderer.render(scene, cam);
+    renderer.render(scene, effectiveViewportCameraRef.current?.() ?? cam);
     const src = renderer.domElement;
     const w = captureSize === "report" ? 720 : 240;
     const h = captureSize === "report" ? 480 : 160;
@@ -12056,7 +12292,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
 
   useEffect(() => {
     const gizmo = viewGizmoRef.current;
-    if (gizmo) gizmo.visible = showViewGizmo && showOverlayControls && !gizmoEnabled && !fastPreviewHelpersHidden;
+    if (gizmo) gizmo.visible = !geometryPresentationRef.current && showViewGizmo && showOverlayControls && !gizmoEnabled && !fastPreviewHelpersHidden;
   }, [fastPreviewHelpersHidden, gizmoEnabled, showViewGizmo, showOverlayControls]);
 
   /* ---------------- presets storage UI (unchanged logic) ---------------- */
@@ -12825,13 +13061,18 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
         </div>
       )}
 
+      {geometryPresentation?.scaleBar && <div
+        ref={geometryScaleRef}
+        className="geometry-view-scale"
+        data-testid="geometry-view-scale"
+        title="World units at the camera target"
+      />}
       {showOverlayControls && showViewGizmo && (
         <div
           data-testid="surface-view-orientation"
           style={{
             position: "absolute",
-            left: 12,
-            bottom: 12,
+            ...(geometryPresentation ? { right: 12, top: 12 } : { left: 12, bottom: 12 }),
             borderRadius: 11,
             background: "linear-gradient(150deg, rgba(250,252,255,0.95), rgba(226,236,247,0.92))",
             border: "1px solid rgba(134,153,179,0.52)",
@@ -12840,7 +13081,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
             display: "flex",
             flexDirection: "column",
             gap: 5,
-            width: 152,
+            width: geometryPresentation ? 108 : 152,
             fontFamily: "\"Avenir Next\", \"Segoe UI\", \"Trebuchet MS\", \"Noto Sans\", sans-serif",
             color: "#233042",
             backdropFilter: "blur(5px)",
@@ -12852,17 +13093,15 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
               View
             </span>
             <span title={lockToAxisPlane ? "Orbit lock is on" : "Current camera orientation"} style={{ fontSize: 9, fontWeight: 700, color: lockToAxisPlane ? "#1d4ed8" : "#526174", whiteSpace: "nowrap" }}>
-              {viewMode === "free" ? "Free" : CAMERA_ORIENTATION_LABEL[viewMode]}
+              {viewMode === "free" ? (geometryPresentation && planarView ? "+Z Top" : "Free")
+                : (geometryPresentation && GEOMETRY_ORIENTATION_LABEL[viewMode]) || CAMERA_ORIENTATION_LABEL[viewMode]}
             </span>
           </div>
           <AxisGizmo
-            size={138}
+            size={geometryPresentation ? 94 : 138}
             activeView={viewMode}
             getMainCamera={() => cameraRef.current}
-            onSelectView={(view) => {
-              setViewMode(view);
-              setViewGizmoMenuOpen(false);
-            }}
+            onSelectView={chooseGizmoOrientation}
             onFitScene={handleFitSceneFromGizmo}
             onOrbit={handleOrbitFromGizmo}
           />
@@ -12946,7 +13185,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
                 style={{
                   position: "absolute",
                   right: 0,
-                  bottom: 34,
+                  ...(geometryPresentation ? { top: 34 } : { bottom: 34 }),
                   zIndex: 20,
                   minWidth: 88,
                   padding: 4,
@@ -12976,7 +13215,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
                       cursor: "pointer",
                     }}
                   >
-                    {item.label}
+                    {(geometryPresentation && GEOMETRY_GIZMO_MENU_LABEL[item.id]) || item.label}
                   </button>
                 ))}
               </div>
