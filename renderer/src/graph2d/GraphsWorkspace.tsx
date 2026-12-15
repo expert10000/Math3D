@@ -1,3 +1,4 @@
+import { GraphNativeCartesianFieldInspector } from "../components/NativeCartesianFieldInspector";
 import { nativeNumericPreviewEnabled } from "../math/nativeNumericPreviewFlag";
 import { graph2DLocalPointer } from "./graph2dPointerCoordinates";
 import {
@@ -4506,6 +4507,9 @@ export function GraphsWorkspace({ dockLayout, document, project, onSaveReport, o
         <dd>{inspected.domain.includeMin ? "[" : "("}{inspected.domain.min}, {inspected.domain.max}{inspected.domain.includeMax ? "]" : ")"}</dd>
         {(selectedObject?.kind === "implicit" || selectedObject?.kind === "inequality" || selectedObject?.kind === "slope-field" || selectedObject?.kind === "phase-portrait") && <><dt>Y domain</dt>
           <dd>{selectedObject.yDomain.min}, {selectedObject.yDomain.max}</dd></>}
+        {!parameterPreviewActive && (selectedObject?.kind === "implicit" || selectedObject?.kind === "phase-portrait") && <>
+          <dt>Native Cartesian field</dt><dd><GraphNativeCartesianFieldInspector document={document} objectId={selectedObject.id}
+            probePoint={document.selection.probe?.objectId === selectedObject.id ? [document.selection.probe.x, document.selection.probe.y] : undefined}/></dd></>}
         {selectedObject?.kind === "phase-portrait" && <>
           <dt>System</dt><dd>x′ = {selectedObject.xDerivative.source}; y′ = {selectedObject.yDerivative.source}</dd>
           <dt>Time horizon</dt><dd>±{selectedObject.timeSpan}</dd>

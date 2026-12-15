@@ -1,3 +1,4 @@
+import { VectorNativeCartesianFieldInspector } from "../components/NativeCartesianFieldInspector";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { canonicalJsonStringify, createVectorField3DDocument, defaultVectorField3DWorkspace,
@@ -2749,6 +2750,7 @@ export function VectorField3DPanel({ initialDocument, savedDocument, project, fo
       <h5>Field calculus at probe</h5>
       <button type="button" disabled={!workspace.probe || busy || lineBusy}
         onClick={() => void analyzeDifferential()}>Analyze field calculus</button>
+      {document.source.field.kind === "expressions" && <VectorNativeCartesianFieldInspector document={document} probePoint={workspace.probe ?? undefined}/>}
       {savedPointResults.filter(result => result.provenance.source.documentId === document.identity.id).length > 0 &&
         <div aria-label="Saved point calculus results">
           <p>Saved Project results require fresh source verification before their values are shown.</p>
