@@ -83,7 +83,7 @@ test("parametric differential/length and ODE analysis are available through comp
     await graphEditor(page).getByLabel("Parametric y expression").fill("sin(t)"); await saveGraphEditor(page);
     await page.getByTestId("graph2d-report-open").click();
     await report(page).getByRole("button", { name: "Compute compatible analyses", exact: true }).click();
-    await expect(report(page).getByRole("status")).toContainText("Idle · 2/2 jobs finished");
+    await expect(report(page).getByRole("status")).toContainText("Idle · 3/3 jobs finished");
     await expect(report(page).getByRole("columnheader", { name: "Curvature", exact: true })).toBeVisible();
     await expect(report(page).getByRole("columnheader", { name: "Length estimate", exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath("graph-report-parametric-analysis.png") });
