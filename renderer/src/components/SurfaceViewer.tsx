@@ -529,6 +529,8 @@ export type OverlayMeshGroup = {
   positions: ArrayLike<number>;
   indices?: ArrayLike<number> | null;
   translation?: { x: number; y: number; z: number };
+  /** XYZ Euler angles in degrees, matching the scene mesh transform. */
+  rotation?: { x: number; y: number; z: number };
   color: number;
   colors?: ArrayLike<number> | null;
   opacity?: number;
@@ -540,6 +542,8 @@ export type OverlayMeshGroup = {
 export type SurfaceViewerPlacementPick = {
   point: { x: number; y: number; z: number };
   meshKey?: string;
+  /** Geometric face normal in world space, when the ray hit a mesh face. */
+  faceNormal?: { x: number; y: number; z: number };
   modifiers: SurfaceViewerPickModifiers;
 };
 
@@ -5545,6 +5549,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     };
 
     let placementPointerStart: [number, number] | null = null;
+    const placementNormalMatrix = new THREE.Matrix3();
     const readPlacementPick = (event: MouseEvent): SurfaceViewerPlacementPick | null => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((event.clientY - rect.top) / rect.height) * 2);
@@ -5561,8 +5566,13 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       const point = surfaceHit?.point ?? raycaster.ray.intersectPlane(plane, new THREE.Vector3());
       if (!point) return null;
       const meshId = surfaceHit?.object.userData.__surfaceMeshOverrideId;
-      return { point: { x: point.x, y: point.y, z: point.z }, meshKey: meshId == null ? undefined : String(meshId), modifiers };
-
+      const normal = surfaceHit?.face?.normal.clone().applyNormalMatrix(placementNormalMatrix.getNormalMatrix(surfaceHit.object.matrixWorld));
+      return {
+        point: { x: point.x, y: point.y, z: point.z },
+        meshKey: meshId == null ? undefined : String(meshId),
+        faceNormal: normal ? { x: normal.x, y: normal.y, z: normal.z } : undefined,
+        modifiers,
+      };
     };
     const handlePlacementClick = (event: MouseEvent) => {
       const start = placementPointerStart;
@@ -8925,7 +8935,8 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
       });
       const mesh = new THREE.Mesh(geom, mat);
       mesh.renderOrder = entry.renderOrder ?? 220;
-      if (entry.translation) mesh.position.set(entry.translation.x, entry.translation.y, entry.translation.z);
+      if (entry.rotation) applySurfaceMeshOverrideTransform(mesh, { position: entry.translation, rotation: entry.rotation });
+      else if (entry.translation) mesh.position.set(entry.translation.x, entry.translation.y, entry.translation.z);
       mesh.frustumCulled = false;
       group.add(mesh);
     }

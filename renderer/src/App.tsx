@@ -210,6 +210,7 @@ import { GeometryReportPanel, type GeometryReportSectionId, type GeometryReportN
 import {GeometryJourneyNavbar,GeometryJourneyStages} from "./components/GeometryJourneyNavbar";
 import { deriveGeometryInteraction } from "./geometry/interactionState";
 import { buildGeometryPlacementFeatureEdges, nearestPointOnSegments } from "./geometry/placementFeatureEdges";
+import { primitiveSeatingHeight, seatPrimitiveOnPlane, type PrimitivePlacementPose } from "./geometry/primitiveFacePlacement";
 import { ScientificComputationWorkspace, type ScientificComputationView, type TorusViewportPresentation } from "./components/ScientificComputationWorkspace";
 import { sampleScientificComputationTorus, torusExpressions, TORUS_PARAMETER_DOMAIN, type TorusCurvatureField, type TorusSource } from "./journeys/scientificComputationTorus";
 import { loadTorusInvestigation, type TorusInvestigation } from "./journeys/runWolframTorus";
@@ -2392,6 +2393,8 @@ const MESH_WORKFLOW_RAIL_STEPS: Array<{ id: MeshWorkflowRailStepId; label: strin
 ];
 const GEOMETRY_PRIMITIVE_DRAG_TYPE = "application/x-math3d-primitive";
 const GEOMETRY_EDGE_PLACEMENT_GUIDANCE = "Edge snap needs a boundary or crease. Choose another object or snap mode.";
+const GEOMETRY_SEATING_GUIDANCE = "Choose a face on a procedural box.";
+const GEOMETRY_SEATING_RECIPE_GUIDANCE = "Seat on face requires a box or a capped cylinder with a base.";
 const GEOMETRY_ORIGIN: Vec3 = { x: 0, y: 0, z: 0 };
 const GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS: Array<{ id: GeometryCreatePlacementTarget; label: string }> = [
   { id: "click-viewer", label: "Free" },
@@ -2400,6 +2403,12 @@ const GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS: Array<{ id: GeometryCreatePlacem
   { id: "on-selected-vertex", label: "Vertex" },
   { id: "along-selected-edge", label: "Edge" },
 ];
+const GEOMETRY_PRIMITIVE_SEATING_OPTIONS = [
+  ...GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS,
+  { id: "seat-on-face", label: "Seat on face" } as const,
+];
+type GeometryPrimitiveTarget = PrimitivePlacementPose | { face: SurfaceViewerPlacementPick; revision: number };
+
 type WorkbookReplayPayload = {
   workbooks: Workbook[];
   activeWorkbookId?: string | null;
@@ -13853,13 +13862,15 @@ const App: React.FC = () => {
     return () => window.removeEventListener("keydown", keyDown);
   }, [mode]);
   const [geometryPrimitiveHover, setGeometryPrimitiveHover] = useState<SurfaceViewerPlacementPick | null>(null);
-  const [geometryPrimitiveTarget, setGeometryPrimitiveTarget] = useState<Vec3 | null>(null);
+  const [geometryPrimitiveTarget, setGeometryPrimitiveTarget] = useState<GeometryPrimitiveTarget | null>(null);
+  const [geometryPrimitiveSeatOnFace, setGeometryPrimitiveSeatOnFace] = useState(false);
   const [geometryPrimitivePlacementMessage, setGeometryPrimitivePlacementMessage] = useState("");
   const geometryPrimitiveDroppedRef = useRef(false);
   const cancelGeometryPrimitivePlacement = useCallback(() => {
     setGeometryPrimitivePlacement(null);
     setGeometryPrimitiveHover(null);
     setGeometryPrimitiveTarget(null);
+    setGeometryPrimitiveSeatOnFace(false);
     setGeometryPrimitivePlacementMessage("");
   }, []);
   useEffect(() => {
@@ -16174,7 +16185,7 @@ const App: React.FC = () => {
     });
   }, []);
 
-  const handleAddGeometryObject = useCallback((recipe?: GeometryGalleryRecipe, position?: Vec3): string => {
+  const handleAddGeometryObject = useCallback((recipe?: GeometryGalleryRecipe, position?: Vec3, rotation?: Vec3): string => {
     cancelGeometryPrimitivePlacement();
     setGeometryPendingPlacementObjectId(null);
     setGeometrySnapPreview(null);
@@ -16184,6 +16195,7 @@ const App: React.FC = () => {
     if (recipe?.params) next.params = { ...next.params, ...recipe.params };
     if (recipe?.name) next.name = recipe.name;
     if (position) next.transform = { ...next.transform, position };
+    if (rotation) next.transform = { ...next.transform, rotation };
     if (geometryAddAsHelper) {
       const helperBaseName = next.name || (GEOMETRY_OBJECT_REGISTRY[type]?.label ?? "Object");
       next.group = "helper";
@@ -16650,11 +16662,12 @@ const App: React.FC = () => {
     setGeometryPrimitivePlacement(card.id);
     setGeometryPrimitiveTarget(null);
     setGeometryPrimitiveHover(null);
+    setGeometryPrimitiveSeatOnFace(false);
     setGeometryPrimitivePlacementMessage("");
   }, [handleSelectGeometryGalleryCard]);
 
-  const createGeometryGalleryRecipe = useCallback((card: GeometryGalleryCard, recipe: GeometryGalleryRecipe, position?: Vec3) => {
-    handleAddGeometryObject(recipe, position);
+  const createGeometryGalleryRecipe = useCallback((card: GeometryGalleryCard, recipe: GeometryGalleryRecipe, position?: Vec3, rotation?: Vec3) => {
+    handleAddGeometryObject(recipe, position, rotation);
     markGeometryCatalogueEntryUsed(card.id);
     setGeometryRightPanelTab("properties");
   }, [handleAddGeometryObject, markGeometryCatalogueEntryUsed]);
@@ -23111,8 +23124,8 @@ const App: React.FC = () => {
       point: { x: number; y: number; z: number };
       meshKey?: string;
       modifiers?: SurfaceViewerPickModifiers;
-    }, requireFeature = false): { point: SnapPoint3; kind: GeometrySnapPreviewKind } | null => {
-      const target = pick.modifiers?.ctrlKey
+    }, requireFeature = false, forceFree = false): { point: SnapPoint3; kind: GeometrySnapPreviewKind } | null => {
+      const target = forceFree ? "click-viewer" : pick.modifiers?.ctrlKey
         ? geometryCreatePlacementTarget === "click-viewer" ? "on-grid" : "click-viewer"
         : geometryCreatePlacementTarget;
       const pickPoint: SnapPoint3 = {
@@ -23232,36 +23245,55 @@ const App: React.FC = () => {
     resolveGeometryPlacementTarget,
     stopGeometryPlacement,
   ]);
-  const geometryPrimitiveHoverTarget = useMemo(
-    () => geometryPrimitiveHover && !geometryPrimitiveTarget
-      ? resolveGeometryPlacementTarget(geometryPrimitiveHover, true)?.point ?? null
-      : null,
-    [geometryPrimitiveHover, geometryPrimitiveTarget, resolveGeometryPlacementTarget]
-  );
-  const geometryPrimitivePreviewPoint = geometryPrimitiveTarget ?? geometryPrimitiveHoverTarget;
+  const seatingHeight = primitiveSeatingHeight(geometryGalleryPreviewRecipe);
+  const seatingGuidance = seatingHeight === null ? GEOMETRY_SEATING_RECIPE_GUIDANCE : GEOMETRY_SEATING_GUIDANCE;
+  const resolveGeometrySeatedPose = useCallback((pick: SurfaceViewerPlacementPick): PrimitivePlacementPose | null => {
+    if (!pick.meshKey || !pick.faceNormal || seatingHeight === null) return null;
+    const reference = geometryObjects.find(object => object.id === pick.meshKey);
+    if (reference?.type !== "box" || !reference.visible) return null;
+    const { width, height, depth } = reference.params;
+    if (![width, height, depth].every(value => Number.isFinite(Number(value)) && Number(value) > 0)) return null;
+    return seatPrimitiveOnPlane(pick.point, pick.faceNormal, seatingHeight);
+  }, [geometryObjects, seatingHeight]);
+  const resolveGeometryPrimitivePose = useCallback((pick: SurfaceViewerPlacementPick): PrimitivePlacementPose | null => {
+    if (geometryPrimitiveSeatOnFace && !pick.modifiers.ctrlKey) return resolveGeometrySeatedPose(pick);
+    const resolved = resolveGeometryPlacementTarget(pick, true, geometryPrimitiveSeatOnFace);
+    return resolved ? { position: resolved.point } : null;
+  }, [geometryPrimitiveSeatOnFace, resolveGeometryPlacementTarget, resolveGeometrySeatedPose]);
+  const geometryPrimitivePreviewPose = useMemo(() => {
+    if (!geometryPrimitiveTarget)
+      return geometryPrimitiveHover ? resolveGeometryPrimitivePose(geometryPrimitiveHover) : null;
+    if (!("face" in geometryPrimitiveTarget)) return geometryPrimitiveTarget;
+    const { face, revision } = geometryPrimitiveTarget;
+    return face.meshKey && (geometryObjectRevisionById[face.meshKey] ?? 0) === revision
+      ? resolveGeometrySeatedPose(face) : null;
+  }, [geometryObjectRevisionById, geometryPrimitiveHover, geometryPrimitiveTarget, resolveGeometryPrimitivePose, resolveGeometrySeatedPose]);
+  const geometryPrimitivePreviewPoint = geometryPrimitivePreviewPose?.position ?? null;
   const handleGeometryPrimitiveTarget = (pick: SurfaceViewerPlacementPick | null, fromDrop: boolean) => {
     if (fromDrop) geometryPrimitiveDroppedRef.current = true;
-    const resolved = pick && resolveGeometryPlacementTarget(pick, true);
-    if (!resolved) {
-      if (geometryCreatePlacementTarget === "along-selected-edge") {
+    const pose = pick && resolveGeometryPrimitivePose(pick);
+    if (!pick || !pose) {
+      if (geometryPrimitiveSeatOnFace || geometryCreatePlacementTarget === "along-selected-edge") {
         setGeometryPrimitiveTarget(null);
         setGeometryPrimitiveHover(pick);
-        setGeometryPrimitivePlacementMessage(GEOMETRY_EDGE_PLACEMENT_GUIDANCE);
+        setGeometryPrimitivePlacementMessage(geometryPrimitiveSeatOnFace ? seatingGuidance : GEOMETRY_EDGE_PLACEMENT_GUIDANCE);
       } else {
         setGeometryPrimitivePlacementMessage("Choose a visible surface or use free placement.");
       }
       return;
     }
-    setGeometryPrimitiveTarget(resolved.point);
-    if (geometryViewportReferences.board.enabled && pick && !pick.meshKey) {
-      setGeometryBoardCell(getBoardCell(geometryConstructionPlane, geometryViewportReferences.board, resolved.point));
+    setGeometryPrimitiveTarget(geometryPrimitiveSeatOnFace && !pick.modifiers.ctrlKey && pick.meshKey
+      ? { face: pick, revision: geometryObjectRevisionById[pick.meshKey] ?? 0 } : pose);
+    if (geometryViewportReferences.board.enabled && !pick.meshKey) {
+      setGeometryBoardCell(getBoardCell(geometryConstructionPlane, geometryViewportReferences.board, pose.position));
     }
     setGeometryPrimitivePlacementMessage("");
   };
   const confirmGeometryPrimitivePlacement = useCallback(() => {
-    if (!geometryPrimitivePreviewPoint || geometryGallerySelectedCard?.id !== geometryPrimitivePlacement || !geometryGalleryPreviewRecipe) return;
-    createGeometryGalleryRecipe(geometryGallerySelectedCard, geometryGalleryPreviewRecipe, geometryPrimitivePreviewPoint);
-  }, [createGeometryGalleryRecipe, geometryGalleryPreviewRecipe, geometryGallerySelectedCard, geometryPrimitivePlacement, geometryPrimitivePreviewPoint]);
+    if (!geometryPrimitivePreviewPose || geometryGallerySelectedCard?.id !== geometryPrimitivePlacement || !geometryGalleryPreviewRecipe) return;
+    createGeometryGalleryRecipe(geometryGallerySelectedCard, geometryGalleryPreviewRecipe,
+      geometryPrimitivePreviewPose.position, geometryPrimitivePreviewPose.rotation);
+  }, [createGeometryGalleryRecipe, geometryGalleryPreviewRecipe, geometryGallerySelectedCard, geometryPrimitivePlacement, geometryPrimitivePreviewPose]);
   useEffect(() => {
     if (!geometryPrimitivePlacement) return;
     const updateModifier = (event: KeyboardEvent, pressed: boolean) => {
@@ -25520,8 +25552,9 @@ const App: React.FC = () => {
       groups.push({ positions: geometrySageScalarPreview.mesh.positions, indices: geometrySageScalarPreview.mesh.indices,
         color: 0x8b5cf6, opacity: 0.42, doubleSided: true, depthWrite: false });
     }
-    if (geometryPrimitivePreviewMesh) {
-      groups.push({ ...geometryPrimitivePreviewMesh, translation: geometryPrimitivePreviewPoint ?? GEOMETRY_ORIGIN });
+    if (geometryPrimitivePreviewMesh && (!geometryPrimitiveSeatOnFace || geometryPrimitivePreviewPose)) {
+      groups.push({ ...geometryPrimitivePreviewMesh, translation: geometryPrimitivePreviewPose?.position ?? GEOMETRY_ORIGIN,
+        rotation: geometryPrimitivePreviewPose?.rotation });
     }
     return groups.length ? groups : null;
   }, [
@@ -25530,7 +25563,8 @@ const App: React.FC = () => {
     geometryHistoryPreviewOverlays.meshGroups,
     geometryMode,
     geometryPrimitivePreviewMesh,
-    geometryPrimitivePreviewPoint,
+    geometryPrimitivePreviewPose,
+    geometryPrimitiveSeatOnFace,
     geometryProceduralSelectionFaceMeshGroups,
     geometrySelectionHighlightOverlays.meshGroups,
     geometryTopologyEditFeedbackMeshGroups,
@@ -79548,7 +79582,7 @@ case "mobius":
   const geometryInteraction = deriveGeometryInteraction({
     placement: geometryPrimitivePlacement && geometryGallerySelectedCard ? {
       name: geometryGallerySelectedCard.name,
-      preview: !!geometryPrimitiveTarget,
+      preview: !!geometryPrimitiveTarget && !!geometryPrimitivePreviewPose,
       draft: true,
     } : geometryPendingPlacementObject ? {
       name: geometryPendingPlacementObject.name,
@@ -86467,7 +86501,8 @@ case "mobius":
         name: geometryGallerySelectedCard.name,
         type: geometryGalleryPreviewRecipe.type,
         params: geometryGalleryPreviewRecipe.params ?? {},
-        transform: { position: geometryPrimitivePreviewPoint ?? GEOMETRY_ORIGIN, rotation: GEOMETRY_ORIGIN, scale: { x: 1, y: 1, z: 1 } },
+        transform: { position: geometryPrimitivePreviewPose?.position ?? GEOMETRY_ORIGIN,
+          rotation: geometryPrimitivePreviewPose?.rotation ?? GEOMETRY_ORIGIN, scale: { x: 1, y: 1, z: 1 } },
         preview: true,
       }, geometryConstructionPlane, refs);
     }
@@ -86482,7 +86517,7 @@ case "mobius":
       preview: false,
     }, geometryConstructionPlane, refs, geometryProceduralPick?.meshKey === selected.id ? geometryProceduralPick : null);
   }, [geometryViewportReferencesVisible, geometryViewportPlaneEnabled, geometryViewportReferences,
-    geometryPrimitivePlacement, geometryGalleryPreviewRecipe, geometryGallerySelectedCard, geometryPrimitivePreviewPoint,
+    geometryPrimitivePlacement, geometryGalleryPreviewRecipe, geometryGallerySelectedCard, geometryPrimitivePreviewPose,
     geometrySelectedSceneObject, resolveGeometrySceneMeshById, geometryConstructionPlane, geometryProceduralPick]);
   const geometryViewportPersistentMeshes = useMemo(() => [
     ...(geometrySectionCutaway?.cap ?? geometrySectionCap ?? []),
@@ -113034,7 +113069,8 @@ case "mobius":
                   }
                   placement={geometryPrimitivePlacement ? {
                     dragType: GEOMETRY_PRIMITIVE_DRAG_TYPE,
-                    preferReferencePlane: modifiers => modifiers.ctrlKey || geometryCreatePlacementTarget === "click-viewer" || geometryCreatePlacementTarget === "on-grid",
+                    preferReferencePlane: modifiers => modifiers.ctrlKey || (!geometryPrimitiveSeatOnFace &&
+                      (geometryCreatePlacementTarget === "click-viewer" || geometryCreatePlacementTarget === "on-grid")),
                     onHover: setGeometryPrimitiveHover,
                     onTarget: handleGeometryPrimitiveTarget,
                   } : undefined}
@@ -113063,26 +113099,30 @@ case "mobius":
                       parameters={geometryGalleryPreviewParamEntries}
                       presets={geometryGallerySelectedCard.presets}
                       presetId={geometryGallerySelectedPresetId ?? ""}
-                      target={geometryCreatePlacementTarget}
-                      targets={GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS}
+                      target={geometryPrimitiveSeatOnFace ? "seat-on-face" : geometryCreatePlacementTarget}
+                      targets={geometryGalleryPreviewRecipe?.type === "box" || geometryGalleryPreviewRecipe?.type === "cylinder"
+                        ? GEOMETRY_PRIMITIVE_SEATING_OPTIONS : GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS}
                       position={geometryPrimitivePreviewPoint ? fmt3(geometryPrimitivePreviewPoint) : null}
                       previewDetails={geometryViewportSelection?.readout.relation ?? null}
-                      constructionReference={geometryCreatePlacementTarget === "click-viewer" || geometryCreatePlacementTarget === "on-grid"
-                        ? geometryConstructionPlane.label
-                        : GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.find(option => option.id === geometryCreatePlacementTarget)?.label ?? null}
-                      message={geometryPrimitivePlacementMessage ||
-                        (geometryCreatePlacementTarget === "along-selected-edge" && geometryPrimitiveHover &&
-                          !geometryPrimitiveHover.modifiers?.ctrlKey && !geometryPrimitivePreviewPoint
-                          ? GEOMETRY_EDGE_PLACEMENT_GUIDANCE : "")}
+                      constructionReference={geometryPrimitiveSeatOnFace && !geometryPrimitiveHover?.modifiers.ctrlKey ? "Box face"
+                        : geometryPrimitiveSeatOnFace || geometryCreatePlacementTarget === "click-viewer" || geometryCreatePlacementTarget === "on-grid"
+                          ? geometryConstructionPlane.label
+                          : GEOMETRY_CREATE_PLACEMENT_TARGET_OPTIONS.find(option => option.id === geometryCreatePlacementTarget)?.label ?? null}
+                      message={geometryPrimitiveSeatOnFace ? (geometryPrimitivePreviewPose ? "" : seatingGuidance)
+                        : geometryPrimitivePlacementMessage ||
+                          (geometryCreatePlacementTarget === "along-selected-edge" && geometryPrimitiveHover &&
+                            !geometryPrimitiveHover.modifiers?.ctrlKey && !geometryPrimitivePreviewPose
+                            ? GEOMETRY_EDGE_PLACEMENT_GUIDANCE : "")}
                       hasTarget={!!geometryPrimitiveTarget}
-                      canConfirm={!!geometryPrimitivePreviewPoint}
+                      canConfirm={!!geometryPrimitivePreviewPose}
                       onParameter={(key, value) => setGeometryGalleryPreviewParams((current) => ({ ...current, [key]: value }))}
                       onPreset={(id) => {
                         setGeometryGallerySelectedPresetId(id || null);
                         setGeometryGalleryPreviewParams({});
                       }}
                       onTarget={(target) => {
-                        setGeometryCreatePlacementTarget(target);
+                        setGeometryPrimitiveSeatOnFace(target === "seat-on-face");
+                        if (target !== "seat-on-face") setGeometryCreatePlacementTarget(target);
                         setGeometryPrimitiveTarget(null);
                         setGeometryPrimitivePlacementMessage("");
                       }}

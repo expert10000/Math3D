@@ -279,6 +279,75 @@ test("Geometry primitive placement snaps to geometric edges and confirms the pre
   } finally { await closeSurfaceApp(app); }
 });
 
+test("Geometry seats a primitive base on a translated and rotated box face", async () => {
+  test.setTimeout(240_000);
+  let app: LaunchedSurfaceApp | null = null;
+  try {
+    app = await launchSurfaceApp();
+    const page = app.page, errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await resetSurfaceAppState(page);
+    await resizeSurfaceAppWindow(app, 1680, 1100);
+    await page.getByTestId("workspace-nav-geometry").click();
+    await clickGeometryControl(page, "geometry-mode-procedural");
+    await clickGeometryControl(page, "geometry-open-script-workspace");
+    await page.getByTestId("geometry-procedural-script-editor").fill(
+      "clear\nadd box as reference width=2 height=2 depth=2 x=3 y=-2 z=5 rx=25 name=Reference\nselect reference");
+    await page.getByRole("button", { name: "Run script → scene", exact: true }).click();
+
+    await clickGeometryControl(page, "geometry-professional-panel-scene");
+    const viewer = page.getByTestId("geometry-viewer-panel");
+    await viewer.getByRole("button", { name: "Planar", exact: true }).first().click();
+    await viewer.getByRole("button", { name: "Fit scene", exact: true }).first().click();
+    await expect(page.getByTestId("app-status-bar")).toContainText("camera planar · XY");
+    await page.getByTestId("geometry-left-panel").getByRole("button", { name: "Add object", exact: true }).click();
+    await page.getByTestId("geometry-gallery-card-cylinder").click();
+    const placement = page.getByTestId("geometry-placement-toolbar");
+    const snap = placement.getByRole("combobox").filter({ has: page.locator('option[value="seat-on-face"]') });
+    const status = placement.getByTestId("geometry-placement-status").locator("span");
+    const confirm = placement.getByRole("button", { name: "Confirm placement", exact: true });
+    await snap.selectOption("seat-on-face");
+
+    const canvas = viewer.getByTestId("surface-viewer-canvas-host").locator("canvas").first();
+    const rect = await canvas.boundingBox();
+    if (!rect) throw new Error("Geometry canvas is missing");
+    await canvas.click({ position: { x: rect.width * 0.92, y: rect.height * 0.15 } });
+    await expect(status).toContainText("Choose a face on a procedural box.");
+    await expect(confirm).toBeDisabled();
+    await canvas.click({ position: { x: rect.width / 2, y: rect.height / 2 } });
+    await expect(confirm).toBeEnabled();
+
+    // Editing the height after picking the face must keep the new base seated.
+    await placement.getByRole("spinbutton", { name: "height", exact: true }).fill("1");
+    const theta = 25 * Math.PI / 180;
+    const projectedPosition = async () => {
+      const match = (await status.innerText()).match(/Target \(([^)]+)\)/);
+      if (!match) throw new Error("Missing seated position");
+      return match[1].split(",").map(Number);
+    };
+    await expect.poll(async () => {
+      const [, y, z] = await projectedPosition();
+      return Math.abs(-(y + 2) * Math.sin(theta) + (z - 5) * Math.cos(theta));
+    }).toBeCloseTo(1.5, 3);
+
+    const preview = await projectedPosition();
+    const normalDirection = Math.sign(preview[2] - 5);
+    const expectedXRotation = normalDirection > 0 ? 115 : -65;
+    await confirm.click();
+    await expect(placement).toHaveCount(0);
+    await clickGeometryControl(page, "geometry-professional-tool-modify");
+    for (const [i, axis] of ["x", "y", "z"].entries()) {
+      const field = page.getByTestId(`geometry-transform-position-${axis}`);
+      await expect(field).toBeVisible();
+      expect(Number(await field.inputValue())).toBeCloseTo(preview[i], 3);
+    }
+    for (const [axis, expected] of [["x", expectedXRotation], ["y", 0], ["z", 0]] as const) {
+      expect(Number(await page.getByTestId(`geometry-transform-rotation-${axis}`).inputValue())).toBeCloseTo(expected, 3);
+    }
+    expect(errors).toEqual([]);
+  } finally { await closeSurfaceApp(app); }
+});
+
 test("Journey stage, subflow and mode controls open their own tools and keep the breadcrumb aligned",async({},info)=>{
   test.setTimeout(240000);let app:LaunchedSurfaceApp|null=null;
   try{
