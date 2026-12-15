@@ -42,6 +42,7 @@ import SageSchemeTools from "./SageSchemeTools";
 import SageCommandPalette from "./SageCommandPalette";
 import SageAlgebraComparison from "./SageAlgebraComparison";
 import SageAlgebraGallery from "./SageAlgebraGallery";
+import SageMatrixExplorer from "./SageMatrixExplorer";
 import type { SagePaletteAction } from "./sageCommandPaletteModel";
 import SageObjectOperations from "./SageObjectOperations";
 import SageImaginaryNormSolver from "./SageImaginaryNormSolver";
@@ -52,7 +53,7 @@ import type { SageRunResponse } from "../../integrations/sage/sageSchemas";
 import { sageExecutionRegistry, type SageBackend, type SageRuntimeProbe } from "../../services/sageOperationExecution";
 import { algebraEvidenceInspectorExportCsv, algebraEvidenceInspectorExportJson,
   algebraEvidencePublication } from "./algebraEvidenceInspectorExport";
-import { createQuotientStarter, describeStructure, resolveStructureSelection, selectedStructure,
+import { createQuotientStarter, createStructureStarter, describeStructure, resolveStructureSelection, selectedStructure,
   structureDisplay, structureSelectionKey, type StructureStarterKind } from "./sageStructuresModel";
 
 export type CASAlgebraWorkspaceProps = Omit<SageServicesWorkspaceProps, "structures"> & {
@@ -122,14 +123,19 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
   const [quotientError, setQuotientError] = useState("");
   const [groupError, setGroupError] = useState("");
   const commandSequence = useRef(0);
+  const activeProjectId = useRef(project?.identity.id);
   const [commandLeftTab, setCommandLeftTab] = useState<{ tab: "structures" | "operations" | "recipes"; token: number } | null>(null);
   const [commandRightTab, setCommandRightTab] = useState<{ tab: "runtimes"; token: number } | null>(null);
   const [commandOperation, setCommandOperation] = useState<{ id: import("@math3d/core").AlgebraOperationId; token: number;
-    valuationPrime?: number } | null>(null);
+    valuationPrime?: number; matrix?: readonly (readonly string[])[]; projectId?: string } | null>(null);
   const [commandRecipe, setCommandRecipe] = useState<{ id: string | null; token: number } | null>(null);
   const [analysisPreset, setAnalysisPreset] = useState<{ id: NumberTheoryAnalysisPreset;
     source: string; studyId?: string } | null>(null);
   const isNumberTheory = workspaceContext === "number_theory";
+  useEffect(() => {
+    activeProjectId.current = project?.identity.id;
+    return () => { activeProjectId.current = undefined; };
+  }, [project?.identity.id]);
   useEffect(() => {
     if (!isNumberTheory) return;
     let active = true;
@@ -214,6 +220,28 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
     select(checked);
   }, [requestedSelection?.token, project?.identity.id]);
   const chosen = selectedStructure(project, selection);
+  const matrixRings = isNumberTheory ? [] : (project?.algebraObjects ?? [])
+    .filter((entry) => !entry.archived).flatMap((entry) => {
+      const current = entry.revisions.at(-1);
+      return current?.definition.kind === "integer-ring" ? [current] : [];
+    });
+  const openMatrixForms = async (matrix: readonly (readonly string[])[]) => {
+    if (!project) return;
+    let ring = matrixRings.find((record) => record.id === selection?.objectId) ?? matrixRings[0];
+    if (!ring) {
+      const labels = new Set((project.algebraObjects ?? []).filter((entry) => !entry.archived)
+        .map((entry) => entry.revisions.at(-1)?.label.toLocaleLowerCase()));
+      let label = "ℤ", suffix = 2;
+      while (labels.has(label.toLocaleLowerCase())) label = `ℤ ${suffix++}`;
+      ring = createStructureStarter(project, { kind: "integer-ring", label }, crypto.randomUUID());
+      await onCreateStructure(ring);
+    }
+    if (activeProjectId.current !== project.identity.id) return;
+    select({ objectId: ring.id, revision: ring.revision });
+    const token = ++commandSequence.current;
+    setCommandOperation({ id: "sage.matrix.integer_forms", token, matrix, projectId: project.identity.id });
+    setCommandLeftTab({ tab: "operations", token });
+  };
   const savedEvidenceChoices = useMemo(() => project && chosen ?
     projectSavedAlgebraLocusEvidence(project, { objectId: chosen.record.id,
       revision: chosen.record.revision }) : [],
@@ -764,6 +792,8 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
     topPanel={<><SageCommandPalette project={project} target={chosen ? { objectId: chosen.record.id,
       revision: chosen.record.revision } : null}
       locusAvailable={!!(onSaveLocusScene && onSaveLocusSample && onSaveLocusSingularity)} onAction={chooseCommand} />
+      {!isNumberTheory && <SageMatrixExplorer key={project?.identity.id ?? "preview"} hasProject={!!project}
+        hasIntegerRing={matrixRings.length > 0} onOpenForms={openMatrixForms} />}
       {isNumberTheory && <section className="sage-study-runtime" aria-label="Number Theory runtime">
         {projectSetup && <div role="alert" data-testid="number-theory-project-error">
           <p>{projectSetup.error}</p>
@@ -831,7 +861,8 @@ export default function CASAlgebraWorkspace({ project, onCreateStructure, onSave
         <SageImaginaryNormSolver key={`${project.identity.id}:${chosen.record.id}@${chosen.record.revision}:${chosen.record.contentHash}`}
           project={project} field={chosen.record} />}
       <SageObjectOperations project={project} selectedEvidenceId={selectedEvidenceId}
-        requestedOperation={commandOperation?.valuationPrime !== undefined && analysisPreset?.source !== presetSource
+        requestedOperation={(commandOperation?.projectId && commandOperation.projectId !== project?.identity.id) ||
+          (commandOperation?.valuationPrime !== undefined && analysisPreset?.source !== presetSource)
           ? null : commandOperation}
         onChangeTool={isNumberTheory ? () => {
           if (analysisPreset?.id === "valuation") setAnalysisPreset(null);

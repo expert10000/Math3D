@@ -1,0 +1,120 @@
+import { useState } from "react";
+import { parseSageIntegerMatrixFormsInput } from "@math3d/core";
+import { analyzeMatrixExplorer, MATRIX_EXPLORER_MAX_SIZE, MATRIX_EXPLORER_PRIMES, parseMatrixExplorerPaste } from "./matrixExplorer";
+
+type Props = {
+  hasProject: boolean;
+  hasIntegerRing: boolean;
+  onOpenForms: (matrix: readonly (readonly string[])[]) => Promise<void>;
+};
+
+const sizes = Array.from({ length: MATRIX_EXPLORER_MAX_SIZE }, (_, index) => index + 1);
+
+export default function SageMatrixExplorer({ hasProject, hasIntegerRing, onOpenForms }: Props) {
+  const [matrix, setMatrix] = useState([["1", "1"], ["1", "6"]]);
+  const [prime, setPrime] = useState(5);
+  const [pasted, setPasted] = useState("");
+  const [pasteError, setPasteError] = useState("");
+  const [handoffError, setHandoffError] = useState("");
+  const [opening, setOpening] = useState(false);
+  const rows = matrix.length, columns = matrix[0].length;
+
+  let analysis: ReturnType<typeof analyzeMatrixExplorer> | null = null;
+  let entryError = "";
+  try { analysis = analyzeMatrixExplorer(matrix, prime); }
+  catch (error) { entryError = String((error as Error).message); }
+
+  let formsInput: ReturnType<typeof parseSageIntegerMatrixFormsInput> | null = null;
+  let formsLimit = "";
+  if (analysis) {
+    try { formsInput = parseSageIntegerMatrixFormsInput({ format: "math3d.sage-integer-matrix-forms",
+      schemaVersion: 1, matrix: analysis.matrix }); }
+    catch (error) { formsLimit = String((error as Error).message); }
+  }
+
+  const resize = (nextRows: number, nextColumns: number) => {
+    setMatrix((current) => Array.from({ length: nextRows }, (_, row) =>
+      Array.from({ length: nextColumns }, (_, column) => current[row]?.[column] ?? "0")));
+    setHandoffError("");
+  };
+  const pasteMatrix = (text: string) => {
+    try {
+      setMatrix(parseMatrixExplorerPaste(text));
+      setPasteError(""); setPasted(""); setHandoffError("");
+    } catch (error) { setPasteError(String((error as Error).message)); }
+  };
+  const openForms = async () => {
+    if (!formsInput || opening) return;
+    setHandoffError(""); setOpening(true);
+    try { await onOpenForms(formsInput.matrix); }
+    catch (error) { setHandoffError(String((error as Error).message)); }
+    finally { setOpening(false); }
+  };
+
+  return <details className="sage-workspace-card sage-matrix-explorer" data-testid="cas-matrix-explorer">
+    <summary>p-adic Matrix Explorer</summary>
+    <div className="sage-study sage-matrix-explorer-layout">
+      <div className="sage-matrix-explorer-inputs">
+        <div className="sage-study-actions sage-matrix-explorer-controls">
+          <label>Rows <select value={rows} onChange={(event) => resize(Number(event.target.value), columns)}>
+            {sizes.map((size) => <option key={size}>{size}</option>)}
+          </select></label>
+          <label>Columns <select value={columns} onChange={(event) => resize(rows, Number(event.target.value))}>
+            {sizes.map((size) => <option key={size}>{size}</option>)}
+          </select></label>
+          <label>Prime p <select value={prime} onChange={(event) => setPrime(Number(event.target.value))}>
+            {MATRIX_EXPLORER_PRIMES.map((value) => <option key={value}>{value}</option>)}
+          </select></label>
+        </div>
+        <div className="sage-matrix-explorer-grid-scroll">
+          <table aria-label="Integer matrix" className="sage-matrix-explorer-grid">
+            <tbody>{matrix.map((row, i) => <tr key={i}>
+              {row.map((entry, j) => <td key={j}>
+                <input aria-label={`Row ${i + 1}, column ${j + 1}`} inputMode="text" maxLength={19}
+                  value={entry} onChange={(event) => {
+                    const value = event.target.value;
+                    setMatrix((current) => current.map((cells, rowIndex) => rowIndex !== i ? cells :
+                      cells.map((previous, columnIndex) => columnIndex === j ? value : previous)));
+                    setHandoffError("");
+                  }} onPaste={(event) => {
+                    const text = event.clipboardData.getData("text");
+                    if (!/[\t,\r\n]/.test(text.replace(/[\r\n]+$/, ""))) return;
+                    event.preventDefault();
+                    pasteMatrix(text);
+                  }} />
+              </td>)}
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <details>
+          <summary>Paste matrix</summary>
+          <label className="sage-matrix-explorer-paste">Tab- or comma-separated rows
+            <textarea rows={3} maxLength={4096} value={pasted} onChange={(event) => {
+              setPasted(event.target.value); setPasteError("");
+            }} />
+          </label>
+          <button type="button" disabled={!pasted.trim()} onClick={() => pasteMatrix(pasted)}>Use pasted matrix</button>
+        </details>
+        {pasteError && <p role="alert">{pasteError}</p>}
+      </div>
+      <div className="sage-matrix-explorer-results">
+        <h3>Exact integer input</h3>
+        {entryError && <p role="status">{entryError}</p>}
+        {analysis && <dl className="sage-matrix-explorer-facts" data-testid="cas-matrix-analysis">
+          <dt>Dimensions</dt><dd>{analysis.rows} × {analysis.columns}</dd>
+          <dt>Rank over ℚ</dt><dd>{analysis.rank}</dd>
+          <dt>Determinant</dt><dd>{analysis.determinant?.toString() ?? "Square matrices only"}</dd>
+          <dt>Determinant valuation at {prime}</dt><dd>{analysis.determinantValuation === Infinity ? "∞ (exact zero)" :
+            analysis.determinantValuation ?? "Square matrices only"}</dd>
+          <dt>Rank modulo {prime}</dt><dd>{analysis.modularRank}</dd>
+        </dl>}
+        <button type="button" disabled={!hasProject || !formsInput || opening} onClick={() => { void openForms(); }}>
+          {opening ? "Opening…" : hasProject && !hasIntegerRing ? "Save ℤ and open Smith and Hermite forms" : "Open Smith and Hermite forms"}
+        </button>
+        {!hasProject && <p className="sage-study-note">Open a Project to run and save Smith or Hermite evidence.</p>}
+        {formsLimit && <p className="sage-study-note">{formsLimit}</p>}
+        {handoffError && <p role="alert">{handoffError}</p>}
+      </div>
+    </div>
+  </details>;
+}

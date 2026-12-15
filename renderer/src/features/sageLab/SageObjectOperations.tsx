@@ -10,7 +10,8 @@ type Props = { project: Math3DProject | null; target: AlgebraObjectRef | null;
   onSaveEvidence: (evidence: ProjectAlgebraEvidence) => void | Promise<void>;
   selectedEvidenceId: string | null; onInspectEvidence: (id: string) => void;
   onChangeTool?: () => void;
-  requestedOperation?: Readonly<{ id: AlgebraOperationId; token: number; valuationPrime?: number }> | null };
+  requestedOperation?: Readonly<{ id: AlgebraOperationId; token: number; valuationPrime?: number;
+    matrix?: readonly (readonly string[])[] }> | null };
 const field = { width: "100%", boxSizing: "border-box" as const, padding: 6, fontSize: 12 };
 const trimmedFieldElement = (element: SagePrimeElement | null): SagePrimeElement | null => element && ({
   coefficients: [element.coefficients[0].trim(), element.coefficients[1].trim()],
@@ -89,7 +90,8 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
   }, [project?.identity.id, target?.objectId, target?.revision]);
   useEffect(() => { if (requestedOperation) { setSelected(requestedOperation.id); setMessage("");
     const prime = requestedOperation.valuationPrime;
-    setInput(prime === undefined ? "" : String(prime));
+    setInput(requestedOperation.matrix ? requestedOperation.matrix.map((row) => row.join(", ")).join("\n")
+      : prime === undefined ? "" : String(prime));
     setPrimeElement(prime === undefined ? null : { coefficients: ["0", "1"], denominator: "1" });
     setFactorPrincipal(false);
     setRealStudy(null);
@@ -101,6 +103,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
     .filter((item) => item.definition.id !== "sage.numberTheory.padic" &&
       item.definition.id !== "sage.numberField.localExtensions");
   const current = operations.find((item) => item.definition.id === selected);
+  const prefilledForms = !!requestedOperation?.matrix && selected === "sage.matrix.integer_forms";
   const otherOptions = (project.algebraObjects ?? []).filter((entry) => !entry.archived).map((entry) => ({
     id: entry.id, record: entry.revisions[entry.revisions.length - 1] }));
   const other = otherOptions.find((item) => item.id === otherId) ?? otherOptions[0];
@@ -203,7 +206,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
         {item.readyBackend ? `${item.readyBackend} route ready` : item.reason ?? item.runtimeReason}
       </span>
     </div>)}
-    {current?.readyBackend && <div data-testid="cas-object-run-controls" style={{ display: "grid", gap: 7 }}>
+    {current && (current.readyBackend || prefilledForms) && <div data-testid="cas-object-run-controls" style={{ display: "grid", gap: 7 }}>
       <strong>{current.definition.label} · {target.objectId}@{target.revision}</strong>
       {idealSelection && <div data-testid="cas-ideal-budget-warning" style={{ display: "grid", gap: 5,
         border: "1px solid #d9b46b", background: "#fff9ed", borderRadius: 6, padding: 8 }}>
@@ -294,7 +297,7 @@ export default function SageObjectOperations({ project, target, onSaveEvidence, 
             onChange={(event) => setPrimeElement({ ...primeElement, denominator: event.target.value })} /></label>
           <small>Integer coefficients from −4096 to 4096. Denominator from 1 to 4096.</small>
         </fieldset>}
-      <div><button type="button" disabled={running || !!budgetError || (idealSelection && budgetProfile === "expanded" && !expandedAcknowledged)}
+      <div><button type="button" disabled={!current.readyBackend || running || !!budgetError || (idealSelection && budgetProfile === "expanded" && !expandedAcknowledged)}
         onClick={() => { void run(); }}>Run and save evidence</button>
         {running && <button type="button" onClick={() => { generation.current += 1; active.current?.cancel(); active.current = null;
           setRunning(false); setMessage("Operation cancelled."); }}>Cancel</button>}</div>
