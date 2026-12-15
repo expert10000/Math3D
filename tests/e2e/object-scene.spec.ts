@@ -46,10 +46,16 @@ const launchApp = async (env: Record<string, string | undefined>): Promise<{ app
     cwd: repoRoot,
     env: launchEnv,
   });
-  const page = await app.firstWindow();
-  await page.waitForLoadState("domcontentloaded");
-  await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible();
-  return { app, page };
+  const timeout = launchEnv.VITE_DEV_SERVER_URL ? 120_000 : 30_000;
+  try {
+    const page = await app.firstWindow({ timeout });
+    await page.waitForLoadState("domcontentloaded", { timeout });
+    await expect(page.getByRole("heading", { name: /^math3d$/i, level: 1 })).toBeVisible({ timeout });
+    return { app, page };
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
 };
 
 const resetStorage = async (page: Page) => {
@@ -441,6 +447,9 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
     await actionMenu.click();
     expect(await sceneRows.evaluate((element) => element.getBoundingClientRect().height)).toBe(rowsHeightBeforeMenu);
     await sceneTree.getByRole("button", { name: "Delete", exact: true }).first().click();
+    const deletePreview = page.getByTestId("scene-explorer-delete-preview");
+    await expect(deletePreview).toBeVisible();
+    await deletePreview.getByRole("button", { name: "Delete", exact: true }).click();
     await expect.poll(async () => (await readGeometryStats(page)).objectCount).toBe(initialStats.objectCount);
     const finalStats = await readGeometryStats(page);
     expect(finalStats.objectCount).toBe(initialStats.objectCount);
@@ -452,6 +461,112 @@ test("Object/scene behavior: create, toggle visibility, remove, overlay state re
     if (app) {
       await app.close();
     }
+    rmSync(profileDir, { recursive: true, force: true });
+  }
+});
+
+test("Scene Explorer shows live algebra, construction links, and deletion impact", async () => {
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), "math3d-e2e-scene-explorer-"));
+  let app: ElectronApplication | null = null;
+  try {
+    const launched = await launchApp({ APPDATA: profileDir, LOCALAPPDATA: profileDir });
+    app = launched.app;
+    const page = launched.page;
+    await page.setViewportSize({ width: 1700, height: 1000 });
+    await resetStorage(page);
+    await openProceduralGeometry(page);
+    page.setDefaultTimeout(10_000);
+    const addPoint = async (name: string) => {
+      await page.getByTestId("geometry-primary-create").click();
+      await page.getByTestId("geometry-gallery-card-point").dblclick();
+      await openGeometrySceneTree(page);
+      const tree = page.getByTestId("unified-object-tree");
+      const point = tree.locator("[data-scene-node-id]").filter({ has: page.getByRole("button", { name: "Point", exact: true }) });
+      const nodeId = await point.getAttribute("data-scene-node-id");
+      const row = tree.locator(`[data-scene-node-id="${nodeId}"]`);
+      await row.getByTitle("Actions", { exact: true }).click();
+      await row.getByRole("button", { name: "Rename", exact: true }).click();
+      await row.getByRole("textbox", { name: "Object name" }).fill(name);
+      await row.getByRole("button", { name: "Save", exact: true }).click();
+    };
+    await addPoint("A");
+    await addPoint("B");
+    const quickControls = await geometryControl(page, "geometry-object-quick-controls");
+    await quickControls.getByLabel("Selected object position x").fill("4");
+
+    await page.getByTestId("geometry-professional-tool-construct").click();
+    const points = page.getByTestId("geometry-construct-category-points");
+    if (await points.getAttribute("open") === null) await points.locator("summary").click();
+    await points.getByTestId("geometry-point-tool-midpoint").click();
+    await points.getByTestId("geometry-point-create-button").click();
+    await openGeometrySceneTree(page);
+
+    const explorer = page.getByTestId("geometry-scene-explorer");
+    await explorer.getByRole("tab", { name: "Algebra" }).click();
+    const algebra = explorer.getByRole("tabpanel", { name: "Algebra" });
+    await expect(algebra.getByRole("button", { name: "A", exact: true })).toContainText("(0, 0, 0)");
+    await expect(algebra.getByRole("button", { name: "B", exact: true })).toContainText("(4, 0, 0)");
+    const midpoint = algebra.getByRole("button", { name: "Midpoint 1", exact: true });
+    await expect(midpoint).toContainText(/Midpoint\((?:A, B|B, A)\)/);
+    await expect(midpoint).toContainText("(2, 0, 0)");
+    await midpoint.click();
+    await algebra.getByText("Actions for Midpoint 1", { exact: true }).click();
+    await algebra.getByRole("button", { name: "Edit parameters", exact: true }).click();
+    const pointA = algebra.getByRole("combobox", { name: "Point A" });
+    const pointB = algebra.getByRole("combobox", { name: "Point B" });
+    const first = await pointA.inputValue();
+    const second = await pointB.inputValue();
+    await pointA.selectOption(second);
+    await algebra.getByRole("button", { name: "Apply parameters", exact: true }).click();
+    await expect(algebra.getByRole("alert")).toContainText("Choose distinct source points.");
+    await pointB.selectOption(first);
+    await algebra.getByRole("button", { name: "Apply parameters", exact: true }).click();
+    await expect(midpoint).toContainText("(2, 0, 0)");
+    await explorer.getByRole("tab", { name: "Dependencies" }).click();
+    const dependsOn = explorer.getByRole("region", { name: "Depends on", exact: true });
+    await expect(dependsOn.getByRole("button", { name: "A", exact: true })).toBeVisible();
+    await dependsOn.getByRole("button", { name: "B", exact: true }).click();
+    await expect(explorer.getByRole("region", { name: "Used by", exact: true })).toContainText("Midpoint 1");
+    await explorer.getByText("Actions for B", { exact: true }).click();
+    await explorer.getByRole("button", { name: "Hide", exact: true }).click();
+    await explorer.getByRole("tab", { name: "Algebra" }).click();
+    await expect(midpoint).toContainText("(2, 0, 0)");
+    await expect(algebra.getByRole("button", { name: "B", exact: true })).toContainText("Hidden");
+    await explorer.getByRole("tab", { name: "Dependencies" }).click();
+    await explorer.getByText("Actions for B", { exact: true }).click();
+    await explorer.getByRole("button", { name: "Delete", exact: true }).click();
+    const preview = page.getByTestId("scene-explorer-delete-preview");
+    await expect(preview).toContainText("Midpoint 1");
+    await preview.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(preview).toHaveCount(0);
+
+    await explorer.getByRole("tab", { name: "Hierarchy" }).click();
+    const tree = page.getByTestId("unified-object-tree");
+    const row = tree.locator("[data-scene-node-id]").filter({ has: page.getByRole("button", { name: "B", exact: true }) });
+    await row.getByTitle("Actions", { exact: true }).click();
+    await row.getByRole("button", { name: "Show label", exact: true }).click();
+    await row.getByTitle("Actions", { exact: true }).click();
+    await expect(row.getByRole("button", { name: "Hide label", exact: true })).toBeVisible();
+    await row.getByRole("button", { name: "Lock", exact: true }).click();
+    await row.getByTitle("Actions", { exact: true }).click();
+    await expect(row.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
+    await row.getByTitle("Actions", { exact: true }).click();
+    const aRow = tree.locator("[data-scene-node-id]").filter({ has: page.getByRole("button", { name: "A", exact: true }) });
+    await aRow.getByTitle("Actions", { exact: true }).click();
+    await aRow.getByRole("button", { name: "Isolate", exact: true }).click();
+    await expect.poll(async () => (await readGeometryStats(page)).visibleCount).toBe(1);
+    await page.getByRole("button", { name: "End isolation", exact: true }).click();
+    await expect.poll(async () => (await readGeometryStats(page)).visibleCount).toBe(2);
+
+    await aRow.getByTitle("Actions", { exact: true }).click();
+    await aRow.getByRole("button", { name: "Move to group", exact: true }).click();
+    await aRow.getByRole("textbox", { name: "Group name" }).fill("Reference points");
+    await aRow.getByRole("button", { name: "Apply group", exact: true }).click();
+    const group = tree.locator("summary").filter({ hasText: "Reference points (1)" });
+    await group.click();
+    await expect(aRow.getByRole("button", { name: "A", exact: true })).toBeVisible();
+  } finally {
+    if (app) await app.close();
     rmSync(profileDir, { recursive: true, force: true });
   }
 });

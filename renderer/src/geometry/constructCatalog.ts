@@ -245,7 +245,11 @@ export const buildGeometryConstructRecipe = (
       type: "sphere",
       name: tool.label,
       position: sphere.position,
-      params: { radius: sphere.radius },
+      params: {
+        radius: sphere.radius,
+        constructionKind: "sphere-through-four-points",
+        sourceObjectIds: sourceObjectIds.join(","),
+      },
     } : null;
   }
   if (tool.primitiveRecipe) {

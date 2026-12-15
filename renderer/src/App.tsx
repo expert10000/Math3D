@@ -447,6 +447,12 @@ import { GeometryScriptPlacementContext, type GeometryScriptPlacement, type Geom
 import type { DiagramVertexMove } from "./geometry/diagramVertexDrag";
 import { GeometrySceneOverlay } from "./components/GeometrySceneOverlay";
 import { GeometryObjectQuickControls } from "./components/GeometryObjectQuickControls";
+import { GeometrySceneExplorer, SceneExplorerActionMenu, type SceneExplorerCommands } from "./components/GeometrySceneExplorer";
+import {
+  buildSceneExplorerIndex, collectSceneExplorerDependents, describeExplorerPrimitive, explorerDerivedId, explorerMathId,
+  explorerSceneObjectId, explorerSectionId, sceneExplorerNumber, sceneExplorerPrimaryPolyline, sceneExplorerTuple,
+  type SceneExplorerEntry, type SceneExplorerPresentation, type SceneExplorerView,
+} from "./geometry/sceneExplorer";
 import { SceneObjectNameEditor } from "./components/SceneObjectNameEditor";
 import { isOlympiadProblemId } from "./geometry/olympiadProblems";
 import { buildGeometryRenderData, geometrySceneExtentPoints } from "./geometry/render";
@@ -1586,7 +1592,10 @@ type GeometrySavedSectionCurve = {
     normal: Vec3;
     offset: number;
   };
+  visible?: boolean;
+  explorer?: SceneExplorerPresentation;
   polylines: Vec3[][];
+  planeConstructionId?: string | null;
   metrics: {
     curveLength: number;
     area: number | null;
@@ -2408,6 +2417,8 @@ type WorkbookGeometryDatasetMeshObject = {
   mesh: WorkbookEmbeddedMesh;
   transform: GeometryObjectTransform;
   visible: boolean;
+  group?: string;
+  showLabel?: boolean;
   material: GeometryObject["material"];
   promotion?: GeometryToMeshPromotionMetadata | null;
   restoredGeometryPreset?: GeometryRestoredObjectPresetMetadata | null;
@@ -2526,6 +2537,10 @@ type WorkbookWorkspaceState = {
     scratchScene?: ConstructionLabSeed | null;
     workbookScenes?: Record<string, ConstructionLabSeed>;
     derivedConstructions?: GeometryDerivedConstructionObject[];
+    mathConstructions?: GeometryMathConstructionObject[];
+    mathConstructionRelationships?: GeometryMathConstructionRelationship[];
+    savedSectionCurves?: GeometrySavedSectionCurve[];
+    lockedObjectIds?: string[];
   };
   datasets: {
     currentDatasetRef: string;
@@ -3265,6 +3280,8 @@ const serializeGeometryDatasetMeshObject = (obj: GeometryDatasetMeshObject): Wor
     scale: { ...obj.transform.scale },
   },
   visible: obj.visible,
+  group: obj.group,
+  showLabel: obj.showLabel,
   material: normalizeGeometryMaterial((obj as { material?: unknown })?.material),
   promotion: cloneGeometryPromotionMetadata(obj.promotion),
   restoredGeometryPreset: obj.restoredGeometryPreset ? { ...obj.restoredGeometryPreset } : null,
@@ -3296,6 +3313,8 @@ const deserializeGeometryDatasetMeshObject = (
     },
   },
   visible: Boolean(obj.visible ?? true),
+  group: typeof obj.group === "string" ? obj.group : undefined,
+  showLabel: obj.showLabel === true,
   material: normalizeGeometryMaterial(obj.material),
   promotion: cloneGeometryPromotionMetadata(obj.promotion),
   restoredGeometryPreset: obj.restoredGeometryPreset ? { ...obj.restoredGeometryPreset } : null,
@@ -4539,6 +4558,7 @@ type GeometryDerivedConstructionObject = {
     labelSets: OverlayLabelSet[];
   } | null;
   frozenAt?: number;
+  explorer?: SceneExplorerPresentation;
   dependent: boolean;
   visible: boolean;
   createdAt: number;
@@ -4712,6 +4732,7 @@ type GeometryMathConstructionObject = {
   sourceObjectIds: string[];
   sourceConstructionId?: string | null;
   visible: boolean;
+  explorer?: SceneExplorerPresentation;
   createdAt: number;
 };
 type GeometryMathConstructionEvaluation = {
@@ -5632,6 +5653,8 @@ type GeometryDatasetMeshObject = {
   mesh: SurfaceMeshData;
   transform: GeometryObjectTransform;
   visible: boolean;
+  group?: string;
+  showLabel?: boolean;
   material: GeometryObject["material"];
   promotion?: GeometryToMeshPromotionMetadata | null;
   restoredGeometryPreset?: GeometryRestoredObjectPresetMetadata | null;
@@ -5748,6 +5771,9 @@ type UnifiedObjectNode = {
   objectRefId?: string;
   sceneIdentity?: SceneEntityIdentity;
   representationBadges?: string[];
+  explorerId?: string;
+  explorerGroup?: string;
+  explorerLocked?: boolean;
   visible?: boolean | null;
   canToggleVisibility?: boolean;
   canDelete?: boolean;
@@ -13688,6 +13714,11 @@ const App: React.FC = () => {
     return Boolean(object && source.module === "geometry" && source.revision === (geometryObjectRevisionById[source.id] ?? 0) &&
       source.fingerprint === hashValue(object));
   }, [geometryDatasetMeshObjects, geometryObjectRevisionById, geometryObjects]);
+  const [geometryExplorerView, setGeometryExplorerView] = useState<SceneExplorerView>("hierarchy");
+  const [geometryExplorerOverlaySelection, setGeometryExplorerOverlaySelection] = useState<string | null>(null);
+  const [geometryExplorerDeleteId, setGeometryExplorerDeleteId] = useState<string | null>(null);
+  const [geometryExplorerIsolation, setGeometryExplorerIsolation] = useState<Map<string, boolean> | null>(null);
+  const [geometryExplorerDirection, setGeometryExplorerDirection] = useState<"sources" | "dependents" | null>(null);
   const [geometryLockedObjectIds, setGeometryLockedObjectIds] = useState<Set<string>>(() => new Set());
   const [geometrySelectedObjectId, setGeometrySelectedObjectId] = useState<string | null>(() => {
     const saved = readGeometryEditSessionSnapshot()?.selectedObjectId;
@@ -16190,6 +16221,7 @@ const App: React.FC = () => {
     setGeometryMarkedEdges([]);
     setGeometryAnnotations([]);
     setGeometrySavedSectionCurves([]);
+    setGeometryExplorerIsolation(null);
     setAppliedContextualViewportPreview(null);
     setGeometryGizmoEnabled(false);
     setGeometryPendingPlacementObjectId(null);
@@ -17863,16 +17895,38 @@ const App: React.FC = () => {
 
     return { meshes, vertCount, triCount };
   }, [geometryConstructDraftRecipe, geometryObjects, geometryDatasetMeshObjects]);
+  const geometryHiddenSourceMeshes = useMemo(() => new WeakMap<GeometryObject, SurfaceMeshData>(), []);
   const resolveGeometrySceneMeshById = useCallback(
-    (id: string): { object: GeometryObject | GeometryDatasetMeshObject; mesh: SurfaceMeshData } | null => {
+    (id: string, includeHidden = false): { object: GeometryObject | GeometryDatasetMeshObject; mesh: SurfaceMeshData } | null => {
       const object = resolveGeometrySceneObjectById(id);
       if (!object) return null;
-      const baseMesh = proceduralMeshSet.meshes.find((entry) => entry.id === id) ?? null;
-      if (!baseMesh) return null;
-      const transformed = transformSurfaceMeshByGeometryTransform(baseMesh, object.transform);
-      return { object, mesh: transformed };
+      let baseMesh: SurfaceMeshData | undefined = proceduralMeshSet.meshes.find(entry => entry.id === id);
+      if (includeHidden && !baseMesh && !object.visible) {
+        if ("mesh" in object) baseMesh = object.mesh;
+        else {
+          baseMesh = geometryHiddenSourceMeshes.get(object);
+          if (!baseMesh) {
+            const registry = GEOMETRY_OBJECT_REGISTRY[object.type];
+            if (!registry) return null;
+            const geometry = registry.build(object.params);
+            try {
+              baseMesh = computeVertexNormals(buildSurfaceMeshFromGeometry(
+                geometry, object.name, { kind: "proceduralObjects" }, { mergeVertices: false }
+              ));
+              geometryHiddenSourceMeshes.set(object, baseMesh);
+            } finally {
+              geometry.dispose();
+            }
+          }
+        }
+      }
+      if (!baseMesh?.positions.length) return null;
+      return { object, mesh: transformSurfaceMeshByGeometryTransform(baseMesh, object.transform) };
     },
-    [proceduralMeshSet.meshes, resolveGeometrySceneObjectById]
+    [geometryHiddenSourceMeshes, proceduralMeshSet.meshes, resolveGeometrySceneObjectById]
+  );
+  const resolveGeometryConstructionMeshById = useCallback(
+    (id: string) => resolveGeometrySceneMeshById(id, true), [resolveGeometrySceneMeshById]
   );
   useEffect(() => {
     if (typeof window === "undefined" || !window.appRuntime?.e2e) return;
@@ -22392,6 +22446,7 @@ const App: React.FC = () => {
     setGeometryMathConstructionRelationships((prev) => prev.filter((entry) => entry.id !== id));
   }, []);
   const handleDeleteGeometryMathConstruction = useCallback((id: string) => {
+    if (geometryMathConstructions.some(entry => entry.id === id && entry.explorer?.locked)) return;
     setGeometryMathConstructions((prev) =>
       prev.filter((entry) => entry.id !== id).map((entry) =>
         entry.sourceConstructionId === id ? { ...entry, sourceConstructionId: null } : entry
@@ -22406,7 +22461,7 @@ const App: React.FC = () => {
     setGeometryMathConstructionRelationshipTargetLineId((prev) => (prev === id ? null : prev));
     setGeometryMathConstructionRelationshipTargetCircleId((prev) => (prev === id ? null : prev));
     setGeometryMathConstructionRelationshipTargetPointId((prev) => (prev === id ? null : prev));
-  }, []);
+  }, [geometryMathConstructions]);
   const handleClearGeometryMathConstructions = useCallback(() => {
     setGeometryMathConstructions([]);
     setGeometryMathConstructionRelationships([]);
@@ -22420,11 +22475,12 @@ const App: React.FC = () => {
   }, []);
   const handleToggleGeometryMathConstructionVisibility = useCallback((id: string) => {
     setGeometryMathConstructions((prev) =>
-      prev.map((entry) => (entry.id === id ? { ...entry, visible: !entry.visible } : entry))
+      prev.map((entry) => (entry.id === id && !entry.explorer?.locked ? { ...entry, visible: !entry.visible } : entry))
     );
   }, []);
   const handleDeleteDerivedConstruction = useCallback((id: string) => {
     const existing = geometryDerivedConstructions.find((entry) => entry.id === id) ?? null;
+    if (existing?.explorer?.locked) return;
     const beforeDerivedConstructions = cloneGeometryDerivedConstructions(geometryDerivedConstructions);
     const afterDerivedConstructions = cloneGeometryDerivedConstructions(
       geometryDerivedConstructions.filter((entry) => entry.id !== id)
@@ -22464,7 +22520,7 @@ const App: React.FC = () => {
   }, []);
   const handleToggleDerivedConstructionVisibility = useCallback((id: string) => {
     setGeometryDerivedConstructions((prev) =>
-      prev.map((entry) => (entry.id === id ? { ...entry, visible: !entry.visible } : entry))
+      prev.map((entry) => (entry.id === id && !entry.explorer?.locked ? { ...entry, visible: !entry.visible } : entry))
     );
   }, []);
   const handleSetDerivedConstructionVisibility = useCallback((id: string, visible: boolean) => {
@@ -26177,9 +26233,10 @@ const App: React.FC = () => {
         labelSets: evalLabelSets,
       });
       if (!object.visible || status !== "valid") return;
-      groups.push(...evalGroups);
-      pointSets.push(...evalPointSets);
-      labels.push(...evalLabels);
+      const color = object.explorer?.color;
+      groups.push(...evalGroups.map(group => color == null ? group : { ...group, color }));
+      pointSets.push(...evalPointSets.map(set => color == null ? set : { ...set, color }));
+      if (object.explorer?.showLabel === undefined) labels.push(...evalLabels);
     };
 
     const constructionDefinitions: DerivedConstructionObjectDefinition[] = constructionOrder.map((object) => ({
@@ -27155,7 +27212,7 @@ const App: React.FC = () => {
     };
 
     if (geometryPlaneConstructionMethod === "symmetry-plane" && geometrySelectedObjectId) {
-      const selected = resolveGeometrySceneMeshById(geometrySelectedObjectId);
+      const selected = resolveGeometryConstructionMeshById(geometrySelectedObjectId);
       if (selected) {
         const preview = buildObjectSymmetryPlaneOverlay(geometrySelectedObjectId, selected.mesh);
         if (preview) {
@@ -27165,7 +27222,7 @@ const App: React.FC = () => {
       }
     }
     if (geometryPlaneConstructionMethod === "principal-plane" && geometrySelectedObjectId) {
-      const selected = resolveGeometrySceneMeshById(geometrySelectedObjectId);
+      const selected = resolveGeometryConstructionMeshById(geometrySelectedObjectId);
       if (selected) {
         const preview = buildObjectPrincipalPlaneOverlay(geometrySelectedObjectId, selected.mesh, geometryPrincipalPlaneOutput);
         if (preview) {
@@ -27175,7 +27232,7 @@ const App: React.FC = () => {
       }
     }
     if (geometryPlaneConstructionMethod === "best-fit-plane" && geometrySelectedObjectId) {
-      const selected = resolveGeometrySceneMeshById(geometrySelectedObjectId);
+      const selected = resolveGeometryConstructionMeshById(geometrySelectedObjectId);
       if (selected) {
         const preview = buildObjectBestFitPlaneOverlay(geometrySelectedObjectId, selected.mesh);
         if (preview) {
@@ -27194,19 +27251,19 @@ const App: React.FC = () => {
       const evalLabels: OverlayLabelSet["labels"] = [];
       const addEvalGroup = (lines: PolylineSet, color: number, opacity = 0.9, radiusScale = 1.9) => {
         if (!lines.length) return;
-        const group: OverlayPolylineGroup = { lines, color, opacity, radiusScale };
+        const group: OverlayPolylineGroup = { lines, color: object.explorer?.color ?? color, opacity, radiusScale };
         evalGroups.push(group);
         if (object.visible) groups.push(group);
       };
       const addEvalPoint = (point: { x: number; y: number; z: number }, color: number, size = 0.08, opacity = 0.96) => {
-        const set: OverlayPointSet = { points: [point], color, size, opacity };
+        const set: OverlayPointSet = { points: [point], color: object.explorer?.color ?? color, size, opacity };
         evalPointSets.push(set);
         if (object.visible) pointSets.push(set);
       };
       const addEvalLabel = (text: string, position: { x: number; y: number; z: number }, color = 0x1f2937) => {
         const label = { text, position, color, size: 0.9, opacity: 0.96 };
         evalLabels.push(label);
-        if (object.visible) labels.push(label);
+        if (object.visible && object.explorer?.showLabel === undefined) labels.push(label);
       };
       const currentSourceRevision = geometryObjectRevisionById[object.sourceObjectId] ?? 0;
       let dependencyState: GeometryDependencyState = "valid";
@@ -27250,15 +27307,15 @@ const App: React.FC = () => {
       if (object.frozenSnapshot) {
         for (const group of object.frozenSnapshot.groups) {
           evalGroups.push(group);
-          if (object.visible) groups.push(group);
+          if (object.visible) groups.push(object.explorer?.color == null ? group : { ...group, color: object.explorer.color });
         }
         for (const pointSet of object.frozenSnapshot.pointSets) {
           evalPointSets.push(pointSet);
-          if (object.visible) pointSets.push(pointSet);
+          if (object.visible) pointSets.push(object.explorer?.color == null ? pointSet : { ...pointSet, color: object.explorer.color });
         }
         for (const labelSet of object.frozenSnapshot.labelSets) {
           evalLabelSets.push(labelSet);
-          if (object.visible) labels.push(...labelSet.labels);
+          if (object.visible && object.explorer?.showLabel === undefined) labels.push(...labelSet.labels);
         }
         finish(
           "valid",
@@ -27276,7 +27333,7 @@ const App: React.FC = () => {
         finish("stale", null, null, "broken-source", statusMessage);
         continue;
       }
-      const resolved = resolveGeometrySceneMeshById(object.sourceObjectId);
+      const resolved = resolveGeometryConstructionMeshById(object.sourceObjectId);
       if (!resolved || !resolved.mesh.positions.length) {
         dependencyState = "broken-source";
         statusMessage = "Source mesh is unavailable.";
@@ -28035,7 +28092,7 @@ const App: React.FC = () => {
     geometryPlaneConstructionMethod,
     geometryPrincipalPlaneOutput,
     geometrySelectedObjectId,
-    resolveGeometrySceneMeshById,
+    resolveGeometryConstructionMeshById,
     resolveGeometrySceneObjectById,
     resolveHelperTangentBasis,
   ]);
@@ -33164,6 +33221,11 @@ const App: React.FC = () => {
       pushHelperGroups(geometryBooleanPreviewOverlayGroups);
       pushHelperGroups(geometryProceduralFeatureOverlays.groups);
       pushHelperGroups(geometryMathConstructionOverlays.groups);
+      pushHelperGroups(geometrySavedSectionCurves.filter(section => section.visible).map(section => ({
+        lines: section.polylines,
+        color: section.explorer?.color ?? 0x0891b2,
+        opacity: 0.95,
+      })));
       if (geometryTimelineShowAnnotations && geometryProceduralAnnotationOverlays.groups?.length) {
         pushHelperGroups(geometryProceduralAnnotationOverlays.groups);
       }
@@ -33194,6 +33256,7 @@ const App: React.FC = () => {
     geometryPlaneThroughLinesPreviewGroups,
     geometrySelectedDerivedLineGizmoOverlays.groups,
     geometryMathConstructionOverlays.groups,
+    geometrySavedSectionCurves,
     geometryProceduralAnnotationOverlays.groups,
     geometryTimelineShowAnnotations,
   ]);
@@ -33245,7 +33308,7 @@ const App: React.FC = () => {
         `math:${entry.id}`,
         evalEntry ? resolveLabelPoint(evalEntry.origin, evalEntry.pointSets) : null,
         evalEntry?.status ?? null,
-        entry.visible
+        entry.visible && entry.explorer?.showLabel !== false
       );
     }
     for (const entry of geometryDerivedConstructions) {
@@ -33254,7 +33317,7 @@ const App: React.FC = () => {
         `derived:${entry.id}`,
         evalEntry ? resolveLabelPoint(evalEntry.origin, evalEntry.pointSets) : null,
         evalEntry?.dependencyState ?? null,
-        entry.visible
+        entry.visible && entry.explorer?.showLabel !== false
       );
     }
 
@@ -33267,6 +33330,33 @@ const App: React.FC = () => {
     geometryMathConstructions,
     geometryMode,
     geometryShowViewportBadges,
+  ]);
+  const geometryExplorerLabelSets = useMemo<OverlayLabelSet[] | null>(() => {
+    if (geometryMode !== "procedural") return null;
+    const labels: OverlayLabelSet["labels"] = [];
+    const add = (name: string, position: Vec3 | null | undefined) => {
+      if (position) labels.push({
+        text: name, position: { ...position, y: position.y + 0.06 }, color: 0x0f172a, size: 0.95,
+      });
+    };
+    for (const object of [...geometryObjects, ...geometryDatasetMeshObjects]) {
+      if (object.visible && object.showLabel) add(object.name, object.transform.position);
+    }
+    for (const entry of geometryMathConstructions) {
+      if (entry.visible && entry.explorer?.showLabel) add(entry.name, geometryMathConstructionOverlays.byId.get(entry.id)?.origin);
+    }
+    for (const entry of geometryDerivedConstructions) {
+      if (entry.visible && entry.explorer?.showLabel) {
+        add(geometryDerivedConstructionName(entry), geometryDerivedConstructionOverlays.byId.get(entry.id)?.origin);
+      }
+    }
+    for (const section of geometrySavedSectionCurves) {
+      if (section.visible && section.explorer?.showLabel) add(section.name, section.polylines[0]?.[0]);
+    }
+    return labels.length ? [{ labels }] : null;
+  }, [
+    geometryMode, geometryObjects, geometryDatasetMeshObjects, geometryMathConstructions, geometryDerivedConstructions,
+    geometryMathConstructionOverlays.byId, geometryDerivedConstructionOverlays.byId, geometrySavedSectionCurves,
   ]);
   const geometryProceduralViewerLabelSets = useMemo<OverlayLabelSet[] | null>(() => {
     if (geometryMode === "demo") {
@@ -33300,6 +33390,7 @@ const App: React.FC = () => {
         }))
       );
     };
+    pushLabelSets(geometryExplorerLabelSets);
     pushLabelSets(geometryProceduralFeatureOverlays.labelSets);
     pushLabelSets(geometryDerivedConstructionOverlays.labelSets);
     pushLabelSets(geometrySelectedDerivedLineGizmoOverlays.labelSets);
@@ -33321,6 +33412,7 @@ const App: React.FC = () => {
     geometryDemoSceneOverride,
     geometryDemoLabelScale,
     geometryConstructionState?.labels,
+    geometryExplorerLabelSets,
     geometryProceduralFeatureOverlays.labelSets,
     geometryDerivedConstructionOverlays.labelSets,
     geometrySelectedDerivedLineGizmoOverlays.labelSets,
@@ -38097,6 +38189,7 @@ const App: React.FC = () => {
         offset: geometrySectionPlaneOffset,
       },
       polylines,
+      planeConstructionId: geometrySectionSourceDerivedId,
       metrics: {
         curveLength: geometrySectionPreview.section.curveLength,
         area: geometrySectionPreview.section.area,
@@ -38127,6 +38220,7 @@ const App: React.FC = () => {
     geometrySectionPlaneOffset,
     geometrySectionPlanePreset,
     geometrySectionPreview,
+    geometrySectionSourceDerivedId,
     geometrySelectedSceneObject,
   ]);
   const handlePromoteSectionToCurveObject = useCallback(() => {
@@ -56526,6 +56620,7 @@ case "mobius":
           material: normalizeGeometryMaterial((obj as { material?: unknown })?.material),
           name: obj.name,
           group: obj.group,
+          showLabel: obj.showLabel,
         })),
         datasetMeshObjects: geometryDatasetMeshObjects.map((obj) => serializeGeometryDatasetMeshObject(obj)),
         historyById: serializeGeometryObjectHistoryById(geometryObjectHistoryById),
@@ -56537,6 +56632,10 @@ case "mobius":
         selectedObjectId: geometrySelectedObjectId,
         scratchScene: geometryScratchSceneSeed,
         workbookScenes: geometryWorkbookSceneSeeds,
+        mathConstructions: geometryMathConstructions,
+        mathConstructionRelationships: geometryMathConstructionRelationships,
+        savedSectionCurves: geometrySavedSectionCurves,
+        lockedObjectIds: [...geometryLockedObjectIds],
         derivedConstructions: geometryDerivedConstructions.slice(0, 80).map((entry) => ({
           ...entry,
           sourcePoint: entry.sourcePoint ? { ...entry.sourcePoint } : entry.sourcePoint,
@@ -56730,6 +56829,10 @@ case "mobius":
       geometryScratchSceneSeed,
       geometryWorkbookSceneSeeds,
       geometryDerivedConstructions,
+      geometryMathConstructions,
+      geometryMathConstructionRelationships,
+      geometrySavedSectionCurves,
+      geometryLockedObjectIds,
       currentDatasetRef,
       showChartGrid,
       chartGridDensity,
@@ -56985,6 +57088,7 @@ case "mobius":
           material: normalizeGeometryMaterial(obj.material),
           name: String(obj.name ?? obj.id),
           group: typeof obj.group === "string" ? obj.group : "default",
+          showLabel: obj.showLabel === true,
         })) as GeometryObject[];
       const datasetMeshObjectsRaw = Array.isArray((geometry as any).datasetMeshObjects)
         ? ((geometry as any).datasetMeshObjects as WorkbookGeometryDatasetMeshObject[])
@@ -57036,11 +57140,27 @@ case "mobius":
       const promotedFrozenIds = normalizedDatasetMeshObjects
         .filter((entry) => entry.promotion?.promotionMode === "frozen_baked_object")
         .map((entry) => entry.id);
-      if (promotedFrozenIds.length) {
-        setGeometryLockedObjectIds(new Set(promotedFrozenIds));
-      } else {
-        setGeometryLockedObjectIds(new Set());
-      }
+      const restoredLocks = Array.isArray(geometry.lockedObjectIds)
+        ? geometry.lockedObjectIds.filter(id => restoredObjectIds.has(id)) : [];
+      setGeometryLockedObjectIds(new Set([...promotedFrozenIds, ...restoredLocks]));
+      const mathConstructions = Array.isArray(geometry.mathConstructions)
+        ? geometry.mathConstructions.filter(entry => entry && typeof entry.id === "string" && typeof entry.name === "string" &&
+          Object.hasOwn(GEOMETRY_MATH_CONSTRUCTION_TYPE_LABELS, entry.type) &&
+          Array.isArray(entry.sourceObjectIds) && entry.sourceObjectIds.every(id => typeof id === "string"))
+        : [];
+      setGeometryMathConstructions(mathConstructions);
+      const mathIds = new Set(mathConstructions.map(entry => entry.id));
+      setGeometryMathConstructionRelationships(Array.isArray(geometry.mathConstructionRelationships)
+        ? geometry.mathConstructionRelationships.filter(entry => entry &&
+          (restoredObjectIds.has(entry.sourceId) || mathIds.has(entry.sourceId)) && mathIds.has(entry.targetId))
+        : []);
+      setGeometrySavedSectionCurves(Array.isArray(geometry.savedSectionCurves)
+        ? geometry.savedSectionCurves.filter(section => section && typeof section.id === "string" &&
+          typeof section.name === "string" && restoredObjectIds.has(section.objectId) &&
+          section.plane?.origin && section.plane?.normal && section.metrics &&
+          Array.isArray(section.polylines) && section.polylines.every(line => Array.isArray(line) &&
+            line.every(point => point && [point.x, point.y, point.z].every(Number.isFinite))))
+        : []);
       setGeometryVariantSets(deserializeGeometryVariantSets((geometry as any).variantSets));
       setGeometryShowAllVariantsGhosted(Boolean((geometry as any).showGhostedVariants));
       const selectedVariantIdRaw = (geometry as any).selectedVariantId;
@@ -78765,6 +78885,434 @@ case "mobius":
         break;
     }
   };
+  const geometryExplorerEntries = useMemo(() => {
+    if (mode !== "geometry" || geometryMode !== "procedural") return [];
+    const objects = [...geometryObjects, ...geometryDatasetMeshObjects];
+    const sceneNames = new Map(objects.map(entry => [entry.id, entry.name]));
+    const mathNames = new Map(geometryMathConstructions.map(entry => [entry.id, entry.name]));
+    const derivedNames = new Map(geometryDerivedConstructions.map(entry => [entry.id, geometryDerivedConstructionName(entry)]));
+    const nameFor = (id: string) => sceneNames.get(id) ?? mathNames.get(id) ?? derivedNames.get(id) ?? "Missing source";
+    const explorerStatus = (status: string | null | undefined) => !status || status === "valid" ? undefined
+      : status.replaceAll("-", " ").replace(/^./, char => char.toUpperCase());
+    const entries: SceneExplorerEntry[] = objects.map(object => {
+      const material = normalizeGeometryMaterial(object.material);
+      const identity = geometrySceneIdentityIndex.get(sceneEntityId("geometry", object.id));
+      const shape = "mesh" in object ? {
+        definition: `Mesh(${formatSurfaceMeshSource(object.mesh.source)})`,
+        value: `${Math.floor(object.mesh.positions.length / 3).toLocaleString()} vertices · origin ${sceneExplorerTuple(object.transform.position)}`,
+        state: (identity?.derivedFromIds.length ? "Computed" : "Free") as SceneExplorerEntry["state"],
+      } : describeExplorerPrimitive(object, GEOMETRY_OBJECT_REGISTRY[object.type].label,
+        typeof object.params.sourceObjectIds === "string" ? object.params.sourceObjectIds.split(",").filter(Boolean).map(nameFor) : []);
+      return {
+        ...shape, id: explorerSceneObjectId(object.id), localId: object.id, kind: "object", name: object.name,
+        visible: object.visible, showLabel: object.showLabel === true, locked: geometryLockedObjectIds.has(object.id),
+        color: toHexColorString(material.color), opacity: material.opacity ?? 1, group: object.group,
+        canEditParameters: true, openModule: "Mesh",
+      };
+    });
+    for (const entry of geometryMathConstructions) {
+      const evaluation = geometryMathConstructionOverlays.byId.get(entry.id);
+      const ids = [...entry.sourceObjectIds, ...(entry.sourceConstructionId ? [entry.sourceConstructionId] : [])];
+      const origin = evaluation?.origin ? sceneExplorerTuple(evaluation.origin) : undefined;
+      const direction = evaluation?.direction ? sceneExplorerTuple(evaluation.direction) : undefined;
+      const normal = evaluation?.normal ? sceneExplorerTuple(evaluation.normal) : undefined;
+      const radius = evaluation?.radius != null ? sceneExplorerNumber(evaluation.radius) : undefined;
+      const value = direction && origin ? `x = ${origin} + t${direction}`
+        : radius && origin ? `Centre ${origin} · r = ${radius}${normal ? ` · n = ${normal}` : ""}`
+        : origin;
+      entries.push({
+        id: explorerMathId(entry.id), localId: entry.id, kind: "math", name: entry.name,
+        definition: `${GEOMETRY_MATH_CONSTRUCTION_TYPE_LABELS[entry.type].replaceAll(" ", "")}(${ids.map(nameFor).join(", ")})`,
+        value, state: "Dependent", status: explorerStatus(evaluation?.status),
+        visible: entry.visible, showLabel: entry.explorer?.showLabel ?? Boolean(evaluation?.labelSets.length),
+        locked: entry.explorer?.locked === true, color: toHexColorString(entry.explorer?.color ?? evaluation?.groups[0]?.color ?? evaluation?.pointSets[0]?.color, 0x0f766e),
+        group: entry.explorer?.group, openModule: evaluation?.groups.length ? "Curves" : undefined,
+      });
+    }
+    for (const entry of geometryDerivedConstructions) {
+      const evaluation = geometryDerivedConstructionOverlays.byId.get(entry.id);
+      const inputs = [
+        geometryDerivedConstructionSourceReference(entry, nameFor(entry.sourceObjectId)),
+        ...[entry.secondaryVertexRef, entry.tertiaryVertexRef].flatMap(ref => ref ? [`${nameFor(ref.objectId)} vertex ${ref.vertexIndex}`] : []),
+      ];
+      const method = GEOMETRY_DERIVED_CONSTRUCTION_TYPE_LABELS[entry.type].replaceAll(" ", "");
+      const origin = evaluation?.origin ? sceneExplorerTuple(evaluation.origin) : undefined;
+      entries.push({
+        id: explorerDerivedId(entry.id), localId: entry.id, kind: "derived", name: geometryDerivedConstructionName(entry),
+        definition: `${method}(${inputs.join(", ")})`,
+        value: evaluation?.direction ? `${origin ?? ""} · direction/normal ${sceneExplorerTuple(evaluation.direction)}` : origin,
+        state: entry.dependent && !entry.frozenSnapshot ? "Dependent" : "Computed",
+        status: explorerStatus(evaluation?.dependencyState),
+        visible: entry.visible, showLabel: entry.explorer?.showLabel ?? Boolean(evaluation?.labelSets.length),
+        locked: entry.explorer?.locked === true, color: toHexColorString(entry.explorer?.color ?? evaluation?.groups[0]?.color ?? evaluation?.pointSets[0]?.color, 0x7c3aed),
+        group: entry.explorer?.group,
+        canEditParameters: entry.type.includes("line") && Boolean(entry.params),
+        openModule: evaluation?.groups.length && (entry.type.includes("line") || entry.type.includes("circle"))
+          ? "Curves" : undefined,
+      });
+    }
+    for (const section of geometrySavedSectionCurves) {
+      const origin = sceneExplorerTuple(section.plane.origin);
+      const plane = section.planeConstructionId ? nameFor(section.planeConstructionId) : `Plane(${origin}, ${sceneExplorerTuple(section.plane.normal)})`;
+      entries.push({
+        id: explorerSectionId(section.id), localId: section.id, kind: "section", name: section.name,
+        definition: `Intersect(${nameFor(section.objectId)}, ${plane})`,
+        value: `Length ${sceneExplorerNumber(section.metrics.curveLength)}${section.metrics.area != null ? ` · Area ${sceneExplorerNumber(section.metrics.area)}` : ""}`,
+        state: "Computed", visible: section.visible === true, locked: section.explorer?.locked === true,
+        showLabel: section.explorer?.showLabel === true, color: toHexColorString(section.explorer?.color, 0x0891b2),
+        group: section.explorer?.group, openModule: "Curves",
+      });
+    }
+    return entries;
+  }, [
+    mode, geometryMode, geometryObjects, geometryDatasetMeshObjects, geometryMathConstructions, geometryDerivedConstructions,
+    geometryMathConstructionOverlays.byId, geometryDerivedConstructionOverlays.byId, geometrySavedSectionCurves,
+    geometryLockedObjectIds, geometrySceneIdentityIndex,
+  ]);
+  const geometryExplorerIndex = useMemo(() => {
+    const mathIds = new Set(geometryMathConstructions.map(entry => entry.id));
+    const additionalEdges: GeometryDependencyEdge[] = geometryObjects.flatMap(object => {
+      const sourceIds = object.params.sourceObjectIds;
+      return typeof sourceIds === "string" ? sourceIds.split(",").filter(Boolean).map(id => ({
+        sourceId: mathIds.has(id) ? explorerMathId(id) : explorerSceneObjectId(id),
+        targetId: explorerSceneObjectId(object.id),
+        relation: "derived-from" as const,
+      })) : [];
+    });
+    for (const entry of geometryDerivedConstructions) {
+      for (const ref of [entry.secondaryVertexRef, entry.tertiaryVertexRef, entry.selectedEdgeRef]) {
+        if (ref) additionalEdges.push({
+          sourceId: explorerSceneObjectId(ref.objectId), targetId: explorerDerivedId(entry.id), relation: "derived-from",
+        });
+      }
+    }
+    for (const section of geometrySavedSectionCurves) {
+      if (section.planeConstructionId) additionalEdges.push({
+        sourceId: explorerDerivedId(section.planeConstructionId), targetId: explorerSectionId(section.id), relation: "section-of",
+      });
+    }
+    return buildSceneExplorerIndex(geometryExplorerEntries, geometryDependencyGraph.nodes, [...geometryDependencyGraph.edges, ...additionalEdges]);
+  }, [geometryExplorerEntries, geometryDependencyGraph, geometryObjects, geometryMathConstructions, geometryDerivedConstructions, geometrySavedSectionCurves]);
+  const geometryExplorerHierarchy = useMemo(() => {
+    const overlayByTreeId = new Map(geometryExplorerEntries.map(entry => [
+      entry.kind === "object" ? `scene:${entry.localId}` : entry.kind === "math" ? `derived:math:${entry.localId}` : `explorer:${entry.id}`,
+      entry,
+    ]));
+    const nodes = unifiedObjectNodes.map(node => {
+      const entry = overlayByTreeId.get(node.id);
+      if (!entry) return node;
+      overlayByTreeId.delete(node.id);
+      return {
+        ...node, explorerId: entry.id, explorerGroup: entry.group, explorerLocked: entry.locked,
+        sourceDefinition: entry.definition, colorHex: entry.color,
+      };
+    });
+    for (const [id, entry] of overlayByTreeId) {
+      nodes.push({
+        id, name: entry.name, type: `derived/${entry.kind}`, category: "derived",
+        sceneRole: entry.kind === "section" ? "derivedResult" : "overlay",
+        parentId: null, explorerId: entry.id, explorerGroup: entry.group, explorerLocked: entry.locked,
+        sourceDefinition: entry.definition, displayState: entry.status ?? entry.state,
+        visible: entry.visible, canToggleVisibility: true, canDelete: true,
+        derivedProductIds: [], colorHex: entry.color,
+      });
+    }
+    return nodes;
+  }, [geometryExplorerEntries, unifiedObjectNodes]);
+  useEffect(() => {
+    setGeometryExplorerOverlaySelection(null);
+  }, [geometrySelectedObjectId, geometryMode, mode]);
+  const geometryExplorerSelectedId = geometryExplorerOverlaySelection && geometryExplorerIndex.byId.has(geometryExplorerOverlaySelection)
+    ? geometryExplorerOverlaySelection
+    : geometryExplorerHierarchy.find(node => node.id === unifiedTreeSelectedId)?.explorerId ?? null;
+  const geometryExplorerSelectedTreeId = geometryExplorerHierarchy.find(node => node.explorerId && node.explorerId === geometryExplorerSelectedId)?.id
+    ?? unifiedTreeSelectedId;
+  const selectGeometryExplorerEntry = (id: string) => {
+    const entry = geometryExplorerIndex.byId.get(id);
+    if (!entry) return;
+    if (entry.kind === "object") {
+      setGeometryExplorerOverlaySelection(null);
+      handleSelectUnifiedNode(`scene:${entry.localId}`);
+    } else {
+      setGeometryExplorerOverlaySelection(id);
+      if (entry.kind !== "section") handleSelectGeometryDependencyNode(id);
+    }
+  };
+  const clearGeometryExplorerSelection = () => {
+    setGeometryExplorerOverlaySelection(null);
+    clearGeometryContextSelection("object");
+  };
+  const updateGeometryExplorerPresentation = (entry: SceneExplorerEntry, patch: SceneExplorerPresentation) => {
+    if (entry.kind === "object") {
+      const update = <T extends GeometryObject | GeometryDatasetMeshObject>(object: T): T => object.id !== entry.localId
+        ? object
+        : { ...object, ...("group" in patch ? { group: patch.group } : {}), ...("showLabel" in patch ? { showLabel: patch.showLabel } : {}) };
+      setGeometryObjects(previous => previous.map(update));
+      setGeometryDatasetMeshObjects(previous => previous.map(update));
+      return;
+    }
+    const update = <T extends GeometryMathConstructionObject | GeometryDerivedConstructionObject | GeometrySavedSectionCurve>(object: T): T =>
+      object.id === entry.localId ? { ...object, explorer: { ...object.explorer, ...patch } } : object;
+    if (entry.kind === "math") setGeometryMathConstructions(previous => previous.map(update));
+    else if (entry.kind === "derived") setGeometryDerivedConstructions(previous => previous.map(update));
+    else setGeometrySavedSectionCurves(previous => previous.map(update));
+  };
+  const renameGeometryExplorerEntry: SceneExplorerCommands["onRename"] = (entry, name) => {
+    const trimmed = name.trim();
+    if (entry.locked || !trimmed || trimmed === entry.name) return;
+    if (entry.kind === "object") handleRenameGeometryObject(entry.localId, trimmed);
+    else if (entry.kind === "math") setGeometryMathConstructions(previous => previous.map(object =>
+      object.id === entry.localId ? { ...object, name: trimmed } : object));
+    else if (entry.kind === "derived") setGeometryDerivedConstructions(previous => previous.map(object =>
+      object.id === entry.localId ? { ...object, name: trimmed } : object));
+    else setGeometrySavedSectionCurves(previous => previous.map(object =>
+      object.id === entry.localId ? { ...object, name: trimmed } : object));
+  };
+  const deleteGeometryExplorerEntry = (entry: SceneExplorerEntry) => {
+    if (entry.locked) return;
+    setGeometryExplorerDeleteId(null);
+    if (geometryExplorerOverlaySelection === entry.id) setGeometryExplorerOverlaySelection(null);
+    if (entry.kind === "object") handleRemoveGeometryObject(entry.localId);
+    else if (entry.kind === "math") handleDeleteGeometryMathConstruction(entry.localId);
+    else if (entry.kind === "derived") handleDeleteDerivedConstruction(entry.localId);
+    else setGeometrySavedSectionCurves(previous => previous.filter(section => section.id !== entry.localId));
+  };
+  const showGeometryExplorerEntry = (id: string) => {
+    const entry = geometryExplorerIndex.byId.get(id);
+    if (!entry || entry.kind === "object") return;
+    const section = geometrySavedSectionCurves.find(section => section.id === entry.localId);
+    const points = entry.kind === "section" ? section?.polylines.flat() : undefined;
+    const evaluation = entry.kind === "math" ? geometryMathConstructionOverlays.byId.get(entry.localId)
+      : geometryDerivedConstructionOverlays.byId.get(entry.localId);
+    const positions = points?.length ? points : evaluation?.groups.flatMap(group => group.lines.flat()) ?? [];
+    const anchor = positions.length ? positions : evaluation?.origin ? [evaluation.origin] : [];
+    const bounds = boundsFromPositions(Float32Array.from(anchor.flatMap(point => [point.x, point.y, point.z])));
+    if (!bounds) {
+      setGeometryCreateActionStatus(`${entry.name} has no resolved position.`);
+      return;
+    }
+    setGeometryCameraFitCommand(previous => ({
+      token: (previous?.token ?? 0) + 1,
+      center: { x: (bounds.min[0] + bounds.max[0]) / 2, y: (bounds.min[1] + bounds.max[1]) / 2, z: (bounds.min[2] + bounds.max[2]) / 2 },
+      radius: Math.max(0.35, Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) / 2),
+      padding: 1.12,
+    }));
+  };
+  const geometryExplorerInputs: SceneExplorerCommands["getInputs"] = entry => {
+    const construction = geometryMathConstructions.find(object => entry.kind === "math" && object.id === entry.localId);
+    if (!construction) return [];
+    const excluded = new Set([entry.id, ...collectSceneExplorerDependents(geometryExplorerIndex, entry.id).map(link => link.id)]);
+    const pointOptions = geometryMathConstructionObjectOptions.filter(option =>
+      !excluded.has(option.type === "construction" ? explorerMathId(option.id) : explorerSceneObjectId(option.id)));
+    const labels = construction.type === "angle-bisector" ? ["First point", "Vertex", "Last point"]
+      : construction.type === "circle-center-through-object" ? ["Centre", "Point on circle"]
+      : construction.type === "normal-to-object-at-object" ? ["Surface object", "Reference point"]
+      : construction.sourceObjectIds.length === 1 ? ["Reference point"] : ["Point A", "Point B"];
+    const inputs = construction.sourceObjectIds.map((value, index) => ({
+      label: labels[index] ?? `Point ${index + 1}`,
+      value: pointOptions.some(option => option.id === value) ? value : "",
+      options: construction.type === "normal-to-object-at-object" && index === 0
+        ? pointOptions.filter(option => option.type !== "construction") : pointOptions,
+    }));
+    const needsCircle = construction.type === "tangent-to-circle-at-object";
+    const needsLine = construction.type === "parallel-line-through-object" || construction.type === "perpendicular-line-through-object";
+    if (needsLine || needsCircle) {
+      const options = (needsCircle ? geometryMathConstructionCircleOptions : geometryMathConstructionLineOptions)
+        .filter(option => !excluded.has(explorerMathId(option.id)));
+      inputs.push({
+        label: needsCircle ? "Source circle" : "Source line",
+        value: options.some(option => option.id === construction.sourceConstructionId) ? construction.sourceConstructionId ?? "" : "",
+        options: options.map(option => ({ ...option, type: "construction", visible: option.visible })),
+      });
+    }
+    return inputs;
+  };
+  const geometryExplorerCommands: SceneExplorerCommands = {
+    onRename: renameGeometryExplorerEntry,
+    getInputs: geometryExplorerInputs,
+    onInputs: (entry, values) => {
+      const construction = geometryMathConstructions.find(object => entry.kind === "math" && object.id === entry.localId);
+      if (!construction || construction.explorer?.locked) return "Unlock the construction to edit it.";
+      const slots = geometryExplorerInputs(entry);
+      if (slots.length !== values.length || slots.some((slot, index) => !slot.options.some(option => option.id === values[index]))) {
+        return "Choose an available reference for every input.";
+      }
+      const sourceObjectIds = values.slice(0, construction.sourceObjectIds.length);
+      const sourceConstructionId = values[construction.sourceObjectIds.length] ?? construction.sourceConstructionId;
+      if (construction.type !== "normal-to-object-at-object" && new Set(sourceObjectIds).size !== sourceObjectIds.length) {
+        return "Choose distinct source points.";
+      }
+      setGeometryMathConstructions(previous => previous.map(object =>
+        object.id === entry.localId ? { ...object, sourceObjectIds, sourceConstructionId } : object));
+      return null;
+    },
+    onColor: (entry, value) => {
+      if (entry.locked) return;
+      const color = Number.parseInt(value.slice(1), 16);
+      if (entry.kind === "object") handleUpdateGeometryMaterial(entry.localId, { color });
+      else updateGeometryExplorerPresentation(entry, { color });
+    },
+    onOpacity: (entry, opacity) => {
+      if (!entry.locked && entry.kind === "object") handleUpdateGeometryMaterial(entry.localId, { opacity });
+    },
+    onGroup: (entry, group) => {
+      if (!entry.locked) updateGeometryExplorerPresentation(entry, { group: group || undefined });
+    },
+    onAction: (entry, action) => {
+      const id = entry.localId;
+      switch (action) {
+        case "visibility":
+          if (entry.locked) return;
+          if (entry.kind === "object") handleToggleGeometryObjectVisible(id);
+          else if (entry.kind === "math") handleToggleGeometryMathConstructionVisibility(id);
+          else if (entry.kind === "derived") handleToggleDerivedConstructionVisibility(id);
+          else setGeometrySavedSectionCurves(previous => previous.map(section =>
+            section.id === id ? { ...section, visible: !section.visible } : section));
+          return;
+        case "lock":
+          if (entry.kind === "object") handleToggleGeometryObjectLocked(id);
+          else updateGeometryExplorerPresentation(entry, { locked: !entry.locked });
+          return;
+        case "label":
+          updateGeometryExplorerPresentation(entry, { showLabel: !entry.showLabel });
+          return;
+        case "definition":
+          selectGeometryExplorerEntry(entry.id);
+          setGeometryExplorerView("algebra");
+          return;
+        case "dependencies":
+        case "dependents":
+          selectGeometryExplorerEntry(entry.id);
+          setGeometryExplorerDirection(action === "dependencies" ? "sources" : "dependents");
+          setGeometryExplorerView("dependencies");
+          return;
+        case "parameters":
+          if (entry.locked) return;
+          selectGeometryExplorerEntry(entry.id);
+          if (entry.kind === "object") handleOpenUnifiedObject(`scene:${id}`);
+          else if (entry.kind === "derived") {
+            openGeometryToolbarPanel("construct");
+            setGeometryConstructPanelTab("edit");
+          }
+          return;
+        case "locate":
+          selectGeometryExplorerEntry(entry.id);
+          if (entry.kind === "object") {
+            if (entry.visible) handleFocusUnifiedNode(`scene:${id}`);
+            else {
+              const position = resolveGeometrySceneObjectById(id)?.transform.position;
+              if (position) setGeometryCameraFitCommand(previous => ({ token: (previous?.token ?? 0) + 1, center: position, radius: 1, padding: 1.12 }));
+            }
+          } else showGeometryExplorerEntry(entry.id);
+          return;
+        case "isolate": {
+          selectGeometryExplorerEntry(entry.id);
+          setGeometryExplorerIsolation(previous => previous ?? new Map(geometryExplorerEntries.map(object => [object.id, object.visible])));
+          const updateObjects = <T extends GeometryObject | GeometryDatasetMeshObject>(previous: T[]) =>
+            previous.map(object => {
+              const visible = entry.kind === "object" && object.id === id;
+              return object.visible === visible || geometryLockedObjectIds.has(object.id) ? object : { ...object, visible };
+            });
+          const updateOverlays = <T extends GeometryMathConstructionObject | GeometryDerivedConstructionObject | GeometrySavedSectionCurve>(
+            previous: T[], kind: SceneExplorerEntry["kind"]
+          ) => previous.map(object => {
+            const visible = entry.kind === kind && object.id === id;
+            return Boolean(object.visible) === visible || object.explorer?.locked ? object : { ...object, visible };
+          });
+          setGeometryObjects(updateObjects);
+          setGeometryDatasetMeshObjects(updateObjects);
+          setGeometryMathConstructions(previous => updateOverlays(previous, "math"));
+          setGeometryDerivedConstructions(previous => updateOverlays(previous, "derived"));
+          setGeometrySavedSectionCurves(previous => updateOverlays(previous, "section"));
+          return;
+        }
+        case "duplicate": {
+          if (entry.locked) return;
+          if (entry.kind === "object") { handleDuplicateGeometryObject(id); return; }
+          const duplicateId = makeId();
+          const duplicate = <T extends GeometryMathConstructionObject | GeometryDerivedConstructionObject | GeometrySavedSectionCurve>(previous: T[]): T[] => {
+            const source = previous.find(object => object.id === id);
+            if (!source) return previous;
+            const copy = structuredClone(source);
+            return [{ ...copy, id: duplicateId, name: `${entry.name} copy`, createdAt: Date.now() }, ...previous];
+          };
+          if (entry.kind === "math") setGeometryMathConstructions(duplicate);
+          else if (entry.kind === "derived") setGeometryDerivedConstructions(duplicate);
+          else setGeometrySavedSectionCurves(duplicate);
+          setGeometryExplorerOverlaySelection(`${entry.kind}:${duplicateId}`);
+          return;
+        }
+        case "open":
+          if (entry.kind === "object") {
+            const opened = entry.visible ? bakeGeometryObjectToDatasetById(id) : false;
+            const hidden = entry.visible ? null : resolveGeometryConstructionMeshById(id);
+            if (hidden) {
+              setMeshDataset(hidden.mesh);
+              setDatasetKind("mesh");
+              setSurfaceViewerKind("mesh");
+              setMode("surfaces");
+            }
+            if (opened || hidden) {
+              setSurfacesPanelState("work");
+              setSurfacesLeftTab("scene");
+            }
+          } else if (entry.openModule === "Curves") {
+            const section = entry.kind === "section" ? geometrySavedSectionCurves.find(candidate => candidate.id === id) : undefined;
+            const evaluation = entry.kind === "math" ? geometryMathConstructionOverlays.byId.get(id)
+              : entry.kind === "derived" ? geometryDerivedConstructionOverlays.byId.get(id) : undefined;
+            const lines = section?.polylines ?? evaluation?.groups.flatMap(group => group.lines) ?? [];
+            const { points, closed } = sceneExplorerPrimaryPolyline(lines);
+            if (points.length < 2) return;
+            setCurveImportedSection({
+              id, name: entry.name, objectName: section?.objectName ?? entry.name, points, closed,
+              curveLength: curvePolylineLength(points, closed), area: section?.metrics.area ?? 0,
+              segmentCount: closed ? points.length : points.length - 1,
+              createdAt: section?.createdAt ?? evaluation?.object.createdAt ?? Date.now(),
+            });
+            setCurveWorkspaceTab("definition");
+            setMode("curves");
+          }
+          return;
+        case "export": {
+          const base = sanitizeFileBase(entry.name, "geometry_object");
+          if (entry.kind === "object") {
+            const resolved = resolveGeometryConstructionMeshById(id);
+            if (resolved) {
+              void exportMeshToGLB(resolved.mesh, `${base}.glb`).catch(() => setGeometryBakeError(`Could not export ${entry.name}.`));
+              return;
+            }
+          }
+          const data = entry.kind === "section" ? geometrySavedSectionCurves.find(section => section.id === id)
+            : entry.kind === "math" ? geometryMathConstructions.find(object => object.id === id)
+            : entry.kind === "derived" ? geometryDerivedConstructions.find(object => object.id === id)
+            : resolveGeometrySceneObjectById(id);
+          downloadTextFile(JSON.stringify({
+            ...entry, sources: geometryExplorerIndex.sources.get(entry.id) ?? [],
+            data,
+          }, null, 2), `${base}.json`, "application/json");
+          return;
+        }
+        case "delete":
+          if (!entry.locked) setGeometryExplorerDeleteId(entry.id);
+      }
+    },
+  };
+  const showGeometryExplorerObjects = () => {
+    const snapshot = geometryExplorerIsolation;
+    const restore = <T extends { id: string; visible?: boolean; explorer?: SceneExplorerPresentation }>(
+      objects: T[], kind: SceneExplorerEntry["kind"]
+    ) => objects.map(object => {
+      const locked = kind === "object" ? geometryLockedObjectIds.has(object.id) : object.explorer?.locked;
+      const visible = snapshot ? snapshot.get(`${kind}:${object.id}`) ?? Boolean(object.visible) : true;
+      return locked || Boolean(object.visible) === visible ? object : { ...object, visible };
+    });
+    setGeometryObjects(objects => restore(objects, "object"));
+    setGeometryDatasetMeshObjects(objects => restore(objects, "object"));
+    setGeometryMathConstructions(objects => restore(objects, "math"));
+    setGeometryDerivedConstructions(objects => restore(objects, "derived"));
+    setGeometrySavedSectionCurves(objects => restore(objects, "section"));
+    if (snapshot) setGeometryExplorerIsolation(null);
+  };
   const handleRestoreGeometryMeasuredSection = (id: string) => {
     const result = geometryReportModel.results.find(entry => entry.id === id);
     if (!result) {
@@ -99593,27 +100141,53 @@ case "mobius":
                     <>
                     <div className="geometry-button-row">
                       <button type="button" onClick={openGeometryAddObjectPanel}>Add object</button>
+                      {geometryExplorerIsolation && (
+                        <button type="button" onClick={showGeometryExplorerObjects}>End isolation</button>
+                      )}
                     </div>
-                    <UnifiedObjectTreePanel
-                      title="Objects"
-                      nodes={unifiedObjectNodes}
-                      selectedId={unifiedTreeSelectedId}
-                      onSelect={handleSelectUnifiedNode}
-                      onClearObjectSelection={() => clearGeometryContextSelection("object")}
-                      onFocus={handleFocusUnifiedNode}
-                      onOpenObject={handleOpenUnifiedObject}
-                      onToggleVisibility={handleToggleUnifiedNodeVisibility}
-                      onDeleteNode={handleDeleteUnifiedNode}
-                      onForceRemoveNode={handleForceRemoveUnifiedNode}
-                      onDuplicateNode={handleDuplicateUnifiedNode}
-                      onRenameNode={handleRenameUnifiedNode}
-                      onToggleSelectedLocked={handleToggleUnifiedSelectedLocked}
-                      selectedSceneObjectLocked={unifiedSelectedSceneLocked}
-                      canIsolateSelected={unifiedCanIsolateSelected}
-                      onIsolateSelected={handleIsolateUnifiedSelectedObject}
-                      canShowAllSceneObjects={unifiedCanShowAllSceneObjects}
-                      onShowAllSceneObjects={handleShowAllUnifiedObjects}
-                    />
+                    <GeometrySceneExplorer
+                      entries={geometryExplorerEntries}
+                      index={geometryExplorerIndex}
+                      view={geometryExplorerView}
+                      onView={setGeometryExplorerView}
+                      selectedId={geometryExplorerSelectedId}
+                      onSelect={selectGeometryExplorerEntry}
+                      deletingId={geometryExplorerDeleteId}
+                      onCancelDelete={() => setGeometryExplorerDeleteId(null)}
+                      onConfirmDelete={deleteGeometryExplorerEntry}
+                      dependencyDirection={geometryExplorerDirection}
+                      commands={geometryExplorerCommands}
+                    >
+                      <UnifiedObjectTreePanel
+                        title="Scene Explorer"
+                        nodes={geometryExplorerHierarchy}
+                        selectedId={geometryExplorerSelectedTreeId}
+                        onSelect={nodeId => {
+                          const explorerId = geometryExplorerHierarchy.find(node => node.id === nodeId)?.explorerId;
+                          if (explorerId) selectGeometryExplorerEntry(explorerId);
+                          else { setGeometryExplorerOverlaySelection(null); handleSelectUnifiedNode(nodeId); }
+                        }}
+                        onClearObjectSelection={clearGeometryExplorerSelection}
+                        onFocus={handleFocusUnifiedNode}
+                        onToggleVisibility={nodeId => {
+                          const node = geometryExplorerHierarchy.find(candidate => candidate.id === nodeId);
+                          const entry = node?.explorerId ? geometryExplorerIndex.byId.get(node.explorerId) : undefined;
+                          if (entry) geometryExplorerCommands.onAction(entry, "visibility");
+                          else handleToggleUnifiedNodeVisibility(nodeId);
+                        }}
+                        onRenameNode={(nodeId, name) => {
+                          const node = geometryExplorerHierarchy.find(candidate => candidate.id === nodeId);
+                          const entry = node?.explorerId ? geometryExplorerIndex.byId.get(node.explorerId) : undefined;
+                          if (entry) renameGeometryExplorerEntry(entry, name);
+                        }}
+                        canShowAllSceneObjects={!geometryExplorerIsolation && geometryExplorerEntries.some(entry => !entry.visible && !entry.locked)}
+                        onShowAllSceneObjects={showGeometryExplorerObjects}
+                        explorerMenu={(node, rename) => {
+                          const entry = node.explorerId ? geometryExplorerIndex.byId.get(node.explorerId) : undefined;
+                          return entry ? <SceneExplorerActionMenu entry={entry} commands={geometryExplorerCommands} onRename={rename} /> : null;
+                        }}
+                      />
+                    </GeometrySceneExplorer>
                     <GeometrySemanticNavigatorPanel
                       semantic={geometrySemanticSelection}
                       filter={geometrySemanticFilter}
@@ -121888,6 +122462,7 @@ type UnifiedObjectTreePanelProps = {
   canShowAllSceneObjects?: boolean;
   onShowAllSceneObjects?: () => void;
   contextDescription?: string;
+  explorerMenu?: (node: UnifiedObjectNode, onRename: () => void) => React.ReactNode;
 };
 
 type ConstructionDependencyTreePanelProps = {
@@ -122101,6 +122676,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
   canShowAllSceneObjects = false,
   onShowAllSceneObjects,
   contextDescription,
+  explorerMenu,
 }) => {
   const [listMode, setListMode] = useState<"grouped" | "flat">("grouped");
   const [search, setSearch] = useState("");
@@ -122128,7 +122704,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
     const query = search.trim().toLocaleLowerCase();
     if (!query) return nodes;
     return nodes.filter((node) =>
-      [node.name, node.type, node.sourceDefinition, UNIFIED_SCENE_ROLE_LABELS[node.sceneRole ?? inferUnifiedSceneRole(node.category, node.type, node.sourceDefinition)]]
+      [node.name, node.type, node.sourceDefinition, node.explorerGroup, UNIFIED_SCENE_ROLE_LABELS[node.sceneRole ?? inferUnifiedSceneRole(node.category, node.type, node.sourceDefinition)]]
         .some((value) => value?.toLocaleLowerCase().includes(query))
     );
   }, [nodes, search]);
@@ -122262,6 +122838,14 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
     : `${visibleNodeCount}/${nodes.length} viewport item${nodes.length === 1 ? "" : "s"} visible`;
 
   const renderRow = (node: UnifiedObjectNode) => {
+    const newMenu = explorerMenu?.(node, () => {
+      setRenamingId(node.id);
+      if (listRef.current) {
+        for (const row of listRef.current.querySelectorAll<HTMLElement>("[data-scene-node-id]")) {
+          if (row.dataset.sceneNodeId === node.id) row.querySelector("details")?.removeAttribute("open");
+        }
+      }
+    });
     const active = selectedId === node.id;
     const isSceneObject = node.category === "sceneObject";
     const typeLabel = shortTypeLabel(node.type);
@@ -122381,6 +122965,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
         {canToggleVisibility && !isPlanned ? (
           <button
             type="button"
+            disabled={node.explorerLocked}
             onClick={(event) => {
               event.stopPropagation();
               onToggleVisibility?.(node.id);
@@ -122407,6 +122992,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
         ) : isPlanned ? <span title="Not generated yet" style={{ fontSize: 10, color: "#92400e", fontWeight: 700 }}>Planned</span> : <span />}
 
         <details
+          data-scene-actions={newMenu ? true : undefined}
           onClick={(event) => event.stopPropagation()}
           onToggle={(event) => {
             const isOpen = event.currentTarget.open;
@@ -122441,16 +123027,17 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
               right: 0,
               top: 32,
               zIndex: 8,
-              minWidth: 118,
+              minWidth: newMenu ? 174 : 118,
               borderRadius: 8,
               border: "1px solid #dbe2ea",
-              background: "#fff",
+              background: newMenu ? "var(--panel-strong)" : "#fff",
               boxShadow: "0 6px 18px rgba(15,23,42,0.15)",
               padding: 4,
               display: "grid",
               gap: 4,
             }}
           >
+            {newMenu ?? <>
             {onFocus && !isPlanned && (
               <button
                 type="button"
@@ -122492,12 +123079,35 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
                 Delete
               </button>
             )}
+            </>}
           </div>
         </details>
       </div>
     );
   };
 
+  const renderGroups = (rows: UnifiedObjectNode[]) => {
+    const groups = new Map<string, UnifiedObjectNode[]>();
+    const ungrouped: UnifiedObjectNode[] = [];
+    for (const node of rows) {
+      const group = node.explorerGroup;
+      if (!group || group === "default") ungrouped.push(node);
+      else {
+        const children = groups.get(group);
+        if (children) children.push(node);
+        else groups.set(group, [node]);
+      }
+    }
+    return <>
+      {ungrouped.map(renderRow)}
+      {[...groups].map(([group, children]) => (
+        <details key={group} className="scene-explorer-object-group" open={search ? true : undefined}>
+          <summary>{group} ({children.length})</summary>
+          {children.map(renderRow)}
+        </details>
+      ))}
+    </>;
+  };
   return (
     <div
       data-testid="unified-object-tree"
@@ -122556,7 +123166,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
             : roleOrder.map((role) => {
                 const rows = nodesByRole.get(role) ?? [];
                 if (!rows.length) return null;
-                if (role === "primaryObject") return rows.map((node) => renderRow(node));
+                if (role === "primaryObject") return <React.Fragment key={role}>{renderGroups(rows)}</React.Fragment>;
                 return (
                   <div key={role} style={{ display: "grid", gap: 5 }}>
                     <button
@@ -122571,7 +123181,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
                     >
                       {search || !collapsedRoles.has(role) ? "▾" : "▸"} {{ primaryObject: "Objects", overlay: "Overlays", derivedResult: "Derived results", referenceObject: "References" }[role]} ({rows.length})
                     </button>
-                    {(search || !collapsedRoles.has(role)) && rows.map((node) => renderRow(node))}
+                    {(search || !collapsedRoles.has(role)) && renderGroups(rows)}
                   </div>
                 );
               })}
@@ -122592,7 +123202,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
           >
             Show all
           </button>
-          <button
+          {!explorerMenu && <><button
             type="button"
             onClick={onIsolateSelected}
             disabled={!selectedIsSceneObject || !canIsolateSelected}
@@ -122612,11 +123222,11 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
           </button>
           <span style={{ fontSize: 10, color: "#64748b", alignSelf: "center" }}>
             Visibility, duplicate, rename, delete are also available per row.
-          </span>
+          </span></>}
         </div>
       </details>
 
-      <details style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: "1px solid #dbe4f0", background: "#fff" }}>
+      {!explorerMenu && <details style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: "1px solid #dbe4f0", background: "#fff" }}>
         <summary style={{ fontSize: 11, fontWeight: 700, cursor: "pointer" }}>Selected item{selected ? ` · ${compactNodeName(selected.name)}` : ""}</summary>
         <div style={{ marginTop: 8 }}>
         {selected ? (
@@ -122664,7 +123274,7 @@ const UnifiedObjectTreePanel: React.FC<UnifiedObjectTreePanelProps> = ({
           <div style={{ fontSize: 11, opacity: 0.75 }}>No selected object.</div>
         )}
         </div>
-      </details>
+      </details>}
     </div>
   );
 };

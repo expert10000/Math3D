@@ -842,7 +842,7 @@ export const GEOMETRY_GALLERY_CARDS: GeometryGalleryCard[] = [
     categoryId: "construction-helpers",
     badge: "Helper",
     visualStyle: "helper",
-    recipe: { type: "sphere", name: "Point", params: { radius: 0.1, widthSegments: 20, heightSegments: 14 } },
+    recipe: { type: "sphere", name: "Point", params: { radius: 0.1, widthSegments: 20, heightSegments: 14, scenePoint: true } },
     tags: ["Helper", "Reference"],
   }),
   supportedSingleRecipeCard({

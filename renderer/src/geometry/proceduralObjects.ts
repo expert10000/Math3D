@@ -46,6 +46,7 @@ export type GeometryObject = {
   material: GeometryObjectMaterial;
   name: string;
   group?: string;
+  showLabel?: boolean;
 };
 
 export type GeometryObjectRegistryEntry = {
