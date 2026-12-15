@@ -96,7 +96,21 @@ test("comparison curves, publication composition, cancellation and unsupported j
     await page.getByTestId("graph2d-report-open").click();
     await report(page).getByLabel("Compute scope").selectOption("scene");
     await report(page).getByLabel("Roots, extrema and inflections", { exact: true }).check();
+    // Hold the real report worker's request in flight so fast completed jobs cannot
+    // disable Cancel while Playwright waits for the button's layout to settle.
+    await page.evaluate(() => {
+      const state = window as unknown as { heldGraphReportRequests: number }; state.heldGraphReportRequests = 0;
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (this: Worker, message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+        const request = message as { document?: { format?: string }; operation?: string; objectId?: string } | null;
+        if (request?.document?.format === "math3d.graph2d-document" && typeof request.operation === "string" && typeof request.objectId === "string") {
+          state.heldGraphReportRequests++; return;
+        }
+        Reflect.apply(post, this, options === undefined ? [message] : [message, options]);
+      };
+    });
     await report(page).getByRole("button", { name: "Compute report", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { heldGraphReportRequests: number }).heldGraphReportRequests)).toBe(1);
     await report(page).getByRole("button", { name: "Cancel computation", exact: true }).click();
     await expect(report(page).locator(".graph2d-report-jobs")).toContainText("cancelled");
     await expect(report(page).getByRole("button", { name: "Compute report", exact: true })).toBeEnabled();

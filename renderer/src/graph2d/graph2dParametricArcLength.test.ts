@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { analyzeGraph2DParametricArcLength, applyGraph2DAuthoring, createEmptyGraph2DDocument, createGraph2DDocument,
-  computeGraphReport, graphReportPublicationHtml, parseProjectGraphReport, type GraphReportSettings } from "@math3d/core";
+  computeGraphReport, graphReportAlgorithmWarning, graphReportPublicationHtml, graphReportResultCurrent, parseProjectGraphReport, structuralHash, type GraphReportSettings } from "@math3d/core";
 
 const style = { color: "#2563eb", visible: true, lineWidth: 2, lineStyle: "solid" as const };
 const interval = { min: 0, max: 2 * Math.PI };
@@ -13,8 +13,8 @@ const measure = (document = scene(), bounds = interval, maxEvaluations = 12000) 
   analyzeGraph2DParametricArcLength({ document, objectId: document.source.objects[0]!.id, interval: bounds, tolerance: 1e-6, maxEvaluations });
 
 it("measures one and 128 circle traversals to absolute tolerance, independent of viewport and plot policy", () => {
-  for (const turns of [1, 128]) {
-    const doc = scene(`cos(${turns}*t)`, `sin(${turns}*t)`), expected = turns * 2 * Math.PI;
+  for (const turns of [1, 128, -128]) {
+    const doc = scene(`cos(${turns}*t)`, `sin(${turns}*t)`), expected = Math.abs(turns) * 2 * Math.PI;
     const base = measure(doc);
     expect(base.status).toBe("complete"); expect(Math.abs(base.value! - expected)).toBeLessThan(1e-6);
     expect(base.errorEstimate).not.toBeNull(); expect(base.evaluations).toBeLessThanOrEqual(12000);
@@ -31,6 +31,24 @@ it("counts retracing, permits finite zero-speed points and measures a stationary
     expect(result.status).toBe("complete"); expect(result.value).toBeCloseTo(2, 6);
   }
   expect(measure(scene("5", "-2")).value).toBe(0);
+  for (const expression of ["sin(t)", "-sin(t)"]) {
+    const r = measure(scene(expression, "0")); expect(r.status).toBe("complete"); expect(r.value).toBeCloseTo(4, 6);
+  }
+});
+it("guards aliased sine retracing with nonuniform speed-magnitude validation inside the shared budget", () => {
+  for (const cycles of [512, 1024, -1024]) {
+    const doc = scene(`sin(${cycles}*t)`, "0"), r = measure(doc);
+    expect(r.evaluations).toBeLessThanOrEqual(12000); expect(r.validation.disagreements).toBeGreaterThan(0);
+    expect(r.publication.provenance.operation.algorithmVersion).toBe("2"); expect(r.publication.summary.validation).toEqual(r.validation);
+    expect(r.publication.diagnostics.some(d => d.code === "nonuniform-disagreement")).toBe(true);
+    if (r.status === "complete") expect(Math.abs(r.value! - Math.abs(cycles) * 4)).toBeLessThan(1e-6);
+    else { expect(r.status).toBe("incomplete"); expect(r.value).toBeNull(); expect(r.errorEstimate).toBeNull(); expect(r.publication.status).toBe("heuristic"); }
+    const limited = measure(doc, interval, 32); expect(limited.status).toBe("incomplete"); expect(limited.value).toBeNull(); expect(limited.errorEstimate).toBeNull();
+    const zoomed = { ...doc, display: { ...doc.display, viewport: { ...doc.display.viewport, xMin: -1e6, xMax: 1e6 }, sampling: { ...doc.display.sampling, maxSamples: 32, tolerancePx: 20 } } };
+    const other = measure(zoomed); expect([other.resultId, other.status, other.value, other.evaluations, other.validation]).toEqual([r.resultId, r.status, r.value, r.evaluations, r.validation]);
+    const report = computeGraphReport(doc, doc.source.objects[0]!.id, "parametric-length", settings);
+    expect(report.rows[0]![2]).toBe(r.value); expect(report.rows[0]![3]).toBe(r.errorEstimate);
+  }
 });
 it("integrates nonconstant speed and respects clipped Report parameter bounds", () => {
   const doc = scene("t", "t^2", -2, 2), bounds = { min: -1, max: 1 };
@@ -76,4 +94,22 @@ it("rejects invalid tolerances, intervals and budgets", () => {
   const document = scene(), objectId = document.source.objects[0]!.id;
   for (const patch of [{ tolerance: 0 }, { tolerance: NaN }, { maxEvaluations: 12001 }, { maxEvaluations: 0 }, { interval: { min: 1, max: 1 } }])
     expect(() => analyzeGraph2DParametricArcLength({ document, objectId, interval, ...patch })).toThrow();
+});
+it("flags stored v1 traversal length for rerun without changing the original numerical record", () => {
+  const doc = scene(), id = doc.source.objects[0]!.id, current = computeGraphReport(doc, id, "parametric-length", settings);
+  expect(graphReportAlgorithmWarning(current)).toBeNull();
+  const legacy = JSON.parse(JSON.stringify(current)), source = measure(doc).source;
+  legacy.id = "graph2d.parametric-arc-length." + structuralHash({ source, objectId: id, interval, tolerance: settings.tolerance,
+    maxEvaluations: settings.maxEvaluations, algorithmVersion: "1" }).slice(7);
+  legacy.publication.publication.resultId = legacy.id;
+  legacy.publication.publication.provenance.operation.algorithmVersion = "1";
+  delete legacy.publication.publication.summary.validation;
+  const before = JSON.stringify(legacy);
+  expect(legacy.id).not.toBe(current.id); expect(graphReportResultCurrent(doc, legacy)).toBe(true);
+  expect(graphReportAlgorithmWarning(legacy)).toContain("Traversal-length algorithm v1 requires rerun with v2");
+  const saved = parseProjectGraphReport({ format: "math3d.graph-report.v1", id: "legacy-length", name: "Recorded v1 traversal", createdAt: 1,
+    source: doc.identity, settings, plan: { scope: "selected", objectIds: [id], operations: ["parametric-length"] }, results: [legacy], figure: null,
+    units: { x: "unspecified", y: "unspecified" }, layout: { title: "Recorded length", annotation: "", orientation: "portrait", resultIds: [legacy.id] } });
+  const html = graphReportPublicationHtml(saved); expect(html).toContain("recorded — rerun required"); expect(html).toContain("Traversal-length algorithm v1 requires rerun with v2"); expect(html).toContain("6.2831853");
+  expect(JSON.stringify(legacy)).toBe(before); expect(saved.results[0]!.rows).toEqual(legacy.rows);
 });

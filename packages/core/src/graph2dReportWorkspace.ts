@@ -17,6 +17,7 @@ import type { Graph2DRegressionModel } from "./graph2dRegression";
 import { parseGraph2DDocument } from "./graph2dDocument";
 import { computeGraphReportStudy } from "./graph2dReportStudies";
 import { GRAPH2D_PARAMETRIC_SIGNED_AREA_VERSION } from "./graph2dParametricSignedArea";
+import { GRAPH2D_PARAMETRIC_ARC_LENGTH_ALGORITHM_VERSION } from "./graph2dParametricArcLength";
 
 export const GRAPH_REPORT_OPERATIONS = ["critical", "integral", "arc-length", "intersections", "comparison", "sweep", "derivatives", "intervals", "differential", "parametric-length", "parametric-area", "regression", "ode", "sweep-metrics", "convergence", "study-map", "workspace"] as const;
 export type GraphReportOperation = typeof GRAPH_REPORT_OPERATIONS[number];
@@ -41,10 +42,11 @@ export const graphReportResultCurrent = (document: Graph2DDocument, result: Pick
   document.identity.structuralHash === result.source.structuralHash;
 /** Algorithm validity is separate from source currency. Never rewrite a saved numerical record. */
 export function graphReportAlgorithmWarning(result: Pick<GraphReportResult, "operation" | "publication" | "status">): string | null {
-  if (result.operation !== "parametric-area" || result.status === "unsupported" && !result.publication) return null;
+  if (!["parametric-area", "parametric-length"].includes(result.operation) || result.status === "unsupported" && !result.publication) return null;
   const operation = result.publication?.publication.provenance.operation;
-  if (operation?.type === "graph2d.parametric-signed-area" && operation.algorithmVersion === GRAPH2D_PARAMETRIC_SIGNED_AREA_VERSION) return null;
-  return `Signed-area algorithm v${operation?.algorithmVersion ?? "unverified"} requires rerun with v${GRAPH2D_PARAMETRIC_SIGNED_AREA_VERSION}: earlier uniform sampling could miss repeated loops. Recorded values and provenance are retained as historical algorithm evidence, not revalidated results.`;
+  const length = result.operation === "parametric-length", version = length ? GRAPH2D_PARAMETRIC_ARC_LENGTH_ALGORITHM_VERSION : GRAPH2D_PARAMETRIC_SIGNED_AREA_VERSION;
+  if (operation?.type === (length ? "graph2d.parametric-arc-length" : "graph2d.parametric-signed-area") && operation.algorithmVersion === version) return null;
+  return `${length ? "Traversal-length" : "Signed-area"} algorithm v${operation?.algorithmVersion ?? "unverified"} requires rerun with v${version}: earlier uniform sampling could miss ${length ? "speed variation" : "repeated loops"}. Recorded values and provenance are retained as historical algorithm evidence, not revalidated results.`;
 }
 export function validateGraphReportSettings(s: GraphReportSettings): void {
   if (s?.closureTolerance !== undefined && (!Number.isFinite(s.closureTolerance) || s.closureTolerance <= 0)) throw new TypeError("Choose a positive finite absolute closure tolerance.");

@@ -66,13 +66,16 @@ function ScalarOdeCoverage({ result }: { result: GraphReportResult }) {
   </div><p className="graph2d-report-attention">Crossing filter: {String(summary.direction ?? "Unavailable")} · {typeof summary.publishedCrossings === "number" ? summary.publishedCrossings : "Unavailable"} matching sampled crossings · backward: {String(summary.backwardStop ?? "Unavailable")} · forward: {String(summary.forwardStop ?? "Unavailable")}.
     {result.status === "unsupported" ? " Search unavailable for these time bounds." : result.status === "incomplete" ? " Search incomplete; inspect uncovered time, level contacts or event limits in the evidence." : " Finite sampled observations; absence between samples is not established."}</p></section>;
 }
-function SignedAreaValidation({ result }: { result: GraphReportResult }) {
-  if (result.operation !== "parametric-area" || graphReportAlgorithmWarning(result)) return null;
+const rerunKinds = (results: readonly GraphReportResult[]) => [...new Set(results.filter(r => graphReportAlgorithmWarning(r))
+  .map(r => r.operation === "parametric-length" ? "traversal-length" : "signed-area"))];
+function ParametricMeasurementValidation({ result }: { result: GraphReportResult }) {
+  if (!result.publication || !["parametric-area", "parametric-length"].includes(result.operation) || graphReportAlgorithmWarning(result)) return null;
+  const length = result.operation === "parametric-length", quantity = length ? "length" : "area";
   const summary = result.publication?.publication.summary as Record<string, unknown> | undefined;
   const validation = summary?.validation as { checks?: unknown; disagreements?: unknown } | undefined;
   const version = result.publication?.publication.provenance.operation.algorithmVersion;
-  return <section aria-label="Signed area validation"><p>Signed-area algorithm v{version} · Nonuniform validation: {String(validation?.checks ?? "Unavailable")} checks; {String(validation?.disagreements ?? "Unavailable")} disagreements requiring refinement.</p>
-    {result.status === "incomplete" && <p className="graph2d-report-attention">Full area and error withheld. {result.warnings.find(w => /candidate cells failed nonuniform/.test(w)) ?? "Integration or closure remains unresolved within the sample budget."}</p>}</section>;
+  return <section aria-label={length ? "Traversal length validation" : "Signed area validation"}><p>{length ? "Traversal-length" : "Signed-area"} algorithm v{version} · Nonuniform validation: {String(validation?.checks ?? "Unavailable")} checks; {String(validation?.disagreements ?? "Unavailable")} disagreements requiring refinement.</p>
+    {result.status === "incomplete" && <p className="graph2d-report-attention">Full {quantity} and error withheld. {result.warnings.find(w => /candidate cells failed nonuniform/.test(w)) ?? "Integration or closure remains unresolved within the sample budget."}</p>}</section>;
 }
 export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, context, project, onSaveReport, onDeleteReport,
   onClose, onSelect, onAnalyze, onExport, onLocate, onLocateProbe, onDifference }: {
@@ -252,9 +255,12 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
       <button onClick={() => { const rows = [["result", "source", "status", "field", "value"]]; current.forEach(r => {
         const warning = graphReportAlgorithmWarning(r), status = warning ? "recorded; rerun required" : r.status;
         r.rows.forEach(row => rows.push([r.label, r.source.structuralHash, status, r.columns.join(" / "), row.map(v => v ?? "Unavailable").join(" / ")]));
-        if (r.operation === "parametric-area") rows.push([r.label, r.source.structuralHash, status, "algorithm version", r.publication?.publication.provenance.operation.algorithmVersion ?? "unverified"]);
+        if (["parametric-area", "parametric-length"].includes(r.operation)) rows.push([r.label, r.source.structuralHash, status, "algorithm version", r.publication?.publication.provenance.operation.algorithmVersion ?? "unverified"]);
         if (warning) rows.push([r.label, r.source.structuralHash, status, "algorithm validity", warning]);
-        else if (r.operation === "parametric-area") rows.push([r.label, r.source.structuralHash, status, "nonuniform validation", JSON.stringify(r.publication?.publication.summary.validation ?? null)]);
+        else if (["parametric-area", "parametric-length"].includes(r.operation)) {
+          rows.push([r.label, r.source.structuralHash, status, "nonuniform validation", JSON.stringify(r.publication?.publication.summary.validation ?? null)]);
+          r.publication?.publication.diagnostics.forEach(d => rows.push([r.label, r.source.structuralHash, status, `diagnostic ${d.code}`, d.message]));
+        }
       });
         const csv = rows.map(row => row.map(graph2DPublicationCSVCell).join(",")).join("\r\n");
         if (new TextEncoder().encode(csv).length > 8 * 1024 * 1024) { setNotice("Report CSV exceeds 8 MiB. Clear computed results and use a smaller scope."); return; }
@@ -263,7 +269,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     {notice && <p role="status">{notice}</p>}
     <div className="graph2d-report-summary"><span>{document.source.objects.length} scene objects</span><span>{current.length} current report results</span>
       <span>{historical} historical results withheld</span><span>{analyses.length - workspaceTables.length} stale tables withheld</span><span>{saved.length} Project reports</span></div>
-    {snapshotResults.some(r => graphReportAlgorithmWarning(r)) && <p className="graph2d-report-attention" role="note">Earlier signed-area algorithm evidence requires rerun. Recorded values are retained; use the recipe Rerun action in Saved to compute a new revision.</p>}
+    {rerunKinds(snapshotResults).map(kind => <p key={kind} className="graph2d-report-attention" role="note">Earlier {kind} algorithm evidence requires rerun. Recorded values are retained; use the recipe Rerun action in Saved to compute a new revision.</p>)}
     <nav aria-label="Graph report sections" role="tablist" onKeyDown={e => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
       const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -280,7 +286,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         <button disabled={queue.busy} onClick={runCompatible}>Compute compatible analyses</button></section>
       <div className="graph2d-report-families">{["All evidence", "Calculus", "Curves", "Fitting", "Dynamics", "Studies", "Probes"].map(name => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name} <b>{name === "All evidence" ? current.length : current.filter(r => family(r) === name).length}</b></button>)}</div>
       {tab === "Compare" && <section><h3>Function measurement summary</h3><p>Each row retains its own interval, units and status. Bounded root candidates are observations, not a proof of all roots.</p><div className="graph2d-report-table"><table><thead><tr><th>Function / measurement</th><th>Requested interval</th><th>Value / candidates</th><th>Estimated error</th><th>Status</th></tr></thead><tbody>
-        {current.filter(r => ["integral", "arc-length", "parametric-length", "critical"].includes(r.operation)).map(r => <tr key={r.id}><td>{r.label}</td><td>[{r.settings.min}, {r.settings.max}]</td><td>{r.operation === "critical" ? r.rows.filter(row => row[0] === "zero").length : String(r.rows[0]?.[r.operation === "parametric-length" ? 2 : 0] ?? "Unavailable")}</td><td>{r.operation === "critical" ? "Residuals in evidence" : String(r.rows[0]?.[r.operation === "parametric-length" ? 3 : 1] ?? "Unavailable")}</td><td>{r.status}</td></tr>)}
+        {current.filter(r => ["integral", "arc-length", "parametric-length", "critical"].includes(r.operation)).map(r => <tr key={r.id}><td>{r.label}</td><td>[{r.settings.min}, {r.settings.max}]</td><td>{r.operation === "critical" ? r.rows.filter(row => row[0] === "zero").length : String(r.rows[0]?.[r.operation === "parametric-length" ? 2 : 0] ?? "Unavailable")}</td><td>{r.operation === "critical" ? "Residuals in evidence" : String(r.rows[0]?.[r.operation === "parametric-length" ? 3 : 1] ?? "Unavailable")}</td><td>{graphReportAlgorithmWarning(r) ? "recorded — rerun required" : r.status}</td></tr>)}
       </tbody></table></div></section>}
       <section className="graph2d-report-results"><h3>Analysis evidence <small>{visibleResults.length} cards · source r{document.identity.revision}</small></h3>
       {visibleResults.map(result => {
@@ -288,7 +294,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
         return <article className="graph2d-report-evidence" key={result.id} data-result-id={result.id} data-selected={focusedResult === result.id} data-status={!valid ? "historical" : algorithmWarning ? "rerun-required" : result.status}>
           <div className="graph2d-report-result-heading"><div><small>{family(result)} · {result.operation === "workspace" ? "WORKSPACE" : "REPORT JOB"}</small><h3>{result.label}</h3><p>{result.method}</p></div><strong className="graph2d-report-badge">{!valid ? "historical — values withheld" : algorithmWarning ? "recorded — rerun required" : result.status}</strong></div>
           {algorithmWarning && <p className="graph2d-report-attention">{algorithmWarning}</p>}
-          {valid && <><ScalarOdeCoverage result={result} /><SignedAreaValidation result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+          {valid && <><ScalarOdeCoverage result={result} /><ParametricMeasurementValidation result={result} /><details className="graph2d-report-provenance"><summary>Source, settings and numerical validity · r{result.source.revision}</summary><code>{result.source.structuralHash}</code><ul>{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
             {result.publication && <p>Original kernel settings: {JSON.stringify(result.publication.publication.provenance.operation.parameters)}</p>}</details>
             {result.status === "unsupported" && <p className="graph2d-report-attention">{result.warnings.find(w => /requires|missing|unverified|unavailable|undefined|outside|Choose|Select|needs/.test(w)) ?? result.warnings.at(-1) ?? "No compatible analysis is available for this source."}</p>}
             {family(result) === "Fitting" && <div className="graph2d-report-fit-metrics">{["n", "sse", "residualSD", "rSquared", "excluded"].map(key => { const summary = result.publication?.publication.summary as Record<string, unknown> | undefined; const value = summary?.[key]; return typeof value === "number" || value === null ? <div key={key}><small>{({ n: "Observations", sse: "SSE", residualSD: "Residual SD", rSquared: "R²", excluded: "Excluded rows" })[key]}</small><strong>{typeof value === "number" ? Number(value.toPrecision(6)) : "Unavailable"}</strong></div> : null; })}</div>}
@@ -312,7 +318,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
       <details className="graph2d-report-compute" open><summary>{tab === "Compare" ? "Configure function and parameter comparisons" : "Configure and compute analyses"}</summary>
         <p>Each job uses the captured source, authored domains and bounded numerical kernels. Up to 48 jobs per run; each worker has a 10 second deadline. The work allowance applies to sampling, fitting rows or the primary kernel; derivative/interval classification retains its fixed kernel policy.</p>
         <p>Numerical tolerance applies to derivative and integration kernels; critical-point scans retain their own policy. Intersections retain their kernel tolerance; sweeps are finite point samples.</p>
-        {operations.includes("parametric-length") && <p>Parametric traversal length uses t bounds and absolute length tolerance. It integrates authored speed independently of the plot; the budget counts speed samples (up to four expression evaluations each). Supported symbolic coordinate derivatives are required. Undefined cells or an exhausted budget withhold the full length.</p>}
+        {operations.includes("parametric-length") && <p>Parametric traversal length uses t bounds and absolute length tolerance. It integrates authored speed magnitude independently of the plot, counting retracing without cancellation. Candidate cells must pass nonuniform quadrature agreement. The shared budget counts all speed samples including validation (up to four expression evaluations each). Supported symbolic coordinate derivatives are required; finite zero speed is valid. Undefined cells, unresolved validation or an exhausted budget withhold the full length and error. Finite agreement is not certification.</p>}
         {operations.includes("parametric-area") && <>
           <p>Signed loop area uses the t bounds below, wholly inside the authored domain with included endpoints. It integrates ½(x y′ − y x′) from the source, independently of the viewport. Counterclockwise traversal is positive; repeated loops count and opposite lobes cancel. This is not geometric union area. Choose this operation explicitly for a closed parametric loop.</p>
           <p>Numerical tolerance is absolute area tolerance. Endpoint closure tolerance is a separate absolute coordinate-distance tolerance. No closing chord is inserted. Candidate cells must also pass nonuniform quadrature agreement within the same sample budget. Open loops, undefined source cells or unresolved validation withhold the full area. The error estimate does not certify closure or bound all undetected oscillations/discontinuities.</p>
@@ -374,7 +380,7 @@ export function Graph2DReport({ open, document, selectionEpoch = 0, analyses, co
     {tab === "Registry" && <section><h3>Graph feature registry</h3>{features.filter(f => matches(`${f.title} ${f.id}`)).map(f => <article key={f.id}><h4>{f.title}</h4><p>{f.kind} · {f.status}</p><small>{f.description}</small></article>)}</section>}
     {tab === "Saved" && <section><h3>Reports saved inside Projects</h3><p>Named evidence, settings, selected result cards and raster figures are part of the Project. Historical sources are never relabelled current.</p>
       {saved.map(report => <article key={report.id}><h4>{report.name}</h4><p>{new Date(report.createdAt).toLocaleString()} · r{report.source.revision} · {graphReportResultCurrent(document, report) ? "current source" : "historical or different source"}</p>
-        {report.results.some(r => graphReportAlgorithmWarning(r)) && <p className="graph2d-report-attention">Earlier signed-area algorithm evidence requires rerun. Original values and provenance remain recorded.</p>}
+        {rerunKinds(report.results).map(kind => <p key={kind} className="graph2d-report-attention">Earlier {kind} algorithm evidence requires rerun. Original values and provenance remain recorded.</p>)}
         <p>Recipe revision {report.recipe?.revision ?? 1} · {report.plan.objectIds.length} sources · {report.plan.operations.map(op => names[op]).join(", ")}</p>
         {report.recipe && <details><summary>Revision changes and source recipe</summary><ul>{report.recipe.changes.map((change, i) => <li key={i}>{change}</li>)}</ul><p>Parent report: {report.recipe.parentId ?? "initial"}. Full source document snapshot retained with domains, variables and settings. Data sidecars must still be available for data fitting.</p><code>{JSON.stringify(report.settings)}</code></details>}
         <button disabled={queue.busy || saving} onClick={() => void rerun(report)}>Rerun recipe {report.name} revision {report.recipe?.revision ?? 1}</button>

@@ -164,6 +164,31 @@ Probe comparisons can choose A and B independently; parameter deltas require the
 object and orbit. Distance is a coordinate-space quantity, with mixed or unspecified
 units called out. Labels do not perform dimensional validation or conversions.
 
+## Parametric traversal-length validation
+
+**Graph Report → Analysis → Operations → Parametric traversal length** integrates
+the magnitude `sqrt(x′² + y′²)`, counting all retracing without cancellation.
+Algorithm **v2** requires agreement with a nonuniform split Simpson check before
+accepting a candidate cell, using split fraction `(3 − √5)/2`. Disagreement forces
+refinement. All validation samples share the existing 12,000 speed-sample limit;
+up to four expression evaluations are needed per sample. Finite zero speed is
+valid, including stationary curves. Results do not depend on plotted polylines or
+the viewport.
+
+This guards the uniform-lattice blind spot: `x=sin(1024*t), y=0` over `[0, 2π]`
+previously reported `6433.981754551896` with zero estimated error; its exact
+traversal length is `4096`. The new computation must resolve the requested
+accuracy or return incomplete with full length/error withheld. Nonuniform check
+and disagreement counts, algorithm version, source identity and numerical
+diagnostics are retained in Project reports and exports. The error estimate
+includes refinement and rule disagreement, and remains non-certified.
+
+Stored v1 traversal-length results are labelled **recorded — rerun required**.
+Original values/provenance remain recorded; **Saved → Rerun recipe** creates a
+separate v2 revision, including incomplete status if the budget cannot resolve
+the interval. HTML/PDF layout and CSV carry the warning; saved JSON keeps the
+original versioned record. Source currency remains a separate check.
+
 ## Parametric signed loop area
 
 Select an authored parametric curve, open **Graph Report → Analysis**, and under
