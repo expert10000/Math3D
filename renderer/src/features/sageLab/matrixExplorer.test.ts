@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeMatrixExplorer, parseMatrixExplorerPaste } from "./matrixExplorer";
+import { analyzeMatrixExplorer, analyzeMatrixResidues, parseMatrixExplorerPaste } from "./matrixExplorer";
 
 describe("p-adic matrix explorer", () => {
   it("distinguishes exact rank, determinant valuation and rank modulo p", () => {
@@ -39,5 +39,41 @@ describe("p-adic matrix explorer", () => {
     expect(() => parseMatrixExplorerPaste("\t1\n2\t3")).toThrow(/whole numbers/);
     expect(() => parseMatrixExplorerPaste("1, 1/5")).toThrow(/whole numbers/);
     expect(() => analyzeMatrixExplorer([["1"]], 4)).toThrow(/supported prime/);
+  });
+});
+
+describe("p-adic matrix residues", () => {
+  it("uses the supplied precision to separate an unresolved determinant from a nonzero one", () => {
+    const matrix = [["1", "1"], ["1", "126"]];
+    expect(analyzeMatrixResidues(matrix, 5, 3)).toMatchObject({
+      determinant: 0n, determinantValuation: { kind: "lower-bound", value: 3 },
+      rankLower: 1, rankUpper: 2, modularRank: 1,
+    });
+    expect(analyzeMatrixResidues(matrix, 5, 4)).toMatchObject({
+      determinant: 125n, determinantValuation: { kind: "exact", value: 3 },
+      rankLower: 2, rankUpper: 2, modularRank: 1,
+    });
+    expect(matrix[1][1]).toBe("126");
+  });
+
+  it("certifies a higher rank from a non-leading minor of a rectangular matrix", () => {
+    const matrix = [["0", "0", "-1"], ["0", "5", "0"]];
+    expect(analyzeMatrixResidues(matrix, 5, 2)).toMatchObject({
+      determinant: null, determinantValuation: null,
+      rankLower: 2, rankUpper: 2, modularRank: 1,
+    });
+    expect(analyzeMatrixResidues([["-25"]], 5, 3)).toMatchObject({
+      determinant: 100n, determinantValuation: { kind: "exact", value: 2 }, rankLower: 1, rankUpper: 1,
+    });
+  });
+
+  it("allows all ranks for a zero residue matrix and checks the precision and shape limits", () => {
+    expect(analyzeMatrixResidues([["0", "0"], ["0", "0"]], 2, 1)).toMatchObject({
+      determinant: 0n, determinantValuation: { kind: "lower-bound", value: 1 },
+      rankLower: 0, rankUpper: 2, modularRank: 0,
+    });
+    expect(() => analyzeMatrixResidues([["1"]], 5, 13)).toThrow(/precision/);
+    expect(() => analyzeMatrixResidues([["1", "2", "3", "4"]], 5, 2)).toThrow(/3 columns/);
+    expect(() => analyzeMatrixResidues([["1"]], 4, 2)).toThrow(/supported prime/);
   });
 });
