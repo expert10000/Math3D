@@ -2,7 +2,9 @@ import { useState, type ReactNode } from "react";
 import { SurfaceCurvatureHistogram } from "./SurfaceCurvatureHistogram";
 import { paletteCssGradient, type ColorPalette } from "./colorPalette";
 import { reportCurvatureRange } from "../surfaceAnalysis/surfaceReportInteraction";
-import type { ScientificResult } from "@math3d/core";
+import { prepareSurfaceDefinitionDifferential, type ScientificResult } from "@math3d/core";
+import { surfaceSourceFromLegacyDefinition } from "../surfaceAnalysis/surfaceDocumentAdapter";
+import { ParametricDifferentialInspector } from "./ParametricDifferentialInspector";
 import type {
   CanonicalSurfaceDefinition,
   SurfaceAnalysisPayload,
@@ -552,6 +554,9 @@ export function SurfaceAnalysisInspectorPanel({
   return (
     <section data-testid="surface-analysis-inspector" style={{ display: "grid", gap: 8, marginBottom: 10 }}>
       <SurfaceAnalysisContractCard definition={definition} result={result} historyCount={historyCount} qualification={presentation} />
+      {definition.representation==="parametric"&&<ParametricDifferentialInspector key={JSON.stringify([definition.identity.surfaceId,definition.identity.surfaceRevision,definition.fingerprint])}
+        prepare={()=>prepareSurfaceDefinitionDifferential(surfaceSourceFromLegacyDefinition(definition),{kind:"surface-definition",id:definition.identity.surfaceId,revision:definition.identity.surfaceRevision,structuralHash:definition.fingerprint})}
+        probePoint={presentation.canUseCurrentValues&&probeActions?.probe.domainCoordinate.kind==="uv"?[probeActions.probe.domainCoordinate.u,probeActions.probe.domainCoordinate.v]:undefined}/> }
       <div
         style={{ border: "1px solid #e2e8f0", borderRadius: 8, background: "#fff", padding: 8, fontSize: 10.5 }}
       >
